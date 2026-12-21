@@ -53,8 +53,7 @@ export const TaskRecords = z.array(
     jobs: z.array(
       z.object({
         kind: z.string(),
-        // An ended event of tasks.jsonl written before the agent field has none.
-        agent: z.string().nullable().default(null),
+        agent: z.string().nullable(),
         outcome: z.string().nullable(),
         tokens: z
           .array(
@@ -67,8 +66,8 @@ export const TaskRecords = z.array(
             }),
           )
           .nullable(),
-        // An ended event of tasks.jsonl written before the watcher counted tool calls has none.
-        calls: z.object({ failed: z.int(), repeated: z.int() }).nullable().default(null),
+        // Null with features.scores off.
+        calls: z.object({ failed: z.int(), repeated: z.int() }).nullable(),
         // Why it ended failed, timed out, stalled, stopped or capped: its class and the text the watcher logs.
         reason: z.object({ class: z.string(), text: z.string() }).nullable(),
       }),
@@ -230,14 +229,13 @@ export const JobRows = z.array(
     pr: z.int().positive().nullable(),
     job: z.string(),
     kind: z.string(),
-    // An ended event of tasks.jsonl written before the agent field has none.
-    agent: z.string().nullable().default(null),
+    agent: z.string().nullable(),
     start: z.iso.datetime(),
     end: z.iso.datetime(),
     outcome: z.string().nullable(),
     tokens: z.int().nullable(),
-    // A job recorded before cedarloom counted tool calls prints no calls key.
-    calls: z.object({ failed: z.int(), repeated: z.int() }).nullable().default(null),
+    // Null with features.scores off.
+    calls: z.object({ failed: z.int(), repeated: z.int() }).nullable(),
     taskOutcome: z.string().nullable(),
     taskScore: z.number().nullable(),
   }),

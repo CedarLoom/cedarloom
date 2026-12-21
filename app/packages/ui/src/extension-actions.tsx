@@ -28,6 +28,7 @@ const commandLine = (id: string, action: string, row: Key | undefined, input: Js
     action,
     ...(row === undefined ? [] : ['--row', quoted(row)]),
     ...(input === undefined ? [] : ['--input', quoted(input)]),
+    '--confirm',
     '--json',
   ].join(' ');
 

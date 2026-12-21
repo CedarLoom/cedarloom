@@ -19,7 +19,7 @@ npx @cedarloom/app
 
 ## The cedarloom command
 
-Every view but Changes and Bench reads the output of the [`cedarloom` command](/cli) 0.39.0 or later, with `gh`, on this machine; Bench reads only whether its feature is on from it. Without the command, these views say how to install it, and Health shows only the app's own checks:
+Every view but Changes and Bench reads the output of the [`cedarloom` command](/cli) 0.39.0 or later, with `gh`, on this machine; Bench reads only whether its feature is on from it. Without the command, these views say how to install it:
 
 ```bash
 npm install --global @cedarloom/cli
@@ -65,7 +65,7 @@ See at a glance what needs you, whether the watcher is healthy and what it is wo
 
 ![Home: the verdict with one tile per group of items that wait for you, then tiles for the tasks in progress, waiting, merged and failed, and the factory map of the tasks by repository.](/img/app/home-light.png#gh-light-mode-only)![Home: the verdict with one tile per group of items that wait for you, then tiles for the tasks in progress, waiting, merged and failed, and the factory map of the tasks by repository.](/img/app/home-dark.png#gh-dark-mode-only)
 
-The first view when the app opens, at `/`; the old address `/overview` leads here. A verdict counts the problems and the items that wait for you, or says All clear. The attention list below it shows the problems in red first:
+The first view when the app opens, at `/`. A verdict counts the problems and the items that wait for you, or says All clear. The attention list below it shows the problems in red first:
 
 - The watcher is not running, or its last poll is older than `app.stalePollMinutes` (default 10).
 - A task gave up (failed, refused, timed out or stalled) within the last `app.failedTaskHours` (default 24). The task's outcome counts, not each job's: once the watcher retries it, the task leaves the list.
@@ -232,7 +232,7 @@ See whether the watcher runs, where it hits its limits and which checks fail.
 
 ![Health: the watcher, its last poll and the checks that pass, then each scope's workers and open pull requests against their caps and the held starts by reason.](/img/app/health-light.png#gh-light-mode-only)![Health: the watcher, its last poll and the checks that pass, then each scope's workers and open pull requests against their caps and the held starts by reason.](/img/app/health-dark.png#gh-dark-mode-only)
 
-At `/health`, where the old addresses `/doctor` and `/setup` lead, each read shown as soon as it answers: tiles for the watcher, its last poll and how many checks pass, with the count of failed and warning checks, then the failed checks and those with a warning. The checks are the app's own, of Node.js and of the project's Git repository, and those of `cedarloom doctor`: the plugin, gh, the accounts, free disk, the machine config, the rulesets and the watcher. A failed check says what to do, such as to update Node.js.
+At `/health`, each read shown as soon as it answers: tiles for the watcher, its last poll and how many checks pass, with the count of failed and warning checks, then the failed checks and those with a warning. The checks are those of `cedarloom doctor`: the plugin, gh, the accounts, free disk, the machine config, the rulesets and the watcher. A failed check says what to do.
 
 From `cedarloom overview`, read again every minute: each scope's workers and open pull requests against their caps, as meters that turn amber once full. A worker without a pull request yet counts as open.
 
@@ -244,7 +244,7 @@ From `cedarloom measures`: the starts the watcher held in the last 7 days, by th
 
 Then every check, with the passed ones and the advice folded, and a link to the cedarloom plugin.
 
-The Logs tab, at `/health?tab=logs`, where `/logs` leads, shows the watcher's log lines from `cedarloom logs --json`, read again every minute: by default the warnings and errors of the last 24 hours. Pick the levels and the window (the last hour, 6 or 24 hours or 7 days), and search the lines' text and repository. A chart counts the lines per UTC hour by level; below it, the lines newest first, each repeat of a line folded into one row with how many times it came. A line of the watcher itself, of no repository, stays under any filter. A window of more than 5,000 lines shows its newest 5,000 and says so.
+The Logs tab, at `/health?tab=logs`, shows the watcher's log lines from `cedarloom logs --json`, read again every minute: by default the warnings and errors of the last 24 hours. Pick the levels and the window (the last hour, 6 or 24 hours or 7 days), and search the lines' text and repository. A chart counts the lines per UTC hour by level; below it, the lines newest first, each repeat of a line folded into one row with how many times it came. A line of the watcher itself, of no repository, stays under any filter. A window of more than 5,000 lines shows its newest 5,000 and says so.
 
 ### Kaizen
 
@@ -252,12 +252,12 @@ See how well the watcher's jobs follow CedarLoom's rubrics and which causes of f
 
 At `/kaizen`, in four tabs; only the open tab reads.
 
-Scores, the first tab, where `/scores` leads, for the last 7, 30 or 90 days:
+Scores, the first tab, for the last 7, 30 or 90 days:
 
 - From `cedarloom scores`: each rubric scorer's pass rate per UTC day as a line, broken on a day without a graded run, and its graded and passed runs of the window; then the failed runs, newest first, each with its task on GitHub (or a local session), the judge's label, score and reason.
 - From `cedarloom improvements`: the causes the kaizen skill ranked by runs times severity, with the count of those that yield a proposal and of their issues open and closed, then each cause with its surface, runs, score, issue and why it yields a proposal or not.
 
-Mishaps, at `/kaizen?tab=mishaps`, where `/mishaps` leads, from `cedarloom mishaps`, counting the Seen lines of the filter's repositories, each named as the watcher names it:
+Mishaps, at `/kaizen?tab=mishaps`, from `cedarloom mishaps`, counting the Seen lines of the filter's repositories, each named as the watcher names it:
 
 - Tiles of the Seen lines of the last 7 and 14 days, today included.
 - Each cause with a Seen line, most in the last 14 days first: its kind, its status with the date it was set, its Seen lines of the last 7 and 14 days and of all time, and a line of its Seen lines per day of the last 14. An accepted or done cause adds its Seen lines per week in the 28 days to its status date and, once they are over, in the 28 days after it, as `cedarloom mishaps --json` rates them. The first 20 causes show, then Show all.
@@ -269,7 +269,7 @@ Proposals, at `/kaizen?tab=proposals`, from `cedarloom proposals list --status a
 
 Review the defaults CedarLoom took in place of asking you.
 
-At `/choices`, from `cedarloom choices --json`, read again every minute: the choices of the last 24 hours, 7 days (the default) or 30 days, newest first. Each row shows when, the task, the needsHuman level that took it (elevated, critical or never), its risk (routine, elevated or critical), the choice, why, and a link to the comment that says it. Pick a risk and a level to keep only those; the window, risk and level stay in the address. The filter keeps the choices of its repositories.
+At `/kaizen?tab=choices`, from `cedarloom choices --json`, read again every minute: the choices of the last 24 hours, 7 days (the default) or 30 days, newest first. Each row shows when, the task, the needsHuman level that took it (elevated, critical or never), its risk (routine, elevated or critical), the choice, why, and a link to the comment that says it. Pick a risk and a level to keep only those; the window, risk and level stay in the address. The filter keeps the choices of its repositories.
 
 Each choice has Mark seen and Approve, and a box that picks it for Mark all seen and Approve selected. An approved choice leaves the list until Show resolved lists it with Restore. Home's choices rows count only the choices that are new.
 
@@ -296,9 +296,9 @@ Change any CedarLoom setting without a terminal.
 Its tabs, in this order:
 
 - **All settings**: every setting of `cedarloom config schema --json` that the config you pick may hold (user, local or project), grouped by its top-level key, with its value in that config, the config that decides it where `cedarloom config show` names one, and its default. Local needs a repository with an origin here, and project the app started in the repository's top folder. Save runs `cedarloom config set --scope <scope> <key> <value>` with the value as JSON, and Remove the same with `null`; cedarloom checks the result with its loader, writes nothing it refuses, keeps the file before as `<file>.bak` and wakes the watcher. A setting that affects security or merging is marked so and asks before the change. A refused change shows cedarloom's reason and keeps what you entered. Secrets such as `notify.ntfy` show only whether the config sets them. Feature switches have their own tab, and new watch entries come from `cedarloom watch add`.
-- **Features**, where `/features` leads: each feature switch of `cedarloom config show --json`, on or off, its default, the config that sets it, whether it calls a model, which spends this machine's usage, and what else it affects, as the schema marks it. Turn on or Turn off opens the same steps as the Bench notice: pick the scope, each one the change may not use disabled with its reason, see the change, and confirm; it runs `cedarloom config set --scope <scope> features.<name> <true|false>`, then `cedarloom poll`, and shows the reason of a refused change. Under a feature sits each of its parts, the switch of what the watcher starts by itself with the feature on: `bench.auto` under `bench`, its leftover bench runs and a run for each new Claude model, and `scoring.auto` under `judge`, its leftover scoring batches. Each part is off by default and shows its description and the config that sets it; only the user scope switches it, with `cedarloom config set --scope user <part> <true|false>`.
-- **Agents**, where `/agents` leads: from `cedarloom config show`, the model, agent, effort and config layer of each role (`default`, `user`, `local` or `project`).
-- **Config**, where `/config` leads: from `cedarloom config compare`, each agent's config against CedarLoom's suggestions, each fix ready to copy.
+- **Features**: each feature switch of `cedarloom config show --json`, on or off, its default, the config that sets it, whether it calls a model, which spends this machine's usage, and what else it affects, as the schema marks it. Turn on or Turn off opens the same steps as the Bench notice: pick the scope, each one the change may not use disabled with its reason, see the change, and confirm; it runs `cedarloom config set --scope <scope> features.<name> <true|false>`, then `cedarloom poll`, and shows the reason of a refused change. Under a feature sits each of its parts, the switch of what the watcher starts by itself with the feature on: `bench.auto` under `bench`, its leftover bench runs and a run for each new Claude model, and `scoring.auto` under `judge`, its leftover scoring batches. Each part is off by default and shows its description and the config that sets it; only the user scope switches it, with `cedarloom config set --scope user <part> <true|false>`.
+- **Agents**: from `cedarloom config show`, the model, agent, effort and config layer of each role (`default`, `user`, `local` or `project`).
+- **Config**: from `cedarloom config compare`, each agent's config against CedarLoom's suggestions, each fix ready to copy.
 
 ![Settings: every setting of the user config by its top-level key, with its value, the config that decides it, its default and the settings that affect security or merging marked.](/img/app/settings-light.png#gh-light-mode-only)![Settings: every setting of the user config by its top-level key, with its value, the config that decides it, its default and the settings that affect security or merging marked.](/img/app/settings-dark.png#gh-dark-mode-only)
 

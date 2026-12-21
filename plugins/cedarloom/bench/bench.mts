@@ -49,6 +49,7 @@ import { readResult } from '../providers/session/worker-files.mts';
 import type { Status } from '../providers/session/contract.mts';
 import { stateFolder } from '../core/state.mts';
 import { benchLines, clears, flowRefusal, isObject, labelOf, MARGIN, modelLabel, report, reportByRisk, reviewerOf, SCORERS, SIGN_TASKS, spent, text, VARIANTS, VERSION, type Configuration, type Reviewer, type Run, type Scorer, type Tokens, type Variant } from './lines.mts';
+import { reap } from '../core/leftovers.mts';
 import { requireProgram, withLockAsync } from '../core/lock.mts';
 import { doneItems, size } from '../skills/workflow/scripts/text.mts';
 import { CHECK } from '../skills/workflow/scripts/text-kinds.mts';
@@ -881,7 +882,8 @@ function preflight(suite: Suite, repo: string, origin: string | null, config: Re
   });
 }
 
-// fn on a new clone of repo at sha and a temporary folder beside it; both go after.
+// fn on a new clone of repo at sha and a temporary folder beside it; both go after, with any process a check detached from them (a
+// watcher a test of the repository started), which the check's own group kill does not reach.
 async function atCommit<T>(repo: string, sha: string, fn: (clone: string, temp: string) => Promise<T>): Promise<T> {
   const dir = mkdtempSync(join(tmpdir(), 'cedarloom-bench-'));
   try {
@@ -889,6 +891,7 @@ async function atCommit<T>(repo: string, sha: string, fn: (clone: string, temp: 
     mkdirSync(join(dir, 'tmp'));
     return await fn(clone, join(dir, 'tmp'));
   } finally {
+    reap(dir);
     rmSync(dir, { recursive: true, force: true });
   }
 }
@@ -1205,6 +1208,7 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
           runs.push(run);
           log(`${task.title} ${labelOf(c)} run ${i}/${k}: ${run.error}`);
         } finally {
+          reap(dir);
           rmSync(dir, { recursive: true, force: true });
         }
       }

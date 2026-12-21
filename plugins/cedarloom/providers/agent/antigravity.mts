@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { program } from '../../core/git.mts';
 import type { Account, AgentUsage, Worker, WorkerProvider } from './contract.mts';
-import { blank, call, iso, isObject, json, lastJson, LIST_MS, reading, text, unknown } from './usage.mts';
+import { blank, boundedReset, call, iso, isObject, json, lastJson, LIST_MS, reading, text, TEXT_PREFIX, unknown } from './usage.mts';
 
 const flags = ({ mode, model }: Worker) => [...(mode === 'auto' ? ['--mode', 'auto'] : mode === 'bypassPermissions' ? ['--dangerously-skip-permissions'] : []), ...(model === undefined ? [] : ['--model', model])];
 
@@ -41,6 +41,32 @@ async function readUsage(): Promise<AgentUsage> {
 // response: the prompt keeps the reviewer to review.txt, which it may read, whatever the brief asks.
 const REVIEW_PROMPT = 'Read the file review.txt in the current folder in full with your file read tool, not a shell command. It holds a review brief and then the diff to review, which is all this run gets: it denies every other tool, and a denied tool ends it with no review. So read no other file and run no command, even where the brief asks for one, and name in the review what you could not check. Do what the brief asks and reply with the review as text: write no plan or other file.';
 
+// Shared usage-limit patterns: a TerminalQuotaError, "exhausted your capacity" or "quota reached", with "reset after 2h30m5s" or
+// "Resets in 37h29m20s". A RetryableQuotaError, a per-minute limit agy retries itself, is none.
+const LIMIT = /TerminalQuotaError|(?:You\s+have\s+)?exhausted\s+your\s+capacity|(?:Individual\s+)?quota\s+reached/i;
+const TEXT_LIMIT = new RegExp(`${TEXT_PREFIX}(?:RESOURCE_EXHAUSTED:\\s*)?(?:${LIMIT.source})`, 'gi');
+const RESETS = /\breset(?:s)?\s+(?:after|in)\s+(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?/i;
+
+function limitMessage(said: string, at: number, fromText: boolean): { resetsAt: number | null } | null {
+  let hit: RegExpExecArray | undefined;
+  let prevEnd = 0;
+  for (const m of said.matchAll(fromText ? TEXT_LIMIT : new RegExp(LIMIT.source, 'gi'))) {
+    if (hit) prevEnd = hit.index + hit[0].length;
+    hit = m;
+  }
+  if (!hit) return null;
+  if (!/TerminalQuotaError|quota\s+reached/i.test(hit[0])) {
+    const matchStart = said[hit.index] === '\n' ? hit.index + 1 : hit.index;
+    const blank = said.lastIndexOf('\n\n', matchStart);
+    const blockStart = Math.max(prevEnd, blank < 0 ? 0 : blank + 2);
+    const lineEnd = said.indexOf('\n', hit.index + hit[0].length);
+    if (/RetryableQuotaError/i.test(said.slice(blockStart, lineEnd < 0 ? undefined : lineEnd))) return null;
+  }
+  const m = RESETS.exec(said.slice(hit.index));
+  const wait = m && (m[1] || m[2] || m[3]) ? ((Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0)) * 60 + Number(m[3] ?? 0)) * 1000 : null;
+  return { resetsAt: wait === null ? null : boundedReset(at + wait, at) };
+}
+
 export const antigravity = {
   program: 'agy',
   token: { key: 'antigravityToken', env: 'GEMINI_API_KEY', experimental: true },
@@ -62,17 +88,14 @@ export const antigravity = {
   },
   // Its last JSON object's error names a model it does not offer now: agy's list of models changes by itself, so the next candidate runs.
   unoffered: (output) => /is not recognized as a known model/.test(text(lastJson(output, () => true)?.['error'])),
-  // The error of its last JSON object: an object, a TerminalQuotaError or "exhausted your capacity", with "reset after 2h30m5s", or a
-  // text, "Individual quota reached", with "Resets in 37h29m20s"; a RetryableQuotaError, a per-minute limit it retries, is none. Only
-  // this error record counts, never the model's own text.
+  // The error of its last JSON object; only this error record counts, never the model's own text.
   limitOf: (output, at) => {
     const last = lastJson(output, () => true)?.['error'];
     const e = typeof last === 'object' && last !== null ? last as Record<string, unknown> : typeof last === 'string' ? { message: last } : undefined;
-    if (!e || e['type'] === 'RetryableQuotaError' || !(e['type'] === 'TerminalQuotaError' || /exhausted your capacity|quota reached/i.test(text(e['message'])))) return null;
-    const m = /\breset(?:s)? (?:after|in) (?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?/i.exec(text(e['message']));
-    const wait = m && (m[1] || m[2] || m[3]) ? ((Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0)) * 60 + Number(m[3] ?? 0)) * 1000 : null;
-    return { resetsAt: wait === null ? null : at + wait };
+    if (!e || e['type'] === 'RetryableQuotaError') return null;
+    return limitMessage(`${text(e['type'])}\n${text(e['message'])}`, at, false);
   },
+  limitInText: (output, at) => limitMessage(output, at, true),
   readUsage,
   // A branch's hooks refuse a Codex worker only.
   refuseBranchHooks: () => {},
