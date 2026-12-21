@@ -121,7 +121,16 @@ export {
   BenchSuiteName,
   BenchSuites,
 } from './bench.ts';
-export { CliFix, CommandOutput, LogDocument, LogQuery, LogRead, MishapLog, SetupChecks } from './machine.ts';
+export {
+  CliFix,
+  CommandOutput,
+  HealthReport,
+  LogDocument,
+  LogQuery,
+  LogRead,
+  MishapLog,
+  SetupChecks,
+} from './machine.ts';
 export {
   CapChange,
   HoldChange,

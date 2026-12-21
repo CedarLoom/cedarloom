@@ -1439,6 +1439,11 @@ async function main(c: Command) {
       if (out.status !== 0) throw new Error(out.stderr || 'the mishap list failed');
       return process.stdout.write(out.stdout);
     }
+    case 'health': {
+      const out = run(process.execPath, [pluginScript('monitor', 'health.mts'), ...(c.json ? ['--json'] : [])], { maxBuffer: 2 ** 30 });
+      if (out.status !== 0) throw new Error(out.stderr || 'the health check failed');
+      return process.stdout.write(out.stdout);
+    }
     case 'todo': return todo(c);
     case 'merge steps': return mergeSteps();
     case 'watch list': return watchList(c.json);

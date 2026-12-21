@@ -106,6 +106,7 @@ export const USAGE = `usage: cedarloom <command>
                                    5-hour, 7-day and model windows with their resets, and the usage lines in force
   usage [--json]                   each agent's accounts by number: 5-hour and 7-day use, their resets and the usage lines in
                                    force, from the watcher's last kept reading; reads local files only
+  health [--json]                  check each part of CedarLoom with no model call: the watcher, throughput, queue, default and release branches, resources, bugs and tokens; each check has an id, area, status (ok, warn, fail, unknown), value, threshold and a command to look further
   mishaps [--json]                 the mishap log by cause: Seen count, slug and status; --json adds kind, status date, Seen dates with their repositories, and rates
   todo [--json | --script <file>] [--refresh]
                                    the open steps only the owner can take, from the watcher's pulls.json while fresh (--refresh reads the host),
@@ -272,7 +273,7 @@ export type Command =
   | { name: 'capabilities' }
   | { name: 'doctor'; json: boolean }
   | { name: 'usage' | 'accounts'; json: boolean }
-  | { name: 'mishaps'; json: boolean }
+  | { name: 'mishaps' | 'health'; json: boolean }
   | { name: 'clean'; dryRun: boolean; json: boolean }
   | { name: 'todo'; json: boolean; refresh: boolean; script?: string; check?: { kind: string; target: string } }
   | { name: 'overview'; json: boolean; since: number }
@@ -445,7 +446,7 @@ export function parse(argv: string[]): Command {
     case 'stop': case 'statusline': case 'poll': case 'update':
       count(1);
       return { name: first };
-    case 'status': case 'list': case 'doctor': case 'mishaps': case 'usage': case 'accounts':
+    case 'status': case 'list': case 'doctor': case 'mishaps': case 'health': case 'usage': case 'accounts':
       return { name: first, json: scan(argv.slice(1), { json: {} }, `${first} [--json]`).has('json') };
     case 'resources': return resourcesArgs(argv.slice(1));
     case 'cap':
