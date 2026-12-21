@@ -37,7 +37,8 @@ test('guard: an owner label any repository section of the user config renames is
     writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify(config));
     const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }), env: { ...process.env, XDG_CONFIG_HOME: home }, cwd: home, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
-    return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput?.permissionDecisionReason ?? null : null;
+    const out = r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : undefined;
+    return out?.permissionDecision === 'deny' ? out.permissionDecisionReason : null;
   };
   const renamed = { repos: { 'acme/b': { labels: { planAccepted: 'Ship-Plan' } } } };
   for (const target of ['acme/b', 'acme/a']) assert.match(run(renamed, `gh issue edit 5 -R ${target} --add-label ship-plan`) ?? '', /refused a change that sets an owner's label/, target);
@@ -170,7 +171,11 @@ test('guard: a config that cannot be resolved fails closed and warns, even with 
 
 test('guard: label change on an unread config names the config, not an owner\'s label', async () => {
   const { env } = brokenConfig({});
-  const reason = (command) => JSON.parse(spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }), env, encoding: 'utf8' }).stdout).hookSpecificOutput.permissionDecisionReason;
+  const reason = (command) => {
+    const { permissionDecision, permissionDecisionReason } = JSON.parse(spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }), env, encoding: 'utf8' }).stdout).hookSpecificOutput;
+    assert.equal(permissionDecision, 'deny', command);
+    return permissionDecisionReason;
+  };
   for (const command of ['gh pr edit 5 --add-label cl:hold', 'gh issue edit 6 --add-label cl:removal-ok']) {
     assert.match(reason(command), /refused a label change while the CedarLoom config could not be read/, command);
   }
