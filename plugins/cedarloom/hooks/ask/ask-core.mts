@@ -60,6 +60,8 @@ export async function runAsk(rawInput: string | (() => Promise<string>), options
     const entrypoint = env['CLAUDE_CODE_ENTRYPOINT'];
     if (!entrypoint) return 'CLAUDE_CODE_ENTRYPOINT is unset, which no Claude Code session leaves';
     if (/^sdk-/i.test(entrypoint)) return 'the session runs headless or under an Agent SDK (CLAUDE_CODE_ENTRYPOINT starts with sdk-)';
+    // Orca sets the entrypoint orca in every session it starts, so a worker it dispatched shows only in its environment (docs/agents/orca.md).
+    if (env['ORCA_STRUCTURED_SESSION'] === '1' && env['ORCA_TERMINAL_HANDLE']?.startsWith('structworker_')) return 'the session is a worker dispatched by Orca (ORCA_TERMINAL_HANDLE starts with structworker_)';
     return null;
   }
 
