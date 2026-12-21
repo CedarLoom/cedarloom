@@ -6,7 +6,7 @@ import { running } from '../../core/lock.mts';
 import { appBotLogin, configuredApp, excludeIn, sandboxOrigin, stateDir } from './plain.mts';
 import { readJob } from './process.mts';
 import { hiddenFiles, operations } from './salvage.mts';
-import { clearRun, EXCLUDED, PR_FIELDS, RESULT } from './worker-files.mts';
+import { clearRun, EXCLUDED, FLOW_DRAFT, PR_FIELDS, RESULT } from './worker-files.mts';
 
 // plain records each worker's process in its job.json; terminal and orca run theirs in a terminal or an Orca session, which this
 // machine's watcher cannot see, so they cannot tell, and neither can an extension's provider.
@@ -18,4 +18,4 @@ const HOSTS: Record<string, WorkerHost> = {
 };
 export const workerHost = (provider: string): WorkerHost => (Object.hasOwn(HOSTS, provider) ? HOSTS[provider] : undefined) ?? unknown;
 
-export const workerTools: WorkerTools = { jobContainers, stopContainers, removeContainers, engine, operations, hiddenFiles, clearRun, excludeIn, sandboxOrigin, result: RESULT, pullRequestFields: PR_FIELDS, excluded: EXCLUDED, configuredApp, appBotLogin };
+export const workerTools: WorkerTools = { jobContainers, stopContainers, removeContainers, engine, operations, hiddenFiles, clearRun, excludeIn, sandboxOrigin, result: RESULT, pullRequestFields: PR_FIELDS, flowDraft: FLOW_DRAFT, excluded: EXCLUDED, configuredApp, appBotLogin };

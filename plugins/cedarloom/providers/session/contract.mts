@@ -69,6 +69,7 @@ export type WorkerTools = {
   sandboxOrigin: (repo: string, url: string, provider: string) => string;
   result: string;
   pullRequestFields: string;
+  flowDraft: string;
   excluded: string[];
   // The GitHub App of the user config's workers.tokens.github, or null for none or a token, and its <slug>[bot] login.
   configuredApp: () => GithubApp | null;
