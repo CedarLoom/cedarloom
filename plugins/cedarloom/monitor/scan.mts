@@ -6,6 +6,7 @@ import { closeSync, constants, createReadStream, type Dirent, fstatSync, openSyn
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { accountHash } from './account.mts';
+import { ContextScan, contextMarkdown, resultChars, type ContextRows } from './context.mts';
 import { hookSettings, USAGE_REPO, usageRepo } from '../core/config.mts';
 import { antigravityFolders, claudeProjects, codexSessions, stateFolder } from '../core/state.mts';
 
@@ -21,12 +22,13 @@ node scan.mts [--since <period>] [--agent <agent>] [--project <name>] [--worktre
   --hash-projects  label each repository and project with a short hash of its name instead of the name
   --json           print the counts as JSON instead of the Markdown table of the top tools, skills and subagents
 It reads transcripts and sessions.jsonl of the CedarLoom state folder and writes nothing. The output holds agent names, names, counts,
-days, last use times, session ids, model names, hashed account ids, repository and project labels, token totals and CI-watch times only.
+days, last use times, session ids, model names, hashed account ids, repository and project labels, token totals and CI-watch times only, and with
+monitor.context on token sums, call counts and rewrite causes per group and tool result sizes in characters.
 It runs while monitor.scripts is on in the user config cedarloom.json, as it is by default.`;
 
-const SCHEMA_VERSION = 11;
+const SCHEMA_VERSION = 12;
 // Every key the output may hold; the output is checked against it before it is printed.
-const ALLOWED = new Set(['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'calls', 'tokens', 'agent', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'ci_waits', 'last_used', 'model', 'account', 'subagent', 'subagent_type', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens']);
+const ALLOWED = new Set(['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'calls', 'tokens', 'agent', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'ci_waits', 'last_used', 'model', 'account', 'subagent', 'subagent_type', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'startup', 'cache_rewrites', 'tool_results', 'role', 'resend', 'flagged', 'cause', 'largest', 'total']);
 const TOKENS = ['input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'] as const;
 const AGENTS = ['claude', 'codex', 'antigravity'] as const;
 const AGENT_NAMES = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
@@ -195,8 +197,8 @@ function parsed(text: unknown): unknown {
   try { return JSON.parse(String(text)); } catch { return undefined; }
 }
 
-// scores: count each tool's repeated calls (features.scores).
-async function scan(args: string[], scores: boolean) {
+// scores: count each tool's repeated calls (features.scores); context: measure what fills each session's context (monitor.context).
+async function scan(args: string[], scores: boolean, context: boolean) {
   const { values } = parseArgs({ args, options: { since: { type: 'string', default: '7d' }, agent: { type: 'string' }, project: { type: 'string' }, worktree: { type: 'string' }, temp: { type: 'string' }, 'hash-projects': { type: 'boolean' }, json: { type: 'boolean' } } });
   if (values.agent !== undefined && !(AGENTS as readonly string[]).includes(values.agent)) throw new Refused(`--agent takes ${AGENTS.join(', ')}, not ${values.agent}`);
   const from = since(values.since);
@@ -225,6 +227,7 @@ async function scan(args: string[], scores: boolean) {
   // Claude Code's foreground calls that watch CI in a session's own transcript, by call id: the row they count for, their call and result times.
   const watches = new Map<string, { row: Usage; from: number; to?: number }>();
   let skipped = 0;
+  const measured = context ? new ContextScan() : undefined;
 
   const recent = (file: string) => { try { return statSync(file).mtimeMs >= from; } catch { return false; } };
   const timeOf = (stamp: unknown) => {
@@ -283,6 +286,8 @@ async function scan(args: string[], scores: boolean) {
   const claudeSpawns = new Map<string, { file: string; session: string; row: Usage; from: number; to?: number }>();
   const claudeAgentRow = new Map<string, { file: string; session: string; row: Usage; from: number; to?: number }>();
   const claudeMetaTools = new Set<string>();
+  // Each Claude Code tool call's tool, by call id, for the size of its result.
+  const toolNames = new Map<string, string>();
   const claudeSubagents: { session: string; file: string; agentId: string | undefined; meta: { toolUseId?: unknown; agentType?: unknown } | undefined; firstTime: number | undefined; spent: Spent }[] = [];
   // The first working folder a transcript names, without counting its lines.
   const firstCwd = async (file: string) => {
@@ -328,6 +333,8 @@ async function scan(args: string[], scores: boolean) {
       // A subagent's sibling meta file, written at its start, names its type.
       const meta = subagent ? readObject(`${file.slice(0, -'.jsonl'.length)}.meta.json`) : undefined;
       const count = counter('claude', folder, session, subagent, typeof meta?.agentType === 'string' ? name(meta.agentType) : undefined);
+      // A subagent's role is its type; a session of a job's folder is a worker's.
+      const window = measured?.transcript('claude', folder, session, subagent ? (typeof meta?.agentType === 'string' ? name(meta.agentType) : 'subagent') : claude === config ? 'session' : 'worker');
       let command: string | undefined;
       let activeSkill: Usage | undefined;
       let unmatchedSkill: Usage | undefined;
@@ -357,6 +364,7 @@ async function scan(args: string[], scores: boolean) {
         if (subagent && typeof line?.agentId === 'string' && !subAgentId) subAgentId = line.agentId;
         const time = timeOf(line?.timestamp);
         if (!line) continue;
+        if (line.isCompactSummary === true) window?.compaction();
         const message = line.message;
         const content = message?.content;
         const blocks = (Array.isArray(content) ? content : []).filter((b): b is Block => typeof b === 'object' && b !== null);
@@ -393,6 +401,8 @@ async function scan(args: string[], scores: boolean) {
             const used = message.usage;
             const spent: Spent = { input_tokens: Number(used['input_tokens']) || 0, output_tokens: Number(used['output_tokens']) || 0, cache_creation_input_tokens: Number(used['cache_creation_input_tokens']) || 0, cache_read_input_tokens: Number(used['cache_read_input_tokens']) || 0 };
             count.spend(day, model, spent, account);
+            const creation = used['cache_creation'] as { ephemeral_1h_input_tokens?: unknown } | undefined;
+            window?.call(Date.parse(time), spent.input_tokens + spent.cache_creation_input_tokens + spent.cache_read_input_tokens, spent.cache_creation_input_tokens, model, Number(creation?.ephemeral_1h_input_tokens) > 0);
             turn.used = spent;
             if (subagent) addSpent(subSpent, spent);
             if (activeSkill) addSpent(activeSkill, spent);
@@ -401,6 +411,7 @@ async function scan(args: string[], scores: boolean) {
             const call = typeof block.id === 'string' ? block.id : undefined;
             if (block.type !== 'tool_use' || (call && calls.has(call))) continue;
             const tool = name(block.name);
+            if (call) toolNames.set(call, tool);
             const input = block.input ?? {};
             const toolRow = count.call(time, tool, JSON.stringify(input));
             turn.tools.push(toolRow);
@@ -437,6 +448,8 @@ async function scan(args: string[], scores: boolean) {
           const matchedSpawns: { file: string; session: string; row: Usage; from: number; to?: number }[] = [];
           for (const block of blocks) {
             if (typeof block.tool_use_id === 'string' && block.type === 'tool_result') {
+              const tool = toolNames.get(block.tool_use_id);
+              if (tool !== undefined) measured?.result('claude', tool, resultChars((block as { content?: unknown }).content), block.tool_use_id);
               const watch = watches.get(block.tool_use_id);
               if (watch && Number.isFinite(Date.parse(String(line.timestamp)))) watch.to ??= Date.parse(String(line.timestamp));
               const spawn = claudeSpawns.get(block.tool_use_id);
@@ -534,6 +547,7 @@ async function scan(args: string[], scores: boolean) {
     let subFirstTime: number | undefined;
     const subSpent = zero();
     let pendingTools: Usage[] = [];
+    let window: ReturnType<ContextScan['transcript']> | undefined;
     // The skills credited in turn, the active one last: a failed load leaves it wherever it sits, so the latest load that has not failed is active.
     let skills: { call: string | undefined; row: Usage }[] = [];
     let pendingSkills: { call: string | undefined; row: Usage }[] = [];
@@ -552,8 +566,10 @@ async function scan(args: string[], scores: boolean) {
         read.push([folder, sessionId]);
         note(sessionId, p?.cwd);
         count = counter('codex', folder, sessionId, isSubagent, isSubagent ? parentRole : undefined);
+        window = measured?.transcript('codex', folder, sessionId, isSubagent ? (parentRole ?? 'subagent') : file.startsWith(codex + sep) ? 'session' : 'worker');
         continue;
       }
+      if (line?.type === 'compacted') window?.compaction();
       const time = timeOf(line?.timestamp);
       if (!count || !p || !time) continue;
       if (isSubagent && subFirstTime === undefined) subFirstTime = Date.parse(time);
@@ -572,6 +588,8 @@ async function scan(args: string[], scores: boolean) {
           const write = Number(p.usage['cache_write_input_tokens']) || 0;
           const spent: Spent = { input_tokens: Math.max(0, (Number(p.usage['input_tokens']) || 0) - readTokens - write), output_tokens: Number(p.usage['output_tokens']) || 0, cache_creation_input_tokens: write, cache_read_input_tokens: readTokens };
           count.spend(day, model, spent);
+          // Codex writes its prompt cache by itself: the uncached input is what it wrote again.
+          window?.call(Date.parse(time), Number(p.usage['input_tokens']) || 0, spent.input_tokens + spent.cache_creation_input_tokens, model);
           if (isSubagent) addSpent(subSpent, spent);
           const active = skills.at(-1)?.row;
           if (active) addSpent(active, spent);
@@ -582,6 +600,7 @@ async function scan(args: string[], scores: boolean) {
         const call = typeof p.call_id === 'string' && p.call_id ? p.call_id : undefined;
         if (call && calls.has(call)) continue;
         const tool = name(p.name);
+        if (call) toolNames.set(call, tool);
         const input = String(p.input ?? p.arguments ?? '');
         const toolRow = count.call(time, tool, input);
         pendingTools.push(toolRow);
@@ -615,6 +634,8 @@ async function scan(args: string[], scores: boolean) {
       } else if (line?.type === 'response_item' && (p.type === 'custom_tool_call_output' || p.type === 'function_call_output')) {
         // The exec tool, which runs every other tool from a script, reports one that threw as "Script failed"; a script that
         // outlasts its call reports it in the output of the wait call that collects it.
+        const tool = typeof p.call_id === 'string' ? toolNames.get(p.call_id) : undefined;
+        if (tool !== undefined) measured?.result('codex', tool, resultChars(p.output), p.call_id as string);
         const first: unknown = Array.isArray(p.output) ? p.output[0] : undefined;
         const text = (first as { text?: unknown } | undefined)?.text;
         if (typeof text !== 'string' || !text.startsWith('Script failed')) continue;
@@ -668,11 +689,12 @@ async function scan(args: string[], scores: boolean) {
     read.push([project, session]);
     note(session, folder);
     const count = counter('antigravity', project, session);
+    const window = measured?.transcript('antigravity', project, session, job ? 'worker' : 'session');
     let model: string | undefined;
     let activeSkill: Usage | undefined;
     const convSpent = zero();
     // The steps after a model response are the results of its tool calls, in their order: per call the rows its error counts for.
-    let open: { rows: Usage[]; subagent?: Usage | undefined; skill?: Usage | undefined }[] = [];
+    let open: { tool?: string; rows: Usage[]; subagent?: Usage | undefined; skill?: Usage | undefined }[] = [];
     for await (const step of records(file) as AsyncIterable<Step | null>) {
       const time = timeOf(step?.created_at);
       if (step?.type === 'USER_INPUT') activeSkill = undefined;
@@ -683,6 +705,9 @@ async function scan(args: string[], scores: boolean) {
         if (time && model && step.input_tokens !== undefined) {
           spent = { input_tokens: Number(step.input_tokens) || 0, output_tokens: Number(step.output_tokens) || 0, cache_creation_input_tokens: 0, cache_read_input_tokens: Number(step.cache_read_tokens) || 0 };
           count.spend(time.slice(0, 10), model, spent);
+          // Antigravity names no cache write, so its calls count for the startup context alone.
+          if (step.type === 'PLANNER_RESPONSE') window?.call(Date.parse(time), spent.input_tokens + spent.cache_read_input_tokens, 0, model);
+          else window?.compaction();
           addSpent(convSpent, spent);
           if (step.type === 'PLANNER_RESPONSE' && activeSkill) addSpent(activeSkill, spent);
         }
@@ -706,11 +731,12 @@ async function scan(args: string[], scores: boolean) {
             skillRow = count.bump(time, 'skill', name(basename(dirname(path))));
             rows.push(skillRow);
           }
-          return { rows, subagent: subRow, skill: skillRow };
+          return { tool, rows, subagent: subRow, skill: skillRow };
         });
         if (spent && toolRows.length) splitSpent(toolRows, spent);
       } else if (step?.type === 'GENERIC') {
         const item = open.shift();
+        if (item?.tool !== undefined) measured?.result('antigravity', item.tool, resultChars(step.content));
         if (item) {
           if (step.status === 'ERROR') for (const row of item.rows) row.errors++;
           else if (item.skill) activeSkill = item.skill;
@@ -768,6 +794,13 @@ async function scan(args: string[], scores: boolean) {
     addSpent(entry.row, r);
   }
   const callRows = [...callsMap].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, { row }]) => row);
+  // The CI watches of each session, for the cache rewrites a CI wait caused.
+  const waits = new Map<string, [number, number][]>();
+  for (const row of usage.values()) for (const [a, b] of row.ci_waits ?? []) (waits.get(row.session) ?? waits.set(row.session, []).get(row.session)!).push([Date.parse(a), Date.parse(b)]);
+  const contextRows = measured?.rows((project, session) => {
+    const repo = repoOf(session);
+    return kept(project, repo) ? { project: shown(project), repo: repo === null ? null : shown(repo) } : null;
+  }, (t) => (t.role === 'session' && below(cwds.get(t.session)?.[0]) ? 'reviewer' : t.role), (session) => waits.get(session) ?? []);
   const report = {
     schema_version: SCHEMA_VERSION,
     since: values.since === 'all' ? null : new Date(from).toISOString(),
@@ -777,6 +810,7 @@ async function scan(args: string[], scores: boolean) {
     usage: usageRows,
     calls: callRows,
     tokens: tokenRows,
+    ...contextRows,
   };
   check(report);
   console.log(values.json ? JSON.stringify(report, null, 2) : markdown(report));
@@ -803,7 +837,7 @@ function check(value: unknown): void {
 }
 
 // The table of cedarloom report: the ten most used names of each kind, with their agent and errors, summed from the JSON rows alone.
-function markdown(report: { since: string | null; files: number; sessions: number; skipped_lines: number; usage: Usage[] }) {
+function markdown(report: { since: string | null; files: number; sessions: number; skipped_lines: number; usage: Usage[] } & Partial<ContextRows>) {
   const scope = report.since ? `since ${report.since}` : 'all time';
   if (!report.usage.length) return `No tool, skill or subagent use in Claude Code, Codex or Antigravity transcripts (${scope}).`;
   const totals = new Map<string, { agent: Agent; kind: Kind; name: string; count: number; errors: number }>();
@@ -819,6 +853,7 @@ function markdown(report: { since: string | null; files: number; sessions: numbe
     const top = [...totals.values()].filter((t) => t.kind === kind).sort((a, b) => b.count - a.count || (a.name < b.name ? -1 : a.name > b.name ? 1 : a.agent < b.agent ? -1 : 1)).slice(0, 10);
     for (const t of top) lines.push(`| ${kind} | ${t.name} | ${AGENT_NAMES[t.agent]} | ${t.count} | ${t.errors} |`);
   }
+  if (report.startup && report.cache_rewrites && report.tool_results) lines.push(...contextMarkdown({ startup: report.startup, cache_rewrites: report.cache_rewrites, tool_results: report.tool_results }, (agent) => AGENT_NAMES[agent as Agent]));
   return lines.join('\n');
 }
 
@@ -830,7 +865,7 @@ try {
     // A config that cannot be resolved runs no scan, as the monitor hook records no session then.
     if (error !== undefined) throw new Refused(`the config could not be resolved: ${error.split('\n')[0]}`);
     if (!monitor.scripts) throw new Refused('monitor.scripts is off: turn it on with cedarloom config set monitor.scripts true');
-    await scan(args, features.scores);
+    await scan(args, features.scores, monitor.context);
   }
 } catch (error) {
   if (!(error instanceof Refused) && !(error instanceof TypeError && 'code' in error)) throw error;
