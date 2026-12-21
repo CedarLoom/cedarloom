@@ -55,6 +55,7 @@ The live sandbox tests in `plugins/cedarloom/test/sandbox.test.mjs` run on macOS
 - The `.github/scripts/` tests and checks:
   - skill lint with the word budgets of [Authoring](authoring.md), then `plugins/cedarloom/lint.mts`, the instruction lint of `cedarloom lint`, over the repository: an error fails, warnings print,
   - plugin boundary,
+  - file size (`file-size.mjs`): no source file over 800 lines, generated files and tests apart; `file-size-baseline.json` lists the files that wait for their split, and a listed file at or under the limit fails too,
   - the plugin bundle (`plugin-bundle.test.mjs`, which builds the bundle of the pinned packages from the lockfile with the esbuild of `.github/tools`; [Releasing](releasing.md#plugin-bundle)) and the [host bundles](#host-bundles) (`host-bundles.test.mjs`),
   - generated docs and agent files ([Agents](plugins/index.md#agents)),
   - no GitHub link to a repository file or folder in `site/docs` (`site-links.mjs`): a page there links it by its relative path, which the site build links at the release tag or `main`.

@@ -1,16 +1,8 @@
 import { NO_WAITS, QUIET_COUNTS } from './task-samples.ts';
 import { describe, expect, it } from 'vitest';
-import {
-  type FeatureStates,
-  IssueRef,
-  JobRows,
-  Measures,
-  RepoName,
-  partRefusal,
-  scopeRefusal,
-  TaskRecords,
-  WatcherOverview,
-} from './cedarloom.ts';
+import { type FeatureStates, partRefusal, scopeRefusal } from './config.ts';
+import { IssueRef, RepoName, WatcherOverview } from './watcher.ts';
+import { JobRows, Measures, TaskRecords } from './measures.ts';
 
 const limits = [
   { name: 'host', workers: 2, open: 3, starting: 1, maxOpenPullRequests: 10 },

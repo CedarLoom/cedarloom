@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ConfigShow } from './agents.ts';
-import type { ConfigCompare } from './cedarloom.ts';
+import type { ConfigCompare } from './config.ts';
 import { Capabilities } from './cli-compat.ts';
 import { ExtensionId, type ExtensionList } from './extensions.ts';
 
