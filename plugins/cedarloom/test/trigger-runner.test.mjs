@@ -244,15 +244,17 @@ test('flow chain stopped: a stopped run starts no chained run, a merged run on i
 test('schedule trigger fires: a due schedule starts one flow run of no issue, none again before its next due time or while its run is open, and only the latest of the times it missed', () => {
   const cfg = configure({ hourly: { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/build' } });
   const p = poll();
-  const { starts, io: given } = io([]);
-  fire(cfg, p, new Date('2026-12-20T10:10:00Z'), given);
-  fire(cfg, p, new Date('2026-12-20T11:05:00Z'), given);
-  fire(cfg, p, new Date('2026-12-20T11:50:00Z'), given);
+  let clock = '2026-12-20T10:10:00Z';
+  const { starts, io: given } = io([], { startAt: () => clock });
+  const at = (time) => { clock = time; fire(cfg, p, new Date(time), given); };
+  at('2026-12-20T10:10:00Z');
+  at('2026-12-20T11:05:00Z');
+  at('2026-12-20T11:50:00Z');
   // While its run is open it starts none; once it ended, the latest time due.
-  fire(cfg, p, new Date('2026-12-20T13:30:00Z'), given);
+  at('2026-12-20T13:30:00Z');
   assert.equal(starts.length, 1);
-  appendEvent(starts[0].runId, { event: 'run.ended', outcome: 'done' });
-  fire(cfg, p, new Date('2026-12-20T14:30:00Z'), given);
+  appendEvent(starts[0].runId, { event: 'run.ended', outcome: 'done' }, { at: clock });
+  at('2026-12-20T14:30:00Z');
   assert.deepEqual(starts.map((s) => [s.issue, s.taskKeys, s.branch === `cedarloom/${s.runId}`, s.trigger.dedupKey, s.body]), [
     [null, [], true, 'schedule:2026-12-20T11:00:00.000Z', 'Flow trigger hourly fired on schedule: every 1h came due at 2026-12-20T11:00:00.000Z\n'],
     [null, [], true, 'schedule:2026-12-20T14:00:00.000Z', 'Flow trigger hourly fired on schedule: every 1h came due at 2026-12-20T14:00:00.000Z\n'],
