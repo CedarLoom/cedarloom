@@ -218,7 +218,7 @@ export const riskLabelIn = (values: string[]) => values.some((v) => v.toLowerCas
 export const holdsOwnerLabel = (text: string) => {
   if (owners === null) return true;
   const lower = text.toLowerCase();
-  return [...owners.removalOk, ...owners.planAccepted, ...owners.uncapped, ...[...owners.model, ...owners.effort].map((p) => `${p}:`)].some((name) => lower.includes(name)) ||
+  return [...owners.removalOk, ...owners.planAccepted, ...owners.uncapped, ...[...owners.model, ...owners.effort, ...owners.vendor].map((p) => `${p}:`)].some((name) => lower.includes(name)) ||
     owners.risk.some((p) => lower.split(`${p}:`).slice(1).some((after) => !after.startsWith('critical')));
 };
 // Whether a gh issue or pr call adds an owner's label (edit --add-label, create -l/--label) or removes a risk label (edit --remove-label).

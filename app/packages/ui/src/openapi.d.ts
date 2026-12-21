@@ -9725,6 +9725,13 @@ export interface components {
       hold: boolean;
     };
     ModelOverridesInput: {
+      grades: {
+        [key: string]: {
+          [key: string]: {
+            [key: string]: string[];
+          };
+        };
+      };
       overrides: {
         [key: string]: {
           /** @enum {string} */
@@ -9738,11 +9745,18 @@ export interface components {
     ModelChoicesInput: {
       /** @enum {string} */
       risk: 'routine' | 'elevated' | 'critical';
+      steps: ('build' | 'review' | 'verify')[];
+      grades: {
+        [key: string]: {
+          [key: string]: string[];
+        };
+      };
       choices: string[];
     };
     ModelChangeInput: {
       issue: string;
       texts: string[];
+      expect: string;
     };
     CliCompatInput: {
       /** @enum {string} */
@@ -14716,6 +14730,13 @@ export interface components {
       hold: boolean;
     };
     ModelOverrides: {
+      grades: {
+        [key: string]: {
+          [key: string]: {
+            [key: string]: string[];
+          };
+        };
+      };
       overrides: {
         [key: string]: {
           /** @enum {string} */
@@ -14729,11 +14750,18 @@ export interface components {
     ModelChoices: {
       /** @enum {string} */
       risk: 'routine' | 'elevated' | 'critical';
+      steps: ('build' | 'review' | 'verify')[];
+      grades: {
+        [key: string]: {
+          [key: string]: string[];
+        };
+      };
       choices: string[];
     };
     ModelChange: {
       issue: string;
       texts: string[];
+      expect: string;
     };
     CliCompat: {
       /** @enum {string} */

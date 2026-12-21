@@ -1,10 +1,10 @@
-// A task's model override (docs/watcher/start-order.md#model-override): the agent, model or grade, and effort its build, review and
+// A task's model override (docs/watcher/start-order.md#model-override): the vendor (agent), model or grade, and effort its build, review and
 // verify steps run on instead of what its risk class picks. Pure: the watcher reads the labels and who added them, and records what
 // resolveRunModels gives in the run's start (run.started.models), which each step's start reads.
-import { AGENTS, CODEX_EFFORTS, EFFORTS, rank, type Agent } from '../providers/agent/contract.mts';
+import { AGENTS, CODEX_EFFORTS, EFFORTS, rank, type Agent, workerOf } from '../providers/agent/contract.mts';
 import type { Candidate } from '../shared/account-usage.mts';
 import { escaped } from './policy.mts';
-import type { Risk } from './flow.mts';
+import { type AgentFlowStep, type FlowStep, isAgentStep, type MergeFlowStep, type Risk } from './flow.mts';
 
 const GRADE_ORDER = ['fast', 'standard', 'frontier'] as const;
 type Grade = (typeof GRADE_ORDER)[number];
@@ -14,8 +14,32 @@ type Table = { [A in Agent]?: Partial<Record<Grade, Row | Row[]>> };
 export const OVERRIDE_STEPS = ['build', 'review', 'verify'] as const;
 export type OverrideStep = (typeof OVERRIDE_STEPS)[number];
 type Scope = OverrideStep | 'task';
-// What an override asks of one scope: a target (an agent, a model with or without its agent, or a grade), an effort, or both.
-type Pick = { agent?: Agent; model?: string; grade?: Grade; effort?: string };
+// The step roles of a flow step that review a change.
+export const REVIEWS = new Set(['review', 'recheck', 'securityReview']);
+// The step role of an override a step runs under: its modelRole where that is one, else by its role a review's or security review's
+// review, a recheck's verify, any other's build.
+export const overrideStep = (step: AgentFlowStep | MergeFlowStep): OverrideStep | null => {
+  const role = step.modelRole ?? (step.role === 'recheck' ? 'verify' : REVIEWS.has(step.role ?? '') ? 'review' : 'build');
+  return role === 'build' || role === 'review' || role === 'verify' ? role : null;
+};
+// The step roles of a flow plan that an override sets: those of its skill, instruction and merge steps, parallel branches too, that name no agent and
+// model of their own, in the order of OVERRIDE_STEPS.
+export function overrideSteps(plan: { steps: readonly FlowStep[] }): OverrideStep[] {
+  const found = new Set<OverrideStep>();
+  const walk = (steps: readonly FlowStep[]): void => {
+    for (const s of steps) {
+      if (s.kind === 'parallel') s.branches.forEach((b) => walk(b.steps));
+      else if ((isAgentStep(s) || s.kind === 'merge') && !(s.agent !== undefined && s.model !== undefined)) { const role = overrideStep(s); if (role) found.add(role); }
+    }
+  };
+  walk(plan.steps);
+  return OVERRIDE_STEPS.filter((s) => found.has(s));
+}
+// What an override asks of one scope: a target (an agent, a model with or without its agent, or a grade), an effort, a vendor, or any of them.
+type Pick = { agent?: Agent; model?: string; grade?: Grade; effort?: string; vendor?: Agent };
+// The kinds of override text, each a label prefix (labels.model, labels.effort, labels.vendor) and a stored text's start.
+export const KINDS = ['model', 'effort', 'vendor'] as const;
+export type Kind = (typeof KINDS)[number];
 type Asked = Partial<Record<Scope, Pick>>;
 // Where an override comes from: a tracker label, the owner's `cedarloom model set` on this machine, from the CLI or the app, or the
 // models of the flow trigger that started the run (by: its name).
@@ -48,21 +72,23 @@ function targetOf(text: string): Pick | string {
 const EFFORT_NAMES = EFFORT_ORDER.slice(1);
 const effortOf = (text: string): string | null => (EFFORT_NAMES.includes(text.trim().toLowerCase()) ? text.trim().toLowerCase() : null);
 
-// The picks of a list of override texts, each `[<step>:]<target>` of kind model or `[<step>:]<effort>` of kind effort, and what each
-// text that counts for nothing is: one that does not parse, and both of two texts that set the same field of the same scope.
-function picksOf(texts: { kind: 'model' | 'effort'; value: string; what: string }[]): { asked: Asked; problems: { what: string; why: string }[] } {
+// The picks of a list of override texts, each `[<step>:]<target>` of kind model, `[<step>:]<effort>` of kind effort or `[<step>:]<agent>`
+// of kind vendor, and what each text that counts for nothing is: one that does not parse, and both of two texts that set the same field
+// of the same scope.
+function picksOf(texts: { kind: Kind; value: string; what: string }[]): { asked: Asked; problems: { what: string; why: string }[] } {
   const asked: Asked = {}, problems: { what: string; why: string }[] = [];
   const seen = new Map<string, string>();
   const dropped = new Set<string>();
-  const parsed: { scope: Scope; field: 'target' | 'effort'; pick: Pick; what: string }[] = [];
+  const parsed: { scope: Scope; field: Kind; pick: Pick; what: string }[] = [];
   for (const { kind, value, what } of texts) {
     const at = value.indexOf(':');
     const first = at > 0 ? value.slice(0, at).toLowerCase() : '';
     const scope: Scope = isStep(first) ? first : 'task';
     const rest = scope === 'task' ? value : value.slice(at + 1);
-    const field = kind === 'model' ? 'target' : 'effort';
+    const field = kind;
     let pick: Pick | string;
     if (kind === 'model') pick = targetOf(rest);
+    else if (kind === 'vendor') pick = isAgent(rest.trim().toLowerCase()) ? { vendor: rest.trim().toLowerCase() as Agent } : `${rest} is no vendor (${AGENTS.join(', ')})`;
     else { const e = effortOf(rest); pick = e === null ? `${rest} is no effort (${EFFORT_NAMES.join(', ')})` : { effort: e }; }
     if (typeof pick === 'string') { problems.push({ what, why: pick }); continue; }
     const key = `${scope} ${field}`;
@@ -83,16 +109,16 @@ const shownLabel = (name: string) => escaped(name).slice(0, 100);
 // A refusal as a record shows it, within run.started.models' 300 characters a text (core/journal.mts).
 export const shownIgnored = ({ what, why }: { what: string; why: string }) => ({ what: escaped(what).slice(0, 300), why: escaped(why).slice(0, 300) });
 
-// The override labels among an issue's labels: each named <prefix>:<value> of the model or effort prefix (labels.model, labels.effort),
-// case aside. Each counts as a source of its own where its last addition (added, the issue provider's label history) came from a login
+// The override labels among an issue's labels: each named <prefix>:<value> of the model, effort or vendor prefix (labels.model,
+// labels.effort, labels.vendor), case aside. Each counts as a source of its own where its last addition (added, the issue provider's label history) came from a login
 // trusted accepts (write access, or trustedAuthors), not while a job of its task ran (ran: a worker acts as the owner's login), and the
 // label was not changed after it, as a rename to it would; any other is ignored with why. Of the labels that count, one that does not
 // parse is ignored, and so are both of two that set the same field of the same scope (picksOf).
-export function labelSources(labels: string[], prefixes: { model: string; effort: string }, added: { label: string; at: string; labelUpdatedAt: string; actor: string | null }[], trusted: (login: string) => boolean, ran: (at: string) => boolean): { sources: Source[]; ignored: { what: string; why: string }[] } {
+export function labelSources(labels: string[], prefixes: Record<Kind, string>, added: { label: string; at: string; labelUpdatedAt: string; actor: string | null }[], trusted: (login: string) => boolean, ran: (at: string) => boolean): { sources: Source[]; ignored: { what: string; why: string }[] } {
   // The longer prefix wins where one names the other's start (cl and cl:effort).
-  const kindOf = (name: string): 'model' | 'effort' | null => (['model', 'effort'] as const).filter((k) => name.toLowerCase().startsWith(`${prefixes[k].toLowerCase()}:`)).sort((a, b) => prefixes[b].length - prefixes[a].length)[0] ?? null;
+  const kindOf = (name: string): Kind | null => KINDS.filter((k) => name.toLowerCase().startsWith(`${prefixes[k].toLowerCase()}:`)).sort((a, b) => prefixes[b].length - prefixes[a].length)[0] ?? null;
   const ignored: { what: string; why: string }[] = [];
-  const counted: { kind: 'model' | 'effort'; value: string; what: string; by: string }[] = [];
+  const counted: { kind: Kind; value: string; what: string; by: string }[] = [];
   for (const name of labels) {
     const kind = kindOf(name);
     if (!kind) continue;
@@ -111,16 +137,20 @@ export function labelSources(labels: string[], prefixes: { model: string; effort
   return { sources, ignored: [...ignored, ...problems].map(shownIgnored) };
 }
 
-// The owner's override of a task as stored on this machine (overrides.json): texts, each model:<value> or effort:<value>, a value as a
+// The owner's override of a task as stored on this machine (overrides.json): texts, each model:<value>, effort:<value> or vendor:<value>, a value as a
 // label's after its prefix, its kind in any case. Their sources, one per text as a label's, or why one of them makes none.
 export function storedSources(texts: string[], from: 'cli' | 'app' = 'cli'): Source[] | { problems: { what: string; why: string }[] } {
   const parsed = texts.map((t) => ({ kind: t.slice(0, t.indexOf(':')).toLowerCase(), value: t.slice(t.indexOf(':') + 1), what: shownLabel(t) }));
-  const kinded = parsed.filter((t): t is typeof t & { kind: 'model' | 'effort' } => (t.kind === 'model' || t.kind === 'effort') && t.value !== '');
-  const bad = parsed.filter((t) => !kinded.includes(t as (typeof kinded)[number])).map((t) => ({ what: t.what, why: 'not model:<value> or effort:<value>' }));
+  const kinded = parsed.filter((t): t is typeof t & { kind: Kind } => (KINDS as readonly string[]).includes(t.kind) && t.value !== '');
+  const bad = parsed.filter((t) => !kinded.includes(t as (typeof kinded)[number])).map((t) => ({ what: t.what, why: 'not model:<value>, effort:<value> or vendor:<value>' }));
   const all = [...bad, ...picksOf(kinded).problems];
   if (all.length || !texts.length) return { problems: all.length ? all : [{ what: '', why: 'no override given' }] };
   return kinded.map((t) => ({ from, asked: picksOf([t]).asked, text: [t.what] }));
 }
+
+// Each agent's models per grade, as the grade table lists them: what the app names a grade by.
+export const gradeModels = ({ agents, grades }: { agents: Agent[]; grades: Table }): Record<string, Record<string, string[]>> =>
+  Object.fromEntries(agents.map((a) => [a, Object.fromEntries(Object.entries(grades[a] ?? {}).map(([g, rows]) => [g, [rows].flat().map((r) => r?.model ?? '')]))]));
 
 // A grade's rows on agent, each a candidate; OpenCode's grade names none, as a role's grade does (config.mts graded).
 const rowsOf = (table: Table, agent: Agent, grade: Grade): Model[] => {
@@ -134,6 +164,15 @@ const effortIndex = (c: { effort?: string | undefined }) => EFFORT_ORDER.indexOf
 // Whether an agent's candidates carry an effort of their own: Antigravity's and OpenCode's carry it in the model name.
 const takesEffort = (agent: Agent) => agent === 'claude' || agent === 'codex';
 const effortOn = (agent: Agent, effort: string) => (agent === 'claude' ? EFFORTS : agent === 'codex' ? CODEX_EFFORTS : []).includes(effort);
+// Whether the agent's worker takes the model by its own rule (contract.mts workerOf), for a model no grade row lists.
+const fits = (agent: Agent, model: string) => {
+  try {
+    workerOf({ agent, model });
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 // The candidates pick names: a grade's rows on the config's agents (agent's alone where it names one); a model on the agent that names it
 // (the last of agents whose grade table lists it, base's candidate of that agent and model, or the agent it names); an agent alone,
@@ -153,6 +192,9 @@ function resolvePick(pick: Pick, base: Model[], { agents, grades }: { agents: Ag
     const own = base.find(same);
     found = listed.length ? [listed.at(-1)!] : own ? [own] : pick.agent !== undefined ? [{ agent: pick.agent, model: pick.model }] : [];
     if (!found.length) return `${pick.model} is in no grade row of ${on.join(', ')}: name it as agent/model`;
+    // A model another agent's grade row lists, and none of this agent's, is one this agent does not serve.
+    const serves = pick.agent === undefined || listed.length || own || (fits(pick.agent, pick.model) && !agents.some((a) => a !== pick.agent && GRADE_ORDER.some((g) => rowsOf(grades, a, g).some((r) => r.model.toLowerCase() === model))));
+    if (!serves) return `${pick.agent} does not serve ${pick.model}`;
     found = found.map((c) => (c.effort !== undefined || !takesEffort(c.agent) ? c : { ...c, effort: base.find((b) => b.agent === c.agent)?.effort ?? (c.agent === 'claude' ? 'high' : 'medium') }));
   } else if (pick.agent !== undefined) {
     const there = base.filter((c) => c.agent === pick.agent);
@@ -160,7 +202,7 @@ function resolvePick(pick: Pick, base: Model[], { agents, grades }: { agents: Ag
     const level = GRADE_ORDER[known < 0 ? 1 : known] as Grade;
     found = there.length ? there : rowsOf(grades, pick.agent, level);
   } else found = base;
-  if (!found.length) return `${[pick.agent, pick.grade].filter(Boolean).join(' ')} names no candidate in the grade table`;
+  if (!found.length) return pick.agent !== undefined && pick.grade !== undefined ? `${pick.agent} has no ${pick.grade} model` : `${[pick.agent, pick.grade].filter(Boolean).join(' ')} names no candidate in the grade table`;
   const effort = pick.effort;
   if (effort === undefined) return found;
   const kept = found.flatMap((c) => (!takesEffort(c.agent) ? [c] : effortOn(c.agent, effort) ? [{ ...c, effort }] : []));
@@ -209,7 +251,7 @@ export function overrideBelow(step: OverrideStep, candidates: Model[], floors: R
   return below === null ? null : `${below}, the floor of ${step} at ${risk}`;
 }
 
-// What a pick sets: its target (agent, model or grade, as one) and its effort.
+// What a pick sets: its target (agent, model or grade, as one), its effort and its vendor, each a field of its own.
 const targetPart = ({ agent, model, grade }: Pick): Pick => ({ ...(agent === undefined ? {} : { agent }), ...(model === undefined ? {} : { model }), ...(grade === undefined ? {} : { grade }) });
 const hasTarget = (p: Pick) => Object.keys(targetPart(p)).length > 0;
 type Field = { pick: Pick; source: Source; what: string[] };
@@ -218,22 +260,28 @@ type Field = { pick: Pick; source: Source; what: string[] };
 // and within one scope a later source over an earlier one. The candidates its pick resolves to on the step's class candidates (bases),
 // unless it names none or, where the step is floored, runs below its floor (floors, by default its class candidates). A step the sources leave alone, or whose pick is refused, keeps
 // its class's models and is left out; ignored lists each refusal. from is the source of the step's target, else of its effort.
-export function resolveRunModels(sources: Source[], bases: Record<OverrideStep, Model[]>, risk: Risk, cfg: { agents: Agent[]; grades: Table }, floors: Record<OverrideStep, Model[]> = bases): RunModels {
+export function resolveRunModels(sources: Source[], bases: Record<OverrideStep, Model[]>, risk: Risk, cfg: { agents: Agent[]; grades: Table }, floors: Record<OverrideStep, Model[]> = bases, steps: readonly OverrideStep[] = OVERRIDE_STEPS): RunModels {
   const fields = new Map<string, Field>();
   for (const source of sources) for (const [scope, pick] of Object.entries(source.asked) as [Scope, Pick][]) {
     if (hasTarget(pick)) fields.set(`${scope} target`, { pick: targetPart(pick), source, what: source.text });
     if (pick.effort !== undefined) fields.set(`${scope} effort`, { pick: { effort: pick.effort }, source, what: source.text });
+    if (pick.vendor !== undefined) fields.set(`${scope} vendor`, { pick: { vendor: pick.vendor }, source, what: source.text });
   }
   const out: RunModels = {};
   const ignored: { what: string; why: string }[] = [];
-  for (const step of OVERRIDE_STEPS) {
+  for (const step of steps) {
     const target = fields.get(`${step} target`) ?? fields.get('task target');
     const effort = fields.get(`${step} effort`) ?? fields.get('task effort');
-    const source = (target ?? effort)?.source;
+    const vendor = fields.get(`${step} vendor`) ?? fields.get('task vendor');
+    const source = (target ?? effort ?? vendor)?.source;
     if (!source) continue;
     const pick: Pick = { ...target?.pick, ...effort?.pick };
-    const asked = [...new Set([...(target?.what ?? []), ...(effort?.what ?? [])])];
+    const asked = [...new Set([...(target?.what ?? []), ...(effort?.what ?? []), ...(vendor?.what ?? [])])];
     const what = `${step}: ${asked.join(', ')}`;
+    if (vendor?.pick.vendor !== undefined) {
+      if (pick.agent !== undefined && pick.agent !== vendor.pick.vendor) { ignored.push({ what, why: `vendor ${vendor.pick.vendor} and target ${pick.agent} name two vendors` }); continue; }
+      pick.agent = vendor.pick.vendor;
+    }
     const base = bases[step];
     const resolved = resolvePick(pick, base, cfg);
     if (typeof resolved === 'string') { ignored.push({ what, why: resolved }); continue; }

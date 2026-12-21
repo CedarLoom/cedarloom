@@ -3505,8 +3505,40 @@ msgid "ui.task.live.done"
 msgstr "Fertig, wenn"
 
 #. js-lingui-explicit-id
-msgid "ui.model.choice"
-msgstr "{scope, select, task {Alle Schritte} build {Bau} review {Review} other {Prüfung}}: {value}"
+msgid "ui.model.named"
+msgstr "{kind, select, model {{scope}: {value}} effort {{scope}, Aufwand: {value}} other {{scope}, Anbieter: {value}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.model.vendor-name"
+msgstr "{vendor, select, claude {Claude} codex {Codex} antigravity {Antigravity} opencode {OpenCode} other {{vendor}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.model.grade-name"
+msgstr "{grade, select, fast {Schnell} standard {Standard} frontier {Frontier} other {{grade}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.model.graded"
+msgstr "{grade} ({models})"
+
+#. js-lingui-explicit-id
+msgid "ui.model.effort-name"
+msgstr "{effort, select, low {Niedrig} medium {Mittel} high {Hoch} xhigh {Sehr hoch} max {Maximal} other {{effort}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.model.scope-name"
+msgstr "{scope, select, task {Alle Schritte} build {Bau} review {Review} verify {Prüfung} other {{scope}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.model.pair"
+msgstr "{vendor} hat kein Modell der Stufe {grade}"
+
+#. js-lingui-explicit-id
+msgid "ui.model.step-set"
+msgstr "{scope} von {issue} setzen"
+
+#. js-lingui-explicit-id
+msgid "ui.model.step-clear"
+msgstr "{scope} von {issue} entfernen"
 
 #. js-lingui-explicit-id
 msgid "ui.model.class"
@@ -3518,11 +3550,11 @@ msgstr "Vorgabe {texts}, gesetzt {from, select, app {in der App} other {über di
 
 #. js-lingui-explicit-id
 msgid "ui.model.pick"
-msgstr "{kind, select, model {Modell} other {Aufwand}} für {issue}"
+msgstr "{kind, select, model {Modell} effort {Aufwand} other {Anbieter}} von {scope} für {issue}"
 
 #. js-lingui-explicit-id
 msgid "ui.model.placeholder"
-msgstr "{kind, select, model {Modell} other {Aufwand}}"
+msgstr "{kind, select, model {Modell} effort {Aufwand} other {Beliebiger Anbieter}}"
 
 #. js-lingui-explicit-id
 msgid "ui.model.loading"
@@ -3547,6 +3579,10 @@ msgstr "Sein Modell wird gesetzt, während es auf den Start wartet, in der Warte
 #. js-lingui-explicit-id
 msgid "ui.model.set"
 msgstr "Setzen"
+
+#. js-lingui-explicit-id
+msgid "ui.model.discard"
+msgstr "Nicht gesendete Auswahl verwerfen"
 
 #. js-lingui-explicit-id
 msgid "ui.model.clear"

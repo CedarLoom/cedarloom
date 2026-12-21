@@ -4,6 +4,30 @@
   "title": "cedarloom model [set|clear] --json",
   "type": "object",
   "properties": {
+    "grades": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string"
+        },
+        "additionalProperties": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
     "overrides": {
       "type": "object",
       "properties": {},
@@ -37,6 +61,7 @@
     }
   },
   "required": [
+    "grades",
     "overrides"
   ]
 }

@@ -5,5 +5,19 @@
       "at": "2026-12-18T09:30:00.000Z",
       "texts": ["model:build:frontier", "effort:review:max"]
     }
+  },
+  "grades": {
+    "acme/site#14": {
+      "claude": {
+        "frontier": ["opus"],
+        "standard": ["sonnet"],
+        "fast": ["haiku"]
+      },
+      "codex": {
+        "frontier": ["gpt-6.2-sol"],
+        "standard": ["gpt-6.1-terra"],
+        "fast": ["gpt-6-luna"]
+      }
+    }
   }
 }

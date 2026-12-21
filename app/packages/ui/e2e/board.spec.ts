@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
   target,
@@ -231,6 +231,93 @@ test("the work board shows each running job's tokens against its cap, and a job 
     { task: 'acme/app#12', value: 'unlimited' },
     { task: 'acme/app#20', value: 'x2' },
   ]);
+});
+
+const OVERRIDE_STEPS = ['build', 'review', 'verify'];
+// The override texts of the task and of each step, as `cedarloom model choices` lists them.
+const overrideValues = {
+  model: ['fast', 'standard', 'frontier'],
+  effort: ['high', 'xhigh', 'max'],
+  vendor: ['claude', 'codex'],
+};
+const overrideChoices = ['', 'build:', 'review:', 'verify:'].flatMap((scope) =>
+  Object.entries(overrideValues).flatMap(([kind, values]) => values.map((value) => `${kind}:${scope}${value}`)),
+);
+const SET_AT = '2026-11-19T06:00:00.000Z';
+const overrideGrades = {
+  claude: { frontier: ['opus'], fast: ['haiku'] },
+  codex: { frontier: ['gpt-6.2-sol'], fast: ['gpt-6-luna'] },
+};
+
+const overridesOf = (texts: string[]): [number, unknown] => [
+  200,
+  {
+    overrides: texts.length === 0 ? {} : { 'acme/app#14': { from: 'app', at: SET_AT, texts } },
+    grades: { 'acme/app#14': overrideGrades },
+  },
+];
+
+// A vendor, a model and an effort for the Build step of the override form.
+const pickBuild = async (build: Locator): Promise<void> => {
+  const pick = async (field: string, option: string): Promise<void> => {
+    await build.getByRole('combobox', { name: `${field} of Build for acme/app#14` }).click();
+    await build.getByRole('option', { name: option }).click();
+  };
+  await pick('Vendor', 'Codex');
+  await pick('Model', 'Frontier (Codex GPT 6.2 Sol)');
+  await pick('Effort', 'Extra high');
+};
+
+// The Model control of a queue row: each step of the flow takes a vendor, a model and an effort of its own, set and cleared on its own.
+test('the Queue view sets and clears the override of one step with a vendor, a model and an effort', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+  let texts: string[] = [];
+  const overrides = (): [number, unknown] => overridesOf(texts);
+  const sent: unknown[] = [];
+  await changesWith(
+    page,
+    {
+      ...dashboards,
+      'GET /api/models': overrides,
+      'GET /api/model-choices': () => [
+        200,
+        { risk: 'elevated', steps: OVERRIDE_STEPS, grades: overrideGrades, choices: overrideChoices },
+      ],
+      'POST /api/models': (request) => {
+        const body: { issue: string; texts: string[]; expect: string } = request.postDataJSON();
+        sent.push(body);
+        texts = body.texts;
+        return overrides();
+      },
+    },
+    '/board?tab=queue',
+  );
+  await page.getByRole('button', { name: 'Model of acme/app#14: Class default' }).click();
+  const form = page.getByRole('dialog');
+  const build = form.getByRole('group', { name: 'Build' });
+  await pickBuild(build);
+  const box = await form.boundingBox();
+  await build.getByRole('button', { name: 'Set Build of acme/app#14' }).click();
+  await expect
+    .poll(() => sent)
+    .toEqual([
+      {
+        issue: 'acme/app#14',
+        texts: ['vendor:build:codex', 'model:build:frontier', 'effort:build:xhigh'],
+        expect: 'none',
+      },
+    ]);
+  // Setting a step moves nothing: the form keeps its size, and the other steps stay as they were.
+  expect(await form.boundingBox()).toEqual(box);
+  await expect(form.getByRole('button', { name: 'Clear Review of acme/app#14' })).toBeDisabled();
+  await inBothSchemes(page, 'queue-model');
+  await build.getByRole('button', { name: 'Clear Build of acme/app#14' }).click();
+  // The clear is built from the override just set, so the watcher refuses it where another session changed it since.
+  await expect.poll(() => sent.at(-1)).toEqual({ issue: 'acme/app#14', texts: [], expect: SET_AT });
+  // The refetch after the clear shows no stored Build override, so its Clear is disabled.
+  await expect(build.getByRole('button', { name: 'Clear Build of acme/app#14' })).toBeDisabled();
 });
 
 test('the Queue view moves local entries to the top or the bottom with the queue command', async ({ page }) => {
