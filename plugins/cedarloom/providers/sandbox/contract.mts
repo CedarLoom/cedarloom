@@ -6,6 +6,8 @@ import { docker, podman } from './container.mts';
 import { none } from './none.mts';
 import { srt } from './srt.mts';
 
+// An engine network's name, as sandboxNetwork takes it.
+export const NETWORK = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 // A program, its arguments and its whole environment.
 export type Command = { file: string; args: string[]; env: NodeJS.ProcessEnv };
 // What a sandbox needs to know of a job, each path absolute on the host: the job folder, the worktree, the clone the job was made from
