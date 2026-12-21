@@ -1,6 +1,6 @@
 // The installed CedarLoom plugin: which agent's install the command runs, where its folder is, the user config and the state folder,
 // and the plugin's watcher, config loader and providers run as child processes from that folder.
-import { chmodSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { call, calls, type Capability } from './host.mts';
@@ -266,11 +266,15 @@ export function pluginFolder(agent = pluginAgent()): string {
   if (install.version !== VERSION && !mismatchAllowed) throw new Error(`cedarloom ${VERSION} does not run ${PLUGIN} ${install.version} in ${PLUGIN_AGENTS[agent].name}; bring both to one version: ${versionFix(agent, install.version)}`);
   return install.folder;
 }
-export const loaderPath = (agent?: PluginAgent) => join(pluginFolder(agent), 'core', 'config.mts');
+// A script of a plugin folder, by its source path (x.mts): a built host bundle holds it as x.mjs.
+export const scriptIn = (folder: string, ...path: string[]) => join(folder, ...path).replace(/\.mts$/, existsSync(join(folder, 'core', 'config.mjs')) ? '.mjs' : '.mts');
+// A script of the installed plugin.
+export const pluginScript = (...path: string[]) => scriptIn(pluginFolder(), ...path);
+export const loaderPath = (agent?: PluginAgent) => scriptIn(pluginFolder(agent), 'core', 'config.mts');
 // A host call of the installed plugin (host.mts): one operation on the providers repo's config names, the user config's for null; and
 // several calls of one operation at once.
-export const host = <T,>(capability: Capability, operation: string, repo: string | null, ...args: unknown[]) => call<T>(join(pluginFolder(), 'providers', 'call.mts'), capability, operation, repo, ...args);
-export const hostEach = <T,>(capability: Capability, operation: string, list: { repo: string | null; args: unknown[] }[]) => calls<T>(join(pluginFolder(), 'providers', 'call.mts'), capability, operation, list);
+export const host = <T,>(capability: Capability, operation: string, repo: string | null, ...args: unknown[]) => call<T>(pluginScript('providers', 'call.mts'), capability, operation, repo, ...args);
+export const hostEach = <T,>(capability: Capability, operation: string, list: { repo: string | null; args: unknown[] }[]) => calls<T>(pluginScript('providers', 'call.mts'), capability, operation, list);
 // A plugin folder's config loader, as its own hooks/claude-code.json starts it on SessionStart (node <script> . --hook), so a folder
 // of any version names its own; undefined when the file names none in the plugin folder.
 export const loaderOf = (plugin: string) => {
@@ -280,7 +284,7 @@ export const loaderOf = (plugin: string) => {
   for (const group of Array.isArray(groups) ? (groups as { hooks?: unknown }[]) : []) {
     for (const hook of Array.isArray(group?.hooks) ? (group.hooks as { command?: unknown; args?: unknown }[]) : []) {
       const [script, ...rest] = Array.isArray(hook?.args) ? (hook.args as unknown[]) : [];
-      if (hook?.command !== 'node' || typeof script !== 'string' || !script.startsWith(ROOT) || !script.endsWith('/config.mts') || !rest.includes('--hook')) continue;
+      if (hook?.command !== 'node' || typeof script !== 'string' || !script.startsWith(ROOT) || !/\/config\.m[jt]s$/.test(script) || !rest.includes('--hook')) continue;
       const path = script.slice(ROOT.length);
       if (path.split('/').every((part) => part !== '' && part !== '.' && part !== '..')) return join(plugin, path);
     }
@@ -291,11 +295,11 @@ export const loaderOf = (plugin: string) => {
 // end while the watcher still polls, and status when its log or user config could not be read.
 export function watcher<T = Record<string, unknown>>(...args: string[]): T {
   // A whole store, such as attention's marks, can pass spawnSync's default 1 MiB of output.
-  return watcherAnswer<T>(args, run(process.execPath, [join(pluginFolder(), 'watcher', 'cedarloom.mts'), ...args], { maxBuffer: 2 ** 30 }));
+  return watcherAnswer<T>(args, run(process.execPath, [pluginScript('watcher', 'cedarloom.mts'), ...args], { maxBuffer: 2 ** 30 }));
 }
 // watcher, without waiting for the script, so other reads run meanwhile.
 export async function watcherAsync<T = Record<string, unknown>>(...args: string[]): Promise<T> {
-  return watcherAnswer<T>(args, await started(process.execPath, [join(pluginFolder(), 'watcher', 'cedarloom.mts'), ...args]));
+  return watcherAnswer<T>(args, await started(process.execPath, [pluginScript('watcher', 'cedarloom.mts'), ...args]));
 }
 function watcherAnswer<T>(args: string[], out: ReturnType<typeof run>): T {
   if (out.status !== 0 && !(out.status === 1 && out.stdout)) throw new Error(out.stderr || `the watcher's ${args[0]} failed`);
