@@ -120,7 +120,7 @@ const resolveCommand = (command: string, args: readonly string[]): Launch | { re
 };
 
 /** Ends a started process and the processes it started: on Windows the whole tree, which a kill of cmd.exe alone leaves running. */
-const endTree = (child: ChildProcess): void => {
+const endTree = (child: ChildProcess, kill: () => boolean = () => child.kill()): void => {
   if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
   if (process.platform === 'win32') {
     execFile(
@@ -128,7 +128,7 @@ const endTree = (child: ChildProcess): void => {
       ['/T', '/F', '/PID', String(child.pid)],
       { windowsHide: true, timeout: 10000 },
       (error) => {
-        if (error) child.kill();
+        if (error) kill();
       },
     );
     return;
@@ -138,6 +138,16 @@ const endTree = (child: ChildProcess): void => {
   } catch {
     // The group already ended.
   }
+};
+
+// execFile ends a command at its timeout or output limit with `kill`, which on Windows reaches cmd.exe alone: it ends the tree, and tells `onEnd`.
+const killTree = (child: ChildProcess, onEnd: () => void): void => {
+  const kill = child.kill.bind(child);
+  child.kill = () => {
+    onEnd();
+    endTree(child, kill);
+    return true;
+  };
 };
 
 const run = (
@@ -158,6 +168,7 @@ const run = (
     }
     const timeout = timeoutFor(command, args);
     const env = envFor(command, args, process.env);
+    let ended = false;
     const child = execFile(
       how.file,
       how.args,
@@ -171,14 +182,15 @@ const run = (
         ...(env === undefined ? {} : { env }),
       },
       (error, stdout, stderr) => {
-        if (error === null) resolve({ exitCode: 0, stdout, stderr });
+        // taskkill makes the command exit with a code, where a kill by signal would reject as one stopped early.
+        if (ended && error !== null) reject(Object.assign(error, { signal: 'SIGTERM' }));
+        else if (error === null) resolve({ exitCode: 0, stdout, stderr });
         else if (error.code === 'ENOENT') resolve(null);
         else if (typeof error.code === 'number') resolve({ exitCode: error.code, stdout, stderr });
         else reject(error);
       },
     );
-    // execFile ends a command at its timeout or output limit with `kill`, which on Windows reaches cmd.exe alone.
-    if (process.platform === 'win32') child.kill = () => (endTree(child), true);
+    if (process.platform === 'win32') killTree(child, () => (ended = true));
     if (child.stdin !== null) {
       // Stdin write errors (such as EPIPE when the child exits early) are ignored; the execFile callback reports the exit status.
       child.stdin.on('error', () => {});
