@@ -136,12 +136,12 @@ export const SUITE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 // The monitor's switches in the user config, with their defaults: scripts runs the usage scan, the task tokens, the session's
 // repository line and the watcher's daily mishap detectors; mishaps adds the mishap line to each session; analyze runs the watcher's
 // weekly analysis, which spends this machine's usage and files issues from its logs.
-const MONITOR = { scripts: true, mishaps: false, analyze: false };
+const MONITOR = { scripts: true, mishaps: true, analyze: false };
 // The days a flow point step runs without a hold before kaizen.mts --propose proposes its removal (kaizen.unusedFenceDays).
 const UNUSED_FENCE_DAYS = 30;
 // How a session starts: here (the user answers its questions) or away.
 const MODES = ['here', 'away'];
-// The user config's keys; `monitor` holds the monitor's switches and the mishap log's folder, which mishap.mts reads and checks alone, and `rules` the
+// The user config's keys; `monitor` holds the monitor's switches and the mishap log's folder, which the kaizen skill's mishap.mts reads and checks alone, and `rules` the
 // organization's rules file (organizationRules), and in a repos section that repository's local rules file (localRules). A project config holds
 // neither: it must not add instructions to every session.
 // needsHuman at its top level takes only never or a level of levels, which overrides every repository's level (watch entries and project

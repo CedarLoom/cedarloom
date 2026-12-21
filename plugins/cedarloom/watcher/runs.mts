@@ -17,9 +17,8 @@ import { diffReviewers, ofSplit, userSuite, withModel, type Suite } from '../ben
 import { CHILD_ARGS, judges as judgesOf } from '../monitor/score.mts';
 import { fileRunPlan } from './schedules.mts';
 import { ANALYZE_AT, ANALYZE_REPO, analyzeBrief, analyzeDue, analyzes, draftBody, skipped, toFile, type Cause } from './analyze.mts';
-import { folder as mishapFolder } from '../monitor/mishap.mts';
 import { PAUSED } from './watch.mts';
-import { type Candidate, cloneOf, type Config, DIR, exec, isPaused, type Job, KAIZEN, labelsOf, LEFTOVER, LEFTOVER_LOG, LEFTOVER_SUITE, live, loader, log, type Memory, message, MISHAP, note, noteHeld, ownerStep, ownRepository, type Poll, readJson, repositoryOf, type Role, SCHEDULES, trackerOf, watched, writeJson } from './common.mts';
+import { type Candidate, cloneOf, type Config, DIR, exec, isPaused, type Job, KAIZEN, labelsOf, LEFTOVER, LEFTOVER_LOG, LEFTOVER_SUITE, live, loader, log, type Memory, message, SKILL_RUN, note, noteHeld, ownerStep, ownRepository, type Poll, readJson, repositoryOf, type Role, SCHEDULES, trackerOf, watched, writeJson } from './common.mts';
 import { admitted, MIN_ROOM, queue, scopeHeld, startWorker } from './starts.mts';
 import { listRuns } from '../core/journal.mts';
 import { isFlowRun } from './flow-runner.mts';
@@ -81,8 +80,11 @@ export function pollAnalyze(repo: string, clone: () => string, base: string, cfg
 }
 // The open issues of repo, for skipped(): shortcut: the newest 1000.
 const openIssues = (repo: string) => trackerOf(repo).list(repo, { state: 'open', limit: 1000 });
-const mishapCauses = () => (JSON.parse(exec(process.execPath, [MISHAP, 'list', '--json'])) as { schema_version: number; causes: Cause[] });
-// The analysis's brief (analyzeBrief): mishap.mts list --json and the cause files in the mishap folder, without the causes skipped()
+const mishapList = (...args: string[]) => exec(process.execPath, [SKILL_RUN, 'kaizen', 'mishap.mts', 'list', ...args]);
+const mishapCauses = () => (JSON.parse(mishapList('--json')) as { schema_version: number; causes: Cause[] });
+// The mishap folder, the first line of the plain list: `folder: <path>`.
+const mishapFolder = () => mishapList().split('\n')[0]!.replace(/^folder: /, '');
+// The analysis's brief (analyzeBrief): the mishap list --json and the cause files in the mishap folder, without the causes skipped()
 // skips by repo's open issues, and kaizen.mts of the last 7 days, without and with --rows; null when no cause is left.
 function analysisBrief(repo: string): string | null {
   const doc = mishapCauses();

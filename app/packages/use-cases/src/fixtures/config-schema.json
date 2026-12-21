@@ -1849,7 +1849,7 @@
         },
         "mishaps": {
           "type": "boolean",
-          "default": false,
+          "default": true,
           "description": "The monitor's mishaps switch."
         },
         "analyze": {

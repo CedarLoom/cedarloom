@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { hosted, runner } from '../core/registry.mts';
 import { hookSettings, resolveConfig, USAGE_REPO } from '../core/config.mts';
+import { skillScript } from '../core/skills.mts';
 import { stateFolder } from '../core/state.mts';
 import { holds, readLog } from '../shared/log.mts';
 import { fold, hoursToMerge, medians, read, rounds, score, shares, tokensKnown, total, type Shares, type Tokens } from '../watcher/tasks.mts';
@@ -166,7 +167,10 @@ function report(args: string[]) {
     writeFileSync(`${readyFile}.${process.pid}`, JSON.stringify(Object.fromEntries(known)));
     renameSync(`${readyFile}.${process.pid}`, readyFile);
   }
-  const mishaps = json('mishap.mts', ['list', '--json']) as { causes: { places: { repo: string | null }[] }[] };
+  // The mishap log is the skills package's: without its script the report holds an empty log, and a warning says why.
+  const noLog = skillScript('kaizen', 'mishap.mts') === null;
+  if (noLog) console.error('report: no mishap.mts of the kaizen skill: install the cedarloom-skills plugin to include the mishap log');
+  const mishaps = (noLog ? { schema_version: 1, causes: [] } : json('../core/skill-run.mts', ['kaizen', 'mishap.mts', 'list', '--json'])) as { causes: { places: { repo: string | null }[] }[] };
   if (values['hash-projects']) for (const place of mishaps.causes.flatMap((c) => c.places)) place.repo &&= hashed(place.repo);
   // --agent keeps the tasks with their most tokens on that agent.
   const data = JSON.stringify({ scan, mishaps, tasks: values.agent === undefined ? rows : rows.filter((r) => r.agent === values.agent), held: held(join(dir, 'watcher'), scan.since) });

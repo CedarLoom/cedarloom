@@ -7,6 +7,7 @@ import { delimiter, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { jobContainers, removeContainers } from '../providers/session/containers.mts';
 import { hookFreeGit } from '../core/git.mts';
+import { stagedSkills } from './bundled.mjs';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, jobsAt, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepSessions } from '../watcher/cleanup.mts';
 import { readLog, rotate } from '../shared/log.mts';
 import { decide, salvage } from '../providers/session/salvage.mts';
@@ -578,10 +579,10 @@ test('watcher cleanup: the daily detect records the mishaps of the watcher\'s fi
   // Three failed ends in a row of one agent and model.
   writeFileSync(join(watcher, 'tasks.jsonl'), [1, 2, 3].map((n) => JSON.stringify({ event: 'ended', at: `2026-11-0${n}T00:00:00.000Z`, repo: 'o/r', issue: n, pr: null, agent: 'gemini', model: 'g-pro', outcome: 'failed' })).join('\n') + '\n');
   // The watcher reads XDG_STATE_HOME on import. An empty PATH finds no lsof or container engine, so the cleanup touches nothing of this machine.
-  const keys = ['XDG_STATE_HOME', 'XDG_CONFIG_HOME', 'PATH', 'HOME', 'CLAUDE_CODE_TMPDIR'];
+  const keys = ['XDG_STATE_HOME', 'XDG_CONFIG_HOME', 'PATH', 'HOME', 'CLAUDE_CODE_TMPDIR', 'CEDARLOOM_SKILLS_DIR'];
   const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
   t.after(() => { for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v; });
-  Object.assign(process.env, { XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), PATH: join(root, 'bin'), HOME: root, CLAUDE_CODE_TMPDIR: join(root, 'scratch') });
+  Object.assign(process.env, { XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), PATH: join(root, 'bin'), HOME: root, CLAUDE_CODE_TMPDIR: join(root, 'scratch'), CEDARLOOM_SKILLS_DIR: stagedSkills() });
   const { cleanup } = await import('../watcher/cedarloom.mts');
   cleanup([], 7, false, null);
   assert.equal(existsSync(mishaps), false);

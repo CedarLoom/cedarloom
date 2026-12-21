@@ -477,9 +477,9 @@ Prints each agent's accounts with their 5-hour and 7-day use in percent, each wi
 
 ### `cedarloom mishaps [--json]`
 
-Runs the plugin's `mishap.mts list` and prints the [mishap log](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/rules.md#mishap-log) by cause: its Seen count, slug and status.
+Runs the `list` of the `kaizen` skill's `mishap.mts`, of `@cedarloom/skills`, and prints the [mishap log](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/rules.md#mishap-log) by cause: its Seen count, slug and status.
 
-- `--json` runs `mishap.mts list --json`, which prints per cause its slug, kind, status, status date, Seen dates, the repository of each Seen line and, for an accepted or done cause, its Seen rates before and after the status date ([Mishap trends](https://github.com/CedarLoom/cedarloom/blob/main/docs/monitor.md#mishap-trends)); never its text or cost.
+- `--json` runs its `list --json`, which prints per cause its slug, kind, status, status date, Seen dates, the repository of each Seen line and, for an accepted or done cause, its Seen rates before and after the status date ([Mishap trends](https://github.com/CedarLoom/cedarloom/blob/main/docs/monitor.md#mishap-trends)); never its text or cost.
 
 ### `cedarloom todo [--json | --script <file>] [--refresh]`
 

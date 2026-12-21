@@ -5,6 +5,10 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { stagedSkills } from './bundled.mjs';
+
+// report.mts reads the mishap log through the skills script.
+process.env.CEDARLOOM_SKILLS_DIR = stagedSkills();
 
 const SCRIPT = fileURLToPath(new URL('../monitor/report.mts', import.meta.url));
 const FIXTURES = fileURLToPath(new URL('fixtures', import.meta.url));
@@ -149,4 +153,12 @@ test('report: a ready label time read once is not read from GitHub again, and an
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(JSON.parse(r.stdout).tasks.map(({ repo, lead }) => ({ repo, lead })), [{ repo: 'acme/widget', lead: 12 }, { repo: 'acme/tool', lead: null }]);
   assert.match(r.stderr, /the ready label of 1 merged issues not read, .*acme\/tool#6: HTTP 503/);
+});
+
+test('report: without the skills the mishap log is empty and a warning says so', () => {
+  const root = mkdtempSync(join(tmpdir(), 'report-'));
+  const r = spawnSync(process.execPath, [SCRIPT, '--since', 'all'], { env: { ...process.env, CEDARLOOM_SKILLS_DIR: join(root, 'absent'), CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout).mishaps, { schema_version: 1, causes: [] });
+  assert.match(r.stderr, /install the cedarloom-skills plugin/);
 });

@@ -88,6 +88,8 @@ export const WORKER = fileURLToPath(new URL('../instructions/worker.md', import.
 // The config loader, run as a command for each read.
 const LOADER = fileURLToPath(new URL('../core/config.mts', import.meta.url));
 export const MISHAP = fileURLToPath(new URL('../monitor/mishap.mts', import.meta.url));
+// Runs a script of the installed skills (core/skill-run.mts): the mishap log's list is the kaizen skill's.
+export const SKILL_RUN = fileURLToPath(new URL('../core/skill-run.mts', import.meta.url));
 export const KAIZEN = fileURLToPath(new URL('../monitor/kaizen.mts', import.meta.url));
 export const WORKFLOW = fileURLToPath(new URL('../skills/workflow/SKILL.md', import.meta.url));
 export const COMMIT = /^[0-9a-f]{40}$/;

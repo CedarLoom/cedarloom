@@ -1454,7 +1454,7 @@ async function main(c: Command) {
       return console.log(table(['JOB', 'REPOSITORY', 'PR', 'AGE', 'SIZE', 'VERDICT'], out.rows.map((r) => [r.job.slice(0, 8), r.repo ?? '-', r.pr === null ? '-' : `#${r.pr}`, `${r.age}d`, r.bytes === null ? '?' : gib(r.bytes), r.verdict]), 1, out.rows.map((r) => r.reason)));
     }
     case 'mishaps': {
-      const out = run(process.execPath, [pluginScript('monitor', 'mishap.mts'), 'list', ...(c.json ? ['--json'] : [])], { maxBuffer: 2 ** 30 });
+      const out = run(process.execPath, [pluginScript('core', 'skill-run.mts'), 'kaizen', 'mishap.mts', 'list', ...(c.json ? ['--json'] : [])], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the mishap list failed');
       return process.stdout.write(out.stdout);
     }
