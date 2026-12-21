@@ -108,7 +108,7 @@ export function parseDraft(raw: unknown): FlowDraft {
     if (tr['title'] !== undefined && (typeof tr['title'] !== 'string' || !DRAFT_ONE_LINE.test(tr['title'].trim()))) {
       throw new Error('ticket.title must be a single line up to 256 characters without control characters');
     }
-    out.ticket = { ...(tr['title'] === undefined ? {} : { title: (tr['title'] as string).trim() }), body: tr['body'] };
+    out.ticket = { ...(tr['title'] === undefined ? {} : { title: tr['title'].trim() }), body: tr['body'] };
   }
   if (obj['parts'] !== undefined) {
     if (!Array.isArray(obj['parts'])) throw new Error('parts must be an array');
