@@ -226,6 +226,12 @@
       "description": "Files or folders from the repository root, each covering everything below it, that the watcher never merges a change to, besides its built-in list. Entries add up over the config layers; no wildcards. Add the paths whose changes you review yourself, such as deploy configuration or a script a secret-holding workflow runs.",
       "examples": [["infra", "deploy/prod/"]]
     },
+    "generated": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^(?!\\/)(?!.*\\/$)(?!(?:.*\\/)?\\.{1,2}(?:\\/|$))(?!.*\\/\\/)[^\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$" },
+      "description": "Path globs from the repository root of files a tool generates, besides the built-in lockfiles, *.generated.* files and screenshot folders: * and ? within a segment, ** across segments. A merge conflict in these files alone, in their contents, starts a regenerate job instead of a worker: it takes the base's side and runs flow.points.followUp.conflict. Entries add up over the config layers.",
+      "examples": [["cli/contract/contract.json", "**/*-snapshots/*.png"]]
+    },
     "trustedAuthors": {
       "type": "array",
       "items": {
