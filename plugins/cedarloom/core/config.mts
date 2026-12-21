@@ -2058,13 +2058,21 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const triggerSources: [string, Layer][] = Object.keys(mergedTriggers).map((name) => [`flow.triggers.${name}`, 'default']);
   const triggerEnabledSources: [string, Layer][] = Object.keys(mergedTriggers).map((name) => [`flow.triggers.${name}.enabled`, 'default']);
   const defaultsSwitched = new Set<string>();
-  for (const { layer, path, settings } of found) {
+  // The user config's refused triggers of every layer, so one refusal names them all.
+  const refusedTriggers: string[] = [];
+  for (const { layer, path, at, settings } of found) {
     if (layer === 'default') continue;
+    // The project config is another file, read only once the user config's triggers pass.
+    if (layer === 'project' && refusedTriggers.length) break;
     const raw = valueAt(settings, ['flow', 'triggers']);
     if (raw === undefined) continue;
-    const res = mergeTriggers(mergedTriggers, raw, layer, 'flow.triggers');
-    res.errors.push(...defaultTriggerErrors(raw, 'flow.triggers', defaultsSwitched));
-    if (res.errors.length) throw new Refused(res.errors.map((e) => `${path}: ${e}`).join('\n'), layer === 'project' ? 'project' : 'user');
+    // An owners or repos section is named before its key (at ends in models), so a refusal says which one holds it.
+    const key = `${at.slice(0, -'models'.length)}flow.triggers`;
+    const res = mergeTriggers(mergedTriggers, raw, layer, key);
+    res.errors.push(...defaultTriggerErrors(raw, key, defaultsSwitched));
+    const lines = res.errors.map((e) => `${path}: ${e}`);
+    if (lines.length && layer === 'project') throw new Refused(lines.join('\n'), 'project');
+    refusedTriggers.push(...lines);
     for (const [k, v] of Object.entries(res.triggers)) mergedTriggers[k] = v;
     if (isObject(raw)) {
       for (const name of Object.keys(raw)) {
@@ -2076,6 +2084,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
       }
     }
   }
+  if (refusedTriggers.length) throw new Refused(refusedTriggers.join('\n'), 'user');
   // Every default trigger but build, which ships on, is off until a layer switches it.
   for (const name of DEFAULT_TRIGGERS) if (name !== 'build' && !defaultsSwitched.has(name)) mergedTriggers[name]!.enabled = false;
   for (const [name, spec] of Object.entries(mergedTriggers)) {

@@ -204,6 +204,33 @@ function inRepository(env) {
   return { folder, project: join(folder, 'cedarloom.json'), set: (...args) => spawnSync(process.execPath, [CLI, 'config', 'set', ...args], { cwd: folder, env, encoding: 'utf8' }) };
 }
 
+test('cli: config set removes a refused key from a refused config, inside its repository too, and writes nothing that repairs nothing', () => {
+  const ready = { flow: { triggers: { ready: { enabled: false } } } };
+  const { env, file } = setup(JSON.stringify({ ...ready, repos: { 'Acme/Site': ready } }));
+  const { set } = inRepository(env);
+  const other = set('--scope', 'local', 'merge', 'true');
+  assert.equal(other.status, 1);
+  assert.match(other.stderr, /^not written: /);
+  const local = set('--scope', 'local', 'flow.triggers.ready', 'null');
+  assert.equal(local.status, 0, local.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).repos['Acme/Site'].flow.triggers, {});
+  const user = set('flow.triggers.ready', 'null');
+  assert.equal(user.status, 0, user.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).flow.triggers, {});
+});
+
+test('cli: update names the refused keys of repos entries last, though the config outside them is accepted', () => {
+  const { home, cli } = setup(JSON.stringify({ repos: { 'o/r': { flow: { triggers: { ready: { enabled: false } } } } } }));
+  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'claude'), '#!/bin/sh\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'npm'), `#!/bin/sh\nif [ "$1" = view ]; then echo '${VERSION}'; fi\n`, { mode: 0o755 });
+  const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('update');
+  assert.equal(out.status, 1, out.stderr);
+  assert.match(out.stderr, /repos\["o\/r"\]\.flow\.triggers\.ready\./);
+});
+
 test('cli: config schema matches config set: each key and feature takes a value of its form exactly in the scopes it names, and a project config only turns an on-only feature on', async () => {
   const { cli } = setup('{}');
   const schema = JSON.parse(cli('config', 'schema', '--json').stdout);

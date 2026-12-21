@@ -75,13 +75,29 @@ function write(c: Command | Command[], planned?: Buffer | null, quiet = false) {
     const named = repo ? ['--repo', repo] : [];
     // Checked with the other layers of the folder here, as the hooks read them: a project config over the user config and the local
     // section, a user config under the project config.
-    const out = scope === 'project'
+    const loaded = () => (scope === 'project'
       ? run(process.execPath, [loader, '--repository', candidate, ...named, '--json'], { cwd: check })
-      : run(process.execPath, [loader, ...(scope === 'local' || scope === 'owner' ? ['--repository', join(process.cwd(), 'cedarloom.json')] : []), ...named, '--json'], { cwd: check, env: { ...process.env, XDG_CONFIG_HOME: check } });
-    if (out.status !== 0) throw new Error(`not written: the loader refuses the result:\n${out.stderr.replaceAll(candidate, file)}`);
-    // A project key this plugin version does not know is written, as a newer version's may be, and named.
-    const { ignored } = JSON.parse(out.stdout) as { ignored: string[] };
-    if (ignored.length) console.error(`warning: ${file}: keys this plugin version does not know, ignored: ${ignored.join(', ')}`);
+      : run(process.execPath, [loader, ...(scope === 'local' || scope === 'owner' ? ['--repository', join(process.cwd(), 'cedarloom.json')] : []), ...named, '--json'], { cwd: check, env: { ...process.env, XDG_CONFIG_HOME: check } }));
+    const out = loaded();
+    if (out.status !== 0) {
+      // A write that repairs a config already refused goes through: it takes a refusal away and adds none, or removes a key, which
+      // can show the refusal of a later check.
+      const refusals = (stderr: string) => stderr.replaceAll(candidate, file).split('\n').filter(Boolean);
+      const now = refusals(out.stderr);
+      let before: string[] = [];
+      if (old) {
+        writeFileSync(candidate, old.bytes);
+        const was = loaded();
+        if (was.status !== 0) before = refusals(was.stderr);
+      }
+      const removes = one?.name === 'config set' && one.value === null;
+      if (!before.some((line) => !now.includes(line)) || (!removes && now.some((line) => !before.includes(line)))) throw new Error(`not written: the loader refuses the result:\n${now.join('\n')}`);
+      console.error(`warning: ${file}: still refused:\n${now.join('\n')}`);
+    } else {
+      // A project key this plugin version does not know is written, as a newer version's may be, and named.
+      const { ignored } = JSON.parse(out.stdout) as { ignored: string[] };
+      if (ignored.length) console.error(`warning: ${file}: keys this plugin version does not know, ignored: ${ignored.join(', ')}`);
+    }
   } finally {
     rmSync(check, { recursive: true, force: true });
   }
@@ -116,9 +132,12 @@ async function triggerEvents(json: boolean) {
   console.log(printable(labelsError ? `labels: not read, ${labelsError}` : `labels: ${labels !== null ? labels.join(', ') || 'none' : doc.repo ? 'the issues provider keeps no label list' : 'no repository here'}`));
 }
 
-// The repository here, as the loader finds it from origin; null without one.
+// The repository here, as the loader finds it from origin; null without one. Read without the user config, which may be refused:
+// the command that repairs it needs the repository too.
 function repoHere(): string | null {
-  const here = run(process.execPath, [loaderPath(), process.cwd(), '--json']);
+  const empty = mkdtempSync(join(tmpdir(), 'cedarloom-'));
+  let here;
+  try { here = run(process.execPath, [loaderPath(), process.cwd(), '--json'], { env: { ...process.env, XDG_CONFIG_HOME: empty } }); } finally { rmSync(empty, { recursive: true, force: true }); }
   if (here.status !== 0) throw new Error(`not written: the config here is refused, fix it first:\n${here.stderr}`);
   const { repo } = JSON.parse(here.stdout) as { repo?: string | null };
   if (repo === undefined) throw new Error('the installed plugin names no repository here; update both to one version: cedarloom update');
@@ -976,15 +995,28 @@ async function updateSteps(step: Step) {
   // starting. Its refusal, which names each key, comes last.
   Object.assign(step, { at: 'reading the user config', next: 'cedarloom config show' });
   const check = run(process.execPath, [loaderPath(), '--json'], { cwd: tmpdir() });
-  if (check.status !== 0) {
+  const refused = [...new Set([check.status === 0 ? '' : check.stderr, ...await sectionRefusals()].join('\n').split('\n').filter(Boolean))].join('\n');
+  const report = (before: string, after: string) => {
     process.exitCode = 1;
-    const kept = running ? `${endFirst ? 'watcher not restarted' : 'watcher kept running on the version before'}: ` : `updated to ${version}, but `;
-    return console.error(`${kept}the new version refuses the user config: ${check.stderr}\nFix ${userFile()}${running ? `, then run cedarloom ${endFirst ? 'start' : 'update again'}` : ''}.`);
-  }
-  if (!running) return;
+    console.error(`${before}the new version refuses the user config: ${refused}\nFix ${userFile()}${after}.`);
+  };
+  const updated = `updated to ${version}, but `;
+  if (check.status !== 0) return report(running ? `${endFirst ? 'watcher not restarted' : 'watcher kept running on the version before'}: ` : updated, running ? `, then run cedarloom ${endFirst ? 'start' : 'update again'}` : '');
   Object.assign(step, { at: 'restarting the watcher', next: 'cedarloom status, then cedarloom start' });
-  if (!endFirst && !ended('watcher not restarted: it ends after the poll it runs; its workers keep running. Run cedarloom start once cedarloom status says not running.')) return;
-  start(false);
+  if (running && (endFirst || ended('watcher not restarted: it ends after the poll it runs; its workers keep running. Run cedarloom start once cedarloom status says not running.'))) start(false);
+  // A refused section stops its repositories only, not the watcher.
+  if (refused) report(updated, '');
+}
+// The refusals of the user config's owners and repos sections, which the loader reads only for a repository of theirs.
+async function sectionRefusals(): Promise<string[]> {
+  let doc: unknown;
+  // A file that cannot be read is the plain check's to name.
+  try { doc = JSON.parse(readFileSync(userFile(), 'utf8')); } catch { return []; }
+  const keys = (name: string) => Object.keys(isObject(doc) && isObject(doc[name]) ? doc[name] : {});
+  const repos = [...keys('repos'), ...keys('owners').map((login) => `${login}/_`)].filter((r) => REPO.test(r));
+  if (!repos.length) return [];
+  const configs = await configsOf(new Map(repos.map((r) => [r, null])));
+  return [...configs].flatMap(([repo, cfg]) => (cfg instanceof Error ? [cfg.message.slice(repo.length + 2)] : []));
 }
 // Ends the watcher for an update; false with the message, exit status 1, while it still runs its poll.
 function ended(message: string) {
