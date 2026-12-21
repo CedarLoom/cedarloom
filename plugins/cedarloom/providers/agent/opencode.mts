@@ -7,6 +7,7 @@ import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Account, AgentUsage, Worker, WorkerProvider } from './contract.mts';
+import { servesHost } from './installs.mts';
 import { isObject, lastJson, reading, text } from './usage.mts';
 
 // The session errors of a usage limit (packages/core/src/session/to-session-error.ts); OpenCode retries a passing rate limit itself,
@@ -15,7 +16,6 @@ const LIMITS = ['provider.rate-limit', 'provider.quota', 'provider.free-limit', 
 // What a checkout may hold that OpenCode loads as project config, its plugins among them (packages/core/src/config/discovery.ts).
 const PROJECT_CONFIG = ['.opencode', 'opencode.json', 'opencode.jsonc'];
 const PLUGIN = 'cedarloom';
-const PLUGIN_FOLDER = fileURLToPath(new URL('../..', import.meta.url));
 
 // --auto approves every permission no rule denies; the guard's hook runs before the permission rules.
 const flags = ({ mode, model, effort }: Worker) => [...(mode === 'auto' || mode === 'bypassPermissions' ? ['--auto'] : []), ...(model === undefined ? [] : ['--model', `${model}${effort === undefined ? '' : `#${effort}`}`])];
@@ -42,7 +42,8 @@ export function configDir(env: NodeJS.ProcessEnv): string {
   return env['OPENCODE_CONFIG_DIR'] || join(home, 'opencode');
 }
 
-// What keeps an OpenCode worker from the CedarLoom hooks, or null: the global opencode.json must list this plugin folder in plugins,
+// What keeps an OpenCode worker from the CedarLoom hooks, or null: the global opencode.json must list the plugin's OpenCode folder (this
+// one, or the OpenCode bundle beside another host's) in plugins,
 // and a later "-<id>" entry or a pattern of it ("-*", "-<prefix>.*") turns it off until a later "<id>" turns it back on, as the
 // cedarloom command's check reads it. shortcut: reads opencode.json as plain JSON, never opencode.jsonc, as that check does.
 export function hooksOff(env: NodeJS.ProcessEnv): string | null {
@@ -54,8 +55,12 @@ export function hooksOff(env: NodeJS.ProcessEnv): string | null {
     if (typeof e !== 'string' || !/^(\.{0,2}\/|file:\/\/)/.test(e)) return undefined;
     try { return resolve(dirname(file), e.startsWith('file://') ? fileURLToPath(e) : e); } catch { return undefined; }
   };
-  const at = entries.findIndex((e) => folder(e) === resolve(PLUGIN_FOLDER));
-  if (at < 0) return `add "${PLUGIN_FOLDER}" to plugins in ${file}`;
+  const ours = (f: string | undefined) => {
+    if (f === undefined || !servesHost(f, 'opencode')) return false;
+    try { return (JSON.parse(readFileSync(join(f, 'package.json'), 'utf8')) as { name?: unknown }).name === PLUGIN; } catch { return false; }
+  };
+  const at = entries.findIndex((e) => ours(folder(e)));
+  if (at < 0) return `add the plugin's OpenCode folder to plugins in ${file}: cedarloom setup does`;
   const matches = (p: string) => p === '*' || p === PLUGIN || (p.endsWith('.*') && PLUGIN.startsWith(p.slice(0, -1)));
   let on = true;
   for (const e of entries.slice(at + 1)) if (typeof e === 'string' && folder(e) === undefined && matches(e.replace(/^-/, ''))) on = !e.startsWith('-');

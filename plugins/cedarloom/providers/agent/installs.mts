@@ -1,0 +1,54 @@
+// The plugin's folder for each agent's host. A built bundle holds one host's manifest, hooks and agents (docs/development.md#host-bundles),
+// so a worker of another host loads that host's own install of the plugin, found as the cedarloom command's doctor finds it.
+import { spawnSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { Agent } from './contract.mts';
+
+// This plugin's folder: the source tree, which serves every host, or one host's bundle.
+const PLUGIN = fileURLToPath(new URL('../../', import.meta.url));
+const ID = 'cedarloom@cedarloom';
+// The hook map each host's plugin holds, which no other host's bundle does.
+const HOOKS: Record<Agent, string> = { claude: 'hooks/claude-code.json', codex: 'hooks/codex.json', antigravity: 'hooks.json', opencode: 'hooks/opencode.mts' };
+/** Whether folder holds the plugin of agent's host. */
+export const servesHost = (folder: string, agent: Agent) => existsSync(join(folder, HOOKS[agent]));
+
+const absolute = (p: unknown): p is string => typeof p === 'string' && isAbsolute(p);
+
+// Claude Code's user-scope install, from its list of installed plugins.
+function claudeInstall(env: NodeJS.ProcessEnv): string | undefined {
+  const dir = env['CLAUDE_CODE_PLUGIN_CACHE_DIR'] || join(env['CLAUDE_CONFIG_DIR'] || join(env['HOME'] || homedir(), '.claude'), 'plugins');
+  try {
+    const list = JSON.parse(readFileSync(join(dir, 'installed_plugins.json'), 'utf8')) as { plugins?: Record<string, { scope?: string; installPath?: unknown }[]> };
+    return list.plugins?.[ID]?.find((i) => i.scope === 'user' && absolute(i.installPath))?.installPath as string | undefined;
+  } catch { return undefined; }
+}
+
+// Codex's plugin cache, one folder per version: the newest.
+function codexInstall(env: NodeJS.ProcessEnv): string | undefined {
+  const cache = join(env['CODEX_HOME'] || join(env['HOME'] || homedir(), '.codex'), 'plugins', 'cache', 'cedarloom', 'cedarloom');
+  let versions: string[];
+  try { versions = readdirSync(cache); } catch { return undefined; }
+  const newest = versions.filter((v) => /^\d+\.\d+\.\d+/.test(v)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).at(-1);
+  return newest && join(cache, newest);
+}
+
+// Antigravity's entry of the plugin, as agy plugin list --json names it.
+function agyInstall(env: NodeJS.ProcessEnv): string | undefined {
+  const listed = spawnSync('agy', ['plugin', 'list', '--json'], { env, encoding: 'utf8', timeout: 15_000, killSignal: 'SIGKILL', windowsHide: true });
+  try {
+    const plugins = listed.status === 0 ? (JSON.parse(listed.stdout) as unknown) : [];
+    const entry = Array.isArray(plugins) ? (plugins as { name?: unknown; path?: unknown }[]).find((p) => p?.name === 'cedarloom') : undefined;
+    return absolute(entry?.path) ? entry.path : undefined;
+  } catch { return undefined; }
+}
+
+/** The plugin folder a worker of agent loads: this one where it serves that host, else that host's install of the plugin, else null.
+ * OpenCode loads the folder its own config names (opencode.mts hooksOff). */
+export function hostPlugin(agent: Agent, env: NodeJS.ProcessEnv = process.env): string | null {
+  if (servesHost(PLUGIN, agent)) return PLUGIN;
+  const install = agent === 'claude' ? claudeInstall(env) : agent === 'codex' ? codexInstall(env) : agent === 'antigravity' ? agyInstall(env) : undefined;
+  return install && servesHost(install, agent) ? install : null;
+}

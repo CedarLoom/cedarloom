@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { gate, started } from './process.mts';
 import { type Command, HOUR, isObject, LOGIN, REPO, same, Usage } from './command.mts';
-import { below, configIn, configsOf, enabledOf, entryNames, host, hostEach, type Labels, labelsFor, labelsOf, MARKETPLACE, PLUGIN, pluginInstall, REPO_SOURCE, repoConfigOf, type Resolved, resolving, stateFolder, versionOf, watcherAsync } from './plugin.mts';
+import { below, configIn, scriptIn, configsOf, enabledOf, entryNames, host, hostEach, type Labels, labelsFor, labelsOf, MARKETPLACE, PLUGIN, pluginInstall, REPO_SOURCE, repoConfigOf, type Resolved, resolving, stateFolder, versionOf, watcherAsync } from './plugin.mts';
 
 // A repository an owner owns, as the repository provider lists it.
 export type Listed = { nameWithOwner: string; isArchived: boolean; isFork: boolean; viewerPermission: string | null };
@@ -502,7 +502,7 @@ async function readOpenQuestion(target: string): Promise<OpenQuestion | null> {
     const repo = m[1], n = Number(m[2]);
     const { needsHuman } = await labelsFor(repo);
     const read = await host<Record<string, unknown>>('issues', 'questionRead', repo, repo, n, needsHuman);
-    const out = await scriptGate(() => started(process.execPath, [join(folder, 'core', 'question.mts'), 'open'], { input: JSON.stringify(read) }));
+    const out = await scriptGate(() => started(process.execPath, [scriptIn(folder, 'core', 'question.mts'), 'open'], { input: JSON.stringify(read) }));
     if (out.status !== 0 || !out.stdout.trim()) return null;
     const parsed = JSON.parse(out.stdout) as OpenQuestion | null;
     return isObject(parsed) && typeof parsed['id'] === 'string' && Array.isArray(parsed['options']) ? parsed : null;
