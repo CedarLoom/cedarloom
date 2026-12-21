@@ -200,9 +200,28 @@ test('mishap detect: the detectors record three failed ends in a row of one agen
   run('detect');
   rmSync(join(watcher, 'mishaps-detected'));
   run('detect');
-  assert.deepEqual(JSON.parse(run('list', '--json')).causes, [
+  // The health checks of this machine are no part of what the fixture state says.
+  assert.deepEqual(JSON.parse(run('list', '--json')).causes.filter((c) => !c.slug.startsWith('health-')), [
     { slug: 'ci-job-red-on-three-pull-requests', kind: 'failure', status: 'new', status_date: null, seen: ['2026-11-09'], places: [{ date: '2026-11-09', repo: null }] },
     { slug: 'start-held-for-reason-other', kind: 'rule blocked work', status: 'new', status_date: null, seen: ['2026-11-06'], places: [{ date: '2026-11-06', repo: null }] },
     { slug: 'worker-ends-failed', kind: 'failure', status: 'new', status_date: null, seen: ['2026-11-02'], places: [{ date: '2026-11-02', repo: null }] },
   ]);
+});
+
+test('health mishap once: a failing health check records one mishap a day however often detect reads it', () => {
+  const root = mkdtempSync(join(tmpdir(), 'mishap-'));
+  const env = { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') };
+  mkdirSync(join(root, 'state', 'cedarloom', 'watcher'), { recursive: true });
+  const run = (...args) => {
+    const r = spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout;
+  };
+  // No watcher runs in this state, so its watcher-alive check fails.
+  for (let i = 0; i < 3; i++) run('detect');
+  // The mark of the first run would hide none of it: a run without the mark reads every check again.
+  rmSync(join(root, 'state', 'cedarloom', 'watcher', 'mishaps-detected'));
+  run('detect');
+  const cause = JSON.parse(run('list', '--json')).causes.find((c) => c.slug === 'health-watcher-alive');
+  assert.deepEqual([cause.kind, cause.status, cause.seen], ['failure', 'new', [new Date().toISOString().slice(0, 10)]]);
 });
