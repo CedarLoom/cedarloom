@@ -166,10 +166,10 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | Linear | Jira | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| native | 41 | 39 | 39 | 37 | 36 | 36 | 38 |
+| native | 41 | 39 | 39 | 40 | 38 | 38 | 39 |
 | emulated | 0 | 0 | 1 | 0 | 1 | 1 | 1 |
 | host lacks | 1 | 1 | 0 | 0 | 1 | 1 | 0 |
-| not built | 0 | 2 | 2 | 5 | 4 | 4 | 3 |
+| not built | 0 | 2 | 2 | 2 | 2 | 2 | 2 |
 | n/a | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
 ### Issue operations
@@ -219,20 +219,14 @@ Each cell says how the provider supports the row:
 | `issue.opened` | native | native | native | native | native | native | native |
 | `issue.labeled` | native | native | native | native | native | native | native |
 | `issue.unlabeled` | native | native | native | native | native | native | native |
-| `issue.assigned` | native | native | native | not built ([#2527](https://github.com/CedarLoom/cedarloom/issues/2527)) | not built ([#2527](https://github.com/CedarLoom/cedarloom/issues/2527)) | not built ([#2527](https://github.com/CedarLoom/cedarloom/issues/2527)) | native |
+| `issue.assigned` | native | native | native | native | native | native | native |
 | `issue.commented` | native | native | native | native | native | native | native |
 | `issue.closed` | native | native | native | native | native | native | native |
 | `issue.reopened` | native | native | native | native | native | native | native |
-| `issue.status-changed` | host lacks | native | native | not built ([#2527](https://github.com/CedarLoom/cedarloom/issues/2527)) | host lacks | host lacks | native |
-| `issue.matched` | native | native | native | not built ([#2527](https://github.com/CedarLoom/cedarloom/issues/2527)) | not built ([#2527](https://github.com/CedarLoom/cedarloom/issues/2527)) | not built ([#2527](https://github.com/CedarLoom/cedarloom/issues/2527)) | not built ([#2527](https://github.com/CedarLoom/cedarloom/issues/2527)) |
+| `issue.status-changed` | host lacks | native | native | native | host lacks | host lacks | native |
+| `issue.matched` | native | native | native | native | native | native | native |
 
-- `issue.assigned` on GitLab ([docs](https://docs.gitlab.com/api/notes/)): not built, issues have assignees, and system notes record a change, [#2527](https://github.com/CedarLoom/cedarloom/issues/2527).
-- `issue.assigned` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): not built, the issue timeline records assignee changes, [#2527](https://github.com/CedarLoom/cedarloom/issues/2527).
 - `issue.status-changed` on GitHub ([docs](https://docs.github.com/en/rest/issues/issues)), Gitea, Forgejo: host lacks, issues have no workflow status.
-- `issue.status-changed` on GitLab ([docs](https://docs.gitlab.com/user/work_items/status/)): not built, work item statuses (Premium), [#2527](https://github.com/CedarLoom/cedarloom/issues/2527).
-- `issue.matched` on GitLab ([docs](https://docs.gitlab.com/api/issues/)): not built, the issue list takes search, label, assignee and milestone filters, [#2527](https://github.com/CedarLoom/cedarloom/issues/2527).
-- `issue.matched` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): not built, the issue search takes a query (q), [#2527](https://github.com/CedarLoom/cedarloom/issues/2527).
-- `issue.matched` on Azure DevOps ([docs](https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/wiql/query-by-wiql?view=azure-devops-rest-7.1)): not built, WIQL queries work items, [#2527](https://github.com/CedarLoom/cedarloom/issues/2527).
 
 ### Issue features
 

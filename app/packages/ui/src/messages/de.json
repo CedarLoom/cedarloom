@@ -3338,7 +3338,7 @@
     "ui.triggers.field.project-disable": ["In Projektkonfiguration deaktivieren"],
     "ui.triggers.field.query": ["Suche"],
     "ui.triggers.field.query-hint": [
-      "Eine Abfrage in der Sprache des Issue-Trackers: die Suchsyntax von GitHub (is:open label:bug), JQL von Jira oder ein IssueFilter von Linear als JSON."
+      "Eine Abfrage in der Sprache des Issue-Trackers: die Suchsyntax von GitHub (is:open label:bug), ein GitLab-Filter als JSON, der Suchtext von Gitea, WIQL von Azure Boards, JQL von Jira oder ein IssueFilter von Linear als JSON."
     ],
     "ui.triggers.field.repeat": ["Wiederholung"],
     "ui.triggers.field.reviewers": ["Reviewer"],

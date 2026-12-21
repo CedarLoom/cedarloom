@@ -372,9 +372,9 @@ export const JIRA_ENV: ProviderEnv = { token: () => 'JIRA_API_TOKEN', host: 'JIR
 
 // The trigger events each issue provider reports, which its triggerEvents reads.
 const GITHUB_ISSUE_EVENTS: readonly TriggerEvent[] = ['issue.opened', 'issue.labeled', 'issue.unlabeled', 'issue.assigned', 'issue.commented', 'issue.closed', 'issue.reopened', 'issue.matched'];
-// The trackers with a workflow give status and assignee changes; Jira and Linear take a query in their own language.
-const FORGE_EVENTS: readonly TriggerEvent[] = ['issue.opened', 'issue.labeled', 'issue.unlabeled', 'issue.commented', 'issue.closed', 'issue.reopened'];
-const BOARD_EVENTS: readonly TriggerEvent[] = [...FORGE_EVENTS, 'issue.assigned', 'issue.status-changed'];
+// The trackers with a workflow give status changes; each tracker takes an issue.matched query in its own language: GitLab's filter as JSON, Gitea's search text, WIQL, JQL, a Linear IssueFilter as JSON.
+const FORGE_EVENTS: readonly TriggerEvent[] = ['issue.opened', 'issue.labeled', 'issue.unlabeled', 'issue.assigned', 'issue.commented', 'issue.closed', 'issue.reopened', 'issue.matched'];
+const BOARD_EVENTS: readonly TriggerEvent[] = [...FORGE_EVENTS, 'issue.status-changed'];
 
 // The matrix rows of an issue provider beside its operations and events (docs/providers/matrix.md), each by its description.
 export const ISSUE_FEATURES = {
@@ -387,8 +387,6 @@ const ANSWER = { level: 'unbuilt', note: 'cedarloom answer reads questions throu
 const LOGIN = { level: 'unbuilt', note: "the issue contract has no login operation; cedarloom doctor checks the repository provider's", issue: 2525 } as const;
 const NO_STATUS = { level: 'host', note: 'issues have no workflow status' } as const;
 const GITEA_ISSUE_SUPPORT = (api: string): Partial<Record<IssueRow, Support>> => ({
-  'issue.assigned': { level: 'unbuilt', note: 'the issue timeline records assignee changes', source: api, issue: 2527 },
-  'issue.matched': { level: 'unbuilt', note: 'the issue search takes a query (q)', source: api, issue: 2527 },
   'issue.status-changed': NO_STATUS,
   close: { level: 'emulated', note: 'a duplicate gets the duplicate label and is closed' },
   questionRead: { ...ANSWER, source: api },
@@ -401,27 +399,23 @@ export const ISSUE_PROVIDERS: Record<string, HostedProvider<IssueRow>> = {
   github: { experimental: false, guarded: true, env: GH_ENV, supportedEvents: GITHUB_ISSUE_EVENTS, support: {
     'issue.status-changed': { ...NO_STATUS, source: 'https://docs.github.com/en/rest/issues/issues' },
   } },
-  linear: { experimental: true, guarded: true, env: LINEAR_ENV, supportedEvents: [...BOARD_EVENTS, 'issue.matched'], support: {
+  linear: { experimental: true, guarded: true, env: LINEAR_ENV, supportedEvents: BOARD_EVENTS, support: {
     questionRead: { ...ANSWER, source: 'https://linear.app/developers/graphql' },
     doctorLogin: { ...LOGIN, source: 'https://linear.app/developers/graphql' },
     selfHosted: { level: 'host', note: 'Linear is a cloud service; LINEAR_HOST only moves the API host' },
   } },
-  jira: { experimental: true, guarded: true, env: JIRA_ENV, supportedEvents: [...BOARD_EVENTS, 'issue.matched'], support: {
+  jira: { experimental: true, guarded: true, env: JIRA_ENV, supportedEvents: BOARD_EVENTS, support: {
     createLabel: { level: 'emulated', note: 'a label exists once an issue carries it' },
     questionRead: { ...ANSWER, source: 'https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-comments/' },
     doctorLogin: { ...LOGIN, source: 'https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-myself/' },
   } },
-  gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: FORGE_EVENTS, support: {
-    'issue.assigned': { level: 'unbuilt', note: 'issues have assignees, and system notes record a change', source: 'https://docs.gitlab.com/api/notes/', issue: 2527 },
-    'issue.matched': { level: 'unbuilt', note: 'the issue list takes search, label, assignee and milestone filters', source: 'https://docs.gitlab.com/api/issues/', issue: 2527 },
-    'issue.status-changed': { level: 'unbuilt', note: 'work item statuses (Premium)', source: 'https://docs.gitlab.com/user/work_items/status/', issue: 2527 },
+  gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: BOARD_EVENTS, support: {
     questionRead: { ...ANSWER, source: 'https://docs.gitlab.com/api/notes/' },
     doctorLogin: LOGIN,
   } },
   gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: FORGE_EVENTS, support: GITEA_ISSUE_SUPPORT(GITEA_API) },
   forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: FORGE_EVENTS, support: GITEA_ISSUE_SUPPORT(FORGEJO_API) },
   azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: BOARD_EVENTS, support: {
-    'issue.matched': { level: 'unbuilt', note: 'WIQL queries work items', source: 'https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/wiql/query-by-wiql?view=azure-devops-rest-7.1', issue: 2527 },
     createLabel: { level: 'emulated', note: 'a tag exists once a work item carries it' },
     questionRead: { ...ANSWER, source: 'https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/comments/get-comments?view=azure-devops-rest-7.1-preview' },
     doctorLogin: LOGIN,

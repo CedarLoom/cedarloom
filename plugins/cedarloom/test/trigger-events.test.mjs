@@ -10,6 +10,9 @@ import { linearIssues } from '../providers/tracker/linear/issues.mts';
 import { issueMatch, trackerEvents } from '../providers/tracker/issue-events.mts';
 import { azureRepository } from '../providers/tracker/azure/repository.mts';
 import { REPOSITORY_PROVIDERS } from '../providers/tracker/contract.mts';
+import { azureIssues } from '../providers/tracker/azure/issues.mts';
+import { giteaIssues } from '../providers/tracker/gitea/issues.mts';
+import { gitlabIssues } from '../providers/tracker/gitlab/issues.mts';
 import { giteaRepository } from '../providers/tracker/gitea/repository.mts';
 import { github } from '../providers/tracker/github/repository.mts';
 import { gitlab } from '../providers/tracker/gitlab/repository.mts';
@@ -318,4 +321,37 @@ test('declared events read: no provider refuses an event its supportedEvents nam
       }
     }
   }
+});
+
+test('forge issue events: issue.matched takes each host\'s own query language, checked before it is sent, and assignee changes come from each host\'s history', () => {
+  withEnv({ GITLAB_HOST: 'https://gitlab.example.com', GITLAB_TOKEN: 'gl' }, () => {
+    const { run, sent } = http({ 'issues?': [{ iid: 3, title: 'Three', web_url: 'g3', updated_at: NEW }] });
+    const lab = gitlabIssues(run).triggerEvents;
+    assert.deepEqual(keys(lab('acme/app', 'issue.matched', { query: ['{"labels":["bug","ui"],"assignee_username":"ana"}'] }, SINCE)), ['issue:3']);
+    const url = new URL(sent[0].url);
+    assert.deepEqual([url.searchParams.get('state'), url.searchParams.get('labels'), url.searchParams.get('assignee_username')], ['opened', 'bug,ui', 'ana']);
+    assert.throws(() => lab('acme/app', 'issue.matched', { query: ['labels = bug'] }, SINCE), /no filter as JSON/);
+    assert.throws(() => lab('acme/app', 'issue.matched', { query: ['{"state":"closed"}'] }, SINCE), /takes labels/);
+    assert.throws(() => lab('acme/app', 'issue.matched', { query: ['{"assignee_username":["ana","bo"]}'] }, SINCE), /takes a text/);
+    assert.equal(sent.length, 1);
+  });
+  withEnv({ GITEA_HOST: 'https://gitea.example.com', GITEA_TOKEN: 'gt' }, () => {
+    const { run, sent } = http({
+      'issues?': [{ number: 4, title: 'Four', html_url: 'g4', updated_at: NEW }],
+      'issues/4/timeline': [{ id: 1, type: 'assignees', assignee: { login: 'cy' }, user: { login: 'ana' }, created_at: NEW }, { id: 2, type: 'assignees', removed_assignee: true, assignee: { login: 'cy' }, created_at: NEW }],
+    });
+    const tea = giteaIssues(run).triggerEvents;
+    assert.deepEqual(keys(tea('acme/app', 'issue.matched', { query: ['crash on start'] }, SINCE)), ['issue:4']);
+    assert.equal(new URL(sent[0].url).searchParams.get('q'), 'crash on start');
+    assert.deepEqual(keys(tea('acme/app', 'issue.assigned', { assignees: ['CY'] }, SINCE)), [`assigned:4:${NEW}:cy`]);
+    assert.throws(() => tea('acme/app', 'issue.matched', { query: ['  '] }, SINCE), /no search text/);
+  });
+  withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'pat' }, () => {
+    const item = (id, project) => ({ id, fields: { 'System.Title': `Item ${id}`, 'System.TeamProject': project, 'System.State': id === 7 ? 'Done' : 'Active', 'System.ChangedDate': NEW } });
+    const { run, sent } = http({ '/states?': { value: [{ name: 'Done', category: 'Completed' }] }, '/wiql?': { workItems: [{ id: 5 }, { id: 6 }, { id: 7 }] }, '/workitemsbatch?': { value: [item(5, 'web'), item(6, 'other'), item(7, 'web')] } });
+    const az = azureIssues(run).triggerEvents;
+    assert.deepEqual(keys(az('acme/web', 'issue.matched', { query: ["[System.AssignedTo] = @Me"] }, SINCE)), ['issue:5']);
+    assert.match(sent.find((r) => r.url.includes('/wiql?')).body.query, /AND \[System.State\] NOT IN \('Done'\) AND \(\[System.AssignedTo\] = @Me\) ORDER BY/);
+    assert.throws(() => az('acme/web', 'issue.matched', { query: ['[System.Id] > 0 ORDER BY [System.Id]'] }, SINCE), /leave ORDER BY out/);
+  });
 });
