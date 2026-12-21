@@ -2363,7 +2363,7 @@ test('cli: report --json prints data of several megabytes whole', () => {
   assert.equal(JSON.parse(out.stdout).scan.usage.length, 10_000);
 });
 
-test('cli: lint passes the plugin lint\'s findings and exit status through', () => {
+test('cli: lint passes the skills linter\'s findings and exit status through', () => {
   const { home, cli } = setup('{}');
   const repo = join(home, 'repo');
   mkdirSync(repo);

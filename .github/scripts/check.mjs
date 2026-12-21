@@ -55,8 +55,8 @@ const GROUPS = {
     // The release's bundle of the plugin's pinned packages builds from the lockfile (plugin-bundle.mjs), and so does each host's plugin (build.mjs); both need the install above and the esbuild of .github/tools. No source branch holds them.
     ['Plugin bundle', [node('--test', '.github/scripts/plugin-bundle.test.mjs'), node('--test', '.github/scripts/host-bundles.test.mjs'), noMatch('.', [], [':(glob)plugins/*/node_modules/**', ':(glob)dist/**'])]],
     // Own skills: front matter, name, quoted description, size, link targets, Codex policy; then the instruction lint every
-    // repository gets (plugins/cedarloom/lint.mts), which fails on an error and prints its warnings.
-    ['Skill lint', [node('--test', '.github/scripts/skill-lint.test.mjs'), node('.github/scripts/skill-lint.mjs'), node('plugins/cedarloom/lint.mts')]],
+    // repository gets (the skills linter, skills-audit.mjs), which fails on an error and prints its warnings.
+    ['Skill lint', [node('--test', '.github/scripts/skill-lint.test.mjs'), node('.github/scripts/skill-lint.mjs'), node('.github/scripts/skills-audit.mjs')]],
     // No hand-written source file is over 800 lines; file-size-baseline.json lists the ones waiting for their split.
     ['File size', [node('.github/scripts/file-size.mjs')]],
     ['PR title pattern', [node('--test', '.github/scripts/pr-title.test.mjs')]],
