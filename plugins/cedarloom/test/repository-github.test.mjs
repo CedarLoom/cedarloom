@@ -166,6 +166,18 @@ const rulesHost = (paths) => github((args) => {
   return Array.isArray(at) ? answer(at) : answer([at], Object.keys(at).length);
 });
 
+test('github mergeQueue: the queue the base requires, whether the pull request is in it, and the reason the queue last removed it', () => {
+  // GitHub's GraphQL shapes (https://docs.github.com/en/graphql/reference/objects#pullrequest, #removedfrommergequeueevent).
+  const read = (pullRequest) => github((args) => {
+    const jq = spawnSync('jq', ['-r', args[args.indexOf('--jq') + 1]], { input: JSON.stringify({ data: { repository: { pullRequest } } }), encoding: 'utf8', timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
+    assert.equal(jq.status, 0, jq.stderr);
+    return jq.stdout.trim();
+  }).mergeQueue('o/r', 7);
+  assert.deepEqual(read({ isMergeQueueEnabled: true, isInMergeQueue: false, timelineItems: { nodes: [{ reason: 'MERGE_CONFLICT' }] } }), { required: true, queued: false, removed: 'MERGE_CONFLICT' });
+  assert.deepEqual(read({ isMergeQueueEnabled: true, isInMergeQueue: true, timelineItems: { nodes: [] } }), { required: true, queued: true, removed: null });
+  assert.deepEqual(read({ isMergeQueueEnabled: false, isInMergeQueue: false, timelineItems: { nodes: [] } }), { required: false, queued: false, removed: null });
+});
+
 test('github branchRules: maps each ruleset rule, counts the rules of a ruleset the identity may bypass and names it, leaves out one it is exempt from, and counts one it may not read', () => {
   // GitHub's documented rule shapes (https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch).
   const rules = [

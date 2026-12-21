@@ -73,7 +73,6 @@ export const BRANCH_RULES = {
 } as const satisfies Record<Exclude<keyof BranchRules, 'bypassed' | 'other' | 'unread'> | 'bypass', string>;
 export type RepositoryRow = Exclude<keyof RepositoryProvider, keyof RepositoryLinks> | TriggerEvent | keyof typeof REPOSITORY_FEATURES | keyof typeof BRANCH_RULES;
 
-const GITLAB_DOCS = 'https://docs.gitlab.com/api/';
 const GITEA_API = 'https://gitea.com/swagger.v1.json';
 const FORGEJO_API = 'https://codeberg.org/swagger.v1.json';
 const AZURE_GIT = 'https://learn.microsoft.com/en-us/rest/api/azure/devops/git/';

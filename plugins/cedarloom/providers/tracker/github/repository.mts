@@ -444,7 +444,7 @@ export const github = (run: Run): RepositoryProvider => {
     commentPullRequest: (repo, n, body) => run(['pr', 'comment', String(n), '-R', repo, '--body-file', '-'], body).trim(),
     mergeQueue: (repo, n) => {
       const [required, queued, removed] = graphql(QUEUE, { ...ownerName(repo), n }, { jq: '.data.repository.pullRequest | .isMergeQueueEnabled, .isInMergeQueue, (.timelineItems.nodes[0].reason // null | tojson)' }).split('\n');
-      return { required: required === 'true', queued: queued === 'true', removed: removed === undefined ? null : JSON.parse(removed) as string | null };
+      return { required: required === 'true', queued: queued === 'true', removed: removed ? JSON.parse(removed) as string | null : null };
     },
     // enqueuePullRequest adds it only when it can be added at once, never by turning auto-merge on, and fails otherwise.
     enqueuePullRequest: (repo, n, head) => graphql(ENQUEUE, { id: nodeId(repo, n), head }, { jq: '.data.enqueuePullRequest.mergeQueueEntry.pullRequest.headRefOid // ""' }).trim() || null,

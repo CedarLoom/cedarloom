@@ -465,7 +465,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
     mergeQueue: (repo, n) => {
       if (project(repo).merge_trains_enabled !== true) return { required: false, queued: false, removed: null };
       const car = unless([404], null, () => get<{ status: string }>(`${at(repo)}/merge_trains/merge_requests/${n}`));
-      const queued = car !== null && ['idle', 'fresh', 'stale'].includes(car.status);
+      const queued = car !== null && ['idle', 'fresh', 'stale', 'merging'].includes(car.status);
       if (queued) return { required: true, queued, removed: null };
       const left = all<Note>(`${mrAt(repo, n)}/notes?sort=desc&order_by=created_at`, 100).find((x) => x.system && /removed this merge request from the merge train/i.test(x.body));
       return { required: true, queued, removed: left?.body ?? null };

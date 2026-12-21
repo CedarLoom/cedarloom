@@ -360,7 +360,8 @@ test('gitlab merge trains: a project with one requires the queue; a car in the t
   const car = 'projects/:id/merge_trains/merge_requests/:n';
   assert.deepEqual(provider().on.mergeQueue('o/r', 133), { required: false, queued: false, removed: null });
   const base = changed(at, { merge_trains_enabled: true });
-  const notes = [{ id: 1, system: true, body: 'removed this merge request from the merge train because the pipeline failed' }, { id: 2, system: false, body: 'removed this merge request from the merge train' }];
+  // Newest first: a person's comment that quotes the text is no reason.
+  const notes = [{ id: 2, system: false, body: 'removed this merge request from the merge train' }, { id: 1, system: true, body: 'removed this merge request from the merge train because the pipeline failed' }];
   const out = provider({ ...base, [car]: failed(404), 'projects/:id/merge_requests/:n/notes': notes }).on.mergeQueue('o/r', 133);
   assert.deepEqual(out, { required: true, queued: false, removed: 'removed this merge request from the merge train because the pipeline failed' });
   assert.deepEqual(provider({ ...base, [car]: { status: 'idle' } }).on.mergeQueue('o/r', 133), { required: true, queued: true, removed: null });
@@ -368,6 +369,9 @@ test('gitlab merge trains: a project with one requires the queue; a car in the t
   assert.equal(on.enqueuePullRequest('o/r', 133, SHA), API[`GET ${MR}`]?.sha ?? API[MR].sha);
   assert.deepEqual(calls[0].body, { sha: SHA, squash: true });
   assert.match(calls[0].call, /^POST projects\/.*\/merge_trains\/merge_requests\/133/);
+  on.dequeuePullRequest('o/r', 133);
+  assert.match(calls.at(-1).call, /^POST projects\/.*\/merge_requests\/133\/cancel_auto_merge/);
+  assert.deepEqual(provider({ ...base, 'projects/:id/protected_branches': [], 'projects/:id/approval_rules': [], 'projects/:id/push_rule': failed(404) }).on.branchRules('o/r', 'main').queue, { kind: 'train', method: null, groupSize: null, timeoutMinutes: null });
 });
 
 test('gitlab permission: URL-encodes valid logins, returns none for unknown users, and rejects empty or unsafe logins without calling glab', () => {
