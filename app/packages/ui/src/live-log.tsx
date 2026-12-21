@@ -20,8 +20,8 @@ export interface LiveLogChunk {
   next: number;
 }
 
-/** Maximum lines kept in the browser so a long step does not grow unboundedly. */
-export const MAX_LOG_LINES = 2000;
+// Maximum lines kept in the browser so a long step does not grow unboundedly.
+const MAX_LOG_LINES = 2000;
 
 // Within this distance of the bottom, arriving lines keep scrolling the newest line into view.
 const BOTTOM_SLACK_PX = 24;
@@ -65,14 +65,20 @@ const parseLogChunk = (raw: unknown): LiveLogChunk | null => {
 };
 
 /**
- * Subscribes to `log` and `end` events from a live-log `EventSource`, closing the source on `end` so the browser does
- * not reconnect to a finished run. Returns the cleanup function.
+ * Subscribes to `open`, `log` and `end` events from a live-log `EventSource`, closing the source on `end` so the
+ * browser does not reconnect to a finished run and calling `onReconnect` when an already-opened source reconnects.
  */
 export const followLiveLog = (
   source: EventTarget & { close: () => void },
   onChunk: (chunk: LiveLogChunk) => void,
   onEnd: () => void,
+  onReconnect: () => void = () => undefined,
 ): (() => void) => {
+  let opened = false;
+  const onOpen = (): void => {
+    if (opened) onReconnect();
+    opened = true;
+  };
   const onLog = (event: Event): void => {
     if (!(event instanceof MessageEvent)) return;
     const chunk = parseLogChunk(event.data);
@@ -82,9 +88,11 @@ export const followLiveLog = (
     source.close();
     onEnd();
   };
+  source.addEventListener('open', onOpen);
   source.addEventListener('log', onLog);
   source.addEventListener('end', onEnded);
   return () => {
+    source.removeEventListener('open', onOpen);
     source.removeEventListener('log', onLog);
     source.removeEventListener('end', onEnded);
     source.close();
@@ -108,13 +116,14 @@ export const openRunOf = (task: Task, runs: readonly JournalRun[]): (JournalRun 
 export const LiveLogList = ({ step, lines }: { step: string; lines: readonly LogLine[] }): ReactNode => {
   const listRef = useRef<HTMLOListElement | null>(null);
   const followRef = useRef(true);
+  const lastId = lines.at(-1)?.id;
 
   useEffect(() => {
     const el = listRef.current;
     if (el !== null && followRef.current && typeof el.scrollTo === 'function') {
       el.scrollTo({ top: el.scrollHeight });
     }
-  }, [lines.length]);
+  }, [lastId]);
 
   return (
     <Section title={text('ui.runs.live-log-title', { step })}>
@@ -164,6 +173,7 @@ export const LiveLog = ({ runId, step }: { runId: string; step: string }): React
           return { step: chunk.step, lines: next.lines, nextId: next.nextId };
         }),
       () => undefined,
+      () => setState((prev) => ({ ...prev, lines: [] })),
     );
   }, [runId]);
 
