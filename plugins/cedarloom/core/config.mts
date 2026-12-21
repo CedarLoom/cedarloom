@@ -427,7 +427,7 @@ const rangeOf = (v: Grade | GradeEffort): EffortRange | undefined => {
   const [low = '', high = low] = [v.effort].flat();
   return { low, high };
 };
-const GRADE_RULE = `a grade (${GRADES.join(', ')}) or { grade, effort }`;
+const GRADE_RULE = `a grade (${GRADES.join(', ')})`;
 
 // The errors of a role's grade at path: a grade, or { grade, effort } whose effort is one of EFFORTS or a range [low, high], low first.
 function specErrors(value: Grade | GradeEffort, path: string): string[] {

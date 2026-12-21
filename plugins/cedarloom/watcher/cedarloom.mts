@@ -2300,7 +2300,7 @@ function modelCommand(args: string[]) {
   const at = args.indexOf('--expect'), upto = args.indexOf('--until');
   const expect = at < 0 ? undefined : args[at + 1];
   const until = upto < 0 ? undefined : args[upto + 1];
-  const taken = (i: number) => i === at || i === at + 1 || i === upto || i === upto + 1;
+  const taken = (i: number) => (at >= 0 && (i === at || i === at + 1)) || (upto >= 0 && (i === upto || i === upto + 1));
   const rest = args.filter((_, i) => !taken(i));
   if ((at >= 0 && (expect === undefined || !rest.length)) || (upto >= 0 && (until === undefined || args[0] !== 'set' || !Number.isFinite(Date.parse(until)) || Date.parse(until) <= Date.now()))) throw new Error(`usage: cedarloom.mts ${MODEL_USAGE}; --until is a future time`);
   const [verb = '', task = '', ...more] = rest;

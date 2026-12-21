@@ -366,7 +366,7 @@ function modelArgs(argv: string[]): Command {
   const at = argv.indexOf('--expect'), expect = at < 0 ? undefined : argv[at + 1];
   const upto = argv.indexOf('--until'), until = upto < 0 ? undefined : argv[upto + 1];
   if ((at >= 0 && (expect === undefined || expect.startsWith('--'))) || (upto >= 0 && (until === undefined || until.startsWith('--') || !Number.isFinite(Date.parse(until)) || Date.parse(until) <= Date.now()))) throw new Usage(usage);
-  const plain = argv.filter((_, i) => i !== at && i !== at + 1 && i !== upto && i !== upto + 1);
+  const plain = argv.filter((_, i) => !(at >= 0 && (i === at || i === at + 1)) && !(upto >= 0 && (i === upto || i === upto + 1)));
   const json = plain.includes('--json'), app = plain.includes('--app'), words = plain.filter((a) => a !== '--json' && a !== '--app');
   if (plain.length - words.length !== Number(json) + Number(app)) throw new Usage(usage);
   const [verb, issue = '', ...texts] = words;
