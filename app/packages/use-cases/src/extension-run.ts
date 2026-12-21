@@ -1,6 +1,6 @@
 import type { ExtensionRunState, JsonValue } from '@cedarloom/core';
 import { z } from 'zod';
-import { failed } from './cedarloom.ts';
+import { failed } from './command-output.ts';
 import type { Spawn, Spawned } from './command-runner.ts';
 import type { Opened } from './store.ts';
 

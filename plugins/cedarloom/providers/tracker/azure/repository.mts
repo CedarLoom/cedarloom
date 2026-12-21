@@ -8,7 +8,7 @@ import type { Post } from '../contract.mts';
 import { conditionalGet, httpError, httpRunner, isNotFound, json, text as httpText } from '../http.mts';
 import type { Check, CheckState, CiRun, ComparedFile, DefaultBranch, ListedPullRequest, OpenPullRequest, OpenPullRequests, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, ReviewComment, RepositoryProvider, RequiredReviewer, Ruleset, Run, RunJob, RunStep, Thread } from '../contract.mts';
 import { mayBeNamed } from '../contract.mts';
-import { repositoryEvents } from '../repository-events.mts';
+import { PER_POLL, type PullEventItem, type PullEventKind, repositoryEvents } from '../repository-events.mts';
 
 const API_VERSION = '7.1';
 const POLICY_EVAL_VERSION = '7.1-preview.1';
@@ -73,6 +73,7 @@ type AzureThread = {
   status?: string | number;
   isDeleted?: boolean;
   publishedDate?: string;
+  properties?: Record<string, { $value?: unknown }>;
   comments?: AzureThreadComment[];
   threadContext?: { filePath?: string; rightFileStart?: { line?: number }; rightFileEnd?: { line?: number }; leftFileStart?: { line?: number } } | null;
   pullRequestThreadContext?: { changeTrackingId?: number } | null;
@@ -441,6 +442,29 @@ function recordRateHeaders(state: RateState, headers: Record<string, string>): v
 }
 
 const identityLogin = (id?: AzureIdentity): string | null => id?.uniqueName || id?.id || id?.displayName || null;
+
+// A pull request's system thread as the events of kind: "published the pull request" (a draft made ready), "added X as a reviewer" and a
+// vote update (CodeReviewThreadType VoteUpdate, its CodeReviewVoteResult 10 or 5 approving, -5 or -10 asking for changes).
+const threadEvents = (pr: AzurePr, thread: AzureThread, event: PullEventKind, url: string): PullEventItem[] => {
+  const first = thread.comments?.[0];
+  if (thread.isDeleted || !first || !isSystemComment(first) || !first.publishedDate) return [];
+  const item = { number: pr.pullRequestId, title: pr.title ?? '', url, base: stripRef(pr.targetRefName), labels: (pr.labels ?? []).filter((l) => l.active !== false).map((l) => l.name), at: first.publishedDate };
+  const text = first.content ?? '';
+  switch (event) {
+    case 'pr.ready': return /\bpublished the pull request\b/i.test(text) ? [{ ...item, key: `ready:${pr.pullRequestId}:${thread.id}`, reviewer: null, state: null }] : [];
+    case 'pr.review-requested': {
+      const name = /\badded (.+?) as (?:an? )?(?:required |optional )?reviewers?\b/i.exec(text)?.[1];
+      const who = (pr.reviewers ?? []).find((r) => r?.displayName === name);
+      return name ? [{ ...item, key: `review-requested:${pr.pullRequestId}:${thread.id}`, reviewer: identityLogin(who) ?? name, state: null }] : [];
+    }
+    default: {
+      if (thread.properties?.['CodeReviewThreadType']?.$value !== 'VoteUpdate') return [];
+      const vote = Number(thread.properties['CodeReviewVoteResult']?.$value);
+      const state = vote > 0 ? 'approved' : vote < 0 ? 'changes-requested' : null;
+      return state ? [{ ...item, key: `review:${pr.pullRequestId}:${thread.id}`, reviewer: identityLogin(first.author), state }] : [];
+    }
+  }
+};
 
 const POLICY_RULE_TYPES: Record<string, string> = {
   'fa4e907d-c16b-4a4c-9dfa-4906e5d171dd': 'pull_request',
@@ -1174,12 +1198,21 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
           closed: p.closedDate ?? null, merged: p.status === 'completed' ? p.closedDate ?? null : null,
         }));
       },
-      // The active pull requests with Azure's merge status; the list gives no policy evaluation, so no check events.
-      open: (repo) => (reqJson<{ value?: AzurePr[] }>('GET', `${targetOf(repo).gitApi}/pullrequests?searchCriteria.status=active&$top=100&api-version=${API_VERSION}`).value ?? []).map((p) => ({
+      // The active pull requests with Azure's merge status and, for the newest PER_POLL, the checks of its statuses and policies.
+      // shortcut: the list has no update time, so these are the newest created; page by activity once Azure reports one.
+      open: (repo, _since, checked) => (reqJson<{ value?: AzurePr[] }>('GET', `${targetOf(repo).gitApi}/pullrequests?searchCriteria.status=active&$top=100&api-version=${API_VERSION}`).value ?? []).map((p, i) => ({
         number: p.pullRequestId, title: p.title ?? '', url: azureLinks.webUrl(repo, { kind: 'pullRequest', number: p.pullRequestId }), base: stripRef(p.targetRefName),
         labels: (p.labels ?? []).filter((l) => l.active !== false).map((l) => l.name), head: p.lastMergeSourceCommit?.commitId ?? '', updated: p.closedDate ?? p.creationDate ?? '',
-        conflicted: p.mergeStatus === 'conflicts', checks: null,
+        conflicted: p.mergeStatus === 'conflicts', checks: checked && i < PER_POLL ? prChecksFor(repo, p) : null,
       })),
+      // The system threads of the newest PER_POLL active pull requests, each one read.
+      pullEvents: (repo, _since, event) => {
+        const t = targetOf(repo);
+        return (reqJson<{ value?: AzurePr[] }>('GET', `${t.gitApi}/pullrequests?searchCriteria.status=active&$top=${PER_POLL}&api-version=${API_VERSION}`).value ?? []).flatMap((p) => {
+          const url = azureLinks.webUrl(repo, { kind: 'pullRequest', number: p.pullRequestId });
+          return (reqJson<{ value?: AzureThread[] }>('GET', `${t.gitApi}/pullrequests/${p.pullRequestId}/threads?api-version=${API_VERSION}`).value ?? []).flatMap((th) => threadEvents(p, th, event, url));
+        });
+      },
       runs: (repo, since) => {
         const t = targetOf(repo);
         const meta = getRepoMeta(repo);

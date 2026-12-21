@@ -7,7 +7,7 @@ import { validLogin } from '../../../core/precheck.mts';
 import { AGENT_LINE } from '../../../core/thread.mts';
 import type { AlertKind, Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from '../contract.mts';
 import { mayBeNamed } from '../contract.mts';
-import { repositoryEvents } from '../repository-events.mts';
+import { PER_POLL, type PullEventItem, type PullEventKind, repositoryEvents } from '../repository-events.mts';
 import { httpError } from '../http.mts';
 
 type User = { id: number; username: string; bot?: boolean };
@@ -31,6 +31,19 @@ type Finding = { id: number | null; report_type: string; severity: string; state
 // A group/project path as GitLab names them: letters, digits, _, - and ., neither part starting with - or ., nor ending in .git or .atom.
 const PROJECT_NAME = /^(?!.*\.(git|atom)(\/|$))[A-Za-z0-9_][A-Za-z0-9_.-]*\/[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
 const MR_NUMBER = /^[1-9]\d*$/;
+// A system note's event of a merge request: "marked this merge request as **ready**", "requested review from @a and @b" (which may go on
+// "and removed review request for @c"), "approved this merge request" and "requested changes".
+const noteEvents = (mr: MergeRequest, n: Note, event: PullEventKind): PullEventItem[] => {
+  const item = { number: mr.iid, title: mr.title, url: `${mr.web_url}#note_${n.id}`, base: mr.target_branch, labels: mr.labels, at: n.created_at };
+  switch (event) {
+    case 'pr.ready': return n.body.startsWith('marked this merge request as **ready**') ? [{ ...item, key: `ready:${n.id}`, reviewer: null, state: null }] : [];
+    case 'pr.review-requested': return /^requested review from /.test(n.body) ? [...n.body.split(' and removed ')[0]!.matchAll(/@([\w.-]+)/g)].map((m) => ({ ...item, key: `review-requested:${n.id}:${m[1]}`, reviewer: m[1]!, state: null })) : [];
+    default: {
+      const state = n.body === 'approved this merge request' ? 'approved' : n.body === 'requested changes' ? 'changes-requested' : null;
+      return state ? [{ ...item, key: `review:${n.id}`, reviewer: null, state }] : [];
+    }
+  }
+};
 const DISCUSSION_ID = /^projects\/(?:[A-Za-z0-9_.~%-]+|:fullpath)\/merge_requests\/[1-9]\d*\/discussions\/[A-Za-z0-9]+$/;
 
 // glab as an executable file in an absolute folder of PATH, undefined where none is.
@@ -352,10 +365,14 @@ export const gitlab = (run: Run): RepositoryProvider => {
       pulls: (repo, since) => all<MergeRequest>(`${at(repo)}/merge_requests?state=all&order_by=updated_at&sort=desc&updated_after=${encodeURIComponent(since)}`, 100).map((mr) => ({
         number: mr.iid, title: mr.title, url: mr.web_url, base: mr.target_branch, author: mr.author?.username ?? null, labels: mr.labels, created: mr.created_at, closed: mr.closed_at, merged: mr.merged_at,
       })),
-      // The open merge requests, newest first, with whether each conflicts; GitLab's list gives no pipeline, so no check events.
-      open: (repo) => all<MergeRequest>(`${at(repo)}/merge_requests?state=opened&order_by=updated_at&sort=desc`, 100).map((mr) => ({
-        number: mr.iid, title: mr.title, url: mr.web_url, base: mr.target_branch, labels: mr.labels, head: mr.sha ?? '', updated: mr.updated_at, conflicted: mr.has_conflicts, checks: null,
+      // The open merge requests, newest first, with whether each conflicts and, for the newest PER_POLL updated since, the checks of the head pipeline of the PER_POLL newest updated.
+      open: (repo, _since, checked) => all<MergeRequest>(`${at(repo)}/merge_requests?state=opened&order_by=updated_at&sort=desc`, 100).map((mr, i) => ({
+        number: mr.iid, title: mr.title, url: mr.web_url, base: mr.target_branch, labels: mr.labels, head: mr.sha ?? '', updated: mr.updated_at, conflicted: mr.has_conflicts,
+        checks: checked && mr.sha && i < PER_POLL ? commitChecks(repo, mr.sha) : null,
       })),
+      // Each recently updated merge request's system notes: a draft marked ready, a review requested and an approval.
+      pullEvents: (repo, since, event) => all<MergeRequest>(`${at(repo)}/merge_requests?state=all&order_by=updated_at&sort=desc&updated_after=${encodeURIComponent(since)}`, PER_POLL)
+        .flatMap((mr) => all<Note>(`${at(repo)}/merge_requests/${mr.iid}/notes?sort=desc&order_by=created_at`, 100).filter((n) => n.system).flatMap((n) => noteEvents(mr, n, event))),
       releases: (repo) => all<{ tag_name: string; name: string | null; released_at: string | null; upcoming_release?: boolean; _links?: { self?: string } }>(`${at(repo)}/releases?order_by=released_at&sort=desc`, 100).map((r) => ({
         id: r.tag_name, title: r.name || r.tag_name, url: r['_links']?.self ?? '', at: r.upcoming_release ? null : r.released_at,
       })),

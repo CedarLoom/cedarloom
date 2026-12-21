@@ -221,6 +221,13 @@
       "description": "false keeps the watcher from merging pull requests here. true alone turns nothing on: the watcher merges only where your user config turns merge on and no layer turns it off. Set false in a repository whose pull requests you merge yourself.",
       "examples": [false]
     },
+    "reviewSpecs": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!.*//)[^*?\\\\]+$",
+      "description": "Folder of intended behavior specs for review. Each Markdown file mirrors a repository file or directory path with .md appended.",
+      "examples": ["specs"]
+    },
     "sensitivePaths": {
       "$ref": "#/$defs/paths",
       "description": "Files or folders from the repository root, each covering everything below it, that the watcher never merges a change to, besides its built-in list. Entries add up over the config layers; no wildcards. Add the paths whose changes you review yourself, such as deploy configuration or a script a secret-holding workflow runs.",
@@ -475,7 +482,7 @@
                     "statuses": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" }, "description": "Statuses of an issue tracker's workflow, as In Review." },
                     "workflows": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" }, "description": "CI workflow names." },
                     "conclusions": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" }, "description": "CI run conclusions, as success, failure or timed-out." },
-                    "query": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" }, "description": "One query in the issue provider's language: GitHub's search syntax, Jira's JQL or a Linear IssueFilter in JSON." },
+                    "query": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" }, "description": "One query in the issue provider's language: GitHub's search syntax, a GitLab filter as JSON, Gitea's search text, Azure Boards' WIQL, Jira's JQL or a Linear IssueFilter in JSON." },
                     "templates": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" }, "description": "Flow template ids of an ended flow run, as builtin/build." },
                     "outcomes": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" }, "description": "Outcomes of an ended flow run, as done, merged or failed; a stopped run fires no run.ended trigger." }
                   }

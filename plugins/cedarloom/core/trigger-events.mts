@@ -71,7 +71,7 @@ export const TRIGGER_EVENTS = {
   },
   'issue.matched': {
     category: 'issues', capability: 'issues', state: true,
-    description: 'An open issue matches the query, in the issue provider\'s language (GitHub\'s search syntax, Jira\'s JQL, a Linear IssueFilter as JSON): when it comes to match, or already when the trigger is switched on.',
+    description: 'An open issue matches the query, in the issue provider\'s language (GitHub\'s search syntax, a GitLab filter as JSON, Gitea\'s search text, Azure Boards\' WIQL, Jira\'s JQL, a Linear IssueFilter as JSON): when it comes to match, or already when the trigger is switched on.',
     filter: [{ key: 'query', required: true, values: 'query' }],
   },
   'pr.opened': {

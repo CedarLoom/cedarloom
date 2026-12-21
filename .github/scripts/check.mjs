@@ -55,8 +55,10 @@ const GROUPS = {
     // The release's bundle of the plugin's pinned packages builds from the lockfile (plugin-bundle.mjs), and so does each host's plugin (build.mjs); both need the install above and the esbuild of .github/tools. No source branch holds them.
     ['Plugin bundle', [node('--test', '.github/scripts/plugin-bundle.test.mjs'), node('--test', '.github/scripts/host-bundles.test.mjs'), noMatch('.', [], [':(glob)plugins/*/node_modules/**', ':(glob)dist/**'])]],
     // Own skills: front matter, name, quoted description, size, link targets, Codex policy; then the instruction lint every
-    // repository gets (plugins/cedarloom/lint.mts), which fails on an error and prints its warnings.
-    ['Skill lint', [node('--test', '.github/scripts/skill-lint.test.mjs'), node('.github/scripts/skill-lint.mjs'), node('plugins/cedarloom/lint.mts')]],
+    // repository gets (the skills linter, skills-audit.mjs), which fails on an error and prints its warnings.
+    ['Skill lint', [node('--test', '.github/scripts/skill-lint.test.mjs'), node('.github/scripts/skill-lint.mjs'), node('.github/scripts/skills-audit.mjs')]],
+    // No hand-written source file is over 800 lines; file-size-baseline.json lists the ones waiting for their split.
+    ['File size', [node('.github/scripts/file-size.mjs')]],
     ['PR title pattern', [node('--test', '.github/scripts/pr-title.test.mjs')]],
     // The CedarLoom Directory reads cli/capabilities.json from @cedarloom/cli at a pinned version.
     ['Capabilities', [node('--test', '.github/scripts/capabilities.test.mjs')]],
@@ -78,8 +80,8 @@ const GROUPS = {
     ['Docs', [node(...testEnv, '.github/scripts/docs-check.test.mjs'), node('.github/scripts/docs-check.mjs')]],
     // Every e2e spec and every screen of the UI has an entry in app/packages/ui/e2e/spec-map.json, which ci.yml reads to run the specs a pull request reaches.
     ['E2E map', [node('--test', '.github/scripts/e2e-affected.test.mjs'), node('.github/scripts/e2e-affected.mjs', 'check')]],
-    // The budget in .github/token-budget.json binds here, a required check; token-budget.yml only reports the change.
-    ['Token budget', [node('--test', '.github/scripts/token-budget-block.test.mjs', '.github/scripts/token-budget-repo.test.mjs'), node('.github/scripts/token-budget.mjs', 'check', '--budget-only')]],
+    // The budget in .github/token-budget.json binds here, a required check; token-budget.yml only reports the change in the job summary.
+    ['Token budget', [node('--test', '.github/scripts/token-budget-repo.test.mjs'), node('.github/scripts/token-budget.mjs', 'check', '--budget-only')]],
   ],
   // The plugin's scripts and hooks, and bundled extensions, under Node.js with the root packages installed (yaml, which the release bundles): no app.
   plugin: [['Plugin tests', [node('.github/scripts/agent-files.mjs'), tests(
