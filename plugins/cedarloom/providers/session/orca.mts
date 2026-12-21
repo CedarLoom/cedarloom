@@ -7,7 +7,8 @@ import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync,
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { agent, workerOf, type Worker } from '../agent/contract.mts';
-import { capabilitiesAgent, checkReads, clearRun, continuedBrief, git, inside, otherHolder, realOr, mergeArg, mergeInto, NUDGE, PR_FIELDS, quoted, readBrief, readResult, RESULT, stateDir, workerEnv, workerSettings, type Result } from './plain.mts';
+import { capabilitiesAgent, checkReads, continuedBrief, git, inside, otherHolder, realOr, mergeArg, mergeInto, NUDGE, quoted, stateDir, workerEnv, workerSettings } from './plain.mts';
+import { clearRun, PR_FIELDS, readBrief, readResult, RESULT, type Result } from './worker-files.mts';
 import { createdSince, jobContainers, removeContainers } from './containers.mts';
 import { program } from './process.mts';
 import type { Capabilities, SessionLink, Status } from './contract.mts';

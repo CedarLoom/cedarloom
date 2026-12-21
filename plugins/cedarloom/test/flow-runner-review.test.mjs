@@ -34,7 +34,7 @@ test('flow runner review standing: a review step ends by the standing of the run
     poll();
     const head = git(tree, 'rev-parse', 'HEAD');
     const at = { headSha: head, treeSha: git(tree, 'rev-parse', 'HEAD^{tree}'), baseSha: git(tree, 'merge-base', 'HEAD', 'refs/remotes/origin/main'), ruleHash: ruleHashOf('routine', { ...resolveConfig({ project: tree, repo: 'o/r' }).flow.gates.routine, fixRounds: resolveConfig({ project: tree, repo: 'o/r' }).flow.gates.routine.fixRounds + loose }) };
-    // The session provider's start keeps the verdicts file out of the worktree's changes, as plain.mts EXCLUDED does.
+    // The session provider's start keeps the verdicts file out of the worktree's changes, as worker-files.mts EXCLUDED does.
     const exclude = git(tree, 'rev-parse', '--path-format=absolute', '--git-path', 'info/exclude');
     mkdirSync(join(exclude, '..'), { recursive: true });
     appendFileSync(exclude, `/${VERDICTS}\n`);

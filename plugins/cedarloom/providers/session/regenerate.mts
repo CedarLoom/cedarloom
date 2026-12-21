@@ -10,7 +10,8 @@ import { POINTS } from '../../core/flow.mts';
 import { hookFreeGit } from '../../core/git.mts';
 import { engineEnv as engineVars } from '../sandbox/container.mts';
 import { OVERRIDE, SCRIPT as DEVCONTAINER } from '../sandbox/devcontainer.mts';
-import { git, regenerateSpec, RESULT, workerEnv } from './plain.mts';
+import { git, regenerateSpec, workerEnv } from './plain.mts';
+import { RESULT } from './worker-files.mts';
 import { jobContainers, stopContainers } from './containers.mts';
 import { program } from './process.mts';
 
