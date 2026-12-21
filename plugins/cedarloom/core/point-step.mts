@@ -64,6 +64,8 @@ export type StepVerdict = { step: string; verdict: 'pass' | 'fail' | 'void'; tex
 export const POINT_FILES = '.cedarloom/points';
 // Where gate.mts keeps its last gate log in a checkout, out of commits, which the watcher records as an artifact of the job's run.
 export const GATE_LOG = '.cedarloom/gate.log';
+// The record of the process group a running gate command leads, which gate.mts --stop reads.
+export const GATE_RUN = '.cedarloom/gate.run';
 
 // The hash of a point's steps that a verdict binds: a verdict of other steps is not theirs.
 export const stepsHash = (steps: PointStep[]) => createHash('sha256').update(JSON.stringify(steps)).digest('hex');

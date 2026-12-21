@@ -15,7 +15,7 @@ import { requireProgram } from '../../core/lock.mts';
 import type { Capabilities, SessionLink, Status } from './contract.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 import { VERDICTS } from '../../core/verdict.mts';
-import { GATE_LOG, POINT_FILES } from '../../core/point-step.mts';
+import { GATE_LOG, GATE_RUN, POINT_FILES } from '../../core/point-step.mts';
 import { writeFileAtomic } from '../../shared/atomic-write.mts';
 
 // nudged: nudge sent the worker its one nudge.
@@ -146,7 +146,7 @@ function excludeFiles(repo: string) {
     }
   }
   const lines = excluded.split(/\r?\n/);
-  const missing = [RESULT, SETTINGS, VERDICTS, POINT_FILES, GATE_LOG, PR_FIELDS].map((path) => `/${path}`).filter((line) => !lines.includes(line));
+  const missing = [RESULT, SETTINGS, VERDICTS, POINT_FILES, GATE_LOG, GATE_RUN, PR_FIELDS].map((path) => `/${path}`).filter((line) => !lines.includes(line));
   if (!missing.length) return;
   mkdirSync(dirname(exclude), { recursive: true });
   const fd = openSync(exclude, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
