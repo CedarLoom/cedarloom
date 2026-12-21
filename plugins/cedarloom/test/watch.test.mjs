@@ -11,12 +11,12 @@ import { installSessionProvider } from './ext-provider.mjs';
 import { buildFirst, cycles, sshOrigin } from './flow-start.mjs';
 import { initRepo } from './git-repo.mjs';
 import { SPEC } from './spec.mjs';
-import { adoptRed, brief, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, heldFiles, mergeConflicts, mergeHold, moreOf, pace, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd, releaseCause } from '../watcher/watch.mts';
+import { adoptRed, brief, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, heldFiles, mergeConflicts, mergeHold, moreOf, pace, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd, releaseCause, releaseOf, releaseThing, RELEASE_PROVIDERS, skipReason } from '../watcher/watch.mts';
 import { trusts } from '../core/precheck.mts';
 import { labelRisk, workerBrief } from '../watcher/ready.mts';
 import { acceptPlan } from '../watcher/plan.mts';
 import { claimOf, staleClaim } from '../core/claim.mts';
-import { LABELS } from '../core/config.mts';
+import { inScope, LABELS } from '../core/config.mts';
 import { acquireClaim, appendEvent, releaseClaim } from '../core/journal.mts';
 import { githubLinks } from '../providers/tracker/github/repository.mts';
 import { rateGate } from '../providers/tracker/github/repository.mts';
@@ -29,6 +29,9 @@ const trust = { writes: (login) => login === 'collab', trustedAuthors: ['rabbit[
 const say = (author, association, body, at, kind = 'comment', state) => ({ kind, author, association, body, at, ...(state ? { state } : {}) });
 const ctx = (over = {}) => ({ threads: () => [], unsigned: () => false, texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], redHeads: () => [], contains: () => true, self: 'me', codeOwners: [], fixBots: () => true, followUps: 2, labels: LABELS, ...over });
 const red = { checks: [run('checks', 'FAILURE')] };
+const [PLEASE, CHANGESETS] = RELEASE_PROVIDERS;
+// What a release pull request is to actions.release: of provider, the owner's or passed.
+const release = (provider, passes) => ({ provider, passes });
 // The config facts a follow-up brief carries (config.mts configFacts).
 const facts = 'Config facts: none in this test.';
 
@@ -78,7 +81,8 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
     [{ checks: [run('checks', 'CANCELLED')] }, {}, 'follow-up'],
     [{ mergeStateStatus: 'BLOCKED' }, {}, 'wait'],
     [{ baseRefName: 'develop' }, {}, 'wait'],
-    [{ headRefName: 'release-please--branches--main' }, {}, 'skip'],
+    [{ headRefName: 'release-please--branches--main' }, { release: release(PLEASE, false) }, 'skip'],
+    [{ headRefName: 'changeset-release/main' }, { release: release(CHANGESETS, false) }, 'skip'],
     [{}, { paused: true }, 'wait'],
     [red, { paused: true }, 'wait'],
   ]) assert.equal(decide(pr(over), ctx(context)).action, action, JSON.stringify({ over, context }));
@@ -211,7 +215,7 @@ test('watch: on a red default branch a pull request whose checks pass every chec
 });
 
 test('watch: adoptRed picks a green pull request by self or a code owner whose head contains the red commit, and drops it on failure', () => {
-  const opt = (over = {}) => ({ base: 'main', self: 'me', codeOwners: ['Lead'], contains: (p) => p.headRefOid === HEAD, own: (p) => p.checks, ...over });
+  const opt = (over = {}) => ({ base: 'main', providers: RELEASE_PROVIDERS, self: 'me', codeOwners: ['Lead'], contains: (p) => p.headRefOid === HEAD, own: (p) => p.checks, ...over });
   const pending = { checks: [{ ...run('checks', null), startedAt: '2026-12-01T10:01:00Z' }] };
   // Disqualified: wrong base, draft, fork, release-please, non-owner/bot author, missing/pending/red checks, head without red commit.
   for (const bad of [
@@ -219,6 +223,7 @@ test('watch: adoptRed picks a green pull request by self or a code owner whose h
     pr({ isDraft: true }),
     pr({ isCrossRepository: true }),
     pr({ headRefName: 'release-please--branches--main' }),
+    pr({ headRefName: 'changeset-release/main' }),
     pr({ author: { login: 'app/rabbit' } }),
     pr({ author: { login: 'stranger' } }),
     pr({ checks: [] }),
@@ -401,16 +406,24 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   assert.equal(scoped({ allow: [[{ package: 'left-*' }]], block: [{ package: 'left-pad' }] }), 'new dependencies package.json left-pad');
   assert.equal(scoped({ allow: [], block: [{ package: 'evil' }] }, [{ path: 'package.json', names: ['left-pad'], plain: [] }]), 'new dependencies package.json left-pad');
   // A release pull request, and one with cl:needs-human, stay the owner's.
-  assert.equal(decide(pr({ headRefName: 'release-please--branches--main', labels: [{ name: 'cl:needs-human' }] }), ctx(never)).action, 'skip');
+  assert.equal(decide(pr({ headRefName: 'release-please--branches--main', labels: [{ name: 'cl:needs-human' }] }), ctx({ ...never, release: release(PLEASE, false) })).action, 'skip');
   assert.equal(decide(pr({ ...red, labels: [{ name: 'cl:needs-human' }] }), ctx({ texts: six, ...never })).action, 'skip');
   // Where actions.release passes, a green release pull request merges, past release-please's manifest alone; a red one gets no follow-up.
   const rel = { headRefName: 'release-please--branches--main' };
-  assert.equal(decide(pr(rel), ctx({ release: true })).action, 'merge');
-  assert.equal(decide(pr({ ...rel, ...red }), ctx({ release: true })).action, 'skip');
+  assert.equal(decide(pr(rel), ctx({ release: release(PLEASE, true) })).action, 'merge');
+  assert.equal(decide(pr({ ...rel, ...red }), ctx({ release: release(PLEASE, true) })).action, 'skip');
   const manifest = [file('.release-please-manifest.json'), file('CHANGELOG.md')];
-  assert.deepEqual(mergeHold(manifest, [], [], [], { sensitive: 'never', owned: lists(), merge: 'never' }, false, [], true), { owner: null, taken: null, passed: null, took: [] });
-  assert.equal(mergeHold(manifest, [], [], [], { sensitive: 'never', owned: lists(), merge: 'never' }).owner, 'sensitive paths .release-please-manifest.json');
-  assert.equal(mergeHold([...manifest, file('.github/workflows/ci.yml')], [], [], [], { sensitive: 'never', owned: lists(), merge: 'never' }, false, [], true).owner, 'sensitive paths .github/workflows/ci.yml');
+  const levels = { sensitive: 'never', owned: lists(), merge: 'never' };
+  assert.deepEqual(mergeHold(manifest, [], [], [], levels, false, [], release(PLEASE, true)), { owner: null, taken: null, passed: null, took: [] });
+  // Only a release pull request that passes lands its provider's version files: the owner's, another provider's and a plain one hold the manifest.
+  for (const held of [null, release(PLEASE, false), release(CHANGESETS, true)]) assert.equal(mergeHold(manifest, [], [], [], levels, false, [], held).owner, 'sensitive paths .release-please-manifest.json', JSON.stringify(held));
+  assert.equal(mergeHold([...manifest, file('.github/workflows/ci.yml')], [], [], [], levels, false, [], release(PLEASE, true)).owner, 'sensitive paths .github/workflows/ci.yml');
+  // A changesets version pull request is a release pull request: it changes no owner-only file, so it merges once green where the row passes it, and is the owner's otherwise.
+  const version = { headRefName: 'changeset-release/main' };
+  assert.equal(decide(pr(version), ctx({ release: release(CHANGESETS, true) })).action, 'merge');
+  assert.equal(decide(pr(version), ctx({ release: release(CHANGESETS, false) })).action, 'skip');
+  assert.equal(decide(pr({ ...version, ...red }), ctx({ release: release(CHANGESETS, true) })).action, 'skip');
+  assert.deepEqual(mergeHold([file('package.json'), file('CHANGELOG.md'), file('.changeset/brave-owls.md')], [], [], [], levels, false, [], release(CHANGESETS, true)), { owner: null, taken: null, passed: null, took: [] });
 });
 
 test('watch: the watcher\'s cl:needs-human for review threads waits on open threads and stays under a change request or a later label', () => {
@@ -1479,8 +1492,8 @@ test('app bot counts as the owner: decide, red-main fixes and precheck issue tru
   const redHead = { oid: 'b'.repeat(40), state: 'FAILURE' };
   assert.equal(decide(appPr({ headRefName: 'cedarloom/red-123' }), ctx({ trust: noTrust, appBot: bot, defaultHead: redHead, redFixes: ['cedarloom/red-123'] })).action, 'merge');
   assert.equal(decide(otherPr({ headRefName: 'cedarloom/red-123' }), ctx({ trust: noTrust, appBot: bot, defaultHead: redHead, redFixes: ['cedarloom/red-123'] })).action, 'skip');
-  assert.equal(adoptRed([otherPr({ number: 8 }), appPr({ number: 9 })], { base: 'main', self: 'me', appBot: bot, codeOwners: [], contains: () => true, own: (p) => p.checks })?.number, 9);
-  assert.equal(adoptRed([otherPr({ number: 8 })], { base: 'main', self: 'me', appBot: bot, codeOwners: [], contains: () => true, own: (p) => p.checks }), null);
+  assert.equal(adoptRed([otherPr({ number: 8 }), appPr({ number: 9 })], { base: 'main', providers: [], self: 'me', appBot: bot, codeOwners: [], contains: () => true, own: (p) => p.checks })?.number, 9);
+  assert.equal(adoptRed([otherPr({ number: 8 })], { base: 'main', providers: [], self: 'me', appBot: bot, codeOwners: [], contains: () => true, own: (p) => p.checks }), null);
 
   // Precheck issue trust: configured App bot (either form, case-insensitive) is trusted when added to trustedAuthors; another bot is not.
   const trusted = trusts({ trustedAuthors: [bot] }, () => false);
@@ -1864,11 +1877,31 @@ test('watch: a stale issue claim goes after sessionHours with no worker, run, ta
 test('watch: a release pull request is the owner\'s step while a check is red or it is 12 hours open, with the cause and its page', () => {
   const now = Date.parse('2026-12-19T20:00:00Z');
   const check = (name, conclusion) => ({ name, workflow: 'ci', state: 'completed', conclusion, runId: 1, startedAt: '2026-12-19T08:00:00Z', completedAt: '2026-12-19T08:10:00Z', url: '' });
-  const pr = { headRefName: 'release-please--branches--main', url: 'https://github.com/o/r/pull/7', createdAt: '2026-12-19T18:00:00Z', checks: [check('app-e2e', 'FAILURE'), check('lint', 'SUCCESS')] };
+  const pr = { url: 'https://github.com/o/r/pull/7', createdAt: '2026-12-19T18:00:00Z', checks: [check('app-e2e', 'FAILURE'), check('lint', 'SUCCESS')] };
   assert.equal(releaseCause(pr, now), 'release pull request https://github.com/o/r/pull/7, red: app-e2e');
   assert.equal(releaseCause({ ...pr, createdAt: '2026-12-19T07:00:00Z', checks: [] }, now), 'release pull request https://github.com/o/r/pull/7, open 13 h');
   assert.equal(releaseCause({ ...pr, checks: [check('lint', 'SUCCESS')] }, now), null);
-  assert.equal(releaseCause({ ...pr, headRefName: 'fix/x' }, now), null);
+});
+
+test('watch: a provider table names the release pull requests, only where the repository uses the provider, and actions.release lists scope them by provider, branch, label and title', () => {
+  const head = (headRefName) => ({ headRefName });
+  assert.deepEqual([['release-please--branches--main', 'release-please'], ['release-please--branches--main--components--cli', 'release-please'], ['changeset-release/main', 'changesets'], ['changeset-release', null], ['feat/changeset-release/x', null], ['release-please', null]].map(([branch]) => releaseOf(head(branch), RELEASE_PROVIDERS)?.name ?? null), ['release-please', 'release-please', 'changesets', null, null, null]);
+  // A provider counts only where the default branch holds its config: without it the branch name makes no release.
+  assert.equal(releaseOf(head('changeset-release/main'), [PLEASE]), null);
+  assert.equal(releaseOf(head('release-please--branches--main'), []), null);
+  const view = { headRefName: 'changeset-release/main', title: 'Version Packages', labels: [{ name: 'Release' }, { name: 'bot' }] };
+  const thing = releaseThing(view, CHANGESETS);
+  const scoped = (allow, block) => inScope({ allow, block }, thing);
+  assert.equal(scoped([], []), true);
+  assert.deepEqual([[{ provider: 'changesets' }], [{ provider: 'release-please' }], [{ branch: 'changeset-release/*' }], [{ branch: 'release-please--*' }], [{ label: 'release' }], [{ label: 'skip-*' }], [{ title: 'Version *' }], [{ title: 'chore: *' }], [{ provider: 'changesets', title: 'chore: *' }]].map((entry) => scoped([], entry)), [false, true, false, true, false, true, false, true, true]);
+  assert.deepEqual([[{ provider: 'changesets' }], [{ provider: 'release-please' }], [{ branch: 'changeset-release/*' }], [{ label: 'RELEASE' }], [{ title: 'Version *' }], [{ provider: 'changesets', title: 'chore: *' }]].map((entry) => scoped([entry], [])), [true, false, true, true, true, false]);
+  assert.equal(scoped([[{ provider: 'changesets' }]], [{ label: 'bot' }]), false);
+  // An entry of tag fields reaches a tag only, and one of pull request fields a pull request only.
+  assert.equal(inScope({ allow: [], block: [{ tag: '*' }] }, thing), true);
+  assert.equal(inScope({ allow: [], block: [{ provider: '*' }] }, { tag: 'v1.0.0' }), true);
+  assert.equal(inScope({ allow: [[{ tag: 'v*' }]], block: [] }, thing), false);
+  assert.equal(skipReason(pr(), false, LABELS, release(CHANGESETS, false)), 'a changesets pull request: the owner merges it');
+  assert.equal(skipReason(pr(), false, LABELS, release(CHANGESETS, true)), null);
 });
 
 test('labelRisk: the highest risk label raises the class whoever added it, and lowers it only where the owner added it last', () => {

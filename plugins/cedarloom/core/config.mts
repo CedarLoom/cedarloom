@@ -988,7 +988,7 @@ type AnswerRow = Record<Risk, Answer>;
 export type Answers = Record<Action, AnswerRow>;
 // The match fields of each action whose row scopes it by allow and block lists: a list entry is an object of one or more of them, each a
 // glob; it matches a thing that matches every field it names.
-const MATCH_FIELDS = { dependencies: ['package'], configEdits: ['key'], dispatch: ['workflow'], release: ['tag'], ready: ['repo', 'label'] } as const;
+const MATCH_FIELDS = { dependencies: ['package'], configEdits: ['key'], dispatch: ['workflow'], release: ['tag', 'provider', 'branch', 'label', 'title'], ready: ['repo', 'label'] } as const;
 export type Scoped = keyof typeof MATCH_FIELDS;
 const SCOPED = Object.keys(MATCH_FIELDS) as Scoped[];
 type Match = Record<string, string>;
@@ -1060,7 +1060,7 @@ const everywhere = (doc: Record<string, unknown>, a: Scoped, current: ActionScop
 // A thing of a multi-field action by field: a value or several (an issue's labels), null where the call names the field and the guard
 // cannot read it, absent where the thing has no such field. repo and label match case-blind, as GitHub reads them.
 export type Thing = Record<string, string | string[] | null>;
-const CASE_BLIND = ['repo', 'label'];
+const CASE_BLIND = ['repo', 'label', 'provider'];
 const hit = (field: string, glob: string, value: string) => (CASE_BLIND.includes(field) ? globMatcher(glob.toLowerCase())(value.toLowerCase()) : globMatcher(glob)(value));
 // Whether an entry matches a thing: each field it names is there, and one of its values matches the glob; an unread field (null)
 // matches where unread is set, which a block entry counts so that it refuses what it may match.
@@ -2435,7 +2435,10 @@ export function hookSettings(project = '.', env: Env = process.env): { features:
     const passes = (action: Guarded, thing?: string | null) => {
       read ??= passesIn(project, env);
       const named = action === 'configEdits' && typeof thing === 'string' ? settingPath(thing.split('.')).join('.') || undefined : thing;
-      return read.passes[action] && (named === null || !(action in MATCH_FIELDS) || inScope(read.scopes[action as Scoped], named, action === 'configEdits'));
+      if (!read.passes[action]) return false;
+      if (named === null || !(action in MATCH_FIELDS)) return true;
+      // A release call names a tag: one field of the row's things, as a release pull request has the others.
+      return inScope(read.scopes[action as Scoped], action === 'release' && typeof named === 'string' ? { tag: named } : named, action === 'configEdits');
     };
     // The ready label's answer for an issue's repository and labels at its class; the user config left out asks.
     const ready = (thing: Thing, risk: Risk) => {

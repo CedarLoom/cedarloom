@@ -932,10 +932,13 @@ test('config: answers: a built-in level asks from its class up and notifies belo
   // The guard's actions take every context's lists, as it cannot tell the repository a call reaches.
   const runs = scopes({ actions: { dispatch: { allow: [{ workflow: 'docs*.yml' }] } }, watch: { repos: { 'o/x': { actions: { dispatch: { allow: [{ workflow: '*.yml' }], block: [{ workflow: 'release.yml' }] } } } } } }).dispatch;
   assert.deepEqual(runs, { allow: [[{ workflow: 'docs*.yml' }], [{ workflow: 'docs*.yml' }], [{ workflow: '*.yml' }]], block: [{ workflow: 'release.yml' }] });
-  // release: its entries name a tag, a glob matched in the tag's case; a row without a class answer asks, as release is opt-in.
+  // release: its entries name a tag, a glob matched in the tag's case, or a release pull request's provider, branch, label or title; a row without a class answer asks, as release is opt-in.
   const tags = scopes({ actions: { release: { allow: [{ tag: 'v*' }], block: [{ tag: 'v2.*' }] } } }).release;
-  assert.deepEqual(['v1.0.0', 'v2.0.0', 'V1.0.0', 'rc-1', undefined].map((n) => inScope(tags, n)), [true, false, false, false, false]);
-  assert.throws(() => resolveConfig({ ...setup({ user: { actions: { release: { block: [{ workflow: 'x' }] } } } }), repo: 'owner/repo' }), /actions\.release\.block: must be a list of objects \{ "tag": "<glob>" \}/);
+  assert.deepEqual(['v1.0.0', 'v2.0.0', 'V1.0.0', 'rc-1', undefined].map((n) => inScope(tags, n === undefined ? undefined : { tag: n })), [true, false, false, false, false]);
+  const pulls = scopes({ actions: { release: { allow: [{ provider: 'changesets' }, { provider: 'release-please', label: 'release' }], block: [{ title: 'chore!: *' }] } } }).release;
+  const pull = (provider, label, title) => ({ provider, branch: 'b/x', label: [label], title });
+  assert.deepEqual([pull('changesets', 'x', 'chore: v1'), pull('release-please', 'Release', 'chore: v1'), pull('release-please', 'x', 'chore: v1'), pull('changesets', 'x', 'chore!: v2'), { tag: 'v1.0.0' }].map((t) => inScope(pulls, t)), [true, true, false, false, false]);
+  assert.throws(() => resolveConfig({ ...setup({ user: { actions: { release: { block: [{ workflow: 'x' }] } } } }), repo: 'owner/repo' }), /actions\.release\.block: must be a list of objects \{ "tag": "<glob>", "provider": "<glob>", "branch": "<glob>", "label": "<glob>", "title": "<glob>" \} of one or more of these fields/);
   // A config key is matched with the keys above it, and blocked where a block glob may match a key below it.
   const keys = { allow: [[{ key: 'models' }]], block: [{ key: 'models.build.*' }] };
   assert.deepEqual(['models.light', 'models', 'models.build', 'models.build.agent', 'notify'].map((k) => inScope(keys, k, true)), [true, false, false, false, false]);
