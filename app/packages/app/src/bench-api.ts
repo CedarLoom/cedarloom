@@ -17,7 +17,8 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { ERRORS } from './api.ts';
 import { replies } from './replies.ts';
-import { type Machine, BODIES, read, watchLists, type Listed, cloneRoot } from './route-schema.ts';
+import { type Machine, watchLists, type Listed, cloneRoot } from './route-context.ts';
+import { BODIES, read } from './route-schema.ts';
 import { createSerializer } from './extensions-api.ts';
 
 // The commands in the watched clone of `repo`, whose suite folder the project scope is, or null without one.

@@ -1,4 +1,5 @@
-import type { AttentionMarks, MishapLog, WatcherRuns } from './watcher.ts';
+import type { MishapLog } from './machine.ts';
+import type { AttentionMarks, WatcherRuns } from './watcher-control.ts';
 import type { ProposalList } from './kaizen.ts';
 import type { TaskRecords } from './measures.ts';
 import type { ChoiceMade } from './choices.ts';
