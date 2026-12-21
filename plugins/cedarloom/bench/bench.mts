@@ -28,7 +28,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { runGroup } from '../core/process-group.mts';
+import { runGroup, runGroupLine } from '../core/process-group.mts';
 import { accountHash } from '../monitor/account.mts';
 import { CHILD_ARGS, judgeOf, runChild, type Candidate, type Judge } from '../monitor/score.mts';
 import { agent, runs, AGENTS, workerOf, type Worker, type Agent } from '../providers/agent/contract.mts';
@@ -837,7 +837,7 @@ function check(command: string, clone: string, env: Env, onStop: (stop: () => vo
   const folder = mkdtempSync(join(tmpdir(), 'cedarloom-check-'));
   const file = join(folder, 'output');
   const out = openSync(file, 'w', 0o600);
-  const { kill, ended } = runGroup('/bin/sh', ['-c', command], { cwd: clone, env, stdio: ['ignore', out, out], timeoutMs: CHECK_MS });
+  const { kill, ended } = runGroupLine(command, { cwd: clone, env, stdio: ['ignore', out, out], timeoutMs: CHECK_MS });
   closeSync(out);
   onStop(kill);
   return ended.then(({ code, error }) => {
