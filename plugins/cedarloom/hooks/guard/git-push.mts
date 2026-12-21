@@ -32,7 +32,8 @@ const physical = (dir: string, path: string) => path.split('/').reduce((here, pa
 const FILLED_WORD = /[\0$`]/;
 // A word the guard cannot place as one folder: one the shell fills in, expands (a glob, a brace), unescapes or sends to a ~user's, or the
 // previous folder (cd -).
-const unplaced = (word: string) => FILLED_WORD.test(word) || /[*?[{\\]|^~[^/]|^-$/.test(word);
+// A path of over 2,048 characters is none either: following it takes time quadratic in its length.
+const unplaced = (word: string) => word.length > 2048 || FILLED_WORD.test(word) || /[*?[{\\]|^~[^/]|^-$/.test(word);
 const unquoted = (word: string) => word.replace(/["']/g, '');
 const homed = (path: string) => (path === '' || path === '~' ? homedir() : path.startsWith('~/') ? resolve(homedir(), path.slice(2)) : path);
 // The folders a path leads to from each of dirs; null where the path cannot be placed.
@@ -76,6 +77,8 @@ export function repositoryFolders(options: string[], from: string, values: strin
 // cd -, CDPATH). A cd to the repository's own top (`$(git rev-parse --show-toplevel)`, alone) stays in it. Every folder counts,
 // whichever the push runs in.
 const CD = /(?<![\w./~$@-])(?:cd|pushd|chdir)(?![\w./@-])([^;&|\n)]*)/g;
+// env -C <folder> and env --chdir <folder> run their command in a folder too.
+const ENV_CD = /\benv\b[^;&|\n]*?\s(?:-C\s*|--chdir[=\s])((?:"[^"]*"|'[^']*'|[^\s"';&|)])+)/g;
 const GIT_ENV = /\bGIT_(?:DIR|WORK_TREE|COMMON_DIR)=((?:"[^"]*"|'[^']*'|[^\s"';&|)])*)/g;
 // The operand of a cd: the first word that is no option (-P, -L, -e, -@, or one after --), quoted or not.
 const TARGET = /^\s*(?:(?:-[A-Za-z@]+|--)\s+)*((?:"[^"]*"|'[^']*'|[^\s"'])*)/;
@@ -108,7 +111,7 @@ export function lookupFolders(command: string): { dirs: string[]; envs: string[]
       const odd = AT_START.test(text.slice(0, found.index)) && ((after !== '' && !/^(?:#|[0-9]*[<>])/.test(after)) || /^[<>]/.test(target));
       if ((target === '' && /[^\s"']/.test(words)) || odd || /[$`\\]/.test(words) || !add(target)) return null;
     }
-    for (const [, value = ''] of text.matchAll(GIT_ENV)) {
+    for (const [, value = ''] of [...text.matchAll(GIT_ENV), ...text.matchAll(ENV_CD)]) {
       envs.push(value);
       if (!add(value)) return null;
     }
