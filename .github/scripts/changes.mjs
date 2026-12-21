@@ -2,7 +2,8 @@
 // path-scoped jobs from JOBS, which add what only CI installs (the workflow, the tool pins, the app's setup action).
 // Usage: node .github/scripts/changes.mjs <event> <base>  prints one `<job>=true|false` line per job of JOBS, for $GITHUB_OUTPUT:
 //   pull_request  each job whose paths the change since <base> reaches
-//   merge_group   the same for app and devcontainer; cli and srt always, since the queue is the full test of what reaches main
+//   push          the same, for pages.yml's deploy of a site change on main
+//   merge_group   the same for app, devcontainer and site; cli and srt always, since the queue is the full test of what reaches main
 //   schedule      every job, on unchanged code
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -68,6 +69,12 @@ export const JOBS = {
     ...['test/devcontainer-engine.test.mjs', 'test/container-engine.test.mjs', 'test/git-repo.mjs', 'core/git.mts', 'core/lock.mts'].map((f) => `plugins/cedarloom/${f}`),
     '.github/scripts/agent-files.mjs', ...INSTALL, ...SELF,
   ],
+  // What the site in site/ renders: its own sources, the pages it publishes from the repository, the skill front matter of the
+  // Skills page (skills-doc.mjs reads plugins/) and the app screenshots the app pages bundle.
+  site: () => [
+    'site/', 'README.md', 'SECURITY.md', 'docs/', 'cli/README.md', 'app/docs/screenshots/', 'plugins/', '.claude-plugin/', 'LICENSE', 'LICENSES/', 'REUSE.toml',
+    '.github/scripts/skills-doc.mjs', '.github/scripts/main.mjs', '.github/workflows/pages.yml', ...INSTALL, ...SELF,
+  ],
 };
 // The jobs the merge queue runs whatever the change.
 const QUEUE_ALWAYS = new Set(['cli', 'srt']);
@@ -83,8 +90,8 @@ export function decide(event, changed) {
 
 if (isMain(import.meta.url)) {
   const [event, base] = process.argv.slice(2);
-  if (!['pull_request', 'merge_group', 'schedule'].includes(event) || (event !== 'schedule' && (!base || base.startsWith('-')))) {
-    console.error('Usage: changes.mjs pull_request|merge_group <base> | changes.mjs schedule');
+  if (!['pull_request', 'push', 'merge_group', 'schedule'].includes(event) || (event !== 'schedule' && (!base || base.startsWith('-')))) {
+    console.error('Usage: changes.mjs pull_request|push|merge_group <base> | changes.mjs schedule');
     process.exit(2);
   }
   // -z keeps paths unquoted; --no-renames lists a moved file's old path too.

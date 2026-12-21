@@ -232,6 +232,34 @@ jobs:
       - name: Tests
         run: node --import ./.github/scripts/plugin-test-env.mjs --test cli/test/windows-programs.test.mjs
 
+  # The plugin tests on macOS, which the README supports, on the release pull request only (its branch starts with release-please--),
+  # also when it is light: a macOS break holds the release. Node.js 26 alone, in the three shards of plugin-tests.
+  plugin-tests-macos:
+    if: startsWith(github.head_ref, 'release-please--')
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    runs-on: macos-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.0
+      # pnpm by the hash in .github/tools/package-lock.json.
+      - name: Install pnpm
+        run: npm ci --prefix .github/tools --no-audit --no-fund && echo "$PWD/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
+      # check.mjs and the plugin load yaml, which the release bundles: no install scripts.
+      - name: Install
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Plugin tests
+        run: node .github/scripts/check.mjs --only plugin --shard ${{ matrix.shard }}/3
+
   # The live srt tests on Linux, which no other job runs: srt pinned by `.github/srt/pnpm-lock.yaml` at SRT_VERSION of srt.mts, bumped
   # by hand, bubblewrap, socat and ripgrep from apt, Claude Code as `static` pins it, and the runner's gh. On a pull request whose
   # change reaches the tests' imports (changes.mjs), and always in the merge queue.
@@ -279,7 +307,7 @@ jobs:
           CEDARLOOM_SRT_LIVE: '1'
         run: node --import ./.github/scripts/plugin-test-env.mjs --test plugins/cedarloom/test/sandbox.test.mjs plugins/cedarloom/test/proxy.test.mjs
 
-  # The jobs a change reaches (changes.mjs): app, cli, srt and devcontainer. The base is HEAD^1, the base branch's head in a pull
+  # The jobs a change reaches (changes.mjs): app, cli, srt, devcontainer and site. The base is HEAD^1, the base branch's head in a pull
   # request's merge commit; a merge group's is the base branch's head it was built on, so the whole group counts (the clone holds its
   # history). The merge queue runs cli and srt whatever the change, and the weekly run every job on unchanged code.
   changes:
@@ -293,6 +321,7 @@ jobs:
       cli: ${{ steps.diff.outputs.cli }}
       srt: ${{ steps.diff.outputs.srt }}
       devcontainer: ${{ steps.diff.outputs.devcontainer }}
+      site: ${{ steps.diff.outputs.site }}
       specs: ${{ steps.diff.outputs.specs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -351,6 +380,46 @@ jobs:
           CEDARLOOM_ENGINE_TEST: docker
         # Docker Engine runs as root: the container runs as the runner's user, so the runner can remove what it writes.
         run: CEDARLOOM_ENGINE_TEST_USER="$(id -u)" node --test plugins/cedarloom/test/container-engine.test.mjs
+
+  # The site in site/ (docs/development.md#site), where the change reaches it: its types and a build, which fails on a broken link,
+  # on a pull request; in the merge queue and the weekly run also Lighthouse's accessibility audit and the zoom check. pages.yml deploys.
+  site:
+    needs: [release-pr, changes]
+    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.changes.outputs.site == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.0
+      # pnpm by the hash in .github/tools/package-lock.json.
+      - name: Install pnpm
+        run: npm ci --prefix .github/tools --no-audit --no-fund && echo "$PWD/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
+      # No install scripts: the site needs none. The root install gives the plugin code that the site's skills page loads its packages (yaml).
+      - name: Install the plugin's packages
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Install
+        working-directory: site
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Types
+        working-directory: site
+        run: pnpm run typecheck
+      # onBrokenLinks, onBrokenAnchors and onBrokenMarkdownLinks are `throw`: a broken link fails the build. It builds the root
+      # mode, which the release tag builds later and no push can fix.
+      - name: Build
+        working-directory: site
+        run: pnpm run build
+      # Lighthouse in the runner's Chrome, light and dark mode: fails below an accessibility score of 95 or on a contrast failure
+      # (site/lighthouserc.cjs); then the screenshot zoom check.
+      - if: ${{ github.event_name != 'pull_request' }}
+        name: Accessibility
+        working-directory: site
+        run: pnpm run a11y
 
   # The app's gates (app/scripts/check.sh, through check.mjs --only app), then Schemathesis against the running server and
   # its openapi.json.
@@ -535,10 +604,11 @@ jobs:
   # Required check: passes when every needed job passed. A skipped job passes only where its gate says so: the jobs release-pr
   # gates, on a light release pull request; the path-scoped jobs, where `changes` found no change that reaches them; the e2e jobs,
   # where no spec is reached by the change; app-e2e-firefox and app-platforms, on a pull request other than the release pull request,
-  # and app-e2e-firefox in the weekly run; cli-windows, off the release pull request; release-pr, on every other pull request and event.
+  # and app-e2e-firefox in the weekly run; cli-windows and plugin-tests-macos, off the release pull request; release-pr, on every
+  # other pull request and event.
   check:
     if: ${{ always() && github.event_name != 'push' }}
-    needs: [release-pr, gates, static, plugin-tests, cli, cli-windows, srt-linux, changes, devcontainer, app, app-e2e, app-e2e-firefox, app-e2e-report, app-platforms]
+    needs: [release-pr, gates, static, plugin-tests, plugin-tests-macos, cli, cli-windows, srt-linux, changes, devcontainer, site, app, app-e2e, app-e2e-firefox, app-e2e-report, app-platforms]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -550,18 +620,20 @@ jobs:
           CLI: ${{ needs.changes.outputs.cli }}
           SRT: ${{ needs.changes.outputs.srt }}
           DEVCONTAINER: ${{ needs.changes.outputs.devcontainer }}
+          SITE: ${{ needs.changes.outputs.site }}
           RELEASE_PR: ${{ startsWith(github.head_ref, 'release-please--') }}
           SPECS: ${{ needs.changes.outputs.specs }}
           E2E: ${{ needs.app-e2e.result }}
           E2E_FIREFOX: ${{ needs.app-e2e-firefox.result }}
         run: |
           skips=release-pr
-          [ "$LIGHT" = true ] && skips="$skips,plugin-tests,cli,srt-linux,app,app-e2e"
+          [ "$LIGHT" = true ] && skips="$skips,plugin-tests,cli,srt-linux,site,app,app-e2e"
           [ "$APP" = false ] && skips="$skips,app,app-e2e,app-e2e-firefox,app-platforms"
           [ "$CLI" = false ] && skips="$skips,cli"
           [ "$SRT" = false ] && skips="$skips,srt-linux"
           [ "$DEVCONTAINER" = false ] && skips="$skips,devcontainer"
-          [ "$RELEASE_PR" != true ] && skips="$skips,cli-windows"
+          [ "$SITE" = false ] && skips="$skips,site"
+          [ "$RELEASE_PR" != true ] && skips="$skips,cli-windows,plugin-tests-macos"
           [ "$EVENT" = pull_request ] && [ "$RELEASE_PR" != true ] && skips="$skips,app-e2e-firefox,app-platforms"
           [ "$EVENT" = schedule ] && skips="$skips,app-e2e-firefox"
           [ "$SPECS" = none ] && skips="$skips,app-e2e,app-e2e-firefox"
