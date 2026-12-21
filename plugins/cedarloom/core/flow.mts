@@ -135,7 +135,7 @@ export type StaticScriptDescriptor = {
 
 const NO_ARGS = (args: readonly string[]): string | null => (args.length === 0 ? null : 'does not accept custom args');
 const PROPOSALS_LIST_STATUSES = new Set(['open', 'filed', 'dismissed', 'all']);
-const PROPOSALS_LIST_ORIGINS = new Set(['backlog', 'kaizen', 'maintain']);
+const PROPOSALS_LIST_ORIGINS = new Set(['backlog', 'kaizen']);
 
 function validateProposalsListArgs(args: readonly string[]): string | null {
   for (let i = 0; i < args.length; i++) {
@@ -156,22 +156,6 @@ function validateProposalsListArgs(args: readonly string[]): string | null {
   return null;
 }
 
-// A git revision a bisect takes, as a commit id, a branch or tag name or such a name with ~ or ^ steps: no leading -, which git would
-// read as an option, no space or control character, no .. range, : path or @{ reflog part.
-const BISECT_REF = /^(?![-./~^])(?!.*\.\.)(?!.*@\{)[A-Za-z0-9._/~^-]{1,200}$/;
-
-// git-bisect's arguments: --good <ref> and --bad <ref>, each once, in either order; null when they hold, else why not.
-export function validateBisectArgs(args: readonly string[]): string | null {
-  const given: Record<string, string> = {};
-  for (let i = 0; i < args.length; i += 2) {
-    const [flag = '', ref] = [args[i], args[i + 1]];
-    if ((flag !== '--good' && flag !== '--bad') || given[flag] !== undefined) return `disallowed arg ${flag}`;
-    if (ref === undefined || !BISECT_REF.test(ref)) return `invalid ${flag} ref`;
-    given[flag] = ref;
-  }
-  return given['--good'] === undefined || given['--bad'] === undefined ? 'needs --good <ref> and --bad <ref>' : null;
-}
-
 // Static allowlist of executable plugin CLI scripts: every entry pins its subcommand via fixedArgs, requires an exact
 // writeAccess matching its real capability, and validates any template-supplied args.
 export const STATIC_SCRIPTS = Object.freeze({
@@ -185,7 +169,6 @@ export const STATIC_SCRIPTS = Object.freeze({
   'backlog-fetch': Object.freeze({ scriptPath: 'watcher/backlog.mts', fixedArgs: Object.freeze(['fetch']), requiredWriteAccess: 'workspace', watcherSafe: false, validateArgs: NO_ARGS, context: 'repo', exits: Object.freeze({ 0: 'ok' }) }),
   'backlog-propose': Object.freeze({ scriptPath: 'watcher/backlog.mts', fixedArgs: Object.freeze(['propose']), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'agent-output', exits: Object.freeze({ 0: 'ok' }) }),
   'proposals-list': Object.freeze({ scriptPath: 'watcher/proposals.mts', fixedArgs: Object.freeze(['list']), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: validateProposalsListArgs, context: null, exits: Object.freeze({ 0: 'ok' }) }),
-  'git-bisect': Object.freeze({ scriptPath: 'skills/workflow/scripts/bisect.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'workspace', watcherSafe: false, validateArgs: validateBisectArgs, context: null, exits: Object.freeze({ 0: 'ok' }) }),
 } satisfies Record<string, StaticScriptDescriptor>);
 
 export type StaticScriptId = keyof typeof STATIC_SCRIPTS;
@@ -1559,13 +1542,6 @@ export function validateChain(raw: unknown, layer: FlowLayer): FlowChain {
   }
   if (new Set(chain).size !== chain.length) throw new FlowValidationError(`flow chain ${id}: names a flow twice`);
   return { ...(typeof c['$schema'] === 'string' ? { $schema: c['$schema'] } : {}), schemaVersion: 1, id, name, description, chain: chain as string[] };
-}
-
-// Code-enforced writeAccess guard for step execution.
-export function assertStepWriteAccess(step: Pick<FlowStep, 'id' | 'writeAccess'>, required: WriteAccess): void {
-  if (required === 'workspace' && step.writeAccess !== 'workspace') {
-    throw new FlowAccessError(`step ${step.id} is read-only and cannot perform workspace writes`);
-  }
 }
 
 // Pure step transition evaluator.
