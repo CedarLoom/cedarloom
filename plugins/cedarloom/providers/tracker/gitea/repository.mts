@@ -662,6 +662,14 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
       author: r.user?.login ?? null, association: associationOf(repo, r.user?.login), body: r.body ?? '',
       at: r.submitted_at ?? '', url: r.html_url || links.webUrl(repo, { kind: 'pullRequest', number: n }), state: reviewStateOf(r),
     })),
+    // Gitea and Forgejo number a pull request as an issue, so its comments and timeline are the issue's of its number.
+    pullRequestComments: (repo, n) => all<{ user?: { login: string } | null; body: string; created_at: string; html_url: string }>(`/repos/${repoPath(repo)}/issues/${positiveId(n, 'pull request number')}/comments`)
+      .map((c) => ({ author: c.user?.login ?? null, association: associationOf(repo, c.user?.login), body: c.body, at: c.created_at, url: c.html_url }))
+      .sort((a, b) => a.at.localeCompare(b.at)),
+    // A label event's body is 1 for an addition.
+    pullRequestLabelEvents: (repo, n) => all<{ type: string; body: string; label?: { name: string } | null; created_at: string }>(`/repos/${repoPath(repo)}/issues/${positiveId(n, 'pull request number')}/timeline`)
+      .flatMap((e) => (e.type === 'label' && e.label?.name ? [{ event: e.body === '1' ? 'labeled' as const : 'unlabeled' as const, label: e.label.name, at: e.created_at }] : []))
+      .sort((a, b) => a.at.localeCompare(b.at)),
     reviewComments: (repo, n) => {
       const num = positiveId(n, 'pull request number');
       const rp = repoPath(repo);

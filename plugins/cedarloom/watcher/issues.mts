@@ -402,7 +402,7 @@ export function releaseStaleClaims(repo: string, cfg: Config, poll: Poll) {
   for (const { number: n } of tracker.list(repo, { state: 'open', label: names.session, limit: 100 })) {
     if (tracked(n)) continue;
     try {
-      const labelled = labelTimes(repo, n)('labeled', names.session);
+      const labelled = labelTimes(repo, n, true)('labeled', names.session);
       const beat = labelled === null ? null : claimOf(tracker.comments(repo, n, false), labelled)?.at ?? null;
       if (!staleClaim({ tracked: false, labelled, beat, hours: cfg.sessionHours, now: Date.now() })) continue;
       dropLabel(repo, n, 'issue', names.session);
@@ -792,7 +792,7 @@ function leavePullRequest(state: RunState) {
   if (repo === null || pr === null || !(state.outcome === 'escalated' || (state.outcome === 'failed' && state.verdicts.at(-1)?.verdict === 'fail'))) return;
   if (askOf(repo, 'questions') !== 'never') { addLabel(repo, pr, 'pull request', labelsOf(repo).needsHuman); return; }
   const heading = `${TOOK} leaving it open instead of asking: flow run ${state.runId}`;
-  if (trackerOf(repo).comments(repo, pr, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${heading} ended`))) return;
+  if (repositoryOf(repo).pullRequestComments(repo, pr, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${heading} ended`))) return;
   const why = `flow run ${state.runId} of ${state.template} ended ${state.outcome}`;
   defaulted({ repo, n: pr, kind: 'left open', ask: 'never', reason: why, ...(state.risk ? { risk: state.risk } : {}) }, () => comment(repo, pr, `${heading} ended ${state.outcome}, and \`cedarloom run show ${state.runId}\` says why. It gets no \`${labelsOf(repo).needsHuman}\`, and nothing merges or follows up this head; a head you push goes on by the usual rules. To take it yourself, add \`${labelsOf(repo).needsHuman}\`.`));
 }
