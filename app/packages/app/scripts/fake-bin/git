@@ -1,8 +1,0 @@
-#!/usr/bin/env node
-// A git for Schemathesis and the UI's e2e tests, first on their PATH: the origin of the project folder, as
-// `git remote get-url origin` prints it.
-import { notRecorded } from './not-recorded.mjs';
-
-const args = process.argv.slice(2);
-if (args.join(' ') !== 'remote get-url origin') notRecorded('git', args, 1);
-process.stdout.write('https://github.com/acme/app.git\n');

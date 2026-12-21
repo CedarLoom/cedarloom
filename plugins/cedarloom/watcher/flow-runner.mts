@@ -446,7 +446,7 @@ function unsupported(step: FlowStep, inBranch: boolean, sandbox: string | null):
   }
   if (step.kind === 'script') {
     const { context, requiredWriteAccess } = resolveStaticScript(step.script);
-    // A workspace script runs what the repository's config names (git-bisect its gate.before steps): only a sandboxed worker runs one.
+    // A workspace script writes the checkout: only a sandboxed worker runs one.
     if (requiredWriteAccess !== 'read-only') return `script ${step.script}, which writes the workspace`;
     if (context === 'agent-output') return `script ${step.script}, which reads an agent's output`;
   }
