@@ -10,6 +10,7 @@ import { agent } from '../providers/agent/contract.mts';
 import { heldBy, resetOf, routed, snapshotOf, unpaused } from '../shared/account-usage.mts';
 import { accountsReport } from '../watcher/accounts-report.mts';
 import { codexHome } from './codex-home.mjs';
+import { pluginList } from './fake-claude.mjs';
 import { initRepo } from './git-repo.mjs';
 
 // Each agent's output of a run that stopped at its usage limit, as the plain provider keeps it in output.jsonl. Reconstructed from each
@@ -187,7 +188,7 @@ test('usage report without samples prints no agents and exits 0', () => {
 // last line, finds the edit and ends done.
 const FAKE = (limit) => `#!/bin/sh
 if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
-if [ "$1" = plugin ]; then echo '[]'; exit 0; fi
+${pluginList()}
 brief=$(tail -n 1 .cedarloom/brief.md)
 if [ "$brief" = build ]; then
   echo wip > wip.txt

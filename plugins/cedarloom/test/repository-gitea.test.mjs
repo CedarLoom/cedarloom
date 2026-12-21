@@ -190,7 +190,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
     ['folderFiles', ['acme/app', 'docs'], ['a.md']],
     ['rawFile', ['acme/app', 'README.md'], 'raw file text\n'],
     ['pullRequests', ['acme/app', { state: 'open' }], [{ number: 12, title: 'Add feature', url: 'https://gitea.example.com/acme/app/pulls/12', headRefName: 'feat/cache', headRefOid: SHA, isCrossRepository: false, labels: [{ name: 'ready' }], createdAt: '2026-12-15T09:00:00Z', closedAt: null }]],
-    ['pullRequest', ['acme/app', 12], { number: 12, url: 'https://gitea.example.com/acme/app/pulls/12', state: 'OPEN', author: { login: 'alice' }, body: 'Closes #5\nCloses acme/other#9', headRefName: 'feat/cache', headRefOid: SHA, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [{ name: 'ready' }], mergeStateStatus: 'CLEAN', reviewDecision: 'APPROVED', autoMerge: false, createdAt: '2026-12-15T09:00:00Z', closedAt: null, mergedAt: null, mergeCommit: null }],
+    ['pullRequest', ['acme/app', 12], { number: 12, title: 'Add feature', url: 'https://gitea.example.com/acme/app/pulls/12', state: 'OPEN', author: { login: 'alice' }, body: 'Closes #5\nCloses acme/other#9', headRefName: 'feat/cache', headRefOid: SHA, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [{ name: 'ready' }], mergeStateStatus: 'CLEAN', reviewDecision: 'APPROVED', autoMerge: false, createdAt: '2026-12-15T09:00:00Z', closedAt: null, mergedAt: null, mergeCommit: null }],
     ['pullRequestCommits', ['acme/app', 12], [BASE_SHA, SHA]],
     ['closingIssues', ['acme/app', 12], [{ repo: 'acme/app', number: 5 }, { repo: 'acme/other', number: 9 }]],
     ['pullRequestState', ['acme/app', 12], { state: 'open', merged: false }],

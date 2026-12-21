@@ -597,7 +597,7 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
       const decision = pr.state === 'open' ? reviewDecisionOf(getReviews(repo, n)) : '';
       const mergeStateStatus = pr.draft ? 'DRAFT' : pr.mergeable === false ? 'DIRTY' : pr.mergeable !== true ? 'UNKNOWN' : decision === 'CHANGES_REQUESTED' ? 'BLOCKED' : 'CLEAN';
       return {
-        number: pr.number, url: pr.html_url || links.webUrl(repo, { kind: 'pullRequest', number: pr.number }), state: pr.merged ? 'MERGED' : pr.state === 'closed' ? 'CLOSED' : 'OPEN',
+        number: pr.number, title: pr.title, url: pr.html_url || links.webUrl(repo, { kind: 'pullRequest', number: pr.number }), state: pr.merged ? 'MERGED' : pr.state === 'closed' ? 'CLOSED' : 'OPEN',
         author: pr.user?.login ? { login: pr.user.login } : null, body: pr.body ?? '',
         headRefName: pr.head?.ref ?? '', headRefOid: pr.head?.sha ?? '', baseRefName: pr.base?.ref ?? '',
         isDraft: Boolean(pr.draft), isCrossRepository: isCrossRepo(pr), labels: (pr.labels ?? []).map((l) => ({ name: l.name })),

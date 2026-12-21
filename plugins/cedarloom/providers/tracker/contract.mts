@@ -267,7 +267,7 @@ export type PullRequestRef = { number: number; title: string; url: string; headR
 // One pull request: url its page; state OPEN, CLOSED or MERGED; author, reviewDecision as OpenPullRequest's; autoMerge: whether auto-merge is on;
 // closedAt, mergedAt (ISO times) and mergeCommit (its sha) null until then.
 export type PullRequest = {
-  number: number; url: string; state: string; author: { login: string } | null; body: string; headRefName: string; headRefOid: string; baseRefName: string; isDraft: boolean; isCrossRepository: boolean;
+  number: number; url: string; state: string; title: string; author: { login: string } | null; body: string; headRefName: string; headRefOid: string; baseRefName: string; isDraft: boolean; isCrossRepository: boolean;
   labels: { name: string }[]; mergeStateStatus: string; reviewDecision: string; autoMerge: boolean; createdAt: string; closedAt: string | null; mergedAt: string | null; mergeCommit: string | null;
 };
 
