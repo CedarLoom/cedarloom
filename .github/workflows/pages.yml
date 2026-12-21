@@ -133,8 +133,10 @@ jobs:
         with:
           path: release/site/build
 
+  # `!cancelled()` and the build result: without a status function the `if` is an implicit `success()`, which a skipped
+  # release-pr (it runs on release pull requests only) further up the needs chain turns into a skipped deploy.
   deploy:
-    if: github.repository == 'CedarLoom/cedarloom' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: ${{ !cancelled() && needs.build.result == 'success' && github.repository == 'CedarLoom/cedarloom' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -148,3 +150,16 @@ jobs:
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         id: deployment
+
+  # A deploy that a built main run skips fails the run and shows in its summary, instead of passing green.
+  deployed:
+    if: ${{ !cancelled() && needs.build.result == 'success' && github.repository == 'CedarLoom/cedarloom' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    needs: [build, deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          DEPLOY_RESULT: ${{ needs.deploy.result }}
+        run: |
+          echo "Pages deploy: $DEPLOY_RESULT" >> "$GITHUB_STEP_SUMMARY"
+          test "$DEPLOY_RESULT" = success
