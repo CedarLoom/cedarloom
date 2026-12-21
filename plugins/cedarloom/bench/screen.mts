@@ -1,6 +1,6 @@
 // Read literals without executing reference code. Keep quoted text and regular expressions
 // together so punctuation in a message cannot close the surrounding assertion.
-const TOKEN = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|\x60(?:\\.|[^\x60\\])*\x60|\/(?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\\n])+\/[gimsuy]*|[\w$]+|[^\s]/g;
+const TOKEN = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|\x60(?:\\.|[^\x60\\])*\x60|\/(?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\\n[])+\/[gimsuy]*|[\w$]+|[^\s]/g;
 const quoted = (s: string) => /^['"\x60]/.test(s);
 const value = (s: string) => s.startsWith('/') ? s.slice(1, s.lastIndexOf('/')).replaceAll('\\/', '/') : s.slice(1, -1).replace(/\\(['"\\\x60])/g, '$1');
 
