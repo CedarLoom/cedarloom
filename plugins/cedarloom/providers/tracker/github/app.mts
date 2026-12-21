@@ -4,7 +4,8 @@
 // a variable or an error. Usage: node app.mts mint|login, with the input as JSON on stdin; prints the answer as JSON (appSync).
 import { execFile, execFileSync } from 'node:child_process';
 import { createPrivateKey, sign } from 'node:crypto';
-import { readFileSync, realpathSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
+import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 import { assertSafeUrl } from '../http.mts';
 import { watcherEnv } from '../../../core/policy.mts';
@@ -15,6 +16,8 @@ const TOKEN_CHARS = /^[\x21-\x7e]{10,500}$/;
 const HOST_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*(?::\d{1,5})?$/;
 // A GitHub App slug, as GET /app returns it: 1 to 64 ASCII letters, digits or inner hyphens.
 const APP_SLUG = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?$/;
+// A GitHub App client ID, as the App's settings show it.
+const CLIENT_ID = /^[A-Za-z0-9._-]{1,100}$/;
 const MINUTE = 60_000;
 // The time each API call may take.
 const CALL_MS = 15_000;
@@ -139,13 +142,39 @@ export const mintInChild = (input: MintInput, env: NodeJS.ProcessEnv, ms: number
 });
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
+
+// The child's stdin as exactly the fields its call needs, each checked: an extra field is dropped, a missing or malformed one throws, so
+// nothing else reaches the request. The api is a bare HTTPS (loopback HTTP) URL, with no credentials, query or fragment.
+export function appInput(raw: unknown, kind: 'mint' | 'login'): MintInput {
+  const field = (name: string): unknown => (typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>)[name] : undefined);
+  const str = (name: string, pattern?: RegExp) => {
+    const v = field(name);
+    if (typeof v !== 'string' || !v || (pattern && !pattern.test(v))) throw new Error(`the GitHub App input has no valid ${name}`);
+    return v;
+  };
+  const api = str('api');
+  let parsed: URL;
+  try { parsed = new URL(api); } catch { throw new Error('the GitHub App input has no valid api'); }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) throw new Error('the GitHub App input has no valid api');
+  assertSafeUrl(api);
+  const base = { client: str('client', CLIENT_ID), privateKeyPem: str('privateKeyPem'), api };
+  if (kind === 'login') return base as MintInput;
+  const p = field('permissions');
+  const perm = (name: string) => (typeof p === 'object' && p !== null ? (p as Record<string, unknown>)[name] : undefined);
+  const keys = typeof p === 'object' && p !== null ? Object.keys(p) : [];
+  const contents = perm('contents');
+  const pulls = perm('pull_requests');
+  if ((contents !== 'read' && contents !== 'write') || (pulls !== undefined && pulls !== 'write') || keys.some((k) => k !== 'contents' && k !== 'pull_requests')) throw new Error('the GitHub App input has no valid permissions');
+  return { ...base, ownerRepo: str('ownerRepo', OWNER_REPO), permissions: { contents, ...(pulls ? { pull_requests: pulls } : {}) } };
+}
+
 if (isMain()) {
   const kind = process.argv[2];
   try {
-    const input = JSON.parse(readFileSync(0, 'utf8')) as Parameters<typeof mintAppToken>[0];
-    const answer = kind === 'mint' ? await mintAppToken(input) : kind === 'login' ? await appLogin(input) : undefined;
-    if (answer === undefined) throw new Error('usage: app.mts mint|login, with the input as JSON on stdin');
-    process.stdout.write(JSON.stringify(answer));
+    if (kind !== 'mint' && kind !== 'login') throw new Error('usage: app.mts mint|login, with the input as JSON on stdin');
+    // stdin is a pipe from the parent, not a file: read it as a stream.
+    const input = appInput(JSON.parse(await text(process.stdin)) as unknown, kind);
+    process.stdout.write(JSON.stringify(kind === 'mint' ? await mintAppToken(input) : await appLogin(input)));
   } catch (e) {
     console.error(String((e as Error).message).split('\n')[0]);
     process.exitCode = 2;
