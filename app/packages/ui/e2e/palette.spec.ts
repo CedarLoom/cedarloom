@@ -9,12 +9,9 @@ import {
   dashboards,
   endedTask,
   stubOpen,
-  USER_CONFIG,
-  featuresOf,
   openPalette,
-  settingsRead,
-  projectAnswers,
 } from './fixtures.ts';
+import { USER_CONFIG, featuresOf, settingsRead, projectAnswers } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
