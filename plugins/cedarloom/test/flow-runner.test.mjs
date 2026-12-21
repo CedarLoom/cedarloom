@@ -4,9 +4,10 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSyn
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
 import { deflateSync } from 'node:zlib';
+import { parseRecordIssues, recordMatchesGroup } from '../core/decisions.mts';
 import { gitProgram } from '../core/git.mts';
 import { installSessionProvider } from './ext-provider.mjs';
-import { root, gh, calls, status, advanceFlowRun, flowWorktree, localSteps, startFlowRun, stopFlowRun, acquireClaim, appendEvent, readJournal, recordArtifact, releaseClaim, QUESTION, ruleHashOf, AGENT_LINE, flowEnded, watcher, flows, template, end, skillStep, n, clone, https, start, stateOf, startsOf, drop, watched, poll, starts, jobs } from './flow-runner-env.mjs';
+import { root, gh, calls, status, advanceFlowRun, flowWorktree, localSteps, startFlowRun, stopFlowRun, acquireClaim, appendEvent, readArtifact, readJournal, recordArtifact, releaseClaim, QUESTION, ruleHashOf, AGENT_LINE, flowEnded, watcher, flows, template, end, skillStep, n, clone, https, start, stateOf, startsOf, drop, watched, poll, starts, jobs } from './flow-runner-env.mjs';
 
 
 test('flow runner step advance: a script step runs once, a gate waits across polls and restarts, its decision ends the run, and a run can start at a later step', async () => {
@@ -1260,6 +1261,35 @@ test('decision record: with decisions.target repo a critical run and a spec-step
   assert.match(content, /Use bounded LRU cache in memory\./);
 
   drop(critRun, offRun, plainRun, specRun);
+});
+
+test('decision record of an outside tracker\'s issue names it by its reference, holds none of its text and belongs to no issue group of the repository', async () => {
+  const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  template('outside-shipped', 'build', [
+    skillStep('build', 'workspace', 'checks'),
+    { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'done', rejected: 'failed' } },
+    end('done', 'escalated'), end('failed', 'failed'),
+  ]);
+  const config = { ...start('outside-shipped').config, decisions: { target: 'repo' } };
+  const outside = start('outside-shipped', { risk: 'critical', issue: 12, tracker: 'PROJ', key: true, taskKeys: ['PROJ#12'], branch: 'cedarloom/proj-12', body: '**Goal:** Contoso lost its invoices.\n\nTheir admin is Jo Doe.\n', config });
+  gh({ origin: join(root, `origin-${n}`), branch: outside.branch, checks: [] });
+  const runId = startFlowRun(outside);
+  await advanceFlowRun(runId);
+  const [build] = localSteps(runId, config, {});
+  assert.match(build.brief, /`docs\/decisions\/0001-proj-12\.md`.* Include `Issues: PROJ-12` before/);
+  writeFileSync(join(build.tree, 'src', 'a.js'), 'kept\n');
+  git(build.tree, 'add', 'src/a.js');
+  git(build.tree, 'commit', '-q', '-m', 'Keep invoices');
+  build.end({ status: 'done', result: { summary: 'Invoices are append-only.', reason: null } });
+  await advanceFlowRun(runId);
+  assert.equal(git(flowWorktree(runId), 'log', '-1', '--format=%s'), 'docs(decisions): record 0001 proj-12');
+  const content = git(flowWorktree(runId), 'show', 'HEAD:docs/decisions/0001-proj-12.md');
+  assert.match(content, /^# 0001: PROJ-12\n\nIssues: PROJ-12\n\n## Context\n\nDecision record for PROJ-12\.\n\n## Decision\n\nInvoices are append-only\.\n/);
+  assert.doesNotMatch(content, /Contoso|Jo Doe|#12/);
+  const record = JSON.parse(readArtifact(runId, stateOf(runId).artifacts.findLast((a) => a.kind === 'decision-record').id).toString('utf8'));
+  assert.deepEqual(record.issues, []);
+  for (const issues of [record, parseRecordIssues('o/r', content)]) assert.equal(recordMatchesGroup(issues, { issues: [12, 13] }), false);
+  drop(runId);
 });
 
 test('decision record group: issues linked by blocked-by or one cl:plan issue share one record whose first run writes it and whose later run writes none and holds it in its brief', async () => {

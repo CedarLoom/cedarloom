@@ -173,11 +173,11 @@ export function titleFromBody(body: string, fallback: string): string {
   return (first ?? fallback).slice(0, 120);
 }
 
-// Metadata header lines naming the group or issue a decision record covers.
-export function decisionHeaderLines(repo: string, issue: number | null, group: DecisionGroup | null): string[] {
-  const members = group?.issues.length ? group.issues : issue !== null ? [issue] : [];
+// Metadata header lines naming the group, or without one the issue by its reference, a decision record covers.
+export function decisionHeaderLines(repo: string, issue: string | null, group: DecisionGroup | null): string[] {
+  const members = group?.issues.length ? group.issues.map((n) => `${repo}#${n}`) : issue !== null ? [issue] : [];
   return [
-    ...(members.length ? [`Issues: ${members.map((n) => `${repo}#${n}`).join(', ')}`] : []),
+    ...(members.length ? [`Issues: ${members.join(', ')}`] : []),
     ...(group?.plan === undefined ? [] : [`Plan: ${repo}#${group.plan}`]),
   ];
 }
@@ -196,7 +196,7 @@ export function renderDecisionRecord({
   number: number;
   title: string;
   repo: string;
-  issue: number | null;
+  issue: string | null;
   group: DecisionGroup | null;
   body: string;
   specSummary?: string | null;
@@ -222,7 +222,7 @@ export function renderDecisionRecord({
     'Later runs in this group follow this record. Changing a settled group decision asks the owner once at the configured needsHuman level.',
     '',
   ].join('\n');
-  const rawContext = cleanBlock(body) || `Decision record for ${repo}${issue === null ? '' : `#${issue}`}.`;
+  const rawContext = cleanBlock(body) || `Decision record for ${issue ?? repo}.`;
   const overhead = Buffer.byteLength(format(''), 'utf8');
   const budget = Math.max(256, Math.min(MAX_DECISION_SECTION_CHARS, MAX_DECISION_BYTES - overhead));
   return format(fitBytes(rawContext, budget));
