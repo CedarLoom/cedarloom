@@ -1499,7 +1499,8 @@
               "dispatch",
               "dependencies",
               "configEdits",
-              "ready"
+              "ready",
+              "plans"
             ]
           },
           "properties": {
@@ -1634,7 +1635,7 @@
               ]
             },
             "release": {
-              "description": "The release row: an answer, or answers by risk class with a block list of tags.",
+              "description": "The release row: an answer, or answers by risk class with a block list of tags and release pull requests.",
               "anyOf": [
                 {
                   "enum": ["allow", "notify", "ask"]
@@ -1660,19 +1661,39 @@
                       "items": {
                         "type": "object",
                         "additionalProperties": false,
-                        "required": ["tag"],
+                        "minProperties": 1,
                         "properties": {
                           "tag": {
                             "type": "string",
                             "minLength": 1,
                             "description": "A glob of the tag."
+                          },
+                          "provider": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A glob of the release provider: release-please or changesets."
+                          },
+                          "branch": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A glob of the release pull request's head branch."
+                          },
+                          "label": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A glob of one of the release pull request's labels."
+                          },
+                          "title": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A glob of the release pull request's title."
                           }
                         }
                       },
-                      "description": "The tags that are always asked. They add to the block lists of your user config; allow is set there only."
+                      "description": "The tags and release pull requests that are always asked. An entry names one or more of these fields and matches a thing that has and matches each: tag reaches a tag, the others a release pull request. They add to the block lists of your user config; allow is set there only."
                     }
                   },
-                  "description": "Answers by risk class, and a block list of tags."
+                  "description": "Answers by risk class, and a block list of tags and release pull requests."
                 }
               ]
             },
@@ -1723,6 +1744,50 @@
                   "description": "Answers by risk class, and a block list of repo and label."
                 }
               ]
+            },
+            "plans": {
+              "description": "The plans row: an answer, or answers by risk class with a block list of plan kinds.",
+              "anyOf": [
+                {
+                  "enum": ["allow", "notify", "ask"]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "routine": {
+                      "enum": ["allow", "notify", "ask"],
+                      "description": "The answer for routine work."
+                    },
+                    "elevated": {
+                      "enum": ["allow", "notify", "ask"],
+                      "description": "The answer for elevated work."
+                    },
+                    "critical": {
+                      "enum": ["allow", "notify", "ask"],
+                      "description": "The answer for critical work."
+                    },
+                    "block": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["kind"],
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "minLength": 1,
+                            "pattern": "^[^A-Z]*$",
+                            "description": "A glob of the plan's kind: backlog or maintain."
+                          }
+                        }
+                      },
+                      "description": "The kinds of plan that are always asked. They add to the block lists of your user config; allow is set there only."
+                    }
+                  },
+                  "description": "Answers by risk class, and a block list of plan kinds."
+                }
+              ]
             }
           },
           "additionalProperties": {
@@ -1751,7 +1816,7 @@
               }
             ]
           },
-          "description": "What CedarLoom does without you in this repository, per action: ask, notify or allow, or one of them per risk class (routine, elevated, critical), with a block list for dependencies (package), configEdits (key), dispatch (workflow), release (tag) and ready (repo and label). It may only make stricter what your user config gives: a looser answer than that counts as that one.",
+          "description": "What CedarLoom does without you in this repository, per action: ask, notify or allow, or one of them per risk class (routine, elevated, critical), with a block list for dependencies (package), configEdits (key), dispatch (workflow), release (tag, provider, branch, label and title), ready (repo and label) and plans (kind). It may only make stricter what your user config gives: a looser answer than that counts as that one.",
           "examples": [
             {
               "merge": "ask"
@@ -8795,7 +8860,8 @@
           "dispatch",
           "dependencies",
           "configEdits",
-          "ready"
+          "ready",
+          "plans"
         ]
       },
       "additionalProperties": {
@@ -9049,10 +9115,30 @@
                           "type": "string",
                           "minLength": 1,
                           "description": "A glob of the tag."
+                        },
+                        "provider": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "A glob of the provider."
+                        },
+                        "branch": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "A glob of the branch."
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "A glob of the label."
+                        },
+                        "title": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "A glob of the title."
                         }
                       }
                     },
-                    "description": "The tag release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                    "description": "The tag and provider and branch and label and title release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
                   },
                   "block": {
                     "type": "array",
@@ -9065,13 +9151,33 @@
                           "type": "string",
                           "minLength": 1,
                           "description": "A glob of the tag."
+                        },
+                        "provider": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "A glob of the provider."
+                        },
+                        "branch": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "A glob of the branch."
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "A glob of the label."
+                        },
+                        "title": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "A glob of the title."
                         }
                       }
                     },
-                    "description": "The tag of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+                    "description": "The tag and provider and branch and label and title of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                   }
                 },
-                "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag."
+                "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag and provider and branch and label and title."
               }
             ]
           },
@@ -9143,6 +9249,67 @@
                   }
                 },
                 "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by repo and label."
+              }
+            ]
+          },
+          {
+            "anyOf": [
+              {
+                "enum": ["allow", "notify", "ask"]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^//": {}
+                },
+                "properties": {
+                  "routine": {
+                    "enum": ["allow", "notify", "ask"],
+                    "description": "The answer for routine work."
+                  },
+                  "elevated": {
+                    "enum": ["allow", "notify", "ask"],
+                    "description": "The answer for elevated work."
+                  },
+                  "critical": {
+                    "enum": ["allow", "notify", "ask"],
+                    "description": "The answer for critical work."
+                  },
+                  "allow": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "minProperties": 1,
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "A glob of the kind."
+                        }
+                      }
+                    },
+                    "description": "The kind plans may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                  },
+                  "block": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "minProperties": 1,
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "A glob of the kind."
+                        }
+                      }
+                    },
+                    "description": "The kind of plans that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+                  }
+                },
+                "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by kind."
               }
             ]
           }
@@ -9535,10 +9702,30 @@
                             "type": "string",
                             "minLength": 1,
                             "description": "A glob of the tag."
+                          },
+                          "provider": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A glob of the provider."
+                          },
+                          "branch": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A glob of the branch."
+                          },
+                          "label": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A glob of the label."
+                          },
+                          "title": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A glob of the title."
                           }
                         }
                       },
-                      "description": "The tag release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                      "description": "The tag and provider and branch and label and title release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
                     },
                     "block": {
                       "type": "array",
@@ -9551,13 +9738,33 @@
                             "type": "string",
                             "minLength": 1,
                             "description": "A glob of the tag."
+                          },
+                          "provider": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A glob of the provider."
+                          },
+                          "branch": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A glob of the branch."
+                          },
+                          "label": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A glob of the label."
+                          },
+                          "title": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A glob of the title."
                           }
                         }
                       },
-                      "description": "The tag of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+                      "description": "The tag and provider and branch and label and title of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                     }
                   },
-                  "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag."
+                  "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag and provider and branch and label and title."
                 }
               ]
             },
@@ -9814,6 +10021,67 @@
                     }
                   },
                   "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by repo and label."
+                }
+              ]
+            },
+            "plans": {
+              "anyOf": [
+                {
+                  "enum": ["allow", "notify", "ask"]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^//": {}
+                  },
+                  "properties": {
+                    "routine": {
+                      "enum": ["allow", "notify", "ask"],
+                      "description": "The answer for routine work."
+                    },
+                    "elevated": {
+                      "enum": ["allow", "notify", "ask"],
+                      "description": "The answer for elevated work."
+                    },
+                    "critical": {
+                      "enum": ["allow", "notify", "ask"],
+                      "description": "The answer for critical work."
+                    },
+                    "allow": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "minProperties": 1,
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A glob of the kind."
+                          }
+                        }
+                      },
+                      "description": "The kind plans may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                    },
+                    "block": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "minProperties": 1,
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A glob of the kind."
+                          }
+                        }
+                      },
+                      "description": "The kind of plans that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+                    }
+                  },
+                  "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by kind."
                 }
               ]
             }
@@ -12582,7 +12850,8 @@
             "dispatch",
             "dependencies",
             "configEdits",
-            "ready"
+            "ready",
+            "plans"
           ]
         },
         "additionalProperties": {
@@ -12836,10 +13105,30 @@
                             "type": "string",
                             "minLength": 1,
                             "description": "A glob of the tag."
+                          },
+                          "provider": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A glob of the provider."
+                          },
+                          "branch": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A glob of the branch."
+                          },
+                          "label": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A glob of the label."
+                          },
+                          "title": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A glob of the title."
                           }
                         }
                       },
-                      "description": "The tag release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                      "description": "The tag and provider and branch and label and title release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
                     },
                     "block": {
                       "type": "array",
@@ -12852,13 +13141,33 @@
                             "type": "string",
                             "minLength": 1,
                             "description": "A glob of the tag."
+                          },
+                          "provider": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A glob of the provider."
+                          },
+                          "branch": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A glob of the branch."
+                          },
+                          "label": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A glob of the label."
+                          },
+                          "title": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A glob of the title."
                           }
                         }
                       },
-                      "description": "The tag of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+                      "description": "The tag and provider and branch and label and title of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                     }
                   },
-                  "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag."
+                  "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag and provider and branch and label and title."
                 }
               ]
             },
@@ -12930,6 +13239,67 @@
                     }
                   },
                   "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by repo and label."
+                }
+              ]
+            },
+            {
+              "anyOf": [
+                {
+                  "enum": ["allow", "notify", "ask"]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^//": {}
+                  },
+                  "properties": {
+                    "routine": {
+                      "enum": ["allow", "notify", "ask"],
+                      "description": "The answer for routine work."
+                    },
+                    "elevated": {
+                      "enum": ["allow", "notify", "ask"],
+                      "description": "The answer for elevated work."
+                    },
+                    "critical": {
+                      "enum": ["allow", "notify", "ask"],
+                      "description": "The answer for critical work."
+                    },
+                    "allow": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "minProperties": 1,
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A glob of the kind."
+                          }
+                        }
+                      },
+                      "description": "The kind plans may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                    },
+                    "block": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "minProperties": 1,
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A glob of the kind."
+                          }
+                        }
+                      },
+                      "description": "The kind of plans that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+                    }
+                  },
+                  "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by kind."
                 }
               ]
             }
@@ -13322,10 +13692,30 @@
                               "type": "string",
                               "minLength": 1,
                               "description": "A glob of the tag."
+                            },
+                            "provider": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "A glob of the provider."
+                            },
+                            "branch": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "A glob of the branch."
+                            },
+                            "label": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "A glob of the label."
+                            },
+                            "title": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "A glob of the title."
                             }
                           }
                         },
-                        "description": "The tag release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                        "description": "The tag and provider and branch and label and title release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
                       },
                       "block": {
                         "type": "array",
@@ -13338,13 +13728,33 @@
                               "type": "string",
                               "minLength": 1,
                               "description": "A glob of the tag."
+                            },
+                            "provider": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "A glob of the provider."
+                            },
+                            "branch": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "A glob of the branch."
+                            },
+                            "label": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "A glob of the label."
+                            },
+                            "title": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "A glob of the title."
                             }
                           }
                         },
-                        "description": "The tag of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+                        "description": "The tag and provider and branch and label and title of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                       }
                     },
-                    "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag."
+                    "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag and provider and branch and label and title."
                   }
                 ]
               },
@@ -13603,6 +14013,67 @@
                     "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by repo and label."
                   }
                 ]
+              },
+              "plans": {
+                "anyOf": [
+                  {
+                    "enum": ["allow", "notify", "ask"]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "patternProperties": {
+                      "^//": {}
+                    },
+                    "properties": {
+                      "routine": {
+                        "enum": ["allow", "notify", "ask"],
+                        "description": "The answer for routine work."
+                      },
+                      "elevated": {
+                        "enum": ["allow", "notify", "ask"],
+                        "description": "The answer for elevated work."
+                      },
+                      "critical": {
+                        "enum": ["allow", "notify", "ask"],
+                        "description": "The answer for critical work."
+                      },
+                      "allow": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "minProperties": 1,
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "A glob of the kind."
+                            }
+                          }
+                        },
+                        "description": "The kind plans may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                      },
+                      "block": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "minProperties": 1,
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "A glob of the kind."
+                            }
+                          }
+                        },
+                        "description": "The kind of plans that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+                      }
+                    },
+                    "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by kind."
+                  }
+                ]
               }
             }
           }
@@ -13684,7 +14155,8 @@
                       "dispatch",
                       "dependencies",
                       "configEdits",
-                      "ready"
+                      "ready",
+                      "plans"
                     ]
                   },
                   "additionalProperties": {
@@ -13938,10 +14410,30 @@
                                       "type": "string",
                                       "minLength": 1,
                                       "description": "A glob of the tag."
+                                    },
+                                    "provider": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "description": "A glob of the provider."
+                                    },
+                                    "branch": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "description": "A glob of the branch."
+                                    },
+                                    "label": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "description": "A glob of the label."
+                                    },
+                                    "title": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "description": "A glob of the title."
                                     }
                                   }
                                 },
-                                "description": "The tag release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                                "description": "The tag and provider and branch and label and title release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
                               },
                               "block": {
                                 "type": "array",
@@ -13954,13 +14446,33 @@
                                       "type": "string",
                                       "minLength": 1,
                                       "description": "A glob of the tag."
+                                    },
+                                    "provider": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "description": "A glob of the provider."
+                                    },
+                                    "branch": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "description": "A glob of the branch."
+                                    },
+                                    "label": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "description": "A glob of the label."
+                                    },
+                                    "title": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "description": "A glob of the title."
                                     }
                                   }
                                 },
-                                "description": "The tag of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+                                "description": "The tag and provider and branch and label and title of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                               }
                             },
-                            "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag."
+                            "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag and provider and branch and label and title."
                           }
                         ]
                       },
@@ -14032,6 +14544,67 @@
                               }
                             },
                             "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by repo and label."
+                          }
+                        ]
+                      },
+                      {
+                        "anyOf": [
+                          {
+                            "enum": ["allow", "notify", "ask"]
+                          },
+                          {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "patternProperties": {
+                              "^//": {}
+                            },
+                            "properties": {
+                              "routine": {
+                                "enum": ["allow", "notify", "ask"],
+                                "description": "The answer for routine work."
+                              },
+                              "elevated": {
+                                "enum": ["allow", "notify", "ask"],
+                                "description": "The answer for elevated work."
+                              },
+                              "critical": {
+                                "enum": ["allow", "notify", "ask"],
+                                "description": "The answer for critical work."
+                              },
+                              "allow": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "minProperties": 1,
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "description": "A glob of the kind."
+                                    }
+                                  }
+                                },
+                                "description": "The kind plans may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                              },
+                              "block": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "minProperties": 1,
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "description": "A glob of the kind."
+                                    }
+                                  }
+                                },
+                                "description": "The kind of plans that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+                              }
+                            },
+                            "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by kind."
                           }
                         ]
                       }
@@ -14424,10 +14997,30 @@
                                         "type": "string",
                                         "minLength": 1,
                                         "description": "A glob of the tag."
+                                      },
+                                      "provider": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "description": "A glob of the provider."
+                                      },
+                                      "branch": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "description": "A glob of the branch."
+                                      },
+                                      "label": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "description": "A glob of the label."
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "description": "A glob of the title."
                                       }
                                     }
                                   },
-                                  "description": "The tag release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                                  "description": "The tag and provider and branch and label and title release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
                                 },
                                 "block": {
                                   "type": "array",
@@ -14440,13 +15033,33 @@
                                         "type": "string",
                                         "minLength": 1,
                                         "description": "A glob of the tag."
+                                      },
+                                      "provider": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "description": "A glob of the provider."
+                                      },
+                                      "branch": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "description": "A glob of the branch."
+                                      },
+                                      "label": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "description": "A glob of the label."
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "description": "A glob of the title."
                                       }
                                     }
                                   },
-                                  "description": "The tag of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+                                  "description": "The tag and provider and branch and label and title of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                                 }
                               },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag."
+                              "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag and provider and branch and label and title."
                             }
                           ]
                         },
@@ -14705,6 +15318,67 @@
                               "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by repo and label."
                             }
                           ]
+                        },
+                        "plans": {
+                          "anyOf": [
+                            {
+                              "enum": ["allow", "notify", "ask"]
+                            },
+                            {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "patternProperties": {
+                                "^//": {}
+                              },
+                              "properties": {
+                                "routine": {
+                                  "enum": ["allow", "notify", "ask"],
+                                  "description": "The answer for routine work."
+                                },
+                                "elevated": {
+                                  "enum": ["allow", "notify", "ask"],
+                                  "description": "The answer for elevated work."
+                                },
+                                "critical": {
+                                  "enum": ["allow", "notify", "ask"],
+                                  "description": "The answer for critical work."
+                                },
+                                "allow": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "minProperties": 1,
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "description": "A glob of the kind."
+                                      }
+                                    }
+                                  },
+                                  "description": "The kind plans may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                                },
+                                "block": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "minProperties": 1,
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "description": "A glob of the kind."
+                                      }
+                                    }
+                                  },
+                                  "description": "The kind of plans that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+                                }
+                              },
+                              "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by kind."
+                            }
+                          ]
                         }
                       }
                     }
@@ -14793,7 +15467,8 @@
                               "dispatch",
                               "dependencies",
                               "configEdits",
-                              "ready"
+                              "ready",
+                              "plans"
                             ]
                           },
                           "additionalProperties": {
@@ -15047,10 +15722,30 @@
                                               "type": "string",
                                               "minLength": 1,
                                               "description": "A glob of the tag."
+                                            },
+                                            "provider": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "A glob of the provider."
+                                            },
+                                            "branch": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "A glob of the branch."
+                                            },
+                                            "label": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "A glob of the label."
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "A glob of the title."
                                             }
                                           }
                                         },
-                                        "description": "The tag release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                                        "description": "The tag and provider and branch and label and title release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
                                       },
                                       "block": {
                                         "type": "array",
@@ -15063,13 +15758,33 @@
                                               "type": "string",
                                               "minLength": 1,
                                               "description": "A glob of the tag."
+                                            },
+                                            "provider": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "A glob of the provider."
+                                            },
+                                            "branch": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "A glob of the branch."
+                                            },
+                                            "label": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "A glob of the label."
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "A glob of the title."
                                             }
                                           }
                                         },
-                                        "description": "The tag of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+                                        "description": "The tag and provider and branch and label and title of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                                       }
                                     },
-                                    "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag."
+                                    "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag and provider and branch and label and title."
                                   }
                                 ]
                               },
@@ -15141,6 +15856,67 @@
                                       }
                                     },
                                     "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by repo and label."
+                                  }
+                                ]
+                              },
+                              {
+                                "anyOf": [
+                                  {
+                                    "enum": ["allow", "notify", "ask"]
+                                  },
+                                  {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "patternProperties": {
+                                      "^//": {}
+                                    },
+                                    "properties": {
+                                      "routine": {
+                                        "enum": ["allow", "notify", "ask"],
+                                        "description": "The answer for routine work."
+                                      },
+                                      "elevated": {
+                                        "enum": ["allow", "notify", "ask"],
+                                        "description": "The answer for elevated work."
+                                      },
+                                      "critical": {
+                                        "enum": ["allow", "notify", "ask"],
+                                        "description": "The answer for critical work."
+                                      },
+                                      "allow": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "additionalProperties": false,
+                                          "minProperties": 1,
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "A glob of the kind."
+                                            }
+                                          }
+                                        },
+                                        "description": "The kind plans may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                                      },
+                                      "block": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "additionalProperties": false,
+                                          "minProperties": 1,
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "A glob of the kind."
+                                            }
+                                          }
+                                        },
+                                        "description": "The kind of plans that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+                                      }
+                                    },
+                                    "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by kind."
                                   }
                                 ]
                               }
@@ -15533,10 +16309,30 @@
                                                 "type": "string",
                                                 "minLength": 1,
                                                 "description": "A glob of the tag."
+                                              },
+                                              "provider": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "description": "A glob of the provider."
+                                              },
+                                              "branch": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "description": "A glob of the branch."
+                                              },
+                                              "label": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "description": "A glob of the label."
+                                              },
+                                              "title": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "description": "A glob of the title."
                                               }
                                             }
                                           },
-                                          "description": "The tag release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                                          "description": "The tag and provider and branch and label and title release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
                                         },
                                         "block": {
                                           "type": "array",
@@ -15549,13 +16345,33 @@
                                                 "type": "string",
                                                 "minLength": 1,
                                                 "description": "A glob of the tag."
+                                              },
+                                              "provider": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "description": "A glob of the provider."
+                                              },
+                                              "branch": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "description": "A glob of the branch."
+                                              },
+                                              "label": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "description": "A glob of the label."
+                                              },
+                                              "title": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "description": "A glob of the title."
                                               }
                                             }
                                           },
-                                          "description": "The tag of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+                                          "description": "The tag and provider and branch and label and title of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                                         }
                                       },
-                                      "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag."
+                                      "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag and provider and branch and label and title."
                                     }
                                   ]
                                 },
@@ -15814,6 +16630,67 @@
                                       "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by repo and label."
                                     }
                                   ]
+                                },
+                                "plans": {
+                                  "anyOf": [
+                                    {
+                                      "enum": ["allow", "notify", "ask"]
+                                    },
+                                    {
+                                      "type": "object",
+                                      "additionalProperties": false,
+                                      "patternProperties": {
+                                        "^//": {}
+                                      },
+                                      "properties": {
+                                        "routine": {
+                                          "enum": ["allow", "notify", "ask"],
+                                          "description": "The answer for routine work."
+                                        },
+                                        "elevated": {
+                                          "enum": ["allow", "notify", "ask"],
+                                          "description": "The answer for elevated work."
+                                        },
+                                        "critical": {
+                                          "enum": ["allow", "notify", "ask"],
+                                          "description": "The answer for critical work."
+                                        },
+                                        "allow": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "additionalProperties": false,
+                                            "minProperties": 1,
+                                            "properties": {
+                                              "kind": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "description": "A glob of the kind."
+                                              }
+                                            }
+                                          },
+                                          "description": "The kind plans may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                                        },
+                                        "block": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "additionalProperties": false,
+                                            "minProperties": 1,
+                                            "properties": {
+                                              "kind": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "description": "A glob of the kind."
+                                              }
+                                            }
+                                          },
+                                          "description": "The kind of plans that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+                                        }
+                                      },
+                                      "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by kind."
+                                    }
+                                  ]
                                 }
                               }
                             }
@@ -15918,7 +16795,8 @@
                       "dispatch",
                       "dependencies",
                       "configEdits",
-                      "ready"
+                      "ready",
+                      "plans"
                     ]
                   },
                   "additionalProperties": {
@@ -16172,10 +17050,30 @@
                                       "type": "string",
                                       "minLength": 1,
                                       "description": "A glob of the tag."
+                                    },
+                                    "provider": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "description": "A glob of the provider."
+                                    },
+                                    "branch": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "description": "A glob of the branch."
+                                    },
+                                    "label": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "description": "A glob of the label."
+                                    },
+                                    "title": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "description": "A glob of the title."
                                     }
                                   }
                                 },
-                                "description": "The tag release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                                "description": "The tag and provider and branch and label and title release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
                               },
                               "block": {
                                 "type": "array",
@@ -16188,13 +17086,33 @@
                                       "type": "string",
                                       "minLength": 1,
                                       "description": "A glob of the tag."
+                                    },
+                                    "provider": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "description": "A glob of the provider."
+                                    },
+                                    "branch": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "description": "A glob of the branch."
+                                    },
+                                    "label": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "description": "A glob of the label."
+                                    },
+                                    "title": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "description": "A glob of the title."
                                     }
                                   }
                                 },
-                                "description": "The tag of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+                                "description": "The tag and provider and branch and label and title of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                               }
                             },
-                            "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag."
+                            "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag and provider and branch and label and title."
                           }
                         ]
                       },
@@ -16266,6 +17184,67 @@
                               }
                             },
                             "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by repo and label."
+                          }
+                        ]
+                      },
+                      {
+                        "anyOf": [
+                          {
+                            "enum": ["allow", "notify", "ask"]
+                          },
+                          {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "patternProperties": {
+                              "^//": {}
+                            },
+                            "properties": {
+                              "routine": {
+                                "enum": ["allow", "notify", "ask"],
+                                "description": "The answer for routine work."
+                              },
+                              "elevated": {
+                                "enum": ["allow", "notify", "ask"],
+                                "description": "The answer for elevated work."
+                              },
+                              "critical": {
+                                "enum": ["allow", "notify", "ask"],
+                                "description": "The answer for critical work."
+                              },
+                              "allow": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "minProperties": 1,
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "description": "A glob of the kind."
+                                    }
+                                  }
+                                },
+                                "description": "The kind plans may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                              },
+                              "block": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "minProperties": 1,
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "description": "A glob of the kind."
+                                    }
+                                  }
+                                },
+                                "description": "The kind of plans that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+                              }
+                            },
+                            "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by kind."
                           }
                         ]
                       }
@@ -16658,10 +17637,30 @@
                                         "type": "string",
                                         "minLength": 1,
                                         "description": "A glob of the tag."
+                                      },
+                                      "provider": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "description": "A glob of the provider."
+                                      },
+                                      "branch": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "description": "A glob of the branch."
+                                      },
+                                      "label": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "description": "A glob of the label."
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "description": "A glob of the title."
                                       }
                                     }
                                   },
-                                  "description": "The tag release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                                  "description": "The tag and provider and branch and label and title release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
                                 },
                                 "block": {
                                   "type": "array",
@@ -16674,13 +17673,33 @@
                                         "type": "string",
                                         "minLength": 1,
                                         "description": "A glob of the tag."
+                                      },
+                                      "provider": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "description": "A glob of the provider."
+                                      },
+                                      "branch": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "description": "A glob of the branch."
+                                      },
+                                      "label": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "description": "A glob of the label."
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "description": "A glob of the title."
                                       }
                                     }
                                   },
-                                  "description": "The tag of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+                                  "description": "The tag and provider and branch and label and title of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                                 }
                               },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag."
+                              "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag and provider and branch and label and title."
                             }
                           ]
                         },
@@ -16937,6 +17956,67 @@
                                 }
                               },
                               "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by repo and label."
+                            }
+                          ]
+                        },
+                        "plans": {
+                          "anyOf": [
+                            {
+                              "enum": ["allow", "notify", "ask"]
+                            },
+                            {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "patternProperties": {
+                                "^//": {}
+                              },
+                              "properties": {
+                                "routine": {
+                                  "enum": ["allow", "notify", "ask"],
+                                  "description": "The answer for routine work."
+                                },
+                                "elevated": {
+                                  "enum": ["allow", "notify", "ask"],
+                                  "description": "The answer for elevated work."
+                                },
+                                "critical": {
+                                  "enum": ["allow", "notify", "ask"],
+                                  "description": "The answer for critical work."
+                                },
+                                "allow": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "minProperties": 1,
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "description": "A glob of the kind."
+                                      }
+                                    }
+                                  },
+                                  "description": "The kind plans may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                                },
+                                "block": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "minProperties": 1,
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "description": "A glob of the kind."
+                                      }
+                                    }
+                                  },
+                                  "description": "The kind of plans that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+                                }
+                              },
+                              "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by kind."
                             }
                           ]
                         }
