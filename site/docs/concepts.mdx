@@ -42,6 +42,16 @@ The session you talk to plans, builds and fixes the change itself. Checks go to 
 
 These are the defaults of the `flow` key ([Settings](/settings#flow)); a repository's `cedarloom.json` may only tighten them.
 
+### The plain flow
+
+The watcher runs a ready issue on the flow a [`flow.select`](../../docs/watcher/config.md#flowselect) rule picks for it, else on `flow.default`, which is the plain flow (`builtin/plain`) unless you change it.
+
+- **When to use it**: for a small, clear issue in a repository whose own rules and checks say how to build and test. One worker builds from the issue's text by those rules, runs the changed-files check and opens the pull request.
+- **What it skips**: the spec, the review, the security review, the fix round and the recheck. Where [`merge`](/settings#merge) is on, the watcher has an elevated or critical pull request reviewed once its checks are green; with `merge` off, nothing reviews it before you merge.
+- **Back to the full flow**: `cedarloom config set flow.default builtin/build` runs the Build flow, with the two flows above by risk class, for every issue. For some issues, add a `flow.select` rule.
+
+### Helper agents
+
 | Helper | What it does |
 |---|---|
 | review | looks for bugs before the pull request |
