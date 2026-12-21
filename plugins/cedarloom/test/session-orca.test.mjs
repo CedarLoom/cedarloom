@@ -300,7 +300,7 @@ test('orca provider: status reads the terminal for usage limits, distinguishes u
   assert.equal(failed.limit, undefined);
   assert.equal(failed.reason, 'the worker ended without .cedarloom/result.json');
 
-  // Missing terminal (absent from list or gone on read) reports failed with no usage limit.
+  // Missing or stale terminal reports failed with no usage limit.
   orca({ agents: [], terminals: [] });
   const missing = status();
   assert.equal(missing.status, 'failed');
@@ -309,6 +309,10 @@ test('orca provider: status reads the terminal for usage limits, distinguishes u
   const goneRead = status();
   assert.equal(goneRead.status, 'failed');
   assert.equal(goneRead.limit, undefined);
+  orca({ agents: [], terminals: [exited], terminalOutput: { [term.handle]: 'terminal_handle_stale' } });
+  const staleRead = status();
+  assert.equal(staleRead.status, 'failed');
+  assert.equal(staleRead.limit, undefined);
 
   // Continuing a limit-stopped job resumes in the same Orca worktree with uncommitted edits kept, and reads the new agent's limit format.
   orca({
@@ -334,6 +338,10 @@ test('orca provider: status reads the terminal for usage limits, distinguishes u
   const agyLimit = status(continued.out.job);
   assert.equal(agyLimit.status, 'failed');
   assert.deepEqual(agyLimit.limit, { agent: 'antigravity', resetsAt: new Date(at + (2 * 3600 + 30 * 60 + 5) * 1000).toISOString() });
+
+  // Stopping a limit-stopped worker whose agent terminal is still open closes it and marks the job stopped (not crashed).
+  assert.deepEqual(provider('stop', continued.out.job), { code: 0, out: { job: continued.out.job, stopped: true } });
+  assert.equal(status(continued.out.job).status, 'stopped');
 });
 
 test('orca provider: status names the Orca session id and terminal switch command while the terminal exists', () => {

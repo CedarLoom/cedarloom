@@ -48,11 +48,18 @@ const RESETS = /\breset(?:s)?\s+(?:after|in)\s+(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?
 
 function limitMessage(said: string, at: number): { resetsAt: number | null } | null {
   let hit: RegExpExecArray | undefined;
-  for (const m of said.matchAll(new RegExp(LIMIT.source, 'gi'))) hit = m;
+  let prevEnd = 0;
+  for (const m of said.matchAll(new RegExp(LIMIT.source, 'gi'))) {
+    if (hit) prevEnd = hit.index + hit[0].length;
+    hit = m;
+  }
   if (!hit) return null;
-  const lineStart = said.lastIndexOf('\n', hit.index) + 1;
-  const lineEnd = said.indexOf('\n', hit.index);
-  if (/RetryableQuotaError/i.test(said.slice(lineStart, lineEnd < 0 ? undefined : lineEnd))) return null;
+  if (!/TerminalQuotaError|quota\s+reached/i.test(hit[0])) {
+    const blank = said.lastIndexOf('\n\n', hit.index);
+    const blockStart = Math.max(prevEnd, blank < 0 ? 0 : blank + 2);
+    const lineEnd = said.indexOf('\n', hit.index);
+    if (/RetryableQuotaError/i.test(said.slice(blockStart, lineEnd < 0 ? undefined : lineEnd))) return null;
+  }
   const m = RESETS.exec(said.slice(hit.index));
   const wait = m && (m[1] || m[2] || m[3]) ? ((Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0)) * 60 + Number(m[3] ?? 0)) * 1000 : null;
   return { resetsAt: wait === null ? null : at + wait };

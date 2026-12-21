@@ -64,6 +64,7 @@ function orca<T>(...args: string[]): T {
   return reply.result;
 }
 const gone = (e: unknown) => (e as { code?: string }).code === 'selector_not_found';
+const terminalGone = (e: unknown) => gone(e) || (e as { code?: string }).code === 'terminal_handle_stale';
 
 const readJob = (id: string): Job => {
   if (!JOB_ID.test(id)) throw new Error('usage: the job id is no job id start printed');
@@ -97,7 +98,7 @@ function terminalLimit(job: Job, terminal: Terminal): Limit | null {
   try {
     tail = orca<{ terminal?: { tail?: unknown } }>('terminal', 'read', `--terminal=${terminal.handle}`, '--screen').terminal?.tail;
   } catch (e) {
-    if (gone(e)) return null;
+    if (terminalGone(e)) return null;
     throw e;
   }
   if (!Array.isArray(tail)) return null;
@@ -409,13 +410,14 @@ function nudge(id: string) {
 
 function stop(id: string) {
   const job = readJob(id);
-  const { status: now } = jobStatus(job);
+  const { status: now, limit } = jobStatus(job);
   // A worker that wrote its result keeps it: its open agent session closes, and it does not count as stopped.
+  // One that hit its usage limit at its prompt still has an open agent session without a result file: closing it marks the job stopped so no later poll misreads the missing terminal as a crash.
   const ended = now !== 'running' && now !== 'needs-you';
   const terminal = workerTerminal(job);
   if (!terminal || (ended && !terminal.agentIdentity)) return { job: id, stopped: false, reason: 'the worker is not running' };
   orca('terminal', 'close', `--terminal=${terminal.handle}`);
-  if (ended) return { job: id, stopped: false, reason: 'the worker had ended; its session is closed' };
+  if (ended && !limit) return { job: id, stopped: false, reason: 'the worker had ended; its session is closed' };
   writeJob({ ...job, stopped: true });
   return { job: id, stopped: true };
 }

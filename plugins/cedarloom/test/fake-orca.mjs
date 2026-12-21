@@ -77,6 +77,7 @@ function serve(file) {
       if (!found) { fail('selector_not_found'); break; }
       const entry = state.terminalOutput?.[handle];
       if (entry === null) { fail('selector_not_found'); break; }
+      if (typeof entry === 'string') { fail(entry); break; }
       const tail = Array.isArray(entry) ? entry : Array.isArray(found.tail) ? found.tail : [];
       reply({ terminal: { handle, status: 'running', tail, truncated: false, limited: false, oldestCursor: '0', nextCursor: '0', latestCursor: '0', returnedLineCount: tail.length, source: args.includes('--screen') ? 'screen' : 'stream' } });
       break;

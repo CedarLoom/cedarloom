@@ -58,6 +58,7 @@ test('usage limit: each agent\'s limit output gives its reset, and no other end 
   assert.deepEqual(agent('codex').limitInText('Error:\nYou\u2019ve hit your usage limit. Visit https://chatgpt.com/settings/usage\nor try again at Dec 11th, 2026 2:00 PM.', at), { resetsAt: new Date(2026, 11, 11, 14, 0).getTime() });
   assert.deepEqual(agent('antigravity').limitInText('RetryableQuotaError: exhausted your capacity for this minute\nIndividual quota reached.\nResets in 2h30m5s.', at), { resetsAt: at + (2 * 3600 + 30 * 60 + 5) * 1000 });
   assert.equal(agent('antigravity').limitInText('RetryableQuotaError: RESOURCE_EXHAUSTED: exhausted your capacity for this minute', at), null);
+  assert.equal(agent('antigravity').limitInText('RetryableQuotaError: RESOURCE_EXHAUSTED: You have\nexhausted your capacity on this model. Your quota will reset after 45s.', at), null);
   assert.equal(agent('claude').limitInText('You\'ve hit your monthly spend limit', at), null);
 });
 
