@@ -106,23 +106,28 @@ export const configSet = async (exec: Exec, scope: ConfigScope, key: string, val
   return done.exitCode === 0 ? { ok: true, value: null } : failed('cedarloom', args, done);
 };
 
+// Resolves the config key for a feature or part switch, or returns the refusal blocking it.
+const switchTarget = (states: FeatureStates, { feature, part, scope, on }: FeatureSwitch): Opened<string> => {
+  const refusal =
+    part === undefined ? scopeRefusal(states, feature, scope, on) : partRefusal(states, { feature, part, scope, on });
+  if (refusal !== null) return { ok: false, refusal };
+  const key = part ?? states.features[feature]?.key ?? null;
+  return key === null
+    ? { ok: false, refusal: { code: 'config.feature', params: { key: feature } } }
+    : { ok: true, value: key };
+};
+
 /**
  * Turns a feature, or one of its parts, on or off in a config scope with `cedarloom config set`, then wakes the watcher; the
  * features after it, with a warning when the wake failed. By the features before it, it refuses a feature cedarloom does not
  * list, a part the feature does not list and a scope the change may not use.
  */
-export const featureSwitch = async (
-  exec: Exec,
-  { feature, part, scope, on }: FeatureSwitch,
-): Promise<Opened<FeatureSwitched>> => {
+export const featureSwitch = async (exec: Exec, change: FeatureSwitch): Promise<Opened<FeatureSwitched>> => {
   const before = await featureStates(exec);
   if (!before.ok) return before;
-  const refusal =
-    part === undefined
-      ? scopeRefusal(before.value, feature, scope, on)
-      : partRefusal(before.value, feature, part, scope);
-  if (refusal !== null) return { ok: false, refusal };
-  const set = await configSet(exec, scope, part ?? `features.${feature}`, String(on));
+  const target = switchTarget(before.value, change);
+  if (!target.ok) return target;
+  const set = await configSet(exec, change.scope, target.value, String(change.on));
   if (!set.ok) return set;
   // The change is written, so a wake that did not end is a warning as well.
   const polled = await printed(exec, 'cedarloom', ['poll']).catch((error: unknown): Opened<string> => {

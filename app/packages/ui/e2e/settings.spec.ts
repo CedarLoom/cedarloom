@@ -263,26 +263,69 @@ test('the features tab of Settings groups compact rows with toggles, shows confi
   ]);
 });
 
-test("the features tab of Settings shows a feature's automatic part under it and switches it in the user config alone", async ({
+const withPartOn = (
+  states: ReturnType<typeof featuresOf>,
+  name: 'bench' | 'alerts' | 'schedules',
+  key: string,
+  layer: string,
+) => ({
+  ...states,
+  features: {
+    ...states.features,
+    [name]: {
+      ...states.features[name],
+      ...(name === 'schedules' ? { on: true } : {}),
+      parts: states.features[name].parts.map((part) => (part.key === key ? { ...part, on: true, layer } : part)),
+    },
+  },
+});
+
+test('the features tab of Settings shows each automatic run under its feature and switches features and parts at the organization scope', async ({
   page,
 }) => {
   const before = featuresOf(true, 'user');
-  const after = {
-    ...before,
+  const afterBenchAuto = withPartOn(before, 'bench', 'bench.auto', 'user');
+  const afterAlertsOff = {
+    ...afterBenchAuto,
     features: {
-      ...before.features,
-      bench: { ...before.features.bench, parts: [{ key: 'bench.auto', on: true, default: false, layer: 'user' }] },
+      ...afterBenchAuto.features,
+      alerts: { ...afterBenchAuto.features.alerts, on: false, layer: 'owner' },
     },
   };
-  const sent = await featuresTab(page, before, [after], '/settings?tab=features');
-  const auto = page.getByRole('group', { name: 'bench.auto' });
-  const toggle = auto.getByRole('switch', { name: 'bench.auto' });
+  const afterAlertsFix = withPartOn(afterAlertsOff, 'alerts', 'alerts.fix', 'owner');
+  const afterSchedule = withPartOn(afterAlertsFix, 'schedules', 'flow.triggers.maintain.enabled', 'owner');
+  const sent = await featuresTab(
+    page,
+    before,
+    [afterBenchAuto, afterAlertsOff, afterAlertsFix, afterSchedule],
+    '/settings?tab=features',
+  );
+  const auto = page.getByRole('group', { name: 'bench.auto' }).getByRole('switch', { name: 'bench.auto' });
   await page.getByRole('radio', { name: 'Local' }).check();
-  await expect(toggle).toBeDisabled();
+  await expect(auto).toBeDisabled();
   await page.getByRole('radio', { name: 'User' }).check();
-  await toggle.click();
-  await expect(toggle).toBeChecked();
-  expect(sent).toEqual([{ feature: 'bench', part: 'bench.auto', scope: 'user', on: true }]);
+  await auto.click();
+  await expect(auto).toBeChecked();
+  await page.getByRole('radio', { name: 'Organization' }).check();
+  const alerts = page
+    .getByRole('group', { name: 'alerts', exact: true })
+    .getByRole('switch', { name: 'alerts', exact: true });
+  await alerts.click();
+  await expect(alerts).not.toBeChecked();
+  const alertsFix = page.getByRole('group', { name: 'alerts.fix' }).getByRole('switch', { name: 'alerts.fix' });
+  await alertsFix.click();
+  await expect(alertsFix).toBeChecked();
+  const maintain = page
+    .getByRole('group', { name: 'flow.triggers.maintain.enabled' })
+    .getByRole('switch', { name: 'flow.triggers.maintain.enabled' });
+  await maintain.click();
+  await expect(maintain).toBeChecked();
+  expect(sent).toEqual([
+    { feature: 'bench', part: 'bench.auto', scope: 'user', on: true },
+    { feature: 'alerts', scope: 'owner', on: false },
+    { feature: 'alerts', part: 'alerts.fix', scope: 'owner', on: true },
+    { feature: 'schedules', part: 'flow.triggers.maintain.enabled', scope: 'owner', on: true },
+  ]);
 });
 
 test('the features tab of Settings asks for confirmation before turning off a security-affecting feature', async ({

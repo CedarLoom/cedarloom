@@ -419,6 +419,17 @@
           "additionalProperties": {
             "type": "object",
             "properties": {
+              "key": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[a-z][A-Za-z0-9-]{0,31}(?:\\.[a-z][A-Za-z0-9-]{0,31}){1,3}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "value": {
                 "type": "boolean"
               },
@@ -438,6 +449,35 @@
               "model": {
                 "type": "boolean"
               },
+              "scopes": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "user",
+                    "owner",
+                    "local",
+                    "project"
+                  ]
+                }
+              },
+              "project": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "on-only",
+                      "off-only"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "offWins": {
+                "type": "boolean"
+              },
               "parts": {
                 "type": "array",
                 "items": {
@@ -445,7 +485,7 @@
                   "properties": {
                     "key": {
                       "type": "string",
-                      "pattern": "^[a-z][A-Za-z]{0,31}\\.[a-z][A-Za-z]{0,31}$"
+                      "pattern": "^[a-z][A-Za-z0-9-]{0,31}(?:\\.[a-z][A-Za-z0-9-]{0,31}){1,3}$"
                     },
                     "value": {
                       "type": "boolean"
@@ -462,22 +502,62 @@
                         "local",
                         "project"
                       ]
+                    },
+                    "model": {
+                      "type": "boolean"
+                    },
+                    "scopes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "user",
+                          "owner",
+                          "local",
+                          "project"
+                        ]
+                      }
+                    },
+                    "project": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "on-only",
+                            "off-only"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "offWins": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
                     "key",
                     "value",
                     "default",
-                    "layer"
+                    "layer",
+                    "model",
+                    "scopes",
+                    "project",
+                    "offWins"
                   ]
                 }
               }
             },
             "required": [
+              "key",
               "value",
               "default",
               "layer",
               "model",
+              "scopes",
+              "project",
+              "offWins",
               "parts"
             ]
           }

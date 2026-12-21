@@ -124,6 +124,7 @@ const featureActions = (
   switchFeature: ReturnType<typeof useFeatureSwitch>,
 ): PaletteCommand[] =>
   Object.entries(states?.features ?? {}).flatMap(([feature, state]) => {
+    if (state.key === null) return [];
     const on = !state.on;
     const scope = ConfigScope.options.find(
       (option) => states !== null && scopeRefusal(states, feature, option, on) === null,
@@ -137,7 +138,7 @@ const featureActions = (
         kind: 'action' as const,
         icon: <ToggleLeft size={16} aria-hidden />,
         send: {
-          ask: text('ui.feature.change', { key: `features.${feature}`, value: String(on), scope, file: states.user }),
+          ask: text('ui.feature.change', { key: state.key, value: String(on), scope, file: states.user }),
           run: async (): Promise<Outcome> => {
             const result = await switchFeature(feature, scope, on);
             if (!result.ok) return { failed: result.message };
