@@ -1,6 +1,7 @@
 // The process groups of the processes the plugin starts: a worker, a check or an extension runs in a group of its own (detached, so the
-// group id is its pid), which these signal, test and end as one, and runGroup runs one program to its end in such a group.
-import { spawn, type SpawnOptions, spawnSync } from 'node:child_process';
+// group id is its pid), which these signal, test and end as one; runGroup runs one program to its end in such a group, runGroupLine a
+// command line for /bin/sh.
+import { type ChildProcess, spawn, type SpawnOptions, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { requireProgram } from './lock.mts';
 
@@ -45,10 +46,10 @@ export const killGroup = (pid: number | undefined) => {
 };
 
 export type GroupEnd = { code: number | null; signal: NodeJS.Signals | null; timedOut: boolean; error: Error | null };
-// Starts file in a process group of its own, which kill() ends at once and which ends on its own once the program does or after
+type GroupOptions = SpawnOptions & { timeoutMs: number };
+// The child is in a process group of its own, which kill() ends at once and which ends on its own once the program does or after
 // timeoutMs, so none of its processes outlives the call. ended settles when the program has closed its output (error: it did not start).
-export function runGroup(file: string, args: string[], { timeoutMs, ...options }: SpawnOptions & { timeoutMs: number }) {
-  const child = spawn(file, args, { ...options, detached: true, windowsHide: true });
+const grouped = (child: ChildProcess, timeoutMs: number) => {
   // Once the program has closed its output its group id may belong to another group, so a later kill() does nothing.
   let exited = false, timedOut = false;
   const kill = () => { if (!exited) killGroup(child.pid); };
@@ -59,4 +60,13 @@ export function runGroup(file: string, args: string[], { timeoutMs, ...options }
     child.once('error', (error) => end(null, null, error));
   });
   return { child, kill, ended };
-}
+};
+
+// A program run without a shell, so an argument, such as a local path, is never read as a command line: a command line runs through
+// runGroupLine alone.
+export const runGroup = (file: string, args: string[], { timeoutMs, ...options }: GroupOptions) =>
+  grouped(spawn(file, args, { ...options, detached: true, windowsHide: true, shell: false }), timeoutMs);
+
+// A command line, such as a task's check, run by /bin/sh.
+export const runGroupLine = (line: string, { timeoutMs, ...options }: GroupOptions) =>
+  grouped(spawn('/bin/sh', ['-c', line], { ...options, detached: true, windowsHide: true }), timeoutMs);
