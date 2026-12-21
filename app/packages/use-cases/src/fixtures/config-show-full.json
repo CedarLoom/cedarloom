@@ -490,7 +490,9 @@
     "release": { "routine": "ask", "elevated": "ask", "critical": "ask" },
     "dispatch": { "routine": "notify", "elevated": "notify", "critical": "notify" },
     "dependencies": { "routine": "notify", "elevated": "notify", "critical": "notify" },
-    "configEdits": { "routine": "notify", "elevated": "notify", "critical": "notify" }
+    "configEdits": { "routine": "notify", "elevated": "notify", "critical": "notify" },
+    "ready": { "routine": "notify", "elevated": "notify", "critical": "notify" },
+    "plans": { "routine": "ask", "elevated": "ask", "critical": "ask" }
   },
   "scoring": {
     "sample": 20,
