@@ -16,7 +16,8 @@ import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { CloneQuery, ERRORS } from './api.ts';
-import { type Machine, BODIES, watchLists, type Listed, cloneRoot } from './route-schema.ts';
+import { type Machine, watchLists, type Listed, cloneRoot } from './route-context.ts';
+import { BODIES } from './route-schema.ts';
 import { replies } from './replies.ts';
 import { type Written, userOnlyRefusal, cloneRead, cloneWrite } from './settings-api.ts';
 

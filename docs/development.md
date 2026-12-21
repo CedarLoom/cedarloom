@@ -86,7 +86,7 @@ git holds the plugin's sources only. Its host files, the agents and hook maps ea
 `token-budget.yml` runs on pull requests that change the files agents load (`include` in `.github/token-budget.json`: instruction files, plugin skills, agents, rules and agent notes, `docs/agents/`; the README, other docs and the issue and pull request templates are not measured). It never fails on the budget. It:
 
 - measures base and head with `.github/scripts/token-budget.mjs` (backed by `@cedarloom/skills`),
-- writes the change into its job summary and into a block in the pull request description (pull requests from this repository only).
+- writes the change into its job summary.
 
 Budgets cap what loads, not the total:
 
@@ -98,15 +98,6 @@ Budgets cap what loads, not the total:
 A new limit is the measured load plus 10 percent, rounded up to the next 100; a failure names the load and, by that rule, the entry to add or the `max` to raise.
 
 `checks-core` runs the same check and fails when the head is above a budget or a budget cannot be applied (an unknown key, a non-numeric value, an always-loaded file outside `include`, a read-first file that is no regular file in the repository, a skill with neither an entry nor a default). Lost protected text and dead links are warnings there. `node .github/scripts/token-budget.mjs baseline --write` stores counts moved on purpose. The script reads and writes its config through no link, and reads no file outside the repository.
-
-`.github/scripts/token-budget-block.mjs` writes the block between `<!-- token-budget -->` and `<!-- /token-budget -->`, with a do-not-edit note on the next line:
-
-- An existing block is replaced in place, a missing one is added at the end of the description; every other byte of the description stays.
-- Markers inside fenced code are text.
-- A report line that starts with a marker gets a leading space so it ends or opens no block.
-- A fence left open at the end is closed before an appended block.
-- The `report` job holds the only token that can edit pull requests and runs the script of the default branch, never code from the pull request: a change to the script takes effect once it merges, and `checks-core` runs its tests.
-- Review bots edit the description too, so the script reads it back after each write and writes again while its block is missing or stale, failing after three writes.
 
 ### Site
 
