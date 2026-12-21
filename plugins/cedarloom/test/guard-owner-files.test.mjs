@@ -77,7 +77,7 @@ test('guard: an owner file is refused behind a cd through links, a bundled optio
   symlinkSync(config, join(home, '-d'));
   symlinkSync(files[0], join(home, 'same'));
   // A cd to a link and back up leads to the link's folder, one that follows the link to its target's.
-  mkdirSync(join(home, 'far', 'deep'), { recursive: true });
+  mkdirSync(join(home, 'far', 'deep', 'deeper'), { recursive: true });
   symlinkSync(join(home, 'far', 'deep'), join(config, 'back'));
   symlinkSync(config, join(home, 'a'));
   for (const command of [
@@ -87,7 +87,8 @@ test('guard: an owner file is refused behind a cd through links, a bundled optio
     'cp x.json "${HOME%/}/same"',
     'cp x.json "${HOME:+$HOME}/same"',
   ]) assert.match(await shell(command) ?? '', REFUSED, command);
-  for (const command of ['cd -- far && cp x.json cedarloom.json', 'sort -uoother x.json', 'cp x.json "${HOME%/}/other"', 'cp x.json "${NONE:+$HOME/same}"']) assert.equal(await shell(command), null, command);
+  // The disk takes a .. after a link from the folder the link leads to.
+  for (const command of ['cp x.json a/back/../deep/deeper/../new.json', 'cd -- far && cp x.json cedarloom.json', 'sort -uoother x.json', 'cp x.json "${HOME%/}/other"', 'cp x.json "${NONE:+$HOME/same}"']) assert.equal(await shell(command), null, command);
 });
 
 test('guard: a file tool\'s path in OpenCode\'s local environment is judged as the file of this machine', async (t) => {
