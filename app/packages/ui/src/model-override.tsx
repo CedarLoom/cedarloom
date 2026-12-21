@@ -2,7 +2,7 @@ import { Button, Group, Popover, Select, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useRef, useState } from 'react';
 import type { Api } from './api.ts';
-import { dataOf, Failed, failureOf, refusalText, useAnswer } from './load.tsx';
+import { dataOf, Failed, failureOf, received, refusalText, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { type Grades, gradesOf, partsOf, scopeName, textsName, valueName } from './override-names.ts';
@@ -70,13 +70,16 @@ const useModelSend = (client: Api, issue: string) => {
     setSending(true);
     setFailed(null);
     try {
-      const { data, error } = await client.POST('/api/models', { body: { issue, texts, expect } });
+      const answer = await client.POST('/api/models', { body: { issue, texts, expect } });
+      const { data, error } = answer;
       if (data === undefined) {
         // A refusal may be that the override changed since it was read: it is read again.
         void queries.invalidateQueries({ queryKey: ['models'] });
         setFailed(refusalText(error));
         return null;
       }
+      // The answer is the overrides after the edit: kept as read, so a failed read after it does not bring the ones before it back.
+      queries.setQueryData(['models'], received(answer));
       // A read that started before the edit would answer with the overrides before it: it is cancelled and read again.
       await queries.invalidateQueries({ queryKey: ['models'] });
       return overrideOf({ overrides: data, failure: null }, issue)?.at ?? 'none';
@@ -95,6 +98,8 @@ const KINDS: readonly Kind[] = ['vendor', 'model', 'effort'];
 type Picks = Record<Kind, string | null>;
 // A scope's picks as shown, and as stored.
 type Step = { scope: string; picks: Picks; stored: Picks };
+// The grades a model pick may name; any other model pick is a target of its own.
+const GRADES = new Set(['fast', 'standard', 'frontier']);
 const NONE: Picks = { vendor: null, model: null, effort: null };
 // A scope's unsent picks, with the override timestamp read when its first change was made.
 type Draft = { picks: Picks; at: string };
@@ -133,7 +138,13 @@ const refusalOf = (
   grades: Grades,
 ): string | null => {
   const { vendor, model } = picks;
-  if (vendor !== null && model !== null && grades[vendor] !== undefined && !grades[vendor][model]?.length) {
+  if (
+    vendor !== null &&
+    model !== null &&
+    GRADES.has(model) &&
+    grades[vendor] !== undefined &&
+    !grades[vendor][model]?.length
+  ) {
     return text('ui.model.pair', { vendor: valueName('vendor', vendor, grades), grade: valueName('model', model, {}) });
   }
   if (choices === null) return null;
