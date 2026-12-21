@@ -55,7 +55,7 @@ const rows = (report) => ({
 test('scan: counts tools, skills, subagents, errors and tokens per agent, project, session and day, with subagent transcripts in their session as subagent rows', () => {
   const { stdout } = scan();
   const report = JSON.parse(stdout);
-  const { usage, calls, tokens, schema_version, ...head } = report;
+  const { usage, calls, tokens, schema_version, startup, cache_rewrites, tool_results, ...head } = report;
   assert.deepEqual(head, { since: null, files: 7, sessions: 4, skipped_lines: 2 });
   assert.deepEqual(rows(report), {
     usage: [
@@ -100,7 +100,7 @@ test('scan: counts tools, skills, subagents, errors and tokens per agent, projec
 test('scan: the output holds only allowlisted keys and none of the prompt, thinking, tool input or output text or paths in the transcripts', () => {
   const { stdout } = scan();
   assert.doesNotMatch(stdout, /MARKER|\/home\//);
-  const allowed = ['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'calls', 'tokens', 'agent', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'ci_waits', 'last_used', 'model', 'account', 'subagent', 'subagent_type', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'];
+  const allowed = ['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'calls', 'tokens', 'agent', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'ci_waits', 'last_used', 'model', 'account', 'subagent', 'subagent_type', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'startup', 'cache_rewrites', 'tool_results', 'role', 'resend', 'flagged', 'cause', 'largest', 'total'];
   const keys = (value) => (Array.isArray(value) ? value.flatMap(keys) : value && typeof value === 'object' ? Object.entries(value).flatMap(([k, v]) => [k, ...keys(v)]) : []);
   assert.deepEqual([...new Set(keys(JSON.parse(stdout)))].filter((k) => !allowed.includes(k)), []);
 });
@@ -591,4 +591,54 @@ test('report call sessions: counts distinct sessions across days and reports lat
       { kind: 'tool', name: 'Read', count: 1, sessions: 1, last_used: '2026-12-01T10:05:00.000Z' },
     ],
   );
+});
+
+// A Claude Code assistant line of one model call: its id, time, model, prompt tokens (uncached input, cache write, cache read) and content.
+const turn = (id, at, model, [input, write, read], content = [], extra = {}) => ({ cwd: '/w/r', timestamp: at, type: 'assistant', message: { id, model, content, usage: { input_tokens: input, output_tokens: 5, cache_creation_input_tokens: write, cache_read_input_tokens: read, ...extra } } });
+const jsonl = (items) => items.map((e) => `${JSON.stringify(e)}\n`).join('');
+
+test('scan startup context: each group gets its median first prompt, its calls and resend floor, a group at twice its agent\'s other groups is flagged, and the largest tool results per tool', () => {
+  const root = mkdtempSync(join(tmpdir(), 'scan-startup-'));
+  const session = (project, id, startup, calls, content = []) => {
+    mkdirSync(join(root, 'projects', project), { recursive: true });
+    writeFileSync(join(root, 'projects', project, `${id}.jsonl`), jsonl(Array.from({ length: calls }, (_, i) => turn(`${id}-${i}`, `2026-12-02T08:0${i}:00.000Z`, 'claude-opus-5-5', i ? [10, 0, startup] : [10, startup - 10, 0], i ? [] : content))));
+  };
+  session('-w-a', 's1', 1000, 2, [{ type: 'tool_use', id: 'r1', name: 'Read', input: { file_path: 'x' } }]);
+  session('-w-a', 's2', 3000, 3);
+  session('-w-b', 's3', 1000, 1);
+  session('-w-c', 's4', 5000, 2);
+  writeFileSync(join(root, 'projects', '-w-a', 's1.jsonl'), jsonl([{ cwd: '/w/r', timestamp: '2026-12-02T08:00:30.000Z', type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'r1', content: 'MARKER'.repeat(10) }] } }]), { flag: 'a' });
+  const r = spawn(ON, [], { CLAUDE_CONFIG_DIR: root });
+  assert.equal(r.status, 0, r.stderr);
+  const report = JSON.parse(r.stdout);
+  assert.deepEqual(report.startup.filter((s) => s.agent === 'claude').map((s) => [s.project, s.role, s.sessions, s.tokens, s.calls, s.resend, s.flagged]), [
+    ['-w-a', 'session', 2, 2000, 5, 11000, false],
+    ['-w-b', 'session', 1, 1000, 1, 1000, false],
+    ['-w-c', 'session', 1, 5000, 2, 10000, true],
+  ]);
+  assert.deepEqual(report.tool_results.filter((t) => t.agent === 'claude'), [{ agent: 'claude', name: 'Read', count: 1, largest: 60, total: 60 }]);
+  assert.doesNotMatch(r.stdout, /MARKER/);
+});
+
+test('scan cache rewrites: a call that writes more than half its prompt again counts under its cause: an expired cache, a CI wait, a model switch, a compaction or a prefix change', () => {
+  const root = mkdtempSync(join(tmpdir(), 'scan-rewrites-'));
+  mkdirSync(join(root, 'projects', '-w-r'), { recursive: true });
+  const at = (m) => `2026-12-02T08:${String(m).padStart(2, '0')}:00.000Z`;
+  writeFileSync(join(root, 'projects', '-w-r', 's1.jsonl'), jsonl([
+    turn('m0', at(0), 'claude-opus-5-5', [0, 1000, 0]),
+    turn('m1', at(6), 'claude-opus-5-5', [0, 900, 100]),
+    turn('m2', at(7), 'claude-sonnet-5-5', [0, 800, 200]),
+    { cwd: '/w/r', timestamp: at(8), type: 'user', isCompactSummary: true, message: { content: 'summary' } },
+    turn('m3', at(8), 'claude-sonnet-5-5', [0, 700, 300]),
+    turn('m4', at(9), 'claude-sonnet-5-5', [0, 600, 400]),
+    turn('m5', at(10), 'claude-sonnet-5-5', [0, 100, 900], [{ type: 'tool_use', id: 'w1', name: 'Bash', input: { command: 'gh run watch 7' } }]),
+    { cwd: '/w/r', timestamp: at(20), type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'w1', content: 'ok' }] } },
+    turn('m6', at(21), 'claude-sonnet-5-5', [0, 900, 100]),
+    // A one-hour cache write keeps the cache through a 30-minute gap, so the next rewrite is no expiry.
+    turn('m7', at(22), 'claude-sonnet-5-5', [0, 100, 900], [], { cache_creation: { ephemeral_1h_input_tokens: 100 } }),
+    turn('m8', at(52), 'claude-sonnet-5-5', [0, 550, 450]),
+  ]));
+  const r = spawn(ON, [], { CLAUDE_CONFIG_DIR: root });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout).cache_rewrites.filter((c) => c.agent === 'claude').map((c) => [c.cause, c.count, c.tokens]), [['ci-wait', 1, 900], ['compaction', 1, 700], ['expired', 1, 900], ['model', 1, 800], ['prefix', 2, 1150]]);
 });

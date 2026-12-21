@@ -6,7 +6,7 @@ import { AGENT_LINE } from '../../../core/thread.mts';
 import { after } from '../../../core/trigger-events.mts';
 import { httpError, httpRunner, isNotFound, json, nextLink, text as httpText } from '../http.mts';
 import type { AlertKind, Check, CheckState, CiRun, ComparedFile, DefaultBranch, ListedPullRequest, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run, RunJob, Thread } from '../contract.mts';
-import { mayBeNamed } from '../contract.mts';
+import { mayBeNamed, noRules } from '../contract.mts';
 import { PER_POLL, type PullEventItem, repositoryEvents } from '../repository-events.mts';
 
 type Flavor = 'gitea' | 'forgejo';
@@ -476,12 +476,18 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
       target: 'branch', active: true, bypassed: false,
       include: [`refs/heads/${bp.rule_name || bp.branch_name || '*'}`], exclude: [], rules: rulesOfProtection(bp),
     })),
-    ruleTypes: (repo, branch) => [...new Set(getProtections(repo).filter((bp) => covers(bp.rule_name || bp.branch_name || '', branch)).flatMap(rulesOfProtection))],
-    requiredReviewers: () => [],
-    // Gitea and Forgejo have no rule that requires resolved review threads.
-    pullRequestRules: (repo, branch) => {
-      const found = getProtections(repo).filter((bp) => covers(bp.rule_name || bp.branch_name || '', branch));
-      return { approvals: Math.max(0, ...found.map((bp) => bp.required_approvals ?? 0)), threadResolution: false, checks: [...new Set(found.flatMap((bp) => (bp.enable_status_check ? bp.status_check_contexts ?? [] : [])))] };
+    // The branch protections that cover branch; a protected branch is never deleted.
+    branchRules: (repo, branch) => {
+      const r = noRules();
+      for (const bp of getProtections(repo).filter((bp) => covers(bp.rule_name || bp.branch_name || '', branch))) {
+        r.noDeletion = true;
+        r.noForcePush ||= !bp.enable_force_push;
+        r.signedCommits ||= bp.require_signed_commits === true;
+        r.approvals = Math.max(r.approvals, bp.required_approvals ?? 0);
+        if (bp.enable_status_check) r.requiredChecks.push(...bp.status_check_contexts ?? []);
+      }
+      r.requiredChecks = [...new Set(r.requiredChecks)];
+      return r;
     },
     latestRelease: (repo) => unlessNotFound(null, () => get<{ tag_name: string }>(`/repos/${repoPath(repo)}/releases/latest`).data.tag_name),
     branchTip: (repo, branch) => get<GtBranch>(`/repos/${repoPath(repo)}/branches/${safePath(branch, 'branch')}`).data.commit.id,

@@ -95,7 +95,7 @@ export function collectEnded(job: Job, say: (line: string, level: Level) => void
 // reason. strict: a failed write throws.
 // A flow run's step job takes the kind its start gave it (flow-runner.mts queueFlowSteps): a fix step a follow-up, another step that writes
 // the workspace a build, a read-only step a review.
-export const kindOf = (job: Pick<Job, 'schedule' | 'followUp' | 'conflict' | 'review' | 'flow'>) => (job.flow ? (job.flow.kind ?? 'build') : job.schedule ? 'schedule' : job.followUp ? (job.conflict ? 'conflict' : job.review ? 'review' : 'follow-up') : 'build');
+export const kindOf = (job: Pick<Job, 'schedule' | 'followUp' | 'conflict' | 'review' | 'flow'>) => (job.flow ? job.flow.kind : job.schedule ? 'schedule' : job.followUp ? (job.conflict ? 'conflict' : job.review ? 'review' : 'follow-up') : 'build');
 export function ended(job: Job, outcome: Exclude<Outcome, 'merged'> | null, s: Pick<Status, 'status' | 'result' | 'reason'> | null, strict = false, say: (line: string, level: Level) => void = log, precomputed?: EndedUsage) {
   // A regenerate job runs no agent, so it is no task run.
   if (job.outcome || job.regenerate) return;

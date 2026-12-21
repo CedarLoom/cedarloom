@@ -1,7 +1,7 @@
 // The guard's judge of HTTP clients (guard.mts): each request a curl, wget or HTTPie (http, https) call sends to a provider's API
 // host is judged by that provider's API judge, as its CLI judge judges its own API calls; a request to any other host passes. A
 // body the guard cannot read as fields (a file, stdin, form or URL encoding, a word the shell fills in) counts as unread input.
-import { FILLED, filledWrite, methodOverride, PATH_UNREAD, SHELL_UNREAD, withOverride } from './categories.mts';
+import { FILLED, filledWrite, methodOverride, PATH_UNREAD, READY, SHELL_UNREAD, withOverride } from './categories.mts';
 import { azOption, azureApiCategory, azureEndpoint } from './azure.mts';
 import { apiCategory, githubEndpoint, positionals } from './github.mts';
 import { giteaApiCategory, giteaEndpoint } from './gitea.mts';
@@ -336,8 +336,10 @@ export function azRestCategory(args: string[], command: string, allow: boolean) 
   return words[0] === 'rest' ? judged(azRest(rest), command, allow) : null;
 }
 
-// The category of a client's requests, or null: the first refused request's.
+// The category of a client's requests, or null: the first refused request's, READY last (it passes in some configs, so no other
+// refusal hides behind it).
 function judged(requests: Request[], command: string, allow: boolean) {
+  let ready: string | null = null;
   for (const request of requests) {
     // A host the shell fills in may be any API's: a write there is unread.
     const origin = /^(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/)?[^/?#]*/.exec(request.url)?.[0] ?? '';
@@ -355,11 +357,12 @@ function judged(requests: Request[], command: string, allow: boolean) {
       // A URL whose query= the shell fills in carries the mark FILLED, which the URL parser encodes away.
       const unread = request.input || request.url.includes(FILLED) || (request.raw.length > 0 && request.query === null);
       const found = api.category({ method: request.method, endpoint, fields: request.fields, input: request.input, unread, own: [request.query ?? '', ...request.raw].join(' '), query: request.query }, command, allow);
-      if (found) return found;
+      if (found === READY) ready = found;
+      else if (found) return found;
       // A write whose path or method the shell fills in, on every API the guard judges.
       if (filledWrite(request.method, request.url)) return PATH_UNREAD;
       if (api.alone) break;
     }
   }
-  return null;
+  return ready;
 }
