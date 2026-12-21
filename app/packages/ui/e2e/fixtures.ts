@@ -293,10 +293,6 @@ export const setup = {
   ],
 };
 export const healthReport = { schema_version: 1, at: '2026-12-20T10:00:00.000Z', checks: [] };
-const doctor = {
-  checks: [{ id: 'node', status: 'pass' }],
-  findings: [],
-};
 // An account well under its lines, read twice in the last hours.
 export const usage = {
   agents: [
@@ -329,7 +325,6 @@ const watcherRuns = {
   findings: [],
 };
 export const dashboards: Answers = {
-  'GET /api/doctor': () => [200, doctor],
   'GET /api/health': () => [200, healthReport],
   'GET /api/metrics': () => [200, flow],
   'GET /api/overview': () => [200, overview],

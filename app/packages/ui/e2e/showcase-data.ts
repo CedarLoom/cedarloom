@@ -6,7 +6,6 @@ import {
   ChoicesMade,
   CliCompat,
   CostReport,
-  DoctorResult,
   FeatureStates,
   Flow,
   Improvements,
@@ -207,10 +206,6 @@ const undo = {
 /** Each answer of the app's API, by method and path, that the showcase views ask for. */
 export const ANSWERS: Record<string, unknown> = {
   'GET /api/session': { csrf: 'showcase' },
-  'GET /api/doctor': DoctorResult.parse({
-    checks: [{ id: 'node', status: 'pass' }],
-    findings: [],
-  }),
   'GET /api/overview': WatcherOverviewResult.parse(overview),
   'GET /api/queue': StartQueueResult.parse(queue),
   'GET /api/todo': OwnerStepsResult.parse(todo),

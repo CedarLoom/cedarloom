@@ -47,7 +47,8 @@ type Common = { program: string; models?: (file: string) => Promise<string[]>; r
 // starts on text: print runs one turn, writes JSON with its usage to stdout and ends; session stays open for a person to watch and
 // answer; extra holds further Claude Code options (--settings, --resume). prompt: the worker's first prompt from text. limitOf: a run's
 // end at the agent's usage limit, read from its own JSON output, with the reset time it names (ms, null when it names none); null for
-// any other end; at: when the output was last written. readUsage: the agent's usage reading, which never throws. refuseBranchHooks
+// any other end; at: when the output was last written. limitInText: the same patterns matched against plain terminal output (for session
+// providers reading terminal output), where the agent prints a text limit message. readUsage: the agent's usage reading, which never throws. refuseBranchHooks
 // and refuseUntrustedHooks throw where a worker on the agent would run hooks of the branch or the main checkout (branch: its worktree,
 // or its commit and a git ls-tree -z lister; main: the main checkout), or would run without the CedarLoom hooks. refuseHooksOff
 // throws where a worker started with the agent's flags would run without the CedarLoom hooks. token: the user config key under workers
@@ -57,6 +58,7 @@ export type WorkerProvider = Common & {
   args: (w: Worker, how: 'print' | 'session', text: string, extra?: string[]) => string[];
   prompt: (text: string) => string;
   limitOf: (output: string, at: number) => { resetsAt: number | null } | null;
+  limitInText?: (output: string, at: number) => { resetsAt: number | null } | null;
   readUsage: (now: number) => Promise<AgentUsage>;
   refuseBranchHooks: (branch: string | { commit: string; lsTree: (tree: string) => string }, main: string) => void;
   refuseUntrustedHooks?: () => void;

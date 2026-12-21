@@ -104,10 +104,6 @@ msgid "ui.view"
 msgstr "{view, select, accounts {Konten} changes {Änderungen} projects {Projekte} steps {Ihre Schritte} board {Board} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flows {Flows} triggers {Auslöser} metrics {Metriken} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} plugins {Plugins} settings {Einstellungen} other {{view}}}"
 
 #. js-lingui-explicit-id
-msgid "ui.doctor.check"
-msgstr "{id, select, node {Node.js} other {{id}}}"
-
-#. js-lingui-explicit-id
 msgid "ui.doctor.status"
 msgstr "{status, select, pass {Bestanden} warn {Warnung} fail {Fehlgeschlagen} skipped {Übersprungen} advice {Hinweis} other {{status}}}"
 

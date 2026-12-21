@@ -122,7 +122,7 @@ test('the health view lists the failing checks first, meters each scope against 
   const panel = page.getByRole('main');
   const table = (index: number) => panel.getByRole('table').nth(index);
   await expect(panel).toContainText('Running, process 4242');
-  await expect(panel).toContainText('Checks2 of 3 pass1 failed, 0 warnings');
+  await expect(panel).toContainText('Checks1 of 2 pass1 failed, 0 warnings');
   await expect(table(0).getByRole('row')).toHaveText([/^Check/, /^disk.*free disk 12 GiB/]);
   await expect(table(1).locator('tbody tr')).toHaveText([
     'host1 of an automatic cap2 of 10',
@@ -148,10 +148,10 @@ test('the health view lists the failing checks first, meters each scope against 
   await expect(table(3).locator('tbody tr')).toHaveText(['Worker cap3', 'Blocked by an issue1']);
   await expect(table(4).locator('tbody tr')).toHaveText(['2026-11-19unclassified3', '2026-11-19merge1']);
   await expect(table(5).getByRole('row')).toHaveText([/^Check/, /^disk/, /^cswap/]);
-  await expect(panel.getByText('2 checks passed or gave advice')).toBeVisible();
+  await expect(panel.getByText('1 check passed or gave advice')).toBeVisible();
   await expect(panel.getByRole('row', { name: /^gh/ })).toBeHidden();
   await inBothSchemes(page, 'health');
-  await panel.getByText('2 checks passed or gave advice').click();
+  await panel.getByText('1 check passed or gave advice').click();
   await expect(panel.getByRole('row', { name: /^gh/ })).toBeVisible();
 });
 
@@ -196,21 +196,14 @@ test('health shows planned watcher stops in neutral style with their reason and 
   await accessibleInBoth(page);
 });
 
-test('health takes over checks: /doctor and /setup land on Health, which lists the app checks beside the CLI checks', async ({
-  page,
-}) => {
-  await changesWith(page, dashboards, '/doctor?repo=acme/app');
-  await expect(page).toHaveURL(/\/health\?repo=acme(%2F|\/)app$/);
+test('health lists the checks of cedarloom doctor', async ({ page }) => {
+  await changesWith(page, dashboards, '/health?repo=acme/app');
   await expect(viewLink(page, 'Health')).toHaveAttribute('aria-current', 'page');
   const panel = page.getByRole('main');
   await expect(panel.getByRole('table').first().getByRole('row')).toHaveText([/^Check/, /^disk/]);
-  await expect(panel).toContainText('2 of 3 pass');
-  await panel.getByText('2 checks passed or gave advice').click();
-  await expect(panel.getByRole('row', { name: /^Node\.js/ })).toBeVisible();
+  await expect(panel).toContainText('1 of 2 pass');
   const plugin = 'https://cedarloom.github.io/cedarloom/';
   await expect(panel.getByRole('link', { name: plugin })).toHaveAttribute('href', plugin);
-  await page.goto(new URL('/setup', target.url).href);
-  await onOverview(page, panel);
 });
 
 test('health lists a failed check of cedarloom health with what it read and what to do', async ({ page }) => {
@@ -234,10 +227,10 @@ test('health lists a failed check of cedarloom health with what it read and what
   await expect(row).toContainText('3 against 0. Stop the containers.');
 });
 
-test('/logs leads to the Logs tab of Health, which charts, folds, searches and filters the log lines and passes axe in light and dark', async ({
+test('the Logs tab of Health charts, folds, searches and filters the log lines and passes axe in light and dark', async ({
   page,
 }) => {
-  await withLogLines(page, '/logs?repo=acme/site');
+  await withLogLines(page, '/health?tab=logs&repo=acme/site');
   await expect(page).toHaveURL(/\/health\?(?=.*tab=logs)(?=.*repo=acme(%2F|\/)site)/);
   await expect(viewLink(page, 'Health')).toHaveAttribute('aria-current', 'page');
   const panel = page.getByRole('main');
@@ -356,7 +349,8 @@ test('a failed read asks again on Try again, says what it reads while it is slow
   await expect(panel.getByRole('alert')).toHaveCount(0);
   // The button left with the alert; the focus waits in the main content.
   await expect(panel).toBeFocused();
-  await expect(panel.getByRole('status')).toHaveCount(1);
+  // The loader of the checks and that of the tile that counts them.
+  await expect(panel.getByRole('status')).toHaveCount(2);
   await expect(panel).not.toContainText('Reading the checks of cedarloom doctor');
   await page.clock.runFor(2000);
   await expect(panel).toContainText('Reading the checks of cedarloom doctor');

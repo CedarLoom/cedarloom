@@ -21,167 +21,6 @@
           }
         ]
       },
-      "DoctorResultInput": {
-        "type": "object",
-        "properties": {
-          "checks": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": { "type": "string", "enum": ["node"] },
-                "status": { "type": "string", "enum": ["pass", "warn", "fail"] }
-              },
-              "required": ["id", "status"],
-              "additionalProperties": false
-            }
-          },
-          "findings": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "code": {
-                  "type": "string",
-                  "enum": [
-                    "api.bad-fields",
-                    "api.bad-request",
-                    "api.internal",
-                    "api.not-found",
-                    "apply.backup-failed",
-                    "apply.no-hard-links",
-                    "apply.recovered",
-                    "apply.unsettled",
-                    "apply.write-mismatch",
-                    "artifact.unknown",
-                    "attention.check-failed",
-                    "attention.check-warned",
-                    "attention.choices-critical",
-                    "attention.choices-made",
-                    "attention.clear",
-                    "attention.health",
-                    "attention.job-capped",
-                    "attention.job-set-aside",
-                    "attention.owner-step",
-                    "attention.poll-stale",
-                    "attention.pull-needs-owner",
-                    "attention.task-gave-up",
-                    "attention.usage-near",
-                    "attention.verdict",
-                    "attention.watcher-restarted",
-                    "attention.watcher-stopped",
-                    "bench.no-suggestion",
-                    "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
-                    "change.already-undone",
-                    "change.not-found",
-                    "cli.bad-value",
-                    "cli.flag-conflict",
-                    "cli.internal",
-                    "cli.mismatch",
-                    "cli.missing-argument",
-                    "cli.surplus-argument",
-                    "cli.unknown-flag",
-                    "command.failed",
-                    "command.missing",
-                    "command.partial",
-                    "command.shape",
-                    "command.stopped",
-                    "command.unreadable",
-                    "config.feature",
-                    "config.refused",
-                    "config.scope",
-                    "extension.action-long",
-                    "extension.action-short",
-                    "extension.action-size",
-                    "extension.action-unconfirmed",
-                    "extension.action-unknown",
-                    "extension.ambiguous",
-                    "extension.catalog-unknown",
-                    "extension.commit-changed",
-                    "extension.confirm-id",
-                    "extension.data",
-                    "extension.grant-unknown",
-                    "extension.id-mismatch",
-                    "extension.id-mismatch-kept",
-                    "extension.installed",
-                    "extension.kind",
-                    "extension.not-installed",
-                    "extension.run-not-asking",
-                    "extension.run-unknown",
-                    "extension.runs-busy",
-                    "extension.setting-unknown",
-                    "extension.unapproved",
-                    "extension.unknown",
-                    "flow.conflict",
-                    "flow.invalid",
-                    "flow.size",
-                    "flow.unknown",
-                    "journal.unreadable",
-                    "node.version-unsupported",
-                    "plan.file-changed",
-                    "plan.folder-denied",
-                    "plan.name-not-portable",
-                    "plan.name-too-long",
-                    "plan.not-text",
-                    "plan.path-nested",
-                    "plan.path-outside-roots",
-                    "plan.path-through-file",
-                    "plan.spelling-clash",
-                    "plan.stale",
-                    "plan.symlink",
-                    "plan.text-mismatch",
-                    "project.clone-unknown",
-                    "project.path-unresolvable",
-                    "recovery.skipped",
-                    "server.listen-failed",
-                    "server.port-in-use",
-                    "session.cookie",
-                    "session.csrf",
-                    "session.host",
-                    "session.origin",
-                    "session.token",
-                    "setting.file",
-                    "setting.size",
-                    "setting.unknown",
-                    "store.locked",
-                    "store.unreadable",
-                    "store.version-unsupported",
-                    "trigger.refused",
-                    "trigger.unknown",
-                    "undo.backup-changed",
-                    "undo.backup-missing",
-                    "undo.file-changed",
-                    "undo.replaced",
-                    "undo.result-kept",
-                    "undo.unsettled"
-                  ]
-                },
-                "severity": { "type": "string", "enum": ["error", "warning", "info"] },
-                "params": {
-                  "type": "object",
-                  "propertyNames": { "type": "string" },
-                  "additionalProperties": {
-                    "anyOf": [
-                      { "type": "string" },
-                      { "type": "number" },
-                      { "type": "boolean" },
-                      { "type": "null" },
-                      { "type": "array", "items": { "type": "string" } }
-                    ]
-                  }
-                }
-              },
-              "required": ["code", "severity", "params"],
-              "additionalProperties": false
-            }
-          }
-        },
-        "required": ["checks", "findings"],
-        "additionalProperties": false
-      },
       "ChangeListInput": {
         "type": "object",
         "properties": {
@@ -3506,7 +3345,7 @@
                     "type": "object",
                     "properties": {
                       "kind": { "type": "string" },
-                      "agent": { "default": null, "type": ["string", "null"] },
+                      "agent": { "type": ["string", "null"] },
                       "outcome": { "type": ["string", "null"] },
                       "tokens": {
                         "anyOf": [
@@ -3546,7 +3385,6 @@
                         ]
                       },
                       "calls": {
-                        "default": null,
                         "anyOf": [
                           {
                             "type": "object",
@@ -3578,7 +3416,7 @@
                         ]
                       }
                     },
-                    "required": ["kind", "outcome", "tokens", "reason"]
+                    "required": ["kind", "agent", "outcome", "tokens", "calls", "reason"]
                   }
                 },
                 "score": { "type": ["number", "null"] },
@@ -3703,7 +3541,7 @@
                 },
                 "job": { "type": "string" },
                 "kind": { "type": "string" },
-                "agent": { "default": null, "type": ["string", "null"] },
+                "agent": { "type": ["string", "null"] },
                 "start": {
                   "type": "string",
                   "format": "date-time",
@@ -3722,7 +3560,6 @@
                   ]
                 },
                 "calls": {
-                  "default": null,
                   "anyOf": [
                     {
                       "type": "object",
@@ -3744,10 +3581,12 @@
                 "pr",
                 "job",
                 "kind",
+                "agent",
                 "start",
                 "end",
                 "outcome",
                 "tokens",
+                "calls",
                 "taskOutcome",
                 "taskScore"
               ]
@@ -4034,7 +3873,7 @@
                     "type": "object",
                     "properties": {
                       "kind": { "type": "string" },
-                      "agent": { "default": null, "type": ["string", "null"] },
+                      "agent": { "type": ["string", "null"] },
                       "outcome": { "type": ["string", "null"] },
                       "tokens": {
                         "anyOf": [
@@ -4074,7 +3913,6 @@
                         ]
                       },
                       "calls": {
-                        "default": null,
                         "anyOf": [
                           {
                             "type": "object",
@@ -4106,7 +3944,7 @@
                         ]
                       }
                     },
-                    "required": ["kind", "outcome", "tokens", "reason"]
+                    "required": ["kind", "agent", "outcome", "tokens", "calls", "reason"]
                   }
                 },
                 "score": { "type": ["number", "null"] },
@@ -5423,7 +5261,6 @@
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                 },
                 "repo": {
-                  "default": null,
                   "anyOf": [
                     {
                       "type": "string",
@@ -5518,6 +5355,7 @@
               },
               "required": [
                 "at",
+                "repo",
                 "suite",
                 "task",
                 "configuration",
@@ -7503,7 +7341,7 @@
                       "anyOf": [{ "type": "string", "enum": ["normal", "warn", "critical"] }, { "type": "null" }]
                     }
                   },
-                  "required": ["usedBytes", "pressure"]
+                  "required": ["usedBytes", "compressedBytes", "freeBytes", "pressure"]
                 },
                 "components": {
                   "type": "object",
@@ -9181,167 +9019,6 @@
             }
           }
         ]
-      },
-      "DoctorResult": {
-        "type": "object",
-        "properties": {
-          "checks": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": { "type": "string", "enum": ["node"] },
-                "status": { "type": "string", "enum": ["pass", "warn", "fail"] }
-              },
-              "required": ["id", "status"],
-              "additionalProperties": false
-            }
-          },
-          "findings": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "code": {
-                  "type": "string",
-                  "enum": [
-                    "api.bad-fields",
-                    "api.bad-request",
-                    "api.internal",
-                    "api.not-found",
-                    "apply.backup-failed",
-                    "apply.no-hard-links",
-                    "apply.recovered",
-                    "apply.unsettled",
-                    "apply.write-mismatch",
-                    "artifact.unknown",
-                    "attention.check-failed",
-                    "attention.check-warned",
-                    "attention.choices-critical",
-                    "attention.choices-made",
-                    "attention.clear",
-                    "attention.health",
-                    "attention.job-capped",
-                    "attention.job-set-aside",
-                    "attention.owner-step",
-                    "attention.poll-stale",
-                    "attention.pull-needs-owner",
-                    "attention.task-gave-up",
-                    "attention.usage-near",
-                    "attention.verdict",
-                    "attention.watcher-restarted",
-                    "attention.watcher-stopped",
-                    "bench.no-suggestion",
-                    "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
-                    "change.already-undone",
-                    "change.not-found",
-                    "cli.bad-value",
-                    "cli.flag-conflict",
-                    "cli.internal",
-                    "cli.mismatch",
-                    "cli.missing-argument",
-                    "cli.surplus-argument",
-                    "cli.unknown-flag",
-                    "command.failed",
-                    "command.missing",
-                    "command.partial",
-                    "command.shape",
-                    "command.stopped",
-                    "command.unreadable",
-                    "config.feature",
-                    "config.refused",
-                    "config.scope",
-                    "extension.action-long",
-                    "extension.action-short",
-                    "extension.action-size",
-                    "extension.action-unconfirmed",
-                    "extension.action-unknown",
-                    "extension.ambiguous",
-                    "extension.catalog-unknown",
-                    "extension.commit-changed",
-                    "extension.confirm-id",
-                    "extension.data",
-                    "extension.grant-unknown",
-                    "extension.id-mismatch",
-                    "extension.id-mismatch-kept",
-                    "extension.installed",
-                    "extension.kind",
-                    "extension.not-installed",
-                    "extension.run-not-asking",
-                    "extension.run-unknown",
-                    "extension.runs-busy",
-                    "extension.setting-unknown",
-                    "extension.unapproved",
-                    "extension.unknown",
-                    "flow.conflict",
-                    "flow.invalid",
-                    "flow.size",
-                    "flow.unknown",
-                    "journal.unreadable",
-                    "node.version-unsupported",
-                    "plan.file-changed",
-                    "plan.folder-denied",
-                    "plan.name-not-portable",
-                    "plan.name-too-long",
-                    "plan.not-text",
-                    "plan.path-nested",
-                    "plan.path-outside-roots",
-                    "plan.path-through-file",
-                    "plan.spelling-clash",
-                    "plan.stale",
-                    "plan.symlink",
-                    "plan.text-mismatch",
-                    "project.clone-unknown",
-                    "project.path-unresolvable",
-                    "recovery.skipped",
-                    "server.listen-failed",
-                    "server.port-in-use",
-                    "session.cookie",
-                    "session.csrf",
-                    "session.host",
-                    "session.origin",
-                    "session.token",
-                    "setting.file",
-                    "setting.size",
-                    "setting.unknown",
-                    "store.locked",
-                    "store.unreadable",
-                    "store.version-unsupported",
-                    "trigger.refused",
-                    "trigger.unknown",
-                    "undo.backup-changed",
-                    "undo.backup-missing",
-                    "undo.file-changed",
-                    "undo.replaced",
-                    "undo.result-kept",
-                    "undo.unsettled"
-                  ]
-                },
-                "severity": { "type": "string", "enum": ["error", "warning", "info"] },
-                "params": {
-                  "type": "object",
-                  "propertyNames": { "type": "string" },
-                  "additionalProperties": {
-                    "anyOf": [
-                      { "type": "string" },
-                      { "type": "number" },
-                      { "type": "boolean" },
-                      { "type": "null" },
-                      { "type": "array", "items": { "type": "string" } }
-                    ]
-                  }
-                }
-              },
-              "required": ["code", "severity", "params"],
-              "additionalProperties": false
-            }
-          }
-        },
-        "required": ["checks", "findings"],
-        "additionalProperties": false
       },
       "ChangeList": {
         "type": "object",
@@ -12709,7 +12386,7 @@
                     "type": "object",
                     "properties": {
                       "kind": { "type": "string" },
-                      "agent": { "default": null, "type": ["string", "null"] },
+                      "agent": { "type": ["string", "null"] },
                       "outcome": { "type": ["string", "null"] },
                       "tokens": {
                         "anyOf": [
@@ -12750,7 +12427,6 @@
                         ]
                       },
                       "calls": {
-                        "default": null,
                         "anyOf": [
                           {
                             "type": "object",
@@ -12917,7 +12593,7 @@
                 },
                 "job": { "type": "string" },
                 "kind": { "type": "string" },
-                "agent": { "default": null, "type": ["string", "null"] },
+                "agent": { "type": ["string", "null"] },
                 "start": {
                   "type": "string",
                   "format": "date-time",
@@ -12936,7 +12612,6 @@
                   ]
                 },
                 "calls": {
-                  "default": null,
                   "anyOf": [
                     {
                       "type": "object",
@@ -13264,7 +12939,7 @@
                     "type": "object",
                     "properties": {
                       "kind": { "type": "string" },
-                      "agent": { "default": null, "type": ["string", "null"] },
+                      "agent": { "type": ["string", "null"] },
                       "outcome": { "type": ["string", "null"] },
                       "tokens": {
                         "anyOf": [
@@ -13305,7 +12980,6 @@
                         ]
                       },
                       "calls": {
-                        "default": null,
                         "anyOf": [
                           {
                             "type": "object",
@@ -14707,7 +14381,6 @@
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                 },
                 "repo": {
-                  "default": null,
                   "anyOf": [
                     {
                       "type": "string",
@@ -16863,7 +16536,7 @@
                       "anyOf": [{ "type": "string", "enum": ["normal", "warn", "critical"] }, { "type": "null" }]
                     }
                   },
-                  "required": ["usedBytes", "pressure"],
+                  "required": ["usedBytes", "compressedBytes", "freeBytes", "pressure"],
                   "additionalProperties": false
                 },
                 "components": {
@@ -18539,24 +18212,6 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SessionProof" } } }
-          },
-          "4XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          },
-          "5XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
-          }
-        }
-      }
-    },
-    "/api/doctor": {
-      "get": {
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DoctorResult" } } }
           },
           "4XX": {
             "description": "Default Response",

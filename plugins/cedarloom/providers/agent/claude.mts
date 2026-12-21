@@ -2,7 +2,7 @@
 // usage-limit end and its signed-in usage reader through Claude Code's get_usage control request.
 import { program } from '../../core/git.mts';
 import type { Account, AgentUsage, Window, Windows, Worker, WorkerProvider } from './contract.mts';
-import { converse, iso, isObject, lastJson, nextClock, percent, reading, text, unknown } from './usage.mts';
+import { boundedReset, converse, iso, isObject, lastJson, nextClock, percent, reading, text, TEXT_PREFIX, unknown } from './usage.mts';
 
 const flags = ({ mode, model, effort }: Worker) => [...(mode === undefined ? [] : ['--permission-mode', mode]), ...(model === undefined ? [] : ['--model', model]), ...(effort === undefined ? [] : ['--effort', effort])];
 
@@ -43,6 +43,28 @@ async function readUsage(): Promise<AgentUsage> {
   return file ? reading('claude', 'claude get_usage', async () => [parseClaudeUsage(await claudeUsage(file))]) : unknown('claude', 'claude get_usage', 'claude is not on PATH');
 }
 
+// Shared usage-limit patterns: "You've hit your [session|weekly|usage|<model>] limit · resets 2pm" (or "3:45pm", "Mon 12:00am"); a
+// spend or credit limit is none. A time zone name after the time other than this machine's gives no reset.
+const LIMIT = /You['’]ve\s+hit\s+your\s+(?:(?:session|weekly|usage|opus|sonnet|haiku|fable)\s+)?limit\b/i;
+const ANCHORED_LIMIT = new RegExp(`^${LIMIT.source}`, 'i');
+const TEXT_LIMIT = new RegExp(`${TEXT_PREFIX}${LIMIT.source}`, 'gi');
+const RESETS = /\bresets\s+(?:(Sun|Mon|Tue|Wed|Thu|Fri|Sat)\s+)?(\d{1,2})(?::(\d{2}))?\s?(am|pm)\b(?:\s*\(([^)]+)\))?/i;
+
+function limitMessage(said: string, at: number, anchored: boolean): { resetsAt: number | null } | null {
+  let index = -1;
+  if (anchored) {
+    if (!ANCHORED_LIMIT.test(said)) return null;
+    index = 0;
+  } else {
+    for (const hit of said.matchAll(TEXT_LIMIT)) index = hit.index;
+    if (index < 0) return null;
+  }
+  const m = RESETS.exec(said.slice(index));
+  const local = !m?.[5] || m[5] === Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const parsed = m && local ? nextClock(at, Number(m[2]), Number(m[3] ?? 0), m[4] as string, m[1]) : null;
+  return { resetsAt: boundedReset(parsed, at) };
+}
+
 export const claude = {
   program: 'claude',
   token: { key: 'claudeToken', env: 'CLAUDE_CODE_OAUTH_TOKEN' },
@@ -56,17 +78,12 @@ export const claude = {
     return r?.['is_error'] !== true && typeof r?.['result'] === 'string' ? r['result'] : null;
   },
   prompt: (text) => text,
-  // The last result object, with is_error and "You've hit your [session|weekly|usage|<model>] limit · resets 2pm" (or "3:45pm", "Mon
-  // 12:00am"); a spend or credit limit is none. Only this error record counts, never the model's own text. A time zone name after the
-  // time other than this machine's gives no reset, which the watcher then takes from elsewhere.
+  // The last result object, with is_error; only this error record counts, never the model's own text.
   limitOf: (output, at) => {
     const r = lastJson(output, (v) => v['type'] === 'result');
-    const said = r?.['is_error'] === true ? text(r['result']) : '';
-    if (!/^You['’]ve hit your (?:(?:session|weekly|usage|opus|sonnet|haiku|fable) )?limit\b/i.test(said)) return null;
-    const m = /\bresets (?:(Sun|Mon|Tue|Wed|Thu|Fri|Sat) )?(\d{1,2})(?::(\d{2}))?\s?(am|pm)\b(?:\s*\(([^)]+)\))?/i.exec(said);
-    const local = !m?.[5] || m[5] === Intl.DateTimeFormat().resolvedOptions().timeZone;
-    return { resetsAt: m && local ? nextClock(at, Number(m[2]), Number(m[3] ?? 0), m[4] as string, m[1]) : null };
+    return limitMessage(r?.['is_error'] === true ? text(r['result']) : '', at, true);
   },
+  limitInText: (output, at) => limitMessage(output, at, false),
   readUsage,
   // A branch's hooks refuse a Codex worker only.
   refuseBranchHooks: () => {},

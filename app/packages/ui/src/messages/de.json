@@ -1094,7 +1094,6 @@
         }
       ]
     ],
-    "ui.doctor.check": [["id", "select", { "node": ["Node.js"], "other": [["id"]] }]],
     "ui.doctor.plugin": ["CedarLoom gibt es als Plugin cedarloom für Claude Code, Codex, Antigravity und OpenCode:"],
     "ui.doctor.status": [
       [
