@@ -2302,7 +2302,7 @@ function modelCommand(args: string[]) {
   const until = upto < 0 ? undefined : args[upto + 1];
   const taken = (i: number) => (at >= 0 && (i === at || i === at + 1)) || (upto >= 0 && (i === upto || i === upto + 1));
   const rest = args.filter((_, i) => !taken(i));
-  if ((at >= 0 && (expect === undefined || !rest.length)) || (upto >= 0 && (until === undefined || args[0] !== 'set' || !/^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/.test(until) || Date.parse(until) <= Date.now()))) throw new Error(`usage: cedarloom.mts ${MODEL_USAGE}; --until is a future time`);
+  if ((at >= 0 && (expect === undefined || !rest.length)) || (upto >= 0 && (until === undefined || args[0] !== 'set' || !/^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/.test(until) || !(Date.parse(until) > Date.now())))) throw new Error(`usage: cedarloom.mts ${MODEL_USAGE}; --until is a future time`);
   const [verb = '', task = '', ...more] = rest;
   if (verb === 'list' && rest.length === 1) return withGrades(Object.fromEntries(Object.entries(readOverrides()).filter(([, o]) => !expired(o, Date.now()))));
   const entry = entryOf(task);
