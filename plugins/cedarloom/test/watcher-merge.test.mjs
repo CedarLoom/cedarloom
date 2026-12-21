@@ -1050,3 +1050,16 @@ test('watcher merge: carried verdicts merge a head the watcher merged the defaul
   assert.ok(merged.lines.some((l) => l.startsWith('o/a#10: merged ')), merged.lines.join('\n'));
   for (const run of [behind, merged]) assert.ok(!run.lines.some((l) => l.includes('no valid verdicts') || l.includes('review follow-up')), run.lines.join('\n'));
 });
+
+test('watcher merge: at needsHuman never a pull request whose flow run ended escalated does not merge at the head the run pushed; below never it goes by its label', (t) => {
+  const runId = 'flow-escalated-10';
+  t.after(() => rmSync(runDir(runId), { recursive: true, force: true }));
+  holdsMain();
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'routine', issue: null, pr: null, branch: 'feat/7-x', taskKeys: [] });
+  appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: tip('feat/7-x') });
+  appendEvent(runId, { event: 'run.ended', outcome: 'escalated', reason: 'fix rounds spent' });
+  const { lines, gh } = gate([10], { files: A_TXT, config: { needsHuman: 'never' }, built: false });
+  assert.deepEqual([gh.filter((c) => c.startsWith('pr merge')), gh.filter((c) => c.includes('labels[]=cl:needs-human'))], [[], []], lines.join('\n'));
+  const below = gate([10], { files: A_TXT, built: false });
+  assert.equal(below.gh.filter((c) => c.startsWith('pr merge')).length, 1, below.lines.join('\n'));
+});
