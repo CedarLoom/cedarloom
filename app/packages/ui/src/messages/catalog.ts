@@ -629,6 +629,9 @@ export const MESSAGE_IDS = [
   'ui.priority',
   'ui.projects.empty',
   'ui.projects.link',
+  'ui.projects.sync',
+  'ui.projects.tree',
+  'ui.projects.unreleased',
   'ui.proposals.act',
   'ui.proposals.close',
   'ui.proposals.close-dialog',
@@ -1578,6 +1581,9 @@ export interface MessagePlaceholders {
   'ui.priority': 'priority';
   'ui.projects.empty': never;
   'ui.projects.link': 'repo' | 'view';
+  'ui.projects.sync': 'ahead' | 'behind' | 'sync';
+  'ui.projects.tree': 'tree';
+  'ui.projects.unreleased': 'count';
   'ui.proposals.act': 'act';
   'ui.proposals.close': never;
   'ui.proposals.close-dialog': never;

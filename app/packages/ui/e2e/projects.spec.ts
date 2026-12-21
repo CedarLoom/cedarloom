@@ -15,20 +15,33 @@ test('projects: each watched repository under its organization shows what the wa
   const acme = page.getByRole('region', { name: 'acme' });
   await expect(acme.getByRole('row')).toHaveCount(3);
   const app = acme.getByRole('row', { name: /^app/ });
-  // Repository and clone, workers, pull requests (open, for you, ready), issues (open, ready), checks, release, tokens, links.
+  // Repository and clone, workers, pull requests (open, for you, ready), issues (open, ready), latest merged pull request,
+  // checks, release with its unreleased commits, tokens, clone state, links.
   await expect(app.getByRole('cell')).toHaveText([
-    /^app\s*\/home\/sam\/src\/app$/,
+    /^app\s*main\s*\/home\/sam\/src\/app$/,
     '1',
     '1',
     '0',
     '0',
     '9',
     '2',
+    /^#41 fix: keep the queue order\s*ada · /,
     /\w/,
-    /^v1\.4\.0/,
+    /^v1\.4\.0.*6 unreleased commits$/,
     '1.5M',
+    /^2 behind, 1 ahead\s*Uncommitted$/,
     /\w/,
   ]);
+  await expect(app.getByRole('link', { name: /^#41 / })).toHaveAttribute('href', 'https://github.com/acme/app/pull/41');
+  // The columns still fit the 1280 px viewport without a scroll bar.
+  expect(
+    await acme.getByRole('table').evaluate((table) => {
+      for (let box = table.parentElement; box !== null; box = box.parentElement) {
+        if (box.scrollWidth > box.clientWidth) return false;
+      }
+      return true;
+    }),
+  ).toBe(true);
   await expect(app.getByRole('link', { name: 'v1.4.0' })).toHaveAttribute('href', projectRelease.url);
   const named = (view: string, repo: string) => page.getByRole('link', { name: `${view} of ${repo}` });
   await expect(named('Changes', 'acme/app')).toHaveAttribute('href', /^\/changes\?clone=acme(%2F|\/)app$/);
@@ -36,9 +49,9 @@ test('projects: each watched repository under its organization shows what the wa
   await expect(named('Settings', 'acme/app')).toHaveAttribute('href', /^\/settings\?clone=acme(%2F|\/)app$/);
   await expect(named('Changes', 'acme/site')).toHaveCount(0);
   await expect(named('Settings', 'acme/site')).toHaveAttribute('href', '/settings');
-  // GitHub's read names no beta/docs: its issues, checks and release stay a dash.
+  // GitHub's read names no beta/docs: its issues, merged pull request, checks, release and clone stay a dash.
   const docs = page.getByRole('region', { name: 'beta' }).getByRole('row', { name: /^docs/ }).getByRole('cell');
-  await Promise.all([5, 6, 7, 8].map((column) => expect(docs.nth(column)).toContainText('–')));
+  await Promise.all([5, 6, 7, 8, 9, 11].map((column) => expect(docs.nth(column)).toContainText('–')));
   await page.getByRole('button', { name: /^acme/ }).click();
   await expect(acme.getByRole('table')).toHaveCount(0);
   await accessibleInBoth(page);

@@ -848,6 +848,8 @@
           "template": ["Vorlage"],
           "failure_rate": ["Fehlerquote"],
           "average": ["Durchschnittliche Laufzeit"],
+          "latest_merged": ["Zuletzt gemergter Pull Request"],
+          "clone": ["Clone"],
           "other": [["column"]]
         }
       ]
@@ -2438,6 +2440,23 @@
       ],
       " von ",
       ["repo"]
+    ],
+    "ui.projects.sync": [
+      [
+        "sync",
+        "select",
+        {
+          "synced": ["Abgeglichen"],
+          "behind": [["behind"], " zurück"],
+          "ahead": [["ahead"], " voraus"],
+          "diverged": [["behind"], " zurück, ", ["ahead"], " voraus"],
+          "other": ["Kein Upstream"]
+        }
+      ]
+    ],
+    "ui.projects.tree": [["tree", "select", { "clean": ["Sauber"], "other": ["Nicht committet"] }]],
+    "ui.projects.unreleased": [
+      ["count", "plural", { "one": ["#", " unveröffentlichter Commit"], "other": ["#", " unveröffentlichte Commits"] }]
     ],
     "ui.proposals.act": [["act", "select", { "file": ["Als Issue anlegen"], "other": ["Verwerfen"] }]],
     "ui.proposals.close": ["Schließen"],
