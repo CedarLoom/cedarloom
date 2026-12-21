@@ -21,7 +21,7 @@ import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { fingerprintOf } from '../core/fingerprint.mts';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { buildFor, configFacts, gitEnv, modelFloors, type OwnerPaths, Refused, resolveConfig } from '../core/config.mts';
+import { buildFor, candidatesAt, configFacts, gitEnv, modelFloors, type OwnerPaths, Refused, resolveConfig } from '../core/config.mts';
 import { workerTools } from '../providers/session/registry.mts';
 import type { Command } from '../providers/sandbox/contract.mts';
 import { srt, srtStep } from '../providers/sandbox/registry.mts';
@@ -1498,6 +1498,22 @@ export function mayEndDone(job: Job & { flow: NonNullable<Job['flow']> }, s: Pic
 // Whether a step's worker is the build a retry starts again: an agent step's of the build role on the build role's candidates.
 const retried = ({ step }: AgentStep) => isAgentStep(step) && step.role === 'build' && step.agent === undefined && (step.modelRole ?? 'build') === 'build';
 
+// Why a step whose role names an effort range starts one effort above its low end, or null to start at the low end: the issue's Size is M, an
+// earlier attempt of the step failed or was retried (a retried build step's run is the issue's retry), a recheck overturned a fix or a
+// rejected finding, or a review round left blocking findings open (its reviewer's newest verdict).
+// plan: the run's flow plan, read only where a recheck is looked for.
+export function raisedWhy(p: AgentStep, plan: () => FlowPlan = () => runPlan(p.state)): string | null {
+  const { state, step, place } = p;
+  if (issueSize(state) === 'M') return "the issue's Size is M";
+  if (state.steps.some((s) => s.step === step.id && atPlace(s, place) && (s.status === 'failed' || s.transition === 'fail' || s.transition === 'retry'))) return 'an earlier attempt of the step failed or was retried';
+  if (state.retry && retried(p)) return "the run is its issue's retry";
+  const role = (id: string) => { const t = planStep(plan().steps, id); return t && (isAgentStep(t) || t.kind === 'merge') ? t.role : undefined; };
+  if (state.steps.some((s) => role(s.step) === 'recheck' && (s.transition === 'findings' || s.transition === 'rejected'))) return 'a recheck overturned a fix or a rejected finding';
+  const newest = new Map(state.verdicts.map((v) => [`${v.step} ${v.reviewer}`, v]));
+  if ([...newest.values()].some((v) => (v.findings?.blocking ?? 0) > 0)) return 'a review round left blocking findings open';
+  return null;
+}
+
 // The candidates a step runs on: a fanOut target's agent, model and effort; an agent or merge step's own; the run's model override of its
 // step role (run.started.models, overrideStep); else those of its modelRole,
 // else for an agent step those of the build role, for a merge's those of the review role for a review, recheck or security review, else
@@ -1506,7 +1522,8 @@ const retried = ({ step }: AgentStep) => isAgentStep(step) && step.role === 'bui
 // (issues.mts): on the candidates of the issue's size (buildFor), except for critical work and a retry, which take the class's, as does
 // a size whose candidates all are Colab's where the start takes no Colab (colab false: it continues an asked worker). override: the
 // candidates are the run's override, which must still meet its floor at the run's current risk (overrideBelow) where floored.
-function candidatesOf({ state, step, place }: AgentStep, cfg: Resolved, risk: Risk, colab: boolean, floored = true): { candidates: Candidate[]; override: boolean } {
+function candidatesOf(p: AgentStep, cfg: Resolved, risk: Risk, colab: boolean, floored = true): { candidates: Candidate[]; override: boolean; effort?: string } {
+  const { state, step, place } = p;
   if (step.kind === 'fanOut') {
     const t = step.targets[place.target ?? -1]!;
     return { candidates: [{ agent: t.agent, model: t.model, ...(t.effort === undefined ? {} : { effort: t.effort }) }], override: false };
@@ -1524,9 +1541,15 @@ function candidatesOf({ state, step, place }: AgentStep, cfg: Resolved, risk: Ri
   const role = step.modelRole ?? (step.kind === 'merge' && REVIEWS.has(step.role ?? '') ? 'review' : 'build');
   const sized = role === 'build' && step.role === 'build' && risk !== 'critical' && !state.retry ? issueSize(state) : null;
   const own = sized === null ? null : buildFor(models.levels.build[risk], sized).candidates;
-  const found = own !== null && (colab ? own : nonColabCandidates(own)).length ? own : role === 'build' || role === 'verify' ? models.levels[role][risk].candidates : role === 'review' ? models.levels.review[risk].flatMap((r) => ('command' in r ? [] : r.candidates)) : models[role].candidates;
+  // A role with an effort range starts at its low end and moves one effort up where raisedWhy names a reason.
+  const ranged = role === 'build' || role === 'verify' ? [models.levels[role][risk]] : role === 'review' ? models.levels.review[risk].flatMap((r) => ('command' in r ? [] : [r])) : [models[role]];
+  const why = ranged.some((r) => r.effort && r.effort.low !== r.effort.high) ? raisedWhy(p) : null;
+  // buildFor gives the role's own candidates where none is sized for the issue, which then go through the role's effort range.
+  const sizedStart = own !== null && own !== models.levels.build[risk].candidates && (colab ? own : nonColabCandidates(own)).length > 0;
+  const found = sizedStart ? own : ranged.flatMap((r) => candidatesAt(r, why !== null));
   if (!found.length) throw new Error(`model role ${role} names no candidate that runs a worker`);
-  return { candidates: found.map(({ agent, model, effort }) => ({ agent, model, ...(effort === undefined ? {} : { effort }) })), override: false };
+  const efforts = [...new Set(found.flatMap((c) => (c.effort === undefined ? [] : [c.effort])))].join(' or ');
+  return { candidates: found.map(({ agent, model, effort }) => ({ agent, model, ...(effort === undefined ? {} : { effort }) })), override: false, ...(!sizedStart && ranged.some((r) => r.effort && r.effort.low !== r.effort.high) ? { effort: `effort ${efforts}: ${why ?? 'the low end of its range'}` } : {}) };
 }
 
 // The text of an instruction file as the run's start recorded it; a run without that record throws, which fails its step.
@@ -1845,8 +1868,8 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
       // The repository's config as its default branch sets it: a watch entry's clone is the owner's checkout, whose config no run reads.
       let cfg: Resolved;
       try { cfg = defaultConfig(poll, repo); } catch (e) { return hold(`${what} waits for its worker: ${repo}'s config was not read: ${message(e)}`); }
-      let candidates: Candidate[], override: boolean;
-      try { ({ candidates, override } = candidatesOf(p, cfg, risk, !asked)); } catch (e) { return fail(message(e)); }
+      let candidates: Candidate[], override: boolean, effort: string | undefined;
+      try { ({ candidates, override, effort } = candidatesOf(p, cfg, risk, !asked)); } catch (e) { return fail(message(e)); }
       const read = threadOf(state, cfg, poll.appBot);
       if ('hold' in read) return hold(`${what} waits for its worker: ${read.hold}`);
       if ('fail' in read) return fail(read.fail);
@@ -1894,7 +1917,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         if (asked && state.issue !== null) {
           try { ownerLift(issueHome(state), state.issue, 'issue'); } catch (e) { note(poll, at, `${labelsOf(repo).needsHuman} not removed: ${message(e)}`, 'warn'); }
         }
-        note(poll, at, `${what} ${asked ? `continued worker ${asked.job}, answered, as` : 'started worker'} ${job.job}`);
+        note(poll, at, `${what} ${asked ? `continued worker ${asked.job}, answered, as` : 'started worker'} ${job.job}${effort ? `, ${effort}` : ''}`);
       } catch (e) {
         // A hand-off branch no worker took goes again.
         if (pushed) dropHandOff(state, handOffBranch(runId));

@@ -6474,6 +6474,7 @@
               "properties": {
                 "from": { "type": "string", "enum": ["cli", "app"] },
                 "at": { "type": "string", "format": "date-time" },
+                "until": { "type": "string", "format": "date-time" },
                 "texts": { "type": "array", "items": { "type": "string" } }
               },
               "required": ["from", "at", "texts"]
@@ -15713,6 +15714,7 @@
               "properties": {
                 "from": { "type": "string", "enum": ["cli", "app"] },
                 "at": { "type": "string", "format": "date-time" },
+                "until": { "type": "string", "format": "date-time" },
                 "texts": { "type": "array", "items": { "type": "string" } }
               },
               "required": ["from", "at", "texts"],

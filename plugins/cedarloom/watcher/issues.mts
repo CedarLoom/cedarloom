@@ -13,7 +13,7 @@ import { buildFor, configFacts, levelAt, overrideLabel, type Facts } from '../co
 import { read as readTasks } from './tasks.mts';
 import { keysOf } from './caps.mts';
 import { classModels, labelSources, resolveRunModels, shownIgnored, storedSources, type OverrideStep, type RunModels, type Source } from '../core/model-override.mts';
-import { readOverrides, storedOf, type Stored } from './overrides.mts';
+import { clearExpired, expired, readOverrides, storedOf, type Stored } from './overrides.mts';
 import { doneLines, goal, size } from '../skills/workflow/scripts/text.mts';
 import { areasOf, scopeRoom, sessionOf } from '../shared/order.mts';
 import { isColabCandidate, planColabRoutine, type AnyCandidate } from './colab-routing.mts';
@@ -238,7 +238,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       const now = (first ? hostRoom : admitted)(poll, issueRole);
       // An issue with an override label or a stored override waits on its override's room, checked once its labels are read (runModels);
       // an unreadable overrides.json counts as one, and its read holds the start there.
-      const overridden = issue.labels.some((l) => isOverrideLabel(home, l.name)) || (() => { try { return storedOf(readOverrides(), ref(n)) !== undefined; } catch { return true; } })();
+      const overridden = issue.labels.some((l) => isOverrideLabel(home, l.name)) || (() => { try { const o = storedOf(readOverrides(), ref(n)); return o !== undefined && !expired(o, Date.now()); } catch { return true; } })();
       const limit = now.fits || overridden ? scopeHeld(poll, repo, true, candidate.files) : null;
       if ((!now.fits && !overridden) || limit) {
         // An area's room holds no scheduled run, which counts in no area: its issue is read again at the next read.
@@ -429,7 +429,11 @@ function runModels(home: string, n: number, task: string, labels: string[], risk
   const at = `${task} model override`;
   // The owner's override on this machine (overrides.json): above any label. A file that cannot be read holds the start.
   let stored: Stored | undefined;
-  try { stored = storedOf(readOverrides(), task); } catch (e) {
+  try {
+    const gone = clearExpired();
+    for (const g of gone) note(poll, `${g} model override`, 'expired and cleared');
+    stored = storedOf(readOverrides(), task);
+  } catch (e) {
     note(poll, at, `not read: ${message(e)}`, 'warn');
     return null;
   }

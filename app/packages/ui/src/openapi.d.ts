@@ -9743,6 +9743,8 @@ export interface components {
           from: 'cli' | 'app';
           /** Format: date-time */
           at: string;
+          /** Format: date-time */
+          until?: string;
           texts: string[];
         };
       };
@@ -14759,6 +14761,8 @@ export interface components {
           from: 'cli' | 'app';
           /** Format: date-time */
           at: string;
+          /** Format: date-time */
+          until?: string;
           texts: string[];
         };
       };
