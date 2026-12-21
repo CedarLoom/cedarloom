@@ -1360,7 +1360,7 @@ function attention({ verb, ids, json }: Extract<Command, { name: 'attention' }>)
 type Overrides = { overrides: Record<string, { from: 'cli' | 'app'; at: string; texts: string[] }>; grades: Record<string, unknown> };
 function model({ verb, issue, texts, app, json, expect }: Extract<Command, { name: 'model' }>) {
   if (verb === 'choices') {
-    const choices = watcher<{ risk: string; choices: string[]; steps: string[]; grades: unknown }>('model', 'choices', issue);
+    const choices = watcher<{ risk: string; choices: string[]; steps: string[]; grades: unknown; efforts: unknown }>('model', 'choices', issue);
     return console.log(json ? JSON.stringify(choices, null, 2) : `${issue} (${choices.risk}): ${choices.choices.join(' ') || 'none'}`);
   }
   const guard = expect === undefined ? [] : ['--expect', expect];

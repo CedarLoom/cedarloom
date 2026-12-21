@@ -243,10 +243,24 @@ const overrideValues = {
 const overrideChoices = ['', 'build:', 'review:', 'verify:'].flatMap((scope) =>
   Object.entries(overrideValues).flatMap(([kind, values]) => values.map((value) => `${kind}:${scope}${value}`)),
 );
+// Where each effort is valid: Max only with Claude.
+const overrideEfforts = Object.fromEntries(
+  overrideChoices
+    .filter((text) => text.startsWith('effort:'))
+    .map((text) => [text, { alone: true, vendors: text.endsWith(':max') ? ['claude'] : ['claude', 'codex'] }]),
+);
 const SET_AT = '2026-11-19T06:00:00.000Z';
 const overrideGrades = {
   claude: { frontier: ['opus'], fast: ['haiku'] },
   codex: { frontier: ['gpt-6.2-sol'], fast: ['gpt-6-luna'] },
+};
+
+const overrideChoicesDoc = {
+  risk: 'elevated',
+  steps: OVERRIDE_STEPS,
+  grades: overrideGrades,
+  choices: overrideChoices,
+  efforts: overrideEfforts,
 };
 
 const overridesOf = (texts: string[]): [number, unknown] => [
@@ -265,7 +279,10 @@ const pickBuild = async (build: Locator): Promise<void> => {
   };
   await pick('Vendor', 'Codex');
   await pick('Model', 'Frontier (Codex GPT 6.2 Sol)');
-  await pick('Effort', 'Extra high');
+  // Max is valid with Claude only: with Codex picked, the effort list does not offer it.
+  await build.getByRole('combobox', { name: 'Effort of Build for acme/app#14' }).click();
+  await expect(build.getByRole('option', { name: 'Max' })).toHaveCount(0);
+  await build.getByRole('option', { name: 'Extra high' }).click();
 };
 
 // The Model control of a queue row: each step of the flow takes a vendor, a model and an effort of its own, set and cleared on its own.
@@ -281,10 +298,7 @@ test('the Queue view sets and clears the override of one step with a vendor, a m
     {
       ...dashboards,
       'GET /api/models': overrides,
-      'GET /api/model-choices': () => [
-        200,
-        { risk: 'elevated', steps: OVERRIDE_STEPS, grades: overrideGrades, choices: overrideChoices },
-      ],
+      'GET /api/model-choices': () => [200, overrideChoicesDoc],
       'POST /api/models': (request) => {
         const body: { issue: string; texts: string[]; expect: string } = request.postDataJSON();
         sent.push(body);
