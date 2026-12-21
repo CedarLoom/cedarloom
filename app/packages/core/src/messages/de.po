@@ -454,3 +454,7 @@ msgstr "cedarloom triggers wurde für {name} nicht ausgeführt: {reason}"
 #. js-lingui-explicit-id
 msgid "run.unknown"
 msgstr "Kein Flow-Lauf {run} gefunden."
+
+#. js-lingui-explicit-id
+msgid "run.streams-busy"
+msgstr "Es können höchstens {limit} Live-Log-Streams gleichzeitig geöffnet sein."
