@@ -114,9 +114,16 @@ export const changesWith = async (page: Page, answers: Answers, path = '/changes
     'GET /api/attention': () => [200, { marks: [] }],
     'GET /api/cli/compat': () => [200, { status: 'ok', version: '0.12.0', app: '0.12.0' }],
     'GET /api/runs': () => [200, { runs: [], findings: [] }],
-    'POST /api/metrics': () => [200, {}],
     ...answers,
   };
+  // The page's timing and error reports are answered in the page, so no spec that lists the requests it sent sees them.
+  await page.addInitScript(() => {
+    const send = window.fetch.bind(window);
+    window.fetch = (input, init) =>
+      (input instanceof Request ? input.url : String(input)).endsWith('/api/metrics')
+        ? Promise.resolve(Response.json({}))
+        : send(input, init);
+  });
   await page.route('**/api/**', async (route) => {
     const request = route.request();
     const answer = answerOf(all, request.method(), new URL(request.url()));
