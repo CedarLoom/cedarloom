@@ -718,28 +718,30 @@ test('flow runner checks gate app: a check its base branch binds to an app passe
     gh({ origin, branch: s.branch, checks, answers });
     return advanceFlowRun(runId);
   };
-  const status = { context: 'build', state: 'SUCCESS' };
-  const fromApp = (id) => ({ name: 'build', status: 'COMPLETED', conclusion: 'SUCCESS', checkSuite: { app: { slug: 'some-app', databaseId: id }, workflowRun: null } });
-  const bound = [rulesOf([{ context: 'build', integration_id: 15368 }]), branchOf()];
-  const waiting = await run(bound, [status]);
-  assert.deepEqual([waiting.outcome, waiting.steps.at(-1).status], [null, 'running']);
-  const other = await run(bound, [status, fromApp(1)]);
-  assert.deepEqual([other.outcome, other.steps.at(-1).status], [null, 'running']);
-  // The bound app's own failed run is not hidden by a newer green run of the name from another app.
-  const failedRun = { ...fromApp(15368), conclusion: 'FAILURE', startedAt: '2026-12-01T10:00:00Z' };
-  const newer = { ...fromApp(1), startedAt: '2026-12-01T10:05:00Z' };
-  const hidden = await run(bound, [failedRun, newer]);
-  assert.deepEqual([hidden.outcome, hidden.steps.at(-1).status], [null, 'running']);
-  // Two bindings of one name are judged each: the newer green run of one app does not hide the other's failed run.
-  const twice = [rulesOf([{ context: 'build', integration_id: 15368 }], [{ context: 'build', integration_id: 1 }]), branchOf()];
-  const split = await run(twice, [failedRun, newer]);
-  assert.deepEqual([split.outcome, split.steps.at(-1).status], [null, 'running']);
-  const passed = await run(bound, [status, fromApp(15368)]);
-  assert.deepEqual([passed.outcome, passed.steps.at(-1).transition], ['done', 'approved']);
-  // Classic protection binds by app_id; -1 and null take any source.
-  const classic = (app_id) => [rulesOf([]), branchOf({ enforcement_level: 'everyone', contexts: ['build'], checks: [{ context: 'build', app_id }] })];
-  assert.equal((await run(classic(15368), [status])).steps.at(-1).status, 'running');
-  assert.equal((await run(classic(-1), [status])).steps.at(-1).transition, 'approved');
+  try {
+    const status = { context: 'build', state: 'SUCCESS' };
+    const fromApp = (id) => ({ name: 'build', status: 'COMPLETED', conclusion: 'SUCCESS', checkSuite: { app: { slug: 'some-app', databaseId: id }, workflowRun: null } });
+    const bound = [rulesOf([{ context: 'build', integration_id: 15368 }]), branchOf()];
+    const waiting = await run(bound, [status]);
+    assert.deepEqual([waiting.outcome, waiting.steps.at(-1).status], [null, 'running']);
+    const other = await run(bound, [status, fromApp(1)]);
+    assert.deepEqual([other.outcome, other.steps.at(-1).status], [null, 'running']);
+    // The bound app's own failed run is not hidden by a newer green run of the name from another app.
+    const failedRun = { ...fromApp(15368), conclusion: 'FAILURE', startedAt: '2026-12-01T10:00:00Z' };
+    const newer = { ...fromApp(1), startedAt: '2026-12-01T10:05:00Z' };
+    const hidden = await run(bound, [failedRun, newer]);
+    assert.deepEqual([hidden.outcome, hidden.steps.at(-1).status], [null, 'running']);
+    // Two bindings of one name are judged each: the newer green run of one app does not hide the other's failed run.
+    const twice = [rulesOf([{ context: 'build', integration_id: 15368 }], [{ context: 'build', integration_id: 1 }]), branchOf()];
+    const split = await run(twice, [failedRun, newer]);
+    assert.deepEqual([split.outcome, split.steps.at(-1).status], [null, 'running']);
+    const passed = await run(bound, [status, fromApp(15368)]);
+    assert.deepEqual([passed.outcome, passed.steps.at(-1).transition], ['done', 'approved']);
+    // Classic protection binds by app_id; -1 and null take any source.
+    const classic = (app_id) => [rulesOf([]), branchOf({ enforcement_level: 'everyone', contexts: ['build'], checks: [{ context: 'build', app_id }] })];
+    assert.equal((await run(classic(15368), [status])).steps.at(-1).status, 'running');
+    assert.equal((await run(classic(-1), [status])).steps.at(-1).transition, 'approved');
+  } finally { rmSync(BRANCH_RULES, { force: true }); }
 });
 
 test('flow runner hidden file: a review step whose run worktree holds a file that differs from the head, hidden from git by the index, fails before its worker starts and names the file', async () => {
