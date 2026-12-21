@@ -61,11 +61,11 @@ As ruleset JSON, the body of `POST /repos/{owner}/{repo}/rulesets`:
 }
 ```
 
-A team with more than one maintainer sets `required_approving_review_count` to 1 or more, and `require_code_owner_review` where a `CODEOWNERS` file names owners. A second ruleset on all tags (`~ALL`) blocks moving or deleting a released tag.
+The `code_scanning` rule needs CodeQL to run on the repository: leave it out where CodeQL covers none of its languages, or on a private repository without GitHub Code Security. A team with more than one maintainer sets `required_approving_review_count` to 1 or more, and `require_code_owner_review` where a `CODEOWNERS` file names owners. A second ruleset on all tags (`~ALL`) blocks moving or deleting a released tag.
 
 ## Gate pull requests with CI
 
-- **One required job.** A job named `check` that needs every other job and fails when any of them fails, so the ruleset names one check that never goes stale.
+- **One required job.** A job named `check` that needs every other job, runs with `if: always()` and fails when any of them failed or was cancelled, so the ruleset names one check that never goes stale. Without `if: always()` it would be skipped after a failure, and a skipped job counts as passed.
 - **No path filter on the required workflow.** A skipped workflow leaves its check pending and blocks the merge; skip jobs inside it instead.
 - **Least privilege.** Each workflow starts with `permissions: {}`, each job asks for what it needs, and the default workflow token is read only.
 - **Pinned actions.** Every `uses:` names a full commit SHA, with the version as a comment, so a moved tag cannot change your build.
@@ -81,7 +81,7 @@ Dependabot (or Renovate) updates every ecosystem, GitHub Actions included, weekl
 
 ## Release with release-please
 
-release-please opens one release pull request with the next version and changelog, and merging it releases. Packages publish to npm through [trusted publishing](https://docs.npmjs.com/trusted-publishers) with provenance, from an environment that deploys from `main` only, so no long-lived npm token exists. Releases and tags stay your decision ([Owner-only decisions](/principles#owner-only-decisions)).
+release-please opens one release pull request with the next version and changelog, and merging it releases. Run it with a GitHub App token: a pull request the default `GITHUB_TOKEN` opens starts no workflows, so its required checks would never report. Packages publish to npm through [trusted publishing](https://docs.npmjs.com/trusted-publishers) with provenance, from an environment that deploys from `main` only, so no long-lived npm token exists. Releases and tags stay your decision ([Owner-only decisions](/principles#owner-only-decisions)).
 
 ## Set up the organization
 
