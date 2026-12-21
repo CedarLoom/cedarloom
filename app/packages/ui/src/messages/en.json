@@ -1810,6 +1810,7 @@
           "causes": ["Ranked causes"],
           "mishaps": ["Causes by Seen lines"],
           "proposals": ["Proposals"],
+          "unscored": ["Unscored tasks"],
           "other": [["section"]]
         }
       ]
@@ -2521,6 +2522,24 @@
       " (output tokens are not counted)."
     ],
     "ui.score.job": [["job"], ": ", ["scorers"], " (", ["tokens"], " tokens)"],
+    "ui.score.many.all": ["Score all ", ["count"], " shown (about ", ["tokens"], " input tokens)"],
+    "ui.score.many.intro": [
+      [
+        "count",
+        "plural",
+        { "one": ["#", " finished task has no score."], "other": ["#", " finished tasks have no score."] }
+      ]
+    ],
+    "ui.score.many.none": ["Every finished task in this filter has a score."],
+    "ui.score.many.pick": ["Pick ", ["task"]],
+    "ui.score.many.picked": ["Score picked (", ["count"], ", about ", ["tokens"], " input tokens)"],
+    "ui.score.many.state": [
+      [
+        "state",
+        "select",
+        { "scoring": ["Scoring…"], "scored": ["Scored"], "failed": ["Not graded"], "other": [["state"]] }
+      ]
+    ],
     "ui.score.open": ["Score"],
     "ui.score.session": ["session"],
     "ui.settings.all": [

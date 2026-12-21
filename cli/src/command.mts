@@ -277,7 +277,7 @@ export type Command =
   | { name: 'overview'; json: boolean; since: number }
   | { name: 'tasks' | 'choices'; args: string[] }
   | { name: 'scores' | 'improvements'; json: boolean; args: string[] }
-  | { name: 'score'; target: string; dryRun: boolean; json: boolean }
+  | { name: 'score'; targets: string[]; unscored: boolean; since: string | undefined; repo: string | undefined; dryRun: boolean; json: boolean }
   | { name: 'measures'; json: boolean; args: string[] }
   | { name: 'watch add' | 'watch remove'; target: string; path?: string }
   | { name: 'watch list'; json: boolean }
@@ -414,9 +414,14 @@ export function parse(argv: string[]): Command {
   if (first === 'model') return modelArgs(argv.slice(1));
   if (first === 'scores' || first === 'improvements') return scoresArgs(first, argv.slice(1));
   if (first === 'score') {
-    const usage = 'score <owner/repo#n> [--dry-run] [--json]', flags = scan(argv.slice(2), { 'dry-run': {}, json: {} }, usage);
-    if (!second || !ISSUE.test(second)) throw new Usage(usage);
-    return { name: 'score', target: second, dryRun: flags.has('dry-run'), json: flags.has('json') };
+    const usage = 'score <owner/repo#n>... | --unscored [--since <number>m|h|d or a date] [--repo <owner/repo>] [--dry-run] [--json]';
+    const flags = scan(argv.slice(1), { unscored: {}, since: { value: 'text' }, repo: { value: 'text' }, 'dry-run': {}, json: {} }, usage, { max: 50 });
+    const targets = flags.positionals, unscored = flags.has('unscored');
+    // A list of tasks or --unscored, not both; --since and --repo narrow --unscored only.
+    if (unscored === targets.length > 0 || targets.some((t) => !ISSUE.test(t)) || (!unscored && (flags.has('since') || flags.has('repo')))) throw new Usage(usage);
+    const repo = flags.one('repo');
+    if (repo !== undefined) repoArg(repo);
+    return { name: 'score', targets, unscored, since: flags.one('since'), repo, dryRun: flags.has('dry-run'), json: flags.has('json') };
   }
   if (first === 'handback') {
     const usage = 'handback <owner/repo#n> [--push | --discard] [--stage build|review|merge] [--summary <text>] [--json]';

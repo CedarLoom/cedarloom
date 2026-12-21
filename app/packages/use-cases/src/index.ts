@@ -80,7 +80,8 @@ export {
   proposalList,
   rubricScores,
   scoreEstimate,
-  scoreTask,
+  scoreTasks,
+  scoreUnscored,
 } from './kaizen.ts';
 export { gateDecide, runArtifact, runList, taskRuns } from './runs.ts';
 export { changeRoots, rootOf, watchedClone } from './change-roots.ts';

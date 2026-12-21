@@ -1911,6 +1911,7 @@
           "causes": ["Gereihte Ursachen"],
           "mishaps": ["Ursachen nach Seen-Zeilen"],
           "proposals": ["Vorschläge"],
+          "unscored": ["Unbewertete Aufgaben"],
           "other": [["section"]]
         }
       ]
@@ -2697,6 +2698,27 @@
       " (Ausgabe-Tokens werden nicht mitgezählt)."
     ],
     "ui.score.job": [["job"], ": ", ["scorers"], " (", ["tokens"], " Tokens)"],
+    "ui.score.many.all": ["Alle ", ["count"], " angezeigten bewerten (etwa ", ["tokens"], " Eingabe-Tokens)"],
+    "ui.score.many.intro": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " abgeschlossene Aufgabe hat keine Bewertung."],
+          "other": ["#", " abgeschlossene Aufgaben haben keine Bewertung."]
+        }
+      ]
+    ],
+    "ui.score.many.none": ["Jede abgeschlossene Aufgabe in diesem Filter hat eine Bewertung."],
+    "ui.score.many.pick": [["task"], " auswählen"],
+    "ui.score.many.picked": ["Ausgewählte bewerten (", ["count"], ", etwa ", ["tokens"], " Eingabe-Tokens)"],
+    "ui.score.many.state": [
+      [
+        "state",
+        "select",
+        { "scoring": ["Wird bewertet…"], "scored": ["Bewertet"], "failed": ["Nicht bewertet"], "other": [["state"]] }
+      ]
+    ],
     "ui.score.open": ["Bewerten"],
     "ui.score.session": ["Sitzung"],
     "ui.settings.all": [

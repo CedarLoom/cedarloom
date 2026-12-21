@@ -74,7 +74,7 @@ export const stoppedEarly = (error: unknown): boolean =>
 
 /** How long `execIn` waits before stopping a command: score runs, report and update need longer than other reads. */
 export const timeoutFor = (command: Parameters<Exec>[0], args: readonly string[]): number => {
-  if (command === 'cedarloom' && args[0] === 'score' && !args.includes('--dry-run')) return 600_000;
+  if (command === 'cedarloom' && args[0] === 'score' && !args.includes('--dry-run')) return 600_000 * Math.max(1, args.filter((a) => a.includes('#')).length);
   if (command === 'cedarloom' && (args[0] === 'report' || args[0] === 'update')) return 300_000;
   return 120_000;
 };

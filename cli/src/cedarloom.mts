@@ -1558,18 +1558,25 @@ async function main(c: Command) {
       return c.json ? process.stdout.write(out.stdout) : printScores(JSON.parse(out.stdout) as ScoreReport);
     }
     case 'score': {
-      const out = run(process.execPath, [pluginScript('monitor', 'score.mts'), '--task', c.target, ...(c.dryRun ? ['--dry-run'] : [])], { maxBuffer: 2 ** 30 });
+      const args = c.unscored ? ['--unscored', ...(c.since === undefined ? [] : ['--since', c.since]), ...(c.repo === undefined ? [] : ['--repo', c.repo])] : c.targets.flatMap((t) => ['--task', t]);
+      const out = run(process.execPath, [pluginScript('monitor', 'score.mts'), ...args, ...(c.dryRun ? ['--dry-run'] : [])], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the score script failed');
       // A judge call that failed is logged and skipped: its line goes on.
       process.stderr.write(out.stderr);
       if (c.json) return process.stdout.write(out.stdout);
-      const answer = JSON.parse(out.stdout) as { jobs?: { job: string | null; scorers: string[]; tokens: number }[]; tokens?: number; rows?: { job: string | null; scorer: string; label: string; score: number; passed: boolean; reason: string }[] };
-      if (answer.jobs) {
-        for (const j of answer.jobs) console.log(printable(`${j.job ?? 'session'}: ${j.scorers.join(', ')} (about ${j.tokens} tokens)`));
-        return console.log(`${answer.jobs.length ? `about ${answer.tokens ?? 0} input tokens in all` : 'nothing to grade'}: a dry run, no judge call`);
+      type Answer = { task: string; jobs?: { job: string | null; scorers: string[]; tokens: number }[]; tokens?: number; rows?: { job: string | null; scorer: string; label: string; score: number; passed: boolean; reason: string }[]; error?: string };
+      const parsed = JSON.parse(out.stdout) as Answer | { tasks: Answer[]; tokens?: number };
+      const tasks = 'tasks' in parsed ? parsed.tasks : [parsed];
+      if (!tasks.length && !c.dryRun) console.log('no unscored task');
+      for (const t of tasks) {
+        const lines = [...(t.jobs ?? []).map((j) => `${j.job ?? 'session'}: ${j.scorers.join(', ')} (about ${j.tokens} tokens)`), ...(t.rows ?? []).map((r) => `${r.job ?? 'session'}: ${r.scorer} ${r.label} (${r.score}${r.passed ? ', passed' : ''}): ${r.reason}`)];
+        const head = tasks.length > 1 ? `${t.task}: ` : '';
+        if (t.error !== undefined) console.log(printable(`${head}refused: ${t.error}`));
+        else if (!lines.length) { if (!c.dryRun || tasks.length > 1) console.log(printable(`${head}${c.dryRun ? 'nothing to grade' : 'nothing graded: no job of the task was due, or each judge call failed (see the lines above)'}`)); }
+        else for (const l of lines) console.log(printable(`${head}${l}`));
       }
-      for (const r of answer.rows ?? []) console.log(printable(`${r.job ?? 'session'}: ${r.scorer} ${r.label} (${r.score}${r.passed ? ', passed' : ''}): ${r.reason}`));
-      return answer.rows?.length ? undefined : console.log('nothing graded: no job of the task was due, or each judge call failed (see the lines above)');
+      if (c.dryRun) console.log(`${tasks.some((t) => t.jobs?.length) ? `about ${parsed.tokens ?? 0} input tokens in all` : 'nothing to grade'}: a dry run, no judge call`);
+      return;
     }
     case 'improvements': {
       const out = run(process.execPath, [pluginScript('monitor', 'improve.mts'), 'report', ...c.args], { maxBuffer: 2 ** 30 });

@@ -40,9 +40,13 @@ export const RubricScores = z.object({
 });
 export type RubricScores = z.infer<typeof RubricScores>;
 
-/** Grades one task's due jobs with `cedarloom score <owner/repo#n>`, or estimates its tokens with `--dry-run`. */
+/** Estimates one task's tokens with `cedarloom score <owner/repo#n> --dry-run`. */
 export const ScoreTask = z.strictObject({ task: IssueRef });
 export type ScoreTask = z.infer<typeof ScoreTask>;
+
+/** Grades the due jobs of one to 50 tasks with `cedarloom score <owner/repo#n>...`. */
+export const ScoreTasks = z.strictObject({ tasks: z.array(IssueRef).min(1).max(50) });
+export type ScoreTasks = z.infer<typeof ScoreTasks>;
 
 /**
  * `cedarloom score <owner/repo#n> --dry-run --json`: the jobs of the task due for grading, each with its due scorers
@@ -60,6 +64,25 @@ export const ScoreEstimate = z.object({
   tokens: z.int().nonnegative(),
 });
 export type ScoreEstimate = z.infer<typeof ScoreEstimate>;
+
+/**
+ * `cedarloom score --unscored --dry-run --json`: each finished task none of whose jobs has a score row, with its due jobs
+ * and estimated input tokens (or the refusal that keeps it from being graded), and their total; makes no judge call.
+ */
+export const ScoreUnscored = z.object({
+  tasks: z.array(
+    z.object({
+      task: IssueRef,
+      jobs: z
+        .array(z.object({ job: z.string().nullable(), scorers: z.array(z.string()), tokens: z.int().nonnegative() }))
+        .optional(),
+      tokens: z.int().nonnegative().optional(),
+      error: z.string().optional(),
+    }),
+  ),
+  tokens: z.int().nonnegative(),
+});
+export type ScoreUnscored = z.infer<typeof ScoreUnscored>;
 
 /**
  * `cedarloom improvements --json`: the kaizen skill's causes, ranked by score (runs times severity), each with whether it

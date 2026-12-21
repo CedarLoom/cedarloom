@@ -188,6 +188,8 @@ export {
   RubricScores,
   ScoreEstimate,
   ScoreTask,
+  ScoreTasks,
+  ScoreUnscored,
 } from './kaizen.ts';
 export { JsonValue } from './canonical-json.ts';
 export {
