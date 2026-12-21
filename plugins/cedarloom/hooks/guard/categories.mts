@@ -19,6 +19,8 @@ export const GIT_ALIAS = 'a git alias the guard cannot read: from an environment
 export const REMOVAL = "a removal of an issue without the owner's consent (a close as not planned or as a duplicate, or a delete)";
 export const BODY = 'an issue body edit that may drop Done when items';
 export const LABEL = "a change that sets an owner's label";
+// LABEL as the guard names it while it could not read the owner's labels (no config loaded, or the user config left out): every label counts.
+export const LABEL_UNREAD = 'a label change while the CedarLoom config could not be read';
 export const CLI_MERGE = "cedarloom merge, the owner's merge of the pull requests they confirm";
 export const CLI_MODEL = "cedarloom model, the owner's model override of a task, which may raise its spend";
 // A write of the cedarloom command's host call script (providers/call.mts), whose merge, labels and texts come on stdin.
@@ -76,6 +78,7 @@ export function passingFor<T>(pass: (category: string, thing?: string) => boolea
 export const NEXT: Record<string, string> = {
   [REMOVAL]: `Ask the owner: they close it on GitHub, or add their consent label (the removalOk label of the CedarLoom config) to the issue; then \`gh issue close <n> -R <owner/repo> --reason "not planned"\` (or \`--duplicate-of <m>\`) alone passes. A duplicate passes once its canonical issue holds each of its Done when items, else its body, else its title.`,
   [BODY]: `Edit an issue body only as \`gh issue edit <n> -R <owner/repo> --body-file <absolute path>\` alone: it passes while the new body keeps as many Done when items, or the issue carries the owner's consent label (removalOk).`,
+  [LABEL_UNREAD]: "Until the config loads, every label change the guard reads is refused, whichever label it names, though a new issue's labels in an --input file go unread; an owner's label stays refused after that. Fix the config error `cedarloom doctor` names, or update the CedarLoom plugin where the config holds keys it does not know.",
   [LABEL]: "Only the owner sets the removalOk, planAccepted and uncapped labels of the CedarLoom config and the labels of its model and effort prefixes, and lowers a task's risk label: a session may add the risk prefix's critical label and remove none.",
   [CLI_MERGE]: 'The owner runs `cedarloom merge` in a terminal: tell them which pull requests wait for it.',
   [CLI_MODEL]: 'The owner sets a model override with `cedarloom model set` or in the app: tell them which task needs which model and why.',
