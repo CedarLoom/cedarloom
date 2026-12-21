@@ -110,7 +110,6 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     mergeQueue: { level: 'emulated', note: 'reads whether the project has merge trains; one that has them gets no merge from the watcher' },
     enqueuePullRequest: { level: 'unbuilt', note: 'merge trains (Premium) take a merge request by API', source: `${GITLAB_DOCS}merge_trains/`, issue: 2519 },
     dequeuePullRequest: { level: 'unbuilt', note: 'merge trains (Premium) drop a merge request by API', source: `${GITLAB_DOCS}merge_trains/`, issue: 2519 },
-    requiredReviewers: { level: 'unbuilt', note: 'Code Owners approval on a protected branch (Premium)', source: 'https://docs.gitlab.com/user/project/codeowners/', issue: 2522 },
     requiredChecks: { level: 'emulated', note: 'a required pipeline shows in the merge state, not as named checks' },
     linearHistory: { level: 'emulated', note: "the project's fast-forward merge method" },
     mergeMethods: RULES_LATER("the project's merge method and squash option"),
@@ -141,8 +140,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     mergeQueue: { level: 'host', note: 'no merge queue' },
     enqueuePullRequest: { level: 'host', note: 'no merge queue' },
     dequeuePullRequest: { level: 'host', note: 'no merge queue' },
-    requiredReviewers: { level: 'unbuilt', note: 'the automatically included reviewers policy takes path filters', source: 'https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops', issue: 2522 },
-    codeOwners: { level: 'unbuilt', note: 'the automatically included reviewers policy takes path filters', source: 'https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops', issue: 2522 },
+    codeOwners: { level: 'host', note: 'no CODEOWNERS file; the automatically included reviewers policy is requiredReviewers', source: 'https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops' },
     signedCommits: { level: 'host', note: 'no commit signature verification (unverified)' },
     linearHistory: { level: 'emulated', note: 'a merge type policy without basic merge or semi-linear merge' },
     commitPattern: { level: 'host', note: 'no commit message policy (unverified)' },
@@ -153,7 +151,6 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     bypass: RULES_LATER('the bypass policies permission'),
     commitVerifications: { level: 'host', note: 'no commit signature verification; each commit reads unverified (unverified)' },
     pullRequestLabelEvents: { level: 'host', note: 'a pull request label keeps no history, as far as the labels API shows (names alone; unverified), so a cap stop is not lifted by its label and a reply resumes no question', source: `${AZURE_GIT}pull-request-labels/list?view=azure-devops-rest-7.1` },
-    alerts: { level: 'unbuilt', note: 'Advanced Security (an add-on) lists alerts', source: 'https://learn.microsoft.com/en-us/rest/api/azure/devops/advancedsecurity/alerts/list?view=azure-devops-rest-7.2', issue: 2523 },
     rateLimits: { level: 'emulated', note: 'from the rate limit headers of earlier answers' },
     teamSlug: { level: 'emulated', note: "a team's id stands for its slug" },
     stacks: STACKS,
@@ -169,8 +166,8 @@ export type Page = { kind: 'issue' | 'pullRequest' | 'run'; number: number } | {
 // is exempt from it (bypassed), the refs it covers and leaves out by the provider's patterns, and its rule types.
 export type Ruleset = { target: string; active: boolean; bypassed: boolean; include: string[]; exclude: string[]; rules: string[] };
 
-// A team a branch's pull request rule requires as reviewer, by its id, for the files that match one of patterns.
-export type RequiredReviewer = { patterns: string[]; team: number };
+// A team (on Azure DevOps a user or group by its identity id) a branch's pull request rule requires as reviewer, by its id, for the files that match one of patterns.
+export type RequiredReviewer = { patterns: string[]; team: number | string };
 
 // A commit message or branch name rule: the name must (or, negate, must not) match pattern by operator.
 type RulePattern = { operator: 'starts_with' | 'ends_with' | 'contains' | 'regex'; pattern: string; negate: boolean };
@@ -297,7 +294,7 @@ export type RepositoryProvider = RepositoryLinks & {
   // The logins of repo's admins, of a team's members, and a team's slug by its id in the organization of that id.
   admins(repo: string): string[];
   teamMembers(org: string, team: string): string[];
-  teamSlug(orgId: number, team: number): string;
+  teamSlug(orgId: number, team: number | string): string;
   // The type (User or Organization) and id of repo's owner.
   ownerAccount(repo: string): { type: string; id: number };
   // The core and GraphQL rate limits; GitHub does not count this read.
