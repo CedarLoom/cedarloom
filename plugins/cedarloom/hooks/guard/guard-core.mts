@@ -953,7 +953,7 @@ function writesOwnerFile(input: Record<string, unknown>, cwd: string, env: NodeJ
   return ownerFiles(env).some((file) => same(path, file) || same(whole(path), whole(file))) || ownerFolders(env).some((folder) => inside(path, folder) || inside(whole(path), whole(folder)));
 }
 
-export type GuardLoaded = Awaited<ReturnType<typeof hookConfig>>;
+type GuardLoaded = Awaited<ReturnType<typeof hookConfig>>;
 export type GuardOptions = { argv?: string[]; env?: NodeJS.ProcessEnv; cwd?: string; loaded?: GuardLoaded };
 
 export async function runGuard(rawInput: string | (() => Promise<string>), options: GuardOptions = {}): Promise<{ stdout: string; stderr: string }> {

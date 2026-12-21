@@ -12,10 +12,10 @@ export const VERSION = (JSON.parse(readFileSync(new URL('../package.json', impor
 export const MARKETPLACE = 'cedarloom';
 export const PLUGIN = 'cedarloom';
 export const REPO_SOURCE = 'CedarLoom/cedarloom';
-export const SKILLS_REPO = 'CedarLoom/skills';
-export const SKILLS_MARKETPLACE = 'cedarloom-skills';
-export const SKILLS_BUNDLE = 'cedarloom-skills';
-export const SKILLS_VERSION_DEFAULT = '0.7.0';
+const SKILLS_REPO = 'CedarLoom/skills';
+const SKILLS_MARKETPLACE = 'cedarloom-skills';
+const SKILLS_BUNDLE = 'cedarloom-skills';
+const SKILLS_VERSION_DEFAULT = '0.7.0';
 // The marketplace source the README installs from, as owner/repo#branch.
 export const SOURCE = `${REPO_SOURCE}#stable`;
 // Antigravity installs its plugin folder of the generated ref (plugins/antigravity); the same command again replaces the installed copy.

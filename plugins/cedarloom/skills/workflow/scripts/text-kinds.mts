@@ -18,7 +18,7 @@ export type Field = {
 };
 
 export type Values = Record<string, unknown>;
-export type ClosingLine = (repo: string, n: number) => string;
+type ClosingLine = (repo: string, n: number) => string;
 // words: the most words of the filled text.
 type Kind = { fields: Record<string, Field>; words?: number; render: (v: Values, closingLine: ClosingLine) => string };
 

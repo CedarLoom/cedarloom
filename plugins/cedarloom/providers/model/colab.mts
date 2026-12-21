@@ -22,8 +22,8 @@ import { GPUS } from '../batch/colab.mts';
 import { running, startTime } from '../../core/lock.mts';
 import { writeFileAtomic } from '../../shared/atomic-write.mts';
 
-export const DEFAULT_MODEL = 'Qwen/Qwen3.8-27B-FP8';
-export const PORT = 18_000;
+const DEFAULT_MODEL = 'Qwen/Qwen3.8-27B-FP8';
+const PORT = 18_000;
 export const SESSION = 'cedarloom-colab-model';
 const REPO_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}\/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/;
 const MINUTE = 60_000;
@@ -211,7 +211,7 @@ async function start(model: string, env: NodeJS.ProcessEnv, { gpus = GPUS, conte
   return { session: server.session, gpu: server.gpu, model, baseUrl: `http://127.0.0.1:${PORT}/v1`, reused: false };
 }
 
-export async function status(env: NodeJS.ProcessEnv = process.env) {
+async function status(env: NodeJS.ProcessEnv = process.env) {
   const server = readServer(env);
   if (!server) return { up: false };
   const tunnel = Boolean(server.tunnel && running(server.tunnel));

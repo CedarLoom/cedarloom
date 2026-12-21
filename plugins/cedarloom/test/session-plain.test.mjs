@@ -10,7 +10,7 @@ import { codexHome } from './codex-home.mjs';
 import { clonedRepo, gitAt, initRepo, plainJob } from './git-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
-const { boxJobOf, cloneOriginUrl, pluginDirs } = await import(SCRIPT);
+const { boxJobOf, cloneOriginUrl, pluginDirs } = await import('../providers/session/plain.mts');
 const { readResult } = await import('../providers/session/worker-files.mts');
 const { running, startTime } = await import('../core/lock.mts');
 

@@ -20,7 +20,7 @@ type Component =
   | Use & { id: 'sandbox'; vmBytes: number | null; shared: boolean | null; children: [] };
 // The jobs' running containers and whether another container runs beside them, from the container engine.
 type Containers = { ids: string[]; shared: boolean };
-export type Holds = { compressedBytes: number; freeBytes: number };
+type Holds = { compressedBytes: number; freeBytes: number };
 export type Resources = { at: string; machine: { totalBytes: number; usedBytes: number; compressedBytes: number | null; freeBytes: number; pressure: string | null; load: number; cores: number }; holds: Holds | null; total: Use; components: Component[] };
 
 export const parseProcesses = (text: string): Row[] => psRows(text).map(({ rest, ...row }) => {

@@ -15,7 +15,7 @@ const LOGIN = ['relogin_required', 'no_credentials'];
 
 export type FableFallback = 'wait' | (Candidate & { effort?: string | undefined });
 
-export type PickedCandidate<C extends Candidate> = {
+type PickedCandidate<C extends Candidate> = {
   candidate: C;
   pace: number | null;
   fiveRoom: number;

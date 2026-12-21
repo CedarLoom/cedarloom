@@ -15,7 +15,7 @@ export const windowFile = (env: NodeJS.ProcessEnv = process.env) => { const dir 
 // The features and the mode setting of cedarloom.json, read once per hook run when using process.env.
 let settings: ReturnType<typeof hookSettings> | undefined;
 export const configSettings = (env?: NodeJS.ProcessEnv) => (env === undefined ? (settings ??= hookSettings()) : hookSettings('.', env));
-export const configMode = (env?: NodeJS.ProcessEnv) => configSettings(env).mode;
+const configMode = (env?: NodeJS.ProcessEnv) => configSettings(env).mode;
 export const startsAway = (value: string) => value === 'away';
 
 // A window file's content as { window }, or as { error } when it cannot be read or parsed.

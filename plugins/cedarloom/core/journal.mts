@@ -31,7 +31,7 @@ import { stateFolder } from './state.mts';
 import { writeFileAtomic } from '../shared/atomic-write.mts';
 
 export const MAX_ARTIFACT_BYTES = 5 * 1024 * 1024;
-export const DEFAULT_LOCK_WAIT_MS = 5_000;
+const DEFAULT_LOCK_WAIT_MS = 5_000;
 
 const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 // A flow trigger's name, and the key of the event a trigger fired on: printable ASCII without a space.
@@ -58,9 +58,9 @@ const TASK_OUTCOMES = ['closed', 'failed', 'question', 'refused', 'stopped', 'ti
 const WAIT_CAUSES = ['owner', 'limit', 'unwatched', 'ci'] as const;
 
 export type StepOutcome = (typeof STEP_OUTCOMES)[number];
-export type VerdictValue = (typeof VERDICTS)[number];
+type VerdictValue = (typeof VERDICTS)[number];
 export type GateDecision = (typeof GATE_DECISIONS)[number];
-export type ProposalOrigin = (typeof PROPOSAL_ORIGINS)[number];
+type ProposalOrigin = (typeof PROPOSAL_ORIGINS)[number];
 // Why a proposal was dismissed (wontfix where an event has none): wontfix keeps its fingerprint suppressed; fixed and wrong let a later
 // proposal.created of the fingerprint open again as a recurrence (recurrenceOf, the dismissed proposal's id).
 export const DISMISS_TYPES = ['wontfix', 'fixed', 'wrong'] as const;
@@ -68,11 +68,11 @@ export type DismissType = (typeof DISMISS_TYPES)[number];
 // Whether a dismissal lets the fingerprint's next proposal open again.
 export const dismissalReturns = (type: DismissType | undefined) => type === 'fixed' || type === 'wrong';
 
-export type FindingsCount = { blocking: number; important: number; minor: number };
-export type JudgeCandidate = { agent: string; model: string; effort?: string | undefined };
-export type ScoreTokens = { input: number; output: number; cacheWrite: number };
+type FindingsCount = { blocking: number; important: number; minor: number };
+type JudgeCandidate = { agent: string; model: string; effort?: string | undefined };
+type ScoreTokens = { input: number; output: number; cacheWrite: number };
 
-export type TaskIndexEvent = {
+type TaskIndexEvent = {
   at: string;
   repo: string;
   issue: number | null;
@@ -319,7 +319,7 @@ export type StepPlace = { branchPath?: string[] | undefined; target?: number | u
 // Whether a step event or state is at place.
 export const atPlace = (s: StepPlace, place: StepPlace): boolean => (s.target ?? null) === (place.target ?? null) && (s.branchPath ?? []).join('\0') === (place.branchPath ?? []).join('\0');
 
-export type StepState = StepPlace & {
+type StepState = StepPlace & {
   step: string;
   kind: string;
   status: 'running' | StepOutcome;
@@ -339,7 +339,7 @@ export type StepState = StepPlace & {
 };
 
 // state: taking from claim.acquired until claim.taken, which records the confirmed exit of the job's worker.
-export type ClaimState = {
+type ClaimState = {
   active: boolean;
   state: 'taking' | 'taken' | null;
   holder: string | null;
@@ -351,7 +351,7 @@ export type ClaimState = {
   stage: Stage | null;
 };
 
-export type ArtifactState = {
+type ArtifactState = {
   id: string;
   name: string;
   kind: string;
@@ -396,7 +396,7 @@ export type GateState = {
   reason?: string | undefined;
 };
 
-export type QuestionState = {
+type QuestionState = {
   questionId: string;
   prompt: string;
   status: 'open' | 'answered';
@@ -409,7 +409,7 @@ export type QuestionState = {
   text?: string | undefined;
 };
 
-export type JournalProposalState = {
+type JournalProposalState = {
   id: string;
   fingerprint: string;
   origin?: ProposalOrigin | undefined;
@@ -434,7 +434,7 @@ export type JournalProposalState = {
   url?: string | undefined;
 };
 
-export type ScoreState = {
+type ScoreState = {
   at: string;
   scorer: string;
   label: string;
@@ -450,7 +450,7 @@ export type ScoreState = {
   tokens: ScoreTokens | null;
 };
 
-export type EscalationState = {
+type EscalationState = {
   fromRisk: Risk;
   toRisk: Risk;
   reason: string;
@@ -461,7 +461,7 @@ export type EscalationState = {
 };
 
 // How a worker failed outside its work: it ended without a result file, stalled, or met a GitHub 5xx.
-export const WORKER_FAILURES = ['ended without a result file', 'stalled', 'met a GitHub 5xx'] as const;
+const WORKER_FAILURES = ['ended without a result file', 'stalled', 'met a GitHub 5xx'] as const;
 export type WorkerFailure = (typeof WORKER_FAILURES)[number];
 export type RunState = {
   runId: string;
@@ -591,7 +591,7 @@ export function validateRunId(runId: string): string {
   return runId;
 }
 
-export function normalizeTaskKey(key: string): string {
+function normalizeTaskKey(key: string): string {
   if (typeof key !== 'string') throw new Error('taskKey must be a string');
   const trimmed = key.trim();
   const m = TASK_KEY_RE.exec(trimmed);
@@ -850,14 +850,14 @@ function validateTaskIndexEvent(v: unknown): TaskIndexEvent {
 
 // The stages a handback names (claim.released stage): build continues the worker, review starts a review follow-up on the head, merge
 // starts no follow-up and leaves the pull request to the merge checks.
-export const STAGES = ['build', 'review', 'merge'] as const;
+const STAGES = ['build', 'review', 'merge'] as const;
 export type Stage = (typeof STAGES)[number];
 export const isStage = (value: unknown): value is Stage => (STAGES as readonly unknown[]).includes(value);
 
 // The longest handback summary a claim.released event holds.
 export const MAX_SUMMARY = 2000;
 // The most issues one step's worker may name as filed: a split files three parts at most, with room to spare.
-export const MAX_FILED = 10;
+const MAX_FILED = 10;
 // A list of filed issue numbers: 1 to MAX_FILED different positive whole numbers.
 export function checkFiled(value: unknown): void {
   if (!Array.isArray(value) || value.length < 1 || value.length > MAX_FILED || !value.every(isPosInt) || new Set(value).size !== value.length) throw new Error(`filed must list 1 to ${MAX_FILED} different issue numbers`);
@@ -1151,7 +1151,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
   }
 }
 
-export function initialRunState(runId: string): RunState {
+function initialRunState(runId: string): RunState {
   validateRunId(runId);
   return {
     runId,
@@ -1200,7 +1200,7 @@ export function initialRunState(runId: string): RunState {
 }
 
 // Single pure transition function enforced identically by both reduceRun() and appendEventLocked().
-export function applyEvent(state: RunState, event: JournalEvent): RunState {
+function applyEvent(state: RunState, event: JournalEvent): RunState {
   if (event.seq !== state.lastSeq + 1) {
     throw new Error(`non-monotonic seq: expected ${state.lastSeq + 1}, got ${event.seq}`);
   }

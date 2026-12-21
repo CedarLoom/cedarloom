@@ -50,7 +50,7 @@ const closure = (graph, from, { dynamic }) => {
 };
 
 /** The screens (the modules views.tsx imports lazily) and the files of the shell (what main.tsx loads before any screen). */
-export function screensOf(graph) {
+function screensOf(graph) {
   const views = `${SRC}views.tsx`;
   return {
     screens: [...(graph.get(views)?.dynamic ?? [])].map((f) => f.slice(SRC.length)).sort((a, b) => a.localeCompare(b)),

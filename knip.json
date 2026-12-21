@@ -1,0 +1,59 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "includeEntryExports": true,
+  "ignore": [
+    "app/packages/app/scripts/fake-bin/not-recorded.mjs"
+  ],
+  "ignoreIssues": {
+    "app/packages/core/src/language.d.ts": [
+      "exports",
+      "types"
+    ],
+    "app/packages/core/src/node-range.d.ts": [
+      "exports"
+    ],
+    "app/packages/ui/src/openapi.d.ts": [
+      "types"
+    ]
+  },
+  "ignoreBinaries": [
+    "schemathesis",
+    "agy",
+    "jq",
+    "openssl"
+  ],
+  "workspaces": {
+    ".": {
+      "entry": [
+        "cli/src/cedarloom.mts",
+        "cli/test/*.test.mjs",
+        "plugins/cedarloom/test/*.test.mjs",
+        ".github/scripts/*.mjs",
+        "plugins/cedarloom/**/scripts/*.mts",
+        "plugins/cedarloom/hooks/*.mts",
+        "plugins/cedarloom/hooks/*/*.mts",
+        "plugins/cedarloom/{core,watcher}/*.test.mts",
+        "plugins/cedarloom/core/skill-run.mts",
+        "plugins/cedarloom/watcher/run-show.mts"
+      ],
+      "project": [
+        "cli/**/*.mts",
+        "plugins/**/*.mts",
+        ".github/scripts/**/*.mjs"
+      ],
+      "ignoreDependencies": [
+        "@cedarloom/skills"
+      ]
+    },
+    "app/packages/ui": {
+      "ignoreDependencies": [
+        "@cedarloom/brand"
+      ]
+    },
+    "app/packages/app": {
+      "entry": [
+        "scripts/schemathesis.ts"
+      ]
+    }
+  }
+}

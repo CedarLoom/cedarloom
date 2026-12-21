@@ -90,7 +90,6 @@ export const WORKER = fileURLToPath(new URL('../instructions/worker.md', import.
 const LOADER = fileURLToPath(new URL('../core/config.mts', import.meta.url));
 export const MISHAP = fileURLToPath(new URL('../monitor/mishap.mts', import.meta.url));
 export const KAIZEN = fileURLToPath(new URL('../monitor/kaizen.mts', import.meta.url));
-export const WORKFLOW = fileURLToPath(new URL('../skills/workflow/SKILL.md', import.meta.url));
 export const COMMIT = /^[0-9a-f]{40}$/;
 export const DIR = join(stateFolder(), 'watcher');
 // queue.json: the owner's local issue queue (queue.mts), which the cedarloom command edits.
@@ -310,7 +309,7 @@ export function writeJobs(jobs: Job[]) {
   });
 }
 // The tasks a person took via open run journals (runs/<runId>/journal.jsonl): owner/repo#n in lower case to claim metadata.
-export type Takes = Record<string, { at: string; runId: string; generation: number }>;
+type Takes = Record<string, { at: string; runId: string; generation: number }>;
 // runs: every readable take run, released ones too, whose claim generations fence the poll's actions (takeMoved).
 export type TakesSnapshot = { claims: Takes; runs: RunState[]; partial: boolean; unreadable: string[]; allUnreadable: boolean };
 // One row per line in tasks.jsonl (tasks.mts), choices.jsonl (choices.mts) and actions.jsonl (history.mts), each after a line break: a write a crash cut off stays a
@@ -412,7 +411,7 @@ export function headChecks(repo: string, head: string, checks: Check[]): Check[]
   return mine.some(notPassed) ? superseded(mine, repositoryOf(repo).headRuns(repo, head), repo) : mine;
 }
 // The head repository of repo's run id, '' for one whose head repository was deleted; null while it cannot be read.
-export function runHead(repo: string, id: number): string | null {
+function runHead(repo: string, id: number): string | null {
   const known = runHeads.get(id);
   if (known !== undefined) return known;
   const stored = readRunHeads();

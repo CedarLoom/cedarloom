@@ -10,7 +10,7 @@ import type { Risk } from '../core/flow.mts';
 import type { Agent } from '../providers/agent/contract.mts';
 import { COLAB_SESSION as SESSION } from '../providers/model/registry.mts';
 
-export const COLAB_COOLDOWN_MS = 30 * 60_000;
+const COLAB_COOLDOWN_MS = 30 * 60_000;
 
 export type AnyCandidate = { agent: Agent; model: string; effort?: string };
 

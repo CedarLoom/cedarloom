@@ -95,9 +95,9 @@ const UNSIGNED = 'unsigned commits';
 const stop = (followUps: number) => `Its safety stop against endless fix loops: at most ${followUps} follow-ups and ${FLOW.conflictFollowUps} conflict follow-up workers per pull request, for a red check or a conflict alone counted from the last time the base moved under a green head, and none after one that changed nothing (it left the head, the same checks failed after two follow-ups in a row, review threads stay unresolved on the head it answered, or a conflict stays after the conflict follow-up at the same head of the default branch).`;
 const stopComment = (why: string, followUps: number, needsHuman: string) => `CedarLoom stops its follow-ups here: ${why}. ${stop(followUps)} It starts no more follow-ups for those reasons: push a fix and remove \`${needsHuman}\`, and it merges by its usual rules once green; or merge or close it yourself.`;
 // The heading of the comment that posts the default a worker took in place of a question (its result's default, needsHuman looser than always).
-export const DEFAULT = 'CedarLoom default taken:';
+const DEFAULT = 'CedarLoom default taken:';
 // At elevated, how long a pull request waits after a default taken on it before it merges, so the owner can overrule it.
-export const DEFAULT_HOLD = 2 * 60 * 60_000;
+const DEFAULT_HOLD = 2 * 60 * 60_000;
 export const defaultComment = (text: string, ask: NeedsHuman) => [
   DEFAULT,
   '',
@@ -261,7 +261,7 @@ export function workerEnd(s: { status: string; result: { question: Question | nu
 }
 
 // The heading of the comment with which the watcher removes a stale session label (staleSession); sessionEnd reads it back.
-export const RELEASED = 'CedarLoom released this pull request:';
+const RELEASED = 'CedarLoom released this pull request:';
 // A pull request whose branch has a worktree on this machine (staleSession's seen) is released after WORKTREE_MINUTES.
 export const WORKTREE_MINUTES = 30;
 export const releaseComment = (hours: number, worktree: boolean, session: string, needsHuman: string) => {
@@ -417,7 +417,7 @@ export function isOwnAuthor(login: string | null | undefined, self: string, appB
 
 // Why pr is not the watcher's to follow up or merge, or null: only the watcher's login (self), its configured GitHub App's bot, a
 // trustedAuthors login or a code owner gets either; an app's pull request counts as its <slug>[bot] login. mergers: those logins.
-export function outsider(pr: Pr, mergers: string[]): string | null {
+function outsider(pr: Pr, mergers: string[]): string | null {
   const author = authorOf(pr);
   if (author && mergers.some((login) => authorLogin(login) === author)) return null;
   return `its author ${author || '(deleted)'} is neither the watcher's login, a trustedAuthors login nor a code owner`;
@@ -856,7 +856,7 @@ const listed = (files: string[], tree: [string, () => string][], paths: string[]
   paths.length || names.length || containers ? ownerOnly({ merge: { ownerOnlyPaths: paths, ownerOnlyNames: names, ownerOnlyContainers: containers } }, files, tree) : [];
 // The files each kind holds, a kind with none left out: its built-in entries but the allowed ones, and its block paths, each followed
 // through the links of the base's tree.
-export function ownerFiles(owned: OwnerLists, files: string[], tree: [string, () => string][]): [OwnerKind, string[]][] {
+function ownerFiles(owned: OwnerLists, files: string[], tree: [string, () => string][]): [OwnerKind, string[]][] {
   return OWNER_KIND_NAMES.map((kind): [OwnerKind, string[]] => {
     const { paths, names, containers } = OWNER_KINDS[kind];
     // An allow entry names the files at or under it, not a parent of it, and follows no link: either would release files it does not name.
@@ -1029,7 +1029,7 @@ function conflictSection(conflicts: Conflict[], base: string): string[] {
 export const NOT_PASSED = ['failure', 'timed_out', 'cancelled', 'startup_failure'];
 // A run of a pull request's head that did not pass, with its jobs. log: a job's log, read for a job with a failed step where it is
 // needed; unread: why it was not read.
-export type LoggedJob = RunJob & { log?: string; unread?: string };
+type LoggedJob = RunJob & { log?: string; unread?: string };
 export type WorkflowRun = { id: number; name: string; conclusion: string | null; attempt: number; jobs: LoggedJob[] };
 // The last lines of a failed step, for the brief.
 export type StepLog = { run: string; job: string; step: string; lines: string[] };

@@ -73,7 +73,7 @@ export function choiceOf(c: Taken, url: string | null, at = new Date().toISOStri
   return { at, task: `${c.repo}#${c.n}`, reason: c.reason, ask: c.ask, asks, choice: c.choice ?? choice, url, risk: c.risk && RISKS.indexOf(c.risk) > RISKS.indexOf(risk) ? c.risk : risk };
 }
 
-export const choicesFile = () => join(dirname(tasksFile()), 'choices.jsonl');
+const choicesFile = () => join(dirname(tasksFile()), 'choices.jsonl');
 
 // The choices of file; a line that is no choice (a write a crash cut off, or a level or risk this version does not name) is skipped.
 // A line written before the level every was named always reads as always.

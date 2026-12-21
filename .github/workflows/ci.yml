@@ -101,7 +101,7 @@ jobs:
       # check.mjs and the plugin load yaml, which the release bundles: no install scripts.
       - name: Install
         run: pnpm install --frozen-lockfile --ignore-scripts
-      # The steps that need no container: forbidden characters, Claude Code version, TypeScript and the .github/scripts checks.
+      # The steps that need no container: forbidden characters, Claude Code version, TypeScript, knip and the .github/scripts checks.
       - name: Core checks
         run: node .github/scripts/check.mjs --only core
 

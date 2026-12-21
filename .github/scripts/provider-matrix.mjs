@@ -34,7 +34,7 @@ function operations(capability, name) {
 }
 
 // The matrix of a capability: its providers, its row groups, each row's cell per provider; and the errors of its declarations.
-export function matrix(capability) {
+function matrix(capability) {
   const { declared, features } = CAPABILITIES[capability];
   const providers = names(capability);
   const errors = [];
@@ -66,7 +66,7 @@ export function matrix(capability) {
 }
 
 // Each provider's count of cells by level.
-export function counts(m) {
+function counts(m) {
   return m.providers.map((p, i) => {
     const c = { native: 0, emulated: 0, host: 0, unbuilt: 0, none: 0 };
     for (const g of m.groups) for (const r of g.rows) c[r.cells[i].level]++;
@@ -93,7 +93,7 @@ function notes(providers, rows) {
   });
 }
 
-export function render() {
+function render() {
   const out = [];
   for (const capability of Object.keys(CAPABILITIES)) {
     const m = matrix(capability);
@@ -112,7 +112,7 @@ export function render() {
   return out.join('\n').trimEnd();
 }
 
-export function errors() {
+function errors() {
   return Object.keys(CAPABILITIES).flatMap((c) => matrix(c).errors);
 }
 
