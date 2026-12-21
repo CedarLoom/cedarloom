@@ -1588,7 +1588,7 @@ async function main(c: Command) {
       return c.json ? console.log(JSON.stringify(o, null, 2)) : printOverview(o);
     }
     case 'config show': {
-      const out = run(process.execPath, [loaderPath(), process.cwd(), ...(c.json ? ['--json'] : [])], { stdio: 'inherit' });
+      const out = run(process.execPath, [loaderPath(), process.cwd(), '--models', ...(c.json ? ['--json'] : [])], { stdio: 'inherit' });
       process.exitCode = out.status;
       return;
     }
