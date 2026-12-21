@@ -175,6 +175,8 @@ export function mappedOf(name: string): TrackerEntry | undefined {
   const key = Object.keys(map).find((k) => k.toLowerCase() === name.toLowerCase());
   return key === undefined ? undefined : map[key];
 }
+// The outside trackers of the user config's providers.issueMap whose issues build in repo, each with its entry.
+export const trackersOf = (repo: string) => Object.entries(userConfig().issueMap).filter(([, t]) => t.repo.toLowerCase() === repo.toLowerCase());
 // The label names of each repository (core/config.mts LABELS) the same way: the user and local config set them, as they set the providers.
 const labelNames = new Map<string, Labels>();
 export const remember = (repo: string, cfg: Pick<Config, 'providers' | 'labels'>) => { providerNames.set(repo.toLowerCase(), cfg.providers); labelNames.set(repo.toLowerCase(), cfg.labels); };

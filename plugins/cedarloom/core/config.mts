@@ -216,6 +216,8 @@ const isAppSource = (v: unknown): v is AppSource => isObject(v) && Object.keys(v
 // Whether v is notify.command: a program by its absolute path and its arguments, run with no shell. The error for it never shows v,
 // which may hold a webhook's secret.
 export const isNotifyCommand = (v: unknown): v is string[] => isStrings(v) && (v as string[])[0]?.startsWith('/') === true;
+// Whether v is notify.providers: notify providers of approved extensions, each <extension id>/<provider> once.
+export const isNotifyProviders = (v: unknown): v is string[] => Array.isArray(v) && v.every((p) => typeof p === 'string' && EXTENSION_PROVIDER.test(p)) && new Set(v).size === v.length;
 // A GitHub user or organization login.
 export const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 // A workflow file name as gh workflow run takes it: no folder, no leading - or ., no character a shell expands.
@@ -988,7 +990,7 @@ type AnswerRow = Record<Risk, Answer>;
 export type Answers = Record<Action, AnswerRow>;
 // The match fields of each action whose row scopes it by allow and block lists: a list entry is an object of one or more of them, each a
 // glob; it matches a thing that matches every field it names.
-const MATCH_FIELDS = { dependencies: ['package'], configEdits: ['key'], dispatch: ['workflow'], ready: ['repo', 'label'] } as const;
+const MATCH_FIELDS = { dependencies: ['package'], configEdits: ['key'], dispatch: ['workflow'], release: ['tag'], ready: ['repo', 'label'] } as const;
 export type Scoped = keyof typeof MATCH_FIELDS;
 const SCOPED = Object.keys(MATCH_FIELDS) as Scoped[];
 type Match = Record<string, string>;
@@ -1296,12 +1298,13 @@ function userErrors(doc: unknown): string[] {
   if (doc['containerEngine'] !== undefined && !CONTAINER_SANDBOXES.includes(doc['containerEngine'] as string)) found.push(`containerEngine: must be ${CONTAINER_SANDBOXES.map((e) => `"${e}"`).join(' or ')}, the engines the machine checks know`);
   const notify = doc['notify'];
   if (notify !== undefined) {
-    const bad = unknownKeys(notify, 'notify', ['ntfy', 'heartbeat', 'command']);
+    const bad = unknownKeys(notify, 'notify', ['ntfy', 'heartbeat', 'command', 'providers']);
     if (bad.length || !isObject(notify)) found.push(...bad);
     else {
       if (notify['ntfy'] !== undefined && !secretUrl(notify['ntfy'])) found.push('notify.ntfy: must be the https URL of an ntfy topic, as https://ntfy.sh/<topic>');
       if (notify['heartbeat'] !== undefined && !secretUrl(notify['heartbeat'])) found.push('notify.heartbeat: must be the https ping URL of a heartbeat check, as https://hc-ping.com/<uuid>');
       if (notify['command'] !== undefined && !isNotifyCommand(notify['command'])) found.push('notify.command: must be a list of non-empty strings, the absolute path of the program first');
+      if (notify['providers'] !== undefined && !isNotifyProviders(notify['providers'])) found.push('notify.providers: must be a list of <extension id>/<provider>, each once');
     }
   }
   const watch = doc['watch'];
@@ -1822,8 +1825,8 @@ const sameReviewer = (a: Reviewer, b: Reviewer, agents: Agent[], grades: Grades)
 // and a repo layer adds reviewers, each once, never removing one. verifier, the Claude candidate of the verifier and the critical
 // recheck, is the strongest Claude candidate of the reviewers, the default's counting too while only the project config names one,
 // so that file can raise it, never lower it. For the same reason merge is on only where the
-// user or local layer turns it on and no layer turns it off; sensitivePaths and generated add up over the layers, alerts.enabled, alerts.fix and
-// resumeOnReply and stacks are on only while no layer turns them off, and a project limit only lowers. trustedAuthors adds up over
+// user or local layer turns it on and no layer turns it off; sensitivePaths and generated add up over the layers, alerts.enabled and
+// resumeOnReply and stacks are on only while no layer turns them off, alerts.fix is on only where the user, owner or local layer turns it on and no layer turns it off, and a project limit only lowers. trustedAuthors adds up over
 // the layers too, so a repo layer adds logins and never drops the user config's; so does dispatchWorkflows, which only the user and
 // local config set. Each feature, mode, daysKept and each field of scoring and bench come from the last
 // layer that sets them; monitor comes from the user config alone. priority: the project config's, which only lowers the watch entry's (order.mts priorityOf), else null. needsHuman: never where the user config sets it, else the level of the repository repo names, its watch entry's
@@ -2023,6 +2026,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const triggerLayer = new Map<string, TriggerLayer>();
   const triggerPath = new Map<string, string>();
   const triggerSources: [string, Layer][] = Object.keys(mergedTriggers).map((name) => [`flow.triggers.${name}`, 'default']);
+  const triggerEnabledSources: [string, Layer][] = Object.keys(mergedTriggers).map((name) => [`flow.triggers.${name}.enabled`, 'default']);
   const defaultsSwitched = new Set<string>();
   for (const { layer, path, settings } of found) {
     if (layer === 'default') continue;
@@ -2038,6 +2042,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
         triggerLayer.set(name, layer);
         triggerPath.set(name, path);
         triggerSources.push([`flow.triggers.${name}`, layer]);
+        if (isObject(raw[name]) && typeof raw[name]['enabled'] === 'boolean') triggerEnabledSources.push([`flow.triggers.${name}.enabled`, layer]);
       }
     }
   }
@@ -2103,7 +2108,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     fix: Object.fromEntries(RISKS.map((r) => [r, found.every(({ settings }) => (settings['reviewBots'] as { fix?: Partial<Record<Risk, boolean>> } | undefined)?.fix?.[r] !== false)])) as Record<Risk, boolean>,
   };
   const dispatchWorkflows = [...new Set(found.flatMap(({ settings }) => (settings['dispatchWorkflows'] as string[] | undefined) ?? []))];
-  const alerts = { enabled: switched(['alerts', 'enabled'], true), fix: switched(['alerts', 'fix'], true) };
+  const alerts = { enabled: switched(['alerts', 'enabled'], true), fix: switched(['alerts', 'fix'], false) };
   const resumeOnReply = found.every(({ settings }) => settings['resumeOnReply'] !== false);
   const stacks = found.every(({ settings }) => settings['stacks'] !== false);
   // The layer that decides each key, as it resolves: a switch any layer turns off names the first layer turning it off, merge the
@@ -2151,7 +2156,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const defaultSession = (user['session'] as string | undefined) ?? 'plain';
   const session = repo ? sessionOf(watch, repo, defaultSession) : defaultSession;
   const sessionSource: [string, Layer][] = repo && session !== defaultSession ? [['session', 'user']] : [];
-  const sources = Object.fromEntries([...SOURCE_KEYS.map((key) => [key, sourceOf(key)]), ...limitSources, ...askSource, ...sessionSource, ...triggerSources]);
+  const sources = Object.fromEntries([...SOURCE_KEYS.map((key) => [key, sourceOf(key)]), ...limitSources, ...askSource, ...sessionSource, ...triggerSources, ...triggerEnabledSources]);
   const daysKept = (found.findLast(({ settings }) => settings['daysKept'] !== undefined)?.settings['daysKept'] as number | undefined) ?? DAYS_KEPT;
   const providers = Object.fromEntries(HOSTED.map((c) => [c, (found.findLast(({ settings }) => isObject(settings['providers']) && settings['providers'][c] !== undefined)?.settings['providers'] as Record<Hosted, string> | undefined)?.[c] ?? 'github'])) as Record<Hosted, string>;
   return {
@@ -2484,10 +2489,73 @@ function agentModelsOf(defaults: Grades, lists?: Map<Agent, string[] | undefined
 // The --json object of a resolved config.
 function printedOf(result: Resolved, repo: string | undefined, lists?: Map<Agent, string[] | undefined>) {
   const instructions = instructionLayers(result.features, process.env, repo);
-  // featureDetails: each feature's value, default, the layer that set it, whether it calls a model, and its parts (FEATURES), each
-  // with its key, value, default and layer.
-  const partOf = (key: string) => ({ key, value: key.split('.').reduce<unknown>((o, k) => (isObject(o) ? o[k] : undefined), result) === true, default: false, layer: result.sources[key] });
-  const featureDetails = Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => [key, { value: result.features[key as keyof Features], default: f.default, layer: result.sources[`features.${key}`], model: f.model, parts: ('parts' in f ? f.parts : []).map(partOf) }]));
+  // featureDetails: each feature's config key (null when only its parts switch), value, default, the layer that set it, whether it
+  // calls a model, the scopes it may be set in, any project-layer direction rule, and its parts (the automatic runs under it).
+  type Scope = Exclude<Layer, 'default'>;
+  type ProjectRule = 'on-only' | 'off-only' | null;
+  const USER_SCOPE: Scope[] = ['user'];
+  const OWNER_SCOPES: Scope[] = ['user', 'owner', 'local'];
+  const ALL_SCOPES: Scope[] = ['user', 'owner', 'local', 'project'];
+  const partOf = (key: string, scopes: Scope[], project: ProjectRule) => ({
+    key,
+    value: key.split('.').reduce<unknown>((o, k) => (isObject(o) ? o[k] : undefined), result) === true,
+    default: false,
+    layer: result.sources[key] ?? 'default',
+    model: true,
+    scopes,
+    project,
+    offWins: OFF_WINS.includes(key),
+  });
+  const scheduleParts = (['maintain', 'backlog', 'maintain-merges', 'backlog-merges'] as const).map((name) => ({
+    key: `flow.triggers.${name}.enabled`,
+    value: result.flow.triggers[name]?.enabled === true,
+    default: false,
+    layer: result.sources[`flow.triggers.${name}.enabled`] ?? 'default',
+    model: true,
+    scopes: ALL_SCOPES,
+    project: 'off-only' as ProjectRule,
+    offWins: false,
+  }));
+  const featureDetails = {
+    ...Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => {
+      const scopes = 'userOnly' in f ? USER_SCOPE : f.model ? OWNER_SCOPES : ALL_SCOPES;
+      const project: ProjectRule = f.model || 'userOnly' in f ? null : 'on-only';
+      return [key, { key: `features.${key}`, value: result.features[key as keyof Features], default: f.default, layer: result.sources[`features.${key}`], model: f.model, scopes, project, offWins: false, parts: ('parts' in f ? f.parts : []).map((p) => partOf(p, USER_SCOPE, null)) }];
+    })),
+    alerts: {
+      key: 'alerts.enabled',
+      value: result.alerts.enabled,
+      default: true,
+      layer: result.sources['alerts.enabled'],
+      model: false,
+      scopes: ALL_SCOPES,
+      project: 'off-only' as ProjectRule,
+      offWins: true,
+      parts: [partOf('alerts.fix', ALL_SCOPES, 'off-only')],
+    },
+    monitor: {
+      key: 'monitor.scripts',
+      value: result.monitor.scripts,
+      default: true,
+      layer: result.sources['monitor.scripts'],
+      model: false,
+      scopes: USER_SCOPE,
+      project: null as ProjectRule,
+      offWins: false,
+      parts: [partOf('monitor.analyze', USER_SCOPE, null)],
+    },
+    schedules: {
+      key: null,
+      value: scheduleParts.some((p) => p.value),
+      default: false,
+      layer: 'default' as Layer,
+      model: false,
+      scopes: [] as Scope[],
+      project: null as ProjectRule,
+      offWins: false,
+      parts: scheduleParts,
+    },
+  };
   // A credential's command shows its program alone: its arguments stay out, as in the text.
   const shownSecret = (source: Secret | null) => (source && 'command' in source ? { command: source.command[0] ?? '' } : source);
   const shownSource = (source: TokenSource | null) => (source && 'app' in source ? { app: { client: source.app.client, key: shownSecret(source.app.key) } } : shownSecret(source));
@@ -2916,7 +2984,7 @@ export function configSchema(): Schema {
       logLevel: { enum: [...LEVELS], default: d.watch.logLevel, description: 'The watcher\'s log level.' },
       logDays: whole(RANGE.logDays, 'The days the watcher keeps its log and task records.', d.watch.logDays),
     }, 'What the watcher polls and how it logs.'),
-    notify: fields({ ntfy: pattern(/^https:\/\//, 'The https URL of an ntfy topic.'), heartbeat: pattern(/^https:\/\//, 'The https ping URL of a heartbeat check.'), command: { type: 'array', minItems: 1, prefixItems: [pattern(ABSOLUTE, 'The absolute path of the program.')], items: strings, description: 'A program and its arguments, run with no shell, that gets each notification as one JSON line on stdin.' } }, 'Where the watcher sends notifications.'),
+    notify: fields({ ntfy: pattern(/^https:\/\//, 'The https URL of an ntfy topic.'), heartbeat: pattern(/^https:\/\//, 'The https ping URL of a heartbeat check.'), command: { type: 'array', minItems: 1, prefixItems: [pattern(ABSOLUTE, 'The absolute path of the program.')], items: strings, description: 'A program and its arguments, run with no shell, that gets each notification as one JSON line on stdin.' }, providers: { type: 'array', uniqueItems: true, items: pattern(EXTENSION_PROVIDER, 'A notify provider of an approved extension, as <extension id>/<provider>.'), description: 'Notify providers of approved extensions, each of which gets every notification.' } }, 'Where the watcher sends notifications.'),
     containerEngine: { enum: [...CONTAINER_SANDBOXES], description: 'The container engine whose failure holds the watcher\'s starts.' },
     app: fields({
       stalePollMinutes: whole(RANGE.positive, 'The minutes after which Home marks the watcher\'s last poll red.', d.app.stalePollMinutes),

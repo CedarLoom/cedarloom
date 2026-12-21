@@ -56,7 +56,7 @@ export const USAGE = `usage: cedarloom <command>
   hold <owner/repo#n>              hold an open issue's start: add its repository's deferred label, which the watcher's ready read holds the issue for, a
                                    queued issue too, until release; its reason shows on the board
   release <owner/repo#n>           lift a hold: remove the deferred label
-  answer <owner/repo#n> <letter> [<text>] [--question <id>]
+  answer <owner/repo#n|KEY-n> <letter> [<text>] [--question <id>]
                                    post your option letter (and text) on an open pull request or issue after reading its newest
                                    CedarLoom question again; refuses when the letter is not an option, a newer question or answer
                                    exists, or the needs-human label is no longer on
@@ -551,15 +551,15 @@ export function parse(argv: string[]): Command {
       throw new Usage(first ? `unknown command: ${first}` : 'no command');
   }
 }
-// answer <owner/repo#n> <letter> [<text>] [--question <id>]; unknown flags fail Usage so a typo is never posted as text.
-const ANSWER_USAGE = 'answer <owner/repo#n> <letter> [<text>] [--question <id>]';
+// answer <owner/repo#n|KEY-n> <letter> [<text>] [--question <id>]; unknown flags fail Usage so a typo is never posted as text.
+const ANSWER_USAGE = 'answer <owner/repo#n|KEY-n> <letter> [<text>] [--question <id>]';
 function answerArgs(argv: string[]): Extract<Command, { name: 'answer' }> {
   const s = scan(argv, { question: { value: 'plain' } }, ANSWER_USAGE, { max: 3, literal: true });
   const question = s.one('question');
   const positional = s.positionals;
   const [target, rawLetter, rawText] = positional;
   if (!target || !rawLetter) throw new Usage(ANSWER_USAGE);
-  if (!ISSUE.test(target)) throw new Usage(`not a pull request or issue as owner/repo#number: ${target}`);
+  if (!(ISSUE.test(target) || ENTRY.test(target))) throw new Usage(`not a pull request or issue as owner/repo#number or KEY-number: ${target}`);
   if (!/^[A-Da-d]$/.test(rawLetter)) throw new Usage(`not an option letter (A to D): ${rawLetter}`);
   const text = rawText?.trim();
   return { name: 'answer', target, letter: rawLetter.toUpperCase(), ...(text ? { text } : {}), ...(question === undefined ? {} : { question }) };

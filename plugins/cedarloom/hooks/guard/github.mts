@@ -22,10 +22,15 @@ const ADMIN_MUTATIONS = /\b((create|update|delete)BranchProtectionRule|(create|u
 // Label mutations name labels by id, which the guard cannot resolve to a name: any that adds, sets (labelIds) or renames one may set an
 // owner's label, and any that removes, clears or deletes one may take a risk label away.
 const LABEL_MUTATIONS = /\b(addLabelsToLabelable|updateLabel|labelIds|removeLabelsFromLabelable|clearLabelsFromLabelable|deleteLabel)\b/;
-type Mutations = { mutation: boolean; merge: boolean; admin: boolean; label: boolean; removal: boolean; body: boolean };
+// A ref written by createRef, updateRef(s) or deleteRef is a tag unless the text names a branch only: refs/heads/ and no refs/tags/; an
+// update or delete names its ref by id, so any counts.
+const REF_MUTATIONS = /\b(create|update|delete)Refs?\b/;
+const REF_BY_ID = /\b(update|delete)Refs?\b/;
+type Mutations = { mutation: boolean; merge: boolean; admin: boolean; label: boolean; removal: boolean; body: boolean; release: boolean };
 const mutations = (text: string): Mutations => ({
   mutation: MUTATION.test(text), merge: MERGE_MUTATIONS.test(text), admin: ADMIN_MUTATIONS.test(text), label: LABEL_MUTATIONS.test(text),
   removal: (CLOSE_MUTATION.test(text) && CLOSE_REASONS.test(text)) || DELETE_MUTATION.test(text), body: BODY_MUTATION.test(text) && BODY_FIELD.test(text),
+  release: REF_MUTATIONS.test(text) && (REF_BY_ID.test(text) || /refs\/tags\//i.test(text) || !/refs\/heads\//i.test(text)),
 });
 // The settings directly below repos/<owner>/<repo>/ that a write changes.
 const ADMIN_PARTS = new Set(['transfer', 'rulesets', 'collaborators', 'invitations', 'hooks', 'keys', 'environments', 'pages', 'vulnerability-alerts', 'automated-security-fixes', 'private-vulnerability-reporting']);
@@ -95,6 +100,52 @@ export function ghRequest(args: string[]): ApiRequest {
   return { method: method || (body ? 'POST' : 'GET'), endpoint, fields, input, unread, own: args.join(' ') };
 }
 
+// The words of args that are no option and no option's value, or null where an option is none of values (which take a value) or bools:
+// the guard cannot tell what it takes. A short option's value may be attached (-bx), a long one's after = .
+export function operandsOf(args: string[], values: string[], bools: string[]): string[] | null {
+  const out: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]!;
+    if (a === '--') return [...out, ...args.slice(i + 1)];
+    if (!a.startsWith('-') || a === '-') { out.push(a); continue; }
+    const name = a.startsWith('--') ? a.split('=', 1)[0]! : a.slice(0, 2);
+    if (values.includes(name)) { if (a === name) i++; continue; }
+    if (!bools.includes(name) || a !== name) return null;
+  }
+  return out;
+}
+
+// A tag a call names as actions.release's tag lists read it, or undefined where the call names no one tag the guard can read: none, one the
+// shell fills in, a pattern or several.
+export const plainTag = (name: string | undefined) => (name && !name.includes(FILLED) && !/[$`*?[\\]/.test(name) ? name : undefined);
+// The one value of the field key among key=value fields, undefined where there is none or several.
+const fieldValue = (fields: string[], key: string) => {
+  const values = fields.filter((f) => f.startsWith(`${key}=`)).map((f) => f.slice(key.length + 1));
+  return values.length === 1 ? values[0] : undefined;
+};
+// gh release's options by command, from gh 2.106.1: --tag (edit renames a tag) and any option not listed leave the tag unread.
+const RELEASE_OPTIONS = {
+  values: ['-R', '--repo', '--discussion-category', '-n', '--notes', '-F', '--notes-file', '--target', '-t', '--title', '--notes-start-tag'],
+  bools: ['-d', '--draft', '-p', '--prerelease', '--verify-tag', '--generate-notes', '--fail-on-no-commits', '--notes-from-tag', '--latest', '-y', '--yes', '--cleanup-tag', '--clobber'],
+};
+// The tag of a gh release call, the word after its subcommand.
+const releaseTag = (sub: string | undefined, rest: string[]) => {
+  const [first, tag] = operandsOf(rest, RELEASE_OPTIONS.values, RELEASE_OPTIONS.bools) ?? [];
+  return first === sub ? plainTag(tag) : undefined;
+};
+// The tag a write to repos/<owner>/<repo>/git/refs or git/tags touches: write false for a branch, tag undefined for a tag
+// the guard cannot read (a body from --input, a pattern, a path the shell fills in). raw: the path parts in their case.
+function tagWrite(parts: string[], raw: string[], fields: string[], input: boolean, filled: boolean): { write: boolean; tag?: string | undefined } {
+  if (parts[4] === 'tags') return { write: true, tag: input || filled ? undefined : plainTag(fieldValue(fields, 'tag')) };
+  if (parts.length === 5) {
+    const ref = input || filled ? undefined : fieldValue(fields, 'ref');
+    if (/^refs\/tags\//i.test(ref ?? '')) return { write: true, tag: plainTag(ref!.slice('refs/tags/'.length)) };
+    return { write: !/^refs\/heads\/[^$`\0]*$/i.test(ref ?? '') };
+  }
+  if (parts[5] === 'tags') return { write: true, tag: filled ? undefined : plainTag(raw.slice(6).join('/')) };
+  return { write: parts[5] !== 'heads' || filled };
+}
+
 // The category of a request to GitHub's API, or null. graphql is judged on the mutations of command, the whole tool command, so a
 // query in a here-document counts too, and on the request's own text. An unread query is refused unless the command shows a merge or
 // admin mutation. Unless allow (actions.removals) holds, a removal mutation and a write of an issue's state_reason other than completed
@@ -105,9 +156,9 @@ export function apiCategory(request: ApiRequest, command: string, allow: boolean
   // READY passes in some configs, so a route the shell fills in goes first.
   return found === READY || found === null ? (filledWrite(request.method, request.endpoint) ? PATH_UNREAD : found) : found;
 }
-// The parts of an endpoint as GitHub reads its path: no host, query or fragment, each decoded and in lower case, repositories/<id>/ as repos/<owner>/<repo>/ with both blank.
-export function pathParts(endpoint: string) {
-  const parts = endpoint.replaceAll(FILLED, '').toLowerCase().replace(/^https?:\/\/[^/]+/, '').split(/[?#]/)[0]?.split('/').filter(Boolean).map(decoded) ?? [];
+// The parts of an endpoint as GitHub reads its path: no host, query or fragment, each decoded and in lower case unless fold is false, repositories/<id>/ as repos/<owner>/<repo>/ with both blank.
+export function pathParts(endpoint: string, fold = true) {
+  const parts = (fold ? endpoint.replaceAll(FILLED, '').toLowerCase() : endpoint.replaceAll(FILLED, '')).replace(/^https?:\/\/[^/]+/, '').split(/[?#]/)[0]?.split('/').filter(Boolean).map(decoded) ?? [];
   if (parts[0] === 'api' && (parts[1] === 'v3' || parts[1] === 'uploads')) parts.splice(0, 2);
   if (parts[0] === 'repositories' && parts.length > 1) parts.splice(0, 2, 'repos', '', '');
   return parts;
@@ -128,6 +179,7 @@ function routeCategory({ method, endpoint, fields, input, unread, own: text }: A
     if (mutation && (whole.label || own.label)) return LABEL;
     if (!allow && mutation && (whole.removal || own.removal)) return REMOVAL;
     if (!allow && mutation && (whole.body || own.body)) return BODY;
+    if (mutation && (whole.release || own.release) && held(RELEASE)) return RELEASE;
     return unread ? UNREAD : null;
   }
   if (method === 'GET' || method === 'HEAD') return null;
@@ -159,7 +211,12 @@ function routeCategory({ method, endpoint, fields, input, unread, own: text }: A
   if (first === 'labels' && second !== undefined && (input || ownerLabel(fields.filter((f) => f.startsWith('new_name=')).map((f) => f.slice('new_name='.length))))) return LABEL;
   if (first === 'labels' && second !== undefined && readyLabel(fields.filter((f) => f.startsWith('new_name=')).map((f) => f.slice('new_name='.length)))) return READY;
   if ((first === 'pulls' && (third === 'merge' || third === 'merge-async')) || first === 'merges' || (first === 'pulls' && parts.includes('dismissals'))) return MERGE;
-  if ((first === 'releases' && second !== 'generate-notes') && held(RELEASE)) return RELEASE;
+  // A release names its tag in tag_name where it is created; another write of one, and a body from --input, name none.
+  if ((first === 'releases' && second !== 'generate-notes') && held(RELEASE, parts.length === 4 && method === 'POST' && !input ? plainTag(fieldValue(fields, 'tag_name')) : undefined)) return RELEASE;
+  if (first === 'git' && (second === 'refs' || second === 'tags')) {
+    const { write, tag } = tagWrite(parts, pathParts(endpoint, false), fields, input, endpoint.includes(FILLED));
+    if (write && held(RELEASE, tag)) return RELEASE;
+  }
   if ((first === 'dispatches' || (first === 'actions' && second === 'workflows' && parts.at(-1) === 'dispatches')) && held(DISPATCH)) return DISPATCH;
   const secrets = ['actions', 'dependabot', 'codespaces'].includes(first ?? '') && ['secrets', 'variables', 'permissions'].includes(second ?? '');
   return first === undefined || ADMIN_PARTS.has(first) || secrets || (first === 'branches' && parts.includes('protection')) ? ADMIN : null;
@@ -281,7 +338,7 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, command: s
   // A risk label deleted or renamed leaves every issue and pull request that carries it.
   if (group === 'label' && ['edit', 'delete'].includes(sub ?? '') && riskLabelIn([third ?? FILLED])) return LABEL;
   if (group === 'label' && sub === 'edit' && readyLabel(optionValues(rest, 'n', 'name'))) return READY;
-  if ((group === 'release' && ['create', 'new', 'edit', 'delete', 'upload', 'delete-asset'].includes(sub ?? '')) && held(RELEASE)) return RELEASE;
+  if ((group === 'release' && ['create', 'new', 'edit', 'delete', 'upload', 'delete-asset'].includes(sub ?? '')) && held(RELEASE, releaseTag(sub, rest))) return RELEASE;
   if ((group === 'workflow' && sub === 'run') && held(DISPATCH, WORKFLOW_NAME.test(third ?? '') ? third : undefined)) return DISPATCH;
   if (group === 'repo' && (['edit', 'delete', 'archive', 'unarchive', 'rename'].includes(sub ?? '') || (sub === 'deploy-key' && ['add', 'delete'].includes(third ?? '')))) return ADMIN;
   if ((group === 'ssh-key' || group === 'gpg-key') && ['add', 'delete'].includes(sub ?? '')) return ADMIN;

@@ -20,6 +20,9 @@ export function parseExtensionProvider(value: string): { id: string; provider: s
 }
 
 export const isExtensionProvider = (value: unknown): value is string => typeof value === 'string' && parseExtensionProvider(value) !== null;
+// The capabilities an extension may provide: core holds each one's schemas (providers/<capability>/extension.schema.json).
+export const PROVIDER_CAPABILITIES = ['session', 'notify'] as const;
+export type ProviderCapability = (typeof PROVIDER_CAPABILITIES)[number];
 const VERSION = /^[\x21-\x7e]{1,64}$/;
 const UNSAFE_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 const UNSAFE_URL = /[\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
@@ -151,7 +154,7 @@ const POINTS = {
   views: ['kind', 'command'],
   actions: ['description', 'argv', 'output'],
   settings: ['description', 'schema'],
-  providers: ['capability', 'argv', 'output'],
+  providers: ['capability', 'argv'],
   agentPlugins: ['path'],
   checks: ['points', 'argv', 'output'],
 } as const;
@@ -216,7 +219,7 @@ const RULES: Record<string, [Rule, string]> = {
   kind: [(v) => typeof v === 'string' && (VIEW_KINDS as readonly string[]).includes(v), `must be one of ${VIEW_KINDS.join(', ')}`],
   command: [(v, m) => typeof v === 'string' && validNames(own(m, 'commands')).has(v), "must name one of the extension's commands"],
   view: [(v, m) => typeof v === 'string' && validNames(own(m, 'views')).has(v), "must name one of the extension's views"],
-  capability: [(v) => typeof v === 'string' && NAME.test(v), 'must be a capability name (1 to 64 lower-case letters, digits and hyphens, starting with a letter and not ending with a hyphen)'],
+  capability: [(v) => typeof v === 'string' && (PROVIDER_CAPABILITIES as readonly string[]).includes(v), `must be one of ${PROVIDER_CAPABILITIES.join(', ')}`],
   path: [inFolder, 'must be a folder in the extension folder (a relative path with no . or .. segment)'],
   points: [pointsRule, `must be a non-empty list of unique flow point names (${FLOW_POINTS.join(', ')})`],
   row: [(v, m, e) => descriptionRule(v) && tableViews(m).has(own(e, 'view') as string), 'must name a column of a table view: the action\'s view must be of kind table, and the column 1 to 300 characters with no control or format characters'],

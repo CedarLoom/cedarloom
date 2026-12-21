@@ -1,0 +1,25 @@
+/* Live output of a running flow step: fixed height before the first line so arriving lines shift nothing. */
+.live-log {
+  box-sizing: border-box;
+  width: 100%;
+  height: 14rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: var(--cl-space-xs) var(--cl-space-sm);
+  list-style: none;
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-sm);
+  background: var(--cl-surface);
+  font-family: var(--mantine-font-family-monospace);
+  font-size: var(--mantine-font-size-xs);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.live-log-line {
+  white-space: pre-wrap;
+}
+
+.live-log-empty {
+  color: var(--mantine-color-dimmed);
+}

@@ -3,6 +3,8 @@
 import type { Run } from '../contract.mts';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from '../contract.mts';
 import { issueMatch, trackerEvents } from '../issue-events.mts';
+import { questionReadOf } from '../question-read.mts';
+import { level, permissionOf } from './repository.mts';
 import { UNKNOWN_EDITOR, type Editor } from '../contract.mts';
 import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, nextLink, parseSearch } from '../http.mts';
 
@@ -513,7 +515,9 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
       return `${base}/${repo}/-/issues/${n}#note_${data.id}`;
     },
 
-    questionRead: () => { throw new Error('questionRead is unsupported on GitLab: cedarloom answer reads questions on GitHub'); },
+    login: () => getJson<{ username: string }>('/user').username,
+    viewerPermission: (repo) => permissionOf(level(getJson<Parameters<typeof level>[0]>(project(repo)))) ?? '',
+    questionRead: (repo, n, label) => questionReadOf(issues)(repo, n, label),
     // issue.matched by the trigger's filter as JSON, within the project's open issues: MATCH_FILTERS names the fields the issue list takes.
     triggerEvents: (...ask) => trackerEvents(() => issues, 'GitLab', (repo, query) => {
       let wanted: unknown;
