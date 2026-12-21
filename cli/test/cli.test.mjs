@@ -368,7 +368,7 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
   assert.equal(again.status, 0, again.stderr);
   assert.match(again.stdout, /nothing to change/);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { agents: ['claude', 'antigravity'], watch: { owners: {}, repos: { 'Acme/Site': { path: folder } } } });
-  assert.equal(creates().length, 13);
+  assert.equal(creates().length, 20);
 });
 
 test('cli: setup --apply applies the plan --plan saved only while a new plan is the same, without asking', () => {
