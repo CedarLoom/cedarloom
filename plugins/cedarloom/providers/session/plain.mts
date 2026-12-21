@@ -876,6 +876,7 @@ function refuseOtherOrigin(url: string, provider: string) {
   const want = links(provider).origin();
   let at = '';
   try { const parsed = new URL(url); if (parsed.protocol === 'https:') at = parsed.origin; } catch { /* no URL: refused below */ }
+  if (!want.startsWith('https:')) throw refusal(`refused start: a sandboxed worker pushes over https alone, and ${provider}'s host is ${want}: name an https host in its host variable`);
   if (at !== want) throw refusal(`refused start: a sandboxed worker pushes over https to ${want} alone, and the origin of the clone is ${url}: set an https origin on that host`);
 }
 
