@@ -96,7 +96,7 @@ export type LabelRole = keyof typeof LABELS;
 export type Labels = Record<LabelRole, string>;
 const LABEL_ROLES = Object.keys(LABELS) as LabelRole[];
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
-const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'generated', 'ownerPaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'labels', 'flow'];
+const REPO_SETTINGS = ['features', 'mode', 'merge', 'reviewSpecs', 'sensitivePaths', 'generated', 'ownerPaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'labels', 'flow'];
 // workerPermissionMode, workers, session, sandbox, sandboxDomains, sandboxNetwork and terminalCommand are user-only: a project config must
 // not raise what a worker may do, take it out of its sandbox, open its network or name a command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
@@ -285,6 +285,7 @@ type Resolved = {
   kaizen: { unusedFenceDays: number };
   mode: string;
   merge: boolean;
+  reviewSpecs: string;
   sensitivePaths: string[];
   // The built-in owner-only list's allow and block paths by kind, added up over the layers (core/owner-paths.mts).
   ownerPaths: OwnerPaths;
@@ -794,6 +795,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   }
   if (section['mode'] !== undefined && !MODES.includes(section['mode'] as string)) found.push(`${prefix}mode: must be one of ${MODES.join(', ')}`);
   if (section['merge'] !== undefined && typeof section['merge'] !== 'boolean') found.push(`${prefix}merge: must be true or false`);
+  if (section['reviewSpecs'] !== undefined && (typeof section['reviewSpecs'] !== 'string' || !PATH.test(section['reviewSpecs']))) found.push(`${prefix}reviewSpecs: expected a repository-relative folder`);
   if (section['sensitivePaths'] !== undefined && !isPaths(section['sensitivePaths'])) found.push(`${prefix}sensitivePaths: ${PATHS}`);
   const owned = section['ownerPaths'];
   if (owned !== undefined) {
@@ -2120,6 +2122,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     kaizen,
     mode,
     merge,
+    reviewSpecs: lastOf(found, ['reviewSpecs'], ''),
     sensitivePaths,
     ownerPaths,
     generated,
@@ -2652,6 +2655,7 @@ const EFFECTS: Record<string, Effect[]> = {
   merge: ['merging'],
   needsHuman: ['security', 'merging'],
   resumeOnReply: ['merging'],
+  reviewSpecs: ['merging'],
   sensitivePaths: ['merging'],
   ownerPaths: ['security', 'merging'],
   generated: ['merging'],
@@ -2758,6 +2762,7 @@ export function configSchema(): Schema {
     }])), 'The hooks and features, each on or off.'),
     mode: { enum: [...MODES], default: d.mode, description: 'How a session starts: here (you answer its questions) or away.' },
     merge: bool('true lets the watcher merge where no layer turns it off.', d.merge),
+    reviewSpecs: pattern(PATH, 'Folder of intended behavior specs for review.'),
     sensitivePaths: { type: 'array', items: pattern(PATH, 'A path from the repository root.'), default: d.sensitivePaths, description: 'Paths the watcher never merges a change to, besides its built-in list; they add up over the layers.' },
     ownerPaths: fields(Object.fromEntries(OWNER_KIND_NAMES.map((kind) => [kind, fields({
       allow: { type: 'array', items: pattern(PATH, 'A path from the repository root.'), default: d.ownerPaths[kind].allow, description: `Built-in ${kind} entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it.` },

@@ -9,6 +9,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { dispatchedWorker } from '../../providers/session/dispatched.mts';
 import { FORMS, HERE, SESSION, alone, away, awayUntil, everyone, returnLine } from './window.mts';
 import { awayEnd, configSettings, machineEnd, machineFile, machineText, processId, startsAway, windowDir, windowFile } from './window-file.mts';
 
@@ -60,6 +61,7 @@ export async function runAsk(rawInput: string | (() => Promise<string>), options
     const entrypoint = env['CLAUDE_CODE_ENTRYPOINT'];
     if (!entrypoint) return 'CLAUDE_CODE_ENTRYPOINT is unset, which no Claude Code session leaves';
     if (/^sdk-/i.test(entrypoint)) return 'the session runs headless or under an Agent SDK (CLAUDE_CODE_ENTRYPOINT starts with sdk-)';
+    if (dispatchedWorker(env)) return 'the session is a dispatched worker, which no person answers in';
     return null;
   }
 
@@ -174,7 +176,7 @@ export async function runAsk(rawInput: string | (() => Promise<string>), options
     } else {
       // A command expands alike when typed, piped to claude -p or sent as a stream-json message, and no field of this input tells
       // them apart. So off changes nothing where the input shows an unattended session. A session a host types prompts into, such as
-      // a worker's, reads as attended.
+      // another host's worker, reads as attended; a dispatched worker does not.
       // On another agent the mode away is the only sign of a run nobody watches, so off there changes nothing.
       const refused = unattended(input) ?? (agent !== 'claude' && startsAway(modeSetting) ? 'the mode setting is away, which on this agent marks a run nobody watches' : null);
       if (refused) {

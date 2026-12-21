@@ -2,7 +2,15 @@
 
 Before it pushes, the session that built a change has fresh reviewers check it and fixes what they find, in the fix rounds its risk class allows: `flow.gates` of the config, on the `CedarLoom gates:` line at session start and in a worker's brief. `review.mts run` enforces them for the reviewers it runs; a reviewer subagent follows the workflow skill. A branch's own `cedarloom.json` counts in its session, never below your user and local config, and the watcher leaves a change to that file to you. This page states how reviewers run, which findings count, how the session fixes or answers each, and what remains for you. The quick tour: [Concepts](https://cedarloom.github.io/cedarloom/concepts#the-review-loop).
 
-The skill text is what agents load: [reviewers.md](../plugins/cedarloom/skills/workflow/references/reviewers.md), [review-findings.md](../plugins/cedarloom/skills/workflow/references/review-findings.md) and the agents [review](../plugins/cedarloom/claude-code/agents/review.md) and [recheck](../plugins/cedarloom/claude-code/agents/recheck.md). The verify agent checks research answers a critical change builds on ([Research](workflow.md#research)). Which reviewers run is set in `models.review` ([Reviewers](plugins/index.md#reviewers)). What each agent runs: [Agents](plugins/index.md#agents).
+The skill text is what agents load: [reviewers.md](../plugins/cedarloom/skills/workflow/references/reviewers.md), [review-findings.md](../plugins/cedarloom/skills/workflow/references/review-findings.md) and the agents [review](../plugins/cedarloom/instructions/agents/review.md) and [recheck](../plugins/cedarloom/instructions/agents/recheck.md). The verify agent checks research answers a critical change builds on ([Research](workflow.md#research)). Which reviewers run is set in `models.review` ([Reviewers](plugins/index.md#reviewers)). What each agent runs: [Agents](plugins/index.md#agents).
+
+## Review against specs (Experimental)
+
+Set `"reviewSpecs": "specs"` in `cedarloom.json`. Write what the system should do and why. A Markdown file mirrors the file or folder it covers, so a change to `src/cli.ts` loads only `specs/src.md` and `specs/src/cli.ts.md` when present. Commit specs before review. The lookup in `review.mts before` reads matching Git blobs and gives reviewers the links for each changed path.
+
+Reviewers cite a rule or spec for each approval and finding. They identify new commands, options, keys and APIs, including those added by a bug fix. Record each such path with `--surface <path>` alongside the findings. A missing match, including when no folder is configured, yields `needs-human`. For another gap in intent use `--needs-human "<missing rule or spec>"` in place of counts. The watcher routes that verdict to the configured owner label (default `cl:needs-owner`) and leaves the merge to a person. A covered change passes or fails on its findings. A void review still needs another run.
+
+For a spec change the session posts a short summary of the behavior and its purpose in the pull request body.
 
 ## When it runs
 

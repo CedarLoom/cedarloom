@@ -2,7 +2,7 @@ import { NO_WAITS, QUIET_COUNTS } from './task-samples.ts';
 import { describe, expect, it } from 'vitest';
 import { type Entry, type EntryReads, entryState, itemEntry } from './attention-entries.ts';
 import { type AttentionReads, attentionItems, attentionVerdict } from './attention.ts';
-import { ConfigThresholds } from './cedarloom.ts';
+import { ConfigThresholds } from './config.ts';
 import type { Finding } from './finding.ts';
 
 const NOW = Date.parse('2026-12-14T12:00:00.000Z');

@@ -1769,6 +1769,12 @@ test('watcher: taking recovered: a take that stopped between taking and taken is
 const gate = (standing, fixRounds = 2) => () => ({ standing, fixRounds });
 const reviewed = { trust: { ...trust, writes: (login) => login === 'me' || login === 'collab' } };
 
+test('an uncovered change goes directly to the owner even with fix rounds left', () => {
+  const decision = decide(pr(), ctx({ review: gate({ valid: false, failed: false, reason: 'No command spec', recheck: null }) }));
+  assert.equal(decision.action, 'needs-human');
+  assert.equal(decision.reason, 'No command spec');
+});
+
 test('review follow-up starts on a green head without valid verdicts, its brief a full review or a recheck of the delta', () => {
   const full = decide(pr(), ctx({ review: gate({ valid: false, failed: false, recheck: null }) }));
   assert.deepEqual([full.action, full.head, full.recheck], ['review', HEAD, null]);

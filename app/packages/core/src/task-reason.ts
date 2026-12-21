@@ -1,4 +1,4 @@
-import type { TaskRecords } from './cedarloom.ts';
+import type { TaskRecords } from './measures.ts';
 
 /**
  * Why a task failed, stopped or was capped: the reason of its last job, whose outcome is the task's; null for a task that
