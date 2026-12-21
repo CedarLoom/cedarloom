@@ -104,7 +104,7 @@ The message:
 2. The questions, numbered across the message and grouped by repository, then by the task each holds. Each has one or two lines of context, its options keyed `a`, `b` and on, the recommended one with its reason and confidence, and what happens while it stays open.
 3. The reply format: `1 a, 2 rec, 3 b <text>, 4 defer`, or `all recommended`. A question the reply does not name stays queued.
 
-Once the message is shown, the return marks every step it presented as seen (`cedarloom attention seen`), so the Inbox, the Orca panel and `cedarloom status` agree with what you read; a failed mark is reported and the return goes on.
+Once the message is shown, the return marks each question step it presented as seen (`cedarloom attention seen`), so those steps leave the Inbox's new list, the bell and `cedarloom status` as you read them; a failed mark is reported and the return goes on.
 
 The question tool is used only when you ask for it. Each answer is applied at once:
 
