@@ -176,6 +176,8 @@ test('github mergeQueue: the queue the base requires, whether the pull request i
   assert.deepEqual(read({ isMergeQueueEnabled: true, isInMergeQueue: false, timelineItems: { nodes: [{ reason: 'MERGE_CONFLICT' }] } }), { required: true, queued: false, removed: 'MERGE_CONFLICT' });
   assert.deepEqual(read({ isMergeQueueEnabled: true, isInMergeQueue: true, timelineItems: { nodes: [] } }), { required: true, queued: true, removed: null });
   assert.deepEqual(read({ isMergeQueueEnabled: false, isInMergeQueue: false, timelineItems: { nodes: [] } }), { required: false, queued: false, removed: null });
+  // A reply with no third line gives no reason.
+  assert.deepEqual(github(() => 'true\nfalse\n').mergeQueue('o/r', 7), { required: true, queued: false, removed: null });
 });
 
 test('github branchRules: maps each ruleset rule, counts the rules of a ruleset the identity may bypass and names it, leaves out one it is exempt from, and counts one it may not read', () => {
