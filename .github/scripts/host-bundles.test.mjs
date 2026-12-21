@@ -56,6 +56,11 @@ test('a bundle runs its hooks, its session provider and its packages from its ow
       const command = JSON.stringify({ ...JSON.parse(input), tool_name: 'Bash', tool_input: { command: `node ${save} x --scope user` } });
       const guard = spawnSync(process.execPath, [join(out, 'plugins', host, 'hooks/guard/guard.mjs')], { input: command, env, cwd: home, encoding: 'utf8' });
       assert.match(guard.stdout, /"permissionDecision":"deny"/, `${host}: ${guard.stderr}`);
+      for (const call of ['plugins/cedarloom/providers/call.mts', join(out, 'plugins', host, 'providers/call.mjs')]) {
+        const label = JSON.stringify({ ...JSON.parse(input), tool_name: 'Bash', tool_input: { command: `node ${call} issues addLabel` } });
+        const judged = spawnSync(process.execPath, [join(out, 'plugins', host, 'hooks/guard/guard.mjs')], { input: label, env, cwd: home, encoding: 'utf8' });
+        assert.match(judged.stdout, /"permissionDecision":"deny"/, `${host} ${call}: ${judged.stderr}`);
+      }
       const session = spawnSync(process.execPath, [join(out, 'plugins', host, 'providers/session/run.mjs'), 'plain', 'capabilities', '--agent', 'claude'], { env, cwd: home, encoding: 'utf8' });
       assert.equal(JSON.parse(session.stdout).worktree, true, `${host}: ${session.stderr}`);
     }

@@ -48,7 +48,7 @@ const CLI_FILES = new Set(['cedarloom', ...SCRIPT_EXTENSIONS.map((e) => `cedarlo
 // The flows skill's script that saves a template, by the end of its path: a copy elsewhere is any script, which the guard cannot read.
 const FLOW_SAVE_FILE = /(?:^|\/)skills\/flows\/scripts\/save\.m[jt]s$/;
 // The cedarloom command's host call script, which a runner runs by its path (callCategory).
-const CALL_FILE = 'call.mts';
+const CALL_FILES = SCRIPT_EXTENSIONS.map((e) => `call${e}`);
 const EXT_FILES = new Set(SCRIPT_EXTENSIONS.map((e) => `ext${e}`));
 // The skill scripts that write a flow trigger (triggers set.mts) or flow.select (flows save.mts --select) through cedarloom config set,
 // a child process no hook sees: a runner of one is judged as that write (scriptCategory). The guard cannot tell which folder a cd
@@ -498,7 +498,7 @@ function guarded(words: string[], depth: number): string[][] {
       const w = rest[k]!;
       // A word that names call.mts hides neither the script the runner runs nor a cedarloom command (node --title call.mts <call.mts>
       // ..., node --import <call.mts> cedarloom.mts merge): each reading is judged.
-      if (program(w) === CALL_FILE) out.push(rest.slice(k));
+      if (CALL_FILES.includes(program(w))) out.push(rest.slice(k));
       if (CONFIG_SCRIPT.test(w)) out.push([SCRIPT_CALL, w, ...rest.slice(k + 1)]);
       // A package given by -p or --package names no command: the command is the later word that names cedarloom or ext.mts.
       // A package given as the command, as in npx @cedarloom/cli merge, runs with the words after it.
@@ -674,7 +674,7 @@ const JUDGES: Record<string, Judge> = {
   acli: acliCategory,
   git: gitCategory,
   cedarloom: cliCategory,
-  [CALL_FILE]: callCategory,
+  ...Object.fromEntries(CALL_FILES.map((name): [string, Judge] => [name, callCategory])),
   [SCRIPT_CALL]: (args) => scriptCategory(args),
   ...Object.fromEntries(Object.keys(CLIENTS).map((name): [string, Judge] => [name, (args, command, allow) => httpCategory(name, args, command, allow)])),
 };
