@@ -493,6 +493,31 @@ test('cli: doctor heartbeat: notes a missing notify.heartbeat, and shows the tim
   assert.equal(row(set, { at: '2026-12-15T10:03:00.000Z', sent: false })[0], 'fail');
 });
 
+test('cli: start refuses while the Codex guard hook cannot start, as Codex then runs the call', () => {
+  const { home, cli } = setup(JSON.stringify({ agents: ['claude', 'codex'] }));
+  // A Codex install of this plugin without the guard's entry point: node exits non-zero and Codex goes on.
+  const codex = join(home, 'codex', 'plugins', 'cache', 'cedarloom', 'cedarloom', VERSION);
+  cpSync(fileURLToPath(new URL('../../plugins/cedarloom', import.meta.url)), codex, { recursive: true, filter: (from) => !/\/(test|evals|bench)$/.test(from) });
+  rmSync(join(codex, 'hooks', 'guard', 'guard.mts'));
+  const out = cli('start');
+  assert.notEqual(out.status, 0);
+  assert.match(out.stderr, /the watcher did not start: Codex runs a call whose guard hook cannot run, and its guard hook PreToolUse hooks\/guard\/guard\.mts exited/);
+});
+
+test('cli: doctor guard: a guard failure of the last 7 days fails the check, an older one or none passes', () => {
+  const row = (failure) => {
+    const { home, cli } = setup('{}');
+    const state = join(home, 'state', 'cedarloom', 'watcher');
+    mkdirSync(state, { recursive: true });
+    if (failure) writeFileSync(join(state, 'guard-failure.json'), JSON.stringify(failure));
+    return JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.find((x) => x.id === 'guard').status;
+  };
+  const ago = (days) => new Date(Date.now() - days * 24 * 3_600_000).toISOString();
+  assert.equal(row(null), 'pass');
+  assert.equal(row({ at: ago(1), agent: 'codex', cause: 'no import' }), 'fail');
+  assert.equal(row({ at: ago(8), agent: 'codex', cause: 'no import' }), 'pass');
+});
+
 test('cli: doctor marks workers.antigravityToken experimental when set and omits the check when unset', () => {
   const check = (config) => {
     const { home, cli } = setup(config);

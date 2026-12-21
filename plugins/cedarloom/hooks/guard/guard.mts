@@ -1,6 +1,9 @@
 // PreToolUse guard entrypoint, in Node built-ins only: the guard loads inside the try, so a guard that cannot load or decide refuses
 // the call, as Claude Code's and Codex's deny. Claude Code blocks on a failed hook only through onFailure, Codex continues the call,
 // and Antigravity's adapter and OpenCode's shim map this deny to their own. The stderr line is what `cedarloom doctor` reports.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
 import { text } from 'node:stream/consumers';
 
 // Read before the guard loads, so a failed load never leaves the agent's input unread; its own failure surfaces in the guard's read.
@@ -17,4 +20,13 @@ try {
   await input.catch(() => {});
   process.stderr.write(`cedarloom: ${reason}\n`);
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }));
+  // The newest failure, for the watcher's log and `cedarloom doctor` (core/state.mts stateFolder, which this file cannot import):
+  // the owner learns of it without reading the agent's output. The call is refused whether or not it is written.
+  try {
+    const set = process.env['XDG_STATE_HOME'];
+    const folder = join(set && isAbsolute(set) ? set : join(process.env['HOME'] || homedir(), '.local', 'state'), 'cedarloom', 'watcher');
+    const agent = process.argv[process.argv.indexOf('--agent') + 1];
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'guard-failure.json'), `${JSON.stringify({ at: new Date().toISOString(), agent: process.argv.includes('--agent') && agent ? agent : 'claude', cause })}\n`);
+  } catch { /* the refusal above stands */ }
 }

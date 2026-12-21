@@ -1166,6 +1166,19 @@ export async function checkMachine(machine: { incident: Incident | null }) {
   if (notification) await notify(notification, cfg.files.user, log);
 }
 
+// The guard's newest failure to run, which hooks/guard/guard.mts keeps in guard-failure.json: logged as an error and returned as the
+// owner's notice once, then marked noticed; null where there is none or it was noticed. A file that cannot be read throws.
+export function guardFailure(): string | null {
+  const file = join(DIR, 'guard-failure.json');
+  let failure: Record<string, unknown>;
+  try { failure = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; }
+  if (failure['noticed'] === true) return null;
+  const line = `the guard could not run on ${String(failure['agent']).slice(0, 40)} at ${String(failure['at']).slice(0, 40)} (${String(failure['cause']).slice(0, 200)}), so it refused the call: run cedarloom update, then cedarloom doctor`;
+  log(`guard: ${line}`, 'error');
+  writeFileSync(file, `${JSON.stringify({ ...failure, noticed: true })}\n`);
+  return `CedarLoom: ${line}.`;
+}
+
 // With notify.heartbeat in the user config, one GET to that URL after a finished poll, to `<url>/fail` while a machine incident is
 // open, so a service such as healthchecks.io reports a watcher that went quiet (https://healthchecks.io/docs/signaling_failures/).
 // heartbeat.json keeps the last ping's time and whether it was sent, which `cedarloom doctor` shows; why one failed is in the log only,
@@ -1580,6 +1593,7 @@ async function run(level: LogLevel) {
       }
       try { rotate(DIR); } catch (e) { log(`watcher.log not rotated: ${message(e)}`, 'warn'); }
       try { pending.push(...actionNotices()); } catch (e) { log(`action log: new kinds not noticed: ${message(e)}`, 'warn'); }
+      try { const failed = guardFailure(); if (failed) pending.push(failed); } catch (e) { log(`guard-failure.json not read: ${message(e)}`, 'warn'); }
       await sendNotices(cfg.files.user);
       await heartbeat(cfg.files.user, memory.machine.incident !== null);
       // A minute for the views due, so a slow extension delays the poll only so long; the rest run at the next poll.

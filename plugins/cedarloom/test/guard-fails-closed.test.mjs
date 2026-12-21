@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { DIR } from '../watcher/common.mts';
+import { guardFailure } from '../watcher/cedarloom.mts';
 
 const PLUGIN = fileURLToPath(new URL('..', import.meta.url));
 const BROKEN = {
@@ -38,6 +40,13 @@ for (const how of Object.keys(BROKEN)) {
       assert.ok(out.stderr.startsWith('cedarloom: '));
     });
   }
+  test(`guard ${how}: the failure is kept for the watcher's log and doctor`, () => {
+    const state = mkdtempSync(join(tmpdir(), 'guard-closed-state-'));
+    const out = spawnSync(process.execPath, [join(broken(how), 'hooks/guard/guard.mts'), '--agent', 'codex'], { input: JSON.stringify(input), encoding: 'utf8', env: { ...process.env, XDG_STATE_HOME: state } });
+    assert.equal(JSON.parse(out.stdout).hookSpecificOutput.permissionDecision, 'deny');
+    const kept = JSON.parse(readFileSync(join(state, 'cedarloom', 'watcher', 'guard-failure.json'), 'utf8'));
+    assert.deepEqual({ agent: kept.agent, cause: kept.cause }, { agent: 'codex', cause: FIRST[how] });
+  });
   test(`guard ${how}: antigravity gets a deny in its format`, () => {
     const call = { hookEventName: 'PreToolUse', cwd: tmpdir(), toolCall: { name: 'run_command', args: { CommandLine: 'echo hi' } } };
     const out = run(join(broken(how), 'hooks/antigravity.mts'), ['hooks/guard/guard.mts', '--agent', 'antigravity'], call);
@@ -67,4 +76,11 @@ for (const how of Object.keys(BROKEN)) {
 }
 test('opencode: a core module that fails to load refuses the guarded call and keeps the hook registered', async () => {
   await assert.rejects(opencodeCall(broken('throws at import', { 'core/git.mts': "throw new Error('no git module');" })), /no git module/);
+});
+
+test('guard failure: the watcher notices the newest failure once', () => {
+  mkdirSync(DIR, { recursive: true });
+  writeFileSync(join(DIR, 'guard-failure.json'), JSON.stringify({ at: '2026-12-21T04:00:00.000Z', agent: 'codex', cause: 'no import' }));
+  assert.match(guardFailure() ?? '', /the guard could not run on codex at 2026-12-21T04:00:00\.000Z \(no import\)/);
+  assert.equal(guardFailure(), null);
 });
