@@ -267,7 +267,12 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     assert.deepEqual(call('reviewersAt', repo, 22, BASE_SHA), []);
     call('requestReviewers', repo, 22, { users: ['bob@example.com'], teams: ['CoreTeam'] });
     assert.equal(call('reviews', repo, 22, true)[0].state, 'APPROVED');
+    // Pull request 22's comments are its threads, which reviewComments reads; no read reaches work item 22.
+    const before = calls.length;
     assert.equal(call('reviewComments', repo, 22, true).length, 4);
+    assert.deepEqual(call('pullRequestComments', repo, 22, true), []);
+    assert.deepEqual(call('pullRequestLabelEvents', repo, 22, true), []);
+    assert.deepEqual(calls.slice(before).map((c) => new URL(c.url).pathname.replace(/^.*\/_apis\//, '')), ['git/repositories/app/pullrequests/22/threads']);
     const threads = call('unresolvedThreads', repo, 22);
     assert.equal(threads.length, 2);
     assert.equal(threads[0].id, 'azure:acme/web/app#22:101');

@@ -1454,6 +1454,10 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       return posts.sort((a, b) => a.at.localeCompare(b.at));
     },
 
+    // Every comment of an Azure DevOps pull request is in a thread, which reviewComments reads, and its labels keep no history.
+    pullRequestComments: () => [],
+    pullRequestLabelEvents: () => [],
+
     unresolvedThreads: (repo, n) => {
       const resolved = repo ?? originFromCwd();
       const t = targetOf(resolved);

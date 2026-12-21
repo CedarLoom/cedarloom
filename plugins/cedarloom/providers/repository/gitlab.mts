@@ -432,6 +432,16 @@ export const gitlab = (run: Run): RepositoryProvider => {
       const url = gitlabLinks.webUrl(repo, { kind: 'pullRequest', number: n });
       return discussions(repo, n).flatMap((d) => d.notes.filter((c) => c.type === 'DiffNote' && !c.system).map((c) => ({ author: c.author?.username ?? null, association: of(c.author?.username), body: c.body, at: c.created_at, url: `${url}#note_${c.id}`, thread: String(d.notes[0]!.id), bot: isBot(c.author), path: c.position?.new_path ?? c.position?.old_path ?? null, line: c.position?.new_line ?? c.position?.old_line ?? null, commit: c.position?.head_sha ?? null })));
     },
+    // Its notes outside a diff, which GitLab keeps beside the issues' under the merge request's own iid.
+    pullRequestComments: (repo, n) => {
+      const of = associations(repo);
+      const url = gitlabLinks.webUrl(repo, { kind: 'pullRequest', number: n });
+      return discussions(repo, n).flatMap((d) => d.notes.filter((c) => c.type !== 'DiffNote' && !c.system).map((c) => ({ author: c.author?.username ?? null, association: of(c.author?.username), body: c.body, at: c.created_at, url: `${url}#note_${c.id}` })))
+        .sort((a, b) => a.at.localeCompare(b.at));
+    },
+    pullRequestLabelEvents: (repo, n) => all<{ created_at: string; action: string; label?: { name: string } | null }>(`${mrAt(repo, n)}/resource_label_events`)
+      .flatMap((e) => (e.label?.name && (e.action === 'add' || e.action === 'remove') ? [{ event: e.action === 'add' ? 'labeled' as const : 'unlabeled' as const, label: e.label.name, at: e.created_at }] : []))
+      .sort((a, b) => a.at.localeCompare(b.at)),
     unresolvedThreads: (repo, n) => {
       const open = discussions(repo, n).filter((d) => d.notes.some((c) => c.resolvable && !c.resolved));
       if (!open.length) return [];

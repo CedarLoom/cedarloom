@@ -43,18 +43,21 @@ export function chose(c: Taken, url: string | null) {
   if (answerOf(c) === 'allow') { log(`${c.repo}#${c.n}: default taken by actions.${action} allow: ${c.reason}`); return; }
   try { append(CHOICES, choiceOf(c, url)); } catch (e) { log(`${c.repo}#${c.n}: default taken not recorded: ${message(e)}`, 'error'); }
 }
-// The label events of issue or pull request n, oldest first.
-export const labelEvents = (repo: string, n: number) => trackerOf(repo).events(repo, n, true)
+// The label events of pull request n, oldest first, its label names in lower case.
+export const labelEvents = (repo: string, n: number) => repositoryOf(repo).pullRequestLabelEvents(repo, n, true).map((e) => ({ ...e, label: e.label.toLowerCase() }));
+// The label events of issue n, as labelEvents gives a pull request's.
+const issueLabelEvents = (repo: string, n: number) => trackerOf(repo).events(repo, n, true)
   .flatMap(({ event, label, at }) => ((event === 'labeled' || event === 'unlabeled') && label !== null ? [{ event, label: label.toLowerCase(), at }] : []));
-// The time label name was last added (labeled) or removed (unlabeled) on issue or pull request n.
-export function labelTimes(repo: string, n: number) {
-  const events = labelEvents(repo, n);
+// The time label name was last added (labeled) or removed (unlabeled) on pull request n, or on issue n where issue is set.
+export function labelTimes(repo: string, n: number, issue = false) {
+  const events = issue ? issueLabelEvents(repo, n) : labelEvents(repo, n);
   return (event: 'labeled' | 'unlabeled', name: string, before?: string | null) => events.filter((e) => e.event === event && e.label === name.toLowerCase() && (!before || Date.parse(e.at) < Date.parse(before))).at(-1)?.at ?? null;
 }
+// The texts of pull request n: its comments, reviews and review comments.
 export function texts(repo: string, n: number): Text[] {
   const of = (kind: Text['kind']) => (t: Omit<Text, 'kind' | 'body'> & { body: string | null }): Text => ({ ...t, kind, body: t.body ?? '' });
   return [
-    ...trackerOf(repo).comments(repo, n, true).map(of('comment')),
+    ...repositoryOf(repo).pullRequestComments(repo, n, true).map(of('comment')),
     ...repositoryOf(repo).reviews(repo, n, true).map(of('review')),
     ...repositoryOf(repo).reviewComments(repo, n, true).map(of('review comment')),
   ];

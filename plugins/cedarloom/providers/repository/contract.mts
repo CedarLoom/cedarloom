@@ -114,6 +114,8 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     dequeuePullRequest: { level: 'host', note: 'no merge queue' },
     requiredReviewers: { level: 'unbuilt', note: 'the automatically included reviewers policy takes path filters', source: 'https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops', issue: 2522 },
     commitVerifications: { level: 'host', note: 'no commit signature verification; each commit reads unverified (unverified)' },
+    pullRequestComments: { level: 'host', note: 'every comment is in a thread, which reviewComments reads', source: `${AZURE_GIT}pull-request-threads/list?view=azure-devops-rest-7.1` },
+    pullRequestLabelEvents: { level: 'host', note: 'a pull request label keeps no history: the labels API lists names alone', source: `${AZURE_GIT}pull-request-labels/list?view=azure-devops-rest-7.1` },
     alerts: { level: 'unbuilt', note: 'Advanced Security (an add-on) lists alerts', source: 'https://learn.microsoft.com/en-us/rest/api/azure/devops/advancedsecurity/alerts/list?view=azure-devops-rest-7.2', issue: 2523 },
     rateLimits: { level: 'emulated', note: 'from the rate limit headers of earlier answers' },
     teamSlug: { level: 'emulated', note: "a team's id stands for its slug" },
@@ -153,6 +155,8 @@ export type ComparedFile = { path: string; previousPath: string | null; status: 
 // where that reply carries the agent line, else null.
 // A review comment with its thread (the id of the thread's opening comment); bot whether a bot wrote it; path, line and commit the file,
 // line and commit it was written on, each null where the forge names none.
+// A label added to (labeled) or removed from (unlabeled) a pull request, by the label's name, and when.
+export type LabelEvent = { event: 'labeled' | 'unlabeled'; label: string; at: string };
 export type ReviewComment = Post & { thread: string; bot: boolean; path: string | null; line: number | null; commit: string | null };
 export type Thread = { id: string; comment: string | null; bot: boolean; author: string | null; path: string; line: number | null; left?: true; outdated: boolean; url: string; body: string; answeredBy: string | null };
 
@@ -326,6 +330,10 @@ export type RepositoryProvider = RepositoryLinks & {
   // conditional request, which a 304 answer, uncounted by GitHub, serves.
   reviews(repo: string, n: number, cached: boolean): (Post & { state: string })[];
   reviewComments(repo: string, n: number, cached: boolean): ReviewComment[];
+  // Its comments apart from its reviews and review comments, and its label events, each oldest first and cached as reviews are. A
+  // pull request's own number, which on GitLab and Azure DevOps is no issue's.
+  pullRequestComments(repo: string, n: number, cached: boolean): Post[];
+  pullRequestLabelEvents(repo: string, n: number, cached: boolean): LabelEvent[];
   // Its unresolved review threads, each by its opening comment; a reply in a comment's thread, returning the reply's link; and a
   // thread's resolve. repo null: the current folder's repository.
   unresolvedThreads(repo: string | null, n: number | string): Thread[];

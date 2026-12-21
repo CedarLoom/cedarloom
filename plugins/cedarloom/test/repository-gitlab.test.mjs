@@ -105,6 +105,10 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
     'PUT projects/:id/merge_requests/:n': {},
     [`POST ${MR}/discussions/:n/notes`]: { id: 9 },
     [`POST ${MR}/notes`]: { id: 306 },
+    [`${MR}/resource_label_events`]: [
+      { created_at: '2018-08-21T14:38:20.077Z', action: 'remove', label: { name: 'cl:needs-human' } },
+      { created_at: '2018-08-20T13:38:20.077Z', action: 'add', label: { name: 'cl:needs-human' } },
+    ],
   });
   const exercised = new Set();
   const callOp = (op, ...args) => { exercised.add(op); return on[op](...args); };
@@ -156,6 +160,12 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
     ['requestedReviewers', ['o/r', 133], { users: ['user1'], teams: [] }],
     ['reviews', ['o/r', 133, false], [{ author: 'root', association: 'NONE', body: '', at: '2016-06-09T01:45:21.720Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133', state: 'APPROVED' }]],
     ['reviewComments', ['o/r', 133, false], [{ author: 'root', association: 'NONE', body: 'diff comment', at: '2018-03-04T09:17:22.520Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133#note_1128', thread: '1128', bot: false, path: 'package.json', line: 27, commit: '4803c71e6b1833ca72b8b26ef2ecd5adc8a38031' }]],
+    ['pullRequestComments', ['o/r', 133, false], [
+      { author: 'root', association: 'NONE', body: 'discussion text', at: '2018-03-03T21:54:39.668Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133#note_1126' },
+      { author: 'root', association: 'NONE', body: 'a single comment', at: '2018-03-04T09:17:22.520Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133#note_1128' },
+      { author: 'root', association: 'NONE', body: 'reply to the discussion', at: '2018-03-04T13:38:02.127Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133#note_1129' },
+    ]],
+    ['pullRequestLabelEvents', ['o/r', 133, false], [{ event: 'labeled', label: 'cl:needs-human', at: '2018-08-20T13:38:20.077Z' }, { event: 'unlabeled', label: 'cl:needs-human', at: '2018-08-21T14:38:20.077Z' }]],
     ['runHeadRepository', ['o/r', 287], 'o/r'],
     ['activeWorkflows', ['o/r'], [1]],
     ['runJobs', ['o/r', 287], [
@@ -366,4 +376,11 @@ test('gitlab permission: URL-encodes valid logins, returns none for unknown user
   for (const bad of ['', '.', '..', '../admin', 'alice?admin=true', 'alice&x=1', 'alice\n', '-flag']) {
     assert.equal(refusing.permission('o/r', bad), 'none', JSON.stringify(bad));
   }
+});
+
+test('gitlab pull request texts: merge request 7\'s notes and label events are read from the merge request, never from issue 7', () => {
+  const { on, calls } = provider({ [`${MR}/resource_label_events`]: [] });
+  on.pullRequestComments('o/r', 7, true);
+  on.pullRequestLabelEvents('o/r', 7, true);
+  assert.deepEqual(calls.map((c) => c.call.split('?')[0]).filter((c) => /\/(issues|merge_requests)\//.test(c)), ['projects/o%2Fr/merge_requests/7/discussions', 'projects/o%2Fr/merge_requests/7/resource_label_events']);
 });
