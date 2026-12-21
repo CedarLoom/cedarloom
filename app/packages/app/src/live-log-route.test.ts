@@ -63,6 +63,7 @@ const listeningFull = async (exec: Exec) => {
     machine: { ...idleMachine, exec },
     session,
     log: () => undefined,
+    metrics: { record: () => undefined },
   });
   await app.listen({ host: '127.0.0.1', port: 0 });
   onTestFinished(() => app.close());

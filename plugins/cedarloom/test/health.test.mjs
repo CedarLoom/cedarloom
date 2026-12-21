@@ -56,3 +56,25 @@ test('health checks: an empty state reads unknown, never an error', () => {
   const by = Object.fromEntries(out.checks.map((c) => [c.id, c.status]));
   assert.deepEqual([by['watcher-alive'], by['watcher-poll-age'], by['cpu-busy'], by['leftover-containers']], ['fail', 'unknown', 'unknown', 'unknown']);
 });
+
+test('health app: the app area reports its startup, p95 render and route latency and client errors of the last 24 hours', () => {
+  const folder = state();
+  const line = (hours, doc) => JSON.stringify({ at: ago(hours), ...doc });
+  const routes = Array.from({ length: 20 }, (_, i) => line(1, { kind: 'route', route: '/api/doctor', status: 200, ms: (i + 1) * 100 }));
+  writeFileSync(join(folder, '..', 'app-metrics.jsonl'), [
+    line(30, { kind: 'error', message: 'old' }), line(30, { kind: 'route', route: '/api/doctor', status: 200, ms: 99_999 }),
+    line(2, { kind: 'startup', ms: 6000 }), line(2, { kind: 'render', view: '/changes', ms: 300 }), line(1, { kind: 'error', message: 'boom' }),
+    ...routes, 'not json',
+  ].join('\n') + '\n');
+  const by = Object.fromEntries(health({ folder, now: NOW, machine: () => null, containers: () => null, orphans: () => null }).checks.map((c) => [c.id, c]));
+  assert.deepEqual([by['app-startup'].value, by['app-startup'].status], [6000, 'warn']);
+  assert.deepEqual([by['app-render-p95'].value, by['app-render-p95'].status], [300, 'ok']);
+  assert.deepEqual([by['app-route-p95'].value, by['app-route-p95'].status], [1900, 'warn']);
+  assert.deepEqual([by['app-client-errors'].value, by['app-client-errors'].status], [1, 'warn']);
+});
+
+test('health app: an app that never ran reads unknown', () => {
+  const folder = state();
+  const by = Object.fromEntries(health({ folder, now: NOW, machine: () => null, containers: () => null, orphans: () => null }).checks.map((c) => [c.id, c.status]));
+  assert.deepEqual([by['app-startup'], by['app-route-p95'], by['app-client-errors']], ['unknown', 'unknown', 'unknown']);
+});

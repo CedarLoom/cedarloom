@@ -38,7 +38,7 @@ import { type AnyCandidate } from './colab-routing.mts';
 import { admitted, ended, endWaits, kindOf, markStopped, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
 import { recordRedCi, redCiContext } from './start-points.mts';
 import { chose, closeOutside, defaulted, issueState, isTaken, labelEvents, labelTimes, ownerAnswer, ownerIssue, prOf, texts, withBot } from './ends.mts';
-import { closeRed, failedLogs, failedRuns, fixRed, holdsRed, markRed, newestRuns, pollWorkflows, type RedFix, rerunAll, rerunLogs, withLogs } from './red.mts';
+import { failedLogs, failedRuns, fixRed, holdsRed, markRed, newestRuns, pollWorkflows, type RedFix, redLine, redRun, rerunAll, rerunLogs, withLogs } from './red.mts';
 import { factsOf, flowHooks, followChains, ownerAdded, pollIssues, pollShape, releaseStaleClaims } from './issues.mts';
 import { labelRisk } from './ready.mts';
 import { fireTriggers } from './trigger-runner.mts';
@@ -775,13 +775,6 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     note(poll, pushAt, `none failed at ${defaultHead?.oid.slice(0, 7)}`);
     poll.seen.delete(pushAt);
   }
-  // Read with the ready issues: readHeads already dropped a turned-green branch from red, so the turn itself is not seen here.
-  if (issuesDue && defaultHead?.state === 'SUCCESS') {
-    try {
-      closeRed(repo, `${repo} ${base}`, defaultHead.oid);
-      poll.seen.delete(`${repo} ${base} red issues`);
-    } catch (e) { note(poll, `${repo} ${base} red issues`, `not closed: ${message(e)}`, 'warn'); }
-  }
   // A default branch no longer red ends its merges hold (cedarloom overview), also while GitHub's state stays red for a push-only run.
   if (configRead && red === null && defaultHead && notes.get(`${repo} ${base}`.toLowerCase())?.hold === 'merges') note(poll, `${repo} ${base}`, `not red at ${defaultHead.oid.slice(0, 7)}, merges go on`);
   const ofRepo = (j: Job) => j.repo.toLowerCase() === repo.toLowerCase();
@@ -795,9 +788,11 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     try { const fixed = redOf(run); return fixed ? [{ run, red: fixed }] : []; } catch (e) { redUnread ??= `flow run ${run.runId}'s start not read: ${message(e)}`; return []; }
   }).sort((a, b) => (a.run.startedAt ?? '').localeCompare(b.run.startedAt ?? ''));
   if (red !== null && !poll.red.get(repo.toLowerCase())?.fixed && !redFixRuns.some((f) => f.red.oid === red)) {
-    if (redUnread !== undefined) noteHeld(poll, `${repo} ${base}`, `red at ${red.slice(0, 7)}, merges held, fix not started: ${redUnread}`, 'merges', 'error');
-    else try { adoptedRed = fixRed(repo, base, red, clone, cfg, paused, prs, owners, redFixRuns, poll, flowHooks); } catch (e) { noteHeld(poll, `${repo} ${base}`, `red at ${red.slice(0, 7)}, merges held, fix not started: ${message(e)}`, 'merges', 'error'); }
+    if (redUnread !== undefined) noteHeld(poll, `${repo} ${base}`, `${redLine(red, defaultHead?.failed)}, fix not started: ${redUnread}`, 'merges', 'error');
+    else try { adoptedRed = fixRed(repo, base, red, defaultHead?.failed, clone, cfg, paused, prs, owners, redFixRuns, poll, flowHooks); } catch (e) { noteHeld(poll, `${repo} ${base}`, `${redLine(red, defaultHead?.failed)}, fix not started: ${message(e)}`, 'merges', 'error'); }
   }
+  // The fix flow run a red commit has says how it goes, and once it is used up, the owner's step (redRun); a branch no longer red ends it.
+  else if (configRead) redRun(repo, base, defaultHead, redFixRuns, prs, poll);
   // The repository's red fix runs, whose branches merge past a red default branch (decide) only while it is red, and the heads of the
   // watcher's own on a branch, which alone pass the owner's hold: those a run judged (mergeHead), and head where it descends from one of
   // them and changes no sensitive path since (the watcher's merge of the base, say), as its sensitive files are then that head's.

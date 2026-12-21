@@ -104,7 +104,14 @@ const start = async (
     };
   const clock = { now: () => new Date(0), newChangeId: () => 'r1' };
   const project = { tree: null, storeDir: () => '', clock, cwd: '' };
-  const app = await buildServer({ session, log: () => {}, project, machine: machineOf(makeExec), ui: '' });
+  const app = await buildServer({
+    session,
+    log: () => {},
+    project,
+    machine: machineOf(makeExec),
+    ui: '',
+    metrics: { record: () => undefined },
+  });
   onTestFinished(() => app.close());
   await app.inject({ method: 'POST', url: '/api/session', headers: { host: HOST }, payload: { token: 's-0' } });
   const authHeaders = { host: HOST, cookie: 'cedarloom_session_0=s-1', 'x-cedarloom-csrf': 's-2' };

@@ -1408,6 +1408,30 @@
         "required": ["code", "params"],
         "additionalProperties": false
       },
+      "ClientMeasureInput": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "const": "render" },
+              "view": { "type": "string", "maxLength": 100 },
+              "ms": { "type": "integer", "minimum": 0, "maximum": 3600000 }
+            },
+            "required": ["kind", "view", "ms"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "const": "error" },
+              "message": { "type": "string", "maxLength": 1000 }
+            },
+            "required": ["kind", "message"],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "MetricsRecordedInput": { "type": "object", "properties": {}, "additionalProperties": false },
       "ConfigCompareInput": {
         "type": "object",
         "properties": {
@@ -10501,6 +10525,30 @@
         "required": ["code", "params"],
         "additionalProperties": false
       },
+      "ClientMeasure": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "const": "render" },
+              "view": { "type": "string", "maxLength": 100 },
+              "ms": { "type": "integer", "minimum": 0, "maximum": 3600000 }
+            },
+            "required": ["kind", "view", "ms"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "const": "error" },
+              "message": { "type": "string", "maxLength": 1000 }
+            },
+            "required": ["kind", "message"],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "MetricsRecorded": { "type": "object", "properties": {}, "additionalProperties": false },
       "ConfigCompare": {
         "type": "object",
         "properties": {
@@ -20071,6 +20119,26 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Flow" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      },
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ClientMeasureInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MetricsRecorded" } } }
           },
           "4XX": {
             "description": "Default Response",

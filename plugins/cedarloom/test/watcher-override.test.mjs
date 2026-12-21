@@ -88,7 +88,7 @@ const withOrigin = (fn) => {
 };
 
 // The user config: o/a watched in its clone, on the provider above, with the build trigger on, recheckShare 0.4 and the limits given.
-const configure = (limits) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...limits.host, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone, ...limits.repo } } }, flow: { triggers: { build: { enabled: true } }, recheckShare: 0.4 } }));
+const configure = (limits) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...limits.host, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone, ...limits.repo } } }, flow: { default: 'builtin/build', triggers: { build: { enabled: true } }, recheckShare: 0.4 } }));
 const stopAll = () => { for (const r of openFlowRuns()) stopFlowRun(r.runId); };
 
 const modelsOf = (n) => openFlowRuns().find((r) => r.issue === n)?.models ?? null;
