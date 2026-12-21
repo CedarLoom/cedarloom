@@ -16,16 +16,18 @@ const releaseTag = process.env.SITE_RELEASE_TAG || undefined;
 const next = process.env.SITE_NEXT === 'true';
 const ref = repoRef({next, releaseTag});
 // The brand files of @cedarloom/brand: its folder, as the package exports its files and not its manifest.
-const brand = dirname(require.resolve('@cedarloom/brand/sites.json'));
-// The top bar every CedarLoom site shares (sites.json of the brand package), in the navbar and the footer. Each link
-// opens in the same tab.
-const sites: {label: string; url: string; order: number}[] = JSON.parse(readFileSync(resolve(brand, 'sites.json'), 'utf8'));
-const siteLinks = sites
-  .sort((a, b) => a.order - b.order)
-  .map(({label, url}) => ({label, href: url, target: '_self', className: 'site-link'}));
-// In the navbar, this site's entry (Workflow) is the home page of this build, /next/ included, and active on every page.
-const navbarSiteLink = (link: (typeof siteLinks)[number]) =>
-  link.href === site ? {label: link.label, to: '/', className: 'site-link', activeBaseRegex: '.*'} : link;
+const brand = dirname(require.resolve('@cedarloom/brand/products.json'));
+// The product switcher every CedarLoom site shares (products.json of the brand package), in the navbar and the footer:
+// each product in its order, in the same tab.
+const {products}: {products: {name: string; docs: string; status?: 'experimental'}[]} = JSON.parse(
+  readFileSync(resolve(brand, 'products.json'), 'utf8'),
+);
+const switcher = products.map(({name, docs, status}) => ({
+  label: status === 'experimental' ? `${name} (Experimental)` : name,
+  href: docs,
+  target: '_self',
+  className: 'site-link',
+}));
 // The GitHub code theme with its light token colors darkened to 4.5:1 on its background, the contrast pages.yml checks.
 const darker: Record<string, string> = {'#999988': '#6a6a5a', '#e3116c': '#c80f5f', '#36acaa': '#1f7a78', '#00a4db': '#00749c', '#d73a49': '#c22d3c'};
 const lightCode = {
@@ -100,7 +102,10 @@ export default async (): Promise<Config> => ({
       // the logo and title lead to the CedarLoom home page, on every CedarLoom site
       logo: {alt: '', src: 'cedarloom-icon.svg', href: 'https://cedarloom.github.io/', target: '_self'},
       items: [
-        ...siteLinks.map((link) => ({...navbarSiteLink(link), position: 'left' as const})),
+        // The home page of this build, /next/ included, active on every page.
+        {label: 'Workflow', to: '/', activeBaseRegex: '.*', position: 'left'},
+        {label: 'App', href: `${site}app`, target: '_self', className: 'site-link', position: 'left'},
+        {type: 'dropdown', label: 'Products', position: 'left', items: switcher},
         // The two builds link each other. Plain links: each build is a separate site to the router.
         {
           type: 'dropdown',
@@ -134,7 +139,7 @@ export default async (): Promise<Config> => ({
             {label: 'License', href: `${repo}/blob/${ref}/LICENSE`},
           ],
         },
-        {title: 'CedarLoom', items: siteLinks},
+        {title: 'CedarLoom', items: switcher},
       ],
       copyright: 'Code and docs under the MIT license. The CedarLoom name and logos are not.',
     },
