@@ -122,7 +122,7 @@ test('watcher queue: a queued issue without the ready label in the low repositor
 });
 
 test('watcher queue: an outside tracker\'s entry starts a flow run in the repository providers.issueMap maps it to, claims the tracker\'s issue, and trusts its text only by trustedAuthors', () => {
-  const config = (trustedAuthors) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, trustedAuthors, providers: { issueMap: { 'o/tracker': { issues: 'github', repo: 'o/lo' } } }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), priority: 'low' } } } }));
+  const config = (trustedAuthors) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, flow: { triggers: { build: { enabled: false } } }, trustedAuthors, providers: { issueMap: { 'o/tracker': { issues: 'github', repo: 'o/lo' } } }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), priority: 'low' } } } }));
   writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/tracker#5']));
   // The issue's author, me, has write access to o/lo: an outside tracker's text counts only by trustedAuthors all the same.
   config([]);
@@ -137,7 +137,7 @@ test('watcher queue: an outside tracker\'s entry starts a flow run in the reposi
 });
 
 test('watcher queue: an outside edit of a trusted author\'s body by an account that is not trusted, or unknown, holds the issue; an edit by a trusted one does not', () => {
-  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, trustedAuthors: ['me'], providers: { issueMap: { 'o/tracker': { issues: 'github', repo: 'o/lo' } } }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), priority: 'low' } } } }));
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, flow: { triggers: { build: { enabled: false } } }, trustedAuthors: ['me'], providers: { issueMap: { 'o/tracker': { issues: 'github', repo: 'o/lo' } } }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), priority: 'low' } } } }));
   const edits = (nodes) => writeFileSync(join(root, 'edits.json'), JSON.stringify({ data: { repository: { issueOrPullRequest: { userContentEdits: { pageInfo: { hasNextPage: false }, nodes } } } } }));
   try {
     for (const editor of [{ login: 'mallory' }, null]) {

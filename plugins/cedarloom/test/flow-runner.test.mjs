@@ -822,7 +822,7 @@ test('flow runner pull request body: the build step\'s worker gives the title an
 
 test('plain flow: builtin/plain takes a ready issue to its worker, whose fields open the pull request, runs no spec, review, fix or recheck step, and ends merged once the poll merged it', async () => {
   const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
-  const s = start('builtin/plain', { risk: 'critical', body: '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n\n**Risk:** critical\n\n**Size:** S\n' });
+  const s = start('builtin/plain', { risk: 'elevated', body: '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n\n**Risk:** elevated\n\n**Size:** S\n' });
   mkdirSync(join(s.clone, '.github'), { recursive: true });
   writeFileSync(join(s.clone, '.github', 'pull_request_template.md'), '## Summary\n\n## Merge risk\n');
   const origin = join(root, `origin-${n}`);
@@ -833,7 +833,7 @@ test('plain flow: builtin/plain takes a ready issue to its worker, whose fields 
   // The build worker's brief is the instruction step's: the issue's thread, the step's text and the pull request fields, with no skill.
   const [build] = jobs();
   const brief = readFileSync(join(root, `brief-${build.job}`), 'utf8');
-  for (const part of ['Thread:', 'pull-request.json', 'scripts/gate.mts --risk critical']) assert.ok(brief.includes(part), part);
+  for (const part of ['Thread:', 'pull-request.json', 'scripts/gate.mts --risk elevated']) assert.ok(brief.includes(part), part);
   assert.doesNotMatch(brief, /Step skill:/);
   const tree = flowWorktree(runId);
   git(tree, 'commit', '-q', '--allow-empty', '-m', 'feat: build it');

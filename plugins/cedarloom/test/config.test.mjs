@@ -520,13 +520,13 @@ test('config: bench.auto and scoring.auto, which the watcher reads from the user
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-test('config: default triggers shape and build: build and shape come from the default layer, off until the user, owner or local config switches one on, the more specific of them winning and a project off winning', () => {
+test('config: default triggers shape and build: build and shape come from the default layer, build on and shape off until the user, owner or local config switches one, the more specific of them winning and a project off winning', () => {
   const resolved = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' });
   const local = (settings) => ({ repos: { 'owner/repo': settings } });
   const build = (enabled) => ({ flow: { triggers: { build: { enabled } } } });
   const none = resolved(undefined, undefined);
   assert.deepEqual(none.flow.triggers, {
-    build: { enabled: false, trigger: 'issue.labeled', filter: { labels: ['cl:ready-for-agent'] }, flow: 'builtin/build' },
+    build: { enabled: true, trigger: 'issue.labeled', filter: { labels: ['cl:ready-for-agent'] }, flow: 'builtin/plain' },
     shape: { enabled: false, trigger: 'issue.labeled', filter: { labels: ['cl:shape'] }, flow: 'builtin/shape' },
     maintain: { enabled: false, trigger: 'schedule', at: 'Mon 04:00', flow: 'builtin/maintain' },
     'maintain-merges': { enabled: false, trigger: 'merges', count: 25, flow: 'builtin/maintain' },
@@ -536,9 +536,11 @@ test('config: default triggers shape and build: build and shape come from the de
   assert.equal(none.sources['flow.triggers.build'], 'default');
   const at = setup({});
   const shown = spawnSync(process.execPath, [script, at.project], { encoding: 'utf8', env: { ...process.env, ...at.env } }).stdout;
-  assert.match(shown, /^flow\.triggers\.build \(default\): off, issue\.labeled cl:ready-for-agent -> builtin\/build$/m);
+  assert.match(shown, /^flow\.triggers\.build \(default\): on, issue\.labeled cl:ready-for-agent -> builtin\/plain$/m);
   assert.match(shown, /^flow\.triggers\.shape \(default\): off, issue\.labeled cl:shape -> builtin\/shape$/m);
   for (const [user, project, enabled] of [
+    [undefined, undefined, true],
+    [build(false), undefined, false],
     [build(true), undefined, true],
     [local(build(true)), undefined, true],
     [{ ...build(true), ...local(build(false)) }, undefined, false],
@@ -547,6 +549,7 @@ test('config: default triggers shape and build: build and shape come from the de
   ]) assert.equal(resolved(user, project).flow.triggers.build.enabled, enabled, JSON.stringify({ user, project }));
   const on = resolved(build(true));
   assert.deepEqual([on.sources['flow.triggers.build'], on.flow.triggers.shape.enabled], ['user', false]);
+  assert.equal(resolved(undefined, build(false)).flow.triggers.build.enabled, false);
   // Comment keys (//) are no trigger and no field, at any depth.
   const commented = resolved({ flow: { triggers: { '// why': 'labels start work', build: { '// note': 'on here', enabled: true } } } }).flow.triggers;
   assert.deepEqual(Object.keys(commented), ['build', 'shape', 'maintain', 'maintain-merges', 'backlog', 'backlog-merges']);
@@ -1169,8 +1172,8 @@ test('config: flow gates from the user layer and the local section, field by fie
   assert.throws(() => resolveConfig(setup({ user: { flow: { gates: { routine: { recheck: 'often' } } } } })), /flow\.gates\.routine\.recheck: must be one of never, blocking, always/);
 });
 
-test('config: flow.default is builtin/build unless the user or local config names another shipped template; a project config cannot', () => {
-  assert.deepEqual([resolveConfig(setup()).flow.default, resolveConfig(setup()).sources['flow.default']], ['builtin/build', 'default']);
+test('config: flow.default is builtin/plain unless the user or local config names another shipped template; a project config cannot', () => {
+  assert.deepEqual([resolveConfig(setup()).flow.default, resolveConfig(setup()).sources['flow.default']], ['builtin/plain', 'default']);
   const mine = resolveConfig(setup({ user: { flow: { default: 'builtin/shape' }, repos: { 'owner/repo': { flow: { default: 'builtin/build' } } } }, origin: 'git@github.com:owner/repo.git' }));
   assert.deepEqual([mine.flow.default, mine.sources['flow.default']], ['builtin/build', 'local']);
   assert.throws(() => resolveConfig(setup({ user: { flow: { default: 'mine' } } })), /flow\.default: must be a shipped flow template: /);
@@ -1184,6 +1187,9 @@ test('config: flow key rename: a trigger names its flow in flow and the default 
   assert.throws(() => resolveConfig(setup({ user: { flow: { [old]: 'builtin/build' } } })), new RegExp(`flow\\.${old}: unknown key, expected one of [^\\n]*\\bdefault\\b`));
 });
 
+// The rule every config ends with: critical work keeps the full flow.
+const SHIPPED = { when: { risk: ['critical'] }, template: 'builtin/build', layer: 'user' };
+
 test('config: flow.select takes the rules of every layer, the later layer\'s first, and refuses a malformed rule in any layer and a project rule\'s step', () => {
   const at = setup({
     user: { flow: { select: [{ '//': 'releases', when: { '//': 'only', risk: ['critical'] }, template: 'builtin/build' }] }, repos: { 'owner/repo': { flow: { select: [{ when: { labels: [' Docs ', 'docs'] }, template: 'docs', step: 'write' }] } } } },
@@ -1194,8 +1200,9 @@ test('config: flow.select takes the rules of every layer, the later layer\'s fir
     { when: { paths: ['src/**'] }, template: 'strict', layer: 'project' },
     { when: { labels: ['docs'] }, template: 'docs', step: 'write', layer: 'local' },
     { when: { risk: ['critical'] }, template: 'builtin/build', layer: 'user' },
+    SHIPPED,
   ]);
-  assert.deepEqual(resolveConfig(setup()).flow.select, []);
+  assert.deepEqual(resolveConfig(setup()).flow.select, [SHIPPED]);
   const refused = [
     [{}, /flow\.select: must be a list/],
     [[{ when: { risk: ['urgent'] }, template: 'mine' }], /flow\.select\[0\]\.when\.risk:/],
@@ -1213,7 +1220,7 @@ test('config: flow.select takes the rules of every layer, the later layer\'s fir
   // An unknown key refuses the user's file; in a project file it is a newer version's, set aside with its rule, which may narrow it.
   const branch = [{ when: { branch: ['main'] }, template: 'mine' }, { priority: 1, when: {}, template: 'mine' }, { when: { '//': 'all' }, template: 'other' }];
   assert.throws(() => resolveConfig(setup({ user: { flow: { select: branch } } })), /flow\.select\[0\]\.when\.branch: unknown key/);
-  assert.deepEqual(resolveConfig(setup({ project: { flow: { select: branch } } })).flow.select, [{ when: {}, template: 'other', layer: 'project' }]);
+  assert.deepEqual(resolveConfig(setup({ project: { flow: { select: branch } } })).flow.select, [{ when: {}, template: 'other', layer: 'project' }, SHIPPED]);
   // A repository never picks the step a run starts at.
   assert.throws(() => resolveConfig(setup({ project: { flow: { select: [{ when: {}, template: 'mine', step: 'write' }] } } })), /flow\.select\[0\]\.step: only the user's or local config/);
 });

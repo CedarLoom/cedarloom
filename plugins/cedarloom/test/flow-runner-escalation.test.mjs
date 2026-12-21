@@ -6,24 +6,31 @@ import { root, advanceFlowRun, startFlowRun, appendEvent, readJournal, watcher, 
 
 
 test('flow runner post-diff escalation: a build that changes a sensitive path raises the run to critical, whose security review then runs; one that does not keeps its class', async () => {
-  let state = await built('.github/workflows/ci.yml');
-  assert.deepEqual(state.escalations.map((e) => [e.fromRisk, e.toRisk, e.changedPaths]), [['routine', 'critical', ['.github/workflows/ci.yml']]]);
-  assert.equal(state.risk, 'critical');
-  assert.deepEqual(state.steps.map((s) => [s.step, s.status]), [['build', 'ok'], ['security', 'running']]);
-  state = await built('src/b.js');
-  assert.deepEqual([state.risk, state.escalations, state.outcome], ['routine', [], 'escalated']);
-  assert.deepEqual(state.steps.map((s) => s.step), ['build']);
-  // flow.select picks again for the files the build changed: a template that asks for more is taken, at the same class, and one that
-  // asks for less is not.
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
-  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), flow: { select: [{ when: { paths: ['docs/**'] }, template: 'guarded-strict' }, { when: { paths: ['src/**'] }, template: 'guarded' }] } }));
+  // The shipped rule picks builtin/build for critical work: here the run's own template stays, so the escalation alone shows.
+  const select = (rules) => writeFileSync(config, JSON.stringify({ ...JSON.parse(before), flow: { select: rules } }));
   try {
+    select([{ when: { risk: ['critical'] }, template: 'guarded' }]);
+    let state = await built('.github/workflows/ci.yml');
+    assert.deepEqual(state.escalations.map((e) => [e.fromRisk, e.toRisk, e.changedPaths]), [['routine', 'critical', ['.github/workflows/ci.yml']]]);
+    assert.equal(state.risk, 'critical');
+    assert.deepEqual(state.steps.map((s) => [s.step, s.status]), [['build', 'ok'], ['security', 'running']]);
+    state = await built('src/b.js');
+    assert.deepEqual([state.risk, state.escalations, state.outcome], ['routine', [], 'escalated']);
+    assert.deepEqual(state.steps.map((s) => s.step), ['build']);
+    // flow.select picks again for the files the build changed: a template that asks for more is taken, at the same class, and one that
+    // asks for less is not.
+    select([{ when: { paths: ['docs/**'] }, template: 'guarded-strict' }, { when: { paths: ['src/**'] }, template: 'guarded' }]);
     state = await built('docs/a.md');
     assert.deepEqual([state.risk, state.template, state.escalations.map((e) => [e.fromRisk, e.toRisk, e.template])], ['routine', 'guarded-strict', [['routine', 'routine', 'guarded-strict']]]);
     assert.deepEqual(state.steps.map((s) => [s.step, s.status]), [['build', 'ok'], ['security', 'running']]);
     state = await built('src/c.js', 'guarded-strict');
     assert.deepEqual([state.template, state.escalations], ['guarded-strict', []]);
     assert.deepEqual(state.steps.map((s) => [s.step, s.status]), [['build', 'ok'], ['security', 'running']]);
+    // With the shipped rule alone, a run raised to critical follows the full flow from there.
+    writeFileSync(config, before);
+    state = await built('.github/workflows/ci.yml');
+    assert.deepEqual([state.risk, state.template], ['critical', 'builtin/build']);
   } finally { writeFileSync(config, before); }
 });
 

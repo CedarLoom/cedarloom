@@ -349,5 +349,5 @@ export const TRIGGERS_SCHEMA = {
       },
     },
   },
-  description: 'Named declarative flow triggers merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch, and the project config only narrows and switches off.',
+  description: 'Named declarative flow triggers, the default trigger build on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch, and the project config only narrows and switches off.',
 } as const;

@@ -108,7 +108,7 @@ test('ready before: a step that fails closed holds the start, and steps that pas
   configWith([{ run: ['ok'] }]);
   withOrigin(() => assert.deepEqual(run().started, [2]));
   const runs = openFlowRuns().filter((r) => r.issue === 2);
-  assert.deepEqual(runs.map((r) => r.template), ['builtin/build']);
+  assert.deepEqual(runs.map((r) => r.template), ['builtin/plain']);
   stopFlowRun(runs[0].runId);
 });
 

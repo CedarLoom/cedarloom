@@ -66,7 +66,7 @@ export const SELECT_SCHEMA = {
       step: { type: 'string', pattern: STEP_ID.source, description: 'The step of the template the run starts at; not in the project config.' },
     },
   },
-  description: 'Rules that pick the flow template a run follows, the first that matches winning, each layer\'s before the ones of the layers before it; a project rule may pick only a template that runs the same or tighter gates and no more follow-ups than the owner\'s pick, and names no step.',
+  description: 'Rules that pick the flow template a run follows, the first that matches winning, each layer\'s before the ones of the layers before it, and a shipped rule last that picks builtin/build for critical work; a project rule may pick only a template that runs the same or tighter gates and no more follow-ups than the owner\'s pick, and names no step.',
 };
 
 function ruleErrors(rule: unknown, path: string, layer: SelectLayer, keys: KeyCheck): string[] {

@@ -50,8 +50,9 @@ export const FLOW: Flow & { conflictFollowUps: number } = {
     critical: { review: 1, fixRounds: 2, recheck: 'always', spec: true, securityReview: true },
   },
   points: { ready: { before: [] }, gate: { before: [] }, followUp: { conflict: null, redCi: [] }, merge: { before: [] }, review: { before: [], findings: [] }, pr: { before: [] } },
-  default: 'builtin/build',
-  select: [],
+  default: 'builtin/plain',
+  // The shipped rule, held as the user layer's last: critical work keeps the full flow, whatever flow.default says.
+  select: [{ when: { risk: ['critical'] }, template: 'builtin/build', layer: 'user' }],
   triggers: {},
 };
 export const GATE_FIELDS = Object.keys(FLOW.gates.routine) as (keyof Gate)[];
