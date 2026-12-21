@@ -6,13 +6,15 @@ import { executable } from '../../core/git.mts';
 import { validLogin } from '../../watcher/precheck.mts';
 import { AGENT_LINE } from '../../watcher/thread.mts';
 import type { AlertKind, Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from './contract.mts';
-import { mayBeNamed } from './contract.mts';
+import { mayBeNamed, noRules } from './contract.mts';
 import { repositoryEvents } from './events.mts';
 import { httpError } from '../issues/http.mts';
 
 type User = { id: number; username: string; bot?: boolean };
 type Member = { username: string; state: string; access_level: number };
-type Project = { path_with_namespace: string; default_branch: string | null; archived: boolean; forked_from_project?: unknown; namespace: { id: number; kind: string; full_path: string }; permissions?: { project_access: { access_level: number } | null; group_access: { access_level: number } | null }; only_allow_merge_if_pipeline_succeeds?: boolean; only_allow_merge_if_all_discussions_are_resolved?: boolean; merge_trains_enabled?: boolean };
+type Project = { path_with_namespace: string; default_branch: string | null; archived: boolean; forked_from_project?: unknown; namespace: { id: number; kind: string; full_path: string }; permissions?: { project_access: { access_level: number } | null; group_access: { access_level: number } | null }; only_allow_merge_if_pipeline_succeeds?: boolean; only_allow_merge_if_all_discussions_are_resolved?: boolean; merge_trains_enabled?: boolean; merge_method?: string };
+// A project's push rule (Premium, https://docs.gitlab.com/api/project_push_rules/), the parts branchRules reads.
+type PushRule = { reject_unsigned_commits?: boolean; commit_message_regex?: string | null; commit_message_negative_regex?: string | null; branch_name_regex?: string | null };
 type MergeRequest = {
   iid: number; state: string; title: string; description: string | null; web_url: string; author: User | null; source_branch: string; target_branch: string; source_project_id: number | null; target_project_id: number;
   labels: string[]; draft: boolean; sha: string | null; has_conflicts: boolean; detailed_merge_status: string; auto_merge?: boolean; merge_when_pipeline_succeeds?: boolean; created_at: string; updated_at: string; closed_at: string | null; merged_at: string | null;
@@ -209,7 +211,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
   // Every entry of a commit's tree.
   const treeOf = (repo: string, sha: string) => all<{ id: string; path: string; type: string; mode: string }>(`${at(repo)}/repository/tree?recursive=true&pagination=keyset&ref=${encodeURIComponent(sha)}`);
   const fileText = (repo: string, name: string, ref: string) => glab(`${at(repo)}/repository/files/${encodeURIComponent(name)}/raw?ref=${encodeURIComponent(ref)}`);
-  const protectedBranches = (repo: string) => all<{ name: string; push_access_levels: { access_level: number | null }[]; allow_force_push: boolean }>(`${at(repo)}/protected_branches`);
+  const protectedBranches = (repo: string) => all<{ name: string; push_access_levels: { access_level: number | null }[]; allow_force_push: boolean; code_owner_approval_required?: boolean }>(`${at(repo)}/protected_branches`);
   // The rules a protected branch keeps, by GitHub's names: no push, so a merge request only; no force push; no deletion.
   const rulesOf = (b: ReturnType<typeof protectedBranches>[number]) => [...(b.push_access_levels.every((l) => l.access_level === 0) ? ['pull_request'] : []), ...(b.allow_force_push ? [] : ['non_fast_forward']), 'deletion'];
 
@@ -309,16 +311,27 @@ export const gitlab = (run: Run): RepositoryProvider => {
       ...protectedBranches(repo).map((b): Ruleset => ({ target: 'branch', active: true, bypassed: false, include: [`refs/heads/${b.name}`], exclude: [], rules: rulesOf(b) })),
       ...all<{ name: string; create_access_levels: { access_level: number | null }[] }>(`${at(repo)}/protected_tags`).map((t): Ruleset => ({ target: 'tag', active: true, bypassed: false, include: [`refs/tags/${t.name}`], exclude: [], rules: ['update', 'deletion', ...(t.create_access_levels.every((l) => l.access_level === 0) ? ['creation'] : [])] })),
     ],
-    ruleTypes: (repo, branch) => [...new Set([...protectedBranches(repo).filter((b) => covers(b.name, branch)).flatMap(rulesOf), ...(project(repo).only_allow_merge_if_pipeline_succeeds ? ['required_status_checks'] : [])])],
-    // GitLab requires approvals by rule, not by the files changed: an unmet rule holds the merge as not_approved.
-    requiredReviewers: () => [],
-    // The most approvals one approval rule requires (a tier without approval rules answers 403 or 404: none), whether every discussion
-    // must be resolved; a pipeline GitLab requires is one, not a named check, and shows in the merge state.
-    pullRequestRules: (repo) => ({
-      approvals: Math.max(0, ...unless([403, 404], [], () => all<{ approvals_required: number }>(`${at(repo)}/approval_rules`)).map((r) => r.approvals_required)),
-      threadResolution: project(repo).only_allow_merge_if_all_discussions_are_resolved === true,
-      checks: [],
-    }),
+    // The protected branches that cover branch, the project's merge settings, its approval rules (a tier without them answers 403 or
+    // 404: none) and its push rule (Premium; 403 or 404 without it). Approvals are required by rule, not by the files changed, so no
+    // reviewer is required by file pattern; a required pipeline is one, not a named check, and shows in the merge state.
+    branchRules: (repo, branch) => {
+      const r = noRules();
+      const p = project(repo);
+      for (const b of protectedBranches(repo).filter((b) => covers(b.name, branch))) {
+        r.noDeletion = true;
+        r.noForcePush ||= !b.allow_force_push;
+        r.codeOwners ||= b.code_owner_approval_required === true;
+      }
+      r.linearHistory = p.merge_method === 'ff';
+      r.resolvedThreads = p.only_allow_merge_if_all_discussions_are_resolved === true;
+      r.approvals = Math.max(0, ...unless([403, 404], [], () => all<{ approvals_required: number }>(`${at(repo)}/approval_rules`)).map((a) => a.approvals_required));
+      const push = unless([403, 404], null, () => get<PushRule | null>(`${at(repo)}/push_rule`));
+      r.signedCommits = push?.reject_unsigned_commits === true;
+      if (push?.commit_message_regex) r.commitPattern.push({ operator: 'regex', pattern: push.commit_message_regex, negate: false });
+      if (push?.commit_message_negative_regex) r.commitPattern.push({ operator: 'regex', pattern: push.commit_message_negative_regex, negate: true });
+      if (push?.branch_name_regex) r.branchPattern.push({ operator: 'regex', pattern: push.branch_name_regex, negate: false });
+      return r;
+    },
     latestRelease: (repo) => all<{ tag_name: string }>(`${at(repo)}/releases?order_by=released_at&sort=desc`, 1)[0]?.tag_name ?? null,
     branchTip: (repo, branch) => get<{ commit: { id: string } }>(`${at(repo)}/repository/branches/${encodeURIComponent(branch)}`).commit.id,
     branchHead: (repo, branch) => unless([404], null, () => get<{ commit: { id: string } }>(`${at(repo)}/repository/branches/${encodeURIComponent(branch)}`).commit.id),

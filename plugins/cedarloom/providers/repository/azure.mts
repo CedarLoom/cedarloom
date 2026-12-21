@@ -6,8 +6,8 @@ import { checkStates } from '../../watcher/merge.mts';
 import { byAgent } from '../../watcher/thread.mts';
 import type { Post } from '../issues/contract.mts';
 import { conditionalGet, httpError, httpRunner, isNotFound, json, text as httpText } from '../issues/http.mts';
-import type { Check, CheckState, CiRun, ComparedFile, DefaultBranch, ListedPullRequest, OpenPullRequest, OpenPullRequests, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, ReviewComment, RepositoryProvider, RequiredReviewer, Ruleset, Run, RunJob, RunStep, Thread } from './contract.mts';
-import { mayBeNamed } from './contract.mts';
+import type { Check, CheckState, CiRun, ComparedFile, DefaultBranch, ListedPullRequest, OpenPullRequest, OpenPullRequests, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, ReviewComment, RepositoryProvider, Ruleset, Run, RunJob, RunStep, Thread } from './contract.mts';
+import { mayBeNamed, noRules } from './contract.mts';
 import { repositoryEvents } from './events.mts';
 
 const API_VERSION = '7.1';
@@ -1029,28 +1029,31 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       rules: [mapPolicyRuleType(cfg)],
     })),
 
-    ruleTypes: (repo, branch) => [...new Set(branchPolicies(repo, branch).map(mapPolicyRuleType))],
-
-    // Minimum number of reviewers sets the approvals, Comment requirements the thread resolution; build and status policies name checks.
-    pullRequestRules: (repo, branch) => {
+    // The branch's policies (https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies): minimum number of reviewers sets
+    // the approvals and, by its last iteration vote, the approval after the last push; comment requirements the thread resolution;
+    // build and status policies name checks; the merge type policy the allowed methods, linear without basic or semi-linear merge.
+    branchRules: (repo, branch) => {
+      const r = noRules();
       const found = branchPolicies(repo, branch);
       const typed = (id: string) => found.filter((cfg) => cfg.type?.id?.toLowerCase() === id);
-      return {
-        approvals: Math.max(0, ...typed('fa4e907d-c16b-4a4c-9dfa-4906e5d171dd').map((cfg) => Number(cfg.settings?.['minimumApproverCount']) || 0)),
-        threadResolution: typed('c6a1889d-b943-4856-b76f-9e46bb6b0df2').length > 0,
-        checks: [...new Set([...typed('0609b952-1397-4640-95ec-e00a01b2c241'), ...typed('cbdc66da-9728-4af8-aada-9a5a32e4a226')].map(policyName))],
-      };
+      const reviewers = typed('fa4e907d-c16b-4a4c-9dfa-4906e5d171dd');
+      r.approvals = Math.max(0, ...reviewers.map((cfg) => Number(cfg.settings?.['minimumApproverCount']) || 0));
+      r.lastPushApproval = reviewers.some((cfg) => cfg.settings?.['requireVoteOnLastIteration'] === true);
+      r.resolvedThreads = typed('c6a1889d-b943-4856-b76f-9e46bb6b0df2').length > 0;
+      r.requiredChecks = [...new Set([...typed('0609b952-1397-4640-95ec-e00a01b2c241'), ...typed('cbdc66da-9728-4af8-aada-9a5a32e4a226')].map(policyName))];
+      for (const cfg of typed('fa4e907d-c16b-4a4c-9dfa-4906e5d171de')) {
+        const allowed = (key: string) => cfg.settings?.[key] === true;
+        const own = [...(allowed('allowNoFastForward') ? ['merge' as const] : []), ...(allowed('allowSquash') ? ['squash' as const] : []), ...(allowed('allowRebase') || allowed('allowRebaseMerge') ? ['rebase' as const] : [])];
+        r.mergeMethods = (r.mergeMethods ?? own).filter((m) => own.includes(m));
+        r.linearHistory ||= !allowed('allowNoFastForward') && !allowed('allowRebaseMerge');
+      }
+      return r;
     },
 
     // Azure Repos has no releases.
     latestRelease: (repo) => {
       targetOf(repo);
       return null;
-    },
-
-    requiredReviewers: (repo, _branch): RequiredReviewer[] => {
-      targetOf(repo);
-      return [];
     },
 
     branchTip: (repo, branch) => {
