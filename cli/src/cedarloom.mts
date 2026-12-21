@@ -13,7 +13,7 @@ import { run, runLine } from './process.mts';
 import { AGENTS, type Command, type Doc, edit, isObject, keyOf, parse, REPO, same, Usage, USAGE } from './command.mts';
 import { agentIn, agentLine, allowMismatch, agySkillsInstall, below, claudeExtraMarketplaceFile, claudeHasKnownMarketplace, claudeLoadErrors, claudeMarketplaceLocation, claudeUserMarketplaceRef, configIn, configsOf, host, hostEach, installedList, installOf, type Labels, labelsFor, labelsOf, loaderPath, MARKETPLACE, onPath, PACKAGE, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, pluginFolder, pluginInstall, readSkillsPin, REPO_SOURCE, repoConfigOf, type Resolved, resolved, type SkillsPin, stateFolder, userFile, VERSION, versionOf, watcher, watcherAsync } from './plugin.mts';
 import { allGreen, cedarloomFile, cedarloomFiles, GOOD, labelled, type Listed, mergeSteps, type Note, openSteps, ownerRepositories, type PrCheck, printable, PUSH, readPolledPulls, releasedTag, todo, warn, watched, watchedRepos, watcherNotes } from './todo.mts';
-import { agySkillsInstalled, codexGuardProblems, codexSkillsInstalled, compare, copilotSkillsInstalled, doctor, extensionFindings, gib, LIMITS, readJson, real } from './doctor.mts';
+import { agySkillsInstalled, codexSkillsInstalled, compare, copilotSkillsInstalled, doctor, extensionFindings, gib, LIMITS, readJson, real } from './doctor.mts';
 function claudeSkillsInstalled(pin: SkillsPin): boolean {
   const records = (readJson(installedList()) as { plugins?: Record<string, unknown[]> } | undefined)?.plugins ?? {};
   return Object.hasOwn(records, `${pin.bundle}@${pin.marketplace}`);
@@ -694,10 +694,7 @@ function stop() {
   for (const k of s.kept) console.log(`kept, taken: ${k.repo}${k.pr === undefined ? '' : `#${k.pr}`} worker ${k.job}`);
 }
 
-// Codex runs a call whose hook cannot start, so the watcher, which starts Codex workers, does not start while Codex's guard would let one through.
-async function start(debug: boolean) {
-  const problems = await codexGuardProblems();
-  if (problems.length) throw new Error(`the watcher did not start: Codex runs a call whose guard hook cannot run, and its guard hook ${problems.map(printable).join('; ')}. Fix it, as \`cedarloom doctor\` shows under hooks:codex, or take codex out of the user config's agents.`);
+function start(debug: boolean) {
   const s = watcher('start', ...(debug ? ['--debug'] : []));
   // Under a user service, its file; without one, the supervisor's process.
   console.log(`watcher started, ${typeof s['service'] === 'string' ? `service ${s['service']}` : `process ${String(s['pid'])}`}, log ${String(s['log'])}`);

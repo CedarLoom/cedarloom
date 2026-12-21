@@ -1,7 +1,7 @@
 // PreToolUse guard entrypoint, in Node built-ins only: the guard loads inside the try, so a guard that cannot load or decide refuses
 // the call, as Claude Code's and Codex's deny. Claude Code blocks on a failed hook only through onFailure, Codex continues the call,
 // and Antigravity's adapter and OpenCode's shim map this deny to their own. The stderr line is what `cedarloom doctor` reports.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { text } from 'node:stream/consumers';
@@ -21,12 +21,15 @@ try {
   process.stderr.write(`cedarloom: ${reason}\n`);
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }));
   // The newest failure, for the watcher's log and `cedarloom doctor` (core/state.mts stateFolder, which this file cannot import):
-  // the owner learns of it without reading the agent's output. The call is refused whether or not it is written.
+  // the owner learns of it without reading the agent's output. The call is refused whether or not it is written. A new file renamed
+  // over it, so the watcher never reads half of one and a link or pipe at its path is replaced, not followed.
   try {
     const set = process.env['XDG_STATE_HOME'];
     const folder = join(set && isAbsolute(set) ? set : join(process.env['HOME'] || homedir(), '.local', 'state'), 'cedarloom', 'watcher');
     const agent = process.argv[process.argv.indexOf('--agent') + 1];
-    mkdirSync(folder, { recursive: true });
-    writeFileSync(join(folder, 'guard-failure.json'), `${JSON.stringify({ at: new Date().toISOString(), agent: process.argv.includes('--agent') && agent ? agent : 'claude', cause })}\n`);
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    const file = join(folder, 'guard-failure.json'), fresh = `${file}.${process.pid}.tmp`;
+    writeFileSync(fresh, `${JSON.stringify({ at: new Date().toISOString(), agent: process.argv.includes('--agent') && agent ? agent : 'claude', cause })}\n`, { flag: 'wx', mode: 0o600 });
+    renameSync(fresh, file);
   } catch { /* the refusal above stands */ }
 }

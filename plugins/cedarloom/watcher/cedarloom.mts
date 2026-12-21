@@ -24,6 +24,7 @@ import { budget, calls, onRateLimit } from '../core/registry.mts';
 import { DEFAULTS as HOST_DEFAULTS, endContainers, followUpThrottle, idleJobs, measureMachine, readMachine, type HostConfig, type Machine } from './capacity.mts';
 import { keepPoll, pastReadings, readResources, type Resources } from './resources.mts';
 import { BRANCH, escaped, watcherEnv } from './policy.mts';
+import { guardProblem } from '../hooks/guard/probe.mts';
 import { LEVELS, logLines, readLog, rotate, stamp, type Level, type LogLevel } from './log.mts';
 import { notify } from '../providers/notify/contract.mts';
 import { notifyUrl, send } from '../providers/notify/url.mts';
@@ -1166,16 +1167,27 @@ export async function checkMachine(machine: { incident: Incident | null }) {
   if (notification) await notify(notification, cfg.files.user, log);
 }
 
-// The guard's newest failure to run, which hooks/guard/guard.mts keeps in guard-failure.json: logged as an error and returned as the
-// owner's notice once, then marked noticed; null where there is none or it was noticed. A file that cannot be read throws.
-export function guardFailure(): string | null {
-  const file = join(DIR, 'guard-failure.json');
-  let failure: Record<string, unknown>;
-  try { failure = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; }
-  if (failure['noticed'] === true) return null;
-  const line = `the guard could not run on ${String(failure['agent']).slice(0, 40)} at ${String(failure['at']).slice(0, 40)} (${String(failure['cause']).slice(0, 200)}), so it refused the call: run cedarloom update, then cedarloom doctor`;
+// The guard's newest failure to run on this host, which hooks/guard/guard.mts keeps in guard-failure.json, and at the watcher's start
+// and hourly after, a guard hook that does not run (hooks/guard/probe.mts): logged as an error and returned as the owner's notice,
+// once per cause a day, as guard-noticed.json keeps; null where there is nothing new. A file that cannot be read throws.
+let probed = 0;
+export function guardFailure(now = Date.now()): string | null {
+  let failure: unknown = null;
+  if (now - probed >= HOUR) {
+    probed = now;
+    const problem = guardProblem();
+    if (problem) failure = { at: new Date(now).toISOString(), agent: 'every agent', cause: `its hook does not run: ${problem}` };
+  }
+  if (!failure) try { failure = JSON.parse(readFileSync(join(DIR, 'guard-failure.json'), 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; }
+  if (typeof failure !== 'object' || failure === null || typeof (failure as Record<string, unknown>)['at'] !== 'string') throw new Error('guard-failure.json holds no failure');
+  const kept = failure as { at: string; agent?: unknown; cause?: unknown };
+  const noticed = readJson<{ at?: string; cause?: unknown; sent?: number }>(join(DIR, 'guard-noticed.json'), {});
+  const cause = escaped(String(kept.cause).slice(0, 200));
+  if (noticed.at !== undefined && !(Date.parse(kept.at) > Date.parse(noticed.at))) return null;
+  if (cause === noticed.cause && now - (noticed.sent ?? 0) < 24 * HOUR) return null;
+  const line = `the guard could not run on ${escaped(String(kept.agent).slice(0, 40))} at ${escaped(kept.at.slice(0, 40))} (${cause}), so it refused the calls: run cedarloom update, then cedarloom doctor`;
   log(`guard: ${line}`, 'error');
-  writeFileSync(file, `${JSON.stringify({ ...failure, noticed: true })}\n`);
+  writeJson(join(DIR, 'guard-noticed.json'), { at: kept.at, cause, sent: now });
   return `CedarLoom: ${line}.`;
 }
 

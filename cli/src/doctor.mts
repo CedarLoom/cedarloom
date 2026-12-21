@@ -7,7 +7,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import { fileURLToPath } from 'node:url';
 import { run, started, startedLine } from './process.mts';
 import { type Doc, HOUR, isObject, same } from './command.mts';
-import { AGY_INSTALL, agyPlugin, agyPlugins, agySkillsInstall, below, claudeInstall, claudeLoadErrors, codexCache, codexHome, configsOf, enabledOf, copilotHome, entries, entryNames, GITHUB_REPO, host, hostEach, type Install, installedList, installOf, loaderOf, loaderPath, MARKETPLACE, newest, onPath, PLUGIN, PLUGIN_AGENTS, pluginAgent, readSkillsPin, REPO_SOURCE, type Resolved, resolving as userConfig, type SkillsPin, SOURCE, stateFolder, userFile, VERSION, versionOf, watcherAsync } from './plugin.mts';
+import { AGY_INSTALL, agyPlugin, agyPlugins, agySkillsInstall, below, claudeInstall, claudeLoadErrors, codexCache, codexHome, configsOf, enabledOf, copilotHome, entries, entryNames, GITHUB_REPO, host, hostEach, type Install, installedList, installOf, loaderOf, loaderPath, MARKETPLACE, newest, onPath, PLUGIN, PLUGIN_AGENTS, pluginAgent, readSkillsPin, REPO_SOURCE, type Resolved, type SkillsPin, SOURCE, stateFolder, userFile, VERSION, versionOf, watcherAsync } from './plugin.mts';
 import { printable, quoted, releasedTag } from './todo.mts';
 
 export function codexSkillsInstalled(pin: SkillsPin, tables?: Map<string, Record<string, string>>): boolean {
@@ -149,7 +149,7 @@ export async function doctor(json: boolean) {
     let failure: unknown;
     try { failure = JSON.parse(readFileSync(join(stateFolder(), 'guard-failure.json'), 'utf8')); } catch { /* none kept */ }
     const at = isObject(failure) && typeof failure['at'] === 'string' ? Date.parse(failure['at']) : Number.NaN;
-    if (!isObject(failure) || Number.isNaN(at) || Date.now() - at > 7 * 24 * 3_600_000) return line('guard', true, 'the guard ran on each call of the last 7 days');
+    if (!isObject(failure) || Number.isNaN(at) || Date.now() - at > 7 * 24 * 3_600_000) return line('guard', true, 'no guard failure kept on this host in the last 7 days');
     return line('guard', false, printable(`the guard could not run on ${String(failure['agent'])} at ${String(failure['at'])} (${String(failure['cause']).slice(0, 200)}) and refused the call: cedarloom update repairs an install; this check passes 7 days after the last failure`));
   };
   // notify.heartbeat of the user config, and the watcher's last ping, from heartbeat.json in its state folder.
@@ -967,16 +967,6 @@ function hooksOf(agent: AgentName, folder: string): Hook[] {
   const of = (event: string, name: string) => (events?.[event] ?? []).filter((g) => g.matcher === undefined || new RegExp(`^(?:${g.matcher})$`).test(name)).flatMap((g) => g.hooks ?? [g])
     .map((h): Hook => ({ event, cwd, tool, ...(h.args ? { argv: [program(h.command ?? ''), ...h.args.map((a) => a.replaceAll('${CLAUDE_PLUGIN_ROOT}', folder))] } : { line: h.command ?? '' }) }));
   return [...of('SessionStart', 'startup'), ...of('PreToolUse', tool)];
-}
-// Why Codex's guard would let a call through, [] where it refuses the planted merge or no Codex worker runs (Codex is not installed, not
-// in the user config's agents nor the plugin agent, or the guard is off): Codex runs a call whose hook cannot start, so `cedarloom
-// start` refuses while any holds. A config the loader cannot resolve is the watcher's to report.
-export async function codexGuardProblems(): Promise<string[]> {
-  const install = installOf('codex');
-  if (!install) return [];
-  const config = await userConfig().catch(() => undefined);
-  if (!config || !config.features.guard || (!config.agents.includes('codex') && pluginAgent() !== 'codex')) return [];
-  return (await hookRuns('codex', install.folder, true, false)).filter((p) => p.startsWith('PreToolUse ') || p.startsWith('the guard let'));
 }
 // Runs each hook of hooksOf once with planted input, as the agent would, in a temporary state and plugin data folder, so no state is
 // written. The problems found: no hook in the hook file, a hook that does not start, exits non-zero, prints output that is no JSON

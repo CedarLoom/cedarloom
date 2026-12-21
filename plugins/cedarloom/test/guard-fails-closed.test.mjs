@@ -78,9 +78,24 @@ test('opencode: a core module that fails to load refuses the guarded call and ke
   await assert.rejects(opencodeCall(broken('throws at import', { 'core/git.mts': "throw new Error('no git module');" })), /no git module/);
 });
 
-test('guard failure: the watcher notices the newest failure once', () => {
+test('guard failure: the watcher notices a kept failure once per cause a day', () => {
   mkdirSync(DIR, { recursive: true });
-  writeFileSync(join(DIR, 'guard-failure.json'), JSON.stringify({ at: '2026-12-21T04:00:00.000Z', agent: 'codex', cause: 'no import' }));
-  assert.match(guardFailure() ?? '', /the guard could not run on codex at 2026-12-21T04:00:00\.000Z \(no import\)/);
-  assert.equal(guardFailure(), null);
+  const keep = (at, cause) => writeFileSync(join(DIR, 'guard-failure.json'), JSON.stringify({ at, agent: 'codex', cause }));
+  const now = Date.parse('2026-12-21T05:00:00.000Z'), day = 24 * 3_600_000;
+  keep('2026-12-21T04:00:00.000Z', 'no import');
+  assert.notEqual(guardFailure(now), null);
+  assert.equal(guardFailure(now), null);
+  keep('2026-12-21T04:30:00.000Z', 'no import');
+  assert.equal(guardFailure(now), null);
+  keep('2026-12-21T04:40:00.000Z', 'no decision');
+  assert.notEqual(guardFailure(now), null);
+  keep('2026-12-22T06:00:00.000Z', 'no decision');
+  assert.notEqual(guardFailure(now + day + 1), null);
+});
+
+test('guard probe: a guard hook that does not start or cannot decide is a problem, a working one none', async () => {
+  const probe = async (root) => (await import(pathToFileURL(join(root, 'hooks/guard/probe.mts')).href)).guardProblem();
+  assert.equal(await probe(PLUGIN), null);
+  assert.notEqual(await probe(broken('throws at import')), null);
+  assert.notEqual(await probe(broken('throws at import', { 'hooks/guard/guard.mts': 'not javascript (' })), null);
 });

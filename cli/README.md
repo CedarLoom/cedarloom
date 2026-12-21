@@ -35,7 +35,6 @@ The app's zod readers are the source of the schemas: `pnpm --dir app run contrac
 Starts the watcher under a supervisor that starts it again after a crash or a kill, and the supervisor under a launchd agent (macOS) or, for a user with lingering, a systemd user unit (Linux), which start it again after a kill or a reboot ([Start and stop](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/index.md#start-and-stop)); it refuses while one runs.
 
 - It logs at the level of `watch.logLevel`, with `--debug` at `debug` ([Log](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/index.md#log)); `cedarloom update` restarts it at `watch.logLevel`.
-- It refuses while Codex's guard hook would let a call through, as `doctor`'s `hooks:codex` check runs it: Codex runs a call whose hook cannot start. It checks only where Codex holds the plugin, `codex` is in the user config's `agents` or is the plugin agent, and the guard is on.
 
 ### `cedarloom stop`
 
@@ -408,7 +407,7 @@ Checks the plugin's install, its setup on this machine and each agent's hooks, t
   - the cswap accounts through the plugin's accounts provider (one with `usageStatus` `relogin_required` or `no_credentials` fails; skipped while `accounts.claude` is `signed-in`, cswap is not on the PATH, or `host.json` sets `usage.enabled` to `false`);
   - free disk in the home folder against the watcher's 20 GiB floor;
   - the user config;
-  - the guard: whether it failed to run in the last 7 days, from `guard-failure.json` in the watcher's state folder, which the guard writes as it refuses a call it could not check; the watcher logs each failure as an error and sends it as a notice;
+  - the guard: whether it failed to run in the last 7 days, from `guard-failure.json` in the watcher's state folder, which the guard writes on this host as it refuses a call it could not check (a sandboxed worker's stays in its sandbox); the watcher logs the newest as an error and sends it as a notice, once per cause a day;
   - the heartbeat: a `note` line while the user config sets no `notify.heartbeat`; else the time of the watcher's last ping and whether it was sent, from `heartbeat.json` in its state folder, which fails when it was not sent, with `watcher.log` saying why and is skipped before the first ([Heartbeat](../docs/watcher/scheduled.md#heartbeat));
   - the repository and issue providers of the user config, and of each repository whose `repos` entry names its own, each marked `(experimental)` where it is ([Config](../docs/watcher/config.md#keys)); a repository's line fails when the loader refuses its config, and the first line when the installed plugin's loader prints no providers;
   - when the user config sets `workers.antigravityToken`, a passing line marking container-sandboxed Antigravity workers `(experimental, untested live)` ([Sandbox](../docs/providers/sandbox.md#the-container-sandboxes));
