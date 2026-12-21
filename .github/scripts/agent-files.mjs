@@ -3,10 +3,12 @@
 // core/models.json, the skills OpenCode registers, the Claude Code manifest's version, and Antigravity's rule from the output style.
 // git holds none of them but package.json, the plugin's workspace package (.gitignore): the build writes them into each host's
 // bundle, and running the plugin from its source needs them written into plugins/cedarloom first (docs/development.md#host-files).
-// Usage: node .github/scripts/agent-files.mjs [--check]   --check: exit 1 when package.json differs or a source is out of step.
+// Usage: node .github/scripts/agent-files.mjs [--check]   --check: exit 1 when package.json differs, git holds a host file or a
+// source is out of step.
 // Antigravity reads agents/, rules/ and hooks.json from the plugin root alone, so its files sit there, its manifest in
 // .antigravity-plugin/, and the Claude Code agents in claude-code/agents/, which the Claude Code manifest lists.
 // OpenCode loads the plugin folder itself: package.json names hooks/opencode.mts, which reads opencode/plugin.json.
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -276,6 +278,12 @@ if (isMain(import.meta.url)) {
     }
   }
   if (mode === '--check') {
+    // A host file git holds after all, such as one added with git add -f: the bundles would ship it unchecked.
+    const tracked = execFileSync('git', ['-C', root, 'ls-files', '-ci', '--exclude-standard', '--', 'plugins/cedarloom'], { encoding: 'utf8' }).split('\n').filter(Boolean);
+    for (const path of tracked) {
+      console.log(`::error::${path} is a host file agent-files.mjs writes; git holds none: git rm --cached ${path}`);
+      stale = true;
+    }
     for (const issue of skillsVersionIssues()) {
       console.log(`::error::${issue}`);
       stale = true;

@@ -576,7 +576,9 @@ function pluginAt(source: string, version: string, dir: string): { folder: strin
     if (!existsSync(writer)) throw new Error(`${version} has no .github/scripts/agent-files.mjs to write its host files`);
     // It reads front matter with yaml, which the checkout has not installed: it gets the folder this plugin loads yaml from.
     const yaml = fileURLToPath(import.meta.resolve('yaml'));
-    symlinkSync(yaml.slice(0, yaml.lastIndexOf(`${sep}node_modules${sep}`) + `${sep}node_modules`.length), join(checkout, 'node_modules'));
+    const at = yaml.lastIndexOf(`${sep}node_modules${sep}`);
+    if (at < 0) throw new Error(`${version}: yaml, which its agent-files.mjs reads, is in no node_modules folder of this plugin (${yaml})`);
+    symlinkSync(yaml.slice(0, at + `${sep}node_modules`.length), join(checkout, 'node_modules'));
     try {
       execFileSync(process.execPath, [writer], { cwd: checkout, env: { PATH: process.env['PATH'] ?? '' }, stdio: ['ignore', 'ignore', 'pipe'], timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true });
     } catch (e) {

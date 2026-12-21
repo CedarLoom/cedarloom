@@ -168,7 +168,7 @@ export function lintAgent(file) {
     const model = typeof fm.data.model === 'string' ? fm.data.model : '';
     if (model && !MODELS.includes(model)) errors.push(`${file}: model "${model}" is not one of ${MODELS.join(', ')}`);
   }
-  const at = file.lastIndexOf(`${sep}claude-code${sep}agents${sep}`);
+  const at = file.lastIndexOf(`${sep}instructions${sep}agents${sep}`);
   return [...errors, ...deadLinks(at < 0 ? dirname(file) : file.slice(0, at), [file])];
 }
 

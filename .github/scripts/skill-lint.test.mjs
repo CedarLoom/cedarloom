@@ -213,12 +213,12 @@ test('a plugin agent needs a name and description, a model alias, and no key plu
 });
 test('an agent links a plugin file through ${CLAUDE_PLUGIN_ROOT}, to a file that exists', () => {
   const plugin = mkdtempSync(join(tmpdir(), 'lint-'));
-  mkdirSync(join(plugin, 'claude-code', 'agents'), { recursive: true });
+  mkdirSync(join(plugin, 'instructions', 'agents'), { recursive: true });
   mkdirSync(join(plugin, 'skills', 'x'), { recursive: true });
   mkdirSync(join(plugin, '.claude-plugin'));
   writeFileSync(join(plugin, '.claude-plugin', 'plugin.json'), '{}');
   writeFileSync(join(plugin, 'skills', 'x', 'guide.md'), '# Part\n');
-  const file = join(plugin, 'claude-code', 'agents', 'a.md');
+  const file = join(plugin, 'instructions', 'agents', 'a.md');
   const lint = (body) => (writeFileSync(file, `---\nname: a\ndescription: "x"\n---\n\n${body}\n`), lintAgent(file));
   assert.deepEqual(lint('Read [guide](${CLAUDE_PLUGIN_ROOT}/skills/x/guide.md#part) and [site](https://example.com).'), []);
   for (const target of ['${CLAUDE_PLUGIN_ROOT}/skills/x/gide.md', '../../skills/x/guide.md']) {
