@@ -143,7 +143,7 @@ const UNUSED_FENCE_DAYS = 30;
 // How a session starts: here (the user answers its questions) or away.
 const MODES = ['here', 'away'];
 // Where opt-in decision records are written: off (default) or repo (docs/decisions/).
-export const DECISION_TARGETS = ['off', 'repo'] as const;
+const DECISION_TARGETS = ['off', 'repo'] as const;
 export type DecisionTarget = (typeof DECISION_TARGETS)[number];
 // The user config's keys; `monitor` holds the monitor's switches and the mishap log's folder, which mishap.mts reads and checks alone, and `rules` the
 // organization's rules file (organizationRules), and in a repos section that repository's local rules file (localRules). A project config holds
