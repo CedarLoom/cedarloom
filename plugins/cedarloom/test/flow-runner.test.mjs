@@ -742,6 +742,15 @@ test('flow runner checks gate app: a check its base branch binds to an app passe
   const classic = (app_id) => [required({ required_status_checks: [] }), branch({ enforcement_level: 'everyone', contexts: ['build'], checks: [{ context: 'build', app_id }] })];
   assert.equal((await run(classic(15368), [status])).steps.at(-1).status, 'running');
   assert.equal((await run(classic(-1), [status])).steps.at(-1).transition, 'approved');
+  // A review bot's checks hold no run: not one bound to the bot's own app, and not the bot's status of a name another app's bound run carries.
+  const botConfig = ['defaultBranchRef', { data: { repository: { defaultBranchRef: { name: 'main', target: { oid: 'a'.repeat(40), statusCheckRollup: { state: 'SUCCESS' }, history: { nodes: [] } } }, f0: { text: JSON.stringify({ reviewBots: { logins: ['review-bot[bot]'] } }), isTruncated: false } } } }];
+  const test = { name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS', checkSuite: { app: null, workflowRun: { databaseId: 1, workflow: { name: 'CI' } } } };
+  const botRun = { ...fromApp(77), conclusion: 'FAILURE', checkSuite: { app: { slug: 'review-bot', databaseId: 77 }, workflowRun: null } };
+  const own = await run([botConfig, required({ required_status_checks: [{ context: 'build', integration_id: 77 }] }), branch({})], [botRun, test]);
+  assert.deepEqual([own.outcome, own.steps.at(-1).transition], ['done', 'approved']);
+  const botStatus = { context: 'build', state: 'FAILURE', creator: { kind: 'Bot', login: 'review-bot' } };
+  const collision = await run([botConfig, ...bound], [botStatus, { ...fromApp(15368), conclusion: 'FAILURE' }, test]);
+  assert.deepEqual([collision.outcome, collision.steps.at(-1).status], [null, 'running']);
 });
 
 test('flow runner hidden file: a review step whose run worktree holds a file that differs from the head, hidden from git by the index, fails before its worker starts and names the file', async () => {
