@@ -255,6 +255,14 @@ const overrideGrades = {
   codex: { frontier: ['gpt-6.2-sol'], fast: ['gpt-6-luna'] },
 };
 
+const overrideChoicesDoc = {
+  risk: 'elevated',
+  steps: OVERRIDE_STEPS,
+  grades: overrideGrades,
+  choices: overrideChoices,
+  efforts: overrideEfforts,
+};
+
 const overridesOf = (texts: string[]): [number, unknown] => [
   200,
   {
@@ -292,16 +300,7 @@ test('the Queue view sets and clears the override of one step with a vendor, a m
     {
       ...dashboards,
       'GET /api/models': overrides,
-      'GET /api/model-choices': () => [
-        200,
-        {
-          risk: 'elevated',
-          steps: OVERRIDE_STEPS,
-          grades: overrideGrades,
-          choices: overrideChoices,
-          efforts: overrideEfforts,
-        },
-      ],
+      'GET /api/model-choices': () => [200, overrideChoicesDoc],
       'POST /api/models': (request) => {
         const body: { issue: string; texts: string[]; expect: string } = request.postDataJSON();
         sent.push(body);

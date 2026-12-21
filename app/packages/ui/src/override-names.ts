@@ -41,7 +41,6 @@ export const valueName = (kind: string, value: string, grades: Grades, vendor: s
   return kind === 'vendor' ? vendorName(value) : text('ui.model.effort-name', { effort: value });
 };
 
-/** The name of a step: the whole task or a flow step. */
 /** Where each effort text is valid, as `cedarloom model choices` gives it: alone, and with which agents. */
 export type Efforts = Readonly<Record<string, { alone: boolean; vendors: readonly string[] }>>;
 
@@ -51,6 +50,7 @@ export const effortFits = (efforts: Efforts, scope: string, value: string, vendo
   return where === undefined || (vendor === null ? where.alone : where.vendors.includes(vendor));
 };
 
+/** The name of a step: the whole task or a flow step. */
 export const scopeName = (scope: string): string => text('ui.model.scope-name', { scope });
 
 /**

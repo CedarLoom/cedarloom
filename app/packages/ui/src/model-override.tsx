@@ -106,7 +106,14 @@ type Kind = 'vendor' | 'model' | 'effort';
 const KINDS: readonly Kind[] = ['vendor', 'model', 'effort'];
 type Picks = Record<Kind, string | null>;
 // A scope's picks as shown, and as stored, the vendor it runs on (its own or the task's) and where each effort is valid.
-type Step = { scope: string; picks: Picks; stored: Picks; by: string | null; efforts: Efforts };
+type Step = {
+  scope: string;
+  picks: Picks;
+  stored: Picks;
+  by: string | null;
+  storedBy: string | null;
+  efforts: Efforts;
+};
 // The grades a model pick may name; any other model pick is a target of its own.
 const GRADES = new Set(['fast', 'standard', 'frontier']);
 const NONE: Picks = { vendor: null, model: null, effort: null };
@@ -157,7 +164,7 @@ const pairRefusal = ({ vendor, model }: Picks, grades: Grades): string | null =>
 // Why a step's picks cannot be set, or null: a vendor whose grade table has no model of the picked grade, or a pick the
 // class does not allow, which the choices, once read, list; a pick as stored is never refused, as the choices omit an explicit model.
 const refusalOf = (
-  { scope, picks, stored, by, efforts }: Step,
+  { scope, picks, stored, by, storedBy, efforts }: Step,
   choices: readonly string[] | null,
   grades: Grades,
 ): string | null => {
@@ -165,7 +172,8 @@ const refusalOf = (
   if (pair !== null) return pair;
   if (choices === null) return null;
   const unchanged = (kind: Kind): boolean => picks[kind] === stored[kind] && picks.vendor === stored.vendor;
-  if (picks.effort !== null && !unchanged('effort') && !effortFits(efforts, scope, picks.effort, by)) {
+  const effortKept = picks.effort === stored.effort && by === storedBy;
+  if (picks.effort !== null && !effortKept && !effortFits(efforts, scope, picks.effort, by)) {
     return text('ui.model.effort-vendor');
   }
   const refused = KINDS.find(
@@ -260,6 +268,19 @@ const StepButtons = ({
   </>
 );
 
+// picks with value for kind; a vendor that its effort is not valid with drops the effort.
+const pickedWith = (
+  picks: Picks,
+  kind: Kind,
+  value: string | null,
+  { scope, efforts }: { scope: string; efforts: Efforts },
+): Picks => {
+  const next = { ...picks, [kind]: value };
+  return kind === 'vendor' && value !== null && next.effort !== null && !effortFits(efforts, scope, next.effort, value)
+    ? { ...next, effort: null }
+    : next;
+};
+
 // The vendor, model and effort lists of one step.
 const StepPickers = ({
   scope,
@@ -291,7 +312,7 @@ const StepPickers = ({
       grades={grades}
       efforts={efforts}
       vendor={vendor}
-      set={(value) => change({ ...picks, [kind]: value })}
+      set={(value) => change(pickedWith(picks, kind, value, { scope, efforts }))}
     />
   ));
 
@@ -304,55 +325,50 @@ const settableOf = (step: Step, choices: readonly string[] | string | null, grad
 
 // One flow step's row: its vendor, model and effort lists, then Set and Clear for that step alone.
 const StepRow = ({
-  scope,
+  step,
   issue,
   choices,
-  picks,
   grades,
-  efforts,
-  vendor,
-  storedPicks,
   sending,
   change,
   send,
 }: {
-  scope: string;
+  step: Step;
   issue: string;
   choices: readonly string[] | string | null;
-  picks: Picks;
   grades: Grades;
-  efforts: Efforts;
-  vendor: string | null;
-  storedPicks: Picks;
   sending: boolean;
   change: (picks: Picks) => void;
   send: (picks: Picks) => void;
-}): ReactNode => (
-  <Group gap="xs" wrap="nowrap" role="group" aria-label={scopeName(scope)}>
-    <Text size="sm" w={70} fw={500}>
-      {scopeName(scope)}
-    </Text>
-    <StepPickers
-      scope={scope}
-      issue={issue}
-      choices={choices}
-      picks={picks}
-      grades={grades}
-      efforts={efforts}
-      vendor={vendor}
-      change={change}
-    />
-    <StepButtons
-      scope={scope}
-      issue={issue}
-      settable={settableOf({ scope, picks, stored: storedPicks, by: vendor, efforts }, choices, grades)}
-      stored={KINDS.some((kind) => storedPicks[kind] !== null) && readOf(choices) !== null}
-      sending={sending}
-      send={() => send(picks)}
-      clear={() => send(NONE)}
-    />
-  </Group>
-);
+}): ReactNode => {
+  const { scope, picks, efforts } = step;
+  return (
+    <Group gap="xs" wrap="nowrap" role="group" aria-label={scopeName(scope)}>
+      <Text size="sm" w={70} fw={500}>
+        {scopeName(scope)}
+      </Text>
+      <StepPickers
+        scope={scope}
+        issue={issue}
+        choices={choices}
+        picks={picks}
+        grades={grades}
+        efforts={efforts}
+        vendor={step.by}
+        change={change}
+      />
+      <StepButtons
+        scope={scope}
+        issue={issue}
+        settable={settableOf(step, choices, grades)}
+        stored={KINDS.some((kind) => step.stored[kind] !== null) && readOf(choices) !== null}
+        sending={sending}
+        send={() => send(picks)}
+        clear={() => send(NONE)}
+      />
+    </Group>
+  );
+};
 
 // The one line under the steps: why a step cannot be set, why a send failed, or the override as the owner reads it.
 const StatusLine = ({
@@ -453,6 +469,7 @@ const stepOf = (scope: string, picks: Picks, stored: readonly string[], efforts:
   picks,
   stored: picksOf(stored, scope),
   by: vendorOf(scope, picks, stored),
+  storedBy: vendorOf(scope, picksOf(stored, scope), stored),
   efforts,
 });
 
@@ -487,14 +504,10 @@ const ModelForm = ({ client, issue, read }: { client: Api; issue: string; read: 
       {scopes.map((scope) => (
         <StepRow
           key={scope}
-          scope={scope}
+          step={stepOf(scope, picksFor(scope), stored, efforts)}
           issue={issue}
           choices={choices}
-          picks={picksFor(scope)}
           grades={grades}
-          efforts={efforts}
-          vendor={vendorOf(scope, picksFor(scope), stored)}
-          storedPicks={picksOf(stored, scope)}
           sending={sending}
           change={(picks) => setPicked({ ...picked, [scope]: { picks, at: picked[scope]?.at ?? at } })}
           send={(picks) => sendScope(scope, picks)}
