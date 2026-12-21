@@ -110,7 +110,7 @@ async function runGate(command: string, args: string[], cwd: string, log: string
   const timer = setTimeout(() => endGroup(child.pid!), GATE_MS);
   let record = () => {};
   // The gate group is in a session of its own, so the signals that end this call must end it too.
-  const onSignal = () => { endGroup(child.pid!, true); record(); process.exit(1); };
+  const onSignal = () => { try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* ended */ } record(); process.exit(1); };
   const signals = ['SIGTERM', 'SIGINT', 'SIGHUP'] as const;
   for (const signal of signals) process.once(signal, onSignal);
   try { record = recordRun(child); } catch (e) {
