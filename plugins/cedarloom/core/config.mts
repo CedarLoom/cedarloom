@@ -2077,7 +2077,8 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
       }
     }
   }
-  for (const name of DEFAULT_TRIGGERS) if (!defaultsSwitched.has(name)) mergedTriggers[name]!.enabled = false;
+  // Every default trigger but build, which ships on, is off until a layer switches it.
+  for (const name of DEFAULT_TRIGGERS) if (name !== 'build' && !defaultsSwitched.has(name)) mergedTriggers[name]!.enabled = false;
   for (const [name, spec] of Object.entries(mergedTriggers)) {
     const errs = triggerShapeErrors(spec, `flow.triggers.${name}`);
     if (errs.length) throw new Refused(errs.map((e) => `${triggerPath.get(name) ?? 'cedarloom.json'}: ${e}`).join('\n'), triggerLayer.get(name) === 'project' ? 'project' : 'user');
@@ -2094,7 +2095,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     gates: Object.fromEntries(RISKS.map((risk) => [risk, Object.fromEntries(GATE_FIELDS.map((field) => [field, flowValue(['gates', risk, field], FLOW.gates[risk][field], (value, before) => looser(risk, field, value, before))]))])) as Flow['gates'],
     points: pointsOf(found),
     default: defaultFlow,
-    select: found.filter(({ layer }) => layer !== 'default').reduce<LayeredRule[]>((rules, { layer, settings }) => mergeSelectRules(rules, valueAt(settings, ['flow', 'select']), layer as SelectLayer, (v, at, allowed) => unknownKeys(v, at, allowed, layer === 'project' ? [] : undefined)).rules, []),
+    select: found.filter(({ layer }) => layer !== 'default').reduce<LayeredRule[]>((rules, { layer, settings }) => mergeSelectRules(rules, valueAt(settings, ['flow', 'select']), layer as SelectLayer, (v, at, allowed) => unknownKeys(v, at, allowed, layer === 'project' ? [] : undefined)).rules, structuredClone(FLOW.select)),
     triggers: mergedTriggers,
     batch: batchOf(),
   };

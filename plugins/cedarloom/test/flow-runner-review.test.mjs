@@ -120,9 +120,20 @@ test('flow runner template pick: a project rule is held to the owner\'s pick by 
 test('flow runner template pick: a project rule picks a template that leaves its reviews to the watcher only where the owner\'s pick does', () => {
   const project = clone();
   writeFileSync(join(project, 'cedarloom.json'), JSON.stringify({ flow: { select: [{ when: {}, template: 'builtin/plain' }] } }));
-  const pick = () => pickTemplate(resolveConfig({ project, repo: 'o/r' }).flow, { risk: 'routine', repo: 'o/r', paths: [], labels: [] }, pickAt(project, 'main', 'o/r'));
-  assert.throws(pick, /the project rule picking builtin\/plain: it leaves its reviews to the watcher, as builtin\/build does not/);
+  const pick = (risk = 'routine') => pickTemplate(resolveConfig({ project, repo: 'o/r' }).flow, { risk, repo: 'o/r', paths: [], labels: [] }, pickAt(project, 'main', 'o/r'));
+  // The owner's pick at routine is builtin/plain, which the rule may pick too; at critical it is builtin/build.
+  assert.equal(pick().template, 'builtin/plain');
+  assert.throws(() => pick('critical'), /the project rule picking builtin\/plain: it leaves its reviews to the watcher, as builtin\/build does not/);
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
-  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), flow: { default: 'builtin/plain' } }));
-  try { assert.equal(pick().template, 'builtin/plain'); } finally { writeFileSync(config, before); }
+  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), flow: { default: 'builtin/build' } }));
+  try { assert.throws(pick, /the project rule picking builtin\/plain: it leaves its reviews to the watcher, as builtin\/build does not/); } finally { writeFileSync(config, before); }
+});
+
+test('flow runner template pick: the shipped config picks builtin/build for critical work and builtin/plain for any other class, and a rule of the owner\'s comes before the shipped one', () => {
+  const project = clone();
+  const pick = (risk) => pickTemplate(resolveConfig({ project, repo: 'o/r' }).flow, { risk, repo: 'o/r', paths: [], labels: [] }, pickAt(project, 'main', 'o/r')).template;
+  assert.deepEqual(['routine', 'elevated', 'critical'].map(pick), ['builtin/plain', 'builtin/plain', 'builtin/build']);
+  const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
+  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), flow: { select: [{ when: { risk: ['critical'] }, template: 'builtin/plain' }] } }));
+  try { assert.equal(pick('critical'), 'builtin/plain'); } finally { writeFileSync(config, before); }
 });

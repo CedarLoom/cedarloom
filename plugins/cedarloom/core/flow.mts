@@ -56,8 +56,9 @@ export const FLOW: Flow & { conflictFollowUps: number } = {
     critical: { review: 1, fixRounds: 2, recheck: 'always', spec: true, securityReview: true },
   },
   points: { ready: { before: [] }, gate: { before: [] }, followUp: { conflict: null, redCi: [] }, merge: { before: [] }, review: { before: [], findings: [] }, pr: { before: [] } },
-  default: 'builtin/build',
-  select: [],
+  default: 'builtin/plain',
+  // The shipped rule, last: critical work starts on the full flow, whatever flow.default says. A run's second pick, after a step that writes, leaves it out.
+  select: [{ when: { risk: ['critical'] }, template: 'builtin/build', layer: 'default' }],
   triggers: {},
   batch: { enabled: false, flow: { routine: 'builtin/build', elevated: 'builtin/build' }, issues: 5, softFiles: 80, hardFiles: 100 },
 };

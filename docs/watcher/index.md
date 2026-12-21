@@ -1,6 +1,6 @@
 # The watcher
 
-The watcher is a Node script in the CedarLoom plugin that looks after your open pull requests and security alerts while no session does. Where you switch them on, it also builds the issues you mark ready and runs scheduled audits, and it cleans up after its workers. It runs no agent and spends no tokens until it starts a worker. This page explains how it works and how to start and stop it; the quick tour is [Lifecycle](https://cedarloom.github.io/cedarloom/lifecycle), each term is in [Concepts](https://cedarloom.github.io/cedarloom/concepts#terms).
+The watcher is a Node script in the CedarLoom plugin that looks after your open pull requests and security alerts while no session does. It also builds the issues you mark ready, where the default trigger `build` is on, as it is unless you switch it off, and runs scheduled audits where you switch them on, and it cleans up after its workers. It runs no agent and spends no tokens until it starts a worker. This page explains how it works and how to start and stop it; the quick tour is [Lifecycle](https://cedarloom.github.io/cedarloom/lifecycle), each term is in [Concepts](https://cedarloom.github.io/cedarloom/concepts#terms).
 
 The reference pages state every rule, default and failure case:
 
@@ -17,7 +17,7 @@ The watcher polls every 3 minutes, sooner after a change on a pull request it ha
 1. A red default branch gets a fix flow run ([Red default branch](follow-ups.md#red-default-branch)).
 2. A security alert gets a fix, by a flow run, or an issue for you ([Security alerts](scheduled.md#security-alerts)).
 3. An open pull request with a failed check, a merge conflict or a trusted request for changes gets a follow-up worker on its branch ([Follow-ups](follow-ups.md#follow-ups)).
-4. An issue you mark ready gets a [flow run](#flow-runs) of `builtin/build`, or of the template `flow.select` picks, where the default trigger `build` is on ([Ready issues](start-order.md#ready-issues)), and one you label `cl:shape` a flow run of `builtin/shape`, where `shape` is on ([Flow runs](#flow-runs)).
+4. An issue you mark ready gets a [flow run](#flow-runs) of `builtin/plain`, or `builtin/build` for critical work, or of the template another `flow.select` rule picks, where the default trigger `build` is on, as it is unless you switch it off ([Ready issues](start-order.md#ready-issues)), and one you label `cl:shape` a flow run of `builtin/shape`, where `shape` is on ([Flow runs](#flow-runs)).
 5. An audit that the default trigger `maintain` or `backlog` starts runs at its time ([Maintain and backlog runs](scheduled.md#maintain-and-backlog-runs)).
 6. Once nothing else waits, usage room that the next 7-day reset would discard goes to a bench run or a scoring batch, where `bench.auto` with `features.bench` or `scoring.auto` with `features.judge` is on ([Leftover runs](scheduled.md#leftover-runs)).
 
