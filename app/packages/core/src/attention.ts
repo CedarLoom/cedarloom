@@ -1,5 +1,5 @@
 import type { AttentionThresholds } from './config.ts';
-import type { SetupChecks } from './machine.ts';
+import type { HealthReport, SetupChecks } from './machine.ts';
 import type { OwnerSteps, WatcherOverview, WatcherRuns } from './watcher-control.ts';
 import type { TaskRecords } from './measures.ts';
 import type { UsageReport } from './capacity.ts';
@@ -14,6 +14,7 @@ import { lastRestart } from './watcher-runs.ts';
 export interface AttentionReads {
   overview: Pick<WatcherOverview, 'health' | 'pullRequests' | 'inProgress'> | null;
   setup: SetupChecks | null;
+  health: HealthReport | null;
   tasks: TaskRecords | null;
   steps: OwnerSteps | null;
   thresholds: AttentionThresholds | null;
@@ -70,6 +71,20 @@ const checkItems = (setup: SetupChecks, status: 'fail' | 'warn', stopped: boolea
       status === 'fail'
         ? red('attention.check-failed', { check: id, detail: text })
         : amber('attention.check-warned', { check: id, detail: text }),
+    );
+
+// The checks of cedarloom health with `status`, with when it last changed; the watcher checks repeat a stopped or stale watcher.
+const WATCHER_CHECKS: ReadonlySet<string> = new Set(['watcher-alive', 'watcher-poll-age']);
+const healthItems = (health: HealthReport | null, status: 'fail' | 'warn', repeated: boolean): Finding[] =>
+  (health?.checks ?? [])
+    .filter((check) => check.status === status && !(repeated && WATCHER_CHECKS.has(check.id)))
+    .map(({ id, value, threshold, since }) =>
+      (status === 'fail' ? red : amber)('attention.health', {
+        check: id,
+        value: String(value),
+        threshold: String(threshold),
+        since,
+      }),
     );
 
 // The pull requests that need the owner, then the owner steps that repeat none of them nor the stopped watcher.
@@ -147,21 +162,24 @@ const choiceItems = (reads: Pick<AttentionReads, 'choices' | 'marks'>, now: numb
 
 /**
  * Home's attention list from the reads that answered, red before amber: the watcher stopped or its last poll older than
- * the threshold, tasks that gave up within the threshold, failed checks, critical defaults taken for the owner in the last
- * day; then pull requests that need the owner, owner steps, checks with a warning, capped jobs, set-aside jobs, accounts
+ * the threshold, tasks that gave up within the threshold, failed checks and health checks, critical defaults taken for the owner in the last
+ * day; then pull requests that need the owner, owner steps, checks with a warning, health checks with a warning, capped jobs, set-aside jobs, accounts
  * near their usage lines, the watcher's restarts of the last 24 hours and the other defaults of the last day. `now` in
  * milliseconds.
  */
 export const attentionItems = (reads: AttentionReads, now: number): Finding[] => {
-  const { overview, setup, tasks, steps, thresholds, usage, runs } = reads;
+  const { overview, setup, health, tasks, steps, thresholds, usage, runs } = reads;
   const stopped = overview !== null && !overview.health.running;
+  const watcher = overview === null ? [] : watcherItems(overview, thresholds, now);
   return [
-    ...(overview === null ? [] : watcherItems(overview, thresholds, now)),
+    ...watcher,
     ...(tasks === null || thresholds === null ? [] : gaveUp(tasks, thresholds, now)),
     ...(setup === null ? [] : checkItems(setup, 'fail', stopped)),
+    ...healthItems(health, 'fail', watcher.length > 0),
     ...choiceItems(reads, now, true),
     ...ownerItems(overview, steps, stopped),
     ...(setup === null ? [] : checkItems(setup, 'warn', stopped)),
+    ...healthItems(health, 'warn', watcher.length > 0),
     ...(overview === null ? [] : cappedItems(overview)),
     ...(overview === null ? [] : setAsideItems(overview)),
     ...usageItems(usage, thresholds, now),

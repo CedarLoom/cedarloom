@@ -12,7 +12,7 @@ export type Log = (line: string, level?: 'info' | 'warn') => void;
 // send shows or sends text; userFile is the user config, which holds a provider's secret URL. It logs a failure and never throws.
 export type NotifyProvider = { name: string; send: (text: string, userFile: string | undefined, log: Log) => Promise<void> };
 
-export const NOTIFIERS: NotifyProvider[] = [desktop, ntfy, command];
+const NOTIFIERS: NotifyProvider[] = [desktop, ntfy, command];
 
 // A notification: to the log, then to each provider and each of more.
 export async function notify(text: string, userFile: string | undefined, log: Log, ...more: NotifyProvider[]) {

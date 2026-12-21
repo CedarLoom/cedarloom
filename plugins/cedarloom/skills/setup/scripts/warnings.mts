@@ -60,7 +60,7 @@ export function warnings(facts: Facts): string[] {
 }
 
 // One warning per experimental provider of a resolved config.
-export const providerWarnings = ({ providers, experimental }: { providers: Record<string, string>; experimental: string[] }) =>
+const providerWarnings = ({ providers, experimental }: { providers: Record<string, string>; experimental: string[] }) =>
   experimental.map((c) => `The ${c} provider ${providers[c]} is experimental: CedarLoom has not run it against a live account.`);
 
 // One warning when the user config configures a container-sandboxed Antigravity worker (workers.antigravityToken).
@@ -77,7 +77,7 @@ export const rosettaWarnings = (machines: Machine[]): string[] => machines.filte
 const firstLine = (e: unknown) => ((e as { stderr?: string }).stderr || (e as Error).message || '').split('\n')[0]?.replace(/[\p{Cc}\p{Cf}]/gu, '?') ?? '';
 
 // The facts from GitHub, and a warning for each read that failed: nothing it cannot read passes as safe.
-export function gather(repo: string, repository: RepositoryProvider): { facts: Facts; failed: string[] } {
+function gather(repo: string, repository: RepositoryProvider): { facts: Facts; failed: string[] } {
   const failed: string[] = [];
   const read = <T,>(what: string, get: () => T, fallback: T): T => {
     try {

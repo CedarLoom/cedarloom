@@ -14,7 +14,7 @@ import type { MergeStep } from '../core/flow.mts';
 import { runStep, stepName } from '../core/point-step.mts';
 import { TEMPLATE } from './run-journal.mts';
 
-export const POINT = 'merge.before';
+const POINT = 'merge.before';
 // The comment that names the steps holding a head at needsHuman never, once per head.
 export const MERGE_HELD = 'CedarLoom merge.before held';
 
@@ -24,7 +24,7 @@ export type MergeInput = { repo: string; pr: number; head: string; tree: string;
 export type Hold = { step: MergeStep; name: string; text: string };
 
 // The run that holds the merge checks of repo's pull request n, one per pull request.
-export const mergeRun = (repo: string, n: number) => `merge-${createHash('sha256').update(`${repo.toLowerCase()}#${n}`).digest('hex').slice(0, 16)}`;
+const mergeRun = (repo: string, n: number) => `merge-${createHash('sha256').update(`${repo.toLowerCase()}#${n}`).digest('hex').slice(0, 16)}`;
 
 // The tree of commit head in clone, read from the commit object once its bytes hash to head: a worker that shares the clone's git folder
 // can write an object file under any name. hookFreeGit's call first refuses a config that would make git run a command or fetch; the read

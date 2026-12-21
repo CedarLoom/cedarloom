@@ -1,29 +1,15 @@
 name: Pages
 
-# Builds the site in site/ on pull requests. Deploys two builds to GitHub Pages from GitHub Actions: the newest published
-# release at the root and main under /next/. The deploy runs after each run of the Release workflow, which
-# runs on every push to main, daily and by hand, and publishes the releases: a Release created with GITHUB_TOKEN starts
-# no `release` run, and a run started from a tag may not deploy to the github-pages environment. The Skills page reads the skill front
-# matter through .github/scripts/skills-doc.mjs, so that file is in the paths too, as are the app screenshots the app pages bundle.
+# Deploys two builds of the site in site/ to GitHub Pages from GitHub Actions: the newest published release at the root and main
+# under /next/. It deploys after a run of the Release workflow that published a release (the newest release's tag is that run's
+# commit and was published after that run started), on a push to main that changes the site (changes.mjs) and by hand. The merge
+# of a release pull request changes plugins/, so it deploys twice: on its push, with the previous release at the root, then after
+# its Release run, with the new one; the concurrency group runs them in order. A Release created with GITHUB_TOKEN starts no
+# `release` run, and a run started from a tag may not deploy to the github-pages environment. The job `site` of ci.yml checks the
+# site on pull requests and in the merge queue.
 on:
-  pull_request:
-    paths:
-      - 'site/**'
-      - 'README.md'
-      - 'SECURITY.md'
-      - 'docs/**'
-      - 'cli/README.md'
-      - 'app/docs/screenshots/**'
-      - 'plugins/**'
-      - '.claude-plugin/**'
-      - 'LICENSE'
-      - 'LICENSES/**'
-      - 'REUSE.toml'
-      - '.github/scripts/skills-doc.mjs'
-      - '.github/scripts/main.mjs'
-      - '.github/workflows/pages.yml'
-      # The pnpm of the site install.
-      - '.github/tools/**'
+  push:
+    branches: [main]
   # The run builds main and a release tag it looks up itself, and reads nothing of the Release run.
   workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: [Release]
@@ -35,31 +21,65 @@ permissions: {}
 # One deploy at a time: a deploy is never cancelled by the next run; it waits, and a newer waiting run replaces an older
 # one, which built the same refs or older ones.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  # Light for a release pull request that changes only versions and changelogs: the site is unchanged.
-  release-pr:
-    permissions: { contents: read }
-    uses: LandinHaus/workflows/.github/workflows/release-pr.yml@6e321159371bfeddf2718ba899ec216db65cdb5d # v0.13.2
+  # Whether this run deploys: a manual run from main always; a push when its change reaches the site; a Release run when the
+  # newest published release's tag is that run's commit and was published after the run started, so only the run that published it.
+  due:
+    if: github.repository == 'CedarLoom/cedarloom' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      deploy: ${{ steps.due.outputs.deploy }}
+    steps:
+      - if: ${{ github.event_name == 'push' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: due
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_STARTED: ${{ github.event.workflow_run.run_started_at }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          case "$EVENT" in
+            workflow_dispatch) deploy=true ;;
+            push) deploy=$(node .github/scripts/changes.mjs push "$BEFORE" | sed -n 's/^site=//p') ;;
+            workflow_run)
+              newest=$(gh release list --repo "$REPO" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName,publishedAt \
+                --jq 'sort_by(.publishedAt) | last // empty | [.tagName, .publishedAt] | @tsv')
+              deploy=false
+              if [ -n "$newest" ]; then
+                IFS=$'\t' read -r tag published <<< "$newest"
+                tagged=$(gh api "repos/$REPO/commits/$tag" --jq .sha)
+                # ISO 8601 UTC times compare as strings.
+                if [ -n "$RUN_STARTED" ] && [ "$tagged" = "$RUN_SHA" ] && [[ ! "$published" < "$RUN_STARTED" ]]; then deploy=true; fi
+              fi ;;
+          esac
+          [ "$deploy" = true ] || [ "$deploy" = false ] || { echo "::error::no deploy decision for $EVENT"; exit 1; }
+          echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
 
   build:
-    needs: release-pr
-    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && github.repository == 'CedarLoom/cedarloom' }}
+    needs: due
+    if: needs.due.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read
-    env:
-      DEPLOY: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           path: next
       - id: release
-        if: env.DEPLOY == 'true'
         name: Newest release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -72,8 +92,7 @@ jobs:
             exit 1
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-      - if: env.DEPLOY == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: refs/tags/${{ steps.release.outputs.tag }}
@@ -94,50 +113,36 @@ jobs:
       - name: Types
         working-directory: next/site
         run: pnpm run typecheck
-      # onBrokenLinks, onBrokenAnchors and onBrokenMarkdownLinks are `throw`: a broken link fails each build. A pull
-      # request builds the root mode, which the release tag builds later and no push can fix.
+      # onBrokenLinks, onBrokenAnchors and onBrokenMarkdownLinks are `throw`: a broken link fails each build.
       - name: Build
         working-directory: next/site
         env:
-          SITE_NEXT: ${{ env.DEPLOY }}
+          SITE_NEXT: 'true'
           SITE_RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: pnpm run build
-      # Lighthouse in the runner's Chrome, light and dark mode: fails below an accessibility score of 95 or on a contrast
-      # failure (site/lighthouserc.cjs). Not on a deploy: its build of main serves under /next/, which the audited URLs miss.
-      - if: env.DEPLOY != 'true'
-        name: Accessibility
-        working-directory: next/site
-        run: pnpm run a11y
-      - if: env.DEPLOY == 'true'
-        name: Install the release's plugin packages
+      - name: Install the release's plugin packages
         working-directory: release
         run: pnpm install --frozen-lockfile --ignore-scripts
-      - if: env.DEPLOY == 'true'
-        name: Install the release
+      - name: Install the release
         working-directory: release/site
         run: pnpm install --frozen-lockfile --ignore-scripts
-      - if: env.DEPLOY == 'true'
-        name: Build the release
+      - name: Build the release
         working-directory: release/site
         env:
           SITE_RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: pnpm run build
-      - if: env.DEPLOY == 'true'
-        name: Put main under /next/
+      - name: Put main under /next/
         run: |
           test ! -e release/site/build/next
           cp -R next/site/build release/site/build/next
           # static/llms.txt links the release pages; the /next/ copy links the /next/ pages.
           sed -i 's#https://cedarloom.github.io/cedarloom/#https://cedarloom.github.io/cedarloom/next/#' release/site/build/next/llms.txt
-      - if: env.DEPLOY == 'true'
-        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: release/site/build
 
-  # `!cancelled()` and the build result: without a status function the `if` is an implicit `success()`, which a skipped
-  # release-pr (it runs on release pull requests only) further up the needs chain turns into a skipped deploy.
   deploy:
-    if: ${{ !cancelled() && needs.build.result == 'success' && github.repository == 'CedarLoom/cedarloom' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && github.ref == 'refs/heads/main' }}
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -154,7 +159,7 @@ jobs:
 
   # A deploy that a built main run skips fails the run and shows in its summary, instead of passing green.
   deployed:
-    if: ${{ !cancelled() && needs.build.result == 'success' && github.repository == 'CedarLoom/cedarloom' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && github.ref == 'refs/heads/main' }}
     needs: [build, deploy]
     runs-on: ubuntu-latest
     timeout-minutes: 5

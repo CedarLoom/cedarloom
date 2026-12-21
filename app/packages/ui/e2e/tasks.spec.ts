@@ -6,7 +6,7 @@ import {
   accessible,
   viewLink,
   type Reply,
-  changesWith,
+  viewWith,
   machine,
   overview,
   dashboards,
@@ -117,7 +117,7 @@ test('a queued task shows its board card: title, state, blockers, place in the s
   page,
 }) => {
   await page.clock.setFixedTime(new Date('2026-11-19T06:10:00.000Z'));
-  await changesWith(
+  await viewWith(
     page,
     { ...machine, ...dashboards, 'GET /api/tasks': () => [200, { tasks: [queuedTask] }] },
     `/tasks/${encodeURIComponent('acme/app 15 null 2026-11-19T05:00:00.000Z')}`,
@@ -211,7 +211,7 @@ test('long lists show their first 50 tasks, 10 merged and held rows and 10 done 
   await expect(panel.getByRole('button', { name: 'acme/app#100' })).toBeFocused();
 
   await page.clock.setFixedTime(new Date('2026-11-19T06:10:00.000Z'));
-  await changesWith(page, { ...machine, ...dashboards, 'GET /api/overview': () => [200, longOverview] }, '/');
+  await viewWith(page, { ...machine, ...dashboards, 'GET /api/overview': () => [200, longOverview] }, '/');
   const merged = panel.locator('#overview-merged');
   await expect(merged.locator('tbody tr')).toHaveCount(10);
   await expect(panel.locator('#overview-held tbody tr')).toHaveCount(10);
@@ -237,7 +237,7 @@ test('long lists show their first 50 tasks, 10 merged and held rows and 10 done 
 test('a link to the tasks per day scrolls there once the tasks answer after the overview', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
   const tasksHeld = Promise.withResolvers<void>();
-  await changesWith(
+  await viewWith(
     page,
     {
       ...machine,

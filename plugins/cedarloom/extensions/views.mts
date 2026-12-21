@@ -3,8 +3,7 @@
 // (extension-views/<id>/<view>.json). `ext view` prints a kept output while it is younger than twice the interval and of the
 // approval (commit and settings) that is current, else runs the command at once. Every run holds the store lock, so no update,
 // setting change or removal of the extension happens while its code runs or its output is kept.
-import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { withLockAsync } from '../core/lock.mts';
 import { stateFolder } from '../core/state.mts';
@@ -12,6 +11,7 @@ import { escaped } from '../core/policy.mts';
 import { ID, isObject, NAME } from './manifest.mts';
 import { runExtensionCommand } from './run.mts';
 import { approvalOf, MAX_JSON_FILE_BYTES, readRegularJsonFile, storeLock, verifyStoreDir } from './verify.mts';
+import { writeFileAtomic } from '../shared/atomic-write.mts';
 
 const MINUTE = 60_000;
 // A kept output holds the command's data with its time and approval. The data is the JSON a run printed, at most 1 MiB, written
@@ -58,11 +58,7 @@ function keep(file: string, approval: string, run: Run): void {
   let text = `${JSON.stringify({ ...run, approval })}\n`;
   if (Buffer.byteLength(text) > MAX_KEPT_BYTES) text = `${JSON.stringify({ at: run.at, error: 'output too large to keep', approval })}\n`;
   mkdirSync(join(file, '..'), { recursive: true, mode: 0o700 });
-  const tmp = `${file}.${randomUUID()}.tmp`;
-  try {
-    writeFileSync(tmp, text, { flag: 'wx', mode: 0o600 });
-    renameSync(tmp, file);
-  } finally { rmSync(tmp, { force: true }); }
+  writeFileAtomic(file, text);
 }
 
 // Runs view's command holding the store lock, and keeps its output where the view sets `refresh` and the extension is approved;

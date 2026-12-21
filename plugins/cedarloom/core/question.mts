@@ -136,8 +136,8 @@ export function choiceIn(question: string, reply: string): Choice | null {
   return label === undefined || label.includes('<') ? null : { letter, label };
 }
 
-export type AnswerEdit = { editedAt: string; editor: string | null; diff: string | null };
-export type AnswerPost = {
+type AnswerEdit = { editedAt: string; editor: string | null; diff: string | null };
+type AnswerPost = {
   id: string;
   databaseId?: string | null;
   url: string;
@@ -148,7 +148,7 @@ export type AnswerPost = {
   edits?: AnswerEdit[];
   editsTruncated?: boolean;
 };
-export type AnswerReview = { author: string | null; association?: string; body: string; at: string; state?: string };
+type AnswerReview = { author: string | null; association?: string; body: string; at: string; state?: string };
 export type AnswerInput = {
   kind: 'Issue' | 'PullRequest';
   state: string;
@@ -164,7 +164,7 @@ export type AnswerInput = {
   text?: string;
   question?: string;
 };
-export type AnswerResult =
+type AnswerResult =
   | { ok: true; letter: Letter; label: string; body: string; question: { id: string; databaseId: string | null; url: string; at: string } }
   | { ok: false; reason: string };
 
@@ -238,8 +238,8 @@ function resolveIssueQuestion(issue: AnswerPost, viewer: string): { post: Answer
 const PUSH = ['ADMIN', 'MAINTAIN', 'WRITE'];
 const ISO_DATETIME = /^\d{4}-\d{2}-\d{2}T/;
 
-export type QuestionCheckInput = Omit<AnswerInput, 'letter' | 'text' | 'question'>;
-export type OpenQuestion = {
+type QuestionCheckInput = Omit<AnswerInput, 'letter' | 'text' | 'question'>;
+type OpenQuestion = {
   id: string;
   recommended?: Letter;
   options: { letter: Letter; label: string; recommended?: true }[];
@@ -313,7 +313,7 @@ function findOpenQuestion(input: QuestionCheckInput, questionRef?: string): Foun
 }
 
 // Extracts the active unanswered CedarLoom question (id and contiguous A..D options) using the same validation rules as checkAnswer.
-export function openQuestion(input: QuestionCheckInput): OpenQuestion | null {
+function openQuestion(input: QuestionCheckInput): OpenQuestion | null {
   const found = findOpenQuestion(input);
   if (!found.ok) return null;
   const plain = withoutFences(found.newest.post.body);
@@ -333,7 +333,7 @@ export function openQuestion(input: QuestionCheckInput): OpenQuestion | null {
 
 // Validates an owner answer against a freshly read pull request or issue, without I/O. Returns the comment body to post as the owner
 // (without the agent line) or why the answer is refused.
-export function checkAnswer(input: AnswerInput): AnswerResult {
+function checkAnswer(input: AnswerInput): AnswerResult {
   const rawLetter = typeof input.letter === 'string' ? input.letter.trim().toUpperCase() : '';
   if (!(LETTERS as readonly string[]).includes(rawLetter)) return { ok: false, reason: `not an option letter (A to D): ${String(input.letter)}` };
   const letter = rawLetter as Letter;

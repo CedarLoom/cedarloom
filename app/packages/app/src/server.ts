@@ -4,7 +4,7 @@ import { inspect } from 'node:util';
 import helmet from '@fastify/helmet';
 import swagger from '@fastify/swagger';
 import { type Code, type Params, printableLines } from '@cedarloom/core';
-import { StepFailed, watchedRepos } from '@cedarloom/use-cases';
+import { watchedRepos } from '@cedarloom/use-cases';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import {
   jsonSchemaTransform,
@@ -14,9 +14,10 @@ import {
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { apiRoutes, ERRORS, type Project } from './api.ts';
+import { ERRORS } from './api.ts';
 import { artifactRoutes } from './artifact-route.ts';
 import { eventRoutes } from './events-route.ts';
+import { historyRoutes } from './history-route.ts';
 import { lastAnswer } from './last-answer.ts';
 import { liveLogRoutes } from './live-log-route.ts';
 import { metricsRoutes, timeRoutes } from './metrics-api.ts';
@@ -30,7 +31,6 @@ export interface ServerOptions {
   session: Session;
   /** Where errors the client does not see go: the server's terminal. */
   log: (text: string) => void;
-  project: Project;
   machine: Machine;
   /** The built UI's folder; the server starts without it and answers 404 for its files. */
   ui: string;
@@ -55,18 +55,17 @@ const requestError = (error: unknown): error is FastifyError & { statusCode: num
   return typeof code === 'string' && code.startsWith('FST_ERR_') && typeof statusCode === 'number' && statusCode < 500;
 };
 
-// depth null: the default hides a finding's params, such as the path of a recovery.skipped in StepFailed.
+// depth null: the default hides the params of a refusal or finding an error holds.
 const printed = (error: unknown): string => `${printableLines(inspect(error, { depth: null }))}\n`;
 
-// Anything else is internal, a thrown non-Error too; a failed step's 500 names its change, whose earlier steps may have written.
+// Anything else is internal, a thrown non-Error too.
 const errors = (app: FastifyInstance, log: (text: string) => void): void => {
   app.setErrorHandler((error: FastifyError, req, reply) => {
     if (requestError(error)) return reply.code(error.statusCode).send(badRequest(error));
     // The request stream's own error (a client gone mid-body), which Fastify's body reader passes on.
     if (error instanceof Error && error === req.raw.errored) return reply.code(400).send(refusal('api.bad-request'));
     log(printed(error));
-    const change = error instanceof StepFailed ? { change: error.change } : {};
-    return reply.code(500).send({ ...refusal('api.internal'), ...change });
+    return reply.code(500).send(refusal('api.internal'));
   });
   app.setNotFoundHandler((_req, reply) => reply.code(404).send(refusal('api.not-found')));
 };
@@ -163,14 +162,7 @@ const SERVER = {
 } as const;
 
 /** The local server: session security on every request, Refusal bodies for every error, the API and the UI's files. */
-export const buildServer = async ({
-  session,
-  log,
-  project,
-  machine,
-  ui,
-  metrics,
-}: ServerOptions): Promise<FastifyInstance> => {
+export const buildServer = async ({ session, log, machine, ui, metrics }: ServerOptions): Promise<FastifyInstance> => {
   const app = Fastify(SERVER);
   app.server.on('request', (req, res) => track(req.socket, res));
   // Zod schemas validate requests and responses and make the OpenAPI document; swagger collects the routes added after it.
@@ -206,13 +198,13 @@ export const buildServer = async ({
   });
   errors(app, log);
   sessionRoutes(app, session);
-  // One watch list in memory: Changes finds a watched clone in the one the watcher routes show.
+  // One watch list in memory, which the watcher routes show.
   const repos = lastAnswer(() => watchedRepos(machine.exec), machine.now);
-  apiRoutes(app, project, machine, repos);
   watcherRoutes(app, machine, repos, (error) => log(printed(error)));
   eventRoutes(app, machine.watcher, (error) => log(printed(error)));
   liveLogRoutes(app, machine, (error) => log(printed(error)));
   artifactRoutes(app, machine);
+  historyRoutes(app, machine);
   metricsRoutes(app, metrics);
   uiRoutes(app, ui);
   return app;

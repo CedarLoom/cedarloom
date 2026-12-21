@@ -45,7 +45,8 @@ import {
   improvements,
   rubricScores,
   scoreEstimate,
-  scoreTask,
+  scoreTasks,
+  scoreUnscored,
   proposalDismiss,
   proposalFile,
   proposalList,
@@ -1353,9 +1354,23 @@ describe('score tokens and confirmation', () => {
       },
     });
     expect(ran).toEqual(['cedarloom score acme/site#7 --dry-run --json']);
-    const graded = await scoreTask(exec, { task: 'acme/site#7' });
+    const graded = await scoreTasks(exec, { tasks: ['acme/site#7'] });
     expect(graded).toEqual({ ok: true, value: 'acme-site-7-1: efficiency efficient (1, passed): Clean.\n' });
     expect(ran).toEqual(['cedarloom score acme/site#7 --dry-run --json', 'cedarloom score acme/site#7']);
+  });
+
+  it('score many: reads the unscored tasks with --dry-run, and grades several picked tasks in one command', async () => {
+    const { exec, ran } = fake({
+      'cedarloom score --unscored --dry-run --json': printed(recorded('score-unscored.json')),
+      'cedarloom score acme/site#7 acme/site#9': printed('acme/site#7: a: efficiency efficient (1, passed): Clean.\n'),
+    });
+    const unscored = await scoreUnscored(exec);
+    expect(unscored.ok && unscored.value.tasks.map(({ task, tokens }) => [task, tokens])).toEqual([
+      ['acme/site#7', 14_200],
+      ['acme/site#9', 6_800],
+    ]);
+    expect((await scoreTasks(exec, { tasks: ['acme/site#7', 'acme/site#9'] })).ok).toBe(true);
+    expect(ran).toEqual(['cedarloom score --unscored --dry-run --json', 'cedarloom score acme/site#7 acme/site#9']);
   });
 });
 
@@ -1390,6 +1405,7 @@ describe('the mishap log', () => {
 const unread: AttentionReads = {
   overview: null,
   setup: null,
+  health: null,
   tasks: null,
   steps: null,
   thresholds: { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 },

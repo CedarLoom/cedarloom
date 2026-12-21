@@ -14,15 +14,15 @@ import { read, rows, scope, since, tasksFile } from './tasks.mts';
 
 // scope, key: where a config write went, key as `config set` takes it; before and after: the values, null where redacted (a secret
 // key, or a value holding a URL with a path) or unset.
-export type Config = { scope: string; key: string; before: unknown; after: unknown; redacted: boolean };
-export type Recorded = { at: string; actor: 'cli' | 'app'; command: string; target: string; repo: string | null; outcome: 'ok' | 'refused'; reason: string | null; config: Config | null };
-export type Entry = { at: string; kind: 'action' | 'task' | 'choice'; actor: 'cli' | 'app' | 'watcher'; repo: string | null; command: string; target: string; outcome: string | null; reason: string | null; config: Config | null };
+type Config = { scope: string; key: string; before: unknown; after: unknown; redacted: boolean };
+type Recorded = { at: string; actor: 'cli' | 'app'; command: string; target: string; repo: string | null; outcome: 'ok' | 'refused'; reason: string | null; config: Config | null };
+type Entry = { at: string; kind: 'action' | 'task' | 'choice'; actor: 'cli' | 'app' | 'watcher'; repo: string | null; command: string; target: string; outcome: string | null; reason: string | null; config: Config | null };
 
 const text = (v: unknown) => (typeof v === 'string' && v ? v : null);
 const safe = (v: unknown) => { const t = text(v); return t === null ? null : redact(t); };
 
 // The line of a recorded action, from the command's JSON: only its own fields, so no other text reaches the file.
-export function recorded(json: string, at = new Date().toISOString()): Recorded {
+function recorded(json: string, at = new Date().toISOString()): Recorded {
   const r = JSON.parse(json) as Record<string, unknown>;
   const c = r['config'] as Record<string, unknown> | null | undefined;
   if (!['cli', 'app'].includes(String(r['actor'])) || !['ok', 'refused'].includes(String(r['outcome'])) || !text(r['command']) || !text(r['target'])) throw new Error('not an action: actor, command, target and outcome are required');
@@ -33,7 +33,7 @@ export function recorded(json: string, at = new Date().toISOString()): Recorded 
 }
 
 // The entries since from (an ISO time) of the repository named, newest first; a line that is no action is skipped.
-export function history(from: string, repo?: string): Entry[] {
+function history(from: string, repo?: string): Entry[] {
   const keep = scope(repo === undefined ? [] : [repo], []);
   const actions = rows<Recorded>(ACTIONS).filter((a): a is Recorded => typeof a.at === 'string' && !Number.isNaN(Date.parse(a.at)) && typeof a.command === 'string' && typeof a.target === 'string')
     .map((a): Entry => ({ at: a.at, kind: 'action', actor: a.actor === 'app' ? 'app' : 'cli', repo: a.repo ?? null, command: a.command, target: a.target, outcome: a.outcome ?? null, reason: a.reason ?? null, config: a.config ?? null }));

@@ -1,9 +1,10 @@
-import { writeFileSync } from 'node:fs';
-import { constants } from 'node:os';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { constants, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { readFound } from './project-files.ts';
-import { fresh } from './test-fixtures.ts';
+
+const fresh = (): string => mkdtempSync(join(tmpdir(), 'cedarloom-files-'));
 
 // fstat reports size 0 while `reportsEmpty.on`, as procfs does for files that hold bytes.
 const reportsEmpty = vi.hoisted(() => ({ on: false }));
