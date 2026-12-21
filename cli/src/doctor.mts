@@ -111,7 +111,7 @@ export async function doctor(json: boolean) {
   };
   const installed = async (plugin: Install): Promise<Check[]> => {
     let min: number[] | undefined;
-    try { min = versionOf(String(JSON.parse(readFileSync(join(plugin.folder, '.claude-plugin', 'plugin.json'), 'utf8'))?.engines?.['claude-code'] ?? '')); } catch { /* reported below */ }
+    try { min = versionOf(String(JSON.parse(readFileSync(join(plugin.folder, 'core', 'release.json'), 'utf8'))?.claudeCode ?? '')); } catch { /* reported below */ }
     const claude = onPath('claude');
     const [cc, cfg, watching] = await Promise.all([
       claude ? started(claude, ['--version'], LIMITS) : { status: 127, stdout: '', stderr: 'claude is not on the PATH' },

@@ -866,14 +866,14 @@ const RUN_VARS = /^(PATH|HOME|USER|LOGNAME|LANG|LC_[A-Z_]+|TERM|TMPDIR|COMPOSE_P
 const PROVIDER_HOSTS = new Set(Object.values(PROVIDER_ENV).flatMap((env) => [env.host, ...(env.extra ?? [])]));
 export const runEnv = (k: string) => RUN_VARS.test(k) || ENGINE_VARS.has(k) || PROVIDER_HOSTS.has(k);
 
-// A Claude Code below the plugin's engines.claude-code stalls subagents, and its -p stops before resuming a session of another
+// A Claude Code below the plugin's Claude Code minimum (core/release.json claudeCode, as engines.claude-code of its Claude Code manifest) stalls subagents, and its -p stops before resuming a session of another
 // account, as the one resume of run may be after an account switch. An unreadable version refuses too.
 function refuseOldClaude(cli: string, worker: Worker, dir: string, ms = 20_000) {
   if (worker.agent !== 'claude') return;
   const version = (text: string) => /(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1).map(Number);
-  const manifest = JSON.parse(readFileSync(new URL('../../.claude-plugin/plugin.json', import.meta.url), 'utf8')) as { engines?: { 'claude-code'?: unknown } };
-  const min = version(String(manifest.engines?.['claude-code'] ?? ''));
-  if (!min) throw new Error('the plugin\'s .claude-plugin/plugin.json names no Claude Code minimum in engines.claude-code');
+  const release = JSON.parse(readFileSync(new URL('../../core/release.json', import.meta.url), 'utf8')) as { claudeCode?: unknown };
+  const min = version(String(release.claudeCode ?? ''));
+  if (!min) throw new Error('the plugin\'s core/release.json names no Claude Code minimum in claudeCode');
   const probe = spawnSync(cli, ['--version'], { cwd: dir, env: workerEnv(), encoding: 'utf8', timeout: ms, killSignal: 'SIGKILL', windowsHide: true });
   if (probe.error) throw probe.error;
   const have = probe.status === 0 ? version(probe.stdout) : undefined;
