@@ -2115,18 +2115,14 @@ export function gateCommand(args: string[]) {
   const [verb = '', target = '', ...rest] = args;
   const [, repo = '', n = ''] = ENTRY.exec(target) ?? [];
   if (!repo || (verb !== 'approve' && verb !== 'reject')) throw usage;
-  const options = new Map<string, string>();
-  for (let i = 0; i < rest.length; i += 2) {
-    const [k = '', v] = [rest[i], rest[i + 1]];
-    if (!['--head', '--reason'].includes(k) || v === undefined || options.has(k)) throw usage;
-    options.set(k, v);
-  }
-  const asked = options.get('--head')?.toLowerCase();
+  let parsed;
+  try { parsed = parseArgs({ args: rest, options: { head: { type: 'string' }, reason: { type: 'string' } } }); } catch { throw usage; }
+  const { head, reason } = parsed.values;
+  const asked = head?.toLowerCase();
   if (asked !== undefined && !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(asked)) throw new Error(`${target}: --head takes a full commit hash, not ${escaped(asked)}`);
   const key = `${repo}#${n}`.toLowerCase();
   const jobs = readJobs().jobs;
   const decision = verb === 'approve' ? 'approved' : 'rejected';
-  const reason = options.get('--reason');
   const openGates = (r: RunState) => Object.values(r.gates).filter((g) => g.status === 'open');
   const headed = (r: RunState) => asked !== undefined && openGates(r).some((g) => g.headSha === asked);
   const runs = openFlowRuns();

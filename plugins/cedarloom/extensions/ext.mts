@@ -975,7 +975,6 @@ async function parseRunArgs(args: string[], stdin: NodeJS.ReadableStream): Promi
   if (positionals.length !== 2 || id === undefined || command === undefined) usage(RUN_USAGE);
   const commit = values.commit === undefined ? undefined : commitArg(values.commit, RUN_USAGE), point = values.point, rawRow = values.row;
   let rawInput = values.input;
-  if (id === undefined || command === undefined) usage(RUN_USAGE);
   if (!ID.test(id)) usage(`ext run: invalid extension id: ${escaped(id)}`);
   if (!NAME.test(command)) usage(`ext run: invalid command name: ${escaped(command)}`);
   if (point !== undefined) {
@@ -1039,9 +1038,8 @@ async function runExtension(args: string[], rt: Runtime): Promise<void> {
 
 // view <id> <view> [--json]: prints the view's data as ext run prints its command's output (views.mts).
 async function showView(args: string[], rt: Runtime): Promise<void> {
-  const names = args.filter((a) => a !== '--json');
-  const [id, view] = names;
-  if (names.length !== 2 || args.length - names.length > 1 || id === undefined || view === undefined) usage(VIEW_USAGE);
+  const { positionals: [id, view, ...more] } = parseFlags(args, { json: { type: 'boolean' } }, VIEW_USAGE);
+  if (id === undefined || view === undefined || more.length) usage(VIEW_USAGE);
   if (!ID.test(id)) usage(`ext view: invalid extension id: ${escaped(id)}`);
   if (!NAME.test(view)) usage(`ext view: invalid view name: ${escaped(view)}`);
   let shown: unknown;

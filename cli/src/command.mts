@@ -360,7 +360,7 @@ function gateArgs(argv: string[]): Command {
   const [verb = '', task = '', ...flags] = argv, usage = 'gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>] [--json]';
   if (!['approve', 'reject'].includes(verb) || !ISSUE.test(task)) throw new Usage(usage);
   const s = scan(flags, { head: { value: 'text' }, reason: { value: 'text' }, json: {} }, usage);
-  return { name: 'gate', args: [verb, task, ...s.forwarded(['json'])], ...(s.has('json') ? { json: true as const } : {}) };
+  return { name: 'gate', args: [verb, task, ...s.forwarded(['json'], true)], ...(s.has('json') ? { json: true as const } : {}) };
 }
 // model's arguments: [--json], choices <issue>, set <issue> <text>... or clear <issue>, each with --json once, set also with --app
 // once, the app's own call.
