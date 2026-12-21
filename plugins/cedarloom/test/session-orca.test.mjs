@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { unmet } from './fake-claude.mjs';
+import { AGY_LISTS, unmet } from './fake-claude.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../providers/session/orca.mts', import.meta.url));
 const FAKE = fileURLToPath(new URL('./fake-orca.mjs', import.meta.url));
@@ -28,6 +28,7 @@ function setup() {
   for (const name of ['orca', 'orca-ide']) writeFileSync(join(bin, name), `#!/bin/sh\nexec '${process.execPath}' '${FAKE}' "$@"\n`, { mode: 0o755 });
   // claude plugin list --json, which the worker settings read.
   writeFileSync(join(bin, 'claude'), `#!/bin/sh\necho '[{"id":"other@market"},{"id":"cedarloom@cedarloom","enabled":true},{"id":"code@builtin"}]'\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'agy'), `#!/bin/sh\n${AGY_LISTS}\n`, { mode: 0o755 });
   const stateFile = join(root, 'orca.json');
   writeFileSync(stateFile, JSON.stringify({ repos: [], agents: [], terminals: [], log: [] }));
   const { ORCA_CLI_COMMAND, ORCA_ENVIRONMENT, ...env } = process.env;

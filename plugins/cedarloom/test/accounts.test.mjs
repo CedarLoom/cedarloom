@@ -12,7 +12,7 @@ import { parseCswap } from '../providers/accounts/cswap.mts';
 import { checkAccounts, readAccount, readAccounts } from '../providers/accounts/run.mts';
 import { readings } from '../watcher/capacity.mts';
 import { codexHome } from './codex-home.mjs';
-import { pluginList, unmet } from './fake-claude.mjs';
+import { AGY_LISTS, pluginList, unmet } from './fake-claude.mjs';
 import { installSessionProvider } from './ext-provider.mjs';
 import { clonedRepo, initRepo } from './git-repo.mjs';
 import { buildFirst, cycles, sshOrigin } from './flow-start.mjs';
@@ -380,6 +380,7 @@ esac
   assert.ok(!activeFail.stderr.includes('secret-active@example.com'), activeFail.stderr);
 
   // --account validation refusals (invalid slot, leading-dash flag injection, non-claude, sandbox srt before credentials).
+  writeFileSync(join(bin, 'agy'), `#!/bin/sh\n${AGY_LISTS}\n`, { mode: 0o755 });
   for (const [extra, pattern] of [
     [['--agent', 'claude', '--account=-2', '--accounts-provider', 'cswap', '--sandbox', 'none'], /usage: --account must be an account id/],
     [['--agent', 'claude', '--account=--help', '--accounts-provider', 'cswap', '--sandbox', 'none'], /usage: --account must be an account id/],
