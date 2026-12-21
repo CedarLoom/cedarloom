@@ -22,9 +22,9 @@ import { escaped, watcherEnv } from '../core/policy.mts';
 import { type Level } from '../shared/log.mts';
 import { accountsMap, described, hookSettings, rowsOn, sandboxSessionWhy, type Grade } from '../core/config.mts';
 import { openRoutes } from '../providers/model/run.mts';
-import { folder as colabFolder, SESSION as COLAB_SESSION } from '../providers/model/colab.mts';
+import { colabFolder, COLAB_SESSION } from '../providers/model/registry.mts';
 import { startTime } from '../core/lock.mts';
-import { running as alive } from '../providers/session/process.mts';
+import { workerHost } from '../providers/session/registry.mts';
 import { areasOf, limitsOf, priorityOf, sessionOf, scopeRoom, sourceOf, startInOrder, type Scope } from '../shared/order.mts';
 import { inAreas } from './ready.mts';
 import { applied, capOf, keysOf, overrides, parse as parseCaps, type Cap, type Caps } from './caps.mts';
@@ -35,6 +35,7 @@ import { CAPPED, hasLabel } from './watch.mts';
 import { type Ended, runEnded, runStarted, stepEnded, takeMoved } from './run-journal.mts';
 import type { WorkerFailure } from '../core/journal.mts';
 import { type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, type Hold, type Job, key, type Memory, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, TASKS, VERSION, writeJobs, writeJson } from './common.mts';
+const { running: alive } = workerHost;
 
 // An agent whose last this many workers ended without a result and without a pull request gets no start for an hour (noResult).
 export const NO_RESULT_ENDS = 3;

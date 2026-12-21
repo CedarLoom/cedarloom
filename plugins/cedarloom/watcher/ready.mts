@@ -2,7 +2,7 @@
 // worker gets, with only the issue text whose author trusted(item) accepts.
 import { RISKS, type Risk } from '../core/flow.mts';
 import { UNKNOWN_EDITOR, type Editor, type Post } from '../providers/tracker/contract.mts';
-import { SCRIPT } from '../providers/sandbox/devcontainer.mts';
+import { DEVCONTAINER_SCRIPT as SCRIPT } from '../providers/sandbox/registry.mts';
 import { byAgent } from '../core/thread.mts';
 import { ready, startsAfter } from '../skills/workflow/scripts/text.mts';
 import { SHARED, sourceOf, type Area } from '../shared/order.mts';

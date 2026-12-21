@@ -1,6 +1,7 @@
 // The session contract (docs/decisions/0009-providers-by-capability.md, docs/providers/session.md#command): a session provider is a
 // command with start, status, stop, continue, cleanup and capabilities subcommands. This file names the built-in providers, the
 // capability flags `capabilities` prints and the JSON `status` prints; run.mts runs a configured provider.
+import type { AppSource } from '../../core/config.mts';
 import type { Question } from '../../core/question.mts';
 import type { Agent } from '../agent/contract.mts';
 
@@ -31,3 +32,44 @@ export function parseCapabilities(raw: unknown): Capabilities {
 // failed status that ends as a refused start (docs/providers/session.md#command).
 export type Limit = { agent: Agent; resetsAt: string | null };
 export type Status = { job?: string; status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; branch?: string; sandbox?: string; repo?: string; temp?: string; session?: SessionLink | null; result: { question: Question | null; default?: unknown; done?: unknown; reason: string | null; rerun?: string | null; summary?: string | null; drafts?: unknown[]; selectedIndex?: number; filed?: unknown } | null; reason?: string; limit?: Limit; refused?: true; nudge?: true };
+
+// containers: those a cleanup removes, each with its label folder that matched, whether it runs (running, paused or restarting), when
+// it was created or last stopped, whichever is later (ms, NaN when unread), and which image repositories were built for it; kept: a
+// line for each engine it cannot list and each container a later step keeps.
+export type Containers = { containers: { engine: string; id: string; name: string; folder: string; running: boolean; created: number; ended: number; built: (repository: string) => boolean }[]; kept: string[] };
+
+// A cleanup that removes nothing: its reason, or for a dry run whether it would remove the worktree, and whether a salvage would take it.
+export type Kept = { job: string; removed: false; reason?: string; dryRun?: true; wouldRemove?: true; salvage?: true | string };
+
+// The job a regenerate job's spec file describes: the conflicting generated files it takes from the base, the commands that regenerate
+// them and the gate (the project config's flow.points.followUp.conflict), the base's branch name, the head the watcher checked, the dev container config
+// the base holds, and the container engine for --docker-path, null for the dev container CLI's default.
+export type RegenerateSpec = { files: string[]; commands: string[]; gate: string; base: string; head: string; config: string; engine: string | null };
+
+// The worker host: what the watcher calls on the workers of a session provider, in its own process (registry.mts holds the
+// built-in providers' host). program: a program from an absolute folder of PATH; running: whether a job's worker still runs;
+// readJob: a job's job.json under root; jobContainers, stopContainers, removeContainers and engine: the containers a job's worker
+// started, and one call of their engine; operations and hiddenFiles: what keeps a worktree from cleanup; clearRun and excludeIn: the
+// worker files of a worktree and their exclusion from commits; sandboxOrigin: the origin a sandboxed worker's own repository takes;
+// configuredApp and appBotLogin: the GitHub App a sandboxed worker's token comes from, and its bot login; result, pullRequestFields
+// and excluded: the worker files a worktree holds.
+type Git = (...args: string[]) => string;
+export type WorkerHost = {
+  program: (name: string) => string;
+  running: (job: { pid: number; started: string }) => boolean;
+  readJob: <T>(root: string, id: string) => T;
+  jobContainers: (folders: string[], engines?: string[], jobOf?: (folder: string) => string | undefined) => Containers;
+  stopContainers: (found: Containers) => { stopped: string[]; kept: string[] };
+  removeContainers: (found: Containers, shared?: { watched: Set<string>; engines: string[] }, only?: Set<string>) => { stopped: string[]; removed: string[]; images: string[]; volumes: string[]; kept: string[] };
+  engine: (file: string, args: string[]) => string;
+  operations: (worktree: string, git: Git) => string[];
+  hiddenFiles: (git: Git) => number;
+  clearRun: (worktree: string) => void;
+  excludeIn: (worktree: string, excluded: string[]) => void;
+  sandboxOrigin: (repo: string, url: string, provider: string) => string;
+  configuredApp: () => AppSource['app'] | null;
+  appBotLogin: (app: AppSource['app']) => string;
+  result: string;
+  pullRequestFields: string;
+  excluded: string[];
+};

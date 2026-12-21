@@ -8,7 +8,7 @@
 // - Hard guard: elevated and critical jobs (and Claude-only, fix, retry, judge, continued and capped roles) never run on Colab.
 import type { Risk } from '../core/flow.mts';
 import type { Agent } from '../providers/agent/contract.mts';
-import { SESSION } from '../providers/model/colab.mts';
+import { COLAB_SESSION as SESSION } from '../providers/model/registry.mts';
 
 export const COLAB_COOLDOWN_MS = 30 * 60_000;
 
