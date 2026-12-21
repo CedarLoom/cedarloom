@@ -20,10 +20,11 @@ test('an extension accounts provider reads, picks and wraps through core\'s sche
   t.after(() => { if (before === undefined) delete process.env.XDG_STATE_HOME; else process.env.XDG_STATE_HOME = before; });
   process.env.XDG_STATE_HOME = join(root, 'state');
   const env = { ...process.env };
-  installSessionProvider(provider(`${reading}, pick: () => ({ account: { id: 'a1', active: false } }), wrap: (a) => ({ file: '/usr/bin/env', args: ['pool', a.account, ...a.args] })`), { id: 'pool', provider: 'acc', capability: 'accounts', env });
+  installSessionProvider(provider(`${reading}, check: () => ({ state: 'read', accounts: [{ id: 'a1', status: 'ok' }] }), pick: () => ({ account: { id: 'a1', active: false } }), wrap: (a) => ({ file: '/usr/bin/env', args: ['pool', a.account, ...a.args] })`), { id: 'pool', provider: 'acc', capability: 'accounts', env });
   installSessionProvider(provider(`${reading}, pick: () => ({ account: { id: 'elsewhere', active: false } }), wrap: () => ({ file: 'relative', args: [] })`), { id: 'rogue', provider: 'acc', capability: 'accounts', env });
-  installSessionProvider(provider(`read: () => ({ agent: 'codex', state: 'unknown', why: 'wrong agent' })`), { id: 'other', provider: 'acc', capability: 'accounts', env });
-  const { readAccounts } = await import('../providers/accounts/run.mts');
+  installSessionProvider(provider(`read: () => ({ agent: 'codex', state: 'unknown', why: 'wrong agent' }), wrap: () => ({ file: '/usr/bin/env\\u0000x', args: [] })`), { id: 'other', provider: 'acc', capability: 'accounts', env });
+  installSessionProvider(provider(`read: (a) => ({ agent: a.agent, state: 'read', accounts: [{ agent: 'codex', id: 'a1', active: false, disabled: false, status: 'ok', age: 1, models: {}, five: null, seven: null }] })`), { id: 'mixed', provider: 'acc', capability: 'accounts', env });
+  const { checkAccounts, readAccounts } = await import('../providers/accounts/run.mts');
   const { accountsProvider, pickAccount } = await import('../providers/accounts/contract.mts');
 
   const [usage] = readAccounts(['claude'], { claude: 'pool/acc' });
@@ -32,11 +33,20 @@ test('an extension accounts provider reads, picks and wraps through core\'s sche
   assert.deepEqual(usage.accounts.map((a) => a.id), ['a1']);
   assert.deepEqual(pickAccount('claude', usage, { claude: 'pool/acc' }), { id: 'a1', active: false, provider: 'pool/acc' });
   assert.deepEqual(accountsProvider('pool/acc').wrap('a1', ['-p', 'go']), { file: '/usr/bin/env', args: ['pool', 'a1', '-p', 'go'] });
+  assert.deepEqual(await checkAccounts('claude', { claude: 'pool/acc' }), { provider: 'pool/acc', state: 'read', accounts: [{ id: 'a1', status: 'ok' }] });
 
-  // A reading of another agent, a picked account the reading does not hold and a wrap's relative file are refused.
-  const [wrong] = readAccounts(['claude'], { claude: 'other/acc' });
-  assert.equal(wrong.state, 'unknown');
-  assert.match(wrong.why, /answered for another agent/);
+  // A reading of another agent, a picked account the reading does not hold and a wrap's relative file or file with a NUL are refused;
+  // a failed reading holds the agent's starts, and a failed check names the provider.
+  for (const name of ['other/acc', 'mixed/acc']) {
+    const [wrong] = readAccounts(['claude'], { claude: name });
+    assert.equal(wrong.state, 'unknown');
+    assert.equal(wrong.hold, true);
+    assert.match(wrong.why, /answered for another agent/);
+  }
+  const failedCheck = await checkAccounts('claude', { claude: 'other/acc' });
+  assert.equal(failedCheck.state, 'failed');
+  assert.match(failedCheck.text, /^accounts provider other\/acc check failed/);
+  assert.throws(() => accountsProvider('other/acc').wrap('a1', []), /output failed schema/);
   assert.throws(() => pickAccount('claude', { ...usage, reader: 'rogue/acc' }, { claude: 'rogue/acc' }), /accounts provider rogue\/acc pick failed: .*picked account elsewhere, which its reading does not hold/);
   assert.throws(() => accountsProvider('rogue/acc').wrap('a1', []), /output failed schema/);
 });

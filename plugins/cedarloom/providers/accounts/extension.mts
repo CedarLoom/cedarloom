@@ -1,7 +1,7 @@
 // The accounts provider of an approved extension, <extension id>/<provider> (docs/providers/accounts.md#extension-providers): each
 // call runs extensions/accounts.mts as a child process, which verifies the extension, runs its subcommand and checks the answer; this
-// layer never imports the extensions layer. read and check never throw; pick throws a failure that names the provider, and wrap one
-// its caller names it in (providers/session/plain.mts wrapped).
+// layer never imports the extensions layer. read and check never throw: a failed read holds the agent's starts; pick throws a failure
+// that names the provider, and wrap one its caller names it in (providers/session/plain.mts wrapped).
 import { execFile, execFileSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -9,26 +9,32 @@ import { AGENTS, type AgentUsage, type Agent } from '../agent/contract.mts';
 import type { AccountLoginCheck, AccountProviderName, AccountsProvider, Pick, PickOptions, WrappedCommand } from './contract.mts';
 
 const BRIDGE = fileURLToPath(new URL('../../extensions/accounts.mts', import.meta.url));
-// The bridge's own run, past the extension's timeout (extensions/run.mts), which ends it first.
-const BRIDGE_MS = 60_000;
-const OPTIONS = { encoding: 'utf8', cwd: homedir(), timeout: BRIDGE_MS, killSignal: 'SIGKILL', maxBuffer: 16 << 20, windowsHide: true } as const;
+// The bridge's own run: 2 seconds past the extension's timeout (extensions/accounts.mts READ_MS and PICK_MS), which ends it first.
+const OPTIONS = { encoding: 'utf8', cwd: homedir(), killSignal: 'SIGKILL', maxBuffer: 16 << 20, windowsHide: true } as const;
+const timeout = (sub: string) => (sub === 'read' || sub === 'check' ? 17_000 : 12_000);
 
-// Why a bridge run failed: its stderr's reason, else the error's.
+// Why a bridge run failed, in one line of at most 500 characters: the last line of its stderr, where the bridge prints its reason,
+// else how it ended; never the error's message, which holds the command line and so the input.
 const why = (e: unknown) => {
-  const stderr = String((e as { stderr?: unknown }).stderr ?? '').trim();
-  return stderr || (e as Error).message;
+  const line = String((e as { stderr?: unknown }).stderr ?? '').trim().split('\n').at(-1)?.trim() ?? '';
+  if (line) return line.replace(/[\p{Cc}\p{Cf}]/gu, ' ').slice(0, 500);
+  const { code, signal, status } = e as { code?: unknown; signal?: unknown; status?: unknown };
+  if (code === 'ETIMEDOUT' || signal) return `it ran past its time or ended with ${String(signal ?? 'SIGKILL')}`;
+  if (typeof code === 'string') return `it did not run (${code})`;
+  const exit = typeof status === 'number' ? status : code;
+  return typeof exit === 'number' ? `it exited with ${exit}` : 'it printed no JSON';
 };
 const args = (sub: string, name: string, input: unknown) => [BRIDGE, sub, name, JSON.stringify(input)];
 
 const run = (sub: string, name: string, input: unknown) => new Promise<Record<string, unknown>>((done, fail) => {
-  execFile(process.execPath, args(sub, name, input), { ...OPTIONS, env: process.env }, (e, stdout, stderr) => {
+  execFile(process.execPath, args(sub, name, input), { ...OPTIONS, timeout: timeout(sub), env: process.env }, (e, stdout, stderr) => {
     if (e) fail(Object.assign(e, { stderr }));
     else { try { done(JSON.parse(stdout)); } catch (p) { fail(p); } }
   });
 });
 const runSync = (sub: string, name: string, input: unknown): Record<string, unknown> => {
   try {
-    return JSON.parse(execFileSync(process.execPath, args(sub, name, input), { ...OPTIONS, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] })) as Record<string, unknown>;
+    return JSON.parse(execFileSync(process.execPath, args(sub, name, input), { ...OPTIONS, timeout: timeout(sub), env: process.env, stdio: ['ignore', 'pipe', 'pipe'] })) as Record<string, unknown>;
   } catch (e) {
     throw new Error(why(e));
   }
@@ -46,7 +52,8 @@ export const extensionAccounts = (name: AccountProviderName): AccountsProvider =
   agents: AGENTS,
   read: (agent: Agent, now: number) => run('read', name, { agent, now }).then(
     (out) => out as AgentUsage,
-    (e: unknown) => ({ agent, reader: name, state: 'unknown', why: `accounts provider ${name} read failed: ${why(e)}` }),
+    // A provider the owner chose that cannot answer holds the agent's starts, rather than run them on another account.
+    (e: unknown) => ({ agent, reader: name, state: 'unknown', why: `accounts provider ${name} read failed: ${why(e)}`, hold: true }),
   ),
   check: (agent: Agent) => run('check', name, { agent }).then(
     (out) => out as AccountLoginCheck,

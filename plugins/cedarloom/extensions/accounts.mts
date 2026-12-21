@@ -14,9 +14,10 @@ import { escapeLines, runExtensionProvider } from './run.mts';
 
 const USAGE = 'usage: node accounts.mts <read | check | pick | wrap> <extension id>/<provider> <JSON>';
 const SUBCOMMANDS = ['read', 'check', 'pick', 'wrap'];
-// A read or check ends within the 20 seconds of the whole accounts reading (providers/accounts/run.mts); pick and wrap take the
-// extension runner's default.
-const READ_MS = 15_000;
+// A read or check ends within the 20 seconds of the whole accounts reading (providers/accounts/run.mts); a pick or wrap, which a
+// start waits for, within PICK_MS. providers/accounts/extension.mts gives each 2 seconds more.
+export const READ_MS = 15_000;
+export const PICK_MS = 10_000;
 
 type Ids = { id: string }[];
 
@@ -24,7 +25,7 @@ type Ids = { id: string }[];
 export async function runAccounts(sub: string, name: string, input: string): Promise<Record<string, unknown>> {
   const ref = parseExtensionProvider(name);
   if (!ref) throw new Error(`${name} is no <extension id>/<provider>`);
-  const res = await runExtensionProvider(join(stateFolder(process.env), 'extensions'), ref.id, ref.provider, 'accounts', [sub, input], sub === 'read' || sub === 'check' ? { timeoutMs: READ_MS } : {});
+  const res = await runExtensionProvider(join(stateFolder(process.env), 'extensions'), ref.id, ref.provider, 'accounts', [sub, input], { timeoutMs: sub === 'read' || sub === 'check' ? READ_MS : PICK_MS });
   // Only a session provider's start and continue refuse with exit 3.
   if (!('output' in res)) throw new Error(`${name} ${sub} refused`);
   const out = res.output;
