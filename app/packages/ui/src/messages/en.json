@@ -3139,7 +3139,7 @@
     "ui.triggers.field.project-disable": ["Disable in project config"],
     "ui.triggers.field.query": ["Query"],
     "ui.triggers.field.query-hint": [
-      "A query in the issue tracker's own language: GitHub's search syntax (is:open label:bug), Jira's JQL, or a Linear IssueFilter in JSON."
+      "A query in the issue tracker's own language: GitHub's search syntax (is:open label:bug), a GitLab filter as JSON, Gitea's search text, Azure Boards' WIQL, Jira's JQL, or a Linear IssueFilter in JSON."
     ],
     "ui.triggers.field.repeat": ["Repeats"],
     "ui.triggers.field.reviewers": ["Reviewers"],

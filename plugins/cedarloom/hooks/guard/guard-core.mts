@@ -91,16 +91,9 @@ const RUNNERS = new Set(['node', 'tsx', 'npx', 'bunx', 'pnpm', 'npm', 'yarn', 'b
 // Each extension a script of the source tree, a plugin bundle or the npm package ends in (SCRIPT_EXTENSIONS).
 const SCRIPT_EXTENSIONS = ['.mts', '.mjs', '.js'];
 const CLI_FILES = new Set(['cedarloom', ...SCRIPT_EXTENSIONS.map((e) => `cedarloom${e}`)]);
-// The flows skill's script that saves a template, by the end of its path: a copy elsewhere is any script, which the guard cannot read.
-const FLOW_SAVE_FILE = /(?:^|\/)skills\/flows\/scripts\/save\.m[jt]s$/;
 // The cedarloom command's host call script, which a runner runs by its path (callCategory).
 const CALL_FILES = SCRIPT_EXTENSIONS.map((e) => `call${e}`);
 const EXT_FILES = new Set(SCRIPT_EXTENSIONS.map((e) => `ext${e}`));
-// The skill scripts that write a flow trigger (triggers set.mts) or flow.select (flows save.mts --select) through cedarloom config set,
-// a child process no hook sees: a runner of one is judged as that write (scriptCategory). The guard cannot tell which folder a cd
-// reaches, so a set.mts or save.mts by any path counts.
-const CONFIG_SCRIPT = /(?:^|[/\\])(set|save)\.m[jt]s$/i;
-const SCRIPT_CALL = 'cedarloom skill config write';
 // npm/npx boolean flags that take no following value word when npm strips its own options before --.
 const NPM_BOOL = new Set(['-y', '--yes', '--no', '-s', '--silent', '-q', '--quiet', '--verbose', '--offline', '--prefer-offline', '--prefer-online', '--ws', '--workspaces', '--include-workspace-root']);
 // Shell words that can stand before a command.
@@ -634,7 +627,6 @@ function guarded(words: string[], depth: number): string[][] {
       // A word that names a call script (CALL_FILES) hides neither the script the runner runs nor a cedarloom command (node --title call.mts <call.mts>
       // ..., node --import <call.mts> cedarloom.mts merge): each reading is judged.
       if (CALL_FILES.includes(program(w))) out.push(rest.slice(k));
-      if (CONFIG_SCRIPT.test(shown(w))) out.push([SCRIPT_CALL, w, ...rest.slice(k + 1)]);
       // A package given by -p or --package names no command: the command is the later word that names cedarloom or ext.mts.
       // A package given as the command, as in npx @cedarloom/cli merge, runs with the words after it.
       const isPkg = CLI_PACKAGE.test(shown(w)) && !/^(-p|--package)$/.test(rest[k - 1] ?? '');
@@ -643,13 +635,6 @@ function guarded(words: string[], depth: number): string[][] {
         while (rest[next]?.startsWith('-') || CLI_FILES.has(program(rest[next] ?? ''))) next += 1;
         pushWithNpmVariants(['cedarloom'], rest.slice(next), npmEnd - next);
         if (npmLike && k < npmEnd && next > k + 1) pushWithNpmVariants(['cedarloom'], rest.slice(k + 1), npmEnd - (k + 1));
-      }
-      // The flows skill's save.mts saves a template as cedarloom flow save does (project unless it names another scope), its words read
-      // as that call's. Its --select form sets flow.select, which is no owner setting, through cedarloom config set.
-      if (FLOW_SAVE_FILE.test(shown(w))) {
-        const args = rest.slice(k + 1);
-        const options = args.includes('--') ? args.slice(0, args.indexOf('--')) : args;
-        if (!options.includes('--select')) out.push(['cedarloom', 'flow', 'save', ...args.map((a) => (/[$`]/.test(a) ? a + FILLED : a))]);
       }
       if (EXT_FILES.has(program(w))) {
         let next = k + 1;
@@ -785,14 +770,6 @@ function scoped(rest: string[]): [string | undefined, string | undefined] {
   const scope = scopes.length ? scopes.find((s) => s !== 'project') ?? 'project' : 'user';
   return [scope, rest.filter((_, i) => !at.some((j) => i === j || (rest[j] === '--scope' && i === j + 1)))[0]];
 }
-// The category of a skill script that writes the config (CONFIG_SCRIPT), or null: a write outside the project scope is a config edit;
-// flows save.mts writes the config only with --select.
-function scriptCategory([file = '', ...rest]: string[]) {
-  if (/save\.m[jt]s$/i.test(file) && !rest.some((a) => a === '--select' || a.startsWith('--select='))) return null;
-  const [scope] = scoped(rest);
-  if (scope?.includes(FILLED)) return CLI_SETTINGS;
-  return scope !== 'project' && held(CONFIG_EDIT) ? CONFIG_EDIT : null;
-}
 // The category of a call.mts call, or null: its writes merge, label and file from stdin; its reads change nothing.
 const callCategory = ([capability = '', operation = '']: string[]) =>
   (capability === 'repository' || capability === 'issues') && (OPERATIONS[capability].writes as readonly string[]).includes(operation) ? CALL_WRITE : null;
@@ -851,11 +828,10 @@ const JUDGES: Record<string, Judge> = {
   git: gitCategory,
   cedarloom: cliCategory,
   ...Object.fromEntries(CALL_FILES.map((name): [string, Judge] => [name, callCategory])),
-  [SCRIPT_CALL]: (args) => scriptCategory(args),
   ...Object.fromEntries(Object.keys(CLIENTS).map((name): [string, Judge] => [name, (args, command, allow) => httpCategory(name, args, command, allow)])),
 };
 // The judge of a program the shell fills in, which may be any program: the first category of any program's judge.
-const PROGRAMS = Object.entries(JUDGES).filter(([name]) => !CALL_FILES.includes(name) && name !== SCRIPT_CALL).map(([, judge]) => judge);
+const PROGRAMS = Object.entries(JUDGES).filter(([name]) => !CALL_FILES.includes(name)).map(([, judge]) => judge);
 const anyJudge: Judge = (args, command, allow) => PROGRAMS.reduce<string | null>((found, judge) => found ?? judge(args, command, allow), null);
 
 // The words of a call as the watcher log may hold them: the value of a header, user, auth or cookie option, where a curl or HTTPie

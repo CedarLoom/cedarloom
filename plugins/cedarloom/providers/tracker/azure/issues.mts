@@ -2,7 +2,7 @@
 // A repository is "org/project/repo" (or "org/project" / "project" when AZURE_DEVOPS_ORG_URL names the organization or collection).
 import type { Run } from '../contract.mts';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from '../contract.mts';
-import { trackerEvents } from '../issue-events.mts';
+import { issueMatch, trackerEvents } from '../issue-events.mts';
 import { UNKNOWN_EDITOR, type Editor } from '../contract.mts';
 import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, parseSearch } from '../http.mts';
 
@@ -761,7 +761,12 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
     },
 
     questionRead: () => { throw new Error('questionRead is unsupported on Azure DevOps: cedarloom answer reads questions on GitHub'); },
-    triggerEvents: (...ask) => trackerEvents(() => issues, 'Azure DevOps')(...ask),
+    triggerEvents: (...ask) => trackerEvents(() => issues, 'Azure DevOps', (repo, query) => { // a query that closes the parenthesis reaches past the project and its open items: the read is filtered
+      if (/\border\s+by\b/i.test(query)) throw new Error(`issue.matched: leave ORDER BY out of the WIQL: ${query}`);
+      const { base, project } = targetOf(repo), closed = closedSetFor(base, project);
+      return batchRead(base, project, wiqlIds(base, project, `SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = '${escapeWiql(project)}' AND [System.State] NOT IN (${closed.names.map((s) => `'${escapeWiql(s)}'`).join(', ')}) AND (${query}) ORDER BY [System.ChangedDate] DESC`, 100), ['System.Title', 'System.TeamProject', 'System.State', 'System.ChangedDate'])
+        .filter((wi) => wi.fields['System.TeamProject']?.toLowerCase() === project.toLowerCase() && !closed.lower.has((wi.fields['System.State'] ?? '').toLowerCase())).map((wi) => issueMatch(`issue:${wi.id}`, wi.fields['System.ChangedDate'] ?? '', wi.id, wi.fields['System.Title'] ?? '', htmlUrl(base, project, wi)));
+    })(...ask),
 
     events: (repo, n, cached) => readUpdates(repo, n, cached),
     timeline: (repo, n) => readUpdates(repo, n, false),
