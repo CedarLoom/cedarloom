@@ -172,6 +172,17 @@ export function holdsHuman(verdicts: { reviewer: string; verdict: string }[]): b
   return [...latest.values()].includes('needs-human');
 }
 
+// The owner's answer to a needs-human verdict: the needs-human label removed after the verdict, the label having been on until then (labelled and
+// unlabelled, the last add and removal as ISO times or null) takes the verdict as a pass, so the head stands as the owner accepted it. An unreadable time keeps the hold.
+export function ownerCleared<T extends { verdict: string; recordedAt: string; reason?: string }>(verdicts: T[], labelled: string | null, unlabelled: string | null): T[] {
+  const [added, removed] = [Date.parse(labelled ?? ''), Date.parse(unlabelled ?? '')];
+  return verdicts.map((v) => {
+    if (v.verdict !== 'needs-human' || !(Date.parse(v.recordedAt) < removed && added < removed)) return v;
+    const { reason: _, ...rest } = v;
+    return { ...rest, verdict: 'pass' } as T;
+  });
+}
+
 // A verdict as the run journal holds it (core/journal.mts VerdictState): who gave it, on which tree and base, and when.
 // headSha: the commit the review ran on, which events recorded before it was kept lack.
 type Recorded = { reason?: string; reviewer: string; verdict: Verdict['verdict']; treeSha: string; baseSha: string; headSha?: string | undefined; recordedAt: string };
