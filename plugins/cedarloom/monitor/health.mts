@@ -11,7 +11,7 @@ import { startTime } from '../core/lock.mts';
 import { checkStates } from '../core/merge.mts';
 import { stateFolder } from '../core/state.mts';
 import { parsed, readLog } from '../shared/log.mts';
-import { isRelease, type Pr } from '../watcher/watch.mts';
+import { releaseOf, type Pr } from '../watcher/watch.mts';
 import { type Machine, readHost, readMachine } from '../watcher/capacity.mts';
 import { readResources } from '../watcher/resources.mts';
 import { continued, fold, hoursToMerge, median, read, rounds, tokensKnown, total, type Task } from '../watcher/tasks.mts';
@@ -25,7 +25,7 @@ const DAY = 24 * HOUR;
 // Past these, a check warns, then fails.
 const LIMITS = {
   pollAgeMin: [15, 60], pollSeconds: [120, 600], readyToMergeHours: [24, 72], followUpRounds: [2, 4], failedShare: [0.25, 0.5],
-  readyWaitHours: [6, 24], staleClaimHours: [24, 72], releaseHours: [12, 48], freeMiB: [256, 64], logErrors: [5, 50], repeatedFailures: [3, 6], tokenRatio: [3, 6],
+  startupMs: [5000, 15_000], renderMs: [2000, 10_000], routeMs: [1000, 5000], clientErrors: [0, 10], readyWaitHours: [6, 24], staleClaimHours: [24, 72], releaseHours: [12, 48], freeMiB: [256, 64], logErrors: [5, 50], repeatedFailures: [3, 6], tokenRatio: [3, 6],
 } as const;
 
 // A value past the warn limit warns, past the fail limit fails; null is unknown.
@@ -121,12 +121,12 @@ export function health(src: Sources = defaults()): Health {
     // A poll.json the watcher stopped writing says nothing of the branches now.
     const fresh = state?.at !== undefined && now - Date.parse(state.at) <= LIMITS.pollAgeMin[1] * 60_000;
     const red = state?.red ?? {};
-    const pulls = json<{ repos?: Record<string, unknown>; pulls?: Record<string, { headRefName: string; checks: Pr['checks']; mergeStateStatus: string; createdAt: string }> }>(join(folder, 'pulls.json'));
+    const pulls = json<{ repos?: Record<string, unknown>; pulls?: Record<string, { headRefName: string; isCrossRepository: boolean; checks: Pr['checks']; mergeStateStatus: string; createdAt: string }> }>(join(folder, 'pulls.json'));
     const out: Check[] = [];
     for (const repo of Object.keys(pulls?.repos ?? {})) {
       const r = red[repo.toLowerCase()];
       out.push(one(`branch-red:${repo}`, 'branches', !fresh ? 'unknown' : r ? 'fail' : 'ok', !fresh ? null : r ? round((now - Date.parse(r.since)) / HOUR) : 0, 'green', `cedarloom overview`));
-      const release = Object.entries(pulls?.pulls ?? {}).find(([k, p]) => k.toLowerCase().startsWith(`${repo.toLowerCase()}#`) && isRelease(p))?.[1];
+      const release = Object.entries(pulls?.pulls ?? {}).find(([k, p]) => k.toLowerCase().startsWith(`${repo.toLowerCase()}#`) && releaseOf(p) !== null)?.[1];
       if (!release) { out.push(one(`release-pr:${repo}`, 'branches', 'ok', 0, `${LIMITS.releaseHours[0]} hours`, 'cedarloom todo')); continue; }
       const age = (now - Date.parse(release.createdAt)) / HOUR;
       const bad = checkStates(release.checks).some((c) => c.state === 'red') || release.mergeStateStatus === 'BEHIND';
@@ -171,6 +171,23 @@ export function health(src: Sources = defaults()): Health {
     const mid = median(sums);
     const ratio = known.length && mid > 0 ? Math.max(...sums) / mid : null;
     return [one('tokens-per-task', 'tokens', over(ratio, LIMITS.tokenRatio), ratio === null ? null : round(ratio), `${LIMITS.tokenRatio[0]}x the median`, 'cedarloom tasks --since 7d')];
+  });
+
+  guard('app', ['app-startup', 'app-render-p95', 'app-route-p95', 'app-client-errors'], () => {
+    // The app's lines, those of the last 24 hours for all but its last startup; none where it has not run, which reads unknown.
+    let text: string;
+    try { text = readFileSync(join((process.env['CEDARLOOM_STATE_DIR'] ?? '') || dirname(folder), 'app-metrics.jsonl'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') text = ''; else throw e; }
+    const all = text.split('\n').flatMap((l) => { try { return [JSON.parse(l) as { at?: string; kind?: string; ms?: number }]; } catch { return []; } });
+    const lines = all.filter((m) => m.at !== undefined && now - Date.parse(m.at) <= DAY);
+    const p95 = (kind: string) => { const ms = lines.filter((m) => m.kind === kind).map((m) => m.ms ?? 0).toSorted((a, b) => a - b); return ms.length ? ms[Math.ceil(ms.length * 0.95) - 1] ?? null : null; };
+    const startup = all.findLast((m) => m.kind === 'startup')?.ms ?? null;
+    const errors = lines.length ? lines.filter((m) => m.kind === 'error').length : null;
+    return [
+      one('app-startup', 'app', over(startup, LIMITS.startupMs), startup, `${LIMITS.startupMs[0]} ms`, 'cedarloom doctor'),
+      one('app-render-p95', 'app', over(p95('render'), LIMITS.renderMs), p95('render'), `${LIMITS.renderMs[0]} ms`, 'cedarloom doctor'),
+      one('app-route-p95', 'app', over(p95('route'), LIMITS.routeMs), p95('route'), `${LIMITS.routeMs[0]} ms`, 'cedarloom doctor'),
+      one('app-client-errors', 'app', over(errors, LIMITS.clientErrors), errors, `${LIMITS.clientErrors[0]} in 24 hours`, 'cedarloom doctor'),
+    ];
   });
 
   return { schema_version: 1, at: new Date(now).toISOString(), checks };

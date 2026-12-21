@@ -629,7 +629,7 @@ export function flowEnded(state: RunState, again = false) {
   if (issue === null) {
     let red: ReturnType<typeof redOf>;
     try { red = redOf(state); } catch (e) {
-      // Settled on a later poll, as an end whose owner issue was not written is: it may be a red fix's or an alert fix's.
+      // Settled on a later poll, as an end whose alert issue was not written is: it may be a red fix's or an alert fix's.
       log(`${repo} flow run ${state.runId} ended, its start not read, tried again next poll: ${message(e)}`, 'warn');
       if (!again) try { unsettled(state.runId, false); } catch (f) { log(`${repo} flow run ${state.runId}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
       return;
@@ -898,16 +898,10 @@ function alertRunEnded(state: RunState, again: boolean) {
     if (!again) try { unsettled(state.runId, false); } catch (f) { log(`${at}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
   }
 }
-// The end of a red fix's flow run (red.mts redRunEnded): one whose owner issue was not written is settled again on a later poll.
-function redEnded(state: RunState, red: { oid: string; issue: number }, again: boolean) {
-  const at = `${state.repo ?? ''} flow run ${state.runId}`;
-  try {
-    redRunEnded(state, red);
-    if (again) unsettled(state.runId, true);
-  } catch (e) {
-    log(`${at} ended, its red fix's owner issue not written, tried again next poll: ${message(e)}`, 'warn');
-    if (!again) try { unsettled(state.runId, false); } catch (f) { log(`${at}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
-  }
+// The end of a red fix's flow run (red.mts redRunEnded), settled where it was tried again.
+function redEnded(state: RunState, red: { oid: string }, again: boolean) {
+  redRunEnded(state, red);
+  if (again) unsettled(state.runId, true);
 }
 // Settles each flow run end that unsettled.json holds again (flowEnded), before the poll reads any issue, so no read starts the issue
 // meanwhile. One whose run's journal is gone is dropped, and so is one whose issue another flow run holds now, whose labels are that

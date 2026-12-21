@@ -30,7 +30,7 @@ import { type AnyCandidate, type ServerPools } from './model-servers.mts';
 import { type FableFallback } from '../shared/model-pick.mts';
 import { type Metric, type Metrics } from '../shared/metrics.mts';
 import { type Event, type RoundGate, type WaitCause } from './tasks.mts';
-import { type DefaultHead, type Green, headState, isRed, type OwnerLists, type Pr, type PushOnly, type Restart, RESTART_SLACK, watchable } from './watch.mts';
+import { type DefaultHead, type Green, headState, isRed, type OwnerLists, type Pr, type PushOnly, RELEASE_PROVIDERS, type Restart, RESTART_SLACK, watchable } from './watch.mts';
 import { processCwds } from './resources.mts';
 
 // pr: its pull request; left: the head a follow-up's worktree held at a clean end, which its pull request's flow run takes
@@ -333,8 +333,8 @@ export type Item = 'issue' | 'pull request';
 const labels = (repo: string, on: Item) => on === 'issue'
   ? { add: (n: number, name: string) => trackerOf(repo).addLabel(repo, n, name), remove: (n: number, name: string) => trackerOf(repo).removeLabel(repo, n, name) }
   : { add: (n: number, name: string) => repositoryOf(repo).addPullRequestLabel(repo, n, name), remove: (n: number, name: string) => repositoryOf(repo).removePullRequestLabel(repo, n, name) };
-// The owner steps that notify: a needs-human label, a green pull request held for the owner's merge, a red default branch's owner
-// issue or a fix of it held for the owner's merge, and a failed step on a pull request.
+// The owner steps that notify: a needs-human label, a green pull request held for the owner's merge, a fix of a red default branch
+// held for the owner's merge, and a failed step on a pull request.
 export type OwnerStep = 'needs-human' | 'owner merge' | 'red default branch' | 'step failed';
 // The notices of this poll, which sendNotices sends after it.
 export const pending: string[] = [];
@@ -461,8 +461,7 @@ export function ownState(repo: string, oid: string, state: string | null): { sta
 // watcher's gh login; unanswered: each needs-human pull request that waits, by the state it was last read at (its updatedAt, merge
 // state, review decision and checks, the default branch's head, resumeOnReply, trustedAuthors, the follow-up cap and whether its worker runs or waits) and why it waits, so one nothing changed costs no more calls; readyLabelled: each repository and ready label the watcher made sure of;
 // labelers: who last added each issue's ready label, by issue and label, and the updatedAt it was read at; retried: whether each issue has the watcher's retry comment, by issue, and the updatedAt it was read at; red: each repository whose
-// default branch was red at its last read, with that commit, checked: its rerun was decided, its owner issue and the body last written
-// to it, adopted: the open pull request adopted as its fix, contains: which pull request heads contain oid, and fixed: its fix flow run started; empty: the repositories logged as having no commits;
+// default branch was red at its last read, with that commit, checked: its rerun was decided, adopted: the open pull request adopted as its fix, contains: which pull request heads contain oid, and fixed: its fix flow run started; empty: the repositories logged as having no commits;
 // reviewsAsked: the head each pull request last had its reviews requested at (requestReviews); enqueued: the head the watcher last
 // enqueued of each pull request whose base requires a merge queue, by <repo>#<n>; prFiles: the files each open pull request
 // changes, by key(repo, n), and the head they were read at; trees: the files of each repository with areas, by its name in lower case,
@@ -476,7 +475,7 @@ export function ownState(repo: string, oid: string, state: string | null): { sta
 // pull request whose branch has a worktree on this machine, by key(repo, n), when a process was last seen in it, or since when the
 // worktree is known (staleSession's seen); polled: when the last poll of the watcher before this start ended, from watcher.json (unwatched);
 // lastReady: the source of the last ready issue whose worker started (startAll), unset until one starts in this watcher run.
-export type Memory = { open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; asked: number }>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: OwnedRepository[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; retried: Map<string, { updatedAt: string; retry: boolean }>; red: Map<string, { oid: string; since?: number; checked?: true; issue?: number; body?: string; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; enqueued?: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Map<Agent, { why: string; at: number | null }>; sessionSeen: Map<string, number>; noResult?: Map<Agent, { ends: number; until: number }>; idle?: Map<string, number>; unread?: number; serverPools?: ServerPools; clock?: { wall: number; mono: number }; polled?: number; cleaned?: number; self?: string; appBotCache?: { key: string; login: string; at: number }; appBotRetry?: { key: string; at: number }; lastReady?: Source; machine: { incident: Incident | null } };
+export type Memory = { open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; asked: number }>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: OwnedRepository[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; retried: Map<string, { updatedAt: string; retry: boolean }>; red: Map<string, { oid: string; since?: number; checked?: true; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; enqueued?: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Map<Agent, { why: string; at: number | null }>; sessionSeen: Map<string, number>; noResult?: Map<Agent, { ends: number; until: number }>; idle?: Map<string, number>; unread?: number; serverPools?: ServerPools; clock?: { wall: number; mono: number }; polled?: number; cleaned?: number; self?: string; appBotCache?: { key: string; login: string; at: number }; appBotRetry?: { key: string; at: number }; lastReady?: Source; machine: { incident: Incident | null } };
 // CODEOWNERS file precedence by repository provider: GitHub checks .github/ first; GitLab, Gitea and Forgejo check root and docs/ first.
 const CODEOWNERS_BY_PROVIDER: Record<string, readonly string[]> = {
   gitlab: ['CODEOWNERS', 'docs/CODEOWNERS', '.gitlab/CODEOWNERS'],
@@ -506,7 +505,7 @@ export type Poll = Memory & { begun: number; cfg: Config; configs: Map<string, C
 // and key: its entry is KEY-number.
 export type Queued = { number: number; title: string; labels: { name: string }[]; assignees?: string[]; createdAt: string; updatedAt: string; body: string; queued: number; head?: true; tracker?: string; key?: boolean };
 // A start for startAll: tier, age and queued as order.mts reads them; at, its log key; number and title, of its issue or pull request
-// (a red fix's owner issue, an alert), for order.json; run starts it, or tells hold why it is held, or with notHeld null why it did not
+// (an alert; a red fix has none), for order.json; run starts it, or tells hold why it is held, or with notHeld null why it did not
 // start without being held, or tells idle it had nothing to start, which leaves it out of order.json.
 export type Queuing = Start & { repo: string; at: string; number?: number; title: string; run: (hold: (why: string, notHeld?: null) => void, idle: () => void) => void };
 // A line is logged when it changes, so a wait does not fill the log every poll.
@@ -583,7 +582,7 @@ export function askOf(repo: string, action: Action): NeedsHuman {
 // know are ignored and logged.
 export function repoConfig(repo: string) {
   const codeownersPaths = CODEOWNERS_BY_PROVIDER[namesOf(repo).repository] ?? CODEOWNERS;
-  const files = ['cedarloom.json', ...codeownersPaths];
+  const files = ['cedarloom.json', ...codeownersPaths, ...RELEASE_PROVIDERS.flatMap((p) => p.config)];
   const found = repositoryOf(repo).defaultBranch(repo, files);
   const base = defaultBranch(found);
   if (found === null || base === null) return null;
@@ -605,12 +604,14 @@ export function repoConfig(repo: string) {
     const found = text(i + 1);
     if (found !== undefined) { codeowners = { file, text: found }; break; }
   }
+  // A provider counts only where its default branch holds one of its config files (a file that is there but unreadable as text counts).
+  const providers = RELEASE_PROVIDERS.filter((p) => p.config.some((file) => (found.files[files.indexOf(file)] ?? null) !== null));
   const cfg = loader(committed === undefined ? ['--repo', repo] : ['--repository', '-', '--repo', repo], committed);
   remember(repo, cfg);
   const keys = cfg.ignored.join(', ');
   const line = `${repo}: cedarloom.json on ${base} has keys plugin ${VERSION} does not know, ignored: ${keys.length > 300 ? `${keys.slice(0, 300)}...` : keys}; a newer version's setting needs a plugin update, a stale key its removal`;
   if (cfg.ignored.length && !ignoredLogged.has(line)) { log(line, 'warn'); ignoredLogged.add(line); }
-  return { base, defaultHead, pushOnly: head ? head.pushOnly : [], codeowners, cfg };
+  return { base, defaultHead, pushOnly: head ? head.pushOnly : [], codeowners, providers, cfg };
 }
 // repo's config as its default branch's cedarloom.json sets it (repoConfig), read once per poll: never a clone's working tree, which a
 // watch entry's path makes the owner's checkout.
