@@ -31,7 +31,7 @@ export const AREAS = {
 // The live srt tests and what they import, statically or by import(), through the plugin's own files: a file they reach only as a
 // spawned program or a hook of the Claude Code they start is missed here, and the merge queue, which always runs srt-linux, holds it.
 const SRT_TESTS = ['plugins/cedarloom/test/sandbox.test.mjs', 'plugins/cedarloom/test/proxy.test.mjs'];
-export function reach(graph, from) {
+function reach(graph, from) {
   const seen = new Set();
   const walk = (f) => {
     if (seen.has(f)) return;
@@ -59,7 +59,7 @@ function srtFiles() {
 }
 
 /** The path prefixes of each path-scoped job of ci.yml. */
-export const JOBS = {
+const JOBS = {
   app: () => [...AREAS.app, '.github/actions/app-setup/', '.github/actions/playwright-browser/', ...SELF],
   cli: () => [...AREAS.cli, ...INSTALL, '.github/scripts/check.mjs', ...SELF],
   srt: () => [...srtFiles(), ...TEST_ENV, ...INSTALL, '.github/srt/', '.github/claude-code/', ...SELF],

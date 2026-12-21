@@ -1,6 +1,15 @@
 import { expect, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
-import { target, type Answers, viewWith, machine, accessibleInBoth, inBothSchemes, tasksView, postsOf } from './fixtures.ts';
+import {
+  target,
+  type Answers,
+  viewWith,
+  machine,
+  accessibleInBoth,
+  inBothSchemes,
+  tasksView,
+  postsOf,
+} from './fixtures.ts';
 import { extensionFixture, extensions, stats } from './view-fixtures.ts';
 
 const served = appServer();
