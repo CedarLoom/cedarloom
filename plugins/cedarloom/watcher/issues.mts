@@ -15,7 +15,7 @@ import { buildFor, configFacts, levelAt, overrideLabel, type Facts } from '../co
 import { read as readTasks } from './tasks.mts';
 import { keysOf } from './caps.mts';
 import { classModels, labelSources, resolveRunModels, shownIgnored, storedSources, type OverrideStep, type RunModels, type Source } from '../core/model-override.mts';
-import { readOverrides, storedOf, type Stored } from './overrides.mts';
+import { clearExpired, expired, readOverrides, storedOf, type Stored } from './overrides.mts';
 import { doneLines, goal, size } from '../skills/workflow/scripts/text.mts';
 import { areasOf, scopeRoom, sessionOf } from '../shared/order.mts';
 import { isColabCandidate, planColabRoutine, type AnyCandidate } from './colab-routing.mts';
@@ -23,15 +23,15 @@ import { refOf } from './queue.mts';
 import { branchOf, branchStem, filesOf, labelRisk, paths, pick, outsideTrust, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
 import { claimOf, staleClaim, staleComment } from '../core/claim.mts';
 import { fenced, reviewAfterOf, TOOK, type Pr } from './watch.mts';
-import { addLabel, ALERTS, TASKS, askOf, branchKey, comment, type Config, dropLabel, edited, homeOf, key, labelsOf, live, log, message, note, noteHeld, ownRepository, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repositoryOf, type Role, sameLabel, trackerOf, UNSETTLED, WORKER, writeJson } from './common.mts';
+import { addLabel, ALERTS, TASKS, askOf, branchKey, comment, type Config, dropLabel, edited, homeOf, key, labelsOf, live, log, message, note, noteHeld, ownRepository, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repoConfig, repositoryOf, type Role, sameLabel, trackerOf, UNSETTLED, WORKER, writeJson } from './common.mts';
 import { admitted, areaScopes, hostRoom, queue, QUEUE_READ, scopeHeld } from './starts.mts';
-import { defaulted, headOf, labelTimes, ownerIssue, RETRY, RETRY_BRANCH, retryOnce, retryPost, toOwner, withBot } from './ends.mts';
+import { defaulted, headOf, labelTimes, ownerAnswer, ownerIssue, RETRY, RETRY_BRANCH, retryOnce, retryPost, toOwner, withBot } from './ends.mts';
 import { issueText, type Handled } from './alerts.mts';
 import { readyHold } from './start-points.mts';
 import { listRuns, MAX_CHAIN_DEPTH, readJournal, reduceRun, type RunState } from '../core/journal.mts';
 import { alertsOf, batchIssuesOf, CANCELLED, isFlowRun, issueHome, openFlowRuns, pickAt, pickTemplate, redOf, runDrafts, runFilesOf, startFlowRun } from './flow-runner.mts';
 import { FlowNotFoundError } from '../core/flows.mts';
-import { holdsHuman } from '../core/verdict.mts';
+import { holdsHuman, ownerCleared } from '../core/verdict.mts';
 import { filedPlan } from './runs.mts';
 import { redRunEnded } from './red.mts';
 
@@ -75,8 +75,8 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
   // shortcut: the newest 100 ready issues only; page through gh api once a repository keeps more ready.
   // An issue a build worker of jobs.json or an open flow run holds is not read again, also one whose claim was not labelled.
   const taken = takenIn(home);
-  // An outside tracker's issue whose worker's pull request is open waits for it: no Closes line of the repository links the two.
-  const building = (n: number) => !inside && prs.some((pr) => !pr.isCrossRepository && new RegExp(`^(?:feat|fix)/${branchStem(home, n)}-`).test(pr.headRefName));
+  // An outside tracker's issue whose worker's or trigger's pull request is open waits for it: no Closes line of the repository links the two.
+  const building = (n: number) => !inside && prs.some((pr) => !pr.isCrossRepository && new RegExp(`^(?:(?:feat|fix)/${branchStem(home, n)}-|cedarloom/[a-z0-9-]+/${branchStem(home, n)}$)`).test(pr.headRefName));
   for (const q of queued.filter((q) => building(q.number))) noteHeld(poll, `queue ${ref(q.number)}`, `held: an open pull request of ${repo} builds it`);
   const issues: (Omit<Queued, 'queued'> & { queued?: number })[] = [...queued, ...listed.filter((i) => !queued.some((q) => q.number === i.number))].filter((i) => !taken.has(i.number) && !building(i.number));
   const free = (i: (typeof issues)[number]) => !i.labels.some((l) => [names.session, names.needsHuman].some((name) => sameLabel(l.name, name)));
@@ -196,7 +196,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
   // Batches (flow.batch, batch.mts): the issues that would start but for their open blockers and the room, which stay with their run
   // where it is the owner's queue, a retry, a model override or critical work. A batch starts as its first issue, with that issue's turn and
   // slot, and the files and risk of all; its other issues leave the pick and wait with it.
-  const overrideOf = (i: (typeof issues)[number]) => i.labels.some((l) => isOverrideLabel(home, l.name)) || (() => { try { return storedOf(readOverrides(), ref(i.number)) !== undefined; } catch { return true; } })();
+  const overrideOf = (i: (typeof issues)[number]) => i.labels.some((l) => isOverrideLabel(home, l.name)) || (() => { try { const o = storedOf(readOverrides(), ref(i.number)); return o !== undefined && !expired(o, Date.now()); } catch { return true; } })();
   const planned: Planned[] = batchOn ? (() => {
     const solo = new Set(issues.filter((i) => !free(i) || i.queued !== undefined || held.includes(i.number) || retried(i) || overrideOf(i) || unbatched.has(ref(i.number))).map((i) => i.number));
     const eligible = new Set(pick(candidates.map((c) => ({ ...c, blockers: [] })), { ...options, room: Infinity, areas: [], areaRoom: [] }).picked);
@@ -502,7 +502,11 @@ function runModels(home: string, n: number, task: string, labels: string[], risk
   const at = `${task} model override`;
   // The owner's override on this machine (overrides.json): above any label. A file that cannot be read holds the start.
   let stored: Stored | undefined;
-  try { stored = storedOf(readOverrides(), task); } catch (e) {
+  try {
+    const gone = clearExpired();
+    for (const g of gone) note(poll, `${g} model override`, 'expired and cleared');
+    stored = storedOf(readOverrides(), task);
+  } catch (e) {
     note(poll, at, `not read: ${message(e)}`, 'warn');
     return null;
   }
@@ -754,6 +758,13 @@ export function flowEnded(state: RunState, again = false) {
 // ended done or merged, short of MAX_CHAIN_DEPTH.
 const chainGoesOn = (state: RunState) => state.next.length > 0 && state.issue !== null && state.tracker === null && state.chainDepth < MAX_CHAIN_DEPTH && CHAIN_GO_ON.includes(state.outcome as TerminalOutcome);
 
+// Whether a needs-human verdict still holds the pull request: the owner removing the label answers it (ownerCleared).
+function needsHumanHolds(repo: string, pr: number, verdicts: RunState['verdicts'], label: string) {
+  if (!holdsHuman(verdicts)) return false;
+  const { labelled, unlabelled } = ownerAnswer(repo, pr, label, repoConfig(repo)?.cfg.trustedAuthors ?? [], ownRepository().login());
+  return holdsHuman(ownerCleared(verdicts, labelled, unlabelled));
+}
+
 // The next flow of each chain whose run of repo ended and goes on (chainGoesOn), as unsettled.json holds it: one run of it per issue the
 // run's last step says it filed (step.ended filed), else of the run's own issue, once, one deeper in the chain, with the flows after it.
 // A named issue must be the run's own, or an open issue of repo created since that last step started; it is read again, its body's author
@@ -889,7 +900,7 @@ function linkHold(repo: string, n: number, item: Item, cfg: Config, deferred: st
 // follows up the head the run last pushed (poll.mts), and a head you push goes on.
 function leavePullRequest(state: RunState) {
   const { repo, pr } = state;
-  if (repo === null || pr === null || !(state.outcome === 'escalated' || (state.outcome === 'failed' && (state.verdicts.at(-1)?.verdict === 'fail' || holdsHuman(state.verdicts.filter((v) => v.headSha === state.prHead)))))) return;
+  if (repo === null || pr === null || !(state.outcome === 'escalated' || (state.outcome === 'failed' && (state.verdicts.at(-1)?.verdict === 'fail' || needsHumanHolds(repo, pr, state.verdicts.filter((v) => v.headSha === state.prHead), labelsOf(repo).needsHuman))))) return;
   if (askOf(repo, 'questions') !== 'never') { addLabel(repo, pr, 'pull request', labelsOf(repo).needsHuman); return; }
   const heading = `${TOOK} leaving it open instead of asking: flow run ${state.runId}`;
   if (repositoryOf(repo).pullRequestComments(repo, pr, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${heading} ended`))) return;

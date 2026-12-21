@@ -1135,6 +1135,7 @@ const ROWS = ['acme/site', 'acme/app', 'acme/site'].map((repo) => ({
   end: '2026-12-07T10:00:00.000Z',
   outcome: null,
   tokens: 1,
+  calls: null,
   taskOutcome: null,
   taskScore: null,
 }));
@@ -1406,6 +1407,7 @@ describe('the bench routes', () => {
     const configuration = { agent: 'claude', model: 'opus', variant: 'full' };
     const run = {
       at: '2026-12-12T10:00:00.000Z',
+      repo: null,
       suite: 'default',
       started: '2026-12-12T09:00:00.000Z',
       planned: 2,
@@ -1613,32 +1615,135 @@ describe('the bench form reads', () => {
 const SET = 'cedarloom config set --scope user features.bench true';
 const SHOW = 'cedarloom config show --json';
 const SCHEMA = 'cedarloom config schema --json';
-// The config schema, which marks the guard as affecting security.
-const schemaOf = JSON.stringify({ properties: { features: { properties: { guard: { 'x-effect': ['security'] } } } } });
+// The config schema, which marks the guard and monitor as affecting security.
+const schemaOf = JSON.stringify({
+  properties: {
+    features: { properties: { guard: { 'x-effect': ['security'] } } },
+    monitor: { 'x-effect': ['security'] },
+  },
+});
 const USER = '/home/me/.config/cedarloom/cedarloom.json';
+const ALL_SCOPES = ['user', 'owner', 'local', 'project'];
+const OWNER_SCOPES = ['user', 'owner', 'local'];
+const USER_SCOPE = ['user'];
+const detailPart = (
+  key: string,
+  scopes: string[],
+  project: string | null,
+  state: { value?: boolean; layer?: string; offWins?: boolean } = {},
+) => ({ value: false, layer: 'default', offWins: false, ...state, key, default: false, model: true, scopes, project });
+const STATIC_FEATURE_DETAILS = {
+  guard: {
+    key: 'features.guard',
+    value: true,
+    default: true,
+    layer: 'default',
+    model: false,
+    scopes: ALL_SCOPES,
+    project: 'on-only',
+    offWins: false,
+    parts: [],
+  },
+  scores: {
+    key: 'features.scores',
+    value: true,
+    default: true,
+    layer: 'default',
+    model: false,
+    scopes: ALL_SCOPES,
+    project: 'on-only',
+    offWins: false,
+    parts: [],
+  },
+  monitor: {
+    key: 'monitor.scripts',
+    value: true,
+    default: true,
+    layer: 'default',
+    model: false,
+    scopes: USER_SCOPE,
+    project: null,
+    offWins: false,
+    parts: [detailPart('monitor.analyze', USER_SCOPE, null)],
+  },
+  schedules: {
+    key: null,
+    value: false,
+    default: false,
+    layer: 'default',
+    model: false,
+    scopes: [],
+    project: null,
+    offWins: false,
+    parts: [detailPart('flow.triggers.maintain.enabled', ALL_SCOPES, 'off-only')],
+  },
+  nightly: {
+    key: 'features.nightly',
+    value: false,
+    default: false,
+    layer: 'default',
+    model: true,
+    scopes: OWNER_SCOPES,
+    project: null,
+    offWins: false,
+    parts: [],
+  },
+};
+const featureDetailsOf = (bench: boolean, layer: string, alertsFix: boolean) => ({
+  guard: STATIC_FEATURE_DETAILS.guard,
+  scores: STATIC_FEATURE_DETAILS.scores,
+  bench: {
+    key: 'features.bench',
+    value: bench,
+    default: false,
+    layer,
+    model: true,
+    scopes: OWNER_SCOPES,
+    project: null,
+    offWins: false,
+    parts: [detailPart('bench.auto', USER_SCOPE, null)],
+  },
+  alerts: {
+    key: 'alerts.enabled',
+    value: true,
+    default: true,
+    layer: 'default',
+    model: false,
+    scopes: ALL_SCOPES,
+    project: 'off-only',
+    offWins: true,
+    parts: [
+      detailPart('alerts.fix', ALL_SCOPES, 'off-only', {
+        value: alertsFix,
+        layer: alertsFix ? 'owner' : 'default',
+        offWins: true,
+      }),
+    ],
+  },
+  monitor: STATIC_FEATURE_DETAILS.monitor,
+  schedules: STATIC_FEATURE_DETAILS.schedules,
+  nightly: STATIC_FEATURE_DETAILS.nightly,
+});
 // What config show prints of the user config, the repository here and the features: bench on or off in a layer, scores and
-// the guard on by default, and nightly, a feature the app knows nothing of.
-const shownFeatures = (bench: boolean, layer: string, repo: string | null = 'acme/app') =>
-  JSON.stringify({
-    files: { user: USER },
-    featureDetails: {
-      guard: { value: true, default: true, layer: 'default', model: false, parts: [] },
-      scores: { value: true, default: true, layer: 'default', model: false, parts: [] },
-      bench: { value: bench, default: false, layer, model: true, parts: [] },
-      nightly: { value: false, default: false, layer: 'default', model: true, parts: [] },
-    },
-    repo,
-  });
+// the guard on by default, alerts and schedules with their automatic-run parts, and nightly, a feature the app knows nothing of.
+const shownFeatures = (bench: boolean, layer: string, repo: string | null = 'acme/app', alertsFix = false) =>
+  JSON.stringify({ files: { user: USER }, featureDetails: featureDetailsOf(bench, layer, alertsFix), repo });
+const EFFECTS_MAP: Record<string, string[]> = { guard: ['security'], monitor: ['security'] };
 // The features as the app answers them for shownFeatures: without a clone, with no repository.
-const answered = (bench: boolean, layer: string, repo: string | null = null) => ({
+const answered = (bench: boolean, layer: string, repo: string | null = null, alertsFix = false) => ({
   user: USER,
   repo,
-  features: {
-    guard: { on: true, default: true, layer: 'default', model: false, effects: ['security'], parts: [] },
-    scores: { on: true, default: true, layer: 'default', model: false, effects: [], parts: [] },
-    bench: { on: bench, default: false, layer, model: true, effects: [], parts: [] },
-    nightly: { on: false, default: false, layer: 'default', model: true, effects: [], parts: [] },
-  },
+  features: Object.fromEntries(
+    Object.entries(featureDetailsOf(bench, layer, alertsFix)).map(([name, { value, parts, ...rest }]) => [
+      name,
+      {
+        ...rest,
+        on: value,
+        effects: EFFECTS_MAP[name] ?? [],
+        parts: parts.map(({ value: on, ...part }) => ({ ...part, on })),
+      },
+    ]),
+  ),
 });
 
 describe('the feature routes', () => {
@@ -1731,6 +1836,52 @@ describe('the scope picker of a feature change', () => {
       expect(ran).toEqual([LIST, SHOW, SCHEMA]);
     },
   );
+});
+
+describe('organization scope feature and part switches', () => {
+  it.each([
+    [{ feature: 'bench', scope: 'owner', on: true }, 'cedarloom config set --scope owner features.bench true'],
+    [
+      { feature: 'alerts', part: 'alerts.fix', scope: 'owner', on: true },
+      'cedarloom config set --scope owner alerts.fix true',
+    ],
+    [
+      { feature: 'schedules', part: 'flow.triggers.maintain.enabled', scope: 'owner', on: true },
+      'cedarloom config set --scope owner flow.triggers.maintain.enabled true',
+    ],
+  ])('switches %j at the owner scope with %s', async (payload, cmd) => {
+    const { send, ran } = await served({
+      [SCHEMA]: schemaOf,
+      [SHOW]: [shownFeatures(false, 'default'), shownFeatures(true, 'owner', 'acme/app', true)],
+      [cmd]: 'written\n',
+      'cedarloom poll': 'watcher: polled\n',
+      ...IN_APP,
+    });
+    expect(await send('POST', '/api/features/switch?clone=acme/app', payload)).toEqual([
+      200,
+      { ...answered(true, 'owner', 'acme/app', true), findings: [] },
+    ]);
+    expect(ran).toEqual([LIST, SHOW, SCHEMA, cmd, 'cedarloom poll', SHOW, SCHEMA]);
+  });
+
+  it('refuses switching alerts.fix on in project scope and refuses top-level schedules', async () => {
+    const { send, ran } = await served({ [SCHEMA]: schemaOf, [SHOW]: shownFeatures(false, 'default'), ...IN_APP });
+    expect(
+      await send('POST', '/api/features/switch?clone=acme/app', {
+        feature: 'alerts',
+        part: 'alerts.fix',
+        scope: 'project',
+        on: true,
+      }),
+    ).toEqual([
+      409,
+      { code: 'config.scope', params: { key: 'alerts.fix', scope: 'project', reason: 'off_only', layer: 'default' } },
+    ]);
+    expect(
+      await send('POST', '/api/features/switch?clone=acme/app', { feature: 'schedules', scope: 'owner', on: true }),
+    ).toEqual([409, { code: 'config.feature', params: { key: 'schedules' } }]);
+    expect(ran).toEqual([LIST, SHOW, SCHEMA, LIST, SHOW, SCHEMA]);
+  });
 });
 
 describe('the refused feature changes', () => {
@@ -2382,11 +2533,12 @@ const switchListed = (granted: boolean) =>
 
 const list = 'cedarloom ext list --json';
 const run = `cedarloom ext run cswap switch-next --commit ${sha} --json`;
+const runConfirmed = `cedarloom ext run cswap switch-next --commit ${sha} --confirm --json`;
 const unconfirmed = [403, { code: 'extension.action-unconfirmed', params: { id: 'cswap', action: 'switch-next' } }];
 
 describe('extension action asks first', () => {
   it('runs an action only with the confirmation in its body, and only one the extension declares', async () => {
-    const { send } = await served({ [list]: switchListed(false), [run]: JSON.stringify({ active: 2 }) });
+    const { send } = await served({ [list]: switchListed(false), [runConfirmed]: JSON.stringify({ active: 2 }) });
     expect(await send('POST', '/api/extensions/cswap/actions/switch-next', {})).toEqual(unconfirmed);
     expect(await send('POST', '/api/extensions/cswap/actions/switch-next', { remember: true })).toEqual(unconfirmed);
     expect(await send('POST', '/api/extensions/cswap/actions/login', { confirm: true })).toEqual([
@@ -2404,7 +2556,7 @@ describe('extension action asks first', () => {
     const { send } = await served({
       [list]: switchListed(false),
       [grant]: 'Granted',
-      [run]: JSON.stringify({ active: 2 }),
+      [runConfirmed]: JSON.stringify({ active: 2 }),
     });
     const body = { confirm: true, remember: true };
     expect(await send('POST', '/api/extensions/cswap/actions/switch-next', body)).toEqual([
@@ -2444,8 +2596,8 @@ describe('extension row action', () => {
       { name: 'set-limit', description: 'Set its 5-hour limit.', view: 'accounts', row: 'Account', input: percent },
     ];
     const listed = [{ id: 'cswap', version: '1.0.0', commit: sha, approved: true, views: [], actions, settings: [] }];
-    const use = `cedarloom ext run cswap use --commit ${sha} --row "2" --json`;
-    const set = `cedarloom ext run cswap set-limit --commit ${sha} --row "2" --input 85.5 --json`;
+    const use = `cedarloom ext run cswap use --commit ${sha} --confirm --row "2" --json`;
+    const set = `cedarloom ext run cswap set-limit --commit ${sha} --confirm --row "2" --input 85.5 --json`;
     const { send } = await served({
       'cedarloom ext list --json': JSON.stringify(listed),
       [use]: JSON.stringify({ active: '2' }),

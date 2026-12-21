@@ -50,7 +50,7 @@ exit(2);
     id: 'cancel-ext',
     version: '1.0.0',
     description: 'Fake session provider for cancel tests.',
-    providers: [{ name: 'p', capability: 'session', argv: ['bin/run.sh'], output: { type: 'object' } }],
+    providers: [{ name: 'p', capability: 'session', argv: ['bin/run.sh'] }],
   };
   writeFileSync(join(extDir, 'cedarloom-extension.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   const gitEnv = { PATH: process.env.PATH, HOME: home, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };

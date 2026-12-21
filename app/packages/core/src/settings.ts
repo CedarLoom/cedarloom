@@ -221,9 +221,11 @@ export const settingFields = (read: SettingsRead, scope: ConfigScope): SettingFi
   return fields;
 };
 
-/** What a feature switch affects, as the schema marks `features.<name>`. */
+/** What a feature switch affects, as the schema marks `features.<name>` or a top-level section `<name>`. */
 export const featureEffects = (schema: SchemaNode, feature: string): SettingEffect[] =>
-  own(own(schema.properties, 'features')?.properties, feature)?.['x-effect'] ?? [];
+  own(own(schema.properties, 'features')?.properties, feature)?.['x-effect'] ??
+  own(schema.properties, feature)?.['x-effect'] ??
+  [];
 
 // The node under `node` that a segment names, by a fixed key or an entry `value` holds, walking only own keys; null where none.
 // config set keeps the dots of an owner/repo segment only right before the entry's last key, `last` here.

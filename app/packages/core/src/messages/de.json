@@ -269,10 +269,11 @@
         {
           "spends": ["Eine Projektkonfiguration darf es nicht setzen, da es die Nutzung dieses Rechners verbraucht"],
           "on_only": ["Eine Projektkonfiguration schaltet ein Feature nur ein, nie aus"],
+          "off_only": ["Eine Projektkonfiguration schaltet es nur aus, nie ein"],
           "user_only": ["nur die Benutzerkonfiguration setzt es"],
           "overridden": ["Ihre ", ["layer"], "-Konfiguration setzt es und überschreibt jene"],
           "no_repo": [
-            "Die lokale und die Projektkonfiguration gehören zu einem beobachteten Repository, und keines mit Klon ist gewählt"
+            "Die Organisations-, die lokale und die Projektkonfiguration gehören zu einem beobachteten Repository, und keines mit Klon ist gewählt"
           ],
           "schema": ["cedarlooms Konfigurationsschema erlaubt es dort nicht"],
           "other": [["reason"]]
@@ -528,6 +529,8 @@
       ["change"],
       " übrig und ließ sich nicht bereinigen: Das Dateisystem hat dort eine Änderung verweigert, oder ein Link ist im Weg. Bis zur Bereinigung wird nichts geändert."
     ],
+    "run.streams-busy": ["Es können höchstens ", ["limit"], " Live-Log-Streams gleichzeitig geöffnet sein."],
+    "run.unknown": ["Kein Flow-Lauf ", ["run"], " gefunden."],
     "server.listen-failed": [
       "Der Server kann nicht auf ",
       ["port", "plural", { "0": ["einem freien Port"], "other": ["Port ", "#"] }],

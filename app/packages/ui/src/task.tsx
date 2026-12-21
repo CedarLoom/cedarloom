@@ -1,5 +1,5 @@
 import { Anchor, Box, Button, Group, Stack, Tabs, Text, Title } from '@mantine/core';
-import type { ReactNode } from 'react';
+import { type ReactNode, useRef } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { AddToBench } from './bench-add.tsx';
@@ -37,6 +37,7 @@ import {
   typicalTimes,
 } from './task-measures.ts';
 import { TaskArtifacts } from './task-artifacts.tsx';
+import { LiveLog, openRunOf } from './live-log.tsx';
 import { TaskLive, TaskSpec } from './task-live.tsx';
 import { LoadRuns, TaskRuns } from './task-runs.tsx';
 import { type Bar, spansOf, timelineOf } from './task-timeline.ts';
@@ -331,29 +332,43 @@ const TaskHeader = ({
   );
 };
 
+// The issue as the watcher keys it where it is the one start of the task's issue, else null.
+const startRef = (starts: readonly { issue?: string | null }[], task: Task, issue: number): string | null => {
+  const own = `${task.repo}#${String(issue)}`.toLowerCase();
+  const matched = starts.filter((start) => start.issue?.toLowerCase() === own);
+  return (matched.length === 1 ? matched[0]?.issue : null) ?? null;
+};
+
 // The Model control of a task's issue, as the watcher keys it: the owner/repo#n of its one start in the start order. A
 // task that waits for no such start has none: its override is set in the queue or with `cedarloom model set`.
 const TaskModel = ({ task, issue, client }: { task: Task; issue: number; client: Api }): ReactNode => {
   const { answered } = useAnswer(['queue'], () => client.GET('/api/queue'), RUNS_MS);
+  // A failed refresh keeps the last read, so the form's unsent picks stay mounted.
+  const read = dataOf(answered)?.starts;
+  const last = useRef(read);
+  const starts = read ?? last.current;
+  last.current = starts;
   const failure = failureOf(answered);
-  if (failure !== null) return <Failed message={failure} focus={false} />;
-  const starts = dataOf(answered)?.starts;
+  if (failure !== null && starts === undefined) return <Failed message={failure} focus={false} />;
   if (starts === undefined)
     return (
       <Text size="sm" c="dimmed">
         {text('ui.model.reading')}
       </Text>
     );
-  const own = `${task.repo}#${String(issue)}`.toLowerCase();
-  const matched = starts.filter((start) => start.issue?.toLowerCase() === own);
-  const ref = matched.length === 1 ? matched[0]?.issue : undefined;
-  if (ref === undefined || ref === null)
+  const ref = startRef(starts, task, issue);
+  if (ref === null)
     return (
       <Text size="sm" c="dimmed">
         {text('ui.model.not-waiting')}
       </Text>
     );
-  return <ModelOverride client={client} issue={ref} />;
+  return (
+    <>
+      {failure !== null && <Failed message={failure} focus={false} />}
+      <ModelOverride client={client} issue={ref} />
+    </>
+  );
 };
 
 // The board's data and its card of this task, by its issue or its pull request; null while the board loads, card
@@ -398,8 +413,9 @@ const RUNS_MS = 60_000;
 
 // The `task.detail` slot, matched against the task's repository, status and, while a run of the watcher's journal is
 // open for its issue or pull request, that run's risk class.
-const TaskSlot = ({ task, client }: { task: Task; client: Api }): ReactNode => {
-  const runs = dataOf(useAnswer(['journal'], () => client.GET('/api/journal'), RUNS_MS).answered)?.runs ?? [];
+type JournalRun = components['schemas']['RunList']['runs'][number];
+
+const TaskSlot = ({ task, runs, client }: { task: Task; runs: readonly JournalRun[]; client: Api }): ReactNode => {
   const run = runs.find(
     ({ repo, issue, pr }) =>
       repo?.toLowerCase() === task.repo.toLowerCase() &&
@@ -425,9 +441,16 @@ export const TaskDetail = ({
   rubricFailed = [],
 }: Detail): ReactNode => {
   const board = useBoardTask(task, tasks, client);
+  const journalRuns = dataOf(useAnswer(['journal'], () => client.GET('/api/journal'), RUNS_MS).answered)?.runs ?? [];
+  const running = openRunOf(task, journalRuns);
   return (
     <Stack align="flex-start">
       <TaskHeader task={task} board={board} back={back} client={client} />
+      {running !== null && (
+        <Box w="100%">
+          <LiveLog runId={running.runId} step={running.step} />
+        </Box>
+      )}
       <Tabs defaultValue={defaultTab} w="100%">
         <Tabs.List>
           {TABS.map((tab) => (
@@ -452,7 +475,7 @@ export const TaskDetail = ({
           <Metadata task={task} />
         </Tabs.Panel>
       </Tabs>
-      <TaskSlot task={task} client={client} />
+      <TaskSlot task={task} runs={journalRuns} client={client} />
     </Stack>
   );
 };

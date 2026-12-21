@@ -18,7 +18,6 @@ import { type ChoiceMade, keptChoices } from './choices-kept.ts';
 import { Listing } from './listing.tsx';
 import { Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
-import type { ScopeSearch } from './repo-filter.ts';
 import { Scoped } from './repo-scope.tsx';
 import { ItemLink } from './starts.tsx';
 import type { ChoicesSearch } from './view-search.ts';
@@ -134,12 +133,13 @@ const Filters = ({
  * window, risk and level the address names and of the repositories the filter keeps.
  */
 export const ChoicesView = ({ client }: { client: Api }): ReactNode => {
-  const { since = '7d', risk, level } = useSearch({ from: '/kaizen' });
+  const search = useSearch({ from: '/kaizen' });
+  const { since = '7d', risk, level } = search;
   const navigate = useNavigate();
   const choose = (next: ChoicesSearch): void =>
     void navigate({
       to: '/kaizen',
-      search: (prev: ScopeSearch & ChoicesSearch) => ({ ...prev, ...next }),
+      search: { ...search, ...next },
       replace: true,
     });
   return (

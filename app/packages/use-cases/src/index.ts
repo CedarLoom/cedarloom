@@ -82,7 +82,7 @@ export {
   scoreEstimate,
   scoreTask,
 } from './kaizen.ts';
-export { gateDecide, runArtifact, runList, taskRuns } from './runs.ts';
+export { gateDecide, runArtifact, runList, runLog, runShow, taskRuns } from './runs.ts';
 export { changeRoots, rootOf, watchedClone } from './change-roots.ts';
 export { type ArtifactType } from './artifact-type.ts';
 export {
@@ -99,7 +99,6 @@ export {
 } from './command-runner.ts';
 export { extensionRuns } from './extension-run.ts';
 export { readConfigFile } from './config-file.ts';
-export { type DoctorRequest, doctor } from './doctor.ts';
 export { resolvedStoreDir, stateDir, storeDir } from './state-dir.ts';
 export {
   type Opened,

@@ -25,7 +25,7 @@ const featuresTab = async (
   page: Page,
   initial: ReturnType<typeof featuresOf>,
   replies: ReturnType<typeof featuresOf>[],
-  path = '/features',
+  path = '/settings?tab=features',
 ): Promise<unknown[]> => {
   const sent: unknown[] = [];
   let current = initial;
@@ -263,26 +263,69 @@ test('the features tab of Settings groups compact rows with toggles, shows confi
   ]);
 });
 
-test("the features tab of Settings shows a feature's automatic part under it and switches it in the user config alone", async ({
+const withPartOn = (
+  states: ReturnType<typeof featuresOf>,
+  name: 'bench' | 'alerts' | 'schedules',
+  key: string,
+  layer: string,
+) => ({
+  ...states,
+  features: {
+    ...states.features,
+    [name]: {
+      ...states.features[name],
+      ...(name === 'schedules' ? { on: true } : {}),
+      parts: states.features[name].parts.map((part) => (part.key === key ? { ...part, on: true, layer } : part)),
+    },
+  },
+});
+
+test('the features tab of Settings shows each automatic run under its feature and switches features and parts at the organization scope', async ({
   page,
 }) => {
   const before = featuresOf(true, 'user');
-  const after = {
-    ...before,
+  const afterBenchAuto = withPartOn(before, 'bench', 'bench.auto', 'user');
+  const afterAlertsOff = {
+    ...afterBenchAuto,
     features: {
-      ...before.features,
-      bench: { ...before.features.bench, parts: [{ key: 'bench.auto', on: true, default: false, layer: 'user' }] },
+      ...afterBenchAuto.features,
+      alerts: { ...afterBenchAuto.features.alerts, on: false, layer: 'owner' },
     },
   };
-  const sent = await featuresTab(page, before, [after], '/settings?tab=features');
-  const auto = page.getByRole('group', { name: 'bench.auto' });
-  const toggle = auto.getByRole('switch', { name: 'bench.auto' });
+  const afterAlertsFix = withPartOn(afterAlertsOff, 'alerts', 'alerts.fix', 'owner');
+  const afterSchedule = withPartOn(afterAlertsFix, 'schedules', 'flow.triggers.maintain.enabled', 'owner');
+  const sent = await featuresTab(
+    page,
+    before,
+    [afterBenchAuto, afterAlertsOff, afterAlertsFix, afterSchedule],
+    '/settings?tab=features',
+  );
+  const auto = page.getByRole('group', { name: 'bench.auto' }).getByRole('switch', { name: 'bench.auto' });
   await page.getByRole('radio', { name: 'Local' }).check();
-  await expect(toggle).toBeDisabled();
+  await expect(auto).toBeDisabled();
   await page.getByRole('radio', { name: 'User' }).check();
-  await toggle.click();
-  await expect(toggle).toBeChecked();
-  expect(sent).toEqual([{ feature: 'bench', part: 'bench.auto', scope: 'user', on: true }]);
+  await auto.click();
+  await expect(auto).toBeChecked();
+  await page.getByRole('radio', { name: 'Organization' }).check();
+  const alerts = page
+    .getByRole('group', { name: 'alerts', exact: true })
+    .getByRole('switch', { name: 'alerts', exact: true });
+  await alerts.click();
+  await expect(alerts).not.toBeChecked();
+  const alertsFix = page.getByRole('group', { name: 'alerts.fix' }).getByRole('switch', { name: 'alerts.fix' });
+  await alertsFix.click();
+  await expect(alertsFix).toBeChecked();
+  const maintain = page
+    .getByRole('group', { name: 'flow.triggers.maintain.enabled' })
+    .getByRole('switch', { name: 'flow.triggers.maintain.enabled' });
+  await maintain.click();
+  await expect(maintain).toBeChecked();
+  expect(sent).toEqual([
+    { feature: 'bench', part: 'bench.auto', scope: 'user', on: true },
+    { feature: 'alerts', scope: 'owner', on: false },
+    { feature: 'alerts', part: 'alerts.fix', scope: 'owner', on: true },
+    { feature: 'schedules', part: 'flow.triggers.maintain.enabled', scope: 'owner', on: true },
+  ]);
 });
 
 test('the features tab of Settings asks for confirmation before turning off a security-affecting feature', async ({
@@ -417,18 +460,16 @@ test('settings: a change that affects security asks first, then says it is saved
   expect(sent).toEqual([{ path: ['workerPermissionMode'], scope: 'user', value: 'dontAsk' }]);
 });
 
-test('settings: /config and /agents lead to their tabs of Settings', async ({ page }) => {
+test('settings: the Config and Agents tabs open from their addresses', async ({ page }) => {
   await changesWith(
     page,
     { 'GET /api/config': () => [200, compared], 'GET /api/agents': () => [200, agents] },
-    '/config',
+    '/settings?tab=config',
   );
-  await expect(page).toHaveURL(/\/settings\?tab=config/);
   await expect(page.getByRole('tablist').first().getByRole('tab', { selected: true })).toHaveText('Config');
   await expect(page.getByRole('tablist', { name: 'Agents' })).toBeVisible();
   await accessibleInBoth(page);
-  await page.goto(new URL('/agents', target.url).href);
-  await expect(page).toHaveURL(/\/settings\?tab=agents/);
+  await page.goto(new URL('/settings?tab=agents', target.url).href);
   await expect(page.getByRole('tab', { selected: true })).toHaveText('Agents');
   await expect(page.getByRole('group', { name: 'light' })).toBeVisible();
   await accessibleInBoth(page);
@@ -528,7 +569,7 @@ test('the view of agents edits model roles in the picked config layer', async ({
       'GET /api/agents': () => [200, agents],
       'POST /api/agents/role': () => [200, agentsAfterRole],
     },
-    '/agents',
+    '/settings?tab=agents',
   );
   page.on('request', (request) => {
     if (request.method() === 'POST') sent.push([new URL(request.url()).pathname, request.postDataJSON()]);

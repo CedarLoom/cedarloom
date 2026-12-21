@@ -27,6 +27,7 @@ import { BRANCH, escaped, watcherEnv } from '../core/policy.mts';
 import { guardProblem } from '../hooks/guard/probe.mts';
 import { LEVELS, logLines, readLog, rotate, stamp, type Level, type LogLevel } from '../shared/log.mts';
 import { notify } from '../providers/notify/contract.mts';
+import { extensionNotify } from '../extensions/notify.mts';
 import { notifyUrl, send } from '../providers/notify/registry.mts';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, expiredRuns, finished, heldPaths, jobsAt, nextCleanup, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepRuns, sweepSessions, unlisted, unlistedKept, walk } from './cleanup.mts';
 import { actionCounts, actionNotices } from '../hooks/guard/action-log.mts';
@@ -45,7 +46,7 @@ import { requireProgram, withLock } from '../core/lock.mts';
 import { OWNER_KIND_NAMES } from '../core/owner-paths.mts';
 import { NEEDS_HUMAN } from '../shared/order.mts';
 import { claimRun, isTakeRun, takeMoved, unsandboxed } from './run-journal.mts';
-import { askOf, ATTENTION, CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, isClone, rememberAll, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, homeOf, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, mappedOf, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserConfig, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson, configFileOf } from './common.mts';
+import { askOf, ATTENTION, CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, isClone, rememberAll, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, homeOf, POLL_STATE, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, mappedOf, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserConfig, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson, configFileOf } from './common.mts';
 import { capabilitiesOf, ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, expireRefusals, GONE, limitOf, markStopped, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, spent, startAll, timesOf } from './starts.mts';
 import { agentPost } from '../core/thread.mts';
 import { closeDone, continueLimited, defaulted, isTaken, labelTimes, late, limitEnd, setAside, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
@@ -54,11 +55,12 @@ import { emptyColabPool, reapIdleColabSession, syncColabPool } from './colab-rou
 import { COLAB_SERVER, colabFolder, COLAB_SESSION } from '../providers/model/registry.mts';
 import { flowHooks, holdRunSlots, openBlockers, resolveClass, settleFlowRuns, taskRisk } from './issues.mts';
 import { gradeModels, storedSources } from '../core/model-override.mts';
-import { OVERRIDES, readOverrides, type Stored, storedOf } from './overrides.mts';
+import { expired, OVERRIDES, readOverrides, type Stored, storedOf } from './overrides.mts';
 import { noteOwnerSettings } from './owner-settings.mts';
 import { advanceFlowRuns, endFlowRun, flowOverrideSteps, flowStepEnded, mayEndDone, openFlowRuns, pickAt, queueFlowSteps, stepRuns, stopFlowRun } from './flow-runner.mts';
 import { endAnalysis, pollLeftover, stopLeftover } from './runs.mts';
 import { ALERT_POLL, counted, countJob, pollRepo, retireClosed } from './poll.mts';
+import { batchCommand, BATCH_USAGE } from './batch-command.mts';
 import { refreshViews } from '../extensions/views.mts';
 import { startTime } from '../core/lock.mts';
 const { result: RESULT, jobContainers, removeContainers } = workerTools;
@@ -75,8 +77,7 @@ const PAUSE_LIMIT = 30 * 60_000;
 // How long start waits for the supervisor it started to name itself.
 const START_WAIT = 30_000;
 const CAP_USAGE = 'cap <owner/repo#n|KEY-n> <tokens|x2|unlimited>';
-const MODEL_USAGE = 'model list | model choices <owner/repo#n|KEY-n> | model set <owner/repo#n|KEY-n> <cli|app> <model:<value>|effort:<value>|vendor:<value>>... [--expect <iso time|none>] | model clear <owner/repo#n|KEY-n> [--expect <iso time|none>]';
-import { batchCommand, BATCH_USAGE } from './batch-command.mts';
+const MODEL_USAGE = 'model list | model choices <owner/repo#n|KEY-n> | model set <owner/repo#n|KEY-n> <cli|app> <model:<value>|effort:<value>|vendor:<value>>... [--expect <iso time|none>] [--until <iso time>] | model clear <owner/repo#n|KEY-n> [--expect <iso time|none>]';
 const QUEUE_USAGE = 'queue add|move|remove <owner/repo#n | KEY-n> [<position>]';
 const ATTENTION_USAGE = 'attention list | attention seen|resolve|restore <id>...';
 const TAKE_USAGE = 'take <owner/repo#n>';
@@ -229,7 +230,7 @@ export const outcomeOf = (job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 's
 const gone = (e: unknown, id: string) => /^ENOENT: .*[\\/]([^\\/]+)[\\/]job\.json'$/m.exec(String((e as { stderr?: string }).stderr ?? ''))?.[1] === id;
 // Sends the queued notices through the notify providers.
 export async function sendNotices(userFile: string | undefined) {
-  for (const text of pending.splice(0)) await notify(text, userFile, log);
+  for (const text of pending.splice(0)) await notify(text, userFile, log, extensionNotify);
 }
 // A regenerate job past this many active minutes is stopped; each of its steps stops after 30 (regenerate.mts).
 const REGENERATE_MINUTES = 60;
@@ -593,6 +594,8 @@ export function cycle(memory: Memory) {
           s = { status: 'failed', result: null, reason: GONE };
         } else unread = e;
       }
+      // A limit-stopped interactive worker whose session limitEnd closed reports stopped; when continue later failed (stuck), it ends as failed.
+      if (job.stuck && s?.status === 'stopped') s = { ...s, status: 'failed' };
       if (s?.result && typeof s.result === 'object' && s.result.question !== undefined && s.result.question !== null) {
         try { s = { ...s, result: { ...s.result, question: parseQuestion(s.result.question) } }; } catch (e) {
           s = { status: 'failed', ...(s.worktree === undefined ? {} : { worktree: s.worktree }), ...(s.temp === undefined ? {} : { temp: s.temp }), ...(s.session === undefined ? {} : { session: s.session }), result: null, reason: `${RESULT}: ${message(e)}` };
@@ -1166,7 +1169,7 @@ export async function checkMachine(machine: { incident: Incident | null }) {
     const done = (e: unknown) => (e ? log(`machine check: podman machine start failed: ${message(e)}`, 'warn') : log('machine check: podman machine start ran'));
     try { execFile(requireProgram('podman'), ['machine', 'start'], { env: watcherEnv(), timeout: 5 * 60_000, killSignal: 'SIGKILL', windowsHide: true }, done); } catch (e) { done(e); }
   }
-  if (notification) await notify(notification, cfg.files.user, log);
+  if (notification) await notify(notification, cfg.files.user, log, extensionNotify);
 }
 
 // The guard's newest failure to run on this host, which hooks/guard/guard.mts keeps in guard-failure.json, and, at the watcher's start
@@ -1584,14 +1587,18 @@ async function run(level: LogLevel) {
   // When the last poll ended, for `status`: once its cycle ends, before the cleanup, which can take long, or once it failed. The record
   // names this process and its supervisor, as its start wrote them.
   let pollDone = false;
-  const pollEnded = () => {
+  let pollBegan = Date.now();
+  const pollEnded = (failed = false) => {
     pollDone = true;
+    const before = readJson<{ red?: Record<string, { oid: string; since: string }> } | null>(POLL_STATE, null);
+    try { writeJson(POLL_STATE, { at: new Date().toISOString(), ms: Date.now() - pollBegan, red: failed ? before?.red ?? {} : Object.fromEntries([...memory.red].flatMap(([repo, r]) => (r.since === undefined ? [] : [[repo, { oid: r.oid, since: before?.red?.[repo]?.oid === r.oid ? before.red[repo].since : new Date(r.since).toISOString() }]]))) }); } catch (e) { log(`poll.json not written: ${message(e)}`, 'error'); }
     self.polled = new Date().toISOString();
     try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
     writeNotes();
   };
   for (;;) {
     pollDone = false;
+    pollBegan = Date.now();
     try {
       try { await checkMachine(memory.machine); } catch (e) { log(`machine check failed: ${message(e)}`, 'error'); }
       const { cfg, repos, handled, unread, scopes, machine } = cycle(memory);
@@ -1625,7 +1632,7 @@ async function run(level: LogLevel) {
       const file = configFileOf(message(e));
       if (file) { if (!refusedBy.has(file)) refusedBy.set(file, new Set()); note(memory, file, message(e).slice(file.length + 2), 'error', 'owner'); } else log(`poll failed: ${message(e)}`, 'error');
     }
-    if (!pollDone) pollEnded();
+    if (!pollDone) pollEnded(true);
     keepPoll(RESOURCES, () => resources([]), (line) => log(line, 'warn'));
     // A budget short of its reset holds every GitHub call for the wait pace gives, for workers and the owner; the polls go on, so
     // workers are still checked and stopped, and the machine check and heartbeat run.
@@ -2298,12 +2305,14 @@ function classOf(task: string, entry: NonNullable<ReturnType<typeof entryOf>>) {
 // caller built it from an override another session has changed since. Returns the overrides after it, and the grades of each
 // task's repository, which name a grade's models (gradesOf).
 function modelCommand(args: string[]) {
-  const at = args.indexOf('--expect');
+  const at = args.indexOf('--expect'), upto = args.indexOf('--until');
   const expect = at < 0 ? undefined : args[at + 1];
-  const rest = at < 0 ? args : args.filter((_, i) => i !== at && i !== at + 1);
-  if (at >= 0 && (expect === undefined || !rest.length)) throw new Error(`usage: cedarloom.mts ${MODEL_USAGE}`);
+  const until = upto < 0 ? undefined : args[upto + 1];
+  const taken = (i: number) => (at >= 0 && (i === at || i === at + 1)) || (upto >= 0 && (i === upto || i === upto + 1));
+  const rest = args.filter((_, i) => !taken(i));
+  if ((at >= 0 && (expect === undefined || !rest.length)) || (upto >= 0 && (until === undefined || args[0] !== 'set' || !/^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/.test(until) || !(Date.parse(until) > Date.now())))) throw new Error(`usage: cedarloom.mts ${MODEL_USAGE}; --until is a future time`);
   const [verb = '', task = '', ...more] = rest;
-  if (verb === 'list' && rest.length === 1) return withGrades(readOverrides());
+  if (verb === 'list' && rest.length === 1) return withGrades(Object.fromEntries(Object.entries(readOverrides()).filter(([, o]) => !expired(o, Date.now()))));
   const entry = entryOf(task);
   const [from = '', ...texts] = more;
   if (!entry || (expect !== undefined && verb !== 'set' && verb !== 'clear') || !(verb === 'clear' || verb === 'choices' ? rest.length === 2 : verb === 'set' && (from === 'cli' || from === 'app') && texts.length > 0)) throw new Error(`usage: cedarloom.mts ${MODEL_USAGE}`);
@@ -2332,11 +2341,11 @@ function modelCommand(args: string[]) {
   mkdirSync(DIR, { recursive: true, mode: 0o700 });
   chmodSync(join(DIR, '..'), 0o700);
   return edited(OVERRIDES, () => {
-    const stored = readOverrides();
+    const stored = Object.fromEntries(Object.entries(readOverrides()).filter(([, o]) => !expired(o, Date.now())));
     const was = storedOf(stored, task)?.at ?? 'none';
     if (expect !== undefined && expect !== was) throw new Error(`${task}: its override changed since you read it (${was === 'none' ? 'now none' : `now set at ${was}`}, not ${expect}): read it again`);
     const file = Object.fromEntries(Object.entries(stored).filter(([k]) => k.toLowerCase() !== task.toLowerCase()));
-    const next = verb === 'set' ? { ...file, [task]: { from: from as 'cli' | 'app', at: new Date().toISOString(), texts } } : file;
+    const next = verb === 'set' ? { ...file, [task]: { from: from as 'cli' | 'app', at: new Date().toISOString(), ...(until === undefined ? {} : { until: new Date(until).toISOString() }), texts } } : file;
     const named = withGrades(next);
     writeJson(OVERRIDES, next);
     return named;

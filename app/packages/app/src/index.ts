@@ -135,7 +135,7 @@ const storeOf =
     });
 
 /** The bin's entry: serves until SIGINT or SIGTERM, then closes the server and exits with the close's code; the manifest is the package's own. */
-export const run = (manifest: { version: string; engines: { node: string } }): void => {
+export const run = (manifest: { version: string }): void => {
   const home = homedir();
   const cedarloom = cedarloomState(process.env, home);
   const io: AppIo = {
@@ -145,8 +145,6 @@ export const run = (manifest: { version: string; engines: { node: string } }): v
     storeDir: storeOf(home),
     uiDir: fileURLToPath(new URL('../dist/ui', import.meta.url)),
     clock: { now: () => new Date(), newChangeId: randomUUID },
-    node: process.versions.node,
-    required: manifest.engines.node,
     version: manifest.version,
     // Monotonic, so a change of the system clock does not stretch or cut the token's 10 minutes.
     now: () => performance.now(),

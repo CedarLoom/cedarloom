@@ -104,10 +104,6 @@ msgid "ui.view"
 msgstr "{view, select, accounts {Konten} changes {Änderungen} projects {Projekte} steps {Ihre Schritte} board {Board} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flows {Flows} triggers {Auslöser} metrics {Metriken} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} plugins {Plugins} settings {Einstellungen} other {{view}}}"
 
 #. js-lingui-explicit-id
-msgid "ui.doctor.check"
-msgstr "{id, select, node {Node.js} other {{id}}}"
-
-#. js-lingui-explicit-id
 msgid "ui.doctor.status"
 msgstr "{status, select, pass {Bestanden} warn {Warnung} fail {Fehlgeschlagen} skipped {Übersprungen} advice {Hinweis} other {{status}}}"
 
@@ -117,7 +113,7 @@ msgstr "CedarLoom gibt es als Plugin cedarloom für Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Prüfung} status {Status} run {Lauf} change {Änderung} action {Aktion} subject {Gegenstand} started {Gestartet} operation {Operation} path {Pfad} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} typical {Üblich} timeline {Zeitachse} agent {Agent} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} period {Zeitraum} first_try {Quote beim ersten Versuch} agents {Je Agent} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} variant {Variante} version {CedarLoom-Version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens je gelöster Aufgabe} per_run {Tokens je Lauf} wall {Laufzeit je Lauf} runs {Läufe} scope {Bereich} workers {Worker} open_pulls {Offene Pull Requests} held {Zurückgehaltene Starts} solve_rate {Lösungsquote} interval {95-%-Intervall} scorer {Bewerter} graded {Bewertet} passed {Bestanden} rate {Bestehensquote} label {Urteil} cause {Ursache} surface {Fläche} issue {Issue} days_7 {7 Tage} days_14 {14 Tage} seen {Insgesamt} trend {Letzte 14 Tage} before {Pro Woche davor} after {Pro Woche danach} level {Stufe} line {Zeile} repeats {Anzahl} five_hour {5-Stunden-Nutzung} seven_day {7-Tage-Nutzung} sessions {Sitzungen} name {Name} calls {Aufrufe} errors {Fehler} last_used {Zuletzt genutzt} sightings {Gesehen} count {Anzahl} wait {Wartezeit} queue {Warteschlange} owner {Wartet auf Sie} ci {CI} limit {Nutzungslimit} risk {Risiko} choice {Entscheidung} link {Kommentar} component {Komponente} processes {Prozesse} memory {Speicher} cedarloom_share {Anteil an CedarLoom} cpu {CPU} running {Läuft seit} age {Alter} part {Anteil} error_rate {Fehlerrate} date {Datum} owner_pulls {Für Sie} ready_pulls {Bereit zum Mergen} open_issues {Offene Issues} ready_issues {Bereite Issues} main {Prüfungen auf main} release {Letztes Release} tokens_7d {Tokens, 7 Tage} links {Öffnen} step {Schritt} duration {Dauer} reviewer {Prüfer} verdict {Urteil} freshness {Aktualität} findings {Befunde} size {Größe} head {Head} bot {Review-Bot} threads {Threads} addressed {Umgesetzt} latest {Letzte Änderung} changes {Änderungen} pick {Auswahl} template {Vorlage} failure_rate {Fehlerquote} average {Durchschnittliche Laufzeit} other {{column}}}"
+msgstr "{column, select, check {Prüfung} status {Status} run {Lauf} change {Änderung} action {Aktion} subject {Gegenstand} started {Gestartet} operation {Operation} path {Pfad} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} typical {Üblich} timeline {Zeitachse} agent {Agent} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} period {Zeitraum} first_try {Quote beim ersten Versuch} agents {Je Agent} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} variant {Variante} version {CedarLoom-Version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens je gelöster Aufgabe} per_run {Tokens je Lauf} wall {Laufzeit je Lauf} runs {Läufe} scope {Bereich} workers {Worker} open_pulls {Offene Pull Requests} held {Zurückgehaltene Starts} solve_rate {Lösungsquote} interval {95-%-Intervall} scorer {Bewerter} graded {Bewertet} passed {Bestanden} rate {Bestehensquote} label {Urteil} cause {Ursache} surface {Fläche} issue {Issue} days_7 {7 Tage} days_14 {14 Tage} seen {Insgesamt} trend {Letzte 14 Tage} before {Pro Woche davor} after {Pro Woche danach} level {Stufe} line {Zeile} repeats {Anzahl} five_hour {5-Stunden-Nutzung} seven_day {7-Tage-Nutzung} sessions {Sitzungen} name {Name} calls {Aufrufe} errors {Fehler} last_used {Zuletzt genutzt} sightings {Gesehen} count {Anzahl} wait {Wartezeit} queue {Warteschlange} owner {Wartet auf Sie} ci {CI} limit {Nutzungslimit} risk {Risiko} choice {Entscheidung} link {Kommentar} component {Komponente} processes {Prozesse} memory {Speicher} cedarloom_share {Anteil an CedarLoom} cpu {CPU} running {Läuft seit} age {Alter} part {Anteil} error_rate {Fehlerrate} date {Datum} owner_pulls {Für Sie} ready_pulls {Bereit zum Mergen} open_issues {Offene Issues} ready_issues {Bereite Issues} main {Prüfungen auf main} release {Letztes Release} tokens_7d {Tokens, 7 Tage} links {Öffnen} step {Schritt} duration {Dauer} reviewer {Prüfer} verdict {Urteil} freshness {Aktualität} findings {Befunde} size {Größe} head {Head} bot {Review-Bot} threads {Threads} addressed {Umgesetzt} latest {Letzte Änderung} changes {Änderungen} pick {Auswahl} template {Vorlage} failure_rate {Fehlerquote} average {Durchschnittliche Laufzeit} latest_merged {Zuletzt gemergter Pull Request} clone {Clone} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.change.status"
@@ -1821,11 +1817,11 @@ msgstr "{area, select, sessions {Sitzungen und Sicherheit} scoring {Bewertung} i
 
 #. js-lingui-explicit-id
 msgid "ui.settings.description"
-msgstr "{feature, select, rules {Fügt CedarLooms Arbeitsregeln zu Beginn und nach der Komprimierung jeder Sitzung hinzu.} guard {Lehnt gh-Befehle ab, die dem Owner vorbehalten sind, wie Releases, Admin-Einstellungen und direkte Merges.} away {Aktiviert /away und lehnt Rückfragen sowie den Planmodus bei Abwesenheit ab.} scores {Zählt fehlgeschlagene und wiederholte Tool-Aufrufe in der Effizienzbewertung jeder Aufgabe.} judge {Bewertet eine Stichprobe beendeter Watcher-Jobs mit Rubrik-Bewertern, wenn Sie cedarloom score ausführen. Automatische Durchläufe brauchen scoring.auto.} bench {Führt die Benchmark-Suiten aus, die Sie starten, um Modelle und Einstellungen nach Lösungsquote, Tokens und Zeit zu vergleichen. Automatische Läufe brauchen bench.auto.} kaizen {Reiht wiederkehrende Pannenursachen und legt Vorschlags-Issues dafür an.} other {Feature-Schalter in der CedarLoom-Konfiguration.}}"
+msgstr "{feature, select, rules {Fügt CedarLooms Arbeitsregeln zu Beginn und nach der Komprimierung jeder Sitzung hinzu.} guard {Lehnt gh-Befehle ab, die dem Owner vorbehalten sind, wie Releases, Admin-Einstellungen und direkte Merges.} away {Aktiviert /away und lehnt Rückfragen sowie den Planmodus bei Abwesenheit ab.} alerts {Liest Dependabot-, Code-Scanning- und Secret-Scanning-Warnungen und legt Owner-Issues an. Automatische Fixes brauchen alerts.fix.} scores {Zählt fehlgeschlagene und wiederholte Tool-Aufrufe in der Effizienzbewertung jeder Aufgabe.} judge {Bewertet eine Stichprobe beendeter Watcher-Jobs mit Rubrik-Bewertern, wenn Sie cedarloom score ausführen. Automatische Durchläufe brauchen scoring.auto.} bench {Führt die Benchmark-Suiten aus, die Sie starten, um Modelle und Einstellungen nach Lösungsquote, Tokens und Zeit zu vergleichen. Automatische Läufe brauchen bench.auto.} kaizen {Reiht wiederkehrende Pannenursachen und legt Vorschlags-Issues dafür an.} monitor {Führt den Nutzungsscan, Aufgaben-Tokens und tägliche Pannen-Detektoren aus. Die automatische wöchentliche Analyse braucht monitor.analyze.} schedules {Wiederkehrende Maintain- und Backlog-Prüfungen, die der Watcher nach Zeitplan oder nach Merges startet. Schalten Sie jeden Auslöser unten ein oder aus.} other {Feature-Schalter in der CedarLoom-Konfiguration.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.part-description"
-msgstr "{feature, select, judge {Lässt den Watcher selbst Bewertungsdurchläufe starten, auf Nutzungsraum, den der nächste 7-Tage-Reset verfallen ließe. Standardmäßig aus; braucht judge; nur Ihre Benutzerkonfiguration setzt es.} bench {Lässt den Watcher selbst Bench-Läufe starten, auf Nutzungsraum, den der nächste 7-Tage-Reset verfallen ließe, und einmal für jedes neue Claude-Modell. Standardmäßig aus; braucht bench; nur Ihre Benutzerkonfiguration setzt es.} other {Lässt den Watcher die Läufe dieses Features selbst starten.}}"
+msgstr "{part, select, scoring_auto {Lässt den Watcher selbst Bewertungsdurchläufe starten, auf Nutzungsraum, den der nächste 7-Tage-Reset verfallen ließe. Standardmäßig aus; braucht judge; nur Ihre Benutzerkonfiguration setzt es.} bench_auto {Lässt den Watcher selbst Bench-Läufe starten, auf Nutzungsraum, den der nächste 7-Tage-Reset verfallen ließe, und einmal für jedes neue Claude-Modell. Standardmäßig aus; braucht bench; nur Ihre Benutzerkonfiguration setzt es.} monitor_analyze {Lässt den Watcher die wöchentliche Pannenanalyse für CedarLoom/cedarloom ausführen und Plan-Entwürfe anlegen. Standardmäßig aus; nur Ihre Benutzerkonfiguration setzt es.} alerts_fix {Lässt den Watcher für jede behebbare Dependabot-Warnung selbst einen Fix-Lauf starten statt ein Owner-Issue anzulegen. Standardmäßig aus; braucht alerts.} flow_triggers_maintain_enabled {Startet eine wöchentliche Maintain-Prüfung (builtin/maintain, Mo 04:00), wenn der Standard-Branch neue Merges hat. Standardmäßig aus.} flow_triggers_backlog_enabled {Startet eine wöchentliche Backlog-Prüfung (builtin/backlog, Do 04:00), wenn das Repository neue Änderungen hat. Standardmäßig aus.} flow_triggers_maintain_merges_enabled {Startet eine Maintain-Prüfung (builtin/maintain) nach 25 Merges auf den Standard-Branch. Standardmäßig aus.} flow_triggers_backlog_merges_enabled {Startet eine Backlog-Prüfung (builtin/backlog) nach 25 Merges auf den Standard-Branch. Standardmäßig aus.} other {Lässt den Watcher die Läufe dieses Features selbst starten.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.part-on"
@@ -1837,7 +1833,7 @@ msgstr "{scope, select, user {Benutzer} owner {Organisation} local {Lokal} other
 
 #. js-lingui-explicit-id
 msgid "ui.settings.scope-note"
-msgstr "{scope, select, user {Schreibt in {file}.} owner {Schreibt in den Eintrag für den Besitzer von {repo} in {file}.} local {Schreibt in den Eintrag für {repo} in {file}.} other {Schreibt in die cedarloom.json des Repositorys (nur einschalten).}}"
+msgstr "{scope, select, user {Schreibt in {file}.} owner {Schreibt in den Eintrag für den Besitzer von {repo} in {file}.} local {Schreibt in den Eintrag für {repo} in {file}.} other {Schreibt in die cedarloom.json des Repositorys.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.model"
@@ -2574,6 +2570,30 @@ msgstr "Diesen Dialog schließen"
 #. js-lingui-explicit-id
 msgid "ui.projects.link"
 msgstr "{view, select, changes {Änderungen} board {Board} settings {Einstellungen} other {{view}}} von {repo}"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.sync"
+msgstr "{sync, select, synced {Abgeglichen} behind {{behind} zurück} ahead {{ahead} voraus} diverged {{behind} zurück, {ahead} voraus} detached {Losgelöster HEAD} other {Kein Upstream}}"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.fetched"
+msgstr "Zurück und voraus zählen nach dem letzten Fetch des Clones"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.clone-branch"
+msgstr "Branch des Clones"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.default-branch"
+msgstr "Standardbranch"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.unreleased"
+msgstr "{count, plural, one {# unveröffentlichter Commit} other {# unveröffentlichte Commits}}"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.tree"
+msgstr "{tree, select, clean {Sauber} other {Nicht committet}}"
 
 #. js-lingui-explicit-id
 msgid "ui.projects.empty"
@@ -3727,3 +3747,15 @@ msgstr "Ein Exit-Code ist eine Zahl von 0 bis 255."
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.exit-taken"
 msgstr "Eine andere Zeile hat diesen Exit-Code."
+
+#. js-lingui-explicit-id
+msgid "ui.runs.live-log-title"
+msgstr "Live-Ausgabe: {step}"
+
+#. js-lingui-explicit-id
+msgid "ui.runs.live-log-label"
+msgstr "Live-Ausgabe des Schritts {step}"
+
+#. js-lingui-explicit-id
+msgid "ui.runs.live-log-waiting"
+msgstr "Warte auf Ausgabe."

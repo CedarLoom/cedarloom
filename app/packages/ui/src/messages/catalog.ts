@@ -229,7 +229,6 @@ export const MESSAGE_IDS = [
   'ui.details.tool.tile',
   'ui.diff',
   'ui.diff.withheld',
-  'ui.doctor.check',
   'ui.doctor.plugin',
   'ui.doctor.status',
   'ui.empty',
@@ -627,8 +626,14 @@ export const MESSAGE_IDS = [
   'ui.plugins.url.warning',
   'ui.plugins.url.warning.label',
   'ui.priority',
+  'ui.projects.clone-branch',
+  'ui.projects.default-branch',
   'ui.projects.empty',
+  'ui.projects.fetched',
   'ui.projects.link',
+  'ui.projects.sync',
+  'ui.projects.tree',
+  'ui.projects.unreleased',
   'ui.proposals.act',
   'ui.proposals.close',
   'ui.proposals.close-dialog',
@@ -686,6 +691,9 @@ export const MESSAGE_IDS = [
   'ui.runs.field',
   'ui.runs.findings',
   'ui.runs.freshness',
+  'ui.runs.live-log-label',
+  'ui.runs.live-log-title',
+  'ui.runs.live-log-waiting',
   'ui.runs.progress',
   'ui.runs.running',
   'ui.runs.step-status',
@@ -1178,7 +1186,6 @@ export interface MessagePlaceholders {
   'ui.details.tool.tile': 'tile';
   'ui.diff': never;
   'ui.diff.withheld': 'reason';
-  'ui.doctor.check': 'id';
   'ui.doctor.plugin': never;
   'ui.doctor.status': 'status';
   'ui.empty': never;
@@ -1576,8 +1583,14 @@ export interface MessagePlaceholders {
   'ui.plugins.url.warning': never;
   'ui.plugins.url.warning.label': never;
   'ui.priority': 'priority';
+  'ui.projects.clone-branch': never;
+  'ui.projects.default-branch': never;
   'ui.projects.empty': never;
+  'ui.projects.fetched': never;
   'ui.projects.link': 'repo' | 'view';
+  'ui.projects.sync': 'ahead' | 'behind' | 'sync';
+  'ui.projects.tree': 'tree';
+  'ui.projects.unreleased': 'count';
   'ui.proposals.act': 'act';
   'ui.proposals.close': never;
   'ui.proposals.close-dialog': never;
@@ -1635,6 +1648,9 @@ export interface MessagePlaceholders {
   'ui.runs.field': 'field';
   'ui.runs.findings': 'raised' | 'taken';
   'ui.runs.freshness': 'current' | 'tree';
+  'ui.runs.live-log-label': 'step';
+  'ui.runs.live-log-title': 'step';
+  'ui.runs.live-log-waiting': never;
   'ui.runs.progress': 'step';
   'ui.runs.running': 'step';
   'ui.runs.step-status': 'status';
@@ -1669,7 +1685,7 @@ export interface MessagePlaceholders {
   'ui.settings.model': never;
   'ui.settings.no-matches': never;
   'ui.settings.none': never;
-  'ui.settings.part-description': 'feature';
+  'ui.settings.part-description': 'part';
   'ui.settings.remove': never;
   'ui.settings.resolved': 'value';
   'ui.settings.role-grade': 'key';

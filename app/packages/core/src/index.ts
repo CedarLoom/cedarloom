@@ -28,8 +28,6 @@ export {
 } from './triggers.ts';
 export {
   ApplyRefusal,
-  DoctorReport,
-  DoctorResult,
   ChangeDiff,
   ChangeList,
   Settled,
@@ -90,6 +88,8 @@ export {
   GateDecision,
   RunList,
   RunListResult,
+  RunLog,
+  RunLogParams,
   RunShow,
   TaskRuns,
   TaskRunsQuery,
@@ -123,7 +123,16 @@ export {
   BenchSuiteName,
   BenchSuites,
 } from './bench.ts';
-export { CliFix, CommandOutput, LogDocument, LogQuery, LogRead, MishapLog, SetupChecks } from './machine.ts';
+export {
+  CliFix,
+  CommandOutput,
+  HealthReport,
+  LogDocument,
+  LogQuery,
+  LogRead,
+  MishapLog,
+  SetupChecks,
+} from './machine.ts';
 export {
   CapChange,
   HoldChange,
@@ -214,7 +223,6 @@ export {
   printableLines,
   printableStack,
 } from './message-text.ts';
-export { nodeSupported } from './node-range.js';
 export { Hash, PlanOperation, PlanPreview, planHash } from './plan.ts';
 export { Change, ChangeId, ChangeOperation, ChangeSummary, SettingsEntry } from './change.ts';
 export { isReservedName } from './reserved-name.ts';
