@@ -57,7 +57,8 @@ const AGENT_NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravit
 // The model a role without a candidate on agent runs there, as the model line and review.mts name it.
 export const defaultModel = (agent: Agent) => `the ${AGENT_NAMES[agent]} default model`;
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
-const PLUGIN_VERSION = (JSON.parse(readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8')) as { version: string }).version;
+// The plugin's version, the same in every host's bundle (release.json, which the release bumps).
+const PLUGIN_VERSION = (JSON.parse(readFileSync(new URL('release.json', import.meta.url), 'utf8')) as { version: string }).version;
 const SKILLS_DIR = fileURLToPath(new URL('../skills', import.meta.url));
 const AGENT_RUN = fileURLToPath(new URL('../providers/agent/run.mts', import.meta.url));
 // The label of each role by default (docs/watcher/config.md#labels): ready marks an issue a build worker may start, session an item a

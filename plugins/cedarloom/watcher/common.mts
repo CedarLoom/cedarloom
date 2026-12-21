@@ -568,7 +568,7 @@ export function defaultBranch(ref: { name: string } | null | undefined): string 
 // The lines logged for committed keys this plugin version ignores: once per repository and keys in a watcher process, which runs one
 // plugin version (`cedarloom update` restarts it).
 const ignoredLogged = new Set<string>();
-export const VERSION = (JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')) as { version: string }).version;
+export const VERSION = (JSON.parse(readFileSync(fileURLToPath(new URL('../core/release.json', import.meta.url)), 'utf8')) as { version: string }).version;
 // The built-in level repo's row of action reaches (core/config.mts levelFor) by the config its default branch holds; always when that
 // config cannot be read.
 export function askOf(repo: string, action: Action): NeedsHuman {
