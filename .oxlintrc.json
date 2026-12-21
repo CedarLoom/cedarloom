@@ -203,6 +203,7 @@
         "plugins/cedarloom/core/registry.mts",
         "plugins/cedarloom/extensions/run.mts",
         "plugins/cedarloom/hooks/guard/github.mts",
+        "plugins/cedarloom/providers/agent/codex.mts",
         "plugins/cedarloom/providers/session/run.mts",
         "plugins/cedarloom/providers/tracker/issue.mts",
         "plugins/cedarloom/shared/account-usage.mts",

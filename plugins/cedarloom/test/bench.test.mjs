@@ -204,7 +204,8 @@ function fakeCodex() {
   const root = mkdtempSync(join(tmpdir(), 'bench-codex-'));
   const bin = join(root, 'bin'), hooks = join(root, 'codex', 'plugins', 'cache', 'cedarloom', 'cedarloom', 'local', 'hooks');
   mkdirSync(bin);
-  mkdirSync(hooks, { recursive: true });
+  mkdirSync(join(hooks, 'guard'), { recursive: true });
+  writeFileSync(join(hooks, 'guard', 'guard.mts'), '');
   writeFileSync(join(hooks, 'codex.json'), JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'true' }] }] } }));
   writeFileSync(join(bin, 'codex'), `#!${process.execPath}\n${FAKE_CODEX}`, { mode: 0o755 });
   writeFileSync(join(root, 'codex', 'config.toml'), '[plugins."cedarloom@cedarloom"]\nenabled = true\n');

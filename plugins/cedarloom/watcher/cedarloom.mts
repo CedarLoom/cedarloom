@@ -27,6 +27,7 @@ import { budget, calls, onRateLimit } from '../core/registry.mts';
 import { DEFAULTS as HOST_DEFAULTS, endContainers, followUpThrottle, idleJobs, measureMachine, readMachine, type HostConfig, type Machine } from './capacity.mts';
 import { keepPoll, pastReadings, readResources, type Resources } from './resources.mts';
 import { BRANCH, escaped, watcherEnv } from '../core/policy.mts';
+import { guardProblem } from '../hooks/guard/probe.mts';
 import { LEVELS, logLines, readLog, rotate, stamp, type Level, type LogLevel } from '../shared/log.mts';
 import { notify } from '../providers/notify/contract.mts';
 import { notifyUrl, send } from '../providers/notify/url.mts';
@@ -1170,6 +1171,38 @@ export async function checkMachine(machine: { incident: Incident | null }) {
   if (notification) await notify(notification, cfg.files.user, log);
 }
 
+// The guard's newest failure to run on this host, which hooks/guard/guard.mts keeps in guard-failure.json, and, at the watcher's start
+// and hourly after, a guard hook of the watcher's own plugin copy that does not run (hooks/guard/probe.mts): each logged as an error
+// and returned as the owner's notice, once per cause a day, which guard-noticed.json keeps for each. A file that holds no failure throws.
+let probed = 0;
+type Noticed = { at: string; cause: string; sent: number };
+export function guardFailures(now = Date.now()): string[] {
+  const noticed = readJson<{ kept?: Noticed; probe?: Noticed }>(join(DIR, 'guard-noticed.json'), {});
+  const found: { source: 'kept' | 'probe'; at: string; agent: unknown; cause: unknown }[] = [];
+  if (now - probed >= HOUR) {
+    probed = now;
+    const problem = guardProblem();
+    if (problem) found.push({ source: 'probe', at: new Date(now).toISOString(), agent: 'the watcher\'s plugin copy', cause: `its hook does not run: ${problem}` });
+  }
+  const kept = readJson<unknown>(join(DIR, 'guard-failure.json'), null);
+  if (kept !== null) {
+    if (typeof kept !== 'object' || typeof (kept as Record<string, unknown>)['at'] !== 'string') throw new Error('guard-failure.json holds no failure');
+    const { at, agent, cause } = kept as { at: string; agent?: unknown; cause?: unknown };
+    if (!(Date.parse(at) <= Date.parse(noticed.kept?.at ?? ''))) found.push({ source: 'kept', at, agent, cause });
+  }
+  const notices: string[] = [];
+  for (const f of found) {
+    const cause = escaped(String(f.cause).slice(0, 200)), last = noticed[f.source];
+    if (cause === last?.cause && now - last.sent < 24 * HOUR) continue;
+    const line = `the guard could not run on ${escaped(String(f.agent).slice(0, 40))} at ${escaped(f.at.slice(0, 40))} (${cause}): run cedarloom update, then cedarloom doctor`;
+    log(`guard: ${line}`, 'error');
+    notices.push(`CedarLoom: ${line}.`);
+    noticed[f.source] = { at: f.at, cause, sent: now };
+  }
+  if (notices.length) writeJson(join(DIR, 'guard-noticed.json'), noticed);
+  return notices;
+}
+
 // With notify.heartbeat in the user config, one GET to that URL after a finished poll, to `<url>/fail` while a machine incident is
 // open, so a service such as healthchecks.io reports a watcher that went quiet (https://healthchecks.io/docs/signaling_failures/).
 // heartbeat.json keeps the last ping's time and whether it was sent, which `cedarloom doctor` shows; why one failed is in the log only,
@@ -1584,6 +1617,7 @@ async function run(level: LogLevel) {
       }
       try { rotate(DIR); } catch (e) { log(`watcher.log not rotated: ${message(e)}`, 'warn'); }
       try { pending.push(...actionNotices()); } catch (e) { log(`action log: new kinds not noticed: ${message(e)}`, 'warn'); }
+      try { pending.push(...guardFailures()); } catch (e) { log(`guard check: ${message(e)}`, 'warn'); }
       await sendNotices(cfg.files.user);
       await heartbeat(cfg.files.user, memory.machine.incident !== null);
       // A minute for the views due, so a slow extension delays the poll only so long; the rest run at the next poll.

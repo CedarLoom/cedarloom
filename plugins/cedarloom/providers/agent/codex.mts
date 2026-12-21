@@ -16,6 +16,7 @@ import { basename, join, relative } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { program } from '../../core/git.mts';
+import { guardProblem } from '../../hooks/guard/probe.mts';
 import type { Account, AgentUsage, Windows, Worker, WorkerProvider } from './contract.mts';
 import { blank, call, converse, env, isObject, json, lastJson, LIST_MS, percent, reading, seconds, text, nextClock, unknown } from './usage.mts';
 
@@ -205,6 +206,14 @@ const prompt = (text: string) => `${text}\n\nIf the sandbox refuses a git comman
 // The entries of a checkout's .codex that can name hooks for Codex or turn its hooks off.
 const CODEX_HOOK_FILES = ['hooks.json', 'hooks', 'config.toml'];
 
+// Codex runs the call of a hook that cannot start, so a worker whose guard hook, in Codex's own plugin copy, would not run is refused;
+// refuseHooksOff and refuseUntrustedHooks refuse a Codex without the plugin before this runs.
+function refuseGuardDown() {
+  const folder = pluginFolder(process.env['CODEX_HOME'] || join(homedir(), '.codex'));
+  const problem = folder === undefined ? null : guardProblem(folder, ['--agent', 'codex']);
+  if (problem) throw new Error(`a Codex worker would run its calls unguarded, as its guard hook does not run: ${problem}; cedarloom update repairs the install, cedarloom doctor shows it under hooks:codex`);
+}
+
 // With --dangerously-bypass-hook-trust, Codex would also run hooks the branch itself carries, unreviewed and outside its sandbox, and
 // in a linked worktree those of the main checkout too; without it, a project config.toml can turn the CedarLoom hooks off. So a Codex
 // worker does not start where either one's .codex is no folder or holds anything that can name hooks. Nothing is read: a config's text
@@ -349,15 +358,17 @@ export const codex = {
   },
   readUsage,
   refuseBranchHooks,
-  // Throws while Codex would run no CedarLoom hook, even with --dangerously-bypass-hook-trust.
+  // Throws while Codex would run no CedarLoom hook, even with --dangerously-bypass-hook-trust, or its guard hook would not run.
   refuseHooksOff: () => {
     const fix = codexHooksOff(process.env['CODEX_HOME'] || join(homedir(), '.codex'));
     if (fix) throw new Error(`a Codex worker would run without the CedarLoom hooks, the guard among them: ${fix}`);
+    refuseGuardDown();
   },
-  // Throws while Codex would skip a CedarLoom hook.
+  // Throws while Codex would skip a CedarLoom hook, or its guard hook would not run.
   refuseUntrustedHooks: () => {
     const { trusted, fix } = codexHooks(process.env['CODEX_HOME'] || join(homedir(), '.codex'));
     if (trusted !== true) throw new Error(`a Codex worker would run without the CedarLoom hooks, the guard among them: ${fix}`);
+    refuseGuardDown();
   },
 } satisfies WorkerProvider;
 

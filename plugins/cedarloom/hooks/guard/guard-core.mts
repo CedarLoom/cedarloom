@@ -14,8 +14,8 @@ import { ownerFiles, ownerFolders } from '../../core/state.mts';
 import { logRemoval } from '../../core/removal-log.mts';
 import { actionOf, type ActionEntry, logActions } from './action-log.mts';
 import { OPERATIONS } from '../../providers/call.mts';
-import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, CLI_SETTINGS, CONFIG_EDIT, OWNER_FILE, FILLED, GIT_ALIAS, LABEL, NEXT, RELAXED, REMOVAL, REMOVALS, BODY, SHELL_UNREAD, SPLIT, TOKEN, held, passingFor, shown } from './categories.mts';
-import { consented, dispatchAllowed, ghCategory, optionValues, ownerLabel, ownerLabels, riskLabelIn, runGh } from './github.mts';
+import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, CLI_SETTINGS, CONFIG_EDIT, OWNER_FILE, FILLED, GIT_ALIAS, LABEL, LABEL_UNREAD, NEXT, RELAXED, REMOVAL, REMOVALS, BODY, SHELL_UNREAD, SPLIT, TOKEN, held, passingFor, shown } from './categories.mts';
+import { consented, dispatchAllowed, ghCategory, optionValues, ownerLabel, ownerLabels, ownersRead, riskLabelIn, runGh } from './github.mts';
 import { azCategory } from './azure.mts';
 import { fjCategory, gtCategory, teaCategory } from './gitea.mts';
 import { acliCategory } from './jira.mts';
@@ -917,7 +917,9 @@ async function refusal(command: string, allow: (action: Guarded, thing?: string 
     const rejudge = (removals: boolean) => passingFor(pass, () => judge?.(words.slice(1), command, removals) ?? null);
     const found = again ? rejudge(allowed) : strict;
     if ((found === REMOVAL || found === BODY) && (await consent(calls))) continue;
-    if (found) return { reason: `CedarLoom guard refused ${found}: \`${shown(words.join(' ')).slice(0, 120)}\`. ${NEXT[found] ?? 'The owner does this themselves.'}`, removals: [] };
+    // A label refused because no owner's label was read names the unread config, not an owner's label.
+    const named = found === LABEL && !ownersRead() ? LABEL_UNREAD : found;
+    if (named) return { reason: `CedarLoom guard refused ${named}: \`${shown(words.join(' ')).slice(0, 120)}\`. ${NEXT[named] ?? 'The owner does this themselves.'}`, removals: [] };
     // A removal it passed, logged: the one the strict reading found, or one a passed release or run stood before.
     if (allowed && (REMOVALS.has(strict ?? '') || REMOVALS.has(rejudge(false) ?? ''))) removals.add(logged(words));
   }
