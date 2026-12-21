@@ -1,0 +1,46 @@
+[
+  {
+    "at": "2026-12-14T15:10:00.000Z",
+    "kind": "action",
+    "actor": "app",
+    "repo": null,
+    "command": "config set",
+    "target": "user daysKept",
+    "outcome": "ok",
+    "reason": null,
+    "config": { "scope": "user", "key": "daysKept", "before": 14, "after": 7, "redacted": false }
+  },
+  {
+    "at": "2026-12-14T14:52:07.311Z",
+    "kind": "action",
+    "actor": "cli",
+    "repo": null,
+    "command": "config set",
+    "target": "user notify.ntfy",
+    "outcome": "ok",
+    "reason": null,
+    "config": { "scope": "user", "key": "notify.ntfy", "before": null, "after": null, "redacted": true }
+  },
+  {
+    "at": "2026-12-14T14:30:00.000Z",
+    "kind": "action",
+    "actor": "cli",
+    "repo": "acme/app",
+    "command": "cap",
+    "target": "acme/app#45",
+    "outcome": "refused",
+    "reason": "no job of the task is running",
+    "config": null
+  },
+  {
+    "at": "2026-12-14T13:00:00.000Z",
+    "kind": "task",
+    "actor": "watcher",
+    "repo": "acme/site",
+    "command": "closed",
+    "target": "acme/site#7",
+    "outcome": "merged",
+    "reason": null,
+    "config": null
+  }
+]

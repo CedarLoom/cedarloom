@@ -3,7 +3,8 @@
 // request, with the judge, a model of the judge role, by each scorer of the plugin's, the user's and the current repository's scorer folders, and appends a row per run and scorer to scores.jsonl in the CedarLoom state
 // folder. It runs only with features.judge on. A transcript goes to the judge's agent alone.
 // Usage: node score.mts [--since <n>m|h|d | <date>] [--session <id or transcript file>]... [--agent <agent>]
-//        node score.mts --task <owner/repo#n> [--dry-run]   (one task's jobs, as JSON; --dry-run: what it would grade, no judge call)
+//        node score.mts --task <owner/repo#n>... [--dry-run]   (each task's jobs, as JSON; --dry-run: what it would grade, no judge call)
+//        node score.mts --unscored [--since <n>m|h|d | <date>] [--repo <owner/repo>] [--dry-run]   (each task of the last 7 days (default) with no job scored)
 //        node score.mts report [--since <n>m|h|d | <date>] [--repo <owner/repo>]... [--owner <owner>]...   (default: the last 7 days)
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -21,7 +22,11 @@ import { withLock } from '../core/lock.mts';
 import { claudeProjects, stateFolder } from '../core/state.mts';
 import { continued, grouped, read, scope, since as sinceOf } from '../watcher/tasks.mts';
 import { scorerOf, type Scorer } from './scorer-file.mts';
+import * as efficiency from './scorers/efficiency.mts';
+import * as procedureCompliance from './scorers/procedure-compliance.mts';
+import { untouched } from './scorers/redundant-tests.mts';
 import * as testsRun from './scorers/tests-run.mts';
+import { sameRepo } from '../shared/repository.mts';
 
 const SCORERS = fileURLToPath(new URL('scorers', import.meta.url));
 const SESSION = /^[\w-]{1,100}$/;
@@ -77,10 +82,13 @@ function readScorers(folder: string, inRepo: boolean): Scorer[] {
 
 // The script scorers, which grade a run's transcripts with no model call: each as a Scorer with the labels passed and failed, and its
 // grade; a folder's scorer of the same name replaces it, and is a rubric scorer.
-type Script = { name: string; version: number; grade: (transcripts: string[]) => { label: string; score: number; reason: string } };
+type Graded = { label: string; score: number; reason: string };
+type Script = { name: string; version: number; description: string; passingScore: number; samplingRate: number; labels?: { value: string; score: number }[]; grade: (transcripts: string[]) => Graded };
+// A rubric scorer's grade a script gives without a judge call, for the runs it settles: null where the judge must grade.
+const SETTLED = new Map<string, (transcripts: string[]) => Graded | null>([['redundant-tests', untouched]]);
 const SCRIPTS = new WeakMap<Scorer, Script>();
-const scriptScorers = (): Scorer[] => [testsRun].map((script) => {
-  const scorer: Scorer = { name: script.name, description: script.description, labels: [{ value: 'passed', score: 1, description: '' }, { value: 'failed', score: 0, description: '' }], passingScore: script.passingScore, samplingRate: script.samplingRate, rubric: '' };
+const scriptScorers = (): Scorer[] => [testsRun, efficiency, procedureCompliance].map((script: Script) => {
+  const scorer: Scorer = { name: script.name, description: script.description, labels: (script.labels ?? [{ value: 'passed', score: 1 }, { value: 'failed', score: 0 }]).map((l) => ({ ...l, description: '' })), passingScore: script.passingScore, samplingRate: script.samplingRate, rubric: '' };
   SCRIPTS.set(scorer, script);
   return scorer;
 });
@@ -339,7 +347,7 @@ function scoreRows(file: string, { env = process.env, project = null, since, ses
   const ended = events.flatMap((e) => (e.event === 'ended' && WORKERS.includes(e.kind) ? [e] : []));
   if (task && !configOf(task.repo).features.judge) throw new Error(`${task.repo}: features.judge is off. Turn it on in the user or local config: cedarloom config set features.judge true`);
   // The events of the task as cedarloom tasks groups them: its issue's, and those of each pull request and job that issue joins.
-  const member = task && new Set<unknown>(grouped(events.toSorted((a, b) => a.at.localeCompare(b.at))).find((es) => es.some((e) => e.repo.toLowerCase() === task.repo.toLowerCase() && (e.issue === task.n || e.pr === task.n))));
+  const member = task && new Set<unknown>(grouped(events.toSorted((a, b) => a.at.localeCompare(b.at))).find((es) => es.some((e) => sameRepo(e.repo, task.repo) && (e.issue === task.n || e.pr === task.n))));
   const runs: (Run & { chain: string | null })[] = sessions.length
     ? (on(null) ? sessions : []).map((s) => {
       const transcript = s.endsWith('.jsonl') ? readFileSync(s, 'utf8') : transcriptOf(env, s);
@@ -377,18 +385,26 @@ function scoreRows(file: string, { env = process.env, project = null, since, ses
     rows.push(row);
     doneIds.add(row.scoreId!);
   };
+  // A rubric scorer's grade settled by a script: a row with no judge and no tokens, deduplicated by job and scorer as a judged one.
+  const recordGraded = (run: Run, scorer: Scorer, graded: Graded) => {
+    const row: Row = { at: now().toISOString(), scorer: scorer.name, ...graded, passed: graded.score >= scorer.passingScore, repo: run.repo, issue: run.issue, pr: run.pr, job: run.job, sessions: run.sessions, judge: null, tokens: { input: 0, output: 0, cacheWrite: 0 } };
+    appendFileSync(file, `\n${JSON.stringify(row)}`);
+    rows.push(row);
+  };
   // The prompts of a batch provider's judge, by its model: each model's run as one batch after the pass, so one session serves them all.
   const batched = new Map<string, { c: Candidate; asks: { run: Run; scorer: Scorer; prompt: string }[] }>();
   for (const run of runs) {
     const config = configOf(run.repo);
     const all = selected(run.repo);
     if (!all) continue;
-    const due = all.filter((s) => !(SCRIPTS.has(s) ? doneIds.has(scoreIdOf(run, SCRIPTS.get(s)!)) : done.has(key(run, s.name))) && (task !== undefined || run.chain === null || sampled(run.chain, (config.scoring.sample * s.samplingRate) / 100)));
+    const due = all.filter((s) => !((SCRIPTS.has(s) && doneIds.has(scoreIdOf(run, SCRIPTS.get(s)!))) || done.has(key(run, s.name))) && (task !== undefined || run.chain === null || sampled(run.chain, (config.scoring.sample * s.samplingRate) / 100)));
     if (!due.length) continue;
     // A script scorer needs no judge, so it grades where models.judge names none, and in a plan it costs no tokens.
-    const scripts = due.filter((s) => SCRIPTS.has(s)), judged = due.filter((s) => !SCRIPTS.has(s));
+    const scripts = due.filter((s) => SCRIPTS.has(s));
+    const settled = new Map(due.flatMap((s) => { const g = SETTLED.get(s.name)?.(run.transcripts); return g && s.labels.some((l) => l.value === g.label) ? [[s, g] as const] : []; }));
+    const judged = due.filter((s) => !SCRIPTS.has(s) && !settled.has(s));
     if (plan && !judged.length) { plan.push({ job: run.job, scorers: due.map((s) => s.name), tokens: 0 }); continue; }
-    if (!plan) for (const s of scripts) recordScript(run, s);
+    if (!plan) { for (const s of scripts) recordScript(run, s); for (const [s, g] of settled) recordGraded(run, s, g); }
     if (!judged.length) continue;
     const c = judgeOf(config.models.judge, run.builder);
     if (!c) throw new Error(`models.judge names no candidate on claude or codex, the agents a judge runs on, nor a batch provider's model`);
@@ -465,6 +481,26 @@ export function scoreReport({ env = process.env, since, until, inScope = () => t
   };
 }
 
+// The tasks, as owner/repo#n, with an ended worker job since since (7 days back by default) and no job with a row in scores.jsonl, of repo
+// only where given: the issue of a job, else its pull request, oldest first.
+export function unscored({ env = process.env, since = sinceOf('7d'), repo }: { env?: Env; since?: string; repo?: string }): string[] {
+  const rowed = new Set<string>();
+  try {
+    for (const line of readFileSync(join(stateFolder(env), 'scores.jsonl'), 'utf8').split('\n')) {
+      try { const row = JSON.parse(line) as Row; if (typeof row.job === 'string') rowed.add(row.job); } catch { /* a line a crash cut off */ }
+    }
+  } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  const tasks = new Map<string, boolean>();
+  for (const e of read(join(stateFolder(env), 'watcher', 'tasks.jsonl')).toSorted((a, b) => a.at.localeCompare(b.at))) {
+    const n = e.issue ?? e.pr;
+    if (e.event !== 'ended' || !WORKERS.includes(e.kind) || continued(e.outcome) || e.agent !== 'claude' || !Array.isArray(e.sessions) || !e.sessions.length || n === null) continue;
+    if (e.at < since || (repo !== undefined && e.repo.toLowerCase() !== repo.toLowerCase())) continue;
+    const ref = `${e.repo}#${n}`;
+    tasks.set(ref, (tasks.get(ref) ?? false) || rowed.has(e.job));
+  }
+  return [...tasks].filter(([, scored]) => !scored).map(([ref]) => ref);
+}
+
 // The top folder of the repository of the current folder, for its project files; null outside one.
 function projectHere(): string | null {
   const git = gitProgram();
@@ -472,22 +508,32 @@ function projectHere(): string | null {
 }
 
 function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { since: { type: 'string' }, session: { type: 'string', multiple: true }, agent: { type: 'string' }, repo: { type: 'string', multiple: true }, owner: { type: 'string', multiple: true }, task: { type: 'string' }, 'dry-run': { type: 'boolean' } } });
-  if (positionals[0] === 'report' && positionals.length === 1 && !values.session && values.agent === undefined && values.task === undefined && !values['dry-run']) {
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { since: { type: 'string' }, session: { type: 'string', multiple: true }, agent: { type: 'string' }, repo: { type: 'string', multiple: true }, owner: { type: 'string', multiple: true }, task: { type: 'string', multiple: true }, unscored: { type: 'boolean' }, 'dry-run': { type: 'boolean' } } });
+  if (positionals[0] === 'report' && positionals.length === 1 && !values.session && values.agent === undefined && values.task === undefined && !values.unscored && !values['dry-run']) {
     const until = new Date().toISOString();
     return console.log(JSON.stringify(scoreReport({ since: sinceOf(values.since ?? '7d'), until, inScope: scope(values.repo ?? [], values.owner ?? []) }), null, 2));
   }
-  if (values.repo || values.owner) throw new Error('--repo and --owner narrow score.mts report only');
+  if (values.owner || (values.repo && !values.unscored)) throw new Error('--repo narrows score.mts report and --unscored only, and --owner report only');
   if (values.agent !== undefined && !Object.hasOwn(CHILD_ARGS, values.agent)) throw new Error(`--agent takes ${Object.keys(CHILD_ARGS).join(', ')}, the agents a judge runs on`);
-  const usage = 'usage: score.mts [--since <time>] [--session <id or transcript file>]... [--agent <agent>] | --task <owner/repo#n> [--dry-run] | report [--since <time>] [--repo <owner/repo>]... [--owner <owner>]...';
+  const usage = 'usage: score.mts [--since <time>] [--session <id or transcript file>]... [--agent <agent>] | --task <owner/repo#n>... [--dry-run] | --unscored [--since <time>] [--repo <owner/repo>] [--dry-run] | report [--since <time>] [--repo <owner/repo>]... [--owner <owner>]...';
   if (positionals.length) throw new Error(usage);
-  if (values.task !== undefined || values['dry-run']) {
-    const [, repo, n] = /^([^#\s]+\/[^#\s]+)#([1-9]\d{0,9})$/.exec(values.task ?? '') ?? [];
-    if (!repo || !n || !REPO_NAME.test(repo) || values.since !== undefined || values.session || values.agent !== undefined) throw new Error(usage);
-    const task = { repo, n: Number(n) };
-    const plan: Planned[] | undefined = values['dry-run'] ? [] : undefined;
-    const rows = score({ project: projectHere(), task, ...(plan ? { plan } : {}) });
-    return console.log(JSON.stringify(plan ? { task: values.task, jobs: plan, tokens: plan.reduce((sum, p) => sum + p.tokens, 0) } : { task: values.task, rows }, null, 2));
+  if (values.task !== undefined || values.unscored || values['dry-run']) {
+    if (values.task === undefined && !values.unscored) throw new Error(usage);
+    if (values.session || values.agent !== undefined || (values.unscored && values.task !== undefined) || (values.task !== undefined && (values.since !== undefined || values.repo)) || (values.repo?.length ?? 0) > 1) throw new Error(usage);
+    const refs = values.task ?? (values.unscored ? unscored({ ...(values.since === undefined ? {} : { since: sinceOf(values.since) }), ...(values.repo ? { repo: values.repo[0]! } : {}) }) : []);
+    const tasks = refs.map((ref) => {
+      const [, repo, n] = /^([^#\s]+\/[^#\s]+)#([1-9]\d{0,9})$/.exec(ref) ?? [];
+      if (!repo || !n || !REPO_NAME.test(repo)) throw new Error(usage);
+      const plan: Planned[] | undefined = values['dry-run'] ? [] : undefined;
+      // One task refused (features.judge off for its repository) is its own answer, not the batch's.
+      try {
+        const rows = score({ project: projectHere(), task: { repo, n: Number(n) }, ...(plan ? { plan } : {}) });
+        return plan ? { task: ref, jobs: plan, tokens: plan.reduce((sum, p) => sum + p.tokens, 0) } : { task: ref, rows };
+      } catch (e) { if (!/features\.judge is off/.test((e as Error).message)) throw e; return { task: ref, error: (e as Error).message }; }
+    });
+    // A single task as the first form printed it: no wrapper.
+    if (values.task?.length === 1) { const [only] = tasks; if (only && 'error' in only) throw new Error(only.error); return console.log(JSON.stringify(only, null, 2)); }
+    return console.log(JSON.stringify({ tasks, ...(values['dry-run'] ? { tokens: tasks.reduce((sum, t) => sum + ('tokens' in t ? t.tokens : 0), 0) } : {}) }, null, 2));
   }
   const rows = score({ project: projectHere(), ...(values.since === undefined ? {} : { since: sinceOf(values.since) }), sessions: values.session ?? [], ...(values.agent === undefined ? {} : { agent: values.agent }) });
   for (const r of rows) console.log(`${r.job ?? r.sessions.join(' ')}: ${r.scorer} ${r.label} (${r.score}${r.passed ? ', passed' : ''}): ${r.reason}`);

@@ -2,7 +2,7 @@
 // processes, the providers of each repository, owner labels and the read of a repository's default branch and config.
 import { type RunState, type Stage } from '../core/journal.mts';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,17 +21,19 @@ import { checkKey, ownChecks, superseded } from '../core/merge.mts';
 import { BRANCH, escaped, keep, watcherEnv } from '../core/policy.mts';
 import { logger, parsed as parsedLine, type Level, type LogLevel } from '../shared/log.mts';
 import { agentPost } from '../core/thread.mts';
-import { levelFor, type Action, type Answers, type OwnerPaths, type ActionScope, type Scoped, type Grades, type Labels, type Reviewer as ConfigReviewer, type TrackerEntry } from '../core/config.mts';
+import { levelFor, type Action, type Answers, type DecisionTarget, type OwnerPaths, type ActionScope, type Scoped, type Grades, type Labels, type Reviewer as ConfigReviewer, type TrackerEntry } from '../core/config.mts';
 import { type Pull } from './events.mts';
 import { type Incident } from './machine.mts';
 import { enabledOf, type Limits, type NeedsHuman, type Priority, type Scope, type Source, type Start, type Watch } from '../shared/order.mts';
 import { type Caps } from './caps.mts';
-import { type AnyCandidate, type ColabPoolState } from './colab-routing.mts';
+import { type AnyCandidate, type ServerPools } from './model-servers.mts';
 import { type FableFallback } from '../shared/model-pick.mts';
 import { type Metric, type Metrics } from '../shared/metrics.mts';
 import { type Event, type RoundGate, type WaitCause } from './tasks.mts';
 import { type DefaultHead, type Green, headState, isRed, type OwnerLists, type Pr, type PushOnly, RELEASE_PROVIDERS, type Restart, RESTART_SLACK, watchable } from './watch.mts';
 import { processCwds } from './resources.mts';
+import { writeFileAtomic } from '../shared/atomic-write.mts';
+import { sameRepo } from '../shared/repository.mts';
 
 // pr: its pull request; left: the head a follow-up's worktree held at a clean end, which its pull request's flow run takes
 // (flow-runner.mts followUpOf); issue: the ready issue a build worker builds; files: a build worker's, the repository's files that issue names (ready.mts filesOf);
@@ -65,7 +67,7 @@ import { processCwds } from './resources.mts';
 // shadow counts, which its ended event names (tasks.mts roundGate). flow: the flow run, agent step and occurrence of that
 // step the job runs (flow-runner.mts queueFlowSteps), in the run's worktree, with the kind of its ended event, and handOff where its provider took no worktree: the origin branch and head it started at, in a worktree of
 // its provider's (flow-runner.mts handOff); it records no run of its own and its end opens no pull request.
-export type Job = { job: string; sessionProvider: string; colabSession?: string; sandbox?: string; repo: string; queued?: true; tracker?: string; key?: true; pr?: number; left?: string[]; followUp?: boolean; conflict?: boolean; review?: true; begun?: string; issue?: number; closesIssue?: true; files?: string[]; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; session?: SessionLink; outOfTime?: boolean; stalled?: true; schedule?: 'analyze'; branch: string; started: string; count?: string; counted?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; moved?: string; cancelled?: true; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; continued?: true; head?: string; requested?: true; version?: string; roundGate?: RoundGate; waitedOut?: true; paused?: true; pauseSpent?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string; stage?: Stage; flow?: { run: string; step: string; occurrence: number; branchPath?: string[]; target?: number; kind: 'build' | 'review' | 'follow-up'; asks?: true; handOff?: { branch: string; head: string } }; defaultPosted?: true; questionPosted?: true; doneClosed?: string };
+export type Job = { job: string; sessionProvider: string; modelServer?: string; sandbox?: string; repo: string; queued?: true; tracker?: string; key?: true; pr?: number; left?: string[]; followUp?: boolean; conflict?: boolean; review?: true; begun?: string; issue?: number; closesIssue?: true; files?: string[]; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; session?: SessionLink; outOfTime?: boolean; stalled?: true; schedule?: 'analyze'; branch: string; started: string; count?: string; counted?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; moved?: string; cancelled?: true; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; continued?: true; head?: string; requested?: true; version?: string; roundGate?: RoundGate; waitedOut?: true; paused?: true; pauseSpent?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string; stage?: Stage; flow?: { run: string; step: string; occurrence: number; branchPath?: string[]; target?: number; kind: 'build' | 'review' | 'follow-up'; asks?: true; handOff?: { branch: string; head: string } }; defaultPosted?: true; questionPosted?: true; doneClosed?: string };
 // A wait of a job, from and to as ISO times, to missing while it lasts: owner, its polls read needs-you; limit, from its usage-limit end
 // until its continue; unwatched, the computer slept or no watcher ran (unwatched()). A tool call that waits in its session is no wait.
 type Wait = { cause: WaitCause; from: string; to?: string };
@@ -77,10 +79,10 @@ export type Build = { grade?: string; candidates: AnyCandidate[]; sized?: (AnyCa
 // alone (claude), is a red default branch's fix (fix), critical work (critical) or the retry of a failed build worker's issue (retry).
 // judge: a scoring batch's judge, which runs in print mode rather than as a worker, so workerPermissionMode does not hold its agent.
 // override: build's candidates are a task's model override (model-override.mts), which start on no other candidate: no fableFallback.
-export type Role = { build: Build; risk?: Risk; session?: string; disallowColab?: true; claude?: true; fix?: true; critical?: true; retry?: true; judge?: true; leftover?: true; override?: true };
-export type Config = { files: { user?: string }; agents: Agent[]; grades: Grades; bench: { suites: string[]; auto: boolean }; scoring: { auto: boolean }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[]; levels?: { build: Record<Risk, Build>; review: Record<Risk, ConfigReviewer[]>; verify: Record<Risk, Build> }; fableFallback?: FableFallback }; merge: boolean; sensitivePaths: string[]; generated: string[]; ownerPaths: OwnerPaths; trustedAuthors: string[]; reviewBots: { logins: string[]; fix: Record<Risk, boolean> }; flow: Flow; providers: Record<Hosted, string>; issueMap: Record<string, TrackerEntry>; experimental: Hosted[]; alerts: { enabled: boolean; fix: boolean }; resumeOnReply: boolean; labels: Labels; priority: Priority | null; needsHuman: string | null; answers: Answers; scopes: Record<Scoped, ActionScope>; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; accounts?: Record<Agent, { provider: AccountProviderName; layer: 'user' | 'default' }>; usage: { lines: Record<Agent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; maxNeedsOwner: number; mergeHours: string; limits: Limits | null; workerPermissionMode: string; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
+export type Role = { build: Build; risk?: Risk; session?: string; noModelServer?: true; claude?: true; fix?: true; critical?: true; retry?: true; judge?: true; leftover?: true; override?: true };
+export type Config = { files: { user?: string }; agents: Agent[]; grades: Grades; bench: { suites: string[]; auto: boolean }; scoring: { auto: boolean }; monitor: { scripts: boolean; analyze: boolean; issues: boolean }; containerEngine: string | null; modelServers: Record<string, string>; ignored: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[]; levels?: { build: Record<Risk, Build>; review: Record<Risk, ConfigReviewer[]>; verify: Record<Risk, Build> }; fableFallback?: FableFallback }; merge: boolean; decisions: { target: DecisionTarget }; sensitivePaths: string[]; generated: string[]; ownerPaths: OwnerPaths; trustedAuthors: string[]; reviewBots: { logins: string[]; fix: Record<Risk, boolean> }; flow: Flow; providers: Record<Hosted, string>; issueMap: Record<string, TrackerEntry>; experimental: Hosted[]; alerts: { enabled: boolean; fix: boolean }; resumeOnReply: boolean; labels: Labels; priority: Priority | null; needsHuman: string | null; answers: Answers; scopes: Record<Scoped, ActionScope>; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; accounts?: Record<Agent, { provider: AccountProviderName; layer: 'user' | 'default' }>; usage: { lines: Record<Agent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; maxNeedsOwner: number; mergeHours: string; limits: Limits | null; workerPermissionMode: string; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
 // A paused repository stays watched, but nothing new starts or merges there.
-export const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => r.toLowerCase() === repo.toLowerCase());
+export const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => sameRepo(r, repo));
 export const HOUR = 60 * 60_000;
 // The worker brief a build worker's brief fills (ready.mts workerBrief).
 export const WORKER = fileURLToPath(new URL('../instructions/worker.md', import.meta.url));
@@ -88,7 +90,7 @@ export const WORKER = fileURLToPath(new URL('../instructions/worker.md', import.
 const LOADER = fileURLToPath(new URL('../core/config.mts', import.meta.url));
 export const MISHAP = fileURLToPath(new URL('../monitor/mishap.mts', import.meta.url));
 export const KAIZEN = fileURLToPath(new URL('../monitor/kaizen.mts', import.meta.url));
-export const WORKFLOW = fileURLToPath(new URL('../skills/workflow/SKILL.md', import.meta.url));
+export const HEALTH = fileURLToPath(new URL('../monitor/health.mts', import.meta.url));
 export const COMMIT = /^[0-9a-f]{40}$/;
 export const DIR = join(stateFolder(), 'watcher');
 // queue.json: the owner's local issue queue (queue.mts), which the cedarloom command edits.
@@ -221,8 +223,7 @@ export const commitDate = (repo: string, sha: string) => dates.get(`${repo.toLow
 // Runs fn, a read, change and write of a state file the cedarloom command edits too (queue.json, caps.json), holding that file's lock
 // (core/lock.mts): the other side waits up to 10 seconds, so neither loses the other's change.
 export const edited = <T,>(file: string, fn: () => T): T => withLock(`${file}.lock`, fn, 10_000);
-// A temporary file per process: `start` and the watcher it starts write watcher.json at about the same time.
-export const writeJson = (file: string, value: unknown) => { const tmp = `${file}.${process.pid}.tmp`; writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`); renameSync(tmp, file); };
+export const writeJson = (file: string, value: unknown) => writeFileAtomic(file, `${JSON.stringify(value, null, 2)}\n`);
 export const readJson = <T,>(file: string, empty: T): T => { try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return empty; throw e; } };
 // jobs.json's records (all), and those of them that name a session provider (jobs). A record without one names nothing to check, stop
 // or clean it with: it is left out, and the poll drops it from the file with a log line (cycle).
@@ -309,7 +310,7 @@ export function writeJobs(jobs: Job[]) {
   });
 }
 // The tasks a person took via open run journals (runs/<runId>/journal.jsonl): owner/repo#n in lower case to claim metadata.
-export type Takes = Record<string, { at: string; runId: string; generation: number }>;
+type Takes = Record<string, { at: string; runId: string; generation: number }>;
 // runs: every readable take run, released ones too, whose claim generations fence the poll's actions (takeMoved).
 export type TakesSnapshot = { claims: Takes; runs: RunState[]; partial: boolean; unreadable: string[]; allUnreadable: boolean };
 // One row per line in tasks.jsonl (tasks.mts), choices.jsonl (choices.mts) and actions.jsonl (history.mts), each after a line break: a write a crash cut off stays a
@@ -411,7 +412,7 @@ export function headChecks(repo: string, head: string, checks: Check[]): Check[]
   return mine.some(notPassed) ? superseded(mine, repositoryOf(repo).headRuns(repo, head), repo) : mine;
 }
 // The head repository of repo's run id, '' for one whose head repository was deleted; null while it cannot be read.
-export function runHead(repo: string, id: number): string | null {
+function runHead(repo: string, id: number): string | null {
   const known = runHeads.get(id);
   if (known !== undefined) return known;
   const stored = readRunHeads();
@@ -475,7 +476,7 @@ export function ownState(repo: string, oid: string, state: string | null): { sta
 // pull request whose branch has a worktree on this machine, by key(repo, n), when a process was last seen in it, or since when the
 // worktree is known (staleSession's seen); polled: when the last poll of the watcher before this start ended, from watcher.json (unwatched);
 // lastReady: the source of the last ready issue whose worker started (startAll), unset until one starts in this watcher run.
-export type Memory = { open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; asked: number }>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: OwnedRepository[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; retried: Map<string, { updatedAt: string; retry: boolean }>; red: Map<string, { oid: string; since?: number; checked?: true; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; enqueued?: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Map<Agent, { why: string; at: number | null }>; sessionSeen: Map<string, number>; noResult?: Map<Agent, { ends: number; until: number }>; idle?: Map<string, number>; unread?: number; colabPool?: ColabPoolState; clock?: { wall: number; mono: number }; polled?: number; cleaned?: number; self?: string; appBotCache?: { key: string; login: string; at: number }; appBotRetry?: { key: string; at: number }; lastReady?: Source; machine: { incident: Incident | null } };
+export type Memory = { open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; asked: number }>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: OwnedRepository[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; retried: Map<string, { updatedAt: string; retry: boolean }>; red: Map<string, { oid: string; since?: number; checked?: true; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; enqueued?: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Map<Agent, { why: string; at: number | null }>; sessionSeen: Map<string, number>; noResult?: Map<Agent, { ends: number; until: number }>; idle?: Map<string, number>; unread?: number; serverPools?: ServerPools; clock?: { wall: number; mono: number }; polled?: number; cleaned?: number; self?: string; appBotCache?: { key: string; login: string; at: number }; appBotRetry?: { key: string; at: number }; lastReady?: Source; machine: { incident: Incident | null } };
 // CODEOWNERS file precedence by repository provider: GitHub checks .github/ first; GitLab, Gitea and Forgejo check root and docs/ first.
 const CODEOWNERS_BY_PROVIDER: Record<string, readonly string[]> = {
   gitlab: ['CODEOWNERS', 'docs/CODEOWNERS', '.gitlab/CODEOWNERS'],
@@ -499,7 +500,7 @@ export type PolledRepo = PolledEntry & { repo: string; prs: Pr[] };
 // configs: each repository's config as its default branch sets it, by its name in lower case, read once per poll (committedConfig).
 // runFiles: the files the issue of each open flow run without a pull request names, by the key of the slot it holds (flow-runner.mts
 // holdRunSlots), which area limits count.
-export type Poll = Memory & { begun: number; cfg: Config; configs: Map<string, Config>; runFiles: Map<string, string[]>; jobs: Job[]; caps: Caps; takes: TakesSnapshot; appBot: string | null | undefined; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; unguarded: Map<string, string | null>; queued: Map<string, Queued[]>; started: Partial<Record<string, number>>; handled: Pull[]; pulls: Map<string, PolledRepo>; colabPool: ColabPoolState };
+export type Poll = Memory & { begun: number; cfg: Config; configs: Map<string, Config>; runFiles: Map<string, string[]>; jobs: Job[]; caps: Caps; takes: TakesSnapshot; appBot: string | null | undefined; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; unguarded: Map<string, string | null>; queued: Map<string, Queued[]>; started: Partial<Record<string, number>>; handled: Pull[]; pulls: Map<string, PolledRepo>; serverPools: ServerPools };
 // An issue the owner's queue starts this poll, as pollIssues reads an issue, with the position of its queue entry; head: the queue's
 // first entry starts it; tracker: the outside tracker (providers.issueMap) that holds it, absent for an issue of the repository itself,
 // and key: its entry is KEY-number.
@@ -645,7 +646,7 @@ export function cloneOf(repo: string, path: string | undefined, make = true): st
   } else if (path === undefined && !existsSync(join(dir, '.git'))) return undefined;
   const origin = repositoryOf(repo).parseRepository(git()('remote', 'get-url', 'origin').trim());
   if (origin === undefined) throw new Error(`the clone's origin names no repository on the host gh asks: set GH_HOST for an origin on another host`);
-  if (origin.toLowerCase() !== repo.toLowerCase()) throw new Error(`the clone's origin is ${origin}, not ${repo}`);
+  if (!sameRepo(origin, repo)) throw new Error(`the clone's origin is ${origin}, not ${repo}`);
   return dir;
 }
 // Whether the watcher would work in repo's clone: the folder is the top folder of a Git working tree whose origin names repo, as cloneOf

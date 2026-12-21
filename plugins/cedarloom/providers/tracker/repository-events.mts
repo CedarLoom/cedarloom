@@ -8,7 +8,7 @@ import type { Check, RepositoryProvider } from './contract.mts';
 // A pull request: base its target branch; closed and merged ISO times, null until then (a merged one has both).
 export type PullItem = { number: number; title: string; url: string; base: string; author: string | null; labels: string[]; created: string; closed: string | null; merged: string | null };
 // An open pull request at its head: conflicted, whether it conflicts with its base; checks, its checks, null where the list gives none.
-export type OpenItem = { number: number; title: string; url: string; base: string; labels: string[]; head: string; updated: string; conflicted: boolean; checks: Check[] | null };
+type OpenItem = { number: number; title: string; url: string; base: string; labels: string[]; head: string; updated: string; conflicted: boolean; checks: Check[] | null };
 // A published release; at null for one not published.
 export type ReleaseItem = { id: string | number; title: string; url: string; at: string | null };
 // A completed CI run: conclusion in the catalog's words (core/trigger-events.mts CONCLUSIONS), null for none; at its last update; fork,

@@ -2,7 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
   target,
-  changesWith,
+  viewWith,
   compared,
   machine,
   dashboards,
@@ -22,7 +22,7 @@ const compatAnswer = (status: 'ok' | 'mismatch', version: string) => ({ status, 
 // The Tasks view of an app whose cedarloom is at 0.13.0, after Update CedarLoom answered `restart`; `restarted` says whether
 // the app that followed answers on the port yet, with its proof and at 0.13.0. Returns the banner.
 const updatedWith = async (page: Page, restart: unknown, restarted: () => boolean) => {
-  await changesWith(
+  await viewWith(
     page,
     {
       'GET /api/cli/compat': () => [
@@ -47,7 +47,7 @@ test('cli compat banner: a CLI at another version offers Update CedarLoom and re
   page,
 }) => {
   let updated = false;
-  await changesWith(
+  await viewWith(
     page,
     {
       'GET /api/cli/compat': () => [200, updated ? compatAnswer('ok', '0.12.0') : compatAnswer('mismatch', '0.11.0')],
@@ -102,7 +102,7 @@ test('cli restart: a tab whose CSRF value the restarted app refuses reads it aga
     if (request.method() === 'POST' && request.url().endsWith('/api/cli/update'))
       sent.push(request.headers()['x-cedarloom-csrf']);
   });
-  await changesWith(
+  await viewWith(
     page,
     {
       'GET /api/session': () => [200, { csrf: restarted ? 'renewed' : 'csrf' }],
@@ -142,7 +142,7 @@ test('an update from a fix button or from the command palette runs Update CedarL
 }) => {
   const from = '/opt/app/bin/cedarloom-app.js';
   let restart: unknown = { kind: 'manual', version: '0.13.0', from, step: STEP };
-  await changesWith(
+  await viewWith(
     page,
     {
       ...dashboards,
@@ -176,7 +176,7 @@ test('an update from a fix button or from the command palette runs Update CedarL
 });
 
 test('cli compat parse mismatch: a failure at the app version keeps the report link', async ({ page }) => {
-  await changesWith(
+  await viewWith(
     page,
     {
       'GET /api/tasks': () => [
@@ -214,7 +214,7 @@ test('cli compat kept failure: retained answer with a shape failure header shows
       },
     }),
   );
-  await changesWith(
+  await viewWith(
     page,
     {
       ...machine,

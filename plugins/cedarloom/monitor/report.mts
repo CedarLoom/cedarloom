@@ -3,7 +3,7 @@
 // Usage: node report.mts [--since <period>] [--agent <agent>] [--project <name>] [--hash-projects] | --help
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -12,6 +12,7 @@ import { hookSettings, resolveConfig, USAGE_REPO } from '../core/config.mts';
 import { stateFolder } from '../core/state.mts';
 import { holds, readLog } from '../shared/log.mts';
 import { fold, hoursToMerge, medians, read, rounds, score, shares, tokensKnown, total, type Shares, type Tokens } from '../watcher/tasks.mts';
+import { writeFileAtomic } from '../shared/atomic-write.mts';
 
 const HELP = `Usage report data: the usage scan, the mishap log, the watcher's tasks and held starts as one JSON document.
 
@@ -161,10 +162,8 @@ function report(args: string[]) {
   const before = known.size;
   const rows = tasks(join(dir, 'watcher', 'tasks.jsonl'), scan.since, values['hash-projects'] === true, { ready: readyAt, agent: values.agent, until: Date.now() + 120_000, known });
   if (known.size > before) {
-    // A new name and a rename, so a report run beside this one never reads half a file.
     mkdirSync(dir, { recursive: true, mode: 0o700 });
-    writeFileSync(`${readyFile}.${process.pid}`, JSON.stringify(Object.fromEntries(known)));
-    renameSync(`${readyFile}.${process.pid}`, readyFile);
+    writeFileAtomic(readyFile, JSON.stringify(Object.fromEntries(known)));
   }
   const mishaps = json('mishap.mts', ['list', '--json']) as { causes: { places: { repo: string | null }[] }[] };
   if (values['hash-projects']) for (const place of mishaps.causes.flatMap((c) => c.places)) place.repo &&= hashed(place.repo);

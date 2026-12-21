@@ -1,6 +1,4 @@
-import { createHash } from 'node:crypto';
 import { posix, win32 } from 'node:path';
-import type { Refusal } from '@cedarloom/core';
 
 interface StateDirInputs {
   env: Readonly<Record<string, string | undefined>>;
@@ -27,33 +25,4 @@ export const stateDir = ({ env, platform, home, cwd }: StateDirInputs): string =
   // LOCALAPPDATA follows a relocated local application data folder; the home path is its default place.
   const local = env['LOCALAPPDATA'];
   return path.join(local && path.isAbsolute(local) ? local : path.join(home, 'AppData', 'Local'), 'cedarloom');
-};
-
-export interface StoreDirInputs extends StateDirInputs {
-  projectRoot: string;
-  realpath: (path: string) => string;
-}
-
-/**
- * A project's store folder: in the state folder, a relative CEDARLOOM_STATE_DIR from the project root, so each
- * subfolder finds the same store; named by the first 16 hex digits of the SHA-256 of the project root's real path, so
- * one project's lock never blocks another.
- */
-export const storeDir = (inputs: StoreDirInputs): string => {
-  const path = inputs.platform === 'win32' ? win32 : posix;
-  const root = inputs.realpath(path.resolve(inputs.cwd, inputs.projectRoot));
-  return path.join(stateDir({ ...inputs, cwd: root }), createHash('sha256').update(root).digest('hex').slice(0, 16));
-};
-
-/**
- * The store folder storeOf finds for a project root, or project.path-unresolvable when a system error (syscall set)
- * stops it, such as a real path that cannot be resolved; any other error, an argument error included, propagates.
- */
-export const resolvedStoreDir = (root: string, storeOf: (root: string) => string): string | Refusal => {
-  try {
-    return storeOf(root);
-  } catch (error) {
-    if (!(error instanceof Error && 'syscall' in error)) throw error;
-    return { code: 'project.path-unresolvable', params: { path: root } };
-  }
 };

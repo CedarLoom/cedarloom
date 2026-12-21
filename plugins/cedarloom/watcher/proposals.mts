@@ -23,7 +23,7 @@ import { escaped, printableJson } from '../core/policy.mts';
 
 export const ORIGINS = ['backlog', 'kaizen'] as const;
 export type ProposalOrigin = (typeof ORIGINS)[number];
-export const STATUSES = ['open', 'filed', 'dismissed'] as const;
+const STATUSES = ['open', 'filed', 'dismissed'] as const;
 export type ProposalStatus = (typeof STATUSES)[number];
 
 export type ProposalInput = {
@@ -37,7 +37,7 @@ export type ProposalInput = {
   body: string;
 };
 
-export type ProposalCreatedEvent = {
+type ProposalCreatedEvent = {
   event: 'proposal.created';
   id: string;
   fingerprint: string;
@@ -56,7 +56,7 @@ export type ProposalCreatedEvent = {
   at: string;
 };
 
-export type ProposalDismissedEvent = {
+type ProposalDismissedEvent = {
   event: 'proposal.dismissed';
   id: string;
   fingerprint: string;
@@ -66,7 +66,7 @@ export type ProposalDismissedEvent = {
   at: string;
 };
 
-export type ProposalFiledEvent = {
+type ProposalFiledEvent = {
   event: 'proposal.filed';
   id: string;
   fingerprint: string;
@@ -76,7 +76,7 @@ export type ProposalFiledEvent = {
   at: string;
 };
 
-export type ProposalUndismissedEvent = {
+type ProposalUndismissedEvent = {
   event: 'proposal.undismissed';
   id: string;
   fingerprint: string;
@@ -84,7 +84,7 @@ export type ProposalUndismissedEvent = {
   at: string;
 };
 
-export type ProposalLinkedEvent = {
+type ProposalLinkedEvent = {
   event: 'proposal.linked';
   id: string;
   fingerprint: string;
@@ -136,7 +136,7 @@ const NONBLOCK = constants.O_NONBLOCK ?? 0;
 const LOCK_WAIT_MS = 5_000;
 
 export class ProposalBadInput extends Error {}
-export class ProposalRefused extends Error {}
+class ProposalRefused extends Error {}
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const line = (s: string) => s.replace(/\s+/g, ' ').trim();

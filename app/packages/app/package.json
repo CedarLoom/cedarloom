@@ -1,6 +1,6 @@
 {
   "name": "@cedarloom/app",
-  "version": "0.58.0",
+  "version": "0.59.0",
   "type": "module",
   "license": "MIT AND OFL-1.1",
   "repository": {
@@ -43,7 +43,6 @@
   "dependencies": {
     "@fastify/helmet": "catalog:",
     "@fastify/swagger": "catalog:",
-    "diff": "catalog:",
     "fastify": "catalog:",
     "fastify-type-provider-zod": "catalog:",
     "zod": "catalog:"

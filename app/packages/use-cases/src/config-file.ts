@@ -2,7 +2,7 @@ import { constants } from 'node:fs';
 import { type FileHandle, open } from 'node:fs/promises';
 import { basename, isAbsolute } from 'node:path';
 import { type Refusal, SettingValues } from '@cedarloom/core';
-import type { Opened } from './store.ts';
+import type { Opened } from './opened.ts';
 
 // cedarloom's loader reads no config file larger than this.
 const MAX_BYTES = 1_000_000;

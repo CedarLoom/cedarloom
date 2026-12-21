@@ -13,17 +13,22 @@ import {
   MishapLog,
   Resources,
   ResourcesPast,
+  HealthReport,
   SetupChecks,
   UsageReport,
   AccountsReport,
 } from '@cedarloom/core';
 import { type Exec } from './command-runner.ts';
-import type { Opened } from './store.ts';
+import type { Opened } from './opened.ts';
 import { printed, document, whole, capabilities } from './command-output.ts';
 
 /** The mishap log by cause with the date and repository of each Seen line, from `cedarloom mishaps --json`. */
 export const mishapLog = (exec: Exec): Promise<Opened<MishapLog>> =>
   whole(exec, 'cedarloom', ['mishaps', '--json'], MishapLog);
+
+/** Each check of how CedarLoom performs, from `cedarloom health --json`, which reads local files and makes no model call. */
+export const healthReport = (exec: Exec): Promise<Opened<HealthReport>> =>
+  whole(exec, 'cedarloom', ['health', '--json'], HealthReport);
 
 /** The checks of `cedarloom doctor --json`, which exits 1 with all of them when one fails. */
 export const setupChecks = async (exec: Exec): Promise<Opened<SetupChecks>> => {

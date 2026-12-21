@@ -102,12 +102,9 @@ const start = async (
       calls.push({ args, folder, input });
       return handle(args, folder, input);
     };
-  const clock = { now: () => new Date(0), newChangeId: () => 'r1' };
-  const project = { tree: null, storeDir: () => '', clock, cwd: '' };
   const app = await buildServer({
     session,
     log: () => {},
-    project,
     machine: machineOf(makeExec),
     ui: '',
     metrics: { record: () => undefined },

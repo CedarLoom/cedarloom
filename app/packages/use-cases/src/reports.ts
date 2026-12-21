@@ -14,7 +14,7 @@ import {
 } from '@cedarloom/core';
 import { z } from 'zod';
 import { type Exec } from './command-runner.ts';
-import type { Opened } from './store.ts';
+import type { Opened } from './opened.ts';
 import { type RepoScope, scopeFlags, whole } from './command-output.ts';
 import { taskList } from './watcher-control.ts';
 

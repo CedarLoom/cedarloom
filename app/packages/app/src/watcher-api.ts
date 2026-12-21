@@ -46,7 +46,7 @@ import {
 } from './reports-api.ts';
 import { kaizenRoutes, proposalRoutes } from './kaizen-api.ts';
 
-// Each watched repository with the real path of its clone where that is a working tree's top, as Changes takes it.
+// Each watched repository with the real path of its clone where that is a working tree's top.
 const shown = ({ repos, findings }: WatchedClones): WatchedRepos => ({
   repos: repos.map((entry) => ({
     repo: entry.repo,
@@ -219,15 +219,15 @@ const configRoute = (
  * The watcher routes and the bench routes:
  * GET /api/config, /api/agents, /api/thresholds, /api/inventory, /api/todo, /api/watcher (the watcher's status), /api/watcher/logs,
  * /api/watcher/list, /api/watcher/repos, /api/needs-owner, /api/overview, /api/projects, /api/queue, /api/setup, /api/tasks, /api/cost,
- * /api/metrics, /api/report, /api/scores, /api/score/estimate, /api/improvements, /api/mishaps, /api/features, /api/usage, /api/watcher/runs, /api/resources, /api/resources/past and
+ * /api/metrics, /api/report, /api/scores, /api/score/estimate, /api/score/unscored, /api/improvements, /api/mishaps, /api/features, /api/usage, /api/watcher/runs, /api/resources, /api/resources/past and
  * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/needs-human-never, /api/bench/suites and
  * /api/bench/candidate: the reads of the cedarloom command and gh. GET /api/bench: the bench's recorded runs.
  * The config, todo, status, repos, overview, projects, setup and report reads take seconds, most of them crawling GitHub: they answer at
  * once with their last answer and start a fresh read at most once a minute.
  * POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move: the commands that change only the local
  * watcher and its queue. POST /api/bench/add: adds a task to a bench suite of a scope. POST /api/bench/plan and
- * /api/bench/run: plan and start a bench run of picked tasks and configurations. POST /api/score: grades one task's due
- * jobs with the rubric judge. POST /api/features/switch: turns a feature on or off in a config scope. POST /api/answer:
+ * /api/bench/run: plan and start a bench run of picked tasks and configurations. POST /api/score: grades the due
+ * jobs of one or more tasks with the rubric judge. POST /api/features/switch: turns a feature on or off in a config scope. POST /api/answer:
  * posts the owner's choice on the open question of a todo step with `cedarloom answer`.
  */
 export const watcherRoutes = (

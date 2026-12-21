@@ -41,8 +41,7 @@ const readInside = async (root: string, scope: string, path: string): Promise<Bu
 const UI_PATHS = [
   '/',
   '/inbox',
-  '/changes',
-  '/changes/:id',
+  '/history',
   '/plugins',
   '/settings',
   '/board',

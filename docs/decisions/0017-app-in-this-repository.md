@@ -21,7 +21,7 @@ The JSON contract ([cli/README.md](../../cli/README.md#json-contract)) stops a r
 - A `--json` change and the app's fix land in one pull request, and the app's tests run against the schemas of `cli/contract/` in the same tree. The contract version stays for readers outside this repository, such as the Orca panel.
 - Every app `feat` or `fix` releases the plugin and the CLI too, and moves `stable`.
 - A clone of the marketplace carries the app: about 15 MiB more packed.
-- The app keeps its own Node.js floor (26, above the plugin's 22.18) and toolchain (Vite, Vitest, Biome, knip, jscpd) inside `app/`.
+- The app keeps its own Node.js floor (26, above the plugin's 22.18) and toolchain (Vite, Vitest, Biome, jscpd) inside `app/`.
 
 ## Rejected options
 

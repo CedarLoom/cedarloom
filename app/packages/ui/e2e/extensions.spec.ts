@@ -3,7 +3,7 @@ import { appServer } from './app-server.ts';
 import {
   target,
   type Answers,
-  changesWith,
+  viewWith,
   machine,
   accessibleInBoth,
   inBothSchemes,
@@ -148,7 +148,7 @@ const withRowActions = async (page: Page): Promise<void> => {
       input: { type: 'number', minimum: 0, maximum: 100 },
     },
   ];
-  await changesWith(
+  await viewWith(
     page,
     {
       ...extensions,
@@ -202,7 +202,7 @@ const withLogin = async (
   const listed = extensionFixture('ext-list.json');
   if (!Array.isArray(listed)) throw new Error('ext-list.json holds no list');
   const login = { name: 'login', description: 'Sign in.', view: 'accounts', timeout: 600, reply };
-  await changesWith(
+  await viewWith(
     page,
     {
       ...extensions,
@@ -236,7 +236,7 @@ const startedAndStopped = (runs: ReturnType<typeof loginRuns>, count: number) =>
 test('slot: approved extensions mount their slot parts on Home, the Board toolbar and Settings; their own tab keeps the rest', async ({
   page,
 }) => {
-  await changesWith(page, slotAnswers, '/');
+  await viewWith(page, slotAnswers, '/');
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { name: 'today' })).toBeVisible();
   await expect(main.getByText('Merged today')).toBeVisible();
@@ -245,7 +245,7 @@ test('slot: approved extensions mount their slot parts on Home, the Board toolba
   await expect(nav.getByRole('group', { name: 'Extensions' }).getByRole('link')).toHaveText(['own pulse']);
   await accessibleInBoth(page);
 
-  await changesWith(page, slotAnswers, '/board');
+  await viewWith(page, slotAnswers, '/board');
   const toolbar = main.getByRole('group', { name: 'Extension controls' });
   await expect(toolbar).toContainText('Open now 12');
   // sync shows only where the filter keeps acme/app.
@@ -258,10 +258,10 @@ test('slot: approved extensions mount their slot parts on Home, the Board toolba
   await expect(dialog).toHaveCount(0);
 
   // An organization and one of its repositories keep that one repository.
-  await changesWith(page, slotAnswers, '/board?org=acme&repo=acme%2Fapp');
+  await viewWith(page, slotAnswers, '/board?org=acme&repo=acme%2Fapp');
   await expect(toolbar.getByRole('button')).toHaveText(['sync', 'reread']);
 
-  await changesWith(page, slotAnswers, '/settings');
+  await viewWith(page, slotAnswers, '/settings');
   await expect(main.getByRole('group', { name: 'days' })).toBeVisible();
 
   // escalate matches the risk of the open run for acme/site#7.
@@ -293,7 +293,7 @@ test('slot: approved extensions mount their slot parts on Home, the Board toolba
 test('extension views: one Extensions group links the approved views, each kind drawn by the app, its text as text', async ({
   page,
 }) => {
-  await changesWith(page, extensions, '/x/cswap/accounts');
+  await viewWith(page, extensions, '/x/cswap/accounts');
   const nav = page.getByRole('navigation', { name: 'Views' });
   const main = page.getByRole('main');
   await expect(nav.getByRole('group', { name: 'Extensions' }).getByRole('link')).toHaveText([
@@ -340,7 +340,7 @@ test('extension cards: each card with its figures, linked items and buttons; a c
   const sent = postsOf(page);
   // After the grant the list marks the action granted, as the server's does.
   let granted: string[] = [];
-  await changesWith(
+  await viewWith(
     page,
     {
       ...cardsAnswers,
@@ -384,7 +384,7 @@ test('extension cards: a granted card action runs on a click without its dialog,
   page,
 }) => {
   const sent = postsOf(page);
-  await changesWith(
+  await viewWith(
     page,
     {
       ...cardsAnswers,
@@ -411,7 +411,7 @@ test('extension cards: a granted card action runs on a click without its dialog,
 
 test('extension view refuses: a refused view shows its refusal and nothing of its data', async ({ page }) => {
   const refused = { code: 'extension.kind', params: { id: 'cswap', view: 'accounts', kind: 'map' } };
-  await changesWith(
+  await viewWith(
     page,
     { ...extensions, 'GET /api/extensions/cswap/views/accounts': () => [502, refused] },
     '/x/cswap/accounts',
@@ -436,7 +436,7 @@ test('extension action asks first: Run sends the confirmed action, Cancel sends 
     ],
   };
   const reads = [extensionFixture('ext-run-accounts.json'), after];
-  await changesWith(
+  await viewWith(
     page,
     {
       ...extensions,
@@ -501,7 +501,7 @@ test('extension action input: a schema with a required key beside its key patter
   if (!Array.isArray(listed)) throw new Error('ext-list.json holds no list');
   const input = { type: 'object', patternProperties: { '^x': { type: 'string' } }, required: ['account'] };
   const tag = { name: 'tag', description: 'Tag an account.', view: 'accounts', input };
-  await changesWith(
+  await viewWith(
     page,
     {
       ...extensions,
@@ -634,7 +634,7 @@ test('extension long-running action: a run that starts after its page was left i
 
 test('extension settings form: each setting by its schema, Save sends the value through ext set', async ({ page }) => {
   const sent = postsOf(page);
-  await changesWith(
+  await viewWith(
     page,
     {
       ...extensions,

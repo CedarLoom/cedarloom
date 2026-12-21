@@ -43,6 +43,7 @@ import { since as sinceOf, within, type Outcome } from './tasks.mts';
 import { TOOK, capDefault, withoutBots, defaultComment, capStopped, labelComment, NO_TRY, OUT_OF_TIME, POLL, questionComment, QUICK_MINUTES, heldFiles, pace, workerEnd, type Budget, type OwnerLists, type Pr } from './watch.mts';
 import { acquireClaim, activeClaims, appendEvent, checkSummary, effectiveClaimKeys, isStage, listRuns, readJournal, reduceRun, releaseClaim, runsRoot, type GateState, type RunState } from '../core/journal.mts';
 import { requireProgram, withLock } from '../core/lock.mts';
+import { signalGroup } from '../core/process-group.mts';
 import { OWNER_KIND_NAMES } from '../core/owner-paths.mts';
 import { NEEDS_HUMAN } from '../shared/order.mts';
 import { claimRun, isTakeRun, takeMoved, unsandboxed } from './run-journal.mts';
@@ -51,18 +52,19 @@ import { capabilitiesOf, ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, 
 import { agentPost } from '../core/thread.mts';
 import { closeDone, continueLimited, defaulted, isTaken, labelTimes, late, limitEnd, setAside, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
 import { markRed } from './red.mts';
-import { emptyColabPool, reapIdleColabSession, syncColabPool } from './colab-routing.mts';
-import { COLAB_SERVER, colabFolder, COLAB_SESSION } from '../providers/model/registry.mts';
+import { noPools, reapIdle, serversUp, stopServer, syncPools } from './model-servers.mts';
+import { colabFolder } from '../providers/model/registry.mts';
 import { flowHooks, holdRunSlots, openBlockers, resolveClass, settleFlowRuns, taskRisk } from './issues.mts';
 import { gradeModels, storedSources } from '../core/model-override.mts';
 import { expired, OVERRIDES, readOverrides, type Stored, storedOf } from './overrides.mts';
 import { noteOwnerSettings } from './owner-settings.mts';
 import { advanceFlowRuns, endFlowRun, flowOverrideSteps, flowStepEnded, mayEndDone, openFlowRuns, pickAt, queueFlowSteps, stepRuns, stopFlowRun } from './flow-runner.mts';
-import { endAnalysis, pollLeftover, stopLeftover } from './runs.mts';
+import { endAnalysis, fileHealthIssues, pollLeftover, stopLeftover } from './runs.mts';
 import { ALERT_POLL, counted, countJob, pollRepo, retireClosed } from './poll.mts';
 import { batchCommand, BATCH_USAGE } from './batch-command.mts';
 import { refreshViews } from '../extensions/views.mts';
 import { startTime } from '../core/lock.mts';
+import { sameRepo } from '../shared/repository.mts';
 const { result: RESULT, jobContainers, removeContainers } = workerTools;
 
 // The least time between the end of a poll and one a change or `poll` wakes early, so they cost at most a poll a minute (docs/watcher/index.md#change-probe).
@@ -293,7 +295,7 @@ function readQueue(repos: [string, string | undefined][], memory: Memory): Map<s
       if (!found) throw new Error(`${ref} is no issue`);
       // An open pull request from the repository itself that closes it (a worker's `Closes` line links one; an outsider's comes from a fork).
       const pulled = found.closedBy.some((p) => p.state === 'OPEN' && !p.isCrossRepository);
-      const outside = at.repo.toLowerCase() === tracker.toLowerCase() ? {} : { tracker, key };
+      const outside = sameRepo(at.repo, tracker) ? {} : { tracker, key };
       read.set(k, { number: n, title: found.title, state: found.state, labels: found.labels.map((name) => ({ name })), ...(found.assignees ? { assignees: found.assignees } : {}), createdAt: found.createdAt, updatedAt: found.updatedAt, body: found.body, pulled, ...outside });
     }
     return { repo: at.repo, tracker, key, n, ...(read.get(k) as Issue) };
@@ -316,7 +318,7 @@ function readQueue(repos: [string, string | undefined][], memory: Memory): Map<s
   }
   for (const { ref, position, head } of start) {
     const { repo, n, title, labels, assignees, createdAt, updatedAt, body, tracker, key } = issue(ref);
-    const outside = repo.toLowerCase() === tracker.toLowerCase() ? {} : { tracker, key };
+    const outside = sameRepo(repo, tracker) ? {} : { tracker, key };
     found.set(repo.toLowerCase(), [...(found.get(repo.toLowerCase()) ?? []), { number: n, title, labels, ...(assignees ? { assignees } : {}), createdAt, updatedAt, body, queued: position, ...(head ? { head } : {}), ...outside }]);
   }
   return found;
@@ -1052,16 +1054,15 @@ export function cycle(memory: Memory) {
   readHeads(listedRepos, memory);
   const queueDue = asked || Date.now() - (memory.issuesRead.get(QUEUE_READ) ?? 0) >= ALERT_POLL;
   if (queueDue) memory.issuesRead.set(QUEUE_READ, Date.now());
-  const colabServer = join(colabFolder(process.env), 'server.json');
-  memory.colabPool ??= emptyColabPool(existsSync(colabServer) ? COLAB_SESSION : null);
-  const endedColab = [...ends.entries()].filter(([j]) => j.handled && j.colabSession);
-  syncColabPool(memory.colabPool, jobs, (j) => running.has(live(j as Job)), existsSync(colabServer));
-  // When a Colab job finishes cleanly leaving the server up, clear issuesRead so waiting routine issues are picked on this poll.
-  if (endedColab.some(([, s]) => s.status === 'done') && memory.colabPool.session) {
+  memory.serverPools ??= noPools();
+  const pools = memory.serverPools;
+  syncPools(pools, cfg.modelServers, jobs, (j) => running.has(live(j as Job)), existsSync(join(colabFolder(process.env), 'server.json')), serversUp());
+  // When a model server's job finishes cleanly leaving the server up, clear issuesRead so waiting routine issues are picked on this poll.
+  if ([...ends.entries()].some(([j, s]) => j.handled && j.modelServer && s.status === 'done' && pools[j.modelServer]?.up)) {
     for (const [repo] of listedRepos) memory.issuesRead.delete(repo.toLowerCase());
     memory.issuesRead.delete(QUEUE_READ);
   }
-  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, configs: new Map(), runFiles: new Map(), jobs, caps, takes, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(listedRepos, memory) : new Map(), started: {}, handled: [], pulls: new Map(), colabPool: memory.colabPool };
+  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, configs: new Map(), runFiles: new Map(), jobs, caps, takes, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(listedRepos, memory) : new Map(), started: {}, handled: [], pulls: new Map(), serverPools: pools };
   // Unread run slots would let ready issues start past the limits, so no ready or queued issue is read until the next read period.
   try { holdRunSlots(poll, listedRepos); } catch (e) {
     poll.asked = false;
@@ -1123,17 +1124,14 @@ export function cycle(memory: Memory) {
   startAll(poll);
   if (poll.lastReady) memory.lastReady = poll.lastReady;
   try { pollLeftover(poll, repos); } catch (e) { note(poll, 'leftover run', message(e), 'error'); }
-  const runningColabJobs = jobs.filter((j) => j.colabSession && !j.handled && running.has(live(j))).length;
-  const reaped = reapIdleColabSession({
-    pool: memory.colabPool,
-    runningColabJobs,
-    waitingRoutineJobs: memory.colabPool.waiting,
-    stopSession: () => {
-      try { exec(process.execPath, [COLAB_SERVER, 'down']); return { ok: true }; } catch (e) { return { ok: false, reason: message(e) }; }
-    },
-  });
-  if (reaped.action === 'stopped') log(`colab: stopped the idle model server ${reaped.session}`);
-  else if (reaped.action === 'stop-failed') log(`colab: could not stop the idle model server ${reaped.session}: ${reaped.reason}`, 'warn');
+  for (const [key, pool] of Object.entries(pools)) {
+    const id = key.split('@')[0]!;
+    // A retired server counts only the job it had: jobs name the id, which another server now has.
+    const reaped = reapIdle({ pool, running: key === id ? jobs.filter((j) => j.modelServer === id && !j.handled && running.has(live(j))).length : Number(pool.activeJob !== null), stop: () => stopServer(id, pool.ref) });
+    if (reaped.action === 'stopped') log(`${key}: stopped the idle model server`);
+    else if (reaped.action === 'stop-failed') log(`${key}: could not stop the idle model server: ${reaped.reason}`, 'warn');
+    if (reaped.action === 'stopped' && key !== id) delete pools[key];
+  }
   writeJobs(jobs);
   writePulls(cfg, repos, poll.pulls, memory.discovered);
   try { pruneCaps(jobs); } catch (e) { note(poll, 'caps', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
@@ -1322,7 +1320,7 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
     // The workers need only daysKept, which the project config may not set: they go also when the repository's config is refused.
     try {
       const { daysKept: days } = loader(['--repo', repo]);
-      for (const job of jobs.filter((j) => j.repo.toLowerCase() === repo.toLowerCase() && !j.continued)) {
+      for (const job of jobs.filter((j) => sameRepo(j.repo, repo) && !j.continued)) {
         try {
           let s: Status;
           try {
@@ -1590,8 +1588,13 @@ async function run(level: LogLevel) {
   let pollBegan = Date.now();
   const pollEnded = (failed = false) => {
     pollDone = true;
-    const before = readJson<{ red?: Record<string, { oid: string; since: string }> } | null>(POLL_STATE, null);
-    try { writeJson(POLL_STATE, { at: new Date().toISOString(), ms: Date.now() - pollBegan, red: failed ? before?.red ?? {} : Object.fromEntries([...memory.red].flatMap(([repo, r]) => (r.since === undefined ? [] : [[repo, { oid: r.oid, since: before?.red?.[repo]?.oid === r.oid ? before.red[repo].since : new Date(r.since).toISOString() }]]))) }); } catch (e) { log(`poll.json not written: ${message(e)}`, 'error'); }
+    // A failed poll observed no branch, so it leaves the last record and its time, and health reads the branches as stale in time; a record that cannot be read is logged.
+    try {
+      if (!failed) {
+        const before = readJson<{ red?: Record<string, { oid: string; since: string }> } | null>(POLL_STATE, null);
+        writeJson(POLL_STATE, { at: new Date().toISOString(), ms: Date.now() - pollBegan, red: Object.fromEntries([...memory.red].flatMap(([repo, r]) => (r.since === undefined ? [] : [[repo, { oid: r.oid, since: before?.red?.[repo]?.oid === r.oid ? before.red[repo].since : new Date(r.since).toISOString() }]]))) });
+      }
+    } catch (e) { log(`poll.json not written: ${message(e)}`, 'error'); }
     self.polled = new Date().toISOString();
     try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
     writeNotes();
@@ -1614,6 +1617,7 @@ async function run(level: LogLevel) {
       if (asked || memory.cleaned === undefined || Date.now() >= nextCleanup(memory.cleaned, cfg.watch.cleanupTime)) {
         memory.cleaned = Date.now();
         try { cleanup(repos, cfg.daysKept, cfg.monitor.scripts, cfg.containerEngine); } catch (e) { log(`cleanup failed: ${message(e)}`, 'error'); }
+        if (cfg.monitor.issues) try { log(`health notices: ${fileHealthIssues(cfg, memory)}`); } catch (e) { log(`health notices not filed: ${message(e)}`, 'warn'); }
         try {
           const gone = retain(DIR, join(DIR, '..'), new Date(Date.now() - cfg.watch.logDays * 24 * HOUR).toISOString());
           if (gone.length) log(`cleanup: older than watch.logDays: ${gone.join(', ')}`);
@@ -1774,7 +1778,7 @@ function endWatcher(kill: boolean, reason: PlannedReason): { watcher: 'not runni
   for (const p of [w.supervisor, w, current]) if (isUp(p)) signal(p.pid, 'SIGKILL');
   // Its children (a GitHub call, a `podman machine start`) outlive a killed watcher: they run in the process group of the supervisor,
   // whose id is its process id (start's detached spawn, or the service manager's).
-  try { process.kill(-(w.supervisor ?? first).pid, 'SIGTERM'); } catch { /* none left, or no process groups (Windows) */ }
+  try { signalGroup((w.supervisor ?? first).pid, 'SIGTERM'); } catch { /* none left, or no process groups (Windows) */ }
   clearStopIntent(targets);
   if (aliveWatcher) {
     const elapsed = aliveWatcher.at ? Math.max(0, Date.now() - Date.parse(aliveWatcher.at)) : 0;
@@ -1827,9 +1831,14 @@ function stop() {
   const active = jobs.filter((j) => !j.handled && !kept.includes(j));
   const workers = active.map(stopOne);
   if (active.length) writeJobs(jobs);
-  // Stop the Colab model server, and a start of it still running, so `cedarloom stop` never leaves a GPU VM burning units.
-  try { exec(process.execPath, [COLAB_SERVER, 'down']); } catch (e) {
-    notStopped.push({ job: COLAB_SESSION, repo: 'colab', message: message(e) });
+  // Stop every model server, and a start of one still running, so `cedarloom stop` never leaves a GPU machine burning units.
+  let servers: Record<string, string> = {};
+  try { servers = loader([]).modelServers; } catch (e) { notStopped.push({ job: 'model servers', repo: 'extensions', message: `the user config was not read, so only the model servers this watcher started were stopped: ${message(e)}` }); }
+  const known = [{ id: 'colab', ref: null }, ...Object.entries(servers).map(([id, ref]) => ({ id, ref })), ...serversUp()];
+  for (const [i, { id, ref }] of known.entries()) {
+    if (known.findIndex((k) => k.id === id && k.ref === ref) !== i) continue;
+    const res = stopServer(id, ref);
+    if (!res.ok) notStopped.push({ job: `${id} model server`, repo: ref ?? id, message: res.reason });
   }
   if (notStopped.length) process.exitCode = 1;
   const leftover = stopLeftover('cedarloom stop');
@@ -2081,7 +2090,7 @@ function handBack(args: string[]) {
     // A worker can point the worktree's origin at another repository, or add a second URL or push URL to it.
     const urls = (push: boolean) => {
       const listed = git('remote', 'get-url', '--all', ...(push ? ['--push'] : []), 'origin').split('\n').map((l) => l.trim()).filter(Boolean);
-      const wrong = listed.map((url) => repositoryOf(job.repo).parseRepository(url)).filter((named) => named?.toLowerCase() !== job.repo.toLowerCase());
+      const wrong = listed.map((url) => repositoryOf(job.repo).parseRepository(url)).filter((named) => !sameRepo(named, job.repo));
       if (!listed.length || wrong.length) throw new Error(`${target}: a ${push ? 'push URL' : 'URL'} of the worktree's origin names ${wrong[0] ?? 'no repository'}, not ${job.repo}: nothing pushed or reset`);
       return listed;
     };
@@ -2123,23 +2132,19 @@ export function gateCommand(args: string[]) {
   const [verb = '', target = '', ...rest] = args;
   const [, repo = '', n = ''] = ENTRY.exec(target) ?? [];
   if (!repo || (verb !== 'approve' && verb !== 'reject')) throw usage;
-  const options = new Map<string, string>();
-  for (let i = 0; i < rest.length; i += 2) {
-    const [k = '', v] = [rest[i], rest[i + 1]];
-    if (!['--head', '--reason'].includes(k) || v === undefined || options.has(k)) throw usage;
-    options.set(k, v);
-  }
-  const asked = options.get('--head')?.toLowerCase();
+  let parsed;
+  try { parsed = parseArgs({ args: rest, options: { head: { type: 'string' }, reason: { type: 'string' } } }); } catch { throw usage; }
+  const { head, reason } = parsed.values;
+  const asked = head?.toLowerCase();
   if (asked !== undefined && !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(asked)) throw new Error(`${target}: --head takes a full commit hash, not ${escaped(asked)}`);
   const key = `${repo}#${n}`.toLowerCase();
   const jobs = readJobs().jobs;
   const decision = verb === 'approve' ? 'approved' : 'rejected';
-  const reason = options.get('--reason');
   const openGates = (r: RunState) => Object.values(r.gates).filter((g) => g.status === 'open');
   const headed = (r: RunState) => asked !== undefined && openGates(r).some((g) => g.headSha === asked);
   const runs = openFlowRuns();
   const byTask = runs.find((r) => r.taskKeys.includes(key));
-  const byPr = runs.find((r) => r !== byTask && r.repo?.toLowerCase() === repo.toLowerCase() && String(r.pr) === n);
+  const byPr = runs.find((r) => r !== byTask && sameRepo(r.repo, repo) && String(r.pr) === n);
   let flow = byTask && openGates(byTask).length ? byTask : undefined;
   if (byPr && openGates(byPr).length) {
     // On GitLab an issue and a merge request can share a number: where the number also names another task, by its flow run, the run
@@ -2292,7 +2297,7 @@ function classOf(task: string, entry: NonNullable<ReturnType<typeof entryOf>>) {
   const read = repoConfig(repo);
   if (!read) throw new Error(`${repo}: its default branch was not read`);
   const { cfg } = read;
-  const risk = taskRisk(entry.tracker, entry.tracker.toLowerCase() === repo.toLowerCase(), entry.n, issue.body, issue.labels, {});
+  const risk = taskRisk(entry.tracker, sameRepo(entry.tracker, repo), entry.n, issue.body, issue.labels, {});
   // The step roles its flow takes an override on: the plan of the template its labels and risk pick.
   try { return { cfg, risk, steps: flowOverrideSteps(cfg.flow, { risk, repo, paths: [], labels: issue.labels }, pickAt(cloneOf(repo, undefined), read.base, repo)) }; } catch (e) { throw new Error(`${task}: its flow was not read: ${message(e)}`); }
 }
@@ -2305,12 +2310,11 @@ function classOf(task: string, entry: NonNullable<ReturnType<typeof entryOf>>) {
 // caller built it from an override another session has changed since. Returns the overrides after it, and the grades of each
 // task's repository, which name a grade's models (gradesOf).
 function modelCommand(args: string[]) {
-  const at = args.indexOf('--expect'), upto = args.indexOf('--until');
-  const expect = at < 0 ? undefined : args[at + 1];
-  const until = upto < 0 ? undefined : args[upto + 1];
-  const taken = (i: number) => (at >= 0 && (i === at || i === at + 1)) || (upto >= 0 && (i === upto || i === upto + 1));
-  const rest = args.filter((_, i) => !taken(i));
-  if ((at >= 0 && (expect === undefined || !rest.length)) || (upto >= 0 && (until === undefined || args[0] !== 'set' || !/^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/.test(until) || !(Date.parse(until) > Date.now())))) throw new Error(`usage: cedarloom.mts ${MODEL_USAGE}; --until is a future time`);
+  const usage = new Error(`usage: cedarloom.mts ${MODEL_USAGE}; --until is a future time`);
+  let parsed;
+  try { parsed = parseArgs({ args, allowPositionals: true, options: { expect: { type: 'string' }, until: { type: 'string' } } }); } catch { throw usage; }
+  const { positionals: rest, values: { expect, until } } = parsed;
+  if ((expect !== undefined && !rest.length) || (until !== undefined && (args[0] !== 'set' || !/^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/.test(until) || !(Date.parse(until) > Date.now())))) throw usage;
   const [verb = '', task = '', ...more] = rest;
   if (verb === 'list' && rest.length === 1) return withGrades(Object.fromEntries(Object.entries(readOverrides()).filter(([, o]) => !expired(o, Date.now()))));
   const entry = entryOf(task);

@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 for (const v of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_NAMESPACE', 'GIT_PREFIX']) delete process.env[v];
 // A developer's GH_HOST would move every link the repository provider builds and accepts off github.com, the host of the fixtures.
 delete process.env.GH_HOST;
+// The other providers' hosts likewise, as the fixtures use each provider's default host.
+for (const name of ['GITLAB_HOST', 'GITEA_HOST', 'FORGEJO_HOST', 'AZURE_DEVOPS_ORG_URL']) delete process.env[name];
 
 // Node.js 22 keeps no stripped TypeScript in its compile cache (ts-strip-cache.mjs): the test process and every child it starts read it
 // from one cache, a private folder the first test process of a run makes and removes on exit.

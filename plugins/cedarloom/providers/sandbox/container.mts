@@ -161,8 +161,6 @@ function provider(engine: string): SandboxProvider {
       if (!job.program || real(job.program) !== job.program) throw new Error(`${engine}: ${job.program ?? 'no program'} is not the real engine file the start checked`);
       const agent = AGENTS[command.file.split('/').at(-1) ?? ''];
       if (!agent) throw new Error(`${engine}: runs Claude Code, Codex and Antigravity workers only`);
-      const host = command.env['GH_HOST'] || 'github.com';
-      if (!/^[A-Za-z0-9.-]+(:\d+)?$/.test(host)) throw new Error(`${engine}: GH_HOST is no host name`);
       const { dir, worktree } = job;
       must(worktree);
       const key = join(dir, 'signing', 'key');
@@ -189,7 +187,7 @@ function provider(engine: string): SandboxProvider {
         ...outputReads(job).map((o) => bind(o.real, o.at, true)),
       ];
       // gh's path in the container is known only with its processor: git's helper finds it on PATH, which the runner sets.
-      const git = gitEnv('gh', host, key, job.git, home, 'ssh-keygen');
+      const git = gitEnv('gh', key, job.git, home, 'ssh-keygen');
       const secrets = tokenEnv(command.env, tokens);
       const env = {
         ...hostVars(command.env),

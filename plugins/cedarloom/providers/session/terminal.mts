@@ -4,7 +4,7 @@
 // start reads its credentials and probes the sandbox, and hands the tokens to the window's runner (`boxed`) through a FIFO in the job
 // folder, so the launch script and the disk hold none.
 // Usage: node terminal.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] [--worktree <path>] --brief-file <path> --agent <agent> --permission-mode <mode>
-//   [--model <model>] [--effort <level>] [--terminal-command <JSON argv>] [--plugins <JSON list>] [--account <n>] [--sandbox none|srt] [--worktrees-beside-clone] [--read <folder>]... | status <job> | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>];
+//   [--model <model>] [--effort <level>] [--terminal-command <JSON argv>] [--plugins <JSON list>] [--account <id> --accounts-provider <name>] [--sandbox none|srt] [--worktrees-beside-clone] [--read <folder>]... | status <job> | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>];
 //   `record <job folder> <pid>` and `boxed <job folder>` are the launch script's own calls.
 import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync, writeSync } from 'node:fs';
@@ -13,12 +13,12 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { claudeDependencyPluginDirs } from '../../core/skills.mts';
-import { accountsProvider } from '../accounts/contract.mts';
 import { agent } from '../agent/contract.mts';
 import { configDir } from '../agent/opencode.mts';
-import { accountOf, boxJobOf, capabilitiesAgent, composeProject, credentialsInput, git, pluginDirs, PLUGINS_MS, pluginsOf, probe, quoted, refusal, removeJob, renewal, runEnv, sandboxOf, stageKey, startJob, stateDir, tokensOf, workerEnv, workerPlugin, workerSettings } from './plain.mts';
+import { accountOf, boxJobOf, capabilitiesAgent, composeProject, credentialsInput, git, pluginDirs, PLUGINS_MS, pluginsOf, probe, quoted, refusal, removeJob, renewal, runEnv, sandboxOf, stageKey, startJob, stateDir, tokensOf, workerEnv, workerPlugin, workerSettings, wrapped, type WorkerAccount } from './plain.mts';
 import { EXCLUDED, PROMPT, readResult, writeBrief, type Result } from './worker-files.mts';
-import { readJob, groupAlive, signalGroup, writeJob } from './process.mts';
+import { groupAlive, signalGroup } from '../../core/process-group.mts';
+import { readJob, writeJob } from './process.mts';
 import { sandbox, type Command, type SandboxJob } from '../sandbox/contract.mts';
 import { startProxy } from '../sandbox/proxy.mts';
 import { removeAppToken, writeAppToken } from '../sandbox/srt.mts';
@@ -79,7 +79,7 @@ const alive = (job: Job) => job.pid !== undefined && startTime(job.pid) === job.
 
 function start(argv: string[]) {
   let dirs: string[] = [];
-  let account: string | undefined;
+  let account: WorkerAccount | undefined;
   let boxed: ReturnType<typeof sandboxOf> | undefined;
   const excluded = [...EXCLUDED];
   return startJob(argv, jobsDir(), excluded, ({ job, dir, worktree, gitDir, repo, branch, worker, brief, values, given, reads }) => {
@@ -106,12 +106,12 @@ function start(argv: string[]) {
     };
     // shortcut: Codex, Antigravity and OpenCode sessions get no such hooks, so they read as running until they end; add their hooks once a
     // worker on them waits unseen.
-    // With the deny rules and plugin allowlist of a plain worker; extension agent plugins (and CedarLoom under cswap --account)
+    // With the deny rules and plugin allowlist of a plain worker; extension agent plugins (and CedarLoom on an --account)
     // load via --plugin-dir after --settings, and under srt its wrap passes them.
     if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify({ ...workerSettings(worktree, [], boxed ? PLUGINS_MS : undefined, account, reads), ...settings }, null, 2)}\n`);
     const extra = worker.agent === 'claude' ? ['--settings', join(dir, 'settings.json'), ...(boxed ? [] : (account ? [...new Set([workerPlugin('claude'), ...claudeDependencyPluginDirs(), ...dirs])] : dirs).flatMap((d) => ['--plugin-dir', d]))] : [];
     const cliArgs = agent(worker.agent).args(worker, 'session', PROMPT, extra);
-    const execArgv = account ? (() => { const w = accountsProvider('cswap').wrap!(account, cliArgs); return [w.file, ...w.args]; })() : [cli, ...cliArgs];
+    const execArgv = account ? (() => { const w = wrapped(account, cliArgs); return [w.file, ...w.args]; })() : [cli, ...cliArgs];
     // From the probe on, a failed start ends a runner that took no tokens, and what srt made for the job goes with the rollback.
     let runner: Job | undefined;
     let handed = !boxed?.credentials;
@@ -135,7 +135,7 @@ function start(argv: string[]) {
         // In the script, since the window's environment is the terminal app's, not this call's.
         `export COMPOSE_PROJECT_NAME=${quoted(composeProject(repo, job))}`,
         // Claude Code's config and plugin folders as the plugin listing of workerSettings read them, which the window's own may differ from.
-        // With cswap --account, unset CLAUDE_CONFIG_DIR so cswap sets the session profile's own without warning.
+        // With an --account, unset CLAUDE_CONFIG_DIR so the accounts provider's wrap sets the account profile's own without warning.
         ...CLAUDE_VARS.map((k) => { const v = account && k === 'CLAUDE_CONFIG_DIR' ? undefined : process.env[k]; return v === undefined ? `unset ${k}` : `export ${k}=${quoted(v)}`; }),
         // The Codex home whose CedarLoom hooks the start checked (refuseHooksOff), which the window's own may differ from.
         ...(worker.agent === 'codex' ? [`export CODEX_HOME=${quoted(process.env['CODEX_HOME'] || join(homedir(), '.codex'))}`] : []),
@@ -180,10 +180,10 @@ function start(argv: string[]) {
       try { boxed?.box.remove?.(dir); } catch { /* the start's error says more */ }
       throw e;
     } finally { if (boxed?.credentials) rmSync(join(dir, TOKENS), { force: true }); }
-  }, ['terminal-command', 'plugins', 'account', 'sandbox'], (worker, values) => {
+  }, ['terminal-command', 'plugins', 'account', 'accounts-provider', 'sandbox'], (worker, values) => {
     const plugins = pluginsOf(values['plugins']);
     const name = values['sandbox'] ?? 'none';
-    account = accountOf(worker, values['account'], sandbox(name).name);
+    account = accountOf(worker, values['account'], values['accounts-provider'], sandbox(name).name);
     if (name === 'none') {
       dirs = worker.agent === 'claude' ? pluginDirs(plugins) : [];
       return false;
@@ -193,7 +193,7 @@ function start(argv: string[]) {
     if (process.platform !== 'linux') throw refusal(`refused start: srt: runs a terminal worker on Linux only, as on ${process.platform} it would reach every terminal of the user: use the plain session provider for a sandboxed worker there`);
     boxed = sandboxOf(worker, name, plugins, values['repo'] as string);
     excluded.push(...(boxed.box.excluded ?? []));
-    return { clone: true, provider: boxed.credentials!.provider };
+    return { clone: true, provider: boxed.credentials!.git.provider };
   });
 }
 
