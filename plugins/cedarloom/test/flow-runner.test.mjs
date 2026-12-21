@@ -871,7 +871,7 @@ test('plain flow: builtin/plain takes a ready issue to its worker, whose fields 
   assert.equal((await advanceFlowRun(runId)).steps.at(-1).step, 'build');
   poll();
   // The build worker's brief is the instruction step's: the issue's thread, the step's text and the pull request fields, with no skill.
-  const [build] = jobs();
+  const build = jobs().find((j) => j.flow?.run === runId);
   const brief = readFileSync(join(root, `brief-${build.job}`), 'utf8');
   for (const part of ['Thread:', 'pull-request.json', 'scripts/gate.mts --risk elevated']) assert.ok(brief.includes(part), part);
   assert.doesNotMatch(brief, /Step skill:/);
