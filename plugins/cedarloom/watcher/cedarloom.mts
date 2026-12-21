@@ -14,7 +14,7 @@ import { dirname, isAbsolute, join, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { levelAt } from '../core/config.mts';
-import { appBotLogin, configuredApp, program, workerHost, workerTools } from '../providers/session/registry.mts';
+import { workerHost, workerTools } from '../providers/session/registry.mts';
 import { imageRepository } from '../providers/sandbox/registry.mts';
 import { PROVIDERS, type SessionLink, type Status } from '../providers/session/contract.mts';
 import type { Kept as Refused } from '../providers/session/contract.mts';
@@ -41,7 +41,7 @@ import { CAPS as DEFAULT_CAPS, measure as usageOf, NAMES, onOf, type Metric } fr
 import { since as sinceOf, within, type Outcome } from './tasks.mts';
 import { TOOK, capDefault, withoutBots, defaultComment, capStopped, labelComment, NO_TRY, OUT_OF_TIME, POLL, questionComment, QUICK_MINUTES, heldFiles, pace, workerEnd, type Budget, type OwnerLists, type Pr } from './watch.mts';
 import { acquireClaim, activeClaims, appendEvent, checkSummary, effectiveClaimKeys, isStage, listRuns, readJournal, reduceRun, releaseClaim, runsRoot, type GateState, type RunState } from '../core/journal.mts';
-import { withLock } from '../core/lock.mts';
+import { requireProgram, withLock } from '../core/lock.mts';
 import { OWNER_KIND_NAMES } from '../core/owner-paths.mts';
 import { NEEDS_HUMAN } from '../shared/order.mts';
 import { claimRun, isTakeRun, takeMoved, unsandboxed } from './run-journal.mts';
@@ -421,8 +421,8 @@ const APP_BOT_KEEP = 6 * APP_BOT_TTL;
 // login GET /app gave for the same App and key up to APP_BOT_KEEP after it was read, and a failed lookup is tried again after
 // APP_BOT_RETRY, not on every poll.
 function resolveAppBot(memory: Memory): string | null | undefined {
-  let app: ReturnType<typeof configuredApp>;
-  try { app = configuredApp(); } catch (e) {
+  let app: ReturnType<typeof workerTools.configuredApp>;
+  try { app = workerTools.configuredApp(); } catch (e) {
     delete memory.appBotCache;
     delete memory.appBotRetry;
     note(memory, 'github app bot login', `not read: ${message(e)}`, 'warn');
@@ -439,7 +439,7 @@ function resolveAppBot(memory: Memory): string | null | undefined {
   if (cached && Date.now() - cached.at < APP_BOT_TTL) return cached.login;
   if (memory.appBotRetry?.key === key && Date.now() - memory.appBotRetry.at < APP_BOT_RETRY) return cached?.login;
   try {
-    const login = appBotLogin(app);
+    const login = workerTools.appBotLogin(app);
     memory.appBotCache = { key, login, at: Date.now() };
     delete memory.appBotRetry;
     memory.seen.delete('github app bot login');
@@ -1155,7 +1155,7 @@ export async function checkMachine(machine: { incident: Incident | null }) {
     machine.incident = null;
   }
   // An engine on no folder of PATH fails its answers check.
-  const run = (args: string[]) => execFileSync(program(engine), args, { encoding: 'utf8', env: watcherEnv(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true });
+  const run = (args: string[]) => execFileSync(requireProgram(engine), args, { encoding: 'utf8', env: watcherEnv(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true });
   const now = engine === 'docker' ? dockerReadings(run) : readings(run, process.platform === 'linux');
   for (const r of now) if (!r.ok) log(`machine check: ${r.check} failed (${r.value})`, 'warn');
   const { incident, notification } = step(machine.incident, now);
@@ -1163,7 +1163,7 @@ export async function checkMachine(machine: { incident: Incident | null }) {
   if (incident && !incident.started && now.some((r) => r.check === ANSWERS && !r.ok)) {
     incident.started = true;
     const done = (e: unknown) => (e ? log(`machine check: podman machine start failed: ${message(e)}`, 'warn') : log('machine check: podman machine start ran'));
-    try { execFile(program('podman'), ['machine', 'start'], { env: watcherEnv(), timeout: 5 * 60_000, killSignal: 'SIGKILL', windowsHide: true }, done); } catch (e) { done(e); }
+    try { execFile(requireProgram('podman'), ['machine', 'start'], { env: watcherEnv(), timeout: 5 * 60_000, killSignal: 'SIGKILL', windowsHide: true }, done); } catch (e) { done(e); }
   }
   if (notification) await notify(notification, cfg.files.user, log);
 }
@@ -1213,7 +1213,7 @@ export async function heartbeat(userFile: string | undefined, failing: boolean) 
 
 // The paths every process of this user holds open, working folders included, from one lsof run; openPaths: none, logged, when lsof
 // fails.
-const lsofPaths = () => heldPaths(exec(program('lsof'), ['-n', '-P', '-w', '-F', 'n']));
+const lsofPaths = () => heldPaths(exec(requireProgram('lsof'), ['-n', '-P', '-w', '-F', 'n']));
 const openPaths = (kept: string) => {
   try { return lsofPaths(); } catch (e) { log(`cleanup: open files not read, ${kept} kept: ${message(e)}`, 'warn'); return undefined; }
 };
@@ -1406,7 +1406,7 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
   } catch (e) { log(`cleanup: worker containers: ${message(e)}`, 'warn'); }
   for (const engine of ['podman', 'docker']) {
     let path: string;
-    try { path = program(engine); } catch { continue; }
+    try { path = requireProgram(engine); } catch { continue; }
     try {
       const names = exec(path, ['ps', '-a', '--filter', 'status=exited', '--format', '{{.Names}}']).split('\n').filter(Boolean);
       if (names.length) log(`cleanup: ${names.length} stopped ${engine} containers, not removed: ${names.join(', ')}`);

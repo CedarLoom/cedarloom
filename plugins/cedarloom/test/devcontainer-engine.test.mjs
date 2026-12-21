@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { imageRepository, SCRIPT } from '../providers/sandbox/devcontainer.mts';
 import { composeProject } from '../providers/session/plain.mts';
 import { jobContainers, removeContainers } from '../providers/session/containers.mts';
-import { program } from '../providers/session/process.mts';
+import { requireProgram } from '../core/lock.mts';
 import { initRepo } from './git-repo.mjs';
 
 // The shared dev container image, package cache volume and cleanup against a real engine and the dev container CLI: CI's
@@ -18,7 +18,7 @@ const ENGINE = process.env.CEDARLOOM_ENGINE_TEST;
 const skip = ENGINE ? false : 'run it alone against an engine: CEDARLOOM_ENGINE_TEST=docker (or podman) node --test plugins/cedarloom/test/devcontainer-engine.test.mjs';
 const BASE = 'FROM mirror.gcr.io/library/alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab\n';
 
-const engine = () => program(ENGINE);
+const engine = () => requireProgram(ENGINE);
 const sh = (...args) => execFileSync(engine(), args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 const tryRun = (...args) => spawnSync(engine(), args, { stdio: 'ignore' });
 // The shared images of repository, without Podman's localhost/.
@@ -60,7 +60,7 @@ const up = (w, ...extra) => {
   const r = spawnSync(process.execPath, [SCRIPT, 'up', '--workspace-folder', w.dir, '--docker-path', engine(), ...extra], { encoding: 'utf8', env: w.env, maxBuffer: 64 << 20 });
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`.slice(-4000));
 };
-const exec = (w, command) => execFileSync(program('devcontainer'), ['exec', '--workspace-folder', w.dir, '--docker-path', engine(), 'sh', '-c', command], { encoding: 'utf8', env: w.env, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const exec = (w, command) => execFileSync(requireProgram('devcontainer'), ['exec', '--workspace-folder', w.dir, '--docker-path', engine(), 'sh', '-c', command], { encoding: 'utf8', env: w.env, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
 // One worktree writes into the package cache volume as its container's user; the other reads it, with npm pointed into it.
 function sharesVolume([a, b]) {

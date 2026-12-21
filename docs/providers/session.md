@@ -99,7 +99,7 @@ A session provider is one command with five required subcommands (`capabilities`
 Besides the command, the watcher calls two things of `providers/session/contract.mts` in its own process, from `providers/session/registry.mts`:
 
 - `WorkerHost`, one per provider: whether a job's worker still runs. `plain` reads the process its `job.json` records; `terminal`, `orca` and an extension's provider cannot tell from this machine, and the watcher counts their workers as running until their `status` says otherwise.
-- `WorkerTools`, shared by every provider's jobs: the containers a job's worker started, what keeps its worktree from cleanup, and the worker files in the worktree.
+- `WorkerTools`, shared by every provider's jobs: the containers a job's worker started, what keeps its worktree from cleanup, the worker files in the worktree, and the GitHub App a sandboxed worker's token comes from, with its bot login.
 
 ## Shared dev container image
 

@@ -10,7 +10,8 @@ import { agent, workerOf, type Worker } from '../agent/contract.mts';
 import { capabilitiesAgent, checkReads, continuedBrief, git, inside, otherHolder, realOr, mergeArg, mergeInto, NUDGE, quoted, stateDir, workerEnv, workerSettings } from './plain.mts';
 import { clearRun, PR_FIELDS, readBrief, readResult, RESULT, type Result } from './worker-files.mts';
 import { createdSince, jobContainers, removeContainers } from './containers.mts';
-import { JOB_ID, program } from './process.mts';
+import { JOB_ID } from './process.mts';
+import { requireProgram } from '../../core/lock.mts';
 import type { Capabilities, SessionLink, Status } from './contract.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 import { VERDICTS } from '../../core/verdict.mts';
@@ -31,7 +32,7 @@ const SETTINGS = '.claude/settings.local.json';
 // Orca's own lookup: the CLI an Orca session names, else orca-ide on Linux, where a bare orca is often the GNOME screen reader.
 const orcaProgram = () => {
   const named = process.env['ORCA_CLI_COMMAND'];
-  return named && isAbsolute(named) ? named : program(process.platform === 'linux' ? 'orca-ide' : 'orca');
+  return named && isAbsolute(named) ? named : requireProgram(process.platform === 'linux' ? 'orca-ide' : 'orca');
 };
 
 const run = (cmd: string, args: string[]) =>

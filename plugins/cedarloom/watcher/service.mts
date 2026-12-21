@@ -6,7 +6,7 @@ import { execFileSync, type ExecFileSyncOptionsWithStringEncoding } from 'node:c
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { program } from '../providers/session/registry.mts';
+import { requireProgram } from '../core/lock.mts';
 import { PROVIDER_ENV } from '../core/policy.mts';
 
 const LABEL = 'cedarloom.watcher', UNIT = 'cedarloom-watcher.service';
@@ -24,7 +24,7 @@ const domain = () => `gui/${process.getuid?.()}`;
 
 // Runs a service manager command and returns its output; a failure throws with its first error line.
 function call(name: string, args: string[]) {
-  try { return execFileSync(program(name), args, OPTIONS).trim(); } catch (e) {
+  try { return execFileSync(requireProgram(name), args, OPTIONS).trim(); } catch (e) {
     const said = String((e as { stderr?: string }).stderr ?? '').trim().split('\n')[0] || (e as Error).message;
     throw new Error(`${name} ${args.join(' ')} failed: ${said}`);
   }
