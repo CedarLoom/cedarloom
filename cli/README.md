@@ -487,7 +487,7 @@ Lists the open steps only you can take, one line each with the reason it is open
 
 - The steps that unblock the most open issues come first: an issue step by the open issues it blocks, a pull request step by the sum of those each issue it closes blocks (the issue provider's blocking issues, read at once), and the reason ends with `; unblocks <n> issue(s)`. The steps of this machine stay ahead, and equal ones keep the order above.
 - An open issue labelled `cl:needs-human` or `cl:needs-decision` is an `owner-issue` step, with its title as the reason and its page; the newest 100 issues of each label and repository are read, the reads at once.
-- For one the host blocks (merge state `BLOCKED`), the reason names each unmet rule of its base branch (unresolved review threads with their count where the rules require thread resolution, a required review missing or changes requested, a required check not green, a commit without a verified signature) from the branch's rules and the review threads: its required checks by its rulesets and classic branch protection, the rest by its rulesets alone; a read that fails is named in the reason.
+- For one the host blocks (merge state `BLOCKED`), the reason names each unmet rule of its base branch (unresolved review threads with their count where the rules require thread resolution, a required review missing or changes requested, a required check not green, a commit without a verified signature) from the branch's rules and the review threads: on GitHub by its rulesets and classic branch protection; a read that fails, and a rule source the login may not read, is named in the reason.
 - Where the watcher would label a `cl:needs-human` pull request again at its merge gate, as it changes a sensitive path (one of the plugin's built-in paths and names, one of `sensitivePaths` below `needsHuman` never, or a path no command could quote; not from a fork or release-please, `merge` on), its `merge` or `needs-human` step says `comes back after removal: changes <paths>; merge or close it yourself`, with at most 3 paths and a count of the rest: removing the label does not help.
 - The plugin's watcher script matches the changed files read (first 100 from `pulls.json`, all from a live read), each by its new path, without the links of the base branch the watcher follows; where none matches and the pull request changes more, the step says how many it read and that the label may come back.
 - It covers the watched repositories (each with a `watch` entry, and the repositories of `watch.owners` as the watcher picks them), and the newest 100 open pull requests of each, with a warning for a repository that has more.
@@ -512,6 +512,16 @@ The [defaults the watcher took](https://github.com/CedarLoom/cedarloom/blob/main
 - `--since` (`<number>` and `m`, `h` or `d`, or a date) keeps the defaults taken since then.
 - `--json` prints them as a JSON array.
 - It reads the watcher's `choices.jsonl` and nothing else.
+
+### `cedarloom history [--json] [--since <time>] [--repo <owner/repo>]`
+
+What was done and what happened, newest first: per entry its time, `kind`, `actor`, repository, command, target, outcome and reason.
+
+- `kind` `action`: a write command of this command (`config set`, `flow save`, `triggers enable`, `cap`, `queue move`, `gate`, `answer`, `ext add` and the other commands that edit the config, a queue, a task or an extension), recorded once it ended; `actor` is `cli`, or `app` when `CEDARLOOM_ACTOR=app` is set, which the app does on each command it runs. `outcome` is `ok` or `refused`, with the first line of the refusal as `reason`. A config write also has `config`: `scope`, `key` as `config set` takes it, and the values `before` and `after`; for a secret key (a name holding `token`, `secret`, `key`, `password`, `credential`, `webhook`, `topic` or `url`) or a value holding a URL with a path both are `null` and `redacted` is `true`.
+- `kind` `task` and `choice`: the watcher's [task events](https://github.com/CedarLoom/cedarloom/blob/main/docs/monitor.md#task-records) and [defaults](https://github.com/CedarLoom/cedarloom/blob/main/docs/monitor.md#choices), `actor` `watcher`.
+- `--since` (`<number>` and `m`, `h` or `d`, or a date) keeps the entries since then; `--repo` those of one repository.
+- `--json` prints them as a JSON array.
+- It reads `actions.jsonl`, `tasks.jsonl` and `choices.jsonl` in the watcher's state folder and nothing else. The daily cleanup deletes the actions older than `watch.logDays`.
 
 ### `cedarloom measures [--json] [--since <time>] [--by day|week | --rows] [--repo <owner/repo>]... [--owner <owner>]...`
 
