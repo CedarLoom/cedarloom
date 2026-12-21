@@ -34,6 +34,7 @@ import type { Capabilities, RegenerateSpec, SessionLink, Status } from './contra
 import { groupAlive, JOB_ID, othersInGroup, readJob, signalGroup, writeJob } from './process.mts';
 import { createdSince, engine, firstLine, jobContainers, removeContainers, stopContainers } from './containers.mts';
 import { BRIEF, clearRun, EXCLUDED, PROMPT, readBrief, readResult, RESULT, writeBrief, type Result } from './worker-files.mts';
+import { sameRepo } from '../../shared/repository.mts';
 
 // A worker's job names its agent, the sandbox it runs in and the cswap account slot when isolated; a regenerate job runs regenerate.mts and no agent (script).
 // app: the owner/repo a GitHub App's token was minted for at the start, which a continue mints for alone.
@@ -658,7 +659,7 @@ function readCredentials(box: SandboxProvider, own: AgentToken, repo: string, pr
     if (!source || !('app' in source)) return token(`tokens.${name}`, source);
     const pem = secret(`tokens.${name}.app.key`, source.app.key).toString('utf8');
     const repository = appRepository(repo, resolved.providers.repository, deadline, (why) => refuse(`workers.tokens.${name}: ${why}`));
-    if (bound !== undefined && repository.toLowerCase() !== bound.toLowerCase()) throw refuse(`workers.tokens.${name}: origin now names ${repository}, and this job started on ${bound}: start a new worker`);
+    if (bound !== undefined && !sameRepo(repository, bound)) throw refuse(`workers.tokens.${name}: origin now names ${repository}, and this job started on ${bound}: start a new worker`);
     try {
       const api = apiBase(process.env['GH_HOST'] || 'github.com');
       const minted = appSync('mint', { client: source.app.client, privateKeyPem: pem, api, ownerRepo: repository, permissions: APP_PERMISSIONS }, deadline - Date.now());

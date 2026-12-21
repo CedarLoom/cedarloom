@@ -61,6 +61,7 @@ import { endAnalysis, pollLeftover, stopLeftover } from './runs.mts';
 import { ALERT_POLL, counted, countJob, pollRepo, retireClosed } from './poll.mts';
 import { refreshViews } from '../extensions/views.mts';
 import { startTime } from '../core/lock.mts';
+import { sameRepo } from '../shared/repository.mts';
 const { result: RESULT, jobContainers, removeContainers } = workerTools;
 
 // The least time between the end of a poll and one a change or `poll` wakes early, so they cost at most a poll a minute (docs/watcher/index.md#change-probe).
@@ -291,7 +292,7 @@ function readQueue(repos: [string, string | undefined][], memory: Memory): Map<s
       if (!found) throw new Error(`${ref} is no issue`);
       // An open pull request from the repository itself that closes it (a worker's `Closes` line links one; an outsider's comes from a fork).
       const pulled = found.closedBy.some((p) => p.state === 'OPEN' && !p.isCrossRepository);
-      const outside = at.repo.toLowerCase() === tracker.toLowerCase() ? {} : { tracker, key };
+      const outside = sameRepo(at.repo, tracker) ? {} : { tracker, key };
       read.set(k, { number: n, title: found.title, state: found.state, labels: found.labels.map((name) => ({ name })), ...(found.assignees ? { assignees: found.assignees } : {}), createdAt: found.createdAt, updatedAt: found.updatedAt, body: found.body, pulled, ...outside });
     }
     return { repo: at.repo, tracker, key, n, ...(read.get(k) as Issue) };
@@ -314,7 +315,7 @@ function readQueue(repos: [string, string | undefined][], memory: Memory): Map<s
   }
   for (const { ref, position, head } of start) {
     const { repo, n, title, labels, assignees, createdAt, updatedAt, body, tracker, key } = issue(ref);
-    const outside = repo.toLowerCase() === tracker.toLowerCase() ? {} : { tracker, key };
+    const outside = sameRepo(repo, tracker) ? {} : { tracker, key };
     found.set(repo.toLowerCase(), [...(found.get(repo.toLowerCase()) ?? []), { number: n, title, labels, ...(assignees ? { assignees } : {}), createdAt, updatedAt, body, queued: position, ...(head ? { head } : {}), ...outside }]);
   }
   return found;
@@ -1318,7 +1319,7 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
     // The workers need only daysKept, which the project config may not set: they go also when the repository's config is refused.
     try {
       const { daysKept: days } = loader(['--repo', repo]);
-      for (const job of jobs.filter((j) => j.repo.toLowerCase() === repo.toLowerCase() && !j.continued)) {
+      for (const job of jobs.filter((j) => sameRepo(j.repo, repo) && !j.continued)) {
         try {
           let s: Status;
           try {
@@ -2073,7 +2074,7 @@ function handBack(args: string[]) {
     // A worker can point the worktree's origin at another repository, or add a second URL or push URL to it.
     const urls = (push: boolean) => {
       const listed = git('remote', 'get-url', '--all', ...(push ? ['--push'] : []), 'origin').split('\n').map((l) => l.trim()).filter(Boolean);
-      const wrong = listed.map((url) => repositoryOf(job.repo).parseRepository(url)).filter((named) => named?.toLowerCase() !== job.repo.toLowerCase());
+      const wrong = listed.map((url) => repositoryOf(job.repo).parseRepository(url)).filter((named) => !sameRepo(named, job.repo));
       if (!listed.length || wrong.length) throw new Error(`${target}: a ${push ? 'push URL' : 'URL'} of the worktree's origin names ${wrong[0] ?? 'no repository'}, not ${job.repo}: nothing pushed or reset`);
       return listed;
     };
@@ -2131,7 +2132,7 @@ export function gateCommand(args: string[]) {
   const headed = (r: RunState) => asked !== undefined && openGates(r).some((g) => g.headSha === asked);
   const runs = openFlowRuns();
   const byTask = runs.find((r) => r.taskKeys.includes(key));
-  const byPr = runs.find((r) => r !== byTask && r.repo?.toLowerCase() === repo.toLowerCase() && String(r.pr) === n);
+  const byPr = runs.find((r) => r !== byTask && sameRepo(r.repo, repo) && String(r.pr) === n);
   let flow = byTask && openGates(byTask).length ? byTask : undefined;
   if (byPr && openGates(byPr).length) {
     // On GitLab an issue and a merge request can share a number: where the number also names another task, by its flow run, the run
@@ -2284,7 +2285,7 @@ function classOf(task: string, entry: NonNullable<ReturnType<typeof entryOf>>) {
   const read = repoConfig(repo);
   if (!read) throw new Error(`${repo}: its default branch was not read`);
   const { cfg } = read;
-  const risk = taskRisk(entry.tracker, entry.tracker.toLowerCase() === repo.toLowerCase(), entry.n, issue.body, issue.labels, {});
+  const risk = taskRisk(entry.tracker, sameRepo(entry.tracker, repo), entry.n, issue.body, issue.labels, {});
   // The step roles its flow takes an override on: the plan of the template its labels and risk pick.
   try { return { cfg, risk, steps: flowOverrideSteps(cfg.flow, { risk, repo, paths: [], labels: issue.labels }, pickAt(cloneOf(repo, undefined), read.base, repo)) }; } catch (e) { throw new Error(`${task}: its flow was not read: ${message(e)}`); }
 }

@@ -24,6 +24,7 @@ import { nonColabCandidates, type AnyCandidate } from './colab-routing.mts';
 import { runStarted, takeMoved } from './run-journal.mts';
 import { accountArgs, activeOf, admitted, capabilitiesOf, ended, endWaits, hoursOf, kindOf, leftOf, pickedAccountOf, pluginArgs, provider, quietOf, sandboxArgs, sandboxOf, workerArgs } from './starts.mts';
 import type { Limit } from '../providers/session/contract.mts';
+import { sameRepo } from '../shared/repository.mts';
 
 // Whether job's task is taken now, as the poll marked it (markTaken).
 export const isTaken = (job: Pick<Job, 'takenAt' | 'released'>) => job.takenAt !== undefined && job.released === undefined;
@@ -113,7 +114,7 @@ export function toOwner(repo: string, n: number, why: string | null, ready: stri
   const quoted = detail ? `\n\n${typeof detail === 'string' ? quote(detail) : formatQuestion(detail)}` : '';
   if (atNever) {
     // Out of the queue first: a failed write throws before the comment, so the next poll tries both again.
-    if (queued) edited(QUEUE, () => writeJson(QUEUE, readJson<string[]>(QUEUE, []).filter((e) => { const q = entryOf(e); return !(q && q.tracker.toLowerCase() === repo.toLowerCase() && q.n === n); })));
+    if (queued) edited(QUEUE, () => writeJson(QUEUE, readJson<string[]>(QUEUE, []).filter((e) => { const q = entryOf(e); return !(q && sameRepo(q.tracker, repo) && q.n === n); })));
     const posts = trackerOf(repo).comments(repo, n, false);
     const said = posts.some((p) => (atNever.self === null || p.author?.toLowerCase() === atNever.self.toLowerCase()) && byAgent(p.body ?? '') && p.body?.startsWith(TOOK) && Date.parse(p.at) >= Date.parse(atNever.since));
     const retry = queued ? 'queue it again with `cedarloom queue add`' : `add \`${ready}\` again`;

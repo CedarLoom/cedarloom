@@ -27,6 +27,7 @@ import { readyHold } from './start-points.mts';
 import { admitted, MIN_ROOM, queue } from './starts.mts';
 import { advanceCursor, dropUnread, dropUnstarted, lastStart, passEvent, startedKeys, startTriggered, triggerCursor } from './trigger-state.mts';
 import { isOwnAuthor } from './watch.mts';
+import { sameRepo } from '../shared/repository.mts';
 
 // The subject kind of each event category with an issue, pull request or flow run; the others' runs start with no issue.
 const SUBJECTS: Partial<Record<string, 'issue' | 'pull-request' | 'run'>> = { issues: 'issue', 'pull-requests': 'pull-request', runs: 'run' };
@@ -208,7 +209,7 @@ export function fireTriggers(repo: string, clone: () => string, base: string, cf
   let runs: ReturnType<typeof listRuns>['runs'] | undefined;
   const all = () => (runs ??= listRuns({ only: isFlowRun }).runs);
   const startsOf = (name: string) => all()
-    .filter((r) => r.repo?.toLowerCase() === repo.toLowerCase() && r.trigger === name && r.startedAt !== null).map((r) => new Date(r.startedAt!));
+    .filter((r) => sameRepo(r.repo, repo) && r.trigger === name && r.startedAt !== null).map((r) => new Date(r.startedAt!));
   // The default branch, read once for the merges triggers.
   let branch: ReturnType<TriggerIo['history']> | undefined;
   for (const [name, spec] of Object.entries(cfg.flow.triggers).sort(([a], [b]) => a.localeCompare(b))) {
@@ -346,7 +347,7 @@ type Found = { body: string; title: string; labels: string[]; branch?: string } 
 
 // Issue n of repo, item as read again as the run starts; closed, whether a closed one starts it.
 function issueStart(item: Item, repo: string, n: number, closed: boolean, cfg: Config, writes: (login: string | undefined) => boolean, poll: Pick<Poll, 'appBot' | 'jobs'>): Found {
-  if (item.pullRequest || item.number !== n || item.repo.toLowerCase() !== repo.toLowerCase()) return { skip: `#${n} is no issue of ${repo}` };
+  if (item.pullRequest || item.number !== n || !sameRepo(item.repo, repo)) return { skip: `#${n} is no issue of ${repo}` };
   if (item.state !== 'OPEN' && !closed) return { skip: `#${n} is closed` };
   if (held(repo, n, null, poll)) return { skip: 'an open flow run or a worker holds it' };
   const { session, needsHuman } = labelsOf(repo);

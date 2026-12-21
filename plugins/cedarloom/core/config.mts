@@ -42,6 +42,7 @@ import { mergeSelectRules, SELECT_SCHEMA, type LayeredRule, type SelectLayer } f
 import { globMatcher } from './instruction-files.mts';
 import { AT_NEVER, FLOW, FLOW_RANGES, GATE_FIELDS, looser, MAX_STEPS, MODEL_ROLES, MONITOR_ROLES, POINT_NAMES, POINTS, PROGRAM, RECHECKS, RISKS, POINT_STEP_KINDS, BUILTIN_TEMPLATES, type Conflict, type Flow, type MergeStep, type ModelFloor, type PointLayer, type PointStep, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
 import { configHome, userFolder } from './state.mts';
+import { sameRepo } from '../shared/repository.mts';
 
 // A role's grade, weakest first: the grade table maps each to a model and effort per agent.
 export const GRADES = ['fast', 'standard', 'frontier'] as const;
@@ -832,7 +833,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
       for (const c of HOSTED) if (providers[c] !== undefined) { const why = refusal(c, providers[c]); if (why) found.push(`${prefix}providers.${why}`); }
       const map = providers['issueMap'];
       const tracker = (key: string, entry: unknown) => isObject(entry) && !unknownKeys(entry, `${prefix}providers.issueMap.${shown(key)}`, ['issues', 'repo'], ignored).length && refusal('issues', entry['issues']) === null && typeof entry['repo'] === 'string' && REPO_NAME.test(entry['repo']);
-      if (map !== undefined && !(isObject(map) && entries(map).every(([key, entry]) => TRACKER_KEY.test(key) && tracker(key, entry)) && once(entries(map).map(([, entry]) => (entry as TrackerEntry).repo)) && !entries(map).some(([key]) => entries(map).some(([, entry]) => (entry as TrackerEntry).repo.toLowerCase() === key.toLowerCase())))) {
+      if (map !== undefined && !(isObject(map) && entries(map).every(([key, entry]) => TRACKER_KEY.test(key) && tracker(key, entry)) && once(entries(map).map(([, entry]) => (entry as TrackerEntry).repo)) && !entries(map).some(([key]) => entries(map).some(([, entry]) => sameRepo((entry as TrackerEntry).repo, key))))) {
         found.push(`${prefix}providers.issueMap: must map tracker keys (a team or project key, as ENG, or a tracker path, as owner/repo) to { "issues": <issue provider>, "repo": <owner/repo> }, each repository once and never as a key; issues: one of ${names('issues').join(', ')}`);
       }
     }
@@ -1569,7 +1570,7 @@ export function localRules(repo: () => string | undefined, env: Env = process.en
     return { file: user, error: `the repository's origin could not be read, so its local rules file cannot be picked: ${(error as Error).message.split('\n')[0] ?? ''}` };
   }
   if (!name) return undefined;
-  const key = Object.keys(repos).find((k) => !k.startsWith('//') && k.toLowerCase() === name.toLowerCase());
+  const key = Object.keys(repos).find((k) => !k.startsWith('//') && sameRepo(k, name));
   const entry = key === undefined ? undefined : repos[key];
   const rules = isObject(entry) ? entry['rules'] : undefined;
   if (rules === undefined) return undefined;
@@ -1616,7 +1617,7 @@ function layers({ project, repository: given, text, repo, env, skipUser, skipPro
     const login = name?.split('/')[0];
     const ownerKey = login && ownerNames.find((k) => k.toLowerCase() === login.toLowerCase());
     if (ownerKey) found.push({ layer: 'owner', path: user, at: `owners[${JSON.stringify(ownerKey)}].models`, models: (owners![ownerKey] as Record<string, unknown>)['models'] ?? {}, settings: owners![ownerKey] as Record<string, unknown> });
-    const key = name && names.find((k) => k.toLowerCase() === name.toLowerCase());
+    const key = name && names.find((k) => sameRepo(k, name));
     const entry = key ? (repos?.[key] as Record<string, unknown>) : undefined;
     if (key && entry) found.push({ layer: 'local', path: user, at: `repos[${JSON.stringify(key)}].models`, models: entry['models'] ?? {}, settings: entry });
   }

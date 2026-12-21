@@ -545,7 +545,7 @@ function pluginItem(agent: string, plugin: string, marketSource: unknown, catalo
   const repo = typeof source === 'string' ? marketRepo : isObject(source) ? githubRepo(source['repo'] ?? source['url']) : undefined;
   const path = cleanPath(typeof source === 'string' ? source : isObject(source) && typeof source['path'] === 'string' ? source['path'] : '');
   const location = repo && locationId(repo, path), own = marketRepo && locationId(marketRepo, '');
-  const inMarket = typeof source === 'string' || (!!repo && repo.toLowerCase() === marketRepo?.toLowerCase());
+  const inMarket = typeof source === 'string' || (!!repo && marketRepo !== undefined && same(repo, marketRepo));
   return {
     kind: 'plugin', name: plugin, agent, source: repo ? (path ? `${repo}/${path}` : repo) : null,
     id: source === undefined ? null : location && location !== own ? location : own ? `${own}._.${idSegment(name).toLowerCase()}` : null,

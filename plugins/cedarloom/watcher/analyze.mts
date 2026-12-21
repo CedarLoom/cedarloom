@@ -4,6 +4,7 @@ import { ready } from '../skills/workflow/scripts/text.mts';
 import { nextDue } from '../core/schedule-time.mts';
 import { names, publicProblem } from './plan.mts';
 import { fenced } from './watch.mts';
+import { sameRepo } from '../shared/repository.mts';
 
 // The repository it runs in and files its issues in (labelled watch.mts PLAN), its time (machine time) and its cap of drafts.
 export const ANALYZE_REPO = 'CedarLoom/cedarloom';
@@ -18,7 +19,7 @@ const MAX_TITLE = 200;
 
 // Whether the analysis is switched on for repo, one the watcher polls and so a watched one: monitor.analyze on and repo the analysis
 // repository.
-export const analyzes = (on: boolean, repo: string) => on && repo.toLowerCase() === ANALYZE_REPO.toLowerCase();
+export const analyzes = (on: boolean, repo: string) => on && sameRepo(repo, ANALYZE_REPO);
 
 // Whether the analysis starts now: switched on for repo (analyzes) and its time (core/schedule-time.mts nextDue) come since its last
 // start; undefined: never seen on, and it waits.

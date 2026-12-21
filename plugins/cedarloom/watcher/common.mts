@@ -32,6 +32,7 @@ import { type Metric, type Metrics } from '../shared/metrics.mts';
 import { type Event, type RoundGate, type WaitCause } from './tasks.mts';
 import { type DefaultHead, type Green, headState, isRed, type OwnerLists, type Pr, type PushOnly, type Restart, RESTART_SLACK, watchable } from './watch.mts';
 import { processCwds } from './resources.mts';
+import { sameRepo } from '../shared/repository.mts';
 
 // pr: its pull request; left: the head a follow-up's worktree held at a clean end, which its pull request's flow run takes
 // (flow-runner.mts followUpOf); issue: the ready issue a build worker builds; files: a build worker's, the repository's files that issue names (ready.mts filesOf);
@@ -81,7 +82,7 @@ export type Build = { grade?: string; candidates: AnyCandidate[]; sized?: (AnyCa
 export type Role = { build: Build; risk?: Risk; session?: string; disallowColab?: true; claude?: true; fix?: true; critical?: true; retry?: true; judge?: true; leftover?: true; override?: true };
 export type Config = { files: { user?: string }; agents: Agent[]; grades: Grades; bench: { suites: string[]; auto: boolean }; scoring: { auto: boolean }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[]; levels?: { build: Record<Risk, Build>; review: Record<Risk, ConfigReviewer[]>; verify: Record<Risk, Build> }; fableFallback?: FableFallback }; merge: boolean; sensitivePaths: string[]; generated: string[]; ownerPaths: OwnerPaths; trustedAuthors: string[]; reviewBots: { logins: string[]; fix: Record<Risk, boolean> }; flow: Flow; providers: Record<Hosted, string>; issueMap: Record<string, TrackerEntry>; experimental: Hosted[]; alerts: { enabled: boolean; fix: boolean }; resumeOnReply: boolean; labels: Labels; priority: Priority | null; needsHuman: string | null; answers: Answers; scopes: Record<Scoped, ActionScope>; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; accounts?: Record<Agent, { provider: AccountProviderName; layer: 'user' | 'default' }>; usage: { lines: Record<Agent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; maxNeedsOwner: number; mergeHours: string; limits: Limits | null; workerPermissionMode: string; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
 // A paused repository stays watched, but nothing new starts or merges there.
-export const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => r.toLowerCase() === repo.toLowerCase());
+export const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => sameRepo(r, repo));
 export const HOUR = 60 * 60_000;
 // The worker brief a build worker's brief fills (ready.mts workerBrief).
 export const WORKER = fileURLToPath(new URL('../instructions/worker.md', import.meta.url));
@@ -643,7 +644,7 @@ export function cloneOf(repo: string, path: string | undefined, make = true): st
   } else if (path === undefined && !existsSync(join(dir, '.git'))) return undefined;
   const origin = repositoryOf(repo).parseRepository(git()('remote', 'get-url', 'origin').trim());
   if (origin === undefined) throw new Error(`the clone's origin names no repository on the host gh asks: set GH_HOST for an origin on another host`);
-  if (origin.toLowerCase() !== repo.toLowerCase()) throw new Error(`the clone's origin is ${origin}, not ${repo}`);
+  if (!sameRepo(origin, repo)) throw new Error(`the clone's origin is ${origin}, not ${repo}`);
   return dir;
 }
 // Whether the watcher would work in repo's clone: the folder is the top folder of a Git working tree whose origin names repo, as cloneOf

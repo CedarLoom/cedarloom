@@ -1290,7 +1290,7 @@ async function overview(since: number) {
     const found = lookup(b.repo, i.number);
     if (found !== undefined && found.state !== 'OPEN') return [];
     const open = blocking.get(`${b.repo}#${i.number}`.toLowerCase())?.filter((x) => x.state === 'OPEN');
-    const refOf = (x: { repo: string; number: number }) => `${x.repo.toLowerCase() === b.repo.toLowerCase() ? '' : x.repo}#${x.number}`;
+    const refOf = (x: { repo: string; number: number }) => `${same(x.repo, b.repo) ? '' : x.repo}#${x.number}`;
     return [{ ...i, labels: i.labels ?? null, assignees: i.assignees ?? null, hold: i.labels === undefined || own === undefined || own instanceof Error ? null : i.labels.some((l) => same(l, own.deferred)), risk: i.risk ?? null, goal: i.goal ?? null, done: i.done ?? null, blocks: open?.length ?? null, blocking: open?.map(refOf) ?? null }];
   }) }));
   return { since: from, health, limits: (s['scopes'] as Scope[] | undefined) ?? [], waits, actions, inProgress: inProgressJobs, pullRequests, merged, held, ready, next: order.slice(0, 10) };
