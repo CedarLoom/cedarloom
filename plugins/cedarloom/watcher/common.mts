@@ -6,7 +6,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rena
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { startTime } from '../providers/session/plain.mts';
+import { startTime } from '../core/lock.mts';
 import { type AccountProviderName } from '../providers/accounts/contract.mts';
 import { type Agent, type Lines } from '../providers/agent/contract.mts';
 import type { SessionLink } from '../providers/session/contract.mts';

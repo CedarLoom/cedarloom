@@ -19,7 +19,8 @@ import { program } from '../../core/git.mts';
 import { help } from '../../core/help.mts';
 import { stateFolder } from '../../core/state.mts';
 import { GPUS } from '../batch/colab.mts';
-import { running, startTime } from '../session/plain.mts';
+import { startTime } from '../../core/lock.mts';
+import { running } from '../session/process.mts';
 
 export const DEFAULT_MODEL = 'Qwen/Qwen3.8-27B-FP8';
 export const PORT = 18_000;

@@ -6,7 +6,7 @@ import { execFileSync, type ExecFileSyncOptionsWithStringEncoding } from 'node:c
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { program } from '../providers/session/plain.mts';
+import { program } from '../providers/session/process.mts';
 import { PROVIDER_ENV } from '../core/policy.mts';
 
 const LABEL = 'cedarloom.watcher', UNIT = 'cedarloom-watcher.service';
