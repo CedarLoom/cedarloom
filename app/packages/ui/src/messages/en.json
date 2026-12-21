@@ -1964,6 +1964,7 @@
         }
       ]
     ],
+    "ui.model.effort-vendor": ["This effort is not valid with this vendor"],
     "ui.model.grade-name": [
       [
         "grade",
