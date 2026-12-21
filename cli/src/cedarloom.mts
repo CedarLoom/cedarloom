@@ -335,9 +335,8 @@ function startOrder(): StartRow[] {
 // An entry of ready.json, which the watcher writes on each read of a repository's ready issues (pollIssues in the plugin's
 // watcher/issues.mts): priority, the cl:p label; size, the body's Size line; labels, its label names; risk, the risk class its body
 // names; assignees, the logins it is assigned to; goal, the body's Goal line; done, the first line of each Done when item; blockers, the open issues that block it (`#12`, or
-// `owner/repo#12` in another repository), null where that read read none. A file a watcher wrote before it wrote labels, risk, goal
-// and done lacks them until its next read.
-type ReadyIssue = { number: number; title: string; priority: string | null; size: string | null; labels?: string[]; assignees?: string[]; risk?: string; goal?: string | null; done?: string[]; blockers: string[] | null };
+// `owner/repo#12` in another repository), null where that read read none.
+type ReadyIssue = { number: number; title: string; priority: string | null; size: string | null; labels: string[]; assignees: string[]; risk: string; goal: string | null; done: string[]; blockers: string[] | null };
 function readyBoard(): { repo: string; read: string; issues: ReadyIssue[] }[] {
   const file = join(stateFolder(), 'ready.json');
   let board: unknown = {};
@@ -347,8 +346,8 @@ function readyBoard(): { repo: string; read: string; issues: ReadyIssue[] }[] {
   const texts = (v: unknown) => Array.isArray(v) && v.every(text);
   const isIssue = (i: unknown) => isObject(i) && Number.isInteger(i['number']) && (i['number'] as number) > 0 && text(i['title']) && textOrNull(i['priority']) && textOrNull(i['size'])
     && (i['blockers'] === null || texts(i['blockers']))
-    && (i['labels'] === undefined || texts(i['labels'])) && (i['assignees'] === undefined || texts(i['assignees'])) && (i['risk'] === undefined || ['routine', 'elevated', 'critical'].includes(i['risk'] as string))
-    && (i['goal'] === undefined || textOrNull(i['goal'])) && (i['done'] === undefined || texts(i['done']));
+    && texts(i['labels']) && texts(i['assignees']) && ['routine', 'elevated', 'critical'].includes(i['risk'] as string)
+    && textOrNull(i['goal']) && texts(i['done']);
   const entries = isObject(board) ? Object.values(board) : null;
   if (!entries?.every((e) => isObject(e) && text(e['repo']) && REPO.test(e['repo']) && text(e['read']) && Array.isArray(e['issues']) && e['issues'].every(isIssue))) {
     throw new Error(`${file}: not the ready issues by repository; the watcher writes it again on its next read`);
@@ -1283,15 +1282,15 @@ async function overview(since: number) {
   const held = holds.filter((l) => !over(l)).map((l) => ({ at: l.key, time: l.at, reason: current.get(l.key.toLowerCase()) ?? l.text }));
   // Once it was read, an issue no longer open is no longer ready; blocks, the open issues it blocks: null while not read.
   const blocking = new Map(readyItems.map((i, k) => [`${i.repo}#${i.number}`.toLowerCase(), value(blockRead[k])]));
-  // blocking, those issues as blockers are written (`#12`, or `owner/repo#12` in another repository); labels, assignees, risk, goal and
-  // done null where ready.json lacks them; hold, whether it has its repository's deferred label, null where its labels or that name are not read.
+  // blocking, those issues as blockers are written (`#12`, or `owner/repo#12` in another repository); hold, whether it has its
+  // repository's deferred label, null where that name is not read.
   const ready = board.map((b) => ({ repo: b.repo, read: b.read, issues: b.issues.flatMap((i) => {
     const own = [...names].find(([r]) => same(r, b.repo))?.[1];
     const found = lookup(b.repo, i.number);
     if (found !== undefined && found.state !== 'OPEN') return [];
     const open = blocking.get(`${b.repo}#${i.number}`.toLowerCase())?.filter((x) => x.state === 'OPEN');
     const refOf = (x: { repo: string; number: number }) => `${same(x.repo, b.repo) ? '' : x.repo}#${x.number}`;
-    return [{ ...i, labels: i.labels ?? null, assignees: i.assignees ?? null, hold: i.labels === undefined || own === undefined || own instanceof Error ? null : i.labels.some((l) => same(l, own.deferred)), risk: i.risk ?? null, goal: i.goal ?? null, done: i.done ?? null, blocks: open?.length ?? null, blocking: open?.map(refOf) ?? null }];
+    return [{ ...i, hold: own === undefined || own instanceof Error ? null : i.labels.some((l) => same(l, own.deferred)), blocks: open?.length ?? null, blocking: open?.map(refOf) ?? null }];
   }) }));
   return { since: from, health, limits: (s['scopes'] as Scope[] | undefined) ?? [], waits, actions, inProgress: inProgressJobs, pullRequests, merged, held, ready, next: order.slice(0, 10) };
 }

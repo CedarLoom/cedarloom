@@ -164,7 +164,6 @@ export async function doctor(json: boolean) {
   // experimental where it is: no failure, as the owner chose it.
   const providerChecks = async (resolved: Resolved, local: string[]): Promise<Check[]> => {
     const shown = (r: Resolved) => Object.entries(r.providers ?? {}).map(([c, name]) => `${c} ${name}${r.experimental?.includes(c) ? ' (experimental)' : ''}`).join(', ');
-    if (!isObject(resolved.providers)) return [line('providers', false, `providers not read: the installed plugin's loader prints none; update it to ${VERSION}: cedarloom update`)];
     // The user and local layers alone: providers is a key no project config sets.
     let each: Map<string, Resolved | Error>;
     try { each = local.length ? await configsOf(new Map(local.map((repo) => [repo, null]))) : new Map(); } catch (e) { each = new Map(local.map((repo) => [repo, e as Error])); }
@@ -172,16 +171,13 @@ export async function doctor(json: boolean) {
   };
   const usageLines = async (plugin: Install, resolved: Resolved): Promise<Check[]> => {
     if (usageOff) return [line('usage-lines', null, 'usage lines unused: usage.enabled is false in host.json')];
-    // A plugin older than this command prints no usage lines.
-    if (!isObject(resolved.usage?.lines)) return [line('usage-lines', false, `usage lines not read: the installed plugin's loader prints none; update it to ${VERSION}: cedarloom update`)];
     return Promise.all(Object.entries(resolved.usage.lines).map(async ([agent, l]) => (agent === 'claude' && resolved.accounts?.[agent]?.provider === 'cswap' ? usageLinesOfAccounts(plugin, line)
       : line(`usage-lines:${agent}`, true, `${agent} usage lines (5-hour/weekly) from ${l.layer === 'user' ? 'the user config' : 'the default'}: ${l.fiveHour}/${l.weekly}%`))));
   };
   // A worker agent signed in here (an active account read ok by the plugin's accounts reader) but not in the user config's agents,
   // where no graded role runs.
   const unlistedAgents = async (plugin: Install, resolved: Resolved): Promise<Check[]> => {
-    // A plugin older than this command prints no agents; the plugin check names the update.
-    if (usageOff || !Array.isArray(resolved.agents)) return [];
+    if (usageOff) return [];
     const missing = WORKER_AGENTS.filter((a) => !resolved.agents.includes(a));
     if (!missing.length) return [];
     const flags = missing.flatMap((a) => (resolved.accounts?.[a]?.provider ? ['--provider', `${a}=${resolved.accounts[a].provider}`] : []));
