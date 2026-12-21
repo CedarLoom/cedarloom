@@ -81,6 +81,7 @@ writeFileSync(join(home, 'config', 'cedarloom', 'bench', 'default.json'), JSON.s
 // Run b3's build worker's output, with a token in its second line.
 mkdirSync(join(home, 'state', 'cedarloom', 'session', 'plain', 'b3'), { recursive: true });
 writeFileSync(join(home, 'state', 'cedarloom', 'session', 'plain', 'b3', 'output.jsonl'), '{"type":"thread.started"}\n{"text":"token ghp_0123456789abcdefghijkl"}\n');
+writeFileSync(join(watcher, 'actions.jsonl'), jsonl([{ at: ago(4), actor: 'app', command: 'config set', target: 'user daysKept', repo: null, outcome: 'ok', reason: null, config: { scope: 'user', key: 'daysKept', before: 5, after: 7, redacted: false } }]));
 writeFileSync(join(watcher, 'choices.jsonl'), jsonl([{ at: ago(5), task: `${REPO}#1`, reason: 'which test runner', ask: 'balanced', asks: 'strict', choice: 'the existing one', url: null, risk: 'routine' }]));
 // Run b3's journal, as the watcher writes it (core/journal.mts): started, with its build step running, a review verdict and the build's recorded result.
 mkdirSync(join(watcher, 'runs', 'b3'), { recursive: true, mode: 0o700 });
@@ -165,6 +166,7 @@ const DOCUMENTS = [
   ['watch-list', () => ['watch', 'list', '--json']],
   ['logs', () => ['logs', '--json', '--since', '7d', '--level', 'info', '-n', '50']],
   ['choices', () => ['choices', '--json', '--since', '7d']],
+  ['history', () => ['history', '--json', '--since', '7d']],
   ['bench-list', () => ['bench', 'list', '--json']],
   ['bench-add-dry-run', () => ['bench', 'add', `${REPO}#1`, '--dry-run', '--json']],
   ['bench-run-dry-run', () => ['bench', 'run', '--dry-run', '--json']],
