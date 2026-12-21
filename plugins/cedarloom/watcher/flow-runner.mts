@@ -22,7 +22,7 @@ import { fingerprintOf } from '../core/fingerprint.mts';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { type Answer, buildFor, configFacts, type DecisionTarget, gitEnv, LABELS, modelFloors, type OwnerPaths, Refused, resolveConfig } from '../core/config.mts';
-import { changedDecisionRecord, DECISION_CHANGE_QUESTION, DECISION_FILE, DECISION_RECORD_KIND, decisionBriefLines, decisionPath, decisionSlug, type DecisionGroup, type DecisionRecord, type DecisionStart, extractIssueNumbers, findGroupDecisionInGit, isRejectedDecisionAnswer, listDecisionFilesAt, needsDecisionAsk, nextDecisionNumber, parseRecordIssues, readDecisionBlobAt, recordMatchesGroup, renderDecisionRecord, titleFromBody } from '../core/decisions.mts';
+import { changedDecisionRecord, DECISION_CHANGE_QUESTION, DECISION_FILE, DECISION_RECORD_KIND, decisionBriefLines, decisionHeaderLines, decisionPath, decisionSlug, type DecisionGroup, type DecisionRecord, type DecisionStart, extractIssueNumbers, findGroupDecisionInGit, isApprovedDecisionAnswer, listDecisionFilesAt, needsDecisionAsk, nextDecisionNumber, parseRecordIssues, readDecisionBlobAt, recordMatchesGroup, renderDecisionRecord, titleFromBody } from '../core/decisions.mts';
 import { workerTools } from '../providers/session/registry.mts';
 import type { Command } from '../providers/sandbox/contract.mts';
 import { srt, srtStep } from '../providers/sandbox/registry.mts';
@@ -39,12 +39,12 @@ import { DEFAULT_STEP_SKILL, formatStepSkillBrief, resolveStepSkill, validateSki
 import { freshness, parseVerdict, ruleHashOf, type Standing, standing, type Verdict, VERDICTS } from '../core/verdict.mts';
 import { flowOf, unbound } from './run-journal.mts';
 import { classModels, overrideBelow, overrideStep, overrideSteps, REVIEWS, type OverrideStep, type RunModels } from '../core/model-override.mts';
-import { branchKey, headChecks, type Candidate, type Cleaned, cleaned, cloneOf, committedConfig, type Config, type Job, labelsOf, live, log, message, missingJob, note, noteHeld, ownerLift, ownRepository, type Poll, readJobs, repoConfig, type Role, repositoryOf, sameLabel, trackerOf, WORKER, writeJobs } from './common.mts';
+import { branchKey, headChecks, type Candidate, type Cleaned, cleaned, cloneOf, committedConfig, type Config, type Job, labelsOf, live, log, message, missingJob, note, noteHeld, ownerLabel, ownerLift, ownRepository, type Poll, readJobs, repoConfig, type Role, repositoryOf, sameLabel, trackerOf, WORKER, writeJobs } from './common.mts';
 import { isTaken, withBot } from './ends.mts';
 import { cachedThreshold, FOOTPRINT_REASON, footprintBetween } from './footprint.mts';
 import { authorLogin, trusts, writers } from '../core/precheck.mts';
 import { byAgent } from '../core/thread.mts';
-import { replies, type Text, withoutBots } from './watch.mts';
+import { questionComment, replies, type Text, withoutBots } from './watch.mts';
 import { QUESTION, QUESTION_SHAPE } from '../core/question.mts';
 import { outsideTrust, threadText, workerRules } from './ready.mts';
 import type { Status } from '../providers/session/contract.mts';
@@ -417,19 +417,28 @@ export type FlowStart = {
   // The files the issue names, which area limits count while the run has no pull request (holdRunSlots), and the repository's config
   // as its default branch sets it (repoConfig), whose review settings the run records.
   files: string[];
-  config: Pick<Config, 'flow' | 'sensitivePaths' | 'ownerPaths'> & Partial<Pick<Config, 'decisions' | 'answers' | 'labels'>>;
+  config: Pick<Config, 'flow' | 'sensitivePaths' | 'ownerPaths'> & Partial<Pick<Config, 'decisions' | 'answers' | 'labels' | 'trustedAuthors'>>;
 };
 
 const MAX_GROUP_ISSUES = 20;
 const DEFAULT_ASK: Record<Risk, Answer> = { routine: 'ask', elevated: 'ask', critical: 'ask' };
+const isSpecStep = (s: FlowStep) => isAgentStep(s) && (s.role === 'spec' || (s.kind === 'skill' && s.skill === 'spec'));
 
-// Whether steps (including parallel branches) contain a spec step.
-function planHasSpec(steps: readonly FlowStep[]): boolean {
-  return steps.some((s) => (s.kind === 'parallel' ? s.branches.some((b) => planHasSpec(b.steps)) : isAgentStep(s) && (s.role === 'spec' || (s.kind === 'skill' && s.skill === 'spec'))));
+// Step IDs of all spec steps in steps (including parallel branches).
+function specStepIds(steps: readonly FlowStep[]): Set<string> {
+  const ids = new Set<string>();
+  for (const s of steps) {
+    if (s.kind === 'parallel') for (const b of s.branches) for (const id of specStepIds(b.steps)) ids.add(id);
+    else if (isSpecStep(s)) ids.add(s.id);
+  }
+  return ids;
 }
 
-// Resolves the group of issues linked to issue by blocked-by/blocking dependencies or listed together in a cl:plan issue.
-function resolveDecisionGroup(repo: string, issue: number, planLabel: string): DecisionGroup | null {
+// Whether steps (including parallel branches) contain a spec step.
+const planHasSpec = (steps: readonly FlowStep[]): boolean => specStepIds(steps).size > 0;
+
+// Resolves the group of issues linked to issue by blocked-by/blocking dependencies or listed together in a trusted cl:plan issue.
+function resolveDecisionGroup(repo: string, issue: number, planLabel: string, trustedAuthors: readonly string[]): DecisionGroup | null {
   const members = new Set<number>([issue]);
   const queue = [issue];
   const sameRepo = repo.toLowerCase();
@@ -448,9 +457,17 @@ function resolveDecisionGroup(repo: string, issue: number, planLabel: string): D
   let plan: number | undefined;
   let plans: { number: number; body: string }[] = [];
   try { plans = tracker.list(repo, { state: 'all', label: planLabel, limit: 100 }); } catch { plans = []; }
+  const trusted = trusts({ trustedAuthors: [...trustedAuthors] }, writers((login) => repositoryOf(repo).permission(repo, login)));
   for (const p of plans) {
     const listed = extractIssueNumbers(repo, p.body);
     if (!listed.some((n) => members.has(n))) continue;
+    // Verify the cl:plan issue author is trusted before joining issues into a group.
+    let verified = false;
+    try {
+      const item = tracker.read(repo, p.number, false);
+      verified = !item.pullRequest && item.repo.toLowerCase() === sameRepo && trusted(item);
+    } catch { verified = false; }
+    if (!verified) continue;
     plan ??= p.number;
     for (const n of listed) if (members.size < MAX_GROUP_ISSUES) members.add(n);
   }
@@ -458,11 +475,12 @@ function resolveDecisionGroup(repo: string, issue: number, planLabel: string): D
   return { issues: [...members].sort((a, b) => a - b), ...(plan === undefined ? {} : { plan }) };
 }
 
-// Finds an earlier flow run's recorded decision-record artifact matching group in repo.
+// Finds an earlier open or shipped flow run's recorded decision-record artifact matching group in repo.
+// Failed, stopped or escalated ended runs are ignored so abandoned attempts never suppress a group's decision record.
 function findGroupDecisionInRuns(repo: string, group: DecisionGroup, excludeRunId?: string): DecisionRecord | null {
   const sameRepo = repo.toLowerCase();
   const runs = listRuns({ only: isFlowRun }).runs
-    .filter((r) => r.runId !== excludeRunId && r.repo?.toLowerCase() === sameRepo)
+    .filter((r) => r.runId !== excludeRunId && r.repo?.toLowerCase() === sameRepo && (r.status === 'open' || r.outcome === 'merged' || r.outcome === 'done'))
     .sort((a, b) => (a.startedAt ?? '').localeCompare(b.startedAt ?? ''));
   for (const r of runs) {
     const art = r.artifacts.findLast((a) => a.kind === DECISION_RECORD_KIND);
@@ -476,17 +494,17 @@ function findGroupDecisionInRuns(repo: string, group: DecisionGroup, excludeRunI
 }
 
 // Resolves decision record settings, group membership, and any existing group decision record at run start.
-function resolveDecisionStart(start: FlowStart, head: string): DecisionStart {
+function resolveDecisionStart(start: FlowStart, baseRef: string, runId: string): DecisionStart {
   const target: DecisionTarget = start.config.decisions?.target ?? 'off';
   const ask: Record<Risk, Answer> = start.config.answers?.questions ?? DEFAULT_ASK;
   if (target !== 'repo') return { target: 'off', group: null, existing: null, ask };
   const group = start.issue !== null && start.tracker === undefined
-    ? resolveDecisionGroup(start.repo, start.issue, start.config.labels?.plan ?? LABELS.plan)
+    ? resolveDecisionGroup(start.repo, start.issue, start.config.labels?.plan ?? LABELS.plan, start.config.trustedAuthors ?? [])
     : null;
   let existing: DecisionRecord | null = null;
   if (group) {
-    existing = findGroupDecisionInGit(hookFreeGit(start.clone), head, start.repo, group)
-      ?? findGroupDecisionInRuns(start.repo, group, start.runId);
+    existing = findGroupDecisionInGit(hookFreeGit(start.clone), baseRef, start.repo, group)
+      ?? findGroupDecisionInRuns(start.repo, group, runId);
   }
   return { target, group, existing, ask };
 }
@@ -509,8 +527,8 @@ function owesDecisionRecord(state: RunState, dec: DecisionStart | null): boolean
   try { return planHasSpec(runPlan(state).steps); } catch { return false; }
 }
 
-// Commits one numbered decision record under docs/decisions/ into tree when the run owes one and has not added one yet,
-// and records it as a decision-record artifact so later runs of its group can read and follow it.
+// Commits one numbered decision record under docs/decisions/ into tree via git plumbing when the run owes one and has not added one yet,
+// and records or refreshes the decision-record artifact so later runs of its group can read and follow it.
 function ensureDecisionRecord(runId: string, state: RunState, tree: string, stepId: string, stepSummary?: string | null) {
   const dec = decisionStateOf(state);
   if (!owesDecisionRecord(state, dec)) return;
@@ -519,7 +537,13 @@ function ensureDecisionRecord(runId: string, state: RunState, tree: string, step
   const git = hookFreeGit(tree);
   const added = git('diff', '--name-only', '--diff-filter=A', '-z', base, 'HEAD').split('\0').filter((p) => DECISION_FILE.test(p));
   const record = (path: string, content: string) => {
-    if (state.artifacts.some((a) => a.kind === DECISION_RECORD_KIND)) return;
+    const prev = state.artifacts.findLast((a) => a.kind === DECISION_RECORD_KIND);
+    if (prev) {
+      try {
+        const last = decisionRecordField(JSON.parse(readArtifact(runId, prev.id).toString('utf8')));
+        if (last && last.path === path && last.content === content) return;
+      } catch { /* refresh unreadable artifact */ }
+    }
     const parsed = parseRecordIssues(state.repo ?? '', content);
     const issues = [...new Set([...(dec!.group?.issues ?? []), ...(state.issue === null ? [] : [state.issue]), ...parsed.issues])].sort((a, b) => a - b);
     const plan = dec!.group?.plan ?? parsed.plan;
@@ -527,61 +551,106 @@ function ensureDecisionRecord(runId: string, state: RunState, tree: string, step
   };
   if (added.length) {
     const content = readDecisionBlobAt(git, 'HEAD', added[0]!);
-    if (content !== null) record(added[0]!, content);
+    if (content === null) throw new Error(`${added[0]} is not a valid decision record (symlink or over size limit)`);
+    if (dec!.group !== null && !recordMatchesGroup(parseRecordIssues(state.repo ?? '', content), dec!.group)) {
+      const expected = decisionHeaderLines(state.repo ?? '', state.issue, dec!.group).join(' and ');
+      throw new Error(`${added[0]} lacks the group header (${expected}) before its first ## heading`);
+    }
+    record(added[0]!, content);
     return;
-  }
-  for (const dir of [join(tree, 'docs'), join(tree, 'docs', 'decisions')]) {
-    const st = lstatSync(dir, { throwIfNoEntry: false });
-    if (st && (st.isSymbolicLink() || !st.isDirectory())) throw new Error(`${relative(tree, dir)} is a symlink or not a directory`);
   }
   const existing = listDecisionFilesAt(git, 'HEAD');
   const title = titleFromBody(bodyOf(state), state.branch ?? runId);
   const num = nextDecisionNumber(existing);
   const path = decisionPath(existing, title);
-  const full = join(tree, path);
-  const targetStat = lstatSync(full, { throwIfNoEntry: false });
-  if (targetStat?.isSymbolicLink()) throw new Error(`${path} is a symlink`);
-  const specSummary = state.steps.findLast((s) => s.step === 'spec' && s.status !== 'running')?.summary ?? null;
+  let specs = new Set<string>();
+  try { specs = specStepIds(runPlan(state).steps); } catch { specs = new Set<string>(); }
+  const specSummary = state.steps.findLast((s) => specs.has(s.step) && s.status !== 'running' && s.summary)?.summary ?? null;
   const buildSummary = stepSummary || (state.steps.findLast((s) => s.status !== 'running' && s.summary)?.summary ?? null);
   const content = renderDecisionRecord({ number: num, title, repo: state.repo ?? '', issue: state.issue, group: dec!.group, body: bodyOf(state), specSummary, buildSummary });
-  mkdirSync(dirname(full), { recursive: true });
-  writeFileSync(full, content, 'utf8');
-  git('add', '--', path);
+  const head = git('rev-parse', '--verify', 'HEAD^{commit}').trim();
+  const blobOid = hookFreeGitBatch(tree)(['hash-object', '-w', '--stdin'], content).toString('utf8').trim();
+  const idxDir = mkdtempSync(join(tmpdir(), 'cedarloom-adr-'));
+  let newTree: string;
+  try {
+    const idxGit = hookFreeGit(tree, undefined, undefined, { GIT_INDEX_FILE: join(idxDir, 'index') });
+    idxGit('read-tree', head);
+    idxGit('update-index', '--add', '--cacheinfo', '100644', blobOid, path);
+    newTree = idxGit('write-tree').trim();
+  } finally { rmSync(idxDir, { recursive: true, force: true }); }
   let hasAuthor = false;
+  let sign = false;
   try { hasAuthor = Boolean(git('config', 'user.name').trim() && git('config', 'user.email').trim()); } catch { hasAuthor = false; }
+  try { sign = git('config', '--bool', 'commit.gpgsign').trim() === 'true'; } catch { sign = false; }
   const identity = hasAuthor ? [] : ['-c', 'user.name=CedarLoom', '-c', 'user.email=cedarloom@users.noreply.github.com'];
-  git(...identity, 'commit', '--quiet', '--only', '-m', `docs(decisions): record ${String(num).padStart(4, '0')} ${decisionSlug(title)}`, '--', path);
+  const commit = git(...identity, 'commit-tree', ...(sign ? ['-S'] : []), newTree, '-p', head, '-m', `docs(decisions): record ${String(num).padStart(4, '0')} ${decisionSlug(title)}`).trim();
+  git('merge', '--quiet', '--ff-only', commit);
   record(path, content);
 }
 
-// Checks whether a later run of a decision group changes its settled decision record. When the configured needsHuman level asks
-// at the run's risk class, asks the owner once via question.asked in the run journal and waits until answered.
-function checkDecisionChange(runId: string, state: RunState, tree: string, stepId: string, changeNote?: string): 'ok' | 'pending' | 'rejected' {
+// Polls the run's issue for a trusted owner reply to an open decision-change question and records question.answered in the journal.
+function pollDecisionAnswer(runId: string, state: RunState): boolean {
+  const repo = state.repo ?? '';
+  if (!repo || state.issue === null || state.tracker !== null) return false;
+  try {
+    const self = authorLogin(ownRepository().login());
+    const posts: Text[] = trackerOf(repo).comments(repo, state.issue, false).map((c) => ({ ...c, kind: 'comment', body: c.body ?? '' }));
+    const question = posts.filter((t) => authorLogin(t.author) === self && byAgent(t.body) && t.body.startsWith(QUESTION)).at(-1);
+    if (!question) return false;
+    const trustedAuthors = resolveConfig({ project: null, repo, skipProject: true }).trustedAuthors;
+    const answered = replies(posts, { writes: writers((login) => repositoryOf(repo).permission(repo, login)), trustedAuthors, reviewBots: [] }, question);
+    const reply = answered.at(-1);
+    if (!reply) return false;
+    const answer = escaped(reply.body.trim().split('\n')[0] ?? '').trim().slice(0, 200) || 'rejected';
+    appendEvent(runId, { event: 'question.answered', questionId: DECISION_CHANGE_QUESTION, answer, ...(reply.author ? { actor: reply.author } : {}), text: escaped(reply.body).slice(0, 1000) });
+    try { ownerLift(repo, state.issue, 'issue'); } catch (e) { log(`${repo}#${state.issue}: ${labelsOf(repo).needsHuman} not removed after decision answer: ${message(e)}`, 'warn'); }
+    return true;
+  } catch { return false; }
+}
+
+// Checks whether a later run of a decision group changes its settled decision record (or adds another ADR). When the configured needsHuman
+// level asks at the run's risk class, asks the owner once via question.asked in the run journal, posts on the issue, and waits until answered.
+function checkDecisionChange(runId: string, state: RunState, tree: string, stepId: string, hooks: FlowHooks, changeNote?: string): 'ok' | 'pending' | 'rejected' {
   const dec = decisionStateOf(state);
   if (!dec || dec.target !== 'repo' || !dec.existing) return 'ok';
   const asked = state.questions[DECISION_CHANGE_QUESTION];
   if (asked) {
     if (asked.status === 'open') return 'pending';
-    return isRejectedDecisionAnswer(asked.answer) ? 'rejected' : 'ok';
+    const why = hooks.untrusted?.(state);
+    if (why) throw new FlowValidationError(`decision change: ${why}, so its decision would not be the owner's alone`);
+    return isApprovedDecisionAnswer(asked.answer) ? 'ok' : 'rejected';
   }
-  const note = typeof changeNote === 'string' ? changeNote.trim() : '';
-  let changed = note.length > 0;
+  const cleanNote = typeof changeNote === 'string' ? escaped(changeNote).trim().slice(0, 500) : '';
+  let changed = cleanNote.length > 0;
   if (!changed) {
     const { base } = runStart(state);
     if (base !== null) {
-      const files = hookFreeGit(tree)('diff', '--name-only', '-z', '--no-renames', base, 'HEAD').split('\0').filter(Boolean);
+      const head = hookFreeGit(tree)('rev-parse', '--verify', 'HEAD^{commit}').trim();
+      const { files } = changesOf(tree, state, head);
       changed = changedDecisionRecord(files, dec.existing.path);
     }
   }
   if (!changed) return 'ok';
   if (!needsDecisionAsk(dec.ask, state.risk ?? 'critical')) return 'ok';
+  const prompt = `Change settled group decision record ${dec.existing.path}${cleanNote ? `: ${cleanNote}` : ''}?`;
   appendEvent(runId, {
     event: 'question.asked',
     questionId: DECISION_CHANGE_QUESTION,
-    prompt: `Change settled group decision record ${dec.existing.path}${note ? `: ${note}` : ''}?`,
+    prompt,
     options: ['Approve decision change', 'Keep existing decision'],
     step: stepId,
   });
+  if (state.repo !== null && state.issue !== null && state.tracker === null) {
+    try {
+      ownerLabel(state.repo, state.issue, 'issue', `flow run ${runId} asked to change ${dec.existing.path}`);
+      trackerOf(state.repo).comment(state.repo, state.issue, agentPost(questionComment({
+        text: prompt,
+        options: { A: { label: 'Approve decision change' }, B: { label: 'Keep existing decision' } },
+        recommended: 'B',
+        why: 'Changing a settled group decision needs your confirmation.',
+      })));
+    } catch (e) { log(`${state.repo}#${state.issue}: decision-change question not posted: ${message(e)}`, 'warn'); }
+  }
   return 'pending';
 }
 
@@ -710,7 +779,7 @@ export function startFlowRun(given: FlowStart, hooks: FlowHooks = {}): string {
   try {
     const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-flow-'));
     try {
-      const decisions = resolveDecisionStart(start, head);
+      const decisions = resolveDecisionStart(start, `refs/remotes/origin/${start.base}`, runId);
       writeFileSync(join(tmp, 'issue.md'), start.body);
       recordArtifact(runId, { sourcePath: join(tmp, 'issue.md'), name: 'issue.md', kind: ISSUE_BODY });
       writeFileSync(join(tmp, START), JSON.stringify({ sandbox: start.sandbox, baseBranch: start.base, base: head, continued, baseTree, labels: start.labels, origin, review: reviewConfigOf(start.config), files: start.files, clone: start.clone, decisions, ...(start.alerts ? { alerts: start.alerts } : {}), ...(start.retries === undefined ? {} : { retries: start.retries }), ...(start.red ? { red: start.red } : {}) }));
@@ -1526,13 +1595,31 @@ function runPlan(state: RunState): FlowPlan {
 // whose journal does not fit its plan, or one of whose steps threw (a step.ended without a transition, which every replay throws again),
 // ends failed; any other error leaves it open for the next poll and throws. Gives the run's state.
 export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Promise<RunState> {
-  const state = reduceRun(runId, readJournal(runId).events);
+  let state = reduceRun(runId, readJournal(runId).events);
   if (state.status === 'ended') return state;
-  const decisionQuestion = state.questions[DECISION_CHANGE_QUESTION];
+  let decisionQuestion = state.questions[DECISION_CHANGE_QUESTION];
+  if (decisionQuestion?.status === 'open') {
+    const why = hooks.untrusted?.(state);
+    if (why) {
+      endFlowRun(runId, 'failed', `decision change: ${why}, so its decision would not be the owner's alone`, hooks);
+      return reduceRun(runId, readJournal(runId).events);
+    }
+    if (pollDecisionAnswer(runId, state)) {
+      state = reduceRun(runId, readJournal(runId).events);
+      decisionQuestion = state.questions[DECISION_CHANGE_QUESTION];
+    }
+  }
   if (decisionQuestion?.status === 'open') return state;
-  if (decisionQuestion?.status === 'answered' && isRejectedDecisionAnswer(decisionQuestion.answer)) {
-    endFlowRun(runId, 'failed', 'the owner kept the existing group decision', hooks);
-    return reduceRun(runId, readJournal(runId).events);
+  if (decisionQuestion?.status === 'answered') {
+    const why = hooks.untrusted?.(state);
+    if (why) {
+      endFlowRun(runId, 'failed', `decision change: ${why}, so its decision would not be the owner's alone`, hooks);
+      return reduceRun(runId, readJournal(runId).events);
+    }
+    if (!isApprovedDecisionAnswer(decisionQuestion.answer)) {
+      endFlowRun(runId, 'failed', 'the owner kept the existing group decision', hooks);
+      return reduceRun(runId, readJournal(runId).events);
+    }
   }
   try {
     const plan = runPlan(state);
@@ -1596,7 +1683,7 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
           // A gate's decision is checked first, so a run that would fail at its gate pushes nothing.
           const why = step.kind === 'gate' ? hooks.untrusted?.(now) : null;
           if (why) throw new FlowValidationError(`gate ${step.id}: ${why}, so its decision would not be the owner's alone`);
-          const decisionCheck = checkDecisionChange(runId, now, flowWorktree(runId), step.id);
+          const decisionCheck = checkDecisionChange(runId, now, flowWorktree(runId), step.id, hooks);
           if (decisionCheck === 'pending') return STEP_PENDING;
           if (decisionCheck === 'rejected') throw new FlowValidationError('the owner kept the existing group decision');
           try {
@@ -1766,7 +1853,8 @@ function briefOf({ state, step, place, occurrence, tree }: AgentStep, thread: st
   if (owes) {
     try { nextDecision = decisionPath(listDecisionFilesAt(hookFreeGit(tree), 'HEAD'), titleFromBody(bodyOf(state), state.branch ?? state.runId)); } catch { nextDecision = null; }
   }
-  const decisionLines = dec?.target === 'repo' ? decisionBriefLines({ existing: dec.existing, nextPath: nextDecision, owesRecord: owes, stepRole: step.role, writeAccess: step.writeAccess }) : [];
+  const headerLines = dec?.target === 'repo' ? decisionHeaderLines(state.repo ?? '', state.issue, dec.group) : [];
+  const decisionLines = dec?.target === 'repo' ? decisionBriefLines({ existing: dec.existing, nextPath: nextDecision, owesRecord: owes, headerLines, stepRole: step.role, writeAccess: step.writeAccess }) : [];
   return [
     `# CedarLoom flow run ${state.runId}: step ${step.id}`,
     '',
@@ -2010,6 +2098,7 @@ function retireFlowJobs(poll: Poll) {
 export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][], hooks: FlowHooks) {
   const pending: (AgentStep & { asked?: Job })[] = [];
   for (const state of openFlowRuns()) {
+    if (state.questions[DECISION_CHANGE_QUESTION]?.status === 'open') continue;
     try {
       for (const p of agentStepsOf(state)) {
         // The newest: a worker that continues an asked one comes after it.
@@ -2308,14 +2397,14 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
       endFlowRun(runId, 'failed', `step ${id}: ${why}`, hooks);
       return `step ${id} of flow run ${runId} ended fail and the run failed: ${why}`;
     }
-    if (transition !== 'fail') {
+    if (transition !== 'fail' && !unbuilt(state, step.tree)) {
       const latest = reduceRun(runId, readJournal(runId).events);
       try { ensureDecisionRecord(runId, latest, step.tree, job.flow.step, summary); } catch (e) { [transition, reason] = ['fail', `its decision record was not written: ${message(e).split('\n')[0] ?? ''}`]; }
     }
   }
   if (!broken && transition !== 'fail' && step.tree === flowWorktree(runId)) {
     const latest = reduceRun(runId, readJournal(runId).events);
-    checkDecisionChange(runId, latest, step.tree, job.flow.step, typeof s.result?.decisionChange === 'string' ? s.result.decisionChange : undefined);
+    try { checkDecisionChange(runId, latest, step.tree, job.flow.step, hooks, typeof s.result?.decisionChange === 'string' ? s.result.decisionChange : undefined); } catch (e) { [transition, reason] = ['fail', message(e).split('\n')[0] ?? 'decision change check failed']; }
   }
   // A builtin/maintain step's drafts are kept for the run's end, which files them; drafts that cannot be kept fail the step.
   if (!broken && transition !== 'fail' && state.template === 'builtin/maintain') {

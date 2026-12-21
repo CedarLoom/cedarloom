@@ -3,11 +3,12 @@
 import type { Answer, DecisionTarget } from './config.mts';
 import type { Risk } from './flow.mts';
 
-export const DECISIONS_DIR = 'docs/decisions';
+const DECISIONS_DIR = 'docs/decisions';
 export const DECISION_FILE = /^docs\/decisions\/(\d{4})-[a-z0-9][a-z0-9-]*\.md$/;
 export const DECISION_RECORD_KIND = 'decision-record';
 export const DECISION_CHANGE_QUESTION = 'decision-change';
-export const MAX_DECISION_BYTES = 64 * 1024;
+const MAX_DECISION_BYTES = 64 * 1024;
+const MAX_DECISION_SECTION_CHARS = 24 * 1024;
 
 export type DecisionRecord = {
   path: string;
@@ -30,13 +31,14 @@ export type DecisionStart = {
 
 const PLAN_ITEM = /^<!-- cl-plan-item (\{.*\}) -->$/gm;
 const FENCED = /^(`{3,}|~{3,})[^]*?^\1[ \t]*$/gm;
+const INLINE_CODE = /`[^`\n]*`/g;
 const ESCAPE_RE = /[.*+?^${}()|[\]\\]/g;
 
-const stripFenced = (text: string) => text.replace(/\r\n?/g, '\n').replace(FENCED, ' ');
+const stripCode = (text: string) => text.replace(/\r\n?/g, '\n').replace(FENCED, ' ').replace(INLINE_CODE, ' ');
 
 // Same-repo issue numbers named in body (#N, repo#N, or cl-plan-item JSON issue fields), sorted and deduplicated.
 export function extractIssueNumbers(repo: string, body: string): number[] {
-  const clean = stripFenced(body);
+  const clean = stripCode(body);
   const found = new Set<number>();
   for (const m of clean.matchAll(PLAN_ITEM)) {
     try {
@@ -53,17 +55,18 @@ export function extractIssueNumbers(repo: string, body: string): number[] {
   return [...found].sort((a, b) => a - b);
 }
 
-// The group issues and optional cl:plan issue recorded in a decision record's text.
+// The group issues and optional cl:plan issue recorded in a decision record's metadata header (before the first ## heading).
 export function parseRecordIssues(repo: string, content: string): { issues: number[]; plan?: number } {
-  const clean = stripFenced(content);
+  const normalized = content.replace(/\r\n?/g, '\n');
+  const sectionAt = normalized.search(/^##\s/m);
+  const header = sectionAt >= 0 ? normalized.slice(0, sectionAt) : normalized;
   const escaped = repo.replace(ESCAPE_RE, '\\$&');
-  const planMatch = new RegExp(`^Plan:\\s*(?:${escaped})?#([1-9]\\d*)\\b`, 'im').exec(clean);
+  const planMatch = new RegExp(`^Plan:\\s*(?:${escaped})?#([1-9]\\d*)\\b`, 'im').exec(header);
   const plan = planMatch ? Number(planMatch[1]) : undefined;
-  const issues = extractIssueNumbers(repo, content).filter((n) => n !== plan);
+  const issuesLine = /^Issues:\s*(.+)$/im.exec(header)?.[1] ?? '';
+  const issues = issuesLine ? extractIssueNumbers(repo, issuesLine).filter((n) => n !== plan) : [];
   return { issues, ...(plan === undefined ? {} : { plan }) };
 }
-
-export const isDecisionPath = (path: string): boolean => DECISION_FILE.test(path);
 
 // The next 4-digit decision record number after paths already under docs/decisions/.
 export function nextDecisionNumber(paths: readonly string[]): number {
@@ -144,8 +147,20 @@ export function findGroupDecisionInGit(git: (...args: string[]) => string, commi
   return null;
 }
 
-// Clean one-line summary text for a rendered decision record.
 const cleanBlock = (text: string) => text.replace(/\r\n?/g, '\n').trim();
+
+// Truncates text to fit within maxBytes of UTF-8.
+function fitBytes(text: string, maxBytes: number): string {
+  if (Buffer.byteLength(text, 'utf8') <= maxBytes) return text;
+  let lo = 0;
+  let hi = text.length;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (Buffer.byteLength(text.slice(0, mid), 'utf8') <= maxBytes) lo = mid;
+    else hi = mid - 1;
+  }
+  return text.slice(0, lo).trimEnd();
+}
 
 // Extracts a short title from an issue body (first heading, Goal line, or fallback).
 export function titleFromBody(body: string, fallback: string): string {
@@ -158,7 +173,16 @@ export function titleFromBody(body: string, fallback: string): string {
   return (first ?? fallback).slice(0, 120);
 }
 
-// Renders one numbered decision record for docs/decisions/.
+// Metadata header lines naming the group or issue a decision record covers.
+export function decisionHeaderLines(repo: string, issue: number | null, group: DecisionGroup | null): string[] {
+  const members = group?.issues.length ? group.issues : issue !== null ? [issue] : [];
+  return [
+    ...(members.length ? [`Issues: ${members.map((n) => `${repo}#${n}`).join(', ')}`] : []),
+    ...(group?.plan === undefined ? [] : [`Plan: ${repo}#${group.plan}`]),
+  ];
+}
+
+// Renders one numbered decision record for docs/decisions/, guaranteed to fit within MAX_DECISION_BYTES.
 export function renderDecisionRecord({
   number,
   title,
@@ -179,20 +203,15 @@ export function renderDecisionRecord({
   buildSummary?: string | null;
 }): string {
   const num = String(number).padStart(4, '0');
-  const members = group?.issues.length ? group.issues : issue !== null ? [issue] : [];
-  const meta = [
-    ...(members.length ? [`Issues: ${members.map((n) => `${repo}#${n}`).join(', ')}`] : []),
-    ...(group?.plan === undefined ? [] : [`Plan: ${repo}#${group.plan}`]),
-  ];
-  const context = cleanBlock(body) || `Decision record for ${repo}${issue === null ? '' : `#${issue}`}.`;
-  const decision = cleanBlock(specSummary || '') || cleanBlock(buildSummary || '') || title;
-  return [
+  const meta = decisionHeaderLines(repo, issue, group);
+  const decision = fitBytes(cleanBlock(specSummary || '') || cleanBlock(buildSummary || '') || title, MAX_DECISION_SECTION_CHARS);
+  const format = (ctx: string) => [
     `# ${num}: ${title}`,
     ...(meta.length ? ['', ...meta] : []),
     '',
     '## Context',
     '',
-    context,
+    ctx,
     '',
     '## Decision',
     '',
@@ -203,6 +222,10 @@ export function renderDecisionRecord({
     'Later runs in this group follow this record. Changing a settled group decision asks the owner once at the configured needsHuman level.',
     '',
   ].join('\n');
+  const rawContext = cleanBlock(body) || `Decision record for ${repo}${issue === null ? '' : `#${issue}`}.`;
+  const overhead = Buffer.byteLength(format(''), 'utf8');
+  const budget = Math.max(256, Math.min(MAX_DECISION_SECTION_CHARS, MAX_DECISION_BYTES - overhead));
+  return format(fitBytes(rawContext, budget));
 }
 
 // Brief lines for a flow step when decisions.target is "repo".
@@ -210,12 +233,14 @@ export function decisionBriefLines({
   existing,
   nextPath,
   owesRecord,
+  headerLines,
   stepRole,
   writeAccess,
 }: {
   existing: DecisionRecord | null;
   nextPath: string | null;
   owesRecord: boolean;
+  headerLines: string[];
   stepRole: string | undefined;
   writeAccess: string;
 }): string[] {
@@ -234,15 +259,18 @@ export function decisionBriefLines({
     return [`Decision record: this run writes one numbered record at \`${nextPath}\` under \`${DECISIONS_DIR}/\`. Summarize the settled decisions concisely in your result summary so the record captures them.`];
   }
   if (writeAccess === 'workspace') {
-    return [`Decision record: this run adds one numbered record at \`${nextPath}\` under \`${DECISIONS_DIR}/\` into its pull request. Write and commit \`${nextPath}\` with the settled decisions, or the watcher will add it from the run summary before opening the pull request.`];
+    const headers = headerLines.length ? ` Include ${headerLines.map((l) => `\`${l}\``).join(' and ')} before the first \`##\` heading so later runs in the group find it.` : '';
+    return [`Decision record: this run adds one numbered record at \`${nextPath}\` under \`${DECISIONS_DIR}/\` into its pull request. Write and commit \`${nextPath}\` with the settled decisions, or the watcher will add it from the run summary before opening the pull request.${headers}`];
   }
   return [];
 }
 
+// Whether a later group run touched the settled group record or added/changed any numbered file under docs/decisions/.
 export const changedDecisionRecord = (changedFiles: readonly string[], existingPath: string): boolean =>
-  changedFiles.includes(existingPath);
+  changedFiles.includes(existingPath) || changedFiles.some((f) => DECISION_FILE.test(f));
 
 export const needsDecisionAsk = (ask: Record<Risk, Answer>, risk: Risk): boolean => ask[risk] === 'ask';
 
-export const isRejectedDecisionAnswer = (answer: string | undefined): boolean =>
-  answer !== undefined && /^(?:keep|reject|no\b|deny|cancel)/i.test(answer.trim());
+// Fail-closed approval check: only explicit approval answers approve a settled group decision change.
+export const isApprovedDecisionAnswer = (answer: string | undefined): boolean =>
+  answer !== undefined && /^(?:approve\b|yes\b|allow\b|accept\b|a$)/i.test(answer.trim());
