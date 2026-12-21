@@ -1923,8 +1923,13 @@ test('watch: a release passes only where the config is on the default branch and
   assert.equal(passes([], [{ label: 'release' }]), false);
   assert.equal(passes([], [{ label: 'release' }], { trusted: () => [] }), false);
   assert.equal(passes([[{ provider: 'changesets' }]], [{ title: 'Version *' }]), false);
-  // The trusted labels are read only where an allow list is set.
-  passes([], [], { trusted: () => { throw new Error('read'); } });
+  // A trusted label the pull request no longer has counts for nothing.
+  assert.equal(passes([[{ label: 'gone' }]], [], { trusted: () => [{ name: 'gone' }] }), false);
+  // The trusted labels are read only where an allow entry names a label and the pull request has one.
+  const unread = () => { throw new Error('read'); };
+  passes([], [], { trusted: unread });
+  assert.equal(passes([[{ provider: 'changesets' }]], [], { trusted: unread }), true);
+  assert.equal(passes([[{ label: 'ready' }]], [], { pr: { ...view, labels: [] }, trusted: unread }), false);
 });
 
 test('watch: the labels a trusted login added last and left unchanged are the pull request\'s trusted labels', () => {

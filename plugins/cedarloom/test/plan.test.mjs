@@ -190,8 +190,25 @@ test('plan own acceptance: items a run added while it filed keep the plan open, 
   };
   assert.throws(() => acceptOwn({ repo: 'acme/app', n: 7, gh: crash }), /stopped/);
   assert.equal(items(crashing.issues[7].body)[0].issue, undefined);
+  // An account that is no writer files an issue with the same title and marker line: the run does not take it for its own.
+  crashing.issues[150] = { state: 'OPEN', title: 'Title 1', body: 'From item 1 of the plan acme/app#7, which CedarLoom accepted under actions.plans.', labels: [], comments: [], author: 'stranger', association: 'NONE' };
   assert.deepEqual(acceptOwn({ repo: 'acme/app', n: 7, gh: crash }).filed, [{ n: 1, issue: 101 }]);
-  assert.equal(Object.keys(crashing.issues).length, 2);
+  assert.equal(Object.keys(crashing.issues).length, 3);
+});
+
+test('plan own acceptance: a plan the owner accepts or a stranger edits while its items are filed stops the run', () => {
+  const spec = '**Goal:** Fix x.\n\n**Done when:**\n- x works. Check: `true`\n\n**Size:** S';
+  for (const [name, change, error] of [['accepted', (plan) => plan.labels.push('cl:plan-accepted'), /was accepted by its owner/], ['edited', (plan) => { plan.editors = ['stranger']; }, /not trusted/]]) {
+    const { gh, issues } = github({ 7: { state: 'OPEN', title: 'Plan: backlog 2026-12-14', body: planBody([stored(1, undefined, { body: spec })], LABELS), labels: ['cl:from-backlog', 'cl:needs-human'], comments: [] } });
+    let changed = false;
+    const racing = (args, input) => {
+      const out = gh(args, input);
+      if (!changed && args[0] === 'issue' && args[1] === 'create') { changed = true; change(issues[7]); }
+      return out;
+    };
+    assert.throws(() => acceptOwn({ repo: 'acme/app', n: 7, gh: racing }), error, name);
+    assert.equal(issues[7].state, 'OPEN', name);
+  }
 });
 
 test('plan: a run that finds the open plan changed since it read it adds nothing', () => {

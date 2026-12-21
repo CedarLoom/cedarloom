@@ -187,7 +187,8 @@ export function filePlan({ repo, kind, source, list, gh, now, apply }: { repo: s
   if (open) {
     // The plan as this run read it: a concurrent acceptance of it (acceptOwn) may have recorded issues in it since, which this body would erase.
     const now = tracker.view(repo, open.number);
-    if (now.state.toLowerCase() !== 'open' || hasAccepted(now, labels) || !sameItems(parse(now.body).list, parse(open.body).list)) throw new Error(`${repo}#${open.number} changed while the run filed its items: nothing was added, the next run adds them`);
+    const latest = parse(now.body);
+    if (now.state.toLowerCase() !== 'open' || hasAccepted(now, labels) || latest.problem || !sameItems(latest.list, parse(open.body).list)) throw new Error(`${repo}#${open.number} changed while the run filed its items: nothing was added, the next run adds them`);
     tracker.edit(repo, open.number, { body });
     tracker.edit(repo, open.number, { addLabels: [labels.needsHuman] });
     tracker.comment(repo, open.number, agentPost(`The ${kind} run of ${date} added items ${numbers}.`));
@@ -215,7 +216,7 @@ const issueBody = (repo: string, plan: number, i: Stored, removalOk: string, own
 // trusted author (core/precheck.mts), no agent's text, names among the items it was posted after. Each becomes an ordinary issue,
 // labelled ready where ready holds (the default trigger build on) and its body passes the ready check, else plan; the plan records its number at once, so a rerun
 // files none twice. Then the plan closes as completed, with a comment naming what was filed and what was dropped.
-export function acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors = [] }: { repo: string; n: number; gh: Run; ready: boolean; trustedAuthors?: string[] }) {
+export function acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors = [], filers = trustedAuthors }: { repo: string; n: number; gh: Run; ready: boolean; trustedAuthors?: string[]; filers?: string[] }) {
   const hosts = hostsOf(repo, gh);
   const { repository, issues: tracker } = hosts;
   const { labels: names } = configOf(repo);
@@ -247,7 +248,7 @@ export function acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors = [] }:
     return m[1]!.toLowerCase() === 'all' ? known : m[1]!.split(',').map((s) => Number(s.trim())).filter((k) => known.includes(k));
   })));
   const accepted = list.filter((i) => i.ticked || named.has(i.n));
-  return fileItems({ repo, n, hosts, names, list, accepted, readyOn, trusted });
+  return fileItems({ repo, n, hosts, names, list, accepted, readyOn, trusted: trusts({ trustedAuthors: filers }, writes) });
 }
 
 // The marker line an item's issue body holds, by which a rerun finds the issue a run filed and did not record.
@@ -261,15 +262,18 @@ function fileItems({ repo, n, hosts, names, list, accepted, readyOn, trusted, ow
   const { repository, issues: tracker } = hosts;
   const mine = new Set(list);
   let recent: { number: number; body: string; title: string }[] | undefined;
+  const posts = new Map<number, boolean>();
+  const trustedPost = (number: number) => { if (!posts.has(number)) posts.set(number, trusted(tracker.read(repo, number, false))); return posts.get(number)!; };
   const earlier = (i: Stored) => {
     recent ??= tracker.list(repo, { state: 'all', limit: 100 });
-    return recent.find((found) => found.title === i.title && found.body.includes(filedLine(repo, n, i)) && trusted(tracker.read(repo, found.number, false)))?.number;
+    const line = filedLine(repo, n, i);
+    return recent.find((found) => found.title === i.title && lf(found.body).split('\n').some((l) => l.startsWith(line)) && trustedPost(found.number))?.number;
   };
   const record = () => {
     if (own) {
-      const now = tracker.view(repo, n);
+      const now = tracker.read(repo, n, true);
       const latest = parse(now.body);
-      if (now.state.toLowerCase() !== 'open' || latest.problem) throw new Error(`${repo}#${n} changed while it was accepted: ${latest.problem ?? 'it is no longer open'}`);
+      if (now.state.toLowerCase() !== 'open' || hasAccepted(now, names) || latest.problem || ![now, ...now.editors].every(trusted)) throw new Error(`${repo}#${n} changed while it was accepted: ${latest.problem ?? 'it is no longer open, was accepted by its owner or was edited by an account that is not trusted'}`);
       for (const x of latest.list) if (!list.some((i) => i.key === x.key)) list.push(x);
     }
     tracker.edit(repo, n, { body: planBody(list, names) });
@@ -348,13 +352,13 @@ const acceptedPlans = (repo: string, gh: Run) => {
 // One poll's work on the plans of repo. The plans an owner's planAccepted label runs, then, where own (actions.plans does not ask at
 // elevated), the plans of the kinds inScope that no owner is needed for, each accepted by acceptOwn and named to chose once: a plan the
 // owner's label just ran or refused is not taken again in the same poll, and a plan that fails is logged and leaves the rest. ready: the
-// build trigger is on; ownTrusted: the accounts whose plans acceptOwn takes besides writers.
+// build trigger is on; ownTrusted: the accounts whose plans acceptOwn takes, and whose issues acceptPlan finds again, besides writers.
 export function pollPlans({ repo, gh, ready: readyOn, trustedAuthors, ownTrusted, own, inScope, log, chose }: { repo: string; gh: Run; ready: boolean; trustedAuthors: string[]; ownTrusted: string[]; own: boolean; inScope: (kind: string) => boolean; log: (line: string, level?: 'warn' | 'error') => void; chose: (n: number, kind: string) => void }) {
   const handled = new Set<number>();
   for (const n of acceptedPlans(repo, gh)) {
     handled.add(n);
     try {
-      const r = acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors });
+      const r = acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors, filers: ownTrusted });
       if ('refused' in r) { log(`${repo}#${n}: plan not run, told on the plan: ${r.refused}`, 'warn'); continue; }
       log(`${repo}#${n}: plan accepted: ${r.filed.length ? `filed ${r.filed.map((f) => `item ${f.n} as #${f.issue}`).join(', ')}` : 'no item accepted'}${r.dropped.length ? `; dropped ${r.dropped.join(', ')}` : ''}`);
     } catch (e) { log(`${repo}#${n}: plan not run: ${message(e)}`, 'error'); }

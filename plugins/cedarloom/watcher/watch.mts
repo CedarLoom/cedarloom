@@ -61,12 +61,13 @@ export const labelsAddedBy = (history: LabelHistory | null, trusted: (login: str
   }).map((name) => ({ name }));
 // Whether actions.release passes pr, a release pull request of provider: the row is at never, the default branch holds the provider's
 // config (configured), and the scope's lists let it through. A block entry matches any label the pull request has, as an added label
-// only holds it; an allow entry matches only a label in trusted() (read only where an allow list is set), as anyone who triages can add
-// one. The title is read as it is now: whoever can edit it can make a title entry match.
+// only holds it; an allow entry matches only a label of the pull request that trusted() names (read only where an allow entry names a label and
+// the pull request has one), as anyone who triages can add one. The title is read as it is now: whoever can edit it can make a title entry match.
 export function releasePasses(c: { provider: ReleaseProvider; configured: readonly ReleaseProvider[]; never: boolean; scope: ActionScope; pr: Pick<Pr, 'headRefName' | 'title' | 'labels'>; trusted: () => { name: string }[] }): boolean {
   if (!c.never || !c.configured.includes(c.provider)) return false;
+  const added = () => c.trusted().filter((t) => c.pr.labels.some((l) => l.name.toLowerCase() === t.name.toLowerCase()));
   return inScope({ allow: [], block: c.scope.block }, releaseThing(c.pr, c.provider))
-    && (c.scope.allow.length === 0 || inScope({ allow: c.scope.allow, block: [] }, releaseThing({ ...c.pr, labels: c.trusted() }, c.provider)));
+    && (c.scope.allow.length === 0 || inScope({ allow: c.scope.allow, block: [] }, releaseThing({ ...c.pr, labels: c.pr.labels.length && c.scope.allow.some((list) => list.some((e) => 'label' in e)) ? added() : [] }, c.provider)));
 }
 const COUNT = /^CedarLoom follow-up \d+ of \d+\b/;
 // A merge conflict alone has its own count: one follow-up per head of the default branch, as each move of it can bring a new conflict,
