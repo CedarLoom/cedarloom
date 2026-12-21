@@ -419,8 +419,9 @@ test('background trigger holds: a schedule trigger starts nothing while a ready 
   const daily = { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/build' };
   const cfg = configure({ first: daily, second: daily });
   const p = poll();
-  const fires = (now, given) => fire(cfg, p, new Date(now), given);
-  const quiet = io([]);
+  let clock = '2026-12-20T10:10:00Z';
+  const fires = (now, given) => { clock = now; fire(cfg, p, new Date(now), given); };
+  const quiet = io([], { startAt: () => clock });
   fires('2026-12-20T10:10:00Z', quiet.io);
   p.readyWaits.set('o/r', true);
   fires('2026-12-20T11:05:00Z', quiet.io);
