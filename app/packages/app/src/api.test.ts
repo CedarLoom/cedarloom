@@ -16,14 +16,14 @@ import { type Exec, type Executed, openStore } from '@cedarloom/use-cases';
 import { describe, expect, it, onTestFinished, test } from 'vitest';
 import { recordChange } from '../scripts/recorded-change.ts';
 import { buildServer } from './server.ts';
-
-const unmeasured = { record: () => undefined };
-const built = (session: Session, project: Project, machine: Machine, ui: string) =>
-  buildServer({ session, log: () => undefined, metrics: unmeasured, project, machine, ui });
 import { Session } from './session.ts';
 import { idleMachine } from './idle-machine.ts';
 import type { Project } from './api.ts';
 import type { Machine } from './route-context.ts';
+
+const unmeasured = { record: () => undefined };
+const built = (session: Session, project: Project, machine: Machine, ui: string) =>
+  buildServer({ session, log: () => undefined, metrics: unmeasured, project, machine, ui });
 
 const HOST = '127.0.0.1:0';
 const NOTES = 'ab5aa97074c454a0632057e704220d9a6678fbf773a0a5806fc09b8173b07309';

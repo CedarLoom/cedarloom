@@ -14,12 +14,13 @@ const MAX_MS = 3_600_000;
 // The errors of one page load that are sent: a loop that throws on every frame fills no file.
 const ERRORS = 10;
 
-// From the start of the page until the first view resolves, then from each navigation; kept across a renewed session.
+// From the start of the page until the first view resolves, which includes the wait for the session, then from each navigation; kept across a renewed session.
 let began = 0;
 let first = true;
+// The distinct errors sent, which a renewed session does not reset.
+const sent = new Set<string>();
 
 export const reportMetrics = (client: Api, router: AnyRouter): (() => void) => {
-  const sent = new Set<string>();
   const send = (body: components['schemas']['ClientMeasureInput']): void =>
     void client.POST('/api/metrics', { body }).catch(() => undefined);
   const render = (): void => {

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -42,6 +42,18 @@ describe('metrics file', () => {
       kept.filter((m) => m.kind === 'route').length,
     ]).toEqual([2001, 1, 2000]);
     expect([kept[1]?.ms, kept.at(-1)?.ms]).toEqual([999, 2998]);
+  });
+
+  it('cuts back a file an earlier run left, as it opens', () => {
+    const file = join(base, 'left.jsonl');
+    writeFileSync(file, `${Array.from({ length: 2500 }, (_, i) => `{"kind":"route","ms":${i}}`).join('\n')}\n`);
+    metricsFile(
+      file,
+      () => new Date(0),
+      () => undefined,
+    );
+    const kept = lines(file).map((line) => Row.parse(JSON.parse(line)));
+    expect([kept.length, kept[0]?.ms]).toEqual([2000, 500]);
   });
 
   it('hands a failed write to its caller instead of throwing', () => {

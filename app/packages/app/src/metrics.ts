@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { z } from 'zod';
 
@@ -51,8 +51,16 @@ export const metricsFile = (file: string, now: () => Date, fail: (error: unknown
     if (!failed) fail(error);
     failed = true;
   };
+  // shortcut: a line another app process appends between this read and the rename is lost; lock the file once two apps share one.
+  const trim = (): void => {
+    appended = 0;
+    writeFileSync(`${file}.tmp`, `${newest(readFileSync(file, 'utf8')).join('\n')}\n`);
+    renameSync(`${file}.tmp`, file);
+  };
+  // Cut back at the start too, so an app that restarts before it appends TRIM_EVERY lines does not let the file grow.
   try {
     mkdirSync(dirname(file), { recursive: true });
+    if (existsSync(file)) trim();
   } catch (error) {
     failing(error);
   }
@@ -61,10 +69,7 @@ export const metricsFile = (file: string, now: () => Date, fail: (error: unknown
       try {
         appendFileSync(file, `${JSON.stringify({ at: now().toISOString(), ...measure })}\n`);
         if (++appended < TRIM_EVERY) return;
-        appended = 0;
-        // shortcut: a line another app process appends between this read and the rename is lost; lock the file once two apps share one.
-        writeFileSync(`${file}.tmp`, `${newest(readFileSync(file, 'utf8')).join('\n')}\n`);
-        renameSync(`${file}.tmp`, file);
+        trim();
         failed = false;
       } catch (error) {
         failing(error);
