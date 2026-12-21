@@ -333,6 +333,12 @@ esac
   assert.equal(st.status, 'done');
   assert.equal(st.result.summary, 'resumed');
   assert.equal(st.session.open, `cd '${started.worktree}' && cswap run 2 -- --resume 11111111-1111-4111-8111-111111111111`);
+  // A job that 0.59.0 started names its cswap account and no provider: it keeps its link.
+  const record = join(stateHome, 'cedarloom', 'session', 'plain', started.job, 'job.json');
+  const { accountsProvider, ...older } = JSON.parse(readFileSync(record, 'utf8'));
+  assert.equal(accountsProvider, 'cswap');
+  writeFileSync(record, JSON.stringify(older));
+  assert.deepEqual(JSON.parse(execFileSync(process.execPath, [PLAIN, 'status', started.job], { env, encoding: 'utf8' })).session, st.session);
 
   const settings = JSON.parse(readFileSync(join(stateHome, 'cedarloom', 'session', 'plain', started.job, 'settings.json'), 'utf8'));
   assert.deepEqual(settings.enabledPlugins, { 'cedarloom@cedarloom': false, 'extra@market': false });
