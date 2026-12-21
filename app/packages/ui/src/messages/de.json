@@ -2088,6 +2088,7 @@
         }
       ]
     ],
+    "ui.model.effort-vendor": ["Diese Stufe gilt mit diesem Anbieter nicht"],
     "ui.model.grade-name": [
       [
         "grade",

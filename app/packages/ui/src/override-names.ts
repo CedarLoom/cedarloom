@@ -42,6 +42,15 @@ export const valueName = (kind: string, value: string, grades: Grades, vendor: s
 };
 
 /** The name of a step: the whole task or a flow step. */
+/** Where each effort text is valid, as `cedarloom model choices` gives it: alone, and with which agents. */
+export type Efforts = Readonly<Record<string, { alone: boolean; vendors: readonly string[] }>>;
+
+/** Whether an effort may be picked with the vendor picked so far, none or the task's: an effort the choices do not rate is left to the server. */
+export const effortFits = (efforts: Efforts, scope: string, value: string, vendor: string | null): boolean => {
+  const where = efforts[scope === 'task' ? `effort:${value}` : `effort:${scope}:${value}`];
+  return where === undefined || (vendor === null ? where.alone : where.vendors.includes(vendor));
+};
+
 export const scopeName = (scope: string): string => text('ui.model.scope-name', { scope });
 
 /**

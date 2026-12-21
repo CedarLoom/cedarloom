@@ -3565,6 +3565,10 @@ msgid "ui.model.none"
 msgstr "No choice its risk class allows"
 
 #. js-lingui-explicit-id
+msgid "ui.model.effort-vendor"
+msgstr "This effort is not valid with this vendor"
+
+#. js-lingui-explicit-id
 msgid "ui.model.reading"
 msgstr "Reading the override…"
 

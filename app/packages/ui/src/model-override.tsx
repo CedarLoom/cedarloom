@@ -5,7 +5,16 @@ import type { Api } from './api.ts';
 import { dataOf, Failed, failureOf, received, refusalText, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
-import { type Grades, gradesOf, partsOf, scopeName, textsName, valueName } from './override-names.ts';
+import {
+  type Efforts,
+  effortFits,
+  type Grades,
+  gradesOf,
+  partsOf,
+  scopeName,
+  textsName,
+  valueName,
+} from './override-names.ts';
 
 type Overrides = components['schemas']['ModelOverrides'];
 type Override = Overrides['overrides'][string];
@@ -96,8 +105,8 @@ const useModelSend = (client: Api, issue: string) => {
 type Kind = 'vendor' | 'model' | 'effort';
 const KINDS: readonly Kind[] = ['vendor', 'model', 'effort'];
 type Picks = Record<Kind, string | null>;
-// A scope's picks as shown, and as stored.
-type Step = { scope: string; picks: Picks; stored: Picks };
+// A scope's picks as shown, and as stored, the vendor it runs on (its own or the task's) and where each effort is valid.
+type Step = { scope: string; picks: Picks; stored: Picks; by: string | null; efforts: Efforts };
 // The grades a model pick may name; any other model pick is a target of its own.
 const GRADES = new Set(['fast', 'standard', 'frontier']);
 const NONE: Picks = { vendor: null, model: null, effort: null };
@@ -122,37 +131,45 @@ const textsOf = (scope: string, picks: Picks): string[] =>
   });
 
 // The choices of a scope and kind, as the risk class allows them, while stored ones not offered still show.
-const valuesOf = (choices: readonly string[] | null, scope: string, kind: Kind, picked: string | null): string[] => {
+const valuesOf = (
+  choices: readonly string[] | null,
+  scope: string,
+  kind: Kind,
+  { picked = null, fits = () => true }: { picked?: string | null; fits?: (value: string) => boolean } = {},
+): string[] => {
   const listed = (choices ?? [])
     .map(partsOf)
-    .filter((p) => p.kind === kind && p.scope === scope)
+    .filter((p) => p.kind === kind && p.scope === scope && fits(p.value))
     .map((p) => p.value);
   return picked === null || listed.includes(picked) ? listed : [picked, ...listed];
 };
 
+// Why a vendor and a grade cannot be picked together, or null: the vendor's grade table has no model of the grade.
+const pairRefusal = ({ vendor, model }: Picks, grades: Grades): string | null =>
+  vendor !== null &&
+  model !== null &&
+  GRADES.has(model) &&
+  grades[vendor] !== undefined &&
+  !grades[vendor][model]?.length
+    ? text('ui.model.pair', { vendor: valueName('vendor', vendor, grades), grade: valueName('model', model, {}) })
+    : null;
+
 // Why a step's picks cannot be set, or null: a vendor whose grade table has no model of the picked grade, or a pick the
 // class does not allow, which the choices, once read, list; a pick as stored is never refused, as the choices omit an explicit model.
 const refusalOf = (
-  { scope, picks, stored }: Step,
+  { scope, picks, stored, by, efforts }: Step,
   choices: readonly string[] | null,
   grades: Grades,
 ): string | null => {
-  const { vendor, model } = picks;
-  if (
-    vendor !== null &&
-    model !== null &&
-    GRADES.has(model) &&
-    grades[vendor] !== undefined &&
-    !grades[vendor][model]?.length
-  ) {
-    return text('ui.model.pair', { vendor: valueName('vendor', vendor, grades), grade: valueName('model', model, {}) });
-  }
+  const pair = pairRefusal(picks, grades);
+  if (pair !== null) return pair;
   if (choices === null) return null;
+  const unchanged = (kind: Kind): boolean => picks[kind] === stored[kind] && picks.vendor === stored.vendor;
+  if (picks.effort !== null && !unchanged('effort') && !effortFits(efforts, scope, picks.effort, by)) {
+    return text('ui.model.effort-vendor');
+  }
   const refused = KINDS.find(
-    (kind) =>
-      picks[kind] !== null &&
-      !(picks[kind] === stored[kind] && picks.vendor === stored.vendor) &&
-      !valuesOf(choices, scope, kind, null).includes(picks[kind] ?? ''),
+    (kind) => picks[kind] !== null && !unchanged(kind) && !valuesOf(choices, scope, kind).includes(picks[kind] ?? ''),
   );
   return refused === undefined ? null : text('ui.model.none');
 };
@@ -165,6 +182,7 @@ const Picker = ({
   choices,
   picks,
   grades,
+  efforts,
   vendor,
   set,
 }: {
@@ -174,6 +192,7 @@ const Picker = ({
   choices: readonly string[] | string | null;
   picks: Picks;
   grades: Grades;
+  efforts: Efforts;
   /** The vendor the step runs on, its own or the task's, which names its grades. */
   vendor: string | null;
   set: (value: string | null) => void;
@@ -187,7 +206,10 @@ const Picker = ({
     nothingFoundMessage={
       typeof choices === 'string' ? choices : text(choices === null ? 'ui.model.loading' : 'ui.model.none')
     }
-    data={valuesOf(typeof choices === 'object' ? choices : null, scope, kind, picks[kind]).map((value) => ({
+    data={valuesOf(typeof choices === 'object' ? choices : null, scope, kind, {
+      picked: picks[kind],
+      fits: (value) => kind !== 'effort' || effortFits(efforts, scope, value, vendor),
+    }).map((value) => ({
       value,
       label: valueName(kind, value, grades, kind === 'model' ? vendor : null),
     }))}
@@ -245,6 +267,7 @@ const StepPickers = ({
   choices,
   picks,
   grades,
+  efforts,
   vendor,
   change,
 }: {
@@ -253,6 +276,7 @@ const StepPickers = ({
   choices: readonly string[] | string | null;
   picks: Picks;
   grades: Grades;
+  efforts: Efforts;
   vendor: string | null;
   change: (picks: Picks) => void;
 }): ReactNode =>
@@ -265,6 +289,7 @@ const StepPickers = ({
       choices={choices}
       picks={picks}
       grades={grades}
+      efforts={efforts}
       vendor={vendor}
       set={(value) => change({ ...picks, [kind]: value })}
     />
@@ -284,8 +309,8 @@ const StepRow = ({
   choices,
   picks,
   grades,
+  efforts,
   vendor,
-  stored,
   storedPicks,
   sending,
   change,
@@ -296,8 +321,8 @@ const StepRow = ({
   choices: readonly string[] | string | null;
   picks: Picks;
   grades: Grades;
+  efforts: Efforts;
   vendor: string | null;
-  stored: boolean;
   storedPicks: Picks;
   sending: boolean;
   change: (picks: Picks) => void;
@@ -313,14 +338,15 @@ const StepRow = ({
       choices={choices}
       picks={picks}
       grades={grades}
+      efforts={efforts}
       vendor={vendor}
       change={change}
     />
     <StepButtons
       scope={scope}
       issue={issue}
-      settable={settableOf({ scope, picks, stored: storedPicks }, choices, grades)}
-      stored={stored && readOf(choices) !== null}
+      settable={settableOf({ scope, picks, stored: storedPicks, by: vendor, efforts }, choices, grades)}
+      stored={KINDS.some((kind) => storedPicks[kind] !== null) && readOf(choices) !== null}
       sending={sending}
       send={() => send(picks)}
       clear={() => send(NONE)}
@@ -421,6 +447,15 @@ const useScopeSend = ({
   return { sending, failed, sendScope };
 };
 
+// A scope's step: its picks as shown, as stored, and the vendor it runs on.
+const stepOf = (scope: string, picks: Picks, stored: readonly string[], efforts: Efforts): Step => ({
+  scope,
+  picks,
+  stored: picksOf(stored, scope),
+  by: vendorOf(scope, picks, stored),
+  efforts,
+});
+
 /**
  * A vendor (optional, an active agent), a grade and an effort for each of issue's flow steps and for the whole task, from the
  * choices its risk class allows (`cedarloom model choices`), each step set as the app's override, which replaces the stored
@@ -438,11 +473,12 @@ const ModelForm = ({ client, issue, read }: { client: Api; issue: string; read: 
   const at = override?.at ?? 'none';
   const [picked, setPicked] = useState<Record<string, Draft>>({});
   const scopes = stepsOf(data);
+  const efforts = effortsOf(data);
   const picksFor = (scope: string): Picks => picked[scope]?.picks ?? picksOf(stored, scope);
   const { sending, failed, sendScope } = useScopeSend({ client, issue, stored, scopes, at, picked, setPicked });
   const refused = firstRefusal(
     scopes,
-    (scope) => ({ scope, picks: picksFor(scope), stored: picksOf(stored, scope) }),
+    (scope) => stepOf(scope, picksFor(scope), stored, efforts),
     readOf(choices),
     grades,
   );
@@ -456,8 +492,8 @@ const ModelForm = ({ client, issue, read }: { client: Api; issue: string; read: 
           choices={choices}
           picks={picksFor(scope)}
           grades={grades}
+          efforts={efforts}
           vendor={vendorOf(scope, picksFor(scope), stored)}
-          stored={textsOf(scope, picksOf(stored, scope)).length > 0}
           storedPicks={picksOf(stored, scope)}
           sending={sending}
           change={(picks) => setPicked({ ...picked, [scope]: { picks, at: picked[scope]?.at ?? at } })}
@@ -469,6 +505,9 @@ const ModelForm = ({ client, issue, read }: { client: Api; issue: string; read: 
     </Stack>
   );
 };
+
+// Where each effort is valid, once the choices are read.
+const effortsOf = (data: { efforts: Efforts } | null): Efforts => data?.efforts ?? {};
 
 // The task and each step of the flow, once the choices are read.
 const stepsOf = (data: { steps: string[] } | null): string[] => ['task', ...(data?.steps ?? [])];

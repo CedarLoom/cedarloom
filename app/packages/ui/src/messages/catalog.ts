@@ -554,6 +554,7 @@ export const MESSAGE_IDS = [
   'ui.model.default',
   'ui.model.discard',
   'ui.model.effort-name',
+  'ui.model.effort-vendor',
   'ui.model.grade-name',
   'ui.model.graded',
   'ui.model.ignored',
@@ -1509,6 +1510,7 @@ export interface MessagePlaceholders {
   'ui.model.default': never;
   'ui.model.discard': never;
   'ui.model.effort-name': 'effort';
+  'ui.model.effort-vendor': never;
   'ui.model.grade-name': 'grade';
   'ui.model.graded': 'grade' | 'models';
   'ui.model.ignored': never;

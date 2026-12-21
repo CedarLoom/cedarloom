@@ -243,6 +243,12 @@ const overrideValues = {
 const overrideChoices = ['', 'build:', 'review:', 'verify:'].flatMap((scope) =>
   Object.entries(overrideValues).flatMap(([kind, values]) => values.map((value) => `${kind}:${scope}${value}`)),
 );
+// Where each effort is valid: Max only with Claude.
+const overrideEfforts = Object.fromEntries(
+  overrideChoices
+    .filter((text) => text.startsWith('effort:'))
+    .map((text) => [text, { alone: true, vendors: text.endsWith(':max') ? ['claude'] : ['claude', 'codex'] }]),
+);
 const SET_AT = '2026-11-19T06:00:00.000Z';
 const overrideGrades = {
   claude: { frontier: ['opus'], fast: ['haiku'] },
@@ -264,6 +270,11 @@ const pickBuild = async (build: Locator): Promise<void> => {
     await build.getByRole('option', { name: option }).click();
   };
   await pick('Vendor', 'Codex');
+  // Max is valid with Claude only: with Codex picked, the effort list does not offer it.
+  await build.getByRole('combobox', { name: 'Effort of Build for acme/app#14' }).click();
+  await expect(build.getByRole('option', { name: 'Extra high' })).toBeVisible();
+  await expect(build.getByRole('option', { name: 'Max' })).toHaveCount(0);
+  await build.getByRole('combobox', { name: 'Effort of Build for acme/app#14' }).press('Escape');
   await pick('Model', 'Frontier (Codex GPT 6.2 Sol)');
   await pick('Effort', 'Extra high');
 };
@@ -283,7 +294,13 @@ test('the Queue view sets and clears the override of one step with a vendor, a m
       'GET /api/models': overrides,
       'GET /api/model-choices': () => [
         200,
-        { risk: 'elevated', steps: OVERRIDE_STEPS, grades: overrideGrades, choices: overrideChoices },
+        {
+          risk: 'elevated',
+          steps: OVERRIDE_STEPS,
+          grades: overrideGrades,
+          choices: overrideChoices,
+          efforts: overrideEfforts,
+        },
       ],
       'POST /api/models': (request) => {
         const body: { issue: string; texts: string[]; expect: string } = request.postDataJSON();

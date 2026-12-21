@@ -151,8 +151,9 @@ test('model set: refuses a review below the elevated issue\'s floor and keeps no
 test('model set: a vendor is one of the agents, set beside a model and an effort of its step, and refused with a model it does not serve; choices list the flow\'s steps and the active vendors', () => {
   configure({ host: { maxWorkers: 3, agents: ['claude', 'codex'] }, repo: {} });
   const model = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, '..', 'watcher', 'cedarloom.mts'), 'model', ...args], { env: process.env, encoding: 'utf8' });
-  const { steps, choices } = JSON.parse(model('choices', 'o/a#2').stdout);
+  const { steps, choices, efforts } = JSON.parse(model('choices', 'o/a#2').stdout);
   assert.deepEqual(steps, ['build', 'review', 'verify']);
+  assert.deepEqual(efforts['effort:build:high'], { alone: true, vendors: ['claude', 'codex'] });
   assert.ok(choices.includes('vendor:build:codex') && choices.includes('vendor:claude') && !choices.includes('vendor:build:opencode'), choices.join(' '));
   const own = model('set', 'o/a#2', 'app', 'vendor:build:codex', 'model:build:fast', 'effort:build:high');
   assert.equal(own.status, 0, own.stderr);
