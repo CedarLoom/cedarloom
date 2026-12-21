@@ -30,7 +30,7 @@ import { type AnyCandidate, type ColabPoolState } from './colab-routing.mts';
 import { type FableFallback } from '../shared/model-pick.mts';
 import { type Metric, type Metrics } from '../shared/metrics.mts';
 import { type Event, type RoundGate, type WaitCause } from './tasks.mts';
-import { type DefaultHead, type Green, headState, isRed, type OwnerLists, type Pr, type PushOnly, type Restart, RESTART_SLACK, watchable } from './watch.mts';
+import { type DefaultHead, type Green, headState, isRed, type OwnerLists, type Pr, type PushOnly, RELEASE_PROVIDERS, type Restart, RESTART_SLACK, watchable } from './watch.mts';
 import { processCwds } from './resources.mts';
 
 // pr: its pull request; left: the head a follow-up's worktree held at a clean end, which its pull request's flow run takes
@@ -583,7 +583,7 @@ export function askOf(repo: string, action: Action): NeedsHuman {
 // know are ignored and logged.
 export function repoConfig(repo: string) {
   const codeownersPaths = CODEOWNERS_BY_PROVIDER[namesOf(repo).repository] ?? CODEOWNERS;
-  const files = ['cedarloom.json', ...codeownersPaths];
+  const files = ['cedarloom.json', ...codeownersPaths, ...RELEASE_PROVIDERS.flatMap((p) => p.config)];
   const found = repositoryOf(repo).defaultBranch(repo, files);
   const base = defaultBranch(found);
   if (found === null || base === null) return null;
@@ -605,12 +605,14 @@ export function repoConfig(repo: string) {
     const found = text(i + 1);
     if (found !== undefined) { codeowners = { file, text: found }; break; }
   }
+  // A provider counts only where its default branch holds one of its config files (a file that is there but unreadable as text counts).
+  const providers = RELEASE_PROVIDERS.filter((p) => p.config.some((file) => (found.files[files.indexOf(file)] ?? null) !== null));
   const cfg = loader(committed === undefined ? ['--repo', repo] : ['--repository', '-', '--repo', repo], committed);
   remember(repo, cfg);
   const keys = cfg.ignored.join(', ');
   const line = `${repo}: cedarloom.json on ${base} has keys plugin ${VERSION} does not know, ignored: ${keys.length > 300 ? `${keys.slice(0, 300)}...` : keys}; a newer version's setting needs a plugin update, a stale key its removal`;
   if (cfg.ignored.length && !ignoredLogged.has(line)) { log(line, 'warn'); ignoredLogged.add(line); }
-  return { base, defaultHead, pushOnly: head ? head.pushOnly : [], codeowners, cfg };
+  return { base, defaultHead, pushOnly: head ? head.pushOnly : [], codeowners, providers, cfg };
 }
 // repo's config as its default branch's cedarloom.json sets it (repoConfig), read once per poll: never a clone's working tree, which a
 // watch entry's path makes the owner's checkout.
