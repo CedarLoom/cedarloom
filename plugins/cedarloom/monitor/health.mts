@@ -221,7 +221,9 @@ const record = (h: Health): void => {
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   // An unknown read keeps the check's last known state, so a fail that reads unknown once is still the same episode when it fails again.
   const before = (() => { try { return json<Recorded>(file) ?? {}; } catch { return {}; } })();
-  writeFileSync(`${file}.${process.pid}.tmp`, JSON.stringify(Object.fromEntries(h.checks.map((c) => [c.id, c.status === 'unknown' && before[c.id] ? before[c.id] : { status: c.status, since: c.since }]))));
+  // The per-repository checks (their id holds a colon) keep their last state while the branches read unknown.
+  const kept = h.checks.some((c) => c.id === 'branches' && c.status === 'unknown') ? Object.entries(before).filter(([id]) => id.includes(':')) : [];
+  writeFileSync(`${file}.${process.pid}.tmp`, JSON.stringify({ ...Object.fromEntries(kept), ...Object.fromEntries(h.checks.map((c) => [c.id, c.status === 'unknown' && before[c.id] ? before[c.id] : { status: c.status, since: c.since }])) }));
   renameSync(`${file}.${process.pid}.tmp`, file);
 };
 
@@ -229,9 +231,9 @@ const line = (c: Check) => `${c.status.padEnd(7)} ${c.id.padEnd(28)} ${String(c.
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const { values } = parseArgs({ options: { json: { type: 'boolean' } }, strict: true });
-  // One run at a time reads the baseline and writes the next, so overlapping runs agree on each check's since; a state folder that cannot be written costs the next report its since times, not this one.
+  // One run at a time reads the baseline and writes the next, so overlapping runs agree on each check's since; a report whose since no run stored is not printed.
   const state = join(stateFolder(), 'watcher');
   let h: Health;
-  try { mkdirSync(state, { recursive: true, mode: 0o700 }); h = withLock(join(state, 'health.lock'), () => { const r = health(); record(r); return r; }, 30_000); } catch (error) { console.error(`health.json not written: ${(error as Error).message}`); h = health(); }
+  try { mkdirSync(state, { recursive: true, mode: 0o700 }); h = withLock(join(state, 'health.lock'), () => { const r = health(); record(r); return r; }, 30_000); } catch (error) { console.error(`health.json not written: ${(error as Error).message}`); process.exit(1); }
   console.log(values.json ? JSON.stringify(h, null, 2) : h.checks.map(line).join('\n'));
 }
