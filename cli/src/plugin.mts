@@ -345,7 +345,7 @@ export const resolved = () => loaded(run(process.execPath, [loaderPath(), '--jso
 // resolved, without waiting for the loader, so other reads run meanwhile.
 export const resolving = async () => loaded(await started(process.execPath, [loaderPath(), '--json'], { cwd: tmpdir(), timeout: 60_000, killSignal: 'SIGKILL' }));
 // The config of each repository as the watcher reads it, the user config with the cedarloom.json text of its default branch (null
-// where it has none): one loader process for all of them, which reads each agent's model list once. A repository whose config the
+// where it has none): one loader process for all of them. A repository whose config the
 // loader refuses gets the refusal.
 export async function configsOf(files: Map<string, string | null>): Promise<Map<string, Resolved | Error>> {
   const out = await started(process.execPath, [loaderPath(), '--repos'], { cwd: tmpdir(), timeout: 60_000, killSignal: 'SIGKILL', input: JSON.stringify(Object.fromEntries(files)) });
