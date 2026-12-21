@@ -8,7 +8,7 @@ type Target = { base: string; project: string };
 
 // The login, viewerPermission and questionRead of the issue provider; get reads a URL as JSON, targetOf names the organization and project of a repo.
 export const azureViewer = (get: Get, targetOf: (repo: string) => Target, identityLogin: (id?: Identity) => string | null, issues: () => IssueProvider) => {
-  const login = (repo?: string) => azureLogin(get, repo !== undefined ? targetOf(repo).base : process.env['AZURE_DEVOPS_ORG_URL'] ? targetOf('').base : undefined);
+  const login = (repo?: string) => azureLogin(get, process.env['AZURE_DEVOPS_ORG_URL'] ? targetOf(repo ?? '').base : repo?.includes('/') ? targetOf(repo).base : undefined);
   return { login, viewerPermission: (repo: string) => azureViewerPermission(get, targetOf(repo), login(repo), identityLogin), questionRead: ((repo, n, label) => questionReadOf(issues())(repo, n, label)) satisfies IssueProvider['questionRead'] };
 };
 
