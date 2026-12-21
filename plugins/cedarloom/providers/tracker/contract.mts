@@ -114,6 +114,7 @@ const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Su
 // of its CLI, the trigger events it reports and the matrix rows it does not support natively.
 export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>> = {
   github: { experimental: false, guarded: true, env: GH_ENV, supportedEvents: GITHUB_REPOSITORY_EVENTS, support: {
+    bypass: { level: 'emulated', note: "a ruleset's bypass list; classic branch protection counts for an admin too" },
     stacks: { ...STACKS, source: 'https://docs.github.com/en/pull-requests/get-started/about-stacked-prs' },
   } },
   gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: GITLAB_EVENTS, support: {
@@ -187,7 +188,7 @@ export type RequiredReviewer = { patterns: string[]; team: number };
 export type RulePattern = { operator: 'starts_with' | 'ends_with' | 'contains' | 'regex'; pattern: string; negate: boolean };
 // The rules a branch enforces on the identity that reads them, in provider-neutral form. mergeMethods: null allows every method.
 // pathLimits: the restricted file paths (globs) and extensions, the longest path and largest file in bytes. A rule of a ruleset the
-// identity always bypasses is left out, the ruleset named in bypassed; other names rule types with no field here, unread what the
+// identity always bypasses is left out, but for its required checks and reviewers, the ruleset named in bypassed; other names rule types with no field here, unread what the
 // identity may not read (on GitHub, classic branch protection without Administration read), so a gap never reads as no rule.
 export type BranchRules = {
   signedCommits: boolean; linearHistory: boolean; mergeMethods: ('merge' | 'squash' | 'rebase')[] | null;

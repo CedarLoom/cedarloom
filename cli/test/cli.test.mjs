@@ -884,7 +884,7 @@ function hostAnswer(capability, operation, repo, args, data) {
     case 'viewerPermission': return data.permission?.[repo] ?? 'WRITE';
     case 'addLabel': case 'removeLabel': return null;
     case 'create': return data.created;
-    case 'branchRules': return data.rules ?? { approvals: 0, resolvedThreads: false, requiredChecks: [], signedCommits: false };
+    case 'branchRules': return data.rules ?? { approvals: 0, resolvedThreads: false, requiredChecks: [], signedCommits: false, unread: [] };
     case 'questionRead': return data.questions?.[`${repo}#${args[1]}`] ?? new Error('gh: not found');
     default: return undefined;
   }
@@ -1130,7 +1130,7 @@ test('cli: todo lists owner issues: each open needs-human or decision issue of a
 test('cli: todo names the unmet rule and the unresolved review threads of a blocked needs-human pull request', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   // The rules require thread resolution and no approving review; 5 review threads are unresolved.
-  fakeHost(home, hostAnswer, { open: { 'o/r': [openPr('o/r', 1, 'BLOCKED')] }, heads: { 1: 'o/r' }, threads: { 'o/r#1': [{}, {}, {}, {}, {}] }, rules: { approvals: 0, resolvedThreads: true, requiredChecks: [], signedCommits: false } });
+  fakeHost(home, hostAnswer, { open: { 'o/r': [openPr('o/r', 1, 'BLOCKED')] }, heads: { 1: 'o/r' }, threads: { 'o/r#1': [{}, {}, {}, {}, {}] }, rules: { approvals: 0, resolvedThreads: true, requiredChecks: [], signedCommits: false, unread: [] } });
   const listed = cli.env({ PATH: '/usr/bin:/bin' })('todo', '--json');
   assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s) => s.kind === 'needs-human').map((s) => s.reason), ['labelled cl:needs-human: blocked: 5 unresolved review thread(s); the rules require thread resolution']);
 });

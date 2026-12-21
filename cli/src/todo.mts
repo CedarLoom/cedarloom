@@ -399,7 +399,7 @@ async function unverified(repo: string, n: number) {
 async function blocker(repo: string, n: number, pr: Pr): Promise<string> {
   const [threads, rules] = await Promise.all([
     host<unknown[]>('repository', 'unresolvedThreads', repo, repo, n).then((t) => t.length),
-    host<{ approvals: number; resolvedThreads: boolean; requiredChecks: string[]; signedCommits: boolean }>('repository', 'branchRules', repo, repo, pr.baseRefName),
+    host<{ approvals: number; resolvedThreads: boolean; requiredChecks: string[]; signedCommits: boolean; unread: string[] }>('repository', 'branchRules', repo, repo, pr.baseRefName),
   ]);
   const notGreen = rules.requiredChecks.filter((name) => !allGreen(pr.checks.filter((c) => c.name === name)));
   const unsigned = rules.signedCommits && await unverified(repo, n);
@@ -409,7 +409,7 @@ async function blocker(repo: string, n: number, pr: Pr): Promise<string> {
     ...(notGreen.length ? [`${notGreen.join(', ')} not green; the rules require these checks`] : []),
     ...(unsigned ? ['a commit without a verified signature; the rules require signed commits'] : []),
   ];
-  return printable(`blocked: ${unmet.length ? unmet.join('; ') : `none of the ${pr.baseRefName} rules todo reads (thread resolution, reviews, signed commits and checks), ${threads} unresolved review thread(s)`}`);
+  return printable(`blocked: ${unmet.length ? unmet.join('; ') : `none of the ${pr.baseRefName} rules todo reads (thread resolution, reviews, signed commits and checks), ${threads} unresolved review thread(s)`}${rules.unread.length ? `; not read: ${rules.unread.join(', ')}` : ''}`);
 }
 // A read that fails (a plan without rulesets, say) keeps the step, with what was not read.
 async function blocked(repo: string, n: number, pr: Pr): Promise<string> {

@@ -446,10 +446,9 @@ const POLICY_RULE_TYPES: Record<string, string> = {
   '0609b952-1397-4640-95ec-e00a01b2c241': 'required_status_checks',
   'c6a1889d-b943-4856-b76f-9e46bb6b0df2': 'pull_request',
   '40e92b44-2fe1-4dd6-b3d8-74a9c21d0c6e': 'work_item_linking',
-  'fa4e907d-c16b-4a4c-9dfa-4916e5d171ab': 'pull_request',
+  'fa4e907d-c16b-4a4c-9dfa-4916e5d171ab': 'merge_strategy',
   'fd2167ab-b0be-447a-8ec8-39368250530e': 'pull_request',
   'cbdc66da-9728-4af8-aada-9a5a32e4a226': 'required_status_checks',
-  'fa4e907d-c16b-4a4c-9dfa-4906e5d171de': 'merge_strategy',
 };
 
 function mapPolicyRuleType(cfg: AzurePolicyConfig): string {
@@ -1031,7 +1030,8 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
 
     // The branch's policies (https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies): minimum number of reviewers sets
     // the approvals and, by its last iteration vote, the approval after the last push; comment requirements the thread resolution;
-    // build and status policies name checks; the merge type policy the allowed methods, linear without basic or semi-linear merge.
+    // build and status policies name checks; the merge strategy policy the allowed methods, linear without basic or semi-linear merge.
+    // A merge strategy policy of the older form sets useSquashMerge alone: squash where true, else basic merge.
     branchRules: (repo, branch) => {
       const r = noRules();
       const found = branchPolicies(repo, branch);
@@ -1041,8 +1041,10 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       r.lastPushApproval = reviewers.some((cfg) => cfg.settings?.['requireVoteOnLastIteration'] === true);
       r.resolvedThreads = typed('c6a1889d-b943-4856-b76f-9e46bb6b0df2').length > 0;
       r.requiredChecks = [...new Set([...typed('0609b952-1397-4640-95ec-e00a01b2c241'), ...typed('cbdc66da-9728-4af8-aada-9a5a32e4a226')].map(policyName))];
-      for (const cfg of typed('fa4e907d-c16b-4a4c-9dfa-4906e5d171de')) {
-        const allowed = (key: string) => cfg.settings?.[key] === true;
+      for (const cfg of typed('fa4e907d-c16b-4a4c-9dfa-4916e5d171ab')) {
+        const older = !['allowNoFastForward', 'allowSquash', 'allowRebase', 'allowRebaseMerge'].some((key) => Object.hasOwn(cfg.settings ?? {}, key));
+        const squash = cfg.settings?.['useSquashMerge'] === true;
+        const allowed = (key: string) => (older ? (key === 'allowSquash' ? squash : key === 'allowNoFastForward' && !squash) : cfg.settings?.[key] === true);
         const own = [...(allowed('allowNoFastForward') ? ['merge' as const] : []), ...(allowed('allowSquash') ? ['squash' as const] : []), ...(allowed('allowRebase') || allowed('allowRebaseMerge') ? ['rebase' as const] : [])];
         r.mergeMethods = (r.mergeMethods ?? own).filter((m) => own.includes(m));
         r.linearHistory ||= !allowed('allowNoFastForward') && !allowed('allowRebaseMerge');

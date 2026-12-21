@@ -146,7 +146,9 @@ type Classic = {
 const status = (e: unknown) => String((e as { stderr?: unknown }).stderr ?? (e as Error).message ?? '');
 const MB = 1024 * 1024;
 // The rules branch enforces on the authenticated identity, by its rulesets and classic branch protection, each read by a conditional
-// request. A ruleset the identity always bypasses (or is exempt from) adds no rule; one deleted while read adds its rules. Classic
+// request. A ruleset the identity always bypasses (or is exempt from) adds only its required checks, which CI reports whoever merges,
+// and its required reviewers, whom a review request asks; a ruleset deleted while read adds its rules, and one the identity may not
+// read adds them too, named in unread. Classic
 // protection needs Administration read: without it the read names the gap in unread and keeps the required checks the branch read shows.
 export function githubBranchRules(read: <T>(path: string, jq: string) => T[], repo: string, branch: string): BranchRules {
   const at = `repos/${repo}/branches/${encodeURIComponent(branch)}`;
@@ -156,7 +158,8 @@ export function githubBranchRules(read: <T>(path: string, jq: string) => T[], re
   for (const id of new Set(all.flatMap((x) => x.ruleset_id ?? []))) {
     let set: { name: string; bypassed: boolean } | undefined;
     try { [set] = read(`repos/${repo}/rulesets/${id}`, '{name, bypassed: (.current_user_can_bypass == "always" or .current_user_can_bypass == "exempt")}'); } catch (e) {
-      if (!/HTTP 404/.test(status(e))) throw e;
+      if (/HTTP 403/.test(status(e))) r.unread.push(`ruleset ${id}`);
+      else if (!/HTTP 404/.test(status(e))) throw e;
     }
     if (set?.bypassed) { bypassed.add(id); r.bypassed.push(set.name); }
   }
@@ -167,7 +170,8 @@ export function githubBranchRules(read: <T>(path: string, jq: string) => T[], re
   };
   const least = (a: number | null, b: number) => (a === null ? b : Math.min(a, b));
   for (const { type, ruleset_id, parameters: p = {} } of all) {
-    if (ruleset_id !== undefined && bypassed.has(ruleset_id)) continue;
+    const skipped = ruleset_id !== undefined && bypassed.has(ruleset_id);
+    if (skipped && type !== 'required_status_checks' && type !== 'pull_request') continue;
     const pattern = () => ({ operator: p['operator'] as BranchRules['commitPattern'][number]['operator'], pattern: String(p['pattern']), negate: p['negate'] === true });
     switch (type) {
       case 'required_signatures': r.signedCommits = true; break;
@@ -182,9 +186,10 @@ export function githubBranchRules(read: <T>(path: string, jq: string) => T[], re
       case 'max_file_path_length': r.pathLimits.maxPathLength = least(r.pathLimits.maxPathLength, Number(p['max_file_path_length'])); break;
       case 'max_file_size': r.pathLimits.maxFileSize = least(r.pathLimits.maxFileSize, Number(p['max_file_size']) * MB); break;
       case 'pull_request': {
+        for (const x of (p['required_reviewers'] ?? []) as { file_patterns: string[]; reviewer: { id: number; type: string } }[]) if (x.reviewer.type === 'Team') r.requiredReviewers.push({ patterns: x.file_patterns, team: x.reviewer.id });
+        if (skipped) break;
         reviews(Number(p['required_approving_review_count'] ?? 0), p['require_code_owner_review'] === true, p['require_last_push_approval'] === true, p['required_review_thread_resolution'] === true);
         if (Array.isArray(p['allowed_merge_methods'])) methods(p['allowed_merge_methods'] as string[]);
-        for (const x of (p['required_reviewers'] ?? []) as { file_patterns: string[]; reviewer: { id: number; type: string } }[]) if (x.reviewer.type === 'Team') r.requiredReviewers.push({ patterns: x.file_patterns, team: x.reviewer.id });
         break;
       }
       default: r.other.push(type);

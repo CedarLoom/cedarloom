@@ -5,7 +5,7 @@
     "content-type": "application/json"
   },
   "body": {
-    "count": 2,
+    "count": 3,
     "value": [
       {
         "id": 10,
@@ -24,7 +24,8 @@
               "matchKind": "Exact",
               "repositoryId": "repo-guid-1111-2222-3333-444444444444"
             }
-          ]
+          ],
+          "requireVoteOnLastIteration": true
         }
       },
       {
@@ -38,6 +39,29 @@
         },
         "settings": {
           "displayName": "CI Build",
+          "scope": [
+            {
+              "refName": "refs/heads/main",
+              "matchKind": "Exact",
+              "repositoryId": "repo-guid-1111-2222-3333-444444444444"
+            }
+          ]
+        }
+      },
+      {
+        "id": 12,
+        "isEnabled": true,
+        "isBlocking": true,
+        "isDeleted": false,
+        "type": {
+          "id": "fa4e907d-c16b-4a4c-9dfa-4916e5d171ab",
+          "displayName": "Require a merge strategy"
+        },
+        "settings": {
+          "allowNoFastForward": false,
+          "allowSquash": true,
+          "allowRebase": true,
+          "allowRebaseMerge": false,
           "scope": [
             {
               "refName": "refs/heads/main",
