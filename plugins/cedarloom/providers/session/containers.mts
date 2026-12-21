@@ -1,5 +1,5 @@
 // The containers and images a session worker leaves: the shared dev container image's names and package volumes, and the listing,
-// stopping and removal of a job's containers, which the plain provider's cleanup and the watcher run.
+// stopping and removal of a job's containers, which the session providers' cleanup, regenerate.mts and the watcher run.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';

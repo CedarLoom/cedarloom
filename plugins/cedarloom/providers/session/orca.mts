@@ -10,7 +10,7 @@ import { agent, workerOf, type Worker } from '../agent/contract.mts';
 import { capabilitiesAgent, checkReads, continuedBrief, git, inside, otherHolder, realOr, mergeArg, mergeInto, NUDGE, quoted, stateDir, workerEnv, workerSettings } from './plain.mts';
 import { clearRun, PR_FIELDS, readBrief, readResult, RESULT, type Result } from './worker-files.mts';
 import { createdSince, jobContainers, removeContainers } from './containers.mts';
-import { program } from './process.mts';
+import { JOB_ID, program } from './process.mts';
 import type { Capabilities, SessionLink, Status } from './contract.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 import { VERDICTS } from '../../core/verdict.mts';
@@ -24,7 +24,6 @@ type Job = { job: string; repo: string; worktreeId: string; worktree: string; gi
 type Launch = { outcome?: { kind?: string; paneKey?: string }; receipt?: { detail?: string }; prompt?: { outcome?: string } };
 type Terminal = { handle: string; tabId: string; leafId: string; agentIdentity?: string };
 
-const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const jobsDir = () => stateDir('session/orca');
 // A Claude Code worker's settings (workerSettings), in the worktree: Orca's agent launch takes no --settings, and Claude Code ranks
 // local settings above the user's and the project's.

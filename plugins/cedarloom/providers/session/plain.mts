@@ -1,7 +1,7 @@
 // The plain session provider (docs/providers/session.md#the-plain-provider): runs one headless worker per job (`claude -p`, `codex exec` or `agy -p`) in a
 // detached git worktree, with no app of its own.
-// The other providers share its result file parser; the terminal provider (terminal.mts) also shares its worktree setup, brief and
-// cleanup, exported here.
+// The terminal provider (terminal.mts) shares its worktree setup and cleanup, exported here; the worker's files, processes and
+// containers every provider shares are in worker-files.mts, process.mts and containers.mts.
 // Usage: node plain.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] [--worktree <path>] --brief-file <path> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--account <n>] --sandbox none|srt|podman|docker [--worktrees-beside-clone] [--read <folder>]... | regenerate --repo <path> --branch <name> --merge <commit> --spec-file <path> [--worktrees-beside-clone] | status <job> | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>]
 // | continue <job> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--account <n>] --sandbox none|srt|podman|docker [--brief-file <path>]
 // (run <output file> <cli> <worker> <sandbox> <sandbox job> [<account>]: the job's own process, which start launches)
