@@ -299,6 +299,10 @@ jobs:
       - name: Install Claude Code
         working-directory: .github/claude-code
         run: pnpm install --frozen-lockfile --ignore-scripts && echo "$PWD/node_modules/@anthropic-ai/claude-code-linux-x64" >> "$GITHUB_PATH"
+      # The host files git does not hold, which the sandbox tests read (docs/development.md#host-files); agent-files.mjs reads front
+      # matter with yaml. No install scripts.
+      - name: Write the plugin's host files
+        run: pnpm install --frozen-lockfile --ignore-scripts && node .github/scripts/agent-files.mjs
       - name: Live srt tests
         env:
           CEDARLOOM_SRT_LIVE: '1'
