@@ -23,6 +23,7 @@ import { MAX_STEPS } from '../../core/flow.mts';
 import { accountsProvider } from '../accounts/contract.mts';
 import { CSWAP_ACCOUNT, cswapAccount } from '../accounts/cswap.mts';
 import { agent, workerOf, type Worker, type Agent, type WorkerProvider } from '../agent/contract.mts';
+import { hostPlugin } from '../agent/installs.mts';
 import { DEV_CONFIGS, ENGINE_VARS } from '../sandbox/container.mts';
 import { CONTAINER_SANDBOXES, sandbox, type SandboxJob, type SandboxProvider, type Tokens } from '../sandbox/contract.mts';
 import { proxyThread, startProxy } from '../sandbox/proxy.mts';
@@ -150,7 +151,16 @@ export function accountOf(worker: Worker, value: string | undefined, boxName = '
   if (boxName !== 'none') throw new Error(`usage: --account requires --sandbox none, not ${boxName}`);
   const id = cswapAccount(value);
   program('cswap');
+  workerPlugin('claude');
   return id;
+}
+
+// The plugin folder a worker of agent loads where the provider passes one (a sandbox, or a Claude Code account): its host's bundle,
+// refused when that host has no install of the plugin.
+export function workerPlugin(agent: Agent): string {
+  const folder = hostPlugin(agent);
+  if (!folder) throw refusal(`refused start: the plugin is not installed for ${agent} at this version: cedarloom setup installs it`);
+  return folder;
 }
 
 // A Claude Code worker's settings, passed with --settings, which outranks the user's, project's and local settings key by key: DENY,
@@ -473,7 +483,7 @@ function refuseHooksOff(worker: Worker) {
 }
 
 // This plugin's folder, which a sandboxed or cswap-isolated worker's CLI loads with --plugin-dir.
-export const PLUGIN = fileURLToPath(new URL('../../', import.meta.url));
+const PLUGIN = fileURLToPath(new URL('../../', import.meta.url));
 
 // A sandboxed worker's credentials: its tokens and signing key, held in memory only, and gh with the owner's git identity. Read with
 // them from the user config: the hosts its sandboxDomains adds, the network its sandboxNetwork names, and the real folders a worker
@@ -785,11 +795,13 @@ const scrubbed = (text: string, tokens: string[]) => tokens.reduce((t, token) =>
 // sandbox each agent with a token of its own; either on the credentials the user config names (credentialsOf), as it reaches no other,
 // each plugin needs its install folder, and the sandbox must pass its check here, out of every worker's reach. The none sandbox refuses
 // nothing and reads no credential.
-export function sandboxOf(worker: Worker, name: string | undefined, plugins: string[], repo: string, bound?: string): { box: SandboxProvider; dirs: string[]; credentials: Credentials | null; program?: string } {
+export function sandboxOf(worker: Worker, name: string | undefined, plugins: string[], repo: string, bound?: string): { box: SandboxProvider; plugin: string; dirs: string[]; credentials: Credentials | null; program?: string } {
   if (name === undefined) throw new Error('usage: --sandbox is required');
   const box = sandbox(name);
-  if (box.name === 'none') return { box, dirs: worker.agent === 'claude' ? pluginDirs(plugins) : [], credentials: null };
+  // Under none, a Claude Code worker on an account loads its plugin by --plugin-dir; other workers load their host's install themselves.
+  if (box.name === 'none') return { box, plugin: worker.agent === 'claude' ? workerPlugin('claude') : PLUGIN, dirs: worker.agent === 'claude' ? pluginDirs(plugins) : [], credentials: null };
   if (!box.engine && worker.agent !== 'claude') throw refusal(`refused start: ${box.name}: runs Claude Code workers only, and ${worker.agent === 'opencode' ? 'an OpenCode worker is untested inside it' : `${worker.agent} starts a sandbox of its own, which ${box.name} cannot nest`}`);
+  const plugin = workerPlugin(worker.agent);
   const dirs = worker.agent === 'claude' ? [...new Set([...pluginDirs(plugins, box.name), ...claudeDependencyPluginDirs()])] : [];
   const cli = executable(agent(worker.agent).program);
   // A container runs the pinned CLI the host's names.
@@ -797,10 +809,10 @@ export function sandboxOf(worker: Worker, name: string | undefined, plugins: str
   // An agent without a token of its own runs in no sandbox but none, refused before any credential is read.
   const own = agent(worker.agent).token;
   if (!own) throw refusal(`refused start: ${box.name}: runs no ${worker.agent} worker`);
-  const credentials = credentialsOf(box, own, repo, cli ? [cli] : [], dirs, bound);
+  const credentials = credentialsOf(box, own, repo, cli ? [cli] : [], [plugin, ...dirs], bound);
   const checked = box.check(credentials.writable);
   if ('refused' in checked) throw refusal(`refused start: ${box.name}: ${checked.refused}`);
-  return { box, dirs, credentials, ...(checked.program ? { program: checked.program } : {}) };
+  return { box, plugin, dirs, credentials, ...(checked.program ? { program: checked.program } : {}) };
 }
 
 // The signing key, written once before run starts to signing/key in the job folder: outside the folders the sandbox writes, read-only,
@@ -1062,19 +1074,19 @@ async function endLingering(dir: string, hidden: string[]) {
 }
 
 // The sandbox job of a job in folder dir, its worktree and clone (repo), with what sandboxOf gave for it. It holds no token.
-export const boxJobOf = (dir: string, worktree: string, repo: string, { dirs, credentials, program: boxProgram }: Pick<ReturnType<typeof sandboxOf>, 'dirs' | 'credentials' | 'program'>, reads: string[] = []): SandboxJob =>
-  ({ dir, worktree, repo, plugin: PLUGIN, plugins: dirs, read: [process.execPath], ...(reads.length ? { outputs: reads } : {}), configHome: configHome(process.env), domains: credentials?.domains ?? [], ...(credentials?.network ? { network: credentials.network } : {}), ...(boxProgram ? { program: boxProgram } : {}), ...(credentials ? { git: credentials.git } : {}) });
+export const boxJobOf = (dir: string, worktree: string, repo: string, { plugin, dirs, credentials, program: boxProgram }: Pick<ReturnType<typeof sandboxOf>, 'plugin' | 'dirs' | 'credentials' | 'program'>, reads: string[] = []): SandboxJob =>
+  ({ dir, worktree, repo, plugin, scripts: PLUGIN, plugins: dirs, read: [process.execPath], ...(reads.length ? { outputs: reads } : {}), configHome: configHome(process.env), domains: credentials?.domains ?? [], ...(credentials?.network ? { network: credentials.network } : {}), ...(boxProgram ? { program: boxProgram } : {}), ...(credentials ? { git: credentials.git } : {}) });
 
 // Runs the worker's CLI for job in worktree under a detached run of its own, with TMPDIR in the job's folder, a Claude Code worker
 // with workerSettings in the job's settings.json, inside box (sandboxOf) with its credentials, and writes job.json. The signing key is
 // staged first. A sandboxed run starts in the job folder with the variables runEnv takes and no Node.js options, and gets the tokens,
 // and a GitHub App's renewal input, on its stdin, never in its argv or env. A sandbox that does not start for this job (probe) refuses
 // the start.
-function launch(job: string, dir: string, worktree: string, gitDir: string, repo: string, branch: string, worker: Worker, { box, dirs, credentials, program: boxProgram }: ReturnType<typeof sandboxOf>, account: string | undefined, given: string | undefined, reads: string[]) {
+function launch(job: string, dir: string, worktree: string, gitDir: string, repo: string, branch: string, worker: Worker, { box, plugin, dirs, credentials, program: boxProgram }: ReturnType<typeof sandboxOf>, account: string | undefined, given: string | undefined, reads: string[]) {
   const cli = program(agent(worker.agent).program);
   if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(worktree, [], credentials ? PLUGINS_MS : undefined, account, reads), null, 2)}\n`);
   if (credentials) stageKey(dir, credentials.key);
-  const boxJob = boxJobOf(dir, worktree, repo, { dirs, credentials, ...(boxProgram ? { program: boxProgram } : {}) }, reads);
+  const boxJob = boxJobOf(dir, worktree, repo, { plugin, dirs, credentials, ...(boxProgram ? { program: boxProgram } : {}) }, reads);
   mkdirSync(tempOf(job), { recursive: true, mode: 0o700 });
   const env = { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: tempOf(job) };
   const boxEnv = Object.fromEntries(Object.entries(env).filter(([k]) => runEnv(k)));

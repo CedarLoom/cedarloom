@@ -16,7 +16,7 @@ import { claudeDependencyPluginDirs } from '../../core/skills.mts';
 import { accountsProvider } from '../accounts/contract.mts';
 import { agent } from '../agent/contract.mts';
 import { configDir } from '../agent/opencode.mts';
-import { accountOf, boxJobOf, capabilitiesAgent, composeProject, credentialsInput, git, PLUGIN, pluginDirs, PLUGINS_MS, pluginsOf, probe, quoted, refusal, removeJob, renewal, runEnv, sandboxOf, stageKey, startJob, stateDir, tokensOf, workerEnv, workerSettings } from './plain.mts';
+import { accountOf, boxJobOf, capabilitiesAgent, composeProject, credentialsInput, git, pluginDirs, PLUGINS_MS, pluginsOf, probe, quoted, refusal, removeJob, renewal, runEnv, sandboxOf, stageKey, startJob, stateDir, tokensOf, workerEnv, workerPlugin, workerSettings } from './plain.mts';
 import { EXCLUDED, PROMPT, readResult, writeBrief, type Result } from './worker-files.mts';
 import { program, readJob, groupAlive, signalGroup, writeJob } from './process.mts';
 import { sandbox, type Command, type SandboxJob } from '../sandbox/contract.mts';
@@ -109,7 +109,7 @@ function start(argv: string[]) {
     // With the deny rules and plugin allowlist of a plain worker; extension agent plugins (and CedarLoom under cswap --account)
     // load via --plugin-dir after --settings, and under srt its wrap passes them.
     if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify({ ...workerSettings(worktree, [], boxed ? PLUGINS_MS : undefined, account, reads), ...settings }, null, 2)}\n`);
-    const extra = worker.agent === 'claude' ? ['--settings', join(dir, 'settings.json'), ...(boxed ? [] : (account ? [...new Set([PLUGIN, ...claudeDependencyPluginDirs(), ...dirs])] : dirs).flatMap((d) => ['--plugin-dir', d]))] : [];
+    const extra = worker.agent === 'claude' ? ['--settings', join(dir, 'settings.json'), ...(boxed ? [] : (account ? [...new Set([workerPlugin('claude'), ...claudeDependencyPluginDirs(), ...dirs])] : dirs).flatMap((d) => ['--plugin-dir', d]))] : [];
     const cliArgs = agent(worker.agent).args(worker, 'session', PROMPT, extra);
     const execArgv = account ? (() => { const w = accountsProvider('cswap').wrap!(account, cliArgs); return [w.file, ...w.args]; })() : [cli, ...cliArgs];
     // From the probe on, a failed start ends a runner that took no tokens, and what srt made for the job goes with the rollback.

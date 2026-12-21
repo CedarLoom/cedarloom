@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { after, test } from 'node:test';
 import { build, bundleProblems } from './build.mjs';
 
@@ -67,6 +68,31 @@ test('a bundle runs its hooks, its session provider and its packages from its ow
     const yaml = spawnSync(process.execPath, ['--input-type=module', '-e', "import { parse } from 'yaml'; console.log(parse('a: 1').a);"], { cwd: join(out, 'plugins/codex/core'), env, encoding: 'utf8' });
     assert.equal(yaml.stdout.trim(), '1', yaml.stderr);
     assert.ok(readdirSync(join(out, 'plugins/codex/node_modules/yaml/licenses')).length > 0);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('a bundle finds the plugin of another host\'s worker in that host\'s install', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'host-bundles-installs-'));
+  try {
+    const bundle = (host, path) => import(pathToFileURL(join(out, 'plugins', host, path)).href);
+    const { hostPlugin } = await bundle('claude-code', 'providers/agent/installs.mjs');
+    const { hooksOff } = await bundle('claude-code', 'providers/agent/opencode.mjs');
+    const env = { HOME: home, CODEX_HOME: join(home, '.codex'), OPENCODE_CONFIG_DIR: join(home, 'opencode'), PATH: '' };
+    assert.equal(realpathSync(hostPlugin('claude', env)), realpathSync(join(out, 'plugins/claude-code')));
+    assert.equal(hostPlugin('codex', env), null);
+    const codex = join(home, '.codex/plugins/cache/cedarloom/cedarloom/1.2.3');
+    cpSync(join(out, 'plugins/codex'), codex, { recursive: true });
+    assert.equal(hostPlugin('codex', env), codex);
+    writeFileSync(join(codex, 'core/release.json'), JSON.stringify({ version: '1.2.3' }));
+    assert.equal(hostPlugin('codex', env), null);
+    mkdirSync(env.OPENCODE_CONFIG_DIR);
+    const config = (folder) => writeFileSync(join(env.OPENCODE_CONFIG_DIR, 'opencode.json'), JSON.stringify({ plugins: [folder] }));
+    config(join(out, 'plugins/claude-code'));
+    assert.match(hooksOff(env) ?? '', /cedarloom setup/);
+    config(join(out, 'plugins/opencode'));
+    assert.equal(hooksOff(env), null);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

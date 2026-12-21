@@ -183,6 +183,8 @@ function provider(engine: string): SandboxProvider {
       const mounts = [
         at(home, false), at(tmp, false), ...(app ? [at(app, true)] : []),
         ...[key, join(worktree, '.cedarloom', 'brief.md')].map((p) => at(p, true)), ...own.mounts,
+        // The scripts the brief names by the watcher's plugin folder, at that path, where the worker's own plugin is not mounted there.
+        ...(agent === 'claude' && plugins.includes(must(job.scripts)) ? [] : [at(must(job.scripts), true)]),
         ...configFiles(job.configHome).map((f) => bind(f.real, f.at, true)),
         ...outputReads(job).map((o) => bind(o.real, o.at, true)),
       ];
