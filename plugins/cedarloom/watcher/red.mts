@@ -15,12 +15,13 @@ import { type FlowHooks, pickAt, pickTemplate, RERUN_ASKED, startFlowRun } from 
 import { nonColabCandidates } from './colab-routing.mts';
 import { admitted, queue, scopeHeld } from './starts.mts';
 import { ownerIssue } from './ends.mts';
+import { sameRepo } from '../shared/repository.mts';
 
 // The CI runs of head that repo's own pushes and pull requests started, the newest of each workflow and event.
 export function newestRuns(repo: string, head: string): CiRun[] {
   const newest = new Map<string, CiRun>();
   for (const r of repositoryOf(repo).headRuns(repo, head)) {
-    if (r.headRepository?.toLowerCase() !== repo.toLowerCase()) continue;
+    if (!sameRepo(r.headRepository, repo)) continue;
     const k = `${r.workflowId} ${r.event}`;
     if (!newest.has(k) || (newest.get(k)?.createdAt ?? '') < r.createdAt) newest.set(k, r);
   }

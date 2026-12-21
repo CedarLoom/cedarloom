@@ -32,6 +32,7 @@ import { FlowNotFoundError } from '../core/flows.mts';
 import { holdsHuman, ownerCleared } from '../core/verdict.mts';
 import { filedPlan } from './runs.mts';
 import { redRunEnded } from './red.mts';
+import { sameRepo } from '../shared/repository.mts';
 
 // The config facts of a worker brief for the build candidate admitted() picked (config.mts configFacts), with the usage reading
 // it picked by, none without one, as startWorker then starts nothing. cfg is the loader's JSON of the whole resolved config, of
@@ -56,7 +57,7 @@ export function pollIssues(repo: string, clone: () => string, base: string, head
 // The ready issues of home, the repository itself or an outside tracker whose issues build in repo.
 function pollTracker(repo: string, home: string, clone: () => string, base: string, head: string | undefined, prs: Pr[], cfg: Config, writes: (login: string | undefined) => boolean, poll: Poll, queued: Queued[], labelled: boolean) {
   const { trustedAuthors, models: { build } } = cfg;
-  const inside = home.toLowerCase() === repo.toLowerCase();
+  const inside = sameRepo(home, repo);
   // An issue as its queue entry writes it.
   const ref = (n: number) => refOf(home, n, queued[0]?.key === true);
   const names = labelsOf(repo);
@@ -251,7 +252,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       // Read again as it starts: its text, author and state now, not those of the listing.
       const item = trackerOf(home).read(home, n, !inside);
       // A transferred issue redirects to its new repository, whose trust this read does not decide.
-      if (item.pullRequest || item.number !== n || item.state !== 'OPEN' || item.repo.toLowerCase() !== home.toLowerCase()) return hold(`not started: it is no longer an open issue of ${home}`, null);
+      if (item.pullRequest || item.number !== n || item.state !== 'OPEN' || !sameRepo(item.repo, home)) return hold(`not started: it is no longer an open issue of ${home}`, null);
       // Its labels now: a session that claimed it, the owner who took it or took its label off since the listing holds it.
       const has = item.labels.map((l) => l.name.toLowerCase());
       const claimed = [names.session, names.needsHuman, names.deferred].find((l) => has.includes(l.toLowerCase()));
@@ -348,7 +349,7 @@ export function pollShape(repo: string, clone: () => string, base: string, cfg: 
     if (!writes(by ?? undefined)) { note(poll, at, `no shape run: ${by ?? 'an unknown account'} added ${label} without write access`); continue; }
     // Read again as it starts: its text, author, state and labels now, not those of the listing.
     const item = trackerOf(repo).read(repo, n);
-    if (item.pullRequest || item.number !== n || item.state !== 'OPEN' || item.repo.toLowerCase() !== repo.toLowerCase()) continue;
+    if (item.pullRequest || item.number !== n || item.state !== 'OPEN' || !sameRepo(item.repo, repo)) continue;
     const has = item.labels.map((l) => l.name);
     if (!has.some((l) => sameLabel(l, label)) || has.some((l) => [names.session, names.needsHuman].some((name) => sameLabel(l, name)))) continue;
     if (!trusted(item)) {
@@ -397,8 +398,8 @@ export function releaseStaleClaims(repo: string, cfg: Config, poll: Poll) {
   const names = labelsOf(repo);
   const tracker = trackerOf(repo);
   const chained = chainHeld(repo);
-  const tracked = (n: number) => poll.jobs.some((j) => !j.handled && j.issue === n && homeOf(j).toLowerCase() === repo.toLowerCase())
-    || open.some((r) => r.issue === n && issueHome(r).toLowerCase() === repo.toLowerCase()) || chained.has(n)
+  const tracked = (n: number) => poll.jobs.some((j) => !j.handled && j.issue === n && sameRepo(homeOf(j), repo))
+    || open.some((r) => r.issue === n && sameRepo(issueHome(r), repo)) || chained.has(n)
     || Object.hasOwn(poll.takes.claims, key(repo, n));
   for (const { number: n } of tracker.list(repo, { state: 'open', label: names.session, limit: 100 })) {
     if (tracked(n)) continue;
@@ -413,7 +414,7 @@ export function releaseStaleClaims(repo: string, cfg: Config, poll: Poll) {
   }
 }
 // The issues of repo, a repository or an outside tracker, an open flow run holds, also one whose claim was not labelled: not read again.
-const takenIn = (repo: string) => new Set(openFlowRuns().filter((r) => issueHome(r).toLowerCase() === repo.toLowerCase()).map((r) => r.issue));
+const takenIn = (repo: string) => new Set(openFlowRuns().filter((r) => sameRepo(issueHome(r), repo)).map((r) => r.issue));
 // Who last added label to an issue, from the timeline, read again only once the issue changed.
 // Whether a label of home is a model override label: of the model, effort or vendor prefix (labels.model, labels.effort, labels.vendor).
 const isOverrideLabel = (home: string, name: string) => {
@@ -460,7 +461,7 @@ function runModels(home: string, n: number, task: string, labels: string[], risk
     // The task's jobs: the issue's, and those of its pull requests (caps.mts keysOf), as the uncapped label's window takes them.
     const key = `${home.toLowerCase()}#${n}`;
     const ends = readTasks(TASKS).flatMap((e) => (e.event === 'ended' ? [e] : []));
-    const ofIssue = (e: { repo: string; tracker?: string | undefined; issue?: number | null | undefined }) => (e.tracker ?? e.repo).toLowerCase() === home.toLowerCase() && e.issue === n;
+    const ofIssue = (e: { repo: string; tracker?: string | undefined; issue?: number | null | undefined }) => sameRepo(e.tracker ?? e.repo, home) && e.issue === n;
     const prs = new Set([...ends.filter((e) => ofIssue(e) && e.pr !== null), ...poll.jobs.filter((j) => j.pr !== undefined && keysOf(j, poll.jobs).includes(key))].map((e) => `${e.repo.toLowerCase()}#${e.pr}`));
     const ran = [
       ...ends.filter((e) => ofIssue(e) || (e.pr !== null && prs.has(`${e.repo.toLowerCase()}#${e.pr}`))).map((e) => [Date.parse(e.start), Date.parse(e.at)]),
@@ -704,7 +705,7 @@ export function followChains(repo: string, clone: () => string, base: string, cf
   for (const runId of Object.keys(readJson<Record<string, string>>(UNSETTLED, {}))) {
     const { events } = readJournal(runId);
     const parent = events.length ? reduceRun(runId, events) : null;
-    if (parent === null || parent.status !== 'ended' || (parent.repo ?? '').toLowerCase() !== repo.toLowerCase() || !chainGoesOn(parent)) continue;
+    if (parent === null || parent.status !== 'ended' || !sameRepo(parent.repo, repo) || !chainGoesOn(parent)) continue;
     const own = parent.issue!, next = parent.next[0]!, at = `${repo}#${own}`;
     // The step whose end led to the run's end: only what it filed goes on, from its own start.
     const last = parent.steps.filter((x) => x.endedAt !== null).sort((a, b) => Date.parse(a.endedAt!) - Date.parse(b.endedAt!)).at(-1);
@@ -723,7 +724,7 @@ export function followChains(repo: string, clone: () => string, base: string, cf
     }
     if (waits) continue;
     try {
-      if (!openFlowRuns().some((r) => r.issue === own && issueHome(r).toLowerCase() === repo.toLowerCase())) dropLabel(repo, own, 'issue', labels.session);
+      if (!openFlowRuns().some((r) => r.issue === own && sameRepo(issueHome(r), repo))) dropLabel(repo, own, 'issue', labels.session);
       unsettled(parent.runId, true);
     } catch (e) { note(poll, at, `flow run ${parent.runId}: its chain's end not settled, tried again next poll: ${message(e)}`, 'warn'); }
   }
@@ -735,7 +736,7 @@ function chainHeld(repo: string): Set<number> {
     try {
       const { events } = readJournal(runId);
       const s = events.length ? reduceRun(runId, events) : null;
-      return s !== null && s.status === 'ended' && chainGoesOn(s) && (s.repo ?? '').toLowerCase() === repo.toLowerCase() ? [s.issue!] : [];
+      return s !== null && s.status === 'ended' && chainGoesOn(s) && sameRepo(s.repo, repo) ? [s.issue!] : [];
     } catch { return []; }
   }));
 }
@@ -773,10 +774,10 @@ function linkRefusal(repo: string, n: number, own: number, since: string, labels
     log(`${repo}#${n}: not read for its chain's next run, tried again next poll: ${message(e)}`, 'warn');
     return 'wait';
   }
-  if (item.pullRequest || item.number !== n || item.repo.toLowerCase() !== repo.toLowerCase()) return `#${n} is no issue of ${repo}`;
+  if (item.pullRequest || item.number !== n || !sameRepo(item.repo, repo)) return `#${n} is no issue of ${repo}`;
   if (item.state !== 'OPEN') return `#${n} is closed`;
   if (n !== own && !(Date.parse(item.at) >= Date.parse(since))) return `#${n} was not filed by the step that ended the run`;
-  if (openFlowRuns().some((r) => r.issue === n && issueHome(r).toLowerCase() === repo.toLowerCase())) return 'another flow run holds it';
+  if (openFlowRuns().some((r) => r.issue === n && sameRepo(issueHome(r), repo))) return 'another flow run holds it';
   const claimed = item.labels.find((l) => (n === own ? [labels.needsHuman] : [labels.session, labels.needsHuman]).some((name) => sameLabel(l.name, name)));
   if (claimed) return `it has ${claimed.name}`;
   if (!trusted(item)) {

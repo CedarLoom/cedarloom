@@ -42,6 +42,7 @@ import { factsOf, flowHooks, followChains, ownerAdded, pollIssues, pollShape, re
 import { labelRisk } from './ready.mts';
 import { fireTriggers } from './trigger-runner.mts';
 import { pollAnalyze } from './runs.mts';
+import { sameRepo } from '../shared/repository.mts';
 
 export const ALERT_POLL = 10 * 60_000;
 // The risk class of an alert fix's flow run: a security fix, critical, with its security review.
@@ -50,7 +51,7 @@ const ALERT_RISK: Risk = 'critical';
 const ISSUES_PER_POLL = 10;
 // Whether a person's take holds pull request n of repo, whose head is branch: a job of it taken now, or a key of it claimed in an open run journal
 // (poll.takes), also once its job ended (a take during the poll that ended it).
-const prJobs = (poll: Pick<Poll, 'jobs'>, repo: string, n: number, branch: string) => poll.jobs.filter((j) => j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === branch : j.pr === n));
+const prJobs = (poll: Pick<Poll, 'jobs'>, repo: string, n: number, branch: string) => poll.jobs.filter((j) => sameRepo(j.repo, repo) && (j.pr === undefined ? j.branch === branch : j.pr === n));
 // The task keys of pull request n of repo, whose head is branch: its own and those of its jobs.
 const prKeys = (poll: Pick<Poll, 'jobs'>, repo: string, n: number, branch: string) => [`${repo.toLowerCase()}#${n}`, ...prJobs(poll, repo, n, branch).flatMap((j) => keysOf(j, poll.jobs))];
 function prTaken(poll: Pick<Poll, 'jobs' | 'takes'>, repo: string, n: number, branch: string): boolean {
@@ -206,7 +207,7 @@ export function merge(repo: string, n: number, head: string, base: string, queue
 // The run a pull request's next run continues in (startWorker): its newest job, once the watcher stopped it at its usage cap and handled
 // its end; null otherwise, also once a later run started on it.
 export function cappedRun<J extends Pick<Job, 'repo' | 'pr' | 'capped' | 'handled' | 'waitedOut' | 'stopped' | 'closed' | 'stuck'>>(jobs: J[], repo: string, pr: number): J | null {
-  const last = jobs.findLast((j) => j.pr === pr && j.repo.toLowerCase() === repo.toLowerCase());
+  const last = jobs.findLast((j) => j.pr === pr && sameRepo(j.repo, repo));
   return (last?.capped && last.handled) || (last?.waitedOut && !last.handled && !last.stopped && !last.closed && !last.stuck) ? last : null;
 }
 // The revert rate of agent in tasks.jsonl (grade.mts revertRate), or unread where it cannot be read: the error goes to the log alone,
@@ -224,7 +225,7 @@ const revertOf = (agent: string) => {
 // of pr with an agent that is no follow-up, regenerate or schedule, as a build continued past its usage cap may run on another agent.
 // shortcut: read again on every poll a medium grade waits outside mergeHours; keep it per head in memory once those reads add up.
 // Whether job is a build job of pr of repo (no follow-up, regenerate or schedule), by its pull request, else its branch.
-const buildOf = (repo: string, pr: Pr) => (j: Job) => j.repo.toLowerCase() === repo.toLowerCase() && !j.followUp && !j.regenerate && !j.schedule && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number);
+const buildOf = (repo: string, pr: Pr) => (j: Job) => sameRepo(j.repo, repo) && !j.followUp && !j.regenerate && !j.schedule && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number);
 // Whether run is a red fix's (flow-runner.mts redOf), false where its start cannot be read.
 const redFix = (run: RunState) => { try { return redOf(run) !== null; } catch { return false; } };
 function mergeGrade(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<typeof flowRunsOf>, labelledCritical: boolean, self: string, appBot?: string | null): Graded {
@@ -287,7 +288,7 @@ const runsOf = (poll: Poll): RunState[] => listedOf(poll).runs;
 // The flow runs of repo whose pull request is pr, as this poll read the journals, and an open one on its branch that recorded no pull
 // request yet (one it opened before the record), never for a fork's pull request; oldest first. critical: one ran at class critical.
 const flowRunsOf = (poll: Poll, repo: string, pr: { number: number; headRefName: string; isCrossRepository?: boolean }): RunState[] & { critical: boolean } => {
-  const runs = runsOf(poll).filter((r) => isFlowRun(r.runId) && r.repo?.toLowerCase() === repo.toLowerCase() && (r.pr === pr.number || (r.pr === null && r.status === 'open' && !pr.isCrossRepository && r.branch === pr.headRefName))).sort((a, b) => (a.startedAt ?? '').localeCompare(b.startedAt ?? ''));
+  const runs = runsOf(poll).filter((r) => isFlowRun(r.runId) && sameRepo(r.repo, repo) && (r.pr === pr.number || (r.pr === null && r.status === 'open' && !pr.isCrossRepository && r.branch === pr.headRefName))).sort((a, b) => (a.startedAt ?? '').localeCompare(b.startedAt ?? ''));
   return Object.assign(runs, { critical: runs.some((r) => r.risk === 'critical') });
 };
 // The review gate of pr at risk (decide's review), null where risk is routine or its gates review nothing: the standing of its head by
@@ -299,7 +300,7 @@ function reviewGate(repo: string, clone: () => string, pr: Pr, cfg: Config, poll
   const gate = cfg.flow.gates[risk];
   const required = reviewAfterOf(risk, cfg);
   const rules = new Set(RISKS.slice(RISKS.indexOf(risk)).map((r) => ruleHashOf(r, cfg.flow.gates[r])));
-  const verdicts = ((v) => (holdsHuman(v) ? ownerCleared(v, answered().labelled, answered().unlabelled) : v))(runsOf(poll).filter((r) => r.repo?.toLowerCase() === repo.toLowerCase() && (r.pr === null ? r.branch === pr.headRefName : r.pr === pr.number)).flatMap((r) => r.verdicts).filter((v) => rules.has(v.ruleHash)));
+  const verdicts = ((v) => (holdsHuman(v) ? ownerCleared(v, answered().labelled, answered().unlabelled) : v))(runsOf(poll).filter((r) => sameRepo(r.repo, repo) && (r.pr === null ? r.branch === pr.headRefName : r.pr === pr.number)).flatMap((r) => r.verdicts).filter((v) => rules.has(v.ruleHash)));
   if (!required && !holdsHuman(verdicts)) return null;
   if (!verdicts.length) return { standing: { valid: false, failed: false, recheck: null }, fixRounds: gate.fixRounds };
   if (!BRANCH.test(pr.baseRefName) || !BRANCH.test(pr.headRefName)) throw new Error('a branch has no plain name');
@@ -383,7 +384,7 @@ function startRegenerate(repo: string, clone: string, pr: Pr, f: Extract<Decisio
   const tip = (branch: string) => git('rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`).trim();
   const head = tip(pr.headRefName), base = tip(pr.baseRefName);
   if (head !== pr.headRefOid) return null;
-  if (poll.jobs.some((j) => j.regenerate?.base === base && j.head === head && j.pr === pr.number && j.repo.toLowerCase() === repo.toLowerCase())) return null;
+  if (poll.jobs.some((j) => j.regenerate?.base === base && j.head === head && j.pr === pr.number && sameRepo(j.repo, repo))) return null;
   // The config the dev container CLI reads first.
   const config = DEV_CONFIGS.find((path) => { try { git('cat-file', '-e', `${base}:${path}`); return true; } catch { return false; } });
   if (config === undefined) return null;
@@ -495,7 +496,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
   const unreadJournal = listedOf(poll).unreadable.find((u) => isFlowRun(u.runId));
   let unread = unreadJournal ? `flow run ${unreadJournal.runId}'s journal not read: ${unreadJournal.error}` : undefined;
   const unsettledRuns = readJson<Record<string, string>>(UNSETTLED, {});
-  const inRuns = new Set(runsOf(poll).filter((r) => r.repo?.toLowerCase() === repo.toLowerCase() && isFlowRun(r.runId) && (r.status === 'open' || Object.hasOwn(unsettledRuns, r.runId))).flatMap((r) => {
+  const inRuns = new Set(runsOf(poll).filter((r) => sameRepo(r.repo, repo) && isFlowRun(r.runId) && (r.status === 'open' || Object.hasOwn(unsettledRuns, r.runId))).flatMap((r) => {
     try { return alertsOf(r).alerts; } catch (e) { unread ??= `flow run ${r.runId}'s start not read: ${message(e)}`; return []; }
   }));
   // An alert's entry holds it while it names an owner issue, or a holder still there: a flow run of the journal, or a job of jobs.json
@@ -675,7 +676,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // Only the pull requests the watcher's workers opened count toward maxOpenPullRequests: one a job of jobs.json other than a follow-up
   // opened, by its number or, before it is linked, its branch, and one on the branch of a worker that runs.
   const worker = (pr: Pick<Pr, 'number' | 'headRefName' | 'isCrossRepository'>) => !pr.isCrossRepository
-    && (poll.jobs.some((j) => j.repo.toLowerCase() === repo.toLowerCase() && !j.followUp && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number)) || poll.running.has(branchKey(repo, pr.headRefName)));
+    && (poll.jobs.some((j) => sameRepo(j.repo, repo) && !j.followUp && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number)) || poll.running.has(branchKey(repo, pr.headRefName)));
   // A full list may leave out some of the workers' own: besides it, the watcher's (and its configured GitHub App bot's) are read on
   // their own, up to 1000, the highest maxOpenPullRequests (MAX_OPEN in config.mts), each as the list's object where it has one, so a
   // label this poll changes on it counts.
@@ -695,7 +696,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // counted, with its labels of the last count where it had one, until the login is read (retireClosed drops the job of a closed one).
   const last = poll.scoped.get(repo.toLowerCase())?.mine ?? [];
   const kept = prs.length === 200 && namesOf(repo).repository === 'github' && poll.appBot === undefined
-    ? [...new Set(poll.jobs.flatMap((j) => (j.repo.toLowerCase() === repo.toLowerCase() && !j.followUp && !j.closed && j.pr !== undefined ? [j.pr] : [])))]
+    ? [...new Set(poll.jobs.flatMap((j) => (sameRepo(j.repo, repo) && !j.followUp && !j.closed && j.pr !== undefined ? [j.pr] : [])))]
       .filter((n) => !listedMine.some((c) => c.number === n)).map((n) => last.find((pr) => pr.number === n) ?? { number: n, labels: [] })
     : [];
   const mine = [...listedMine, ...kept];
@@ -778,14 +779,14 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   }
   // A default branch no longer red ends its merges hold (cedarloom overview), also while GitHub's state stays red for a push-only run.
   if (configRead && red === null && defaultHead && notes.get(`${repo} ${base}`.toLowerCase())?.hold === 'merges') note(poll, `${repo} ${base}`, `not red at ${defaultHead.oid.slice(0, 7)}, merges go on`);
-  const ofRepo = (j: Job) => j.repo.toLowerCase() === repo.toLowerCase();
+  const ofRepo = (j: Job) => sameRepo(j.repo, repo);
   let adoptedRed: number | null = null;
   // The repository's red fix runs, oldest first, each with the commit it fixes. No second fix starts for a commit a red fix's run took,
   // also after a restart: a flow run of repo without an issue whose start cannot be read may be a red fix's, as may a flow run journal
   // that cannot be read, so then none starts this poll.
   const unreadJournal = listedOf(poll).unreadable.find((u) => isFlowRun(u.runId));
   let redUnread = unreadJournal ? `flow run ${unreadJournal.runId}'s journal not read: ${unreadJournal.error}` : undefined;
-  const redFixRuns: RedFix[] = runsOf(poll).filter((r) => isFlowRun(r.runId) && r.issue === null && r.repo?.toLowerCase() === repo.toLowerCase()).flatMap((run) => {
+  const redFixRuns: RedFix[] = runsOf(poll).filter((r) => isFlowRun(r.runId) && r.issue === null && sameRepo(r.repo, repo)).flatMap((run) => {
     try { const fixed = redOf(run); return fixed ? [{ run, red: fixed }] : []; } catch (e) { redUnread ??= `flow run ${run.runId}'s start not read: ${message(e)}`; return []; }
   }).sort((a, b) => (a.run.startedAt ?? '').localeCompare(b.run.startedAt ?? ''));
   if (red !== null && !poll.red.get(repo.toLowerCase())?.fixed && !redFixRuns.some((f) => f.red.oid === red)) {
@@ -905,7 +906,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       // The run that holds the pull request's owner gate (GateHolder): its open flow run as this poll read it. waits: the run waits at a
       // gate of its own step, the owner's decision there.
       const holder = (): (GateHolder & { waits?: boolean }) | null => {
-        const run = openFlowRuns(runsOf(poll)).find((r) => r.repo?.toLowerCase() === repo.toLowerCase() && r.pr === pr.number);
+        const run = openFlowRuns(runsOf(poll)).find((r) => sameRepo(r.repo, repo) && r.pr === pr.number);
         return run ? { runId: run.runId, since: run.startedAt ?? '', waits: Object.values(run.gates).some((g) => g.status === 'open' && g.step !== undefined) } : null;
       };
       // Whether the owner approved the owner gate of head (`cedarloom gate approve`) in the run that holds it; only where no worker that
@@ -1073,7 +1074,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             // A follow-up on a pull request a critical flow run opened, a red fix's included, is critical work too, and one on a red fix
             // branch is part of that fix, which goes first (hostRoom).
             const isCritical = (!f.resume && hasLabel(pr, names.needsHuman)) || flowRuns.critical || labelledCritical;
-            const builtJob = poll.jobs.findLast((j) => !j.followUp && !j.closed && j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
+            const builtJob = poll.jobs.findLast((j) => !j.followUp && !j.closed && sameRepo(j.repo, repo) && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
             const prRisk: Risk = isCritical ? 'critical' : builtJob?.role?.risk ?? 'elevated';
             const prBuild = cfg.models.levels?.build[prRisk] ?? cfg.models.build;
             const hasCapped = cappedRun(poll.jobs, repo, pr.number) !== null;
@@ -1339,7 +1340,7 @@ function pollPlans(repo: string, cfg: Config) {
 // default branch base is fetched into the clone and its commits since the oldest such merge read, only while one waits.
 function pollAfterMerge(repo: string, clone: () => string, base: string) {
   if (!BRANCH.test(base)) return;
-  const events = readTasks(TASKS).filter((e) => e.repo.toLowerCase() === repo.toLowerCase());
+  const events = readTasks(TASKS).filter((e) => sameRepo(e.repo, repo));
   const waiting = (event: 'reverted' | 'fixed-after', days: number) => {
     const since = new Date(Date.now() - days * 24 * HOUR).toISOString();
     const marked = new Set(events.flatMap((e) => (e.event === event ? [e.merge] : [])));
@@ -1416,7 +1417,7 @@ function closeTask(repo: string, n: number, issue: number | null): Event {
 // which salvages that work daysKept days after the close. A job it drops leaves jobs.json at once, so a worker without a sandbox among
 // them is recorded (common.mts UNSANDBOXED) before this poll reads any owner gate approval.
 export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName' | 'isCrossRepository'>[], poll: Poll) {
-  const ofRepo = (j: Job) => j.repo.toLowerCase() === repo.toLowerCase();
+  const ofRepo = (j: Job) => sameRepo(j.repo, repo);
   const drop = (job: Job) => { poll.jobs.splice(poll.jobs.indexOf(job), 1); writeJobs(poll.jobs); };
   const open = new Set(prs.map((pr) => pr.number));
   // A fork's pull request on the same branch name is not the worker's.
@@ -1476,11 +1477,11 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName
     settled = new Set(list);
   } catch (e) { note(poll, `${repo} flow run outside issues`, `none closed: ${OUTSIDE_CLOSED} not read: ${message(e)}`, 'warn'); }
   const outside = (r: RunState) => settled !== null && r.tracker !== null && r.issue !== null && !settled.has(r.runId);
-  const due = runsOf(poll).filter((r) => isFlowRun(r.runId) && r.repo?.toLowerCase() === repo.toLowerCase() && r.pr !== null && !open.has(r.pr) && (event(r) || outside(r)));
+  const due = runsOf(poll).filter((r) => isFlowRun(r.runId) && sameRepo(r.repo, repo) && r.pr !== null && !open.has(r.pr) && (event(r) || outside(r)));
   if (!due.length) return;
   if (due.some(event)) {
     try {
-      for (const e of readTasks(TASKS)) if (e.event === 'closed' && e.repo.toLowerCase() === repo.toLowerCase() && e.pr !== null) closedSeen.add(seen(e.pr));
+      for (const e of readTasks(TASKS)) if (e.event === 'closed' && sameRepo(e.repo, repo) && e.pr !== null) closedSeen.add(seen(e.pr));
     } catch (e) { return note(poll, `${repo} flow run pull requests`, `closed events not read: ${message(e)}`, 'warn'); }
   }
   for (const r of due) {
@@ -1514,7 +1515,7 @@ const OUTSIDE_CLOSED = join(DIR, 'outside-closed.json');
 // that issue. Another author's text stays as it is. The log line, or null when nothing changed.
 export function closeLine(repo: string, n: number, issue: number, self: string, appBot?: string | null): string | null {
   const pr = repositoryOf(repo).pullRequest(repo, n);
-  if (pr.state !== 'OPEN' || !isOwnAuthor(pr.author?.login, self, appBot) || repositoryOf(repo).closingIssues(repo, n).some((i) => i.number === issue && i.repo.toLowerCase() === repo.toLowerCase())) return null;
+  if (pr.state !== 'OPEN' || !isOwnAuthor(pr.author?.login, self, appBot) || repositoryOf(repo).closingIssues(repo, n).some((i) => i.number === issue && sameRepo(i.repo, repo))) return null;
   repositoryOf(repo).editPullRequestBody(repo, n, `${pr.body.trimEnd()}\n\nCloses ${repo}#${issue}\n`);
   return `no closing reference to #${issue}, Closes ${repo}#${issue} added to the body`;
 }

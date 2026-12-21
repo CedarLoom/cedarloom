@@ -59,6 +59,7 @@ import { admitted, capabilitiesOf, endWaits, provider, queue, resolveRoomBeforeS
 import { sessionOf } from '../shared/order.mts';
 import { nonColabCandidates } from './colab-routing.mts';
 import { gitFolderState, snapshotWorktree, verifyWriteAccess, type WorktreeSnapshot } from './write-access.mts';
+import { sameRepo } from '../shared/repository.mts';
 const { excludeIn, sandboxOrigin, clearRun, excluded: EXCLUDED, pullRequestFields: PR_FIELDS } = workerTools;
 
 // The plugin's folder, which a static script's path is relative to.
@@ -1647,7 +1648,7 @@ function answered(job: Job, state: RunState, poll: Poll, repos: [string, string 
   const repo = state.repo ?? '';
   if (state.issue === null) return false;
   try {
-    if (!repos.some(([r]) => r.toLowerCase() === repo.toLowerCase())) return false;
+    if (!repos.some(([r]) => sameRepo(r, repo))) return false;
     const { trustedAuthors, resumeOnReply } = defaultConfig(poll, repo);
     if (!resumeOnReply) return false;
     const self = authorLogin(poll.self ||= ownRepository().login());
@@ -1847,7 +1848,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
       note(poll, at, `${what} failed: ${why}`, 'warn');
       continue;
     }
-    const watched = repos.find(([r]) => r.toLowerCase() === repo.toLowerCase());
+    const watched = repos.find(([r]) => sameRepo(r, repo));
     let clone: string | undefined;
     try { clone = watched && cloneOf(watched[0], watched[1], false); } catch (e) { noteHeld(poll, at, `${what} waits for its worker: ${message(e)}`, 'start', 'warn'); continue; }
     if (!clone) { noteHeld(poll, at, `${what} waits for its worker: ${repo} is not watched, or has no clone`); continue; }

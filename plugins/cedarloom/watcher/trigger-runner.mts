@@ -30,6 +30,7 @@ import { branchStem, outsideTrust } from './ready.mts';
 import { admitted, MIN_ROOM, queue } from './starts.mts';
 import { advanceCursor, dropUnread, dropUnstarted, lastStart, passEvent, startedKeys, startTriggered, triggerCursor } from './trigger-state.mts';
 import { isOwnAuthor } from './watch.mts';
+import { sameRepo } from '../shared/repository.mts';
 
 // The subject kind of each event category with an issue, pull request or flow run; the others' runs start with no issue.
 const SUBJECTS: Partial<Record<string, 'issue' | 'pull-request' | 'run'>> = { issues: 'issue', 'pull-requests': 'pull-request', runs: 'run' };
@@ -40,7 +41,7 @@ const SUBJECTS: Partial<Record<string, 'issue' | 'pull-request' | 'run'>> = { is
 export function runsEnded(repo: string, trigger: string, filter: EventFilter, since: string): { matches: EventMatch[]; runs: Map<string, RunState> } {
   const runs = new Map<string, RunState>();
   const matches = listRuns({ only: isFlowRun }).runs
-    .filter((r) => r.status === 'ended' && r.endedAt !== null && same(r.repo, repo) && after(r.endedAt, since) && anyOf(filter.templates, [r.template]) && (CHAINED_OUTCOMES as readonly (string | null)[]).includes(r.outcome) && anyOf(filter.outcomes, [r.outcome]))
+    .filter((r) => r.status === 'ended' && r.endedAt !== null && sameRepo(r.repo, repo) && after(r.endedAt, since) && anyOf(filter.templates, [r.template]) && (CHAINED_OUTCOMES as readonly (string | null)[]).includes(r.outcome) && anyOf(filter.outcomes, [r.outcome]))
     .map((r): EventMatch => {
       const key = `${r.runId}:${trigger}`;
       runs.set(key, r);
@@ -91,7 +92,7 @@ export function runPrecheck(run: string[], cwd: string): { status: number | null
 // The failed runs in a row of trigger name of repo, newest first, back to a run that did not fail or a manual one (cedarloom triggers
 // run), which resets it; with the newest run's start.
 export function failedRow(repo: string, name: string, runs: RunState[]): { row: number; last: string | null } {
-  const mine = runs.filter((r) => same(r.repo, repo) && r.trigger === name && r.startedAt !== null).sort((a, b) => Date.parse(b.startedAt!) - Date.parse(a.startedAt!));
+  const mine = runs.filter((r) => sameRepo(r.repo, repo) && r.trigger === name && r.startedAt !== null).sort((a, b) => Date.parse(b.startedAt!) - Date.parse(a.startedAt!));
   let row = 0;
   for (const r of mine) {
     if (r.dedupKey?.startsWith('manual:') || r.status !== 'ended' || r.outcome !== 'failed') break;
@@ -114,7 +115,7 @@ export function backedOff(spec: TriggerSpec, at: string, { row, last }: { row: n
 function backgroundHold(repo: string, cfg: Config, now: Date, runs: RunState[], jobs: Job[], room: () => { fits: boolean; line: string; room: number | null }): string | null {
   const open = backgroundRun(repo, cfg, now, runs);
   if (open) return open;
-  const analysis = jobs.find((j) => j.schedule !== undefined && !j.handled && same(j.repo, repo));
+  const analysis = jobs.find((j) => j.schedule !== undefined && !j.handled && sameRepo(j.repo, repo));
   if (analysis) return `the ${analysis.schedule} run ${analysis.job} runs`;
   // Read only now: a room that does not fit holds the machine's leftover runs (starts.mts admitted).
   const { fits, line, room: left } = room();
@@ -222,7 +223,7 @@ export function fireTriggers(repo: string, clone: () => string, base: string, cf
   let runs: ReturnType<typeof listRuns>['runs'] | undefined;
   const all = () => (runs ??= listRuns({ only: isFlowRun }).runs);
   const startsOf = (name: string) => all()
-    .filter((r) => r.repo?.toLowerCase() === repo.toLowerCase() && r.trigger === name && r.startedAt !== null).map((r) => new Date(r.startedAt!));
+    .filter((r) => sameRepo(r.repo, repo) && r.trigger === name && r.startedAt !== null).map((r) => new Date(r.startedAt!));
   // The default branch, read once for the merges triggers.
   let branch: ReturnType<TriggerIo['history']> | undefined;
   for (const [name, spec] of Object.entries(cfg.flow.triggers).sort(([a], [b]) => a.localeCompare(b))) {
@@ -369,7 +370,7 @@ type Found = { body: string; title: string; labels: string[]; branch?: string } 
 // closed one starts it. An outside tracker's text counts by trustedAuthors alone, never by write access to repo or an editor's rank.
 function issueStart(item: Item, repo: string, home: string, n: number, closed: boolean, cfg: Config, writes: (login: string | undefined) => boolean, poll: Pick<Poll, 'appBot' | 'jobs'>): Found {
   const outside = home !== repo;
-  if (item.pullRequest || item.number !== n || item.repo.toLowerCase() !== home.toLowerCase()) return { skip: `#${n} is no issue of ${home}` };
+  if (item.pullRequest || item.number !== n || !sameRepo(item.repo, home)) return { skip: `#${n} is no issue of ${home}` };
   if (item.state !== 'OPEN' && !closed) return { skip: `#${n} is closed` };
   if (held(home, n, null, poll, outside)) return { skip: 'an open flow run or a worker holds it' };
   const { session, needsHuman } = labelsOf(repo);
@@ -405,8 +406,7 @@ function pullStart(pr: PullRequest, repo: string, n: number, base: string, poll:
 
 // Whether an open flow run, or a worker of jobs.json that has not ended, holds issue or pull request n of repo, or branch, the pull
 // request's head: an issue by its home, a pull request and a branch by the code repository.
-const same = (a: string | null | undefined, b: string) => (a ?? '').toLowerCase() === b.toLowerCase();
 const held = (repo: string, n: number, branch: string | null, poll: Pick<Poll, 'jobs'>, outside = false) =>
-  openFlowRuns().some((r) => (same(issueHome(r), repo) && r.issue === n) || (!outside && same(r.repo, repo) && (r.pr === n || (branch !== null && r.branch === branch))))
-  || poll.jobs.some((j) => !j.handled && ((same(homeOf(j), repo) && j.issue === n) || (!outside && same(j.repo, repo) && (j.pr === n || (branch !== null && j.branch === branch)))));
+  openFlowRuns().some((r) => (sameRepo(issueHome(r), repo) && r.issue === n) || (!outside && sameRepo(r.repo, repo) && (r.pr === n || (branch !== null && r.branch === branch))))
+  || poll.jobs.some((j) => !j.handled && ((sameRepo(homeOf(j), repo) && j.issue === n) || (!outside && sameRepo(j.repo, repo) && (j.pr === n || (branch !== null && j.branch === branch)))));
 

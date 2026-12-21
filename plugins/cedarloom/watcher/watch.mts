@@ -20,6 +20,7 @@ import type { RepositoryLinks } from '../providers/tracker/contract.mts';
 import { inScope, type Action, type ActionScope, type Labels } from '../core/config.mts';
 import { OWNER_KIND_NAMES, OWNER_KINDS, type OwnerKind } from '../core/owner-paths.mts';
 import type { Standing } from '../core/verdict.mts';
+import { sameRepo } from '../shared/repository.mts';
 
 // A script of the plugin as a shell word in single quotes: the plugin's path may hold a space, and the shell expands nothing in it.
 const script = (path: string) => `'${fileURLToPath(new URL(path, import.meta.url)).replaceAll("'", `'\\''`)}'`;
@@ -1145,7 +1146,7 @@ export function brief(d: { repo: string; pr: Pr; signed?: boolean; logs?: StepLo
 // The running review follow-ups of pr whose head moved since they started: they review a head that is gone (poll.mts stops them).
 // One a person took (ends.mts isTaken) keeps running.
 export const movedReviews = <J extends { repo: string; pr?: number; review?: true; handled?: boolean; stopped?: boolean; head?: string; takenAt?: string; released?: string }>(jobs: J[], repo: string, pr: Pick<Pr, 'number' | 'headRefOid'>) =>
-  jobs.filter((j) => j.review && !j.handled && !j.stopped && (j.takenAt === undefined || j.released !== undefined) && j.pr === pr.number && j.repo.toLowerCase() === repo.toLowerCase() && j.head !== pr.headRefOid);
+  jobs.filter((j) => j.review && !j.handled && !j.stopped && (j.takenAt === undefined || j.released !== undefined) && j.pr === pr.number && sameRepo(j.repo, repo) && j.head !== pr.headRefOid);
 
 // The class at which the review follow-up reviews a pull request of the watcher of class risk once green, null where none runs: merge
 // off (decide waits before its review gate) or gates that review nothing (routine, or flow.gates.<risk>.review 0). There the workers

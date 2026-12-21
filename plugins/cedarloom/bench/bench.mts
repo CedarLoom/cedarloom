@@ -54,6 +54,7 @@ import { requireProgram, withLockAsync } from '../core/lock.mts';
 import { doneItems, size } from '../skills/workflow/scripts/text.mts';
 import { graded } from './screen.mts';
 import { CHECK } from '../skills/workflow/scripts/text-kinds.mts';
+import { sameRepo } from '../shared/repository.mts';
 
 type Env = Record<string, string | undefined>;
 type Doc = Record<string, unknown>;
@@ -266,7 +267,7 @@ export function estimateOf(suite: Suite, k: number, runs: Run[], repo: string | 
   let tokens = 0;
   const unestimated: string[] = [];
   for (const c of suite.configurations) {
-    const earlier = runs.filter((r) => r.error === null && r.contaminated !== true && r.suite === suite.name && r.repo?.toLowerCase() === repo?.toLowerCase() && labelOf(r.configuration) === labelOf(c)).map((r) => spent(r.tokens));
+    const earlier = runs.filter((r) => r.error === null && r.contaminated !== true && r.suite === suite.name && sameRepo(r.repo, repo) && labelOf(r.configuration) === labelOf(c)).map((r) => spent(r.tokens));
     if (earlier.length) tokens += Math.round(median(earlier) * suite.tasks.length * k);
     else unestimated.push(labelOf(c));
   }
@@ -415,7 +416,7 @@ function verdictOf(d: ReturnType<typeof report>['differences'][number] | undefin
 // suggested: no configuration varies it.
 export function promote(all: Run[], suite: Suite, repo: string | null, current: (risk: Risk, role: Role) => Current) {
   const heldout = new Set(ofSplit(suite, 'heldout').tasks.map((t) => t.title));
-  const runs = all.filter((r) => r.suite === suite.name && heldout.has(r.task) && (r.repo ?? ENTRY.exec(r.task)?.[1])?.toLowerCase() === repo?.toLowerCase());
+  const runs = all.filter((r) => r.suite === suite.name && heldout.has(r.task) && sameRepo(r.repo ?? ENTRY.exec(r.task)?.[1], repo));
   return reportByRisk(runs).map(({ risk, rates, differences }) => {
     const ranked = rates.filter((r) => r.solved > 0).toSorted((a, b) => b.rate - a.rate || (a.tokensPerSolved ?? Infinity) - (b.tokensPerSolved ?? Infinity));
     const best = ranked[0];
@@ -871,7 +872,7 @@ function preflight(suite: Suite, repo: string, origin: string | null, config: Re
     if (c.variant === 'no-plugins' && !extPlugins.length) throw new Error(`${labelOf(c)}: no approved extension declares an agent plugin to switch off`);
   }
   return suite.tasks.map((t) => {
-    if (origin !== null && t.repo !== undefined && t.repo.toLowerCase() !== origin.toLowerCase()) throw new Error(`${t.title}: a task of ${t.repo}, not ${origin}, the repository bench run runs in`);
+    if (origin !== null && t.repo !== undefined && !sameRepo(t.repo, origin)) throw new Error(`${t.title}: a task of ${t.repo}, not ${origin}, the repository bench run runs in`);
     const commit = (field: string, ref: string) => {
       try { return git(repo, 'rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`); } catch { throw new Error(`${t.title}: ${field} names ${ref}, no commit of ${repo}`); }
     };
@@ -1496,7 +1497,7 @@ function picked(ranked: Suggestion[], pick: number): Suggestion[] {
 // by kind and size, each in that order. It reads their issues from GitHub, 50 to a call, and writes nothing.
 function suggest(repo: string, pick?: number, env: Env = process.env): Suggestion[] {
   const held = new Set(suites(env).flatMap((l) => ('suite' in l ? l.suite.tasks.map((t) => t.title.toLowerCase()) : [])));
-  const log = [...mergedTasks().values()].filter((m) => m.repo.toLowerCase() === repo.toLowerCase() && !held.has(`${repo.toLowerCase()}#${m.issue}`));
+  const log = [...mergedTasks().values()].filter((m) => sameRepo(m.repo, repo) && !held.has(`${repo.toLowerCase()}#${m.issue}`));
   if (!log.length) return [];
   const { name, found } = issuesOf(repo, log.map((m) => m.issue));
   const ranked = log.flatMap((m) => {

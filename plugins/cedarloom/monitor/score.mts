@@ -26,6 +26,7 @@ import * as efficiency from './scorers/efficiency.mts';
 import * as procedureCompliance from './scorers/procedure-compliance.mts';
 import { untouched } from './scorers/redundant-tests.mts';
 import * as testsRun from './scorers/tests-run.mts';
+import { sameRepo } from '../shared/repository.mts';
 
 const SCORERS = fileURLToPath(new URL('scorers', import.meta.url));
 const SESSION = /^[\w-]{1,100}$/;
@@ -346,7 +347,7 @@ function scoreRows(file: string, { env = process.env, project = null, since, ses
   const ended = events.flatMap((e) => (e.event === 'ended' && WORKERS.includes(e.kind) ? [e] : []));
   if (task && !configOf(task.repo).features.judge) throw new Error(`${task.repo}: features.judge is off. Turn it on in the user or local config: cedarloom config set features.judge true`);
   // The events of the task as cedarloom tasks groups them: its issue's, and those of each pull request and job that issue joins.
-  const member = task && new Set<unknown>(grouped(events.toSorted((a, b) => a.at.localeCompare(b.at))).find((es) => es.some((e) => e.repo.toLowerCase() === task.repo.toLowerCase() && (e.issue === task.n || e.pr === task.n))));
+  const member = task && new Set<unknown>(grouped(events.toSorted((a, b) => a.at.localeCompare(b.at))).find((es) => es.some((e) => sameRepo(e.repo, task.repo) && (e.issue === task.n || e.pr === task.n))));
   const runs: (Run & { chain: string | null })[] = sessions.length
     ? (on(null) ? sessions : []).map((s) => {
       const transcript = s.endsWith('.jsonl') ? readFileSync(s, 'utf8') : transcriptOf(env, s);
