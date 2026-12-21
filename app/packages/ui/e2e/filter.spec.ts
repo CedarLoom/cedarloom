@@ -53,7 +53,7 @@ test('the repository filter narrows each view, stays in the address from view to
   await expect(page.getByText('gh pr merge 12')).toBeVisible();
   await expect(page.getByRole('link', { name: 'https://github.com/acme/docs/pull/7' })).toHaveCount(0);
   // A shared address may name a repository the data lacks: it stays to remove, and the view says nothing matches.
-  await page.goto(new URL('/overview?repo=acme/gone', target.url).href);
+  await page.goto(new URL('/?repo=acme/gone', target.url).href);
   await expect(page).toHaveURL(/\/\?repo=acme(%2F|\/)gone$/);
   await expect(panel).toContainText('Nothing on this view matches the filter.');
   await filterButton(page).click();

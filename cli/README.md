@@ -303,13 +303,13 @@ Takes an issue out of the queue and wakes the watcher.
 
 Prints the model overrides you set on this machine, from `overrides.json` in the watcher's state folder: each issue's override, whether you set it here or in the app, and when.
 
-- `--json` prints `{ "overrides": { "<issue>": { "from", "at", "texts" } }, "grades": { "<issue>": { "<agent>": { "<grade>": ["<model>"] } } } }`, the grades being those of the issue's repository, which name a grade's models, a document of the [JSON contract](#json-contract).
+- `--json` prints `{ "overrides": { "<issue>": { "from", "at", "until", "texts" } }, "grades": { "<issue>": { "<agent>": { "<grade>": ["<model>"] } } } }`, the grades being those of the issue's repository, which name a grade's models, a document of the [JSON contract](#json-contract).
 
-### `cedarloom model set <entry> <text>... [--app] [--expect <time|none>] [--json]`
+### `cedarloom model set <entry> <text>... [--app] [--expect <time|none>] [--until <time>] [--json]`
 
 Runs an issue (`owner/repo#n`, or `KEY-n` of a tracker `providers.issueMap` maps) on another model or effort from its next start, then wakes the watcher ([Model override](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#model-override)).
 
-- Each text is what a `cl:model`, `cl:effort` or `cl:vendor` label names after `cl:`: `model:[<step>:]<target>`, `effort:[<step>:]<effort>` or `vendor:[<step>:]<agent>`, such as `cedarloom model set acme/app#12 vendor:build:codex model:build:fast effort:review:max`. It replaces the issue's earlier override.
+- Each text is what a `cl:model`, `cl:effort` or `cl:vendor` label names after `cl:`: `model:[<step>:]<target>`, `effort:[<step>:]<effort>` or `vendor:[<step>:]<agent>`, such as `cedarloom model set acme/app#12 vendor:build:codex model:build:fast effort:review:max`. It replaces the issue's earlier override. `--until <time>` (an ISO date or time in the future) ends it then: `model` stops listing it, and the watcher clears it at its next read and logs that.
 - It reads the issue and refuses an override its risk class or flow does not allow now: one below the floor of its review, its verify or any step of critical work, a model in no grade row, a vendor outside your `agents`, a vendor and model that do not belong together, or a step its flow lacks. A class that changes before the start is checked again then.
 - The override replaces the issue's override labels, and works on every tracker, GitLab, Gitea and Forgejo included. Only you set it: the guard refuses a session's `cedarloom model set` or `clear`.
 - `--json` prints the overrides after the edit, as `cedarloom model --json` does.
@@ -480,6 +480,13 @@ Prints each agent's accounts with their 5-hour and 7-day use in percent, each wi
 Runs the plugin's `mishap.mts list` and prints the [mishap log](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/rules.md#mishap-log) by cause: its Seen count, slug and status.
 
 - `--json` runs `mishap.mts list --json`, which prints per cause its slug, kind, status, status date, Seen dates, the repository of each Seen line and, for an accepted or done cause, its Seen rates before and after the status date ([Mishap trends](https://github.com/CedarLoom/cedarloom/blob/main/docs/monitor.md#mishap-trends)); never its text or cost.
+
+### `cedarloom health [--json]`
+
+Runs the plugin's `health.mts`, which checks each part of CedarLoom from the watcher's state files and the machine, with no model call. Each check has an `id`, an `area`, a `status` (`ok`, `warn`, `fail` or `unknown` where it could not be read), its `value`, its `threshold` and the `command` that looks further.
+
+- Areas: `watcher` (alive, last poll age, poll duration), `throughput` over 7 days (merges per day, median hours to merge, follow-up rounds per merged task, failed runs), `queue` (oldest ready wait, stale claims), `branches` (each watched default branch red, the release pull request red or behind its branch too long), `resources` (CPU use against `cpu.holdPct` of `host.json`, free memory, leftover containers (running containers while no worker runs, other projects' included), orphan processes), `bugs` (one error pattern of the watcher log, one reason of repeated job failures) and `tokens` (the most a task spent against the median).
+- `--json` prints `{"schema_version", "at", "checks": [{"id", "area", "status", "value", "threshold", "command"}]}`.
 
 ### `cedarloom todo [--json | --script <file>] [--refresh]`
 
@@ -697,18 +704,19 @@ Lets the app run an action of an approved extension on a click, without its conf
 
 - The grant holds for that commit only: an `ext update` to another commit drops it, and the app asks again. With `--commit <sha>`, the grant is refused unless the extension is installed at that commit; the app passes the commit its list showed.
 - Refuses an extension that is not approved, an action it does not declare, and an action with `input` or `timeout`, which the app asks before each run.
-- Refused by the guard in agent sessions, as `ext approve` is. `ext list` names the granted actions, and Plugins, Installed in the app lists them with Revoke.
+- Refused by the guard in agent sessions, as `ext approve` is, which also refuses a write to `grants.json` and `extensions.json`. `ext list` names the granted actions, and Plugins, Installed in the app lists them with Revoke. A `grants.json` that cannot be read hides no extension: `ext list` still lists them, with no action granted, and prints the file's error on standard error; `ext grant`, `ext revoke`, `ext update` and `ext remove` refuse and leave the file as it is.
 
 ### `cedarloom ext revoke <id> <action>`
 
 Removes the grant of an action from `grants.json`, so the app asks before each run of it again; exits 1 when it has none. `ext remove` drops every grant of the extension.
 
-### `cedarloom ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--json]`
+### `cedarloom ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json]`
 
 Runs a command or action declared in the approved extension's `cedarloom-extension.json` as a child process without a shell, verifies its stdout is JSON matching the entry's `output` schema, and prints the validated JSON.
 
 - When an action declares an `input` JSON Schema, `--input <json>` is required and validated against `input` before any code runs; valid input is passed as one JSON text argument after the action's `argv`. Passing `--input` to a command or an action without `input` is refused before any code runs.
 - When an action declares a `row` (the key column of its table view, or `"id"` on `accounts.row`), `--row <json>`, the row's key as a JSON string or finite number, is required, and the action gets one JSON text argument after its `argv` instead of the bare input: `{"row": <key>}`, plus `"input"` when it declares one. Passing `--row` to a command or an action without `row` is refused before any code runs.
+- An action runs only with `--confirm`, the owner's confirmation of this run, or where it is granted at the approved commit (`ext grant`); otherwise it is refused before any code runs, as is an action with a grant of another commit, or one that takes an `input` or has a `timeout`, which no grant covers. A command needs neither. The guard refuses `--confirm` in agent sessions; the app passes it when its confirmation was given.
 - With `--commit <sha>`, refuses an extension installed at another commit before any code runs; the app passes the commit its list showed.
 - Refuses unapproved extensions, mismatched `approvedCommit`, modified or untracked store folders, tampered manifests, or symlinked executables before running any code.
 - Passes only an allowlist of environment variables (`PATH`, `HOME`, `USER`, `LOGNAME`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TZ`, plus `GIT_TERMINAL_PROMPT=0`); no GitHub, agent or provider tokens are forwarded.
@@ -895,4 +903,4 @@ The list names no other product. `.github/scripts/capabilities.test.mjs` checks 
 
 Every command that changes the config (`watch`, `pause`, `resume`, `merge`, `config set`, `triggers enable|disable|remove`) writes the user config, `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config` when the variable is unset or not absolute), except `config set` and `triggers enable|disable|remove` with `--scope project`, which write the repository's `cedarloom.json`. It checks the result with the plugin's config loader, the one the watcher uses, a project config over the user config and its local entry, and writes nothing that the loader refuses; `--scope project` and `--scope local` also write nothing while the loader refuses the config of the current folder; it writes through a temporary file, then wakes a running watcher so it reads the change on its next poll.
 
-`todo` writes only the script file you name and the run heads below, `report` with `--json` only `report-ready.json` in the state folder; `lint`, `mishaps`, `ext list`, `ext run` and `watch list` write nothing. `ext run` reads `$XDG_STATE_HOME/cedarloom/extensions/extensions.json`, optional `settings.json`, and the approved extension folder; `ext view` reads them too, and writes only `$XDG_STATE_HOME/cedarloom/extension-views/` and the store's `extensions.lock`. `ext add`, `ext approve`, `ext update`, `ext set` and `ext remove` write only under `$XDG_STATE_HOME/cedarloom/extensions/` (`extensions.json`, `settings.json`, `extensions.lock` and one folder per extension id). `list`, `logs`, `status`, `todo`, `queue`, `overview`, `model` and `attention list` read the watcher's own state files, `model choices` reads the issue and its repository's config, and `cap`, `queue add|move|remove`, `model set|clear` and `attention seen|resolve|restore` have the watcher's script write `caps.json`, `queue.json`, `overrides.json` and `attention.json` there; the command keeps none but `status-line.json`, the counts that `status` writes there and `statusline` dates when it starts a refresh, `run-heads.json` there, the head repository of each CI run the watcher, `todo` and `status` read, kept 30 days, and doctor's Directory cache and `usage-scan.json` there, the rows of the day's usage scan.
+`todo` writes only the script file you name and the run heads below, `report` with `--json` only `report-ready.json` in the state folder; `lint`, `mishaps`, `ext list`, `ext run` and `watch list` write nothing. `ext run` reads `$XDG_STATE_HOME/cedarloom/extensions/extensions.json`, `grants.json`, optional `settings.json`, and the approved extension folder; `ext view` reads them too, and writes only `$XDG_STATE_HOME/cedarloom/extension-views/` and the store's `extensions.lock`. `ext add`, `ext approve`, `ext update`, `ext set` and `ext remove` write only under `$XDG_STATE_HOME/cedarloom/extensions/` (`extensions.json`, `settings.json`, `extensions.lock` and one folder per extension id). `list`, `logs`, `status`, `todo`, `queue`, `overview`, `model` and `attention list` read the watcher's own state files, `model choices` reads the issue and its repository's config, and `cap`, `queue add|move|remove`, `model set|clear` and `attention seen|resolve|restore` have the watcher's script write `caps.json`, `queue.json`, `overrides.json` and `attention.json` there; the command keeps none but `status-line.json`, the counts that `status` writes there and `statusline` dates when it starts a refresh, `run-heads.json` there, the head repository of each CI run the watcher, `todo` and `status` read, kept 30 days, and doctor's Directory cache and `usage-scan.json` there, the rows of the day's usage scan.

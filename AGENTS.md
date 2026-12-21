@@ -19,6 +19,7 @@ The changed-files check: `node .github/scripts/check.mjs --changed origin/main`.
 ## Tests
 
 - Do not add tests by default. Add one only when it fails if your change is reverted, hardcodes its expected values (never computed by production code, locale files or mocks), and runs at the single layer that owns the behavior.
+- A test that starts a watcher or session process (they detach out of the test's process group) stops it in `t.after` with `stopAfter(t, <sandbox folder>)` or `killGroup(<job pid>)` from `plugins/cedarloom/test/leftovers.mjs`; the test env fails a test file that leaves a node process from its sandbox running.
 - Never test copy or translations, CSS classes, constants, third-party libraries, private state, timing or call counts. When you touch such a test, delete it instead of updating it.
 
 ## Every change considers

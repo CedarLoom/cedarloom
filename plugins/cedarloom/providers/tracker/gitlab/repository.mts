@@ -33,6 +33,24 @@ type Finding = { id: number | null; report_type: string; severity: string; state
 // A group/project path as GitLab names them: letters, digits, _, - and ., neither part starting with - or ., nor ending in .git or .atom.
 const PROJECT_NAME = /^(?!.*\.(git|atom)(\/|$))[A-Za-z0-9_][A-Za-z0-9_.-]*\/[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
 const MR_NUMBER = /^[1-9]\d*$/;
+const CODEOWNERS_FILES = ['CODEOWNERS', 'docs/CODEOWNERS', '.gitlab/CODEOWNERS'];
+// The entries of a CODEOWNERS file that need approval: a path pattern as fnmatch patterns and the @owners of its line, else of its section's
+// header; an optional section (^[Name]) needs none. The last line that matches a file owns it in GitLab and a line that leaves paths out (!)
+// is not read: here every matching line counts, so a reviewer may be asked for a file a later line gives to others.
+const codeOwnerEntries = (text: string): { patterns: string[]; owners: string[] }[] => {
+  let section = { optional: false, owners: [] as string[] };
+  return text.split(/\r?\n/).map((l) => l.replace(/(^|\s)#.*$/, '').trim()).filter(Boolean).flatMap((line) => {
+    const header = /^(\^?)\[[^\]]+\](?:\[\d+\])?(.*)$/.exec(line);
+    if (header) { section = { optional: header[1] === '^', owners: ownersIn(header[2]!) }; return []; }
+    if (section.optional || line.startsWith('!')) return [];
+    const [pattern = '', ...rest] = line.split(/\s+/);
+    const own = ownersIn(rest.join(' '));
+    // A leading slash anchors the path at the root, else it matches at any depth; a name also owns what it holds.
+    const p = `${pattern.startsWith('/') ? '' : '**/'}${pattern.replace(/^\//, '')}`;
+    return [{ patterns: p.endsWith('/') ? [`${p}**`] : [p, `${p}/**`], owners: own.length ? own : section.owners }];
+  });
+};
+const ownersIn = (text: string) => [...text.matchAll(/(?:^|\s)@([\w./-]+)/g)].map((m) => m[1]!);
 // A system note's event of a merge request: "marked this merge request as **ready**", "requested review from @a and @b" (which may go on
 // "and removed review request for @c"), "approved this merge request" and "requested changes".
 const noteEvents = (mr: MergeRequest, n: Note, event: PullEventKind): PullEventItem[] => {
@@ -326,7 +344,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
     ],
     // The protected branches that cover branch, the project's merge settings, its approval rules (a tier without them answers 403 or
     // 404: none) and its push rule (Premium). Approvals are required by rule, not by the files changed, so no
-    // reviewer is required by file pattern; a required pipeline is one, not a named check, and shows in the merge state.
+    // reviewer is required by file pattern, but for the CODEOWNERS groups of a branch that requires code owner approval; a required pipeline is one, not a named check, and shows in the merge state.
     branchRules: (repo, branch) => {
       const r = noRules();
       const p = project(repo);
@@ -334,6 +352,13 @@ export const gitlab = (run: Run): RepositoryProvider => {
         r.noDeletion = true;
         r.noForcePush ||= !b.allow_force_push;
         r.codeOwners ||= b.code_owner_approval_required === true;
+      }
+      // A branch that requires code owner approval (Premium) asks the groups its CODEOWNERS sections name, for the paths each entry names.
+      if (r.codeOwners) {
+        const owners = CODEOWNERS_FILES.reduce<string | null>((found, f) => found ?? unless([404], null, () => fileText(repo, f, branch)), null);
+        const groups = new Map<string, number | null>();
+        const groupId = (path: string) => groups.has(path) ? groups.get(path)! : groups.set(path, unless([403, 404], null, () => get<{ id: number }>(`groups/${encodeURIComponent(path)}`)?.id ?? null)).get(path)!;
+        r.requiredReviewers = codeOwnerEntries(owners ?? '').flatMap((e) => e.owners.flatMap((o) => { const team = groupId(o); return team === null ? [] : [{ patterns: e.patterns, team }]; }));
       }
       r.linearHistory = p.merge_method === 'ff';
       r.resolvedThreads = p.only_allow_merge_if_all_discussions_are_resolved === true;
@@ -490,8 +515,8 @@ export const gitlab = (run: Run): RepositoryProvider => {
       return notes.flatMap((d) => d.notes.filter((c) => c.type !== 'DiffNote' && !c.system).map((c) => ({ author: c.author?.username ?? null, association: of(c.author?.username), body: c.body, at: c.created_at, url: `${url}#note_${c.id}` })))
         .sort((a, b) => a.at.localeCompare(b.at));
     },
-    pullRequestLabelEvents: (repo, n) => all<{ created_at: string; action: string; label?: { name: string } | null }>(`${mrAt(repo, n)}/resource_label_events`)
-      .flatMap((e) => (e.label?.name && (e.action === 'add' || e.action === 'remove') ? [{ event: e.action === 'add' ? 'labeled' as const : 'unlabeled' as const, label: e.label.name, at: e.created_at }] : []))
+    pullRequestLabelEvents: (repo, n) => all<{ created_at: string; action: string; label?: { name: string } | null; user?: { username?: string } | null }>(`${mrAt(repo, n)}/resource_label_events`)
+      .flatMap((e) => (e.label?.name && (e.action === 'add' || e.action === 'remove') ? [{ event: e.action === 'add' ? 'labeled' as const : 'unlabeled' as const, label: e.label.name, at: e.created_at, by: e.user?.username ?? null }] : []))
       .sort((a, b) => a.at.localeCompare(b.at)),
     unresolvedThreads: (repo, n) => {
       const open = discussions(repo, n).filter((d) => d.notes.some((c) => c.resolvable && !c.resolved));

@@ -43,8 +43,6 @@ const appIo = (argv: string[], open?: (path: string) => void) => {
     storeDir: () => folder(),
     uiDir: join(state, 'ui'),
     clock: { now: () => new Date(0), newChangeId: () => 'r1' },
-    node: '26.13.0',
-    required: '>=26',
     version: '1.2.3',
     now: () => 0,
     nonce: () => `secret-${count++}`,
@@ -258,7 +256,7 @@ describe('start, handing over to the app that follows', () => {
 });
 
 describe('start, in any folder', () => {
-  it('serves the doctor without a project check and asks the changes for a watched clone', async () => {
+  it('asks the changes for a watched clone', async () => {
     const { io, out } = appIo(['--no-open', '--json']);
     const result = await start(io);
     if ('close' in result) servers.push(result.close);
@@ -270,12 +268,10 @@ describe('start, in any folder', () => {
     });
     const headers = { cookie: `cedarloom_session_${port}=secret-1` };
     const changes = await fetch(`http://127.0.0.1:${port}/api/changes`, { headers });
-    const doctor = await fetch(`http://127.0.0.1:${port}/api/doctor`, { headers });
-    expect([exchange.status, changes.status, await changes.json(), await doctor.json()]).toEqual([
+    expect([exchange.status, changes.status, await changes.json()]).toEqual([
       200,
       400,
       { code: 'api.bad-fields', params: { issues: ['clone'] } },
-      { checks: [{ id: 'node', status: 'pass' }], findings: [] },
     ]);
   });
 });

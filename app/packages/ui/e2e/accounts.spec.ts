@@ -186,7 +186,9 @@ test('accounts: a row per account with its name, state, whole-number meters and 
 
   // The switch of an account that is off asks to run turn-on.
   await main.getByRole('switch', { name: 'Account 2 on' }).click();
-  await expect(page.getByRole('dialog').getByText(`cedarloom ext run swap turn-on --row '"2"' --json`)).toBeVisible();
+  await expect(
+    page.getByRole('dialog').getByText(`cedarloom ext run swap turn-on --row '"2"' --confirm --json`),
+  ).toBeVisible();
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
   await toolbar.getByRole('button', { name: 'swap settings' }).click();
   await expect(page.getByRole('dialog').getByRole('group', { name: 'threshold' })).toBeVisible();

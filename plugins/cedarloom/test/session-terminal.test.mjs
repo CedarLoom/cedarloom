@@ -8,6 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { terminalStatus } from '../providers/session/terminal.mts';
 import { clonedRepo, initRepo } from './git-repo.mjs';
+import { killGroup } from './leftovers.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../providers/session/terminal.mts', import.meta.url));
 
@@ -72,8 +73,7 @@ async function withFakeClaude(body) {
     const jobs = join(state, 'cedarloom', 'session', 'terminal');
     for (const job of existsSync(jobs) ? readdirSync(jobs).filter((name) => name !== 'slots') : []) {
       const { pid } = JSON.parse(readFileSync(join(jobs, job, 'job.json'), 'utf8'));
-      // A job without a recorded worker has no process group to end: kill(-0) would end the test runner's own.
-      if (pid) try { process.kill(-pid, 'SIGKILL'); } catch (e) { if (e.code !== 'ESRCH') throw e; }
+      killGroup(pid);
     }
   }
 }

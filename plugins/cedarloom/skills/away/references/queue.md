@@ -1,6 +1,6 @@
 # Question queue
 
-Contents: [Read the queue](#1-read-the-queue), [Ask in one message](#2-ask-in-one-message), [Apply the reply](#3-apply-the-reply), [End](#4-end).
+Contents: [Read the queue](#1-read-the-queue), [Ask in one message](#2-ask-in-one-message), [Mark what it presented](#mark-what-it-presented), [Apply the reply](#3-apply-the-reply), [End](#4-end).
 
 The away command with `off`, and the return line of the next prompt in the session that set an away span that ended, run what follows: every queued owner question in one message, answered in one reply.
 
@@ -32,6 +32,10 @@ No question tool unless the user asks for it: then at most four questions per ca
    - its options keyed `a`, `b` and on, in their order, each with its effect; the recommended one marked "(recommended)" with its reason and confidence. An item without a `Recommended:` line gets your pick, its reason saying the item gives none. An issue with one option gets `b`, something else typed in the reply, and a `b` without text is asked for its text; one without options takes its recommendation or free text;
    - "If open:" what happens while it stays unanswered: its `If nobody answers:` line; for a worker's question, its pull request or issue stays held with `cl:needs-human`, and no worker starts on it.
 3. **Reply format**, one line: `1 a, 2 rec, 3 b <text>, 4 defer`, or `all recommended`; a question the reply does not name stays queued.
+
+### Mark what it presented
+
+After presenting the message, run `cedarloom attention seen <id>...` once for every `cedarloom todo --json` question step it presented: a worker's question and a `cl:needs-decision` issue. The owner steps the summary only counts are not marked. A step's attention id is `owner-step:<kind> <target>` (`<kind>` alone when the target is empty), each character outside printable ASCII `!` to `~` URI-escaped, so a space is `%20`, and the part after `owner-step:` cut to 200 characters: `owner-step:owner-issue%20acme/app#2`. Where the command fails, report the error and go on; the steps stay new. Issues read from the issue provider have no entry.
 
 ## 3. Apply the reply
 

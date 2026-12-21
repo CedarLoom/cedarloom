@@ -58,10 +58,8 @@ test('the home view states what needs you, shows the watcher and keeps it while 
       'GET /api/overview': async () => [200, asked++ === 0 ? endedOverview : await again.promise.then(() => stopped)],
       'GET /api/tasks': () => [200, { tasks: homeTasks }],
     },
-    '/overview',
+    '/',
   );
-  // The Overview's old address leads to Home.
-  await expect(page).toHaveURL(new URL('/', target.url).href);
   const panel = page.getByRole('main');
   await expect(panel.getByRole('heading', { level: 2 }).first()).toHaveText('2 problems, 2 items wait for you.');
   const attention = panel.getByRole('list').first().getByRole('listitem');

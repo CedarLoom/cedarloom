@@ -106,6 +106,7 @@ export const USAGE = `usage: cedarloom <command>
                                    5-hour, 7-day and model windows with their resets, and the usage lines in force
   usage [--json]                   each agent's accounts by number: 5-hour and 7-day use, their resets and the usage lines in
                                    force, from the watcher's last kept reading; reads local files only
+  health [--json]                  check each part of CedarLoom with no model call: the watcher, throughput, queue, default and release branches, resources, bugs and tokens; each check has an id, area, status (ok, warn, fail, unknown), value, threshold and a command to look further
   mishaps [--json]                 the mishap log by cause: Seen count, slug and status; --json adds kind, status date, Seen dates with their repositories, and rates
   todo [--json | --script <file>] [--refresh]
                                    the open steps only the owner can take, from the watcher's pulls.json while fresh (--refresh reads the host),
@@ -134,10 +135,11 @@ export const USAGE = `usage: cedarloom <command>
   queue move <issue> <pos>         move a queued issue to position pos
   queue remove <issue>             take an issue out of the queue
   model [--json]                   the model overrides you set, each task's, with where and when you set it
-  model set <issue> <text>... [--app] [--expect <time|none>] [--json]
+  model set <issue> <text>... [--app] [--expect <time|none>] [--until <time>] [--json]
                                    run issue on another model, effort or vendor: model:[<step>:]<target>, effort:[<step>:]<effort>,
                                    vendor:[<step>:]<agent>, as the cl:model, cl:effort and cl:vendor labels name them; refused
-                                   below the floor of the issue's risk class
+                                   below the floor of the issue's risk class; --until ends the override at that time, which the
+                                   watcher then clears and logs
   model clear <issue> [--expect <time|none>] [--json]
                                    drop an issue's override; its labels count again; --expect refuses it where the override changed since
   model choices <issue> [--json]   the issue's risk class and the steps of its flow and each model:<grade>, effort:<effort> and vendor:<agent>, of the task or a step, it allows
@@ -201,7 +203,7 @@ export const USAGE = `usage: cedarloom <command>
   ext grant <id> <action> [--commit <sha>]
                                    let the app run an action of an approved extension without asking, until the extension changes
   ext revoke <id> <action>         have the app ask before each run of that action again
-  ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--json]
+  ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json]
                                    run a declared command or action of an approved extension from its approved commit, with a scrubbed environment, timeout, output cap and JSON Schema check (not a sandbox)
   ext view <id> <view> [--json]    print a view's data as ext run prints it: the watcher's last refresh of a view with refresh
                                    while younger than twice its interval, else its command's output now
@@ -274,7 +276,7 @@ export type Command =
   | { name: 'capabilities' }
   | { name: 'doctor'; json: boolean }
   | { name: 'usage' | 'accounts'; json: boolean }
-  | { name: 'mishaps'; json: boolean }
+  | { name: 'mishaps' | 'health'; json: boolean }
   | { name: 'clean'; dryRun: boolean; json: boolean }
   | { name: 'todo'; json: boolean; refresh: boolean; script?: string; check?: { kind: string; target: string } }
   | { name: 'overview'; json: boolean; since: number }
@@ -304,7 +306,7 @@ export type Command =
   | { name: 'triggers toggle'; enable: boolean; trigger: string; scope: ConfigScope; json: boolean }
   | { name: 'triggers remove'; trigger: string; scope: ConfigScope; json: boolean }
   | { name: 'run'; args: string[] }
-  | { name: 'model'; verb: 'list' | 'choices' | 'set' | 'clear'; issue: string; texts: string[]; app: boolean; json: boolean; expect?: string }
+  | { name: 'model'; verb: 'list' | 'choices' | 'set' | 'clear'; issue: string; texts: string[]; app: boolean; json: boolean; expect?: string; until?: string }
   | { name: 'attention'; verb: 'list' | 'seen' | 'resolve' | 'restore'; ids: string[]; json: boolean }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 export class Usage extends Error {}
@@ -361,21 +363,25 @@ function gateArgs(argv: string[]): Command {
   const s = scan(flags, { head: { value: 'text' }, reason: { value: 'text' }, json: {} }, usage);
   return { name: 'gate', args: [verb, task, ...s.forwarded(['json'])], ...(s.has('json') ? { json: true as const } : {}) };
 }
+// An ISO date or time, as --until takes it.
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/;
 // model's arguments: [--json], choices <issue>, set <issue> <text>... or clear <issue>, each with --json once, set also with --app
 // once, the app's own call.
 function modelArgs(argv: string[]): Command {
-  const usage = 'model [--json] | model choices <owner/repo#n | KEY-n> [--json] | model set <owner/repo#n | KEY-n> <model:[<step>:]<target> | effort:[<step>:]<effort> | vendor:[<step>:]<agent>>... [--app] [--expect <time | none>] [--json] | model clear <owner/repo#n | KEY-n> [--expect <time | none>] [--json]';
+  const usage = 'model [--json] | model choices <owner/repo#n | KEY-n> [--json] | model set <owner/repo#n | KEY-n> <model:[<step>:]<target> | effort:[<step>:]<effort> | vendor:[<step>:]<agent>>... [--app] [--expect <time | none>] [--until <time>] [--json] | model clear <owner/repo#n | KEY-n> [--expect <time | none>] [--json]';
   const at = argv.indexOf('--expect'), expect = at < 0 ? undefined : argv[at + 1];
-  if (at >= 0 && (expect === undefined || expect.startsWith('--'))) throw new Usage(usage);
-  const plain = at < 0 ? argv : argv.filter((_, i) => i !== at && i !== at + 1);
+  const upto = argv.indexOf('--until'), until = upto < 0 ? undefined : argv[upto + 1];
+  if ((at >= 0 && (expect === undefined || expect.startsWith('--'))) || (upto >= 0 && (until === undefined || until.startsWith('--') || !ISO_TIME.test(until) || !(Date.parse(until) > Date.now())))) throw new Usage(usage);
+  const plain = argv.filter((_, i) => !(at >= 0 && (i === at || i === at + 1)) && !(upto >= 0 && (i === upto || i === upto + 1)));
   const json = plain.includes('--json'), app = plain.includes('--app'), words = plain.filter((a) => a !== '--json' && a !== '--app');
   if (plain.length - words.length !== Number(json) + Number(app)) throw new Usage(usage);
   const [verb, issue = '', ...texts] = words;
   if (verb === undefined && !app) return { name: 'model', verb: 'list', issue, texts, app, json };
   if (!(verb === 'set' ? texts.length > 0 : (verb === 'clear' || verb === 'choices') && !texts.length && !app)) throw new Usage(usage);
   if (expect !== undefined && verb !== 'set' && verb !== 'clear') throw new Usage(usage);
+  if (until !== undefined && verb !== 'set') throw new Usage(usage);
   if (!(ISSUE.test(issue) || ENTRY.test(issue))) throw new Usage(`not an issue as owner/repo#number or KEY-number: ${issue || '(none)'}`);
-  return { name: 'model', verb: verb === 'set' ? 'set' : verb === 'clear' ? 'clear' : 'choices', issue, texts, app, json, ...(expect === undefined ? {} : { expect }) };
+  return { name: 'model', verb: verb === 'set' ? 'set' : verb === 'clear' ? 'clear' : 'choices', issue, texts, app, json, ...(expect === undefined ? {} : { expect }), ...(until === undefined ? {} : { until }) };
 }
 // attention's arguments: list [--json], or seen, resolve or restore, then one or more entry ids and --json once.
 function attentionArgs([verb = '', ...rest]: string[]): Command {
@@ -438,7 +444,7 @@ export function parse(argv: string[]): Command {
     case 'stop': case 'statusline': case 'poll': case 'update':
       count(1);
       return { name: first };
-    case 'status': case 'list': case 'doctor': case 'mishaps': case 'usage': case 'accounts':
+    case 'status': case 'list': case 'doctor': case 'mishaps': case 'health': case 'usage': case 'accounts':
       return { name: first, json: scan(argv.slice(1), { json: {} }, `${first} [--json]`).has('json') };
     case 'resources': return resourcesArgs(argv.slice(1));
     case 'cap':
@@ -631,7 +637,7 @@ function bench(args: string[]): Command {
   return { name: 'bench run', args: rest };
 }
 // ext's arguments: add <git url | catalog id> [--commit <sha>], list [--json] [--catalog], approve <id> [--yes | --confirm <id>],
-// update <id> [--commit <sha>], set <id> <key> <value>, grant <id> <action>, revoke <id> <action>, run <id> <command> [--row <json>] [--input <json>] [--json], view <id> <view>
+// update <id> [--commit <sha>], set <id> <key> <value>, grant <id> <action>, revoke <id> <action>, run <id> <command> [--row <json>] [--input <json>] [--confirm] [--json], view <id> <view>
 // [--json], remove <id>.
 // ext.mts checks the URL, commit, catalog, command, setting, row, input and id values.
 function ext(args: string[]): Command {
@@ -653,7 +659,7 @@ function ext(args: string[]): Command {
     }
     return { name: 'ext', args };
   }
-  if (sub === 'run') return form('ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--json]', { json: {}, input: text, row: text, commit: text }, 2);
+  if (sub === 'run') return form('ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json]', { json: {}, confirm: {}, input: text, row: text, commit: text }, 2);
   if (sub === 'grant') return form('ext grant <id> <action> [--commit <sha>]', { commit: plain }, 2);
   if (sub === 'revoke') return form('ext revoke <id> <action>', {}, 2);
   if (sub === 'view') return form('ext view <id> <view> [--json]', { json: {} }, 2);
@@ -661,7 +667,7 @@ function ext(args: string[]): Command {
     if (rest.length !== 1 || !rest[0] || rest[0].startsWith('-')) throw new Usage('ext remove <id>');
     return { name: 'ext', args };
   }
-  throw new Usage('ext add <git url | catalog id> [--commit <sha>], ext list [--json] [--catalog], ext approve <id> [--yes | --confirm <id>], ext update <id> [--commit <sha>], ext set <id> <key> <value>, ext grant <id> <action> [--commit <sha>], ext revoke <id> <action>, ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--json], ext view <id> <view> [--json] or ext remove <id>');
+  throw new Usage('ext add <git url | catalog id> [--commit <sha>], ext list [--json] [--catalog], ext approve <id> [--yes | --confirm <id>], ext update <id> [--commit <sha>], ext set <id> <key> <value>, ext grant <id> <action> [--commit <sha>], ext revoke <id> <action>, ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json], ext view <id> <view> [--json] or ext remove <id>');
 }
 // backlog's arguments: fetch <owner/repo> [--state open|closed|all] [--trusted-only], apply --plan <file> [--apply], propose <file> [--dry-run].
 function backlogArgs(args: string[]): Command {

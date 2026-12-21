@@ -110,7 +110,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
     [`POST ${MR}/discussions/:n/notes`]: { id: 9 },
     [`POST ${MR}/notes`]: { id: 306 },
     [`${MR}/resource_label_events`]: [
-      { created_at: '2018-08-21T14:38:20.077Z', action: 'remove', label: { name: 'cl:needs-human' } },
+      { created_at: '2018-08-21T14:38:20.077Z', action: 'remove', label: { name: 'cl:needs-human' }, user: { username: 'alice' } },
       { created_at: '2018-08-20T13:38:20.077Z', action: 'add', label: { name: 'cl:needs-human' } },
     ],
   });
@@ -167,7 +167,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
       { author: 'root', association: 'NONE', body: 'a single comment', at: '2018-03-04T09:17:22.520Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133#note_1128' },
       { author: 'root', association: 'NONE', body: 'reply to the discussion', at: '2018-03-04T13:38:02.127Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133#note_1129' },
     ]],
-    ['pullRequestLabelEvents', ['o/r', 133, false], [{ event: 'labeled', label: 'cl:needs-human', at: '2018-08-20T13:38:20.077Z' }, { event: 'unlabeled', label: 'cl:needs-human', at: '2018-08-21T14:38:20.077Z' }]],
+    ['pullRequestLabelEvents', ['o/r', 133, false], [{ event: 'labeled', label: 'cl:needs-human', at: '2018-08-20T13:38:20.077Z', by: null }, { event: 'unlabeled', label: 'cl:needs-human', at: '2018-08-21T14:38:20.077Z', by: 'alice' }]],
     ['runHeadRepository', ['o/r', 287], 'o/r'],
     ['activeWorkflows', ['o/r'], [1]],
     ['runJobs', ['o/r', 287], [
@@ -388,4 +388,25 @@ test('gitlab pull request texts: merge request 7\'s notes and label events are r
   const read = calls.map((c) => c.call.split('?')[0]);
   assert.ok(read.includes('projects/o%2Fr/merge_requests/7/discussions') && read.includes('projects/o%2Fr/merge_requests/7/resource_label_events'), read.join('\n'));
   assert.ok(!read.some((c) => c.includes('/issues/')), read.join('\n'));
+});
+
+test('gitlab required reviewers: the code owner groups of a branch that requires code owner approval, by the paths of each CODEOWNERS entry', () => {
+  const protectedBranch = 'projects/:id/protected_branches';
+  const CODEOWNERS = [
+    '# owners', '* @acme/devs', '[Security] @acme/sec @alice', '/src/auth/ @acme/sec', 'docs/ @alice', '^[Optional] @acme/opt', 'tmp/ @acme/opt',
+    '[Ops][2] @acme/ops', 'infra/main.tf', '!infra/old/',
+  ].join('\n');
+  const changes = (required = true) => ({
+    [protectedBranch]: [{ name: 'ma*', push_access_levels: [], allow_force_push: false, code_owner_approval_required: required }],
+    'projects/:id/approval_rules': failed(404), 'projects/:id/push_rule': failed(404),
+    'projects/:id/repository/files/CODEOWNERS/raw': CODEOWNERS,
+    'groups/acme%2Fdevs': { id: 11 }, 'groups/acme%2Fsec': { id: 12 }, 'groups/acme%2Fops': { id: 13 }, 'groups/alice': failed(404),
+  });
+  assert.deepEqual(provider(changes()).on.branchRules('o/r', 'main').requiredReviewers, [
+    { patterns: ['**/*', '**/*/**'], team: 11 },
+    { patterns: ['src/auth/**'], team: 12 },
+    { patterns: ['**/infra/main.tf', '**/infra/main.tf/**'], team: 13 },
+  ]);
+  assert.deepEqual(provider(changes(false)).on.branchRules('o/r', 'main').requiredReviewers, []);
+  assert.throws(() => provider({ [protectedBranch]: failed(500) }).on.branchRules('o/r', 'main').requiredReviewers, /glab failed/);
 });
