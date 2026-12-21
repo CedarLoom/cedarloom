@@ -22,12 +22,11 @@ const brand = dirname(require.resolve('@cedarloom/brand/products.json'));
 const {products}: {products: {name: string; docs: string; status?: 'experimental'}[]} = JSON.parse(
   readFileSync(resolve(brand, 'products.json'), 'utf8'),
 );
-const switcher = products.map(({name, docs, status}) => ({
-  label: status === 'experimental' ? `${name} (Experimental)` : name,
-  href: docs,
-  target: '_self',
-  className: 'site-link',
-}));
+// This site's own entry is the home page of this build, /next/ included.
+const switcher = products.map(({name, docs, status}) => {
+  const label = status === 'experimental' ? `${name} (Experimental)` : name;
+  return docs === site ? {label, to: '/'} : {label, href: docs, target: '_self', className: 'site-link'};
+});
 // The GitHub code theme with its light token colors darkened to 4.5:1 on its background, the contrast pages.yml checks.
 const darker: Record<string, string> = {'#999988': '#6a6a5a', '#e3116c': '#c80f5f', '#36acaa': '#1f7a78', '#00a4db': '#00749c', '#d73a49': '#c22d3c'};
 const lightCode = {
@@ -102,9 +101,9 @@ export default async (): Promise<Config> => ({
       // the logo and title lead to the CedarLoom home page, on every CedarLoom site
       logo: {alt: '', src: 'cedarloom-icon.svg', href: 'https://cedarloom.github.io/', target: '_self'},
       items: [
-        // The home page of this build, /next/ included, active on every page.
-        {label: 'Workflow', to: '/', activeBaseRegex: '.*', position: 'left'},
-        {label: 'App', href: `${site}app`, target: '_self', className: 'site-link', position: 'left'},
+        // The home page of this build, /next/ included, active on every page but the app's.
+        {label: 'Workflow', to: '/', activeBaseRegex: '^/cedarloom/(next/)?(?!app(/|$))', position: 'left'},
+        {label: 'App', to: '/app', position: 'left'},
         {type: 'dropdown', label: 'Products', position: 'left', items: switcher},
         // The two builds link each other. Plain links: each build is a separate site to the router.
         {
