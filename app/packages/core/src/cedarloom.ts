@@ -1468,7 +1468,10 @@ export const RunList = z.object({
        * What an open run waits for: an open gate, its worker's unanswered question or the watcher's hold of its step's start,
        * with why; null for an ended run and while nothing holds it.
        */
-      waiting: z.object({ kind: z.enum(['gate', 'question', 'hold']), reason: z.string() }).nullable().optional(),
+      waiting: z
+        .object({ kind: z.enum(['gate', 'question', 'hold']), reason: z.string() })
+        .nullable()
+        .optional(),
       steps: z.array(RunStep).optional(),
       gates: z.record(z.string(), RunGate),
     }),
