@@ -31,7 +31,8 @@ import { removeAppToken, writeAppToken } from '../sandbox/srt.mts';
 import { apiBase, appSync, mintInChild, normalizeHost } from '../tracker/github/app.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 import type { Capabilities, RegenerateSpec, SessionLink, Status } from './contract.mts';
-import { groupAlive, JOB_ID, othersInGroup, readJob, signalGroup, writeJob } from './process.mts';
+import { groupAlive, othersInGroup, signalGroup } from '../../core/process-group.mts';
+import { JOB_ID, readJob, writeJob } from './process.mts';
 import { createdSince, engine, firstLine, jobContainers, removeContainers, stopContainers } from './containers.mts';
 import { BRIEF, clearRun, EXCLUDED, PROMPT, readBrief, readResult, RESULT, writeBrief, type Result } from './worker-files.mts';
 

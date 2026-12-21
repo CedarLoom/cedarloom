@@ -42,6 +42,7 @@ import { since as sinceOf, within, type Outcome } from './tasks.mts';
 import { TOOK, capDefault, withoutBots, defaultComment, capStopped, labelComment, NO_TRY, OUT_OF_TIME, POLL, questionComment, QUICK_MINUTES, heldFiles, pace, workerEnd, type Budget, type OwnerLists, type Pr } from './watch.mts';
 import { acquireClaim, activeClaims, appendEvent, checkSummary, effectiveClaimKeys, isStage, listRuns, readJournal, reduceRun, releaseClaim, runsRoot, type GateState, type RunState } from '../core/journal.mts';
 import { requireProgram, withLock } from '../core/lock.mts';
+import { signalGroup } from '../core/process-group.mts';
 import { OWNER_KIND_NAMES } from '../core/owner-paths.mts';
 import { NEEDS_HUMAN } from '../shared/order.mts';
 import { claimRun, isTakeRun, takeMoved, unsandboxed } from './run-journal.mts';
@@ -1766,7 +1767,7 @@ function endWatcher(kill: boolean, reason: PlannedReason): { watcher: 'not runni
   for (const p of [w.supervisor, w, current]) if (isUp(p)) signal(p.pid, 'SIGKILL');
   // Its children (a GitHub call, a `podman machine start`) outlive a killed watcher: they run in the process group of the supervisor,
   // whose id is its process id (start's detached spawn, or the service manager's).
-  try { process.kill(-(w.supervisor ?? first).pid, 'SIGTERM'); } catch { /* none left, or no process groups (Windows) */ }
+  try { signalGroup((w.supervisor ?? first).pid, 'SIGTERM'); } catch { /* none left, or no process groups (Windows) */ }
   clearStopIntent(targets);
   if (aliveWatcher) {
     const elapsed = aliveWatcher.at ? Math.max(0, Date.now() - Date.parse(aliveWatcher.at)) : 0;

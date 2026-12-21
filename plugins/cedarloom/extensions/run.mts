@@ -8,6 +8,7 @@ import { lstatSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSyn
 import { devNull, tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { program } from '../core/git.mts';
+import { killGroup } from '../core/process-group.mts';
 import { stateFolder } from '../core/state.mts';
 import { escaped } from '../core/policy.mts';
 import { FULL_SHA, ID, inFolder, isObject, manifestErrors, NAME, parseExtensionProvider, parseUrl } from './manifest.mts';
@@ -217,7 +218,7 @@ function buildScrubbedEnv(sourceEnv: NodeJS.ProcessEnv, extra: Record<string, st
 // does: the group was started detached, so it would outlive its timeout.
 const live = new Set<number>();
 process.on('exit', () => {
-  for (const group of live) { try { process.kill(-group, 'SIGKILL'); } catch { /* the group already ended */ } }
+  for (const group of live) killGroup(group);
 });
 
 // Kills a long-running action's group once the process that started it is gone: SIGKILL runs no exit handler. It ends when the group does.
@@ -267,14 +268,7 @@ function spawnExtensionProcess(
     const stderrChunks: Buffer[] = [];
     let stderrBytes = 0;
 
-    const killGroup = () => {
-      if (exited || !child.pid) return;
-      try {
-        process.kill(-child.pid, 'SIGKILL');
-      } catch {
-        // process group already ended
-      }
-    };
+    const killRunning = () => { if (!exited) killGroup(child.pid); };
     const destroyStreams = () => {
       child.stdin.destroy();
       child.stdout.destroy();
@@ -284,7 +278,7 @@ function spawnExtensionProcess(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      killGroup();
+      killRunning();
       destroyStreams();
       void opts.stdin?.return?.();
       rejectRun(new Error(message));
@@ -354,7 +348,7 @@ function spawnExtensionProcess(
 
     // Kill any lingering child processes in the group once at exit, then mark exited so a recycled PID/PGID is never signaled later.
     child.on('exit', () => {
-      if (!settled) killGroup();
+      if (!settled) killRunning();
       exited = true;
       if (child.pid) live.delete(child.pid);
     });
@@ -366,7 +360,7 @@ function spawnExtensionProcess(
       settled = true;
       void opts.stdin?.return?.();
       clearTimeout(timer);
-      killGroup();
+      killRunning();
       resolveRun({
         code,
         signal,

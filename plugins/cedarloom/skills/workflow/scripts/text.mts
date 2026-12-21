@@ -14,13 +14,14 @@
 // the owner's default in <owner>/.github, and prints where it came from; exit 1 prints why there is none.
 // A "warning:" line (two sentences that may say one fact twice) changes no exit code.
 // Exit 2 on a usage error or a file it cannot read.
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { closeSync, constants, fstatSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveProviders } from '../../../core/config.mts';
 import { hookFreeGit, program } from '../../../core/git.mts';
+import { runGroup } from '../../../core/process-group.mts';
 import { ATTRIBUTION, EM_DASH, EMOJI, EMOTICON, prose, uncommented, words } from '../../../core/question.mts';
 import { hosted, hostProgram, links, REPO_NAME, runner } from '../../../core/registry.mts';
 import type { RepositoryLinks } from '../../../providers/tracker/contract.mts';
@@ -271,20 +272,12 @@ const CHECK_ENV = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'LC_CTYP
 
 // Whether command passes in cwd: true, false, or 'slow' when it runs over cap milliseconds. The check and every process it starts run in
 // a process group of their own, killed when the check ends or its time is up, so none outlives it.
-const passes = (command: string, cwd: string, cap: number) => new Promise<boolean | 'slow'>((resolve, reject) => {
+const passes = async (command: string, cwd: string, cap: number): Promise<boolean | 'slow'> => {
   const env = Object.fromEntries(CHECK_ENV.flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]]])));
-  const child = spawn('/bin/sh', ['-c', command], { cwd, env: { ...env, GIT_TERMINAL_PROMPT: '0' }, stdio: 'ignore', detached: true, windowsHide: true });
-  // A child that never started has no pid, and the group 0 would be this process's own.
-  const kill = () => { if (child.pid) try { process.kill(-child.pid, 'SIGKILL'); } catch { /* the group has ended */ } };
-  let slow = false;
-  const timer = setTimeout(() => { slow = true; kill(); }, cap);
-  child.on('error', (error) => { clearTimeout(timer); reject(error); });
-  child.on('exit', (status) => {
-    clearTimeout(timer);
-    kill();
-    resolve(slow ? 'slow' : status === 0);
-  });
-});
+  const { code, timedOut, error } = await runGroup('/bin/sh', ['-c', command], { cwd, env: { ...env, GIT_TERMINAL_PROMPT: '0' }, stdio: 'ignore', timeoutMs: cap }).ended;
+  if (error) throw error;
+  return timedOut ? 'slow' : code === 0;
+};
 
 // The red-first check of a ready body: each done item's check runs, in order, in a detached worktree of the default branch of the clone
 // at repo (origin/HEAD as last fetched). One failing check ends it with no problem: the work is still to do. A body whose checks all
