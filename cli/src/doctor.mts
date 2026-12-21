@@ -828,7 +828,7 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
   };
   const at = entries.findIndex((e) => { const f = entryFolder(e); return f !== undefined && (readJson(join(f, 'package.json')) as Doc | undefined)?.['name'] === PLUGIN; });
   const openFolder = entryFolder(entries[at]);
-  if (openFolder === undefined) absent('opencode', `git clone --branch stable https://github.com/${SOURCE.split('#')[0]}.git <folder>/cedarloom && node <folder>/cedarloom/plugins/${PLUGIN}/opencode/install.mts, then add "<folder>/cedarloom/plugins/${PLUGIN}" to plugins in ${openFile}`);
+  if (openFolder === undefined) absent('opencode', `git clone --branch stable https://github.com/${SOURCE.split('#')[0]}.git <folder>/cedarloom && node <folder>/cedarloom/plugins/opencode/opencode/install.mjs, then add "<folder>/cedarloom/plugins/opencode" to plugins in ${openFile}`);
   else {
     installedAgents.push('opencode');
     folders.opencode = openFolder;

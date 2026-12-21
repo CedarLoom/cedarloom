@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -9,7 +9,7 @@ import { build, bundleProblems } from './build.mjs';
 
 const out = mkdtempSync(join(tmpdir(), 'host-bundles-'));
 after(() => rmSync(out, { recursive: true, force: true }));
-const written = await build({ out: join(out, 'plugins') });
+const written = await build({ out });
 const manifests = { 'claude-code': '.claude-plugin/plugin.json', codex: '.codex-plugin/plugin.json', antigravity: '.antigravity-plugin/plugin.json', opencode: 'package.json' };
 
 test('each host bundle holds its own manifest, hooks and agents and none of another host', () => {
@@ -23,9 +23,13 @@ test('each host bundle holds its own manifest, hooks and agents and none of anot
     assert.equal(files.some((f) => f.startsWith('codex/agents/')), host === 'codex', host);
     assert.equal(files.some((f) => f.startsWith('opencode/agents/')), host === 'opencode', host);
     assert.ok(!files.some((f) => f.endsWith('.mts') || f.endsWith('.map') || f.startsWith('test/')), host);
-    assert.ok(files.includes('LICENSE') && files.includes('THIRD_PARTY_LICENSES.md'), host);
+    assert.ok(['LICENSE', 'THIRD_PARTY_LICENSES.md', 'README.md'].every((f) => files.includes(f)), host);
   }
-  assert.ok(existsSync(join(out, 'plugins/sourcemaps/claude-code/core/config.mjs.map')));
+  assert.ok(existsSync(join(out, 'sourcemaps/claude-code/core/config.mjs.map')));
+  // Each host's marketplace file names its own bundle, under the plugin's one name.
+  const source = (path) => JSON.parse(readFileSync(join(out, path), 'utf8')).plugins.map((p) => [p.name, p.source.path ?? p.source]);
+  assert.deepEqual(source('.claude-plugin/marketplace.json'), [['cedarloom', './plugins/claude-code']]);
+  assert.deepEqual(source('.agents/plugins/marketplace.json'), [['cedarloom', './plugins/codex']]);
 });
 
 test('a bundle with another host\'s hooks or agents, a source file or a path it lacks fails the check', () => {

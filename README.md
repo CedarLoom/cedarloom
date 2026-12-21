@@ -119,7 +119,7 @@ The plugin holds these parts. The [features](docs/plugins/index.md#features) in 
 
 ### Codex
 
-Codex reads the same plugin, with limits. Away mode is an instruction there that no hook enforces, and its hooks run once you trust them in `/hooks` ([Agents](docs/plugins/index.md#agents)).
+Codex installs its own build of the plugin from the same marketplace, with limits. Away mode is an instruction there that no hook enforces, and its hooks run once you trust them in `/hooks` ([Agents](docs/plugins/index.md#agents)).
 
 ```sh
 codex plugin marketplace add CedarLoom/cedarloom@stable
@@ -132,10 +132,10 @@ In Codex you type `$cedarloom:<name>` for `cedarloom` skills (such as `$cedarloo
 
 ### Antigravity
 
-Google Antigravity (`agy`) installs the plugin folder from the `stable` branch, and the same command again updates the installed copy:
+Google Antigravity (`agy`) installs its plugin folder from the `stable` branch, and the same command again updates the installed copy:
 
 ```sh
-agy plugin install https://github.com/CedarLoom/cedarloom/tree/stable/plugins/cedarloom
+agy plugin install https://github.com/CedarLoom/cedarloom/tree/stable/plugins/antigravity
 agy plugin install https://github.com/CedarLoom/skills/tree/v0.7.0
 ```
 
@@ -143,18 +143,18 @@ You type bare `/<name>`, such as `/setup` or `/spec` (Antigravity lists bare `/<
 
 ### OpenCode
 
-OpenCode 2 loads the plugin folder of a clone of this repository: the skills, the working rules, the model line, the guard and the away switch. Clone the `stable` branch, install the review agents into OpenCode's agents folder, and add the clone's plugin folder to `plugins` in `~/.config/opencode/opencode.json`:
+OpenCode 2 loads its plugin folder of a clone of this repository's `stable` branch: the skills, the working rules, the model line, the guard and the away switch. Clone the `stable` branch, install the review agents into OpenCode's agents folder, and add the clone's `plugins/opencode` folder to `plugins` in `~/.config/opencode/opencode.json`:
 
 ```sh
 git clone --branch stable https://github.com/CedarLoom/cedarloom.git <folder>/cedarloom
-node <folder>/cedarloom/plugins/cedarloom/opencode/install.mts
+node <folder>/cedarloom/plugins/opencode/opencode/install.mjs
 ```
 
 ```json
-{ "plugins": ["<folder>/cedarloom/plugins/cedarloom"] }
+{ "plugins": ["<folder>/cedarloom/plugins/opencode"] }
 ```
 
-After each `git pull`, run `install.mts` again to refresh the agents. You load a skill with `@cedarloom-<name>` for `cedarloom` skills (such as `@cedarloom-setup`) and `@cedarloom-skills-<name>` for `@cedarloom/skills` skills (such as `@cedarloom-skills-spec`). Away mode refuses the question tool but not the plan agent ([Agents](docs/plugins/index.md#agents)).
+After each `git pull`, run `install.mjs` again to refresh the agents. You load a skill with `@cedarloom-<name>` for `cedarloom` skills (such as `@cedarloom-setup`) and `@cedarloom-skills-<name>` for `@cedarloom/skills` skills (such as `@cedarloom-skills-spec`). Away mode refuses the question tool but not the plan agent ([Agents](docs/plugins/index.md#agents)).
 
 ## All commands
 

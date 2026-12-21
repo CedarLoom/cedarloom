@@ -838,7 +838,7 @@ async function update() {
         // that follows a branch such as the README's #stable stays on it.
         const extraFile = refreshMarket(MARKETPLACE, REPO_SOURCE, tag, undefined, /^(?:plugin-)?v\d+\.\d+\.\d+$/);
         const marketLoc = claudeMarketplaceLocation(MARKETPLACE);
-        const targetPin = readSkillsPin(marketLoc ? join(marketLoc, 'plugins', PLUGIN) : installOf('claude')?.folder);
+        const targetPin = readSkillsPin(marketLoc ? join(marketLoc, 'plugins', 'claude-code') : installOf('claude')?.folder);
         // The skills marketplace moves to the release the plugin requires: one that follows another ref, such as the README's
         // #stable, serves skills releases outside the plugin's range, and Claude Code then refuses to load the plugin.
         const skillsRef = `v${targetPin.version}`;

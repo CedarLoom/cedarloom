@@ -1,10 +1,11 @@
-// The plugin build (docs/development.md#host-bundles): one plugin per host in <out>/<host>/, from plugins/cedarloom and the
+// The plugin build (docs/development.md#host-bundles): the plugin part of the generated release ref in <out>: one plugin per host in
+// <out>/plugins/<host>/ with a marketplace file per host that names it, from plugins/cedarloom and the
 // lockfile. esbuild turns each .mts module into a .mjs at the same path, unbundled: modules find their own files by
 // import.meta.url, which bundling would move. Each bundle holds the shared code, the files of its own host and none of another's
 // (HOST_FILES), the host files agent-files.mjs generates, the npm packages the plugin imports (plugin-bundle.mjs) with their
-// license texts, LICENSE and THIRD_PARTY_LICENSES.md. Source maps go to <out>/sourcemaps/<host>/, outside every bundle, so no
+// license texts, LICENSE, THIRD_PARTY_LICENSES.md and a README. Source maps go to <out>/sourcemaps/<host>/, outside every bundle and the ref, so no
 // agent loads them. Script paths in skill texts, hook maps and code name the .mjs files.
-// Usage: node .github/scripts/build.mjs [--out <empty or missing folder>]; without --out it replaces dist/plugins.
+// Usage: node .github/scripts/build.mjs [--out <empty or missing folder>]; without --out it replaces dist.
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -18,7 +19,7 @@ import { bundle } from './plugin-bundle.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const SOURCE = 'plugins/cedarloom';
 // The default output, which each build replaces.
-const DIST = join(root, 'dist/plugins');
+const DIST = join(root, 'dist');
 
 // The files only one host loads, by path from the plugin folder: a folder ends in /. Every other file is shared.
 export const HOST_FILES = {
@@ -76,7 +77,7 @@ export async function build({ out = DIST } = {}) {
   await bundle({ root, out: vendored });
   const written = {};
   for (const host of HOSTS) {
-    const dir = join(out, host);
+    const dir = join(out, 'plugins', host);
     const own = (path) => [null, host].includes(ownerOf(path));
     const paths = [...new Set([...sources, ...generated.keys()])].filter(own).sort((a, b) => (a < b ? -1 : 1));
     const modules = paths.filter((p) => p.endsWith('.mts'));
@@ -102,13 +103,34 @@ export async function build({ out = DIST } = {}) {
     copyVendored(vendored, join(dir, 'node_modules'));
     copyFileSync(join(root, 'LICENSE'), join(dir, 'LICENSE'));
     writeFileSync(join(dir, 'THIRD_PARTY_LICENSES.md'), thirdParty(vendored));
+    writeFileSync(join(dir, 'README.md'), readme(host));
     written[host] = walk(dir);
     const problems = bundleProblems(dir, host);
     if (problems.length) throw new Error(`${host}:\n${problems.join('\n')}`);
   }
   rmSync(vendored, { recursive: true });
+  for (const [path, doc] of marketplaces()) {
+    mkdirSync(dirname(join(out, path)), { recursive: true });
+    writeFileSync(join(out, path), `${JSON.stringify(doc, null, 2)}\n`);
+  }
   return written;
 }
+
+// The repository's marketplace as each host reads it from the generated ref: Claude Code's .claude-plugin/marketplace.json names its
+// bundle; Codex reads .agents/plugins/marketplace.json before that file (checked with codex-cli 0.174.0), which names its own. Both
+// keep the plugin's name, so cedarloom@cedarloom installs each host's bundle.
+function marketplaces() {
+  const claude = JSON.parse(readFileSync(join(root, '.claude-plugin/marketplace.json'), 'utf8'));
+  const [entry] = claude.plugins;
+  return [
+    ['.claude-plugin/marketplace.json', { ...claude, plugins: [{ ...entry, source: './plugins/claude-code' }] }],
+    ['.agents/plugins/marketplace.json', { name: claude.name, interface: { displayName: 'CedarLoom' }, plugins: [{ name: entry.name, source: { source: 'local', path: './plugins/codex' }, policy: { installation: 'AVAILABLE', authentication: 'ON_INSTALL' }, category: 'Coding', description: entry.description }] }],
+  ];
+}
+
+// A bundle's README: what it is and where its source and docs are.
+const readme = (host) => `# CedarLoom for ${HOST_NAMES[host]}\n\nThe \`cedarloom\` plugin ${JSON.parse(readFileSync(join(root, SOURCE, 'core/release.json'), 'utf8')).version}, built for ${HOST_NAMES[host]} from [CedarLoom/cedarloom](https://github.com/CedarLoom/cedarloom) by its release. Its source, docs and license are there; this folder holds the built plugin and the packages it uses, with their licenses in THIRD_PARTY_LICENSES.md.\n`;
+const HOST_NAMES = { 'claude-code': 'Claude Code', codex: 'Codex', antigravity: 'Antigravity', opencode: 'OpenCode' };
 
 function copyVendored(from, to) {
   for (const path of walk(from)) {
