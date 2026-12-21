@@ -21,7 +21,8 @@
 //        node bench.mts report [<suite>] [--since <n>m|h|d | <date>] [--latest]
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, closeSync, existsSync, constants, fstatSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { writeFileAtomic } from '../shared/atomic-write.mts';
+import { appendFileSync, closeSync, existsSync, constants, fstatSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -981,8 +982,7 @@ export async function runSuite(suite: Suite, options: Options): Promise<{ runs: 
   const folder = stateFolder(workerEnv());
   const file = join(folder, BENCH_RUN);
   const state = (more: Record<string, unknown>) => {
-    writeFileSync(`${file}.tmp`, JSON.stringify({ suite: suite.name, started, pid: process.pid, ...more }), { mode: 0o600 });
-    renameSync(`${file}.tmp`, file);
+    writeFileAtomic(file, JSON.stringify({ suite: suite.name, started, pid: process.pid, ...more }));
   };
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   return withLockAsync(join(folder, 'bench-run.lock'), async () => {
@@ -1255,18 +1255,20 @@ export function userSuite(name: string, env: Env = process.env): { file: string;
   return doc === null ? null : { file, suite: suiteOf(doc, file) };
 }
 
-// Writes doc to file once suiteOf accepts it, through a temporary file and a rename (with fresh, a link). The temporary file is in a new folder beside
-// file: a write follows a link, and a repository can place one at any name it can predict.
+// Writes doc to file once suiteOf accepts it, through a temporary file and a rename (with fresh, a link, whose temporary file is in a new
+// folder beside file). A write never follows a link a repository placed at a name it can predict.
 function writeSuite(file: string, doc: Doc, scope: Scope, fresh = false) {
   suiteOf(doc, file);
   // A user suite's folder, and the user config folder above it where missing, is its owner's alone, as the user config's is.
   mkdirSync(dirname(file), { recursive: true, ...(scope === 'user' ? { mode: 0o700 } : {}) });
+  const text = `${JSON.stringify(doc, null, 2)}\n`;
+  if (!fresh) { writeFileAtomic(file, text, { mode: 0o644 }); return; }
+  // fresh: a link to it, which fails on a file there, so no suite written meanwhile is replaced.
   const folder = mkdtempSync(`${file}.`);
   try {
     const temporary = join(folder, 'new.json');
-    writeFileSync(temporary, `${JSON.stringify(doc, null, 2)}\n`, { flag: 'wx' });
-    // fresh: a link to it, which fails on a file there, so no suite written meanwhile is replaced.
-    if (fresh) linkSync(temporary, file); else renameSync(temporary, file);
+    writeFileSync(temporary, text, { flag: 'wx' });
+    linkSync(temporary, file);
   } finally { rmSync(folder, { recursive: true, force: true }); }
 }
 
@@ -1615,8 +1617,7 @@ export async function rescore(suite: Suite, { repo, missing, scorers = [...SCORE
   if (changed) {
     // The lines a bench run appended meanwhile stay; the file is replaced whole, so a crash leaves the old one.
     const now = readFileSync(file, 'utf8');
-    writeFileSync(`${file}.tmp`, lines.join('\n') + (now.startsWith(text) ? now.slice(text.length) : ''), { mode: 0o600 });
-    renameSync(`${file}.tmp`, file);
+    writeFileAtomic(file, lines.join('\n') + (now.startsWith(text) ? now.slice(text.length) : ''));
   }
   return changed;
 }
