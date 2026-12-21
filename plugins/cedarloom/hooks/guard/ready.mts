@@ -1,7 +1,7 @@
 // The issues a call that adds the ready label names (docs/plugins/github.md#the-ready-label), for the guard to decide each at its class
 // (core/ready-label.mts). A repository the call does not show as one plain owner/name, and an issue it does not show as one plain
 // number or issue URL, are unread: the guard counts them as critical and as no repository, whatever else the call says.
-import { optionValues, ghRequest, pathParts, positionals } from './github.mts';
+import { ghRequest, operandsOf, optionValues, pathParts, positionals } from './github.mts';
 
 // repo, n: the repository and issue number, null where unread; created: a new issue; unread: the labels the issue has cannot be read
 // (a label rename, a number or flag the guard does not know).
@@ -10,21 +10,6 @@ export const UNREAD_REF: ReadyRef = { repo: null, n: null, created: false, unrea
 
 const REPO = /^[\w.-]+\/[\w.-]+$/;
 const plainRepo = (values: string[]) => (values.length === 1 && REPO.test(values[0]!) ? values[0]!.toLowerCase() : null);
-
-// The words of args that are no option and no option's value, or null where an option is none of values (which take a value) or bools:
-// the guard cannot tell what it takes. A short option's value may be attached (-bx), a long one's after = .
-function operandsOf(args: string[], values: string[], bools: string[]): string[] | null {
-  const out: string[] = [];
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i]!;
-    if (a === '--') return [...out, ...args.slice(i + 1)];
-    if (!a.startsWith('-') || a === '-') { out.push(a); continue; }
-    const name = a.startsWith('--') ? a.split('=', 1)[0]! : a.slice(0, 2);
-    if (values.includes(name)) { if (a === name) i++; continue; }
-    if (!bools.includes(name) || a !== name) return null;
-  }
-  return out;
-}
 
 // gh issue's options by command, from gh 2.106.1; one that is not listed leaves the issue unread.
 const EDIT = { values: ['-R', '--repo', '-b', '--body', '-F', '--body-file', '-m', '--milestone', '-t', '--title', '--add-label', '--remove-label', '--add-assignee', '--remove-assignee', '--add-project', '--remove-project'], bools: ['--remove-milestone'] };
