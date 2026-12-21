@@ -60,6 +60,32 @@ test('history: lists what was done and filters by actor and kind', async ({ page
   await accessibleInBoth(page);
 });
 
+test('history: the repository filter keeps the entries of the repository', async ({ page }) => {
+  await viewWith(page, answers, '/history?repo=acme/site');
+  const rows = page.getByRole('main').getByRole('row');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(1)).toContainText('acme/site#7');
+});
+
+test('history: an edit that a later one of a key above it followed has no revert', async ({ page }) => {
+  const config = { scope: 'user', key: 'models.build.model', before: 'opus', after: 'sonnet', redacted: false };
+  const older = action(20, { target: 'user models.build.model', config });
+  const newer = action(10, {
+    target: 'user models.build',
+    config: { ...config, key: 'models.build', before: { model: 'sonnet' }, after: { model: 'haiku' } },
+  });
+  await viewWith(page, { 'GET /api/history': () => [200, { entries: [newer, older] }] }, '/history');
+  const dialog = page.getByRole('dialog');
+  const revert = dialog.getByRole('button', { name: 'Revert this change' });
+  await page.getByRole('button', { name: `Details config set user models.build ${newer.at}` }).click();
+  await expect(revert).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await page.getByRole('button', { name: /^Details config set user models.build.model/ }).click();
+  await expect(dialog).toContainText('+ "sonnet"');
+  await expect(revert).toHaveCount(0);
+});
+
 test('history: a config write shows its values before and after, and revert sends the entry to the server', async ({
   page,
 }) => {
@@ -84,6 +110,7 @@ test('history: a config write shows its values before and after, and revert send
   await expect(dialog).toContainText('+ 7');
   await dialog.getByRole('button', { name: 'Revert this change' }).click();
   await expect(dialog).toBeHidden();
+  await expect(page.getByRole('main')).toContainText('Reverted. The config holds the earlier value again.');
   expect(sent).toEqual([{ at: entries[0]?.at, target: 'user daysKept' }]);
 });
 

@@ -16,6 +16,8 @@ This page follows one GitHub issue to the merged pull request in four steps: Pla
 
 Each GitHub issue is one piece of work. Add the ready label (`cl:ready-for-agent` by default) to an issue, or ask the [assistant](/skills) to. The default trigger `build` is on ([watcher switches](/concepts#terms)), so a watcher that runs on that repository starts a flow run for the issue at its next read of ready issues: the plain flow, or the full Build flow for critical work. Issues labelled `cl:p1`, then `cl:p2`, start first, as many as the workers and open pull requests the host, the owner and the repository allow ([Limits per scope](../../docs/watcher/start-order.md#limits-per-scope)). `cedarloom poll` makes the next poll read them. It starts nothing for an issue whose author it does not trust: that issue gets `cl:needs-human`. With `flow.triggers.build.enabled` set to `false` in your user config or the repository's section, the watcher leaves ready issues alone.
 
+The plain flow (`builtin/plain`) is for small, clear issues and skips the reviews before the pull request ([The plain flow](/concepts#the-plain-flow)). To run the full Build flow for every issue, set [`flow.default`](/settings#flow) to `builtin/build` in your user config: `cedarloom config set flow.default builtin/build`.
+
 <StartDecision />
 
 In depth: [Start order](../../docs/watcher/start-order.md#start-order), [Ready issues](../../docs/watcher/start-order.md#ready-issues)
@@ -24,9 +26,9 @@ In depth: [Start order](../../docs/watcher/start-order.md#start-order), [Ready i
 
 <BuildToMerge />
 
-**Build.** The watcher writes a brief per issue and starts one worker for it, each in its own worktree. The worker runs through the configured [session provider](/concepts#terms): headless by default, or in a terminal window or Orca, where you can answer. The worker plans and builds by the workflow skill at the issue's risk class and opens the pull request.
+**Build.** The watcher writes a brief per issue and starts one worker for it, each in its own worktree. The worker runs through the configured [session provider](/concepts#terms): headless by default, or in a terminal window or Orca, where you can answer. On the plain flow the worker builds by the repository's own rules, on the full flow by the workflow skill at the issue's risk class. Then it opens the pull request.
 
-**Verify.** Before the pull request, fresh review subagents in the worker check the change. A Blocking or Important finding gets a fix in the same run: by default one round, re-reviewed when it fixed a Blocking finding or rejected one, or two re-reviewed rounds for critical work, as `flow.gates` sets them per risk class. A question the worker cannot settle safely ends the worker and comes to you.
+**Verify.** On the plain flow, the pull request's checks verify the change, and where [`merge`](/settings#merge) is on, the watcher has an elevated or critical pull request reviewed once they are green. On the full flow, fresh review subagents check the change before the pull request. A Blocking or Important finding gets a fix in the same run: by default one round, re-reviewed when it fixed a Blocking finding or rejected one, or two re-reviewed rounds for critical work, as `flow.gates` sets them per risk class. A question the worker cannot settle safely ends the worker and comes to you.
 
 **Ship.** The [watcher](../../docs/watcher/index.md) takes each pull request once its worker ends. A failed check, a merge conflict, a trusted request for changes or a review bot's thread starts a follow-up worker, again for each new one until the pull request merges. A safety stop ends a fix loop after 2 follow-ups (the default of `flow.followUps`) or 3 conflict follow-up workers, or after one that changed nothing, with `cl:needs-human`. The watcher merges only when all of these hold:
 
