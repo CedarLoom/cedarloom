@@ -382,9 +382,15 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   assert.deepEqual(mergeHold([file('src/a.ts')], [], [], [], { sensitive: 'never', owned: lists(), merge: 'never' }), { owner: null, taken: null, passed: null, took: [] });
   assert.deepEqual(mergeHold([file('package.json')], [], ['package.json scripts'], [], { sensitive: 'never', owned: lists(), merge: 'never' }, true), { owner: 'changed manifests package.json scripts', taken: null, passed: null, took: [] });
   // New dependencies by the dependencies row: the owner's where it asks, taken past alone where it does not.
-  const deps = ['package.json left-pad'];
+  const deps = [{ path: 'package.json', names: ['left-pad'], plain: ['left-pad'] }];
   assert.deepEqual(mergeHold([file('package.json')], [], [], [], { sensitive: 'never', owned: lists(), merge: 'never', dependencies: 'critical' }, false, deps), { owner: 'new dependencies package.json left-pad', taken: null, passed: null, took: [] });
   assert.deepEqual(mergeHold([file('package.json')], [], [], [], { sensitive: 'always', owned: lists(), merge: 'always', dependencies: 'never' }, false, deps), { owner: null, taken: 'new dependencies package.json left-pad', passed: null, took: ['dependencies'] });
+  // One its lists leave out or block, or one no plain registry name gives while a list is set, is the owner's at every level.
+  const scoped = (dependencyScope, added = deps) => mergeHold([file('package.json')], [], [], [], { sensitive: 'always', owned: lists(), merge: 'always', dependencies: 'never', dependencyScope }, false, added).owner;
+  assert.equal(scoped({ allow: [['left-*']], block: [] }), null);
+  assert.equal(scoped({ allow: [['lodash']], block: [] }), 'new dependencies package.json left-pad');
+  assert.equal(scoped({ allow: [['left-*']], block: ['left-pad'] }), 'new dependencies package.json left-pad');
+  assert.equal(scoped({ allow: [], block: ['evil'] }, [{ path: 'package.json', names: ['left-pad'], plain: [] }]), 'new dependencies package.json left-pad');
   // A release pull request, and one with cl:needs-human, stay the owner's.
   assert.equal(decide(pr({ headRefName: 'release-please--branches--main', labels: [{ name: 'cl:needs-human' }] }), ctx(never)).action, 'skip');
   assert.equal(decide(pr({ ...red, labels: [{ name: 'cl:needs-human' }] }), ctx({ texts: six, ...never })).action, 'skip');

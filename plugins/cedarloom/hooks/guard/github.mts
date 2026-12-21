@@ -249,7 +249,7 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, command: s
   // A risk label deleted or renamed leaves every issue and pull request that carries it.
   if (group === 'label' && ['edit', 'delete'].includes(sub ?? '') && riskLabelIn([third ?? FILLED])) return LABEL;
   if ((group === 'release' && ['create', 'new', 'edit', 'delete', 'upload', 'delete-asset'].includes(sub ?? '')) && held(RELEASE)) return RELEASE;
-  if ((group === 'workflow' && sub === 'run') && held(DISPATCH)) return DISPATCH;
+  if ((group === 'workflow' && sub === 'run') && held(DISPATCH, WORKFLOW_NAME.test(third ?? '') ? third : undefined)) return DISPATCH;
   if (group === 'repo' && (['edit', 'delete', 'archive', 'unarchive', 'rename'].includes(sub ?? '') || (sub === 'deploy-key' && ['add', 'delete'].includes(third ?? '')))) return ADMIN;
   if ((group === 'ssh-key' || group === 'gpg-key') && ['add', 'delete'].includes(sub ?? '')) return ADMIN;
   if ((group === 'secret' || group === 'variable') && ['set', 'delete', 'remove'].includes(sub ?? '')) return ADMIN;
@@ -265,6 +265,9 @@ export function ghCategory(args: string[], command: string, allow: boolean) {
 
 // The one dispatch that passes, as a whole tool command: nothing before gh, no other option and no character a shell expands, so the
 // shell changes no word of it and gh runs it in the hook's folder.
+// A workflow file name gh workflow run may name, matched against actions.dispatch's lists; a name, an id or one with capitals is not
+// read, so it passes only where no list is set.
+const WORKFLOW_NAME = /^[a-z0-9._-]+\.ya?ml$/;
 const LISTED_RUN = /^gh +workflow +run +([A-Za-z0-9_][A-Za-z0-9._-]*) +--ref(?: +|=)([A-Za-z0-9_][A-Za-z0-9._/-]*)$/;
 // Variables that point gh or git at another repository than the hook's folder.
 const ELSEWHERE = ['GH_REPO', 'GH_HOST', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS'];

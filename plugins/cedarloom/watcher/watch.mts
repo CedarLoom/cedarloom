@@ -17,7 +17,7 @@ import { globMatcher } from '../core/instruction-files.mts';
 import { REPO_NAME } from '../core/registry.mts';
 import { TEST_FILE } from '../core/test-files.mts';
 import type { RepositoryLinks } from '../providers/repository/contract.mts';
-import type { Action, Labels } from '../core/config.mts';
+import { inScope, type Action, type ActionScope, type Labels } from '../core/config.mts';
 import { OWNER_KIND_NAMES, OWNER_KINDS, type OwnerKind } from './owner-paths.mts';
 import type { Standing } from '../core/verdict.mts';
 
@@ -874,14 +874,14 @@ export function heldFiles(files: string[], sensitivePaths: string[], owned: Owne
 // every level, as check definitions do, with the base's links and the files a base link named package.json opens:
 // owner, the reason it goes to the owner (needs-human), else null; taken, the config's sensitive paths where the sensitivePaths row
 // reaches never, the built-in owner-only kinds whose row reaches never (levels.owned, ownerFiles), the weakened tests where the merge
-// row does and the dependencies it adds (added, merge-checks.mts addedDependencies) where the dependencies row does, which it merges
-// past, else null; took, the actions of those it merges past. levels: those rows' levels (core/config.mts levelFor). Paths no command
+// row does and the dependencies it adds (added, merge-checks.mts addedDependencies) where the dependencies row does and each is in its
+// lists' scope (levels.dependencyScope; one no plain registry name gives is not), which it merges past, else null; took, the actions of those it merges past. levels: those rows' levels (core/config.mts levelFor). Paths no command
 // could quote go to the owner at every level.
 // pass: the watcher's own fix of a red default branch whose checks hold every check failing there (decide), which merges past every
 // sensitive path but an unquotable one and one that defines the checks (CHECK_DEFINITIONS, CHECK_DEFINITION_NAMES) at every level, named in passed; weakened
 // tests hold it as any other. release: a release pull request that actions.release passes, which merges past release-please's manifest,
 // owner-only otherwise.
-export function mergeHold(files: ComparedFile[] | string, tree: [string, () => string][], manifests: string[], sensitivePaths: string[], levels: { sensitive: NeedsHuman; owned: OwnerLists; merge: NeedsHuman; dependencies?: NeedsHuman }, pass = false, added: string[] = [], release = false): { owner: string | null; taken: string | null; passed: string | null; took: Action[] } {
+export function mergeHold(files: ComparedFile[] | string, tree: [string, () => string][], manifests: string[], sensitivePaths: string[], levels: { sensitive: NeedsHuman; owned: OwnerLists; merge: NeedsHuman; dependencies?: NeedsHuman; dependencyScope?: ActionScope }, pass = false, added: { path: string; names: string[]; plain: string[] }[] = [], release = false): { owner: string | null; taken: string | null; passed: string | null; took: Action[] } {
   if (typeof files === 'string') return { owner: files, taken: null, passed: null, took: [] };
   // A renamed file counts by both its paths; each link is read once.
   const names = files.flatMap((f) => f.previousPath === null ? [f.path] : [f.previousPath, f.path]).filter((n) => !(release && n === RELEASE_MANIFEST));
@@ -898,11 +898,12 @@ export function mergeHold(files: ComparedFile[] | string, tree: [string, () => s
   if (pass ? checked().length : unsafe(names).length || kinds.some(([kind]) => levels.owned[kind].level !== 'never') || (levels.sensitive !== 'never' && config.length)) return { owner: paths ?? `sensitive paths ${checked().join(', ')}`, taken: null, passed: null, took: [] };
   const passed = pass ? paths : null;
   const weakened = weakenedTests(files);
+  const outside = levels.dependencyScope !== undefined && added.some(({ names, plain }) => names.some((name) => !inScope(levels.dependencyScope!, plain.includes(name) ? name : undefined)));
   const held: (readonly [string, NeedsHuman, Action])[] = [
     ...(pass || !config.length ? [] : [[`sensitive paths ${config.join(', ')}`, levels.sensitive, 'sensitivePaths'] as const]),
     ...(pass ? [] : kinds.map(([kind, held]) => [`owner-only paths (${kind}) ${held.join(', ')}`, levels.owned[kind].level, kind] as const)),
     ...(weakened.length ? [[`weakened tests ${weakened.join(', ')}`, levels.merge, 'merge'] as const] : []),
-    ...(added.length ? [[`new dependencies ${added.join('; ')}`, levels.dependencies ?? 'always', 'dependencies'] as const] : []),
+    ...(added.length ? [[`new dependencies ${added.map(({ path, names }) => `${path} ${names.join(', ')}`).join('; ')}`, outside ? 'always' : levels.dependencies ?? 'always', 'dependencies'] as const] : []),
   ];
   const owner = held.find(([, level]) => level !== 'never')?.[0] ?? null;
   return owner === null && held.length ? { owner, taken: held.map(([why]) => why).join('; '), passed, took: held.map(([, , action]) => action) } : { owner, taken: null, passed, took: [] };
