@@ -900,6 +900,76 @@ test('flow runner pull request body: the build step\'s worker gives the title an
   assert.match(readFileSync(join(root, 'pr-body.md'), 'utf8'), /^\| It did not build\. \| It builds\. \|$/m);
 });
 
+test('batch pull request: a batch run\'s pull request closes each issue and holds a row per Done when item of all of them, and a diff past hardFiles opens none', async () => {
+  const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  const risk = ['Alignment: low - as the issue asks.', 'Impact: low - one file.', 'Verification: low - tested.', 'Door: two-way - a revert undoes it.', 'Error detection: low - tests fail.'];
+  const batched = async (rows, hardFiles) => {
+    const s = start('shipped', { body: '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n', taskKeys: ['o/r#1', 'o/r#2'], batch: { issues: [{ number: 2, title: 'Second', body: '**Goal:** Build more.\n\n**Done when:**\n- It also builds. Check: `true`\n- It stays built. Check: `true`\n' }], hardFiles } });
+    mkdirSync(join(s.clone, '.github'), { recursive: true });
+    writeFileSync(join(s.clone, '.github', 'pull_request_template.md'), '## Summary\n\n## Merge risk\n');
+    gh({ origin: join(root, `origin-${n}`), branch: s.branch, checks: [] });
+    const runId = startFlowRun(s);
+    await advanceFlowRun(runId);
+    poll();
+    const tree = flowWorktree(runId);
+    for (const f of ['a', 'b']) writeFileSync(join(tree, f), f);
+    git(tree, 'add', 'a', 'b');
+    git(tree, 'commit', '-q', '-m', 'feat: build both');
+    mkdirSync(join(tree, '.cedarloom'), { recursive: true });
+    writeFileSync(join(tree, '.cedarloom', 'pull-request.json'), JSON.stringify({ title: 'feat: build both', fields: { Summary: 'Builds both.', 'Done when': rows, 'Merge risk': risk.join('\n') } }));
+    status(jobs().find((j) => j.flow.run === runId && j.flow.step === 'build').job, { status: 'done', result: { summary: 'built', reason: null } });
+    poll();
+    return advanceFlowRun(runId);
+  };
+  const three = '- It builds: met.\n- It also builds: met.\n- It stays built: met.';
+  const opened = await batched(three, 100);
+  assert.deepEqual([opened.status, opened.pr], ['open', 7]);
+  assert.match(readFileSync(join(root, 'pr-body.md'), 'utf8'), /^Closes o\/r#1\nCloses o\/r#2\n\n/);
+  assert.equal(opened.batch.issues.join(), '2');
+  // One row short of the three items fails the step; a diff of 2 files past hardFiles 1 opens no pull request.
+  assert.match((await batched('- It builds: met.\n- It also builds: met.', 100)).steps.at(-1).reason, /fail the template check: done: 2 rows, the issue has 3 Done when items/);
+  const wide = await batched(three, 1);
+  assert.deepEqual([wide.pr, wide.outcome], [null, 'failed']);
+  assert.match(wide.steps.at(-1).reason, /changed 2 files, more than flow\.batch\.hardFiles 1/);
+});
+
+test('plain flow: critical work does not start on it, which leaves its reviews to the watcher', () => {
+  assert.throws(() => startFlowRun(start('builtin/plain', { risk: 'critical' })), /template builtin\/plain leaves its reviews to the watcher, and critical work starts on the full flow/);
+});
+
+test('plain flow: builtin/plain takes a ready issue to its worker, whose fields open the pull request, runs no spec, review, fix or recheck step, and ends merged once the poll merged it', async () => {
+  const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  const s = start('builtin/plain', { risk: 'elevated', body: '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n\n**Risk:** elevated\n\n**Size:** S\n' });
+  mkdirSync(join(s.clone, '.github'), { recursive: true });
+  writeFileSync(join(s.clone, '.github', 'pull_request_template.md'), '## Summary\n\n## Merge risk\n');
+  const origin = join(root, `origin-${n}`);
+  gh({ origin, branch: s.branch, checks: [] });
+  const runId = startFlowRun(s);
+  assert.equal((await advanceFlowRun(runId)).steps.at(-1).step, 'build');
+  poll();
+  // The build worker's brief is the instruction step's: the issue's thread, the step's text and the pull request fields, with no skill.
+  const build = jobs().find((j) => j.flow?.run === runId);
+  const brief = readFileSync(join(root, `brief-${build.job}`), 'utf8');
+  for (const part of ['Thread:', 'pull-request.json', 'scripts/gate.mts --risk elevated']) assert.ok(brief.includes(part), part);
+  assert.doesNotMatch(brief, /Step skill:/);
+  const tree = flowWorktree(runId);
+  git(tree, 'commit', '-q', '--allow-empty', '-m', 'feat: build it');
+  mkdirSync(join(tree, '.cedarloom'), { recursive: true });
+  writeFileSync(join(tree, '.cedarloom', 'pull-request.json'), JSON.stringify({ title: 'feat: build it', fields: { Summary: 'Builds it.', 'Done when': '- It builds: met, `true` passes.', 'Merge risk': ['Alignment: low - as the issue asks.', 'Impact: low - one file.', 'Verification: low - tested.', 'Door: two-way - a revert undoes it.', 'Error detection: low - tests fail.'].join('\n') } }));
+  status(build.job, { status: 'done', result: { summary: 'built', reason: null } });
+  poll();
+  const opened = await advanceFlowRun(runId);
+  assert.deepEqual([opened.status, opened.pr, opened.steps.map((x) => x.step)], ['open', 7, ['ready', 'build', 'checks']]);
+  assert.match(readFileSync(join(root, 'gh.log'), 'utf8'), /pr create .*--title feat: build it/);
+  // Green checks pass its gate, and the pull request, merged at the head the run pushed, ends it.
+  gh({ origin, branch: s.branch, checks: [{ name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' }] });
+  assert.deepEqual((await advanceFlowRun(runId)).steps.map((x) => x.step), ['ready', 'build', 'checks', 'merge']);
+  gh({ origin, branch: s.branch, checks: [], state: 'MERGED' });
+  const ended = await advanceFlowRun(runId);
+  assert.equal(ended.outcome, 'merged');
+  assert.deepEqual(ended.steps.map((x) => x.step), ['ready', 'build', 'checks', 'merge']);
+});
+
 test('flow runner checks gate red: a failed check waits for the pull request follow-ups, whose head the run takes and whose green checks approve it, and fails the step once the poll handed the pull request to the owner', async () => {
   const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
   const before = readFileSync(join(watcher, 'jobs.json'), 'utf8');

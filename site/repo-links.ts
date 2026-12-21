@@ -24,6 +24,7 @@ export const referencePages: Record<string, {slug: string; title?: string; sideb
   'docs/watcher/start-order.md': {slug: '/reference/watcher/start-order', sidebar_label: 'Start order and limits'},
   'docs/watcher/follow-ups.md': {slug: '/reference/watcher/follow-ups', sidebar_label: 'Follow-ups and merges'},
   'docs/watcher/scheduled.md': {slug: '/reference/watcher/scheduled', sidebar_label: 'Scheduled work'},
+  'docs/watcher/batch.md': {slug: '/reference/watcher/batch', sidebar_label: 'Batches'},
   'docs/watcher/config.md': {slug: '/reference/watcher/config', sidebar_label: 'Config'},
   'docs/providers/index.md': {slug: '/reference/providers'},
   'docs/providers/session.md': {slug: '/reference/providers/session'},

@@ -1226,6 +1226,12 @@ test('guard: a tag push or a tag ref write is a release, and actions.release sco
   const listed = withTags(removalGuard({}, { needsHuman: 'never', actions: { release: { routine: 'allow', elevated: 'allow', critical: 'allow', allow: [{ tag: 'v*' }], block: [{ tag: 'v2.*' }] } } }, 'o/r'), 'v1.0.0', 'v2.0.0', 'rc-1');
   for (const command of ['git push origin refs/tags/v1.0.0', 'git push origin v1.0.0', 'git push origin tag v1.0.0', 'gh release create v1.0.0 --notes x', 'gh release create --title "Big one" v1.0.0', 'gh api repos/o/r/git/refs -f ref=refs/tags/v1.0.0 -f sha=abc', 'gh api repos/o/r/releases -f tag_name=v1.0.0']) assert.equal(await listed(command), null, command);
   for (const command of ['git push origin refs/tags/v2.0.0', 'git push origin v2.0.0', 'git push origin rc-1', 'git push origin refs/tags/v1.0.0 refs/tags/v2.0.0', 'gh release create v2.0.0', 'gh release create rc-1', 'gh release create', 'gh release create "$TAG"', 'gh release delete v2.0.0 --yes', 'gh api -X DELETE repos/o/r/git/refs/tags/v2.0.0', 'gh api repos/o/r/git/refs -f ref=refs/tags/rc-1 -f sha=abc', 'gh api repos/o/r/releases -f tag_name=rc-1', 'git push --tags', 'git push origin refs/tags/"$TAG"', 'git push -f origin HEAD:v2.0.0', 'git push origin tags/v2.0.0', 'gh api -X PATCH repos/o/r/releases/5 -f tag_name=v1.0.0', 'glab release create v1.0.0', 'tea releases create --tag v1.0.0']) assert.match(await listed(command) ?? '', /refused a release/, command);
+  // An entry of release pull request fields scopes no tag: a block of one leaves the tag's lists as they are, and an allow list of only
+  // pull request entries leaves every tag out.
+  const pulls = (row) => withTags(removalGuard({}, { needsHuman: 'never', actions: { release: { routine: 'allow', elevated: 'allow', critical: 'allow', ...row } } }, 'o/r'), 'v1.0.0');
+  assert.equal(await pulls({ block: [{ provider: 'changesets' }] })('git push origin v1.0.0'), null);
+  assert.match(await pulls({ block: [{ provider: 'changesets' }, { tag: 'v1.*' }] })('git push origin v1.0.0') ?? '', /refused a release/);
+  assert.match(await pulls({ allow: [{ provider: 'changesets' }] })('git push origin v1.0.0') ?? '', /refused a release/);
   // A release passed beside another refusal hides nothing.
   assert.match(await tagged('git push origin v1.0.0 && gh issue edit 5 -R o/r --add-label cl:removal-ok') ?? '', /refused a change that sets an owner's label/);
 });
