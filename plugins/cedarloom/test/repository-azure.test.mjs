@@ -9,7 +9,7 @@ import { hosted } from '../core/registry.mts';
 import { azureLinks, azureRepository } from '../providers/tracker/azure/repository.mts';
 import { ownChecks } from '../core/merge.mts';
 // A branch without rules, as branchRules reads it.
-const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [] };
+const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [] };
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/azure/', import.meta.url));
 const THREADS_SCRIPT = fileURLToPath(new URL('../skills/workflow/scripts/threads.mts', import.meta.url));
@@ -243,7 +243,7 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     assert.deepEqual(disableCall.body, { autoCompleteSetBy: { id: NIL_GUID } });
 
     // Merge queue (3)
-    assert.deepEqual(call('mergeQueue', repo, 22), { required: false, queued: false, entries: 0 });
+    assert.deepEqual(call('mergeQueue', repo, 22), { required: false, queued: false, removed: null });
     assert.throws(() => call('enqueuePullRequest', repo, 22, HEAD_SHA), /unsupported/i);
     assert.throws(() => call('dequeuePullRequest', repo, 22), /unsupported/i);
     for (const op of ['stackPullRequest', 'mergeStack']) assert.throws(() => call(op, repo, 22, 23), /no stacked pull requests/, op);

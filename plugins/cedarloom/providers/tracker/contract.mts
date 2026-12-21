@@ -66,13 +66,13 @@ export const BRANCH_RULES = {
   commitPattern: 'Commit message pattern',
   branchPattern: 'Branch name pattern',
   pathLimits: 'File path, extension and size limits',
+  queue: 'Merge queue or merge train',
   noDeletion: 'No branch deletion',
   noForcePush: 'No force push',
   bypass: 'A rule source the acting identity is exempt from drops out; one it may bypass is named',
 } as const satisfies Record<Exclude<keyof BranchRules, 'bypassed' | 'other' | 'unread'> | 'bypass', string>;
 export type RepositoryRow = Exclude<keyof RepositoryProvider, keyof RepositoryLinks> | TriggerEvent | keyof typeof REPOSITORY_FEATURES | keyof typeof BRANCH_RULES;
 
-const GITLAB_DOCS = 'https://docs.gitlab.com/api/';
 const GITEA_API = 'https://gitea.com/swagger.v1.json';
 const FORGEJO_API = 'https://codeberg.org/swagger.v1.json';
 const AZURE_GIT = 'https://learn.microsoft.com/en-us/rest/api/azure/devops/git/';
@@ -94,6 +94,7 @@ const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Su
   commitPattern: { level: 'host', note: 'no commit message rule (unverified)', source: api },
   branchPattern: { level: 'host', note: 'no branch name rule (unverified)', source: api },
   pathLimits: RULES_LATER('protected file patterns'),
+  queue: { level: 'host', note: 'no merge queue or train; auto-merge when checks pass is chosen per pull request, and the watcher never requests it', source: api },
   bypass: RULES_LATER('the push and merge allowlists'),
   testMerge: { level: 'host', note: 'no test merge commit of an open pull request (unverified)' },
   rateLimits: { level: 'host', note: 'no rate limit endpoint; a 429 answer holds the calls' },
@@ -110,9 +111,6 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     mergeMethods: { level: 'emulated', note: "a ruleset's allowed merge methods; the repository's merge settings are not read" },
   } },
   gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: GITLAB_EVENTS, support: {
-    mergeQueue: { level: 'emulated', note: 'reads whether the project has merge trains; one that has them gets no merge from the watcher' },
-    enqueuePullRequest: { level: 'unbuilt', note: 'merge trains (Premium) take a merge request by API', source: `${GITLAB_DOCS}merge_trains/`, issue: 2519 },
-    dequeuePullRequest: { level: 'unbuilt', note: 'merge trains (Premium) drop a merge request by API', source: `${GITLAB_DOCS}merge_trains/`, issue: 2519 },
     requiredChecks: { level: 'emulated', note: 'a required pipeline shows in the merge state, not as named checks' },
     linearHistory: { level: 'emulated', note: "the project's fast-forward merge method" },
     mergeMethods: RULES_LATER("the project's merge method and squash option"),
@@ -123,7 +121,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     activeWorkflows: { level: 'emulated', note: "a project's pipeline counts as its one workflow" },
     stacks: STACKS,
     stackPullRequest: STACK_OP('a merge request that targets another one\'s source branch is a stack, which glab stack (an experiment) manages', 'https://docs.gitlab.com/user/project/merge_requests/reviews/stacked_merge_requests/'),
-    mergeStack: STACK_OP('a merge train takes the merge requests of a stack in order (Premium)', `${GITLAB_DOCS}merge_trains/`),
+    mergeStack: STACK_OP('a merge train takes the merge requests of a stack in order (Premium)', 'https://docs.gitlab.com/ci/pipelines/merge_trains/'),
     sandboxPush: SANDBOX_PUSH,
   } },
   gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: GITEA_EVENTS, support: {
@@ -150,6 +148,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     enqueuePullRequest: { level: 'host', note: 'no merge queue' },
     dequeuePullRequest: { level: 'host', note: 'no merge queue' },
     codeOwners: { level: 'host', note: 'no CODEOWNERS file; the automatically included reviewers policy is requiredReviewers', source: 'https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops' },
+    queue: { level: 'host', note: 'no merge queue; auto-complete when the policies pass is chosen per pull request, and the watcher never requests it', source: 'https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops' },
     signedCommits: { level: 'host', note: 'no commit signature verification (unverified)' },
     linearHistory: { level: 'emulated', note: 'a merge type policy without basic merge or semi-linear merge' },
     commitPattern: { level: 'host', note: 'no commit message policy (unverified)' },
@@ -190,13 +189,17 @@ export type BranchRules = {
   signedCommits: boolean; linearHistory: boolean; mergeMethods: ('merge' | 'squash' | 'rebase')[] | null;
   requiredChecks: string[]; approvals: number; codeOwners: boolean; lastPushApproval: boolean; resolvedThreads: boolean;
   requiredReviewers: RequiredReviewer[]; commitPattern: RulePattern[]; branchPattern: RulePattern[];
-  pathLimits: { paths: string[]; extensions: string[]; maxPathLength: number | null; maxFileSize: number | null };
+  pathLimits: { paths: string[]; extensions: string[]; maxPathLength: number | null; maxFileSize: number | null }; queue: MergeQueueRule | null;
   noDeletion: boolean; noForcePush: boolean; bypassed: string[]; other: string[]; unread: string[];
 };
+// A merge queue or train a branch requires (a pull request lands only through it): its kind, the merge method it names (null where it
+// names none), the most pull requests it merges as one group and the minutes it waits for the checks of a group, each null where the
+// host names none.
+export type MergeQueueRule = { kind: 'queue' | 'train'; method: 'merge' | 'squash' | 'rebase' | null; groupSize: number | null; timeoutMinutes: number | null };
 // A branch without rules, which each provider's read fills in.
 export const noRules = (): BranchRules => ({
   signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false,
-  resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null },
+  resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null,
   noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [],
 });
 
@@ -375,10 +378,11 @@ export type RepositoryProvider = RepositoryLinks & {
   addPullRequestLabel(repo: string, n: number, name: string): void;
   removePullRequestLabel(repo: string, n: number, name: string): void;
   commentPullRequest(repo: string, n: number, body: string): string;
-  // Whether pull request n's base requires a merge queue, whether n is in it and how many entries that queue holds; enqueues it, pinned to head, and returns the pull
+  // Whether pull request n's base requires a merge queue, whether n is in it, and why the
+  // queue last took n out (the host's reason, null where it never did); enqueues it, pinned to head, and returns the pull
   // request's head after the enqueue, or null for no queue entry (the queue then merges it by its own merge method); takes it out of
   // the queue.
-  mergeQueue(repo: string, n: number): { required: boolean; queued: boolean; entries: number };
+  mergeQueue(repo: string, n: number): { required: boolean; queued: boolean; removed: string | null };
   enqueuePullRequest(repo: string, n: number, head: string): string | null;
   dequeuePullRequest(repo: string, n: number): void;
   // The checks of pull request n's head in repo, else in the current folder's repository; [] while none is reported. Its workflow
