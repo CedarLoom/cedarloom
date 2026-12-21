@@ -285,6 +285,12 @@ const Head = <C extends Column>({
   </Table.Thead>
 );
 
+// The width below which a table scrolls: a dense one has more columns.
+const minWidthOf = (cards: boolean, dense: boolean): number => {
+  if (cards) return 0;
+  return dense ? 900 : 480;
+};
+
 // The table's spacing and font size where `dense`.
 const densely = (dense: boolean) => (dense ? { horizontalSpacing: 6, fz: 'xs' } : {});
 
@@ -313,7 +319,7 @@ export const Listing = <C extends Column>({
   return rows.length === 0 && empty !== undefined ? (
     <Empty>{empty}</Empty>
   ) : (
-    <Table.ScrollContainer minWidth={cards ? 0 : 480}>
+    <Table.ScrollContainer minWidth={minWidthOf(cards, dense)}>
       <Table
         className={cards ? 'listing-cards' : undefined}
         style={{ fontVariantNumeric: 'tabular-nums' }}

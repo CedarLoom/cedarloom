@@ -46,6 +46,7 @@ const LOOKS = {
     ahead: ['accent', ArrowUp],
     diverged: ['warn', ArrowUpDown],
     none: ['neutral', Minus],
+    detached: ['neutral', Minus],
   },
   tree: { clean: ['ok', Check], changed: ['warn', PencilLine] },
   merge: {

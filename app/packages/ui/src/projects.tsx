@@ -1,4 +1,4 @@
-import { Anchor, Stack, Text } from '@mantine/core';
+import { Anchor, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
@@ -126,7 +126,7 @@ const LatestMerged = ({ merged }: { merged: State['latestMerged'] }): ReactNode 
     <None />
   ) : (
     <Stack gap={0} maw="7rem">
-      <Anchor href={merged.url} target="_blank" rel="noreferrer" title={merged.title} truncate="end">
+      <Anchor href={merged.url} target="_blank" rel="noreferrer" title={merged.title} lineClamp={2}>
         {`#${String(merged.number)} ${merged.title}`}
       </Anchor>
       <Text span size="xs" c="dimmed">
@@ -138,8 +138,9 @@ const LatestMerged = ({ merged }: { merged: State['latestMerged'] }): ReactNode 
 
 type Clone = NonNullable<State['clone']>;
 
-// How the clone stands to its upstream: no upstream, in step, behind, ahead or both.
-const syncOf = ({ behind, ahead }: Clone): 'none' | 'synced' | 'behind' | 'ahead' | 'diverged' => {
+// How the clone stands to its upstream: on no branch, no upstream, in step, behind, ahead or both.
+const syncOf = ({ branch, behind, ahead }: Clone): 'detached' | 'none' | 'synced' | 'behind' | 'ahead' | 'diverged' => {
+  if (branch === null) return 'detached';
   if (behind === null || ahead === null) return 'none';
   if (behind > 0 && ahead > 0) return 'diverged';
   if (behind > 0) return 'behind';
@@ -166,14 +167,19 @@ const Uncommitted = ({ clone }: { clone: Clone }): ReactNode => {
   );
 };
 
-// The clone's sync and uncommitted changes, two badges with their text; a dash for a repository without a readable clone.
-const cloneCell = (clone: State['clone']): ReactNode =>
+// The clone's sync and uncommitted changes, two badges with their text, and its branch where that is not the default; a dash for a repository without a readable clone.
+const cloneCell = (clone: State['clone'], defaultBranch: string | null): ReactNode =>
   clone === null ? (
     <None />
   ) : (
-    <Stack gap={4} align="flex-start">
+    <Stack gap={4} align="flex-start" title={text('ui.projects.fetched')}>
       <CloneSync clone={clone} />
       <Uncommitted clone={clone} />
+      {clone.branch !== null && clone.branch !== defaultBranch && (
+        <Text span size="xs" c="dimmed" ff="monospace">
+          {clone.branch}
+        </Text>
+      )}
     </Stack>
   );
 
@@ -188,6 +194,9 @@ const issuesOf = (
     ? undefined
     : { open: state.openIssues, ready: overview.ready.find((one) => one.repo === repo)?.issues.length ?? 0 };
 
+// The end of a long clone path, which tells clones apart; the whole path is its title.
+const shortPath = (path: string): string => (path.length > 18 ? `…${path.slice(-17)}` : path);
+
 // A project's row: what the watch list, the overview, GitHub's read and the cost report say of it, a dash until read.
 const rowOf = (project: Watched, { overview, states, cost }: Reads): readonly [string, ...ReactNode[]] => {
   const { repo, clone } = project;
@@ -198,17 +207,18 @@ const rowOf = (project: Watched, { overview, states, cost }: Reads): readonly [s
     <Stack key="repo" gap={0}>
       <Text span fw={600}>
         {repo.slice(repo.indexOf('/') + 1)}
-        {state?.defaultBranch != null && (
-          <Text span size="xs" c="dimmed" ff="monospace" ml={6}>
-            {state.defaultBranch}
-          </Text>
-        )}
       </Text>
+      {state?.defaultBranch != null && (
+        <Text span size="xs" c="dimmed" ff="monospace">
+          <VisuallyHidden>{`${text('ui.projects.default-branch')} `}</VisuallyHidden>
+          {state.defaultBranch}
+        </Text>
+      )}
       {clone === null ? (
         <None />
       ) : (
-        <Text span size="xs" c="dimmed" ff="monospace" title={clone} maw="7.5rem" truncate="end">
-          {clone}
+        <Text span size="xs" c="dimmed" ff="monospace" title={clone}>
+          {shortPath(clone)}
         </Text>
       )}
     </Stack>,
@@ -225,16 +235,17 @@ const rowOf = (project: Watched, { overview, states, cost }: Reads): readonly [s
     shownOr(cost?.rows, (rows) =>
       tokensText(rows.filter((row) => row.repo === repo).reduce((sum, row) => sum + (row.tokens ?? 0), 0)),
     ),
-    shownOr(state, ({ clone: own }) => cloneCell(own)),
+    shownOr(state, ({ clone: own, defaultBranch }) => cloneCell(own, defaultBranch)),
     <Links key="links" {...project} />,
   ];
 };
 
 /**
- * Every watched repository under its organization: its clone, running workers, open pull requests (those for the owner
- * and those ready to merge), open and ready issues, latest merged pull request, main's checks, last release and the commits since it, the tokens of
- * the last 7 days, the default branch, and its clone's sync with its upstream and uncommitted changes, with
- * links to its Changes, Board and Settings. Each figure shows once its read answers; a read that fails says so below.
+ * Every watched repository under its organization: its clone and default branch, running workers, open pull requests
+ * (those for the owner and those ready to merge), open and ready issues, latest merged pull request, main's checks,
+ * last release with the commits since it, the tokens of the last 7 days, and its clone's sync with its upstream and
+ * uncommitted changes, with links to its Changes, Board and Settings. Each figure shows once its read answers; a read
+ * that fails says so below.
  */
 export const Projects = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
   const overview = useAnswer(['overview'], () => client.GET('/api/overview'), REFRESH_MS);

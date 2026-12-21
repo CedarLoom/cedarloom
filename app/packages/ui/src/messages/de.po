@@ -2577,7 +2577,15 @@ msgstr "{view, select, changes {Änderungen} board {Board} settings {Einstellung
 
 #. js-lingui-explicit-id
 msgid "ui.projects.sync"
-msgstr "{sync, select, synced {Abgeglichen} behind {{behind} zurück} ahead {{ahead} voraus} diverged {{behind} zurück, {ahead} voraus} other {Kein Upstream}}"
+msgstr "{sync, select, synced {Abgeglichen} behind {{behind} zurück} ahead {{ahead} voraus} diverged {{behind} zurück, {ahead} voraus} detached {Losgelöster HEAD} other {Kein Upstream}}"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.fetched"
+msgstr "Zurück und voraus zählen nach dem letzten Fetch des Clones"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.default-branch"
+msgstr "Standardbranch"
 
 #. js-lingui-explicit-id
 msgid "ui.projects.unreleased"

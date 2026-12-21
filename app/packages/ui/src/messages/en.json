@@ -2284,7 +2284,9 @@
     "ui.priority": [
       ["priority", "select", { "high": ["High"], "normal": ["Normal"], "low": ["Low"], "other": [["priority"]] }]
     ],
+    "ui.projects.default-branch": ["default branch"],
     "ui.projects.empty": ["The watcher watches no repository yet."],
+    "ui.projects.fetched": ["Commits behind and ahead are counted as of the clone's last fetch"],
     "ui.projects.link": [
       ["view", "select", { "changes": ["Changes"], "board": ["Board"], "settings": ["Settings"], "other": [["view"]] }],
       " of ",
@@ -2299,6 +2301,7 @@
           "behind": [["behind"], " behind"],
           "ahead": [["ahead"], " ahead"],
           "diverged": [["behind"], " behind, ", ["ahead"], " ahead"],
+          "detached": ["Detached HEAD"],
           "other": ["No upstream"]
         }
       ]
