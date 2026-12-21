@@ -3,6 +3,7 @@
 import type { Run } from '../contract.mts';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest, UpdatedIssue } from '../contract.mts';
 import { issueMatch, trackerEvents } from '../issue-events.mts';
+import { questionReadOf } from '../question-read.mts';
 import { UNKNOWN_EDITOR, type Editor } from '../contract.mts';
 import { firstErrorLine, httpError, httpRunner, json, parseSearch } from '../http.mts';
 
@@ -590,7 +591,13 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
       return res.commentCreate.comment.url;
     },
 
-    questionRead: () => { throw new Error('questionRead is unsupported on Linear: cedarloom answer reads questions on GitHub'); },
+    login: () => gql<{ viewer: { email?: string | null } }>('query { viewer { email } }')?.viewer.email ?? '',
+    // An admin is ADMIN, a guest READ, a member of the team WRITE; a workspace member outside the team is READ.
+    viewerPermission: (repo) => {
+      const v = gql<{ viewer: { admin?: boolean; guest?: boolean; teams: { nodes: { key: string }[] } } }>('query { viewer { admin guest teams(first: 250) { nodes { key } } } }')?.viewer;
+      return v?.admin ? 'ADMIN' : v && !v.guest && v.teams.nodes.some((t) => t.key.toLowerCase() === repo.toLowerCase()) ? 'WRITE' : v ? 'READ' : '';
+    },
+    questionRead: (repo, n, label) => questionReadOf(issues)(repo, n, label),
     // issue.matched by the trigger's IssueFilter as JSON, within the team's open issues.
     triggerEvents: (...ask) => trackerEvents(() => issues, 'Linear', (repo, query) => {
       let wanted: unknown;
