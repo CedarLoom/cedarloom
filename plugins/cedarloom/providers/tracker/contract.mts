@@ -151,7 +151,8 @@ export type ComparedFile = { path: string; previousPath: string | null; status: 
 export type ReviewComment = Post & { thread: string; bot: boolean; path: string | null; line: number | null; commit: string | null };
 export type Thread = { id: string; comment: string | null; bot: boolean; author: string | null; path: string; line: number | null; left?: true; outdated: boolean; url: string; body: string; answeredBy: string | null };
 // A label added to (labeled) or removed from (unlabeled) a pull request, by the label's name, and when.
-export type LabelEvent = { event: 'labeled' | 'unlabeled'; label: string; at: string };
+// by: the login that did it, null where the provider's API does not name it.
+export type LabelEvent = { event: 'labeled' | 'unlabeled'; label: string; at: string; by: string | null };
 
 // A CI run: its workflow (pipeline) by name, file path and id; what started it (push, pull_request, schedule, ...); its status (queued,
 // in_progress, completed) and once completed its conclusion (success, failure, cancelled, skipped, timed_out, startup_failure, ...);

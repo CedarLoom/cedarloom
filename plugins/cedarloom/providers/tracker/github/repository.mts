@@ -407,7 +407,7 @@ export const github = (run: Run): RepositoryProvider => {
     // A reply names its thread's opening comment as in_reply_to_id.
     reviewComments: (repo, n, cached) => texts(TEXTS(repo, n, 'comments'), `.[] | ${POST('.created_at')} + {thread: ((.in_reply_to_id // .id) | tostring), bot: (.user.type == "Bot"), path: (.path // null), line: (.original_line // .line // null), commit: (.original_commit_id // null)}`, cached),
     pullRequestComments: (repo, n, cached) => texts(ISSUE_TEXTS(repo, n, 'comments'), `.[] | ${POST('.created_at')}`, cached),
-    pullRequestLabelEvents: (repo, n, cached) => texts(ISSUE_TEXTS(repo, n, 'events'), '.[] | select((.event == "labeled" or .event == "unlabeled") and .label.name != null) | {event, label: .label.name, at: .created_at}', cached),
+    pullRequestLabelEvents: (repo, n, cached) => texts(ISSUE_TEXTS(repo, n, 'events'), '.[] | select((.event == "labeled" or .event == "unlabeled") and .label.name != null) | {event, label: .label.name, at: .created_at, by: (.actor.login // null)}', cached),
     unresolvedThreads: (repo, n) => {
       const { owner, name } = ownerName(repo ?? HERE);
       return parsed(gh('api', 'graphql', '--paginate', '-f', `query=${THREADS}`, ...(repo ? ['-f', `owner=${owner}`, '-f', `name=${name}`] : ['-F', `owner=${owner}`, '-F', `name=${name}`]), '-F', `n=${n}`, '--jq', UNRESOLVED));

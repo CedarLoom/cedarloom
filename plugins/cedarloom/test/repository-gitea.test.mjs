@@ -203,7 +203,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
       { author: 'alice', association: 'NONE', body: 'Fixed', at: '2026-12-15T10:06:00Z', url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-202', thread: '202', bot: false, path: 'src/old.ts', line: 4, commit: 'bbbb2222bbbb2222bbbb2222bbbb2222bbbb2222' },
     ]],
     ['pullRequestComments', ['acme/app', 12, false], [{ author: 'developer_joe', association: 'NONE', body: 'Reproduced on main.', at: '2026-06-05T12:00:00Z', url: 'https://code.example.org/octocat/Hello-World/issues/42#issuecomment-900' }]],
-    ['pullRequestLabelEvents', ['acme/app', 12, false], [{ event: 'labeled', label: 'cl:ready', at: '2026-06-05T09:00:00Z' }, { event: 'unlabeled', label: 'kind/bug', at: '2026-06-05T10:00:00Z' }]],
+    ['pullRequestLabelEvents', ['acme/app', 12, false], [{ event: 'labeled', label: 'cl:ready', at: '2026-06-05T09:00:00Z', by: 'octocat' }, { event: 'unlabeled', label: 'kind/bug', at: '2026-06-05T10:00:00Z', by: 'octocat' }]],
     ['unresolvedThreads', ['acme/app', 12], [{ id: 'gitea:acme/app#201', comment: '201', bot: false, author: 'bob', path: 'src/app.ts', line: 10, outdated: false, url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-201', body: 'Check nil', answeredBy: null }]],
     ['runHeadRepository', ['acme/app', 50], 'acme/app'],
     ['activeWorkflows', ['acme/app'], [9]],
