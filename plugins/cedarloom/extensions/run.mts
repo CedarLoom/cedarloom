@@ -33,6 +33,8 @@ export type RunOptions = {
   row?: string | number;
   // The commit the caller read the extension at: a run of the extension at another commit is refused before any code runs.
   commit?: string;
+  // The owner confirmed this run of an action; an action not confirmed runs only where it is granted at the approved commit.
+  confirmed?: boolean;
   // A long-running action's replies, one JSON text per line, read only where it declares reply.
   replies?: () => AsyncIterable<string>;
   // Each line a long-running action prints, as it comes, and last its checked output.
@@ -381,6 +383,14 @@ export function escapeLines(text: string): string {
   return text.split('\n').map((line) => escaped(line)).join('\n');
 }
 
+// The commit an action was granted at (cedarloom ext grant), or undefined for none; a grants.json that cannot be read throws.
+function grantedCommit(realStore: string, id: string, action: string): string | undefined {
+  const all = readRegularJsonFile(join(realStore, 'grants.json'), 'grants.json');
+  const mine = isObject(all) && Object.hasOwn(all, id) ? all[id] : undefined;
+  const commit = isObject(mine) && Object.hasOwn(mine, action) ? mine[action] : undefined;
+  return typeof commit === 'string' ? commit : undefined;
+}
+
 // Verifies approval, folder integrity, input/output schemas, and settings, then runs one declared command or action and returns its validated JSON.
 export async function runExtensionCommand(store: string, id: string, commandName: string, opts: RunOptions = {}): Promise<unknown> {
   if (!ID.test(id)) throw new Error(`invalid extension id: ${escaped(id)}`);
@@ -404,6 +414,9 @@ export async function runExtensionCommand(store: string, id: string, commandName
   const kind = isObject(commandEntry) ? 'command' : isObject(actionEntry) ? 'action' : null;
   const entry = commandEntry ?? actionEntry;
   if (!kind || !isObject(entry)) throw new Error(`${id} has no command or action ${escaped(commandName)}`);
+  if (kind === 'action' && opts.confirmed !== true && grantedCommit(verified.realStore, id, commandName) !== verified.commit) {
+    throw new Error(`${id} action ${commandName} runs only on the owner's confirmation (ext run --confirm) or a grant at ${verified.commit} (cedarloom ext grant ${id} ${commandName})`);
+  }
 
   const argv = own(entry, 'argv');
   const outputSchema = own(entry, 'output');

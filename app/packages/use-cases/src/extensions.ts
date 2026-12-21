@@ -128,7 +128,8 @@ const consented = async (
 };
 
 // The `ext run` arguments of an action of an approved extension the owner consented to run (`consented`), with the commit the
-// list showed (`ext run` refuses the extension at another) and its row key and input as JSON arguments; refused where the
+// list showed (`ext run` refuses the extension at another), `--confirm` where the body confirmed (a granted run passes none: `ext run`
+// checks the grant itself) and its row key and input as JSON arguments; refused where the
 // action is unknown, its extension unapproved, or it runs the other way (`long`: as a run).
 const confirmedAction = async (
   exec: Exec,
@@ -159,7 +160,7 @@ const confirmedAction = async (
     };
   const consent = await consented(exec, { id, action }, body, declared.value);
   return consent.ok
-    ? { ok: true, value: [id, action, '--commit', declared.value.commit, ...rowAndInput(row, input)] }
+    ? { ok: true, value: [id, action, '--commit', declared.value.commit, ...(body.confirm === true ? ['--confirm'] : []), ...rowAndInput(row, input)] }
     : consent;
 };
 

@@ -851,6 +851,32 @@ test('guard refuses ext grant, which lets the app run an action without asking, 
   assert.equal(await guard('cedarloom ext revoke sample-ext refresh'), null);
 });
 
+test('guard refuses ext run --confirm and an ext run the shell fills in, which run an action without a grant, and passes the run without them', async () => {
+  for (const command of [
+    'cedarloom ext run sample-ext refresh --confirm --json',
+    'node plugins/cedarloom/extensions/ext.mts run sample-ext refresh --confirm',
+    'pnpm exec cedarloom ext run sample-ext refresh --json --confirm',
+    'cedarloom ext run sample-ext refresh $FLAG',
+  ]) assert.match(await guard(command) ?? '', /ext run --confirm/, command);
+  for (const command of ['cedarloom ext run sample-ext refresh --json', 'cedarloom ext run sample-ext status']) assert.equal(await guard(command), null, command);
+});
+
+test('guard: a session writes neither the extension approvals nor its grants, by shell or a file tool; reads pass', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'guard-ext-store-'));
+  const env = { HOME: home, XDG_CONFIG_HOME: undefined, XDG_STATE_HOME: undefined };
+  const store = join(home, '.local', 'state', 'cedarloom', 'extensions');
+  mkdirSync(store, { recursive: true });
+  for (const command of [
+    `echo '{}' > ~/.local/state/cedarloom/extensions/grants.json`,
+    `jq '.a.b="c"' "$XDG_STATE_HOME/cedarloom/extensions/extensions.json" | tee "$XDG_STATE_HOME/cedarloom/extensions/extensions.json"`,
+    `node -e "require('fs').writeFileSync('${join(store, 'grants.json')}', '{}')"`,
+  ]) assert.match(await guardCommand(command, env) ?? '', /refused a write of a file only the owner writes/, command);
+  assert.equal(await guardCommand('cat ~/.local/state/cedarloom/extensions/grants.json', env), null);
+  const tool = (tool_name, tool_input) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, cwd: home, tool_input }), { env });
+  for (const file of ['grants.json', 'extensions.json']) assert.match(await tool('Write', { file_path: join(store, file), content: '{}' }) ?? '', /refused a write of a file only the owner writes/, file);
+  assert.equal(await tool('Write', { file_path: join(store, 'settings.json'), content: '{}' }), null);
+});
+
 test('guard refuses ext approve', async () => {
   for (const command of [
     'cedarloom ext approve sample-ext',
