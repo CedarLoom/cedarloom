@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { runIssue } from '../providers/tracker/issue.mts';
@@ -350,14 +350,15 @@ test('flow draft failure and resume: a failed middle step leaves the draft uncha
   assert.deepEqual(runDraft(stateOf(runId)), committed);
   assert.deepEqual(readDraft(tree), committed);
 
-  // Simulate dirty draft left on disk before resume and resume into recover.
-  writeDraft(tree, { decisions: ['stale-on-disk'] });
+  // Simulate a directory left at .cedarloom/draft.json by a failed step and resume into recover.
+  rmSync(join(tree, DRAFT_FILE), { force: true });
+  mkdirSync(join(tree, DRAFT_FILE), { recursive: true });
   await advanceFlowRun(runId);
   const [recover] = localSteps(runId, cfg, {});
   assert.equal(recover.step, 'recover');
   assert.deepEqual(readDraft(tree), committed);
   assert.ok(recover.brief.includes('keep-this-decision'));
-  assert.doesNotMatch(recover.brief, /discard-me|stale-on-disk/);
+  assert.doesNotMatch(recover.brief, /discard-me/);
 
   // Writing an invalid draft (cycle in blockedBy) fails the step and leaves committed draft intact.
   writeDraft(tree, {
