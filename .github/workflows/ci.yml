@@ -8,6 +8,7 @@ on:
     branches: [main]
   pull_request:
     types: [opened, reopened, synchronize]
+  merge_group:
   # Monday 05:37: the app's dependency audit on unchanged code.
   schedule:
     - cron: '37 5 * * 1'
@@ -239,7 +240,8 @@ jobs:
 
   # The CLI's JSON contract (cli/README.md#json-contract): each --json document on a test state against its schema in cli/contract/, and
   # contract.json unchanged but in the release pull request, which derives it from the last release tag (the whole history, tags
-  # included). HEAD^1 is the base branch's head in a pull request's merge commit, and the commit before on main.
+  # included). The base is HEAD^1, the base branch's head in a pull request's merge commit and the commit before on main; a merge
+  # group's is the base branch's head it was built on, so the whole group counts.
   contract:
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -260,7 +262,9 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Contract
-        run: node .github/scripts/check.mjs --only contract --changed HEAD^1
+        env:
+          BASE: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || 'HEAD^1' }}
+        run: node .github/scripts/check.mjs --only contract --changed "$BASE"
 
   # The live srt tests on Linux, which no other job runs: srt pinned by `.github/srt/pnpm-lock.yaml` at SRT_VERSION of srt.mts, bumped
   # by hand, bubblewrap, socat and ripgrep from apt, Claude Code as plugin-checks pins it, and the runner's gh.
@@ -310,8 +314,9 @@ jobs:
 
   # Whether a change reaches the app: its folder, the CLI contract its fixtures read, the workspace's manifest, catalogs
   # and lockfile, the tools and setup its jobs install, its license policy and this workflow.
-  # HEAD^1 is the base branch's head in a pull request's merge commit, and the commit before on main. The weekly run checks
-  # the app on unchanged code.
+  # The base is HEAD^1, the base branch's head in a pull request's merge commit and the commit before on main; a merge group's
+  # is the base branch's head it was built on, so the whole group counts (the clone holds its history). The weekly run checks the
+  # app on unchanged code.
   app-changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -325,27 +330,35 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '2' }}
       - id: diff
         env:
           EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || 'HEAD^1' }}
           RELEASE_PR: ${{ startsWith(github.head_ref, 'release-please--') }}
         run: |
-          if [ "$EVENT" != schedule ] && git diff --quiet HEAD^1 HEAD -- app cli/contract package.json pnpm-workspace.yaml pnpm-lock.yaml \
-            .github/tools .github/actions/app-setup .github/dependency-review-config.json .github/scripts/check.mjs .github/workflows/ci.yml; then
+          # git diff --quiet exits 0 for no change and 1 for a change; any other code (a base the clone lacks) fails the job.
+          rc=1
+          if [ "$EVENT" != schedule ]; then
+            rc=0
+            git diff --quiet "$BASE" HEAD -- app cli/contract package.json pnpm-workspace.yaml pnpm-lock.yaml \
+              .github/tools .github/actions/app-setup .github/dependency-review-config.json .github/scripts/check.mjs .github/workflows/ci.yml || rc=$?
+          fi
+          [ "$rc" -le 1 ] || exit "$rc"
+          if [ "$rc" -eq 0 ]; then
             echo app=false >> "$GITHUB_OUTPUT"
           else
             echo app=true >> "$GITHUB_OUTPUT"
           fi
           # The UI and its screenshot specs and baselines (app/packages/ui/e2e), which the Firefox job renders.
-          if [ "$EVENT" = pull_request ] && ! git diff --quiet HEAD^1 HEAD -- app/packages/ui .github/workflows/ci.yml; then
+          if [ "$EVENT" = pull_request ] && ! git diff --quiet "$BASE" HEAD -- app/packages/ui .github/workflows/ci.yml; then
             echo ui=true >> "$GITHUB_OUTPUT"
           else
             echo ui=false >> "$GITHUB_OUTPUT"
           fi
           # The e2e specs the change reaches (e2e-affected.mjs and app/packages/ui/e2e/spec-map.json): all of them off a pull request, on the release pull request and on a change to shared code, none for a change no spec reaches.
           if [ "$EVENT" = pull_request ] && [ "$RELEASE_PR" != true ]; then
-            echo "specs=$(node .github/scripts/e2e-affected.mjs affected --base HEAD^1)" >> "$GITHUB_OUTPUT"
+            echo "specs=$(node .github/scripts/e2e-affected.mjs affected --base "$BASE")" >> "$GITHUB_OUTPUT"
           else
             echo specs=all >> "$GITHUB_OUTPUT"
           fi

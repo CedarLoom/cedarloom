@@ -20,7 +20,6 @@ import {
 } from './cost-measures.ts';
 import { Listing } from './listing.tsx';
 import { Load } from './load.tsx';
-import type { ScopeSearch } from './repo-filter.ts';
 import { ServerScoped, useMeasureQuery } from './repo-scope.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
@@ -28,7 +27,6 @@ import { Section } from './section.tsx';
 import { ItemLink, itemOf, workText } from './starts.tsx';
 import { numberText, percentText, tokensText } from './task-format.ts';
 import { Tiles } from './tiles.tsx';
-import type { CostSearch } from './view-search.ts';
 import { When } from './when.tsx';
 
 type Report = components['schemas']['CostReport'];
@@ -254,7 +252,7 @@ export const Cost = ({ client }: { client: Api }): ReactNode => {
   const shown: CostWindow = { since: search.since ?? '7d', by: search.by ?? 'day' };
   const navigate = useNavigate();
   const setShown = (next: CostWindow): void =>
-    void navigate({ to: '/cost', search: (prev: ScopeSearch & CostSearch) => ({ ...prev, ...next }), replace: true });
+    void navigate({ to: '/cost', search: { ...search, ...next }, replace: true });
   const scope = useMeasureQuery();
   return (
     <Stack>

@@ -99,7 +99,6 @@ export {
 } from './command-runner.ts';
 export { extensionRuns } from './extension-run.ts';
 export { readConfigFile } from './config-file.ts';
-export { type DoctorRequest, doctor } from './doctor.ts';
 export { resolvedStoreDir, stateDir, storeDir } from './state-dir.ts';
 export {
   type Opened,

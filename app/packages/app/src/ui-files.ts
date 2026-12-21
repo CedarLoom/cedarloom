@@ -41,27 +41,17 @@ const readInside = async (root: string, scope: string, path: string): Promise<Bu
 const UI_PATHS = [
   '/',
   '/inbox',
-  '/doctor',
   '/changes',
   '/changes/:id',
-  '/config',
-  '/agents',
   '/plugins',
   '/settings',
-  '/features',
-  '/steps',
-  '/shortcuts',
-  '/overview',
   '/board',
   '/projects',
-  '/queue',
-  '/setup',
   '/tasks',
   // A wildcard, as a task's key may run past the router's 100-character limit of a parameter.
   '/tasks/*',
   '/cost',
   '/cost/usage/call',
-  '/usage',
   '/bench',
   '/flows',
   '/triggers',
@@ -72,10 +62,6 @@ const UI_PATHS = [
   // A wildcard, as a mishap's slug has no length limit.
   '/kaizen/mishaps/*',
   '/accounts',
-  '/scores',
-  '/mishaps',
-  '/logs',
-  '/choices',
   '/x/:id/:view',
 ] as const;
 

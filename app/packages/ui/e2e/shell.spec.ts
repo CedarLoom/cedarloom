@@ -14,7 +14,6 @@ import {
   stubOpen,
   boxOf,
   tasksView,
-  usageAnswer,
 } from './fixtures.ts';
 
 const served = appServer();
@@ -299,7 +298,7 @@ test('in tables numbers align right, an empty cell reads none and references lin
       },
     ],
   };
-  await changesWith(page, { ...machine, ...dashboards, 'GET /api/config': () => [200, fixes] }, '/config');
+  await changesWith(page, { ...machine, ...dashboards, 'GET /api/config': () => [200, fixes] }, '/settings?tab=config');
   await expect(
     page.getByRole('group', { name: 'features.monitor' }).getByRole('button', { name: /Set recommended/ }),
   ).toBeVisible();
@@ -328,37 +327,13 @@ test('in tables numbers align right, an empty cell reads none and references lin
   await accessibleInBoth(page);
 });
 
-test('the folded views lead to the tab that holds them now, a link to the choices with its window and risk', async ({
-  page,
-}) => {
-  await changesWith(page, { ...machine, ...dashboards, 'GET /api/report': () => [200, usageAnswer] }, '/queue');
-  // The address the browser shows after `path` opens is the view's path and search values, in any order, with its tab.
-  const leads = async (path: string, address: [string, Record<string, string>], view: string, tab: string) => {
-    await page.goto(new URL(path, target.url).href);
-    await expect
-      .poll(() => {
-        const { pathname, searchParams } = new URL(page.url());
-        return [pathname, Object.fromEntries(searchParams)];
-      })
-      .toEqual(address);
-    await expect(viewLink(page, view)).toHaveAttribute('aria-current', 'page');
-    await expect(page.getByRole('main').getByRole('tab', { selected: true })).toHaveText(tab);
-  };
-  await leads('/queue', ['/board', { tab: 'queue' }], 'Board', 'Queue');
-  await leads('/steps', ['/board', { tab: 'steps' }], 'Board', 'Owner steps');
-  await leads('/usage', ['/cost', { tab: 'usage' }], 'Cost', 'Usage report');
-  await leads('/shortcuts', ['/settings', { tab: 'shortcuts' }], 'Settings', 'Shortcuts');
-  const choices = { tab: 'choices', since: '24h', risk: 'critical' };
-  await leads('/choices?since=24h&risk=critical', ['/kaizen', choices], 'Kaizen', 'Choices made for you');
-});
-
 test('at phone width a top bar opens the views in a drawer, and the views read in the dark scheme', async ({
   page,
 }) => {
   // Without motion the drawer opens at once: axe would measure the contrast of a half faded one.
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 375, height: 740 });
-  await changesWith(page, machine, '/config');
+  await changesWith(page, machine, '/settings?tab=config');
   await expect(page.getByRole('group', { name: 'features.monitor' })).toBeVisible();
   // One band: the views and the filter wait in the drawer.
   await expect(page.getByRole('navigation', { name: 'Views' })).toHaveCount(0);
