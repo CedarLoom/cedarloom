@@ -96,7 +96,7 @@ export type LabelRole = keyof typeof LABELS;
 export type Labels = Record<LabelRole, string>;
 const LABEL_ROLES = Object.keys(LABELS) as LabelRole[];
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
-const REPO_SETTINGS = ['features', 'mode', 'merge', 'reviewSpecs', 'sensitivePaths', 'generated', 'ownerPaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'labels', 'flow'];
+const REPO_SETTINGS = ['features', 'mode', 'merge', 'reviewSpecs', 'decisions', 'sensitivePaths', 'generated', 'ownerPaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'labels', 'flow'];
 // workerPermissionMode, workers, session, sandbox, sandboxDomains, sandboxNetwork and terminalCommand are user-only: a project config must
 // not raise what a worker may do, take it out of its sandbox, open its network or name a command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
@@ -142,6 +142,9 @@ const MONITOR = { scripts: true, mishaps: false, analyze: false, context: true }
 const UNUSED_FENCE_DAYS = 30;
 // How a session starts: here (the user answers its questions) or away.
 const MODES = ['here', 'away'];
+// Where opt-in decision records are written: off (default) or repo (docs/decisions/).
+export const DECISION_TARGETS = ['off', 'repo'] as const;
+export type DecisionTarget = (typeof DECISION_TARGETS)[number];
 // The user config's keys; `monitor` holds the monitor's switches and the mishap log's folder, which mishap.mts reads and checks alone, and `rules` the
 // organization's rules file (organizationRules), and in a repos section that repository's local rules file (localRules). A project config holds
 // neither: it must not add instructions to every session.
@@ -161,7 +164,8 @@ const PROJECT_KEYS = ['$schema', 'priority', 'needsHuman', 'actions', 'extension
 // The keys sources names: each feature and each setting, labels by their fields; the model roles carry their own layer.
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
-  ...REPO_SETTINGS.filter((k) => !['features', 'alerts', 'bench', 'providers', 'labels', 'reviewBots', 'flow'].includes(k)),
+  ...REPO_SETTINGS.filter((k) => !['features', 'alerts', 'bench', 'providers', 'labels', 'reviewBots', 'flow', 'decisions'].includes(k)),
+  'decisions.target',
   'flow.followUps', 'flow.recheckShare', 'flow.default', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
   'providers.repository', 'providers.issues', 'providers.issueMap', ...Object.keys(LABELS).map((r) => `labels.${r}`), 'reviewBots.logins', ...RISKS.map((r) => `reviewBots.fix.${r}`),
   'bench.suites', 'bench.k', 'bench.maxTokens', 'bench.auto', 'bench.retainTrials', 'scoring.auto', 'alerts.enabled', 'alerts.fix',
@@ -287,6 +291,8 @@ type Resolved = {
   mode: string;
   merge: boolean;
   reviewSpecs: string;
+  // Opt-in decision records: target "off" (default) or "repo" (docs/decisions/).
+  decisions: { target: DecisionTarget };
   sensitivePaths: string[];
   // The built-in owner-only list's allow and block paths by kind, added up over the layers (core/owner-paths.mts).
   ownerPaths: OwnerPaths;
@@ -797,6 +803,12 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   if (section['mode'] !== undefined && !MODES.includes(section['mode'] as string)) found.push(`${prefix}mode: must be one of ${MODES.join(', ')}`);
   if (section['merge'] !== undefined && typeof section['merge'] !== 'boolean') found.push(`${prefix}merge: must be true or false`);
   if (section['reviewSpecs'] !== undefined && (typeof section['reviewSpecs'] !== 'string' || !PATH.test(section['reviewSpecs']))) found.push(`${prefix}reviewSpecs: expected a repository-relative folder`);
+  const decisions = section['decisions'];
+  if (decisions !== undefined) {
+    const bad = unknownKeys(decisions, `${prefix}decisions`, ['target'], ignored);
+    if (bad.length || !isObject(decisions)) found.push(...bad);
+    else found.push(...oneOf(decisions['target'], DECISION_TARGETS, `${prefix}decisions.target`));
+  }
   if (section['sensitivePaths'] !== undefined && !isPaths(section['sensitivePaths'])) found.push(`${prefix}sensitivePaths: ${PATHS}`);
   const owned = section['ownerPaths'];
   if (owned !== undefined) {
@@ -2124,6 +2136,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     mode,
     merge,
     reviewSpecs: lastOf(found, ['reviewSpecs'], ''),
+    decisions: { target: lastOf<DecisionTarget>(found, ['decisions', 'target'], 'off') },
     sensitivePaths,
     ownerPaths,
     generated,
@@ -2542,6 +2555,7 @@ function main() {
   console.log(`kaizen: unusedFenceDays ${result.kaizen.unusedFenceDays}`);
   console.log(`mode: ${result.mode}`);
   console.log(`merge: ${result.merge ? 'on' : 'off'}`);
+  console.log(`decisions: target ${result.decisions.target}`);
   console.log(`sensitivePaths, besides the built-in list: ${list(result.sensitivePaths)}`);
   for (const kind of OWNER_KIND_NAMES) console.log(`ownerPaths.${kind}: allow ${list(result.ownerPaths[kind].allow)}; block ${list(result.ownerPaths[kind].block)}`);
   console.log(`generated, besides the built-in list: ${list(result.generated)}`);
@@ -2762,6 +2776,9 @@ export function configSchema(): Schema {
     mode: { enum: [...MODES], default: d.mode, description: 'How a session starts: here (you answer its questions) or away.' },
     merge: bool('true lets the watcher merge where no layer turns it off.', d.merge),
     reviewSpecs: pattern(PATH, 'Folder of intended behavior specs for review.'),
+    decisions: fields({
+      target: { enum: [...DECISION_TARGETS], default: d.decisions.target, description: 'Where flow runs write numbered decision records: "off" (default) or "repo" (docs/decisions/).' },
+    }, 'Opt-in decision records for spec steps, critical runs and issue groups.'),
     sensitivePaths: { type: 'array', items: pattern(PATH, 'A path from the repository root.'), default: d.sensitivePaths, description: 'Paths the watcher never merges a change to, besides its built-in list; they add up over the layers.' },
     ownerPaths: fields(Object.fromEntries(OWNER_KIND_NAMES.map((kind) => [kind, fields({
       allow: { type: 'array', items: pattern(PATH, 'A path from the repository root.'), default: d.ownerPaths[kind].allow, description: `Built-in ${kind} entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it.` },

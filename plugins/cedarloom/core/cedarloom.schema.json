@@ -228,6 +228,21 @@
       "description": "Folder of intended behavior specs for review. Each Markdown file mirrors a repository file or directory path with .md appended.",
       "examples": ["specs"]
     },
+    "decisions": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": { "^//": {} },
+      "description": "Opt-in numbered decision records under docs/decisions/ for spec steps, critical runs and issue groups.",
+      "properties": {
+        "target": {
+          "type": "string",
+          "enum": ["off", "repo"],
+          "default": "off",
+          "description": "Where flow runs write numbered decision records: \"off\" (default) or \"repo\" (docs/decisions/)."
+        }
+      },
+      "examples": [{ "target": "repo" }]
+    },
     "sensitivePaths": {
       "$ref": "#/$defs/paths",
       "description": "Files or folders from the repository root, each covering everything below it, that the watcher never merges a change to, besides its built-in list. Entries add up over the config layers; no wildcards. Add the paths whose changes you review yourself, such as deploy configuration or a script a secret-holding workflow runs.",
