@@ -29,7 +29,7 @@ The other capabilities:
 |---|---|---|
 | agent | `claude`, `codex`, `antigravity`, `opencode` (its worker experimental) | `agents` and the model roles ([Model map](../plugins/index.md#model-map)) |
 | accounts | `cswap`, `signed-in` | `accounts` ([Accounts providers](accounts.md)) |
-| model | `openrouter`, `deepseek`, `moonshotai`, `zai`, `minimax`, `alibaba`, `mistral`, `openai-compatible`, and the `colab` model server, all experimental | each one's key or endpoint variable ([Model providers](models.md)); a `models.build` candidate `{ "agent": "opencode", "model": "colab/<repo id>" }` for the model server ([Colab](colab.md)) |
+| model | `openrouter`, `deepseek`, `moonshotai`, `zai`, `minimax`, `alibaba`, `mistral`, `openai-compatible`, the `colab` model server, and model servers `<extension id>/<provider>` from an approved extension, all experimental | each one's key or endpoint variable ([Model providers](models.md)); a `models.build` candidate `{ "agent": "opencode", "model": "<provider id>/<repo id>" }` for a model server, the extension's in `modelServers` ([Model servers](models.md#model-servers)) |
 | session | `plain`, `terminal`, `orca` or `<extension id>/<provider>` from an approved extension | `session` ([Session providers](session.md)) |
 | sandbox | `none`, `srt`, `podman`, `docker` (Antigravity worker experimental) | `sandbox` ([Sandbox](sandbox.md)) |
 | notify | `desktop`, `ntfy`, `command` | `notify` ([Config](../watcher/config.md#keys)) |

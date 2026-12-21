@@ -1017,6 +1017,16 @@ test('config: notify.ntfy and notify.heartbeat are https URLs and containerEngin
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
+test('config: modelServers maps an OpenCode provider id other than colab to an extension\'s model server, in the user config only', () => {
+  assert.deepEqual(resolveConfig({ ...setup({ user: { modelServers: { gpu: 'gpu-ext/vllm' } } }), repo: 'owner/repo' }).modelServers, { gpu: 'gpu-ext/vllm' });
+  for (const [files, message] of [
+    [{ user: { modelServers: { colab: 'colab/colab' } } }, /modelServers: "?colab"? is no OpenCode provider id, or names colab/],
+    [{ user: { modelServers: { gpu: 'gpu-ext/vllm/x' } } }, /modelServers\.gpu: must be a model server of an approved extension/],
+    [{ user: { modelServers: ['gpu-ext/vllm'] } }, /modelServers: must map an OpenCode provider id/],
+    [{ project: { modelServers: { gpu: 'gpu-ext/vllm' } } }, /cedarloom\.json: modelServers: user-only/],
+  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+});
+
 test('config: project notify command refused; the user config takes it with the program by its absolute path', () => {
   assert.doesNotThrow(() => resolveConfig({ ...setup({ user: { notify: { command: ['/usr/local/bin/apprise', '-vv'] } } }), repo: 'owner/repo' }));
   for (const [files, message] of [
