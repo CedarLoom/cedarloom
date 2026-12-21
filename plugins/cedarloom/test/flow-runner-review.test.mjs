@@ -116,3 +116,13 @@ test('flow runner template pick: a project rule is held to the owner\'s pick by 
     assert.throws(() => pickTemplate(resolveConfig({ project, repo: 'o/r' }).flow, { risk: 'routine', repo: 'o/r', paths: [], labels: [] }, pickAt(project, 'main', 'o/r')), /the project rule picking guarded: gates\.routine\.securityReview: false is looser/);
   } finally { writeFileSync(config, before); }
 });
+
+test('flow runner template pick: a project rule picks a template that leaves its reviews to the watcher only where the owner\'s pick does', () => {
+  const project = clone();
+  writeFileSync(join(project, 'cedarloom.json'), JSON.stringify({ flow: { select: [{ when: {}, template: 'builtin/plain' }] } }));
+  const pick = () => pickTemplate(resolveConfig({ project, repo: 'o/r' }).flow, { risk: 'routine', repo: 'o/r', paths: [], labels: [] }, pickAt(project, 'main', 'o/r'));
+  assert.throws(pick, /the project rule picking builtin\/plain: it leaves its reviews to the watcher, as builtin\/build does not/);
+  const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
+  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), flow: { default: 'builtin/plain' } }));
+  try { assert.equal(pick().template, 'builtin/plain'); } finally { writeFileSync(config, before); }
+});

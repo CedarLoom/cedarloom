@@ -1583,9 +1583,9 @@ function briefOf({ state, step, place, occurrence, tree }: AgentStep, thread: st
   // its issue done while its run built nothing: a reply continues it where questions holds, else its question ends the run. Any other
   // works alone.
   const asks = topLevel({ state, step, place });
-  // A build step that review steps follow leaves its review, fix and pull request to them, and hands them a head that passes the gate.
+  // A build step that review steps or a checks gate follow leaves its review, fix and pull request to them, and hands them a head that passes the gate.
   const { baseBranch } = runStart(state);
-  const handsOn = isAgentStep(step) && step.role === 'build' && step.writeAccess === 'workspace' && runPlan(state).steps.some((s) => REVIEWS.has(s.role ?? ''));
+  const handsOn = isAgentStep(step) && step.role === 'build' && step.writeAccess === 'workspace' && runPlan(state).steps.some((s) => REVIEWS.has(s.role ?? '') || (s.kind === 'gate' && s.gateKind === 'checks'));
   if (handsOn && baseBranch === null) throw new Error('the run recorded no base branch');
   return [
     `# CedarLoom flow run ${state.runId}: step ${step.id}`,
@@ -1609,7 +1609,7 @@ function briefOf({ state, step, place, occurrence, tree }: AgentStep, thread: st
       : step.kind === 'merge' && step.strategy === 'pick' ? "- Commit nothing and move no branch: the watcher moves the worktree to the commit you pick."
       : hand ? `- Commit your work in the worktree, then push it: \`git push origin HEAD:refs/heads/${hand}\`, a fast-forward, never a force push. The run takes its work from there. Push no other branch and open no pull request: the flow's later steps do.`
       : "- Commit your work in the worktree. Push nothing and open no pull request: the flow's later steps do.",
-    ...(handsOn ? [`- Build alone: take no review, fix or pull request step, which the run's later steps take. Last, run the project's changed-files check${skill === null ? '' : " as the skill's pull request step does"}, \`node ${join(PLUGIN, 'skills', 'workflow', 'scripts', 'gate.mts')} --risk ${state.risk} --changed origin/${baseBranch} -- <check command>\`, and fix what fails; a gate that still fails ends the step with that reason.`] : []),
+    ...(handsOn ? [`- Build alone: take no review, fix or pull request step, which the run's later steps or the watcher take. Last, run the project's changed-files check${skill === null ? '' : " as the skill's pull request step does"}, \`node ${join(PLUGIN, 'skills', 'workflow', 'scripts', 'gate.mts')} --risk ${state.risk} --changed origin/${baseBranch} -- <check command>\`, and fix what fails; a gate that still fails ends the step with that reason.`] : []),
     ...(authors(state, step, tree) ? [`- ${step.role === 'build' ? 'Write' : 'Where your fix changes what it says, write anew, with every field,'} the pull request's text the run opens its pull request with: \`${PR_FIELDS}\` in the worktree, \`{"title": "<its title, by the project's commit convention>", "fields": {<the fields \`node ${TEXT} pr\` prints for the repository's template, each section's heading with its text>}}\`, filled ${skill === null ? '' : "as the skill's pull request step fills them, "}with ${state.repo !== null && state.issue !== null ? `\`${closingOf(state, state.issue)}\` as a line of its own, each Done when item of the issue met or not met with its evidence,` : 'the task\'s own lines'} and the Merge risk lines; \`node ${TEXT} pr <fields file> <out file>${state.issue === null ? '' : ' --issue <issue body file>'}\` checks them. The watcher fills the template from them in its own clone; fields it refuses fail the step.`] : []),
     "- Leave the worktree's git folder as it is: its config, hooks and info files. A change there ends the run.",
     ...(REVIEWS.has(step.role ?? '') ? [`- Record each reviewer's verdict on the worktree's head as the workflow skill's review step does (\`review.mts verdict\`, into \`${VERDICTS}\`): the run goes on by the standing of its verdicts with yours, as the watcher's review gate judges a pull request, and a void one fails the step.`] : []),

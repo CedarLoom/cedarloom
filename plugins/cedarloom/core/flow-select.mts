@@ -136,7 +136,7 @@ export function selectTemplate(rules: readonly LayeredRule[], defaultFlow: strin
     if (s.step !== undefined && !template.steps.some((step) => step.id === s.step)) throw new FlowValidationError(`flow.select: template ${s.template} has no step ${s.step}`);
     // effectiveGateFor holds the template to the config's floor for each class.
     const gates = Object.fromEntries(RISKS.map((risk) => [risk, effectiveGateFor(template, risk, floor.flow)]));
-    return { gates, followUps: template.followUps ?? floor.flow.followUps };
+    return { gates, followUps: template.followUps ?? floor.flow.followUps, watcherReviews: template.watcherReviews === true };
   };
   const own = checked(owner);
   if (!projectRule) return owner;
@@ -147,6 +147,7 @@ export function selectTemplate(rules: readonly LayeredRule[], defaultFlow: strin
       if (problem !== null) throw new FlowValidationError(`flow.select: the project rule picking ${chosen.template}: gates.${risk}.${field}: ${String(mine.gates[risk]![field])} ${problem}`);
     }
   }
+  if (mine.watcherReviews && !own.watcherReviews) throw new FlowValidationError(`flow.select: the project rule picking ${chosen.template}: it leaves its reviews to the watcher, as ${owner.template} does not; a project rule may pick no looser`);
   if (mine.followUps > own.followUps) throw new FlowValidationError(`flow.select: the project rule picking ${chosen.template}: followUps ${mine.followUps} is more than ${own.followUps}, as ${owner.template} runs it; a project rule may pick no more`);
   return chosen;
 }
