@@ -502,35 +502,9 @@
         }
       ]
     ],
-    "ui.board.blocked": ["Blocked (", ["count"], ")"],
     "ui.board.blocked-by": ["Blocked by ", ["blocker"]],
-    "ui.board.column": [
-      [
-        "column",
-        "select",
-        {
-          "ready": ["Ready"],
-          "progress": ["In progress"],
-          "review": ["Review"],
-          "done": ["Done"],
-          "other": [["column"]]
-        }
-      ]
-    ],
-    "ui.board.columns": ["Board columns"],
-    "ui.board.count": [["count", "plural", { "one": ["#", " card"], "other": ["#", " cards"] }]],
     "ui.board.done-more": [
       ["count", "plural", { "one": ["Show ", "#", " more in Tasks"], "other": ["Show ", "#", " more in Tasks"] }]
-    ],
-    "ui.board.follow-ups": [
-      [
-        "count",
-        "select",
-        {
-          "null": ["Follow-ups not counted"],
-          "other": [["count", "plural", { "one": ["#", " follow-up"], "other": ["#", " follow-ups"] }]]
-        }
-      ]
     ],
     "ui.board.matrix.action": [
       [
@@ -567,10 +541,8 @@
     ],
     "ui.board.matrix.table": ["Tasks by repository and state"],
     "ui.board.matrix.tasks": [["count", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }]],
-    "ui.board.needs-owner": ["Waits on you: ", ["reason"]],
     "ui.board.next": [["next", "select", { "null": ["Next start: none"], "other": ["Next start: ", ["next"]] }]],
     "ui.board.next-label": ["Next start:"],
-    "ui.board.position": ["Start ", ["position"]],
     "ui.board.size": ["Size ", ["size"]],
     "ui.board.slots": [
       [
@@ -2345,7 +2317,7 @@
         }
       ]
     ],
-    "ui.proposals.empty": ["No open proposals. The watcher's backlog, kaizen and maintain runs add them here."],
+    "ui.proposals.empty": ["No open proposals. The watcher's backlog and kaizen runs add them here."],
     "ui.proposals.field": [["field", "select", { "why": ["Why:"], "impact": ["Impact:"], "other": ["Evidence:"] }]],
     "ui.proposals.file-ask": [
       "This opens a new issue in ",
@@ -2357,12 +2329,7 @@
       [
         "origin",
         "select",
-        {
-          "backlog": ["From a backlog run"],
-          "kaizen": ["From kaizen"],
-          "maintain": ["From a maintain run"],
-          "other": ["From ", ["origin"]]
-        }
+        { "backlog": ["From a backlog run"], "kaizen": ["From kaizen"], "other": ["From ", ["origin"]] }
       ]
     ],
     "ui.proposals.recurs": ["Back after ", ["id"], " was dismissed"],
@@ -3139,7 +3106,7 @@
     "ui.triggers.field.project-disable": ["Disable in project config"],
     "ui.triggers.field.query": ["Query"],
     "ui.triggers.field.query-hint": [
-      "A query in the issue tracker's own language: GitHub's search syntax (is:open label:bug), Jira's JQL, or a Linear IssueFilter in JSON."
+      "A query in the issue tracker's own language: GitHub's search syntax (is:open label:bug), a GitLab filter as JSON, Gitea's search text, Azure Boards' WIQL, Jira's JQL, or a Linear IssueFilter in JSON."
     ],
     "ui.triggers.field.repeat": ["Repeats"],
     "ui.triggers.field.reviewers": ["Reviewers"],
@@ -3250,7 +3217,6 @@
           "restart": ["Restart"],
           "handover": ["Supervisor handover"],
           "shutdown": ["Machine shutdown"],
-          "no_work": ["No work"],
           "unknown": ["Planned stop"],
           "other": [["reason"]]
         }

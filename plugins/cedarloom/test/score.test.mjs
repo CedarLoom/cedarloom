@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { initRepo } from './git-repo.mjs';
-import { lint, scorerOf } from '../lint.mts';
+import { scorerOf } from '../monitor/scorer-file.mts';
 import { condense, judgeOf, judges, score, scoreReport } from '../monitor/score.mts';
 
 const FIXTURES = fileURLToPath(new URL('fixtures/score', import.meta.url));
@@ -116,13 +116,11 @@ test('tests-run scorer: a transcript that ran tests after its last edit passes, 
   assert.equal(readFileSync(m.scores, 'utf8').trim().split('\n').length, 2);
 });
 
-test('a scorer file is read by its format, and lint names what breaks it', () => {
+test('a scorer file is read by its format, and names what breaks it', () => {
   const good = '---\nname: tidy\ndescription: "Tidy runs."\nscopeMode: task\nx-team: core\nlabels:\n  - value: tidy\n    score: 1\n    description: "No mess: none."\n  - value: messy\n    score: 0.25\npassingScore: 0.5\n---\nGrade the mess.\n';
   assert.deepEqual(scorerOf('tidy', good), { findings: [], scorer: { name: 'tidy', description: 'Tidy runs.', labels: [{ value: 'tidy', score: 1, description: 'No mess: none.' }, { value: 'messy', score: 0.25, description: '' }], passingScore: 0.5, samplingRate: 100, rubric: 'Grade the mess.' } });
-  const root = mkdtempSync(join(tmpdir(), 'scorer-'));
-  mkdirSync(join(root, 'scorers', 'bad'), { recursive: true });
-  writeFileSync(join(root, 'scorers', 'bad', 'scorer.md'), '---\nname: bad\nscopeMode: task\nweight: 2\nlabels:\n  - value: good\n    score: 2\n  - value: good\n    score: 0\n    description: [x]\npassingScore: 0.5\n---\n');
-  assert.deepEqual(lint(root).findings.map((f) => `${f.rule} ${f.file}:${f.line} ${f.message}`), [
+  const bad = '---\nname: bad\nscopeMode: task\nweight: 2\nlabels:\n  - value: good\n    score: 2\n  - value: good\n    score: 0\n    description: [x]\npassingScore: 0.5\n---\n';
+  assert.deepEqual(scorerOf('scorers/bad/scorer.md', bad).findings.map((f) => `${f.rule} ${f.file}:${f.line} ${f.message}`), [
     'scorer-key scorers/bad/scorer.md:4 weight is no scorer front matter key',
     'scorer-value scorers/bad/scorer.md:5 label good: score must be a number from 0 to 1',
     'scorer-value scorers/bad/scorer.md:5 label good: a value is not a scalar',

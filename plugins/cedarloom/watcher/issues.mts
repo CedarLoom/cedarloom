@@ -29,6 +29,7 @@ import { readyHold } from './start-points.mts';
 import { listRuns, MAX_CHAIN_DEPTH, readJournal, reduceRun, type RunState } from '../core/journal.mts';
 import { alertsOf, CANCELLED, isFlowRun, issueHome, openFlowRuns, pickAt, pickTemplate, redOf, runDrafts, runFilesOf, startFlowRun } from './flow-runner.mts';
 import { FlowNotFoundError } from '../core/flows.mts';
+import { holdsHuman } from '../core/verdict.mts';
 import { filedPlan } from './runs.mts';
 import { redRunEnded } from './red.mts';
 
@@ -789,7 +790,7 @@ function linkHold(repo: string, n: number, item: Item, cfg: Config, deferred: st
 // follows up the head the run last pushed (poll.mts), and a head you push goes on.
 function leavePullRequest(state: RunState) {
   const { repo, pr } = state;
-  if (repo === null || pr === null || !(state.outcome === 'escalated' || (state.outcome === 'failed' && (state.verdicts.at(-1)?.verdict === 'fail' || state.verdicts.some((v) => v.headSha === state.prHead && v.verdict === 'needs-human'))))) return;
+  if (repo === null || pr === null || !(state.outcome === 'escalated' || (state.outcome === 'failed' && (state.verdicts.at(-1)?.verdict === 'fail' || holdsHuman(state.verdicts.filter((v) => v.headSha === state.prHead)))))) return;
   if (askOf(repo, 'questions') !== 'never') { addLabel(repo, pr, 'pull request', labelsOf(repo).needsHuman); return; }
   const heading = `${TOOK} leaving it open instead of asking: flow run ${state.runId}`;
   if (repositoryOf(repo).pullRequestComments(repo, pr, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${heading} ended`))) return;

@@ -530,38 +530,12 @@
         }
       ]
     ],
-    "ui.board.blocked": ["Blockiert (", ["count"], ")"],
     "ui.board.blocked-by": ["Blockiert durch ", ["blocker"]],
-    "ui.board.column": [
-      [
-        "column",
-        "select",
-        {
-          "ready": ["Bereit"],
-          "progress": ["In Arbeit"],
-          "review": ["Review"],
-          "done": ["Erledigt"],
-          "other": [["column"]]
-        }
-      ]
-    ],
-    "ui.board.columns": ["Spalten des Boards"],
-    "ui.board.count": [["count", "plural", { "one": ["#", " Karte"], "other": ["#", " Karten"] }]],
     "ui.board.done-more": [
       [
         "count",
         "plural",
         { "one": ["#", " weitere unter Aufgaben zeigen"], "other": ["#", " weitere unter Aufgaben zeigen"] }
-      ]
-    ],
-    "ui.board.follow-ups": [
-      [
-        "count",
-        "select",
-        {
-          "null": ["Nacharbeiten nicht gezählt"],
-          "other": [["count", "plural", { "one": ["#", " Nacharbeit"], "other": ["#", " Nacharbeiten"] }]]
-        }
       ]
     ],
     "ui.board.matrix.action": [
@@ -599,12 +573,10 @@
     ],
     "ui.board.matrix.table": ["Aufgaben nach Repository und Status"],
     "ui.board.matrix.tasks": [["count", "plural", { "one": ["#", " Aufgabe"], "other": ["#", " Aufgaben"] }]],
-    "ui.board.needs-owner": ["Wartet auf Sie: ", ["reason"]],
     "ui.board.next": [
       ["next", "select", { "null": ["Nächster Start: keiner"], "other": ["Nächster Start: ", ["next"]] }]
     ],
     "ui.board.next-label": ["Nächster Start:"],
-    "ui.board.position": ["Start ", ["position"]],
     "ui.board.size": ["Größe ", ["size"]],
     "ui.board.slots": [
       [
@@ -2496,9 +2468,7 @@
         }
       ]
     ],
-    "ui.proposals.empty": [
-      "Keine offenen Vorschläge. Die Backlog-, Kaizen- und Wartungsläufe des Watchers legen sie hier ab."
-    ],
+    "ui.proposals.empty": ["Keine offenen Vorschläge. Die Backlog- und Kaizen-Läufe des Watchers legen sie hier ab."],
     "ui.proposals.field": [["field", "select", { "why": ["Warum:"], "impact": ["Wirkung:"], "other": ["Belege:"] }]],
     "ui.proposals.file-ask": [
       "Das legt in ",
@@ -2510,12 +2480,7 @@
       [
         "origin",
         "select",
-        {
-          "backlog": ["Aus einem Backlog-Lauf"],
-          "kaizen": ["Aus Kaizen"],
-          "maintain": ["Aus einem Wartungslauf"],
-          "other": ["Aus ", ["origin"]]
-        }
+        { "backlog": ["Aus einem Backlog-Lauf"], "kaizen": ["Aus Kaizen"], "other": ["Aus ", ["origin"]] }
       ]
     ],
     "ui.proposals.recurs": ["Zurück, nachdem ", ["id"], " verworfen wurde"],
@@ -3338,7 +3303,7 @@
     "ui.triggers.field.project-disable": ["In Projektkonfiguration deaktivieren"],
     "ui.triggers.field.query": ["Suche"],
     "ui.triggers.field.query-hint": [
-      "Eine Abfrage in der Sprache des Issue-Trackers: die Suchsyntax von GitHub (is:open label:bug), JQL von Jira oder ein IssueFilter von Linear als JSON."
+      "Eine Abfrage in der Sprache des Issue-Trackers: die Suchsyntax von GitHub (is:open label:bug), ein GitLab-Filter als JSON, der Suchtext von Gitea, WIQL von Azure Boards, JQL von Jira oder ein IssueFilter von Linear als JSON."
     ],
     "ui.triggers.field.repeat": ["Wiederholung"],
     "ui.triggers.field.reviewers": ["Reviewer"],
@@ -3457,7 +3422,6 @@
           "restart": ["Neustart"],
           "handover": ["Supervisor-Übergabe"],
           "shutdown": ["System-Herunterfahren"],
-          "no_work": ["Keine Arbeit"],
           "unknown": ["Geplanter Stopp"],
           "other": [["reason"]]
         }

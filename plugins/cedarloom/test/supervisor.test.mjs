@@ -334,7 +334,7 @@ test('watcher status: exits 1 with a warning and still prints JSON when watcher.
   assert.equal(JSON.parse(badConfig.stdout).needsHuman, undefined);
 });
 
-test('runsOf: classifies planned stops (stop, update, restart, handover, shutdown, no work) vs unplanned ends (crash, error exit, unknown signal, missing end)', () => {
+test('runsOf: classifies planned stops (stop, update, restart, handover, shutdown) vs unplanned ends (crash, error exit, unknown signal, missing end)', () => {
   const log = [
     '2026-12-17T01:00:00.000Z error started',
     '2026-12-17T02:00:00.000Z error ended: planned (stop) after 60 min, 0 workers alive',
@@ -346,8 +346,6 @@ test('runsOf: classifies planned stops (stop, update, restart, handover, shutdow
     '2026-12-17T05:00:00.000Z error ended: planned (handover) after 59 min, 0 workers alive',
     '2026-12-17T05:01:00.000Z error started',
     '2026-12-17T06:00:00.000Z error ended: planned (shutdown) after 59 min, 0 workers alive',
-    '2026-12-17T06:01:00.000Z error started',
-    '2026-12-17T07:00:00.000Z error ended: planned (no work) after 59 min, 0 workers alive',
     '2026-12-17T07:01:00.000Z error started',
     '2026-12-17T08:00:00.000Z error ended: unhandled rejection: boom after 59 min, 0 workers alive',
     '2026-12-17T08:01:00.000Z error started',
@@ -364,7 +362,6 @@ test('runsOf: classifies planned stops (stop, update, restart, handover, shutdow
     { start: '2026-12-17T03:01:00.000Z', end: '2026-12-17T04:00:00.000Z', cause: 'restart', planned: true },
     { start: '2026-12-17T04:01:00.000Z', end: '2026-12-17T05:00:00.000Z', cause: 'handover', planned: true },
     { start: '2026-12-17T05:01:00.000Z', end: '2026-12-17T06:00:00.000Z', cause: 'shutdown', planned: true },
-    { start: '2026-12-17T06:01:00.000Z', end: '2026-12-17T07:00:00.000Z', cause: 'no work', planned: true },
     { start: '2026-12-17T07:01:00.000Z', end: '2026-12-17T08:00:00.000Z', cause: 'unhandled rejection: boom', planned: false },
     { start: '2026-12-17T08:01:00.000Z', end: '2026-12-17T09:00:00.000Z', cause: 'exit code 1', planned: false },
     { start: '2026-12-17T09:01:00.000Z', end: '2026-12-17T10:00:00.000Z', cause: 'signal SIGTERM', planned: false },
