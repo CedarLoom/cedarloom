@@ -1,5 +1,13 @@
 import './views.css';
-import { createLazyRoute, createRoute, createRouter, redirect, useSearch } from '@tanstack/react-router';
+import {
+  createLazyRoute,
+  createRoute,
+  createRouter,
+  type ErrorComponentProps,
+  redirect,
+  useSearch,
+} from '@tanstack/react-router';
+import { useEffect } from 'react';
 import { useClient } from './client-context.ts';
 import { Failed } from './load.tsx';
 import { text } from './message.ts';
@@ -240,13 +248,26 @@ const routeTree = root.addChildren([
   ),
 ]);
 
+// A view that fails to render shows an alert in the shell. React logs a render error the router caught to the console, not to
+// the window, so the page's error report, which listens there, is told here.
+const ViewFailed = ({ error }: ErrorComponentProps) => {
+  useEffect(() => {
+    // After the effects of this commit, so the report's listener, which a parent installs, is there for a view that fails at once.
+    const later = setTimeout(
+      () => dispatchEvent(new ErrorEvent('error', { message: error instanceof Error ? error.message : String(error) })),
+      0,
+    );
+    return () => clearTimeout(later);
+  }, [error]);
+  return <Failed message={text('ui.view.failed')} focus />;
+};
+
 /** The views by URL, in the browser's history, once `session` opens; `cedarloom-app` answers each path with the UI. */
 export const routerFor = (session: Session) =>
   createRouter({
     routeTree,
     context: { session },
-    // A view whose script does not load, or that fails to render, shows an alert in the shell.
-    defaultErrorComponent: () => <Failed message={text('ui.view.failed')} focus />,
+    defaultErrorComponent: ViewFailed,
   });
 
 declare module '@tanstack/react-router' {
