@@ -75,9 +75,40 @@ it('quotes the Windows shim and refuses characters cmd.exe could reinterpret', (
     args: ['/d', '/v:off', '/s', '/c', '""C:\\Program Files\\cedarloom.cmd" "a & b""'],
   });
   for (const arg of ['%PATH%', '!', '"', 'line\n', 'end\\']) {
-    expect(invocation(file, [arg], 'win32')).toEqual({ refused: expect.stringMatching(/cmd\.exe/) });
+    expect(invocation(file, [arg], 'win32')).toEqual({
+      refused: expect.stringMatching(/cmd\.exe/),
+    });
   }
-  expect(invocation('C:\\%temp%\\cedarloom.cmd', [], 'win32')).toEqual({ refused: expect.stringMatching(/cmd\.exe/) });
+  expect(invocation('C:\\%temp%\\cedarloom.cmd', [], 'win32')).toEqual({
+    refused: expect.stringMatching(/cmd\.exe/),
+  });
+});
+
+// A cedarloom.cmd in C:\\npm reads as runnable, as on Windows, though the files are the host's.
+vi.mock('node:fs', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:fs')>();
+  const shim = (file: unknown) => typeof file === 'string' && file === 'C:\\npm\\cedarloom.cmd';
+  return {
+    ...real,
+    accessSync: (file: string, mode?: number) => (shim(file) ? undefined : real.accessSync(file, mode)),
+    statSync: (file: string, ...rest: never[]) => (shim(file) ? { isFile: () => true } : real.statSync(file, ...rest)),
+  };
+});
+
+describe('a Windows shim that cmd.exe could reinterpret', () => {
+  it('is refused as a command that did not start, by exec, start and spawn alike', async () => {
+    const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
+    onTestFinished(() => platform.mockRestore());
+    vi.stubEnv('PATH', 'C:\\npm');
+    onTestFinished(() => void vi.unstubAllEnvs());
+    const refused = { exitCode: 127, stderr: expect.stringMatching(/cmd\.exe/) };
+    expect(await execIn('.')('cedarloom', ['say', '%PATH%'])).toMatchObject(refused);
+    expect(await startIn('.')('cedarloom', ['say', '%PATH%'])).toEqual(refused);
+    const child = spawnIn('.')('cedarloom', ['say', '%PATH%']);
+    if (child === null) throw new Error('cedarloom not found');
+    child.stop();
+    expect(await child.exited).toEqual(refused);
+  });
 });
 
 describe('execBytesIn', () => {
@@ -145,7 +176,10 @@ describe('startIn', () => {
   it('fails with what a command that refuses its arguments said', async () => {
     const { bin } = withCedarloom(`process.stderr.write('no task X\\n'); process.exitCode = 1;`);
     vi.stubEnv('PATH', bin);
-    expect(await startIn(bin)('cedarloom', ['bench', 'run'])).toEqual({ exitCode: 1, stderr: 'no task X\n' });
+    expect(await startIn(bin)('cedarloom', ['bench', 'run'])).toEqual({
+      exitCode: 1,
+      stderr: 'no task X\n',
+    });
   });
 
   it('answers started once a command runs past the first moments', async () => {
