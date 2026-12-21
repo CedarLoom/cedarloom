@@ -86,7 +86,7 @@ An action without a role goes to the row's menu.
 
 ### Provider and UI slot composition
 
-A capability provider (`providers` with `capability: "accounts"` or a built-in provider of [decision 0009](../../docs/decisions/0009-providers-by-capability.md)) supplies the core data rows to a built-in page. `views[].slot`, `actions[].slot` (with optional `when`, and required `"row": "id"` on `accounts.row`), and `settings[].slot` layer provider-specific controls directly onto that page, requiring no fake `view` or standalone tab. Non-row slot actions take only optional `--input <json>` (no implicit page-context payload); views run their command with no arguments, or with only the watched repositories where that command sets `repos`.
+A built-in provider of [decision 0009](../../docs/decisions/0009-providers-by-capability.md), such as the `accounts` providers, supplies the core data rows to a built-in page. `views[].slot`, `actions[].slot` (with optional `when`, and required `"row": "id"` on `accounts.row`), and `settings[].slot` layer provider-specific controls directly onto that page, requiring no fake `view` or standalone tab. Non-row slot actions take only optional `--input <json>` (no implicit page-context payload); views run their command with no arguments, or with only the watched repositories where that command sets `repos`.
 
 For example, `cswap` extends the built-in Accounts page by attaching row actions to `cswap` rows and global limit controls to the page header:
 

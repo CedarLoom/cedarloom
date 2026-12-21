@@ -91,6 +91,18 @@
         "job": { "type": "string", "minLength": 1 },
         "worktree": { "type": "string" },
         "branch": { "type": "string" },
+        "containers": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["removed", "kept"],
+          "properties": {
+            "stopped": { "type": "array", "items": { "type": "string" } },
+            "removed": { "type": "array", "items": { "type": "string" } },
+            "images": { "type": "array", "items": { "type": "string" } },
+            "volumes": { "type": "array", "items": { "type": "string" } },
+            "kept": { "type": "array", "items": { "type": "string" } }
+          }
+        },
         "aside": { "type": "string" },
         "left": { "type": "string" }
       }

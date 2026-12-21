@@ -95,6 +95,7 @@ A failed check opens a machine incident; the first poll on which no check fails 
 
 - **Notifications.** An incident sends one notification at its start and one at its recovery. Each names the check, the measured value and the command to look further, and no hostname or path. It goes to the log and to each [notify provider](../decisions/0009-providers-by-capability.md): a desktop notification, `osascript` on macOS, `notify-send` on Linux where it is installed. With `notify.ntfy` in the user config, the watcher also posts it to that ntfy topic, one HTTP POST per notification that follows no redirect ([ntfy publish](https://docs.ntfy.sh/publish/)). ntfy.sh needs no account: the topic name is the secret, so pick a long random one and subscribe to it in the ntfy app. A self-hosted ntfy server works the same way.
   - **Command.** With `notify.command` in the user config, the watcher also runs that program, by its absolute path and with no shell, and writes each notification on its stdin as one JSON line, `{"title": "CedarLoom", "body": "<the notification>"}`. One command reaches Telegram, Discord, Slack, Pushover or Teams through a tool such as [Apprise](https://github.com/caronc/apprise) or curl. A command that exits non-zero or runs past 30 seconds (then killed) is logged once per notification, by its exit or signal alone, and the poll goes on.
+  - **Extensions.** With `notify.providers` in the user config, the watcher also sends each notification to those notify providers of approved extensions ([Config](config.md#keys)); one that fails is logged and the poll goes on.
 - **Restart.** When Podman does not answer, the watcher runs `podman machine start` once per incident, and the poll goes on without waiting for it. It never prunes and removes nothing.
 - **Held starts.** While an incident is open, the watcher starts no worker or weekly run, and the log says `held: machine incident`. Merges, labels, comments and reruns go on.
 - An incident lives in the watcher's memory: a restarted watcher checks again on its first poll.
@@ -111,7 +112,7 @@ A machine incident is reported by the machine itself, so a crashed watcher, a sl
 
 ## Owner steps
 
-The watcher sends one notice, after the poll, through the same notifications as a machine incident (the log, the desktop, `notify.ntfy` and `notify.command`) when it takes an owner step:
+The watcher sends one notice, after the poll, through the same notifications as a machine incident (the log, the desktop, `notify.ntfy`, `notify.command` and `notify.providers`) when it takes an owner step:
 
 - **needs-human**: it labels a pull request or issue `cl:needs-human`, an owner issue of a failed workflow or a security alert too.
 - **owner merge**: it holds a green pull request for your merge, as its files are on the [sensitive paths](follow-ups.md#sensitive-paths) or it weakens tests.

@@ -587,7 +587,7 @@ async function runCheck(verified: VerifiedWithStore, id: string, name: string, p
 // The schemas core holds for capability's extension providers (providers/<capability>/extension.schema.json): <subcommand>.input, the
 // one JSON argument core passes after the subcommand where the subcommand takes one, and <subcommand>.output, what it prints.
 const capabilitySchemas = new Map<ProviderCapability, Record<string, unknown>>();
-export function providerSchema(capability: ProviderCapability, subcommand: string, part: 'input' | 'output'): Record<string, unknown> | undefined {
+function providerSchema(capability: ProviderCapability, subcommand: string, part: 'input' | 'output'): Record<string, unknown> | undefined {
   let defs = capabilitySchemas.get(capability);
   if (!defs) {
     defs = (JSON.parse(readFileSync(new URL(`../providers/${capability}/extension.schema.json`, import.meta.url), 'utf8')) as { $defs: Record<string, unknown> }).$defs;

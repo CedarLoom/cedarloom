@@ -22,9 +22,9 @@ export const extensionNotify: NotifyProvider = {
       try {
         const res = await runExtensionProvider(store, id, provider, 'notify', ['send', JSON.stringify({ title: 'CedarLoom', body: text })]);
         // The schema holds: { "sent": true } or { "sent": false, "reason" }.
-        if ('output' in res && res.output['sent'] === false) log(`${name} notification not sent: ${escapeLines(String(res.output['reason'])).split('\n')[0]}`, 'warn');
+        if ('output' in res && res.output['sent'] === false) log(`${name} notification not sent: ${escapeLines(String(res.output['reason'])).replaceAll('\n', '; ')}`, 'warn');
       } catch (e) {
-        log(`${name} notification not sent: ${escapeLines((e as Error).message).split('\n')[0]}`, 'warn');
+        log(`${name} notification not sent: ${escapeLines((e as Error).message).replaceAll('\n', '; ')}`, 'warn');
       }
     }
   },
