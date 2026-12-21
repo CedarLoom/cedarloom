@@ -34,11 +34,11 @@ const readHolds = (): Holds => {
     return new Map(notes.filter((n) => n.hold !== null).map((n) => [n.key.toLowerCase(), { at: n.at, text: n.text }]));
   } catch { return new Map(); /* no line read: no hold known */ }
 };
-// The workers of flow runs that asked a question and wait for its answer (jobs.json), by run, with when their newest wait began (null
-// for none recorded); none where the file cannot be read.
+// The workers of flow runs that asked a question and wait for its answer (jobs.json), by run, with when their newest wait for the owner
+// began (null for none recorded); an unwatched wait is no question asked. None where the file cannot be read.
 type Asked = Map<string, { job: string; since: string | null }>;
 const readAsked = (): Asked => {
-  try { return new Map((JSON.parse(readFileSync(JOBS, 'utf8')) as { job: string; asked?: boolean; handled?: boolean; waited?: { from: string }[]; flow?: { run: string } }[]).flatMap((j) => (j.asked && !j.handled && j.flow ? [[j.flow.run, { job: j.job, since: j.waited?.at(-1)?.from ?? null }] as const] : []))); } catch { return new Map(); /* no job read: no question known */ }
+  try { return new Map((JSON.parse(readFileSync(JOBS, 'utf8')) as { job: string; asked?: boolean; handled?: boolean; waited?: { cause: string; from: string }[]; flow?: { run: string } }[]).flatMap((j) => (j.asked && !j.handled && j.flow ? [[j.flow.run, { job: j.job, since: j.waited?.findLast((w) => w.cause === 'owner')?.from ?? null }] as const] : []))); } catch { return new Map(); /* no job read: no question known */ }
 };
 // What an open run waits for, null for an ended run and while nothing is known to hold it: an open gate of its running step, or one of
 // no step (an owner gate) at the head its pull request has; else the watcher's newest held line of it since its newest step started,

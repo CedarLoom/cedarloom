@@ -126,7 +126,7 @@ test('cli run list waiting: an open run lists its running step\'s open gate, its
   writeFileSync(join(state, 'pulls.json'), JSON.stringify({ pulls: { 'o/r#10': { headRefOid: head } } }));
   writeFileSync(join(state, 'jobs.json'), JSON.stringify([
     { job: 'w1', sessionProvider: 'plain', repo: 'o/r', asked: true, flow: { run: 'question' } },
-    { job: 'w2', sessionProvider: 'plain', repo: 'o/r', asked: true, waited: [{ cause: 'answer', from: '2026-12-16T10:01:00.000Z' }], flow: { run: 'answered' } },
+    { job: 'w2', sessionProvider: 'plain', repo: 'o/r', asked: true, waited: [{ cause: 'owner', from: '2026-12-16T10:01:00.000Z' }, { cause: 'unwatched', from: '2026-12-16T10:07:00.000Z', to: '2026-12-16T10:08:00.000Z' }], flow: { run: 'answered' } },
   ]));
   writeFileSync(join(state, 'notes.json'), JSON.stringify([
     { at: '2026-12-16T10:05:00.000Z', key: 'o/r flow run held', text: 'held: no slot free', hold: 'start' },
