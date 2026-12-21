@@ -4648,6 +4648,19 @@
                 "headSha": {
                   "anyOf": [{ "type": "string", "pattern": "^[0-9a-f]{40}(?:[0-9a-f]{24})?$" }, { "type": "null" }]
                 },
+                "waiting": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": { "type": "string", "enum": ["gate", "question", "hold"] },
+                        "reason": { "type": "string" }
+                      },
+                      "required": ["kind", "reason"]
+                    },
+                    { "type": "null" }
+                  ]
+                },
                 "steps": {
                   "type": "array",
                   "items": {
@@ -13812,6 +13825,20 @@
                 "agent": { "type": ["string", "null"] },
                 "headSha": {
                   "anyOf": [{ "type": "string", "pattern": "^[0-9a-f]{40}(?:[0-9a-f]{24})?$" }, { "type": "null" }]
+                },
+                "waiting": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": { "type": "string", "enum": ["gate", "question", "hold"] },
+                        "reason": { "type": "string" }
+                      },
+                      "required": ["kind", "reason"],
+                      "additionalProperties": false
+                    },
+                    { "type": "null" }
+                  ]
                 },
                 "steps": {
                   "type": "array",

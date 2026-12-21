@@ -38,7 +38,7 @@ import { DEFAULT_STEP_SKILL, formatStepSkillBrief, resolveStepSkill, validateSki
 import { freshness, parseVerdict, ruleHashOf, type Standing, standing, type Verdict, VERDICTS } from '../core/verdict.mts';
 import { flowOf, unbound } from './run-journal.mts';
 import { classModels, overrideBelow, overrideStep, overrideSteps, REVIEWS, type OverrideStep, type RunModels } from '../core/model-override.mts';
-import { branchKey, headChecks, type Candidate, type Cleaned, cleaned, cloneOf, committedConfig, type Config, type Job, labelsOf, live, log, message, missingJob, note, ownerLift, ownRepository, type Poll, readJobs, repoConfig, type Role, repositoryOf, sameLabel, type Status, trackerOf, WORKER, writeJobs } from './common.mts';
+import { branchKey, headChecks, type Candidate, type Cleaned, cleaned, cloneOf, committedConfig, type Config, type Job, labelsOf, live, log, message, missingJob, note, noteHeld, ownerLift, ownRepository, type Poll, readJobs, repoConfig, type Role, repositoryOf, sameLabel, type Status, trackerOf, WORKER, writeJobs } from './common.mts';
 import { isTaken, withBot } from './ends.mts';
 import { cachedThreshold, FOOTPRINT_REASON, footprintBetween } from './footprint.mts';
 import { authorLogin, trusts, writers } from './precheck.mts';
@@ -1809,20 +1809,23 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
     const runId = state.runId, repo = state.repo ?? '';
     const at = `${repo} flow run ${runId}`, what = `step ${placeName(step.id, place)}`;
     // A run whose task a person took starts no step worker until the handback.
-    if (poll.jobs.some((j) => j.flow?.run === runId && isTaken(j))) { note(poll, at, `${what} waits for its worker: skip: taken`); continue; }
+    if (poll.jobs.some((j) => j.flow?.run === runId && isTaken(j))) { noteHeld(poll, at, `${what} waits for its worker: skip: taken`); continue; }
     // The provider would refuse the worktree while a job of the run names it, as one whose cleanup failed, and in the run's worktree,
     // where a step may hand off, a hand-off job's processes could still push to the branch the next hand-off pushes over: the step
     // waits, and fails once the run's last step ended LINGER_MS ago, so a job folder its worker made unremovable cannot hold the run.
     const held = poll.jobs.find((j) => j.flow?.run === runId && (j.worktree === tree || (tree === flowWorktree(runId) && j.flow.handOff !== undefined)) && j !== asked);
     if (held) {
-      if (Date.now() - lastEnd(state) < LINGER_MS) { note(poll, at, `${what} waits for its worker: worker ${held.job} of the run is not cleaned up yet`); continue; }
-      failStep(p, `its worker did not start: worker ${held.job} of the run was not cleaned up in ${LINGER_MS / 60_000} minutes`);
+      if (Date.now() - lastEnd(state) < LINGER_MS) { noteHeld(poll, at, `${what} waits for its worker: worker ${held.job} of the run is not cleaned up yet`); continue; }
+      const why = `its worker did not start: worker ${held.job} of the run was not cleaned up in ${LINGER_MS / 60_000} minutes`;
+      failStep(p, why);
+      // The line replaces the held one, which would else stand for the run.
+      note(poll, at, `${what} failed: ${why}`, 'warn');
       continue;
     }
     const watched = repos.find(([r]) => r.toLowerCase() === repo.toLowerCase());
     let clone: string | undefined;
-    try { clone = watched && cloneOf(watched[0], watched[1], false); } catch (e) { note(poll, at, `${what} waits for its worker: ${message(e)}`, 'warn'); continue; }
-    if (!clone) { note(poll, at, `${what} waits for its worker: ${repo} is not watched, or has no clone`); continue; }
+    try { clone = watched && cloneOf(watched[0], watched[1], false); } catch (e) { noteHeld(poll, at, `${what} waits for its worker: ${message(e)}`, 'start', 'warn'); continue; }
+    if (!clone) { noteHeld(poll, at, `${what} waits for its worker: ${repo} is not watched, or has no clone`); continue; }
     const from = clone;
     queue(poll, { repo, work: 'flow', at, title: `flow run ${runId} ${what}`, ...(state.issue === null ? {} : { number: state.issue }) }, (held) => {
       // A start held keeps the asked worker's slot, which its continue would take, and the run's own (holdRunSlots), which its step takes.
