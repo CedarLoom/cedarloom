@@ -6,7 +6,7 @@ import { ERRORS } from './api.ts';
 import type { Metrics } from './metrics.ts';
 
 // A stream stays open until its client leaves, so its time says nothing of the server; the report of a measure is no route to time.
-const UNTIMED = new Set(['/api/events', '/api/metrics']);
+const UNTIMED = new Set(['/api/events', '/api/live/runs/:runId/log', '/api/metrics']);
 
 /** Records each API route's latency by its route pattern, never its path, so the values in a path stay out of the file. */
 export const timeRoutes = (app: FastifyInstance, metrics: Metrics): void => {

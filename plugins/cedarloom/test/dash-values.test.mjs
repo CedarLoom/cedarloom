@@ -11,5 +11,6 @@ test('dash values: a string option takes a word that starts with -, and a word w
   assert.equal(read('--input=-5', 'run').values.input, '-5');
   assert.deepEqual(read('--json', '-draft.md', '--input', 'x').positionals, ['-draft.md', '--input', 'x']);
   assert.throws(() => read('--bogus'));
+  assert.throws(() => read('--input', '--json'));
   assert.deepEqual(read('--', '--input').positionals, ['--input']);
 });

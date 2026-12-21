@@ -355,12 +355,12 @@ export const gitlab = (run: Run): RepositoryProvider => {
         r.codeOwners ||= b.code_owner_approval_required === true;
       }
       // A branch that requires code owner approval (Premium) asks the groups its CODEOWNERS sections name, for the paths each entry names.
-      if (r.codeOwners) {
+      if (r.codeOwners) try {
         const owners = CODEOWNERS_FILES.reduce<string | null>((found, f) => found ?? unless([404], null, () => fileText(repo, f, branch)), null);
         const groups = new Map<string, number | null>();
         const groupId = (path: string) => groups.has(path) ? groups.get(path)! : groups.set(path, unless([403, 404], null, () => get<{ id: number }>(`groups/${encodeURIComponent(path)}`)?.id ?? null)).get(path)!;
         r.requiredReviewers = codeOwnerEntries(owners ?? '').flatMap((e) => e.owners.flatMap((o) => { const team = groupId(o); return team === null ? [] : [{ patterns: e.patterns, team }]; }));
-      }
+      } catch { r.unread.push('code owner reviewers'); }
       r.linearHistory = p.merge_method === 'ff';
       r.resolvedThreads = p.only_allow_merge_if_all_discussions_are_resolved === true;
       r.approvals = Math.max(0, ...unless([403, 404], [], () => all<{ approvals_required: number }>(`${at(repo)}/approval_rules`)).map((a) => a.approvals_required));
