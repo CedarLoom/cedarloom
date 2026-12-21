@@ -27,6 +27,27 @@ const HistoryEntry = z.object({
 });
 type HistoryEntry = z.infer<typeof HistoryEntry>;
 
+// Whether a write of one key changes the value of the other: the same key, a parent of it or a child of it.
+const overlaps = (a: string, b: string): boolean => a === b || a.startsWith(`${b}.`) || b.startsWith(`${a}.`);
+
+/**
+ * Whether an entry reverts, given the entries that followed it: an ok config set of the user config whose old value was
+ * set and not a secret, and which no later write of the same config changed again, as the old value would replace that one.
+ */
+export const revertable = (entry: HistoryEntry, entries: readonly HistoryEntry[]): boolean => {
+  const { at, command, outcome, config } = entry;
+  return (
+    command === 'config set' &&
+    outcome === 'ok' &&
+    config?.scope === 'user' &&
+    !config.redacted &&
+    config.before != null &&
+    !entries.some(
+      (e) => e.at > at && e.outcome === 'ok' && e.config?.scope === 'user' && overlaps(e.config.key, config.key),
+    )
+  );
+};
+
 /** `cedarloom history --json`: the entries in the window asked for, newest first. */
 export const HistoryDocument = z.array(HistoryEntry);
 

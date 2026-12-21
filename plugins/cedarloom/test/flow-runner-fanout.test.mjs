@@ -431,7 +431,7 @@ if (args[0] === 'start') {
     await advanceFlowRun(runId);
     poll();
     const build = jobs().find((j) => j.flow?.run === runId);
-    assert.deepEqual([build.modelServer, build.model, starts().at(-1).includes(`--worktree ${flowWorktree(runId)} `)], ['colab', 'colab/Qwen/Qwen3.8-27B-FP8', true]);
+    assert.deepEqual([build.model, starts().at(-1).includes(`--worktree ${flowWorktree(runId)} `)], ['colab/Qwen/Qwen3.8-27B-FP8', true]);
     // The server goes before the next poll, which would stop it once idle.
     rmSync(join(colab, 'server.json'));
     await through(runId, origin, () => flowWorktree(runId));

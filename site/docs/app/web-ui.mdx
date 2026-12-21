@@ -130,7 +130,7 @@ See what was done in CedarLoom, by whom, and take back a config edit.
 From `cedarloom history`: every write command of the `cedarloom` command, by the command line or this app, the watcher's task events and the defaults it took for you, newest first. Filters narrow the window (24 hours, 7 days or 30 days), the actor (cli, app or watcher), the repository and the kind (action, task or choice). Details opens an entry; a config edit shows its value before and after as a diff, and a secret value is not shown.
 
 - Revert on a config edit of your user config runs `cedarloom config set` with the value it replaced, so the config loader checks it like any edit.
-- Only a config edit reverts. An edit of a secret, of another config, one that was refused and one a later edit of the same key followed has no Revert.
+- Only a config edit reverts. An edit of a secret, of another config, one that was refused and one a later edit of the same key, or of a key above or below it, followed has no Revert.
 - The app marks its own writes: it sets `CEDARLOOM_ACTOR=app` for the commands it runs.
 
 ### Tasks

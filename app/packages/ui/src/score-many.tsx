@@ -8,20 +8,13 @@ import { Load } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { useMeasureQuery } from './repo-scope.tsx';
+import { stateAfter } from './score-state.ts';
 import { tokensText } from './task-format.ts';
 
 type Unscored = components['schemas']['ScoreUnscored']['tasks'][number];
-type State = 'scoring' | 'scored' | 'failed';
+type State = 'scoring' | ReturnType<typeof stateAfter>;
 // The most tasks one request grades, as the server takes them.
 const MOST = 50;
-
-// A task's live state after a run: its lines of the command's output, each starting with the task, show a grade or a refusal.
-const stateAfter = (task: string, output: string, only: boolean): State => {
-  const lines = output.split('\n').filter((line) => line !== '' && (only || line.startsWith(`${task}: `)));
-  return lines.length > 0 && lines.every((line) => !/^\S+: (?:refused|nothing graded)/.test(line))
-    ? 'scored'
-    : 'failed';
-};
 
 const TaskRows = ({
   tasks,

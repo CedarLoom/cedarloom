@@ -1,4 +1,4 @@
-import { HistoryQuery } from '@cedarloom/core';
+import { HistoryQuery, revertable } from '@cedarloom/core';
 import { Box, Button, Code, Group, Modal, Stack, Text, Title } from '@mantine/core';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { diffLines } from 'diff';
@@ -7,7 +7,7 @@ import { SentAnswer, useSent } from './action.tsx';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { Choice, WindowChoice } from './choice.tsx';
-import { entriesOf, type HistoryEntry, revertable } from './history-kept.ts';
+import { entriesOf, type HistoryEntry } from './history-kept.ts';
 import { Listing } from './listing.tsx';
 import { Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
@@ -52,8 +52,16 @@ const Changed = ({ before, after }: { before: unknown; after: unknown }): ReactN
   </Code>
 );
 
+// An entry, the entries it is listed among, and what follows its revert.
+interface RowProps {
+  client: Api;
+  entry: HistoryEntry;
+  entries: readonly HistoryEntry[];
+  done: () => void;
+}
+
 // A config write's key, its scope and what it changed, a secret as not shown, and a button that reverts it where it may.
-const Config = ({ client, entry, done }: { client: Api; entry: HistoryEntry; done: () => void }): ReactNode => {
+const Config = ({ client, entry, entries, done }: RowProps): ReactNode => {
   const { sent, send } = useSent();
   const { config } = entry;
   if (config === null) return null;
@@ -65,7 +73,7 @@ const Config = ({ client, entry, done }: { client: Api; entry: HistoryEntry; don
       ) : (
         <Changed before={config.before} after={config.after} />
       )}
-      {revertable(entry) && (
+      {revertable(entry, entries) && (
         <Button
           variant="default"
           loading={sent === 'sending'}
@@ -87,7 +95,7 @@ const Config = ({ client, entry, done }: { client: Api; entry: HistoryEntry; don
 };
 
 // An entry's reason and, for a config write, what it changed, in a dialog.
-const Details = ({ client, entry, again }: { client: Api; entry: HistoryEntry; again: () => void }): ReactNode => {
+const Details = ({ client, entry, entries, done }: RowProps): ReactNode => {
   const [open, setOpen] = useState(false);
   const title = `${entry.command} ${entry.target}`;
   return (
@@ -103,7 +111,7 @@ const Details = ({ client, entry, again }: { client: Api; entry: HistoryEntry; a
       <Modal opened={open} onClose={() => setOpen(false)} title={title} size="lg">
         <Stack>
           {entry.reason !== null && <Text>{entry.reason}</Text>}
-          <Config client={client} entry={entry} done={again} />
+          <Config client={client} entry={entry} entries={entries} done={done} />
           {entry.reason === null && entry.config === null && <Text>{text('ui.history.no-details')}</Text>}
         </Stack>
       </Modal>
@@ -112,7 +120,8 @@ const Details = ({ client, entry, again }: { client: Api; entry: HistoryEntry; a
 };
 
 // An entry as a row: its time, actor, kind, command and target, outcome and details.
-const rowOf = (client: Api, again: () => void, entry: HistoryEntry) => {
+const rowOf = (props: RowProps) => {
+  const { entry } = props;
   const { at, actor, kind, command, target, outcome } = entry;
   return [
     `${at} ${command} ${target}`,
@@ -127,7 +136,7 @@ const rowOf = (client: Api, again: () => void, entry: HistoryEntry) => {
         {text('ui.history.outcome', { outcome: outcome.replace(' ', '_') })}
       </StatusBadge>
     ),
-    <Details client={client} entry={entry} again={again} />,
+    <Details {...props} />,
   ] as const;
 };
 
@@ -176,6 +185,7 @@ export const History = ({ client }: { client: Api }): ReactNode => {
   const current = useSearch({ from: '/history' });
   const { since = '7d', actor, kind } = current;
   const navigate = useNavigate();
+  const [reverted, setReverted] = useState(false);
   const choose = (next: HistorySearch): void =>
     void navigate({
       to: '/history',
@@ -190,6 +200,7 @@ export const History = ({ client }: { client: Api }): ReactNode => {
   return (
     <Stack gap="xl">
       <Filters since={since} actor={actor} kind={kind} choose={choose} />
+      {reverted && <SentAnswer sent={{ shown: text('ui.history.reverted') }} focus />}
       <Shown {...asked}>
         {({ entries }) => (
           <Scoped refs={entries.map(({ repo }) => repo)}>
@@ -197,7 +208,18 @@ export const History = ({ client }: { client: Api }): ReactNode => {
               <Listing
                 columns={['time', 'actor', 'kind', 'target', 'outcome', 'detail']}
                 empty={text('ui.history.none')}
-                rows={entriesOf(entries, { actor, kind }, keep).map((entry) => rowOf(client, asked.again, entry))}
+                rows={entriesOf(entries, { actor, kind }, keep).map((entry) =>
+                  rowOf({
+                    client,
+                    entry,
+                    entries,
+                    // The reload takes the entry's dialog away, so the view says that it worked.
+                    done: () => {
+                      setReverted(true);
+                      asked.again();
+                    },
+                  }),
+                )}
               />
             )}
           </Scoped>

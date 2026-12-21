@@ -1392,7 +1392,7 @@ function sessionOf(id: string, job: Job): SessionLink | null {
     const sid = runsOf(output).findLast((r) => r.session !== null)?.session ?? null;
     // shortcut: a job on an extension's account gets no link, as its wrap runs extension code on each status; give it one once its
     // owner asks to open such a session from the app.
-    if (job.account !== undefined && job.accountsProvider !== 'cswap') return null;
+    if (job.accountsProvider?.includes('/')) return null;
     const acc = typeof job.account === 'string' && CSWAP_ACCOUNT.test(job.account) ? job.account : undefined;
     return sid ? { id: sid, open: `cd ${quoted(job.worktree)} && ${acc ? `cswap run ${acc} -- --resume ${sid}` : `claude --resume ${sid}`}` } : null;
   }

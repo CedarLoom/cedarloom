@@ -291,7 +291,9 @@
     "release": { "routine": "ask", "elevated": "ask", "critical": "ask" },
     "dispatch": { "routine": "ask", "elevated": "ask", "critical": "ask" },
     "dependencies": { "routine": "ask", "elevated": "ask", "critical": "ask" },
-    "configEdits": { "routine": "ask", "elevated": "ask", "critical": "ask" }
+    "configEdits": { "routine": "ask", "elevated": "ask", "critical": "ask" },
+    "ready": { "routine": "ask", "elevated": "ask", "critical": "ask" },
+    "plans": { "routine": "ask", "elevated": "ask", "critical": "ask" }
   },
   "instructions": [],
   "repo": "acme/app"

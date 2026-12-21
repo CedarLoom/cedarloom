@@ -48,12 +48,12 @@ test('model-server routing: a starting server holds the job, a failed start fall
 
 test('model-server routing: each server stops on the first poll with no routine job on it or waiting, a failed down waits 5 minutes, and a server left out of the config or re-pointed stops too', () => {
   const p = noPools();
-  syncPools(p, SERVERS, [{ job: 'job-1', modelServer: 'colab' }], () => true, true, [{ id: 'gpu', ref: 'gpu-ext/vllm' }, { id: 'old', ref: 'old-ext/vllm' }]);
+  syncPools(p, SERVERS, [{ job: 'job-1', ...COLAB_MODEL }], () => true, true, [{ id: 'gpu', ref: 'gpu-ext/vllm' }, { id: 'old', ref: 'old-ext/vllm' }]);
   assert.deepEqual(Object.keys(p).sort(), ['colab', 'gpu', 'old@old-ext/vllm']);
   assert.deepEqual([p.colab.up, p.colab.activeJob, p.gpu.up, p.gpu.ref, p['old@old-ext/vllm'].up], [true, 'job-1', true, 'gpu-ext/vllm', true]);
   // After a restart, a server the config no longer names keeps the live job on its id.
   const restarted = noPools();
-  syncPools(restarted, {}, [{ job: 'job-4', modelServer: 'old' }], () => true, false, [{ id: 'old', ref: 'old-ext/vllm' }]);
+  syncPools(restarted, {}, [{ job: 'job-4', agent: 'opencode', model: 'old/Qwen/Qwen3.8-27B-FP8' }], () => true, false, [{ id: 'old', ref: 'old-ext/vllm' }]);
   assert.equal(restarted['old@old-ext/vllm'].activeJob, 'job-4');
   const stops = [];
   const stop = (id, ok = true) => () => { stops.push(id); return ok ? { ok: true } : { ok: false, reason: 'no answer' }; };
@@ -61,7 +61,7 @@ test('model-server routing: each server stops on the first poll with no routine 
   assert.deepEqual(reapIdle({ pool: p.gpu, running: 0, stop: stop('gpu', false), now: NOW }), { action: 'stop-failed', reason: 'no answer' });
   assert.deepEqual(reapIdle({ pool: p.gpu, running: 0, stop: stop('gpu'), now: NOW + 4 * 60_000 }), { action: 'none' });
   assert.deepEqual(reapIdle({ pool: p.gpu, running: 0, stop: stop('gpu'), now: NOW + 5 * 60_000 }), { action: 'stopped' });
-  syncPools(p, SERVERS, [{ job: 'job-1', modelServer: 'colab', handled: true }], () => true, true, []);
+  syncPools(p, SERVERS, [{ job: 'job-1', ...COLAB_MODEL, handled: true }], () => true, true, []);
   assert.equal(p.colab.activeJob, null);
   p.colab.waiting = 1;
   assert.deepEqual(reapIdle({ pool: p.colab, running: 0, stop: stop('colab') }), { action: 'kept', reason: 'a routine job waits for it' });
@@ -73,7 +73,7 @@ test('model-server routing: each server stops on the first poll with no routine 
   // pool of its own, and an id pointed back takes up its old pool.
   p.gpu.up = true;
   p.gpu.activeJob = 'job-2';
-  const jobs = [{ job: 'job-3', modelServer: 'gpu' }, { job: 'job-2', modelServer: 'gpu' }];
+  const jobs = [{ job: 'job-3', ...GPU_MODEL }, { job: 'job-2', ...GPU_MODEL }];
   syncPools(p, { gpu: 'new-ext/vllm' }, jobs, () => true, false, []);
   assert.deepEqual(Object.keys(p).sort(), ['colab', 'gpu', 'gpu@gpu-ext/vllm', 'old@old-ext/vllm']);
   assert.deepEqual([p.gpu.ref, p.gpu.up, p['gpu@gpu-ext/vllm'].ref, p['gpu@gpu-ext/vllm'].activeJob], ['new-ext/vllm', false, 'gpu-ext/vllm', 'job-2']);

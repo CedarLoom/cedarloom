@@ -23,6 +23,14 @@ const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.u
 // The polled entry's built-in owner-only kinds, each asking.
 const OWNED = Object.fromEntries(['ciPaths', 'hookPaths', 'gatePaths', 'trustPaths', 'providerPaths', 'supplyChainPaths'].map((kind) => [kind, { level: 'always', allow: [], block: [] }]));
 
+test('config set: each key the schema allows in a repository\'s section ends a repository name that holds dots', () => {
+  const schema = JSON.parse(execFileSync(process.execPath, [join(PLUGINS, 'cedarloom', 'core', 'config.mts'), '--schema'], { encoding: 'utf8', maxBuffer: 2 ** 26 }));
+  const [, section] = Object.entries(schema.properties.repos.patternProperties).find(([name]) => name !== '^//');
+  const keys = Object.keys(section.properties);
+  assert.ok(keys.includes('reviewSpecs') && keys.includes('decisions'));
+  assert.deepEqual(keys.map((key) => parse(['config', 'set', `repos.o/site.github.io.${key}`, 'null']).key), keys.map((key) => ['repos', 'o/site.github.io', key]));
+});
+
 test('cli: each command parses to its arguments, and a wrong one is refused', () => {
   for (const [argv, command] of [
     [['start'], { name: 'start', debug: false }],

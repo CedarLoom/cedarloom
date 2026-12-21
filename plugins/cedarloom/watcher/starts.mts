@@ -13,7 +13,7 @@ import { budget, provider as registered } from '../core/registry.mts';
 import { RISKS, type Risk } from '../core/flow.mts';
 import { claudeProjects } from '../core/state.mts';
 import { heldBy, roomOf, routed, unpaused, type Usage } from '../shared/account-usage.mts';
-import { ensureServer, hostedCandidates, planRoutine, provisionRoutine, type AnyCandidate } from './model-servers.mts';
+import { busyServers, ensureServer, hostedCandidates, planRoutine, provisionRoutine, type AnyCandidate } from './model-servers.mts';
 import { bucketKeyOf, pickModel } from '../shared/model-pick.mts';
 import { capacity, measure, readings as hostReadings, reserved, type Measured } from './capacity.mts';
 import { escaped } from '../core/policy.mts';
@@ -188,7 +188,7 @@ export function hostRoom(poll: Poll, role: Role) {
   const { build, risk = role.critical ? 'critical' : 'elevated', noModelServer = false, claude = false, fix = false, critical = false, retry = false, judge = false, override = false } = role;
   const alone = critical || retry;
   if (poll.machine.incident) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: 'machine incident', candidate: null, room: null, role };
-  const { cfg, running } = poll;
+  const { cfg } = poll;
   if (poll.redWaits.size && !fix) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: `the fix of red ${[...poll.redWaits].join(', ')} goes first`, candidate: null, room: null, role };
   // Pure eligibility check (no server started here): routine jobs prefer a model server while one is free; elevated and critical jobs
   // never run on one. The model server starts right before startWorker, in resolveRoomBeforeStart().
@@ -198,7 +198,7 @@ export function hostRoom(poll: Poll, role: Role) {
     candidates: build.candidates,
     servers,
     pools: poll.serverPools,
-    busy: new Set(poll.jobs.flatMap((j) => (j.modelServer && !j.handled && running.has(live(j)) ? [j.modelServer] : []))),
+    busy: busyServers(poll),
     noModelServer: Boolean(noModelServer || claude || fix || critical || retry || judge),
   });
   if (serverPlan.eligible) {
@@ -434,7 +434,7 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
       const marked = `${poll.cfg.sandbox}: ${candidate.agent} workers in a container sandbox are experimental, untested live to a commit`;
       if (!experimentalSandboxLogged.has(marked)) { log(marked, 'warn'); experimentalSandboxLogged.add(marked); }
     }
-    const record: Job = { ...job, job: started.job, sessionProvider, sandbox: sandboxOf(sessionProvider, poll.cfg.sandbox), ...(modelServer ? { modelServer } : {}), agent: candidate.agent, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), ...(picked ? { account: picked.id } : {}), role, started: new Date().toISOString(), version: VERSION, ...(Object.keys(caps).length ? { caps } : {}), ...(stall === undefined ? {} : { stall }), ...(overrides(owner, on) ? { overridden: true as const } : {}), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}), ...(started.head === undefined ? {} : { head: started.head }) };
+    const record: Job = { ...job, job: started.job, sessionProvider, sandbox: sandboxOf(sessionProvider, poll.cfg.sandbox), agent: candidate.agent, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), ...(picked ? { account: picked.id } : {}), role, started: new Date().toISOString(), version: VERSION, ...(Object.keys(caps).length ? { caps } : {}), ...(stall === undefined ? {} : { stall }), ...(overrides(owner, on) ? { overridden: true as const } : {}), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}), ...(started.head === undefined ? {} : { head: started.head }) };
     if (capped?.waitedOut) {
       if (!commitWaitedOutContinuation(poll.jobs, capped, record, () => { capped.handled = true; endWaits(capped, Date.now()); })) {
         delete capped.continued;
