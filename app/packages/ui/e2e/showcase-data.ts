@@ -77,6 +77,20 @@ const REPO_STATUS = {
   clone: { branch: 'main', behind: 0, ahead: 0, dirty: false },
 };
 
+// What the projects read adds to each repository: its default branch, a merged pull request and a clean clone in step.
+const REPO_STATUS = {
+  defaultBranch: 'main',
+  latestMerged: {
+    number: 212,
+    title: 'fix: keep the queue order',
+    author: 'ada',
+    merged: '2026-12-10T09:20:00Z',
+    url: 'https://github.com/example/example/pull/212',
+  },
+  unreleased: 4,
+  clone: { branch: 'main', behind: 0, ahead: 0, dirty: false },
+};
+
 /** Each answer of the app's API, by method and path, that the showcase views ask for. */
 export const ANSWERS: Record<string, unknown> = {
   'GET /api/session': { csrf: 'showcase' },
