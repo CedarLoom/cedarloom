@@ -123,13 +123,8 @@ export const MESSAGE_IDS = [
   'ui.bench.unranked',
   'ui.bench.unseparated',
   'ui.bench.value',
-  'ui.board.blocked',
   'ui.board.blocked-by',
-  'ui.board.column',
-  'ui.board.columns',
-  'ui.board.count',
   'ui.board.done-more',
-  'ui.board.follow-ups',
   'ui.board.matrix.action',
   'ui.board.matrix.all',
   'ui.board.matrix.details',
@@ -139,10 +134,8 @@ export const MESSAGE_IDS = [
   'ui.board.matrix.state',
   'ui.board.matrix.table',
   'ui.board.matrix.tasks',
-  'ui.board.needs-owner',
   'ui.board.next',
   'ui.board.next-label',
-  'ui.board.position',
   'ui.board.size',
   'ui.board.slots',
   'ui.board.steps',
@@ -1079,13 +1072,8 @@ export interface MessagePlaceholders {
   'ui.bench.unranked': never;
   'ui.bench.unseparated': 'difference' | 'first' | 'interval' | 'part' | 'second';
   'ui.bench.value': 'card' | 'interval' | 'rate' | 'tokens';
-  'ui.board.blocked': 'count';
   'ui.board.blocked-by': 'blocker';
-  'ui.board.column': 'column';
-  'ui.board.columns': never;
-  'ui.board.count': 'count';
   'ui.board.done-more': 'count';
-  'ui.board.follow-ups': 'count';
   'ui.board.matrix.action': 'state';
   'ui.board.matrix.all': never;
   'ui.board.matrix.details': never;
@@ -1095,10 +1083,8 @@ export interface MessagePlaceholders {
   'ui.board.matrix.state': 'state';
   'ui.board.matrix.table': never;
   'ui.board.matrix.tasks': 'count';
-  'ui.board.needs-owner': 'reason';
   'ui.board.next': 'next';
   'ui.board.next-label': never;
-  'ui.board.position': 'position';
   'ui.board.size': 'size';
   'ui.board.slots': 'max' | 'workers';
   'ui.board.steps': 'count';
