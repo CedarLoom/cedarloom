@@ -45,7 +45,7 @@ export const killGroup = (pid: number | undefined) => {
   if (pid) try { process.kill(-pid, 'SIGKILL'); } catch { /* the group has ended */ }
 };
 
-export type GroupEnd = { code: number | null; signal: NodeJS.Signals | null; timedOut: boolean; error: Error | null };
+type GroupEnd = { code: number | null; signal: NodeJS.Signals | null; timedOut: boolean; error: Error | null };
 type GroupOptions = SpawnOptions & { timeoutMs: number };
 // The child is in a process group of its own, which kill() ends at once and which ends on its own once the program does or after
 // timeoutMs, so none of its processes outlives the call. ended settles when the program has closed its output (error: it did not start).
