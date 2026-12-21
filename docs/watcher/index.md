@@ -110,7 +110,7 @@ It runs the plugin's watcher script, [`cedarloom.mts`](../../plugins/cedarloom/w
   - `ready-comments.json` (per repository, a hash of the body each issue that failed the [ready check](start-order.md#ready-issues) got its comment on);
   - `tasks.jsonl` (the events of each task, from its queue or claim to its pull request's merge or close: [Task records](../monitor.md#task-records));
   - `choices.jsonl` (each default it took in place of asking you: [Choices](../monitor.md#choices));
-  - `notes.json` (the newest line the running watcher logged of each key since it started, at any level, and whether it holds a start or a red default branch's merges or leaves a step to you, as a failed push-only run, written at its start and after each poll);
+  - `notes.json` (the newest line the running watcher logged of each key since it started, at any level, and whether it holds a start or a red default branch's merges or leaves a step to you, as a failed push-only run or a red default branch whose fix is used up, written at its start and after each poll);
   - `owner.json` (why it labelled each pull request `cl:needs-human`: the line it logged and, for a worker it stopped past its usage cap, that cap's metric; the watcher's removal of the label drops it);
   - `notices.json` (when it noticed each [owner step](scheduled.md#owner-steps), by its kind and pull request or issue, for 90 days);
   - `actions-<day>.jsonl` and `action-kinds.json` (the guard's [action log](../monitor.md#action-log) and the unclassified kinds it noticed);
