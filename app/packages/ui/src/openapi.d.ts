@@ -8745,6 +8745,10 @@ export interface components {
         trigger: string | null;
         agent: string | null;
         headSha: string | null;
+        batch?: {
+          issues: number[];
+          hardFiles: number;
+        } | null;
         models: {
           build?: {
             candidates: {
@@ -13692,6 +13696,10 @@ export interface components {
         trigger: string | null;
         agent: string | null;
         headSha: string | null;
+        batch?: {
+          issues: number[];
+          hardFiles: number;
+        } | null;
         models: {
           build?: {
             candidates: {

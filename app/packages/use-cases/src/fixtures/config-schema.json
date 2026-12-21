@@ -1633,6 +1633,49 @@
                 }
               ]
             },
+            "release": {
+              "description": "The release row: an answer, or answers by risk class with a block list of tags.",
+              "anyOf": [
+                {
+                  "enum": ["allow", "notify", "ask"]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "routine": {
+                      "enum": ["allow", "notify", "ask"],
+                      "description": "The answer for routine work."
+                    },
+                    "elevated": {
+                      "enum": ["allow", "notify", "ask"],
+                      "description": "The answer for elevated work."
+                    },
+                    "critical": {
+                      "enum": ["allow", "notify", "ask"],
+                      "description": "The answer for critical work."
+                    },
+                    "block": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["tag"],
+                        "properties": {
+                          "tag": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A glob of the tag."
+                          }
+                        }
+                      },
+                      "description": "The tags that are always asked. They add to the block lists of your user config; allow is set there only."
+                    }
+                  },
+                  "description": "Answers by risk class, and a block list of tags."
+                }
+              ]
+            },
             "ready": {
               "description": "The ready row: an answer, or answers by risk class with a block list of repositories and labels.",
               "anyOf": [
@@ -1708,7 +1751,7 @@
               }
             ]
           },
-          "description": "What CedarLoom does without you in this repository, per action: ask, notify or allow, or one of them per risk class (routine, elevated, critical), with a block list for dependencies (package), configEdits (key), dispatch (workflow) and ready (repo and label). It may only make stricter what your user config gives: a looser answer than that counts as that one.",
+          "description": "What CedarLoom does without you in this repository, per action: ask, notify or allow, or one of them per risk class (routine, elevated, critical), with a block list for dependencies (package), configEdits (key), dispatch (workflow), release (tag) and ready (repo and label). It may only make stricter what your user config gives: a looser answer than that counts as that one.",
           "examples": [
             {
               "merge": "ask"
@@ -5042,6 +5085,76 @@
                   "description": "The flow template a run follows when no rule picks another; the user and local configs set it.",
                   "default": "builtin/build"
                 },
+                "batch": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^//": {}
+                  },
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean",
+                      "default": false,
+                      "description": "true: the watcher builds related ready issues as one flow run and one pull request that closes each; a critical issue keeps its own run. Issues group by a cl:batch:<name> label or milestone first, else by the area their text names."
+                    },
+                    "flow": {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                          "description": "The flow template or chain id every batch follows, as builtin/build."
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "patternProperties": {
+                            "^//": {}
+                          },
+                          "properties": {
+                            "routine": {
+                              "type": "string",
+                              "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                              "description": "The flow template or chain id a batch of routine issues follows."
+                            },
+                            "elevated": {
+                              "type": "string",
+                              "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                              "description": "The flow template or chain id a batch of elevated issues follows."
+                            }
+                          },
+                          "description": "A flow id per class of the batch, its highest; a critical issue never batches."
+                        }
+                      ],
+                      "default": {
+                        "routine": "builtin/build",
+                        "elevated": "builtin/build"
+                      },
+                      "description": "The flow template or chain id a batch follows, one for every class or one per class (routine, elevated)."
+                    },
+                    "issues": {
+                      "type": "integer",
+                      "minimum": 2,
+                      "maximum": 20,
+                      "default": 5,
+                      "description": "The most issues in one batch."
+                    },
+                    "softFiles": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 1000,
+                      "default": 80,
+                      "description": "The files the issues of a batch name together before it takes no more issues."
+                    },
+                    "hardFiles": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 1000,
+                      "default": 100,
+                      "description": "The most files a batch may change: a run past it opens no pull request and gives its issues back."
+                    }
+                  },
+                  "description": "Batches of related ready issues; the user, owner and local configs set it."
+                },
                 "select": {
                   "type": "array",
                   "maxItems": 50,
@@ -7815,6 +7928,76 @@
                   "description": "The flow template a run follows when no rule picks another; the user and local configs set it.",
                   "default": "builtin/build"
                 },
+                "batch": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^//": {}
+                  },
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean",
+                      "default": false,
+                      "description": "true: the watcher builds related ready issues as one flow run and one pull request that closes each; a critical issue keeps its own run. Issues group by a cl:batch:<name> label or milestone first, else by the area their text names."
+                    },
+                    "flow": {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                          "description": "The flow template or chain id every batch follows, as builtin/build."
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "patternProperties": {
+                            "^//": {}
+                          },
+                          "properties": {
+                            "routine": {
+                              "type": "string",
+                              "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                              "description": "The flow template or chain id a batch of routine issues follows."
+                            },
+                            "elevated": {
+                              "type": "string",
+                              "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                              "description": "The flow template or chain id a batch of elevated issues follows."
+                            }
+                          },
+                          "description": "A flow id per class of the batch, its highest; a critical issue never batches."
+                        }
+                      ],
+                      "default": {
+                        "routine": "builtin/build",
+                        "elevated": "builtin/build"
+                      },
+                      "description": "The flow template or chain id a batch follows, one for every class or one per class (routine, elevated)."
+                    },
+                    "issues": {
+                      "type": "integer",
+                      "minimum": 2,
+                      "maximum": 20,
+                      "default": 5,
+                      "description": "The most issues in one batch."
+                    },
+                    "softFiles": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 1000,
+                      "default": 80,
+                      "description": "The files the issues of a batch name together before it takes no more issues."
+                    },
+                    "hardFiles": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 1000,
+                      "default": 100,
+                      "description": "The most files a batch may change: a run past it opens no pull request and gives its issues back."
+                    }
+                  },
+                  "description": "Batches of related ready issues; the user, owner and local configs set it."
+                },
                 "select": {
                   "type": "array",
                   "maxItems": 50,
@@ -8862,6 +9045,67 @@
                       "additionalProperties": false,
                       "minProperties": 1,
                       "properties": {
+                        "tag": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "A glob of the tag."
+                        }
+                      }
+                    },
+                    "description": "The tag release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                  },
+                  "block": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "minProperties": 1,
+                      "properties": {
+                        "tag": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "A glob of the tag."
+                        }
+                      }
+                    },
+                    "description": "The tag of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+                  }
+                },
+                "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag."
+              }
+            ]
+          },
+          {
+            "anyOf": [
+              {
+                "enum": ["allow", "notify", "ask"]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^//": {}
+                },
+                "properties": {
+                  "routine": {
+                    "enum": ["allow", "notify", "ask"],
+                    "description": "The answer for routine work."
+                  },
+                  "elevated": {
+                    "enum": ["allow", "notify", "ask"],
+                    "description": "The answer for elevated work."
+                  },
+                  "critical": {
+                    "enum": ["allow", "notify", "ask"],
+                    "description": "The answer for critical work."
+                  },
+                  "allow": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "minProperties": 1,
+                      "properties": {
                         "repo": {
                           "type": "string",
                           "minLength": 1,
@@ -9279,9 +9523,41 @@
                     "critical": {
                       "enum": ["allow", "notify", "ask"],
                       "description": "The answer for critical work."
+                    },
+                    "allow": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "minProperties": 1,
+                        "properties": {
+                          "tag": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A glob of the tag."
+                          }
+                        }
+                      },
+                      "description": "The tag release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                    },
+                    "block": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "minProperties": 1,
+                        "properties": {
+                          "tag": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A glob of the tag."
+                          }
+                        }
+                      },
+                      "description": "The tag of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                     }
                   },
-                  "description": "Answers by risk class; a higher class may not answer looser than a lower one."
+                  "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag."
                 }
               ]
             },
@@ -10413,6 +10689,76 @@
           "enum": ["builtin/build", "builtin/shape"],
           "description": "The flow template a run follows when no rule picks another; the user and local configs set it.",
           "default": "builtin/build"
+        },
+        "batch": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^//": {}
+          },
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false,
+              "description": "true: the watcher builds related ready issues as one flow run and one pull request that closes each; a critical issue keeps its own run. Issues group by a cl:batch:<name> label or milestone first, else by the area their text names."
+            },
+            "flow": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                  "description": "The flow template or chain id every batch follows, as builtin/build."
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^//": {}
+                  },
+                  "properties": {
+                    "routine": {
+                      "type": "string",
+                      "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                      "description": "The flow template or chain id a batch of routine issues follows."
+                    },
+                    "elevated": {
+                      "type": "string",
+                      "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                      "description": "The flow template or chain id a batch of elevated issues follows."
+                    }
+                  },
+                  "description": "A flow id per class of the batch, its highest; a critical issue never batches."
+                }
+              ],
+              "default": {
+                "routine": "builtin/build",
+                "elevated": "builtin/build"
+              },
+              "description": "The flow template or chain id a batch follows, one for every class or one per class (routine, elevated)."
+            },
+            "issues": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 20,
+              "default": 5,
+              "description": "The most issues in one batch."
+            },
+            "softFiles": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 80,
+              "description": "The files the issues of a batch name together before it takes no more issues."
+            },
+            "hardFiles": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 100,
+              "description": "The most files a batch may change: a run past it opens no pull request and gives its issues back."
+            }
+          },
+          "description": "Batches of related ready issues; the user, owner and local configs set it."
         },
         "select": {
           "type": "array",
@@ -12486,6 +12832,67 @@
                         "additionalProperties": false,
                         "minProperties": 1,
                         "properties": {
+                          "tag": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A glob of the tag."
+                          }
+                        }
+                      },
+                      "description": "The tag release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                    },
+                    "block": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "minProperties": 1,
+                        "properties": {
+                          "tag": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A glob of the tag."
+                          }
+                        }
+                      },
+                      "description": "The tag of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+                    }
+                  },
+                  "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag."
+                }
+              ]
+            },
+            {
+              "anyOf": [
+                {
+                  "enum": ["allow", "notify", "ask"]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^//": {}
+                  },
+                  "properties": {
+                    "routine": {
+                      "enum": ["allow", "notify", "ask"],
+                      "description": "The answer for routine work."
+                    },
+                    "elevated": {
+                      "enum": ["allow", "notify", "ask"],
+                      "description": "The answer for elevated work."
+                    },
+                    "critical": {
+                      "enum": ["allow", "notify", "ask"],
+                      "description": "The answer for critical work."
+                    },
+                    "allow": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "minProperties": 1,
+                        "properties": {
                           "repo": {
                             "type": "string",
                             "minLength": 1,
@@ -12903,9 +13310,41 @@
                       "critical": {
                         "enum": ["allow", "notify", "ask"],
                         "description": "The answer for critical work."
+                      },
+                      "allow": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "minProperties": 1,
+                          "properties": {
+                            "tag": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "A glob of the tag."
+                            }
+                          }
+                        },
+                        "description": "The tag release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                      },
+                      "block": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "minProperties": 1,
+                          "properties": {
+                            "tag": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "A glob of the tag."
+                            }
+                          }
+                        },
+                        "description": "The tag of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                       }
                     },
-                    "description": "Answers by risk class; a higher class may not answer looser than a lower one."
+                    "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag."
                   }
                 ]
               },
@@ -13495,6 +13934,67 @@
                                   "additionalProperties": false,
                                   "minProperties": 1,
                                   "properties": {
+                                    "tag": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "description": "A glob of the tag."
+                                    }
+                                  }
+                                },
+                                "description": "The tag release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                              },
+                              "block": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "minProperties": 1,
+                                  "properties": {
+                                    "tag": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "description": "A glob of the tag."
+                                    }
+                                  }
+                                },
+                                "description": "The tag of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+                              }
+                            },
+                            "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag."
+                          }
+                        ]
+                      },
+                      {
+                        "anyOf": [
+                          {
+                            "enum": ["allow", "notify", "ask"]
+                          },
+                          {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "patternProperties": {
+                              "^//": {}
+                            },
+                            "properties": {
+                              "routine": {
+                                "enum": ["allow", "notify", "ask"],
+                                "description": "The answer for routine work."
+                              },
+                              "elevated": {
+                                "enum": ["allow", "notify", "ask"],
+                                "description": "The answer for elevated work."
+                              },
+                              "critical": {
+                                "enum": ["allow", "notify", "ask"],
+                                "description": "The answer for critical work."
+                              },
+                              "allow": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "minProperties": 1,
+                                  "properties": {
                                     "repo": {
                                       "type": "string",
                                       "minLength": 1,
@@ -13912,9 +14412,41 @@
                                 "critical": {
                                   "enum": ["allow", "notify", "ask"],
                                   "description": "The answer for critical work."
+                                },
+                                "allow": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "minProperties": 1,
+                                    "properties": {
+                                      "tag": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "description": "A glob of the tag."
+                                      }
+                                    }
+                                  },
+                                  "description": "The tag release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                                },
+                                "block": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "minProperties": 1,
+                                    "properties": {
+                                      "tag": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "description": "A glob of the tag."
+                                      }
+                                    }
+                                  },
+                                  "description": "The tag of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                                 }
                               },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one."
+                              "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag."
                             }
                           ]
                         },
@@ -14511,6 +15043,67 @@
                                           "additionalProperties": false,
                                           "minProperties": 1,
                                           "properties": {
+                                            "tag": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "A glob of the tag."
+                                            }
+                                          }
+                                        },
+                                        "description": "The tag release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                                      },
+                                      "block": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "additionalProperties": false,
+                                          "minProperties": 1,
+                                          "properties": {
+                                            "tag": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "A glob of the tag."
+                                            }
+                                          }
+                                        },
+                                        "description": "The tag of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+                                      }
+                                    },
+                                    "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag."
+                                  }
+                                ]
+                              },
+                              {
+                                "anyOf": [
+                                  {
+                                    "enum": ["allow", "notify", "ask"]
+                                  },
+                                  {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "patternProperties": {
+                                      "^//": {}
+                                    },
+                                    "properties": {
+                                      "routine": {
+                                        "enum": ["allow", "notify", "ask"],
+                                        "description": "The answer for routine work."
+                                      },
+                                      "elevated": {
+                                        "enum": ["allow", "notify", "ask"],
+                                        "description": "The answer for elevated work."
+                                      },
+                                      "critical": {
+                                        "enum": ["allow", "notify", "ask"],
+                                        "description": "The answer for critical work."
+                                      },
+                                      "allow": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "additionalProperties": false,
+                                          "minProperties": 1,
+                                          "properties": {
                                             "repo": {
                                               "type": "string",
                                               "minLength": 1,
@@ -14928,9 +15521,41 @@
                                         "critical": {
                                           "enum": ["allow", "notify", "ask"],
                                           "description": "The answer for critical work."
+                                        },
+                                        "allow": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "additionalProperties": false,
+                                            "minProperties": 1,
+                                            "properties": {
+                                              "tag": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "description": "A glob of the tag."
+                                              }
+                                            }
+                                          },
+                                          "description": "The tag release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                                        },
+                                        "block": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "additionalProperties": false,
+                                            "minProperties": 1,
+                                            "properties": {
+                                              "tag": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "description": "A glob of the tag."
+                                              }
+                                            }
+                                          },
+                                          "description": "The tag of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                                         }
                                       },
-                                      "description": "Answers by risk class; a higher class may not answer looser than a lower one."
+                                      "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag."
                                     }
                                   ]
                                 },
@@ -15543,6 +16168,67 @@
                                   "additionalProperties": false,
                                   "minProperties": 1,
                                   "properties": {
+                                    "tag": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "description": "A glob of the tag."
+                                    }
+                                  }
+                                },
+                                "description": "The tag release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                              },
+                              "block": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "minProperties": 1,
+                                  "properties": {
+                                    "tag": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "description": "A glob of the tag."
+                                    }
+                                  }
+                                },
+                                "description": "The tag of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+                              }
+                            },
+                            "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag."
+                          }
+                        ]
+                      },
+                      {
+                        "anyOf": [
+                          {
+                            "enum": ["allow", "notify", "ask"]
+                          },
+                          {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "patternProperties": {
+                              "^//": {}
+                            },
+                            "properties": {
+                              "routine": {
+                                "enum": ["allow", "notify", "ask"],
+                                "description": "The answer for routine work."
+                              },
+                              "elevated": {
+                                "enum": ["allow", "notify", "ask"],
+                                "description": "The answer for elevated work."
+                              },
+                              "critical": {
+                                "enum": ["allow", "notify", "ask"],
+                                "description": "The answer for critical work."
+                              },
+                              "allow": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "minProperties": 1,
+                                  "properties": {
                                     "repo": {
                                       "type": "string",
                                       "minLength": 1,
@@ -15960,9 +16646,41 @@
                                 "critical": {
                                   "enum": ["allow", "notify", "ask"],
                                   "description": "The answer for critical work."
+                                },
+                                "allow": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "minProperties": 1,
+                                    "properties": {
+                                      "tag": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "description": "A glob of the tag."
+                                      }
+                                    }
+                                  },
+                                  "description": "The tag release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+                                },
+                                "block": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "minProperties": 1,
+                                    "properties": {
+                                      "tag": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "description": "A glob of the tag."
+                                      }
+                                    }
+                                  },
+                                  "description": "The tag of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                                 }
                               },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one."
+                              "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag."
                             }
                           ]
                         },
@@ -16331,6 +17049,16 @@
             "minLength": 1
           },
           "description": "A program and its arguments, run with no shell, that gets each notification as one JSON line on stdin."
+        },
+        "providers": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])\\/)[a-z][a-z0-9-]{0,62}[a-z0-9]\\/(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$",
+            "description": "A notify provider of an approved extension, as <extension id>/<provider>."
+          },
+          "description": "Notify providers of approved extensions, each of which gets every notification."
         }
       },
       "description": "Where the watcher sends notifications.",
