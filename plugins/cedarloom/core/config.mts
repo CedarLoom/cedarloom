@@ -280,7 +280,8 @@ type Resolved = {
   // repo names one.
   sources: Record<string, Layer>;
   ignored: string[];
-  // The errors that leave one key out and keep the rest of its file: a features.improve, named by its file and path.
+  // The errors that leave one value out and keep the rest of its file, each named by its file and path: a features.improve, and a flat
+  // models.build below the critical class's model, which critical work keeps.
   errors: string[];
   agents: Agent[];
   grades: Grades;
@@ -1914,6 +1915,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const claudeOf = (list: Reviewer[]) => list.flatMap((r) => ('candidates' in r ? r.candidates.filter((c) => c.agent === 'claude').map((c) => ({ c, layer: r.layer })) : []));
   const low: string[] = [];
   const lowLayers: Layer[] = [];
+  const keptStricter: string[] = [];
   const applyListRole = (
     target: Partial<Record<Risk, Role>>,
     targetFloors: Partial<Record<Risk, Floor>>,
@@ -1922,6 +1924,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     layer: Layer,
     at: string,
     lowered: string[],
+    stays: string[],
   ) => {
     if (raw === undefined) return;
     const byRisk = isObject(raw) && !isSpec(raw);
@@ -1930,6 +1933,8 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
       ? entries(raw).filter(([k]) => (RISKS as readonly string[]).includes(k)).map(([k, v]) => [k as Risk, v as Entry, `${at}.${roleName}.${k}`])
       : RISKS.map((r) => [r, raw as Entry, `${at}.${roleName}`]);
     const repoLayer = layer === 'owner' || layer === 'local' || layer === 'project';
+    const critical: string[] = [];
+    let applied = false;
     for (const [risk, value, keyPath] of items) {
       const next = resolved(value, layer, false, roleName === 'build');
       const floor = targetFloors[risk];
@@ -1937,14 +1942,20 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
         ? next.candidates.filter((c) => c.agent === 'claude' && rank(c) < rank(floor.c)).map((c) => `${keyPath} is ${label(c, gradeOf(value))}, below ${floor.name} from the ${floor.layer} layer`)
         : value.flatMap((c, i) => (c.agent === 'claude' && rank(c) < rank(floor.c) ? [`${keyPath}[${i}] is ${label(c)}, below ${floor.name} from the ${floor.layer} layer`] : []));
       if (below.length) {
-        if (byRisk || risk === 'critical') lowered.push(...below);
+        if (byRisk) lowered.push(...below);
+        else if (risk === 'critical') critical.push(...below);
         continue;
       }
+      applied = true;
       const kept = layer === 'project' ? (target[risk]?.candidates ?? []).filter((c) => !next.candidates.some((n) => n.agent === c.agent)) : [];
       target[risk] = { ...next, candidates: [...next.candidates, ...kept], ...(byRisk ? { byRisk: true as const } : {}) };
       const first = firstClaude(next.candidates);
       if (first) targetFloors[risk] = { c: first, name: label(first, next.grade), layer };
     }
+    // A flat build value another class takes does not set out to lower critical work, whose shipped build model is above the others':
+    // critical keeps the stricter one. One every class refuses, and a flat verify value, refuse the config.
+    if (roleName === 'build' && applied) stays.push(...critical);
+    else lowered.push(...critical);
   };
   for (const { layer, path, at, models: section } of found) {
     const sec = section as Record<string, unknown>;
@@ -1970,8 +1981,10 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
       }
     }
     const lowered: string[] = [];
-    applyListRole(buildLevels, buildFloors, 'build', sec['build'], layer, at, lowered);
-    applyListRole(verifyLevels, verifyFloors, 'verify', sec['verify'], layer, at, lowered);
+    const stays: string[] = [];
+    applyListRole(buildLevels, buildFloors, 'build', sec['build'], layer, at, lowered, stays);
+    applyListRole(verifyLevels, verifyFloors, 'verify', sec['verify'], layer, at, lowered, stays);
+    keptStricter.push(...stays.map((why) => `${path}: ${why}: critical work keeps the stricter model`));
     for (const role of LIST_ROLES.filter((r) => r !== 'build')) {
       const value = (section as Partial<Record<ListRole, Grade | GradeEffort | Candidate[]>>)[role];
       if (!value) continue;
@@ -2210,7 +2223,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
       files,
     sources,
     ignored: repoFile?.ignored ?? [],
-    errors: found.flatMap(({ path, at, settings }) => (isObject(settings['features']) && Object.hasOwn(settings['features'], 'improve') ? [`${path}: ${at.replace(/models$/, '')}features.improve: no such key, ignored; the kaizen skill's switch is features.kaizen`] : [])),
+    errors: [...keptStricter, ...found.flatMap(({ path, at, settings }) => (isObject(settings['features']) && Object.hasOwn(settings['features'], 'improve') ? [`${path}: ${at.replace(/models$/, '')}features.improve: no such key, ignored; the kaizen skill's switch is features.kaizen`] : []))],
     agents,
     grades,
     models: { ...models, review } as Resolved['models'],

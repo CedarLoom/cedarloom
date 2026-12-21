@@ -69,6 +69,16 @@ test('config: a repo layer may raise a role but not lower it below the first Cla
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
+test('config: a flat build value only critical work refuses applies to the other classes, and critical keeps its stricter value with an error naming it', () => {
+  const at = setup({ project: { models: { build: 'standard' } } });
+  const { models, errors } = resolveConfig(at);
+  assert.deepEqual(models.levels.build.routine, { grade: 'standard', candidates: [candidate('claude', 'sonnet', 'medium')], layer: 'project' });
+  assert.deepEqual(models.levels.build.critical.candidates, [candidate('claude', 'opus', 'medium')]);
+  assert.deepEqual(errors, [`${join(at.project, 'cedarloom.json')}: models.build is standard (sonnet medium), below frontier (opus medium) from the default layer: critical work keeps the stricter model`]);
+  // Named for the critical class itself, the same value is an attempt to lower it.
+  assert.throws(() => resolveConfig(setup({ project: { models: { build: { critical: 'standard' } } } })), /models\.build\.critical is standard \(sonnet medium\), below frontier.*cannot lower a role/);
+});
+
 test('config: build by size: a size S issue starts on the S candidate, any other size on the candidates without a size; a repo layer cannot lower one', () => {
   const sized = { agent: 'claude', model: 'sonnet', effort: 'high', size: 'S', bench: 'default suite, 2026-12-01' };
   const { build } = resolveConfig(setup({ user: { models: { build: [candidate('claude', 'opus', 'high'), sized] } } })).models;

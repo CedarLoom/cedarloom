@@ -46,7 +46,7 @@ import { pollAnalyze } from './runs.mts';
 import { sameRepo } from '../shared/repository.mts';
 
 export const ALERT_POLL = 10 * 60_000;
-// The risk class of an alert fix's flow run: a security fix, critical, with its security review.
+// The risk class of an alert fix's flow run: a security fix, critical.
 const ALERT_RISK: Risk = 'critical';
 // Owner issues opened or updated per alert poll, below GitHub's limit on content creation.
 const ISSUES_PER_POLL = 10;
@@ -798,12 +798,12 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // The fix flow run a red commit has says how it goes, and once it is used up, the owner's step (redRun); a branch no longer red ends it.
   else if (configRead) redRun(repo, base, defaultHead, redFixRuns, prs, poll);
   // The repository's red fix runs, whose branches merge past a red default branch (decide) only while it is red, and the heads of the
-  // watcher's own on a branch, which alone pass the owner's hold: those a run judged (mergeHead), and head where it descends from one of
+  // watcher's own on a branch, which alone pass the owner's hold: those a run with reviews judged (mergeHead), and head where it descends from one of
   // them and changes no sensitive path since (the watcher's merge of the base, say), as its sensitive files are then that head's.
   const redOpen = red === null ? [] : redFixRuns.map((f) => f.run);
   const redFixes = redOpen.flatMap((r) => (r.branch === null ? [] : [r.branch]));
   const redHeads = (branch: string, head: string) => {
-    const left = redOpen.filter((r) => r.branch === branch).flatMap((r) => mergeHead(r) ?? []);
+    const left = redOpen.filter((r) => r.branch === branch && !runsNoReviews(r)).flatMap((r) => mergeHead(r) ?? []);
     if (!left.length || left.includes(head) || defaultHead === null) return left;
     try { return ownSince(hookFreeGit(clone()), repo, branch, head, left, defaultHead.oid, [...cfg.sensitivePaths, ...blockedPaths(cfg.ownerPaths)]) ? [...left, head] : left; } catch (e) {
       note(poll, `${repo} ${branch}`, `head ${head.slice(0, 7)} not compared with the heads its red fix left: ${message(e)}`, 'warn');
@@ -919,8 +919,9 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       const aside = poll.aside.get(key(repo, pr.number)) ?? poll.aside.get(branchKey(repo, pr.headRefName));
       // The flow runs of it, which take its build job's role there, and the newest one's issue.
       const flowRuns = flowRunsOf(poll, repo, pr), flowIssue = flowRuns.findLast((r) => r.issue !== null);
-      // A run of a template with no reviews (builtin/plain) has no review gate and no review follow-up: CI and the merge rules decide.
-      const noReviews = flowRuns.some(runsNoReviews);
+      // Where every run of it follows a template with no reviews (builtin/plain), it has no review gate and no review follow-up: CI and
+      // the merge rules decide.
+      const noReviews = flowRuns.length > 0 && flowRuns.every(runsNoReviews);
       // A critical risk label, whoever added it, makes it critical work for its merge grade and the review bots' fixes too.
       const labelledCritical = pr.labels.some((l) => sameLabel(l.name, `${labelsOf(repo).risk}:critical`));
       // Its risk class, read once it is needed (prRisk).

@@ -736,7 +736,7 @@ test('watcher merge: merge grade takes the highest: low merge risk lines with a 
   assert.ok(reverted.lines.includes('o/a#10: not merged, labelled cl:needs-human: merge grade high (revert rate of codex 2 of 5 merged)'), reverted.lines.join('\n'));
 });
 
-test('watcher merge: on a red main a pull request that passes its failed check merges first, another author\'s on a sensitive path is labelled as the fix of red main, and the pull request of a red fix run at a head the run judged merges past it once its critical review passed', () => {
+test('watcher merge: on a red main a pull request that passes its failed check merges first, another author\'s on a sensitive path is labelled as the fix of red main, and the pull request of a red fix run at a head the run judged merges past it once its critical review passed, never where the run runs no reviews', () => {
   // main is red at MAIN: ci's checks failed in run 31, which the pull requests' checks hold too.
   const red = { name: 'main', target: { oid: MAIN, statusCheckRollup: { state: 'FAILURE' } } };
   writeFileSync(repoFile, `${JSON.stringify({ data: { repository: { defaultBranchRef: red, f0: null, f1: null, f2: null, f3: null } } })}\n`);
@@ -746,9 +746,9 @@ test('watcher merge: on a red main a pull request that passes its failed check m
   const owners = '[{"path":".github/CODEOWNERS","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
   // An ended red fix run of MAIN on branch, and the heads its gates judged there (flow-runner.mts mergeHead).
   // Its pull request is critical work, even where the issue names a lower class.
-  const fixRun = (runId, branch, left) => {
+  const fixRun = (runId, branch, left, template = 'builtin/build') => {
     rmSync(runDir(runId), { recursive: true, force: true });
-    appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/build', risk: 'critical', issue: null, pr: null, branch, taskKeys: [] });
+    appendEvent(runId, { event: 'run.started', repo: 'o/a', template, risk: 'critical', issue: null, pr: null, branch, taskKeys: [] });
     const start = join(mkdtempSync(join(tmpdir(), 'start-')), 'start.json');
     writeFileSync(start, JSON.stringify({ red: { oid: MAIN } }));
     recordArtifact(runId, { sourcePath: start, name: 'start.json', kind: 'run-start' });
@@ -759,7 +759,7 @@ test('watcher merge: on a red main a pull request that passes its failed check m
   // The fix run of MAIN is on another branch for the first polls, so none starts.
   fixRun('flow-red-other', 'cedarloom/red-953c306', []);
   const routine = { files: owners, grade: { issue: 'Risk: routine' } };
-  let plain, held, unreviewed, passed, descended, foreign, pushed;
+  let plain, held, unreviewed, passed, descended, foreign, pushed, unrun;
   try {
     // Not a red fix job's branch: it merges by the usual rules, its merge grade too.
     plain = gate([10], { files: A_TXT });
@@ -779,6 +779,10 @@ test('watcher merge: on a red main a pull request that passes its failed check m
     // A head another push left on the fix branch passes no sensitive path.
     fixRun('flow-red-10', 'feat/7-x', ['e'.repeat(40)]);
     pushed = gate([10], routine);
+    // A run that runs no reviews (builtin/plain) passes no sensitive path: nothing reviewed its change.
+    rmSync(runDir('vfix'), { recursive: true, force: true });
+    fixRun('flow-red-10', 'feat/7-x', [head], 'builtin/plain');
+    unrun = gate([10], routine);
   } finally {
     repoAnswer(null);
     writeFileSync(mainChecks, GREEN_MAIN);
@@ -793,7 +797,7 @@ test('watcher merge: on a red main a pull request that passes its failed check m
   assert.ok(passed.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; the fix of red main merged past sensitive paths .github/CODEOWNERS')), passed.lines.join('\n'));
   assert.ok(passed.gh.includes('pr comment 10 -R o/a --body-file -'), passed.gh.join('\n'));
   assert.ok(descended.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; the fix of red main merged past sensitive paths .github/CODEOWNERS')), descended.lines.join('\n'));
-  for (const run of [foreign, pushed]) assert.ok(run.lines.includes('o/a#10: not merged, labelled cl:needs-human: the fix of red main, sensitive paths .github/CODEOWNERS'), run.lines.join('\n'));
+  for (const run of [foreign, pushed, unrun]) assert.ok(run.lines.includes('o/a#10: not merged, labelled cl:needs-human: the fix of red main, sensitive paths .github/CODEOWNERS'), run.lines.join('\n'));
 });
 
 test('watcher merge: a head seen with pending checks 3 minutes before it turns green merges on its first green poll', () => {
@@ -1053,17 +1057,24 @@ test('watcher merge: valid verdicts merge an elevated pull request of the watche
 test('watcher merge: a pull request of a run that runs no reviews (builtin/plain) merges with no review verdicts at elevated, where one of builtin/build waits for its review follow-up', () => {
   holdsMain();
   const head = tip('feat/7-x');
-  const at = (template) => {
-    const runId = 'flow-v10';
-    appendEvent(runId, { event: 'run.started', repo: 'o/a', template, risk: 'elevated', pr: 10, branch: 'feat/7-x' });
-    judged(runId, head);
-    try { return gate([10], { files: A_TXT, built: false, labels: [] }); } finally { rmSync(runDir(runId), { recursive: true, force: true }); }
+  const at = (...templates) => {
+    const runs = templates.map((template, i) => {
+      const runId = `flow-v1${i}`;
+      appendEvent(runId, { event: 'run.started', repo: 'o/a', template, risk: 'elevated', pr: 10, branch: 'feat/7-x' });
+      judged(runId, head);
+      if (i < templates.length - 1) appendEvent(runId, { event: 'run.ended', outcome: 'succeeded' });
+      return runId;
+    });
+    try { return gate([10], { files: A_TXT, built: false, labels: [] }); } finally { for (const runId of runs) rmSync(runDir(runId), { recursive: true, force: true }); }
   };
   const build = at('builtin/build');
   assert.ok(build.lines.some((l) => l.startsWith(`o/a#10: wait: no valid verdicts at ${head}`)), build.lines.join('\n'));
   const plain = at('builtin/plain');
   assert.ok(plain.lines.some((l) => l.startsWith('o/a#10: merged ')), plain.lines.join('\n'));
   assert.ok(!plain.lines.some((l) => l.includes('no valid verdicts') || l.includes('review follow-up')), plain.lines.join('\n'));
+  // A later plain run lifts no review from a pull request a run with reviews worked on too.
+  const both = at('builtin/build', 'builtin/plain');
+  assert.ok(both.lines.some((l) => l.startsWith(`o/a#10: wait: no valid verdicts at ${head}`)), both.lines.join('\n'));
 });
 
 test('watcher merge: a risk label raises the class a pull request is judged at, so its elevated verdicts no longer merge it under cl:risk:critical', () => {
