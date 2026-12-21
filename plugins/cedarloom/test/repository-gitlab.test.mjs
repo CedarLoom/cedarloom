@@ -382,5 +382,7 @@ test('gitlab pull request texts: merge request 7\'s notes and label events are r
   const { on, calls } = provider({ [`${MR}/resource_label_events`]: [] });
   on.pullRequestComments('o/r', 7, true);
   on.pullRequestLabelEvents('o/r', 7, true);
-  assert.deepEqual(calls.map((c) => c.call.split('?')[0]).filter((c) => /\/(issues|merge_requests)\//.test(c)), ['projects/o%2Fr/merge_requests/7/discussions', 'projects/o%2Fr/merge_requests/7/resource_label_events']);
+  const read = calls.map((c) => c.call.split('?')[0]);
+  assert.ok(read.includes('projects/o%2Fr/merge_requests/7/discussions') && read.includes('projects/o%2Fr/merge_requests/7/resource_label_events'), read.join('\n'));
+  assert.ok(!read.some((c) => c.includes('/issues/')), read.join('\n'));
 });

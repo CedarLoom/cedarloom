@@ -114,8 +114,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     dequeuePullRequest: { level: 'host', note: 'no merge queue' },
     requiredReviewers: { level: 'unbuilt', note: 'the automatically included reviewers policy takes path filters', source: 'https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops', issue: 2522 },
     commitVerifications: { level: 'host', note: 'no commit signature verification; each commit reads unverified (unverified)' },
-    pullRequestComments: { level: 'host', note: 'every comment is in a thread, which reviewComments reads', source: `${AZURE_GIT}pull-request-threads/list?view=azure-devops-rest-7.1` },
-    pullRequestLabelEvents: { level: 'host', note: 'a pull request label keeps no history: the labels API lists names alone', source: `${AZURE_GIT}pull-request-labels/list?view=azure-devops-rest-7.1` },
+    pullRequestLabelEvents: { level: 'host', note: 'a pull request label keeps no history, as far as the labels API shows (names alone; unverified), so a cap stop is not lifted by its label and a reply resumes no question', source: `${AZURE_GIT}pull-request-labels/list?view=azure-devops-rest-7.1` },
     alerts: { level: 'unbuilt', note: 'Advanced Security (an add-on) lists alerts', source: 'https://learn.microsoft.com/en-us/rest/api/azure/devops/advancedsecurity/alerts/list?view=azure-devops-rest-7.2', issue: 2523 },
     rateLimits: { level: 'emulated', note: 'from the rate limit headers of earlier answers' },
     teamSlug: { level: 'emulated', note: "a team's id stands for its slug" },
@@ -155,10 +154,10 @@ export type ComparedFile = { path: string; previousPath: string | null; status: 
 // where that reply carries the agent line, else null.
 // A review comment with its thread (the id of the thread's opening comment); bot whether a bot wrote it; path, line and commit the file,
 // line and commit it was written on, each null where the forge names none.
-// A label added to (labeled) or removed from (unlabeled) a pull request, by the label's name, and when.
-export type LabelEvent = { event: 'labeled' | 'unlabeled'; label: string; at: string };
 export type ReviewComment = Post & { thread: string; bot: boolean; path: string | null; line: number | null; commit: string | null };
 export type Thread = { id: string; comment: string | null; bot: boolean; author: string | null; path: string; line: number | null; left?: true; outdated: boolean; url: string; body: string; answeredBy: string | null };
+// A label added to (labeled) or removed from (unlabeled) a pull request, by the label's name, and when.
+export type LabelEvent = { event: 'labeled' | 'unlabeled'; label: string; at: string };
 
 // A CI run: its workflow (pipeline) by name, file path and id; what started it (push, pull_request, schedule, ...); its status (queued,
 // in_progress, completed) and once completed its conclusion (success, failure, cancelled, skipped, timed_out, startup_failure, ...);
