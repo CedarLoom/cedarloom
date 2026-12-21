@@ -11,18 +11,17 @@ export type Level = Exclude<LogLevel, 'off'>;
 // Whether the log at threshold writes a line at level.
 const writes = (threshold: LogLevel, level: Level) => LEVELS.indexOf(level) <= LEVELS.indexOf(threshold);
 
-// A watcher log line: its time, its level, which an older watcher's line has none of, and its text.
-const LINE = /^(\d{4}-\d\d-\d\dT\S+) (?:(error|warn|info|debug) )?(.*)$/;
+// A watcher log line: its time, its level and its text.
+const LINE = /^(\d{4}-\d\d-\d\dT\S+) (error|warn|info|debug) (.*)$/;
 // A line's text: the key of what it is about, before its first colon, and what it says of it.
 const KEYED = /^([^:]+): (.*)$/;
 // The task (owner/repo#n or org/project/repo#n) or repository a key names: its first repo word, as in owner/repo#n, queue owner/repo#n, owner/repo main.
 const REF = /(?:^|\s)([A-Za-z0-9_][A-Za-z0-9._-]*(?:\/[A-Za-z0-9._-]+){1,2}(?:#\d+)?)(?=\s|$)/;
 
-// A log line's time, level (info for a line without one), text, key and what it says; null for a line without a time, such as the
-// output of a crash.
+// A log line's time, level, text, key and what it says; null for a line without a time or a level, such as the output of a crash.
 export function parsed(line: string): { at: string; level: Level; text: string; key: string; said: string } | null {
-  const [, at = '', level = 'info', text = ''] = LINE.exec(line) ?? [];
-  if (Number.isNaN(Date.parse(at))) return null;
+  const [, at = '', level = '', text = ''] = LINE.exec(line) ?? [];
+  if (!level || Number.isNaN(Date.parse(at))) return null;
   const [, key = '', said = ''] = KEYED.exec(text) ?? [];
   return { at, level: level as Level, text, key, said };
 }
