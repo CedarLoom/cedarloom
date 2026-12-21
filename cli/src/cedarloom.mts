@@ -1462,9 +1462,9 @@ async function main(c: Command) {
     case 'merge steps': return mergeSteps();
     case 'watch list': return watchList(c.json);
     case 'report': return usageReport(c);
-    // The plugin's lint prints its findings and exits 0, 1 on an error or 2 on a usage error; its status is this command's.
+    // The skills linter prints its findings and exits 0, 1 on an error or 2 on a usage error; its status is this command's.
     case 'lint': {
-      const out = run(process.execPath, [pluginScript('lint.mts'), c.path, ...(c.json ? ['--json'] : [])], { maxBuffer: 2 ** 30 });
+      const out = run(process.execPath, [pluginScript('core', 'skill-run.mts'), 'audit', 'lint.mts', c.path, ...(c.json ? ['--json'] : [])], { maxBuffer: 2 ** 30 });
       process.stdout.write(out.stdout);
       if (out.stderr) console.error(out.stderr);
       process.exitCode = out.status;
