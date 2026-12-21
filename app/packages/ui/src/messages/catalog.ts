@@ -626,8 +626,14 @@ export const MESSAGE_IDS = [
   'ui.plugins.url.warning',
   'ui.plugins.url.warning.label',
   'ui.priority',
+  'ui.projects.clone-branch',
+  'ui.projects.default-branch',
   'ui.projects.empty',
+  'ui.projects.fetched',
   'ui.projects.link',
+  'ui.projects.sync',
+  'ui.projects.tree',
+  'ui.projects.unreleased',
   'ui.proposals.act',
   'ui.proposals.close',
   'ui.proposals.close-dialog',
@@ -1580,8 +1586,14 @@ export interface MessagePlaceholders {
   'ui.plugins.url.warning': never;
   'ui.plugins.url.warning.label': never;
   'ui.priority': 'priority';
+  'ui.projects.clone-branch': never;
+  'ui.projects.default-branch': never;
   'ui.projects.empty': never;
+  'ui.projects.fetched': never;
   'ui.projects.link': 'repo' | 'view';
+  'ui.projects.sync': 'ahead' | 'behind' | 'sync';
+  'ui.projects.tree': 'tree';
+  'ui.projects.unreleased': 'count';
   'ui.proposals.act': 'act';
   'ui.proposals.close': never;
   'ui.proposals.close-dialog': never;

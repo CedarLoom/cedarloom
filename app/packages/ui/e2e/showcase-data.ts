@@ -201,6 +201,20 @@ const undo = {
   findings: [],
 };
 
+// What the projects read adds to each repository: its default branch, a merged pull request and a clean clone in step.
+const REPO_STATUS = {
+  defaultBranch: 'main',
+  latestMerged: {
+    number: 212,
+    title: 'fix: keep the queue order',
+    author: 'ada',
+    merged: '2026-12-10T09:20:00Z',
+    url: 'https://github.com/example/example/pull/212',
+  },
+  unreleased: 4,
+  clone: { branch: 'main', behind: 0, ahead: 0, dirty: false },
+};
+
 /** Each answer of the app's API, by method and path, that the showcase views ask for. */
 export const ANSWERS: Record<string, unknown> = {
   'GET /api/session': { csrf: 'showcase' },
@@ -451,7 +465,7 @@ export const ANSWERS: Record<string, unknown> = {
   }),
   'GET /api/projects': ProjectStates.parse({
     projects: [
-      { repo: FIELD, openIssues: 7, release: null, checks: 'SUCCESS' },
+      { repo: FIELD, openIssues: 7, release: null, checks: 'SUCCESS', ...REPO_STATUS },
       {
         repo: TIDE,
         openIssues: 23,
@@ -461,6 +475,7 @@ export const ANSWERS: Record<string, unknown> = {
           url: `https://github.com/${TIDE}/releases/tag/v3.8.0`,
         },
         checks: 'FAILURE',
+        ...REPO_STATUS,
       },
       {
         repo: APP,
@@ -471,6 +486,7 @@ export const ANSWERS: Record<string, unknown> = {
           url: `https://github.com/${APP}/releases/tag/v2.1.4`,
         },
         checks: 'PENDING',
+        ...REPO_STATUS,
       },
       {
         repo: CLI,
@@ -481,6 +497,7 @@ export const ANSWERS: Record<string, unknown> = {
           url: `https://github.com/${CLI}/releases/tag/v0.9.2`,
         },
         checks: 'SUCCESS',
+        ...REPO_STATUS,
       },
     ],
     findings: [],

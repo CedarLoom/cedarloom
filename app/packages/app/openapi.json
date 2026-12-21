@@ -2003,9 +2003,69 @@
                     { "type": "string", "enum": ["SUCCESS", "FAILURE", "ERROR", "PENDING", "EXPECTED"] },
                     { "type": "null" }
                   ]
+                },
+                "defaultBranch": { "type": ["string", "null"] },
+                "latestMerged": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "number": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                        "title": { "type": "string" },
+                        "author": { "type": ["string", "null"] },
+                        "merged": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "url": { "type": "string", "format": "uri" }
+                      },
+                      "required": ["number", "title", "author", "merged", "url"],
+                      "additionalProperties": false
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "unreleased": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
+                "clone": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "branch": { "type": ["string", "null"] },
+                        "behind": {
+                          "anyOf": [
+                            { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                            { "type": "null" }
+                          ]
+                        },
+                        "ahead": {
+                          "anyOf": [
+                            { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                            { "type": "null" }
+                          ]
+                        },
+                        "dirty": { "type": "boolean" }
+                      },
+                      "required": ["branch", "behind", "ahead", "dirty"],
+                      "additionalProperties": false
+                    },
+                    { "type": "null" }
+                  ]
                 }
               },
-              "required": ["repo", "openIssues", "release", "checks"],
+              "required": [
+                "repo",
+                "openIssues",
+                "release",
+                "checks",
+                "defaultBranch",
+                "latestMerged",
+                "unreleased",
+                "clone"
+              ],
               "additionalProperties": false
             }
           },
@@ -10975,9 +11035,69 @@
                     { "type": "string", "enum": ["SUCCESS", "FAILURE", "ERROR", "PENDING", "EXPECTED"] },
                     { "type": "null" }
                   ]
+                },
+                "defaultBranch": { "type": ["string", "null"] },
+                "latestMerged": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "number": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                        "title": { "type": "string" },
+                        "author": { "type": ["string", "null"] },
+                        "merged": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "url": { "type": "string", "format": "uri" }
+                      },
+                      "required": ["number", "title", "author", "merged", "url"],
+                      "additionalProperties": false
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "unreleased": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
+                "clone": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "branch": { "type": ["string", "null"] },
+                        "behind": {
+                          "anyOf": [
+                            { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                            { "type": "null" }
+                          ]
+                        },
+                        "ahead": {
+                          "anyOf": [
+                            { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                            { "type": "null" }
+                          ]
+                        },
+                        "dirty": { "type": "boolean" }
+                      },
+                      "required": ["branch", "behind", "ahead", "dirty"],
+                      "additionalProperties": false
+                    },
+                    { "type": "null" }
+                  ]
                 }
               },
-              "required": ["repo", "openIssues", "release", "checks"],
+              "required": [
+                "repo",
+                "openIssues",
+                "release",
+                "checks",
+                "defaultBranch",
+                "latestMerged",
+                "unreleased",
+                "clone"
+              ],
               "additionalProperties": false
             }
           },

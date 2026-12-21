@@ -7509,6 +7509,23 @@ export interface components {
           url: string;
         } | null;
         checks: ('SUCCESS' | 'FAILURE' | 'ERROR' | 'PENDING' | 'EXPECTED') | null;
+        defaultBranch: string | null;
+        latestMerged: {
+          number: number;
+          title: string;
+          author: string | null;
+          /** Format: date-time */
+          merged: string;
+          /** Format: uri */
+          url: string;
+        } | null;
+        unreleased: number | null;
+        clone: {
+          branch: string | null;
+          behind: number | null;
+          ahead: number | null;
+          dirty: boolean;
+        } | null;
       }[];
       findings: {
         /** @enum {string} */
@@ -12396,6 +12413,23 @@ export interface components {
           url: string;
         } | null;
         checks: ('SUCCESS' | 'FAILURE' | 'ERROR' | 'PENDING' | 'EXPECTED') | null;
+        defaultBranch: string | null;
+        latestMerged: {
+          number: number;
+          title: string;
+          author: string | null;
+          /** Format: date-time */
+          merged: string;
+          /** Format: uri */
+          url: string;
+        } | null;
+        unreleased: number | null;
+        clone: {
+          branch: string | null;
+          behind: number | null;
+          ahead: number | null;
+          dirty: boolean;
+        } | null;
       }[];
       findings: {
         /** @enum {string} */
