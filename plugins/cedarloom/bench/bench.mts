@@ -562,11 +562,7 @@ function promptGaps(task: Task, repo: string, reviewer: Candidate | undefined, e
   }
   if (unavailable) return report({ gaps, advisory });
   mkdirSync(folder, { recursive: true, mode: 0o700 });
-  const temp = mkdtempSync(join(folder, 'writing-'));
-  try {
-    writeFileSync(join(temp, 'result'), JSON.stringify({ gaps, advisory }), { mode: 0o600 });
-    renameSync(join(temp, 'result'), file);
-  } finally { rmSync(temp, { recursive: true, force: true }); }
+  writeFileAtomic(file, JSON.stringify({ gaps, advisory }));
   return report({ gaps, advisory });
 }
 

@@ -15,6 +15,7 @@ import { help } from '../core/help.mts';
 import { validateRunId } from '../core/journal.mts';
 import { redact } from '../core/redact.mts';
 import { stateFolder } from '../core/state.mts';
+import { dashValues } from '../shared/dash-values.mts';
 
 const USAGE = 'usage: node watcher/log-tail.mts <runId> [--step <id>] [--from <byte>] [--json]';
 const JOB_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -75,12 +76,15 @@ function outputOf(runId: string, step: string | undefined): { step: string; file
 
 function runCli(argv: string[], out: (text: string) => void): number {
   let parsed;
-  try { parsed = parseArgs({ args: argv, allowPositionals: true, options: { json: { type: 'boolean' }, step: { type: 'string' }, from: { type: 'string' } } }); } catch { throw new BadInput(USAGE); }
+  const options = { json: { type: 'boolean' }, step: { type: 'string', multiple: true }, from: { type: 'string', multiple: true } } as const;
+  try { parsed = parseArgs({ args: dashValues(argv, options), allowPositionals: true, options }); } catch { throw new BadInput(USAGE); }
   const { values, positionals } = parsed;
   const [runId] = positionals;
-  const from = values.from === undefined ? 0 : Number(values.from);
-  if (runId === undefined || positionals.length !== 1 || (values.from !== undefined && !/^\d{1,15}$/.test(values.from))) throw new BadInput(USAGE);
-  const step = values.step, json = values.json ?? false;
+  // A flag given twice is a usage error, as it always was.
+  if (runId === undefined || positionals.length !== 1 || (values.step?.length ?? 0) > 1 || (values.from?.length ?? 0) > 1) throw new BadInput(USAGE);
+  const [step] = values.step ?? [], [fromText] = values.from ?? [];
+  if (fromText !== undefined && !/^\d{1,15}$/.test(fromText)) throw new BadInput(USAGE);
+  const from = fromText === undefined ? 0 : Number(fromText), json = values.json ?? false;
   try { validateRunId(runId); } catch (e) { throw new BadInput((e as Error).message); }
   const found = outputOf(runId, step);
   let read: ReturnType<typeof tail>;

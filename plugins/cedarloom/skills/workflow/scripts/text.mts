@@ -30,6 +30,7 @@ import { CHECK, KIND_CHECKS, KINDS, MAX_DONE, MAX_DONE_L, SIZES, type Field, typ
 import { MERGE_RISK, MERGE_RISK_FORM, mergeRisk } from '../../../core/grade.mts';
 import { ownImages } from '../../../core/images.mts';
 import { help } from '../../../core/help.mts';
+import { dashValues } from '../../../shared/dash-values.mts';
 
 const providersOf = (folder = '.') => resolveProviders({ project: folder, skipProject: true });
 
@@ -459,7 +460,8 @@ const write = (to: string, text: string) => {
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
   try {
-    const { values, positionals: args } = parseArgs({ args: process.argv.slice(2), allowPositionals: true, options: { issue: { type: 'string' }, 'red-first': { type: 'boolean' } } });
+    const options = { issue: { type: 'string' }, 'red-first': { type: 'boolean' } } as const;
+    const { values, positionals: args } = parseArgs({ args: dashValues(process.argv.slice(2), options), allowPositionals: true, options });
     const [kind, from, to, extra] = args;
     const issueFile = values.issue, red = values['red-first'] ?? false;
     if (issueFile !== undefined && kind !== 'pr' && kind !== 'check') throw new Error('usage: --issue <issue body file> goes with a pr fill or check');

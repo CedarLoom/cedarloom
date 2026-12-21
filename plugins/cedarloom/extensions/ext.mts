@@ -19,6 +19,7 @@ import { POINTS, type PointName } from '../core/flow.mts';
 import { help } from '../core/help.mts';
 import { withLock } from '../core/lock.mts';
 import { stateFolder } from '../core/state.mts';
+import { dashValues } from '../shared/dash-values.mts';
 import { escaped, sh } from '../core/policy.mts';
 import { catalogStatus, DEFAULT_CATALOG, loadCatalog } from './catalog.mts';
 import { contributions, FULL_SHA, ID, isObject, manifestErrors, NAME, parseUrl, type Scheme } from './manifest.mts';
@@ -98,10 +99,9 @@ class CliError extends Error {
 function usage(message: string): never { throw new CliError(message, 2); }
 function fail(message: string): never { throw new CliError(message, 1); }
 
-// The flags and positionals of an ext command line; whatever parseArgs refuses is a usage error. A value that starts with - is
-// given as --flag=value.
+// The flags and positionals of an ext command line; whatever parseArgs refuses is a usage error.
 function parseFlags<const O extends ParseArgsOptionsConfig>(args: string[], options: O, form: string) {
-  try { return parseArgs({ args, options, allowPositionals: true }); } catch { return usage(form); }
+  try { return parseArgs({ args: dashValues(args, options), options, allowPositionals: true }); } catch { return usage(form); }
 }
 // The lowercase full commit of a --commit value, if given.
 function commitOption(value: string | undefined, command: string): string | undefined {

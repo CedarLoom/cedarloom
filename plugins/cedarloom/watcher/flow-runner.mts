@@ -1102,11 +1102,11 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
     const reported = all.map((c) => c.name);
     const rules = read(`the rules of ${baseBranch}`, () => provider.branchRules(repo, baseBranch ?? '')), bound = rules.bound;
     // A check the base branch binds to an app counts from that app's check run alone, not from a commit status of its name, and that run
-    // judges it, not a newer run of the same name from another source.
+    // judges it, not a newer run of the same name from another source; each binding is judged on its own, so two apps bound to one name
+    // do not hide each other's runs.
     // shortcut: a commit status written by the bound app counts at GitHub and not here (a status holds no app id); read its creator's slug once such an app reports by status.
-    const onApp = (c: Check) => bound.some((b) => b.check === c.name && b.app === c.appId);
     const missing = [...rules.requiredChecks.filter((name) => !reported.includes(name) && !bound.some((b) => b.check === name)), ...bound.filter((b) => !all.some((c) => c.name === b.check && c.appId === b.app)).map((b) => `${b.check} from app ${b.app}`)];
-    const judged = [...checks, ...checkStates(all.filter(onApp))];
+    const judged = [...checks, ...bound.flatMap((b) => checkStates(all.filter((c) => c.name === b.check && c.appId === b.app)))];
     if (!reported.length || missing.length) {
       if (Date.now() - Date.parse(push.at) < FIRST_CHECK_MS) return STEP_PENDING;
       throw new Error(`${missing.length ? `the required checks ${missing.join(', ')} were not` : 'no check was'} reported on ${push.headSha} ${FIRST_CHECK_MS / 60_000} minutes after its push`);

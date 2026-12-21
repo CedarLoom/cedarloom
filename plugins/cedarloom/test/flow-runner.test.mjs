@@ -730,6 +730,14 @@ test('flow runner checks gate app: a check its base branch binds to an app passe
   assert.deepEqual([hidden.outcome, hidden.steps.at(-1).status], [null, 'running']);
   const passed = await run(bound, [status, fromApp(15368)]);
   assert.deepEqual([passed.outcome, passed.steps.at(-1).transition], ['done', 'approved']);
+  // Two apps bound to one name are each judged: the newer green run of one does not hide the failed run of the other.
+  const twoApps = [required({ required_status_checks: [{ context: 'build', integration_id: 15368 }, { context: 'build', integration_id: 7 }] }), branch({})];
+  const failedA = { ...fromApp(15368), conclusion: 'FAILURE', startedAt: '2026-12-01T10:00:00Z' };
+  const greenB = { ...fromApp(7), startedAt: '2026-12-01T10:05:00Z' };
+  const split = await run(twoApps, [failedA, greenB]);
+  assert.deepEqual([split.outcome, split.steps.at(-1).status], [null, 'running']);
+  const both = await run(twoApps, [fromApp(15368), greenB]);
+  assert.deepEqual([both.outcome, both.steps.at(-1).transition], ['done', 'approved']);
   // Classic protection binds by app_id; -1 and null take any source.
   const classic = (app_id) => [required({ required_status_checks: [] }), branch({ enforcement_level: 'everyone', contexts: ['build'], checks: [{ context: 'build', app_id }] })];
   assert.equal((await run(classic(15368), [status])).steps.at(-1).status, 'running');

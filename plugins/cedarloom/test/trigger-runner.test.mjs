@@ -19,8 +19,8 @@ const configure = (triggers, user = {}) => {
   writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...user, flow: { ...user.flow, triggers } }));
   return resolveConfig({ project: null, repo: 'o/r' });
 };
-// Times in minutes from 31 minutes ago, so the end endedRun records for a run, at the real time, lies after every event the tests read.
-const BASE = Date.now() - 31 * 60_000;
+// Times in minutes from a fixed time: the tests run at the poll's simulated time, never the real clock.
+const BASE = Date.parse('2026-12-01T10:00:00Z');
 const T = (minutes) => new Date(BASE + minutes * 60_000);
 const issueEvent = (n, minutes, key = `o/r#${n}@${minutes}`) => ({ key, at: T(minutes).toISOString(), subject: { kind: 'issue', number: n, title: null, url: `https://github.com/o/r/issues/${n}` } });
 const pullEvent = (n, minutes) => ({ key: `o/r!${n}@${minutes}`, at: T(minutes).toISOString(), subject: { kind: 'pull-request', number: n, title: null, url: `https://github.com/o/r/pull/${n}` } });
@@ -510,7 +510,6 @@ const trackerEvent = (home, n, minutes) => ({ key: `${home}#${n}@${minutes}`, at
 test('trigger runner outside tracker: its issue event starts one flow run in the mapped repository, a replay none, and its cursor moves apart from the repository\'s', () => {
   const user = { trustedAuthors: ['writer'] };
   const trigger = (name) => ({ [name]: { enabled: true, trigger: 'issue.opened', flow: 'builtin/build' } });
-  const cfg = configure(trigger('tracked'), user);
   // A tracker named by a path and one named by a key, each mapped to o/r in turn, with its own trigger.
   const cases = [
     ['tracked', 'o/tracker', { issues: 'github', repo: 'o/r' }, 172, [undefined, 'cedarloom/tracked/o-tracker-172', ['o/tracker#172']]],

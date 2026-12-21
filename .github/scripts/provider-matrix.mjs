@@ -35,7 +35,7 @@ function operations(capability, name) {
 }
 
 // The matrix of a capability: its providers, its row groups, each row's cell per provider; and the errors of its declarations.
-export function matrix(capability) {
+function matrix(capability) {
   const { declared, features, rules } = CAPABILITIES[capability];
   const providers = names(capability);
   const errors = [];

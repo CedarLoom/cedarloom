@@ -217,7 +217,6 @@ export {
   printableLines,
   printableStack,
 } from './message-text.ts';
-export { nodeSupported } from './node-range.js';
 export { type AccountUsage, type UsageMeter, usageMeter, usageMeters, usagePast } from './usage.ts';
 export { type ResourceReading, mergeResourceHistory } from './resources-history.ts';
 export { flowWaits } from './flow-waits.ts';

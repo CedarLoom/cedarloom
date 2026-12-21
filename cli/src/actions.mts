@@ -43,7 +43,7 @@ const scopeOf = (args: string[]) => (args.includes('--scope') ? args[args.indexO
 const subject = (args: string[]) => args.slice(1).find((x, i, all) => !x.startsWith('-') && !all[i - 1]?.startsWith('-')) ?? args.slice(1).find((x) => !x.startsWith('-')) ?? '';
 const [FLOW, PROPOSALS, EXT] = [['save', 'delete'], ['file', 'dismiss', 'restore'], ['add', 'approve', 'update', 'set', 'grant', 'revoke', 'remove']];
 // The command and target of a write command, none for a command that only reads.
-export function acted(c: Command): { command: string; target: string } | undefined {
+function acted(c: Command): { command: string; target: string } | undefined {
   switch (c.name) {
     case 'config set': return { command: c.name, target: `${c.scope} ${c.key.join('.')}` };
     case 'triggers toggle': return { command: `triggers ${c.enable ? 'enable' : 'disable'}`, target: `${c.scope} ${c.trigger}` };

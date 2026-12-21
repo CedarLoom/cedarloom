@@ -97,7 +97,7 @@ export function handlers(agent) {
 
 // docs/plugins/index.md with its hook table written from the hook map: each Claude Code hook and what each other host runs it on.
 const HOOKS_DOC = join(root, 'docs/plugins/index.md');
-export function hooksDoc(text = readFileSync(HOOKS_DOC, 'utf8')) {
+function hooksDoc(text = readFileSync(HOOKS_DOC, 'utf8')) {
   const [start, end] = ['<!-- generated:hooks -->', '<!-- /generated:hooks -->'];
   const [before, rest] = text.split(start);
   const after = rest?.split(end)[1];

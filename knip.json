@@ -34,6 +34,7 @@
         "plugins/cedarloom/hooks/*/*.mts",
         "plugins/cedarloom/{core,watcher}/*.test.mts",
         "plugins/cedarloom/core/skill-run.mts",
+        "plugins/cedarloom/watcher/history.mts",
         "plugins/cedarloom/watcher/run-show.mts"
       ],
       "project": [
