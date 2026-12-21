@@ -36,7 +36,12 @@ async function answer(capability: Hosted, operation: string, calls: Call[]): Pro
     try {
       const key = (repo ?? '').toLowerCase();
       let picked = names.get(key);
-      if (!picked) names.set(key, picked = resolveConfig({ project: null, ...(repo ? { repo } : {}) }).providers);
+      if (!picked) {
+        // A key of providers.issueMap (ENG, PROJ, a tracker path) goes to the issue provider the map gives it.
+        const cfg = repo && !repo.includes('/') ? resolveConfig({ project: null }) : resolveConfig({ project: null, ...(repo ? { repo } : {}) });
+        const tracker = repo ? Object.entries(cfg.issueMap).find(([k]) => k.toLowerCase() === key)?.[1] : undefined;
+        names.set(key, picked = tracker ? { ...cfg.providers, issues: tracker.issues } : cfg.providers);
+      }
       const provider = hosted(picked, run)[capability] as unknown as Record<string, (...a: unknown[]) => unknown>;
       // undefined, which JSON cannot carry, as null.
       return { value: provider[operation]!(...args) ?? null };

@@ -3,7 +3,7 @@
 import type { Run } from '../contract.mts';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest, UpdatedIssue } from '../contract.mts';
 import { issueMatch, trackerEvents } from '../issue-events.mts';
-import { questionReadOf } from '../question-read.mts';
+import { named, questionReadOf } from '../question-read.mts';
 import { UNKNOWN_EDITOR, type Editor } from '../contract.mts';
 import { firstErrorLine, httpError, httpRunner, json, parseSearch } from '../http.mts';
 
@@ -591,7 +591,7 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
       return res.commentCreate.comment.url;
     },
 
-    login: () => gql<{ viewer: { email?: string | null } }>('query { viewer { email } }')?.viewer.email ?? '',
+    login: () => named(gql<{ viewer: { email?: string | null } }>('query { viewer { email } }')?.viewer.email, 'Linear'),
     // An admin is ADMIN, a guest READ, a member of the team WRITE; a workspace member outside the team is READ.
     viewerPermission: (repo) => {
       const v = gql<{ viewer: { admin?: boolean; guest?: boolean; teams: { nodes: { key: string }[] } } }>('query { viewer { admin guest teams(first: 250) { nodes { key } } } }')?.viewer;

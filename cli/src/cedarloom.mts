@@ -665,10 +665,12 @@ async function hold(issue: string, on: boolean) {
 // question script, posts the letter (and optional text) as the host login with no agent marker, and wakes the watcher.
 async function answer(c: Extract<Command, { name: 'answer' }>) {
   const script = pluginScript('core', 'question.mts');
-  const [target = '', n = ''] = c.target.split('#');
+  // An outside tracker's issue goes by KEY-n, its key a providers.issueMap key; its labels are the user config's.
+  const key = c.target.includes('#') ? null : /^(.+)-(\d+)$/.exec(c.target);
+  const [target = '', n = ''] = key ? [key[1], key[2]] : c.target.split('#');
   const { needsHuman } = await labelsFor(target);
   const { repo, ...read } = await host<{ repo: string; kind: 'Issue' | 'PullRequest' }>('issues', 'questionRead', target, target, Number(n), needsHuman);
-  if (!REPO.test(repo)) throw new Error(`${c.target}: unexpected repository name from the host: ${printable(repo)}`);
+  if (!REPO.test(repo) && !(key && repo.toLowerCase() === target.toLowerCase())) throw new Error(`${c.target}: unexpected repository name from the host: ${printable(repo)}`);
   const payload = { ...read, letter: c.letter, ...(c.text === undefined ? {} : { text: c.text }), ...(c.question === undefined ? {} : { question: c.question }) };
   const checked = run(process.execPath, [script, 'answer'], { input: JSON.stringify(payload) });
   if (checked.status !== 0) throw new Error(`${repo}#${n}: not answered: ${printable(checked.stderr) || `exit status ${checked.status}`}`);
