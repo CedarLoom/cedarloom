@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { program } from '../../core/git.mts';
 import { guardProblem } from '../../hooks/guard/probe.mts';
 import type { Account, AgentUsage, Windows, Worker, WorkerProvider } from './contract.mts';
-import { blank, call, converse, env, isObject, json, lastJson, LIST_MS, percent, reading, seconds, text, nextClock, unknown } from './usage.mts';
+import { blank, boundedReset, call, converse, env, isObject, json, lastJson, LIST_MS, percent, reading, seconds, text, TEXT_PREFIX, nextClock, unknown } from './usage.mts';
 
 const ID = 'cedarloom@cedarloom';
 // trusted: null where the plugin or its hooks file is not read. fix: what to do, empty when trusted.
@@ -333,6 +333,7 @@ function models(file: string): Promise<string[]> {
 // Shared usage-limit patterns: "You've hit your usage limit[ for <model>]. ... try again at 2:00 PM." (or "at Dec 11th, 2026 2:00 PM").
 const LIMIT = /You['’]ve\s+hit\s+your\s+usage\s+limit\b/;
 const ANCHORED_LIMIT = new RegExp(`^${LIMIT.source}`);
+const TEXT_LIMIT = new RegExp(`${TEXT_PREFIX}${LIMIT.source}`, 'g');
 const RESETS = /\bagain\s+at\s+(?:([A-Z][a-z]{2})\s+(\d{1,2})(?:st|nd|rd|th),\s+(\d{4})\s+)?(\d{1,2}):(\d{2})\s+([AP]M)\b/;
 
 function limitMessage(said: string, at: number, anchored: boolean): { resetsAt: number | null } | null {
@@ -341,7 +342,7 @@ function limitMessage(said: string, at: number, anchored: boolean): { resetsAt: 
     if (!ANCHORED_LIMIT.test(said)) return null;
     index = 0;
   } else {
-    for (const hit of said.matchAll(new RegExp(LIMIT.source, 'g'))) index = hit.index;
+    for (const hit of said.matchAll(TEXT_LIMIT)) index = hit.index;
     if (index < 0) return null;
   }
   const m = RESETS.exec(said.slice(index));
@@ -349,7 +350,7 @@ function limitMessage(said: string, at: number, anchored: boolean): { resetsAt: 
   if (!m || (m[1] !== undefined && month < 0)) return { resetsAt: null };
   // A date: its clock time on that day, counted from the moment before it.
   const from = m[1] === undefined ? at : new Date(Number(m[3]), month, Number(m[2])).getTime() - 1;
-  return { resetsAt: nextClock(from, Number(m[4]), Number(m[5]), m[6] as string) };
+  return { resetsAt: boundedReset(nextClock(from, Number(m[4]), Number(m[5]), m[6] as string), at) };
 }
 
 export const codex = {

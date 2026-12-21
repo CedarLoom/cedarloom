@@ -7,6 +7,7 @@ import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync,
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { agent, workerOf, type Agent, type Worker } from '../agent/contract.mts';
+import { MAX_RESET_MS } from '../agent/usage.mts';
 import { capabilitiesAgent, checkReads, continuedBrief, git, inside, otherHolder, realOr, mergeArg, mergeInto, NUDGE, quoted, stateDir, workerEnv, workerSettings } from './plain.mts';
 import { clearRun, PR_FIELDS, readBrief, readResult, RESULT, type Result } from './worker-files.mts';
 import { createdSince, jobContainers, removeContainers } from './containers.mts';
@@ -88,8 +89,10 @@ const workerTerminal = (job: Job) => terminalsOf(job).find((t) => paneOf(t) === 
 // A safe unquoted shell argument (Orca terminal handles, e.g. term_abc123).
 const SAFE_ARG = /^[A-Za-z0-9._:-]+$/;
 
-// Reads the worker's rendered terminal screen through Orca and matches the agent provider's shared usage-limit patterns.
-// Uses the terminal's last output timestamp when Orca reports it so relative waits and clock times do not drift on later polls.
+// Reads the bottom non-empty lines of the worker's rendered terminal screen through Orca and matches the agent provider's shared
+// usage-limit patterns. Uses the terminal's last output timestamp when valid so relative waits and clock times do not drift on later polls.
+const MAX_EPOCH = 8.64e15 - MAX_RESET_MS;
+const TERMINAL_TAIL_LINES = 20;
 function terminalLimit(job: Job, terminal: Terminal): Limit | null {
   if (!job.agent) return null;
   const reader = agent(job.agent)?.limitInText;
@@ -102,8 +105,8 @@ function terminalLimit(job: Job, terminal: Terminal): Limit | null {
     throw e;
   }
   if (!Array.isArray(tail)) return null;
-  const output = tail.filter((line): line is string => typeof line === 'string').join('\n');
-  const at = typeof terminal.lastOutputAt === 'number' && Number.isFinite(terminal.lastOutputAt) && terminal.lastOutputAt > 0 ? terminal.lastOutputAt : Date.now();
+  const output = tail.filter((line): line is string => typeof line === 'string' && line.trim().length > 0).slice(-TERMINAL_TAIL_LINES).join('\n');
+  const at = typeof terminal.lastOutputAt === 'number' && Number.isFinite(terminal.lastOutputAt) && terminal.lastOutputAt > 0 && terminal.lastOutputAt <= MAX_EPOCH ? terminal.lastOutputAt : Date.now();
   const limit = reader(output, at);
   return limit ? { agent: job.agent, resetsAt: limit.resetsAt === null ? null : new Date(limit.resetsAt).toISOString() } : null;
 }

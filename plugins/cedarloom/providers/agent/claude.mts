@@ -2,7 +2,7 @@
 // usage-limit end and its signed-in usage reader through Claude Code's get_usage control request.
 import { program } from '../../core/git.mts';
 import type { Account, AgentUsage, Window, Windows, Worker, WorkerProvider } from './contract.mts';
-import { converse, iso, isObject, lastJson, nextClock, percent, reading, text, unknown } from './usage.mts';
+import { boundedReset, converse, iso, isObject, lastJson, nextClock, percent, reading, text, TEXT_PREFIX, unknown } from './usage.mts';
 
 const flags = ({ mode, model, effort }: Worker) => [...(mode === undefined ? [] : ['--permission-mode', mode]), ...(model === undefined ? [] : ['--model', model]), ...(effort === undefined ? [] : ['--effort', effort])];
 
@@ -47,6 +47,7 @@ async function readUsage(): Promise<AgentUsage> {
 // spend or credit limit is none. A time zone name after the time other than this machine's gives no reset.
 const LIMIT = /You['’]ve\s+hit\s+your\s+(?:(?:session|weekly|usage|opus|sonnet|haiku|fable)\s+)?limit\b/i;
 const ANCHORED_LIMIT = new RegExp(`^${LIMIT.source}`, 'i');
+const TEXT_LIMIT = new RegExp(`${TEXT_PREFIX}${LIMIT.source}`, 'gi');
 const RESETS = /\bresets\s+(?:(Sun|Mon|Tue|Wed|Thu|Fri|Sat)\s+)?(\d{1,2})(?::(\d{2}))?\s?(am|pm)\b(?:\s*\(([^)]+)\))?/i;
 
 function limitMessage(said: string, at: number, anchored: boolean): { resetsAt: number | null } | null {
@@ -55,12 +56,13 @@ function limitMessage(said: string, at: number, anchored: boolean): { resetsAt: 
     if (!ANCHORED_LIMIT.test(said)) return null;
     index = 0;
   } else {
-    for (const hit of said.matchAll(new RegExp(LIMIT.source, 'gi'))) index = hit.index;
+    for (const hit of said.matchAll(TEXT_LIMIT)) index = hit.index;
     if (index < 0) return null;
   }
   const m = RESETS.exec(said.slice(index));
   const local = !m?.[5] || m[5] === Intl.DateTimeFormat().resolvedOptions().timeZone;
-  return { resetsAt: m && local ? nextClock(at, Number(m[2]), Number(m[3] ?? 0), m[4] as string, m[1]) : null };
+  const parsed = m && local ? nextClock(at, Number(m[2]), Number(m[3] ?? 0), m[4] as string, m[1]) : null;
+  return { resetsAt: boundedReset(parsed, at) };
 }
 
 export const claude = {

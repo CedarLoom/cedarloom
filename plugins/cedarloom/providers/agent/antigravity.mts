@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { program } from '../../core/git.mts';
 import type { Account, AgentUsage, Worker, WorkerProvider } from './contract.mts';
-import { blank, call, iso, isObject, json, lastJson, LIST_MS, reading, text, unknown } from './usage.mts';
+import { blank, boundedReset, call, iso, isObject, json, lastJson, LIST_MS, reading, text, TEXT_PREFIX, unknown } from './usage.mts';
 
 const flags = ({ mode, model }: Worker) => [...(mode === 'auto' ? ['--mode', 'auto'] : mode === 'bypassPermissions' ? ['--dangerously-skip-permissions'] : []), ...(model === undefined ? [] : ['--model', model])];
 
@@ -43,13 +43,14 @@ const REVIEW_PROMPT = 'Read the file review.txt in the current folder in full wi
 
 // Shared usage-limit patterns: a TerminalQuotaError, "exhausted your capacity" or "quota reached", with "reset after 2h30m5s" or
 // "Resets in 37h29m20s". A RetryableQuotaError, a per-minute limit agy retries itself, is none.
-const LIMIT = /TerminalQuotaError|exhausted\s+your\s+capacity|quota\s+reached/i;
+const LIMIT = /TerminalQuotaError|(?:You\s+have\s+)?exhausted\s+your\s+capacity|(?:Individual\s+)?quota\s+reached/i;
+const TEXT_LIMIT = new RegExp(`${TEXT_PREFIX}(?:RESOURCE_EXHAUSTED:\\s*)?(?:${LIMIT.source})`, 'gi');
 const RESETS = /\breset(?:s)?\s+(?:after|in)\s+(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?/i;
 
-function limitMessage(said: string, at: number): { resetsAt: number | null } | null {
+function limitMessage(said: string, at: number, fromText: boolean): { resetsAt: number | null } | null {
   let hit: RegExpExecArray | undefined;
   let prevEnd = 0;
-  for (const m of said.matchAll(new RegExp(LIMIT.source, 'gi'))) {
+  for (const m of said.matchAll(fromText ? TEXT_LIMIT : new RegExp(LIMIT.source, 'gi'))) {
     if (hit) prevEnd = hit.index + hit[0].length;
     hit = m;
   }
@@ -62,7 +63,7 @@ function limitMessage(said: string, at: number): { resetsAt: number | null } | n
   }
   const m = RESETS.exec(said.slice(hit.index));
   const wait = m && (m[1] || m[2] || m[3]) ? ((Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0)) * 60 + Number(m[3] ?? 0)) * 1000 : null;
-  return { resetsAt: wait === null ? null : at + wait };
+  return { resetsAt: wait === null ? null : boundedReset(at + wait, at) };
 }
 
 export const antigravity = {
@@ -91,9 +92,9 @@ export const antigravity = {
     const last = lastJson(output, () => true)?.['error'];
     const e = typeof last === 'object' && last !== null ? last as Record<string, unknown> : typeof last === 'string' ? { message: last } : undefined;
     if (!e || e['type'] === 'RetryableQuotaError') return null;
-    return limitMessage(`${text(e['type'])}\n${text(e['message'])}`, at);
+    return limitMessage(`${text(e['type'])}\n${text(e['message'])}`, at, false);
   },
-  limitInText: (output, at) => limitMessage(output, at),
+  limitInText: (output, at) => limitMessage(output, at, true),
   readUsage,
   // A branch's hooks refuse a Codex worker only.
   refuseBranchHooks: () => {},

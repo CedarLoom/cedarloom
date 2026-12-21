@@ -319,7 +319,11 @@ export function limitEnd(job: Job, limit: Limit, jobs: Job[], accounts?: Config[
   writeJobs(jobs);
   // An interactive session provider (such as Orca) leaves the rate-limited agent open at its prompt: close it once the limit wait is recorded.
   try {
-    if (capabilitiesOf(job.sessionProvider, limit.agent).needsYou) provider(job.sessionProvider, 'stop', job.job);
+    if (capabilitiesOf(job.sessionProvider, limit.agent).needsYou) {
+      provider(job.sessionProvider, 'stop', job.job);
+      delete job.session;
+      writeJobs(jobs);
+    }
   } catch (e) {
     log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job} session not closed after usage limit: ${message(e)}`, 'warn');
   }

@@ -60,6 +60,10 @@ test('usage limit: each agent\'s limit output gives its reset, and no other end 
   assert.equal(agent('antigravity').limitInText('RetryableQuotaError: RESOURCE_EXHAUSTED: exhausted your capacity for this minute', at), null);
   assert.equal(agent('antigravity').limitInText('RetryableQuotaError: RESOURCE_EXHAUSTED: You have\nexhausted your capacity on this model. Your quota will reset after 45s.', at), null);
   assert.equal(agent('claude').limitInText('You\'ve hit your monthly spend limit', at), null);
+  // Mid-line code text does not match, and far-future resets are bounded to null.
+  assert.equal(agent('claude').limitInText('const msg = "You\'ve hit your session limit \u00b7 resets 2pm";', at), null);
+  assert.deepEqual(agent('antigravity').limitInText('Individual quota reached. Resets in 9999999999999h.', at), { resetsAt: null });
+  assert.deepEqual(agent('codex').limitInText('You\u2019ve hit your usage limit. Try again at Dec 31st, 9999 11:59 PM.', at), { resetsAt: null });
 });
 
 test('usage limit: a Claude result naming the usage limit and a reset at 14:00 pauses claude until 14:00 and continues on an antigravity candidate', () => {
