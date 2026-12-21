@@ -46,7 +46,7 @@ The capability lives in `plugins/cedarloom/providers/accounts/`:
 
 ## Extending the Accounts page
 
-In the CedarLoom app, the built-in Accounts page shows every local account and usage window supplied by `accounts` providers (Claude, Codex, Antigravity, OpenCode, and any extension-declared `accounts` provider). Approved extensions attach provider-specific controls and extra sections directly onto that page through three named UI slots ([decision 0015](../decisions/0015-app-extension-slots.md), [Extensions](../../site/docs/extensions.mdx#ui-slots)):
+In the CedarLoom app, the built-in Accounts page shows every local account and usage window supplied by `accounts` providers (Claude, Codex, Antigravity and OpenCode). Approved extensions attach provider-specific controls and extra sections directly onto that page through three named UI slots ([decision 0015](../decisions/0015-app-extension-slots.md), [Extensions](../../site/docs/extensions.mdx#ui-slots)):
 
 - `accounts.header`: toolbar actions, `stat` summary views, and global settings (such as `cswap`'s `apply-limits`, `five-hour-limit`, and `weekly-limit`).
 - `accounts.section`: extra `table`, `list`, `stat`, `chart`, or `cards` views, actions, and settings sections below the accounts table.

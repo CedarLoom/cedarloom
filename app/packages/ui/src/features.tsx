@@ -55,12 +55,14 @@ const ScopeBar = ({
 // Inline confirmation before turning off a feature marked as affecting security.
 const SecurityConfirm = ({
   feature,
+  configKey,
   scope,
   sending,
   confirm,
   cancel,
 }: {
   feature: string;
+  configKey: string;
   scope: ConfigScope;
   sending: boolean;
   confirm: () => void;
@@ -74,7 +76,7 @@ const SecurityConfirm = ({
     onConfirm={confirm}
     onCancel={cancel}
   >
-    <Code fz="xs">{`cedarloom config set --scope ${scope} features.${feature} false`}</Code>
+    <Code fz="xs">{`cedarloom config set --scope ${scope} ${configKey} false`}</Code>
   </ConfirmBox>
 );
 
@@ -147,6 +149,7 @@ const SwitchResult = ({
 // Inline confirmation, refusal alert, or post-change status line shown below a feature row.
 const RowFooter = ({
   feature,
+  configKey,
   on,
   scope,
   step,
@@ -155,6 +158,7 @@ const RowFooter = ({
   cancel,
 }: {
   feature: string;
+  configKey: string;
   on: boolean;
   scope: ConfigScope;
   step: Step;
@@ -166,6 +170,7 @@ const RowFooter = ({
     {on && (step === 'confirming' || step === 'sending-confirm') && (
       <SecurityConfirm
         feature={feature}
+        configKey={configKey}
         scope={scope}
         sending={step === 'sending-confirm'}
         confirm={confirm}
@@ -242,17 +247,16 @@ type PartChanged = { findings: FeatureSwitched['findings']; count: number };
 type PartProps = {
   client: Api;
   feature: string;
-  model: boolean;
   part: Part;
   states: FeatureStates;
   scope: ConfigScope;
 };
-const PartItem = ({ client, feature, model, part, states, scope }: PartProps): ReactNode => {
+const PartItem = ({ client, feature, part, states, scope }: PartProps): ReactNode => {
   const [step, setStep] = useState<PartStep>('idle');
   const [changed, setChanged] = useState<PartChanged | null>(null);
   const run = useFeatureSwitch(client);
-  const refusal = partRefusal(states, feature, part.key, scope);
-  const id = `setting-${part.key.replace('.', '-')}`;
+  const refusal = partRefusal(states, { feature, part: part.key, scope, on: !part.on });
+  const id = `setting-${part.key.replaceAll('.', '-')}`;
   const toggle = async (): Promise<void> => {
     setStep('sending');
     const result = await run(feature, scope, !part.on, part.key);
@@ -270,8 +274,8 @@ const PartItem = ({ client, feature, model, part, states, scope }: PartProps): R
           id={id}
           reasonId={`${id}-reason`}
           name={part.key}
-          row={{ model, effects: [], source: part.source }}
-          description={text('ui.settings.part-description', { feature })}
+          row={{ model: part.model, effects: [], source: part.source }}
+          description={text('ui.settings.part-description', { part: part.key.replace(/[^A-Za-z0-9]/g, '_') })}
           refusal={refusal}
         />
         <div className="feature-row-control">
@@ -306,18 +310,11 @@ const Parts = ({
   scope: ConfigScope;
 }): ReactNode =>
   row.parts.map((part) => (
-    <PartItem
-      key={part.key}
-      client={client}
-      feature={row.feature}
-      model={row.model}
-      part={part}
-      states={states}
-      scope={scope}
-    />
+    <PartItem key={part.key} client={client} feature={row.feature} part={part} states={states} scope={scope} />
   ));
 
-// One compact feature row: info on the left, Switch toggle on the right, and inline confirmation, status or error below.
+// One compact feature row: info on the left, Switch toggle on the right (when the feature itself switches), and inline
+// confirmation, status or error below.
 type ItemProps = {
   client: Api;
   row: FeatureRow;
@@ -328,7 +325,7 @@ type ItemProps = {
 };
 const FeatureItem = ({ client, row, states, scope, changed, onChanged }: ItemProps): ReactNode => {
   const { step, switchRef, toggle, confirm, cancel } = useRowToggle({ client, row, scope, onChanged });
-  const refusal = scopeRefusal(states, row.feature, scope, !row.on);
+  const refusal = row.key === null ? null : scopeRefusal(states, row.feature, scope, !row.on);
   const id = `setting-${row.feature}`;
   const reasonId = `${id}-reason`;
   const busy = step === 'sending' || step === 'sending-confirm' || step === 'confirming';
@@ -344,26 +341,31 @@ const FeatureItem = ({ client, row, states, scope, changed, onChanged }: ItemPro
           description={text('ui.settings.description', { feature: row.feature })}
           refusal={refusal}
         />
-        <div className="feature-row-control">
-          <Switch
-            ref={switchRef}
-            checked={row.on}
-            disabled={busy || refusal !== null}
-            aria-labelledby={id}
-            aria-describedby={refusal === null ? undefined : reasonId}
-            onChange={toggle}
-          />
-        </div>
+        {row.key !== null && (
+          <div className="feature-row-control">
+            <Switch
+              ref={switchRef}
+              checked={row.on}
+              disabled={busy || refusal !== null}
+              aria-labelledby={id}
+              aria-describedby={refusal === null ? undefined : reasonId}
+              onChange={toggle}
+            />
+          </div>
+        )}
       </div>
-      <RowFooter
-        feature={row.feature}
-        on={row.on}
-        scope={scope}
-        step={step}
-        changed={changed}
-        confirm={confirm}
-        cancel={cancel}
-      />
+      {row.key !== null && (
+        <RowFooter
+          feature={row.feature}
+          configKey={row.key}
+          on={row.on}
+          scope={scope}
+          step={step}
+          changed={changed}
+          confirm={confirm}
+          cancel={cancel}
+        />
+      )}
       <Parts client={client} row={row} states={states} scope={scope} />
     </div>
   );

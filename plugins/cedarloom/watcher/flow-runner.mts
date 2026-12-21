@@ -38,6 +38,7 @@ import { DEFAULT_STEP_SKILL, formatStepSkillBrief, resolveStepSkill, validateSki
 import { freshness, parseVerdict, ruleHashOf, type Standing, standing, type Verdict, VERDICTS } from '../core/verdict.mts';
 import { flowOf, unbound } from './run-journal.mts';
 import { classModels, overrideBelow, overrideStep, overrideSteps, REVIEWS, type OverrideStep, type RunModels } from '../core/model-override.mts';
+import { keptBranchRules } from './branch-rules.mts';
 import { branchKey, headChecks, type Candidate, type Cleaned, cleaned, cloneOf, committedConfig, type Config, type Job, labelsOf, live, log, message, missingJob, note, noteHeld, ownerLift, ownRepository, type Poll, readJobs, repoConfig, type Role, repositoryOf, sameLabel, trackerOf, WORKER, writeJobs } from './common.mts';
 import { isTaken, withBot } from './ends.mts';
 import { cachedThreshold, FOOTPRINT_REASON, footprintBetween } from './footprint.mts';
@@ -1287,7 +1288,7 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
       const all = headChecks(repo, push.headSha, provider.commitChecks(repo, push.headSha));
       return { reported: all.map((c) => c.name), checks: checkStates(withoutBots(all, () => repoConfig(repo)?.cfg.reviewBots.logins ?? [], () => all).checks) };
     });
-    const missing = read(`the rules of ${baseBranch}`, () => provider.branchRules(repo, baseBranch ?? '').requiredChecks).filter((name) => !reported.includes(name));
+    const missing = read(`the rules of ${baseBranch}`, () => keptBranchRules(provider, login, repo, baseBranch ?? '').requiredChecks).filter((name) => !reported.includes(name));
     if (!reported.length || missing.length) {
       if (Date.now() - Date.parse(push.at) < FIRST_CHECK_MS) return STEP_PENDING;
       throw new Error(`${missing.length ? `the required checks ${missing.join(', ')} were` : 'no check was'} reported on ${push.headSha} ${FIRST_CHECK_MS / 60_000} minutes after its push`);

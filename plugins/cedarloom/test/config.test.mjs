@@ -496,11 +496,13 @@ test('config: bench key: suites, k, maxTokens and auto come from the last of the
   ]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
-test('config: alerts.enabled and alerts.fix are on by default, off once any layer turns them off, and a project config may only turn them off', () => {
+test('config: alerts.enabled is on by default, alerts.fix is off by default, off once any layer turns them off, and a project config may only turn them off', () => {
   const resolved = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).alerts;
-  assert.deepEqual(resolved(undefined, undefined), { enabled: true, fix: true });
+  assert.deepEqual(resolved(undefined, undefined), { enabled: true, fix: false });
+  assert.deepEqual(resolved({ alerts: { fix: true } }, undefined), { enabled: true, fix: true });
+  assert.deepEqual(resolved({ owners: { owner: { alerts: { fix: true } } } }, undefined), { enabled: true, fix: true });
   assert.deepEqual(resolved({ alerts: { fix: true } }, { alerts: { fix: false } }), { enabled: true, fix: false });
-  assert.deepEqual(resolved({ repos: { 'owner/repo': { alerts: { enabled: false } } } }), { enabled: false, fix: true });
+  assert.deepEqual(resolved({ repos: { 'owner/repo': { alerts: { enabled: false } } } }), { enabled: false, fix: false });
   for (const [files, message] of [
     [{ user: { alerts: false } }, /alerts: must be an object/],
     [{ project: { alerts: { fix: true } } }, /alerts\.fix: a project config may only switch off/],
@@ -748,14 +750,46 @@ test('config: --json gives sources per key: the layer that decides each feature 
   assert.equal(printed.status, 0, printed.stderr);
   const { sources, featureDetails } = JSON.parse(printed.stdout);
   assert.deepEqual(featureDetails, {
-    rules: { value: true, default: true, layer: 'project', model: false, parts: [] },
-    guard: { value: true, default: true, layer: 'default', model: false, parts: [] },
-    away: { value: true, default: true, layer: 'default', model: false, parts: [] },
-    scores: { value: false, default: true, layer: 'local', model: false, parts: [] },
-    judge: { value: true, default: false, layer: 'user', model: true, parts: [{ key: 'scoring.auto', value: false, default: false, layer: 'default' }] },
-    bench: { value: true, default: false, layer: 'local', model: true, parts: [{ key: 'bench.auto', value: true, default: false, layer: 'user' }] },
-    kaizen: { value: false, default: false, layer: 'default', model: true, parts: [] },
+    rules: { key: 'features.rules', value: true, default: true, layer: 'project', model: false, scopes: ['user', 'owner', 'local', 'project'], project: 'on-only', offWins: false, parts: [] },
+    guard: { key: 'features.guard', value: true, default: true, layer: 'default', model: false, scopes: ['user', 'owner', 'local', 'project'], project: 'on-only', offWins: false, parts: [] },
+    away: { key: 'features.away', value: true, default: true, layer: 'default', model: false, scopes: ['user', 'owner', 'local', 'project'], project: 'on-only', offWins: false, parts: [] },
+    scores: { key: 'features.scores', value: false, default: true, layer: 'local', model: false, scopes: ['user', 'owner', 'local', 'project'], project: 'on-only', offWins: false, parts: [] },
+    judge: { key: 'features.judge', value: true, default: false, layer: 'user', model: true, scopes: ['user', 'owner', 'local'], project: null, offWins: false, parts: [{ key: 'scoring.auto', value: false, default: false, layer: 'default', model: true, scopes: ['user'], project: null, offWins: false }] },
+    bench: { key: 'features.bench', value: true, default: false, layer: 'local', model: true, scopes: ['user', 'owner', 'local'], project: null, offWins: false, parts: [{ key: 'bench.auto', value: true, default: false, layer: 'user', model: true, scopes: ['user'], project: null, offWins: false }] },
+    kaizen: { key: 'features.kaizen', value: false, default: false, layer: 'default', model: true, scopes: ['user'], project: null, offWins: false, parts: [] },
+    alerts: { key: 'alerts.enabled', value: false, default: true, layer: 'user', model: false, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only', offWins: true, parts: [{ key: 'alerts.fix', value: false, default: false, layer: 'project', model: true, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only', offWins: true }] },
+    monitor: { key: 'monitor.scripts', value: true, default: true, layer: 'default', model: false, scopes: ['user'], project: null, offWins: false, parts: [{ key: 'monitor.analyze', value: false, default: false, layer: 'default', model: true, scopes: ['user'], project: null, offWins: false }] },
+    schedules: {
+      key: null,
+      value: false,
+      default: false,
+      layer: 'default',
+      model: false,
+      scopes: [],
+      project: null,
+      offWins: false,
+      parts: [
+        { key: 'flow.triggers.maintain.enabled', value: false, default: false, layer: 'default', model: true, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only', offWins: false },
+        { key: 'flow.triggers.backlog.enabled', value: false, default: false, layer: 'default', model: true, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only', offWins: false },
+        { key: 'flow.triggers.maintain-merges.enabled', value: false, default: false, layer: 'default', model: true, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only', offWins: false },
+        { key: 'flow.triggers.backlog-merges.enabled', value: false, default: false, layer: 'default', model: true, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only', offWins: false },
+      ],
+    },
   });
+  // Narrowing a scheduled trigger's time in project config without setting enabled leaves its enabled part's layer on owner.
+  const narrowed = setup({
+    user: { monitor: { analyze: true }, owners: { owner: { alerts: { fix: true }, flow: { triggers: { maintain: { enabled: true } } } } } },
+    project: { flow: { triggers: { maintain: { at: 'Mon 05:00' } } } },
+  });
+  const narrowedOut = spawnSync(process.execPath, [script, '--repository', join(narrowed.project, 'cedarloom.json'), '--repo', 'owner/repo', '--json'], { encoding: 'utf8', env: { ...process.env, ...narrowed.env } });
+  assert.equal(narrowedOut.status, 0, narrowedOut.stderr);
+  const narrowedDetails = JSON.parse(narrowedOut.stdout).featureDetails;
+  const maintainPart = narrowedDetails.schedules.parts[0];
+  const alertsFixPart = narrowedDetails.alerts.parts[0];
+  const monitorAnalyzePart = narrowedDetails.monitor.parts[0];
+  assert.deepEqual([maintainPart.key, maintainPart.value, maintainPart.layer], ['flow.triggers.maintain.enabled', true, 'owner']);
+  assert.deepEqual([alertsFixPart.key, alertsFixPart.value, alertsFixPart.layer], ['alerts.fix', true, 'owner']);
+  assert.deepEqual([monitorAnalyzePart.key, monitorAnalyzePart.value, monitorAnalyzePart.layer], ['monitor.analyze', true, 'user']);
   assert.deepEqual(
     Object.fromEntries(['features.rules', 'features.scores', 'features.guard', 'monitor.scripts', 'monitor.mishaps', 'mode', 'maxWorkers', 'trustedAuthors', 'alerts.enabled', 'alerts.fix', 'merge', 'flow.triggers.build', 'labels.ready', 'daysKept', 'limits.maxWorkers', 'limits.maxOpenPullRequests'].map((key) => [key, sources[key]])),
     { 'features.rules': 'project', 'features.scores': 'local', 'features.guard': 'default', 'monitor.scripts': 'default', 'monitor.mishaps': 'user', mode: 'user', maxWorkers: 'user', trustedAuthors: 'local', 'alerts.enabled': 'user', 'alerts.fix': 'project', merge: 'local', 'flow.triggers.build': 'default', 'labels.ready': 'local', daysKept: 'default', 'limits.maxWorkers': 'project', 'limits.maxOpenPullRequests': 'user' },
@@ -906,6 +940,10 @@ test('config: answers: a built-in level asks from its class up and notifies belo
   // The guard's actions take every context's lists, as it cannot tell the repository a call reaches.
   const runs = scopes({ actions: { dispatch: { allow: [{ workflow: 'docs*.yml' }] } }, watch: { repos: { 'o/x': { actions: { dispatch: { allow: [{ workflow: '*.yml' }], block: [{ workflow: 'release.yml' }] } } } } } }).dispatch;
   assert.deepEqual(runs, { allow: [[{ workflow: 'docs*.yml' }], [{ workflow: 'docs*.yml' }], [{ workflow: '*.yml' }]], block: [{ workflow: 'release.yml' }] });
+  // release: its entries name a tag, a glob matched in the tag's case; a row without a class answer asks, as release is opt-in.
+  const tags = scopes({ actions: { release: { allow: [{ tag: 'v*' }], block: [{ tag: 'v2.*' }] } } }).release;
+  assert.deepEqual(['v1.0.0', 'v2.0.0', 'V1.0.0', 'rc-1', undefined].map((n) => inScope(tags, n)), [true, false, false, false, false]);
+  assert.throws(() => resolveConfig({ ...setup({ user: { actions: { release: { block: [{ workflow: 'x' }] } } } }), repo: 'owner/repo' }), /actions\.release\.block: must be a list of objects \{ "tag": "<glob>" \}/);
   // A config key is matched with the keys above it, and blocked where a block glob may match a key below it.
   const keys = { allow: [[{ key: 'models' }]], block: [{ key: 'models.build.*' }] };
   assert.deepEqual(['models.light', 'models', 'models.build', 'models.build.agent', 'notify'].map((k) => inScope(keys, k, true)), [true, false, false, false, false]);
@@ -975,11 +1013,12 @@ test('config: containerEngine docker is taken as podman is', () => {
 });
 
 test('config: notify.ntfy and notify.heartbeat are https URLs and containerEngine is an engine the machine checks know, in the user config only', () => {
-  assert.doesNotThrow(() => resolveConfig({ ...setup({ user: { notify: { ntfy: 'https://ntfy.sh/cl-3f9a1c7e5b2d4086', heartbeat: 'https://hc-ping.com/0d2b3c4e-5f60-4a7b-8c9d-0e1f2a3b4c5d' }, containerEngine: 'podman' } }), repo: 'owner/repo' }));
+  assert.doesNotThrow(() => resolveConfig({ ...setup({ user: { notify: { ntfy: 'https://ntfy.sh/cl-3f9a1c7e5b2d4086', heartbeat: 'https://hc-ping.com/0d2b3c4e-5f60-4a7b-8c9d-0e1f2a3b4c5d', providers: ['chat/post'] }, containerEngine: 'podman' } }), repo: 'owner/repo' }));
   for (const [files, message] of [
     ...['http://ntfy.sh/topic', 'https://ntfy.sh/', 'https://ntfy.sh/topic?x=1', 'https://user:pw@ntfy.sh/topic', 'ntfy.sh/topic', 7].map((ntfy) => [{ user: { notify: { ntfy } } }, /notify\.ntfy: must be the https URL of an ntfy topic/]),
     ...['http://hc-ping.com/uuid', 'https://hc-ping.com/', 'https://hc-ping.com/uuid?create=1', 'https://hc-ping.com/uuid?', 'https://hc-ping.com/uuid#', ' https://hc-ping.com/uuid', 'https://hc-ping.com//', 'ftp://hc-ping.com/uuid'].map((heartbeat) => [{ user: { notify: { heartbeat } } }, /notify\.heartbeat: must be the https ping URL of a heartbeat check/]),
-    [{ user: { notify: { email: 'a@b.c' } } }, /notify\.email: unknown key, expected one of ntfy, heartbeat, command/],
+    [{ user: { notify: { email: 'a@b.c' } } }, /notify\.email: unknown key, expected one of ntfy, heartbeat, command, providers/],
+    ...[['slack'], ['chat/post', 'chat/post'], 'chat/post'].map((providers) => [{ user: { notify: { providers } } }, /notify\.providers: must be a list of <extension id>\/<provider>, each once/]),
     [{ project: { notify: { ntfy: 'https://ntfy.sh/topic' } } }, /cedarloom\.json: notify: user-only/],
     [{ user: { containerEngine: 'kubectl' } }, /containerEngine: must be "podman" or "docker"/],
     [{ project: { containerEngine: 'podman' } }, /cedarloom\.json: containerEngine: user-only/],

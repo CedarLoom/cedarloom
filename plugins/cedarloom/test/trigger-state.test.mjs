@@ -101,7 +101,7 @@ test('trigger dedup: processes racing on one event start one run', async (t) => 
 test('trigger dedup: bad input and a state file that is not one fail closed', (t) => {
   const env = makeEnv(t);
   const run = { ...event(), runId: 'r1' };
-  for (const bad of [{ repo: 'acme' }, { trigger: 'Ready' }, { dedupKey: 'a key' }, { cursor: '' }, { runId: '../x' }]) {
+  for (const bad of [{ repo: 'ac me' }, { trigger: 'Ready' }, { dedupKey: 'a key' }, { cursor: '' }, { runId: '../x' }]) {
     assert.throws(() => startTriggered({ ...run, ...bad }, started(env), { env }), undefined, JSON.stringify(bad));
   }
   assert.throws(() => advanceCursor('acme/app', 'labelled', 'issue.labeled', 'a b', { env }), /cursor/);

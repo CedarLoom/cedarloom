@@ -434,19 +434,14 @@ const BOARD_EVENTS: readonly TriggerEvent[] = [...FORGE_EVENTS, 'issue.status-ch
 // The matrix rows of an issue provider beside its operations and events (docs/providers/matrix.md), each by its description.
 export const ISSUE_FEATURES = {
   selfHosted: 'A self-hosted instance, through the host variable',
-  doctorLogin: "cedarloom doctor checks the issue provider's login",
 } as const;
 export type IssueRow = keyof IssueProvider | TriggerEvent | keyof typeof ISSUE_FEATURES;
 
-const ANSWER = { level: 'unbuilt', note: 'cedarloom answer reads questions through the GitHub issue provider alone; the host has comments and label history', issue: 2525 } as const;
-const LOGIN = { level: 'unbuilt', note: "the issue contract has no login operation; cedarloom doctor checks the repository provider's", issue: 2525 } as const;
 const NO_STATUS = { level: 'host', note: 'issues have no workflow status' } as const;
-const GITEA_ISSUE_SUPPORT = (api: string): Partial<Record<IssueRow, Support>> => ({
+const GITEA_ISSUE_SUPPORT: Partial<Record<IssueRow, Support>> = {
   'issue.status-changed': NO_STATUS,
   close: { level: 'emulated', note: 'a duplicate gets the duplicate label and is closed' },
-  questionRead: { ...ANSWER, source: api },
-  doctorLogin: LOGIN,
-});
+};
 
 // The issue providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), the variables of its
 // CLI, the trigger events it reports and the matrix rows it does not support natively.
@@ -455,25 +450,16 @@ export const ISSUE_PROVIDERS: Record<string, HostedProvider<IssueRow>> = {
     'issue.status-changed': { ...NO_STATUS, source: 'https://docs.github.com/en/rest/issues/issues' },
   } },
   linear: { experimental: true, guarded: true, env: LINEAR_ENV, supportedEvents: BOARD_EVENTS, support: {
-    questionRead: { ...ANSWER, source: 'https://linear.app/developers/graphql' },
-    doctorLogin: { ...LOGIN, source: 'https://linear.app/developers/graphql' },
     selfHosted: { level: 'host', note: 'Linear is a cloud service; LINEAR_HOST only moves the API host' },
   } },
   jira: { experimental: true, guarded: true, env: JIRA_ENV, supportedEvents: BOARD_EVENTS, support: {
     createLabel: { level: 'emulated', note: 'a label exists once an issue carries it' },
-    questionRead: { ...ANSWER, source: 'https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-comments/' },
-    doctorLogin: { ...LOGIN, source: 'https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-myself/' },
   } },
-  gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: BOARD_EVENTS, support: {
-    questionRead: { ...ANSWER, source: 'https://docs.gitlab.com/api/notes/' },
-    doctorLogin: LOGIN,
-  } },
-  gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: FORGE_EVENTS, support: GITEA_ISSUE_SUPPORT(GITEA_API) },
-  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: FORGE_EVENTS, support: GITEA_ISSUE_SUPPORT(FORGEJO_API) },
+  gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: BOARD_EVENTS, support: {} },
+  gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: FORGE_EVENTS, support: GITEA_ISSUE_SUPPORT },
+  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: FORGE_EVENTS, support: GITEA_ISSUE_SUPPORT },
   azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: BOARD_EVENTS, support: {
     createLabel: { level: 'emulated', note: 'a tag exists once a work item carries it' },
-    questionRead: { ...ANSWER, source: 'https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/comments/get-comments?view=azure-devops-rest-7.1-preview' },
-    doctorLogin: LOGIN,
   } },
 };
 
@@ -586,12 +572,17 @@ export type IssueProvider = {
   // The names of repo's labels; null where the tracker keeps no list of them.
   labelNames(repo: string): string[] | null;
 
+  // The authenticated account's login (repo: the repository it is asked for, where the host takes one: Azure DevOps names the
+  // organization in it), and its permission (ADMIN, MAINTAIN, WRITE, TRIAGE, READ) on repo, '' where the tracker names none.
+  login(repo?: string): string;
+  viewerPermission(repo: string): string;
   // The comments of an issue or pull request, oldest first; a comment on an issue, returning its link.
   comments(repo: string, n: number, cached: boolean): IssuePost[];
   comment(repo: string, n: number, body: string): string;
   // An issue or pull request as cedarloom answer reads it again before it posts the owner's choice (core/question.mts): repo the
   // repository that holds it now, label with its last addition and removal as needsHuman, its newest 100 comments and label events, older
-  // pages too while it is open, carries label and the viewer can push. Only GitHub's provider reads one; the others refuse it.
+  // pages too while it is open, carries label and the viewer can push. The other providers build it from their own operations
+  // (question-read.mts), which names no author for a post that anyone but the viewer edited.
   questionRead(repo: string, n: number, label: string): QuestionRead;
   // The trigger events of repo (core/trigger-events.mts EventReader), for each event supportedEvents names.
   triggerEvents: EventReader;

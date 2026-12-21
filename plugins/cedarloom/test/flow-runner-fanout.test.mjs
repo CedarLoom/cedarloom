@@ -278,7 +278,7 @@ test('alert flow run: an open alert with a patched version, also one alerts.json
     try { cycle(memory()); } finally { console.log = log; }
   };
   try {
-    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), sandbox: 'none', watch: { repos: { 'o/r': { path: dir } } }, flow: { select: [{ when: {}, template: 'alert-fix' }] } }));
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), sandbox: 'none', alerts: { fix: true }, watch: { repos: { 'o/r': { path: dir } } }, flow: { select: [{ when: {}, template: 'alert-fix' }] } }));
     gh({ answers: alerting });
     // A worker no job or run lists any more, which ended without a pull request or an owner issue, holds the alert no longer.
     writeFileSync(alertsFile, JSON.stringify({ 'o/r dependabot-7-fix': { job: 'gone-worker' } }));
@@ -342,7 +342,7 @@ if (args[0] === 'start') {
   let s = { status: 'running', result: null };
   try { s = JSON.parse(readFileSync(file('status-' + args[1] + '.json'), 'utf8')); } catch {}
   console.log(JSON.stringify(args[0] === 'capabilities' ? { permissionMode: true, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: false, limit: false, link: false, account: false, worktree: false }
-    : args[0] === 'status' ? { job: args[1], ...s } : { job: args[1], removed: true, stopped: true }));
+    : args[0] === 'status' ? { job: args[1], ...s } : args[0] === 'cleanup' ? { job: args[1], removed: true } : { job: args[1], stopped: true }));
 }
 `, { id: 'flat-session' });
   const body = '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n';

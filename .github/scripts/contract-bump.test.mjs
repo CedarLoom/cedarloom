@@ -77,3 +77,9 @@ test('contract check: a break needs the title marked breaking', () => {
   // A schema this pull request changes breaks the release's, whatever main holds.
   assert.deepEqual(contractErrors({ version: v(1, 2), schemas: head.schemas }, { version: v(1, 2), schemas: schemas({ 'todo.schema.json': todo, 'list.schema.json': '{"type":"string"}' }) }, v(2, 0), 'feat(cli): more', released), [error]);
 });
+
+test('contract derive: a provider schema binds both sides, so a new field takes the major and an annotation the minor', () => {
+  const provider = (extra) => schemas({ 'providers/notify.schema.json': `{"$defs":{"send.output":{"type":"object","additionalProperties":false,"properties":{"sent":{"type":"boolean"}${extra}}}}}` });
+  assert.deepEqual(derive(v(1, 2), provider(''), provider(',"reason":{"type":"string"}')), v(2, 0));
+  assert.deepEqual(derive(v(1, 2), provider(''), schemas({ 'providers/notify.schema.json': '{"description":"notify","$defs":{"send.output":{"type":"object","additionalProperties":false,"properties":{"sent":{"type":"boolean"}}}}}' })), v(1, 3));
+});

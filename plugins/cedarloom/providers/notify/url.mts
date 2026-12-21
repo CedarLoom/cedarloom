@@ -9,7 +9,7 @@ export const failure = (e: unknown) => escaped(String((e as { stderr?: string })
 
 // The user config's notify value of key, read here at each notice, as the file may have changed since the loader read it at the poll's
 // start; an unreadable file sends nothing and is logged as `<what> not sent`.
-export function userNotify(userFile: string | undefined, key: 'ntfy' | 'heartbeat' | 'command', what: string, log: Log): unknown {
+export function userNotify(userFile: string | undefined, key: 'ntfy' | 'heartbeat' | 'command' | 'providers', what: string, log: Log): unknown {
   if (userFile === undefined) return undefined;
   try {
     return (JSON.parse(readFileSync(userFile, 'utf8')) as { notify?: Record<string, unknown> }).notify?.[key];

@@ -25,7 +25,6 @@ export function installSessionProvider(scriptSource, opts = {}) {
     id = 'test-session',
     provider = 'fake',
     capability = 'session',
-    output = { type: 'object' },
     approved = true,
     settings,
     settingsValues,
@@ -50,7 +49,7 @@ export function installSessionProvider(scriptSource, opts = {}) {
     id,
     version: '1.0.0',
     description: `Test session provider ${id}/${provider}.`,
-    providers: [{ name: provider, capability, argv: ['bin/run.sh'], output }],
+    providers: [{ name: provider, capability, argv: ['bin/run.sh'] }],
     ...(settings ? { settings } : {}),
   };
   writeFileSync(join(extDir, 'cedarloom-extension.json'), `${JSON.stringify(manifest, null, 2)}\n`);
