@@ -11,7 +11,7 @@ import { installSessionProvider } from './ext-provider.mjs';
 import { buildFirst, cycles, sshOrigin } from './flow-start.mjs';
 import { initRepo } from './git-repo.mjs';
 import { SPEC } from './spec.mjs';
-import { adoptRed, brief, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, heldFiles, mergeConflicts, mergeHold, moreOf, pace, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd, releaseCause, releaseOf, releaseThing, RELEASE_PROVIDERS, skipReason } from '../watcher/watch.mts';
+import { adoptRed, brief, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, heldFiles, mergeConflicts, mergeHold, moreOf, pace, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd, releaseCause, releaseOf, releasePasses, labelsAddedBy, releaseThing, RELEASE_PROVIDERS, skipReason } from '../watcher/watch.mts';
 import { trusts } from '../core/precheck.mts';
 import { labelRisk, workerBrief } from '../watcher/ready.mts';
 import { acceptPlan } from '../watcher/plan.mts';
@@ -1906,6 +1906,39 @@ test('watch: a provider table names the release pull requests, only where the re
   assert.equal(inScope({ allow: [[{ tag: 'v*' }]], block: [] }, thing), false);
   assert.notEqual(skipReason(pr(), false, LABELS, release(CHANGESETS, false)), null);
   assert.equal(skipReason(pr(), false, LABELS, release(CHANGESETS, true)), null);
+});
+
+test('watch: a release passes only where the config is on the default branch and the row is at never, an allow entry counts only labels a trusted login added, a block entry any label', () => {
+  const view = { headRefName: 'changeset-release/main', title: 'Version Packages', labels: [{ name: 'release' }, { name: 'ready' }] };
+  const trusted = () => [{ name: 'ready' }];
+  const passes = (allow, block, over = {}) => releasePasses({ provider: CHANGESETS, configured: [CHANGESETS], never: true, scope: { allow, block }, pr: view, trusted, ...over });
+  assert.equal(passes([], []), true);
+  assert.equal(passes([], [], { configured: [PLEASE] }), false);
+  assert.equal(passes([], [], { configured: [] }), false);
+  assert.equal(passes([], [], { never: false }), false);
+  assert.equal(passes([[{ provider: 'changesets' }]], []), true);
+  assert.equal(passes([[{ label: 'ready' }]], []), true);
+  assert.equal(passes([[{ label: 'release' }]], []), false);
+  assert.equal(passes([[{ label: 'release' }]], [], { trusted: () => [{ name: 'release' }] }), true);
+  assert.equal(passes([], [{ label: 'release' }]), false);
+  assert.equal(passes([], [{ label: 'release' }], { trusted: () => [] }), false);
+  assert.equal(passes([[{ provider: 'changesets' }]], [{ title: 'Version *' }]), false);
+  // A trusted label the pull request no longer has counts for nothing.
+  assert.equal(passes([[{ label: 'gone' }]], [], { trusted: () => [{ name: 'gone' }] }), false);
+  // The trusted labels are read only where an allow entry names a label and the pull request has one.
+  const unread = () => { throw new Error('read'); };
+  passes([], [], { trusted: unread });
+  assert.equal(passes([[{ provider: 'changesets' }]], [], { trusted: unread }), true);
+  assert.equal(passes([[{ label: 'ready' }]], [], { pr: { ...view, labels: [] }, trusted: unread }), false);
+});
+
+test('watch: the labels a trusted login added last and left unchanged are the pull request\'s trusted labels', () => {
+  const at = '2026-12-20T10:00:00.000Z';
+  const added = (label, actor, labelUpdatedAt = at) => ({ label, actor, at, labelUpdatedAt });
+  const history = { labels: ['release', 'Ready', 'late', 'renamed', 'gone'], added: [added('release', 'someone'), added('release', 'maint'), added('ready', 'maint'), added('late', 'maint'), added('late', 'someone'), added('renamed', 'maint', '2026-12-21T10:00:00.000Z'), added('gone', null)] };
+  const maint = (login) => login === 'maint';
+  assert.deepEqual(labelsAddedBy(history, maint), [{ name: 'release' }, { name: 'Ready' }]);
+  assert.deepEqual(labelsAddedBy(null, maint), []);
 });
 
 test('labelRisk: the highest risk label raises the class whoever added it, and lowers it only where the owner added it last', () => {

@@ -35,6 +35,7 @@ test('schedules: maintain files one plan of its findings, adds a later run\'s ne
     const [group, sub, n] = args;
     const flag = (name) => args[args.indexOf(name) + 1];
     if (group === 'issue' && sub === 'list') return JSON.stringify(Object.entries(issues).filter(([, i]) => i.labels.includes(flag('--label'))).map(([number, i]) => ({ ...i, number: Number(number), url: `https://github.com/acme/app/issues/${number}`, labels: i.labels.map((name) => ({ name })) })));
+    if (group === 'issue' && sub === 'view') return JSON.stringify({ createdAt: '2026-12-14T04:00:00Z', ...issues[n], labels: issues[n].labels.map((name) => ({ name })) });
     if (group === 'issue' && sub === 'create') {
       issues[++next] = { state: 'OPEN', title: flag('--title'), body: input, labels: args.flatMap((a, k) => (args[k - 1] === '--label' ? [a] : [])) };
       return `https://github.com/acme/app/issues/${next}\n`;
