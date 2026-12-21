@@ -1,5 +1,5 @@
 // The owner's model overrides on this machine (docs/watcher/start-order.md#model-override): overrides.json in the watcher's state folder,
-// by task as the queue writes it (owner/repo#n, KEY-n, ignoring case), each { from: cli | app, at, texts: model:<value> | effort:<value> }.
+// by task as the queue writes it (owner/repo#n, KEY-n, ignoring case), each { from: cli | app, at, texts: model:<value> | effort:<value> | vendor:<value> }.
 // `cedarloom model` edits it (cedarloom.mts modelCommand), under its lock; a task's start reads it (issues.mts runModels).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

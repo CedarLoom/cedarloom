@@ -10,6 +10,7 @@ import { elapsedText, progressOf } from './run-progress.ts';
 import { findingsSum } from './score-parts.ts';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
+import { askedName, candidateName } from './override-names.ts';
 import { Section } from './section.tsx';
 import { durationText, tokensText } from './task-format.ts';
 import { type Task, taskKey } from './task-measures.ts';
@@ -140,12 +141,10 @@ const modelRows = ({ runId, models }: Run): [string, ...ReactNode[]][] => [
     return [
       `${runId} ${role}`,
       role,
-      set === undefined
-        ? text('ui.model.class')
-        : set.candidates.map(({ agent, model, effort }) => [agent, model, effort].filter(Boolean).join(' ')).join(', '),
+      set === undefined ? text('ui.model.class') : set.candidates.map(candidateName).join('; '),
       set === undefined
         ? text('ui.model.source', { from: 'class', by: '' })
-        : text('ui.model.source', { from: set.from, by: set.by ?? '' }),
+        : `${text('ui.model.source', { from: set.from, by: set.by ?? '' })}: ${set.asked.map((asked) => askedName(asked, {})).join(', ')}`,
     ];
   }),
   ...(models?.ignored ?? []).map(({ what, why }, index): [string, ...ReactNode[]] => [

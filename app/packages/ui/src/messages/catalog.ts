@@ -548,22 +548,31 @@ export const MESSAGE_IDS = [
   'ui.logs.none',
   'ui.logs.since',
   'ui.merge-state',
-  'ui.model.choice',
   'ui.model.class',
   'ui.model.clear',
   'ui.model.current',
   'ui.model.default',
+  'ui.model.discard',
+  'ui.model.effort-name',
+  'ui.model.grade-name',
+  'ui.model.graded',
   'ui.model.ignored',
   'ui.model.loading',
+  'ui.model.named',
   'ui.model.none',
   'ui.model.not-waiting',
   'ui.model.open',
+  'ui.model.pair',
   'ui.model.pick',
   'ui.model.placeholder',
   'ui.model.reading',
+  'ui.model.scope-name',
   'ui.model.set',
   'ui.model.source',
+  'ui.model.step-clear',
+  'ui.model.step-set',
   'ui.model.unread',
+  'ui.model.vendor-name',
   'ui.nav',
   'ui.nav.close',
   'ui.nav.group',
@@ -1494,22 +1503,31 @@ export interface MessagePlaceholders {
   'ui.logs.none': never;
   'ui.logs.since': 'since';
   'ui.merge-state': 'state';
-  'ui.model.choice': 'scope' | 'value';
   'ui.model.class': never;
   'ui.model.clear': never;
   'ui.model.current': 'from' | 'texts';
   'ui.model.default': never;
+  'ui.model.discard': never;
+  'ui.model.effort-name': 'effort';
+  'ui.model.grade-name': 'grade';
+  'ui.model.graded': 'grade' | 'models';
   'ui.model.ignored': never;
   'ui.model.loading': never;
+  'ui.model.named': 'kind' | 'scope' | 'value';
   'ui.model.none': never;
   'ui.model.not-waiting': never;
   'ui.model.open': 'issue' | 'label';
-  'ui.model.pick': 'issue' | 'kind';
+  'ui.model.pair': 'grade' | 'vendor';
+  'ui.model.pick': 'issue' | 'kind' | 'scope';
   'ui.model.placeholder': 'kind';
   'ui.model.reading': never;
+  'ui.model.scope-name': 'scope';
   'ui.model.set': never;
   'ui.model.source': 'by' | 'from';
+  'ui.model.step-clear': 'issue' | 'scope';
+  'ui.model.step-set': 'issue' | 'scope';
   'ui.model.unread': never;
+  'ui.model.vendor-name': 'vendor';
   'ui.nav': never;
   'ui.nav.close': never;
   'ui.nav.group': 'group';
