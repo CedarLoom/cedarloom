@@ -1,2 +1,2 @@
-# The flat layout: the plugin-checks job of ci.yml puts node_modules/@anthropic-ai/claude-code-linux-x64 on PATH.
+# The flat layout: the static and srt-linux jobs of ci.yml put node_modules/@anthropic-ai/claude-code-linux-x64 on PATH.
 nodeLinker: hoisted
