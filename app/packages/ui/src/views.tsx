@@ -252,7 +252,12 @@ const routeTree = root.addChildren([
 // the window, so the page's error report, which listens there, is told here.
 const ViewFailed = ({ error }: ErrorComponentProps) => {
   useEffect(() => {
-    dispatchEvent(new ErrorEvent('error', { message: error instanceof Error ? error.message : String(error) }));
+    // After the effects of this commit, so the report's listener, which a parent installs, is there for a view that fails at once.
+    const later = setTimeout(
+      () => dispatchEvent(new ErrorEvent('error', { message: error instanceof Error ? error.message : String(error) })),
+      0,
+    );
+    return () => clearTimeout(later);
   }, [error]);
   return <Failed message={text('ui.view.failed')} focus />;
 };
