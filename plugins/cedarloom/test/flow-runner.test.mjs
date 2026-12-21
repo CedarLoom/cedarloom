@@ -725,6 +725,10 @@ test('flow runner checks gate app: a check its base branch binds to an app passe
   const newer = { ...fromApp(1), startedAt: '2026-12-01T10:05:00Z' };
   const hidden = await run(bound, [failedRun, newer]);
   assert.deepEqual([hidden.outcome, hidden.steps.at(-1).status], [null, 'running']);
+  // Two bindings of one name are judged each: the newer green run of one app does not hide the other's failed run.
+  const twice = [['repos/o/r/rules/branches/main', [15368, 1].map((id) => JSON.stringify({ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'build', integration_id: id }] } })).join('\n')], ['repos/o/r/branches/main', '{}']];
+  const split = await run(twice, [failedRun, newer]);
+  assert.deepEqual([split.outcome, split.steps.at(-1).status], [null, 'running']);
   const passed = await run(bound, [status, fromApp(15368)]);
   assert.deepEqual([passed.outcome, passed.steps.at(-1).transition], ['done', 'approved']);
   // Classic protection binds by app_id; -1 and null take any source.
