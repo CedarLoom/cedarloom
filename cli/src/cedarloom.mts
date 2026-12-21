@@ -9,6 +9,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
+import { changeOf, type ConfigChange, record } from './actions.mts';
 import { run, runLine } from './process.mts';
 import { AGENTS, type Command, type Doc, edit, isObject, keyOf, parse, REPO, same, Usage, USAGE } from './command.mts';
 import { agentIn, agentLine, allowMismatch, agySkillsInstall, below, claudeExtraMarketplaceFile, claudeHasKnownMarketplace, claudeLoadErrors, claudeMarketplaceLocation, claudeUserMarketplaceRef, configIn, configsOf, host, hostEach, installedList, installOf, type Labels, labelsFor, labelsOf, loaderPath, MARKETPLACE, onPath, PACKAGE, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, pluginFolder, pluginInstall, readSkillsPin, REPO_SOURCE, repoConfigOf, type Resolved, resolved, type SkillsPin, stateFolder, userFile, VERSION, versionOf, watcher, watcherAsync, pluginScript, configuredHosts } from './plugin.mts';
@@ -22,6 +23,7 @@ function claudeSkillsInstalled(pin: SkillsPin): boolean {
 // watcher's own loader accepted the result, through a temporary file and a rename, config set and setup keeping the file it replaces
 // as <file>.bak, and wakes a running watcher so it reads it.
 // planned: for setup, the user config's bytes its plan was made from, null for none.
+let configChange: ConfigChange | undefined;
 function write(c: Command | Command[], planned?: Buffer | null, quiet = false) {
   const one = Array.isArray(c) ? undefined : c;
   const scope = one?.name === 'config set' ? one.scope : 'user';
@@ -58,6 +60,8 @@ function write(c: Command | Command[], planned?: Buffer | null, quiet = false) {
   // The local scope writes the repository's repos section, the owner scope its owner's owners section, each found ignoring case.
   const sectionOf = (name: 'repos' | 'owners', key: string) => [name, keyOf(isObject(doc[name]) ? doc[name] : {}, key)];
   const section = repo && scope === 'local' ? sectionOf('repos', repo) : repo && scope === 'owner' ? sectionOf('owners', repo.split('/')[0]!) : [];
+  // edit changes doc in place.
+  const before = structuredClone(doc);
   let edited: Doc;
   try { edited = edit(doc, one?.name === 'config set' && section.length ? { ...one, key: [...section, ...one.key] } : c); } catch (e) { throw new Error(`${file}: ${(e as Error).message}`); }
   const next = `${JSON.stringify(edited, null, 2)}\n`;
@@ -91,6 +95,7 @@ function write(c: Command | Command[], planned?: Buffer | null, quiet = false) {
   const backup = (!one || one.name === 'config set') && old ? `${target}.bak` : undefined;
   if (backup && old) replaceFile(`${backup}.tmp`, backup, old.bytes, scope === 'project', old.mode);
   replaceFile(`${target}.tmp`, target, next, scope === 'project', old?.mode ?? (scope === 'project' ? undefined : 0o600));
+  configChange = changeOf(scope, c, before, edited, section, repo);
   if (!quiet) {
     console.log(`written: ${file}`);
     if (backup) console.log(`backup: ${backup}`);
@@ -1542,7 +1547,7 @@ async function main(c: Command) {
       else console.log(`${c.trigger}: removed from the ${c.scope} config`);
       return;
     }
-    case 'tasks': case 'choices': {
+    case 'tasks': case 'choices': case 'history': {
       const out = run(process.execPath, [pluginScript('watcher', `${c.name}.mts`), ...c.args], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || `the watcher's ${c.name} failed`);
       return process.stdout.write(out.stdout);
@@ -1611,10 +1616,15 @@ async function main(c: Command) {
 // Compared as real paths: npm links the command to this file.
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain()) {
+  let command: Command | undefined, refusal: string | undefined;
   try {
-    await main(parse(process.argv.slice(2)));
+    command = parse(process.argv.slice(2));
+    await main(command);
+    if (process.exitCode) refusal = `exit status ${process.exitCode}`;
   } catch (e) {
     console.error(e instanceof Usage ? `${e.message}\n\n${USAGE}` : (e as Error).message);
     process.exitCode = e instanceof Usage ? 2 : 1;
+    refusal = (e as Error).message;
   }
+  if (command) record(command, refusal, configChange);
 }
