@@ -353,9 +353,9 @@ export function nextCleanup(last: number, time: string): number {
 }
 
 // The watcher's records past watch.logDays (cutoff, an ISO time) go: the log parts moved before it, the lines of sessions.jsonl in
-// state written before it, the events of each task in dir's tasks.jsonl whose newest event is older, each action log of dir
+// state written before it, the events of each task in dir's tasks.jsonl whose newest event is older, each recorded action (actions.jsonl), each action log of dir
 // (hooks/guard/action-log.mts) of a day before it and each salvage folder in state's salvage folder last changed before it. A session line without a time stays. Each file is written whole through a rename. Returns what went, by file, for the log.
-// shortcut: a session line a hook appends between the read and the rename is lost; take a lock both sides honor if that matters.
+// shortcut: a session line a hook or an action line a cedarloom command appends between the read and the rename is lost; take a lock both sides honor if that matters.
 export function retain(dir: string, state: string, cutoff: string): string[] {
   const done: string[] = [];
   const parts = dropParts(dir, cutoff);
@@ -377,6 +377,13 @@ export function retain(dir: string, state: string, cutoff: string): string[] {
   if (kept.length < lines.length) {
     rewrite(sessions, kept);
     done.push(`${lines.length - kept.length} session lines`);
+  }
+  const recorded = join(dir, 'actions.jsonl');
+  const acted = rows<{ at: string }>(recorded);
+  const fresh = acted.filter((l) => !old(l.at));
+  if (fresh.length < acted.length) {
+    rewrite(recorded, fresh);
+    done.push(`${acted.length - fresh.length} recorded actions`);
   }
   const actions = names(dir).filter((name) => (/^actions-(\d{4}-\d{2}-\d{2})\.jsonl$/.exec(name)?.[1] ?? '\uffff') < cutoff.slice(0, 10));
   for (const name of actions) rmSync(join(dir, name), { force: true });
