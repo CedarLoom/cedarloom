@@ -1123,7 +1123,8 @@ export function cycle(memory: Memory) {
   try { pollLeftover(poll, repos); } catch (e) { note(poll, 'leftover run', message(e), 'error'); }
   for (const [key, pool] of Object.entries(pools)) {
     const id = key.split('@')[0]!;
-    const reaped = reapIdle({ pool, running: jobs.filter((j) => j.modelServer === id && !j.handled && running.has(live(j))).length, stop: () => stopServer(id, pool.ref) });
+    // A retired server counts only the job it had: jobs name the id, which another server now has.
+    const reaped = reapIdle({ pool, running: key === id ? jobs.filter((j) => j.modelServer === id && !j.handled && running.has(live(j))).length : Number(pool.activeJob !== null), stop: () => stopServer(id, pool.ref) });
     if (reaped.action === 'stopped') log(`${key}: stopped the idle model server`);
     else if (reaped.action === 'stop-failed') log(`${key}: could not stop the idle model server: ${reaped.reason}`, 'warn');
     if (reaped.action === 'stopped' && key !== id) delete pools[key];

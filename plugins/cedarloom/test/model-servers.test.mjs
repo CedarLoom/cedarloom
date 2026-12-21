@@ -65,11 +65,20 @@ test('model-server routing: each server stops on the first poll with no routine 
   assert.deepEqual(reapIdle({ pool: p.colab, running: 0, stop: stop('colab') }), { action: 'stopped' });
   assert.deepEqual(reapIdle({ pool: p.gpu, running: 0, stop: stop('gpu') }), { action: 'none' });
   assert.deepEqual(stops, ['gpu', 'gpu', 'colab']);
-  // A server re-pointed while up keeps its pool, by id and its old ref, until it stops; the id's new server gets a pool of its own.
+  // A server re-pointed while up keeps its pool, by id and its old ref, and the job it had, until it stops; the id's new server gets a
+  // pool of its own, and an id pointed back takes up its old pool.
   p.gpu.up = true;
-  syncPools(p, { gpu: 'new-ext/vllm' }, [], () => true, false, []);
+  p.gpu.activeJob = 'job-2';
+  const jobs = [{ job: 'job-3', modelServer: 'gpu' }, { job: 'job-2', modelServer: 'gpu' }];
+  syncPools(p, { gpu: 'new-ext/vllm' }, jobs, () => true, false, []);
   assert.deepEqual(Object.keys(p).sort(), ['colab', 'gpu', 'gpu@gpu-ext/vllm', 'old@old-ext/vllm']);
-  assert.deepEqual([p.gpu.ref, p.gpu.up, p['gpu@gpu-ext/vllm'].ref], ['new-ext/vllm', false, 'gpu-ext/vllm']);
+  assert.deepEqual([p.gpu.ref, p.gpu.up, p['gpu@gpu-ext/vllm'].ref, p['gpu@gpu-ext/vllm'].activeJob], ['new-ext/vllm', false, 'gpu-ext/vllm', 'job-2']);
+  syncPools(p, { gpu: 'new-ext/vllm' }, [jobs[0]], () => true, false, []);
+  assert.equal(p['gpu@gpu-ext/vllm'].activeJob, null);
+  const retired = p['gpu@gpu-ext/vllm'];
+  syncPools(p, SERVERS, [], () => true, false, []);
+  assert.equal(p.gpu, retired);
+  assert.equal(Object.hasOwn(p, 'gpu@gpu-ext/vllm'), false);
   // A provider id that is one of Object's own keys is a server like any other.
   syncPools(p, { constructor: 'ctor-ext/vllm' }, [], () => true, false, []);
   assert.deepEqual([p.constructor.ref, serverOfPlan(p)], ['ctor-ext/vllm', 'constructor']);

@@ -156,7 +156,8 @@ export function provisionRoutine({
 
 // Reconciles the pools at the start of a poll with the configured servers, the running jobs and the servers up on disk: the Colab
 // server where its record is there (colabOnDisk), an extension's where serversUp lists it (onDisk). A server that left the config or
-// was re-pointed while up stays, by <id>@<ref>, until it stops; one up on disk that the config no longer names joins the same way.
+// was re-pointed while up stays, by <id>@<ref>, until it stops, keeping the job it had, as jobs name only the id; one up on disk that
+// the config no longer names joins the same way, and an id pointed back to a ref takes up that ref's pool again.
 export function syncPools(
   pools: ServerPools,
   servers: Servers,
@@ -174,12 +175,14 @@ export function syncPools(
   for (const { id, ref } of onDisk) if (refOf(id) !== ref) pools[`${id}@${ref}`] ??= emptyPool(ref, true);
   for (const id of [COLAB, ...Object.keys(servers)]) {
     const ref = refOf(id)!;
+    const retired = `${id}@${ref}`;
+    if (!Object.hasOwn(pools, id) && Object.hasOwn(pools, retired)) { pools[id] = pools[retired]!; delete pools[retired]; }
     const pool = (pools[id] ??= emptyPool(ref, id === COLAB ? colabOnDisk : onDisk.some((e) => e.id === id && e.ref === ref)));
     if (id === COLAB && colabOnDisk) pool.up = true;
   }
   for (const [key, pool] of Object.entries(pools)) {
     const id = key.split('@')[0];
-    pool.activeJob = jobs.find((j) => j.modelServer === id && !j.handled && isLive(j))?.job ?? null;
+    pool.activeJob = jobs.find((j) => (key === id ? j.modelServer === id : j.job === pool.activeJob) && !j.handled && isLive(j))?.job ?? null;
     pool.waiting = 0;
   }
 }
