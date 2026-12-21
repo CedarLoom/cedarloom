@@ -90,7 +90,7 @@ test('cli run list json: prints the reduced state of each open run, and with --s
   assert.deepEqual(JSON.parse(open.stdout), {
     runs: [{
       runId: 'j1', repo: 'o/r', tracker: null, issue: 5, pr: 9, template: 'builtin/build', risk: 'elevated', step: 'build', status: 'open',
-      outcome: null, startedAt: old, endedAt: null, trigger: null, parentRunId: null, chainOf: null, next: [], agent: null, headSha: null, steps: [{ step: 'build', status: 'running', startedAt: old, endedAt: null }],
+      outcome: null, startedAt: old, endedAt: null, trigger: null, parentRunId: null, chainOf: null, next: [], agent: null, headSha: null, waiting: null, steps: [{ step: 'build', status: 'running', startedAt: old, endedAt: null }],
       claim: { active: true, holder: 'owner', generation: 1, acquiredAt: old, releasedAt: null, state: 'taking', stage: null, taskKeys: [] },
       verdicts: [{ step: 'review', reviewer: 'claude opus high', verdict: 'pass', treeSha: 'b'.repeat(40), baseSha: 'c'.repeat(40), headSha: head, ruleHash: 'r1', recordedAt: old, current: null }],
       gates: { [`owner-${head}`]: { gateId: `owner-${head}`, kind: 'owner', status: 'open', headSha: head, openedAt: old, resolvedAt: null } },
@@ -101,6 +101,48 @@ test('cli run list json: prints the reduced state of each open run, and with --s
   assert.equal(since.status, 0, since.stderr);
   assert.deepEqual(JSON.parse(since.stdout).runs.map((r) => [r.runId, r.status, r.step]), [['j1', 'open', 'build'], ['j3', 'ended', null]]);
   assert.equal(cli('run', 'list', '--since', 'soon').status, 2);
+});
+
+test('cli run list waiting: an open run lists its running step\'s open gate, its worker\'s question or the watcher\'s hold of its step, else null', () => {
+  const head = 'a'.repeat(40);
+  const started = (jobId, pr = 9) => ({ at, event: 'run.started', repo: 'o/r', template: 'builtin/build', risk: 'elevated', issue: 5, pr, branch: 'feat/5-x', taskKeys: ['o/r#5'], jobId });
+  const step = (id, kind) => ({ at, event: 'step.started', step: id, kind });
+  const { home, cli } = runs({
+    gate: [started('gate'), step('approve', 'gate'), { at, event: 'gate.opened', gateId: 'approve.1', kind: 'owner', headSha: head, step: 'approve' }],
+    question: [started('question'), step('build', 'skill')],
+    held: [started('held'), step('build', 'skill')],
+    stale: [started('stale'), step('build', 'skill')],
+    working: [started('working'), step('build', 'skill')],
+    // An owner gate, of no step, opened while the merge gate step runs, at the head the watcher saw.
+    owner: [started('owner', 10), step('merge', 'gate'), { at, event: 'gate.opened', gateId: `owner-${head}`, kind: 'owner', headSha: head }],
+    // An owner gate between steps on a head the watcher has not seen: no pull request head to match it to.
+    between: [started('between'), step('build', 'skill'), { at, event: 'step.ended', step: 'build', outcome: 'ok' }, { at, event: 'gate.opened', gateId: `owner-${head}`, kind: 'owner', headSha: head }],
+    // A parallel step ended after the other's start was held: the hold stands.
+    sibling: [started('sibling'), step('a', 'skill'), { at: '2026-12-16T10:10:00.000Z', event: 'step.ended', step: 'a', outcome: 'ok' }],
+    // The worker's answer was taken, and its continue is held since.
+    answered: [started('answered'), step('build', 'skill')],
+    // A sibling script step started after the other's start was held: a script takes no worker, so the hold stands.
+    script: [started('script'), step('a', 'skill'), { at: '2026-12-16T10:10:00.000Z', event: 'step.started', step: 'lint', kind: 'script' }],
+  });
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  writeFileSync(join(state, 'pulls.json'), JSON.stringify({ pulls: { 'o/r#10': { headRefOid: head } } }));
+  writeFileSync(join(state, 'jobs.json'), JSON.stringify([
+    { job: 'w1', sessionProvider: 'plain', repo: 'o/r', asked: true, flow: { run: 'question' } },
+    { job: 'w2', sessionProvider: 'plain', repo: 'o/r', asked: true, waited: [{ cause: 'owner', from: '2026-12-16T10:01:00.000Z' }, { cause: 'unwatched', from: '2026-12-16T10:07:00.000Z', to: '2026-12-16T10:08:00.000Z' }], flow: { run: 'answered' } },
+  ]));
+  writeFileSync(join(state, 'notes.json'), JSON.stringify([
+    { at: '2026-12-16T10:05:00.000Z', key: 'o/r flow run held', text: 'held: no slot free', hold: 'start' },
+    { at: '2026-12-16T09:00:00.000Z', key: 'o/r flow run stale', text: 'held: no slot free', hold: 'start' },
+    { at: '2026-12-16T10:05:00.000Z', key: 'o/r flow run working', text: 'its steps were not read, tried again next poll', hold: null },
+    { at: '2026-12-16T10:05:00.000Z', key: 'o/r flow run sibling', text: 'step b waits for its worker: skip: taken', hold: 'start' },
+    { at: '2026-12-16T10:05:00.000Z', key: 'o/r flow run answered', text: 'step build waits for its worker: o/r is not watched, or has no clone', hold: 'start' },
+    { at: '2026-12-16T10:05:00.000Z', key: 'o/r flow run script', text: 'step b waits for its worker: skip: taken', hold: 'start' },
+  ]));
+  const out = cli('run', 'list', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  const waiting = Object.fromEntries(JSON.parse(out.stdout).runs.map((r) => [r.runId, r.waiting]));
+  assert.deepEqual(Object.fromEntries(Object.entries(waiting).map(([id, w]) => [id, w === null ? null : w.kind])), { gate: 'gate', question: 'question', held: 'hold', stale: null, working: null, owner: 'gate', between: null, sibling: 'hold', answered: 'hold', script: 'hold' });
+  assert.equal(waiting.held.reason, 'held: no slot free');
 });
 
 test('cli run json: normalizes numeric-offset journal timestamps to UTC Z in reduced state', () => {
