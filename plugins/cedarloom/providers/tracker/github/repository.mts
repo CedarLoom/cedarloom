@@ -275,7 +275,7 @@ const ENDED = new Set(['STARTUP_FAILURE', 'STALE']);
 // The conclusion of a gh pr checks bucket, for a check whose state gh leaves empty.
 const BUCKETS: Record<string, string> = { pass: 'SUCCESS', skipping: 'SKIPPED', cancel: 'CANCELLED', fail: 'FAILURE' };
 // The gh pr view fields of PullRequest.
-const PR_VIEW = 'number,url,state,author,body,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeStateStatus,reviewDecision,autoMergeRequest,createdAt,closedAt,mergedAt,mergeCommit';
+const PR_VIEW = 'number,url,state,title,author,body,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeStateStatus,reviewDecision,autoMergeRequest,createdAt,closedAt,mergedAt,mergeCommit';
 // gh fills {owner} and {repo} from the current folder's repository.
 const HERE = '{owner}/{repo}';
 const ownerName = (repo: string) => { const [owner = '', name = ''] = repo.split('/'); return { owner, name }; };

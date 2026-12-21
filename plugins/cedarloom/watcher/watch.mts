@@ -2,7 +2,7 @@
 // whether to start one, hand the pull request to the owner, merge it or wait, and the brief a follow-up worker gets.
 import { fileURLToPath } from 'node:url';
 import { checkKey, checkStates, FAILED } from '../core/merge.mts';
-import type { Check, ComparedFile, OpenPullRequest, OwnedRepository, RequiredReviewer, RunJob, RunStep, Thread } from '../providers/tracker/contract.mts';
+import type { Check, ComparedFile, LabelHistory, OpenPullRequest, OwnedRepository, RequiredReviewer, RunJob, RunStep, Thread } from '../providers/tracker/contract.mts';
 import { linkedManifests, ownerOnly, unsafe } from './merge-checks.mts';
 import { CHECK_DEFINITION_NAMES, CHECK_DEFINITIONS, OWNER_ONLY, OWNER_ONLY_NAMES } from '../core/policy.mts';
 import { authorLogin, trusts } from '../core/precheck.mts';
@@ -52,6 +52,22 @@ export const releaseOf = (pr: Pick<Pr, 'headRefName' | 'isCrossRepository'>): Re
 export type Release = { provider: ReleaseProvider; passes: boolean } | null;
 // The thing the lists of actions.release match a release pull request by.
 export const releaseThing = (pr: Pick<Pr, 'headRefName' | 'title' | 'labels'>, provider: ReleaseProvider): Thing => ({ provider: provider.name, branch: pr.headRefName, label: pr.labels.map((l) => l.name), title: pr.title });
+// The labels of a pull request that a login trusted added last and left unchanged since (a rename to the name would change it; a
+// provider that cannot date a label's change gives none), by its label history; none where the history is unread (null).
+export const labelsAddedBy = (history: LabelHistory | null, trusted: (login: string) => boolean): { name: string }[] =>
+  history === null ? [] : history.labels.filter((name) => {
+    const last = history.added.filter((e) => e.label.toLowerCase() === name.toLowerCase()).at(-1);
+    return last !== undefined && Date.parse(last.labelUpdatedAt) <= Date.parse(last.at) && last.actor !== null && trusted(last.actor);
+  }).map((name) => ({ name }));
+// Whether actions.release passes pr, a release pull request of provider: the row is at never, the default branch holds the provider's
+// config (configured), and the scope's lists let it through. A block entry matches any label the pull request has, as an added label
+// only holds it; an allow entry matches only a label in trusted() (read only where an allow list is set), as anyone who triages can add
+// one. The title is read as it is now: whoever can edit it can make a title entry match.
+export function releasePasses(c: { provider: ReleaseProvider; configured: readonly ReleaseProvider[]; never: boolean; scope: ActionScope; pr: Pick<Pr, 'headRefName' | 'title' | 'labels'>; trusted: () => { name: string }[] }): boolean {
+  if (!c.never || !c.configured.includes(c.provider)) return false;
+  return inScope({ allow: [], block: c.scope.block }, releaseThing(c.pr, c.provider))
+    && (c.scope.allow.length === 0 || inScope({ allow: c.scope.allow, block: [] }, releaseThing({ ...c.pr, labels: c.trusted() }, c.provider)));
+}
 const COUNT = /^CedarLoom follow-up \d+ of \d+\b/;
 // A merge conflict alone has its own count: one follow-up per head of the default branch, as each move of it can bring a new conflict,
 // and FLOW.conflictFollowUps workers in all.

@@ -1301,6 +1301,7 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       }
       return {
         number: pr.pullRequestId,
+        title: pr.title ?? '',
         url: azureLinks.webUrl(repo, { kind: 'pullRequest', number: pr.pullRequestId }),
         state,
         author: authorLogin ? { login: authorLogin } : null,

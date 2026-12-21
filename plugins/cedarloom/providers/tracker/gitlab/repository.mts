@@ -438,7 +438,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
     pullRequest: (repo, n) => {
       const mr = mergeRequest(repo, n);
       return {
-        number: mr.iid, url: mr.web_url, state: mr.state === 'merged' ? 'MERGED' : mr.state === 'closed' ? 'CLOSED' : 'OPEN', author: author(mr), body: mr.description ?? '', headRefName: mr.source_branch, headRefOid: mr.sha ?? '', baseRefName: mr.target_branch, isDraft: mr.draft, isCrossRepository: cross(mr),
+        number: mr.iid, url: mr.web_url, title: mr.title, state: mr.state === 'merged' ? 'MERGED' : mr.state === 'closed' ? 'CLOSED' : 'OPEN', author: author(mr), body: mr.description ?? '', headRefName: mr.source_branch, headRefOid: mr.sha ?? '', baseRefName: mr.target_branch, isDraft: mr.draft, isCrossRepository: cross(mr),
         labels: labelled(mr), mergeStateStatus: mergeState(mr), reviewDecision: reviewOf(mr), autoMerge: Boolean(mr.auto_merge || mr.merge_when_pipeline_succeeds), createdAt: mr.created_at, closedAt: mr.closed_at ?? mr.merged_at, mergedAt: mr.merged_at,
         // A fast-forward merge makes no commit of its own: the head is the branch's.
         mergeCommit: mr.state === 'merged' ? mr.merge_commit_sha ?? mr.squash_commit_sha ?? mr.sha : null,

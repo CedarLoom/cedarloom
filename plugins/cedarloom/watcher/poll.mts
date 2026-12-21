@@ -18,7 +18,7 @@ import { checkStates } from '../core/merge.mts';
 import { BRANCH, keep, RATE_LIMIT } from '../core/policy.mts';
 import { authorLogin, writers } from '../core/precheck.mts';
 import { agentPost } from '../core/thread.mts';
-import { inScope, levelAt, levelFor, type Action, type LabelRole } from '../core/config.mts';
+import { levelAt, levelFor, type Action, type LabelRole } from '../core/config.mts';
 import { blockedPaths, OWNER_KIND_NAMES, type OwnerKind } from '../core/owner-paths.mts';
 import { alertTask, issueText, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type OpenPr } from './alerts.mts';
 import { type Taken } from './choices.mts';
@@ -31,7 +31,7 @@ import { onOf } from '../shared/metrics.mts';
 import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from '../core/grade.mts';
 import { botThreads, closing, FIX_DAYS, fixesAfter, fold, read as readTasks, REVERT_DAYS, reverts, roundGate, type BotThread, type Event, type RoundGate } from './tasks.mts';
 import { acceptedPlans, acceptPlan } from './plan.mts';
-import { brief, isOwnAuthor, mergeable, withoutBots, movedReviews, reviewAfterOf, reviewBrief, reviewLine, riskClass, sensitiveFiles, type OwnerLists, TOOK, conflictedFiles, mergeConflicts, generatedOnly, moreOf, namedHead, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, PAUSED, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun, type Release, releaseCause, releaseOf, releaseThing } from './watch.mts';
+import { brief, isOwnAuthor, mergeable, withoutBots, movedReviews, reviewAfterOf, reviewBrief, reviewLine, riskClass, sensitiveFiles, type OwnerLists, TOOK, conflictedFiles, mergeConflicts, generatedOnly, moreOf, namedHead, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, PAUSED, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun, type Release, releaseCause, releaseOf, releasePasses, labelsAddedBy } from './watch.mts';
 import { keptBranchRules } from './branch-rules.mts';
 import { ALERTS, askOf, branchKey, edited, headChecks, own, homeOf, UNSETTLED, noTried, noTriesOf, restarted, restartsOf, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, key, labelsOf, log, message, namesOf, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, syncCancelled, task, TASKS, trackerOf, VERSION, writeJobs, writeJson } from './common.mts';
 import { type AnyCandidate } from './colab-routing.mts';
@@ -145,7 +145,7 @@ function baseLinks(repo: string, baseTip: string): [string, () => string][] | st
 // Merges pr pinned to the head the gate judged, never with --admin or --auto; where its base requires a merge queue (queue), enqueues it
 // pinned to that head, and the queue merges it later by its own merge method; not where a take landed since the poll's read (taken).
 // The review bots (bots) are never waited on (withoutBots). Returns what happened.
-export function merge(repo: string, n: number, head: string, base: string, queue: boolean, taken: () => boolean, release: (now: Pick<Pr, 'headRefName' | 'labels'>) => Release = () => null, bots: () => string[] = () => []): string {
+export function merge(repo: string, n: number, head: string, base: string, queue: boolean, taken: () => boolean, release: (now: Pick<Pr, 'headRefName' | 'title' | 'labels'>) => Release = () => null, bots: () => string[] = () => []): string {
   // Read again: a check can turn red after the list was read (merge.mts does the same).
   const now = repositoryOf(repo).pullRequest(repo, n);
   // --match-head-commit pins the head only: a retargeted pull request would land on a base the file check did not use.
@@ -952,9 +952,10 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       const waiting = poll.waiting.get(key(repo, pr.number));
       const waits = waiting !== undefined || (aside !== undefined && !aside.limited);
       // What it is to actions.release: not a release pull request, one the owner merges, or one the row passes at critical and its lists let
-      // through; only a provider the default branch has the config of passes. Read again at the merge with the labels it then has (merge reads no title).
+      // through; only a provider the default branch has the config of passes. Read again at the merge with the labels and title it then has.
       const releaseKind = releaseOf(pr);
-      const releaseFor = (now: Pick<Pr, 'headRefName' | 'title' | 'labels'>): Release => releaseKind && { provider: releaseKind, passes: providers.includes(releaseKind) && levelFor(cfg.answers, 'release') === 'never' && inScope(cfg.scopes.release, releaseThing(now, releaseKind)) };
+      const trustedLogin = (login: string) => writes(login) || mergers.some((m) => authorLogin(m) === authorLogin(login));
+      const releaseFor = (now: Pick<Pr, 'headRefName' | 'title' | 'labels'>): Release => releaseKind && { provider: releaseKind, passes: releasePasses({ provider: releaseKind, configured: providers, never: levelFor(cfg.answers, 'release') === 'never', scope: cfg.scopes.release, pr: now, trusted: () => labelsAddedBy(trackerOf(repo).labelled([{ repo, number: pr.number }])[0] ?? null, trustedLogin) }) };
       const release = releaseFor(pr);
       // A cl:session its session left behind: the comment first, so a failed removal posts it again only once the pull request is quiet again.
       const seen = seenAt(pr);
@@ -1252,7 +1253,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             const taken = [hold.taken, graded?.grade === 'high' && !approvedHigh ? why : null, holds.length ? `merge.before ${holds.map(holdLine).join('; ')}` : null].filter((s) => s !== null).join('; ') || null;
             // Set first: a merge can land and the read after it fail.
             merged = true;
-            line = merge(repo, pr.number, pr.headRefOid, base, queue, takenNow, (now) => releaseFor({ ...now, title: pr.title }), () => cfg.reviewBots.logins);
+            line = merge(repo, pr.number, pr.headRefOid, base, queue, takenNow, releaseFor, () => cfg.reviewBots.logins);
             if (line === 'skip: taken') merged = false;
             // Queued, the merge is the queue's: what is said after a merge is said now; the pull request stays open until it lands.
             const entered = line.startsWith('queued ');
