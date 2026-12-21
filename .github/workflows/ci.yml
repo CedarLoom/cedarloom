@@ -1,15 +1,16 @@
 name: CI
 
 # `check` is the one required check, a gate over the parallel jobs it needs. The gates and CodeQL are the shared workflows of
-# LandinHaus/workflows. The app's jobs run only on a change that reaches
-# the app (app-changes), never inside the plugin's jobs.
+# LandinHaus/workflows. A pull request runs the jobs its change reaches (the job `changes`); the merge queue tests what reaches main
+# in full, so a push to main runs CodeQL alone, which keeps the default branch's code scanning current. The app's jobs never run
+# inside the plugin's jobs.
 on:
   push:
     branches: [main]
   pull_request:
     types: [opened, reopened, synchronize]
   merge_group:
-  # Monday 05:37: the app's dependency audit on unchanged code.
+  # Monday 05:37: every job but the release pull request's on unchanged code, the app's dependency audit included.
   schedule:
     - cron: '37 5 * * 1'
       timezone: Europe/Berlin
@@ -26,6 +27,7 @@ jobs:
   # test, pack and app jobs skip, and the core checks, the plugin manifests and the Windows jobs still run. Skipped on every
   # other pull request and event, which run everything.
   release-pr:
+    if: github.event_name != 'push'
     permissions: { contents: read }
     uses: LandinHaus/workflows/.github/workflows/release-pr.yml@494eb98ad8c94c0f2d027220eb9316ea80ca8641 # v0.15.0
     with:
@@ -33,6 +35,7 @@ jobs:
       derived: cli/contract/contract.json
 
   gates:
+    if: github.event_name != 'push'
     permissions: { contents: read, pull-requests: read }
     uses: LandinHaus/workflows/.github/workflows/gates.yml@494eb98ad8c94c0f2d027220eb9316ea80ca8641 # v0.15.0
     with:
@@ -50,46 +53,25 @@ jobs:
       languages: '["actions", "javascript-typescript"]'
       queries: security-and-quality
 
-  # A schema of the CLI's JSON contract removed, or changed beyond new fields and annotations, needs the title marked breaking,
-  # since the release raises the major from it and the squash commit is the title alone. The title is read from the API, so
-  # "Re-run failed jobs" after a title fix checks the new one. The whole history: the derived version reads the last release tag.
-  contract-title:
+  # The checks that need no test run: the core checks (REUSE, actionlint, zizmor and check.mjs --only core), each plugin as Claude
+  # Code reads it, the CLI's JSON contract and, on a pull request, the contract's breaking mark in its title and the token budget's
+  # change in the job summary. Claude Code is pinned by `.github/claude-code/pnpm-lock.yaml` at the minimum in the README's
+  # Requirements, which `engines` in each `.claude-plugin/plugin.json` declares; bump it by hand. The whole history: the contract
+  # reads the last release tag.
+  static:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 30
     permissions:
       contents: read
       pull-requests: read
-    steps:
-      - if: ${{ github.event_name == 'pull_request' }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - if: ${{ github.event_name == 'pull_request' }}
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.13.0
-      - if: ${{ github.event_name == 'pull_request' }}
-        name: Contract breaking mark
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          title=$(gh api "repos/$REPO/pulls/$NUMBER" --jq .title)
-          node .github/scripts/contract-bump.mjs HEAD^1 "--title=$title"
-
-  checks-core:
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    permissions:
-      contents: read
     env:
       LC_ALL: C.UTF-8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       # REUSE 3.3: every file has a copyright and a license through REUSE.toml; the CedarLoom name and logos are LicenseRef-Brand.
       # A docker step because the allowed-actions list lacks fsfe/reuse-action; mirror.gcr.io avoids Docker Hub rate limits, and the image trusts git only at /data.
       - name: REUSE
@@ -100,38 +82,28 @@ jobs:
       # pnpm by the hash in .github/tools/package-lock.json.
       - name: Install pnpm
         run: npm ci --prefix .github/tools --no-audit --no-fund && echo "$PWD/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
-      # check.mjs and the plugin load yaml, which the release bundles: no install scripts.
+      # check.mjs, the plugin and the build load yaml, which the release bundles: no install scripts.
       - name: Install
         run: pnpm install --frozen-lockfile --ignore-scripts
+      # The estimated token change of the files agents load, base against head, in the job summary. It never fails here: the core
+      # checks bind the budget. It runs before any step writes generated files into the checkout, and the base sits outside the
+      # checkout, where its files would count as untracked files of the head.
+      - if: ${{ github.event_name == 'pull_request' }}
+        name: Token budget change
+        continue-on-error: true
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
+          node .github/scripts/token-budget.mjs measure --json --root "$RUNNER_TEMP/base" > "$RUNNER_TEMP/base.json"
+          # An overrun exits non-zero; the summary still gets the report.
+          node .github/scripts/token-budget.mjs check --root . --against "$RUNNER_TEMP/base.json" --budget-only > "$RUNNER_TEMP/report.md" || true
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
       # The steps that need no container: forbidden characters, Claude Code version, TypeScript, knip and the .github/scripts checks.
       - name: Core checks
         run: node .github/scripts/check.mjs --only core
-
-  # Each plugin as Claude Code reads it: manifest and skill front matter (strict), the mod tests, the built bundle and marketplace file, an install of each plugin. Claude Code is pinned by `.github/claude-code/pnpm-lock.yaml` at the minimum in the README's Requirements, which `engines` in each `.claude-plugin/plugin.json` declares; bump it by hand.
-  plugin-checks:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    env:
-      LC_ALL: C.UTF-8
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.13.0
-      # pnpm by the hash in .github/tools/package-lock.json.
-      - name: Install pnpm
-        run: npm ci --prefix .github/tools --no-audit --no-fund && echo "$PWD/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Install Claude Code
         working-directory: .github/claude-code
         # No install scripts: the native binary of the runner's platform package goes on PATH instead of the postinstall copy.
         run: pnpm install --frozen-lockfile --ignore-scripts && echo "$PWD/node_modules/@anthropic-ai/claude-code-linux-x64" >> "$GITHUB_PATH"
-      # agent-files.mjs and the build load yaml; no install scripts.
-      - name: Install
-        run: pnpm install --frozen-lockfile --ignore-scripts
       # The source folder with the host files git does not hold, which agent-files.mjs writes (docs/development.md#host-files).
       - name: Validate the plugins
         run: |
@@ -159,16 +131,37 @@ jobs:
       # The install test builds again, with the packages the install step installed.
       - name: Install each plugin and the bundle into an empty config
         run: node --test .github/scripts/plugin-install.test.mjs
+      # The CLI's JSON contract (cli/README.md#json-contract): each --json document on a test state against its schema in cli/contract/,
+      # and contract.json unchanged but in the release pull request, which derives it from the last release tag. The base is HEAD^1,
+      # the base branch's head in a pull request's merge commit; a merge group's is the base branch's head it was built on, so the
+      # whole group counts.
+      - name: Contract
+        env:
+          BASE: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || 'HEAD^1' }}
+        run: node .github/scripts/check.mjs --only contract --changed "$BASE"
+      # A schema of the CLI's JSON contract removed, or changed beyond new fields and annotations, needs the title marked breaking,
+      # since the release raises the major from it and the squash commit is the title alone. The title is read from the API, so
+      # "Re-run failed jobs" after a title fix checks the new one.
+      - if: ${{ github.event_name == 'pull_request' }}
+        name: Contract breaking mark
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          title=$(gh api "repos/$REPO/pulls/$NUMBER" --jq .title)
+          node .github/scripts/contract-bump.mjs HEAD^1 "--title=$title"
 
-  # The plugins' scripts and hooks under Node.js with the packages the release bundles (yaml): no app.
+  # The plugins' scripts and hooks under Node.js with the packages the release bundles (yaml): no app. A pull request runs Node.js 26
+  # alone; the merge queue and the weekly run add 22.18.0, so a break on it holds the merge.
   plugin-tests:
     needs: release-pr
-    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' }}
+    if: ${{ !cancelled() && github.event_name != 'push' && needs.release-pr.outputs.light != 'true' }}
     strategy:
       fail-fast: false
       matrix:
         # 22.18.0 is the lowest Node.js that strips types by default (README Requirements): its bundled stripper is older than the current one's.
-        node: ['26.13.0', '22.18.0']
+        node: ${{ fromJSON(github.event_name == 'pull_request' && '["26.13.0"]' || '["26.13.0", "22.18.0"]') }}
         # check.mjs splits the sorted test files over the shards; the slowest file runs about 2 minutes, and every shard is a runner job: the free plan runs 20 at once, so more shards queue under load and the p90 of a run rises.
         shard: [1, 2, 3]
     runs-on: ubuntu-latest
@@ -192,10 +185,10 @@ jobs:
         run: node .github/scripts/check.mjs --only plugin --shard ${{ matrix.shard }}/3
 
   # The cedarloom command (cli/): its tests, then the package as npm installs it: packed (prepack builds the JavaScript), installed
-  # into an empty prefix and run.
+  # into an empty prefix and run. On a pull request whose change reaches the CLI or the plugin it runs, and always in the merge queue.
   cli:
-    needs: release-pr
-    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' }}
+    needs: [release-pr, changes]
+    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.changes.outputs.cli == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
@@ -239,39 +232,12 @@ jobs:
       - name: Tests
         run: node --import ./.github/scripts/plugin-test-env.mjs --test cli/test/windows-programs.test.mjs
 
-  # The CLI's JSON contract (cli/README.md#json-contract): each --json document on a test state against its schema in cli/contract/, and
-  # contract.json unchanged but in the release pull request, which derives it from the last release tag (the whole history, tags
-  # included). The base is HEAD^1, the base branch's head in a pull request's merge commit and the commit before on main; a merge
-  # group's is the base branch's head it was built on, so the whole group counts.
-  contract:
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.13.0
-      # pnpm by the hash in .github/tools/package-lock.json.
-      - name: Install pnpm
-        run: npm ci --prefix .github/tools --no-audit --no-fund && echo "$PWD/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
-      # check.mjs and the plugin load yaml, which the release bundles: no install scripts.
-      - name: Install
-        run: pnpm install --frozen-lockfile --ignore-scripts
-      - name: Contract
-        env:
-          BASE: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || 'HEAD^1' }}
-        run: node .github/scripts/check.mjs --only contract --changed "$BASE"
-
   # The live srt tests on Linux, which no other job runs: srt pinned by `.github/srt/pnpm-lock.yaml` at SRT_VERSION of srt.mts, bumped
-  # by hand, bubblewrap, socat and ripgrep from apt, Claude Code as plugin-checks pins it, and the runner's gh.
+  # by hand, bubblewrap, socat and ripgrep from apt, Claude Code as `static` pins it, and the runner's gh. On a pull request whose
+  # change reaches the tests' imports (changes.mjs), and always in the merge queue.
   srt-linux:
-    needs: release-pr
-    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' }}
+    needs: [release-pr, changes]
+    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.changes.outputs.srt == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -313,19 +279,20 @@ jobs:
           CEDARLOOM_SRT_LIVE: '1'
         run: node --import ./.github/scripts/plugin-test-env.mjs --test plugins/cedarloom/test/sandbox.test.mjs plugins/cedarloom/test/proxy.test.mjs
 
-  # Whether a change reaches the app: its folder, the CLI contract its fixtures read, the workspace's manifest, catalogs
-  # and lockfile, the tools and setup its jobs install, its license policy and this workflow.
-  # The base is HEAD^1, the base branch's head in a pull request's merge commit and the commit before on main; a merge group's
-  # is the base branch's head it was built on, so the whole group counts (the clone holds its history). The weekly run checks the
-  # app on unchanged code.
-  app-changes:
+  # The jobs a change reaches (changes.mjs): app, cli, srt and devcontainer. The base is HEAD^1, the base branch's head in a pull
+  # request's merge commit; a merge group's is the base branch's head it was built on, so the whole group counts (the clone holds its
+  # history). The merge queue runs cli and srt whatever the change, and the weekly run every job on unchanged code.
+  changes:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
     outputs:
       app: ${{ steps.diff.outputs.app }}
-      ui: ${{ steps.diff.outputs.ui }}
+      cli: ${{ steps.diff.outputs.cli }}
+      srt: ${{ steps.diff.outputs.srt }}
+      devcontainer: ${{ steps.diff.outputs.devcontainer }}
       specs: ${{ steps.diff.outputs.specs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -338,25 +305,7 @@ jobs:
           BASE: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || 'HEAD^1' }}
           RELEASE_PR: ${{ startsWith(github.head_ref, 'release-please--') }}
         run: |
-          # git diff --quiet exits 0 for no change and 1 for a change; any other code (a base the clone lacks) fails the job.
-          rc=1
-          if [ "$EVENT" != schedule ]; then
-            rc=0
-            git diff --quiet "$BASE" HEAD -- app cli/contract package.json pnpm-workspace.yaml pnpm-lock.yaml \
-              .github/tools .github/actions/app-setup .github/dependency-review-config.json .github/scripts/check.mjs .github/workflows/ci.yml || rc=$?
-          fi
-          [ "$rc" -le 1 ] || exit "$rc"
-          if [ "$rc" -eq 0 ]; then
-            echo app=false >> "$GITHUB_OUTPUT"
-          else
-            echo app=true >> "$GITHUB_OUTPUT"
-          fi
-          # The UI and its screenshot specs and baselines (app/packages/ui/e2e), which the Firefox job renders.
-          if [ "$EVENT" = pull_request ] && ! git diff --quiet "$BASE" HEAD -- app/packages/ui .github/workflows/ci.yml; then
-            echo ui=true >> "$GITHUB_OUTPUT"
-          else
-            echo ui=false >> "$GITHUB_OUTPUT"
-          fi
+          node .github/scripts/changes.mjs "$EVENT" "$BASE" | tee -a "$GITHUB_OUTPUT"
           # The e2e specs the change reaches (e2e-affected.mjs and app/packages/ui/e2e/spec-map.json): all of them off a pull request, on the release pull request and on a change to shared code, none for a change no spec reaches.
           if [ "$EVENT" = pull_request ] && [ "$RELEASE_PR" != true ]; then
             echo "specs=$(node .github/scripts/e2e-affected.mjs affected --base "$BASE")" >> "$GITHUB_OUTPUT"
@@ -364,11 +313,50 @@ jobs:
             echo specs=all >> "$GITHUB_OUTPUT"
           fi
 
+  # The shared dev container images, the package cache volume and their cleanup (providers/sandbox/devcontainer.mts and
+  # providers/session/plain.mts, containers.mts, process.mts and worker-files.mts of plugins/cedarloom) on Docker Engine with the dev
+  # container CLI: plugins/cedarloom/test/devcontainer-engine.test.mjs, alone, which the plugin tests skip; and the docker container
+  # sandbox (providers/sandbox/container.mts): plugins/cedarloom/test/container-engine.test.mjs. On a change that reaches them
+  # (changes.mjs), in the pull request and the merge queue.
+  devcontainer:
+    needs: changes
+    if: needs.changes.outputs.devcontainer == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.0
+      # pnpm and the dev container CLI by the hash in .github/tools/package-lock.json.
+      - name: Install the dev container CLI
+        run: npm ci --prefix .github/tools --no-audit --no-fund && echo "$PWD/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
+      # The host files git does not hold, which the container sandbox test reads (docs/development.md#host-files); agent-files.mjs
+      # reads front matter with yaml. No install scripts.
+      - name: Write the plugin's host files
+        run: pnpm install --frozen-lockfile --ignore-scripts && node .github/scripts/agent-files.mjs
+      # A selected builder that cannot read the engine's image store: the script builds on the engine's own builder all the same.
+      - name: Select a docker-container builder
+        run: docker buildx create --name container --driver docker-container --use
+      - name: Shared images, cache volume and cleanup on Docker
+        env:
+          CEDARLOOM_ENGINE_TEST: docker
+        run: node --test plugins/cedarloom/test/devcontainer-engine.test.mjs
+      - name: Container sandbox on Docker
+        env:
+          CEDARLOOM_ENGINE_TEST: docker
+        # Docker Engine runs as root: the container runs as the runner's user, so the runner can remove what it writes.
+        run: CEDARLOOM_ENGINE_TEST_USER="$(id -u)" node --test plugins/cedarloom/test/container-engine.test.mjs
+
   # The app's gates (app/scripts/check.sh, through check.mjs --only app), then Schemathesis against the running server and
   # its openapi.json.
   app:
-    needs: [release-pr, app-changes]
-    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.app-changes.outputs.app == 'true' }}
+    needs: [release-pr, changes]
+    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.changes.outputs.app == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -395,10 +383,10 @@ jobs:
           node app/packages/app/scripts/schemathesis.ts
 
   # The app's UI: Playwright and axe tests in Chromium, and the showcase screenshots, against the built app. Firefox
-  # runs on the release pull request and on a pull request that changes the UI (app-e2e-firefox).
+  # runs in the merge queue and on the release pull request (app-e2e-firefox).
   app-e2e:
-    needs: [release-pr, app-changes]
-    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.app-changes.outputs.app == 'true' && needs.app-changes.outputs.specs != 'none' }}
+    needs: [release-pr, changes]
+    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.changes.outputs.app == 'true' && needs.changes.outputs.specs != 'none' }}
     # The screenshots' baselines are this image's renders.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -420,7 +408,7 @@ jobs:
       - run: pnpm --dir app run build
       # SPECS holds the spec files the change reaches; `all` runs every spec.
       - env:
-          SPECS: ${{ needs.app-changes.outputs.specs }}
+          SPECS: ${{ needs.changes.outputs.specs }}
         run: |
           specs=()
           [ "$SPECS" = all ] || read -ra specs <<< "$SPECS"
@@ -447,12 +435,11 @@ jobs:
             app/docs/screenshots
           retention-days: 7
 
-  # The UI's Playwright and axe tests in Firefox, on the release pull request (its branch starts with release-please--),
-  # also when it is light, and on a pull request that changes app/packages/ui or this workflow, so a stale Firefox
-  # screenshot fails the pull request that makes it stale: a failure holds the release.
+  # The UI's Playwright and axe tests in Firefox, in the merge queue and on the release pull request (its branch starts with
+  # release-please--), also when it is light: a stale Firefox screenshot holds the merge that makes it stale, and a failure holds the release.
   app-e2e-firefox:
-    needs: app-changes
-    if: needs.app-changes.outputs.app == 'true' && needs.app-changes.outputs.specs != 'none' && (startsWith(github.head_ref, 'release-please--') || needs.app-changes.outputs.ui == 'true')
+    needs: changes
+    if: needs.changes.outputs.app == 'true' && needs.changes.outputs.specs != 'none' && (github.event_name == 'merge_group' || startsWith(github.head_ref, 'release-please--'))
     # The screenshots' baselines are this image's renders.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -472,7 +459,7 @@ jobs:
           browser: firefox
       - run: pnpm --dir app run build
       - env:
-          SPECS: ${{ needs.app-changes.outputs.specs }}
+          SPECS: ${{ needs.changes.outputs.specs }}
         run: |
           specs=()
           [ "$SPECS" = all ] || read -ra specs <<< "$SPECS"
@@ -523,11 +510,11 @@ jobs:
           path: app/packages/ui/playwright-report
           retention-days: 7
 
-  # The app on Windows, wherever app-changes finds a change that reaches the app, so a Windows break fails the pull request
-  # that makes it: typecheck, tests, and the packed tarball installed and run.
+  # The app on Windows, where the change reaches the app, in the merge queue, on the release pull request and in the weekly run, so
+  # a Windows break holds the merge that makes it: typecheck, tests, and the packed tarball installed and run.
   app-platforms:
-    needs: app-changes
-    if: needs.app-changes.outputs.app == 'true'
+    needs: changes
+    if: needs.changes.outputs.app == 'true' && (github.event_name != 'pull_request' || startsWith(github.head_ref, 'release-please--'))
     runs-on: windows-latest
     timeout-minutes: 20
     permissions:
@@ -546,29 +533,37 @@ jobs:
       - run: sh scripts/packed.sh
 
   # Required check: passes when every needed job passed. A skipped job passes only where its gate says so: the jobs release-pr
-  # gates, on a light release pull request; the app jobs, where app-changes found no change that reaches the app;
-  # the e2e jobs, where no spec is reached by the change; app-e2e-firefox, off the release pull request and the pull requests that change the UI; cli-windows, off the release pull request; release-pr, on every other pull request and event.
+  # gates, on a light release pull request; the path-scoped jobs, where `changes` found no change that reaches them; the e2e jobs,
+  # where no spec is reached by the change; app-e2e-firefox and app-platforms, on a pull request other than the release pull request,
+  # and app-e2e-firefox in the weekly run; cli-windows, off the release pull request; release-pr, on every other pull request and event.
   check:
-    if: always()
-    needs: [release-pr, gates, contract-title, checks-core, plugin-checks, plugin-tests, cli, cli-windows, contract, srt-linux, app-changes, app, app-e2e, app-e2e-firefox, app-e2e-report, app-platforms]
+    if: ${{ always() && github.event_name != 'push' }}
+    needs: [release-pr, gates, static, plugin-tests, cli, cli-windows, srt-linux, changes, devcontainer, app, app-e2e, app-e2e-firefox, app-e2e-report, app-platforms]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - id: skips
         env:
+          EVENT: ${{ github.event_name }}
           LIGHT: ${{ needs.release-pr.outputs.light }}
-          APP: ${{ needs.app-changes.outputs.app }}
+          APP: ${{ needs.changes.outputs.app }}
+          CLI: ${{ needs.changes.outputs.cli }}
+          SRT: ${{ needs.changes.outputs.srt }}
+          DEVCONTAINER: ${{ needs.changes.outputs.devcontainer }}
           RELEASE_PR: ${{ startsWith(github.head_ref, 'release-please--') }}
-          UI: ${{ needs.app-changes.outputs.ui }}
-          SPECS: ${{ needs.app-changes.outputs.specs }}
+          SPECS: ${{ needs.changes.outputs.specs }}
           E2E: ${{ needs.app-e2e.result }}
           E2E_FIREFOX: ${{ needs.app-e2e-firefox.result }}
         run: |
           skips=release-pr
           [ "$LIGHT" = true ] && skips="$skips,plugin-tests,cli,srt-linux,app,app-e2e"
           [ "$APP" = false ] && skips="$skips,app,app-e2e,app-e2e-firefox,app-platforms"
+          [ "$CLI" = false ] && skips="$skips,cli"
+          [ "$SRT" = false ] && skips="$skips,srt-linux"
+          [ "$DEVCONTAINER" = false ] && skips="$skips,devcontainer"
           [ "$RELEASE_PR" != true ] && skips="$skips,cli-windows"
-          [ "$RELEASE_PR" != true ] && [ "$UI" != true ] && skips="$skips,app-e2e-firefox"
+          [ "$EVENT" = pull_request ] && [ "$RELEASE_PR" != true ] && skips="$skips,app-e2e-firefox,app-platforms"
+          [ "$EVENT" = schedule ] && skips="$skips,app-e2e-firefox"
           [ "$SPECS" = none ] && skips="$skips,app-e2e,app-e2e-firefox"
           [ "$E2E" = skipped ] && [ "$E2E_FIREFOX" = skipped ] && skips="$skips,app-e2e-report"
           echo "list=$skips" >> "$GITHUB_OUTPUT"

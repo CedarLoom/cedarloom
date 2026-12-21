@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { decide } from './changes.mjs';
+
+const none = { app: false, cli: false, srt: false, devcontainer: false };
+
+test('changes: a pull request runs the jobs its files reach', () => {
+  assert.deepEqual(decide('pull_request', ['README.md', 'docs/development.md']), none);
+  assert.deepEqual(decide('pull_request', ['cli/src/main.mts']), { ...none, cli: true });
+  assert.deepEqual(decide('pull_request', ['app/packages/ui/src/main.tsx']), { ...none, app: true });
+  // srt.mts is imported by the live srt tests and built by the engine tests; cli runs for every plugin change.
+  assert.deepEqual(decide('pull_request', ['plugins/cedarloom/providers/sandbox/srt.mts']), { app: false, cli: true, srt: true, devcontainer: true });
+  assert.deepEqual(decide('pull_request', ['plugins/cedarloom/skills/workflow/SKILL.md']), { ...none, cli: true });
+  assert.deepEqual(decide('pull_request', ['.github/srt/pnpm-lock.yaml']), { ...none, srt: true });
+  assert.deepEqual(decide('pull_request', ['.github/workflows/ci.yml']), { app: true, cli: true, srt: true, devcontainer: true });
+});
+
+test('changes: the merge queue always runs cli and srt, the weekly run every job', () => {
+  assert.deepEqual(decide('merge_group', ['README.md']), { ...none, cli: true, srt: true });
+  assert.deepEqual(decide('schedule', []), { app: true, cli: true, srt: true, devcontainer: true });
+});
