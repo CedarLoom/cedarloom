@@ -155,7 +155,7 @@ export function appInput(raw: unknown, kind: 'mint' | 'login'): MintInput {
   const api = str('api');
   let parsed: URL;
   try { parsed = new URL(api); } catch { throw new Error('the GitHub App input has no valid api'); }
-  if (parsed.username || parsed.password || parsed.search || parsed.hash) throw new Error('the GitHub App input has no valid api');
+  if (parsed.username || parsed.password || parsed.search || parsed.hash || /[?#]/.test(api)) throw new Error('the GitHub App input has no valid api');
   assertSafeUrl(api);
   const base = { client: str('client', CLIENT_ID), privateKeyPem: str('privateKeyPem'), api };
   if (kind === 'login') return base as MintInput;
@@ -173,7 +173,10 @@ if (isMain()) {
   try {
     if (kind !== 'mint' && kind !== 'login') throw new Error('usage: app.mts mint|login, with the input as JSON on stdin');
     // stdin is a pipe from the parent, not a file: read it as a stream.
-    const input = appInput(JSON.parse(await text(process.stdin)) as unknown, kind);
+    // A JSON.parse error quotes its input, which holds the key.
+    let raw: unknown;
+    try { raw = JSON.parse(await text(process.stdin)); } catch { throw new Error('the GitHub App input is no JSON'); }
+    const input = appInput(raw, kind);
     process.stdout.write(JSON.stringify(kind === 'mint' ? await mintAppToken(input) : await appLogin(input)));
   } catch (e) {
     console.error(String((e as Error).message).split('\n')[0]);
