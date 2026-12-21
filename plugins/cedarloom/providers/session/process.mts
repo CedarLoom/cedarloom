@@ -1,5 +1,4 @@
-// A session provider's worker processes and job records: a worker's process group and the job.json of each job folder. The plain,
-// terminal and orca providers and the watcher read them.
+// A session provider's job records: the job.json of each job folder. The plain, terminal and orca providers and the watcher read them.
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 

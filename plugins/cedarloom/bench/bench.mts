@@ -717,7 +717,7 @@ const sumOf = (s: Tokens, t: Tokens): Tokens => ({ input_tokens: s.input_tokens 
 const SIGNED_OUT = /\b(?:Not logged in|Invalid API key|OAuth token has expired|Please run \/login)\b/i;
 
 // Runs claude in clone and counts its tokens as its output streams them for the cap, and by the result's usage once it ends: its assistant messages, each once by its id, subagents' too.
-// Past cap, after timeoutMs, or when stop is called, its process group is killed. error: the text of an error result, or why there
+// Past cap, after timeoutMs, when stop is called, or once it ends, its process group is killed. error: the text of an error result, or why there
 // was no result.
 async function work(argv: string[], clone: string, env: Env, cap: number, timeoutMs: number, onStop: (stop: () => void) => void, keep: boolean) {
   const { child, kill, ended } = runGroup(requireProgram('claude'), argv, { cwd: clone, env, stdio: ['ignore', 'pipe', 'ignore'], timeoutMs });
@@ -765,7 +765,7 @@ async function scanned(a: Agent, clone: string, since: string, env: Env): Promis
 }
 
 // Runs a Codex or Antigravity worker w on prompt in clone, with the print arguments the plain provider gives it, and reads its tokens
-// with the usage scan every SCAN_MS and once at its end. Past cap, after timeoutMs, or when stop is called, its process group is
+// with the usage scan every SCAN_MS and once at its end. Past cap, after timeoutMs, when stop is called, or once it ends, its process group is
 // killed. error: its usage limit, an exit other than 0, or tokens the scan could not read.
 async function workOn(w: Worker, prompt: string, clone: string, env: Env, cap: number, timeoutMs: number, onStop: (stop: () => void) => void) {
   const since = new Date().toISOString();

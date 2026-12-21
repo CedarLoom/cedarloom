@@ -49,11 +49,12 @@ export type GroupEnd = { code: number | null; signal: NodeJS.Signals | null; tim
 // timeoutMs, so none of its processes outlives the call. ended settles when the program has closed its output (error: it did not start).
 export function runGroup(file: string, args: string[], { timeoutMs, ...options }: SpawnOptions & { timeoutMs: number }) {
   const child = spawn(file, args, { ...options, detached: true, windowsHide: true });
-  const kill = () => killGroup(child.pid);
-  let timedOut = false;
+  // Once the program has ended its group id may belong to another group, so a later kill() does nothing.
+  let exited = false, timedOut = false;
+  const kill = () => { if (!exited) killGroup(child.pid); };
   const timer = setTimeout(() => { timedOut = true; kill(); }, timeoutMs);
   const ended = new Promise<GroupEnd>((done) => {
-    const end = (code: number | null, signal: NodeJS.Signals | null, error: Error | null) => { clearTimeout(timer); kill(); done({ code, signal, timedOut, error }); };
+    const end = (code: number | null, signal: NodeJS.Signals | null, error: Error | null) => { clearTimeout(timer); kill(); exited = true; done({ code, signal, timedOut, error }); };
     child.once('close', (code, signal) => end(code, signal, null));
     child.once('error', (error) => end(null, null, error));
   });
