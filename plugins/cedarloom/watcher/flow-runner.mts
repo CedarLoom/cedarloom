@@ -58,7 +58,7 @@ import { agentPost } from '../core/thread.mts';
 import { admitted, capabilitiesOf, endWaits, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker, workerFailure } from './starts.mts';
 import { sessionOf } from '../shared/order.mts';
 import { nonColabCandidates } from './colab-routing.mts';
-import { gitFolderState, snapshotWorktree, verifyWriteAccess, type WorktreeSnapshot } from './write-access.mts';
+import { filesOffHead, gitFolderState, snapshotWorktree, verifyWriteAccess, type WorktreeSnapshot } from './write-access.mts';
 import { sameRepo } from '../shared/repository.mts';
 const { excludeIn, sandboxOrigin, clearRun, excluded: EXCLUDED, pullRequestFields: PR_FIELDS } = workerTools;
 
@@ -1098,7 +1098,7 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
       const all = headChecks(repo, push.headSha, provider.commitChecks(repo, push.headSha));
       return { reported: all.map((c) => c.name), checks: checkStates(withoutBots(all, () => repoConfig(repo)?.cfg.reviewBots.logins ?? [], () => all).checks) };
     });
-    const missing = read(`the rules of ${baseBranch}`, () => provider.pullRequestRules(repo, baseBranch ?? '').checks).filter((name) => !reported.includes(name));
+    const missing = read(`the rules of ${baseBranch}`, () => provider.branchRules(repo, baseBranch ?? '').requiredChecks).filter((name) => !reported.includes(name));
     if (!reported.length || missing.length) {
       if (Date.now() - Date.parse(push.at) < FIRST_CHECK_MS) return STEP_PENDING;
       throw new Error(`${missing.length ? `the required checks ${missing.join(', ')} were` : 'no check was'} reported on ${push.headSha} ${FIRST_CHECK_MS / 60_000} minutes after its push`);
@@ -1744,11 +1744,14 @@ function verdictBytes(tree: string): number {
 }
 
 // Records the StartState of p's occurrence once, before its worker's first start: a start tried again keeps the first. A read-only
-// branch's side worktree is first put at the run worktree's head; a target's was put there at its fanOut (createWorkspace).
+// branch's side worktree is first put at the run worktree's head; a target's was put there at its fanOut (createWorkspace). A review's worktree must hold the head's files (filesOffHead), else it throws.
 function recordStart({ state, step, place, occurrence, tree }: AgentStep) {
   const name = startName(step.id, place, occurrence);
   if (reduceRun(state.runId, readJournal(state.runId).events).artifacts.some((a) => a.name === name)) return;
   if (place.target === undefined && tree !== flowWorktree(state.runId)) placeSide(state, tree);
+  // A review reads the files of the worktree: they must be the head's, which the push carries.
+  const off = REVIEWS.has(step.role ?? '') ? filesOffHead(tree) : [];
+  if (off.length) throw new Error(`the worktree's files differ from its head: ${off.slice(0, 10).map((f) => escaped(f)).join(', ')}${off.length > 10 ? `, and ${off.length - 10} more` : ''}`);
   const start: StartState = { worktree: step.writeAccess === 'read-only' ? snapshotWorktree(tree) : null, git: gitFolderState(tree, runSandbox(state)), verdicts: REVIEWS.has(step.role ?? '') ? verdictBytes(tree) : 0 };
   recordJson(state.runId, name, 'step-start', step.id, start);
 }
