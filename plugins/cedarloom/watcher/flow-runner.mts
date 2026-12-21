@@ -1994,6 +1994,7 @@ function transitionOf(state: RunState, { step, place, occurrence, tree }: AgentS
   // standing to earlier steps' passes.
   if (!fresh.includes(verdict)) return { ...fail(`its verdict on ${head} does not count: ${unheld.get(verdict) ?? 'it was not read'}`), verdicts: fresh };
   if (found.valid) return { transition: 'approved', verdicts: fresh };
+  if (found.reason) return { ...fail(found.reason), verdicts: fresh };
   return failing ? { transition: 'findings', verdicts: fresh } : { ...fail(`no verdict of the run passes ${head} under the gates of its risk class`), verdicts: fresh };
 }
 
@@ -2078,7 +2079,7 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
   } else judged = transitionOf(state, step, s);
   const { broken } = judged;
   // The worker's verdicts that hold for its head, recorded before its step's end, so the run's next review judges them too.
-  for (const v of judged.verdicts ?? []) appendEvent(runId, { event: 'verdict.recorded', step: job.flow.step, reviewer: v.reviewer, verdict: v.verdict, treeSha: v.treeSha, baseSha: v.baseSha, headSha: v.headSha, ruleHash: v.ruleHash, ...(v.findings ? { findings: v.findings } : {}), ...(v.raised ? { raised: v.raised } : {}) });
+  for (const v of judged.verdicts ?? []) appendEvent(runId, { event: 'verdict.recorded', step: job.flow.step, reviewer: v.reviewer, verdict: v.verdict, ...(v.reason ? { reason: v.reason } : {}), treeSha: v.treeSha, baseSha: v.baseSha, headSha: v.headSha, ruleHash: v.ruleHash, ...(v.findings ? { findings: v.findings } : {}), ...(v.raised ? { raised: v.raised } : {}) });
   let { transition, reason } = judged, selectedIndex: number | undefined;
   // A pick names a target its start fetched; a workspace pick then moves the worktree's head to that target's commit, a fast-forward
   // that must end at that commit, so a commit the merge's worker made fails it. Done again where its end was not recorded, it finds the

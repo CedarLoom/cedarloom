@@ -793,7 +793,7 @@ function linkHold(repo: string, n: number, item: Item, cfg: Config, deferred: st
 // follows up the head the run last pushed (poll.mts), and a head you push goes on.
 function leavePullRequest(state: RunState) {
   const { repo, pr } = state;
-  if (repo === null || pr === null || !(state.outcome === 'escalated' || (state.outcome === 'failed' && state.verdicts.at(-1)?.verdict === 'fail'))) return;
+  if (repo === null || pr === null || !(state.outcome === 'escalated' || (state.outcome === 'failed' && (state.verdicts.at(-1)?.verdict === 'fail' || state.verdicts.some((v) => v.headSha === state.prHead && v.verdict === 'needs-human'))))) return;
   if (askOf(repo, 'questions') !== 'never') { addLabel(repo, pr, 'pull request', labelsOf(repo).needsHuman); return; }
   const heading = `${TOOK} leaving it open instead of asking: flow run ${state.runId}`;
   if (repositoryOf(repo).pullRequestComments(repo, pr, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${heading} ended`))) return;
