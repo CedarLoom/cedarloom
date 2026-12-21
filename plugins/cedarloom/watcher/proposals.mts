@@ -1,7 +1,7 @@
 // Local proposals store in the watcher's state folder (proposals.jsonl): list open, filed or dismissed proposals, file an open
 // proposal as an issue through its repository's configured issue provider, dismiss one, or restore a dismissed one to open. A dismissal as wontfix (the default) keeps
 // its fingerprint suppressed; one as fixed or wrong lets the next proposal of that fingerprint open again, as a recurrence of it.
-// Usage: node watcher/proposals.mts list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json]
+// Usage: node watcher/proposals.mts list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen] [--json]
 //        node watcher/proposals.mts file <id> [--json]
 //        node watcher/proposals.mts dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json]
 //        node watcher/proposals.mts restore <id> [--json]
@@ -21,7 +21,7 @@ import { stateFolder } from '../core/state.mts';
 import type { Run } from '../providers/tracker/contract.mts';
 import { escaped, printableJson } from '../core/policy.mts';
 
-export const ORIGINS = ['backlog', 'kaizen', 'maintain'] as const;
+export const ORIGINS = ['backlog', 'kaizen'] as const;
 export type ProposalOrigin = (typeof ORIGINS)[number];
 export const STATUSES = ['open', 'filed', 'dismissed'] as const;
 export type ProposalStatus = (typeof STATUSES)[number];
@@ -574,7 +574,7 @@ export function fileProposal({
 // Issue text reaches the terminal: JSON escapes C0 controls, this DEL, C1 controls and bidirectional marks.
 
 function runCli(argv: string[], print: (s: string) => void): number {
-  const usage = 'usage: node watcher/proposals.mts list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json] | file <id> [--json] | dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json] | restore <id> [--json]';
+  const usage = 'usage: node watcher/proposals.mts list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen] [--json] | file <id> [--json] | dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json] | restore <id> [--json]';
   let parsed;
   try {
     parsed = parseArgs({
