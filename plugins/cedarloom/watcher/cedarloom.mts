@@ -1584,10 +1584,10 @@ async function run(level: LogLevel) {
   // names this process and its supervisor, as its start wrote them.
   let pollDone = false;
   let pollBegan = Date.now();
-  const pollEnded = () => {
+  const pollEnded = (failed = false) => {
     pollDone = true;
     const before = readJson<{ red?: Record<string, { oid: string; since: string }> } | null>(POLL_STATE, null);
-    try { writeJson(POLL_STATE, { at: new Date().toISOString(), ms: Date.now() - pollBegan, red: Object.fromEntries([...memory.red].flatMap(([repo, r]) => (r.since === undefined ? [] : [[repo, { oid: r.oid, since: before?.red?.[repo]?.oid === r.oid ? before.red[repo].since : new Date(r.since).toISOString() }]]))) }); } catch (e) { log(`poll.json not written: ${message(e)}`, 'error'); }
+    try { writeJson(POLL_STATE, { at: new Date().toISOString(), ms: Date.now() - pollBegan, red: failed ? before?.red ?? {} : Object.fromEntries([...memory.red].flatMap(([repo, r]) => (r.since === undefined ? [] : [[repo, { oid: r.oid, since: before?.red?.[repo]?.oid === r.oid ? before.red[repo].since : new Date(r.since).toISOString() }]]))) }); } catch (e) { log(`poll.json not written: ${message(e)}`, 'error'); }
     self.polled = new Date().toISOString();
     try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
     writeNotes();
@@ -1628,7 +1628,7 @@ async function run(level: LogLevel) {
       const file = configFileOf(message(e));
       if (file) { if (!refusedBy.has(file)) refusedBy.set(file, new Set()); note(memory, file, message(e).slice(file.length + 2), 'error', 'owner'); } else log(`poll failed: ${message(e)}`, 'error');
     }
-    if (!pollDone) pollEnded();
+    if (!pollDone) pollEnded(true);
     keepPoll(RESOURCES, () => resources([]), (line) => log(line, 'warn'));
     // A budget short of its reset holds every GitHub call for the wait pace gives, for workers and the owner; the polls go on, so
     // workers are still checked and stopped, and the machine check and heartbeat run.

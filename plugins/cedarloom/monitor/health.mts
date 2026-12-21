@@ -116,7 +116,7 @@ export function health(src: Sources = defaults()): Health {
     ];
   });
 
-  guard('branches', [], () => {
+  guard('branches', ['branches'], () => {
     const state = json<{ at?: string; red?: Record<string, { oid: string; since: string }> }>(join(folder, 'poll.json'));
     // A poll.json the watcher stopped writing says nothing of the branches now.
     const fresh = state?.at !== undefined && now - Date.parse(state.at) <= LIMITS.pollAgeMin[1] * 60_000;
@@ -131,7 +131,7 @@ export function health(src: Sources = defaults()): Health {
       const age = (now - Date.parse(release.createdAt)) / HOUR;
       const bad = checkStates(release.checks).some((c) => c.state === 'red') || release.mergeStateStatus === 'BEHIND';
       // shortcut: its age since it opened stands for the time it was red or behind, which no state file records; track the change once one does.
-      out.push(one(`release-pr:${repo}`, 'branches', bad ? over(age, LIMITS.releaseHours) : 'ok', bad ? round(age) : 0, `${LIMITS.releaseHours[0]} hours red or behind`, 'cedarloom todo'));
+      out.push(one(`release-pr:${repo}`, 'branches', bad ? over(age, LIMITS.releaseHours) : 'ok', bad ? round(age) : 0, `${LIMITS.releaseHours[0]} hours open, red or behind`, 'cedarloom todo'));
     }
     return out;
   });
