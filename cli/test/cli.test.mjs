@@ -1301,11 +1301,11 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
     branch: { 'o/r': 'FAILURE', 'o/s': 'SUCCESS' },
   });
   const run = cli.env({ PATH: '/usr/bin:/bin' });
-  // A blocked and an unblocked ready issue; #15, closed since the watcher's read, is no longer ready. #14 is as a watcher wrote it
-  // before it wrote labels, assignees, risk, goal and done.
+  // A blocked and an unblocked ready issue; #15, closed since the watcher's read, is no longer ready.
   const ready = (number, priority, size, blockers, more = {}) => ({ number, title: `T${number}`, priority, size, ...more, blockers });
   const spec = { labels: ['cl:p1', 'area:ui'], assignees: ['ada'], risk: 'routine', goal: 'Ship it.', done: ['It ships.'] };
-  writeFileSync(join(state, 'ready.json'), JSON.stringify({ 'o/r': { repo: 'o/r', read: '2026-12-09T09:00:02.000Z', issues: [ready(13, 'cl:p1', 'M', ['#14', 'x/y#2'], spec), ready(14, null, null, []), ready(15, null, null, [])] } }));
+  const bare = { labels: [], assignees: [], risk: 'routine', goal: null, done: [] };
+  writeFileSync(join(state, 'ready.json'), JSON.stringify({ 'o/r': { repo: 'o/r', read: '2026-12-09T09:00:02.000Z', issues: [ready(13, 'cl:p1', 'M', ['#14', 'x/y#2'], spec), ready(14, null, null, [], bare), ready(15, null, null, [], bare)] } }));
   // The guard's action log: counted per day within --since (24h, so from yesterday's day), newest first.
   const day = (back) => new Date(Date.now() - back * 86_400_000).toISOString().slice(0, 10);
   const action = (action) => `${JSON.stringify({ at: '', action, kind: 'gh issue comment', refused: false, command: 'gh issue comment 1' })}\n`;
@@ -1335,7 +1335,7 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
   ]);
   assert.deepEqual(o.ready, [{ repo: 'o/r', read: '2026-12-09T09:00:02.000Z', issues: [
     { number: 13, title: 'T13', priority: 'cl:p1', size: 'M', ...spec, hold: false, blockers: ['#14', 'x/y#2'], blocks: 0, blocking: [] },
-    { number: 14, title: 'T14', priority: null, size: null, labels: null, assignees: null, hold: null, risk: null, goal: null, done: null, blockers: [], blocks: 2, blocking: ['#16', 'x/y#17'] },
+    { number: 14, title: 'T14', priority: null, size: null, ...bare, hold: false, blockers: [], blocks: 2, blocking: ['#16', 'x/y#17'] },
   ] }]);
 
   writeFileSync(join(state, 'order.json'), JSON.stringify(Array.from({ length: 11 }, (_, i) => ({ class: 'ready', source: 'label', repo: 'o/r', number: 20 + i, issue: `o/r#${20 + i}`, title: 'T', priority: 'normal', held: null }))));

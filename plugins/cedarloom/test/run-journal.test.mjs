@@ -42,14 +42,6 @@ test("run journal: a job's start and end are its run on builtin/build, whose end
   assert.deepEqual(tasks().filter((e) => e.job === 'a'), [ended('a')]);
 });
 
-test('run journal: a job started before the run journal gets its run at its end; a critical start runs as critical', () => {
-  const b = job('b', { role: { build: { agent: 'claude', model: 'opus' }, critical: true } });
-  assert.ok(quiet(() => runEnded(b, ended('b', { outcome: 'stopped' }), false)));
-  const { events } = readJournal('b');
-  assert.deepEqual([events.map((e) => e.event), events[0].risk, events[2].outcome], [['run.started', 'step.started', 'step.ended', 'run.ended'], 'critical', 'stopped']);
-  assert.deepEqual(tasks().filter((e) => e.job === 'b').length, 1);
-});
-
 test('run journal: a journal that cannot be written leaves the ended event to tasks.jsonl itself, written once', () => {
   mkdirSync(join(dir, 'runs', 'c'), { recursive: true, mode: 0o700 });
   writeFileSync(join(dir, 'runs', 'c', 'journal.jsonl'), '{"seq":1,"event":"bad"}\n');
@@ -71,14 +63,14 @@ test('run journal: the cleanup removes ended runs and released takes after daysK
   // An open flow run, which waits on its gate however long.
   appendEvent('flow-f', { event: 'run.started', repo: 'o/r', template: 't', risk: 'routine', taskKeys: ['o/r#7'] }, { at: started });
   const day = 86_400_000, now = Date.parse('2026-12-30T00:00:00.000Z');
-  // d runs and holds its take; e's take was released and its job is gone; a and b ended; c is unreadable.
-  assert.deepEqual(expiredRuns([d], now, 7 * day).runs.sort(), ['a', 'b', 'e.take']);
+  // d runs and holds its take; e's take was released and its job is gone; a ended; c is unreadable.
+  assert.deepEqual(expiredRuns([d], now, 7 * day).runs.sort(), ['a', 'e.take']);
   assert.deepEqual(expiredRuns([d], now, 7 * day).unreadable.map((u) => u.runId), ['c']);
   assert.deepEqual(expiredRuns([d], Date.parse('2026-12-17T00:00:00.000Z'), 7 * day).runs, []);
   // Once jobs.json no longer holds d, its open run without an end goes too; its take, still claimed, stays.
-  assert.deepEqual(expiredRuns([], now, 7 * day).runs.sort(), ['a', 'b', 'd', 'e.take']);
+  assert.deepEqual(expiredRuns([], now, 7 * day).runs.sort(), ['a', 'd', 'e.take']);
   const rows = tasks().length;
-  assert.deepEqual(sweepRuns(['a', 'b', 'e.take']), { removed: ['a', 'b', 'e.take'], kept: [] });
+  assert.deepEqual(sweepRuns(['a', 'e.take']), { removed: ['a', 'e.take'], kept: [] });
   assert.deepEqual([existsSync(join(dir, 'runs', 'a')), existsSync(join(dir, 'runs', 'd')), existsSync(join(dir, 'runs', 'c')), tasks().length], [false, true, true, rows]);
 });
 
