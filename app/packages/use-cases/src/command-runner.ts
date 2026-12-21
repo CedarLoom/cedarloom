@@ -230,7 +230,8 @@ const startLogged = (how: Launch, cwd: string, log: string) => {
     return spawn(how.file, how.args, {
       windowsVerbatimArguments: how.windowsVerbatimArguments,
       cwd,
-      detached: true,
+      // Windows processes outlive their parent without it, and a detached cmd.exe does not pass the log on to its program.
+      detached: process.platform !== 'win32',
       stdio: ['ignore', 'ignore', fd],
       windowsHide: true,
     });
