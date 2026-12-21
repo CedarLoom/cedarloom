@@ -778,13 +778,18 @@ test('config: --json gives sources per key: the layer that decides each feature 
   });
   // Narrowing a scheduled trigger's time in project config without setting enabled leaves its enabled part's layer on owner.
   const narrowed = setup({
-    user: { owners: { owner: { flow: { triggers: { maintain: { enabled: true } } } } } },
+    user: { monitor: { analyze: true }, owners: { owner: { alerts: { fix: true }, flow: { triggers: { maintain: { enabled: true } } } } } },
     project: { flow: { triggers: { maintain: { at: 'Mon 05:00' } } } },
   });
   const narrowedOut = spawnSync(process.execPath, [script, '--repository', join(narrowed.project, 'cedarloom.json'), '--repo', 'owner/repo', '--json'], { encoding: 'utf8', env: { ...process.env, ...narrowed.env } });
   assert.equal(narrowedOut.status, 0, narrowedOut.stderr);
-  const maintainPart = JSON.parse(narrowedOut.stdout).featureDetails.schedules.parts[0];
+  const narrowedDetails = JSON.parse(narrowedOut.stdout).featureDetails;
+  const maintainPart = narrowedDetails.schedules.parts[0];
+  const alertsFixPart = narrowedDetails.alerts.parts[0];
+  const monitorAnalyzePart = narrowedDetails.monitor.parts[0];
   assert.deepEqual([maintainPart.key, maintainPart.value, maintainPart.layer], ['flow.triggers.maintain.enabled', true, 'owner']);
+  assert.deepEqual([alertsFixPart.key, alertsFixPart.value, alertsFixPart.layer], ['alerts.fix', true, 'owner']);
+  assert.deepEqual([monitorAnalyzePart.key, monitorAnalyzePart.value, monitorAnalyzePart.layer], ['monitor.analyze', true, 'user']);
   assert.deepEqual(
     Object.fromEntries(['features.rules', 'features.scores', 'features.guard', 'monitor.scripts', 'monitor.mishaps', 'mode', 'maxWorkers', 'trustedAuthors', 'alerts.enabled', 'alerts.fix', 'merge', 'flow.triggers.build', 'labels.ready', 'daysKept', 'limits.maxWorkers', 'limits.maxOpenPullRequests'].map((key) => [key, sources[key]])),
     { 'features.rules': 'project', 'features.scores': 'local', 'features.guard': 'default', 'monitor.scripts': 'default', 'monitor.mishaps': 'user', mode: 'user', maxWorkers: 'user', trustedAuthors: 'local', 'alerts.enabled': 'user', 'alerts.fix': 'project', merge: 'local', 'flow.triggers.build': 'default', 'labels.ready': 'local', daysKept: 'default', 'limits.maxWorkers': 'project', 'limits.maxOpenPullRequests': 'user' },
