@@ -3735,6 +3735,8 @@ msgstr "Revert this change"
 #. js-lingui-explicit-id
 msgid "ui.history.reverted"
 msgstr "Reverted. The config holds the earlier value again."
+
+#. js-lingui-explicit-id
 msgid "ui.runs.live-log-title"
 msgstr "Live output: {step}"
 

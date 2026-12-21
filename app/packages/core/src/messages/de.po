@@ -342,6 +342,8 @@ msgstr "Im Verlauf steht keine Aktion für {target} um {at}."
 #. js-lingui-explicit-id
 msgid "history.not-revertable"
 msgstr "Die Änderung an {target} lässt sich hier nicht zurücknehmen: nur die Bearbeitung der Benutzerkonfiguration, und keine, deren Wert ein Geheimnis war oder vorher nicht gesetzt."
+
+#. js-lingui-explicit-id
 msgid "run.unknown"
 msgstr "Kein Flow-Lauf {run} gefunden."
 

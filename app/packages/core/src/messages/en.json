@@ -391,6 +391,8 @@
       ["clone"],
       " is no watched repository whose clone the watcher works in, at the top folder of a Git working tree. Check cedarloom watch list."
     ],
+    "run.streams-busy": ["At most ", ["limit"], " live log streams can be open at once."],
+    "run.unknown": ["No flow run ", ["run"], " was found."],
     "server.listen-failed": [
       "The server cannot listen on ",
       ["port", "plural", { "0": ["a free port"], "other": ["port ", "#"] }],

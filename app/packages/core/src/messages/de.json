@@ -430,6 +430,8 @@
       ["clone"],
       " ist kein beobachtetes Repository, in dessen Klon der Watcher arbeitet, im obersten Ordner eines Git-Arbeitsverzeichnisses. Prüfen Sie cedarloom watch list."
     ],
+    "run.streams-busy": ["Es können höchstens ", ["limit"], " Live-Log-Streams gleichzeitig geöffnet sein."],
+    "run.unknown": ["Kein Flow-Lauf ", ["run"], " gefunden."],
     "server.listen-failed": [
       "Der Server kann nicht auf ",
       ["port", "plural", { "0": ["einem freien Port"], "other": ["Port ", "#"] }],
