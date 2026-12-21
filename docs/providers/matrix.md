@@ -207,10 +207,10 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | Linear | Jira | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| native | 41 | 39 | 39 | 40 | 38 | 38 | 39 |
+| native | 42 | 42 | 42 | 43 | 41 | 41 | 42 |
 | emulated | 0 | 0 | 1 | 0 | 1 | 1 | 1 |
 | host lacks | 1 | 1 | 0 | 0 | 1 | 1 | 0 |
-| not built | 0 | 2 | 2 | 2 | 2 | 2 | 2 |
+| not built | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | n/a | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
 ### Issue operations
@@ -237,7 +237,8 @@ Each cell says how the provider supports the row:
 | `labelled` | native | native | native | native | native | native | native |
 | `lastComment` | native | native | native | native | native | native | native |
 | `list` | native | native | native | native | native | native | native |
-| `questionRead` | native | not built ([#2525](https://github.com/CedarLoom/cedarloom/issues/2525)) | not built ([#2525](https://github.com/CedarLoom/cedarloom/issues/2525)) | not built ([#2525](https://github.com/CedarLoom/cedarloom/issues/2525)) | not built ([#2525](https://github.com/CedarLoom/cedarloom/issues/2525)) | not built ([#2525](https://github.com/CedarLoom/cedarloom/issues/2525)) | not built ([#2525](https://github.com/CedarLoom/cedarloom/issues/2525)) |
+| `login` | native | native | native | native | native | native | native |
+| `questionRead` | native | native | native | native | native | native | native |
 | `read` | native | native | native | native | native | native | native |
 | `removeBlocker` | native | native | native | native | native | native | native |
 | `removeLabel` | native | native | native | native | native | native | native |
@@ -247,11 +248,11 @@ Each cell says how the provider supports the row:
 | `triggerEvents` | native | native | native | native | native | native | native |
 | `updatedSince` | native | native | native | native | native | native | native |
 | `view` | native | native | native | native | native | native | native |
+| `viewerPermission` | native | native | native | native | native | native | native |
 
 - `close` on Gitea, Forgejo: emulated, a duplicate gets the duplicate label and is closed.
 - `createLabel` on Jira: emulated, a label exists once an issue carries it.
 - `createLabel` on Azure DevOps: emulated, a tag exists once a work item carries it.
-- `questionRead` on Linear ([docs](https://linear.app/developers/graphql)), Jira ([docs](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-comments/)), GitLab ([docs](https://docs.gitlab.com/api/notes/)), Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps ([docs](https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/comments/get-comments?view=azure-devops-rest-7.1-preview)): not built, cedarloom answer reads questions through the GitHub issue provider alone; the host has comments and label history, [#2525](https://github.com/CedarLoom/cedarloom/issues/2525).
 
 ### Issue trigger events
 
@@ -275,8 +276,6 @@ Each cell says how the provider supports the row:
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | The guard refuses its owner steps, so the watcher starts workers on it | native | native | native | native | native | native | native |
 | A self-hosted instance, through the host variable | native, `GH_HOST` | host lacks | native, `JIRA_URL` | native, `GITLAB_HOST` | native, `GITEA_HOST` | native, `FORGEJO_HOST` | native, `AZURE_DEVOPS_ORG_URL` |
-| cedarloom doctor checks the issue provider's login | native | not built ([#2525](https://github.com/CedarLoom/cedarloom/issues/2525)) | not built ([#2525](https://github.com/CedarLoom/cedarloom/issues/2525)) | not built ([#2525](https://github.com/CedarLoom/cedarloom/issues/2525)) | not built ([#2525](https://github.com/CedarLoom/cedarloom/issues/2525)) | not built ([#2525](https://github.com/CedarLoom/cedarloom/issues/2525)) | not built ([#2525](https://github.com/CedarLoom/cedarloom/issues/2525)) |
 
 - A self-hosted instance, through the host variable on Linear: host lacks, Linear is a cloud service; LINEAR_HOST only moves the API host.
-- cedarloom doctor checks the issue provider's login on Linear ([docs](https://linear.app/developers/graphql)), Jira ([docs](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-myself/)), GitLab, Gitea, Forgejo, Azure DevOps: not built, the issue contract has no login operation; cedarloom doctor checks the repository provider's, [#2525](https://github.com/CedarLoom/cedarloom/issues/2525).
 <!-- /generated:provider-matrix -->

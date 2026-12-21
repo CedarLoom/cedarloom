@@ -238,7 +238,7 @@ const isCrossRepo = (pr: GtPr): boolean => {
   return Boolean(head && base && head !== base);
 };
 
-const permOf = (p?: { admin?: boolean; push?: boolean; pull?: boolean }): string | null =>
+export const permOf = (p?: { admin?: boolean; push?: boolean; pull?: boolean }): string | null =>
   p?.admin ? 'ADMIN' : p?.push ? 'WRITE' : p?.pull ? 'READ' : null;
 
 const covers = (pattern: string, name: string) =>
