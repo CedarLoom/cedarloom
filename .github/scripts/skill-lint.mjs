@@ -13,7 +13,7 @@ import { budget, lint } from './skills-audit.mjs';
 import { splitDescription } from './skills-doc.mjs';
 import { isMain } from './main.mjs';
 
-const { agentFindings, MODELS, refFindings, skillFindings } = lint;
+const { agentFindings, refFindings, skillFindings } = lint;
 const { links, linesOf, loadConfig } = budget;
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -48,7 +48,7 @@ const markdownFiles = (dir) => filesIn(dir).filter((p) => p.endsWith('.md'));
 // files it may hold, null for a file; scripts are TypeScript, the owner's language for plugin code. Dot files such as .DS_Store
 // are the file system's, not the skill's.
 const LAYOUT = { 'SKILL.md': null, agents: [/^openai\.yaml$/, 'only openai.yaml'], scripts: [/\.mts$/, 'only .mts scripts'], references: [/\.md$/, 'only Markdown'], assets: [/./, ''] };
-export function layoutErrors(dir) {
+function layoutErrors(dir) {
   return readdirSync(dir).filter((name) => !name.startsWith('.')).sort().flatMap((name) => {
     const p = join(dir, name);
     if (!Object.hasOwn(LAYOUT, name)) return [`${p}: a skill folder holds only SKILL.md, agents/, scripts/, references/ and assets/`];
@@ -83,7 +83,7 @@ export function helpErrors(dir) {
 // A path after a skill folder placeholder in skill text (`<this skill's folder>/scripts/gate.mts`, `<workflow>/scripts/text.mts`)
 // resolves from that folder: the skill's own, or the sibling skill the placeholder names.
 const PLACEHOLDER_PATH = /<([^<>\n]+)>\/([\w./-]*[\w-])/g;
-export function placeholderErrors(dir, files) {
+function placeholderErrors(dir, files) {
   const skills = readdirSync(dirname(dir));
   return files.flatMap((file) => [...readFileSync(file, 'utf8').matchAll(PLACEHOLDER_PATH)].flatMap(([whole, holder, path]) => {
     const folder = /\bskill\b.*\bfolder\b|\bskill-folder\b/.test(holder) ? dir : skills.includes(holder) ? join(dirname(dir), holder) : null;
@@ -166,9 +166,8 @@ export function lintAgent(file) {
   const fm = readFrontMatter(text);
   if (!('error' in fm)) {
     errors.push(...nested(file, fm));
-    // The model map names a role's model by alias.
-    const model = typeof fm.data.model === 'string' ? fm.data.model : '';
-    if (model && !MODELS.includes(model)) errors.push(`${file}: model "${model}" is not one of ${MODELS.join(', ')}`);
+    // agent-files.mjs gives each agent its role's model and effort from core/models.json.
+    for (const key of ['model', 'effort']) if (key in fm.data) errors.push(`${file}: ${key} comes from the agent's role in core/models.json; remove it here`);
   }
   const at = file.lastIndexOf(`${sep}instructions${sep}agents${sep}`);
   return [...errors, ...deadLinks(at < 0 ? dirname(file) : file.slice(0, at), [file])];
@@ -246,14 +245,14 @@ const bareLaunch = (text) => text.replace(/[\\`]\r?\n/g, ' ').split('\n').some((
 export const bareLaunches = (files) =>
   files.filter((file) => bareLaunch(readFileSync(file, 'utf8'))).map((file) => `${file}: starts claude with --bare, which runs no hooks`);
 
-// A model and effort come from the model map: a literal value outside the defaults file, the resolver, the schema enum, the
-// agent files, which carry their role's defaults, tests and evals is refused. Rules about a model's behavior stay prose.
+// A model and effort come from the model map: a literal value outside the defaults file, the resolver, the schema enum, the host
+// agent files agent-files.mjs writes with their role's defaults, tests and evals is refused. Rules about a model's behavior stay prose.
 const FAMILY = '(?:haiku|sonnet|opus|fable)';
 // An alias, or a full id with the version after or before the family (claude-<family>-<version>).
 const MODEL = String.raw`(?:claude-(?:\d+-)*${FAMILY}(?:-[\w-]+)?|${FAMILY})`;
 // `--model opus`, `model: opus`, `"model": "opus"`, model `opus`, and a model name next to an effort level (`opus` at `high`).
 const LITERAL_MODEL = new RegExp(String.raw`\bmodel[\s'"*:=]+${MODEL}\b|\bmodel\s+\x60${MODEL}\b|\b${MODEL}\b[\s'"\x60*]*(?:at\s+|,\s*)?[\s'"\x60*]*\b(?:low|medium|high|xhigh|max)\b`, 'gi');
-const MAP_FILES = /(?:^|\/)(?:core\/(?:models\.json|config\.mts|cedarloom\.schema\.json)|agents\/[^/]+\.md|CHANGELOG\.md)$|(?:^|\/)(?:test|evals)\//;
+const MAP_FILES = /(?:^|\/)(?:core\/(?:models\.json|config\.mts|cedarloom\.schema\.json)|CHANGELOG\.md)$|^plugins\/[^/]+\/(?:claude-code\/|opencode\/)?agents\/[^/]+\.md$|(?:^|\/)(?:test|evals)\//;
 
 export const literalModels = (files) =>
   files.filter((file) => !MAP_FILES.test(relative(root, file).split(sep).join('/'))).flatMap((file) => {

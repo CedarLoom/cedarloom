@@ -1,8 +1,9 @@
 // The owner's open steps across the watched repositories: pull requests to merge or to look at and owner issues, as todo lists and
 // scripts them, and the merge command that merges the mergeable ones after one question.
-import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
+import { writeFileAtomic } from './atomic.mts';
 import { gate, started } from './process.mts';
 import { type Command, HOUR, isObject, LOGIN, REPO, same, Usage } from './command.mts';
 import { below, otherIssueHosts, configIn, scriptIn, configsOf, enabledOf, entryNames, host, hostEach, type Labels, labelsFor, labelsOf, MARKETPLACE, PLUGIN, pluginInstall, REPO_SOURCE, repoConfigOf, type Resolved, resolving, stateFolder, versionOf, watcherAsync, configuredHosts, installOf, onPath, PLUGIN_AGENTS, type PluginAgent, VERSION } from './plugin.mts';
@@ -264,10 +265,8 @@ function knownHeads(): Map<number, RunHead> {
 }
 function keepHeads(heads: Map<number, RunHead>) {
   const file = runHeadsFile();
-  const own = `${file}.${process.pid}`;
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  writeFileSync(own, JSON.stringify(Object.fromEntries(heads)));
-  renameSync(own, file);
+  writeFileAtomic(file, JSON.stringify(Object.fromEntries(heads)));
 }
 // The checks that repo's own CI runs report, as the watcher reads them (ownChecks in the plugin's core/merge.mts): a fork pull
 // request's runs at the same commit are left out; a run whose head repository cannot be read counts as pending, and a check that

@@ -285,7 +285,7 @@ export type Command =
   | { name: 'overview'; json: boolean; since: number }
   | { name: 'tasks' | 'choices' | 'history'; args: string[] }
   | { name: 'scores' | 'improvements'; json: boolean; args: string[] }
-  | { name: 'score'; target: string; dryRun: boolean; json: boolean }
+  | { name: 'score'; targets: string[]; unscored: boolean; since: string | undefined; repo: string | undefined; dryRun: boolean; json: boolean }
   | { name: 'measures'; json: boolean; args: string[] }
   | { name: 'watch add' | 'watch remove'; target: string; path?: string }
   | { name: 'watch list'; json: boolean }
@@ -342,7 +342,11 @@ function scan(argv: string[], spec: Spec, usage: string, { max = 0, literal = fa
   if (positionals.length > max) throw new Usage(usage);
   const all = (name: string) => given.filter(([n]) => n === name).map(([, v]) => v ?? '');
   // The flags with their values as the command line spells them, in the order given.
-  const forwarded = (skip: string[] = []) => given.filter(([n]) => !skip.includes(n)).flatMap(([n, v]) => [(spec[n]?.short ? '-' : '--') + n, ...(v === undefined ? [] : [v])]);
+  // inline: each value joined to its flag as --flag=value, so that a value starting with - is no flag.
+  const forwarded = (skip: string[] = [], inline = false) => given.filter(([n]) => !skip.includes(n)).flatMap(([n, v]) => {
+    const flag = (spec[n]?.short ? '-' : '--') + n;
+    return v === undefined ? [flag] : inline ? [`${flag}=${v}`] : [flag, v];
+  });
   return { positionals, has: (name: string) => given.some(([n]) => n === name), one: (name: string) => all(name).at(-1), all, forwarded };
 }
 // The config files config set writes, named as the loader names its layers.
@@ -365,7 +369,7 @@ function gateArgs(argv: string[]): Command {
   const [verb = '', task = '', ...flags] = argv, usage = 'gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>] [--json]';
   if (!['approve', 'reject'].includes(verb) || !ISSUE.test(task)) throw new Usage(usage);
   const s = scan(flags, { head: { value: 'text' }, reason: { value: 'text' }, json: {} }, usage);
-  return { name: 'gate', args: [verb, task, ...s.forwarded(['json'])], ...(s.has('json') ? { json: true as const } : {}) };
+  return { name: 'gate', args: [verb, task, ...s.forwarded(['json'], true)], ...(s.has('json') ? { json: true as const } : {}) };
 }
 // An ISO date or time, as --until takes it.
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/;
@@ -373,12 +377,9 @@ const ISO_TIME = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/;
 // once, the app's own call.
 function modelArgs(argv: string[]): Command {
   const usage = 'model [--json] | model choices <owner/repo#n | KEY-n> [--json] | model set <owner/repo#n | KEY-n> <model:[<step>:]<target> | effort:[<step>:]<effort> | vendor:[<step>:]<agent>>... [--app] [--expect <time | none>] [--until <time>] [--json] | model clear <owner/repo#n | KEY-n> [--expect <time | none>] [--json]';
-  const at = argv.indexOf('--expect'), expect = at < 0 ? undefined : argv[at + 1];
-  const upto = argv.indexOf('--until'), until = upto < 0 ? undefined : argv[upto + 1];
-  if ((at >= 0 && (expect === undefined || expect.startsWith('--'))) || (upto >= 0 && (until === undefined || until.startsWith('--') || !ISO_TIME.test(until) || !(Date.parse(until) > Date.now())))) throw new Usage(usage);
-  const plain = argv.filter((_, i) => !(at >= 0 && (i === at || i === at + 1)) && !(upto >= 0 && (i === upto || i === upto + 1)));
-  const json = plain.includes('--json'), app = plain.includes('--app'), words = plain.filter((a) => a !== '--json' && a !== '--app');
-  if (plain.length - words.length !== Number(json) + Number(app)) throw new Usage(usage);
+  const s = scan(argv, { expect: { value: 'text' }, until: { value: 'text' }, app: {}, json: {} }, usage, { max: Infinity });
+  const words = s.positionals, json = s.has('json'), app = s.has('app'), expect = s.one('expect'), until = s.one('until');
+  if (until !== undefined && (!ISO_TIME.test(until) || !(Date.parse(until) > Date.now()))) throw new Usage(usage);
   const [verb, issue = '', ...texts] = words;
   if (verb === undefined && !app) return { name: 'model', verb: 'list', issue, texts, app, json };
   if (!(verb === 'set' ? texts.length > 0 : (verb === 'clear' || verb === 'choices') && !texts.length && !app)) throw new Usage(usage);
@@ -390,8 +391,7 @@ function modelArgs(argv: string[]): Command {
 // attention's arguments: list [--json], or seen, resolve or restore, then one or more entry ids and --json once.
 function attentionArgs([verb = '', ...rest]: string[]): Command {
   const usage = 'attention list [--json] | attention seen|resolve|restore <id>... [--json]';
-  const json = rest.includes('--json'), ids = rest.filter((a) => a !== '--json');
-  if (rest.length - ids.length > 1) throw new Usage(usage);
+  const s = scan(rest, { json: {} }, usage, { max: Infinity }), json = s.has('json'), ids = s.positionals;
   if (verb === 'list' && !ids.length) return { name: 'attention', verb, ids, json };
   if (!(verb === 'seen' || verb === 'resolve' || verb === 'restore') || !ids.length) throw new Usage(usage);
   const bad = ids.find((id) => !ENTRY_ID.test(id));
@@ -427,9 +427,14 @@ export function parse(argv: string[]): Command {
   if (first === 'model') return modelArgs(argv.slice(1));
   if (first === 'scores' || first === 'improvements') return scoresArgs(first, argv.slice(1));
   if (first === 'score') {
-    const usage = 'score <owner/repo#n> [--dry-run] [--json]', flags = scan(argv.slice(2), { 'dry-run': {}, json: {} }, usage);
-    if (!second || !ISSUE.test(second)) throw new Usage(usage);
-    return { name: 'score', target: second, dryRun: flags.has('dry-run'), json: flags.has('json') };
+    const usage = 'score <owner/repo#n>... | --unscored [--since <number>m|h|d or a date] [--repo <owner/repo>] [--dry-run] [--json]';
+    const flags = scan(argv.slice(1), { unscored: {}, since: { value: 'text' }, repo: { value: 'text' }, 'dry-run': {}, json: {} }, usage, { max: 50 });
+    const targets = flags.positionals, unscored = flags.has('unscored');
+    // A list of tasks or --unscored, not both; --since and --repo narrow --unscored only.
+    if (unscored === targets.length > 0 || targets.some((t) => !ISSUE.test(t)) || (!unscored && (flags.has('since') || flags.has('repo')))) throw new Usage(usage);
+    const repo = flags.one('repo');
+    if (repo !== undefined) repoArg(repo);
+    return { name: 'score', targets, unscored, since: flags.one('since'), repo, dryRun: flags.has('dry-run'), json: flags.has('json') };
   }
   if (first === 'handback') {
     const usage = 'handback <owner/repo#n> [--push | --discard] [--stage build|review|merge] [--summary <text>] [--json]';
@@ -670,7 +675,13 @@ function ext(args: string[]): Command {
     }
     return { name: 'ext', args };
   }
-  if (sub === 'run') return form('ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json]', { json: {}, confirm: {}, input: text, row: text, commit: text }, 2);
+  if (sub === 'run') {
+    const usage = 'ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json]';
+    const s = scan(rest, { json: {}, confirm: {}, input: text, row: text, commit: text }, usage, { max: 2 });
+    if (s.positionals.length !== 2) throw new Usage(usage);
+    // A JSON value may start with - (-5), which ext.mts reads only as --flag=value.
+    return { name: 'ext', args: ['run', ...s.positionals, ...s.forwarded([], true)] };
+  }
   if (sub === 'grant') return form('ext grant <id> <action> [--commit <sha>]', { commit: plain }, 2);
   if (sub === 'revoke') return form('ext revoke <id> <action>', {}, 2);
   if (sub === 'view') return form('ext view <id> <view> [--json]', { json: {} }, 2);
@@ -826,12 +837,10 @@ function configSet(args: string[]): Command {
   if (!key || key.split('.').some((k) => !k || k === '__proto__')) throw new Usage(`not a key: ${key || '(none)'}`);
   return { name: 'config set', scope: scope as ConfigScope, key: keyPath(key), value: valueOf(value) };
 }
-// The key the loader refuses with the name of its replacement: a key, not part of a repository's name, so its refusal reaches the user.
-const REFUSED = ['humanAt'];
 // The keys of a repository's section, as the loader names them (the plugin's core/config.mts).
 const REPO_KEYS = ['models', 'rules', 'features', 'mode', 'merge', 'sensitivePaths', 'generated', 'ownerPaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'labels', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'flow'];
 // The keys of a repository's watch entry, under watch.repos or an owner's watch.owners.<login>.repos.
-const WATCH_KEYS = [...REFUSED, 'path', 'priority', 'needsHuman', 'actions', 'enabled', 'session', 'maxWorkers', 'maxOpenPullRequests', 'areas'];
+const WATCH_KEYS = ['path', 'priority', 'needsHuman', 'actions', 'enabled', 'session', 'maxWorkers', 'maxOpenPullRequests', 'areas'];
 // The path of a dotted key. Under repos, watch.repos or watch.owners.<login>.repos, a segment holding a / starts an owner/repo name
 // that keeps its dots, up to the next key of a repository's section under repos (repos.o/site.github.io.merge is repos,
 // o/site.github.io, merge). Under the others it runs to the last segment, which names a key of its watch entry when it is one: an
@@ -841,8 +850,7 @@ function keyPath(text: string): string[] {
   const at = parts[0] === 'repos' ? 1 : parts[0] !== 'watch' ? -1 : parts[1] === 'repos' ? 2 : parts[1] === 'owners' && parts[3] === 'repos' ? 4 : -1;
   if (at < 0 || !parts[at]?.includes('/')) return parts;
   let end = at + 1;
-  // A refused key ends the name only as the last segment, so a repository name may hold it (repos.o/r.humanAt.merge).
-  if (at === 1) while (end < parts.length && !REPO_KEYS.includes(parts[end] ?? '') && !(end === parts.length - 1 && REFUSED.includes(parts[end] ?? ''))) end++;
+  if (at === 1) while (end < parts.length && !REPO_KEYS.includes(parts[end] ?? '')) end++;
   else end = parts.length > end && WATCH_KEYS.includes(parts.at(-1) ?? '') ? parts.length - 1 : parts.length;
   return [...parts.slice(0, at), parts.slice(at, end).join('.'), ...parts.slice(end)];
 }

@@ -19,13 +19,7 @@ const SHOTS: { name: string; path: string; open?: (page: Page) => Promise<void> 
   { name: 'board', path: '/board' },
   { name: 'board-filtered', path: `/board?repo=${SHOWN.repo}` },
   { name: 'projects', path: '/projects' },
-  { name: 'changes', path: `/changes?clone=${SHOWN.app}` },
-  {
-    name: 'change',
-    path: `/changes/${SHOWN.change}?clone=${SHOWN.app}`,
-    // A change opened by URL focuses its list link; the screenshot shows the view at rest.
-    open: (page) => page.getByRole('link', { name: 'All changes' }).blur(),
-  },
+  { name: 'history', path: '/history' },
   { name: 'tasks', path: '/tasks' },
   {
     name: 'task',

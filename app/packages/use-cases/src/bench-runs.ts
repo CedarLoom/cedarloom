@@ -1,7 +1,7 @@
 import { BenchRun, type BenchRuns, type BenchState, type Finding, IssueRef } from '@cedarloom/core';
 import { z } from 'zod';
 import { errorCode } from './project-files.ts';
-import type { Opened } from './store.ts';
+import type { Opened } from './opened.ts';
 
 // The repository of a task named as an issue, owner/repo#n, else null.
 const repoOfTask = (task: string): string | null =>

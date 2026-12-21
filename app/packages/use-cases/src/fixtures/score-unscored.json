@@ -1,0 +1,15 @@
+{
+  "tasks": [
+    {
+      "task": "acme/site#7",
+      "jobs": [{ "job": "acme-site-7-1", "scorers": ["verbosity", "redundant-tests"], "tokens": 14200 }],
+      "tokens": 14200
+    },
+    {
+      "task": "acme/site#9",
+      "jobs": [{ "job": "acme-site-9-1", "scorers": ["verbosity"], "tokens": 6800 }],
+      "tokens": 6800
+    }
+  ],
+  "tokens": 21000
+}

@@ -29,7 +29,7 @@ The other capabilities:
 |---|---|---|
 | agent | `claude`, `codex`, `antigravity`, `opencode` (its worker experimental) | `agents` and the model roles ([Model map](../plugins/index.md#model-map)) |
 | accounts | `cswap`, `signed-in` | `accounts` ([Accounts providers](accounts.md)) |
-| model | `openrouter`, `deepseek`, `moonshotai`, `zai`, `minimax`, `alibaba`, `mistral`, `openai-compatible`, and the `colab` model server, all experimental | each one's key or endpoint variable ([Model providers](models.md)); a `models.build` candidate `{ "agent": "opencode", "model": "colab/<repo id>" }` for the model server ([Colab](colab.md)) |
+| model | `openrouter`, `deepseek`, `moonshotai`, `zai`, `minimax`, `alibaba`, `mistral`, `openai-compatible`, the `colab` model server, and model servers `<extension id>/<provider>` from an approved extension, all experimental | each one's key or endpoint variable ([Model providers](models.md)); a `models.build` candidate `{ "agent": "opencode", "model": "<provider id>/<repo id>" }` for a model server, the extension's in `modelServers` ([Model servers](models.md#model-servers)) |
 | session | `plain`, `terminal`, `orca` or `<extension id>/<provider>` from an approved extension | `session` ([Session providers](session.md)) |
 | sandbox | `none`, `srt`, `podman`, `docker` (Antigravity worker experimental) | `sandbox` ([Sandbox](sandbox.md)) |
 | notify | `desktop`, `ntfy`, `command` | `notify` ([Config](../watcher/config.md#keys)) |
@@ -104,11 +104,11 @@ How it maps GitLab:
 - A merge is a squash merge pinned to the checked head (`sha`). The provider never asks GitLab to merge later (`auto_merge`).
 - A merge request discussion is a review thread. An approval counts for a head only when it came after that head was pushed. GitLab requests reviews of users, not of groups.
 - A line of a description or reply that starts with a [quick action](https://docs.gitlab.com/user/project/quick_actions/), such as `/merge`, is escaped, so GitLab shows it and does not run it.
-- A project with merge trains gets no merge from the watcher: the provider does not add a merge request to a train.
+- A project with merge trains enabled (Premium) requires the train: the provider adds a merge request to it pinned to its head (`sha`, squash) in place of a merge, and a car that leaves the train gets the reason from GitLab's removal note. Taking a car out cancels its auto merge, as the API has no removal.
 - Vulnerabilities need GitLab Ultimate. Below it the provider reports none.
 - Required reviewers are the groups of the CODEOWNERS sections (`CODEOWNERS`, `docs/CODEOWNERS` or `.gitlab/CODEOWNERS`) of a protected branch that requires code owner approval (Premium), by the paths of each entry; below Premium, or without the protection, there are none. An owner that is a user, not a group, is left out, and the watcher cannot request a group, so it logs why.
 - For issues, closing and reopening use `state_event`, duplicates post the `/duplicate` quick action, closing merge requests come from `closed_by`, blockers use `is_blocked_by` issue links, and events combine `resource_label_events` and `resource_state_events`. Unverified commenters report `association: 'NONE'`, so list trusted GitLab accounts in `trustedAuthors`. In a mapped tracker a body counts only when its last editor, which GraphQL names, is listed too, and an edited note counts for nothing, as REST names no editor of a note.
-- The guard refuses the owner's steps on GitLab ([GitLab](../plugins/github.md#gitlab)). The `srt` [sandbox](sandbox.md) sets git's login up for GitHub alone, so a sandboxed worker cannot push to GitLab.
+- The guard refuses the owner's steps on GitLab ([GitLab](../plugins/github.md#gitlab)).
 
 ## Gitea and Forgejo
 
@@ -116,7 +116,7 @@ The `gitea` and `forgejo` repository and issue providers (`experimental`, guarde
 
 Use `owner/repo` as the repository identifier.
 
-- **Repository:** squash merges are pinned with `head_commit_id`, auto-merge is never requested (`merge_when_checks_succeed` is never sent, and `disableAutoMerge` cancels any scheduled merge), commit statuses map to checks, Actions runs and jobs are read where the server exposes them (404/501 degrades gracefully), review thread resolution and replies report `unsupported` on servers that lack those endpoints, security alerts return none, and merge queues are unsupported. Open pull requests expose no speculative test merge commit. The `srt` [sandbox](sandbox.md) sets git's credential helper for GitHub alone, so a sandboxed worker cannot push to Gitea or Forgejo.
+- **Repository:** squash merges are pinned with `head_commit_id`, auto-merge is never requested (`merge_when_checks_succeed` is never sent, and `disableAutoMerge` cancels any scheduled merge), commit statuses map to checks, Actions runs and jobs are read where the server exposes them (404/501 degrades gracefully), review thread resolution and replies report `unsupported` on servers that lack those endpoints, security alerts return none, and merge queues are unsupported. Open pull requests expose no speculative test merge commit.
 - **Issues:** blockers use `/dependencies`, events and closing pull requests come from `/timeline`, duplicates add the `duplicate` label and close the issue, and label removal deletes by label id. Non-owner commenters report `association: 'NONE'`, so list trusted accounts in `trustedAuthors`. Neither server names who edited an issue or comment, so in a mapped tracker an issue or comment changed since it was created counts for nothing; an issue's update time moves with any activity, so an issue that has had a comment, label or state change counts for nothing either.
 
 ```sh

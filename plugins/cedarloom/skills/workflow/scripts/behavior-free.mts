@@ -13,6 +13,7 @@
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { extname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { resolveConfig } from '../../../core/config.mts';
 import { branchDiffs, hookFreeGit } from '../../../core/git.mts';
 import { help } from '../../../core/help.mts';
@@ -62,8 +63,11 @@ export function steers(path: string, sensitivePaths: readonly string[], named: (
 }
 
 function main(args: string[]): number {
-  const given = args[0] === '--changed' && args.length === 2 && args[1] && !args[1].startsWith('-') ? args[1] : undefined;
-  if (args.length && !given) { console.error('usage: node behavior-free.mts [--changed <base>]'); return 2; }
+  const usage = () => { console.error('usage: node behavior-free.mts [--changed <base>]'); return 2; };
+  let parsed;
+  try { parsed = parseArgs({ args, options: { changed: { type: 'string' } } }); } catch { return usage(); }
+  const given = parsed.values.changed;
+  if (given !== undefined && (!given || given.startsWith('-'))) return usage();
   // Literal pathspecs: a changed file named like pathspec magic means itself.
   const top = hookFreeGit(process.cwd(), undefined, 120_000)('rev-parse', '--show-toplevel').replace(/\n$/, '');
   const git = hookFreeGit(top, undefined, 120_000, { GIT_LITERAL_PATHSPECS: '1' });

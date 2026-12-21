@@ -574,33 +574,6 @@
       ["action", "select", { "approve": ["Approve more usage for ", ["task"]], "other": ["Change cap of ", ["task"]] }]
     ],
     "ui.cap.tokens": ["Tokens cap"],
-    "ui.change.empty": ["This change has no operations."],
-    "ui.change.status": [
-      [
-        "status",
-        "select",
-        {
-          "running": ["Running"],
-          "done": ["Done"],
-          "failed": ["Failed"],
-          "interrupted": ["Interrupted"],
-          "other": [["status"]]
-        }
-      ]
-    ],
-    "ui.changes.back": ["All changes"],
-    "ui.changes.clones": ["Watched clones"],
-    "ui.changes.docs": ["Changes in the Web UI docs"],
-    "ui.changes.empty": [
-      "No changes yet. A change is a recorded edit CedarLoom made to files below .claude/ or .cedarloom/workflows/ of this project, which you can undo here; the watcher's work on issues and pull requests is not one. CedarLoom records one when it adds, edits, generates, turns off or turns on a workflow, or installs, snapshots or restores its bot."
-    ],
-    "ui.changes.intro": [
-      "Each watched clone with the newest edit CedarLoom recorded in it, newest first. Open a repository for all its changes and their undo."
-    ],
-    "ui.changes.no-clones": [
-      "No watched repository has a clone yet. Watch one with cedarloom watch add owner/repo followed by the path of its clone, the top folder of a Git working tree; cedarloom watch list names each clone."
-    ],
-    "ui.changes.refresh": ["Refresh"],
     "ui.chart.week": ["Week of ", ["week"]],
     "ui.checks": [
       [
@@ -662,12 +635,8 @@
           "check": ["Check"],
           "status": ["Status"],
           "run": ["Run"],
-          "change": ["Change"],
           "action": ["Action"],
-          "subject": ["Subject"],
           "started": ["Started"],
-          "operation": ["Operation"],
-          "path": ["Path"],
           "setting": ["Setting"],
           "suggested": ["Suggested"],
           "actual": ["Actual"],
@@ -798,8 +767,7 @@
           "bot": ["Review bot"],
           "threads": ["Threads"],
           "addressed": ["Addressed"],
-          "latest": ["Latest change"],
-          "changes": ["Changes"],
+          "actor": ["Actor"],
           "pick": ["Select"],
           "template": ["Template"],
           "failure_rate": ["Failure rate"],
@@ -1026,20 +994,6 @@
           "sessions": ["Sessions"],
           "repeats": ["Repeats"],
           "other": [["tile"]]
-        }
-      ]
-    ],
-    "ui.diff": ["Diff"],
-    "ui.diff.withheld": [
-      [
-        "reason",
-        "select",
-        {
-          "credentials": ["This file holds credentials: its text is never shown."],
-          "unwritten": ["This step wrote nothing."],
-          "missing": ["Neither the project nor the change store still holds the texts of this step."],
-          "oversized": ["This diff is too large to show."],
-          "other": [["reason"]]
         }
       ]
     ],
@@ -1593,6 +1547,13 @@
       ["cap", "select", { "workers": ["workers"], "other": ["open pull requests"] }]
     ],
     "ui.health.none": ["No check failed or warned."],
+    "ui.health.reading": [
+      ["value", "select", { "null": ["Not read"], "other": [["value"]] }],
+      " against ",
+      ["threshold", "select", { "null": ["no threshold"], "other": [["threshold"]] }],
+      ". ",
+      ["next"]
+    ],
     "ui.health.reason": [
       [
         "key",
@@ -1630,6 +1591,55 @@
     "ui.health.tab": [
       ["tab", "select", { "overview": ["Overview"], "resources": ["Resources"], "logs": ["Logs"], "other": [["tab"]] }]
     ],
+    "ui.history.actor": [
+      [
+        "actor",
+        "select",
+        { "all": ["All actors"], "cli": ["Terminal"], "app": ["App"], "watcher": ["Watcher"], "other": [["actor"]] }
+      ]
+    ],
+    "ui.history.details": ["Details"],
+    "ui.history.filter": [["filter", "select", { "since": ["Window"], "actor": ["Actor"], "other": ["Kind"] }]],
+    "ui.history.kind": [
+      [
+        "kind",
+        "select",
+        {
+          "all": ["All kinds"],
+          "action": ["Action"],
+          "task": ["Task event"],
+          "choice": ["Default taken"],
+          "other": [["kind"]]
+        }
+      ]
+    ],
+    "ui.history.no-details": ["This entry has no details."],
+    "ui.history.none": ["Nothing was recorded in this window that the actor, kind and filter keep."],
+    "ui.history.outcome": [
+      [
+        "outcome",
+        "select",
+        {
+          "ok": ["Done"],
+          "refused": ["Refused"],
+          "merged": ["Merged"],
+          "closed": ["Closed"],
+          "failed": ["Failed"],
+          "done": ["Done"],
+          "question": ["Question"],
+          "stopped": ["Stopped"],
+          "timed_out": ["Timed out"],
+          "stalled": ["Stalled"],
+          "capped": ["Capped"],
+          "limit": ["At the usage limit"],
+          "taken": ["Taken over"],
+          "other": [["outcome"]]
+        }
+      ]
+    ],
+    "ui.history.redacted": ["The value is a secret and is not shown."],
+    "ui.history.revert": ["Revert this change"],
+    "ui.history.reverted": ["Reverted. The config holds the earlier value again."],
     "ui.hold.action": [["action", "select", { "hold": ["Hold"], "other": ["Release"] }]],
     "ui.hold.action-task": [
       ["action", "select", { "hold": ["Hold the start of ", ["task"]], "other": ["Release the start of ", ["task"]] }]
@@ -1811,6 +1821,7 @@
           "causes": ["Ranked causes"],
           "mishaps": ["Causes by Seen lines"],
           "proposals": ["Proposals"],
+          "unscored": ["Unscored tasks"],
           "other": [["section"]]
         }
       ]
@@ -2028,23 +2039,6 @@
     "ui.never": ["needsHuman: never"],
     "ui.never.detail": [
       "needsHuman is never: the watcher asks you nothing and takes a default at every stop, which you review afterwards. To change it, remove needsHuman from your user config with cedarloom config set needsHuman null, or in Commands; a watch entry sets a repository's own level. Opens the choices made for you."
-    ],
-    "ui.operation.kind": [
-      ["kind", "select", { "create": ["Create"], "replace": ["Replace"], "delete": ["Delete"], "other": [["kind"]] }]
-    ],
-    "ui.operation.status": [
-      [
-        "status",
-        "select",
-        {
-          "pending": ["Pending"],
-          "done": ["Done"],
-          "failed": ["Failed"],
-          "settled": ["Settled"],
-          "untouched": ["Untouched"],
-          "other": [["status"]]
-        }
-      ]
     ],
     "ui.overview.health": [
       [
@@ -2288,7 +2282,7 @@
     "ui.projects.empty": ["The watcher watches no repository yet."],
     "ui.projects.fetched": ["Commits behind and ahead are counted as of the clone's last fetch"],
     "ui.projects.link": [
-      ["view", "select", { "changes": ["Changes"], "board": ["Board"], "settings": ["Settings"], "other": [["view"]] }],
+      ["view", "select", { "history": ["History"], "board": ["Board"], "settings": ["Settings"], "other": [["view"]] }],
       " of ",
       ["repo"]
     ],
@@ -2546,6 +2540,24 @@
       " (output tokens are not counted)."
     ],
     "ui.score.job": [["job"], ": ", ["scorers"], " (", ["tokens"], " tokens)"],
+    "ui.score.many.all": ["Score all ", ["count"], " shown (about ", ["tokens"], " input tokens)"],
+    "ui.score.many.intro": [
+      [
+        "count",
+        "plural",
+        { "one": ["#", " finished task has no score."], "other": ["#", " finished tasks have no score."] }
+      ]
+    ],
+    "ui.score.many.none": ["Every finished task in this filter has a score."],
+    "ui.score.many.pick": ["Pick ", ["task"]],
+    "ui.score.many.picked": ["Score picked (", ["count"], ", about ", ["tokens"], " input tokens)"],
+    "ui.score.many.state": [
+      [
+        "state",
+        "select",
+        { "scoring": ["Scoring…"], "scored": ["Scored"], "failed": ["Not graded"], "other": [["state"]] }
+      ]
+    ],
     "ui.score.open": ["Score"],
     "ui.score.session": ["session"],
     "ui.settings.all": [
@@ -3224,19 +3236,6 @@
       ")."
     ],
     "ui.triggers.unsupported": ["Unsupported"],
-    "ui.undo": ["Undo"],
-    "ui.undo.apply": ["Undo this change"],
-    "ui.undo.done": ["Undone by change ", ["change"], "."],
-    "ui.undo.nothing": [
-      "Every file is already as before the change. The undo changes no file and records the change as undone."
-    ],
-    "ui.undo.recorded": [
-      "The undo was recorded as change ",
-      ["change"],
-      ", and its steps before the stop may have changed files."
-    ],
-    "ui.undo.settle": ["Settle"],
-    "ui.undo.settled": ["The interrupted changes are settled as far as possible, and the undo below is planned again."],
     "ui.unreachable": ["The CedarLoom app does not answer. Start cedarloom-app again and open the link it prints."],
     "ui.uptime.band": [
       "Watcher runs of the last 7 days: ",
@@ -3358,7 +3357,7 @@
         "select",
         {
           "accounts": ["Accounts"],
-          "changes": ["Changes"],
+          "history": ["History"],
           "projects": ["Projects"],
           "steps": ["Owner steps"],
           "board": ["Board"],

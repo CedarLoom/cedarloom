@@ -148,7 +148,7 @@ case "$*" in
   "api repos/o/r/git/trees/${TIP}?recursive=1"*) echo '{"truncated":false,"links":[]}' ;;
   "api repos/o/r/compare/${TIP}...main"*) echo identical ;;
   "api repos/o/r/compare/${TIP}...${HEAD}"*) echo ahead ;;
-  *isMergeQueueEnabled*) printf 'false\\nfalse\\n0\\n' ;;
+  *isMergeQueueEnabled*) printf 'false\\nfalse\\nnull\\n' ;;
   *statusCheckRollup*contexts*) echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-01T00:00:00Z","completedAt":"2026-12-01T00:01:00Z","detailsUrl":"","checkSuite":null}' ;;
   "api repos/o/r/issues/30 --jq "*) echo '{"author":"cedar-app[bot]","association":"NONE","body":"Goal","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/r/issues/30"}' ;;
   "issue list -R o/r --label cl:plan-accepted"*) cat '${join(root, 'plan-list.json')}' ;;

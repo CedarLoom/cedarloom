@@ -22,6 +22,7 @@ import { quickCategory } from '../../hooks/guard/gitlab.mts';
 import { passingFor, RELAXED } from '../../hooks/guard/categories.mts';
 import { doneItems } from '../../skills/workflow/scripts/text.mts';
 import type { IssueProvider } from './contract.mts';
+import { sameRepo } from '../../shared/repository.mts';
 
 type IssueRef = { repo: string; number: number; keyForm: boolean };
 // session: the label that marks an issue claimed.
@@ -418,7 +419,7 @@ function blockCommand(rest: string[], getProvider: (repo: string) => LoadedProvi
   if (parsed.positionals.length !== 2) throw new BadInput(usage);
   const target = parseRef(parsed.positionals[0]!);
   const blocker = parseBlockerRef(parsed.positionals[1]!, target.repo, target.keyForm);
-  if (target.repo.toLowerCase() === blocker.repo.toLowerCase() && target.number === blocker.number) {
+  if (sameRepo(target.repo, blocker.repo) && target.number === blocker.number) {
     throw new BadInput('an issue cannot block itself');
   }
   const { name, issues } = getProvider(target.repo);

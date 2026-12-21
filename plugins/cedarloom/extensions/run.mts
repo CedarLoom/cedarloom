@@ -8,6 +8,7 @@ import { lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync
 import { devNull, tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { program } from '../core/git.mts';
+import { killGroup } from '../core/process-group.mts';
 import { stateFolder } from '../core/state.mts';
 import { escaped } from '../core/policy.mts';
 import { FULL_SHA, ID, inFolder, isObject, manifestErrors, NAME, parseExtensionProvider, parseUrl, PROVIDER_CAPABILITIES, type ProviderCapability } from './manifest.mts';
@@ -42,7 +43,7 @@ export type RunOptions = {
 };
 
 // A line of a long-running action: progress to show, a question its next reply answers, or its output, always last.
-export type ActionEvent = { progress: string } | { ask: string } | { output: unknown };
+type ActionEvent = { progress: string } | { ask: string } | { output: unknown };
 
 export type ProviderRunResult =
   | { status: 0 | 1; output: Record<string, unknown> }
@@ -218,9 +219,11 @@ function buildScrubbedEnv(sourceEnv: NodeJS.ProcessEnv, extra: Record<string, st
 // The process group of each extension process that runs, killed when this process exits, as a watcher that a signal ends mid-poll
 // does: the group was started detached, so it would outlive its timeout.
 const live = new Set<number>();
-process.on('exit', () => {
-  for (const group of live) { try { process.kill(-group, 'SIGKILL'); } catch { /* the group already ended */ } }
-});
+// Kills the process group of each extension process that runs: each run then ends with its signal, after its own clean-up.
+export function stopExtensionRuns() {
+  for (const group of live) killGroup(group);
+}
+process.on('exit', stopExtensionRuns);
 
 // Kills a long-running action's group once the process that started it is gone: SIGKILL runs no exit handler. It ends when the group does.
 // shortcut: it polls each second, so a group ends within about 2 seconds of the kill, and a reused parent pid keeps it alive until the group ends.
@@ -269,14 +272,7 @@ function spawnExtensionProcess(
     const stderrChunks: Buffer[] = [];
     let stderrBytes = 0;
 
-    const killGroup = () => {
-      if (exited || !child.pid) return;
-      try {
-        process.kill(-child.pid, 'SIGKILL');
-      } catch {
-        // process group already ended
-      }
-    };
+    const killRunning = () => { if (!exited) killGroup(child.pid); };
     const destroyStreams = () => {
       child.stdin.destroy();
       child.stdout.destroy();
@@ -286,7 +282,7 @@ function spawnExtensionProcess(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      killGroup();
+      killRunning();
       destroyStreams();
       void opts.stdin?.return?.();
       rejectRun(new Error(message));
@@ -356,7 +352,7 @@ function spawnExtensionProcess(
 
     // Kill any lingering child processes in the group once at exit, then mark exited so a recycled PID/PGID is never signaled later.
     child.on('exit', () => {
-      if (!settled) killGroup();
+      if (!settled) killRunning();
       exited = true;
       if (child.pid) live.delete(child.pid);
     });
@@ -368,7 +364,7 @@ function spawnExtensionProcess(
       settled = true;
       void opts.stdin?.return?.();
       clearTimeout(timer);
-      killGroup();
+      killRunning();
       resolveRun({
         code,
         signal,
@@ -612,6 +608,10 @@ function providerSchema(capability: ProviderCapability, subcommand: string, part
   return isObject(schema) ? schema : undefined;
 }
 
+// The capabilities whose subcommand gets its JSON argument as the path of a file holding it (mode 0600, in a folder of mode 0700 that
+// the run removes after): a batch's prompts can pass the size an argument may have.
+const INPUT_IN_FILE: readonly ProviderCapability[] = ['batch'];
+
 // Verifies approval, folder integrity, provider capability and settings, then runs one declared provider with subcommandArgs in the
 // ext run environment and validates its JSON output against core's schema of the capability's subcommand.
 export async function runExtensionProvider(
@@ -658,7 +658,17 @@ export async function runExtensionProvider(
   const realProgram = verifyExecutableInFolder(verified.realFolder, verified.commit, verified.localGit, argv[0]!);
   const settings = readExtensionSettings(verified.realStore, id, verified.manifest);
   const label = `extension ${id} provider ${providerName}`;
-  const res = await spawnExtensionProcess(label, verified.realFolder, realProgram, [...argv.slice(1), ...subcommandArgs], settings, { timeoutMs, maxOutputBytes, env });
+  const dir = inputSchema && INPUT_IN_FILE.includes(capability) ? mkdtempSync(join(tmpdir(), 'cedarloom-provider-')) : undefined;
+  let res: RawProcessResult;
+  try {
+    let args = subcommandArgs;
+    if (dir) {
+      const inputFile = resolve(dir, 'input.json');
+      writeFileSync(inputFile, subcommandArgs[1]!, { flag: 'wx', mode: 0o600 });
+      args = [subcommand, inputFile];
+    }
+    res = await spawnExtensionProcess(label, verified.realFolder, realProgram, [...argv.slice(1), ...args], settings, { timeoutMs, maxOutputBytes, env });
+  } finally { if (dir) rmSync(dir, { recursive: true, force: true }); }
 
   if (res.signal === null && res.code === 3 && capability === 'session' && (subcommand === 'start' || subcommand === 'continue')) {
     const clean = res.stderr ? escapeLines(res.stderr) : 'refused start';
