@@ -266,10 +266,14 @@ test('watcher: a run without a level, alone or under supervise, runs at watch.lo
     const exited = new Promise((resolve) => child.once('exit', resolve));
     try {
       // The watcher writes its own process into watcher.json once its signal handlers are set; under supervise, with its supervisor.
-      const ready = () => record().pid !== undefined && (command === 'run' ? record().pid === child.pid : record().supervisor?.pid === child.pid);
-      await until(ready);
-      assert.ok(ready(), command);
-      assert.equal(record().level, 'error', command);
+      let watcher;
+      await until(() => {
+        watcher = record();
+        return watcher.pid !== undefined && (command === 'run' ? watcher.pid === child.pid : watcher.supervisor?.pid === child.pid);
+      });
+      assert.ok(watcher.pid !== undefined, command);
+      assert.equal(command === 'run' ? watcher.pid : watcher.supervisor?.pid, child.pid, command);
+      assert.equal(watcher.level, 'error', command);
     } finally {
       child.kill('SIGTERM');
       await exited;

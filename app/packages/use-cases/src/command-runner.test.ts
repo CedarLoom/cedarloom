@@ -3,7 +3,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { alive, envFor, execBytesIn, execIn, onPath, spawnIn, startIn, timeoutFor } from './command-runner.ts';
+import {
+  alive,
+  envFor,
+  execBytesIn,
+  execIn,
+  invocation,
+  onPath,
+  spawnIn,
+  startIn,
+  timeoutFor,
+} from './command-runner.ts';
 
 describe('onPath', () => {
   it('skips relative PATH folders, where a project could plant the command', () => {
@@ -11,11 +21,12 @@ describe('onPath', () => {
     expect(onPath('gh', 'bin::/usr/bin:/opt/bin', 'linux', (file) => files.has(file))).toBe('/usr/bin/gh');
   });
 
-  it('takes an .exe on Windows, never a .cmd, and gives null when none is found', () => {
+  it('takes the npm shim only for cedarloom on Windows', () => {
     const files = new Set(['C:\\npm\\cedarloom.cmd', 'C:\\tools\\gh.exe']);
     const runnable = (file: string): boolean => files.has(file);
     expect(onPath('gh', '.;C:\\npm;C:\\tools', 'win32', runnable)).toBe('C:\\tools\\gh.exe');
-    expect(onPath('cedarloom', '.;C:\\npm;C:\\tools', 'win32', runnable)).toBeNull();
+    expect(onPath('cedarloom', '.;C:\\npm;C:\\tools', 'win32', runnable)).toBe('C:\\npm\\cedarloom.cmd');
+    expect(onPath('git', 'C:\\npm', 'win32', (file) => file.endsWith('.cmd'))).toBeNull();
   });
 });
 
@@ -47,86 +58,136 @@ const withCedarloom = (script: string): { bin: string; empty: string } => {
     vi.unstubAllEnvs();
     for (const folder of [bin, empty]) rmSync(folder, { recursive: true });
   });
-  writeFileSync(join(bin, 'cedarloom'), script);
-  chmodSync(join(bin, 'cedarloom'), 0o755);
+  if (process.platform === 'win32') {
+    writeFileSync(join(bin, 'cedarloom.cmd'), `@echo off\r\n"${process.execPath}" "%~dp0fixture.cjs" %*\r\n`);
+    writeFileSync(join(bin, 'fixture.cjs'), script);
+  } else {
+    writeFileSync(join(bin, 'cedarloom'), `#!/bin/sh\nexec "${process.execPath}" "\${0%/*}/fixture.cjs" "$@"\n`);
+    writeFileSync(join(bin, 'fixture.cjs'), script);
+    chmodSync(join(bin, 'cedarloom'), 0o755);
+  }
   return { bin, empty };
 };
 
+it('quotes the Windows shim and refuses characters cmd.exe could reinterpret', () => {
+  const file = 'C:\\Program Files\\cedarloom.cmd';
+  expect(invocation(file, ['a & b'], 'win32')).toMatchObject({
+    args: ['/d', '/v:off', '/s', '/c', '""C:\\Program Files\\cedarloom.cmd" "a & b""'],
+  });
+  for (const arg of ['%PATH%', '!', '"', 'line\n', 'end\\']) {
+    expect(invocation(file, [arg], 'win32')).toEqual({
+      refused: expect.stringMatching(/cmd\.exe/),
+    });
+  }
+  expect(invocation('C:\\%temp%\\cedarloom.cmd', [], 'win32')).toEqual({
+    refused: expect.stringMatching(/cmd\.exe/),
+  });
+});
+
+// A cedarloom.cmd in C:\npm reads as runnable, as on Windows, though the files are the host's.
+const shim = (file: unknown) => file === 'C:\\npm\\cedarloom.cmd';
+vi.mock('node:fs', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:fs')>();
+  return {
+    ...real,
+    accessSync: (file: string, mode?: number) => (shim(file) ? undefined : real.accessSync(file, mode)),
+    statSync: (file: string, ...rest: never[]) => (shim(file) ? { isFile: () => true } : real.statSync(file, ...rest)),
+  };
+});
+
+describe('a Windows shim that cmd.exe could reinterpret', () => {
+  it('is refused as a command that did not start, by exec, start and spawn alike', async () => {
+    const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
+    onTestFinished(() => platform.mockRestore());
+    vi.stubEnv('PATH', 'C:\\npm');
+    onTestFinished(() => void vi.unstubAllEnvs());
+    const refused = { exitCode: 127, stderr: expect.stringMatching(/cmd\.exe/) };
+    expect(await execIn('.')('cedarloom', ['say', '%PATH%'])).toMatchObject(refused);
+    expect(await startIn('.')('cedarloom', ['say', '%PATH%'])).toEqual(refused);
+    const child = spawnIn('.')('cedarloom', ['say', '%PATH%']);
+    if (child === null) throw new Error('cedarloom not found');
+    child.stop();
+    expect(await child.exited).toEqual(refused);
+  });
+});
+
 describe('execBytesIn', () => {
-  it.skipIf(process.platform === 'win32')(
-    'answers the bytes a command printed unchanged, and null when it is not on PATH',
-    async () => {
-      const { bin, empty } = withCedarloom("#!/bin/sh\nprintf '\\211PNG\\377\\000'\necho refused >&2\nexit 2\n");
-      vi.stubEnv('PATH', bin);
-      expect(await execBytesIn(bin)('cedarloom', ['run', 'artifact'])).toEqual({
-        exitCode: 2,
-        stdout: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xff, 0x00]),
-        stderr: 'refused\n',
-      });
-      vi.stubEnv('PATH', empty);
-      expect(await execBytesIn(bin)('cedarloom', ['run', 'artifact'])).toBeNull();
-    },
-  );
+  it('answers the bytes a command printed unchanged, and null when it is not on PATH', async () => {
+    const { bin, empty } = withCedarloom(
+      `process.stdout.write(Buffer.from([137,80,78,71,255,0])); process.stderr.write('refused\\n'); process.exitCode = 2;`,
+    );
+    vi.stubEnv('PATH', bin);
+    expect(await execBytesIn(bin)('cedarloom', ['run', 'artifact'])).toEqual({
+      exitCode: 2,
+      stdout: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xff, 0x00]),
+      stderr: 'refused\n',
+    });
+    vi.stubEnv('PATH', empty);
+    expect(await execBytesIn(bin)('cedarloom', ['run', 'artifact'])).toBeNull();
+  });
 });
 
 describe('spawnIn', () => {
-  it.skipIf(process.platform === 'win32')(
-    'reads lines as they come, writes a line to stdin, and a stop ends the whole process group; null when not on PATH',
-    async () => {
-      // A cedarloom that starts a child of its own, which writes `stopped` beside the script when SIGTERM reaches it (dash
-      // reports its stopped sleep on stderr, which the child drops), says it is ready once the child's trap is set, echoes
-      // one line and waits.
-      const { bin, empty } = withCedarloom(
-        '#!/bin/sh\nmark="$(dirname "$0")/stopped"\n(trap \'echo stopped > "$mark"; exit 0\' TERM; : > "$mark.armed"; while :; do sleep 0.1; done) 2>/dev/null &\nwhile [ ! -e "$mark.armed" ]; do sleep 0.05; done\necho ready\nread line\necho "got $line"\nwait\n',
-      );
-      vi.stubEnv('PATH', `${bin}:/bin:/usr/bin`);
-      const child = spawnIn(bin)('cedarloom', ['ext', 'run']);
-      if (child === null) throw new Error('cedarloom not found');
-      // A failed step before the stop leaves no process behind.
-      onTestFinished(() => child.stop());
-      const lines = child.lines[Symbol.asyncIterator]();
-      expect((await lines.next()).value).toBe('ready');
-      child.write('1234');
-      expect((await lines.next()).value).toBe('got 1234');
-      child.stop();
-      expect(await child.exited).toEqual({ exitCode: 1, stderr: '' });
-      await vi.waitFor(() => expect(existsSync(join(bin, 'stopped'))).toBe(true), { timeout: 5000 });
-      vi.stubEnv('PATH', empty);
-      expect(spawnIn(bin)('cedarloom', [])).toBeNull();
-    },
-  );
+  it('reads lines as they come, writes a line to stdin, and a stop ends the whole process group; null when not on PATH', async () => {
+    const { bin, empty } = withCedarloom(`
+        const {spawn} = require('node:child_process');
+        spawn(process.execPath, ['-e', 'process.on("SIGTERM", () => { require("node:fs").writeFileSync("stopped", ""); process.exit(0); }); console.log(process.pid); setInterval(() => {}, 1000)'], {stdio: ['ignore','inherit','inherit']});
+        require('node:readline').createInterface({input: process.stdin}).on('line', line => console.log('got ' + line));
+      `);
+    vi.stubEnv('PATH', bin);
+    const child = spawnIn(bin)('cedarloom', ['ext', 'run']);
+    if (child === null) throw new Error('cedarloom not found');
+    // A failed step before the stop leaves no process behind.
+    onTestFinished(() => child.stop());
+    const lines = child.lines[Symbol.asyncIterator]();
+    const pid = Number((await lines.next()).value);
+    expect(process.kill(pid, 0)).toBe(true);
+    child.write('1234');
+    expect((await lines.next()).value).toBe('got 1234');
+    child.stop();
+    expect(await child.exited).toEqual({ exitCode: 1, stderr: '' });
+    // Windows ends the tree without a signal the process could see; elsewhere SIGTERM reached the grandchild.
+    await vi.waitFor(
+      () =>
+        process.platform === 'win32'
+          ? expect(() => process.kill(pid, 0)).toThrowError(expect.objectContaining({ code: 'ESRCH' }))
+          : expect(existsSync(join(bin, 'stopped'))).toBe(true),
+      { timeout: 5000 },
+    );
+    vi.stubEnv('PATH', empty);
+    expect(spawnIn(bin)('cedarloom', [])).toBeNull();
+  });
 });
 
 describe('startIn', () => {
-  it.skipIf(process.platform === 'win32')(
-    'starts the command in cwd with its arguments, and null when it is not on PATH',
-    async () => {
-      const { bin, empty } = withCedarloom('#!/bin/sh\necho "$@" > started\n');
-      vi.stubEnv('PATH', bin);
-      expect(await startIn(bin)('cedarloom', ['bench', 'run', 'default'])).toBe('started');
-      await vi.waitFor(() => expect(readFileSync(join(bin, 'started'), 'utf8')).toBe('bench run default\n'), {
-        timeout: 5000,
-      });
-      vi.stubEnv('PATH', empty);
-      expect(await startIn(bin)('cedarloom', [])).toBeNull();
-    },
-  );
-
-  it.skipIf(process.platform === 'win32')('fails with what a command that refuses its arguments said', async () => {
-    const { bin } = withCedarloom('#!/bin/sh\necho "no task X" >&2\nexit 1\n');
+  it('starts the command in cwd with its arguments, and null when it is not on PATH', async () => {
+    const { bin, empty } = withCedarloom(
+      `require('node:fs').writeFileSync('started', process.argv.slice(2).join(' ') + '\\n')`,
+    );
     vi.stubEnv('PATH', bin);
-    expect(await startIn(bin)('cedarloom', ['bench', 'run'])).toEqual({ exitCode: 1, stderr: 'no task X\n' });
+    expect(await startIn(bin)('cedarloom', ['bench', 'run', 'default'])).toBe('started');
+    await vi.waitFor(() => expect(readFileSync(join(bin, 'started'), 'utf8')).toBe('bench run default\n'), {
+      timeout: 5000,
+    });
+    vi.stubEnv('PATH', empty);
+    expect(await startIn(bin)('cedarloom', [])).toBeNull();
   });
 
-  it.skipIf(process.platform === 'win32')(
-    'answers started once a command runs past the first moments',
-    async () => {
-      const { bin } = withCedarloom('#!/bin/sh\n/bin/sleep 4\necho "late" >&2\nexit 1\n');
-      vi.stubEnv('PATH', bin);
-      expect(await startIn(bin)('cedarloom', ['bench', 'run'])).toBe('started');
-    },
-    10_000,
-  );
+  it('fails with what a command that refuses its arguments said', async () => {
+    const { bin } = withCedarloom(`process.stderr.write('no task X\\n'); process.exitCode = 1;`);
+    vi.stubEnv('PATH', bin);
+    expect(await startIn(bin)('cedarloom', ['bench', 'run'])).toEqual({
+      exitCode: 1,
+      stderr: 'no task X\n',
+    });
+  });
+
+  it('answers started once a command runs past the first moments', async () => {
+    const { bin } = withCedarloom(`setTimeout(() => {process.stderr.write('late\\n'); process.exitCode = 1;}, 4000)`);
+    vi.stubEnv('PATH', bin);
+    // Outside bin: Windows cannot remove a folder that a running process has as its working folder.
+    expect(await startIn(tmpdir())('cedarloom', ['bench', 'run'])).toBe('started');
+  }, 10_000);
 });
 
 describe('alive', () => {
@@ -143,21 +204,20 @@ describe('alive', () => {
 });
 
 describe('execIn stdin', () => {
-  it.skipIf(process.platform === 'win32')(
-    'pipes optional input to stdin, closes it, and ignores EPIPE when the child exits early',
-    async () => {
-      const { bin } = withCedarloom('#!/bin/sh\nif [ "$1" = "early" ]; then echo nope >&2; exit 3; fi\n/bin/cat\n');
-      vi.stubEnv('PATH', bin);
-      expect(await execIn(bin)('cedarloom', ['echo'], '{"ok":true}\n')).toEqual({
-        exitCode: 0,
-        stdout: '{"ok":true}\n',
-        stderr: '',
-      });
-      expect(await execIn(bin)('cedarloom', ['early'], 'x'.repeat(4 * 1024 * 1024))).toEqual({
-        exitCode: 3,
-        stdout: '',
-        stderr: 'nope\n',
-      });
-    },
-  );
+  it('pipes optional input to stdin, closes it, and ignores EPIPE when the child exits early', async () => {
+    const { bin } = withCedarloom(
+      `if (process.argv[2] === 'early') { process.stderr.write('nope\\n'); process.exitCode = 3; } else process.stdin.pipe(process.stdout);`,
+    );
+    vi.stubEnv('PATH', bin);
+    expect(await execIn(bin)('cedarloom', ['echo'], '{"ok":true}\n')).toEqual({
+      exitCode: 0,
+      stdout: '{"ok":true}\n',
+      stderr: '',
+    });
+    expect(await execIn(bin)('cedarloom', ['early'], 'x'.repeat(4 * 1024 * 1024))).toEqual({
+      exitCode: 3,
+      stdout: '',
+      stderr: 'nope\n',
+    });
+  });
 });
