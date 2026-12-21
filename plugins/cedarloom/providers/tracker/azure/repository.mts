@@ -1077,13 +1077,11 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       r.approvals = Math.max(0, ...reviewers.map((cfg) => Number(cfg.settings?.['minimumApproverCount']) || 0));
       r.lastPushApproval = reviewers.some((cfg) => cfg.settings?.['requireVoteOnLastIteration'] === true);
       r.resolvedThreads = typed('c6a1889d-b943-4856-b76f-9e46bb6b0df2').length > 0;
-      // The reviewers of the blocking policy of automatically included reviewers, by its path filters (none: every file). A filter that
-      // leaves paths out (!) is not read. An id is a group's or a user's.
-      r.requiredReviewers = typed(REVIEWERS_POLICY).flatMap((cfg) => {
-        // No filter is every file; only ! filters are no file.
-        const filters = (cfg.settings?.['filenamePatterns'] as string[] | undefined) ?? [];
+      // The blocking policy of automatically included reviewers, by its path filters (none: every file); a ! filter leaves paths out, which is not read. An id is a group's or a user's.
+      r.requiredReviewers = typed(REVIEWERS_POLICY).flatMap((c) => {
+        const filters = (c.settings?.['filenamePatterns'] as string[] | undefined) ?? [];
         const patterns = filters.length ? filters.filter((f) => !f.startsWith('!')).flatMap(fnmatchOf) : ['**'];
-        return patterns.length ? ((cfg.settings?.['requiredReviewerIds'] as string[] | undefined) ?? []).map((team) => ({ patterns, team })) : [];
+        return patterns.length ? ((c.settings?.['requiredReviewerIds'] as string[] | undefined) ?? []).map((team) => ({ patterns, team })) : [];
       });
       r.requiredChecks = [...new Set([...typed('0609b952-1397-4640-95ec-e00a01b2c241'), ...typed('cbdc66da-9728-4af8-aada-9a5a32e4a226')].map(policyName))];
       for (const cfg of typed('fa4e907d-c16b-4a4c-9dfa-4916e5d171ab')) {

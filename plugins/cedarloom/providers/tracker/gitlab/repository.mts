@@ -344,9 +344,8 @@ export const gitlab = (run: Run): RepositoryProvider => {
       ...all<{ name: string; create_access_levels: { access_level: number | null }[] }>(`${at(repo)}/protected_tags`).map((t): Ruleset => ({ target: 'tag', active: true, bypassed: false, include: [`refs/tags/${t.name}`], exclude: [], rules: ['update', 'deletion', ...(t.create_access_levels.every((l) => l.access_level === 0) ? ['creation'] : [])] })),
     ],
     // The protected branches that cover branch, the project's merge settings, its approval rules (a tier without them answers 403 or
-    // 404: none) and its push rule (Premium). Approvals are required by rule, not by the files changed; the groups of the CODEOWNERS
-    // sections of a branch that requires code owner approval (Premium) are the reviewers required by file pattern. A required pipeline is
-    // one, not a named check, and shows in the merge state.
+    // 404: none) and its push rule (Premium). Approvals are required by rule, not by the files changed, so no
+    // reviewer is required by file pattern, but for the CODEOWNERS groups of a branch that requires code owner approval; a required pipeline is one, not a named check, and shows in the merge state.
     branchRules: (repo, branch) => {
       const r = noRules();
       const p = project(repo);
@@ -355,6 +354,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
         r.noForcePush ||= !b.allow_force_push;
         r.codeOwners ||= b.code_owner_approval_required === true;
       }
+      // A branch that requires code owner approval (Premium) asks the groups its CODEOWNERS sections name, for the paths each entry names.
       if (r.codeOwners) {
         const owners = CODEOWNERS_FILES.reduce<string | null>((found, f) => found ?? unless([404], null, () => fileText(repo, f, branch)), null);
         const groups = new Map<string, number | null>();

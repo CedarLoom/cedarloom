@@ -399,9 +399,9 @@ test('gitlab required reviewers: the code owner groups of a branch that requires
   ].join('\n');
   const changes = (required = true) => ({
     [protectedBranch]: [{ name: 'ma*', push_access_levels: [], allow_force_push: false, code_owner_approval_required: required }],
+    'projects/:id/approval_rules': failed(404), 'projects/:id/push_rule': failed(404),
     'projects/:id/repository/files/CODEOWNERS/raw': CODEOWNERS,
     'groups/acme%2Fdevs': { id: 11 }, 'groups/acme%2Fsec': { id: 12 }, 'groups/acme%2Fops': { id: 13 }, 'groups/alice': failed(404),
-    'projects/:id/approval_rules': [], 'projects/:id/push_rule': failed(404),
   });
   assert.deepEqual(provider(changes()).on.branchRules('o/r', 'main').requiredReviewers, [
     { patterns: ['**/*', '**/*/**'], team: 11 },
