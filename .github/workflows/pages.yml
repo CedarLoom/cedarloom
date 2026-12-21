@@ -4,7 +4,7 @@ name: Pages
 # release at the root and main under /next/. The deploy runs after each run of the Release workflow, which
 # runs on every push to main, daily and by hand, and publishes the releases: a Release created with GITHUB_TOKEN starts
 # no `release` run, and a run started from a tag may not deploy to the github-pages environment. The Skills page reads the skill front
-# matter through .github/scripts/skills-doc.mjs, so that file is in the paths too.
+# matter through .github/scripts/skills-doc.mjs, so that file is in the paths too, as are the app screenshots the app pages bundle.
 on:
   pull_request:
     paths:
@@ -13,6 +13,7 @@ on:
       - 'SECURITY.md'
       - 'docs/**'
       - 'cli/README.md'
+      - 'app/docs/screenshots/**'
       - 'plugins/**'
       - '.claude-plugin/**'
       - 'LICENSE'
