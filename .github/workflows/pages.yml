@@ -55,7 +55,7 @@ jobs:
             push) deploy=$(node .github/scripts/changes.mjs push "$BEFORE" | sed -n 's/^site=//p') ;;
             workflow_run)
               newest=$(gh release list --repo "$REPO" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName,publishedAt \
-                --jq 'sort_by(.publishedAt) | last | [.tagName, .publishedAt] | @tsv')
+                --jq 'sort_by(.publishedAt) | last // empty | [.tagName, .publishedAt] | @tsv')
               deploy=false
               if [ -n "$newest" ]; then
                 IFS=$'\t' read -r tag published <<< "$newest"
