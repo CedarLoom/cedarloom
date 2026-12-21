@@ -476,10 +476,12 @@ export const gitlab = (run: Run): RepositoryProvider => {
       return { required: true, queued, removed: left?.body ?? null };
     },
     // The head pinned by sha, and no auto_merge: GitLab adds the merge request at once or refuses, as a merge does.
-    // A response that is no active car (a 2xx that queued nothing) gives no entry.
+    // The car is read after the add, as GitLab's response shape is not relied on: no active car gives no entry.
     enqueuePullRequest: (repo, n, head) => {
-      const car = send<{ status?: string }>('POST', `${at(repo)}/merge_trains/merge_requests/${mrNumber(n)}`, { sha: head, squash: true });
-      return car.status !== undefined && CAR_ACTIVE.includes(car.status) ? mergeRequest(repo, n).sha ?? null : null;
+      const car = `${at(repo)}/merge_trains/merge_requests/${mrNumber(n)}`;
+      glab(car, ['-X', 'POST', '--input', '-'], JSON.stringify({ sha: head, squash: true }));
+      const now = unless([404], null, () => get<{ status: string }>(car));
+      return now !== null && CAR_ACTIVE.includes(now.status) ? mergeRequest(repo, n).sha ?? null : null;
     },
     // The merge trains API has no removal: cancelling the merge request's auto merge takes it out.
     dequeuePullRequest: (repo, n) => { glab(`${mrAt(repo, n)}/cancel_auto_merge`, ['-X', 'POST']); },
