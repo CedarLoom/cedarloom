@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { buildFor, configFacts, levelAt, modelLine, pickReviewer, resolveConfig, resolveProviders } from '../core/config.mts';
+import { buildFor, configFacts, inScope, levelAt, modelLine, pickReviewer, resolveConfig, resolveProviders } from '../core/config.mts';
 
 const script = fileURLToPath(new URL('../core/config.mts', import.meta.url));
 
@@ -886,6 +886,27 @@ test('config: answers: a built-in level asks from its class up and notifies belo
   assert.throws(() => lists({}, { ownerPaths: { ciPaths: { allow: ['.github/workflows/docs.yml'] } } }), /ownerPaths\.ciPaths\.allow: a project config may only add to the block list/);
   assert.throws(() => lists({ ownerPaths: { docs: { block: ['x'] } } }), /ownerPaths\.docs: unknown key/);
   assert.throws(() => lists({ ownerPaths: { ciPaths: { block: ['/etc'] } } }), /ownerPaths\.ciPaths\.block: must be a list of paths/);
+  // actions lists: block lists add up over the layers, the nearest allow replaces; a project config adds block entries only.
+  const scopes = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).scopes;
+  const pkg = (...names) => names.map((name) => ({ package: name }));
+  const deps = scopes({ actions: { dependencies: { allow: pkg('@types/*', 'left-pad'), block: pkg('evil-*') } }, watch: { owners: { owner: { actions: { dependencies: { allow: pkg('lodash') } }, repos: { 'owner/repo': { actions: { dependencies: { block: pkg('lodash-es') } } } } } } } }, { actions: { dependencies: { block: pkg('event-stream') } } }).dependencies;
+  assert.deepEqual(deps, { allow: [['lodash']], block: ['evil-*', 'lodash-es', 'event-stream'] });
+  // A thing the allow list leaves out, or a block entry matches, is out of scope; block wins; an unnamed thing passes only without lists.
+  assert.deepEqual(['lodash', 'left-pad', 'event-stream', undefined].map((n) => inScope(deps, n)), [true, false, false, false]);
+  assert.equal(inScope({ allow: [['a*']], block: ['ab'] }, 'ab'), false);
+  assert.equal(inScope({ allow: [], block: [] }, undefined), true);
+  // The guard's actions take every context's lists, as it cannot tell the repository a call reaches.
+  const runs = scopes({ actions: { dispatch: { allow: [{ workflow: 'docs*.yml' }] } }, watch: { repos: { 'o/x': { actions: { dispatch: { allow: [{ workflow: '*.yml' }], block: [{ workflow: 'release.yml' }] } } } } } }).dispatch;
+  assert.deepEqual(runs, { allow: [['docs*.yml'], ['docs*.yml'], ['*.yml']], block: ['release.yml'] });
+  // A config key is matched with the keys above it, and blocked where a block glob may match a key below it.
+  const keys = { allow: [['models']], block: ['models.build.*'] };
+  assert.deepEqual(['models.light', 'models', 'models.build', 'models.build.agent', 'notify'].map((k) => inScope(keys, k, true)), [true, false, false, false, false]);
+  for (const [files, message] of [
+    [{ project: { actions: { dependencies: { allow: pkg('x') } } } }, /actions\.dependencies\.allow: a project config may only add to the block list/],
+    [{ user: { actions: { merge: { allow: pkg('x') } } } }, /actions\.merge\.allow: unknown key/],
+    [{ user: { actions: { dispatch: { block: pkg('x') } } } }, /actions\.dispatch\.block: must be a list of objects \{ "workflow": "<glob>" \}/],
+    [{ user: { actions: { configEdits: { allow: [{ key: '' }] } } } }, /actions\.configEdits\.allow: must be a list of objects \{ "key": "<glob>" \}/],
+  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
   // The brief says removals are on only where the guard passes them: no watch entry asks, whatever this repository answers.
   const brief = (user) => configFacts(resolveConfig({ ...setup({ user }), repo: 'owner/repo' }), 'claude', { state: 'off', why: 'not read in this test' }).split('\n').find((l) => l.startsWith('- actions.removals: '));
   assert.match(brief({ needsHuman: 'never', watch: { repos: { 'owner/repo': {} } } }), /^- actions\.removals: on: /);

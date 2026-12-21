@@ -619,7 +619,7 @@ function cliCategory(args: string[]) {
     // A scope or key the shell fills in may name any scope or setting.
     if (scope?.includes(FILLED) || key.includes(FILLED)) return CLI_SETTINGS;
     if (args[0] === 'config' && scope !== 'project' && ownerSetting(key.split('.'))) return CLI_SETTINGS;
-    if (scope !== 'project' && held(CONFIG_EDIT)) return CONFIG_EDIT;
+    if (scope !== 'project' && held(CONFIG_EDIT, args[0] === 'config' ? key : undefined)) return CONFIG_EDIT;
   }
   // A user template names commands the watcher runs on this machine: only the owner saves or deletes one (project is save's default).
   if (args[0] === 'flow' && (args[1] === 'save' || args[1] === 'delete' || (args[1] ?? '').includes(FILLED))) {
@@ -709,7 +709,7 @@ function removalTarget(call: string, origin: () => string | undefined): [string,
 // The refusal for a tool command, or null, and each removal it lets through because allow passes its action (categories.mts RELAXED;
 // actions.<action> in every watched repository, core/config.mts hookSettings). consent: whether the owner consented to the command's
 // removal. read: gets the command's calls, for the action log.
-async function refusal(command: string, allow: (action: Guarded) => boolean, consent: (calls: string[][]) => Promise<boolean>, read: string[][], env: NodeJS.ProcessEnv = process.env, cwd = '.') {
+async function refusal(command: string, allow: (action: Guarded, thing?: string | null) => boolean, consent: (calls: string[][]) => Promise<boolean>, read: string[][], env: NodeJS.ProcessEnv = process.env, cwd = '.') {
   const removals = new Set<string>();
   let calls: string[][];
   try {
@@ -727,8 +727,9 @@ async function refusal(command: string, allow: (action: Guarded) => boolean, con
     const strict = judge?.(words.slice(1), command, false) ?? null;
     // Only a removal, a release, a run or a config edit reads the actions, which resolves the config; passed, the call is judged again
     // with the passes, which go on to the rest of the call: what else it holds is still refused.
-    const pass = (category: string) => RELAXED[category] !== undefined && allow(RELAXED[category]);
-    const again = strict !== null && (REMOVALS.has(strict) || pass(strict));
+    // The strict reading names no thing: its pass reads the action's row alone, and the judge again each thing against its lists.
+    const pass = (category: string, thing?: string) => RELAXED[category] !== undefined && allow(RELAXED[category], thing);
+    const again = strict !== null && (REMOVALS.has(strict) || (RELAXED[strict] !== undefined && allow(RELAXED[strict], null)));
     const allowed = again && allow('removals');
     const rejudge = (removals: boolean) => passingFor(pass, () => judge?.(words.slice(1), command, removals) ?? null);
     const found = again ? rejudge(allowed) : strict;
@@ -810,7 +811,7 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
     const folders = [input?.cwd, input?.tool_input?.workdir, input?.tool_input?.cwd];
     const folder = typeof input?.cwd === 'string' ? input.cwd : options.cwd ?? '.';
     const origin = () => { try { return 'warning' in loaded ? undefined : loaded.config.originRepo(folder); } catch { return undefined; } };
-    const allow = (action: Guarded) => !('warning' in loaded) && loaded.settings.passes(action);
+    const allow = (action: Guarded, thing?: string | null) => !('warning' in loaded) && loaded.settings.passes(action, thing);
     // A config it could not load names no owner's label: every label a call names counts as one.
     ownerLabels('warning' in loaded ? null : loaded.settings.owners);
     // The consent lookup runs once per command, and only for a removal it would refuse.

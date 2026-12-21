@@ -88,17 +88,17 @@ test('merge checks: manifest scripts or pnpm settings changed, or a manifest tha
   assert.deepEqual(manifestChanges([{ path: 'b/package.json', previousPath: 'a/package.json', status: 'renamed' }], (path) => (path === 'a/package.json' ? { base, head: null } : { base: null, head: base })), ['a/package.json scripts and pnpm', 'b/package.json scripts and pnpm']);
   // A dependency is new where no dependency section of the base names it; a gone, unparsed or unchanged manifest adds none.
   assert.deepEqual(addedDependencies(files, read), []);
-  assert.deepEqual(addedDependencies([{ path: 'new/package.json', previousPath: null, status: 'added' }], () => ({ base: null, head: JSON.stringify({ dependencies: { y: '1' }, peerDependencies: { w: '2' } }) })), ['new/package.json y, w']);
+  assert.deepEqual(addedDependencies([{ path: 'new/package.json', previousPath: null, status: 'added' }], () => ({ base: null, head: JSON.stringify({ dependencies: { y: '1' }, peerDependencies: { w: '2' } }) })), [{ path: 'new/package.json', names: ['y', 'w'], plain: ['y', 'w'] }]);
   const moved = JSON.stringify({ devDependencies: { y: '^1.0.0', z: '1.0.0' } });
-  assert.deepEqual(addedDependencies([{ path: 'b/package.json', previousPath: 'a/package.json', status: 'renamed' }], (path) => (path === 'a/package.json' ? { base: JSON.stringify({ dependencies: { y: '^1.0.0' } }), head: null } : { base: null, head: moved })), ['b/package.json z']);
+  assert.deepEqual(addedDependencies([{ path: 'b/package.json', previousPath: 'a/package.json', status: 'renamed' }], (path) => (path === 'a/package.json' ? { base: JSON.stringify({ dependencies: { y: '^1.0.0' } }), head: null } : { base: null, head: moved })), [{ path: 'b/package.json', names: ['z'], plain: ['z'] }]);
   // A spec moved off the registry, and an override or resolution, add a dependency too; a new version of the same source does not.
   const swapped = (base, head) => addedDependencies([{ path: 'package.json', previousPath: null, status: 'modified' }], () => ({ base: JSON.stringify(base), head: JSON.stringify(head) }));
-  assert.deepEqual(swapped({ dependencies: { y: '^1.0.0' } }, { dependencies: { y: 'npm:evil@1.0.0' } }), ['package.json y']);
-  assert.deepEqual(swapped({ dependencies: { y: '^1.0.0' } }, { dependencies: { y: 'github:a/y' } }), ['package.json y']);
-  assert.deepEqual(swapped({ dependencies: { y: '^1.0.0' } }, { dependencies: { y: '^2.0.0' }, overrides: { z: { q: 'npm:evil@1' } }, resolutions: { w: '1.0.0' } }), ['package.json z>q, w']);
+  assert.deepEqual(swapped({ dependencies: { y: '^1.0.0' } }, { dependencies: { y: 'npm:evil@1.0.0' } }), [{ path: 'package.json', names: ['y'], plain: [] }]);
+  assert.deepEqual(swapped({ dependencies: { y: '^1.0.0' } }, { dependencies: { y: 'github:a/y' } }), [{ path: 'package.json', names: ['y'], plain: [] }]);
+  assert.deepEqual(swapped({ dependencies: { y: '^1.0.0' } }, { dependencies: { y: '^2.0.0' }, overrides: { z: { q: 'npm:evil@1' } }, resolutions: { w: '1.0.0' } }), [{ path: 'package.json', names: ['z>q', 'w'], plain: ['w'] }]);
   assert.deepEqual(swapped({ dependencies: { y: 'github:a/y' } }, { dependencies: { y: 'github:a/y' } }), []);
-  assert.deepEqual(swapped({ devDependencies: { y: '^1.0.0' }, peerDependencies: { y: '^1.0.0' } }, { devDependencies: { y: 'github:evil/y' }, peerDependencies: { y: '^1.0.0' } }), ['package.json y']);
-  assert.deepEqual(swapped({ dependencies: { y: '^1.0.0', z: '1.0.0' } }, { dependencies: { y: 'y-1.0.0.tgz', z: '..' } }), ['package.json y, z']);
+  assert.deepEqual(swapped({ devDependencies: { y: '^1.0.0' }, peerDependencies: { y: '^1.0.0' } }, { devDependencies: { y: 'github:evil/y' }, peerDependencies: { y: '^1.0.0' } }), [{ path: 'package.json', names: ['y'], plain: [] }]);
+  assert.deepEqual(swapped({ dependencies: { y: '^1.0.0', z: '1.0.0' } }, { dependencies: { y: 'y-1.0.0.tgz', z: '..' } }), [{ path: 'package.json', names: ['y', 'z'], plain: [] }]);
   assert.deepEqual(swapped({ dependencies: { y: '~1.2.3', z: '^1.0.0' } }, { dependencies: { y: '~1.2.4', z: '~1.0.0' } }), []);
   // A file a base link named package.json opens is that manifest, and a changed base link may name another manifest or folder.
   assert.deepEqual(linkedManifests(['pkg/base.json', 'pkg/other.js'], [['pkg/package.json', () => 'base.json']]), ['pkg/base.json']);

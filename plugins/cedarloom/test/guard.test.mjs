@@ -974,6 +974,16 @@ test('guard: a release, a run and a config edit pass only where every layer answ
   const oneRepo = removalGuard({}, { needsHuman: 'never', watch: { repos: { 'o/x': { actions: { dispatch: 'ask' } } } } }, 'o/r');
   assert.match(await oneRepo(run) ?? '', /refused a workflow or pipeline run/);
   assert.equal(await oneRepo(edit), null);
+  // A run or config edit passes only where its workflow or key is in every context's allow list and in no block list; a call that names
+  // none is refused while a list is set, and a session changes neither list.
+  const listed = removalGuard({}, { needsHuman: 'never', actions: { dispatch: { allow: [{ workflow: 'docs*.yml' }], block: [{ workflow: 'docs-release.yml' }] }, configEdits: { allow: [{ key: 'models' }] } } });
+  for (const command of ['gh workflow run docs.yml --ref main', 'cedarloom config set models.light standard']) assert.equal(await listed(command), null, command);
+  for (const command of ['gh workflow run ci.yml --ref main', 'gh workflow run docs-release.yml', 'gh workflow run --ref docs.yml docs-release.yml', 'gh workflow run Docs', 'glab ci run']) assert.match(await listed(command) ?? '', /refused a workflow or pipeline run/, command);
+  assert.match(await listed('cedarloom config set mode here') ?? '', /refused a change of a user or local config setting/);
+  for (const command of [`cedarloom config set actions.dispatch.allow '[]'`, `cedarloom config set actions.configEdits '{"block":[]}'`]) assert.match(await listed(command) ?? '', /refused a change of the owner's settings/, command);
+  const watched = removalGuard({}, { needsHuman: 'never', actions: { dispatch: { allow: [{ workflow: '*.yml' }] } }, watch: { repos: { 'o/x': { actions: { dispatch: { block: [{ workflow: 'ci.yml' }] } } } } } }, 'o/r');
+  assert.match(await watched('gh workflow run ci.yml --ref main') ?? '', /refused a workflow or pipeline run/);
+  assert.equal(await watched('gh workflow run docs.yml --ref main'), null);
 });
 
 test('guard: a session writes neither the user config nor overrides.json, by shell or a file tool; reads pass', async () => {

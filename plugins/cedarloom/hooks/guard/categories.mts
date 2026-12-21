@@ -61,9 +61,10 @@ export const REMOVALS = new Set([REMOVAL, BODY, GL_REMOVAL, GL_BODY, GT_REMOVAL,
 export const RELAXED: Record<string, 'release' | 'dispatch' | 'configEdits'> = { [RELEASE]: 'release', [DISPATCH]: 'dispatch', [CONFIG_EDIT]: 'configEdits' };
 // The RELAXED categories the judging under way lets through: guard-core.mts refusal sets it around one judge call (passingFor). A judge
 // names such a category only where held, and else goes on judging the rest of the call, so a passed release or run hides nothing else.
-let passing: (category: string) => boolean = () => false;
-export const held = (category: string) => !passing(category);
-export function passingFor<T>(pass: (category: string) => boolean, judge: () => T): T {
+// thing: the workflow a run starts or the key a config edit sets, where the judge can name it, for the action's allow and block lists.
+let passing: (category: string, thing?: string) => boolean = () => false;
+export const held = (category: string, thing?: string) => !passing(category, thing);
+export function passingFor<T>(pass: (category: string, thing?: string) => boolean, judge: () => T): T {
   const was = passing;
   passing = pass;
   try { return judge(); } finally { passing = was; }
