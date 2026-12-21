@@ -56,9 +56,10 @@ function limitMessage(said: string, at: number, fromText: boolean): { resetsAt: 
   }
   if (!hit) return null;
   if (!/TerminalQuotaError|quota\s+reached/i.test(hit[0])) {
-    const blank = said.lastIndexOf('\n\n', hit.index);
+    const matchStart = said[hit.index] === '\n' ? hit.index + 1 : hit.index;
+    const blank = said.lastIndexOf('\n\n', matchStart);
     const blockStart = Math.max(prevEnd, blank < 0 ? 0 : blank + 2);
-    const lineEnd = said.indexOf('\n', hit.index);
+    const lineEnd = said.indexOf('\n', hit.index + hit[0].length);
     if (/RetryableQuotaError/i.test(said.slice(blockStart, lineEnd < 0 ? undefined : lineEnd))) return null;
   }
   const m = RESETS.exec(said.slice(hit.index));

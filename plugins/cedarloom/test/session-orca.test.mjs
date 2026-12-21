@@ -328,12 +328,12 @@ test('orca provider: status reads the terminal for usage limits, distinguishes u
   assert.equal(readFileSync(join(worktree, 'wip.txt'), 'utf8'), 'kept edits\n');
   assert.ok(orca().log.some((a) => a[0] === 'terminal' && a[1] === 'close' && a.includes(`--terminal=${term.handle}`)));
 
-  // The continued Antigravity worker reports its own quota reset from lastOutputAt.
+  // The continued Antigravity worker reports its own quota reset from lastOutputAt, preserving blank-line separation from an earlier retryable error.
   const [nextTerm] = orca().terminals;
   orca({
     agents: [{ ...agent('done'), agent: 'antigravity' }],
     terminals: [{ ...nextTerm, lastOutputAt: at }],
-    terminalOutput: { [nextTerm.handle]: ['Individual quota reached. Please upgrade your subscription to increase your limits.', 'Resets in 2h30m5s.'] },
+    terminalOutput: { [nextTerm.handle]: ['RetryableQuotaError: RESOURCE_EXHAUSTED: exhausted your capacity for this minute', '', 'You have exhausted your capacity on this model.', 'Your quota will reset after 2h30m5s.'] },
   });
   const agyLimit = status(continued.out.job);
   assert.equal(agyLimit.status, 'failed');

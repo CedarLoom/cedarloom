@@ -105,7 +105,12 @@ function terminalLimit(job: Job, terminal: Terminal): Limit | null {
     throw e;
   }
   if (!Array.isArray(tail)) return null;
-  const output = tail.filter((line): line is string => typeof line === 'string' && line.trim().length > 0).slice(-TERMINAL_TAIL_LINES).join('\n');
+  const strings = tail.filter((line): line is string => typeof line === 'string');
+  // Keep the window spanning the last TERMINAL_TAIL_LINES non-empty lines while preserving blank lines as paragraph boundaries.
+  const nonEmpty = strings.flatMap((line, i) => (line.trim().length > 0 ? [i] : []));
+  const start = nonEmpty.at(-TERMINAL_TAIL_LINES);
+  const end = nonEmpty.at(-1);
+  const output = start === undefined || end === undefined ? '' : strings.slice(start, end + 1).join('\n');
   const at = typeof terminal.lastOutputAt === 'number' && Number.isFinite(terminal.lastOutputAt) && terminal.lastOutputAt > 0 && terminal.lastOutputAt <= MAX_EPOCH ? terminal.lastOutputAt : Date.now();
   const limit = reader(output, at);
   return limit ? { agent: job.agent, resetsAt: limit.resetsAt === null ? null : new Date(limit.resetsAt).toISOString() } : null;
