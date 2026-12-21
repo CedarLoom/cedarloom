@@ -40,7 +40,7 @@ import { HOURS, MERGE_HOURS } from './grade.mts';
 import { actionsOf, HOST_OPEN, limitsOf, NEEDS_HUMAN, needsHumanOf, PRIORITY, rankOf, REPO_LEVELS, sessionOf, SHARED, type Limits, type NeedsHuman, type Level, type Priority, type Watch as Watched } from '../shared/order.mts';
 import { mergeSelectRules, SELECT_SCHEMA, type LayeredRule, type SelectLayer } from './flow-select.mts';
 import { globMatcher } from './glob.mts';
-import { AT_NEVER, FLOW, FLOW_RANGES, GATE_FIELDS, looser, MAX_STEPS, MODEL_ROLES, MONITOR_ROLES, POINT_NAMES, POINTS, PROGRAM, RECHECKS, RISKS, POINT_STEP_KINDS, BUILTIN_TEMPLATES, type Conflict, type Flow, type MergeStep, type ModelFloor, type PointLayer, type PointStep, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
+import { AT_NEVER, FLOW, FLOW_RANGES, GATE_FIELDS, looser, MAX_STEPS, MODEL_ROLES, MONITOR_ROLES, POINT_NAMES, POINTS, PROGRAM, RECHECKS, RISKS, POINT_STEP_KINDS, BATCH_RISKS, BUILTIN_TEMPLATES, TEMPLATE_ID, type Batch, type Conflict, type Flow, type MergeStep, type ModelFloor, type PointLayer, type PointStep, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
 import { configHome, userFolder } from './state.mts';
 
 // A role's grade, weakest first: the grade table maps each to a model and effort per agent.
@@ -162,7 +162,7 @@ const PROJECT_KEYS = ['$schema', 'priority', 'needsHuman', 'actions', 'extension
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
   ...REPO_SETTINGS.filter((k) => !['features', 'alerts', 'bench', 'providers', 'labels', 'reviewBots', 'flow'].includes(k)),
-  'flow.followUps', 'flow.recheckShare', 'flow.default', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
+  'flow.followUps', 'flow.recheckShare', 'flow.default', 'flow.batch.enabled', 'flow.batch.flow', 'flow.batch.issues', 'flow.batch.softFiles', 'flow.batch.hardFiles', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
   'providers.repository', 'providers.issues', 'providers.issueMap', ...Object.keys(LABELS).map((r) => `labels.${r}`), 'reviewBots.logins', ...RISKS.map((r) => `reviewBots.fix.${r}`),
   'bench.suites', 'bench.k', 'bench.maxTokens', 'bench.auto', 'bench.retainTrials', 'scoring.auto', 'alerts.enabled', 'alerts.fix',
   ...USER_ONLY, 'priority', ...Object.keys(MONITOR).map((k) => `monitor.${k}`),
@@ -699,7 +699,7 @@ const ownerOnly = (value: unknown, path: string, inProject: boolean) => (inProje
 // The errors of flow at path; ignored takes the project config's unknown keys (unknownKeys). Whether a project config's value is
 // tighter is checked against the layers before it on resolving.
 function flowErrors(flow: unknown, path: string, layer: PointLayer, ignored?: string[]): string[] {
-  const bad = unknownKeys(flow, path, ['gates', 'followUps', 'recheckShare', 'points', 'default', 'select', 'triggers'], ignored);
+  const bad = unknownKeys(flow, path, ['gates', 'followUps', 'recheckShare', 'points', 'default', 'select', 'triggers', 'batch'], ignored);
   if (bad.length || !isObject(flow)) return bad;
   const found = flow['followUps'] === undefined || isWhole(flow['followUps'], RANGE.followUps) ? [] : [`${path}.followUps: ${wholeRule(RANGE.followUps)}`];
   const share = flow['recheckShare'];
@@ -708,6 +708,7 @@ function flowErrors(flow: unknown, path: string, layer: PointLayer, ignored?: st
   const template = flow['default'];
   if (layer === 'project') found.push(...ownerOnly(template, `${path}.default`, true));
   else if (template !== undefined && (typeof template !== 'string' || !BUILTIN_TEMPLATES.includes(template))) found.push(`${path}.default: must be a shipped flow template: ${BUILTIN_TEMPLATES.join(', ')}`);
+  found.push(...batchErrors(flow['batch'], `${path}.batch`, layer, ignored));
   if (flow['points'] !== undefined) found.push(...pointsErrors(flow['points'], `${path}.points`, layer, ignored));
   // A project's rules pick among the templates a flow run follows; selectTemplate holds them to the owner's pick.
   found.push(...mergeSelectRules([], flow['select'], layer, (v, at, allowed) => unknownKeys(v, at, allowed, ignored), `${path}.select`).errors);
@@ -725,6 +726,27 @@ function flowErrors(flow: unknown, path: string, layer: PointLayer, ignored?: st
     for (const key of ['spec', 'securityReview'] as const) if (gate[key] !== undefined && typeof gate[key] !== 'boolean') found.push(`${at}.${key}: must be true or false`);
     found.push(...oneOf(gate['recheck'], RECHECKS, `${at}.recheck`));
   }
+  return found;
+}
+
+// The errors of flow.batch at path: the owner's settings, which a cloned repository must not set, as it would choose what its own
+// issues build together. flow is one template or chain id, or one per class that batches.
+function batchErrors(batch: unknown, path: string, layer: PointLayer, ignored?: string[]): string[] {
+  if (batch === undefined) return [];
+  if (layer === 'project') return ownerOnly(batch, path, true);
+  const bad = unknownKeys(batch, path, ['enabled', 'flow', 'issues', 'softFiles', 'hardFiles'], ignored);
+  if (bad.length || !isObject(batch)) return bad;
+  const found: string[] = [];
+  if (batch['enabled'] !== undefined && typeof batch['enabled'] !== 'boolean') found.push(`${path}.enabled: must be true or false`);
+  if (batch['issues'] !== undefined && !isWhole(batch['issues'], RANGE.batchIssues)) found.push(`${path}.issues: ${wholeRule(RANGE.batchIssues)}`);
+  for (const key of ['softFiles', 'hardFiles'] as const) if (batch[key] !== undefined && !isWhole(batch[key], RANGE.batchFiles)) found.push(`${path}.${key}: ${wholeRule(RANGE.batchFiles)}`);
+  if (isWhole(batch['softFiles'], RANGE.batchFiles) && isWhole(batch['hardFiles'], RANGE.batchFiles) && (batch['softFiles'] as number) > (batch['hardFiles'] as number)) found.push(`${path}.softFiles: must not be more than hardFiles`);
+  const id = (v: unknown) => typeof v === 'string' && TEMPLATE_ID.test(v);
+  const flow = batch['flow'];
+  if (isObject(flow)) {
+    found.push(...unknownKeys(flow, `${path}.flow`, [...BATCH_RISKS], ignored));
+    for (const r of BATCH_RISKS) if (flow[r] !== undefined && !id(flow[r])) found.push(`${path}.flow.${r}: must be a flow id, as builtin/build`);
+  } else if (flow !== undefined && !id(flow)) found.push(`${path}.flow: must be a flow id, as builtin/build, or an object with one for routine and elevated`);
   return found;
 }
 
@@ -973,8 +995,8 @@ export type OwnerPaths = Record<OwnerKind, { allow: string[]; block: string[] }>
 // checks, critical), removals (the guard, critical), cappedStop (routine without a red check, critical with one), release (the guard's
 // releases and tags and the watcher's merge of a release pull request, critical, asked at every built-in level), dispatch (the guard's workflow and pipeline runs outside dispatchWorkflows, critical), dependencies (a
 // merge that adds a package.json dependency, critical), configEdits (the guard's cedarloom config set of a key that is no owner
-// setting, outside the project scope, critical) and ready (the guard's addition of the ready label, at the issue's class). Owner labels and owner settings are no action: they stay the owner's at every level.
-export const ACTIONS = ['questions', 'merge', 'sensitivePaths', ...OWNER_KIND_NAMES, 'closes', 'removals', 'cappedStop', 'release', 'dispatch', 'dependencies', 'configEdits', 'ready'] as const;
+// setting, outside the project scope, critical), ready (the guard's addition of the ready label, at the issue's class) and plans (the watcher's acceptance of a backlog or maintain plan, elevated, asked at every built-in level). Owner labels and owner settings are no action: they stay the owner's at every level.
+export const ACTIONS = ['questions', 'merge', 'sensitivePaths', ...OWNER_KIND_NAMES, 'closes', 'removals', 'cappedStop', 'release', 'dispatch', 'dependencies', 'configEdits', 'ready', 'plans'] as const;
 export type Action = (typeof ACTIONS)[number];
 // The actions the guard decides for a session, which cannot tell the repository a call reaches: each passes only where every context of
 // the user config passes it (passesEverywhere).
@@ -988,7 +1010,7 @@ type AnswerRow = Record<Risk, Answer>;
 export type Answers = Record<Action, AnswerRow>;
 // The match fields of each action whose row scopes it by allow and block lists: a list entry is an object of one or more of them, each a
 // glob; it matches a thing that matches every field it names.
-const MATCH_FIELDS = { dependencies: ['package'], configEdits: ['key'], dispatch: ['workflow'], release: ['tag'], ready: ['repo', 'label'] } as const;
+const MATCH_FIELDS = { dependencies: ['package'], configEdits: ['key'], dispatch: ['workflow'], release: ['tag', 'provider', 'branch', 'label', 'title'], ready: ['repo', 'label'], plans: ['kind'] } as const;
 export type Scoped = keyof typeof MATCH_FIELDS;
 const SCOPED = Object.keys(MATCH_FIELDS) as Scoped[];
 type Match = Record<string, string>;
@@ -999,7 +1021,7 @@ type RowSet = Answer | (Partial<AnswerRow> & Lists);
 // The entries a thing of an action must match: one of each allow list, and none of block.
 export type ActionScope = { allow: Match[][]; block: Match[] };
 const BUILT_IN: readonly string[] = NEEDS_HUMAN;
-const OPT_IN: readonly Action[] = ['release', ...OWNER_KIND_NAMES];
+const OPT_IN: readonly Action[] = ['release', 'plans', ...OWNER_KIND_NAMES];
 // A built-in level's row: ask from the class it names up, notify below; never notifies at every class.
 const presetRow = (level: NeedsHuman): AnswerRow => Object.fromEntries(RISKS.map((r, i) => [r, i >= rankOf(level) ? 'ask' : 'notify'])) as AnswerRow;
 const rowOver = (base: AnswerRow, set: RowSet | undefined): AnswerRow => (set === undefined ? base : typeof set === 'string' ? Object.fromEntries(RISKS.map((r) => [r, set])) as AnswerRow : Object.fromEntries(RISKS.map((r) => [r, set[r] ?? base[r]])) as AnswerRow);
@@ -1007,7 +1029,7 @@ const ALLOW_ROW = rowOver(presetRow('never'), 'allow');
 const stricter = (a: Answer, b: Answer) => (ANSWERS.indexOf(a) >= ANSWERS.indexOf(b) ? a : b);
 type Overrides = Partial<Record<Action, RowSet>>;
 // action's row of level (a built-in one, else a table of levels, whose missing cells take always's), then replaced by each layer of
-// overrides in turn, the most specific last. release and the owner-only kinds ask at every built-in level, never included: only actions passes them.
+// overrides in turn, the most specific last. release, plans and the owner-only kinds ask at every built-in level, never included: only actions passes them.
 const mergedRow = (level: string, levels: Record<string, Overrides>, overrides: (Overrides | undefined)[], a: Action): AnswerRow =>
   overrides.reduce((r, layer) => rowOver(r, layer?.[a]), BUILT_IN.includes(level) ? presetRow(OPT_IN.includes(a) ? 'always' : level as NeedsHuman) : rowOver(presetRow('always'), levels[level]?.[a]));
 // The error of a merged row at path in which a higher class answers looser than a lower one, else null.
@@ -1058,9 +1080,9 @@ const everywhere = (doc: Record<string, unknown>, a: Scoped, current: ActionScop
   return { allow: scopes.flatMap((s) => s.allow), block: block.filter((e, i) => block.findIndex((o) => same(o, e)) === i) };
 };
 // A thing of a multi-field action by field: a value or several (an issue's labels), null where the call names the field and the guard
-// cannot read it, absent where the thing has no such field. repo and label match case-blind, as GitHub reads them.
+// cannot read it, absent where the thing has no such field. repo, label and provider match case-blind, as GitHub reads the first two.
 export type Thing = Record<string, string | string[] | null>;
-const CASE_BLIND = ['repo', 'label'];
+const CASE_BLIND = ['repo', 'label', 'provider'];
 const hit = (field: string, glob: string, value: string) => (CASE_BLIND.includes(field) ? globMatcher(glob.toLowerCase())(value.toLowerCase()) : globMatcher(glob)(value));
 // Whether an entry matches a thing: each field it names is there, and one of its values matches the glob; an unread field (null)
 // matches where unread is set, which a block entry counts so that it refuses what it may match.
@@ -1116,9 +1138,10 @@ export const levelAt = (level: NeedsHuman, risk: Risk): NeedsHuman => (rankOf(le
 // The shape of an entry of action a as an error names it.
 const shapeOf = (a: Scoped) => `{ ${MATCH_FIELDS[a].map((f) => `"${f}": "<glob>"`).join(', ')} }${MATCH_FIELDS[a].length > 1 ? ' of one or more of these fields' : ''}`;
 // The errors of a list of action a at path: objects of one or more of its match fields, each a glob.
-// A workflow glob is lower case, as the guard reads only lower-case workflow file names.
-const listErrors = (value: unknown, path: string, a: Scoped): string[] => (Array.isArray(value) && value.every((e) => isObject(e) && Object.keys(e).length > 0 && Object.entries(e).every(([field, glob]) => (MATCH_FIELDS[a] as readonly string[]).includes(field) && typeof glob === 'string' && glob !== '' && (a !== 'dispatch' || glob === glob.toLowerCase())))
-  ? [] : [`${path}: must be a list of objects ${shapeOf(a)}${a === 'dispatch' ? ', each glob in lower case' : ''}`]);
+// A workflow glob is lower case, as the guard reads only lower-case workflow file names, and a plan kind's, as the kinds are. A release entry of a tag names no other field: a
+// tag has no pull request field, so such an entry would match nothing.
+const listErrors = (value: unknown, path: string, a: Scoped): string[] => (Array.isArray(value) && value.every((e) => isObject(e) && Object.keys(e).length > 0 && Object.entries(e).every(([field, glob]) => (MATCH_FIELDS[a] as readonly string[]).includes(field) && typeof glob === 'string' && glob !== '' && ((a !== 'dispatch' && a !== 'plans') || glob === glob.toLowerCase())) && (a !== 'release' || !('tag' in e) || Object.keys(e).length === 1))
+  ? [] : [`${path}: must be a list of objects ${shapeOf(a)}${a === 'dispatch' || a === 'plans' ? ', each glob in lower case' : ''}${a === 'release' ? ', an entry of tag naming no other field' : ''}`]);
 // The errors of action a's row at path: one answer, or an object of risk classes to answers in which no class answers looser than one
 // below it, with the allow and block lists of a scoped action (MATCH_FIELDS); a project config (project) sets block lists only.
 function rowErrors(value: unknown, path: string, a: string, project = false): string[] {
@@ -2020,6 +2043,15 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const shared = sharedLabels(labels);
   if (shared.length) throw new Refused(shared.map((pair) => `labels: ${pair} share a name over the layers: each role needs its own`).join('\n'), 'user');
   const defaultFlow = lastOf(owners, ['flow', 'default'], FLOW.default);
+  // flow.batch from the owner layers, each field the last layer's; flow gives one id to every class or one per class, the last layer's
+  // own class first, else flow.default; softFiles never passes hardFiles.
+  const batchOf = (): Batch => {
+    const own = <K extends 'enabled' | 'issues' | 'softFiles' | 'hardFiles'>(key: K) => lastOf<Batch[K]>(owners, ['flow', 'batch', key], FLOW.batch[key]);
+    const flows = valuesIn(owners, ['flow', 'batch', 'flow']);
+    const flowOf = (risk: (typeof BATCH_RISKS)[number]) => flows.map((f) => (typeof f === 'string' ? f : isObject(f) ? f[risk] : undefined)).findLast((f): f is string => typeof f === 'string') ?? defaultFlow;
+    const hardFiles = own('hardFiles');
+    return { enabled: own('enabled'), flow: { routine: flowOf('routine'), elevated: flowOf('elevated') }, issues: own('issues'), softFiles: Math.min(own('softFiles'), hardFiles), hardFiles };
+  };
   const mergedTriggers: Record<string, TriggerSpec> = defaultTriggers(labels, defaultFlow);
   const triggerLayer = new Map<string, TriggerLayer>();
   const triggerPath = new Map<string, string>();
@@ -2044,7 +2076,8 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
       }
     }
   }
-  for (const name of DEFAULT_TRIGGERS) if (!defaultsSwitched.has(name)) mergedTriggers[name]!.enabled = false;
+  // Every default trigger but build, which ships on, is off until a layer switches it.
+  for (const name of DEFAULT_TRIGGERS) if (name !== 'build' && !defaultsSwitched.has(name)) mergedTriggers[name]!.enabled = false;
   for (const [name, spec] of Object.entries(mergedTriggers)) {
     const errs = triggerShapeErrors(spec, `flow.triggers.${name}`);
     if (errs.length) throw new Refused(errs.map((e) => `${triggerPath.get(name) ?? 'cedarloom.json'}: ${e}`).join('\n'), triggerLayer.get(name) === 'project' ? 'project' : 'user');
@@ -2061,8 +2094,9 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     gates: Object.fromEntries(RISKS.map((risk) => [risk, Object.fromEntries(GATE_FIELDS.map((field) => [field, flowValue(['gates', risk, field], FLOW.gates[risk][field], (value, before) => looser(risk, field, value, before))]))])) as Flow['gates'],
     points: pointsOf(found),
     default: defaultFlow,
-    select: found.filter(({ layer }) => layer !== 'default').reduce<LayeredRule[]>((rules, { layer, settings }) => mergeSelectRules(rules, valueAt(settings, ['flow', 'select']), layer as SelectLayer, (v, at, allowed) => unknownKeys(v, at, allowed, layer === 'project' ? [] : undefined)).rules, []),
+    select: found.filter(({ layer }) => layer !== 'default').reduce<LayeredRule[]>((rules, { layer, settings }) => mergeSelectRules(rules, valueAt(settings, ['flow', 'select']), layer as SelectLayer, (v, at, allowed) => unknownKeys(v, at, allowed, layer === 'project' ? [] : undefined)).rules, structuredClone(FLOW.select)),
     triggers: mergedTriggers,
+    batch: batchOf(),
   };
   const given = (user['watch'] as Partial<Watch> | undefined) ?? {};
   const watch: Watch = {
@@ -2149,7 +2183,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   // Each scoped action's lists: the named level's table, the user config's actions, each watch entry's and the project config's block lists.
   const levelName = top ?? own ?? 'always';
   const scopeLayers = [((user['levels'] ?? {}) as Record<string, Layered>)[levelName], user['actions'] as Layered, ...(repo ? actionsOf(watch, repo) as Layered[] : []), repoFile?.settings['actions'] as Layered | undefined];
-  const scopes = Object.fromEntries(SCOPED.map((a) => [a, a === 'dependencies' ? scopeOf(a, scopeLayers) : everywhere(user, a, scopeOf(a, scopeLayers))])) as Record<Scoped, ActionScope>;
+  const scopes = Object.fromEntries(SCOPED.map((a) => [a, a === 'dependencies' || a === 'plans' ? scopeOf(a, scopeLayers) : everywhere(user, a, scopeOf(a, scopeLayers))])) as Record<Scoped, ActionScope>;
   const defaultSession = (user['session'] as string | undefined) ?? 'plain';
   const session = repo ? sessionOf(watch, repo, defaultSession) : defaultSession;
   const sessionSource: [string, Layer][] = repo && session !== defaultSession ? [['session', 'user']] : [];
@@ -2435,7 +2469,10 @@ export function hookSettings(project = '.', env: Env = process.env): { features:
     const passes = (action: Guarded, thing?: string | null) => {
       read ??= passesIn(project, env);
       const named = action === 'configEdits' && typeof thing === 'string' ? settingPath(thing.split('.')).join('.') || undefined : thing;
-      return read.passes[action] && (named === null || !(action in MATCH_FIELDS) || inScope(read.scopes[action as Scoped], named, action === 'configEdits'));
+      if (!read.passes[action]) return false;
+      if (named === null || !(action in MATCH_FIELDS)) return true;
+      // A release call names a tag: one field of the row's things, as a release pull request has the others.
+      return inScope(read.scopes[action as Scoped], action === 'release' && typeof named === 'string' ? { tag: named } : named, action === 'configEdits');
     };
     // The ready label's answer for an issue's repository and labels at its class; the user config left out asks.
     const ready = (thing: Thing, risk: Risk) => {
@@ -2662,6 +2699,8 @@ function main() {
   const layerOf = (key: string) => result.sources[`flow.${key}`];
   console.log(`flow: followUps ${result.flow.followUps} (${layerOf('followUps')}), recheckShare ${result.flow.recheckShare} (${layerOf('recheckShare')})`);
   console.log(`flow.default: ${result.flow.default} (${layerOf('default')})`);
+  const batch = result.flow.batch;
+  console.log(`flow.batch: ${batch.enabled ? 'on' : 'off'} (${layerOf('batch.enabled')}), flow routine ${batch.flow.routine}, elevated ${batch.flow.elevated} (${layerOf('batch.flow')}), at most ${batch.issues} issues (${layerOf('batch.issues')}), soft ${batch.softFiles} (${layerOf('batch.softFiles')}) and hard ${batch.hardFiles} files (${layerOf('batch.hardFiles')})`);
   for (const [i, r] of result.flow.select.entries()) {
     const when = Object.entries(r.when).map(([k, v]) => `${k} ${(v as string[]).map(shown).join(', ')}`).join('; ') || 'any run';
     console.log(`flow.select[${i}] (${r.layer}): ${when} -> ${r.template}${r.step !== undefined ? ` at ${r.step}` : ''}`);
@@ -2897,6 +2936,13 @@ export function configSchema(): Schema {
       followUps: whole(RANGE.followUps, 'The follow-ups a pull request gets before the watcher hands it to you.', d.flow.followUps),
       recheckShare: { type: 'number', minimum: 0, maximum: 1, default: d.flow.recheckShare, description: 'The most of a pull request\'s changed lines, lockfiles left out, a new head may move and still get a recheck of the moved files in place of a full review.' },
       default: { enum: [...BUILTIN_TEMPLATES], description: 'The flow template a run follows when no rule picks another; the user and local configs set it.', default: d.flow.default },
+      batch: fields({
+        enabled: bool('true: the watcher builds related ready issues as one flow run and one pull request that closes each; a critical issue keeps its own run. Issues group by a cl:batch:<name> label or milestone first, else by the area their text names.', d.flow.batch.enabled),
+        flow: { oneOf: [pattern(TEMPLATE_ID, 'The flow template or chain id every batch follows, as builtin/build.'), fields(Object.fromEntries(BATCH_RISKS.map((r) => [r, pattern(TEMPLATE_ID, `The flow template or chain id a batch of ${r} issues follows.`)])), 'A flow id per class of the batch, its highest; a critical issue never batches.')], default: d.flow.batch.flow, description: 'The flow template or chain id a batch follows, one for every class or one per class (routine, elevated); a class that names none follows flow.default.' },
+        issues: whole(RANGE.batchIssues, 'The most issues in one batch.', d.flow.batch.issues),
+        softFiles: whole(RANGE.batchFiles, 'The files the issues of a batch name together before it takes no more issues.', d.flow.batch.softFiles),
+        hardFiles: whole(RANGE.batchFiles, 'The most files a batch may change: a run past it opens no pull request and gives its issues back.', d.flow.batch.hardFiles),
+      }, 'Batches of related ready issues; the user, owner and local configs set it.'),
       select: SELECT_SCHEMA,
       triggers: TRIGGERS_SCHEMA,
       points: fields({

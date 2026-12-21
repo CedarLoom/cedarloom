@@ -21,7 +21,7 @@ export function parseExtensionProvider(value: string): { id: string; provider: s
 
 export const isExtensionProvider = (value: unknown): value is string => typeof value === 'string' && parseExtensionProvider(value) !== null;
 // The capabilities an extension may provide: core holds each one's schemas (providers/<capability>/extension.schema.json).
-export const PROVIDER_CAPABILITIES = ['session', 'notify'] as const;
+export const PROVIDER_CAPABILITIES = ['session', 'notify', 'batch'] as const;
 export type ProviderCapability = (typeof PROVIDER_CAPABILITIES)[number];
 const VERSION = /^[\x21-\x7e]{1,64}$/;
 const UNSAFE_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;

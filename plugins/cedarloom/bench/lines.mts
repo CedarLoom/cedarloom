@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { modelOnAgent } from '../core/config.mts';
-import { BUILTIN_TEMPLATES, RISKS, type Risk } from '../core/flow.mts';
+import { RISKS, type Risk } from '../core/flow.mts';
 import { stateFolder } from '../core/state.mts';
 import { AGENTS, workerOf, type Agent } from '../providers/agent/contract.mts';
 import { ENTRY } from '../watcher/queue.mts';
@@ -23,8 +23,9 @@ export type Reviewer = { agent: Agent; model: string; effort?: string };
 // flow: the flow template a flow run of the configuration runs through the watcher's flow runner, its build steps on the configuration's
 // model and its reviews on review; none for a replay, one worker session.
 export type Configuration = { agent: Agent; model: string; effort?: string; variant: Variant; review?: Reviewer; version?: string; flow?: string };
-// The flow templates a flow run takes: the builtin ones that change code, as shape files a ticket the checks cannot grade.
-const FLOWS = BUILTIN_TEMPLATES.filter((t) => t !== 'builtin/shape');
+// The flow templates a flow run takes: the builtin one whose reviews bench measures, as shape files a ticket the checks cannot grade and
+// plain runs no review.
+const FLOWS = ['builtin/build'];
 
 export type Tokens = { input_tokens: number; output_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number };
 

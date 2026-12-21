@@ -323,6 +323,22 @@ function queue(c: Extract<Command, { name: 'queue' | 'queue add' | 'queue move' 
   if (unreached.length) console.log(`\nQueued, not reached by the last poll (${unreached.length})\n${unreached.map((e, i) => `${i + 1}. ${printable(e)}`).join('\n')}`);
 }
 
+// The batches of the plugin's watcher/batch.mts: what its last read of each repository planned, and the groups started by hand, which a start
+// or a drop edits under the watcher's lock and wakes it.
+type Planned = { issues: number[]; risk: string; flow: string; by: string; files: string[] };
+function batch(c: Extract<Command, { name: 'batch' | 'batch start' | 'batch drop' }>) {
+  if (c.name !== 'batch') {
+    const { hand } = watcher<{ hand: string[][] }>('batch', c.name.slice('batch '.length), ...('issues' in c ? c.issues : [c.issue]));
+    console.log(hand.length ? hand.map((g) => `by hand: ${g.map(printable).join(', ')}`).join('\n') : 'by hand: none');
+    return wake();
+  }
+  const out = watcher<{ planned: { repo: string; read: string; batches: Planned[] }[]; hand: string[][] }>('batch');
+  if (c.json) return console.log(JSON.stringify(out, null, 2));
+  const rows = out.planned.flatMap((p) => p.batches.map((b) => `${printable(p.repo)}: ${b.issues.map((n) => `#${n}`).join(', ')} (${b.risk}, ${b.flow}, ${printable(b.by)}, ${b.files.length} files)`));
+  console.log(`Planned batches at the last read (${rows.length})${rows.length ? `\n${rows.join('\n')}` : ''}`);
+  if (out.hand.length) console.log(`\nStarted by hand (${out.hand.length})\n${out.hand.map((g) => g.map(printable).join(', ')).join('\n')}`);
+}
+
 // A row of order.json, which the watcher writes on each poll (startAll in the plugin's watcher/starts.mts): its starts in the start
 // order, each held with its reason or null when it started; source queue marks the local queue's entries; issue, a ready start's issue
 // as the queue writes it (owner/repo#12, PROJ-12), else null.
@@ -373,8 +389,9 @@ const statusFile = () => join(stateFolder(), 'status-line.json');
 const STATUS_TTL = 5 * 60_000;
 const statusPrint = (args: string[], options: SpawnSyncOptions = {}) => run(process.execPath, [pluginScript('watcher', 'status-line.mts'), ...args], options);
 
-// The counts: when they were read, the jobs list shows running, the owner's open steps and the next start.
-type Counts = { at: string; running: number; steps: number; next: string | null };
+// The counts: when they were read, the jobs list shows running, the owner's open steps, the next start and each red default branch
+// with the watcher's note of it (its commit, failed checks and fix).
+type Counts = { at: string; running: number; steps: number; next: string | null; red: string[] };
 
 // The counts read live, and with print their count line; null when a step was not read, as they then undercount. Such counts replace
 // no earlier ones, which then show their age.
@@ -382,7 +399,7 @@ async function liveCounts(print: boolean): Promise<Counts | null> {
   const next = startOrder().find((r) => r.held !== null);
   let notRead = 0;
   const steps = await openSteps((text) => { notRead += 1; warn(text); });
-  const summary = { at: new Date().toISOString(), running: watcher<Job[]>('list').filter((j) => j.status === 'running' || j.status === 'taken').length, steps: steps.length, next: next ? whatOf(next) : null };
+  const summary = { at: new Date().toISOString(), running: watcher<Job[]>('list').filter((j) => j.status === 'running' || j.status === 'taken').length, steps: steps.length, next: next ? whatOf(next) : null, red: [...watcherNotes().values()].filter((n) => n.hold === 'merges').map((n) => `${n.key}: ${n.text}`) };
   const file = statusFile();
   const own = `${file}.${process.pid}`;
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
@@ -1618,6 +1635,7 @@ async function main(c: Command) {
     case 'setup': return setupCommand(c);
     case 'attention': return attention(c);
     case 'queue': case 'queue add': case 'queue move': case 'queue remove': return queue(c);
+    case 'batch': case 'batch start': case 'batch drop': return batch(c);
     default: return write(c);
   }
 }

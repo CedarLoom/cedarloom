@@ -548,9 +548,9 @@ test('watcher merge: flow run merge grade: a pull request a critical flow run ho
 test('watcher merge: red fix grade: the pull request of a red fix\'s critical flow run, once the default branch is green again, merges by its merge risk lines, not graded high by its run\'s class', () => {
   holdsMain();
   const runId = 'flow-redgrade-10', head = tip('feat/7-x');
-  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/build', risk: 'critical', issue: null, pr: null, branch: 'feat/7-x', taskKeys: ['o/a#5'] });
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/build', risk: 'critical', issue: null, pr: null, branch: 'feat/7-x', taskKeys: [] });
   const start = join(mkdtempSync(join(tmpdir(), 'start-')), 'start.json');
-  writeFileSync(start, JSON.stringify({ red: { oid: MAIN, issue: 5 } }));
+  writeFileSync(start, JSON.stringify({ red: { oid: MAIN } }));
   recordArtifact(runId, { sourcePath: start, name: 'start.json', kind: 'run-start' });
   appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: head });
   judged(runId, head);
@@ -726,13 +726,13 @@ test('watcher merge: on a red main a pull request that passes its failed check m
   holdsMain();
   const head = tip('feat/7-x');
   const owners = '[{"path":".github/CODEOWNERS","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
-  // An ended red fix run of MAIN on branch, with its owner issue #5, and the heads its gates judged there (flow-runner.mts mergeHead).
+  // An ended red fix run of MAIN on branch, and the heads its gates judged there (flow-runner.mts mergeHead).
   // Its pull request is critical work, even where the issue names a lower class.
   const fixRun = (runId, branch, left) => {
     rmSync(runDir(runId), { recursive: true, force: true });
-    appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/build', risk: 'critical', issue: null, pr: null, branch, taskKeys: ['o/a#5'] });
+    appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/build', risk: 'critical', issue: null, pr: null, branch, taskKeys: [] });
     const start = join(mkdtempSync(join(tmpdir(), 'start-')), 'start.json');
-    writeFileSync(start, JSON.stringify({ red: { oid: MAIN, issue: 5 } }));
+    writeFileSync(start, JSON.stringify({ red: { oid: MAIN } }));
     recordArtifact(runId, { sourcePath: start, name: 'start.json', kind: 'run-start' });
     if (left.length) appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: left[0] });
     for (const h of left) judged(runId, h);

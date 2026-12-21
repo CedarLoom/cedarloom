@@ -19,6 +19,8 @@ import { artifactRoutes } from './artifact-route.ts';
 import { eventRoutes } from './events-route.ts';
 import { lastAnswer } from './last-answer.ts';
 import { liveLogRoutes } from './live-log-route.ts';
+import { metricsRoutes, timeRoutes } from './metrics-api.ts';
+import type { Metrics } from './metrics.ts';
 import { cookieName, cookieValues, frameworkErrors, guard, portOf, type Session } from './session.ts';
 import { uiRoutes } from './ui-files.ts';
 import { type Machine } from './route-context.ts';
@@ -32,6 +34,8 @@ export interface ServerOptions {
   machine: Machine;
   /** The built UI's folder; the server starts without it and answers 404 for its files. */
   ui: string;
+  /** Where the app records how it performs. */
+  metrics: Metrics;
 }
 
 const refusal = (code: Code, params: Params = {}): { code: Code; params: Params } => ({ code, params });
@@ -159,7 +163,14 @@ const SERVER = {
 } as const;
 
 /** The local server: session security on every request, Refusal bodies for every error, the API and the UI's files. */
-export const buildServer = async ({ session, log, project, machine, ui }: ServerOptions): Promise<FastifyInstance> => {
+export const buildServer = async ({
+  session,
+  log,
+  project,
+  machine,
+  ui,
+  metrics,
+}: ServerOptions): Promise<FastifyInstance> => {
   const app = Fastify(SERVER);
   app.server.on('request', (req, res) => track(req.socket, res));
   // Zod schemas validate requests and responses and make the OpenAPI document; swagger collects the routes added after it.
@@ -188,6 +199,7 @@ export const buildServer = async ({ session, log, project, machine, ui }: Server
     },
   });
   app.addHook('onRequest', guard(session));
+  timeRoutes(app, metrics);
   // Every reply but a UI asset, which sets its own, is never cached.
   app.addHook('onSend', async (_req, reply) => {
     if (!reply.hasHeader('cache-control')) reply.header('cache-control', 'no-store');
@@ -201,6 +213,7 @@ export const buildServer = async ({ session, log, project, machine, ui }: Server
   eventRoutes(app, machine.watcher, (error) => log(printed(error)));
   liveLogRoutes(app, machine, (error) => log(printed(error)));
   artifactRoutes(app, machine);
+  metricsRoutes(app, metrics);
   uiRoutes(app, ui);
   return app;
 };
