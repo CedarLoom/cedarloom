@@ -39,6 +39,7 @@ import { DEFAULT_STEP_SKILL, formatStepSkillBrief, resolveStepSkill, validateSki
 import { freshness, parseVerdict, ruleHashOf, type Standing, standing, type Verdict, VERDICTS } from '../core/verdict.mts';
 import { flowOf, unbound } from './run-journal.mts';
 import { classModels, overrideBelow, overrideStep, overrideSteps, REVIEWS, type OverrideStep, type RunModels } from '../core/model-override.mts';
+import { keptBranchRules } from './branch-rules.mts';
 import { branchKey, headChecks, type Candidate, type Cleaned, cleaned, cloneOf, committedConfig, type Config, type Job, labelsOf, live, log, message, missingJob, note, noteHeld, ownerLabel, ownerLift, ownRepository, type Poll, readJobs, repoConfig, type Role, repositoryOf, sameLabel, trackerOf, WORKER, writeJobs } from './common.mts';
 import { isTaken, withBot } from './ends.mts';
 import { cachedThreshold, FOOTPRINT_REASON, footprintBetween } from './footprint.mts';
@@ -1569,7 +1570,7 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
       return { all, checks: checkStates(withoutBots(all, () => repoConfig(repo)?.cfg.reviewBots.logins ?? [], () => all).checks) };
     });
     const reported = all.map((c) => c.name);
-    const rules = read(`the rules of ${baseBranch}`, () => provider.branchRules(repo, baseBranch ?? '')), bound = rules.bound;
+    const rules = read(`the rules of ${baseBranch}`, () => keptBranchRules(provider, login, repo, baseBranch ?? '')), bound = rules.bound;
     // A check the base branch binds to an app counts from that app's check run alone, not from a commit status of its name, and that run
     // judges it, not a newer run of the same name from another source; each binding is judged on its own, so two apps bound to one name
     // do not hide each other's runs.
