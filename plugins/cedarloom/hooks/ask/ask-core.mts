@@ -4,13 +4,14 @@
 // the return once after an away span ended.
 // On an agent other than Claude Code, the state is the mode and the machine-wide file of Claude Code's marketplace install: no file per
 // process, and no entrypoint that tells an unattended run apart.
-import { type Dirent, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { type Dirent, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { FORMS, HERE, SESSION, alone, away, awayUntil, everyone, returnLine } from './window.mts';
 import { awayEnd, configSettings, machineEnd, machineFile, machineText, processId, startsAway, windowDir, windowFile } from './window-file.mts';
+import { writeFileAtomic } from '../../shared/atomic-write.mts';
 
 // The hook input fields this hook reads; JSON.parse gives them unchecked.
 type HookInput = { hook_event_name?: string; permission_mode?: string; source?: string; command_name?: string; command_args?: unknown; cwd?: string; prompt?: unknown };
@@ -89,16 +90,7 @@ export async function runAsk(rawInput: string | (() => Promise<string>), options
   const save = (window: object, path = file!) => {
     mkdirSync(dir!, { recursive: true, mode: 0o700 });
     // A rename replaces the file whole, so another process never reads a half-written window, which would read as away until off.
-    const temp = `${path}.${process.pid}.tmp`;
-    try {
-      writeFileSync(temp, `${JSON.stringify(window)}\n`);
-      renameSync(temp, path);
-    } catch (error) {
-      // The start cleanup removes only window files, so a temp file left here would stay. The write error is the one
-      // reported, also when the cleanup fails too.
-      try { rmSync(temp, { force: true }); } catch {}
-      throw error;
-    }
+    writeFileAtomic(path, `${JSON.stringify(window)}\n`);
   };
   // The marker of the span ending at end whose return started, and whether the machine-wide span has one.
   const markerOf = (end: number) => join(dir!, `returned-${end}.json`);

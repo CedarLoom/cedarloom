@@ -2,7 +2,7 @@
 // worker of a closed pull request goes with its work salvaged, which local branch of a merged pull request goes, which agent worktree
 // goes, which job folder no jobs.json record lists, which dependency folders of a kept worker, which worker containers and which old
 // session scratch folders go, which run journals go, and when the next run is due. It deletes work that only this machine holds only through a salvage.
-import { type Dirent, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { type Dirent, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve, sep } from 'node:path';
 import { foldRunToIndexes, listRuns, runDir } from '../core/journal.mts';
 import type { Containers } from '../providers/session/contract.mts';
@@ -12,6 +12,7 @@ import { BRANCH } from '../core/policy.mts';
 import { claimRun } from './run-journal.mts';
 import { isFlowRun } from './flow-runner.mts';
 import { grouped, read, rows } from './tasks.mts';
+import { writeFileAtomic } from '../shared/atomic-write.mts';
 const { hiddenFiles, operations } = workerTools;
 
 type Git = (...args: string[]) => string;
@@ -361,8 +362,7 @@ export function retain(dir: string, state: string, cutoff: string): string[] {
   if (parts.length) done.push(`${parts.length} log parts`);
   const old = (at: unknown) => typeof at === 'string' && Date.parse(at) < Date.parse(cutoff);
   const rewrite = (file: string, lines: unknown[]) => {
-    writeFileSync(`${file}.tmp`, lines.map((l) => `${JSON.stringify(l)}\n`).join(''), { mode: 0o600 });
-    renameSync(`${file}.tmp`, file);
+    writeFileAtomic(file, lines.map((l) => `${JSON.stringify(l)}\n`).join(''));
   };
   const tasks = join(dir, 'tasks.jsonl');
   const events = read(tasks);

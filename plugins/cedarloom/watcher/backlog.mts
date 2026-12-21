@@ -7,7 +7,7 @@
 //        node watcher/backlog.mts propose <file> [--dry-run]
 // Exit 0 ok, 1 something was not done (refused ledger, failed or skipped action, rate limit), 2 bad input, 3 other failure.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, chmodSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -20,6 +20,7 @@ import type { Run } from '../providers/tracker/contract.mts';
 import { childEnv, RATE_LIMIT } from '../core/policy.mts';
 import { checkProposal, ProposalBadInput, recordProposals, type ProposalInput } from './proposals.mts';
 import { ownImages } from '../core/images.mts';
+import { writeFileAtomic } from '../shared/atomic-write.mts';
 
 type Gh = Run;
 type Kind = 'comment' | 'edit' | 'labels' | 'defer' | 'milestone' | 'close' | 'reopen' | 'blocked-by';
@@ -368,15 +369,7 @@ function ledgerDir(root: string): string {
 }
 
 const writeJson = (dir: string, name: string, value: unknown) => {
-  const temp = join(dir, `${name}.${process.pid}.tmp`);
-  rmSync(temp, { force: true });
-  try {
-    writeFileSync(temp, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
-    renameSync(temp, join(dir, name));
-  } catch (e) {
-    rmSync(temp, { force: true });
-    throw e;
-  }
+  writeFileAtomic(join(dir, name), `${JSON.stringify(value, null, 2)}\n`);
 };
 
 function readLog(dir: string): LogEntry[] {

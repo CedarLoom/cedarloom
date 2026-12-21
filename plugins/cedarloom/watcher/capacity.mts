@@ -1,7 +1,6 @@
 // How many workers this machine takes now (the watcher's worker cap, docs/watcher/start-order.md#worker-cap): measures each agent session's process tree and the machine's free memory, compressor, swap, CPU use (the load average where CPU use cannot be read) and disk, adds the usage terms of account-usage.mts for each candidate of the run's role and decides with admit(), up to host.json's maxWorkers. Past a hard machine-wide threshold, followUpThrottle() pauses running follow-ups until the readings recover. At a job's end, and once it has waited containers.idleMinutes (idleJobs), it stops the containers the job started (endContainers), so they take no memory from the next workers.
 import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, statfsSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, statfsSync, statSync } from 'node:fs';
 import { availableParallelism, cpus, freemem, homedir, loadavg, totalmem } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { workerTools } from '../providers/session/registry.mts';
@@ -9,6 +8,7 @@ import { burn, nextUsageSamples, parseUsageSamples, snapshotOf, usageNumbers, us
 import type { AccountsConfig } from '../providers/accounts/contract.mts';
 import { readAccounts } from '../providers/accounts/run.mts';
 import type { AgentUsage, Lines, Agent } from '../providers/agent/contract.mts';
+import { writeFileAtomic } from '../shared/atomic-write.mts';
 const { jobContainers, stopContainers } = workerTools;
 
 // The most workers host.json's maxWorkers may allow, and the clamp of "auto".
@@ -423,11 +423,9 @@ export function measure(folder: string, agents: Agent[], read: () => Readings = 
 }
 
 const save = (file: string, value: unknown, notes: string[]) => {
-  const temp = `${file}.${randomUUID()}`;
   try {
     mkdirSync(join(file, '..'), { recursive: true, mode: 0o700 });
-    writeFileSync(temp, `${JSON.stringify(value)}\n`, { flag: 'wx' });
-    renameSync(temp, file);
+    writeFileAtomic(file, `${JSON.stringify(value)}\n`);
   } catch (e) { notes.push(`${file} not saved (${(e as NodeJS.ErrnoException).code ?? (e as Error).message})`); }
 };
 

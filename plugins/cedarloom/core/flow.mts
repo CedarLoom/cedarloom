@@ -2,7 +2,7 @@
 // (docs/decisions/0013-flow-templates-and-run-journal.md): schema checks, pinned static script allowlist, code-enforced
 // writeAccess, 0010 post-write dominance verification, tighten-only project floor verification, step transitions, and atomic
 // planHash compare-and-write persistence.
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import {
   closeSync,
   constants,
@@ -12,11 +12,8 @@ import {
   openSync,
   readSync,
   realpathSync,
-  renameSync,
-  rmSync,
   type Stats,
   unlinkSync,
-  writeFileSync,
 } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { LayeredRule } from './flow-select.mts';
@@ -24,6 +21,7 @@ import { withLock } from './lock.mts';
 import { SKILL_NAME } from './skills.mts';
 import { rank, workerOf, type Agent } from '../providers/agent/contract.mts';
 import type { TriggerSpec } from './triggers.mts';
+import { writeFileAtomic } from '../shared/atomic-write.mts';
 
 export const RECHECKS = ['never', 'blocking', 'always'] as const;
 export type Gate = { review: number; fixRounds: number; recheck: (typeof RECHECKS)[number]; spec: boolean; securityReview: boolean };
@@ -1994,27 +1992,12 @@ export function saveFlowTemplate(
       throw new FlowPlanHashMismatchError(opts.expectedPlanHash, currentPlanHash);
     }
 
-    const tmp = `${verified.file}.${process.pid}.${randomUUID()}.tmp`;
-    let tmpCreated = false;
-    let renamed = false;
-    try {
-      const fd = openSync(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | NOFOLLOW | NONBLOCK, 0o600);
-      tmpCreated = true;
-      try {
-        const tmpStat = fstatSync(fd);
-        if (!tmpStat.isFile() || tmpStat.dev !== verified.dev) {
-          throw new FlowValidationError(`${tmp}: unexpected temporary file target`);
-        }
-        writeFileSync(fd, formatted);
-      } finally {
-        closeSync(fd);
-      }
-      assertVerifiedParentUnchanged(file, verified, { rootDir: opts.rootDir, strictGroupWrite });
-      renameSync(tmp, verified.file);
-      renamed = true;
-    } finally {
-      if (tmpCreated && !renamed) rmSync(tmp, { force: true });
-    }
+    writeFileAtomic(verified.file, formatted, {
+      beforeRename: (stat) => {
+        if (stat.dev !== verified.dev) throw new FlowValidationError(`${verified.file}: unexpected temporary file target`);
+        assertVerifiedParentUnchanged(file, verified, { rootDir: opts.rootDir, strictGroupWrite });
+      },
+    });
 
     return { file: verified.file, template, previousPlanHash: currentPlanHash, planHash: nextPlanHash };
   }, opts.lockWaitMs ?? DEFAULT_FLOW_LOCK_WAIT_MS);

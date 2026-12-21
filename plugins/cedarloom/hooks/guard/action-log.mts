@@ -1,13 +1,14 @@
 // The action log (docs/monitor.md#action-log): the guard records each shell call that reaches outside the machine or is hard to undo,
 // with the action setting that covers it or unclassified, in actions-<UTC day>.jsonl in the watcher's folder. The watcher deletes the
 // files past watch.logDays, counts them for the overview and notes each new unclassified kind to the owner once.
-import { appendFileSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { escaped } from '../../core/policy.mts';
 import { FILLED, CLI_MERGE, CLI_SETTINGS, CONFIG_EDIT, DISPATCH, LABEL, MERGE, RELEASE, REMOVALS } from './categories.mts';
 import { CLIENTS } from './http.mts';
 import { redact } from '../../core/redact.mts';
 import { stateFolder } from '../../core/state.mts';
+import { writeFileAtomic } from '../../shared/atomic-write.mts';
 
 export type Action = { kind: string; action: string };
 export type ActionEntry = Action & { refused: boolean; command: string };
@@ -227,7 +228,6 @@ export function actionNotices(env: NodeJS.ProcessEnv = process.env): string[] {
   for (const kind of found.keys()) seen.kinds[kind] = now;
   seen.read = now.slice(0, 10);
   privateDir(env);
-  writeFileSync(`${file}.tmp`, JSON.stringify(seen), { mode: 0o600 });
-  renameSync(`${file}.tmp`, file);
+  writeFileAtomic(file, JSON.stringify(seen));
   return [...found].map(([kind, { count, examples }]) => escaped(`CedarLoom action log: a new unclassified kind \`${kind}\`, seen ${count} ${count === 1 ? 'time' : 'times'}: ${examples.map((e) => `\`${e.slice(0, 200)}\``).join(', ')}`));
 }

@@ -1,9 +1,10 @@
 // A session provider's worker processes and job records: a worker's process group and the job.json of each job folder. The plain,
 // terminal and orca providers and the watcher read them.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { requireProgram } from '../../core/lock.mts';
+import { writeFileAtomic } from '../../shared/atomic-write.mts';
 
 export const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const psBin = () => { try { return requireProgram('ps'); } catch (e) { if (existsSync('/bin/ps')) return '/bin/ps'; throw e; } };
@@ -47,6 +48,5 @@ export const readJob = <T,>(root: string, id: string): T => {
   return JSON.parse(readFileSync(join(root, id, 'job.json'), 'utf8')) as T;
 };
 export const writeJob = <T extends { job: string },>(root: string, record: T) => {
-  writeFileSync(join(root, record.job, 'job.json.tmp'), `${JSON.stringify(record, null, 2)}\n`);
-  renameSync(join(root, record.job, 'job.json.tmp'), join(root, record.job, 'job.json'));
+  writeFileAtomic(join(root, record.job, 'job.json'), `${JSON.stringify(record, null, 2)}\n`);
 };

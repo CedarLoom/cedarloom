@@ -17,7 +17,6 @@ import {
   readFileSync,
   readSync,
   realpathSync,
-  renameSync,
   rmSync,
   type Stats,
   writeFileSync,
@@ -28,6 +27,7 @@ import { OVERRIDE_SOURCES, OVERRIDE_STEPS, type RunModels } from './model-overri
 import { withLock } from './lock.mts';
 import { REPO_NAME, TRACKER_KEY } from './registry.mts';
 import { stateFolder } from './state.mts';
+import { writeFileAtomic } from '../shared/atomic-write.mts';
 
 export const MAX_ARTIFACT_BYTES = 5 * 1024 * 1024;
 export const DEFAULT_LOCK_WAIT_MS = 5_000;
@@ -2023,23 +2023,7 @@ function readFoldedMarkers(file: string): FoldedMarkers {
 }
 
 function writeFoldedMarkersAtomic(file: string, markers: FoldedMarkers): void {
-  const tmp = `${file}.${process.pid}.${randomUUID()}.tmp`;
-  let tmpCreated = false;
-  let renamed = false;
-  try {
-    const fd = openSync(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | NOFOLLOW | NONBLOCK, 0o600);
-    tmpCreated = true;
-    try {
-      if (!fstatSync(fd).isFile()) throw new Error(`${tmp}: not a regular file`);
-      writeFileSync(fd, `${JSON.stringify(markers, null, 2)}\n`);
-    } finally {
-      closeSync(fd);
-    }
-    renameSync(tmp, file);
-    renamed = true;
-  } finally {
-    if (tmpCreated && !renamed) rmSync(tmp, { force: true });
-  }
+  writeFileAtomic(file, `${JSON.stringify(markers, null, 2)}\n`);
 }
 
 // Scans a JSONL index file byte-accurately under its lock, healing a crash-truncated partial trailing JSON line (SyntaxError

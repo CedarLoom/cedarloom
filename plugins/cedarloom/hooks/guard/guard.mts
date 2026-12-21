@@ -1,7 +1,7 @@
 // PreToolUse guard entrypoint, in Node built-ins only: the guard loads inside the try, so a guard that cannot load or decide refuses
 // the call, as Claude Code's and Codex's deny. Claude Code blocks on a failed hook only through onFailure, Codex continues the call,
 // and Antigravity's adapter and OpenCode's shim map this deny to their own. The stderr line is what `cedarloom doctor` reports.
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { text } from 'node:stream/consumers';
@@ -28,8 +28,7 @@ try {
     const folder = join(set && isAbsolute(set) ? set : join(process.env['HOME'] || homedir(), '.local', 'state'), 'cedarloom', 'watcher');
     const agent = process.argv[process.argv.indexOf('--agent') + 1];
     mkdirSync(folder, { recursive: true, mode: 0o700 });
-    const file = join(folder, 'guard-failure.json'), fresh = `${file}.${process.pid}.tmp`;
-    writeFileSync(fresh, `${JSON.stringify({ at: new Date().toISOString(), agent: process.argv.includes('--agent') && agent ? agent : 'claude', cause })}\n`, { flag: 'wx', mode: 0o600 });
-    renameSync(fresh, file);
+    const { writeFileAtomic } = await import('../../shared/atomic-write.mts');
+    writeFileAtomic(join(folder, 'guard-failure.json'), `${JSON.stringify({ at: new Date().toISOString(), agent: process.argv.includes('--agent') && agent ? agent : 'claude', cause })}\n`);
   } catch { /* the refusal above stands */ }
 }
