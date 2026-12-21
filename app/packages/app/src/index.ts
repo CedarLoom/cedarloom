@@ -135,7 +135,7 @@ const storeOf =
     });
 
 /** The bin's entry: serves until SIGINT or SIGTERM, then closes the server and exits with the close's code; the manifest is the package's own. */
-export const run = (manifest: { version: string; engines: { node: string } }): void => {
+export const run = (manifest: { version: string }): void => {
   const home = homedir();
   const cedarloom = cedarloomState(process.env, home);
   const io: AppIo = {

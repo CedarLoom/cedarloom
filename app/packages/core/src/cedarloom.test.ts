@@ -1,8 +1,7 @@
-import { NO_WAITS, QUIET_COUNTS } from './task-samples.ts';
 import { describe, expect, it } from 'vitest';
 import { type FeatureStates, partRefusal, scopeRefusal } from './config.ts';
 import { IssueRef, RepoName, WatcherOverview } from './watcher-control.ts';
-import { JobRows, Measures, TaskRecords } from './measures.ts';
+import { Measures } from './measures.ts';
 
 const limits = [
   { name: 'host', workers: 2, open: 3, starting: 1, maxOpenPullRequests: 10 },
@@ -61,18 +60,6 @@ describe('the cedarloom JSON', () => {
     ]);
   });
 });
-
-const emptyPhases = {
-  queued: null,
-  claimed: null,
-  build: null,
-  push: null,
-  ci: [],
-  review: [],
-  fix: [],
-  owner: [],
-  merge: null,
-};
 
 // The features with bench off as the layer set it and scores on by default, in the repository repo or outside one.
 const featuresIn = (layer: FeatureStates['features'][string]['layer'], repo: string | null): FeatureStates => ({
