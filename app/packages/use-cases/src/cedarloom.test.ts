@@ -4,30 +4,32 @@ import { describe, expect, it } from 'vitest';
 import { agentRoleSet, agentSetup, configCompare } from './settings.ts';
 import { benchAdd, benchCandidate, benchSuites } from './bench.ts';
 import {
-  capTask,
   choicesMade,
   cliCompatibility,
   cliUpdate,
   mishapLog,
   logLines,
-  needsOwner,
   needsHumanNever,
+  resourcesPast,
+  runCliFix,
+  setupChecks,
+  usageReport,
+} from './machine.ts';
+import {
+  capTask,
+  needsOwner,
   ownerSteps,
   projectStates,
   holdIssue,
   queueMove,
-  resourcesPast,
-  runCliFix,
-  setupChecks,
   startQueue,
   taskList,
-  usageReport,
   watchedRepos,
   watcherCommand,
   watcherOverview,
   watcherRuns,
   watcherState,
-} from './watcher.ts';
+} from './watcher-control.ts';
 import { costReport, flow, report } from './reports.ts';
 import {
   extensionApprove,

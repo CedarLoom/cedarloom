@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { ChoiceRisk } from './choices.ts';
 import { Finding } from './finding.ts';
-import { RepoName } from './watcher.ts';
+import { RepoName } from './watcher-control.ts';
 import { FindingCounts } from './measures.ts';
 
 // A run as the run journal names its folder: never a flag, a path or a space, as it goes to `cedarloom run show`.

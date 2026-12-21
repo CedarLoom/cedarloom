@@ -14,7 +14,8 @@ import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { ERRORS } from './api.ts';
 import { replies } from './replies.ts';
-import { type Machine, BODIES, read } from './route-schema.ts';
+import { type Machine } from './route-context.ts';
+import { BODIES, read } from './route-schema.ts';
 import { scopeOf, windowRead } from './reports-api.ts';
 
 // GET /api/scores and /api/improvements: the rubric scores and the kaizen skill's ranked causes of a window. GET
