@@ -107,7 +107,7 @@ export function hooksDoc(text = readFileSync(HOOKS_DOC, 'utf8')) {
   const table = [
     '| Claude Code hook | Codex | Antigravity | OpenCode |',
     '| --- | --- | --- | --- |',
-    ...rows.map(([hook, on]) => `| ${[hook, ...['codex', 'antigravity', 'opencode'].map((a) => cell(on[a]))].map((c) => c.replace(/\|/g, '\\|')).join(' | ')} |`),
+    ...rows.map(([hook, on]) => `| ${[hook, ...['codex', 'antigravity', 'opencode'].map((a) => cell(on[a]))].map((c) => c.replace(/[\\|]/g, '\\$&')).join(' | ')} |`),
   ];
   return `${before}${start}\n${table.join('\n')}\n${end}${after}`;
 }
