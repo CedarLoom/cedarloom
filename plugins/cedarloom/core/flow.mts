@@ -19,6 +19,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { parseArgs } from 'node:util';
 import type { LayeredRule } from './flow-select.mts';
 import { withLock } from './lock.mts';
 import { SKILL_NAME } from './skills.mts';
@@ -138,21 +139,10 @@ const PROPOSALS_LIST_STATUSES = new Set(['open', 'filed', 'dismissed', 'all']);
 const PROPOSALS_LIST_ORIGINS = new Set(['backlog', 'kaizen']);
 
 function validateProposalsListArgs(args: readonly string[]): string | null {
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i]!;
-    if (a === '--json') continue;
-    if (a === '--status') {
-      const val = args[++i];
-      if (!val || !PROPOSALS_LIST_STATUSES.has(val)) return 'invalid --status value';
-      continue;
-    }
-    if (a === '--origin') {
-      const val = args[++i];
-      if (!val || !PROPOSALS_LIST_ORIGINS.has(val)) return 'invalid --origin value';
-      continue;
-    }
-    return `disallowed arg ${a}`;
-  }
+  let values;
+  try { ({ values } = parseArgs({ args: [...args], options: { json: { type: 'boolean' }, status: { type: 'string' }, origin: { type: 'string' } } })); } catch (e) { return `disallowed args: ${(e as Error).message}`; }
+  if (values.status !== undefined && !PROPOSALS_LIST_STATUSES.has(values.status)) return 'invalid --status value';
+  if (values.origin !== undefined && !PROPOSALS_LIST_ORIGINS.has(values.origin)) return 'invalid --origin value';
   return null;
 }
 
