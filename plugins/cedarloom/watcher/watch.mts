@@ -17,7 +17,7 @@ import { globMatcher } from '../core/glob.mts';
 import { REPO_NAME } from '../core/registry.mts';
 import { TEST_FILE } from '../core/test-files.mts';
 import type { RepositoryLinks } from '../providers/tracker/contract.mts';
-import { inScope, type Action, type ActionScope, type Labels } from '../core/config.mts';
+import { inScope, type Action, type ActionScope, type Labels, type Thing } from '../core/config.mts';
 import { OWNER_KIND_NAMES, OWNER_KINDS, type OwnerKind } from '../core/owner-paths.mts';
 import type { Standing } from '../core/verdict.mts';
 import { sameRepo } from '../shared/repository.mts';
@@ -36,9 +36,23 @@ export const fenced = (text: string) => {
   const fence = '`'.repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1)));
   return `${fence}text\n${text}\n${fence}`;
 };
-// release-please's head branches: a release is the owner's to merge unless actions.release passes it (merge.mts keeps the owner's rule).
-const RELEASE_BRANCH = 'release-please--';
-const RELEASE_MANIFEST = '.release-please-manifest.json';
+// The release providers: a release pull request is the owner's to merge unless actions.release passes it (merge.mts keeps the owner's
+// rule). branch: the head branch of its pull requests; config: the files that show a repository uses the provider (a provider counts
+// only where its default branch holds one); versions: the files of its pull requests that an owner-only path holds, which a pull
+// request that actions.release passes lands.
+export const RELEASE_PROVIDERS = [
+  { name: 'release-please', branch: /^release-please--/, config: ['release-please-config.json', '.release-please-manifest.json'], versions: ['.release-please-manifest.json'] },
+  { name: 'changesets', branch: /^changeset-release\//, config: ['.changeset/config.json'], versions: [] },
+] as const;
+export type ReleaseProvider = (typeof RELEASE_PROVIDERS)[number];
+// The provider of a release pull request by its head branch, whether or not the repository has the provider's config: a head of a
+// provider's branch is held for the owner as the branch always was, and a fork's is no release. Null for any other pull request.
+export const releaseOf = (pr: Pick<Pr, 'headRefName' | 'isCrossRepository'>): ReleaseProvider | null => (pr.isCrossRepository ? null : RELEASE_PROVIDERS.find((p) => p.branch.test(pr.headRefName)) ?? null);
+// What a pull request is to actions.release: no release (null), one the owner merges, or one the row passes and its lists let through,
+// which only a provider the default branch has the config of (repoConfig) can be.
+export type Release = { provider: ReleaseProvider; passes: boolean } | null;
+// The thing the lists of actions.release match a release pull request by.
+export const releaseThing = (pr: Pick<Pr, 'headRefName' | 'title' | 'labels'>, provider: ReleaseProvider): Thing => ({ provider: provider.name, branch: pr.headRefName, label: pr.labels.map((l) => l.name), title: pr.title });
 const COUNT = /^CedarLoom follow-up \d+ of \d+\b/;
 // A merge conflict alone has its own count: one follow-up per head of the default branch, as each move of it can bring a new conflict,
 // and FLOW.conflictFollowUps workers in all.
@@ -203,7 +217,7 @@ const without = (pr: Pick<Pr, 'labels'>, label: string) => pr.labels.filter((l) 
 
 // Why the watcher leaves pr alone before it reads its text, or null. The needsHuman label leaves the decision to decide, and with resume
 // (resumeOnReply on) a worker that waits for an answer (waiting) holds the pull request no more, as a reply stops it.
-export function held(pr: Pr, running: boolean, waiting: boolean, resume: boolean, mergers: string[], labels: Labels, release = false): string | null {
+export function held(pr: Pr, running: boolean, waiting: boolean, resume: boolean, mergers: string[], labels: Labels, release: Release = null): string | null {
   const owner = hasLabel(pr, labels.needsHuman);
   return skipReason(owner ? { ...pr, labels: without(pr, labels.needsHuman) } : pr, running && !(resume && owner && waiting), labels, release)
     ?? outsider(pr, mergers);
@@ -284,11 +298,11 @@ export function heldThreads(d: Decision, head: string, texts: Text[], self: stri
 // nothing but the label would keep the watcher from handling it (needs-human holds only its merge), and pr has not changed for
 // hours (updatedAt, which every push, comment and review moves; an unreadable one counts as new). seen: when its branch has a worktree on
 // this machine, the last time a process was seen working in it; then pr goes once neither seen nor updatedAt is WORKTREE_MINUTES recent.
-export function staleSession(pr: Pr, c: { running: boolean; waiting: boolean; mergers: string[]; hours: number; now: number; seen?: number | undefined; labels: Labels }): boolean {
+export function staleSession(pr: Pr, c: { running: boolean; waiting: boolean; mergers: string[]; hours: number; now: number; seen?: number | undefined; labels: Labels; release?: Release }): boolean {
   const labels = without(pr, c.labels.session);
   const quiet = c.seen === undefined ? c.now - Date.parse(pr.updatedAt) >= c.hours * 60 * 60_000
     : c.now - Math.max(c.seen, Date.parse(pr.updatedAt)) >= WORKTREE_MINUTES * 60_000;
-  return labels.length < pr.labels.length && !c.waiting && held({ ...pr, labels }, c.running, false, false, c.mergers, c.labels) === null && quiet;
+  return labels.length < pr.labels.length && !c.waiting && held({ ...pr, labels }, c.running, false, false, c.mergers, c.labels, c.release) === null && quiet;
 }
 
 // When the last session on the pull request ended, for decide's baseline. labelled, unlabelled: cl:session's last addition and
@@ -305,22 +319,20 @@ export function sessionEnd(texts: Text[], self: string, labelled: string | null,
   return released ? previous : unlabelled;
 }
 
-// Why the watcher leaves the pull request alone this poll, or null. release: actions.release passes the merge of a release pull request.
-export function skipReason(pr: Pick<Pr, 'labels' | 'isDraft' | 'isCrossRepository' | 'headRefName'>, running: boolean, labels: Labels, release = false): string | null {
+// Why the watcher leaves the pull request alone this poll, or null. release: what it is to actions.release.
+export function skipReason(pr: Pick<Pr, 'labels' | 'isDraft' | 'isCrossRepository'>, running: boolean, labels: Labels, release: Release = null): string | null {
   if (hasLabel(pr, labels.session)) return `a session holds it (${labels.session})`;
   if (hasLabel(pr, labels.needsHuman)) return `it waits for the owner (${labels.needsHuman})`;
   if (pr.isDraft) return 'a draft';
   if (pr.isCrossRepository) return 'it comes from a fork';
-  if (pr.headRefName.startsWith(RELEASE_BRANCH) && !release) return 'a release-please pull request: the owner merges it';
+  if (release && !release.passes) return `a ${release.provider.name} pull request: the owner merges it`;
   return running ? 'its follow-up worker runs' : null;
 }
 
-// Why a release-please pull request needs its owner now: its page first, then a red check, or open RELEASE_HOURS or longer; else null.
+// Why a release pull request needs its owner now: its page first, then a red check, or open RELEASE_HOURS or longer; else null.
 // The page comes before the check names, which a provider supplies: the owner's page is the first link of the line (cedarloom todo).
 const RELEASE_HOURS = 12;
-export const isRelease = (pr: Pick<Pr, 'headRefName'>) => pr.headRefName.startsWith(RELEASE_BRANCH);
-export function releaseCause(pr: Pick<Pr, 'headRefName' | 'checks' | 'createdAt' | 'url'>, now: number): string | null {
-  if (!isRelease(pr)) return null;
+export function releaseCause(pr: Pick<Pr, 'checks' | 'createdAt' | 'url'>, now: number): string | null {
   const red = checkStates(pr.checks).filter((c) => c.state === 'red').map((c) => c.name).sort();
   const hours = Math.floor((now - Date.parse(pr.createdAt)) / 3_600_000);
   const causes = [...(red.length ? [`red: ${red.join(', ')}`] : []), ...(hours >= RELEASE_HOURS ? [`open ${hours} h`] : [])];
@@ -470,12 +482,12 @@ const redAuthor = (pr: Pr, self: string, codeOwners: string[], appBot?: string |
 };
 
 // Picks an open pull request to adopt as the fix of a red default branch (base), or null: targeting base, no draft, fork or
-// release-please pull request, authored by self, appBot or a code owner, with every check green (at least one) of those own gives (the
+// release pull request (providers: those the repository uses), authored by self, appBot or a code owner, with every check green (at least one) of those own gives (the
 // repository's own runs), and whose head contains the red commit (contains). Keeps an already-adopted pull request (current) while it still holds and has no failed check, so a
 // follow-up push waiting on checks starts no fix flow run; otherwise picks the first qualifying pull request in prs.
 export function adoptRed(prs: Pr[], c: { base: string; self: string; appBot?: string | null; codeOwners: string[]; current?: number; contains: (pr: Pr) => boolean; own: (pr: Pr) => Check[] }): Pr | null {
   const eligible = (pr: Pr, kept: boolean) => {
-    if (pr.baseRefName !== c.base || pr.isDraft || pr.isCrossRepository || pr.headRefName.startsWith(RELEASE_BRANCH) || !redAuthor(pr, c.self, c.codeOwners, c.appBot)) return false;
+    if (pr.baseRefName !== c.base || pr.isDraft || pr.isCrossRepository || releaseOf(pr) !== null || !redAuthor(pr, c.self, c.codeOwners, c.appBot)) return false;
     const checks = checkStates(c.own(pr));
     return kept ? !checks.some((x) => x.state === 'red') : checks.length > 0 && checks.every((x) => x.state === 'green');
   };
@@ -524,7 +536,7 @@ export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, issue: 
 export function decide(pr: Pr, c: Parameters<typeof decided>[1]): Decision {
   const d = decided(pr, c);
   // A release pull request that actions.release passes only merges, once green: no follow-up, review or comment of its own.
-  if (isRelease(pr) && d.action !== 'merge' && d.action !== 'skip') return { action: 'skip', reason: `a release-please pull request: merges only once green (${'reason' in d ? d.reason : d.action})` };
+  if (c.release?.passes && d.action !== 'merge' && d.action !== 'skip') return { action: 'skip', reason: `a ${c.release.provider.name} pull request: merges only once green (${'reason' in d ? d.reason : d.action})` };
   // An approved head keeps the label: a hold that hands an unlabelled pull request to the owner waits without a word, as the label
   // already says so.
   return d.action === 'needs-human' && hasLabel(pr, c.labels.needsHuman) && c.approved?.(pr.headRefOid) ? { action: 'skip', reason: `it waits for the owner (${c.labels.needsHuman}): ${d.reason}` } : d;
@@ -544,7 +556,7 @@ export function withoutBots(checks: Check[], bots: () => string[], authored: () 
 // GitHub's merge state lets a merge through: CLEAN, or UNSTABLE where only review bots' checks (bots) are not green.
 export const mergeable = (state: string, bots: string[]) => state === 'CLEAN' || (state === 'UNSTABLE' && bots.length > 0);
 // decide's rules, before an approved head's label (decide).
-function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; redHeads: () => string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; needsHuman?: NeedsHuman; release?: boolean; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; approved?: (head: string) => boolean; authored?: () => Check[]; requiredChecks?: () => string[] }): Decision {
+function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; redHeads: () => string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; needsHuman?: NeedsHuman; release?: Release; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; approved?: (head: string) => boolean; authored?: () => Check[]; requiredChecks?: () => string[] }): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...(c.appBot ? [c.appBot] : []), ...c.trust.trustedAuthors, ...c.codeOwners], c.labels, c.release);
   if (skipped) return { action: 'skip', reason: skipped };
   // A review bot's text and threads count only where follow-ups fix its findings (fixBots), asked only once one would count. Where
@@ -881,12 +893,14 @@ export function heldFiles(files: string[], sensitivePaths: string[], owned: Owne
 // could quote go to the owner at every level.
 // pass: the watcher's own fix of a red default branch whose checks hold every check failing there (decide), which merges past every
 // sensitive path but an unquotable one and one that defines the checks (CHECK_DEFINITIONS, CHECK_DEFINITION_NAMES) at every level, named in passed; weakened
-// tests hold it as any other. release: a release pull request that actions.release passes, which merges past release-please's manifest,
+// tests hold it as any other. release: a release pull request that actions.release passes, which merges past its provider's version files,
 // owner-only otherwise.
-export function mergeHold(files: ComparedFile[] | string, tree: [string, () => string][], manifests: string[], sensitivePaths: string[], levels: { sensitive: NeedsHuman; owned: OwnerLists; merge: NeedsHuman; dependencies?: NeedsHuman; dependencyScope?: ActionScope }, pass = false, added: { path: string; names: string[]; plain: string[] }[] = [], release = false): { owner: string | null; taken: string | null; passed: string | null; took: Action[] } {
+export function mergeHold(files: ComparedFile[] | string, tree: [string, () => string][], manifests: string[], sensitivePaths: string[], levels: { sensitive: NeedsHuman; owned: OwnerLists; merge: NeedsHuman; dependencies?: NeedsHuman; dependencyScope?: ActionScope }, pass = false, added: { path: string; names: string[]; plain: string[] }[] = [], release: Release = null): { owner: string | null; taken: string | null; passed: string | null; took: Action[] } {
   if (typeof files === 'string') return { owner: files, taken: null, passed: null, took: [] };
   // A renamed file counts by both its paths; each link is read once.
-  const names = files.flatMap((f) => f.previousPath === null ? [f.path] : [f.previousPath, f.path]).filter((n) => !(release && n === RELEASE_MANIFEST));
+  // Only a version file the pull request changes in place is lifted: one it renames or removes still holds it.
+  const lifted = (f: ComparedFile) => release?.passes === true && f.previousPath === null && f.status !== 'removed' && (release.provider.versions as readonly string[]).includes(f.path);
+  const names = files.flatMap((f) => lifted(f) ? [] : f.previousPath === null ? [f.path] : [f.previousPath, f.path]);
   const links = tree.map(([path, read]): [string, () => string] => { let target: string | undefined; return [path, () => (target ??= read())]; });
   const changed = [...manifests, ...linkedManifests(names, links).map((file) => `${file} through a link`)];
   if (changed.length) return { owner: `changed manifests ${changed.join(', ')}`, taken: null, passed: null, took: [] };

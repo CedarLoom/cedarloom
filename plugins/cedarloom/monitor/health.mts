@@ -12,7 +12,7 @@ import { startTime, withLock } from '../core/lock.mts';
 import { checkStates } from '../core/merge.mts';
 import { stateFolder } from '../core/state.mts';
 import { parsed, readLog } from '../shared/log.mts';
-import { isRelease, type Pr } from '../watcher/watch.mts';
+import { releaseOf, type Pr } from '../watcher/watch.mts';
 import { type Machine, readHost, readMachine } from '../watcher/capacity.mts';
 import { readResources } from '../watcher/resources.mts';
 import { continued, fold, hoursToMerge, median, read, rounds, tokensKnown, total, type Task } from '../watcher/tasks.mts';
@@ -139,12 +139,12 @@ export function health(src: Sources = defaults()): Health {
     // A poll.json the watcher stopped writing says nothing of the branches now.
     const fresh = state?.at !== undefined && now - Date.parse(state.at) <= LIMITS.pollAgeMin[1] * 60_000;
     const red = state?.red ?? {};
-    const pulls = json<{ repos?: Record<string, unknown>; pulls?: Record<string, { headRefName: string; checks: Pr['checks']; mergeStateStatus: string; createdAt: string }> }>(join(folder, 'pulls.json'));
+    const pulls = json<{ repos?: Record<string, unknown>; pulls?: Record<string, { headRefName: string; isCrossRepository: boolean; checks: Pr['checks']; mergeStateStatus: string; createdAt: string }> }>(join(folder, 'pulls.json'));
     const out: Found[] = [];
     for (const repo of Object.keys(pulls?.repos ?? {})) {
       const r = red[repo.toLowerCase()];
       out.push(one(`branch-red:${repo}`, 'branches', !fresh ? 'unknown' : r ? 'fail' : 'ok', !fresh ? null : r ? round((now - Date.parse(r.since)) / HOUR) : 0, 'green', `cedarloom overview`));
-      const release = Object.entries(pulls?.pulls ?? {}).find(([k, p]) => k.toLowerCase().startsWith(`${repo.toLowerCase()}#`) && isRelease(p))?.[1];
+      const release = Object.entries(pulls?.pulls ?? {}).find(([k, p]) => k.toLowerCase().startsWith(`${repo.toLowerCase()}#`) && releaseOf(p) !== null)?.[1];
       if (!release) { out.push(one(`release-pr:${repo}`, 'branches', 'ok', 0, `${LIMITS.releaseHours[0]} hours`, 'cedarloom todo')); continue; }
       const age = (now - Date.parse(release.createdAt)) / HOUR;
       const bad = checkStates(release.checks).some((c) => c.state === 'red') || release.mergeStateStatus === 'BEHIND';

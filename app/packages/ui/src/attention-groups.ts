@@ -67,7 +67,7 @@ export const GROUP_ORDER: readonly WarningGroupKind[] = [
 
 const LABELED_START = /^labell?ed\s+/i;
 const PLAN_TITLE = /^plan(?:\s*\([^)]*\))?:\s*/i;
-const RELEASE_REASON = /\brelease[- ]please\b/i;
+const RELEASE_REASON = /\b(?:release[- ]please|changesets|release pull request)\b/i;
 const RELEASE_TITLE = /^chore(?:\([^)]*\))?:\s*release\b/i;
 
 const isPlan = (title: string | null): boolean => title !== null && PLAN_TITLE.test(title);
