@@ -496,7 +496,7 @@ function guarded(words: string[], depth: number): string[][] {
     }
     for (let k = 1; k < rest.length; k++) {
       const w = rest[k]!;
-      // A word that names call.mts hides neither the script the runner runs nor a cedarloom command (node --title call.mts <call.mts>
+      // A word that names a call script (CALL_FILES) hides neither the script the runner runs nor a cedarloom command (node --title call.mts <call.mts>
       // ..., node --import <call.mts> cedarloom.mts merge): each reading is judged.
       if (CALL_FILES.includes(program(w))) out.push(rest.slice(k));
       if (CONFIG_SCRIPT.test(w)) out.push([SCRIPT_CALL, w, ...rest.slice(k + 1)]);
