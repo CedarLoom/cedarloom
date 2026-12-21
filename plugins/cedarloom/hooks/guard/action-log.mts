@@ -4,7 +4,7 @@
 import { appendFileSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { escaped } from '../../core/policy.mts';
-import { FILLED, CLI_MERGE, CLI_SETTINGS, CONFIG_EDIT, DISPATCH, LABEL, MERGE, READY, RELEASE, REMOVALS } from './categories.mts';
+import { CLI_MERGE, CLI_SETTINGS, CONFIG_EDIT, DISPATCH, LABEL, MERGE, READY, RELEASE, REMOVALS, program } from './categories.mts';
 import { CLIENTS } from './http.mts';
 import { redact } from '../../core/redact.mts';
 import { stateFolder } from '../../core/state.mts';
@@ -13,8 +13,6 @@ import { writeFileAtomic } from '../../shared/atomic-write.mts';
 export type Action = { kind: string; action: string };
 export type ActionEntry = Action & { refused: boolean; command: string };
 
-// A program's name as the guard's program() reads it: the last path part, in lower case, without .exe.
-const program = (word: string) => (word.replaceAll(FILLED, '').split(/[/\\]/).pop() ?? '').toLowerCase().replace(/\.exe$/, '');
 // A word that can name a subcommand, and so goes into a kind: no option, path, URL, number or text a session wrote.
 const SUB = /^[a-z][a-z0-9-]*$/;
 // The options of a program that take the next word as their value, where they may stand before or between its subcommand words.

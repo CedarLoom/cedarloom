@@ -5,20 +5,18 @@
 // CLI's, and the HTTP clients' (http.mts, az rest too) for requests to a provider's API host. It refuses only what it recognizes; a
 // command it cannot read within its budget, and any error of its own, it refuses (agents block on its failure too). A config that
 // cannot load fails closed: the guard runs as if on, lets no dispatch through and says why. It stops a mistaken session, not one that works around it. Off while the feature guard is off.
-import { readlinkSync, realpathSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { hookConfig } from '../../core/hook-config.mts';
 import { type Guarded, labelClass, ownerSetting } from '../../core/config.mts';
-import { ownerFiles, ownerFolders } from '../../core/state.mts';
 import { logReady, readyDecision, type ReadyTarget } from '../../core/ready-label.mts';
 import { logRemoval } from '../../core/removal-log.mts';
 import { actionOf, type ActionEntry, logActions } from './action-log.mts';
 import { OPERATIONS } from '../../providers/call.mts';
-import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, CLI_SETTINGS, CONFIG_EDIT, OWNER_FILE, FILLED, GIT_ALIAS, LABEL, LABEL_UNREAD, NEXT, READY, RELAXED, RELEASE, REMOVAL, REMOVALS, BODY, SHELL_UNREAD, SPLIT, TOKEN, held, passingFor, shown } from './categories.mts';
+import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, CLI_SETTINGS, CONFIG_EDIT, OWNER_FILE, FILLED, GIT_ALIAS, LABEL, LABEL_UNREAD, NEXT, READY, RELAXED, RELEASE, REMOVAL, REMOVALS, BODY, SHELL_UNREAD, SPLIT, TOKEN, held, passingFor, program, shown } from './categories.mts';
 import { consented, dispatchAllowed, firstRefused, ghCategory, optionValues, ownerLabel, ownerLabels, ownersRead, readyLabel, riskLabelIn, runGh } from './github.mts';
 import { folder, pushedTags, repositoryFolder } from './git-push.mts';
+import { backlogCategory } from './backlog.mts';
+import { namesOwnerFile, writesOwnerFile, writeTargets } from './owner-files.mts';
 import { cedarloomReadyRefs, ghReadyRefs, UNREAD_REF, type ReadyRef } from './ready.mts';
 import { azCategory } from './azure.mts';
 import { fjCategory, gtCategory, teaCategory } from './gitea.mts';
@@ -133,6 +131,8 @@ const GIT_VALUES = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace
 // exhaust the memory or the hook's time.
 const BUDGET = 2_000_000;
 let scanned = 0;
+// The targets of the command's redirections, which its calls do not hold (namesOwnerFile).
+let redirects: string[] = [];
 const OVER = new Error('over budget');
 const charge = (n: number) => {
   if ((scanned += n) > BUDGET) throw OVER;
@@ -272,11 +272,13 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
       delimiter = op !== null && target;
       strip = op?.[2] === '-';
       if (op && !target) heredoc(word.slice(operator), strip);
+      if (!target) redirects.push(word.slice(operator));
     } else if (word || quoted) {
       const kept = word.includes(CUT) ? word.slice(0, word.indexOf(CUT)) : word;
       // Only a query field (query=, HTTPie's query:=) or a JSON body's query member ("query") carries the mark: the judges read it there alone.
       if (!target) words.push((filled && (/query:?=|"query"/.test(kept) || words.some((w) => CLI_FILES.has(program(w)) || CLI_PACKAGE.test(shown(w)))) ? kept + FILLED : kept) + (split ? SPLIT : ''));
       else if (delimiter) heredoc(word, strip);
+      else redirects.push(kept);
       target = false;
     }
     word = '';
@@ -475,7 +477,6 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
   return out;
 }
 
-const program = (word: string) => (shown(word).split(/[/\\]/).pop() ?? '').toLowerCase().replace(/\.exe$/, '');
 // Whether the shell fills in part of a word: a substitution, a parameter expansion or a wrapper's argument.
 const filled = (word: string) => /[$`]/.test(word) || word.includes(FILLED) || word.includes(SPLIT);
 const CLI_PACKAGE = /^@cedarloom\/cli(@|$)/i;
@@ -741,15 +742,17 @@ function gitCategory(args: string[], command: string) {
   return pushed && [...pushed.tags, ...(pushed.unread ? [undefined] : [])].some((tag) => held(RELEASE, tag)) ? RELEASE : null;
 }
 
-// The category of a cedarloom call, or null: cedarloom merge merges pull requests (merge on | off writes the config); cedarloom model
-// set | clear sets or clears a task's model override (the CLI's and the watcher script's alike), and only its list and choices read;
+// The category of a cedarloom call, or null: cedarloom merge merges pull requests (merge on | off writes the config) and gate approve |
+// reject records the owner's decision on one; backlog apply is judged by its plan (backlog.mts); cedarloom model set | clear sets or clears a task's model override (the CLI's and the watcher script's alike), and only its list and choices read;
 // cedarloom ext approve approves outside extension code, ext grant lets the app run an action without asking and ext run --confirm runs
 // one without a grant (always the owner's step, so is an ext run whose words the shell fills in); issue edit and issue split cannot set owner-only labels.
-// config set of an owner setting or a key above one outside the project scope, merge on, watch add, resume and cap widen what CedarLoom
+// config set of an owner setting or a key above one outside the project scope, ext set, merge on, watch add, resume and cap widen what CedarLoom
 // does without the owner or what it spends; merge off, watch remove and pause only narrow it. Any other config set, and a trigger's
 // enable, disable or remove, outside the project scope is a config edit, which actions.configEdits passes.
-function cliCategory(args: string[]) {
+function cliCategory(args: string[], _command: string, allow: boolean) {
   if (args[0] === 'merge' && !['on', 'off'].includes(args[1] ?? '')) return CLI_MERGE;
+  if (args[0] === 'gate' && (['approve', 'reject'].includes(args[1] ?? '') || filled(args[1] ?? ''))) return CLI_MERGE;
+  if (args[0] === 'backlog' && (args[1] === 'apply' || filled(args[1] ?? ''))) return backlogCategory(args.slice(2), allow);
   if ((args[0] === 'merge' && args[1] === 'on') || (args[0] === 'watch' && args[1] === 'add') || args[0] === 'resume' || args[0] === 'cap') return CLI_SETTINGS;
   // A command or a merge or watch subcommand the shell fills in may be any of them.
   if ((args[0] ?? '').includes(FILLED) || (['merge', 'watch', 'config'].includes(args[0] ?? '') && (args[1] ?? '').includes(FILLED))) return CLI_SETTINGS;
@@ -769,6 +772,7 @@ function cliCategory(args: string[]) {
     if (scopes.some((scope) => scope === undefined || scope === 'user' || scope.includes(FILLED))) return CLI_SETTINGS;
   }
   if (args[0] === 'model' && !['choices', 'list'].includes(args.slice(1).find((a) => a !== '--json') ?? 'list')) return CLI_MODEL;
+  if (args[0] === 'ext' && args[1] === 'set') return CLI_SETTINGS;
   if (args[0] === 'ext' && (args[1] === 'approve' || args[1] === 'grant' || (args[1] === 'run' && args.slice(2).some((a) => a === '--confirm' || filled(a))) || filled(args[1] ?? ''))) return CLI_EXT_APPROVE;
   // cedarloom ready adds the ready label, as issue edit --add-label and issue split --label may.
   if (args[0] === 'ready' && !['--help', '-h'].includes(args[1] ?? '')) return READY;
@@ -913,6 +917,7 @@ async function refusal(command: string, allow: (action: Guarded, thing?: string 
   const readied = new Map<string, ReturnType<typeof ready>>();
   // marked: each call's words with the SPLIT marks, which shellCategory reads; calls: as the judges read them.
   let marked: string[][];
+  redirects = [];
   try {
     marked = guardLine(command, 0, true);
   } catch (error) {
@@ -921,7 +926,7 @@ async function refusal(command: string, allow: (action: Guarded, thing?: string 
   }
   const calls = marked.map((words) => words.map((w) => w.replaceAll(SPLIT, '')));
   read.push(...calls);
-  if (namesOwnerFile(command, cwd, env) && (WRITE_REDIRECT.test(command.replace(QUIET_REDIRECT, '')) || calls.some((words) => !reads(words)))) {
+  if (namesOwnerFile(command, calls, redirects, cwd, env) && (WRITE_REDIRECT.test(command.replace(QUIET_REDIRECT, '')) || calls.some((words) => !reads(words)))) {
     return { reason: `CedarLoom guard refused ${OWNER_FILE}: \`${shown(command).slice(0, 120)}\`. ${NEXT[OWNER_FILE]}`, removals: [], readied: [] };
   }
   for (const [n, words] of calls.entries()) {
@@ -956,29 +961,6 @@ async function refusal(command: string, allow: (action: Guarded, thing?: string 
   return { reason: null, removals: [...removals], readied: [...readied.values()].flatMap((d) => (d.refused ? [] : d.passes)) };
 }
 
-// The owner's files (core/state.mts ownerFiles) as a command may name them: the absolute path and the real one (a linked user config),
-// the path below the home folder (which ~/, $HOME/ and a cd to the home folder share), the path below the config or state home as
-// the XDG variables or their defaults reach it, the path from the session's folder, or the path below the home folder split at any
-// folder (cd to the first part, then the rest).
-const home = (env: NodeJS.ProcessEnv) => env['HOME'] || homedir();
-const below = (path: string, from: string) => { const rel = relative(from, path); return rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel : null; };
-// Matched against the command folded as fold folds it.
-const XDG_NAMES = [/(?:\.config|xdg_config_home)\}?\/cedarloom\/cedarloom\.json/i, /(?:\.config|xdg_config_home)\}?\/cedarloom\/flows(?![\w.-])/i, /(?:\.local\/state|xdg_state_home)\}?\/cedarloom\/watcher\/overrides\.json/i, /(?:\.local\/state|xdg_state_home)\}?\/cedarloom\/extensions(?![\w.-])/i];
-// A path as the disk compares it: case-blind but on Linux, as macOS's and Windows' disks are by default.
-const fold = (path: string) => (process.platform === 'linux' ? path : path.toLowerCase());
-function namesOwnerFile(text: string, cwd: string, env: NodeJS.ProcessEnv) {
-  const seen = fold(text);
-  if (XDG_NAMES.some((name) => name.test(seen))) return true;
-  // A command run inside an owner's folder names its files by any relative name.
-  const at = resolve(home(env), cwd.replace(/^~(?=\/|$)/, home(env)));
-  if (ownerFolders(env).some((folder) => below(fold(at), fold(folder)) !== null || fold(at) === fold(folder))) return true;
-  return [...ownerFiles(env), ...ownerFolders(env)].some((file) => {
-    const rel = below(file, home(env));
-    const names = [file, whole(file), target(file), rel, below(file, at)].map((name) => (name === null ? null : fold(name)));
-    const parts = rel === null ? [] : fold(rel).split('/');
-    return names.some((name) => name !== null && seen.includes(name)) || parts.slice(1).some((_, i) => seen.includes(parts.slice(0, i + 1).join('/')) && seen.includes(parts.slice(i + 1).join('/')));
-  });
-}
 // A shell command that names an owner's file passes only when every call reads and no output goes to a file: a redirect other than to
 // another descriptor or /dev/null counts as a write.
 const READERS = new Set(['cat', 'head', 'tail', 'less', 'more', 'grep', 'egrep', 'rg', 'wc', 'ls', 'stat', 'file', 'jq', 'diff', 'cmp', 'shasum', 'sha256sum', 'md5', 'md5sum', 'test', '[', 'realpath', 'readlink', 'dirname', 'basename', 'echo', 'printf', 'cd', 'true', 'false']);
@@ -987,33 +969,6 @@ const GIT_READS = new Set(['diff', 'log', 'show', 'status', 'blame', 'grep', 'ls
 const reads = (words: string[]) => READERS.has(program(words[0] ?? '')) || (program(words[0] ?? '') === 'git' && GIT_READS.has(words.slice(1).find((w) => !w.startsWith('-')) ?? '') && !words.some((w) => w.startsWith('--output')));
 const QUIET_REDIRECT = /\d*>&\d+|\d*>\s*\/dev\/null\b/g;
 const WRITE_REDIRECT = />/;
-// The files a file-write tool names: Claude Code's file_path or notebook_path (Antigravity's Path, which its adapter maps to file_path),
-// OpenCode's path, and each file of a patch: Codex's apply_patch command or OpenCode's patchText. A patch names a file on an Add, Delete
-// or Update header and a rename's target on Move to. The hosts trim the line and the path, Codex by Rust's whitespace, which holds
-// U+0085, so the guard trims both as widely; between the colon and the path no line break, so an empty header takes no next line.
-const PATCH_FILE = /^[\s\u0085]*\*\*\* (?:Add File|Delete File|Update File|Move to):(?:[^\S\r\n\u2028\u2029]|\u0085)*(.+?)[\s\u0085]*$/gm;
-function writeTargets(toolName: unknown, input: Record<string, unknown>): string[] {
-  const patch = toolName === 'apply_patch' ? input['command'] : input['patchText'];
-  const paths = [input['file_path'], input['notebook_path'], input['path']].filter((p): p is string => typeof p === 'string');
-  return typeof patch === 'string' ? [...paths, ...[...patch.matchAll(PATCH_FILE)].map((m) => m[1]!)] : paths;
-}
-// Whether a file-write tool's target is an owner's file, by its path from the session's folder and by its folder's real path, so a
-// link does not hide it.
-const same = (a: string, b: string) => (process.platform === 'linux' ? a === b : a.toLowerCase() === b.toLowerCase());
-const real = (path: string) => { try { return resolve(realpathSync(dirname(path)), basename(path)); } catch { return path; } };
-// The real path of a file, a link resolved too, else of its folder; and the path a link names, as a command would spell it.
-const whole = (path: string) => { try { return realpathSync(path); } catch { return real(path); } };
-const target = (path: string) => { try { return resolve(dirname(path), readlinkSync(path)); } catch { return null; } };
-function writesOwnerFile(targets: string[], cwd: string, env: NodeJS.ProcessEnv) {
-  // As same, case-blind but on Linux.
-  const fold = (p: string) => (process.platform === 'linux' ? p : p.toLowerCase());
-  const inside = (p: string, folder: string) => { const rel = relative(fold(folder), fold(p)); return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel)); };
-  return targets.some((t) => {
-    const path = resolve(cwd, t.replace(/^~(?=\/|$)/, home(env)));
-    return ownerFiles(env).some((file) => same(path, file) || same(whole(path), whole(file))) || ownerFolders(env).some((folder) => inside(path, folder) || inside(whole(path), whole(folder)));
-  });
-}
-
 type GuardLoaded = Awaited<ReturnType<typeof hookConfig>>;
 export type GuardOptions = { argv?: string[]; env?: NodeJS.ProcessEnv; cwd?: string; loaded?: GuardLoaded };
 
