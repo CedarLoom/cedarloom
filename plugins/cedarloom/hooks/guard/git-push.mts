@@ -1,7 +1,7 @@
 // The tags a git push names (docs/plugins/github.md#releases-and-tags), for the guard to judge each as a release (actions.release). A push
 // that names no tag is no release here: it pushes the branches its refspecs or the repository's settings name.
 import { devNull, homedir } from 'node:os';
-import { realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { gitProgram, hookFreeGit } from '../../core/git.mts';
 import { sh } from '../../core/policy.mts';
@@ -22,6 +22,7 @@ const known = new Map<string, boolean | null>();
 export function folder(path: string) {
   session = path;
   known.clear();
+  pushUrls.clear();
 }
 // Where a relative path leads from dir, by its text and by the folders on disk (a symlink before a .. leads elsewhere than its text).
 const physical = (dir: string, path: string) => path.split('/').reduce((here, part) => {
@@ -40,62 +41,79 @@ const reach = (dirs: string[], word: string): string[] | null => {
   if (unplaced(path)) return null;
   return [...new Set(dirs.flatMap((dir) => [resolve(dir, homed(path)), physical(dir, homed(path))]))];
 };
-// The folders git works in for the options before the subcommand: from itself, and each folder -C, --git-dir and --work-tree leads to
-// (git reads the repository from the one it names, or from the one -C moved it to); null where one is not placeable.
-export function repositoryFolders(options: string[], from: string): string[] | null {
-  let found = [from];
+// The folders git works in for the options before the subcommand: from itself, each folder -C leads to in turn, and each git directory
+// or work tree named by --git-dir, --work-tree or a GIT_DIR of the command (values), which git resolves from the folder it works in
+// last, so each is resolved from every folder before it; null where one is not placeable.
+export function repositoryFolders(options: string[], from: string, values: string[] = []): string[] | null {
   let moved = [from];
+  const found = [from];
+  const given = [...values];
   for (let i = 0; i < options.length; i++) {
     const a = options[i]!;
-    const [, name = '', attached] = /^(-C|--git-dir|--work-tree)$/.test(a) ? [a, a, options[++i] ?? ''] : /^(--git-dir|--work-tree)=(.*)$/s.exec(a) ?? [];
-    if (attached === undefined) continue;
-    const there = reach(moved, attached);
+    const [, name = '', value] = /^(-C|--git-dir|--work-tree)$/.test(a) ? [a, a, options[++i] ?? ''] : /^(--git-dir|--work-tree)=(.*)$/s.exec(a) ?? [];
+    if (value === undefined) continue;
+    if (name === '-C') {
+      const there = reach(moved, value);
+      if (there === null) return null;
+      moved = there;
+      found.push(...there);
+    } else given.push(value);
+  }
+  for (const value of given) {
+    const there = reach([...new Set(found)], value);
     if (there === null) return null;
-    found = [...found, ...there];
-    if (name === '-C') moved = there;
+    found.push(...there);
   }
   return [...new Set(found)];
 }
 
-// The folders a command's git may run in: the session's, each folder a cd, pushd or chdir of the command text reaches from the session's or
-// the last folder before it, and each GIT_DIR or GIT_WORK_TREE it sets, as git takes the repository from those; null where one is a word the guard
-// cannot place (the shell fills it in, a glob, a ~user, cd -). Every folder counts, whichever the push runs in.
-const CD = /(?:^|[;&|(\n{!"']|\b(?:then|do|else|if|elif|while|until|builtin|command|exec)\b)[ \t]*(?:cd|pushd|chdir)\b([^;&|\n)]*)/g;
-const GIT_ENV = /\bGIT_(?:DIR|WORK_TREE)=("[^"]*"|'[^']*'|[^\s;&|)]*)/g;
+// The folders a command's git may run in: the session's, and each folder a cd, pushd or chdir word of the command text reaches from any
+// folder before it, as typed and with its quotes and backslashes removed; envs: the GIT_DIR, GIT_WORK_TREE and GIT_COMMON_DIR values it
+// sets, which git takes the repository from. Null where one is a word the guard cannot place (the shell fills it in, a glob, a ~user,
+// cd -, CDPATH). A cd to the repository's own top (`$(git rev-parse --show-toplevel)`, alone) stays in it. Every folder counts,
+// whichever the push runs in.
+const CD = /(?<![\w./~$@-])(?:cd|pushd|chdir)(?![\w./@-])([^;&|\n)]*)/g;
+const GIT_ENV = /\bGIT_(?:DIR|WORK_TREE|COMMON_DIR)=((?:"[^"]*"|'[^']*'|[^\s"';&|)])*)/g;
 // The operand of a cd: the first word that is no option (-P, -L, -e, -@, or one after --), quoted or not.
 const TARGET = /^\s*(?:(?:-[A-Za-z@]+|--)\s+)*((?:"[^"]*"|'[^']*'|[^\s"'])*)/;
 const MOST = 64;
-// cd to the repository's top (the match ends at its closing parenthesis), which holds the same tags as the folder it starts in.
-const TOP = /^\s*"?\$\(git rev-parse --show-toplevel\s*$/;
-export function lookupFolders(command: string): string[] | null {
+const TOP = /"?\$\(git rev-parse --show-toplevel\)"?(?=[\s;&|)]|$)/g;
+export function lookupFolders(command: string): { dirs: string[]; envs: string[] } | null {
   // CDPATH makes a relative cd lead elsewhere.
-  if (/\bCDPATH=/.test(command)) return null;
+  if (/\bCDPATH=/.test(command.replace(/["'\\]/g, ''))) return null;
   let dirs = [session];
-  // A relative path leads on from the session's folder and from the one the command reached last (a subshell's cd leaves it again).
+  const envs: string[] = [];
   const add = (word: string) => {
-    const there = reach([...new Set([session, dirs.at(-1)!])], word);
+    const there = reach(dirs, word);
     if (there === null) return false;
     dirs = [...new Set([...dirs, ...there])];
     return dirs.length <= MOST;
   };
-  // As typed, and with its quotes removed, which show a quoted cd.
-  for (const text of [command, command.replace(/["']/g, '')]) {
+  const top = command.replace(TOP, '.');
+  for (const text of [top, top.replace(/["'\\]/g, '')]) {
     for (const [, words = ''] of text.matchAll(CD)) {
-      if (TOP.test(words)) continue;
       const target = TARGET.exec(words)?.[1] ?? '';
-      if ((target === '' && words.trim() !== '') || /[$`\\]/.test(words)) return null;
-      if (!add(target)) return null;
+      if ((target === '' && words.trim() !== '') || /[$`\\]/.test(words) || !add(target)) return null;
+    }
+    for (const [, value = ''] of text.matchAll(GIT_ENV)) {
+      envs.push(value);
+      if (!add(value)) return null;
     }
   }
-  for (const [, value = ''] of command.matchAll(GIT_ENV)) if (!add(value)) return null;
-  return dirs;
+  return { dirs, envs };
 }
-// The folders the lookups of a push run in: lookupFolders, each moved by the git options (-C, --git-dir, --work-tree); null where unplaced.
+// A command that may make a folder the push then runs in, so a folder that is not there when the hook reads it may hold a repository by then.
+const CREATES = /\b(?:mkdir|ln|cp|mv|rsync|tar|unzip|install|ditto|touch|clone|init|worktree|checkout|switch|curl|wget|dd|tee|scp)\b|>/;
+// The folders the lookups of a push run in: lookupFolders, each moved by the git options (-C, --git-dir, --work-tree) and the GIT_DIR of
+// the command; those that exist (null where one that does not may be made by the command, or where a folder is unplaced).
 export function pushFolders(command: string, options: string[]): string[] | null {
-  const dirs = lookupFolders(command);
-  if (dirs === null) return null;
-  const placed = dirs.map((dir) => repositoryFolders(options, dir));
-  return placed.includes(null) ? null : [...new Set(placed.flat() as string[])];
+  const found = lookupFolders(command);
+  if (found === null) return null;
+  const placed = found.dirs.map((dir) => repositoryFolders(options, dir, found.envs));
+  if (placed.includes(null)) return null;
+  const all = [...new Set(placed.flat() as string[])];
+  const there = all.filter((dir) => existsSync(dir));
+  return there.length < all.length && CREATES.test(command) ? null : there.length ? there : [session];
 }
 
 // Whether a failed git call says there is nothing: it exits with the code that says no, or 128 where that means no repository (the push
@@ -129,14 +147,21 @@ function ask(dir: string, args: string[], no: number, env?: Record<string, strin
 }
 // Whether the repository in dir has a local tag of that name; null where it cannot tell. A name the shell fills in reads as a branch.
 const localTag = (name: string, dir: string) => (FILLED_WORD.test(name) ? false : ask(dir, ['show-ref', '--verify', '--quiet', `refs/tags/${name}`], 1));
-// Where a push to remote goes: its push URL (pushurl and pushInsteadOf, which ls-remote on the name would not read), or the word itself
-// where it names no remote; null where git cannot tell.
-const pushUrls = new Map<string, string | null>();
-function pushUrl(remote: string, dir: string): string | null {
+// Where a push to remote goes: each of its push URLs (pushurl and pushInsteadOf, which ls-remote on the name would not read), or the word
+// itself where it names no remote; where the push names none, those of every remote of the repository, as the settings that pick the
+// default (remote.pushDefault, branch.<name>.pushRemote and remote) are the session's to write. Null where git cannot tell.
+const pushUrls = new Map<string, string[] | null>();
+function pushTargets(remote: string, dir: string): string[] | null {
   const key = JSON.stringify([dir, remote]);
   if (!pushUrls.has(key)) {
-    try { pushUrls.set(key, reads(dir, ['remote', 'get-url', '--push', '--', remote]).trim()); } catch (error) {
-      pushUrls.set(key, (error as { status?: number | null }).status === 2 ? remote : null);
+    try {
+      if (remote === '') {
+        const names = reads(dir, ['remote']).split('\n').filter(Boolean);
+        const each = names.length > 8 ? null : names.map((name) => pushTargets(name, dir));
+        pushUrls.set(key, each === null || each.includes(null) ? null : each.flat() as string[]);
+      } else pushUrls.set(key, reads(dir, ['remote', 'get-url', '--push', '--all', '--', remote]).split('\n').filter(Boolean));
+    } catch (error) {
+      pushUrls.set(key, remote !== '' && (error as { status?: number | null }).status === 2 ? [remote] : null);
     }
   }
   return pushUrls.get(key) ?? null;
@@ -149,8 +174,10 @@ function remoteTag(name: string, remote: string, dir: string): boolean | null {
   if (FILLED_WORD.test(name + remote)) return false;
   const repository = isRepository(dir);
   if (repository !== true) return repository === false ? false : null;
-  const url = pushUrl(remote || 'origin', dir);
-  return url === null || url.startsWith('-') ? null : ask(dir, ['ls-remote', '--exit-code', '--tags', '--', url, `refs/tags/${name}`], 2, { GIT_TERMINAL_PROMPT: '0' }, false);
+  const urls = pushTargets(remote, dir);
+  if (urls === null || urls.some((url) => url.startsWith('-'))) return null;
+  const found = urls.map((url) => ask(dir, ['ls-remote', '--exit-code', '--tags', '--', url, `refs/tags/${name}`], 2, { GIT_TERMINAL_PROMPT: '0' }, false));
+  return found.includes(true) ? true : found.includes(null) ? null : false;
 }
 
 // The settings of the repositories that make a push name tags without a refspec: push.followTags, a remote's mirror, and a remote's push

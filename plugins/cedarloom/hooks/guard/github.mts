@@ -99,6 +99,8 @@ export function ghRequest(args: string[]): ApiRequest {
         // A key the shell fills in may be labels.
         if (/^labels(\[|=)/.test(value) || !value.includes('=') || /[$`\0]/.test(value.slice(0, value.indexOf('=')))) labelsUnread = true;
       }
+      // A labels field the shell fills in may read a file too (labels[]=$FILE where FILE is @labels.txt).
+      if (/^labels(\[|=)/.test(value) && /[$`\0]/.test(value.slice(value.indexOf('=') + 1))) labelsUnread = true;
       // A query= value the shell fills in reads as an empty word or carries the mark FILLED.
       if (field[1] === '--input' || value === 'query=' || (value.startsWith('query=') && value.includes(FILLED)) || ((field[1] === '-F' || field[1] === '--field') && /^query=(@|[\s\S]*(:(owner|repo|branch)\b|\{(owner|repo|branch)\}))/.test(value))) unread = true;
     } else if (API_VALUES.has(a)) i++;

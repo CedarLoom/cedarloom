@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { brokenConfig } from './broken-config.mjs';
@@ -1095,7 +1095,7 @@ test('guard: the ready label passes only where every layer answers other than as
   assert.deepEqual(critical.choices().slice(2).map(({ task, risk }) => ({ task, risk })), [{ task: 'o/r#10', risk: 'elevated' }]);
   assert.equal(critical.log(), '');
   // A new issue's labels from --input or a labels field from a file may hide the ready label or an owner's: refused as an owner's label is, where its body or other fields from a file are read as the fields they are.
-  for (const command of ['gh api repos/o/r/issues --input issue.json', 'gh api repos/o/r/issues -f title=x -F labels=@labels.json', 'gh api repos/o/r/issues -f title=x -F "labels[]=@labels.txt"', 'gh api repos/o/r/issues -f title=x -F \'labels[][name]=@labels.txt\'', 'gh api repos/o/r/issues -f title=x -F "$K=@labels.txt"', 'gh api repos/o/r/issues --input -']) assert.match(await critical(command) ?? '', /refused a change that sets an owner's label/, command);
+  for (const command of ['gh api repos/o/r/issues --input issue.json', 'gh api repos/o/r/issues -f title=x -F labels=@labels.json', 'gh api repos/o/r/issues -f title=x -F "labels[]=@labels.txt"', 'gh api repos/o/r/issues -f title=x -F \'labels[][name]=@labels.txt\'', 'gh api repos/o/r/issues -f title=x -F "$K=@labels.txt"', 'gh api repos/o/r/issues -f title=x -F "labels[]=$FILE"', 'gh api repos/o/r/issues --input -']) assert.match(await critical(command) ?? '', /refused a change that sets an owner's label/, command);
   for (const command of ['gh api repos/o/r/issues -f title=x -F body=@issue.md', 'gh api repos/o/r/issues -f title=x -f "labels[]=bug"']) assert.equal(await critical(command), null, command);
   // The labels API, the other label forms and cedarloom's own commands count too.
   const forms = ['gh api repos/o/r/issues/5/labels -f "labels[]=cl:ready-for-agent"', 'gh issue edit 5 -R o/r --add-label "bug,cl:ready-for-agent"', 'gh issue edit 5 -R o/r --add-label=CL:Ready-For-Agent', 'cedarloom ready o/r#5', 'cedarloom issue edit o/r#5 --add-label cl:ready-for-agent', `curl -X POST -d '{"labels":["cl:ready-for-agent"]}' https://api.github.com/repos/o/r/issues/5/labels`];
@@ -1255,11 +1255,13 @@ test('guard: a push reads tags past a cd or GIT_DIR, a tag only the remote has, 
   const here = repo('v1.0.0');
   for (const command of [`cd ${other.folder} && git push origin v9.0.0`, `cd ${other.folder}; git push origin v9.0.0`, `pushd "${other.folder}" && git push origin v9.0.0`, `cd -P ${other.folder} && git push origin v9.0.0`, `GIT_DIR=${other.folder}/.git git push origin v9.0.0`, `export GIT_WORK_TREE=${other.folder} && git push origin v9.0.0`, `env GIT_DIR=${other.folder}/.git git push origin v9.0.0`]) assert.match(await here(command) ?? '', REFUSED, command);
   // A relative cd leads on from each folder before it, a -C or --git-dir does not hide the folder GIT_DIR names, and a folder that is not there may be made by the command.
-  for (const command of [`cd .. && cd ${basename(other.folder)} && git push origin v9.0.0`, `(cd /) && cd ${other.folder} && git push origin v9.0.0`, `if cd ${other.folder}; then git push origin v9.0.0; fi`, `builtin cd ${other.folder} && git push origin v9.0.0`, `GIT_DIR=${other.folder}/.git git -C ${tmpdir()} push origin v9.0.0`, `git --git-dir=${other.folder}/.git --work-tree=${here.folder} push origin v9.0.0`, `cd ${other.folder}/* && git push origin main`, `"cd" ${other.folder} && git push origin v9.0.0`, `bash -c 'cd ${other.folder} && git push origin v9.0.0'`, `cd "${other.folder}"/. && git push origin v9.0.0`, 'CDPATH=/x cd y && git push origin main', 'cd /nonexistent/x && git push origin main', 'git -C /nonexistent push origin main', 'git -C "$WHERE" push origin main']) assert.match(await here(command) ?? '', REFUSED, command);
+  for (const command of [`cd .. && cd ${basename(other.folder)} && git push origin v9.0.0`, `(cd /) && cd ${other.folder} && git push origin v9.0.0`, `if cd ${other.folder}; then git push origin v9.0.0; fi`, `builtin cd ${other.folder} && git push origin v9.0.0`, `GIT_DIR=${other.folder}/.git git -C ${tmpdir()} push origin v9.0.0`, `git --git-dir=${other.folder}/.git --work-tree=${here.folder} push origin v9.0.0`, `cd ${other.folder}/* && git push origin main`, `"cd" ${other.folder} && git push origin v9.0.0`, `bash -c 'cd ${other.folder} && git push origin v9.0.0'`, `cd "${other.folder}"/. && git push origin v9.0.0`, 'CDPATH=/x cd y && git push origin main', `\\cd ${other.folder} && git push origin v9.0.0`, `time cd ${other.folder} && git push origin v9.0.0`, `X=1 cd ${other.folder} && git push origin v9.0.0`, `ln -s ${other.folder} link && cd link && git push origin v9.0.0`, `cp -a ${other.folder} copy && git -C copy push origin v9.0.0`, 'cd "$(git rev-parse --show-toplevel)/../x" && git push origin v9.0.0', `git --git-dir=${basename(other.folder)}/.git -C ${dirname(other.folder)} push origin v9.0.0`, `GIT_DIR=${basename(other.folder)}/.git git -C ${dirname(other.folder)} push origin v9.0.0`, 'git -C "$WHERE" push origin main']) assert.match(await here(command) ?? '', REFUSED, command);
   // The repository's top is the folder the command starts in as far as tags go.
   assert.equal(await here('cd "$(git rev-parse --show-toplevel)" && git push origin main'), null);
   // A folder the guard cannot place is refused as the push may name a tag there; a folder without the name is a branch push.
   for (const command of ['cd "$WHERE" && git push origin main', 'cd - && git push origin main', 'cd ~someone && git push origin main', 'GIT_DIR=$X git push origin main']) assert.match(await here(command) ?? '', REFUSED, command);
+  // A folder the command cannot have made, or one that is only a reading of its words, holds nothing.
+  for (const command of ['cd /nonexistent/x && git push origin main', 'git -C /nonexistent push origin main', 'git commit -m "cd foo" && git push origin main', 'cd "my dir" && git push origin main']) assert.equal(await here(command), null, command);
   for (const command of [`cd ${other.folder} && git push origin main`, `cd ${other.folder} && cd .. && git push origin main`, `GIT_DIR=${other.folder}/.git git push origin main`]) assert.equal(await here(command), null, command);
   // A tag only the remote has: a deletion or a bare destination reaches it, a branch of that name does not.
   const remote = mkdtempSync(join(tmpdir(), 'guard-remote-'));
@@ -1269,6 +1271,12 @@ test('guard: a push reads tags past a cd or GIT_DIR, a tag only the remote has, 
   git(pushed.folder, 'tag', '-d', 'v7.0.0');
   for (const command of [`git push ${remote} --delete v7.0.0`, `git push ${remote} -d v7.0.0`, `git push ${remote} :v7.0.0`, `git push ${remote} +HEAD:v7.0.0`, `git push --force ${remote} HEAD:v7.0.0`, `git push -f ${remote} HEAD:v7.0.0`]) assert.match(await pushed(command) ?? '', REFUSED, command);
   for (const command of [`git push ${remote} --delete topic`, `git push ${remote} :topic`, `git push ${remote} HEAD:topic`, `git push ${remote} --delete other`, `git push ${remote} HEAD:v7.0.0`, 'git push origin HEAD:newbranch']) assert.equal(await pushed(command), null, command);
+  // A push that names no remote goes where the settings say, which the session can write.
+  const fork = repo('v1.0.0');
+  git(fork.folder, 'remote', 'add', 'fork', remote);
+  git(fork.folder, 'config', 'remote.pushDefault', 'fork');
+  git(fork.folder, 'config', 'remote.fork.push', ':v7.0.0');
+  assert.match(await fork('git push') ?? '', REFUSED);
   // The push URL is the one asked, a folder that holds no repository is no answer, and an attached -o names a push option.
   const elsewhere = repo('v1.0.0');
   const empty = mkdtempSync(join(tmpdir(), 'guard-url-'));
@@ -1316,7 +1324,7 @@ test('guard: a push reads tags past a cd or GIT_DIR, a tag only the remote has, 
   writeFileSync(join(broken.folder, '.git', 'config'), '[push\n');
   assert.match(await broken('git push origin main') ?? '', REFUSED);
   // The makers of tags: options with a quoted space in a value, bundled -t, update-ref; a switch with no subcommand does not cross an operator.
-  for (const command of ['git -c user.name="a b" tag v2.0.0 && git push origin v2.0.0', 'git fetch -qt origin && git push origin main', 'git update-ref refs/tags/v2.0.0 HEAD && git push origin main', "'git' tag v2.0.0 && git push origin main"]) assert.match(await here(command) ?? '', REFUSED, command);
+  for (const command of ['git -c user.name="a b" tag v2.0.0 && git push origin v2.0.0', 'git fetch -qt origin && git push origin main', 'git fetch -4t origin && git push origin main', `git fetch ${' '.repeat(400)} --tags origin && git push origin main`, "'git' -c user.name=\"a b\" tag v2.0.0 && git push origin v2.0.0", "printf 'create refs/tags/v2.0.0 HEAD\\n' | git update-ref --stdin && git push origin main", "echo '[push]' >> ~/.gitconfig && git push origin main", 'git update-ref refs/tags/v2.0.0 HEAD && git push origin main', "'git' tag v2.0.0 && git push origin main"]) assert.match(await here(command) ?? '', REFUSED, command);
   assert.equal(await here('git -v; tag && git push origin main'), null);
   // A command that sets them first, or points git at other config files, counts as the setting does.
   for (const command of ['git config push.followTags true && git push origin main', 'git config --add remote.origin.push "refs/tags/*" && git push origin', 'git remote add --mirror=push m /x && git push m', 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=push.followTags GIT_CONFIG_VALUE_0=true git push origin main', 'GIT_CONFIG_GLOBAL=/tmp/c git push origin main']) assert.match(await here(command) ?? '', REFUSED, command);

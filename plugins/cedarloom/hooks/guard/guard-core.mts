@@ -711,17 +711,21 @@ function guardLine(line: string, depth: number, skip: boolean): string[][] {
 }
 
 // A command that makes tags before its push may: git tag, clone, a fetch or pull of tags (--tags, --tag, -t among bundled switches, a tag
-// refspec) and an update-ref of refs/tags, as the subcommand after git's own options (each with an optional value, quoted or not). Read
-// as typed and with its quotes and backslashes removed, anywhere in the command text: one after the push, or in an echo, counts too. The
-// tags a plain fetch or pull follows are not read.
+// refspec), an update-ref of refs/tags or from --stdin, fast-import and an unbundle, as the subcommand after git's own options (each with
+// an optional value, quoted or not). Read as typed, with a quoted or escaped git as git, and with its quotes and backslashes removed,
+// anywhere in the command text: one after the push, or in an echo, counts too. The tags a plain fetch or pull follows are not read.
 const WORD = String.raw`(?:"[^"]*"|'[^']*'|\\.|[^\s;&|)"'\\])+`;
 const GIT_OPTION = String.raw`-${WORD}(?:\s+(?!-)${WORD})?`;
 // A command that sets what a push sends before it pushes: git config of push.followTags or a remote's push or mirror, a remote added as a
-// mirror, a file that sets them (-c include.path, the environment's own config files and settings, a write to .git/config). Anywhere in
-// the command text, as MAKES_TAGS is, and with its quotes removed.
-const SETS_PUSH = /\bpush\.followtags\b|\bremote\.[^=;&|\n]{1,200}?\.(?:push|mirror)\b|\bremote\b[^;&|\n]{0,300}--mi\w*|\binclude(?:if)?\.[^\s=]*path\b|\b(?:GIT_CONFIG\w*|XDG_CONFIG_HOME|HOME)=|(?:>|\b(?:tee|sed|cp|mv|perl|python\d*|node|echo|printf)\b|\bgit\s+config\s+(?:-f|--file))[^\n]{0,300}\.git\/config\b/i;
-const MAKES_TAGS = new RegExp(String.raw`\bgit\s+(?:${GIT_OPTION}\s+)*(?:(?:tag|clone)(?=[\s;&|)]|$)|(?:fetch|pull)\s[^;&|\n]{0,300}(?:--ta\w*|-[a-z]*t[a-z]*(?=[\s;&|)]|$)|\btag\s|refs\/tags\/)|update-ref\s[^;&|\n]{0,300}tags\/)`);
+// mirror, a file that sets them (-c include.path, the environment's own config files and settings, a write to .git/config, ~/.gitconfig or
+// a git config file). Anywhere in the command text, as MAKES_TAGS is, and with its quotes removed. A write by other means (a link, a script)
+// is not read.
+const SETS_PUSH = /\bpush\.followtags\b|\bremote\.[^=;&|\n]*?\.(?:push|mirror)\b|\bremote\b[^;&|\n]*--mi\w*|\binclude(?:if)?\.[^=\n]*path\b|\b(?:GIT_CONFIG\w*|XDG_CONFIG_HOME|HOME)=|(?:>|\b(?:tee|sed|cp|mv|perl|python\d*|node|echo|printf|ln|dd|install)\b|\bgit\s+config\s+(?:-f|--file))[^\n]*(?:\.git\/config|\.gitconfig|\bgit\/config)\b/i;
+const MAKES_TAGS = new RegExp(String.raw`\bgit\s+(?:${GIT_OPTION}\s+)*(?:(?:tag|clone|fast-import|unbundle)(?=[\s;&|)]|$)|(?:fetch|pull)\s[^;&|\n]*(?:--ta\w*|-[a-zA-Z0-9]*t[a-zA-Z0-9]*(?=[\s;&|)]|$)|\btag\s|refs\/tags\/)|update-ref\s[^;&|\n]*(?:tags\/|--stdin))`);
 const bare = (command: string) => command.replace(/["'\\]/g, '');
+const plainGit = (command: string) => command.replace(/(^|[\s;&|(])["'\\]+git["'\\]*(?=\s)/g, '$1git');
+// A command this long is not read: the guard takes it for one that makes tags and sets config, and places no folder.
+const LONGEST = 20_000;
 // The category of one git call (its words after git), or null: git credential fill and a credential helper's get print the stored
 // credentials, the gh token among them where gh is the helper.
 function gitCategory(args: string[], command: string) {
@@ -743,9 +747,10 @@ function gitCategory(args: string[], command: string) {
   // makes every push follow tags or sets a remote's refspecs or mirror names none either: set with -c or in the command (a git config
   // or GIT_CONFIG_* it runs first), or read from the repository's config by git-push.mts. fresh: the command makes tags first.
   const options = args.slice(0, i);
-  const set = options.some((a, k) => /^(push\.followtags|remote\..*\.(push|mirror))(=|$)/i.test(a) && options[k - 1] === '-c') || options.some((a, k) => /^(push\.followtags|remote\..*\.(push|mirror))=/i.test(options[k - 1] === '--config-env' ? a : a.startsWith('--config-env=') ? a.slice(13) : '')) || SETS_PUSH.test(bare(command));
-  const fresh = MAKES_TAGS.test(command) || MAKES_TAGS.test(bare(command));
-  const pushed = sub === 'push' ? pushedTags(rest, pushFolders(command, options), fresh, set) : null;
+  const huge = command.length > LONGEST;
+  const set = options.some((a, k) => /^(push\.followtags|remote\..*\.(push|mirror))(=|$)/i.test(a) && options[k - 1] === '-c') || options.some((a, k) => /^(push\.followtags|remote\..*\.(push|mirror))=/i.test(options[k - 1] === '--config-env' ? a : a.startsWith('--config-env=') ? a.slice(13) : '')) || huge || SETS_PUSH.test(bare(command));
+  const fresh = huge || [command, plainGit(command), bare(command)].some((text) => MAKES_TAGS.test(text));
+  const pushed = sub === 'push' ? pushedTags(rest, huge ? null : pushFolders(command, options), fresh, set) : null;
   return pushed && [...pushed.tags, ...(pushed.unread ? [undefined] : [])].some((tag) => held(RELEASE, tag)) ? RELEASE : null;
 }
 
