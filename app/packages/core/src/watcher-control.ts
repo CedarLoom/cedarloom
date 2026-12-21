@@ -75,9 +75,12 @@ export type WatchedRepos = z.infer<typeof WatchedRepos>;
 export const CheckState = z.enum(['SUCCESS', 'FAILURE', 'ERROR', 'PENDING', 'EXPECTED']);
 
 /**
- * What GitHub tells of each watched repository that the watcher does not record: its open issues, its latest release and
- * the checks of its default branch's last commit, null where it has none; a warning when GitHub, or the watch list, answered
- * only in part.
+ * What GitHub tells of each watched repository that the watcher does not record: its open issues, its latest release,
+ * the checks of its default branch's last commit, the default branch's name, the latest merged pull request and the
+ * commits of the default branch since the latest release's tag, null where it has none; and from the clone, the
+ * checked-out branch, null when detached, its commits behind and ahead of its upstream, null without one, and whether
+ * it holds uncommitted changes, the whole null without a clone or Git; a warning when GitHub, or the watch list,
+ * answered only in part.
  */
 export const ProjectStates = z.strictObject({
   projects: z.array(
@@ -92,6 +95,25 @@ export const ProjectStates = z.strictObject({
         })
         .nullable(),
       checks: CheckState.nullable(),
+      defaultBranch: z.string().nullable(),
+      latestMerged: z
+        .strictObject({
+          number: z.int().positive(),
+          title: z.string(),
+          author: z.string().nullable(),
+          merged: z.iso.datetime(),
+          url: z.url({ protocol: /^https$/ }),
+        })
+        .nullable(),
+      unreleased: z.int().nonnegative().nullable(),
+      clone: z
+        .strictObject({
+          branch: z.string().nullable(),
+          behind: z.int().nonnegative().nullable(),
+          ahead: z.int().nonnegative().nullable(),
+          dirty: z.boolean(),
+        })
+        .nullable(),
     }),
   ),
   findings: z.array(Finding),
