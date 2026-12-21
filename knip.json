@@ -33,11 +33,9 @@
         "plugins/cedarloom/**/scripts/*.mts",
         "plugins/cedarloom/hooks/*.mts",
         "plugins/cedarloom/hooks/*/*.mts",
-        "plugins/cedarloom/providers/**/*.mts",
-        "plugins/cedarloom/monitor/*.mts",
-        "plugins/cedarloom/watcher/*.mts",
-        "plugins/cedarloom/bench/*.mts",
-        "plugins/cedarloom/core/*.mts"
+        "plugins/cedarloom/{core,watcher}/*.test.mts",
+        "plugins/cedarloom/core/skill-run.mts",
+        "plugins/cedarloom/watcher/run-show.mts"
       ],
       "project": [
         "cli/**/*.mts",

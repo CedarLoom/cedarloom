@@ -60,7 +60,7 @@ const part = (text: string) => (text.length > PART ? `${text.slice(0, PART)}...`
 // The owner's replies to the reviewer's texts on one pull request, each as feedback on the review agent. Agents post as self, so a
 // reviewer text is self's agent text with findings (the review kind of the workflow's text.mts); a reply is self's text that is no
 // agent text, after a reviewer text with no other agent text between them, such as a fixer's answer in a thread.
-function feedback(texts: Text[], self: string): { review: string; reply: string; at: string }[] {
+export function feedback(texts: Text[], self: string): { review: string; reply: string; at: string }[] {
   const own = (t: Text) => t.author?.toLowerCase() === self.toLowerCase();
   let last: Text | undefined;
   const out: { review: string; reply: string; at: string }[] = [];

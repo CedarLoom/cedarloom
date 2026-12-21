@@ -60,6 +60,7 @@ The live sandbox tests in `plugins/cedarloom/test/sandbox.test.mjs` run on macOS
   - generated docs and agent files ([Agents](plugins/index.md#agents)),
   - no GitHub link to a repository file or folder in `site/docs` (`site-links.mjs`): a page there links it by its relative path, which the site build links at the release tag or `main`.
   - stale docs (`docs-check.mjs`): a repository path in backticks in `README.md`, `cli/README.md`, `docs/`, `site/docs/` or a plugin skill that names no tracked file or folder (a path counts when its first folder is tracked at the root, beside the file or at its plugin's root, and not under `.cedarloom/`, the folder CedarLoom writes in a clone; the script lists the paths the docs name in other repositories), a command of the CLI's usage text that no command heading of `cli/README.md` names, or a heading there for a command the usage text lacks, and a page in `docs/` that no other tracked Markdown page links and the site does not publish (`site/repo-links.ts`).
+- No unused export, type or file in the plugin, CLI, `.github/scripts` and app (`knip.json` at the root; `pnpm run knip`; a script a process runs is an entry there).
 - The token budget (`token-budget.mts check --budget-only`), the only budget check that fails.
 
 The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a tracked file under `plugins/*/` (the generated `CHANGELOG.md` apart):

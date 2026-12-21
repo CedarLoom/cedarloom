@@ -46,7 +46,8 @@ export function configDir(env: NodeJS.ProcessEnv): string {
 // one, or the OpenCode bundle beside another host's) in plugins,
 // and a later "-<id>" entry or a pattern of it ("-*", "-<prefix>.*") turns it off until a later "<id>" turns it back on, as the
 // cedarloom command's check reads it. shortcut: reads opencode.json as plain JSON, never opencode.jsonc, as that check does.
-function hooksOff(env: NodeJS.ProcessEnv): string | null {
+/** @public Imported from the built bundle by a computed path (host-bundles.test.mjs). */
+export function hooksOff(env: NodeJS.ProcessEnv): string | null {
   const file = join(configDir(env), 'opencode.json');
   let plugins: unknown;
   try { plugins = (JSON.parse(readFileSync(file, 'utf8')) as { plugins?: unknown }).plugins; } catch { plugins = undefined; }
