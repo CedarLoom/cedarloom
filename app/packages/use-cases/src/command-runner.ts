@@ -46,8 +46,8 @@ export const onPath = (
   runnable: (file: string) => boolean,
 ): string | null => {
   const paths = platform === 'win32' ? win32 : posix;
-  // execFile starts no .cmd or .bat file without a shell, so only these.
   const names = platform === 'win32' ? [`${command}.com`, `${command}.exe`] : [command];
+  if (platform === 'win32' && command === 'cedarloom') names.push('cedarloom.cmd');
   for (const folder of (path ?? '').split(paths.delimiter).filter((entry) => paths.isAbsolute(entry))) {
     const found = names.map((name) => paths.join(folder, name)).find(runnable);
     if (found !== undefined) return found;
@@ -93,9 +93,23 @@ export const envFor = (
   return rest;
 };
 
-// Runs a command from PATH in cwd by its full path and without a shell, so no argument is parsed again, and answers what it
-// printed as bytes; a command killed by its timeout or over the output limit rejects.
-// shortcut: on Windows npm installs cedarloom as a .cmd file, which execFile cannot start without a shell; add a cmd.exe path when the watcher runs there.
+const systemTool = (name: string) => win32.join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', name);
+
+/** How to launch the resolved command. npm's Windows shim follows the quoting rules of cli/src/process.mts. */
+export const invocation = (file: string, args: readonly string[], platform: NodeJS.Platform) => {
+  if (platform !== 'win32' || !file.endsWith('.cmd')) return { file, args, windowsVerbatimArguments: false };
+  if (/["%\r\n]|\\$/.test(file) || args.some((arg) => /["%!\r\n]|\\$/.test(arg))) {
+    throw new Error('The command path or an argument contains a character cmd.exe would interpret');
+  }
+  const line = `"${[file, ...args].map((arg) => `"${arg}"`).join(' ')}"`;
+  return { file: systemTool('cmd.exe'), args: ['/d', '/v:off', '/s', '/c', line], windowsVerbatimArguments: true };
+};
+
+const resolveCommand = (command: string, args: readonly string[]) => {
+  const file = onPath(command, process.env['PATH'], process.platform, runnable);
+  return file === null ? null : invocation(file, args, process.platform);
+};
+
 const run = (
   cwd: string,
   command: Parameters<Exec>[0],
@@ -103,17 +117,18 @@ const run = (
   input?: string,
 ): Promise<{ exitCode: number; stdout: Buffer; stderr: Buffer } | null> =>
   new Promise((resolve, reject) => {
-    const file = onPath(command, process.env['PATH'], process.platform, runnable);
-    if (file === null) {
+    const how = resolveCommand(command, args);
+    if (how === null) {
       resolve(null);
       return;
     }
     const timeout = timeoutFor(command, args);
     const env = envFor(command, args, process.env);
     const child = execFile(
-      file,
-      args,
+      how.file,
+      how.args,
       {
+        windowsVerbatimArguments: how.windowsVerbatimArguments,
         cwd,
         timeout,
         windowsHide: true,
@@ -161,16 +176,31 @@ export type Start = (
 // How long a started command may take to refuse its arguments before it counts as started.
 const START_GRACE_MS = 3000;
 
+const startLogged = (how: ReturnType<typeof invocation>, cwd: string, log: string) => {
+  const fd = openSync(log, 'w', 0o600);
+  try {
+    return spawn(how.file, how.args, {
+      windowsVerbatimArguments: how.windowsVerbatimArguments,
+      cwd,
+      detached: true,
+      stdio: ['ignore', 'ignore', fd],
+      windowsHide: true,
+    });
+  } finally {
+    closeSync(fd);
+  }
+};
+
 /**
- * Starts a command from PATH in cwd, as `run` finds it and without a shell, in a process group of its own that outlives this
+ * Starts a command from PATH in cwd, as `run` finds it, in a process group of its own that outlives this
  * app: a bench run, which records its own outcome. A command that exits with a failure in its first moments, as one refusing its
  * picks does, fails with what it said; its stderr goes to a file, so the command keeps writing after this app ends.
  */
 export const startIn =
   (cwd: string): Start =>
   (command, args) => {
-    const file = onPath(command, process.env['PATH'], process.platform, runnable);
-    if (file === null) return Promise.resolve(null);
+    const how = resolveCommand(command, args);
+    if (how === null) return Promise.resolve(null);
     return new Promise((resolve) => {
       const folder = mkdtempSync(join(tmpdir(), 'cedarloom-start-'));
       const log = join(folder, 'stderr');
@@ -191,12 +221,7 @@ export const startIn =
       };
       let child: ReturnType<typeof spawn>;
       try {
-        const fd = openSync(log, 'w', 0o600);
-        try {
-          child = spawn(file, args, { cwd, detached: true, stdio: ['ignore', 'ignore', fd], windowsHide: true });
-        } finally {
-          closeSync(fd);
-        }
+        child = startLogged(how, cwd, log);
       } catch (error) {
         clearTimeout(timer);
         cleanup();
@@ -283,15 +308,21 @@ export const alive = async (pid: number, started: string): Promise<boolean> => {
 const STDERR_KEPT = 64 * 1024;
 
 /**
- * Starts a command from PATH in cwd, as `run` finds it and without a shell, in a process group of its own, so a stop ends
+ * Starts a command from PATH in cwd, as `run` finds it, in a process group of its own, so a stop ends
  * `cedarloom` and the `ext run` it starts, which then stops the extension's group.
  */
 export const spawnIn =
   (cwd: string): Spawn =>
   (command, args) => {
-    const file = onPath(command, process.env['PATH'], process.platform, runnable);
-    if (file === null) return null;
-    const child = spawn(file, args, { cwd, detached: true, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    const how = resolveCommand(command, args);
+    if (how === null) return null;
+    const child = spawn(how.file, how.args, {
+      windowsVerbatimArguments: how.windowsVerbatimArguments,
+      cwd,
+      detached: true,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
     let stderr = '';
     child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
       if (stderr.length < STDERR_KEPT) stderr += chunk.slice(0, STDERR_KEPT - stderr.length);
@@ -310,6 +341,17 @@ export const spawnIn =
       },
       stop: () => {
         if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+        if (process.platform === 'win32') {
+          execFile(
+            systemTool('taskkill.exe'),
+            ['/T', '/F', '/PID', String(child.pid)],
+            { windowsHide: true, timeout: 10000 },
+            (error) => {
+              if (error) child.kill();
+            },
+          );
+          return;
+        }
         try {
           process.kill(-child.pid, 'SIGTERM');
         } catch {
