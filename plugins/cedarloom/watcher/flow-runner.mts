@@ -22,7 +22,7 @@ import { fingerprintOf } from '../core/fingerprint.mts';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { buildFor, configFacts, gitEnv, modelFloors, type OwnerPaths, Refused, resolveConfig } from '../core/config.mts';
-import { workerHost } from '../providers/session/registry.mts';
+import { workerTools } from '../providers/session/registry.mts';
 import type { Command } from '../providers/sandbox/contract.mts';
 import { srt, srtStep } from '../providers/sandbox/registry.mts';
 import { GROUP_RUN, groupEnd, groupNonce, MAX_OUTPUT, stepEnv } from '../core/point-step.mts';
@@ -59,7 +59,7 @@ import { admitted, capabilitiesOf, endWaits, provider, queue, resolveRoomBeforeS
 import { sessionOf } from '../shared/order.mts';
 import { nonColabCandidates } from './colab-routing.mts';
 import { gitFolderState, snapshotWorktree, verifyWriteAccess, type WorktreeSnapshot } from './write-access.mts';
-const { excludeIn, sandboxOrigin, clearRun, excluded: EXCLUDED, pullRequestFields: PR_FIELDS } = workerHost;
+const { excludeIn, sandboxOrigin, clearRun, excluded: EXCLUDED, pullRequestFields: PR_FIELDS } = workerTools;
 
 // The plugin's folder, which a static script's path is relative to.
 const PLUGIN = fileURLToPath(new URL('..', import.meta.url));

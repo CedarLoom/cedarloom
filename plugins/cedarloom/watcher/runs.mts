@@ -5,7 +5,7 @@ import { closeSync, openSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startTime } from '../core/lock.mts';
-import { workerHost } from '../providers/session/registry.mts';
+import { running as workerRuns } from '../providers/session/registry.mts';
 import { AGENTS, type Agent } from '../providers/agent/contract.mts';
 import { budget } from '../core/registry.mts';
 import { burn, parseUsageSamples } from '../shared/account-usage.mts';
@@ -26,7 +26,6 @@ import { listRuns } from '../core/journal.mts';
 import { isFlowRun } from './flow-runner.mts';
 import { backgroundRun } from './background.mts';
 import type { Status } from '../providers/session/contract.mts';
-const { running: workerRuns } = workerHost;
 
 // Queues the start of the analysis of repo (pollAnalyze), after the ready issues: while no pickable ready issue of repo waits
 // (readyWaits), no background trigger's run of it is open (backgroundRun), build's Claude candidates have room under the cap, the candidate's usage room is above MIN_ROOM (unknown room counts as room) and its

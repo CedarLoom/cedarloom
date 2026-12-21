@@ -1,5 +1,5 @@
 // Colab routine-job routing for the watcher (docs/providers/colab.md): a routine job whose level lists an `opencode` `colab/<repo id>`
-// candidate runs as a local OpenCode worker against the Colab model server (providers/model/colab.mts), which serves the model alone.
+// candidate runs as a local OpenCode worker against the Colab model server (the model registry's COLAB_SERVER), which serves the model alone.
 // - Planning (`planColabRoutine`) checks eligibility with no side effect: no GPU starts while a job is only being admitted.
 // - Provisioning (`provisionColabRoutine`) runs right before a start: a server that answers takes the job, a starting one holds it, and
 //   a start that failed (no GPU free, a model that does not load) sends routine jobs to the level's other models for COLAB_COOLDOWN_MS.

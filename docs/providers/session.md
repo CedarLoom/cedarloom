@@ -96,7 +96,10 @@ A session provider is one command with five required subcommands (`capabilities`
 
 ## Worker host
 
-Besides the command, the watcher calls the worker host of `providers/session/contract.mts` (`WorkerHost`) in its own process: whether a job's worker still runs, its `job.json`, the containers its worker started, what keeps its worktree from cleanup, and the worker files in the worktree. `providers/session/registry.mts` holds the host the built-in `plain`, `terminal` and `orca` share, as each runs its workers as local processes in worktrees of this machine. The watcher uses that host for an extension's session provider too.
+Besides the command, the watcher calls two things of `providers/session/contract.mts` in its own process, from `providers/session/registry.mts`:
+
+- `WorkerHost`, one per provider: whether a job's worker still runs. `plain` reads the process its `job.json` records; `terminal`, `orca` and an extension's provider cannot tell from this machine, and the watcher counts their workers as running until their `status` says otherwise.
+- `WorkerTools`, shared by every provider's jobs: the containers a job's worker started, what keeps its worktree from cleanup, and the worker files in the worktree.
 
 ## Shared dev container image
 

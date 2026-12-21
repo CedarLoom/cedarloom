@@ -14,7 +14,7 @@ import { dirname, isAbsolute, join, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { levelAt } from '../core/config.mts';
-import { workerHost } from '../providers/session/registry.mts';
+import { appBotLogin, configuredApp, program, workerHost, workerTools } from '../providers/session/registry.mts';
 import { imageRepository } from '../providers/sandbox/registry.mts';
 import { PROVIDERS, type SessionLink, type Status } from '../providers/session/contract.mts';
 import type { Kept as Refused } from '../providers/session/contract.mts';
@@ -50,7 +50,7 @@ import { agentPost } from '../core/thread.mts';
 import { closeDone, continueLimited, defaulted, isTaken, labelTimes, late, limitEnd, setAside, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
 import { markRed } from './red.mts';
 import { emptyColabPool, reapIdleColabSession, syncColabPool } from './colab-routing.mts';
-import { colabFolder, COLAB_SESSION } from '../providers/model/registry.mts';
+import { COLAB_SERVER, colabFolder, COLAB_SESSION } from '../providers/model/registry.mts';
 import { flowHooks, holdRunSlots, openBlockers, resolveClass, settleFlowRuns, taskRisk } from './issues.mts';
 import { gradeModels, storedSources } from '../core/model-override.mts';
 import { OVERRIDES, readOverrides, type Stored, storedOf } from './overrides.mts';
@@ -60,7 +60,7 @@ import { endAnalysis, pollLeftover, stopLeftover } from './runs.mts';
 import { ALERT_POLL, counted, countJob, pollRepo, retireClosed } from './poll.mts';
 import { refreshViews } from '../extensions/views.mts';
 import { startTime } from '../core/lock.mts';
-const { appBotLogin, configuredApp, result: RESULT, jobContainers, removeContainers, program, readJob, running: workerRuns } = workerHost;
+const { result: RESULT, jobContainers, removeContainers } = workerTools;
 
 // The least time between the end of a poll and one a change or `poll` wakes early, so they cost at most a poll a minute (docs/watcher/index.md#change-probe).
 const HINT_GAP = 60_000;
@@ -82,7 +82,6 @@ const HANDBACK_USAGE = 'handback <owner/repo#n> [--push | --discard] [--stage bu
 const GATE_USAGE = 'gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>]';
 const CANCEL_USAGE = 'cancel <owner/repo#n>';
 const SELF = fileURLToPath(import.meta.url);
-const COLAB_SERVER = fileURLToPath(new URL('../providers/model/colab.mts', import.meta.url));
 onRateLimit((line) => log(line, 'warn'));
 // An owner's cap lasts while a job of its task is in jobs.json and its pull request has not merged or closed. caps.json is read again
 // here, so a cap that `cap` set during the poll stays; an unreadable one, which the poll's read logged, is left as it is. Only a poll
@@ -1369,7 +1368,7 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
     const covered = new Set([...repos.values()].map(([repo, path]) => cloneDir(repo, path)).filter((dir) => existsSync(dir)).map((dir) => imageRepository(dir)));
     const roots = PROVIDERS.map((name) => join(DIR, '..', 'session', name));
     const jobs = jobsAt(roots);
-    const lines = removals(removeContainers(staleContainers(jobContainers(roots, undefined, (folder) => { const held = jobs.jobsOf(folder); return held.length === 1 ? held[0]?.id : undefined; }), Date.now(), plain, jobs, (id) => workerRuns(readJob(plain, id))), { watched: covered, engines: containerEngine === null ? [] : [containerEngine] }));
+    const lines = removals(removeContainers(staleContainers(jobContainers(roots, undefined, (folder) => { const held = jobs.jobsOf(folder); return held.length === 1 ? held[0]?.id : undefined; }), Date.now(), plain, jobs, (id) => workerHost('plain').alive(id) === true), { watched: covered, engines: containerEngine === null ? [] : [containerEngine] }));
     if (lines.length) log(`cleanup: worker containers: ${lines.join('; ')}`);
   } catch (e) { log(`cleanup: worker containers: ${message(e)}`, 'warn'); }
   for (const engine of ['podman', 'docker']) {
@@ -1399,10 +1398,9 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
 // The workers of jobs.json still alive, for an end line: those not handled, stopped, ended or waiting after a usage limit, a plain
 // worker only while its process runs.
 function alive(): string {
-  const plain = join(DIR, '..', 'session', 'plain');
-  const runs = (j: Job) => { try { return workerRuns(readJob<{ pid: number; started: string }>(plain, j.job)); } catch { return false; } };
+  const runs = (j: Job) => { try { return workerHost(j.sessionProvider).alive(j.job) !== false; } catch { return false; } };
   try {
-    const n = readJobs().jobs.filter((j) => !j.handled && !j.stopped && !j.ended && !j.limited && (j.sessionProvider !== 'plain' || runs(j))).length;
+    const n = readJobs().jobs.filter((j) => !j.handled && !j.stopped && !j.ended && !j.limited && runs(j)).length;
     return `${n} worker${n === 1 ? '' : 's'} alive`;
   } catch (e) { return `workers alive not read: ${message(e)}`; }
 }
