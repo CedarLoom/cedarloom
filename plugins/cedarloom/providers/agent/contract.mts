@@ -81,7 +81,9 @@ export const runs = (name: string, mode: string) => name === 'claude' || ((AGENT
 
 // The worker a session provider's start options name; throws a usage error for a value its agent does not take.
 export function workerOf(values: { agent?: string | undefined; 'permission-mode'?: string | undefined; model?: string | undefined; effort?: string | undefined }): Worker {
-  const { agent: name, 'permission-mode': mode, model, effort } = values;
+  const { agent: name, 'permission-mode': mode, model } = values;
+  // A flow step, bench configuration or start command may name a model and no effort: Claude's 5.6 models default to medium.
+  const effort = values.effort ?? (name === 'claude' && model !== undefined ? 'high' : undefined);
   if (!(AGENTS as readonly string[]).includes(name as string)) throw new Error(`usage: --agent must be one of ${AGENTS.join(', ')}`);
   const a = name as Agent;
   if (mode !== undefined && !(WORKER_MODES.includes(mode) && runs(a, mode))) throw new Error(`usage: --permission-mode must be one of ${(a === 'claude' ? WORKER_MODES : UNATTENDED).join(', ')} for ${a}`);
