@@ -14,7 +14,7 @@ import {
   ScoreUnscored,
 } from '@cedarloom/core';
 import { type Exec } from './command-runner.ts';
-import type { Opened } from './store.ts';
+import type { Opened } from './opened.ts';
 import { printed, type RepoScope, scopeFlags, whole } from './command-output.ts';
 
 /** Each rubric scorer's graded and passed runs per UTC day of the window for the scope, its run tokens and the failed runs, from `cedarloom scores --json`. */

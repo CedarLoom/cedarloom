@@ -6,7 +6,7 @@ description: Install the CedarLoom app, open a project in your browser and find 
 
 # Getting started
 
-The CedarLoom app shows your project in your browser: its checks, the changes recorded for it, and what CedarLoom's watcher does. A change is a recorded edit CedarLoom made to files in the project, which the app can undo. The app belongs to CedarLoom, the [cedarloom plugin](/) for Claude Code, Codex, Antigravity and OpenCode, and works without it.
+The CedarLoom app shows your project in your browser: its checks, what CedarLoom did and what its watcher does. The app belongs to CedarLoom, the [cedarloom plugin](/) for Claude Code, Codex, Antigravity and OpenCode, and works without it.
 
 ## Install
 
@@ -37,14 +37,10 @@ http://127.0.0.1:<port>/#t=<token>
 - The port is a free one, picked at each start. `--port <n>` sets it (see the [options](/app/web-ui#options)).
 - It runs until you press Ctrl+C.
 
-The first view, [Home](/app/web-ui#home), says what needs you. [Health](/app/web-ui#health) checks Node.js and the project. Every other view but [Changes](/app/web-ui#changes) and [Bench](/app/web-ui#bench) needs the [`cedarloom` command](/app/web-ui#the-cedarloom-command). [Web UI](/app/web-ui) shows each view.
+The first view, [Home](/app/web-ui#home), says what needs you. [Health](/app/web-ui#health) checks Node.js and the project. Every other view but [Bench](/app/web-ui#bench) needs the [`cedarloom` command](/app/web-ui#the-cedarloom-command). [Web UI](/app/web-ui) shows each view.
 
 ## Where state lives
 
-A change and its undo write only below `.claude/` and `.cedarloom/workflows/` in the project.
-
-Outside the project, the app keeps one change store per project in its state folder:
+The app writes nothing to your project. Its state folder holds only the short-lived start page that carries the one-time token:
 
 - The state folder is `CEDARLOOM_STATE_DIR` when it is set, else `cedarloom` in `XDG_STATE_HOME`, else `~/.local/state/cedarloom` on Linux and macOS and `%LOCALAPPDATA%\cedarloom` on Windows.
-- Each project has a folder in it named by the first 16 hex digits of the SHA-256 of the project's real path, such as `~/.local/state/cedarloom/12183021ea22b532/`.
-- That folder holds `runs.sqlite`, the changes and their steps; `backups/<change>/`, the files a change replaced or deleted, which undo puts back; and `lock.sqlite`, which lets one process change the store at a time.

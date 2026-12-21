@@ -6,7 +6,7 @@ import {
   target,
   accessible,
   type Answers,
-  changesWith,
+  viewWith,
   accessibleIn,
   inBothSchemes,
   tasksView,
@@ -64,7 +64,7 @@ const benchRunAnswers = () => {
 test('the bench view names its picks or says the top two are not separable, plots each configuration on the chosen axes and shows another suite', async ({
   page,
 }) => {
-  await changesWith(
+  await viewWith(
     page,
     {
       'GET /api/bench': () => [200, { runs: benchRuns, state: null, findings: [] }],
@@ -157,7 +157,7 @@ test('the bench Run panel plans the picked tasks and configurations in a clone, 
   page,
 }) => {
   const bodies: { path: string; body: unknown }[] = [];
-  await changesWith(page, benchRunAnswers(), '/bench');
+  await viewWith(page, benchRunAnswers(), '/bench');
   page.on('request', (request) => {
     if (request.method() === 'POST')
       bodies.push({ path: new URL(request.url()).pathname, body: request.postDataJSON() });
@@ -199,7 +199,7 @@ test('the bench Compare panel shows per risk class the pick or what would decide
   page,
 }) => {
   let sent: unknown;
-  await changesWith(
+  await viewWith(
     page,
     {
       ...benchRunAnswers(),
@@ -329,7 +329,7 @@ test('the Bench view says its feature is off, what it does, and turns it on in t
 }) => {
   let sent: unknown;
   let on = false;
-  await changesWith(
+  await viewWith(
     page,
     {
       'GET /api/bench': () => [200, { runs: [], state: null, findings: [] }],
@@ -376,7 +376,7 @@ test('a feature is off notice shows the reason of a refused change, and disables
 }) => {
   const reason = 'not written: the loader refuses the result';
   let features = featuresOf(false, 'user');
-  await changesWith(
+  await viewWith(
     page,
     {
       'GET /api/bench': () => [200, { runs: [], state: null, findings: [] }],

@@ -1,0 +1,86 @@
+import { expect, test } from '@playwright/test';
+import { appServer } from './app-server.ts';
+import { accessibleInBoth, type Answers, target, viewWith } from './fixtures.ts';
+
+const served = appServer();
+test.beforeAll(() => {
+  target.url = served();
+});
+
+const at = (minutes: number): string => new Date(Date.parse('2026-12-11T14:20:00.000Z') - minutes * 60_000).toISOString();
+const action = (minutes: number, extra: object) => ({
+  at: at(minutes),
+  kind: 'action',
+  actor: 'cli',
+  repo: null,
+  command: 'config set',
+  target: 'user daysKept',
+  outcome: 'ok',
+  reason: null,
+  config: null,
+  ...extra,
+});
+const edit = { scope: 'user', key: 'daysKept', before: 14, after: 7, redacted: false };
+const secret = { scope: 'user', key: 'notify.ntfy', before: null, after: null, redacted: true };
+const entries = [
+  action(5, { actor: 'app', config: edit }),
+  action(30, { target: 'user notify.ntfy', config: secret }),
+  action(60, { command: 'cap', target: 'acme/app#5', repo: 'acme/app', outcome: 'refused', reason: 'no job is running' }),
+  {
+    at: at(90),
+    kind: 'task',
+    actor: 'watcher',
+    repo: 'acme/site',
+    command: 'closed',
+    target: 'acme/site#7',
+    outcome: 'merged',
+    reason: null,
+    config: null,
+  },
+];
+const answers: Answers = { 'GET /api/history': () => [200, { entries }] };
+
+test('history: lists what was done and filters by actor and kind', async ({ page }) => {
+  await viewWith(page, answers, '/history');
+  const rows = page.getByRole('main').getByRole('row');
+  await expect(rows).toHaveCount(5);
+  await page.getByLabel('Actor').selectOption('watcher');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(1)).toContainText('acme/site#7');
+  await page.getByLabel('Actor').selectOption('all');
+  await page.getByLabel('Kind').selectOption('action');
+  await expect(rows).toHaveCount(4);
+  await accessibleInBoth(page);
+});
+
+test('history: a config write shows its values before and after, and revert sends the entry to the server', async ({
+  page,
+}) => {
+  const sent: unknown[] = [];
+  await viewWith(
+    page,
+    {
+      ...answers,
+      'POST /api/history/revert': async (request) => {
+        sent.push(request.postDataJSON());
+        return [200, { output: 'written\n' }];
+      },
+    },
+    '/history',
+  );
+  await page.getByRole('button', { name: /^Details config set user daysKept/ }).first().click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('- 14');
+  await expect(dialog).toContainText('+ 7');
+  await dialog.getByRole('button', { name: 'Revert this change' }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent).toEqual([{ at: entries[0]?.at, target: 'user daysKept' }]);
+});
+
+test('history: a secret value is not shown and has no revert', async ({ page }) => {
+  await viewWith(page, answers, '/history');
+  await page.getByRole('button', { name: /^Details config set user notify.ntfy/ }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('The value is a secret and is not shown.');
+  await expect(dialog.getByRole('button', { name: 'Revert this change' })).toHaveCount(0);
+});

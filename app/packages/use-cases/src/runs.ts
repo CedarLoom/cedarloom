@@ -11,7 +11,7 @@ import {
 } from '@cedarloom/core';
 import { type ArtifactType, artifactType } from './artifact-type.ts';
 import { type Exec, type ExecBytes } from './command-runner.ts';
-import type { Opened } from './store.ts';
+import type { Opened } from './opened.ts';
 import { failed, whole } from './command-output.ts';
 
 /**

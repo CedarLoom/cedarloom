@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
-import { target, changesWith, machine, accessibleInBoth, extensionFixture, extensions, postsOf } from './fixtures.ts';
+import { target, viewWith, machine, accessibleInBoth, extensionFixture, extensions, postsOf } from './fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -27,7 +27,7 @@ test('plugins page installed: marks unapproved extensions and supports update, t
 }) => {
   const sent = postsOf(page);
   const initialList = extensionFixture('ext-list.json');
-  await changesWith(
+  await viewWith(
     page,
     {
       ...extensions,
@@ -71,7 +71,7 @@ test('plugins page installed: lists each action the app runs without asking, and
   page,
 }) => {
   const sent = postsOf(page);
-  await changesWith(
+  await viewWith(
     page,
     {
       ...extensions,
@@ -100,7 +100,7 @@ test('plugins page approved and add from url: catalog installs with one confirm,
     ...(Array.isArray(initialList) ? initialList : []),
     { id: 'changelog', version: '0.1.0', approved: true, catalog: 'match', views: [], actions: [], settings: [] },
   ];
-  await changesWith(
+  await viewWith(
     page,
     {
       ...extensions,
@@ -152,7 +152,7 @@ test('inventory: Plugins lists the skills, hooks, rules and approved extensions 
     ],
     extensions: [{ id: 'ponytail', version: '0.2.0' }],
   };
-  await changesWith(page, { ...machine, 'GET /api/inventory': () => [200, inventory] }, '/plugins?tab=inventory');
+  await viewWith(page, { ...machine, 'GET /api/inventory': () => [200, inventory] }, '/plugins?tab=inventory');
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { name: 'Skills' })).toBeVisible();
   await expect(main.getByText('kaizen', { exact: true })).toBeVisible();
@@ -172,7 +172,7 @@ test('inventory: Plugins lists the skills, hooks, rules and approved extensions 
 
 test('inventory: each empty part of the inventory says so', async ({ page }) => {
   const empty = { skills: [], hooks: [], rules: [], extensions: [] };
-  await changesWith(page, { ...machine, 'GET /api/inventory': () => [200, empty] }, '/plugins?tab=inventory');
+  await viewWith(page, { ...machine, 'GET /api/inventory': () => [200, empty] }, '/plugins?tab=inventory');
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { level: 2 })).toHaveCount(4);
   await expect(main.getByRole('table')).toHaveCount(0);

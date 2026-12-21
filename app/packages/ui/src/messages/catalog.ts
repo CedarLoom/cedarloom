@@ -148,15 +148,6 @@ export const MESSAGE_IDS = [
   'ui.cap.open',
   'ui.cap.open-task',
   'ui.cap.tokens',
-  'ui.change.empty',
-  'ui.change.status',
-  'ui.changes.back',
-  'ui.changes.clones',
-  'ui.changes.docs',
-  'ui.changes.empty',
-  'ui.changes.intro',
-  'ui.changes.no-clones',
-  'ui.changes.refresh',
   'ui.chart.week',
   'ui.checks',
   'ui.checks.bots',
@@ -227,8 +218,6 @@ export const MESSAGE_IDS = [
   'ui.details.tool.none',
   'ui.details.tool.section',
   'ui.details.tool.tile',
-  'ui.diff',
-  'ui.diff.withheld',
   'ui.doctor.plugin',
   'ui.doctor.status',
   'ui.empty',
@@ -489,6 +478,16 @@ export const MESSAGE_IDS = [
   'ui.health.reason',
   'ui.health.section',
   'ui.health.tab',
+  'ui.history.actor',
+  'ui.history.details',
+  'ui.history.filter',
+  'ui.history.kind',
+  'ui.history.no-details',
+  'ui.history.none',
+  'ui.history.outcome',
+  'ui.history.redacted',
+  'ui.history.revert',
+  'ui.history.reverted',
   'ui.hold.action',
   'ui.hold.action-task',
   'ui.home.before',
@@ -572,8 +571,6 @@ export const MESSAGE_IDS = [
   'ui.nav.open',
   'ui.never',
   'ui.never.detail',
-  'ui.operation.kind',
-  'ui.operation.status',
   'ui.overview.health',
   'ui.overview.merged',
   'ui.overview.never',
@@ -907,13 +904,6 @@ export const MESSAGE_IDS = [
   'ui.triggers.toggle-aria',
   'ui.triggers.toggled',
   'ui.triggers.unsupported',
-  'ui.undo',
-  'ui.undo.apply',
-  'ui.undo.done',
-  'ui.undo.nothing',
-  'ui.undo.recorded',
-  'ui.undo.settle',
-  'ui.undo.settled',
   'ui.unreachable',
   'ui.uptime.band',
   'ui.uptime.band.planned',
@@ -1108,15 +1098,6 @@ export interface MessagePlaceholders {
   'ui.cap.open': 'action';
   'ui.cap.open-task': 'action' | 'task';
   'ui.cap.tokens': never;
-  'ui.change.empty': never;
-  'ui.change.status': 'status';
-  'ui.changes.back': never;
-  'ui.changes.clones': never;
-  'ui.changes.docs': never;
-  'ui.changes.empty': never;
-  'ui.changes.intro': never;
-  'ui.changes.no-clones': never;
-  'ui.changes.refresh': never;
   'ui.chart.week': 'week';
   'ui.checks': 'checks';
   'ui.checks.bots': 'checks';
@@ -1187,8 +1168,6 @@ export interface MessagePlaceholders {
   'ui.details.tool.none': never;
   'ui.details.tool.section': 'section';
   'ui.details.tool.tile': 'tile';
-  'ui.diff': never;
-  'ui.diff.withheld': 'reason';
   'ui.doctor.plugin': never;
   'ui.doctor.status': 'status';
   'ui.empty': never;
@@ -1449,6 +1428,16 @@ export interface MessagePlaceholders {
   'ui.health.reason': 'key' | 'reason';
   'ui.health.section': 'section';
   'ui.health.tab': 'tab';
+  'ui.history.actor': 'actor';
+  'ui.history.details': never;
+  'ui.history.filter': 'filter';
+  'ui.history.kind': 'kind';
+  'ui.history.no-details': never;
+  'ui.history.none': never;
+  'ui.history.outcome': 'outcome';
+  'ui.history.redacted': never;
+  'ui.history.revert': never;
+  'ui.history.reverted': never;
   'ui.hold.action': 'action';
   'ui.hold.action-task': 'action' | 'task';
   'ui.home.before': 'count';
@@ -1532,8 +1521,6 @@ export interface MessagePlaceholders {
   'ui.nav.open': never;
   'ui.never': never;
   'ui.never.detail': never;
-  'ui.operation.kind': 'kind';
-  'ui.operation.status': 'status';
   'ui.overview.health': 'item';
   'ui.overview.merged': 'since';
   'ui.overview.never': never;
@@ -1867,13 +1854,6 @@ export interface MessagePlaceholders {
   'ui.triggers.toggle-aria': 'name';
   'ui.triggers.toggled': 'scope' | 'state';
   'ui.triggers.unsupported': never;
-  'ui.undo': never;
-  'ui.undo.apply': never;
-  'ui.undo.done': 'change';
-  'ui.undo.nothing': never;
-  'ui.undo.recorded': 'change';
-  'ui.undo.settle': never;
-  'ui.undo.settled': never;
   'ui.unreachable': never;
   'ui.uptime.band': 'down' | 'restarts' | 'running';
   'ui.uptime.band.planned': 'down' | 'planned' | 'restarts' | 'running';

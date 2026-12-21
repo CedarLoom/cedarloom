@@ -44,6 +44,8 @@ const answers = {
     JSON.stringify({ ...JSON.parse(recorded('resources.json')), ...JSON.parse(recorded('resources-past.json')) }),
   // choices --json --since <window>: the recorded defaults, whatever the window.
   'choices --json': () => recorded('choices.json'),
+  // history --json [--since <window>]: the recorded entries, whatever the window.
+  'history --json': () => recorded('history.json'),
   'queue move': () => `1. ${args[2]}\n`,
   // model --json, and model set or clear --json: the recorded overrides, whatever the edit.
   'model --json': () => recorded('model.json'),

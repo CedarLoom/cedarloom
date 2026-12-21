@@ -7,6 +7,7 @@ import {
   CostReport,
   FeatureStates,
   Flow,
+  History,
   Improvements,
   LogRead,
   MishapLog,
@@ -14,9 +15,6 @@ import {
   OwnerStepsResult,
   ProposalList,
   ProjectStates,
-  Change,
-  ChangeDiff,
-  ChangeList,
   RubricScores,
   RunListResult,
   SettingsRead,
@@ -24,7 +22,6 @@ import {
   WatchedRepos,
   StartQueueResult,
   TaskList,
-  UndoPreview,
   UsageResult,
   WatcherOverviewResult,
   WatcherRunsResult,
@@ -63,143 +60,6 @@ import {
   improvements,
   mishaps,
 } from './showcase-watcher.ts';
-
-// The local changes of the project: notes workflows added and changed, a bot install that failed, and an undo.
-const CHANGE = '3f6c2a91-5d0e-4b7a-9c1f-8e2d4a6b0c13';
-const HASH = (seed: string): string => seed.repeat(64).slice(0, 64);
-const edited = {
-  id: CHANGE,
-  kind: 'apply',
-  action: 'workflow.edit',
-  subject: 'release-notes',
-  status: 'done',
-  startedAt: '2026-12-09T10:31:02.000Z',
-  endedAt: '2026-12-09T10:31:03.000Z',
-  undoes: null,
-  undoneBy: null,
-} as const;
-const changes = [
-  {
-    id: '9a41e7c2-0b3d-4f58-a6e9-1c7d2b5f8e04',
-    kind: 'undo',
-    action: 'undo',
-    subject: '71d0b5e3-2c9a-4e16-8f4b-a3e5c7d9b210',
-    status: 'done',
-    startedAt: '2026-12-11T13:58:04.000Z',
-    endedAt: '2026-12-11T13:58:05.000Z',
-    undoes: '71d0b5e3-2c9a-4e16-8f4b-a3e5c7d9b210',
-    undoneBy: null,
-  },
-  {
-    id: '71d0b5e3-2c9a-4e16-8f4b-a3e5c7d9b210',
-    kind: 'apply',
-    action: 'workflow.off',
-    subject: 'nightly-triage',
-    status: 'done',
-    startedAt: '2026-12-11T09:12:40.000Z',
-    endedAt: '2026-12-11T09:12:41.000Z',
-    undoes: null,
-    undoneBy: '9a41e7c2-0b3d-4f58-a6e9-1c7d2b5f8e04',
-  },
-  {
-    id: 'c25e8f17-6a4b-4d93-b0e2-5f9a1c3d7e68',
-    kind: 'apply',
-    action: 'bot.install',
-    subject: 'reviewer',
-    status: 'failed',
-    startedAt: '2026-12-10T16:44:19.000Z',
-    endedAt: '2026-12-10T16:44:21.000Z',
-    undoes: null,
-    undoneBy: null,
-  },
-  edited,
-  {
-    id: 'e8b39d24-7f1c-4a05-9d6e-2b8c0a4f1d57',
-    kind: 'apply',
-    action: 'workflow.new',
-    subject: 'release-notes',
-    status: 'done',
-    startedAt: '2026-12-04T15:07:55.000Z',
-    endedAt: '2026-12-04T15:07:56.000Z',
-    undoes: null,
-    undoneBy: null,
-  },
-];
-const WORKFLOW = '.claude/workflows/release-notes.md';
-const BEFORE = `# Release notes
-
-Collect the merged pull requests since the last tag and group them by label.
-Write the notes to CHANGELOG.md.
-`;
-const AFTER = `# Release notes
-
-Collect the merged pull requests since the last tag and group them by label.
-Name each contributor once, under the change they made.
-Write the notes to CHANGELOG.md and open a pull request with them.
-`;
-const change = {
-  ...edited,
-  planHash: HASH('7c'),
-  operations: [
-    {
-      kind: 'replace',
-      path: WORKFLOW,
-      beforeHash: HASH('a1'),
-      afterHash: HASH('b2'),
-      status: 'done',
-      entries: null,
-      mode: null,
-      madeFolders: 0,
-    },
-    {
-      kind: 'create',
-      path: '.claude/workflows/release-notes.schedule.json',
-      beforeHash: null,
-      afterHash: HASH('c3'),
-      status: 'done',
-      entries: null,
-      mode: null,
-      madeFolders: 0,
-    },
-  ],
-  generatedFrom: [],
-};
-const SCHEDULE = '{\n  "cron": "0 7 * * MON",\n  "branch": "main"\n}\n';
-const diff = {
-  steps: [
-    {
-      path: WORKFLOW,
-      diff: `--- a/${WORKFLOW}\n+++ b/${WORKFLOW}\n@@ -1,4 +1,5 @@\n # Release notes\n \n Collect the merged pull requests since the last tag and group them by label.\n-Write the notes to CHANGELOG.md.\n+Name each contributor once, under the change they made.\n+Write the notes to CHANGELOG.md and open a pull request with them.\n`,
-    },
-    {
-      path: '.claude/workflows/release-notes.schedule.json',
-      diff: `--- /dev/null\n+++ b/.claude/workflows/release-notes.schedule.json\n@@ -0,0 +1,4 @@\n${SCHEDULE.trimEnd()
-        .split('\n')
-        .map((line) => `+${line}`)
-        .join('\n')}\n`,
-    },
-  ],
-};
-const undo = {
-  planHash: HASH('d4'),
-  plan: {
-    planHash: HASH('d4'),
-    operations: [
-      { kind: 'replace', path: WORKFLOW, beforeHash: HASH('b2'), afterHash: HASH('a1'), before: AFTER, after: BEFORE },
-      {
-        kind: 'delete',
-        path: '.claude/workflows/release-notes.schedule.json',
-        beforeHash: HASH('c3'),
-        afterHash: null,
-        before: SCHEDULE,
-        after: null,
-      },
-    ],
-    skipped: [],
-  },
-  refusals: [],
-  findings: [],
-};
 
 // What the projects read adds to each repository: its default branch, a merged pull request and a clean clone in step.
 const REPO_STATUS = {
@@ -502,11 +362,55 @@ export const ANSWERS: Record<string, unknown> = {
     ],
     findings: [],
   }),
-  'GET /api/changes': ChangeList.parse({ changes, repo: APP }),
-  [`GET /api/changes/${CHANGE}`]: Change.parse(change),
-  [`GET /api/changes/${CHANGE}/diff`]: ChangeDiff.parse(diff),
-  [`GET /api/changes/${CHANGE}/undo`]: UndoPreview.parse(undo),
+  'GET /api/history': History.parse({
+    entries: [
+      {
+        at: minutesBefore(12),
+        kind: 'action',
+        actor: 'app',
+        repo: null,
+        command: 'config set',
+        target: 'user daysKept',
+        outcome: 'ok',
+        reason: null,
+        config: { scope: 'user', key: 'daysKept', before: 14, after: 7, redacted: false },
+      },
+      {
+        at: minutesBefore(95),
+        kind: 'task',
+        actor: 'watcher',
+        repo: TIDE,
+        command: 'closed',
+        target: `${TIDE}#101`,
+        outcome: 'merged',
+        reason: null,
+        config: null,
+      },
+      {
+        at: minutesBefore(130),
+        kind: 'action',
+        actor: 'cli',
+        repo: APP,
+        command: 'cap',
+        target: `${APP}#91`,
+        outcome: 'refused',
+        reason: 'no job of the task is running',
+        config: null,
+      },
+      {
+        at: minutesBefore(210),
+        kind: 'choice',
+        actor: 'watcher',
+        repo: APP,
+        command: 'default taken',
+        target: `${APP}#89`,
+        outcome: null,
+        reason: 'a sensitive path changed',
+        config: null,
+      },
+    ],
+  }),
 };
 
-/** The task the task screenshot opens, and the change the change screenshot opens. */
-export const SHOWN = { task: `${TIDE}#101`, change: CHANGE, repo: TIDE, app: APP };
+/** The task the task screenshot opens. */
+export const SHOWN = { task: `${TIDE}#101`, repo: TIDE, app: APP };

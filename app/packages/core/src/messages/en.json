@@ -4,33 +4,6 @@
     "api.bad-request": ["The request is not valid."],
     "api.internal": ["Something went wrong in CedarLoom. The details are in the terminal where cedarloom-app runs."],
     "api.not-found": ["Not found."],
-    "apply.backup-failed": [
-      "The backup of ",
-      ["path"],
-      " failed (",
-      ["cause", "select", { "mismatch": ["the backup did not match the file when read back"], "other": [["cause"]] }],
-      "), so change ",
-      ["change"],
-      " stopped and the file was not changed."
-    ],
-    "apply.no-hard-links": [
-      ["path"],
-      " is on a volume without hard links, such as exFAT, FAT or some network shares. CedarLoom needs them to replace a file, or put one back, without leaving it half written. Move the project to a volume with hard links, such as APFS, NTFS or ext4."
-    ],
-    "apply.recovered": [["path"], " was left from the interrupted change ", ["change"], " and was settled."],
-    "apply.unsettled": [
-      "The interrupted change ",
-      ["change"],
-      " is not settled yet at ",
-      ["path"],
-      ", so nothing was changed. Check that CedarLoom may change the files there and that no link is on the way, then try again."
-    ],
-    "apply.write-mismatch": [
-      ["path"],
-      " does not match the plan after the write. Change ",
-      ["change"],
-      " stopped; the Changes view of cedarloom-app shows which steps were written."
-    ],
     "artifact.unknown": ["Run ", ["run"], " recorded no artifact ", ["id"], "."],
     "attention.check-failed": ["The check ", ["check"], " failed: ", ["detail"]],
     "attention.check-warned": ["The check ", ["check"], " warns: ", ["detail"]],
@@ -124,8 +97,6 @@
       ["path"],
       " is no bench run this app can read. Update cedarloom-app, then load this page again."
     ],
-    "change.already-undone": ["Change ", ["change"], " was already undone by change ", ["by"], "."],
-    "change.not-found": ["No change with the id ", ["change"], "."],
     "cli.bad-value": [["value"], " is not a valid value for ", ["flag"], "."],
     "cli.flag-conflict": ["These options cannot be used together: ", ["flags"], "."],
     "cli.internal": ["CedarLoom stopped on an unexpected error. Please report it with the output above."],
@@ -394,6 +365,12 @@
     "flow.invalid": ["Flow template is invalid: ", ["reason"]],
     "flow.size": ["Flow template exceeds the ", ["max"], "-byte limit."],
     "flow.unknown": ["Flow template ", ["id"], " was not found."],
+    "history.not-found": ["No action of ", ["target"], " at ", ["at"], " is in the history."],
+    "history.not-revertable": [
+      "The change to ",
+      ["target"],
+      " cannot be reverted here: only an edit of the user config can, and not one whose value was a secret or was not set before."
+    ],
     "journal.unreadable": [
       [
         "count",
@@ -406,74 +383,9 @@
       "."
     ],
     "node.version-unsupported": ["Node.js ", ["found"], " is running; CedarLoom needs Node.js ", ["required"], "."],
-    "plan.file-changed": [
-      ["path"],
-      " changed after CedarLoom read it, so CedarLoom did not overwrite it. Review the file, then run the command again."
-    ],
-    "plan.folder-denied": [
-      "The permissions of ",
-      ["denied"],
-      " keep CedarLoom from reading or writing ",
-      ["path"],
-      ", so it leaves ",
-      ["path"],
-      " as it is. Check those permissions, then try again."
-    ],
-    "plan.name-not-portable": [
-      ["path"],
-      " holds a name Windows does not keep as written (one with < > \" | ? * or a control character, a trailing dot or space, or a device name such as NUL), so the plan cannot be applied."
-    ],
-    "plan.name-too-long": [
-      "The path of ",
-      ["path"],
-      " leaves no room for the temporary names CedarLoom writes beside it, so the plan cannot be applied. Use shorter names, or a project folder with a shorter path."
-    ],
-    "plan.not-text": [
-      ["path"],
-      " is not a UTF-8 text file of at most 16 MiB, or CedarLoom may not read it. CedarLoom writes only text files it can read."
-    ],
-    "plan.path-nested": [
-      ["path"],
-      " and another path of the plan use one name as both a file and a folder, so the plan cannot be applied."
-    ],
-    "plan.path-outside-roots": [
-      ["path"],
-      " is outside the folders CedarLoom writes to (.claude/ and .cedarloom/workflows/)."
-    ],
-    "plan.path-through-file": [
-      "A folder on the way to ",
-      ["path"],
-      " is a file, so CedarLoom cannot write ",
-      ["path"],
-      "."
-    ],
-    "plan.spelling-clash": [
-      ["path"],
-      " and ",
-      ["other"],
-      " differ only in letter case or Unicode form, and this volume keeps them as two files. CedarLoom treats them as one path, so the plan cannot be applied."
-    ],
-    "plan.stale": ["The plan changed since it was shown. Review the new plan before you apply it."],
-    "plan.symlink": [["path"], " is a symbolic link. CedarLoom does not write through links."],
-    "plan.text-mismatch": [
-      "The new text of ",
-      ["path"],
-      " does not match the plan's hash, so the plan cannot be applied. Make the plan again."
-    ],
     "project.clone-unknown": [
       ["clone"],
       " is no watched repository whose clone the watcher works in, at the top folder of a Git working tree. Check cedarloom watch list."
-    ],
-    "project.path-unresolvable": [
-      "The real path of ",
-      ["path"],
-      " cannot be resolved, so CedarLoom cannot tell which state store belongs to this project. Nothing was changed."
-    ],
-    "recovery.skipped": [
-      ["path"],
-      " was left from the interrupted change ",
-      ["change"],
-      " and could not be settled: the filesystem refused a change there, or a link is on the way. No change is made until it is settled."
     ],
     "server.listen-failed": [
       "The server cannot listen on ",
@@ -520,52 +432,7 @@
       ["key"],
       " is no setting the Settings view can change in this config: cedarloom's config schema does not name it there, or it names an entry that config does not hold"
     ],
-    "store.locked": [
-      "The CedarLoom state store ",
-      ["path"],
-      " is in use by another CedarLoom process, for example a running cedarloom-app. Stop it, or make the change from the UI."
-    ],
-    "store.unreadable": ["The CedarLoom state store ", ["path"], " cannot be read or written."],
-    "store.version-unsupported": [
-      "The CedarLoom state store has version ",
-      ["found"],
-      ", and this version of CedarLoom reads only version ",
-      ["supported"],
-      "."
-    ],
     "trigger.refused": ["cedarloom triggers did not run for ", ["name"], ": ", ["reason"]],
-    "trigger.unknown": ["No flow trigger named ", ["name"], " is configured."],
-    "undo.backup-changed": [
-      "The backup of ",
-      ["path"],
-      " no longer matches its recorded hash, so the change cannot be undone."
-    ],
-    "undo.backup-missing": ["The backup of ", ["path"], " is missing, so the change cannot be undone."],
-    "undo.file-changed": [
-      ["path"],
-      " was edited after the change, so undo would lose that edit. Nothing was restored."
-    ],
-    "undo.replaced": [
-      "Change ",
-      ["change"],
-      " was undone again later by change ",
-      ["by"],
-      ", so an older undo of it can no longer be brought back."
-    ],
-    "undo.result-kept": [
-      ["path"],
-      " is still as change ",
-      ["change"],
-      " left it, and this undo would leave change ",
-      ["change"],
-      " counted as undone. Nothing was restored."
-    ],
-    "undo.unsettled": [
-      "Change ",
-      ["unsettled"],
-      " is still running, or it was interrupted and is not settled yet, so no undo of change ",
-      ["change"],
-      " is planned. Wait for it to end, or choose Settle to settle an interrupted change and plan the undo again."
-    ]
+    "trigger.unknown": ["No flow trigger named ", ["name"], " is configured."]
   }
 }

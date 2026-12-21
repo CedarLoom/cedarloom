@@ -9,11 +9,6 @@ export const MESSAGE_IDS = [
   'api.bad-request',
   'api.internal',
   'api.not-found',
-  'apply.backup-failed',
-  'apply.no-hard-links',
-  'apply.recovered',
-  'apply.unsettled',
-  'apply.write-mismatch',
   'artifact.unknown',
   'attention.check-failed',
   'attention.check-warned',
@@ -35,8 +30,6 @@ export const MESSAGE_IDS = [
   'bench.state-unreadable',
   'bench.truncated',
   'bench.unreadable',
-  'change.already-undone',
-  'change.not-found',
   'cli.bad-value',
   'cli.flag-conflict',
   'cli.internal',
@@ -79,23 +72,11 @@ export const MESSAGE_IDS = [
   'flow.invalid',
   'flow.size',
   'flow.unknown',
+  'history.not-found',
+  'history.not-revertable',
   'journal.unreadable',
   'node.version-unsupported',
-  'plan.file-changed',
-  'plan.folder-denied',
-  'plan.name-not-portable',
-  'plan.name-too-long',
-  'plan.not-text',
-  'plan.path-nested',
-  'plan.path-outside-roots',
-  'plan.path-through-file',
-  'plan.spelling-clash',
-  'plan.stale',
-  'plan.symlink',
-  'plan.text-mismatch',
   'project.clone-unknown',
-  'project.path-unresolvable',
-  'recovery.skipped',
   'server.listen-failed',
   'server.port-in-use',
   'session.cookie',
@@ -106,17 +87,8 @@ export const MESSAGE_IDS = [
   'setting.file',
   'setting.size',
   'setting.unknown',
-  'store.locked',
-  'store.unreadable',
-  'store.version-unsupported',
   'trigger.refused',
   'trigger.unknown',
-  'undo.backup-changed',
-  'undo.backup-missing',
-  'undo.file-changed',
-  'undo.replaced',
-  'undo.result-kept',
-  'undo.unsettled',
 ] as const;
 
 /**
@@ -128,11 +100,6 @@ export interface MessagePlaceholders {
   'api.bad-request': never;
   'api.internal': never;
   'api.not-found': never;
-  'apply.backup-failed': 'cause' | 'change' | 'path';
-  'apply.no-hard-links': 'path';
-  'apply.recovered': 'change' | 'path';
-  'apply.unsettled': 'change' | 'path';
-  'apply.write-mismatch': 'change' | 'path';
   'artifact.unknown': 'id' | 'run';
   'attention.check-failed': 'check' | 'detail';
   'attention.check-warned': 'check' | 'detail';
@@ -154,8 +121,6 @@ export interface MessagePlaceholders {
   'bench.state-unreadable': 'path';
   'bench.truncated': 'line' | 'path';
   'bench.unreadable': 'line' | 'path';
-  'change.already-undone': 'by' | 'change';
-  'change.not-found': 'change';
   'cli.bad-value': 'flag' | 'value';
   'cli.flag-conflict': 'flags';
   'cli.internal': never;
@@ -198,23 +163,11 @@ export interface MessagePlaceholders {
   'flow.invalid': 'reason';
   'flow.size': 'max';
   'flow.unknown': 'id';
+  'history.not-found': 'at' | 'target';
+  'history.not-revertable': 'target';
   'journal.unreadable': 'count';
   'node.version-unsupported': 'found' | 'required';
-  'plan.file-changed': 'path';
-  'plan.folder-denied': 'denied' | 'path';
-  'plan.name-not-portable': 'path';
-  'plan.name-too-long': 'path';
-  'plan.not-text': 'path';
-  'plan.path-nested': 'path';
-  'plan.path-outside-roots': 'path';
-  'plan.path-through-file': 'path';
-  'plan.spelling-clash': 'other' | 'path';
-  'plan.stale': never;
-  'plan.symlink': 'path';
-  'plan.text-mismatch': 'path';
   'project.clone-unknown': 'clone';
-  'project.path-unresolvable': 'path';
-  'recovery.skipped': 'change' | 'path';
   'server.listen-failed': 'error' | 'port';
   'server.port-in-use': 'port';
   'session.cookie': never;
@@ -225,15 +178,6 @@ export interface MessagePlaceholders {
   'setting.file': 'path' | 'reason';
   'setting.size': 'key' | 'max';
   'setting.unknown': 'key';
-  'store.locked': 'path';
-  'store.unreadable': 'path';
-  'store.version-unsupported': 'found' | 'supported';
   'trigger.refused': 'name' | 'reason';
   'trigger.unknown': 'name';
-  'undo.backup-changed': 'path';
-  'undo.backup-missing': 'path';
-  'undo.file-changed': 'path';
-  'undo.replaced': 'by' | 'change';
-  'undo.result-kept': 'change' | 'path';
-  'undo.unsettled': 'change' | 'unsettled';
 }

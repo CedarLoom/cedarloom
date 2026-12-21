@@ -85,17 +85,21 @@ export const timeoutFor = (command: Parameters<Exec>[0], args: readonly string[]
 };
 
 /**
- * The environment a command runs with, or undefined to inherit `base`: `cedarloom update` drops ORCA_PROVIDER_TREE so
- * a restarted watcher from an older CLI outlives the Orca session that started the app.
+ * The environment a command runs with, or undefined to inherit `base`: a cedarloom command gets CEDARLOOM_ACTOR=app, which
+ * its history records (but not `start` and `update`, whose watcher outlives the app), and `cedarloom update` loses ORCA_PROVIDER_TREE so a restarted watcher from an older CLI outlives the
+ * Orca session that started the app.
  */
 export const envFor = (
   command: Parameters<Exec>[0],
   args: readonly string[],
   base: NodeJS.ProcessEnv,
 ): NodeJS.ProcessEnv | undefined => {
-  if (command !== 'cedarloom' || args[0] !== 'update' || !('ORCA_PROVIDER_TREE' in base)) return undefined;
-  const { ORCA_PROVIDER_TREE: _dropped, ...rest } = base;
-  return rest;
+  if (command !== 'cedarloom') return undefined;
+  const env: NodeJS.ProcessEnv = { ...base, CEDARLOOM_ACTOR: 'app' };
+  if (args[0] === 'update') delete env['ORCA_PROVIDER_TREE'];
+  // The watcher started or updated from here runs workers, whose commands are not the app's.
+  if (args[0] === 'update' || args[0] === 'start') delete env['CEDARLOOM_ACTOR'];
+  return env;
 };
 
 const systemTool = (name: string) => win32.join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', name);

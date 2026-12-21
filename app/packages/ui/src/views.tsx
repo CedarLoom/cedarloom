@@ -1,5 +1,5 @@
 import './views.css';
-import { createLazyRoute, createRoute, createRouter, redirect, useSearch } from '@tanstack/react-router';
+import { createLazyRoute, createRoute, createRouter, useSearch } from '@tanstack/react-router';
 import { useClient } from './client-context.ts';
 import { Failed } from './load.tsx';
 import { text } from './message.ts';
@@ -7,14 +7,15 @@ import { isPluginsTab, type PluginsTab } from './plugins-tab.ts';
 import { isSettingsTab, type SettingsTab } from './settings-tab.ts';
 import {
   benchSearch,
-  type ChangesSearch,
+  type CloneSearch,
   type ChoicesSearch,
-  changesSearch,
   choicesSearch,
+  cloneSearch,
   costSearch,
   flowSearch,
   flowsSearch,
   heldSearch,
+  historySearch,
   inboxSearch,
   scoredTaskSearch,
   tasksSearch,
@@ -68,36 +69,10 @@ const routeTree = root.addChildren([
       createLazyRoute('/projects')({ component: () => <Projects client={useClient()} watched={useWatched()} /> }),
     ),
   ),
-  createRoute({ getParentRoute: () => root, path: '/changes', validateSearch: changesSearch }).lazy(() =>
-    import('./changes.tsx').then(({ Changes }) => {
-      const route = createLazyRoute('/changes')({
-        component: () => {
-          const { clone } = route.useSearch();
-          return <Changes key={clone} client={useClient()} watched={useWatched()} clone={clone} />;
-        },
-      });
-      return route;
-    }),
-  ),
-  // A change keeps the clone it was picked from, so its way back returns to that clone's list; without one, the clones.
-  createRoute({
-    getParentRoute: () => root,
-    path: '/changes/$id',
-    validateSearch: changesSearch,
-    beforeLoad: ({ search }) => {
-      if (search.clone === undefined) throw redirect({ to: '/changes', replace: true });
-    },
-  }).lazy(() =>
-    import('./changes.tsx').then(({ Change }) => {
-      const route = createLazyRoute('/changes/$id')({
-        component: () => {
-          const { id } = route.useParams();
-          const { clone = '' } = route.useSearch();
-          return <Change key={`${clone}/${id}`} client={useClient()} id={id} clone={clone} />;
-        },
-      });
-      return route;
-    }),
+  createRoute({ getParentRoute: () => root, path: '/history', validateSearch: historySearch }).lazy(() =>
+    import('./history.tsx').then(({ History }) =>
+      createLazyRoute('/history')({ component: () => <History client={useClient()} /> }),
+    ),
   ),
   createRoute({
     getParentRoute: () => root,
@@ -121,10 +96,10 @@ const routeTree = root.addChildren([
     // ?key=<path> opens All settings filtered to that key, as the command palette does.
     validateSearch: (
       search: Record<string, unknown>,
-    ): { tab?: SettingsTab; key?: string | undefined } & ChangesSearch => ({
+    ): { tab?: SettingsTab; key?: string | undefined } & CloneSearch => ({
       tab: isSettingsTab(search['tab']) ? search['tab'] : undefined,
       key: typeof search['key'] === 'string' && search['key'] !== '' ? search['key'] : undefined,
-      ...changesSearch(search),
+      ...cloneSearch(search),
     }),
   }).lazy(() =>
     import('./settings.tsx').then(({ Settings }) => {
