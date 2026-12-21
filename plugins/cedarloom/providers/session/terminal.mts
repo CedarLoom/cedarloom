@@ -18,14 +18,14 @@ import { agent } from '../agent/contract.mts';
 import { configDir } from '../agent/opencode.mts';
 import { accountOf, boxJobOf, capabilitiesAgent, composeProject, credentialsInput, git, pluginDirs, PLUGINS_MS, pluginsOf, probe, quoted, refusal, removeJob, renewal, runEnv, sandboxOf, stageKey, startJob, stateDir, tokensOf, workerEnv, workerPlugin, workerSettings } from './plain.mts';
 import { EXCLUDED, PROMPT, readResult, writeBrief, type Result } from './worker-files.mts';
-import { program, readJob, groupAlive, signalGroup, writeJob } from './process.mts';
+import { readJob, groupAlive, signalGroup, writeJob } from './process.mts';
 import { sandbox, type Command, type SandboxJob } from '../sandbox/contract.mts';
 import { startProxy } from '../sandbox/proxy.mts';
 import { removeAppToken, writeAppToken } from '../sandbox/srt.mts';
 import type { Worker } from '../agent/contract.mts';
 import type { Capabilities, Status } from './contract.mts';
 import { cleanupMode, readSmall, type Mode } from './salvage.mts';
-import { startTime } from '../../core/lock.mts';
+import { requireProgram, startTime } from '../../core/lock.mts';
 
 // pid and started: the worker's process, which the launch script records before start returns. A sandboxed job's (sandbox, box): its
 // sandbox, the worker, the sandbox job and the command its runner wraps, none of it a secret; its pid is the runner's, which leads the
@@ -85,8 +85,8 @@ function start(argv: string[]) {
   return startJob(argv, jobsDir(), excluded, ({ job, dir, worktree, gitDir, repo, branch, worker, brief, values, given, reads }) => {
     const launch = prefix(values['terminal-command']);
     const [first = '', ...rest] = launch;
-    const launcher = isAbsolute(first) ? first : program(first);
-    const cli = program(agent(worker.agent).program);
+    const launcher = isAbsolute(first) ? first : requireProgram(first);
+    const cli = requireProgram(agent(worker.agent).program);
     writeBrief(worktree, brief);
     const record: Job = { job, repo, worktree, gitDir, branch, ...(given ? { given } : {}), ...(boxed ? { sandbox: boxed.box.name } : {}) };
     const states = stateFolder(dir, record);

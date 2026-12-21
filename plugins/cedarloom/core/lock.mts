@@ -1,5 +1,6 @@
 // One holder at a time across processes: the scoring run's lock (monitor/score.mts) and the watcher's state files that the cedarloom
-// command edits too (queue.json, caps.json), and the extension store, which a view's run holds too (extensions/views.mts).
+// command edits too (queue.json, caps.json), and the extension store, which a view's run holds too (extensions/views.mts). Also the
+// processes behind them: a process's start time, whether a recorded one still runs, and a program lookup that throws when it is missing.
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { closeSync, constants, existsSync, fstatSync, linkSync, openSync, readFileSync, readSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -8,6 +9,13 @@ import { executable } from './git.mts';
 const NOFOLLOW = constants.O_NOFOLLOW ?? 0;
 const NONBLOCK = constants.O_NONBLOCK ?? 0;
 const MAX_LOCK_BYTES = 4096;
+
+// A program from an absolute folder of PATH, never by its bare name (docs/agents/git-and-processes.md, Program lookup).
+export const requireProgram = (name: string) => {
+  const found = executable(name);
+  if (!found) throw new Error(`${name} is in no absolute folder of PATH`);
+  return found;
+};
 
 // The start time of pid, or null when it is absent. excludeExited also treats a zombie as absent, even before its parent reaps it.
 // Linux: ticks since boot from /proc, which a clock step does not move. Elsewhere: the time ps reports.
@@ -34,6 +42,9 @@ export const startTime = (pid: number, { excludeExited = false } = {}): string |
     throw e;
   }
 };
+
+// A leader that exited is no longer running while it waits to be reaped, which nothing does in a container without an init.
+export const running = (job: { pid: number; started: string }) => startTime(job.pid, { excludeExited: true }) === job.started;
 
 const pause = new Int32Array(new SharedArrayBuffer(4));
 

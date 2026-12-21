@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { basename, isAbsolute, resolve, sep } from 'node:path';
-import { program } from './process.mts';
+import { requireProgram } from '../../core/lock.mts';
 import type { Containers } from './contract.mts';
 
 // The repository name every shared dev container image (devcontainer.mts) starts with, after the engine's localhost/ (Podman).
@@ -40,7 +40,7 @@ export function jobContainers(folders: string[], engines: string[] = ['podman', 
   const seen = new Set<string>();
   for (const name of engines) {
     let file: string;
-    try { file = program(name); } catch { continue; }
+    try { file = requireProgram(name); } catch { continue; }
     try {
       // Only labelled containers: fewer to inspect, and none another tool removes in between can fail the read.
       const ids = [...new Set(FOLDER_LABELS.flatMap((label) => engine(file, ['ps', '-a', '-q', '--no-trunc', '--filter', `label=${label}`]).split('\n').filter(Boolean)))];
@@ -135,7 +135,7 @@ export function removeContainers(found: Containers, shared?: { watched: Set<stri
   // that a container uses, which the engine refuses too. The images of the newest key of a watched repository stay for the next
   // worker. The engines list images newest first.
   const engines = new Set(listed.keys());
-  for (const name of shared?.engines ?? []) { try { engines.add(program(name)); } catch { /* not installed: it holds none */ } }
+  for (const name of shared?.engines ?? []) { try { engines.add(requireProgram(name)); } catch { /* not installed: it holds none */ } }
   const unwatched = (repository: string) => shared !== undefined && !shared.watched.has(repository);
   for (const file of engines) {
     // newest: the key of each repository's newest image; remaining: the repository of each shared image not removed.

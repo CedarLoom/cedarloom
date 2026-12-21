@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { git, workerEnv } from '../session/plain.mts';
 import { BRIEF, RESULT } from '../session/worker-files.mts';
 import { IMAGE_PREFIX, packagesVolume } from '../session/containers.mts';
-import { program } from '../session/process.mts';
+import { requireProgram } from '../../core/lock.mts';
 
 // This script, for the briefs that name it.
 export const SCRIPT = fileURLToPath(import.meta.url);
@@ -344,7 +344,7 @@ async function initialize(command: unknown, workspace: string) {
   const argvs = commands.map((c) => (typeof c === 'string' ? (c.trim() ? [...shell, c] : []) : Array.isArray(c) ? c.map(String) : [])).filter((a) => a.length);
   const statuses = await Promise.all(argvs.map(([file = '', ...rest]) => new Promise<number>((done) => {
     let child;
-    try { child = spawn(isAbsolute(file) ? file : file.includes('/') ? resolve(workspace, file) : program(file), rest, { cwd: workspace, env: workerEnv(), stdio: 'inherit', windowsHide: true }); } catch { return done(1); }
+    try { child = spawn(isAbsolute(file) ? file : file.includes('/') ? resolve(workspace, file) : requireProgram(file), rest, { cwd: workspace, env: workerEnv(), stdio: 'inherit', windowsHide: true }); } catch { return done(1); }
     child.on('error', () => done(1)).on('close', (code) => done(code ?? 1));
   })));
   if (statuses.some((s) => s !== 0)) throw new Error('the initializeCommand in the devcontainer.json failed');
@@ -358,8 +358,8 @@ async function up(given: string[]) {
   const sandbox = sandboxFile === undefined ? undefined : JSON.parse(readFileSync(sandboxFile, 'utf8')) as Sandbox;
   const workspace = resolve(option(args, '--workspace-folder') ?? '.');
   const docker = option(args, '--docker-path') ?? 'docker';
-  const engine = isAbsolute(docker) ? docker : program(docker);
-  const devcontainer = program('devcontainer');
+  const engine = isAbsolute(docker) ? docker : requireProgram(docker);
+  const devcontainer = requireProgram('devcontainer');
   // Every Docker build of this script and its children runs on the docker driver builder of the engine's current context, which
   // buildx names after the context: a Compose stage builds FROM a shared image in the engine's image store, which a builder of another
   // driver the user selected (docker-container) cannot read (https://docs.docker.com/build/builders/). Podman has no context show.
@@ -394,7 +394,7 @@ async function up(given: string[]) {
     const files = composeFiles(configFile, configuration, workspace);
     // The dev container CLI's Compose: the engine's compose command where it has one, else --docker-compose-path or docker-compose.
     const path = option(args, '--docker-compose-path') ?? 'docker-compose';
-    const [file, ...pre] = (ok(engine, ['compose', 'version', '--short']) ? [engine, 'compose'] : [isAbsolute(path) ? path : program(path)]) as [string, ...string[]];
+    const [file, ...pre] = (ok(engine, ['compose', 'version', '--short']) ? [engine, 'compose'] : [isAbsolute(path) ? path : requireProgram(path)]) as [string, ...string[]];
     // For an empty dockerComposeFile list the dev container CLI passes the workspace .env, where it is a file, to each Compose call
     // (envFile in https://github.com/devcontainers/cli/blob/v0.90.0/src/spec-node/dockerCompose.ts): Compose alone would read the .env
     // of the first file's folder, another for a COMPOSE_FILE in a subfolder.
