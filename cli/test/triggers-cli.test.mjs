@@ -67,11 +67,11 @@ test('triggers cli: parses all five subcommands, prints valid JSON, and the more
   });
   const listed = json('list');
   assert.equal(listed.repo, 'acme/app');
-  // The default triggers come from the default layer, off; build's switch below is the default trigger's.
+  // The default triggers come from the default layer, build on and the rest off; build's switch below is the default trigger's.
   assert.deepEqual(listed.triggers.map((t) => [t.name, t.layer, t.builtin, t.enabled, t.supported, t.cursor]), [
     ['backlog', 'default', true, false, true, null],
     ['backlog-merges', 'default', true, false, true, null],
-    ['build', 'default', true, false, true, null],
+    ['build', 'default', true, true, true, null],
     ['maintain', 'default', true, false, true, null],
     ['maintain-merges', 'default', true, false, true, null],
     ['nightly', 'user', false, true, true, null],

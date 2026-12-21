@@ -43,7 +43,7 @@ export interface TriggerDraft {
 const NAME_RE = /^[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 
 /** Initial draft for creating a new trigger, pre-filling `flow` when filtered. */
-export const emptyDraft = (flow = 'builtin/build', scope: ConfigScope = 'user'): TriggerDraft => ({
+export const emptyDraft = (flow = 'builtin/plain', scope: ConfigScope = 'user'): TriggerDraft => ({
   isNew: true,
   builtin: false,
   name: '',

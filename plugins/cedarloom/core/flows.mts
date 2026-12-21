@@ -150,6 +150,8 @@ export function loadFlowById(id: string, opts: { project: string | null; env?: N
 // watcher's points, so it may only add or tighten steps. Its instruction files are checked where the run starts, from the worktree.
 export function loadFlowAtRef(id: string, at: { git: (...args: string[]) => string; ref: string; flow: FlowFloor; modelFloor: ModelFloor; fetch?: () => void }, env: NodeJS.ProcessEnv = process.env): { template: FlowTemplate; planHash: string } {
   try { return loadFlowById(id, { project: null, env, owner: true }); } catch (e) { if (!(e instanceof FlowNotFoundError) || id.startsWith('builtin/') || !TEMPLATE_ID.test(id)) throw e; }
+  // The id of the owner's chain is no repository template's: a run of that id starts the chain, not the file checked here.
+  if (chainFiles({ project: null, env }).some((c) => c.id === id)) throw new FlowValidationError(`flow template ${id}: a flow chain has this id`);
   const path = `.cedarloom/flows/${id}${SUFFIX}`;
   at.fetch?.();
   let known = true;
