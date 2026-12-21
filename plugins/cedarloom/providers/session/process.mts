@@ -1,21 +1,12 @@
-// A session provider's worker processes and job records: the program lookup, whether a worker still runs, its process group, and
-// the job.json of each job folder. The plain, terminal and orca providers and the watcher read them.
+// A session provider's worker processes and job records: a worker's process group and the job.json of each job folder. The plain,
+// terminal and orca providers and the watcher read them.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { executable } from '../../core/git.mts';
-import { startTime } from '../../core/lock.mts';
+import { requireProgram } from '../../core/lock.mts';
 
 export const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-// A program from an absolute folder of PATH, never by its bare name (docs/agents/git-and-processes.md, Program lookup).
-export const program = (name: string) => {
-  const found = executable(name);
-  if (!found) throw new Error(`${name} is in no absolute folder of PATH`);
-  return found;
-};
-const psBin = () => { try { return program('ps'); } catch (e) { if (existsSync('/bin/ps')) return '/bin/ps'; throw e; } };
-// A leader that exited is no longer running while it waits to be reaped, which nothing does in a container without an init.
-export const running = (job: { pid: number; started: string }) => startTime(job.pid, { excludeExited: true }) === job.started;
+const psBin = () => { try { return requireProgram('ps'); } catch (e) { if (existsSync('/bin/ps')) return '/bin/ps'; throw e; } };
 // The worker leads its own process group (detached), so the group id is its pid. False when the group is gone: macOS answers EPERM for a
 // group of zombies only.
 export const signalGroup = (pid: number, signal: NodeJS.Signals | 0) => {
