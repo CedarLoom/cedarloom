@@ -927,6 +927,14 @@ test('config: answers: a built-in level asks from its class up and notifies belo
   assert.deepEqual(answers({ needsHuman: 'never', actions: { trustPaths: 'allow' }, watch: { repos: { 'owner/repo': { actions: { trustPaths: { critical: 'ask' } } } } } }).trustPaths, row('allow', 'allow', 'ask'));
   assert.deepEqual(answers({ needsHuman: 'never', actions: { providerPaths: 'allow' } }, { actions: { providerPaths: { critical: 'notify' } } }).providerPaths, row('allow', 'allow', 'notify'));
   assert.deepEqual(answers({ needsHuman: 'never', actions: { supplyChainPaths: 'allow' } }, { actions: { supplyChainPaths: 'ask' } }).supplyChainPaths, row('ask', 'ask', 'ask'));
+  // plans asks at every built-in level, never included, until actions sets its row; its block list names the kinds the owner keeps.
+  assert.deepEqual([answers({ needsHuman: 'never' }).plans, answers(undefined).plans, answers({ watch: { repos: { 'owner/repo': { needsHuman: 'critical' } } } }).plans], [0, 1, 2].map(() => row('ask', 'ask', 'ask')));
+  assert.deepEqual(answers({ needsHuman: 'never', actions: { plans: 'notify' } }).plans, row('notify', 'notify', 'notify'));
+  assert.deepEqual(answers({ needsHuman: 'never', actions: { plans: { routine: 'allow', elevated: 'allow', critical: 'allow', block: [{ kind: 'maintain' }] } } }).plans, row('allow', 'allow', 'allow'));
+  const kinds = resolveConfig({ ...setup({ user: { actions: { plans: { block: [{ kind: 'maintain' }] } } }, project: { actions: { plans: { block: [{ kind: 'backlog' }] } } } }), repo: 'owner/repo' }).scopes.plans;
+  assert.deepEqual(['backlog', 'maintain', 'improve'].map((kind) => inScope(kinds, kind)), [false, false, true]);
+  assert.throws(() => resolveConfig({ ...setup({ user: { actions: { plans: { block: [{ package: 'x' }] } } } }), repo: 'owner/repo' }), /actions\.plans\.block: must be a list of objects \{ "kind": "<glob>" \}/);
+  assert.throws(() => resolveConfig({ ...setup({ user: { actions: { plans: { block: [{ kind: 'Backlog' }] } } } }), repo: 'owner/repo' }), /actions\.plans\.block: must be a list of objects.*each glob in lower case/);
   // The ownerPaths lists add up over the layers; a project config adds to block and may not set allow.
   const lists = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).ownerPaths.ciPaths;
   assert.deepEqual(lists({ ownerPaths: { ciPaths: { allow: ['.github/workflows/docs.yml'], block: ['deploy'] } }, repos: { 'owner/repo': { ownerPaths: { ciPaths: { block: ['ops'] } } } } }, { ownerPaths: { ciPaths: { block: ['infra', 'deploy'] } } }), { allow: ['.github/workflows/docs.yml'], block: ['deploy', 'ops', 'infra'] });

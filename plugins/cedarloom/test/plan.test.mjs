@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LABELS } from '../core/config.mts';
-import { acceptPlan, checkItem, filePlan, items, planBody } from '../watcher/plan.mts';
+import { acceptOwn, acceptPlan, checkItem, filePlan, items, ownPlans, planBody } from '../watcher/plan.mts';
 
 const item = (key, fields = {}) => ({ key, title: `Title ${key}`, why: `why ${key}`, impact: `impact ${key}`, evidence: `evidence ${key}`, removal: false, body: `Body ${key}`, ...fields });
 
@@ -31,6 +31,11 @@ function github(issues = {}) {
     }
     if (group === 'issue' && sub === 'comment') { issues[n].comments.push({ user: { login: 'cedarloom-bot' }, author_association: 'OWNER', body: input }); return ''; }
     if (group === 'issue' && sub === 'close') { issues[n].state = 'CLOSED'; issues[n].reason = flag('--reason'); return ''; }
+    if (group === 'api' && /^repos\/[^/]+\/[^/]+\/issues\/\d+$/.test(sub)) {
+      const i = issues[sub.split('/').at(-1)];
+      return JSON.stringify({ author: i.author ?? 'owner', association: i.association ?? 'OWNER', body: i.body, at: '2026-12-14T04:00:00Z', url: '', title: i.title, state: i.state, labels: i.labels.map((name) => ({ name })), repo: 'acme/app', pullRequest: false });
+    }
+    if (group === 'api' && sub === 'graphql') return JSON.stringify({ data: { repository: { issueOrPullRequest: { userContentEdits: { pageInfo: { hasNextPage: false }, nodes: (issues[args[args.indexOf('-F') + 1].slice(2)].editors ?? []).map((login) => ({ editor: { login } })) } } } } });
     if (group === 'api' && /issues\/\d+\/comments$/.test(sub)) return issues[sub.split('/').at(-2)].comments.map((c) => JSON.stringify({ author: c.user.login, association: c.author_association, body: c.body, at: c.created_at ?? '', url: '' })).join('\n');
     if (group === 'api' && /issues\/\d+\/events$/.test(sub)) return (issues[sub.split('/').at(-2)].events ?? []).map(([actor, at = '2026-12-23T09:00:00Z']) => JSON.stringify({ event: 'labeled', label: 'cl:plan-accepted', actor, at })).join('\n');
     if (group === 'api' && /collaborators\/.+\/permission$/.test(sub)) return JSON.stringify({ permission: PERMISSIONS[sub.split('/').at(-2)] ?? 'read' });
@@ -116,4 +121,41 @@ test('plan accept: a body that passes the ready check gets the ready label; a re
   assert.deepEqual(acceptPlan({ repo: 'acme/app', n: 7, gh, ready: true }).filed, [{ n: 1, issue: 101 }, { n: 2, issue: 50 }]);
   assert.deepEqual(issues[101].labels, ['cl:ready-for-agent']);
   assert.equal(Object.keys(issues).length, 2);
+});
+
+test('plan own acceptance: an open backlog or maintain plan of a trusted account files every item as agent text, never ready, and closes; any other plan is left', () => {
+  const spec = '**Goal:** Fix x.\n\n**Done when:**\n- x works. Check: `true`\n\n**Size:** S';
+  const body = planBody([stored(1, undefined, { body: spec }), stored(2, undefined, { removal: true })], LABELS);
+  const plan = (labels, more = {}) => ({ state: 'OPEN', title: 'Plan: backlog 2026-12-14', body, labels, comments: [], ...more });
+  const { gh, issues } = github({
+    7: plan(['cl:from-backlog', 'cl:needs-human']),
+    8: plan(['cl:from-maintain', 'cl:needs-human'], { title: 'Plan: maintain 2026-12-14' }),
+    9: plan(['cl:from-improve', 'cl:needs-human'], { title: 'Plan: kaizen 2026-12-14' }),
+    10: plan(['cl:from-backlog', 'cl:plan-accepted']),
+    11: plan(['cl:from-backlog'], { state: 'CLOSED' }),
+    12: plan(['cl:from-backlog', 'cl:from-improve']),
+    13: plan(['cl:from-backlog'], { author: 'stranger', association: 'NONE' }),
+    14: plan(['cl:from-backlog'], { editors: ['stranger'] }),
+    15: plan(['cl:from-backlog'], { body: planBody([stored(1, undefined, { title: ' ' })], LABELS) }),
+  });
+  const own = (n) => acceptOwn({ repo: 'acme/app', n, gh });
+  assert.deepEqual(ownPlans('acme/app', gh, (kind) => kind !== 'maintain').map((p) => p.n).sort((a, b) => a - b), [7, 13, 14, 15]);
+  assert.deepEqual(ownPlans('acme/app', gh, () => true).map((p) => [p.n, p.kind]).sort((a, b) => a[0] - b[0]), [[7, 'backlog'], [8, 'maintain'], [13, 'backlog'], [14, 'backlog'], [15, 'backlog']]);
+  for (const n of [9, 10, 11, 12, 13, 14]) assert.equal(own(n), null, `plan ${n}`);
+  // An item that fails its checks files nothing, and the plan stays open.
+  assert.throws(() => own(15), /title must be one line/);
+  assert.deepEqual([Object.keys(issues).length, issues[15].state], [9, 'OPEN']);
+  assert.deepEqual(own(7), { plan: 7, filed: [{ n: 1, issue: 101 }, { n: 2, issue: 102 }], dropped: [] });
+  // The body passes the ready check, and the item is still not ready.
+  assert.deepEqual([issues[101].labels, issues[102].labels], [['cl:plan'], ['cl:plan']]);
+  assert.match(issues[101].body, /\n<!-- cedarloom: agent -->$/);
+  assert.match(issues[102].body, /cl:removal-ok/);
+  assert.deepEqual([issues[7].state, issues[7].reason], ['CLOSED', 'completed']);
+  assert.equal(own(7), null);
+  // A body the owner or an edit left unreadable stays the owner's.
+  issues[8].body = body.replace('- [ ] 2. ', '- 2. ');
+  assert.equal(own(8), null);
+  assert.equal(Object.keys(issues).length, 11);
+  // A filer in trustedAuthors is trusted without write access.
+  assert.equal(acceptOwn({ repo: 'acme/app', n: 13, gh, trustedAuthors: ['stranger'] }).filed.length, 2);
 });
