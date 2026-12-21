@@ -5,7 +5,7 @@
 import { execFileSync, type ExecFileSyncOptionsWithStringEncoding } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { requireProgram } from '../core/lock.mts';
 import { PROVIDER_ENV } from '../core/policy.mts';
 
@@ -45,7 +45,8 @@ export function manager(): { kind: 'launchd' | 'systemd' } | { kind: null; note:
   return { kind: null, note: `systemd runs your user manager only while you are logged in, and would end the watcher at your last logout: ${down}. To run it under systemd: loginctl enable-linger, and the next cedarloom start does` };
 }
 
-const carried = () => CARRIED.flatMap((name) => { const value = process.env[name]; return value ? [[name, value] as const] : []; });
+// A relative CEDARLOOM_STATE_DIR is made absolute, as the service and the workers it starts run in other folders.
+const carried = () => CARRIED.flatMap((name) => { const value = process.env[name]; return value ? [[name, name === 'CEDARLOOM_STATE_DIR' ? resolve(value) : value] as const] : []; });
 const plain = (value: string) => { if (/[\0-\x1f\x7f]/.test(value)) throw new Error(`a service file takes no control character: ${JSON.stringify(value)}`); return value; };
 const xml = (value: string) => plain(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 // systemd expands % specifiers in every value below and $ variables in ExecStart; a quoted word takes \ escapes.

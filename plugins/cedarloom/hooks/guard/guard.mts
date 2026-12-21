@@ -3,7 +3,7 @@
 // and Antigravity's adapter and OpenCode's shim map this deny to their own. The stderr line is what `cedarloom doctor` reports.
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
 
 // Read before the guard loads, so a failed load never leaves the agent's input unread; its own failure surfaces in the guard's read.
@@ -24,8 +24,8 @@ try {
   // the owner learns of it without reading the agent's output. The call is refused whether or not it is written. A new file renamed
   // over it, so the watcher never reads half of one and a link or pipe at its path is replaced, not followed.
   try {
-    const set = process.env['XDG_STATE_HOME'];
-    const folder = join(set && isAbsolute(set) ? set : join(process.env['HOME'] || homedir(), '.local', 'state'), 'cedarloom', 'watcher');
+    const set = process.env['XDG_STATE_HOME'], own = process.env['CEDARLOOM_STATE_DIR'];
+    const folder = join(own ? resolve(own) : join(set && isAbsolute(set) ? set : join(process.env['HOME'] || homedir(), '.local', 'state'), 'cedarloom'), 'watcher');
     const agent = process.argv[process.argv.indexOf('--agent') + 1];
     mkdirSync(folder, { recursive: true, mode: 0o700 });
     const file = join(folder, 'guard-failure.json'), fresh = `${file}.${process.pid}.tmp`;

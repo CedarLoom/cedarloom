@@ -123,7 +123,7 @@ export function runStep(point: PointName, step: PointStep, input: unknown, cwd: 
       args = [EXT, 'run', id, check, '--point', point];
       // Its temporary files, the check's input file among them, go in the step's folder, which the finally below removes even when the
       // runner was killed.
-      childEnv = { ...own, TMPDIR: gh, ...(env['XDG_STATE_HOME'] ? { XDG_STATE_HOME: env['XDG_STATE_HOME'] } : {}) };
+      childEnv = { ...own, TMPDIR: gh, ...(env['XDG_STATE_HOME'] ? { XDG_STATE_HOME: env['XDG_STATE_HOME'] } : {}), ...(env['CEDARLOOM_STATE_DIR'] ? { CEDARLOOM_STATE_DIR: env['CEDARLOOM_STATE_DIR'] } : {}) };
     } else {
       file = program(step.run[0] ?? '', env['PATH']) ?? undefined;
       args = step.run.slice(1);
