@@ -11,7 +11,7 @@ Budgets count the words of the body after the front matter, the same on every ag
 | `SKILL.md` | 1,200 | 3,000 |
 | Skill reference file (any other `.md` in a skill folder) | 1,500 | 3,000 |
 | Workflow entry skill: every file in `skills/workflow/` | 450 | 900 |
-| Subagent prompt (`plugins/*/claude-code/agents/`) | 400 | 600 |
+| Subagent prompt (`plugins/*/instructions/agents/`) | 400 | 600 |
 | Rules file (`plugins/*/instructions/`) | 450 | 600 |
 | Working rules (`plugins/cedarloom/instructions/global.md` with the body of `style.md`, their section Write for the reader) | 743 | 743 |
 | Listed description of a skill or an agent | 300 characters | 1,024 characters |

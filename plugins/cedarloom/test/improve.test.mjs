@@ -218,7 +218,7 @@ else console.log('[]');
     failures: [
       ...readDoc.failures,
       { run: 'acme/widget#11', source: 'score', repo: 'acme/widget', pr: 11, scorer: 'efficiency', label: 'fail', reason: 'repeated failing test runs' },
-      { run: 'acme/widget#12', source: 'review', repo: 'acme/widget', pr: 12, surface: 'claude-code/agents/review.md', review: '1. **Blocking: wrong claim.**', reply: 'That file does exist.', at: '2026-11-05T13:00:00.000Z' },
+      { run: 'acme/widget#12', source: 'review', repo: 'acme/widget', pr: 12, surface: 'instructions/agents/review.md', review: '1. **Blocking: wrong claim.**', reply: 'That file does exist.', at: '2026-11-05T13:00:00.000Z' },
     ],
   }));
 
