@@ -31,6 +31,7 @@ delete process.env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
 // finds its machine and its storage by, stay as they are. Never export it for other tests: they need the isolation below.
 const engineTest = Boolean(process.env.CEDARLOOM_ENGINE_TEST);
 // The user config of the developer would switch the hooks' features, XDG_DATA_HOME could point at host cswap profiles, the guard would log actions to the host's state folder, and host plugin dirs or node_modules/@cedarloom/skills would diverge from CI's plugin-tests job, which installs only what the lockfile pins: each test process starts isolated.
+if (!engineTest) delete process.env.CEDARLOOM_STATE_DIR;
 Object.assign(process.env, {
   ...(engineTest ? {} : { TMPDIR: dir, TEMP: dir, TMP: dir, XDG_CONFIG_HOME: join(dir, 'config'), XDG_DATA_HOME: join(dir, 'data'), XDG_STATE_HOME: join(dir, 'state') }),
   CLAUDE_CONFIG_DIR: join(dir, 'claude'),
