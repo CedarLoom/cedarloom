@@ -2,7 +2,7 @@
 // repository, which issue each updates and which are not filed. Only a warned or failed check that names a fix files one, so an issue
 // holds nothing but the check's own fields.
 import { agentPost, byAgent } from '../core/thread.mts';
-import { type Check, healthSlug } from '../monitor/health.mts';
+import { type Check, healthSlug } from '../core/health-check.mts';
 import { publicProblem } from './plan.mts';
 
 // An issue of the analysis repository as the plan reads it; closedAt null while open.

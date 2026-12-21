@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { type Check, type Status } from '../core/health-check.mts';
 import { activeClaims } from '../core/journal.mts';
 import { startTime } from '../core/lock.mts';
 import { checkStates } from '../core/merge.mts';
@@ -16,9 +17,6 @@ import { type Machine, readHost, readMachine } from '../watcher/capacity.mts';
 import { readResources } from '../watcher/resources.mts';
 import { continued, fold, hoursToMerge, median, read, rounds, tokensKnown, total, type Task } from '../watcher/tasks.mts';
 
-export type Status = 'ok' | 'warn' | 'fail' | 'unknown';
-// since: when the check's status last changed, so an owner's mark of it holds until it changes; fix: what to do about it, for the checks whose cause CedarLoom can name.
-export type Check = { id: string; area: string; status: Status; value: string | number | null; threshold: string | number | null; command: string; since: string; fix: string | null };
 export type Health = { schema_version: 1; at: string; checks: Check[] };
 
 const HOUR = 3_600_000;
@@ -215,9 +213,6 @@ const record = (h: Health): void => {
   writeFileSync(`${file}.${process.pid}.tmp`, JSON.stringify(Object.fromEntries(h.checks.map((c) => [c.id, { status: c.status, since: c.since }]))));
   renameSync(`${file}.${process.pid}.tmp`, file);
 };
-
-// The mishap cause of a check, which the issue of the check names so the weekly analysis leaves the cause to it.
-export const healthSlug = (id: string) => `health-${id.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`.slice(0, 80).replace(/-$/, '');
 
 const line = (c: Check) => `${c.status.padEnd(7)} ${c.id.padEnd(28)} ${String(c.value ?? '-').padEnd(24)} ${c.threshold ?? '-'}`;
 
