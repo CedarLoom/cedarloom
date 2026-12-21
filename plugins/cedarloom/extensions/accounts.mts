@@ -15,8 +15,9 @@ import { escapeLines, runExtensionProvider } from './run.mts';
 const USAGE = 'usage: node accounts.mts <read | check | pick | wrap> <extension id>/<provider> <JSON>';
 const SUBCOMMANDS = ['read', 'check', 'pick', 'wrap'];
 // A read or check ends within the 20 seconds of the whole accounts reading (providers/accounts/run.mts); a pick or wrap, which a
-// start waits for, within PICK_MS. providers/accounts/extension.mts gives each 2 seconds more.
-export const READ_MS = 15_000;
+// start waits for, within PICK_MS. providers/accounts/extension.mts gives each 5 seconds more, for this process's start and the
+// extension's approval check, which run before its timer.
+export const READ_MS = 13_000;
 export const PICK_MS = 10_000;
 
 type Ids = { id: string }[];

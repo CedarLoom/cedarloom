@@ -9,9 +9,9 @@ import { AGENTS, type AgentUsage, type Agent } from '../agent/contract.mts';
 import type { AccountLoginCheck, AccountProviderName, AccountsProvider, Pick, PickOptions, WrappedCommand } from './contract.mts';
 
 const BRIDGE = fileURLToPath(new URL('../../extensions/accounts.mts', import.meta.url));
-// The bridge's own run: 2 seconds past the extension's timeout (extensions/accounts.mts READ_MS and PICK_MS), which ends it first.
+// The bridge's own run: 5 seconds past the extension's timeout (extensions/accounts.mts READ_MS and PICK_MS), which ends it first.
 const OPTIONS = { encoding: 'utf8', cwd: homedir(), killSignal: 'SIGKILL', maxBuffer: 16 << 20, windowsHide: true } as const;
-const timeout = (sub: string) => (sub === 'read' || sub === 'check' ? 17_000 : 12_000);
+const timeout = (sub: string) => (sub === 'read' || sub === 'check' ? 18_000 : 15_000);
 
 // Why a bridge run failed, in one line of at most 500 characters: the last line of its stderr, where the bridge prints its reason,
 // else how it ended; never the error's message, which holds the command line and so the input.

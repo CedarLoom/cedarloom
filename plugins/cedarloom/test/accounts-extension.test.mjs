@@ -43,6 +43,8 @@ test('an extension accounts provider reads, picks and wraps through core\'s sche
     assert.equal(wrong.hold, true);
     assert.match(wrong.why, /answered for another agent/);
   }
+  // A whole reading that fails (here on codex's provider, which run.mts refuses) holds the agent on an extension's provider alone.
+  assert.deepEqual(readAccounts(['claude', 'codex'], { claude: 'pool/acc', codex: 'cswap' }).map((u) => [u.state, u.hold]), [['unknown', true], ['unknown', undefined]]);
   const failedCheck = await checkAccounts('claude', { claude: 'other/acc' });
   assert.equal(failedCheck.state, 'failed');
   assert.match(failedCheck.text, /^accounts provider other\/acc check failed/);
