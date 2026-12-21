@@ -15,8 +15,9 @@ import { logReady, readyDecision, type ReadyTarget } from '../../core/ready-labe
 import { logRemoval } from '../../core/removal-log.mts';
 import { actionOf, type ActionEntry, logActions } from './action-log.mts';
 import { OPERATIONS } from '../../providers/call.mts';
-import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, CLI_SETTINGS, CONFIG_EDIT, OWNER_FILE, FILLED, GIT_ALIAS, LABEL, LABEL_UNREAD, NEXT, READY, RELAXED, REMOVAL, REMOVALS, BODY, SHELL_UNREAD, SPLIT, TOKEN, held, passingFor, shown } from './categories.mts';
+import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, CLI_SETTINGS, CONFIG_EDIT, OWNER_FILE, FILLED, GIT_ALIAS, LABEL, LABEL_UNREAD, NEXT, READY, RELAXED, RELEASE, REMOVAL, REMOVALS, BODY, SHELL_UNREAD, SPLIT, TOKEN, held, passingFor, shown } from './categories.mts';
 import { consented, dispatchAllowed, firstRefused, ghCategory, optionValues, ownerLabel, ownerLabels, ownersRead, readyLabel, riskLabelIn, runGh } from './github.mts';
+import { folder, pushedTags, repositoryFolder } from './git-push.mts';
 import { cedarloomReadyRefs, ghReadyRefs, UNREAD_REF, type ReadyRef } from './ready.mts';
 import { azCategory } from './azure.mts';
 import { fjCategory, gtCategory, teaCategory } from './gitea.mts';
@@ -709,9 +710,13 @@ function guardLine(line: string, depth: number, skip: boolean): string[][] {
   return [...calls, ...[...subs].flatMap(([text, free]) => guardLine(text, depth + 1, free))];
 }
 
+// A command that makes tags before its push may: git tag or clone, or fetch or pull with --tags, --tag or -t, as the subcommand after
+// git's own options (each with an optional value, quoted or not). Anywhere in the command text: one after the push, or in an echo, counts too.
+const GIT_OPTION = String.raw`-\S+(?:\s+(?:"[^"]*"|'[^']*'|[^\s-]\S*))?`;
+const MAKES_TAGS = new RegExp(String.raw`\bgit\s+(?:${GIT_OPTION}\s+)*(?:(?:tag|clone)(?=[\s;&|)]|$)|(?:fetch|pull)\s[^;&|\n]*(?:--tags?|-t)(?=[\s;&|)]|$))`);
 // The category of one git call (its words after git), or null: git credential fill and a credential helper's get print the stored
 // credentials, the gh token among them where gh is the helper.
-function gitCategory(args: string[]) {
+function gitCategory(args: string[], command: string) {
   let i = 0;
   // Aliases --config-env sets from an environment variable, whose value the guard cannot see.
   const unread = new Set<string>();
@@ -725,7 +730,14 @@ function gitCategory(args: string[]) {
   const rest = args.slice(i + 1);
   // A -c value the shell fills in may set an alias.
   if (args.slice(0, i).some((a, k) => args[k - 1] === '-c' && filled(a))) return GIT_ALIAS;
-  return sub.startsWith('credential') && (rest.includes(sub === 'credential' ? 'fill' : 'get') || rest.some(filled)) ? TOKEN : null;
+  if (sub.startsWith('credential') && (rest.includes(sub === 'credential' ? 'fill' : 'get') || rest.some(filled))) return TOKEN;
+  // A push of a tag is a release, as gh release create is; a tag the call does not name as one tag is judged without one. A -c setting
+  // that makes every push follow tags or sets a remote's refspecs or mirror names none either. fresh: the command makes tags first.
+  const options = args.slice(0, i);
+  const configured = options.some((a, k) => /^(push\.followtags|remote\..*\.(push|mirror))(=|$)/i.test(a) && options[k - 1] === '-c') || options.some((a, k) => /^(push\.followtags|remote\..*\.(push|mirror))=/i.test(options[k - 1] === '--config-env' ? a : a.startsWith('--config-env=') ? a.slice(13) : ''));
+  const fresh = MAKES_TAGS.test(command);
+  const pushed = sub === 'push' ? pushedTags(rest, repositoryFolder(options), fresh) ?? (configured ? { tags: [], unread: true } : null) : null;
+  return pushed && [...pushed.tags, ...(pushed.unread ? [undefined] : [])].some((tag) => held(RELEASE, tag)) ? RELEASE : null;
 }
 
 // The category of a cedarloom call, or null: cedarloom merge merges pull requests (merge on | off writes the config); cedarloom model
@@ -895,6 +907,7 @@ function removalTarget(call: string, origin: () => string | undefined): [string,
 // removal. read: gets the command's calls, for the action log.
 async function refusal(command: string, allow: (action: Guarded, thing?: string | null) => boolean, consent: (calls: string[][]) => Promise<boolean>, ready: (words: string[]) => ReturnType<typeof readyDecision>, read: string[][], env: NodeJS.ProcessEnv = process.env, cwd = '.') {
   const removals = new Set<string>();
+  folder(cwd);
   // The ready decision of each call as written: every shell reading gives the call again, and gh reads an issue once for it.
   const readied = new Map<string, ReturnType<typeof ready>>();
   // marked: each call's words with the SPLIT marks, which shellCategory reads; calls: as the judges read them.

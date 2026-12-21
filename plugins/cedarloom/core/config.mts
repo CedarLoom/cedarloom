@@ -986,7 +986,7 @@ type AnswerRow = Record<Risk, Answer>;
 export type Answers = Record<Action, AnswerRow>;
 // The match fields of each action whose row scopes it by allow and block lists: a list entry is an object of one or more of them, each a
 // glob; it matches a thing that matches every field it names.
-const MATCH_FIELDS = { dependencies: ['package'], configEdits: ['key'], dispatch: ['workflow'], ready: ['repo', 'label'] } as const;
+const MATCH_FIELDS = { dependencies: ['package'], configEdits: ['key'], dispatch: ['workflow'], release: ['tag'], ready: ['repo', 'label'] } as const;
 export type Scoped = keyof typeof MATCH_FIELDS;
 const SCOPED = Object.keys(MATCH_FIELDS) as Scoped[];
 type Match = Record<string, string>;
