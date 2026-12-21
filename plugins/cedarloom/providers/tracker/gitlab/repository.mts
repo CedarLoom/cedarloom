@@ -361,6 +361,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
         r.requiredReviewers = codeOwnerEntries(owners ?? '').flatMap((e) => e.owners.flatMap((o) => { const team = groupId(o); return team === null ? [] : [{ patterns: e.patterns, team }]; }));
       }
       r.linearHistory = p.merge_method === 'ff';
+      if (p.merge_trains_enabled === true) r.queue = { kind: 'train', method: null, groupSize: null, timeoutMinutes: null };
       r.resolvedThreads = p.only_allow_merge_if_all_discussions_are_resolved === true;
       r.approvals = Math.max(0, ...unless([403, 404], [], () => all<{ approvals_required: number }>(`${at(repo)}/approval_rules`)).map((a) => a.approvals_required));
       // A push rule needs the Maintainer role to read: a 403 is named unread, a 404 (a tier without push rules) reads as none.
@@ -458,10 +459,21 @@ export const gitlab = (run: Run): RepositoryProvider => {
     editPullRequestBody: (repo, n, body) => { send('PUT', mrAt(repo, n), { description: inert(body) }); },
     // sha pins the head; auto_merge is never sent, so GitLab merges now or refuses.
     mergePullRequest: (repo, n, head) => { send('PUT', `${mrAt(repo, n)}/merge`, { sha: head, squash: true }); },
-    // shortcut: a merge train (GitLab's merge queue, Premium) is read as required and never joined, so a project with one gets no merge from the watcher; add trains before GitLab leaves experimental.
-    mergeQueue: (repo) => ({ required: project(repo).merge_trains_enabled === true, queued: false, entries: 0 }),
-    enqueuePullRequest: () => { throw new Error('the GitLab provider adds no merge request to a merge train'); },
-    dequeuePullRequest: () => { throw new Error('the GitLab provider takes no merge request out of a merge train'); },
+    // A merge train (GitLab's merge queue, Premium: https://docs.gitlab.com/api/merge_trains/): the project has one, the merge request is
+    // in its active cars (a 404 for one that never was). Why a car left: the text of the newest system note
+    // that says the merge request was removed from the train (the host's words; unverified).
+    mergeQueue: (repo, n) => {
+      if (project(repo).merge_trains_enabled !== true) return { required: false, queued: false, removed: null };
+      const car = unless([404], null, () => get<{ status: string }>(`${at(repo)}/merge_trains/merge_requests/${n}`));
+      const queued = car !== null && ['idle', 'fresh', 'stale'].includes(car.status);
+      if (queued) return { required: true, queued, removed: null };
+      const left = all<Note>(`${mrAt(repo, n)}/notes?sort=desc&order_by=created_at`, 100).find((x) => x.system && /removed this merge request from the merge train/i.test(x.body));
+      return { required: true, queued, removed: left?.body ?? null };
+    },
+    // The head pinned by sha, and no auto_merge: GitLab adds the merge request at once or refuses, as a merge does.
+    enqueuePullRequest: (repo, n, head) => { send('POST', `${at(repo)}/merge_trains/merge_requests/${n}`, { sha: head, squash: true }); return mergeRequest(repo, n).sha ?? null; },
+    // The merge trains API has no removal: cancelling the merge request's auto merge takes it out.
+    dequeuePullRequest: (repo, n) => { glab(`${mrAt(repo, n)}/cancel_auto_merge`, ['-X', 'POST']); },
     disableAutoMerge: (repo, n) => { glab(`${mrAt(repo, n)}/cancel_auto_merge`, ['-X', 'POST']); },
     // A merge request's iid is no issue's number: its labels and notes are its own.
     addPullRequestLabel: (repo, n, name) => { send('PUT', mrAt(repo, n), { add_labels: name }); },

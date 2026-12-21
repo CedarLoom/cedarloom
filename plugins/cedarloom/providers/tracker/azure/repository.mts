@@ -1434,7 +1434,7 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
     mergeQueue: (repo, n) => {
       targetOf(repo);
       validateId(n, 'pull request');
-      return { required: false, queued: false, entries: 0 };
+      return { required: false, queued: false, removed: null };
     },
 
     enqueuePullRequest: () => { throw new Error('Azure DevOps has no merge queue (unsupported)'); },

@@ -172,15 +172,16 @@ export function merge(repo: string, n: number, head: string, base: string, queue
   let after: PullRequest;
   try {
     after = repositoryOf(repo).pullRequest(repo, n);
-    if (after.autoMerge) repositoryOf(repo).disableAutoMerge(repo, n);
+    if (after.autoMerge && queued === null) repositoryOf(repo).disableAutoMerge(repo, n);
   } catch (e) {
     // Not read, or auto-merge not turned off: once more, so the stop leaves no merge for later.
-    try { repositoryOf(repo).disableAutoMerge(repo, n); } catch { /* none on, or still not reachable */ }
+    // A queue entry holds on until the host's queue merges it or takes it out; GitLab marks a train car as auto-merge, which stays.
+    if (queued === null) try { repositoryOf(repo).disableAutoMerge(repo, n); } catch { /* none on, or still not reachable */ }
     const line = `not confirmed merged (${message(e)}); auto-merge may be on: check it; labelled ${labelsOf(repo).needsHuman}`;
     ownerLabel(repo, n, 'pull request', line);
     return line;
   }
-  if (after.autoMerge) {
+  if (after.autoMerge && queued === null) {
     const line = `not merged: the merge command turned on auto-merge, turned off again; labelled ${labelsOf(repo).needsHuman}`;
     ownerLabel(repo, n, 'pull request', line);
     return line;
@@ -1186,22 +1187,20 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // The poll judged the default branch's state (red or not) and its config at defaultHead: a base that moved since waits.
         if (tip !== defaultHead?.oid) throw new NextPoll(`not merged: ${base} moved to ${tip.slice(0, 7)} since this poll read it, judged on the next poll`);
         // A base that requires a merge queue: the same checks of what lands, then an enqueue in place of the merge. A queued pull
-        // request waits, and so does one while another is queued, which the queue would build it on, untested by those checks; a head
-        // the watcher enqueued that is back (the queue or a person took it out) is not enqueued again: the owner looks. The base is
+        // request waits; every other ready one is enqueued in the same poll, and the queue groups them. A head the watcher enqueued
+        // that is back (the queue or a person took it out) is not enqueued again: the owner looks, with the host's reason. The base is
         // merged into a head behind it first, as for a merge: GitHub's test merge, which the file checks judge, is exact only at the tip.
-        const { required: queue, queued, entries } = repositoryOf(repo).mergeQueue(repo, pr.number);
+        const { required: queue, queued, removed } = repositoryOf(repo).mergeQueue(repo, pr.number);
         const enqueued = (poll.enqueued ??= new Map());
         // A head behind the tip gets it merged in and merges on a later poll, once green; a conflict waits for GitHub to report it.
         // shortcut: GitHub reports such a conflict only once it makes a new test merge; start the conflict follow-up here if one waits long.
         const again = queue && enqueued.get(at) === pr.headRefOid;
-        const ahead = queue && !queued && entries > 0;
-        const merges = !(queued || ahead || again || holdsTip(clone(), pr, tip));
+        const merges = !(queued || again || holdsTip(clone(), pr, tip));
         if (again) fence();
         const pushed = merges ? mergeBase(clone(), pr, signs(pr.baseRefName), fence) : undefined;
         if (queued) line = `wait: in the merge queue of ${base}`;
-        else if (ahead) line = `wait: ${entries} pull request(s) in the merge queue of ${base}, enqueued once it is empty`;
         else if (again) {
-          line = `not queued again, labelled ${names.needsHuman}: ${pr.headRefOid.slice(0, 7)} left the merge queue of ${base} unmerged`;
+          line = `not queued again, labelled ${names.needsHuman}: ${pr.headRefOid.slice(0, 7)} left the merge queue of ${base} unmerged${removed ? `: ${removed}` : ''}`;
           ownerTakes(pr, line);
         } else if (pushed !== undefined) {
           line = Array.isArray(pushed) ? `wait: ${base} moved to ${tip.slice(0, 7)}, and merging it in conflicts in ${pushed.join(', ')}: the conflict follow-up takes it once GitHub reports it`
@@ -1252,10 +1251,10 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             }
           } else {
             const taken = [hold.taken, graded?.grade === 'high' && !approvedHigh ? why : null, holds.length ? `merge.before ${holds.map(holdLine).join('; ')}` : null].filter((s) => s !== null).join('; ') || null;
-            // Set first: a merge can land and the read after it fail.
+            // Set first: a merge can land and the read after it fail. An enqueue moves no base, so the next pull request enqueues too.
             merged = true;
             line = merge(repo, pr.number, pr.headRefOid, base, queue, takenNow, releases, () => cfg.reviewBots.logins);
-            if (line === 'skip: taken') merged = false;
+            if (line === 'skip: taken' || line.startsWith('queued ')) merged = false;
             // Queued, the merge is the queue's: what is said after a merge is said now; the pull request stays open until it lands.
             const entered = line.startsWith('queued ');
             if (entered) enqueued.set(at, pr.headRefOid);

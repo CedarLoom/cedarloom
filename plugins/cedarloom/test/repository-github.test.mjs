@@ -180,6 +180,7 @@ test('github branchRules: maps each ruleset rule, counts the rules of a ruleset 
     { type: 'file_extension_restriction', ruleset_id: 1, parameters: { restricted_file_extensions: ['.exe'] } },
     { type: 'max_file_size', ruleset_id: 1, parameters: { max_file_size: 2 } },
     { type: 'code_scanning', ruleset_id: 1, parameters: {} },
+    { type: 'merge_queue', ruleset_id: 1, parameters: { merge_method: 'SQUASH', grouping_strategy: 'ALLGREEN', max_entries_to_merge: 5, check_response_timeout_minutes: 60 } },
     { type: 'required_signatures', ruleset_id: 7 },
     { type: 'required_status_checks', ruleset_id: 7, parameters: { required_status_checks: [{ context: 'sign' }] } },
     { type: 'pull_request', ruleset_id: 7, parameters: { required_approving_review_count: 5, required_reviewers: [{ file_patterns: ['*.key'], reviewer: { id: 3, type: 'Team' } }] } },
@@ -197,7 +198,7 @@ test('github branchRules: maps each ruleset rule, counts the rules of a ruleset 
   assert.deepEqual(rulesOf, {
     signedCommits: true, linearHistory: true, mergeMethods: ['squash'], requiredChecks: ['ci', 'lint', 'sign'], approvals: 5, codeOwners: true, lastPushApproval: true,
     resolvedThreads: true, requiredReviewers: [{ patterns: ['docs/**'], team: 9 }, { patterns: ['*.key'], team: 3 }], commitPattern: [{ operator: 'regex', pattern: '^(feat|fix)', negate: false }],
-    branchPattern: [{ operator: 'starts_with', pattern: 'tmp/', negate: true }], pathLimits: { paths: ['secrets/**'], extensions: ['.exe'], maxPathLength: null, maxFileSize: 2097152 },
+    branchPattern: [{ operator: 'starts_with', pattern: 'tmp/', negate: true }], pathLimits: { paths: ['secrets/**'], extensions: ['.exe'], maxPathLength: null, maxFileSize: 2097152 }, queue: { kind: 'queue', method: 'squash', groupSize: 5, timeoutMinutes: 60 },
     noDeletion: true, noForcePush: true, bypassed: ['signing'], other: ['code_scanning'], unread: [],
   });
 });

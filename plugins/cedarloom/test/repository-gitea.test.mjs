@@ -5,7 +5,7 @@ import { afterEach, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { forgejoLinks, forgejoRepository, giteaLinks, giteaRepository } from '../providers/tracker/gitea/repository.mts';
 // A branch without rules, as branchRules reads it.
-const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [] };
+const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [] };
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/gitea', import.meta.url));
 const load = (name) => {
@@ -221,7 +221,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
   assert.equal(callOp('createPullRequest', 'acme/app', 'feat/cache', 'Add feature', 'Body'), 'https://gitea.example.com/acme/app/pulls/12');
   callOp('editPullRequestBody', 'acme/app', 12, 'Updated');
   callOp('mergePullRequest', 'acme/app', 12, SHA);
-  assert.deepEqual(callOp('mergeQueue', 'acme/app', 12), { required: false, queued: false, entries: 0 });
+  assert.deepEqual(callOp('mergeQueue', 'acme/app', 12), { required: false, queued: false, removed: null });
   assert.throws(() => callOp('enqueuePullRequest', 'acme/app', 12, SHA), /unsupported/);
   assert.throws(() => callOp('dequeuePullRequest', 'acme/app', 12), /unsupported/);
   callOp('disableAutoMerge', 'acme/app', 12);

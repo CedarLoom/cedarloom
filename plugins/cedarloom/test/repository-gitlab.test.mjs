@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, test } from 'node:test';
 import { gitlab, gitlabLinks } from '../providers/tracker/gitlab/repository.mts';
 // A branch without rules, as branchRules reads it.
-const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [] };
+const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [] };
 
 // The example response of each operation in GitLab's API docs (https://docs.gitlab.com/api/rest/), by its path.
 const API = JSON.parse(readFileSync(new URL('./fixtures/gitlab/api.json', import.meta.url), 'utf8'));
@@ -186,10 +186,10 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
   assert.equal(callOp('createPullRequest', 'o/r', 'topic', 'Title', 'Body'), 'http://gitlab.example.com/my-group/my-project/merge_requests/1');
   callOp('editPullRequestBody', 'o/r', 133, 'Body');
   callOp('mergePullRequest', 'o/r', 133, SHA);
-  assert.deepEqual(callOp('mergeQueue', 'o/r', 133), { required: false, queued: false, entries: 0 });
-  assert.throws(() => callOp('enqueuePullRequest', 'o/r', 133, SHA), /merge train/);
-  assert.throws(() => callOp('dequeuePullRequest', 'o/r', 133), /merge train/);
+  assert.deepEqual(callOp('mergeQueue', 'o/r', 133), { required: false, queued: false, removed: null });
   callOp('disableAutoMerge', 'o/r', 133);
+  callOp('enqueuePullRequest', 'o/r', 133, SHA);
+  callOp('dequeuePullRequest', 'o/r', 133);
   assert.equal(calls.some((c) => c.call === 'POST projects/o%2Fr/merge_requests/133/cancel_auto_merge'), true);
   assert.equal(callOp('pullRequestChecks', '133', 'o/r').length, 6);
   assert.deepEqual(callOp('reviewersAt', 'o/r', 133, '33e2ee8579fda5bc36accc9c6fbd0b4fefda9e30'), []);
@@ -355,12 +355,19 @@ test('gitlab alerts: none below Ultimate, only open numbered findings (detected/
   assert.deepEqual(on.alerts('o/r', 'secret-scanning'), []);
 });
 
-test('gitlab merge trains: a project with one requires the queue, which the provider never joins', () => {
+test('gitlab merge trains: a project with one requires the queue; a car in the train is queued, a removal note is the reason, and enqueue adds the merge request pinned by sha', () => {
   const at = 'projects/:id';
-  assert.deepEqual(provider().on.mergeQueue('o/r', 133), { required: false, queued: false, entries: 0 });
-  const { on } = provider(changed(at, { merge_trains_enabled: true }));
-  assert.equal(on.mergeQueue('o/r', 133).required, true);
-  assert.throws(() => on.enqueuePullRequest('o/r', 133, SHA), /merge train/);
+  const car = 'projects/:id/merge_trains/merge_requests/:n';
+  assert.deepEqual(provider().on.mergeQueue('o/r', 133), { required: false, queued: false, removed: null });
+  const base = changed(at, { merge_trains_enabled: true });
+  const notes = [{ id: 1, system: true, body: 'removed this merge request from the merge train because the pipeline failed' }, { id: 2, system: false, body: 'removed this merge request from the merge train' }];
+  const out = provider({ ...base, [car]: failed(404), 'projects/:id/merge_requests/:n/notes': notes }).on.mergeQueue('o/r', 133);
+  assert.deepEqual(out, { required: true, queued: false, removed: 'removed this merge request from the merge train because the pipeline failed' });
+  assert.deepEqual(provider({ ...base, [car]: { status: 'idle' } }).on.mergeQueue('o/r', 133), { required: true, queued: true, removed: null });
+  const { on, calls } = provider({ ...base, [`POST ${car}`]: {} });
+  assert.equal(on.enqueuePullRequest('o/r', 133, SHA), API[`GET ${MR}`]?.sha ?? API[MR].sha);
+  assert.deepEqual(calls[0].body, { sha: SHA, squash: true });
+  assert.match(calls[0].call, /^POST projects\/.*\/merge_trains\/merge_requests\/133/);
 });
 
 test('gitlab permission: URL-encodes valid logins, returns none for unknown users, and rejects empty or unsafe logins without calling glab', () => {
