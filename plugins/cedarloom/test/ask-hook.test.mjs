@@ -49,13 +49,17 @@ const file = (data) => join(data, 'ask', '4242.json');
 const machine = (data) => join(data, 'ask', 'all.json');
 const scratch = () => mkdtempSync(join(tmpdir(), 'ask-'));
 
-test('ask hook orca worker: refused and off changes nothing; the owner chat keeps both', async () => {
+test('ask hook orca worker: refused, and its off leaves the away; the owner chat keeps the question tool', async () => {
   const data = scratch();
   const orca = { CLAUDE_CODE_ENTRYPOINT: 'orca', ORCA_STRUCTURED_SESSION: '1' };
   const worker = { ...orca, ORCA_TERMINAL_HANDLE: 'structworker_abc' };
   assert.equal(await decision(data, {}, orca), 'none');
   assert.equal(await decision(data, {}, worker), 'deny');
-  assert.match((await run(data, off, worker)).additionalContext, /changed nothing.*structworker_/);
+  await run(data, typed(''), orca);
+  await run(data, off, worker);
+  assert.equal(existsSync(machine(data)), true);
+  await run(data, off, orca);
+  assert.equal(existsSync(machine(data)), false);
 });
 
 test('ask hook: questions are open by default; /cedarloom:away refuses them until off', async () => {
