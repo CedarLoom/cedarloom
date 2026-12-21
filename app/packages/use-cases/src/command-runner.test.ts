@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -62,7 +62,8 @@ const withCedarloom = (script: string): { bin: string; empty: string } => {
     writeFileSync(join(bin, 'cedarloom.cmd'), `@echo off\r\n"${process.execPath}" "%~dp0fixture.cjs" %*\r\n`);
     writeFileSync(join(bin, 'fixture.cjs'), script);
   } else {
-    writeFileSync(join(bin, 'cedarloom'), `#!${process.execPath}\n${script}`);
+    writeFileSync(join(bin, 'cedarloom'), `#!/bin/sh\nexec "${process.execPath}" "\${0%/*}/fixture.cjs" "$@"\n`);
+    writeFileSync(join(bin, 'fixture.cjs'), script);
     chmodSync(join(bin, 'cedarloom'), 0o755);
   }
   return { bin, empty };
@@ -70,17 +71,13 @@ const withCedarloom = (script: string): { bin: string; empty: string } => {
 
 it('quotes the Windows shim and refuses characters cmd.exe could reinterpret', () => {
   const file = 'C:\\Program Files\\cedarloom.cmd';
-  expect(invocation(file, ['a & b'], 'win32').args).toEqual([
-    '/d',
-    '/v:off',
-    '/s',
-    '/c',
-    '""C:\\Program Files\\cedarloom.cmd" "a & b""',
-  ]);
+  expect(invocation(file, ['a & b'], 'win32')).toMatchObject({
+    args: ['/d', '/v:off', '/s', '/c', '""C:\\Program Files\\cedarloom.cmd" "a & b""'],
+  });
   for (const arg of ['%PATH%', '!', '"', 'line\n', 'end\\']) {
-    expect(() => invocation(file, [arg], 'win32')).toThrow(/cmd.exe/);
+    expect(invocation(file, [arg], 'win32')).toEqual({ refused: expect.stringMatching(/cmd\.exe/) });
   }
-  expect(() => invocation('C:\\%temp%\\cedarloom.cmd', [], 'win32')).toThrow(/cmd.exe/);
+  expect(invocation('C:\\%temp%\\cedarloom.cmd', [], 'win32')).toEqual({ refused: expect.stringMatching(/cmd\.exe/) });
 });
 
 describe('execBytesIn', () => {
@@ -103,7 +100,7 @@ describe('spawnIn', () => {
   it('reads lines as they come, writes a line to stdin, and a stop ends the whole process group; null when not on PATH', async () => {
     const { bin, empty } = withCedarloom(`
         const {spawn} = require('node:child_process');
-        spawn(process.execPath, ['-e', 'console.log(process.pid); setInterval(() => {}, 1000)'], {stdio: ['ignore','inherit','inherit']});
+        spawn(process.execPath, ['-e', 'process.on("SIGTERM", () => { require("node:fs").writeFileSync("stopped", ""); process.exit(0); }); console.log(process.pid); setInterval(() => {}, 1000)'], {stdio: ['ignore','inherit','inherit']});
         require('node:readline').createInterface({input: process.stdin}).on('line', line => console.log('got ' + line));
       `);
     vi.stubEnv('PATH', bin);
@@ -118,8 +115,12 @@ describe('spawnIn', () => {
     expect((await lines.next()).value).toBe('got 1234');
     child.stop();
     expect(await child.exited).toEqual({ exitCode: 1, stderr: '' });
+    // Windows ends the tree without a signal the process could see; elsewhere SIGTERM reached the grandchild.
     await vi.waitFor(
-      () => expect(() => process.kill(pid, 0)).toThrowError(expect.objectContaining({ code: 'ESRCH' })),
+      () =>
+        process.platform === 'win32'
+          ? expect(() => process.kill(pid, 0)).toThrowError(expect.objectContaining({ code: 'ESRCH' }))
+          : expect(existsSync(join(bin, 'stopped'))).toBe(true),
       { timeout: 5000 },
     );
     vi.stubEnv('PATH', empty);
