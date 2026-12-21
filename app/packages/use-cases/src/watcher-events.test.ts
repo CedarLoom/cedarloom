@@ -13,7 +13,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it('events run changed: reports each affected run once across journal appends and new folders', () => {
+// A watcher over the mocked folder, and what it sent; `finish` runs its timers and stops it.
+const watched = () => {
   vi.useFakeTimers();
   const sent: WatcherEvent[] = [];
   const stop = watchWatcher(
@@ -23,12 +24,22 @@ it('events run changed: reports each affected run once across journal appends an
       throw error;
     },
   );
+  return {
+    sent,
+    finish: () => {
+      vi.runAllTimers();
+      stop?.();
+    },
+  };
+};
+
+it('events run changed: reports each affected run once across journal appends and new folders', () => {
+  const { sent, finish } = watched();
   events.emit('change', 'change', 'runs/run-1/journal.jsonl');
   events.emit('change', 'rename', 'runs\\run-2');
   events.emit('change', 'change', 'runs/run-2/journal.jsonl');
   events.emit('change', 'rename', 'runs');
-  vi.runAllTimers();
-  stop?.();
+  finish();
   expect(sent).toEqual([
     { type: 'run.changed', runId: 'run-1' },
     { type: 'run.changed', runId: 'run-2' },
@@ -36,18 +47,9 @@ it('events run changed: reports each affected run once across journal appends an
 });
 
 it.each(['change', 'rename'])('events proposals changed: reports a %s of the proposals file', (kind) => {
-  vi.useFakeTimers();
-  const sent: WatcherEvent[] = [];
-  const stop = watchWatcher(
-    'state',
-    (event) => sent.push(event),
-    (error) => {
-      throw error;
-    },
-  );
+  const { sent, finish } = watched();
   events.emit('change', kind, 'proposals.jsonl.tmp');
   events.emit('change', kind, 'proposals.jsonl');
-  vi.runAllTimers();
-  stop?.();
+  finish();
   expect(sent).toEqual([{ type: 'proposals.changed' }]);
 });
