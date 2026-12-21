@@ -44,9 +44,11 @@ export const RELEASE_PROVIDERS = [
   { name: 'changesets', branch: /^changeset-release\//, config: ['.changeset/config.json'], versions: [] },
 ] as const;
 export type ReleaseProvider = (typeof RELEASE_PROVIDERS)[number];
-// The provider of a release pull request by its head branch, among those the repository uses; null for any other pull request.
-export const releaseOf = (pr: Pick<Pr, 'headRefName'>, providers: readonly ReleaseProvider[]): ReleaseProvider | null => providers.find((p) => p.branch.test(pr.headRefName)) ?? null;
-// What a pull request is to actions.release: no release (null), one the owner merges, or one the row passes and its lists let through.
+// The provider of a release pull request by its head branch, whether or not the repository has the provider's config: a head of a
+// provider's branch is held for the owner as the branch always was, and a fork's is no release. Null for any other pull request.
+export const releaseOf = (pr: Pick<Pr, 'headRefName' | 'isCrossRepository'>): ReleaseProvider | null => (pr.isCrossRepository ? null : RELEASE_PROVIDERS.find((p) => p.branch.test(pr.headRefName)) ?? null);
+// What a pull request is to actions.release: no release (null), one the owner merges, or one the row passes and its lists let through,
+// which only a provider the default branch has the config of (repoConfig) can be.
 export type Release = { provider: ReleaseProvider; passes: boolean } | null;
 // The thing the lists of actions.release match a release pull request by.
 export const releaseThing = (pr: Pick<Pr, 'headRefName' | 'title' | 'labels'>, provider: ReleaseProvider): Thing => ({ provider: provider.name, branch: pr.headRefName, label: pr.labels.map((l) => l.name), title: pr.title });
@@ -295,11 +297,11 @@ export function heldThreads(d: Decision, head: string, texts: Text[], self: stri
 // nothing but the label would keep the watcher from handling it (needs-human holds only its merge), and pr has not changed for
 // hours (updatedAt, which every push, comment and review moves; an unreadable one counts as new). seen: when its branch has a worktree on
 // this machine, the last time a process was seen working in it; then pr goes once neither seen nor updatedAt is WORKTREE_MINUTES recent.
-export function staleSession(pr: Pr, c: { running: boolean; waiting: boolean; mergers: string[]; hours: number; now: number; seen?: number | undefined; labels: Labels }): boolean {
+export function staleSession(pr: Pr, c: { running: boolean; waiting: boolean; mergers: string[]; hours: number; now: number; seen?: number | undefined; labels: Labels; release?: Release }): boolean {
   const labels = without(pr, c.labels.session);
   const quiet = c.seen === undefined ? c.now - Date.parse(pr.updatedAt) >= c.hours * 60 * 60_000
     : c.now - Math.max(c.seen, Date.parse(pr.updatedAt)) >= WORKTREE_MINUTES * 60_000;
-  return labels.length < pr.labels.length && !c.waiting && held({ ...pr, labels }, c.running, false, false, c.mergers, c.labels) === null && quiet;
+  return labels.length < pr.labels.length && !c.waiting && held({ ...pr, labels }, c.running, false, false, c.mergers, c.labels, c.release) === null && quiet;
 }
 
 // When the last session on the pull request ended, for decide's baseline. labelled, unlabelled: cl:session's last addition and
@@ -482,9 +484,9 @@ const redAuthor = (pr: Pr, self: string, codeOwners: string[], appBot?: string |
 // release pull request (providers: those the repository uses), authored by self, appBot or a code owner, with every check green (at least one) of those own gives (the
 // repository's own runs), and whose head contains the red commit (contains). Keeps an already-adopted pull request (current) while it still holds and has no failed check, so a
 // follow-up push waiting on checks starts no fix flow run; otherwise picks the first qualifying pull request in prs.
-export function adoptRed(prs: Pr[], c: { base: string; providers: readonly ReleaseProvider[]; self: string; appBot?: string | null; codeOwners: string[]; current?: number; contains: (pr: Pr) => boolean; own: (pr: Pr) => Check[] }): Pr | null {
+export function adoptRed(prs: Pr[], c: { base: string; self: string; appBot?: string | null; codeOwners: string[]; current?: number; contains: (pr: Pr) => boolean; own: (pr: Pr) => Check[] }): Pr | null {
   const eligible = (pr: Pr, kept: boolean) => {
-    if (pr.baseRefName !== c.base || pr.isDraft || pr.isCrossRepository || releaseOf(pr, c.providers) !== null || !redAuthor(pr, c.self, c.codeOwners, c.appBot)) return false;
+    if (pr.baseRefName !== c.base || pr.isDraft || pr.isCrossRepository || releaseOf(pr) !== null || !redAuthor(pr, c.self, c.codeOwners, c.appBot)) return false;
     const checks = checkStates(c.own(pr));
     return kept ? !checks.some((x) => x.state === 'red') : checks.length > 0 && checks.every((x) => x.state === 'green');
   };
@@ -895,7 +897,9 @@ export function heldFiles(files: string[], sensitivePaths: string[], owned: Owne
 export function mergeHold(files: ComparedFile[] | string, tree: [string, () => string][], manifests: string[], sensitivePaths: string[], levels: { sensitive: NeedsHuman; owned: OwnerLists; merge: NeedsHuman; dependencies?: NeedsHuman; dependencyScope?: ActionScope }, pass = false, added: { path: string; names: string[]; plain: string[] }[] = [], release: Release = null): { owner: string | null; taken: string | null; passed: string | null; took: Action[] } {
   if (typeof files === 'string') return { owner: files, taken: null, passed: null, took: [] };
   // A renamed file counts by both its paths; each link is read once.
-  const names = files.flatMap((f) => f.previousPath === null ? [f.path] : [f.previousPath, f.path]).filter((n) => !(release?.passes && (release.provider.versions as readonly string[]).includes(n)));
+  // Only a version file the pull request changes in place is lifted: one it renames or removes still holds it.
+  const lifted = (f: ComparedFile) => release?.passes === true && f.previousPath === null && f.status !== 'removed' && (release.provider.versions as readonly string[]).includes(f.path);
+  const names = files.flatMap((f) => lifted(f) ? [] : f.previousPath === null ? [f.path] : [f.previousPath, f.path]);
   const links = tree.map(([path, read]): [string, () => string] => { let target: string | undefined; return [path, () => (target ??= read())]; });
   const changed = [...manifests, ...linkedManifests(names, links).map((file) => `${file} through a link`)];
   if (changed.length) return { owner: `changed manifests ${changed.join(', ')}`, taken: null, passed: null, took: [] };

@@ -938,6 +938,7 @@ test('config: answers: a built-in level asks from its class up and notifies belo
   const pulls = scopes({ actions: { release: { allow: [{ provider: 'changesets' }, { provider: 'release-please', label: 'release' }], block: [{ title: 'chore!: *' }] } } }).release;
   const pull = (provider, label, title) => ({ provider, branch: 'b/x', label: [label], title });
   assert.deepEqual([pull('changesets', 'x', 'chore: v1'), pull('release-please', 'Release', 'chore: v1'), pull('release-please', 'x', 'chore: v1'), pull('changesets', 'x', 'chore!: v2'), { tag: 'v1.0.0' }].map((t) => inScope(pulls, t)), [true, true, false, false, false]);
+  assert.throws(() => resolveConfig({ ...setup({ user: { actions: { release: { block: [{ tag: 'v*', provider: 'changesets' }] } } } }), repo: 'owner/repo' }), /actions\.release\.block: must be a list of objects.*an entry of tag naming no other field/);
   assert.throws(() => resolveConfig({ ...setup({ user: { actions: { release: { block: [{ workflow: 'x' }] } } } }), repo: 'owner/repo' }), /actions\.release\.block: must be a list of objects \{ "tag": "<glob>", "provider": "<glob>", "branch": "<glob>", "label": "<glob>", "title": "<glob>" \} of one or more of these fields/);
   // A config key is matched with the keys above it, and blocked where a block glob may match a key below it.
   const keys = { allow: [[{ key: 'models' }]], block: [{ key: 'models.build.*' }] };

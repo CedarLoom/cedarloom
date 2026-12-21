@@ -145,7 +145,7 @@ function baseLinks(repo: string, baseTip: string): [string, () => string][] | st
 // Merges pr pinned to the head the gate judged, never with --admin or --auto; where its base requires a merge queue (queue), enqueues it
 // pinned to that head, and the queue merges it later by its own merge method; not where a take landed since the poll's read (taken).
 // The review bots (bots) are never waited on (withoutBots). Returns what happened.
-export function merge(repo: string, n: number, head: string, base: string, queue: boolean, taken: () => boolean, release: Release = null, bots: () => string[] = () => []): string {
+export function merge(repo: string, n: number, head: string, base: string, queue: boolean, taken: () => boolean, release: (now: Pick<Pr, 'headRefName' | 'labels'>) => Release = () => null, bots: () => string[] = () => []): string {
   // Read again: a check can turn red after the list was read (merge.mts does the same).
   const now = repositoryOf(repo).pullRequest(repo, n);
   // --match-head-commit pins the head only: a retargeted pull request would land on a base the file check did not use.
@@ -154,7 +154,7 @@ export function merge(repo: string, n: number, head: string, base: string, queue
   const own = withoutBots(read, bots, () => read);
   const checks = checkStates(own.checks);
   // A session or the owner may have taken it since the list was read.
-  const skipped = now.isDraft ? 'a draft' : skipReason(now, false, labelsOf(repo), release);
+  const skipped = now.isDraft ? 'a draft' : skipReason(now, false, labelsOf(repo), release(now));
   if (skipped) return `not merged: ${skipped}`;
   if (now.headRefOid !== head) return `not merged: the head moved to ${now.headRefOid}`;
   if (checks.some((c) => c.state !== 'green') || !mergeable(now.mergeStateStatus, own.bots)) return 'not merged: the checks changed';
@@ -796,7 +796,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   }).sort((a, b) => (a.run.startedAt ?? '').localeCompare(b.run.startedAt ?? ''));
   if (red !== null && !poll.red.get(repo.toLowerCase())?.fixed && !redFixRuns.some((f) => f.red.oid === red)) {
     if (redUnread !== undefined) noteHeld(poll, `${repo} ${base}`, `red at ${red.slice(0, 7)}, merges held, fix not started: ${redUnread}`, 'merges', 'error');
-    else try { adoptedRed = fixRed(repo, base, red, clone, cfg, paused, prs, owners, providers, redFixRuns, poll, flowHooks); } catch (e) { noteHeld(poll, `${repo} ${base}`, `red at ${red.slice(0, 7)}, merges held, fix not started: ${message(e)}`, 'merges', 'error'); }
+    else try { adoptedRed = fixRed(repo, base, red, clone, cfg, paused, prs, owners, redFixRuns, poll, flowHooks); } catch (e) { noteHeld(poll, `${repo} ${base}`, `red at ${red.slice(0, 7)}, merges held, fix not started: ${message(e)}`, 'merges', 'error'); }
   }
   // The repository's red fix runs, whose branches merge past a red default branch (decide) only while it is red, and the heads of the
   // watcher's own on a branch, which alone pass the owner's hold: those a run judged (mergeHead), and head where it descends from one of
@@ -903,7 +903,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     // After a rate limit the rest of this poll leaves GitHub alone: the next poll reads the repository again.
     if (budget.paused()) throw new Error(`GitHub calls paused ${budget.why()}, the rest of this repository waits for the next poll`);
     const at = `${repo}#${pr.number}`;
-    if (releaseOf(pr, providers)) {
+    if (releaseOf(pr)) {
       try {
         // The list holds the first 100 checks only; a release is judged on all of them, and a failed read leaves its note as it is.
         const all = () => headChecks(repo, pr.headRefOid, repositoryOf(repo).commitChecks(repo, pr.headRefOid));
@@ -956,9 +956,14 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       const running = taken || poll.running.has(key(repo, pr.number)) || poll.running.has(branchKey(repo, pr.headRefName)) || aside !== undefined;
       const waiting = poll.waiting.get(key(repo, pr.number));
       const waits = waiting !== undefined || (aside !== undefined && !aside.limited);
+      // What it is to actions.release: not a release pull request, one the owner merges, or one the row passes at critical and its lists let
+      // through; only a provider the default branch has the config of passes. Read again at the merge with the labels it then has (merge reads no title).
+      const releaseKind = releaseOf(pr);
+      const releaseFor = (now: Pick<Pr, 'headRefName' | 'title' | 'labels'>): Release => releaseKind && { provider: releaseKind, passes: providers.includes(releaseKind) && levelFor(cfg.answers, 'release') === 'never' && inScope(cfg.scopes.release, releaseThing(now, releaseKind)) };
+      const release = releaseFor(pr);
       // A cl:session its session left behind: the comment first, so a failed removal posts it again only once the pull request is quiet again.
       const seen = seenAt(pr);
-      if (staleSession(pr, { running, waiting: waits, mergers, hours: cfg.sessionHours, now: Date.now(), seen, labels: names })) {
+      if (staleSession(pr, { running, waiting: waits, mergers, hours: cfg.sessionHours, now: Date.now(), seen, labels: names, release })) {
         comment(repo, pr.number, releaseComment(cfg.sessionHours, seen !== undefined, names.session, names.needsHuman));
         dropLabel(repo, pr.number, 'pull request', names.session);
         pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.session));
@@ -973,9 +978,6 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       const owner = newest?.handled && newest.capped !== undefined ? capOf(poll.caps, newest, poll.jobs) : null;
       const capRaised = owner !== null && newest?.capped !== undefined && applied(owner, newest.caps ?? {}, onOf(cfg.caps))[newest.capped.metric] !== newest.capped.cap;
       // At never, the newest follow-up that carried trusted text ran out of time and took the default (decide): its start head's date.
-      // What it is to actions.release: not a release pull request, one the owner merges, or one the row passes at critical and its lists let through.
-      const releaseKind = releaseOf(pr, providers);
-      const release: Release = releaseKind && { provider: releaseKind, passes: levelFor(cfg.answers, 'release') === 'never' && inScope(cfg.scopes.release, releaseThing(pr, releaseKind)) };
       const redo = levelFor(cfg.answers, 'cappedStop') === 'never' && newest?.head !== undefined && newest?.handled === true && newest.outOfTime === true && newest.requested === true && !hasLabel(pr, names.needsHuman);
       let threads: Thread[] | undefined;
       const openThreads = () => (threads ??= reviewThreads(repo, pr.number));
@@ -1255,7 +1257,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             const taken = [hold.taken, graded?.grade === 'high' && !approvedHigh ? why : null, holds.length ? `merge.before ${holds.map(holdLine).join('; ')}` : null].filter((s) => s !== null).join('; ') || null;
             // Set first: a merge can land and the read after it fail.
             merged = true;
-            line = merge(repo, pr.number, pr.headRefOid, base, queue, takenNow, release, () => cfg.reviewBots.logins);
+            line = merge(repo, pr.number, pr.headRefOid, base, queue, takenNow, (now) => releaseFor({ ...now, title: pr.title }), () => cfg.reviewBots.logins);
             if (line === 'skip: taken') merged = false;
             // Queued, the merge is the queue's: what is said after a merge is said now; the pull request stays open until it lands.
             const entered = line.startsWith('queued ');

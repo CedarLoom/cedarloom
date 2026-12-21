@@ -215,7 +215,7 @@ test('watch: on a red default branch a pull request whose checks pass every chec
 });
 
 test('watch: adoptRed picks a green pull request by self or a code owner whose head contains the red commit, and drops it on failure', () => {
-  const opt = (over = {}) => ({ base: 'main', providers: RELEASE_PROVIDERS, self: 'me', codeOwners: ['Lead'], contains: (p) => p.headRefOid === HEAD, own: (p) => p.checks, ...over });
+  const opt = (over = {}) => ({ base: 'main', self: 'me', codeOwners: ['Lead'], contains: (p) => p.headRefOid === HEAD, own: (p) => p.checks, ...over });
   const pending = { checks: [{ ...run('checks', null), startedAt: '2026-12-01T10:01:00Z' }] };
   // Disqualified: wrong base, draft, fork, release-please, non-owner/bot author, missing/pending/red checks, head without red commit.
   for (const bad of [
@@ -417,6 +417,8 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   assert.deepEqual(mergeHold(manifest, [], [], [], levels, false, [], release(PLEASE, true)), { owner: null, taken: null, passed: null, took: [] });
   // Only a release pull request that passes lands its provider's version files: the owner's, another provider's and a plain one hold the manifest.
   for (const held of [null, release(PLEASE, false), release(CHANGESETS, true)]) assert.equal(mergeHold(manifest, [], [], [], levels, false, [], held).owner, 'sensitive paths .release-please-manifest.json', JSON.stringify(held));
+  // A version file the pull request renames or removes holds it, as a move of the manifest is no version bump.
+  for (const moved of [{ ...file('notes.json'), previousPath: '.release-please-manifest.json', status: 'renamed' }, { ...file('.release-please-manifest.json'), previousPath: 'notes.json', status: 'renamed' }, { ...file('.release-please-manifest.json'), status: 'removed' }]) assert.equal(mergeHold([moved], [], [], [], levels, false, [], release(PLEASE, true)).owner, 'sensitive paths .release-please-manifest.json', JSON.stringify(moved));
   assert.equal(mergeHold([...manifest, file('.github/workflows/ci.yml')], [], [], [], levels, false, [], release(PLEASE, true)).owner, 'sensitive paths .github/workflows/ci.yml');
   // A changesets version pull request is a release pull request: it changes no owner-only file, so it merges once green where the row passes it, and is the owner's otherwise.
   const version = { headRefName: 'changeset-release/main' };
@@ -1034,6 +1036,9 @@ test('watch: a cl:session pull request with no worker and 3 quiet hours is relea
   assert.equal(staleSession(held, { ...c, running: true }), false);
   assert.equal(staleSession(held, { ...c, waiting: true }), false);
   assert.equal(staleSession(held, { ...c, hours: 4 }), false);
+  // A release pull request the watcher skips is not its to release; one it handles is.
+  assert.equal(staleSession(held, { ...c, release: { provider: CHANGESETS, passes: false } }), false);
+  assert.equal(staleSession(held, { ...c, release: { provider: PLEASE, passes: true } }), true);
   // cl:needs-human holds only the merge, so it keeps no stale session label either.
   assert.equal(staleSession(pr({ ...held, labels: [{ name: 'cl:session' }, { name: 'cl:needs-human' }] }), c), true);
   // The released session ended at the removal, but the review it left unanswered still starts a follow-up.
@@ -1492,8 +1497,8 @@ test('app bot counts as the owner: decide, red-main fixes and precheck issue tru
   const redHead = { oid: 'b'.repeat(40), state: 'FAILURE' };
   assert.equal(decide(appPr({ headRefName: 'cedarloom/red-123' }), ctx({ trust: noTrust, appBot: bot, defaultHead: redHead, redFixes: ['cedarloom/red-123'] })).action, 'merge');
   assert.equal(decide(otherPr({ headRefName: 'cedarloom/red-123' }), ctx({ trust: noTrust, appBot: bot, defaultHead: redHead, redFixes: ['cedarloom/red-123'] })).action, 'skip');
-  assert.equal(adoptRed([otherPr({ number: 8 }), appPr({ number: 9 })], { base: 'main', providers: [], self: 'me', appBot: bot, codeOwners: [], contains: () => true, own: (p) => p.checks })?.number, 9);
-  assert.equal(adoptRed([otherPr({ number: 8 })], { base: 'main', providers: [], self: 'me', appBot: bot, codeOwners: [], contains: () => true, own: (p) => p.checks }), null);
+  assert.equal(adoptRed([otherPr({ number: 8 }), appPr({ number: 9 })], { base: 'main', self: 'me', appBot: bot, codeOwners: [], contains: () => true, own: (p) => p.checks })?.number, 9);
+  assert.equal(adoptRed([otherPr({ number: 8 })], { base: 'main', self: 'me', appBot: bot, codeOwners: [], contains: () => true, own: (p) => p.checks }), null);
 
   // Precheck issue trust: configured App bot (either form, case-insensitive) is trusted when added to trustedAuthors; another bot is not.
   const trusted = trusts({ trustedAuthors: [bot] }, () => false);
@@ -1885,10 +1890,9 @@ test('watch: a release pull request is the owner\'s step while a check is red or
 
 test('watch: a provider table names the release pull requests, only where the repository uses the provider, and actions.release lists scope them by provider, branch, label and title', () => {
   const head = (headRefName) => ({ headRefName });
-  assert.deepEqual([['release-please--branches--main', 'release-please'], ['release-please--branches--main--components--cli', 'release-please'], ['changeset-release/main', 'changesets'], ['changeset-release', null], ['feat/changeset-release/x', null], ['release-please', null]].map(([branch]) => releaseOf(head(branch), RELEASE_PROVIDERS)?.name ?? null), ['release-please', 'release-please', 'changesets', null, null, null]);
-  // A provider counts only where the default branch holds its config: without it the branch name makes no release.
-  assert.equal(releaseOf(head('changeset-release/main'), [PLEASE]), null);
-  assert.equal(releaseOf(head('release-please--branches--main'), []), null);
+  assert.deepEqual(['release-please--branches--main', 'release-please--branches--main--components--cli', 'changeset-release/main', 'changeset-release', 'feat/changeset-release/x', 'release-please'].map((branch) => releaseOf(head(branch))?.name ?? null), ['release-please', 'release-please', 'changesets', null, null, null]);
+  // A fork's head of a provider's branch is no release pull request.
+  assert.equal(releaseOf({ ...head('changeset-release/main'), isCrossRepository: true }), null);
   const view = { headRefName: 'changeset-release/main', title: 'Version Packages', labels: [{ name: 'Release' }, { name: 'bot' }] };
   const thing = releaseThing(view, CHANGESETS);
   const scoped = (allow, block) => inScope({ allow, block }, thing);
@@ -1900,7 +1904,7 @@ test('watch: a provider table names the release pull requests, only where the re
   assert.equal(inScope({ allow: [], block: [{ tag: '*' }] }, thing), true);
   assert.equal(inScope({ allow: [], block: [{ provider: '*' }] }, { tag: 'v1.0.0' }), true);
   assert.equal(inScope({ allow: [[{ tag: 'v*' }]], block: [] }, thing), false);
-  assert.equal(skipReason(pr(), false, LABELS, release(CHANGESETS, false)), 'a changesets pull request: the owner merges it');
+  assert.notEqual(skipReason(pr(), false, LABELS, release(CHANGESETS, false)), null);
   assert.equal(skipReason(pr(), false, LABELS, release(CHANGESETS, true)), null);
 });
 

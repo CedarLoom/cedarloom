@@ -6,7 +6,7 @@ import { quote } from '../core/question.mts';
 import { budget } from '../core/registry.mts';
 import { authorLogin } from '../core/precheck.mts';
 import { agentPost, byAgent } from '../core/thread.mts';
-import { adoptRed, failedStep, fenced, infraReruns, isRed, PAUSED, redTask, NOT_PASSED, stepLog, type DefaultHead, type Pr, type ReleaseProvider, type StepLog, type WorkflowRun } from './watch.mts';
+import { adoptRed, failedStep, fenced, infraReruns, isRed, PAUSED, redTask, NOT_PASSED, stepLog, type DefaultHead, type Pr, type StepLog, type WorkflowRun } from './watch.mts';
 import { branchKey, COMMIT, type Config, key, labelsOf, log, type Memory, message, namesOf, note, noteHeld, type Poll, repositoryOf, own, trackerOf } from './common.mts';
 import { type RunState, readJournal, reduceRun } from '../core/journal.mts';
 import { FlowValidationError } from '../core/flow.mts';
@@ -124,7 +124,7 @@ export function holdsRed(repo: string, oid: string, pr: Pr, poll: Poll): boolean
 // flow.select picks at class critical, on the red task (redTask), once the fix of an earlier red commit has ended and its pull request
 // is closed, queued first in the start order (startAll); a fix without room holds every start after it (admitted). fixes: the
 // repository's red fix runs, oldest first, each with the commit it fixes. Returns the number of the pull request adopted as the fix in this poll, which alone passes the red hold, or null.
-export function fixRed(repo: string, base: string, oid: string, clone: () => string, cfg: Config, paused: boolean, prs: Pr[], owners: string[], providers: readonly ReleaseProvider[], fixes: RedFix[], poll: Poll, hooks: FlowHooks): number | null {
+export function fixRed(repo: string, base: string, oid: string, clone: () => string, cfg: Config, paused: boolean, prs: Pr[], owners: string[], fixes: RedFix[], poll: Poll, hooks: FlowHooks): number | null {
   const build = cfg.models.build;
   const at = `${repo} ${base}`;
   const red = `red at ${oid.slice(0, 7)}, merges held`;
@@ -159,7 +159,7 @@ export function fixRed(repo: string, base: string, oid: string, clone: () => str
     return has === true;
   };
   const github = namesOf(repo).repository === 'github';
-  const adoptOf = (appBot: string | null) => adoptRed(prs, { base, providers, self: poll.self ?? '', appBot, codeOwners: owners, ...(mark.adopted === undefined ? {} : { current: mark.adopted }), contains, own: (pr) => own(repo, pr.checks) });
+  const adoptOf = (appBot: string | null) => adoptRed(prs, { base, self: poll.self ?? '', appBot, codeOwners: owners, ...(mark.adopted === undefined ? {} : { current: mark.adopted }), contains, own: (pr) => own(repo, pr.checks) });
   const adopted = adoptOf(github ? poll.appBot ?? null : null);
   if (adopted) {
     mark.adopted = adopted.number;

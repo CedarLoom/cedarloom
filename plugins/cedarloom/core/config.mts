@@ -1058,7 +1058,7 @@ const everywhere = (doc: Record<string, unknown>, a: Scoped, current: ActionScop
   return { allow: scopes.flatMap((s) => s.allow), block: block.filter((e, i) => block.findIndex((o) => same(o, e)) === i) };
 };
 // A thing of a multi-field action by field: a value or several (an issue's labels), null where the call names the field and the guard
-// cannot read it, absent where the thing has no such field. repo and label match case-blind, as GitHub reads them.
+// cannot read it, absent where the thing has no such field. repo, label and provider match case-blind, as GitHub reads the first two.
 export type Thing = Record<string, string | string[] | null>;
 const CASE_BLIND = ['repo', 'label', 'provider'];
 const hit = (field: string, glob: string, value: string) => (CASE_BLIND.includes(field) ? globMatcher(glob.toLowerCase())(value.toLowerCase()) : globMatcher(glob)(value));
@@ -1116,9 +1116,10 @@ export const levelAt = (level: NeedsHuman, risk: Risk): NeedsHuman => (rankOf(le
 // The shape of an entry of action a as an error names it.
 const shapeOf = (a: Scoped) => `{ ${MATCH_FIELDS[a].map((f) => `"${f}": "<glob>"`).join(', ')} }${MATCH_FIELDS[a].length > 1 ? ' of one or more of these fields' : ''}`;
 // The errors of a list of action a at path: objects of one or more of its match fields, each a glob.
-// A workflow glob is lower case, as the guard reads only lower-case workflow file names.
-const listErrors = (value: unknown, path: string, a: Scoped): string[] => (Array.isArray(value) && value.every((e) => isObject(e) && Object.keys(e).length > 0 && Object.entries(e).every(([field, glob]) => (MATCH_FIELDS[a] as readonly string[]).includes(field) && typeof glob === 'string' && glob !== '' && (a !== 'dispatch' || glob === glob.toLowerCase())))
-  ? [] : [`${path}: must be a list of objects ${shapeOf(a)}${a === 'dispatch' ? ', each glob in lower case' : ''}`]);
+// A workflow glob is lower case, as the guard reads only lower-case workflow file names. A release entry of a tag names no other field: a
+// tag has no pull request field, so such an entry would match nothing.
+const listErrors = (value: unknown, path: string, a: Scoped): string[] => (Array.isArray(value) && value.every((e) => isObject(e) && Object.keys(e).length > 0 && Object.entries(e).every(([field, glob]) => (MATCH_FIELDS[a] as readonly string[]).includes(field) && typeof glob === 'string' && glob !== '' && (a !== 'dispatch' || glob === glob.toLowerCase())) && (a !== 'release' || !('tag' in e) || Object.keys(e).length === 1))
+  ? [] : [`${path}: must be a list of objects ${shapeOf(a)}${a === 'dispatch' ? ', each glob in lower case' : ''}${a === 'release' ? ', an entry of tag naming no other field' : ''}`]);
 // The errors of action a's row at path: one answer, or an object of risk classes to answers in which no class answers looser than one
 // below it, with the allow and block lists of a scoped action (MATCH_FIELDS); a project config (project) sets block lists only.
 function rowErrors(value: unknown, path: string, a: string, project = false): string[] {
