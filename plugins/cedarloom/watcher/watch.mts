@@ -13,6 +13,7 @@ import type { NeedsHuman } from './order.mts';
 import { LOCKFILES } from '../providers/sandbox/devcontainer.mts';
 import { FLOW, RISKS, type Risk } from '../core/flow.mts';
 import { choiceIn, formatQuestion, parseQuestion, QUESTION, QUESTION_SHAPE, quote, type Choice, type Question } from '../core/question.mts';
+import { globMatcher } from '../core/instruction-files.mts';
 import { REPO_NAME } from '../core/registry.mts';
 import { TEST_FILE } from '../core/test-files.mts';
 import type { RepositoryLinks } from '../providers/repository/contract.mts';
@@ -954,12 +955,13 @@ export function mergeConflicts(git: (...args: string[]) => string, head: string,
 
 // Whether a merge's conflicts are all in generated files, which a regenerate job takes from the base and regenerates: each conflicts in
 // its contents alone (a binary file's too), with no rename, delete or mode conflict, and is a lockfile (LOCKFILES), a *.generated.*
-// file or in a __screenshots__ or screenshots folder. False for none.
-export function generatedOnly(conflicts: Conflict[]): boolean {
+// file, in a __screenshots__ or screenshots folder, or matches one of the config's generated globs. False for none.
+export function generatedOnly(conflicts: Conflict[], globs: string[]): boolean {
+  const matchers = globs.map(globMatcher);
   const generated = (path: string) => {
     const parts = path.split('/');
     const name = parts.at(-1) ?? '';
-    return LOCKFILES.includes(name) || /^[^.]+.*\.generated\.[^/]+$/.test(name) || parts.slice(0, -1).some((p) => p === '__screenshots__' || p === 'screenshots');
+    return LOCKFILES.includes(name) || /^[^.]+.*\.generated\.[^/]+$/.test(name) || parts.slice(0, -1).some((p) => p === '__screenshots__' || p === 'screenshots') || matchers.some((m) => m(path));
   };
   const contents = (kinds: string[]) => kinds.includes('contents') && kinds.every((k) => k === 'contents' || k === 'binary');
   return conflicts.length > 0 && conflicts.every((c) => contents(c.kinds) && generated(c.file));

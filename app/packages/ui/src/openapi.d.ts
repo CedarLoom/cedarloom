@@ -9752,6 +9752,12 @@ export interface components {
         };
       };
       choices: string[];
+      efforts: {
+        [key: string]: {
+          alone: boolean;
+          vendors: string[];
+        };
+      };
     };
     ModelChangeInput: {
       issue: string;
@@ -14757,6 +14763,12 @@ export interface components {
         };
       };
       choices: string[];
+      efforts: {
+        [key: string]: {
+          alone: boolean;
+          vendors: string[];
+        };
+      };
     };
     ModelChange: {
       issue: string;
