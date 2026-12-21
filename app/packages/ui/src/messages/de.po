@@ -3735,3 +3735,13 @@ msgstr "Diese Änderung zurücknehmen"
 #. js-lingui-explicit-id
 msgid "ui.history.reverted"
 msgstr "Zurückgenommen. Die Konfiguration hat wieder den früheren Wert."
+msgid "ui.runs.live-log-title"
+msgstr "Live-Ausgabe: {step}"
+
+#. js-lingui-explicit-id
+msgid "ui.runs.live-log-label"
+msgstr "Live-Ausgabe des Schritts {step}"
+
+#. js-lingui-explicit-id
+msgid "ui.runs.live-log-waiting"
+msgstr "Warte auf Ausgabe."

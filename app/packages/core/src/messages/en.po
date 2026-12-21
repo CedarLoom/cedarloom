@@ -342,3 +342,9 @@ msgstr "No action of {target} at {at} is in the history."
 #. js-lingui-explicit-id
 msgid "history.not-revertable"
 msgstr "The change to {target} cannot be reverted here: only an edit of the user config can, and not one whose value was a secret or was not set before."
+msgid "run.unknown"
+msgstr "No flow run {run} was found."
+
+#. js-lingui-explicit-id
+msgid "run.streams-busy"
+msgstr "At most {limit} live log streams can be open at once."

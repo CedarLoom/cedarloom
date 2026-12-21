@@ -21,6 +21,7 @@ import { historyRoutes } from './history-route.ts';
 import { lastAnswer } from './last-answer.ts';
 import { metricsRoutes, timeRoutes } from './metrics-api.ts';
 import type { Metrics } from './metrics.ts';
+import { liveLogRoutes } from './live-log-route.ts';
 import { cookieName, cookieValues, frameworkErrors, guard, portOf, type Session } from './session.ts';
 import { uiRoutes } from './ui-files.ts';
 import { type Machine } from './route-context.ts';
@@ -207,6 +208,7 @@ export const buildServer = async ({
   const repos = lastAnswer(() => watchedRepos(machine.exec), machine.now);
   watcherRoutes(app, machine, repos, (error) => log(printed(error)));
   eventRoutes(app, machine.watcher, (error) => log(printed(error)));
+  liveLogRoutes(app, machine, (error) => log(printed(error)));
   artifactRoutes(app, machine);
   historyRoutes(app, machine);
   metricsRoutes(app, metrics);

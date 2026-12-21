@@ -5,6 +5,7 @@ import {
   type GateDecision,
   RunList,
   type RunListResult,
+  RunLog,
   RunShow,
   type TaskRuns,
   type MeasureWindow,
@@ -140,3 +141,22 @@ export const runArtifact = async (
  */
 export const gateDecide = (exec: Exec, { repo, pr, head, decision }: GateDecision): Promise<Opened<GateDecided>> =>
   whole(exec, 'cedarloom', ['gate', decision, `${repo}#${String(pr)}`, '--head', head, '--json'], GateDecided);
+
+// Whether `cedarloom run show` explicitly reported that no run with that id exists.
+const runMissing = (read: Opened<RunShow>, runId: string): boolean => {
+  if (read.ok || read.refusal.code !== 'command.failed' || read.refusal.params['exitCode'] !== 1) return false;
+  return read.refusal.params['message'] === `run ${runId}: not found`;
+};
+
+/** `cedarloom run show <runId> --json`: the run's reduced state, or `run.unknown` when no such run exists. */
+export const runShow = async (exec: Exec, runId: string): Promise<Opened<RunShow['state']>> => {
+  const shown = await whole(exec, 'cedarloom', ['run', 'show', runId, '--json'], RunShow);
+  if (!shown.ok) {
+    return runMissing(shown, runId) ? { ok: false, refusal: { code: 'run.unknown', params: { run: runId } } } : shown;
+  }
+  return { ok: true, value: shown.value.state };
+};
+
+/** `cedarloom run log <runId> --from <byte> --json`: new redacted whole lines of the step's worker output and the next offset. */
+export const runLog = (exec: Exec, runId: string, from: number): Promise<Opened<RunLog>> =>
+  whole(exec, 'cedarloom', ['run', 'log', runId, '--from', String(from), '--json'], RunLog);

@@ -78,6 +78,8 @@ export const MESSAGE_IDS = [
   'journal.unreadable',
   'node.version-unsupported',
   'project.clone-unknown',
+  'run.streams-busy',
+  'run.unknown',
   'server.listen-failed',
   'server.port-in-use',
   'session.cookie',
@@ -170,6 +172,8 @@ export interface MessagePlaceholders {
   'journal.unreadable': 'count';
   'node.version-unsupported': 'found' | 'required';
   'project.clone-unknown': 'clone';
+  'run.streams-busy': 'limit';
+  'run.unknown': 'run';
   'server.listen-failed': 'error' | 'port';
   'server.port-in-use': 'port';
   'session.cookie': never;

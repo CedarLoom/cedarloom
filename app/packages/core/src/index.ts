@@ -80,6 +80,8 @@ export {
   GateDecision,
   RunList,
   RunListResult,
+  RunLog,
+  RunLogParams,
   RunShow,
   TaskRuns,
   TaskRunsQuery,

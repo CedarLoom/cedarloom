@@ -2680,6 +2680,9 @@
         { "true": ["Geprüft @ ", ["tree"]], "false": ["Veraltet"], "other": ["Kopf nicht gelesen"] }
       ]
     ],
+    "ui.runs.live-log-label": ["Live-Ausgabe des Schritts ", ["step"]],
+    "ui.runs.live-log-title": ["Live-Ausgabe: ", ["step"]],
+    "ui.runs.live-log-waiting": ["Warte auf Ausgabe."],
     "ui.runs.progress": ["Fortschritt des Schritts ", ["step"]],
     "ui.runs.running": ["Läuft: ", ["step"]],
     "ui.runs.step-status": [
