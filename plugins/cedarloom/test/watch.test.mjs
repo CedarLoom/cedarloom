@@ -353,15 +353,15 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   assert.deepEqual(mergeHold([file('.github/workflows/ci.yml')], [], [], [], { sensitive: 'never', owned: lists(), merge: 'never' }), { owner: 'sensitive paths .github/workflows/ci.yml', taken: null, passed: null, took: [] });
   // The built-in list by the row of each kind: held where it asks, merged past where it does not, with the kind named; the config's paths by the sensitivePaths row; a path no command could quote at every answer.
   const flow = [file('.github/workflows/ci.yml')];
-  const gate = file('plugins/cedarloom/core/merge.mts');
+  const gate = file('plugins/cedarloom/watcher/merge-checks.mts');
   const held = (owned, sensitive = 'always') => ({ sensitive, owned, merge: 'never' });
   assert.deepEqual(mergeHold(flow, [], [], [], held(lists('always'))), { owner: 'sensitive paths .github/workflows/ci.yml', taken: null, passed: null, took: [] });
   assert.deepEqual(mergeHold(flow, [], [], [], held(lists('critical'))), { owner: 'sensitive paths .github/workflows/ci.yml', taken: null, passed: null, took: [] });
   assert.deepEqual(mergeHold(flow, [], [], [], held(lists('never'))), { owner: null, taken: 'owner-only paths (ciPaths) .github/workflows/ci.yml', passed: null, took: ['ciPaths'] });
   assert.deepEqual(mergeHold([file('Dockerfile'), file('src/a.ts')], [], [], [], held(lists('never'))), { owner: null, taken: 'owner-only paths (hookPaths) Dockerfile', passed: null, took: ['hookPaths'] });
   // A kind passed while another asks stays the owner's; each kind answers for its own files.
-  assert.equal(mergeHold([...flow, gate], [], [], [], held(lists('always', { ciPaths: { level: 'never' } }))).owner, 'sensitive paths .github/workflows/ci.yml, plugins/cedarloom/core/merge.mts');
-  assert.deepEqual(mergeHold([...flow, gate], [], [], [], held(lists('always', { ciPaths: { level: 'never' }, gatePaths: { level: 'never' } }))), { owner: null, taken: 'owner-only paths (ciPaths) .github/workflows/ci.yml; owner-only paths (gatePaths) plugins/cedarloom/core/merge.mts', passed: null, took: ['ciPaths', 'gatePaths'] });
+  assert.equal(mergeHold([...flow, gate], [], [], [], held(lists('always', { ciPaths: { level: 'never' } }))).owner, 'sensitive paths .github/workflows/ci.yml, plugins/cedarloom/watcher/merge-checks.mts');
+  assert.deepEqual(mergeHold([...flow, gate], [], [], [], held(lists('always', { ciPaths: { level: 'never' }, gatePaths: { level: 'never' } }))), { owner: null, taken: 'owner-only paths (ciPaths) .github/workflows/ci.yml; owner-only paths (gatePaths) plugins/cedarloom/watcher/merge-checks.mts', passed: null, took: ['ciPaths', 'gatePaths'] });
   // An allow entry frees the file it names and what is under it, not a parent of it.
   assert.equal(mergeHold([file('.claude')], [], [], [], held(lists('always', { hookPaths: { allow: ['.claude/settings.json'] } }))).owner, 'sensitive paths .claude');
   // A red-fix pass is held on a check definition even where the allow list frees it from its kind.
@@ -384,7 +384,7 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   assert.equal(mergeHold([file('.github/workflows/release.yml')], upLink, [], [], held(docsOpen)).owner, 'sensitive paths .github/workflows/release.yml');
   assert.equal(mergeHold([file('.gitlab/CODEOWNERS')], [], [], [], held(lists('always', { ciPaths: { level: 'never' } }))).owner, 'sensitive paths .gitlab/CODEOWNERS');
   // The CLI's list of held files follows the same rows.
-  assert.deepEqual(heldFiles(['.github/workflows/ci.yml', 'plugins/cedarloom/core/merge.mts', 'src/billing/pay.ts', 'src/a.ts'], ['src/billing'], lists('always', { ciPaths: { level: 'never' } }), []), ['plugins/cedarloom/core/merge.mts', 'src/billing/pay.ts']);
+  assert.deepEqual(heldFiles(['.github/workflows/ci.yml', 'plugins/cedarloom/watcher/merge-checks.mts', 'src/billing/pay.ts', 'src/a.ts'], ['src/billing'], lists('always', { ciPaths: { level: 'never' } }), []), ['plugins/cedarloom/watcher/merge-checks.mts', 'src/billing/pay.ts']);
   // Each row its own: the sensitive paths taken past at never, the weakened tests still the owner's where the merge row asks.
   assert.deepEqual(mergeHold(billing, [], [], ['src/billing'], { sensitive: 'never', owned: lists(), merge: 'critical' }), { owner: 'weakened tests test/a.test.mjs adds .skip(', taken: null, passed: null, took: [] });
   assert.deepEqual(mergeHold('the comparison is more than GitHub lists', [], [], [], { sensitive: 'never', owned: lists(), merge: 'never' }), { owner: 'the comparison is more than GitHub lists', taken: null, passed: null, took: [] });

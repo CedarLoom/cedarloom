@@ -26,8 +26,8 @@ test('merge checks: by default, what runs code in CI or on the host or changes m
 
 test('merge checks: of the providers only the files that decide trust are the owner\'s', () => {
   const policy = { merge: { ownerOnlyPaths: OWNER_ONLY, ownerOnlyNames: OWNER_ONLY_NAMES } };
-  const owners = ['call.mts', 'model/contract.mts', 'repository/contract.mts', 'repository/github.mts', 'repository/github-app.mts', 'repository/gitlab.mts', 'repository/gitea.mts', 'repository/azure.mts'].map((f) => `plugins/cedarloom/providers/${f}`);
-  const others = ['agent/claude.mts', 'accounts/cswap.mts', 'issues/issue.mts', 'sandbox/srt.mts', 'session/plain.mts', 'notify/ntfy.mts', 'batch/colab.mts', 'model/openrouter.mts', 'repository/events.mts'].map((f) => `plugins/cedarloom/providers/${f}`);
+  const owners = ['call.mts', 'model/contract.mts', 'tracker/contract.mts', 'tracker/github/repository.mts', 'tracker/github/app.mts', 'tracker/gitlab/repository.mts', 'tracker/gitea/repository.mts', 'tracker/azure/repository.mts'].map((f) => `plugins/cedarloom/providers/${f}`);
+  const others = ['agent/claude.mts', 'accounts/cswap.mts', 'tracker/issue.mts', 'tracker/github/issues.mts', 'sandbox/srt.mts', 'session/plain.mts', 'notify/ntfy.mts', 'batch/colab.mts', 'model/openrouter.mts', 'tracker/repository-events.mts'].map((f) => `plugins/cedarloom/providers/${f}`);
   assert.deepEqual(ownerOnly(policy, [...others, ...owners], []), owners);
   const dir = fileURLToPath(new URL('../providers', import.meta.url));
   const files = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => `plugins/cedarloom/providers/${relative(dir, join(e.parentPath, e.name))}`);
