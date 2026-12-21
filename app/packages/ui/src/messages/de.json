@@ -848,6 +848,8 @@
           "template": ["Vorlage"],
           "failure_rate": ["Fehlerquote"],
           "average": ["Durchschnittliche Laufzeit"],
+          "latest_merged": ["Zuletzt gemergter Pull Request"],
+          "clone": ["Clone"],
           "other": [["column"]]
         }
       ]
@@ -2428,7 +2430,10 @@
     "ui.priority": [
       ["priority", "select", { "high": ["Hoch"], "normal": ["Normal"], "low": ["Niedrig"], "other": [["priority"]] }]
     ],
+    "ui.projects.clone-branch": ["Branch des Clones"],
+    "ui.projects.default-branch": ["Standardbranch"],
     "ui.projects.empty": ["Der Watcher beobachtet noch kein Repository."],
+    "ui.projects.fetched": ["Zurück und voraus zählen nach dem letzten Fetch des Clones"],
     "ui.projects.link": [
       [
         "view",
@@ -2437,6 +2442,24 @@
       ],
       " von ",
       ["repo"]
+    ],
+    "ui.projects.sync": [
+      [
+        "sync",
+        "select",
+        {
+          "synced": ["Abgeglichen"],
+          "behind": [["behind"], " zurück"],
+          "ahead": [["ahead"], " voraus"],
+          "diverged": [["behind"], " zurück, ", ["ahead"], " voraus"],
+          "detached": ["Losgelöster HEAD"],
+          "other": ["Kein Upstream"]
+        }
+      ]
+    ],
+    "ui.projects.tree": [["tree", "select", { "clean": ["Sauber"], "other": ["Nicht committet"] }]],
+    "ui.projects.unreleased": [
+      ["count", "plural", { "one": ["#", " unveröffentlichter Commit"], "other": ["#", " unveröffentlichte Commits"] }]
     ],
     "ui.proposals.act": [["act", "select", { "file": ["Als Issue anlegen"], "other": ["Verwerfen"] }]],
     "ui.proposals.close": ["Schließen"],

@@ -7456,6 +7456,23 @@ export interface components {
           url: string;
         } | null;
         checks: ('SUCCESS' | 'FAILURE' | 'ERROR' | 'PENDING' | 'EXPECTED') | null;
+        defaultBranch: string | null;
+        latestMerged: {
+          number: number;
+          title: string;
+          author: string | null;
+          /** Format: date-time */
+          merged: string;
+          /** Format: uri */
+          url: string;
+        } | null;
+        unreleased: number | null;
+        clone: {
+          branch: string | null;
+          behind: number | null;
+          ahead: number | null;
+          dirty: boolean;
+        } | null;
       }[];
       findings: {
         /** @enum {string} */
@@ -9554,6 +9571,8 @@ export interface components {
           from: 'cli' | 'app';
           /** Format: date-time */
           at: string;
+          /** Format: date-time */
+          until?: string;
           texts: string[];
         };
       };
@@ -12328,6 +12347,23 @@ export interface components {
           url: string;
         } | null;
         checks: ('SUCCESS' | 'FAILURE' | 'ERROR' | 'PENDING' | 'EXPECTED') | null;
+        defaultBranch: string | null;
+        latestMerged: {
+          number: number;
+          title: string;
+          author: string | null;
+          /** Format: date-time */
+          merged: string;
+          /** Format: uri */
+          url: string;
+        } | null;
+        unreleased: number | null;
+        clone: {
+          branch: string | null;
+          behind: number | null;
+          ahead: number | null;
+          dirty: boolean;
+        } | null;
       }[];
       findings: {
         /** @enum {string} */
@@ -14434,6 +14470,8 @@ export interface components {
           from: 'cli' | 'app';
           /** Format: date-time */
           at: string;
+          /** Format: date-time */
+          until?: string;
           texts: string[];
         };
       };

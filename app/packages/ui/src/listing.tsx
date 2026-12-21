@@ -137,6 +137,8 @@ type Column =
   | 'main'
   | 'release'
   | 'tokens_7d'
+  | 'latest_merged'
+  | 'clone'
   | 'links'
   | 'step'
   | 'duration'
@@ -250,12 +252,53 @@ interface ListingProps<C extends Column> {
   sort?: { column: C; direction: 'asc' | 'desc' } | null | undefined;
   onSort?: ((column: C) => void) | undefined;
   cards?: boolean;
+  dense?: boolean;
 }
+
+// The header row of the named columns.
+const Head = <C extends Column>({
+  columns,
+  align,
+  sortable,
+  sort,
+  onSort,
+}: {
+  columns: readonly C[];
+  align: (column: Column | undefined) => { ta?: 'right' };
+  sortable: readonly C[];
+  sort: { column: C; direction: 'asc' | 'desc' } | null | undefined;
+  onSort: ((column: C) => void) | undefined;
+}): ReactNode => (
+  <Table.Thead>
+    <Table.Tr>
+      {columns.map((column) => (
+        <HeaderCell
+          key={column}
+          column={column}
+          align={align(column)}
+          sortable={sortable.includes(column)}
+          sort={sort}
+          onSort={onSort}
+        />
+      ))}
+    </Table.Tr>
+  </Table.Thead>
+);
+
+// The width below which a table scrolls: a dense one has more columns.
+const minWidthOf = (cards: boolean, dense: boolean): number => {
+  if (cards) return 0;
+  return dense ? 900 : 480;
+};
+
+// The table's spacing and font size where `dense`.
+const densely = (dense: boolean) => (dense ? { horizontalSpacing: 6, fz: 'xs' } : {});
 
 /**
  * A table: a header of the named columns (optionally sortable), then a row per entry (its key, then its cells), and
  * under the row of `open`'s key, if given, its detail across every column; the `numbers` columns align right; `empty`,
- * if given, for none; with `cards`, a narrow screen shows each row as a card of labeled cells.
+ * if given, for none; with `cards`, a narrow screen shows each row as a card of labeled cells; `dense` sets cells closer
+ * and smaller, for a table of many columns.
  */
 export const Listing = <C extends Column>({
   columns,
@@ -267,6 +310,7 @@ export const Listing = <C extends Column>({
   sort,
   onSort,
   cards = false,
+  dense = false,
 }: ListingProps<C>): ReactNode => {
   const numeric = new Set<Column>(numbers);
   const align = (column: Column | undefined): { ta?: 'right' } =>
@@ -275,22 +319,13 @@ export const Listing = <C extends Column>({
   return rows.length === 0 && empty !== undefined ? (
     <Empty>{empty}</Empty>
   ) : (
-    <Table.ScrollContainer minWidth={cards ? 0 : 480}>
-      <Table className={cards ? 'listing-cards' : undefined} style={{ fontVariantNumeric: 'tabular-nums' }}>
-        <Table.Thead>
-          <Table.Tr>
-            {columns.map((column) => (
-              <HeaderCell
-                key={column}
-                column={column}
-                align={align(column)}
-                sortable={sortable.includes(column)}
-                sort={sort}
-                onSort={onSort}
-              />
-            ))}
-          </Table.Tr>
-        </Table.Thead>
+    <Table.ScrollContainer minWidth={minWidthOf(cards, dense)}>
+      <Table
+        className={cards ? 'listing-cards' : undefined}
+        style={{ fontVariantNumeric: 'tabular-nums' }}
+        {...densely(dense)}
+      >
+        <Head columns={columns} align={align} sortable={sortable} sort={sort} onSort={onSort} />
         <Table.Tbody>
           {rows.map(([key, ...cells]) => (
             <Fragment key={key}>
