@@ -51,8 +51,8 @@ export const FLOW: Flow & { conflictFollowUps: number } = {
   },
   points: { ready: { before: [] }, gate: { before: [] }, followUp: { conflict: null, redCi: [] }, merge: { before: [] }, review: { before: [], findings: [] }, pr: { before: [] } },
   default: 'builtin/plain',
-  // The shipped rule, held as the user layer's last: critical work keeps the full flow, whatever flow.default says.
-  select: [{ when: { risk: ['critical'] }, template: 'builtin/build', layer: 'user' }],
+  // The shipped rule, last: critical work starts on the full flow, whatever flow.default says. A run's second pick, after a step that writes, leaves it out.
+  select: [{ when: { risk: ['critical'] }, template: 'builtin/build', layer: 'default' }],
   triggers: {},
 };
 export const GATE_FIELDS = Object.keys(FLOW.gates.routine) as (keyof Gate)[];
@@ -307,7 +307,7 @@ export type FlowTemplate = {
   entry: string;
   gates?: Partial<Record<Risk, PartialGate>> | undefined;
   followUps?: number | undefined;
-  // The template runs no review, security review, fix or recheck step: the watcher's review follow-up reviews its elevated pull request, and critical work does not run it.
+  // The template runs no review, security review, fix or recheck step: the watcher's review follow-up reviews its elevated or critical pull request.
   watcherReviews?: true | undefined;
   steps: FlowStep[];
 };
@@ -1231,17 +1231,13 @@ export function verifyWriteDominance(
   opts: { risk?: Risk | undefined; baseFloor?: FlowFloor | undefined } = {},
 ): void {
   const baseFloor = opts.baseFloor ?? FLOW;
-  // A template that leaves its reviews to the watcher never runs critical work: that class keeps the full flow, so a check of every class skips it.
-  const risksToCheck: readonly Risk[] = opts.risk ? [opts.risk] : template.watcherReviews ? RISKS.filter((r) => r !== 'critical') : RISKS;
+  const risksToCheck: readonly Risk[] = opts.risk ? [opts.risk] : RISKS;
 
   for (const risk of risksToCheck) {
     const floor = effectiveGateFor(template, risk, baseFloor);
-    // The watcher's review follow-up stands in for the reviews the template leaves out, but makes a security pass at critical only, and critical work keeps the full flow.
-    if (template.watcherReviews && risk === 'critical') {
-      throw new FlowValidationError(`dominance (critical): template ${template.id} leaves its reviews to the watcher, and critical work keeps the full flow (builtin/build)`);
-    }
-    if (template.watcherReviews && floor.securityReview) {
-      throw new FlowValidationError(`dominance (${risk}): template ${template.id} leaves its reviews to the watcher, which makes no security pass below critical, and flow.gates.${risk}.securityReview asks for one`);
+    // The watcher's review follow-up stands in for the reviews the template leaves out, and adds a security pass at critical only.
+    if (template.watcherReviews && floor.securityReview && risk !== 'critical') {
+      throw new FlowValidationError(`dominance (${risk}): template ${template.id} leaves its reviews to the watcher, which makes a security pass at critical only, and flow.gates.${risk}.securityReview asks for one`);
     }
     const gate: Gate = template.watcherReviews ? { ...floor, review: 0, securityReview: false, recheck: 'never' } : floor;
     verifyGraphDominance(template.steps, template.entry, gate, risk, null);

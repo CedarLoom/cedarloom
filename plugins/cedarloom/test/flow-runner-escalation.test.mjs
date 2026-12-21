@@ -27,10 +27,10 @@ test('flow runner post-diff escalation: a build that changes a sensitive path ra
     state = await built('src/c.js', 'guarded-strict');
     assert.deepEqual([state.template, state.escalations], ['guarded-strict', []]);
     assert.deepEqual(state.steps.map((s) => [s.step, s.status]), [['build', 'ok'], ['security', 'running']]);
-    // With the shipped rule alone, a run raised to critical follows the full flow from there.
+    // The shipped rule picks for a start only: a run raised to critical keeps its own template, whose steps already ended.
     writeFileSync(config, before);
     state = await built('.github/workflows/ci.yml');
-    assert.deepEqual([state.risk, state.template], ['critical', 'builtin/build']);
+    assert.deepEqual([state.risk, state.template], ['critical', 'guarded']);
   } finally { writeFileSync(config, before); }
 });
 

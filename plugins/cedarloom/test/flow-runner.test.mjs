@@ -820,6 +820,10 @@ test('flow runner pull request body: the build step\'s worker gives the title an
   assert.match(readFileSync(join(root, 'pr-body.md'), 'utf8'), /^\| It did not build\. \| It builds\. \|$/m);
 });
 
+test('plain flow: critical work does not start on it, which leaves its reviews to the watcher', () => {
+  assert.throws(() => startFlowRun(start('builtin/plain', { risk: 'critical' })), /template builtin\/plain leaves its reviews to the watcher, and critical work starts on the full flow/);
+});
+
 test('plain flow: builtin/plain takes a ready issue to its worker, whose fields open the pull request, runs no spec, review, fix or recheck step, and ends merged once the poll merged it', async () => {
   const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
   const s = start('builtin/plain', { risk: 'elevated', body: '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n\n**Risk:** elevated\n\n**Size:** S\n' });
