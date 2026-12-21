@@ -7,7 +7,7 @@
 // (run <output file> <cli> <worker> <sandbox> <sandbox job> [<account> <accounts provider>]: the job's own process, which start launches)
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
+import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -142,6 +142,10 @@ export function pluginDirs(plugins: string[], boxName?: string): string[] {
 const DENY = ['git stash', 'git gc', 'gh pr merge', 'podman system reset'].map((command) => `Bash(${command}:*)`);
 // The plugin every worker loads.
 export const CEDARLOOM = 'cedarloom@cedarloom';
+// The id Claude Code gives it where it loads it with --plugin-dir.
+export const INLINE = 'cedarloom@inline';
+// The time claude plugin list gets, outside a sandbox.
+const PLUGIN_LIST_MS = 60_000;
 
 // Drops CLAUDE_CONFIG_DIR when launching through cswap run so cswap does not warn about a preset value it overrides anyway.
 const withoutClaudeConfigDir = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
@@ -180,19 +184,26 @@ export function workerPlugin(agent: Agent): string {
   return folder;
 }
 
-// A Claude Code worker's settings, passed with --settings, which outranks the user's, project's and local settings key by key: DENY,
-// and each plugin claude plugin list knows in worktree switched off but CedarLoom (and any extraEnabled ids bench passes).
-// Extension agent plugins load via --plugin-dir. When account is set, lists plugins inside that account's profile through its
-// accounts provider's wrap (never leaking its stderr or emails on failure) and switches every non-builtin profile plugin off, because CedarLoom and extension
-// agent plugins load via --plugin-dir. Claude Code's own plugins (@builtin) stay as they are. A listing that fails fails the start.
-// reads: the folders of earlier flow steps' outputs (start --read): a Read allow rule and an Edit deny rule of each, and no working folder.
-export function workerSettings(worktree: string, extraEnabled: string[] = [], ms = 60_000, account?: WorkerAccount, reads: string[] = []) {
+// The plugins CedarLoom's own manifest names as dependencies, by id: while one is off, Claude Code loads no CedarLoom.
+function dependencies(): string[] {
+  const folder = hostPlugin('claude');
+  if (!folder) return [];
+  const { dependencies: named = [] } = JSON.parse(readFileSync(join(folder, '.claude-plugin', 'plugin.json'), 'utf8')) as { dependencies?: { name: string; marketplace: string }[] };
+  return named.map((d) => `${d.name}@${d.marketplace}`);
+}
+
+// What claude plugin list --json prints in worktree, started with args, a worker's --settings and --plugin-dir options. When account is
+// set, it lists the plugins inside that account's profile through its accounts provider's wrap, never leaking its stderr or emails on
+// failure. A listing that fails fails the start.
+type Listed = { id: string; enabled?: unknown; errors?: unknown };
+function pluginList(worktree: string, ms: number, account?: WorkerAccount, args: string[] = [], env = workerEnv()): Listed[] {
+  const list = [...args, 'plugin', 'list', '--json'];
   let raw: string;
   if (account !== undefined) {
-    const cmd = wrapped(account, ['plugin', 'list', '--json']);
+    const cmd = wrapped(account, list);
     const run = `plugin list on account ${account.id} of ${account.provider}`;
     try {
-      raw = execFileSync(cmd.file, cmd.args, { cwd: worktree, env: withoutClaudeConfigDir(workerEnv()), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20, timeout: ms, killSignal: 'SIGKILL', windowsHide: true });
+      raw = execFileSync(cmd.file, cmd.args, { cwd: worktree, env: withoutClaudeConfigDir(env), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20, timeout: ms, killSignal: 'SIGKILL', windowsHide: true });
     } catch (e) {
       const err = e as { code?: unknown; status?: number | null; signal?: string | null; killed?: boolean };
       if (err.code === 'ETIMEDOUT' || err.killed) throw new Error(`${run} ran past ${Math.ceil(ms / 1000)} s`);
@@ -201,16 +212,62 @@ export function workerSettings(worktree: string, extraEnabled: string[] = [], ms
       throw new Error(`${run} failed`);
     }
   } else {
-    raw = execFileSync(requireProgram('claude'), ['plugin', 'list', '--json'], { cwd: worktree, env: workerEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: ms, killSignal: 'SIGKILL', windowsHide: true });
+    raw = execFileSync(requireProgram('claude'), list, { cwd: worktree, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: ms, killSignal: 'SIGKILL', windowsHide: true });
   }
   let listed: unknown;
   try { listed = JSON.parse(raw); } catch {
     throw new Error(account !== undefined ? `plugin list --json on account ${account.id} of ${account.provider} printed no JSON` : 'claude plugin list --json printed no JSON');
   }
   if (!Array.isArray(listed) || listed.some((p) => typeof (p as { id?: unknown } | null)?.id !== 'string')) throw new Error('claude plugin list --json printed no list of plugins with ids');
-  const off = (listed as { id: string }[]).map((p) => p.id).filter((id) => !id.endsWith('@builtin'));
-  const on = account !== undefined ? [] : [CEDARLOOM, ...extraEnabled];
+  return listed as Listed[];
+}
+
+// A Claude Code worker's settings, passed with --settings, which outranks the user's, project's and local settings key by key: DENY,
+// and each plugin claude plugin list knows in worktree switched off but CedarLoom, its dependencies and any extraEnabled ids bench passes.
+// On an account every plugin of its profile is off, because CedarLoom, its dependencies and extension agent plugins load via --plugin-dir
+// (pluginFolders). Claude Code's own plugins (@builtin) stay as they are.
+// reads: the folders of earlier flow steps' outputs (start --read): a Read allow rule and an Edit deny rule of each, and no working folder.
+export function workerSettings(worktree: string, extraEnabled: string[] = [], ms = PLUGIN_LIST_MS, account?: WorkerAccount, reads: string[] = []) {
+  const off = pluginList(worktree, ms, account).map((p) => p.id).filter((id) => !id.endsWith('@builtin'));
+  const on = account !== undefined ? [] : [CEDARLOOM, ...dependencies(), ...extraEnabled];
   return { permissions: { deny: [...DENY, ...reads.map((folder) => `Edit(/${folder}/**)`)], ...(reads.length ? { allow: reads.map((folder) => `Read(/${folder}/**)`) } : {}) }, enabledPlugins: Object.fromEntries([...off.map((id) => [id, false]), ...on.map((id) => [id, true])]) };
+}
+
+/** The folders a Claude Code worker loads with --plugin-dir: those of extension agent plugins (dirs) and, on an account or in a sandbox,
+ * which read none of the user's installs, CedarLoom's own (plugin) and its dependencies', which a sandbox's dirs hold (sandboxOf). */
+export const pluginFolders = (plugin: string, dirs: string[], account: WorkerAccount | undefined, boxed: boolean) =>
+  boxed ? [plugin, ...dirs] : account ? [...new Set([plugin, ...claudeDependencyPluginDirs(), ...dirs])] : dirs;
+
+/** Why Claude Code would run a worker in worktree without CedarLoom, the guard with it, undefined where it loads the plugin id: with args,
+ * the worker's --settings and --plugin-dir options, it lists id off, not at all or with an error, such as a dependency that is off. */
+export function unloaded(id: string, worktree: string, args: string[], ms = PLUGIN_LIST_MS, account?: WorkerAccount, env = workerEnv()): string | undefined {
+  const found = pluginList(worktree, ms, account, args, env).filter((p) => p.id === id);
+  const errors = new Set(found.flatMap((p) => (Array.isArray(p.errors) ? p.errors.map(String) : [])));
+  if (errors.size) return [...errors].join('; ');
+  if (!found.length) return `${id} is not installed`;
+  return found.every((p) => p.enabled === true) ? undefined : `${id} is off`;
+}
+
+/** Refuses the start of a Claude Code worker that would run without CedarLoom (unloaded). file: its --settings file, null where the
+ * worktree holds its settings; folders: its --plugin-dir folders. A sandboxed one (boxed) is listed with an empty config folder, as its
+ * own is. */
+export function refuseUnloaded(worktree: string, file: string | null, folders: string[], { account, boxed = false, ms }: { account?: WorkerAccount | undefined; boxed?: boolean; ms?: number } = {}) {
+  const args = [...(file === null ? [] : ['--settings', file]), ...folders.flatMap((folder) => ['--plugin-dir', folder])];
+  const { CLAUDE_CODE_PLUGIN_CACHE_DIR: _cache, CLAUDE_CODE_PLUGIN_DIRS: _dirs, ...env } = workerEnv();
+  const empty = boxed ? mkdtempSync(join(tmpdir(), 'cedarloom-claude-')) : null;
+  let why: string | undefined;
+  try {
+    why = unloaded(account || boxed ? INLINE : CEDARLOOM, worktree, args, ms, account, empty === null ? undefined : { ...env, CLAUDE_CONFIG_DIR: empty });
+  } finally { if (empty !== null) rmSync(empty, { recursive: true, force: true }); }
+  if (why !== undefined) throw refusal(`refused start: Claude Code would run the worker without CedarLoom: ${why}`);
+}
+
+/** Writes a Claude Code worker's settings (workerSettings, with more over them) to file and refuses a start that would not load
+ * CedarLoom with them (refuseUnloaded). Both listings together keep to the time of one. */
+export function prepareClaude(worktree: string, file: string, folders: string[], account: WorkerAccount | undefined, boxed: boolean, reads: string[], more: object = {}) {
+  const ms = boxed ? PLUGINS_MS : PLUGIN_LIST_MS, until = Date.now() + ms;
+  writeFileSync(file, `${JSON.stringify({ ...workerSettings(worktree, [], ms, account, reads), ...more }, null, 2)}\n`);
+  refuseUnloaded(worktree, file, folders, { account, boxed, ms: Math.max(1, until - Date.now()) });
 }
 
 // Refuses a start --read folder that is no absolute path of a folder, or a link, or that holds or lies in the session providers' job
@@ -246,7 +303,7 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
   if (given !== undefined && (!isAbsolute(given) || base !== undefined || merge !== undefined || beside)) throw new Error('usage: --worktree takes an absolute path, without --base, --merge or --worktrees-beside-clone');
   mergeArg(merge);
   const worker = workerOf(values);
-  refuseHooksOff(worker);
+  refuseHooksOff(worker, values['sandbox']);
   const clone = refuse(worker, values);
   // check-ref-format refuses a name that starts with "-", so no name below becomes an option.
   for (const name of [branch, base]) if (name !== undefined) git(repo, 'check-ref-format', '--branch', name);
@@ -497,8 +554,10 @@ const deniedReads = (output: string) => output.split('\n').some((line) => {
 // watcher starts no other worker on that agent.
 export const refusal = (reason: string) => Object.assign(new Error(reason), { refused: true });
 
-// A worker its agent would run without the CedarLoom hooks, the guard among them, is refused.
-function refuseHooksOff(worker: Worker) {
+// A worker its agent would run without the CedarLoom hooks, the guard among them, is refused. An Antigravity worker in a sandbox does not
+// read the machine's plugins: the container mounts CedarLoom as its own.
+function refuseHooksOff(worker: Worker, box = 'none') {
+  if (worker.agent === 'antigravity' && box !== 'none') return;
   try { agent(worker.agent).refuseHooksOff?.(); } catch (e) { throw refusal(`refused start: ${(e as Error).message}, then restart the watcher`); }
 }
 
@@ -855,9 +914,9 @@ export function stageKey(dir: string, key: Buffer) {
 }
 
 // The watcher kills a start or continue at 120 s (watcher/common.mts exec). The timed calls of a sandboxed one: the credentials, 20 s
-// together (COMMANDS_MS); ssh -G for an SSH origin rewrite, 10 s (COMMAND_MS); srt's version, 10 s; claude --version, VERSION_MS; claude plugin list, PLUGINS_MS; and the probe, 15 s twice,
+// together (COMMANDS_MS); ssh -G for an SSH origin rewrite, 10 s (COMMAND_MS); srt's version, 10 s; claude --version, VERSION_MS; both claude plugin lists (prepareClaude), PLUGINS_MS together; and the probe, 15 s twice,
 // so 100 s at most. The probe also stops at START_MS from this process's start, so its rollback runs before the kill, with git's own
-// calls in the rest. Under none, which runs none of the others, both Claude calls keep their own timeouts.
+// calls in the rest. Under none, which runs none of the others, the Claude calls keep their own timeouts.
 const VERSION_MS = 10_000;
 export const PLUGINS_MS = 20_000;
 const BEGUN = Date.now();
@@ -1058,7 +1117,7 @@ async function runs(output: string, cli: string, worker: Worker, box: SandboxPro
   // via --plugin-dir after --settings; under srt, srt.wrap already prepends them.
   const extra = [
     '--settings', join(dirname(output), 'settings.json'),
-    ...(worker.agent === 'claude' && box.name === 'none' ? [...(account ? [job.plugin, ...claudeDependencyPluginDirs()] : []), ...job.plugins].flatMap((d) => ['--plugin-dir', d]) : []),
+    ...(worker.agent === 'claude' && box.name === 'none' ? pluginFolders(job.plugin, job.plugins, account, false).flatMap((d) => ['--plugin-dir', d]) : []),
   ];
   // A signal that arrived while spawnSync blocked runs its handler only once the event loop turns.
   const turn = () => new Promise((done) => setImmediate(done));
@@ -1115,7 +1174,7 @@ export const boxJobOf = (dir: string, worktree: string, repo: string, { plugin, 
 // the start.
 function launch(job: string, dir: string, worktree: string, gitDir: string, repo: string, branch: string, worker: Worker, { box, plugin, dirs, credentials, program: boxProgram }: ReturnType<typeof sandboxOf>, account: WorkerAccount | undefined, given: string | undefined, reads: string[]) {
   const cli = requireProgram(agent(worker.agent).program);
-  if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(worktree, [], credentials ? PLUGINS_MS : undefined, account, reads), null, 2)}\n`);
+  if (worker.agent === 'claude') prepareClaude(worktree, join(dir, 'settings.json'), pluginFolders(plugin, dirs, account, credentials !== null), account, credentials !== null, reads);
   if (credentials) stageKey(dir, credentials.key);
   const boxJob = boxJobOf(dir, worktree, repo, { plugin, dirs, credentials, ...(boxProgram ? { program: boxProgram } : {}) }, reads);
   mkdirSync(tempOf(job), { recursive: true, mode: 0o700 });
@@ -1257,7 +1316,7 @@ function continueJob(id: string, argv: string[]) {
   const worker = workerOf(values);
   const plugins = pluginsOf(values['plugins']);
   // Before anything moves or goes, so a refused continue leaves the old job as it was. The sandbox is the one given, not the old job's.
-  refuseHooksOff(worker);
+  refuseHooksOff(worker, values['sandbox']);
   if (values['sandbox'] === undefined) throw new Error('usage: --sandbox is required');
   const account = accountOf(worker, values['account'], values['accounts-provider'], sandbox(values['sandbox']).name);
   const boxed = sandboxOf(worker, values['sandbox'], plugins, old.repo, old.app);
@@ -1333,7 +1392,7 @@ function sessionOf(id: string, job: Job): SessionLink | null {
     const sid = runsOf(output).findLast((r) => r.session !== null)?.session ?? null;
     // shortcut: a job on an extension's account gets no link, as its wrap runs extension code on each status; give it one once its
     // owner asks to open such a session from the app.
-    if (job.account !== undefined && job.accountsProvider !== 'cswap') return null;
+    if (job.accountsProvider?.includes('/')) return null;
     const acc = typeof job.account === 'string' && CSWAP_ACCOUNT.test(job.account) ? job.account : undefined;
     return sid ? { id: sid, open: `cd ${quoted(job.worktree)} && ${acc ? `cswap run ${acc} -- --resume ${sid}` : `claude --resume ${sid}`}` } : null;
   }

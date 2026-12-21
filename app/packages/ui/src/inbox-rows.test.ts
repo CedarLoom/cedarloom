@@ -98,3 +98,15 @@ it('extracts the repository from ruleset checks', () => {
   const rows = inboxRows(attentionLayout(items, EMPTY_READS), EMPTY_READS);
   expect(rows[0]).toMatchObject({ repo: 'acme/docs', number: null });
 });
+
+it('extracts the repository from the health checks of a repository', () => {
+  const items = ['branch-red:acme/docs', 'release-pr:acme/app', 'cpu-busy'].map(
+    (check): Finding => ({
+      code: 'attention.health',
+      severity: 'error',
+      params: { check, value: '3', threshold: 'green' },
+    }),
+  );
+  const rows = inboxRows(attentionLayout(items, EMPTY_READS), EMPTY_READS);
+  expect(rows.map(({ repo }) => repo)).toEqual(['acme/docs', 'acme/app', null]);
+});

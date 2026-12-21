@@ -12,6 +12,7 @@ import { parseCswap } from '../providers/accounts/cswap.mts';
 import { checkAccounts, readAccount, readAccounts } from '../providers/accounts/run.mts';
 import { readings } from '../watcher/capacity.mts';
 import { codexHome } from './codex-home.mjs';
+import { AGY_LISTS, pluginList, unmet } from './fake-claude.mjs';
 import { installSessionProvider } from './ext-provider.mjs';
 import { clonedRepo, initRepo } from './git-repo.mjs';
 import { buildFirst, cycles, sshOrigin } from './flow-start.mjs';
@@ -289,10 +290,7 @@ exit 2
 `;
   const fakeClaude = `#!/bin/sh
 if [ "$1" = "--version" ]; then echo '2.1.346 (Claude Code)'; exit 0; fi
-if [ "$1" = "plugin" ]; then
-  echo '[{"id":"cedarloom@cedarloom"},{"id":"extra@market"},{"id":"cc-plugin@builtin"}]'
-  exit 0
-fi
+${pluginList('\'[{"id":"cedarloom@cedarloom"},{"id":"extra@market"},{"id":"cc-plugin@builtin"}]\'')}
 printf '%s\\n' "$*" >> ${JSON.stringify(claudeLog)}
 case "$*" in
   *"--resume"*)
@@ -322,7 +320,7 @@ esac
   const brief = join(root, 'brief.md');
   writeFileSync(brief, 'nudge-me\n');
 
-  // plain.mts start with --account 2: runs plugin list, initial turn AND nudge resume through cswap run 2 --require-session -- with --settings and --plugin-dir, strips CLAUDE_CONFIG_DIR, disables profile cedarloom@cedarloom, and formats status.session.open.
+  // plain.mts start with --account 2: runs plugin list, the check that CedarLoom loads, initial turn AND nudge resume through cswap run 2 --require-session -- with --settings and --plugin-dir, strips CLAUDE_CONFIG_DIR, disables profile cedarloom@cedarloom, and formats status.session.open.
   const started = JSON.parse(execFileSync(process.execPath, [PLAIN, 'start', '--repo', clone, '--branch', 'feat/acc-2', '--base', 'main', '--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto', '--model', 'opus', '--account', '2', '--accounts-provider', 'cswap', '--sandbox', 'none'], { env, encoding: 'utf8' }));
   let st = null;
   for (let i = 0; i < 60; i++) {
@@ -333,22 +331,30 @@ esac
   assert.equal(st.status, 'done');
   assert.equal(st.result.summary, 'resumed');
   assert.equal(st.session.open, `cd '${started.worktree}' && cswap run 2 -- --resume 11111111-1111-4111-8111-111111111111`);
+  // A job that 0.59.0 started names its cswap account and no provider: it keeps its link.
+  const record = join(stateHome, 'cedarloom', 'session', 'plain', started.job, 'job.json');
+  const { accountsProvider, ...older } = JSON.parse(readFileSync(record, 'utf8'));
+  assert.equal(accountsProvider, 'cswap');
+  writeFileSync(record, JSON.stringify(older));
+  assert.deepEqual(JSON.parse(execFileSync(process.execPath, [PLAIN, 'status', started.job], { env, encoding: 'utf8' })).session, st.session);
 
   const settings = JSON.parse(readFileSync(join(stateHome, 'cedarloom', 'session', 'plain', started.job, 'settings.json'), 'utf8'));
   assert.deepEqual(settings.enabledPlugins, { 'cedarloom@cedarloom': false, 'extra@market': false });
 
   const calls = readFileSync(cswapLog, 'utf8').trim().split('\n').map((l) => l.split('\t'));
-  assert.equal(calls.length, 3, `expected plugin list + initial + resume, got: ${JSON.stringify(calls)}`);
+  assert.equal(calls.length, 4, `expected plugin list + check + initial + resume, got: ${JSON.stringify(calls)}`);
   assert.equal(calls[0][0], '2');
   assert.equal(calls[0][1], 'UNSET');
   assert.match(calls[0][2], /^plugin list --json$/);
-  for (const runCall of [calls[1], calls[2]]) {
+  // The check gets the worker's own options.
+  assert.match(calls[1][2], / plugin list --json$/);
+  for (const runCall of calls.slice(1)) {
     assert.equal(runCall[0], '2');
     assert.equal(runCall[1], 'UNSET');
     assert.ok(runCall[2].includes('--settings '), runCall[2]);
     assert.ok(runCall[2].includes(`--plugin-dir ${PLUGIN_ROOT}`), runCall[2]);
   }
-  assert.ok(calls[2][2].includes('--resume 11111111-1111-4111-8111-111111111111'));
+  assert.ok(calls[3][2].includes('--resume 11111111-1111-4111-8111-111111111111'));
 
   // Ensure the lingering runner process exited before continue (status reports done as soon as GRACE is written).
   execFileSync(process.execPath, [PLAIN, 'stop', started.job], { env, encoding: 'utf8' });
@@ -364,9 +370,14 @@ esac
   }
   assert.equal(st.status, 'done');
   assert.equal(st.session.open, `cd '${cont.worktree}' && cswap run 4 -- --resume 22222222-2222-4222-8222-222222222222`);
-  const afterCont = readFileSync(cswapLog, 'utf8').trim().split('\n').slice(3).map((l) => l.split('\t'));
+  const afterCont = readFileSync(cswapLog, 'utf8').trim().split('\n').slice(4).map((l) => l.split('\t'));
   assert.ok(afterCont.some((c) => c[0] === '4' && c[2].includes(`--plugin-dir ${PLUGIN_ROOT}`)));
   execFileSync(process.execPath, [PLAIN, 'stop', cont.job], { env, encoding: 'utf8' });
+
+  // The plugin folders of an account's worker must load too.
+  const unloaded = spawnSync(process.execPath, [PLAIN, 'start', '--repo', clone, '--branch', 'feat/acc-3', '--base', 'main', '--brief-file', brief2, '--agent', 'claude', '--permission-mode', 'auto', '--account', '2', '--accounts-provider', 'cswap', '--sandbox', 'none'], { env: { ...env, FAKE_CHECKED: unmet('cedarloom@inline') }, encoding: 'utf8' });
+  assert.equal(unloaded.status, 3);
+  assert.match(unloaded.stderr, /refused start: Claude Code would run the worker without CedarLoom: Dependency "cedarloom-skills@cedarloom-skills" is disabled/);
 
   // Active slot refusal via workerSettings redacts cswap stderr (never leaks email).
   const activeFail = spawnSync(process.execPath, [PLAIN, 'start', '--repo', clone, '--branch', 'feat/acc-1', '--base', 'main', '--brief-file', brief2, '--agent', 'claude', '--permission-mode', 'auto', '--account', '1', '--accounts-provider', 'cswap', '--sandbox', 'none'], { env, encoding: 'utf8' });
@@ -375,6 +386,7 @@ esac
   assert.ok(!activeFail.stderr.includes('secret-active@example.com'), activeFail.stderr);
 
   // --account validation refusals (invalid slot, leading-dash flag injection, non-claude, sandbox srt before credentials).
+  writeFileSync(join(bin, 'agy'), `#!/bin/sh\n${AGY_LISTS}\n`, { mode: 0o755 });
   for (const [extra, pattern] of [
     [['--agent', 'claude', '--account=-2', '--accounts-provider', 'cswap', '--sandbox', 'none'], /usage: --account must be an account id/],
     [['--agent', 'claude', '--account=--help', '--accounts-provider', 'cswap', '--sandbox', 'none'], /usage: --account must be an account id/],

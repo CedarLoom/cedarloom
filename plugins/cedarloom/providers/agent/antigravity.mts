@@ -2,6 +2,7 @@
 // (`agy usage --json` with `agy models`) and its model list (`agy models`, one "<slug>\t<name>" line each).
 import { execFileSync } from 'node:child_process';
 import { program } from '../../core/git.mts';
+import { agyInstall } from './installs.mts';
 import type { Account, AgentUsage, Worker, WorkerProvider } from './contract.mts';
 import { blank, boundedReset, call, iso, isObject, json, lastJson, LIST_MS, reading, text, TEXT_PREFIX, unknown } from './usage.mts';
 
@@ -99,4 +100,8 @@ export const antigravity = {
   readUsage,
   // A branch's hooks refuse a Codex worker only.
   refuseBranchHooks: () => {},
+  refuseHooksOff: () => {
+    const install = agyInstall(process.env);
+    if (!install?.enabled) throw new Error(`an Antigravity worker would run without the CedarLoom hooks, the guard among them: ${install ? 'turn the plugin on with agy plugin enable cedarloom' : 'agy plugin list --json names no cedarloom plugin: install it with cedarloom setup'}`);
+  },
 } satisfies WorkerProvider;

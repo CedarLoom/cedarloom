@@ -52,7 +52,7 @@ import { capabilitiesOf, ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, 
 import { agentPost } from '../core/thread.mts';
 import { closeDone, continueLimited, defaulted, isTaken, labelTimes, late, limitEnd, setAside, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
 import { markRed } from './red.mts';
-import { noPools, reapIdle, serversUp, stopServer, syncPools } from './model-servers.mts';
+import { noPools, reapIdle, serverIdOf, serversUp, stopServer, syncPools } from './model-servers.mts';
 import { colabFolder } from '../providers/model/registry.mts';
 import { flowHooks, holdRunSlots, openBlockers, resolveClass, settleFlowRuns, taskRisk } from './issues.mts';
 import { gradeModels, storedSources } from '../core/model-override.mts';
@@ -1058,7 +1058,7 @@ export function cycle(memory: Memory) {
   const pools = memory.serverPools;
   syncPools(pools, cfg.modelServers, jobs, (j) => running.has(live(j as Job)), existsSync(join(colabFolder(process.env), 'server.json')), serversUp());
   // When a model server's job finishes cleanly leaving the server up, clear issuesRead so waiting routine issues are picked on this poll.
-  if ([...ends.entries()].some(([j, s]) => j.handled && j.modelServer && s.status === 'done' && pools[j.modelServer]?.up)) {
+  if ([...ends.entries()].some(([j, s]) => j.handled && s.status === 'done' && pools[serverIdOf(j) ?? '']?.up)) {
     for (const [repo] of listedRepos) memory.issuesRead.delete(repo.toLowerCase());
     memory.issuesRead.delete(QUEUE_READ);
   }
@@ -1127,7 +1127,7 @@ export function cycle(memory: Memory) {
   for (const [key, pool] of Object.entries(pools)) {
     const id = key.split('@')[0]!;
     // A retired server counts only the job it had: jobs name the id, which another server now has.
-    const reaped = reapIdle({ pool, running: key === id ? jobs.filter((j) => j.modelServer === id && !j.handled && running.has(live(j))).length : Number(pool.activeJob !== null), stop: () => stopServer(id, pool.ref) });
+    const reaped = reapIdle({ pool, running: key === id ? jobs.filter((j) => serverIdOf(j) === id && !j.handled && running.has(live(j))).length : Number(pool.activeJob !== null), stop: () => stopServer(id, pool.ref) });
     if (reaped.action === 'stopped') log(`${key}: stopped the idle model server`);
     else if (reaped.action === 'stop-failed') log(`${key}: could not stop the idle model server: ${reaped.reason}`, 'warn');
     if (reaped.action === 'stopped' && key !== id) delete pools[key];

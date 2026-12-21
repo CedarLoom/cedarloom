@@ -634,7 +634,7 @@ describe('metrics', () => {
 
   it('records a view render and an error the page reports, the error cut to 200 characters', async () => {
     const { app, measures } = await open();
-    const render = { kind: 'render', view: '/changes/$id', ms: 40 };
+    const render = { kind: 'render', view: '/history', ms: 40 };
     const error = { kind: 'error', message: 'x'.repeat(500) };
     const replies = await Promise.all(
       [render, error].map((payload) => app.inject({ method: 'POST', url: '/api/metrics', headers: signedIn, payload })),

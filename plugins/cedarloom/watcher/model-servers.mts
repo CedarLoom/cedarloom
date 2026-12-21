@@ -19,7 +19,7 @@ import { escaped, watcherEnv } from '../core/policy.mts';
 import { stateFolder } from '../core/state.mts';
 import type { Agent } from '../providers/agent/contract.mts';
 import { COLAB_SERVER, colabFolder } from '../providers/model/registry.mts';
-import { exec, message } from './common.mts';
+import { exec, live, message, type Poll } from './common.mts';
 
 const COLAB = 'colab';
 const SERVER_COOLDOWN_MS = 30 * 60_000;
@@ -73,11 +73,18 @@ function remember(id: string, ref: string, up: boolean): void {
   renameSync(tmp, upFile());
 }
 
+// The OpenCode provider id of a candidate's or a job's model, which names the model server it runs on where one has that id; null for
+// another agent's. A server that left the config still has its job by it.
+export const serverIdOf = ({ agent, model }: { agent?: string; model?: string }): string | null =>
+  (agent === 'opencode' && model !== undefined ? model.slice(0, Math.max(model.indexOf('/'), 0)) : null);
+
+export const busyServers = ({ jobs, running }: Pick<Poll, 'jobs' | 'running'>): Set<string> =>
+  new Set(jobs.filter((j) => !j.handled && running.has(live(j))).flatMap((j) => serverIdOf(j) ?? []));
+
 // The server a build candidate runs on: its OpenCode provider id where that is colab or a key of servers, else null.
 export function serverOf(candidate: { agent: string; model: string }, servers: Servers): string | null {
-  if (candidate.agent !== 'opencode') return null;
-  const id = candidate.model.slice(0, Math.max(candidate.model.indexOf('/'), 0));
-  return id === COLAB || Object.hasOwn(servers, id) ? id : null;
+  const id = serverIdOf(candidate);
+  return id !== null && (id === COLAB || Object.hasOwn(servers, id)) ? id : null;
 }
 
 // The candidates that run on no model server, which local capacity and the pick weigh.
@@ -93,7 +100,7 @@ export type PlanInput = {
   candidates: readonly AnyCandidate[];
   servers: Servers;
   pools: ServerPools;
-  // The servers a live job runs on.
+  // The serverIdOf of each running job (busyServers).
   busy: ReadonlySet<string>;
   // Keeps special roles off every server (the Claude-only analysis, red fixes, critical work, retries, judges, continueLimited, capped worktrees).
   noModelServer?: boolean;
@@ -161,7 +168,7 @@ export function provisionRoutine({
 export function syncPools(
   pools: ServerPools,
   servers: Servers,
-  jobs: readonly { job: string; modelServer?: string; handled?: boolean }[],
+  jobs: readonly { job: string; agent?: string; model?: string; handled?: boolean }[],
   isLive: (job: { job: string; handled?: boolean }) => boolean,
   colabOnDisk: boolean,
   onDisk: readonly { id: string; ref: string }[],
@@ -173,7 +180,7 @@ export function syncPools(
     if (pool.up) pools[`${key}@${pool.ref}`] = pool;
   }
   // A watcher that starts with such a server has started no job yet: the live job on the id, if any, may be the server's own.
-  for (const { id, ref } of onDisk) if (refOf(id) !== ref) pools[`${id}@${ref}`] ??= { ...emptyPool(ref, true), activeJob: jobs.find((j) => j.modelServer === id && !j.handled && isLive(j))?.job ?? null };
+  for (const { id, ref } of onDisk) if (refOf(id) !== ref) pools[`${id}@${ref}`] ??= { ...emptyPool(ref, true), activeJob: jobs.find((j) => serverIdOf(j) === id && !j.handled && isLive(j))?.job ?? null };
   for (const id of [COLAB, ...Object.keys(servers)]) {
     const ref = refOf(id)!;
     const retired = `${id}@${ref}`;
@@ -183,7 +190,7 @@ export function syncPools(
   }
   for (const [key, pool] of Object.entries(pools)) {
     const id = key.split('@')[0];
-    pool.activeJob = jobs.find((j) => (key === id ? j.modelServer === id : j.job === pool.activeJob) && !j.handled && isLive(j))?.job ?? null;
+    pool.activeJob = jobs.find((j) => (key === id ? serverIdOf(j) === id : j.job === pool.activeJob) && !j.handled && isLive(j))?.job ?? null;
     pool.waiting = 0;
   }
 }

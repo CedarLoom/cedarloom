@@ -14,6 +14,20 @@ const fake = (history = HISTORY) => {
   return { exec, ran };
 };
 
+// Reverts a write of the user config's models.build.model, from opus to sonnet, which a later action followed.
+const followedBy = async (later: object) => {
+  const [first] = HistoryDocument.parse(JSON.parse(HISTORY));
+  const config = { scope: 'user', key: 'models.build.model', before: 'opus', after: 'sonnet', redacted: false };
+  const edit = { ...first, target: 'user models.build.model', config };
+  const next = { ...edit, at: '2026-12-14T16:00:00.000Z', ...later };
+  const { exec, ran } = fake(JSON.stringify([next, edit]));
+  const done = await historyRevert(exec, { at: '2026-12-14T15:10:00.000Z', target: 'user models.build.model' });
+  return { refused: done.ok ? null : done.refusal.code, wrote: ran.slice(1) };
+};
+const write = (scope: string, key: string) => ({
+  config: { scope, key, before: null, after: null, redacted: true },
+});
+
 describe('history', () => {
   it('reads the entries of a window', async () => {
     const { exec, ran } = fake();
@@ -47,13 +61,26 @@ describe('history', () => {
     expect([done.ok, !done.ok && done.refusal.code]).toEqual([false, code]);
     expect(ran).toEqual([`cedarloom history --json --since ${at}`]);
   });
+});
 
-  it('refuses to revert a write of a key that a later write changed again', async () => {
-    const entries = HistoryDocument.parse(JSON.parse(HISTORY));
-    const later = { ...entries[0], at: '2026-12-14T16:00:00.000Z' };
-    const { exec, ran } = fake(JSON.stringify([later, ...entries]));
-    const done = await historyRevert(exec, { at: '2026-12-14T15:10:00.000Z', target: 'user daysKept' });
-    expect([done.ok, !done.ok && done.refusal.code]).toEqual([false, 'history.not-revertable']);
-    expect(ran).toEqual(['cedarloom history --json --since 2026-12-14T15:10:00.000Z']);
+describe('history: a revert after a later write', () => {
+  it.each([
+    ['the same key', write('user', 'models.build.model')],
+    ['a parent of it', write('user', 'models.build')],
+    ['a child of it', write('user', 'models.build.model.name')],
+    ['the same key by another command', { command: 'setup', ...write('user', 'models.build.model') }],
+  ])('refuses to revert a write that a later one of %s followed', async (_, later) => {
+    expect(await followedBy(later)).toEqual({ refused: 'history.not-revertable', wrote: [] });
+  });
+
+  it.each([
+    ['the same key in another scope', write('project', 'models.build.model')],
+    ['another key with the same start', write('user', 'models.build.models')],
+    ['the same key that was refused', { outcome: 'refused', ...write('user', 'models.build.model') }],
+  ])('reverts a write that a later one of %s followed', async (_, later) => {
+    expect(await followedBy(later)).toEqual({
+      refused: null,
+      wrote: ['cedarloom config set models.build.model "opus"'],
+    });
   });
 });

@@ -13,7 +13,9 @@ export const samplingRate = 100;
 export const labels = [{ value: 'compliant', score: 1 }, { value: 'minor-gap', score: 0.5 }, { value: 'skipped-rules', score: 0 }];
 const RISK = /^\s*Risk:\s*(routine|elevated|critical)\b/im;
 const PUSH = /(?:^|[;&|(]\s*)git\s+(?:-\S+\s+)*push\b/;
-const E2E = /\b(?:playwright|cypress|e2e)\b/i;
+// A command that starts end-to-end tests, at the start of a shell command as TESTS reads it: a package script named for them, or Playwright's or Cypress's own runner.
+const MANAGER = String.raw`(?:npx|bunx|npm|pnpm|yarn|bun)\s+(?:(?:run|exec|dlx|-[^\s;&|]*(?:\s+(?!(?:run|exec|dlx)\s)[^\s;&|-][^\s;&|]*)?)\s+)*`;
+const E2E = new RegExp(String.raw`(?:^|[;&|(]\s*|\s--\s+)(?:\w+=\S*\s+)*(?:${MANAGER}(?:[\w.-]+:)*e2e(?::[\w.:-]+)?|(?:${MANAGER})?(?:[^\s;&|]*/)?(?:playwright\s+test|cypress\s+(?:run|open)))(?=[\s;&|)]|$)`);
 const REVIEW = /\breview(?:\.mts)?\b|security-review/i;
 
 export function grade(transcripts: string[]): { label: string; score: number; reason: string } {
@@ -25,8 +27,10 @@ export function grade(transcripts: string[]): { label: string; score: number; re
   const risk = all.slice(0, first).map((e) => (e.kind === 'text' ? RISK.exec(e.text)?.[1]?.toLowerCase() : undefined)).findLast((r) => r);
   const missing: string[] = [];
   if (!risk) missing.push('no Risk: line before the first edit');
-  const pushes = all.flatMap((_, i) => (i > last && PUSH.test(bash(i)) ? [i] : []));
-  if (pushes.length && !all.slice(last + 1, pushes[0]).some((_, i) => TESTS.test(bash(last + 1 + i)))) missing.push('no check run after the last edit before the push');
+  // The commands after the last edit, up to the first push, whose own command may run the check before it.
+  const after = all.slice(last + 1).map((_, i) => bash(last + 1 + i));
+  const push = after.findIndex((command) => PUSH.test(command));
+  if (push >= 0 && ![...after.slice(0, push), after[push]!.slice(0, PUSH.exec(after[push]!)!.index)].some((command) => TESTS.test(command))) missing.push('no check run after the last edit before the push');
   if (missing.length) return done(labels[2]!, `${missing.join('; ')}.`);
   const gaps: string[] = [];
   if ((risk === 'elevated' || risk === 'critical') && !all.some((e) => e.kind === 'call' && (['Agent', 'Task', 'Skill'].includes(e.name) ? REVIEW.test(JSON.stringify(e.input)) : e.name === 'Bash' && REVIEW.test(String(e.input['command'] ?? ''))))) gaps.push(`no review of ${risk} work`);

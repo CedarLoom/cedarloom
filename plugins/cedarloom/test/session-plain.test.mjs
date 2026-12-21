@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { codexHome } from './codex-home.mjs';
+import { AGY_LISTS, pluginList, unmet } from './fake-claude.mjs';
 import { clonedRepo, gitAt, initRepo, plainJob } from './git-repo.mjs';
 import { killGroup } from './leftovers.mjs';
 
@@ -18,7 +19,7 @@ const { running, startTime } = await import('../core/lock.mts');
 // A stand-in for each agent's CLI: it prints Claude Code's lowest version a worker takes and the plugins of $FAKE_PLUGINS (none when unset), else its arguments and its Compose project to its output and a line to stderr, reads the brief from the worktree, commits a file when the brief says so, and writes the result file.
 const FAKE_CLAUDE = `#!/bin/sh
 if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
-if [ "$1" = plugin ]; then echo "\${FAKE_PLUGINS:-[]}"; exit 0; fi
+${pluginList('"${FAKE_PLUGINS:-[]}"')}
 echo "$@"
 echo "$COMPOSE_PROJECT_NAME"
 echo notice >&2
@@ -176,7 +177,8 @@ test('plain provider: start runs the agent\'s CLI in the permission mode, model 
   execFileSync('git', ['clone', '-q', origin, repo]);
   const bin = join(root, 'bin');
   mkdirSync(bin);
-  for (const cli of ['claude', 'codex', 'agy', 'opencode']) writeFileSync(join(bin, cli), FAKE_CLAUDE, { mode: 0o755 });
+  for (const cli of ['claude', 'codex', 'opencode']) writeFileSync(join(bin, cli), FAKE_CLAUDE, { mode: 0o755 });
+  writeFileSync(join(bin, 'agy'), FAKE_CLAUDE.replace('#!/bin/sh', `#!/bin/sh\n${AGY_LISTS}`), { mode: 0o755 });
   // OpenCode's global config, which loads this plugin folder.
   const openDir = join(root, 'opencode');
   mkdirSync(openDir);
@@ -307,7 +309,7 @@ test('plain provider: worker end logged with its signal when the CLI is killed w
   const bin = join(root, 'bin');
   mkdirSync(bin);
   // A Claude Code that passes the version and plugin checks of a start, then kills itself.
-  writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi\nif [ "$1" = plugin ]; then echo '[]'; exit 0; fi\nkill -9 $$\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi\n${pluginList()}\nkill -9 $$\n`, { mode: 0o755 });
   const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
   const provider = (...args) => JSON.parse(spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' }).stdout);
   writeFileSync(join(root, 'brief.md'), 'brief');
@@ -318,7 +320,7 @@ test('plain provider: worker end logged with its signal when the CLI is killed w
   // A stop signals the job's process group: the CLI's end is logged too. The stop waits for the CLI to run, as a signal before then
   // ends the job's process before it runs the CLI, with no end to log.
   const ran = join(root, 'ran');
-  writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi\nif [ "$1" = plugin ]; then echo '[]'; exit 0; fi\ntouch '${ran}'\nexec sleep 30\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi\n${pluginList()}\ntouch '${ran}'\nexec sleep 30\n`, { mode: 0o755 });
   const slow = provider('start', '--sandbox', 'none', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto');
   for (let i = 0; i < 100 && !existsSync(ran); i++) await sleep(100);
   assert.deepEqual(provider('stop', slow.job), { job: slow.job, stopped: true });
@@ -453,7 +455,7 @@ function resumeRig(name) {
   mkdirSync(bin);
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
 if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
-if [ "$1" = plugin ]; then echo '[]'; exit 0; fi
+${pluginList()}
 brief=$(cat .cedarloom/brief.md)
 case "$*" in *"--resume "*) printf '%s\\n' "$@" > '${root}/resumed.args'
   case "$brief" in *once) printf '{"summary":"%s"}\\n' "$*" > .cedarloom/result.json; exit 0 ;; esac ;;
@@ -626,7 +628,7 @@ test('plain provider: a Claude Code start whose claude version is below 2.1.345,
   writeFileSync(join(root, 'brief'), 'build');
   const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
   const start = (version) => {
-    writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1" = --version ]; then echo '${version} (Claude Code)'; fi\nif [ "$1" = plugin ]; then echo '[]'; fi\n`, { mode: 0o755 });
+    writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1" = --version ]; then echo '${version} (Claude Code)'; fi\n${pluginList()}\n`, { mode: 0o755 });
     return spawnSync(process.execPath, [SCRIPT, 'start', '--sandbox', 'none', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief'), '--permission-mode', 'auto'], { env, encoding: 'utf8' });
   };
   const worktrees = () => execFileSync('git', ['-C', repo, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' }).match(/^worktree /gm).length;
@@ -654,6 +656,7 @@ test('plain provider: an Antigravity start in auto that agy would run in its def
   // agy 1.5's output on an account without --mode auto: the warning on its probe, else one result object with a denied read and no result file.
   writeFileSync(join(bin, 'agy'), `#!/bin/sh
 case "$*" in
+  'plugin list --json') echo '[{"name":"cedarloom","enabled":true}]' ;;
   *--print-timeout*) echo 'warning: --mode auto is not available for this account; continuing in the default mode.' >&2 ;;
   *) echo '{"status":"SUCCESS","num_turns":1,"denied_actions":[{"action":"read_file","display_name":"ReadFile"}]}' ;;
 esac
@@ -712,12 +715,13 @@ test('plain provider: worker settings: a Claude Code worker runs with --settings
 });
 
 test('plain provider: plugin allowlist: a Claude Code worker loads CedarLoom in settings and extension --plugins folders via --plugin-dir, every other plugin claude lists is off, Claude Code\'s own stay as set, and invalid or missing --plugins values are refused', async () => {
-  const at = withClaude([{ id: 'cedarloom@cedarloom' }, { id: 'other@x' }, { id: 'core@builtin' }]);
+  const at = withClaude([{ id: 'cedarloom@cedarloom' }, { id: 'cedarloom-skills@cedarloom-skills' }, { id: 'other@x' }, { id: 'core@builtin' }]);
   const pluginDir = join(at.root, 'ext-plugin');
   mkdirSync(pluginDir, { recursive: true });
   const realPlugin = realpathSync(pluginDir);
   const { enabledPlugins } = await at.settings('--plugins', JSON.stringify([pluginDir]));
-  assert.deepEqual(enabledPlugins, { 'cedarloom@cedarloom': true, 'other@x': false });
+  // CedarLoom's manifest names cedarloom-skills as a dependency.
+  assert.deepEqual(enabledPlugins, { 'cedarloom@cedarloom': true, 'cedarloom-skills@cedarloom-skills': true, 'other@x': false });
   const jobId = JSON.parse(at.start('--plugins', JSON.stringify([pluginDir])).stdout).job;
   const outputPath = join(at.env.XDG_STATE_HOME, 'cedarloom', 'session', 'plain', jobId, 'output.jsonl');
   for (let i = 0; i < 60 && !existsSync(outputPath); i++) await sleep(50);
@@ -743,6 +747,28 @@ test('plain provider: plugin allowlist: a Claude Code worker loads CedarLoom in 
   }
 });
 
+test('plain provider: a start is refused where Claude Code would run the worker without CedarLoom', () => {
+  const { env, repo, start } = withClaude([]);
+  for (const [checked, why] of [[unmet('cedarloom@cedarloom'), /Dependency "cedarloom-skills@cedarloom-skills" is disabled/], ['[{"id":"cedarloom@cedarloom","enabled":false}]', /cedarloom@cedarloom is off/], ['[{"id":"other@x","enabled":true}]', /cedarloom@cedarloom is not installed/]]) {
+    env.FAKE_CHECKED = checked;
+    const r = start();
+    assert.equal(r.status, 3, checked);
+    assert.match(r.stderr, /refused start: Claude Code would run the worker without CedarLoom: /);
+    assert.match(r.stderr, why);
+    assert.equal(execFileSync('git', ['-C', repo, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' }).match(/^worktree /gm).length, 1);
+  }
+});
+
+test('plain provider: an Antigravity start is refused while its CedarLoom plugin is off or not installed', () => {
+  const { bin, env, repo, root } = withClaude([]);
+  for (const listed of ['[{"name":"cedarloom","enabled":false}]', '[{"name":"other","enabled":true}]']) {
+    writeFileSync(join(bin, 'agy'), `#!/bin/sh\necho '${listed}'\n`, { mode: 0o755 });
+    const r = spawnSync(process.execPath, [SCRIPT, 'start', '--sandbox', 'none', '--agent', 'antigravity', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--model', 'gemini-x'], { env, encoding: 'utf8' });
+    assert.equal(r.status, 3, listed);
+    assert.match(r.stderr, /an Antigravity worker would run without the CedarLoom hooks/);
+  }
+});
+
 test('plain provider: under sandbox none the worker credentials of the user config are not read, and the CLI\'s argv and env are the same as without them', async () => {
   const { root, bin, env, start } = withClaude([]);
   // The credential variables a sandbox sets: none of the test's own reaches the worker either.
@@ -750,7 +776,7 @@ test('plain provider: under sandbox none the worker credentials of the user conf
   for (const key of Object.keys(env)) if (CREDENTIALS.test(key)) delete env[key];
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
 if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
-if [ "$1" = plugin ]; then echo '[]'; exit 0; fi
+${pluginList()}
 printf '%s\\n' "$@"
 env | sort
 `, { mode: 0o755 });
@@ -790,7 +816,7 @@ test('plain provider: worker temp: a worker runs with TMPDIR, an existing folder
   const { root, bin, env, start } = withClaude([]);
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
 if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
-if [ "$1" = plugin ]; then echo '[]'; exit 0; fi
+${pluginList()}
 [ -d "$TMPDIR" ] && echo "$TMPDIR"
 `, { mode: 0o755 });
   const r = start();
@@ -823,7 +849,7 @@ test('plain provider: pause and resume freeze and continue a running worker proc
   // Writes a line to tick once gate exists, then writes result.json and exits.
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
 if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
-if [ "$1" = plugin ]; then echo '[]'; exit 0; fi
+${pluginList()}
 while [ ! -f '${gate}' ]; do sleep 0.05; done
 echo ran > '${tick}'
 mkdir -p .cedarloom
@@ -848,7 +874,7 @@ printf '{"pr":null,"summary":"resumed","followUps":[]}\\n' > .cedarloom/result.j
   // A second worker paused and then stopped ends cleanly without hanging.
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
 if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
-if [ "$1" = plugin ]; then echo '[]'; exit 0; fi
+${pluginList()}
 exec sleep 60
 `, { mode: 0o755 });
   const second = start('--branch', 'feat/paused-stop', '--base', 'main');
@@ -866,7 +892,7 @@ test('plain provider: lingering process after result ends: a worker whose CLI wr
   // Writes the result file, leaves a sleep in the job's process group that holds no pipe, and exits.
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
 if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
-if [ "$1" = plugin ]; then echo '[]'; exit 0; fi
+${pluginList()}
 mkdir -p .cedarloom
 printf '{"pr":null,"summary":"built","followUps":[]}\\n' > .cedarloom/result.json
 sleep 300 >/dev/null 2>&1 &
@@ -891,7 +917,7 @@ test('plain provider: leftover group after a failed end: a worker whose CLI exit
   const { root, bin, env, start } = withClaude([]);
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
 if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
-if [ "$1" = plugin ]; then echo '[]'; exit 0; fi
+${pluginList()}
 sleep 300 >/dev/null 2>&1 &
 `, { mode: 0o755 });
   const r = start();
@@ -925,7 +951,7 @@ test('plain provider: status names the session for Claude Code and Codex, and nu
   const { root, bin, env, repo, start } = withClaude([]);
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
 if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
-if [ "$1" = plugin ]; then echo '[]'; exit 0; fi
+${pluginList()}
 mkdir -p .cedarloom
 printf '{"pr":null,"summary":"ok","followUps":[]}\\n' > .cedarloom/result.json
 printf '{"type":"result","session_id":"${sid}"}\\n'
@@ -955,6 +981,7 @@ printf '{"type":"thread.started","thread_id":"${tid}"}\\n{"type":"turn.completed
 
   // Antigravity: always null.
   writeFileSync(join(bin, 'agy'), `#!/bin/sh
+${AGY_LISTS}
 mkdir -p .cedarloom
 printf '{"pr":null,"summary":"ok","followUps":[]}\\n' > .cedarloom/result.json
 printf '{"status":"SUCCESS"}\\n'

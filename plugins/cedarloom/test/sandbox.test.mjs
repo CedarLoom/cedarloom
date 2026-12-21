@@ -9,6 +9,7 @@ import { basename, delimiter, dirname, isAbsolute, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { codexHome } from './codex-home.mjs';
+import { pluginList } from './fake-claude.mjs';
 import { clonedRepo, gitAt } from './git-repo.mjs';
 
 // The staged key's content match, regular-file type and mode, read through one descriptor opened without following a link.
@@ -132,7 +133,7 @@ function setup() {
   const bin = join(root, 'bin');
   const marker = join(root, 'cli-started');
   mkdirSync(bin);
-  for (const cli of ['claude', 'codex', 'agy']) writeFileSync(join(bin, cli), `#!/bin/sh\ncase "$1" in --version) echo '2.1.345 (Claude Code)'; exit 0 ;; plugin) echo '[]'; exit 0 ;; esac\ntouch '${marker}'\n`, { mode: 0o755 });
+  for (const cli of ['claude', 'codex', 'agy']) writeFileSync(join(bin, cli), `#!/bin/sh\ncase "$1" in --version) echo '2.1.345 (Claude Code)'; exit 0 ;; esac\n${pluginList()}\ntouch '${marker}'\n`, { mode: 0o755 });
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   // The outer sandbox runs no setuid ps: this one finds no process, as the ended job's has none.
   writeFileSync(join(bin, 'ps'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
@@ -688,7 +689,7 @@ exit 1
   // Fake claude inside the sandbox commits and pushes to origin (which must now be the rewritten https URL).
   writeFileSync(join(s.bin, 'claude'), `#!/bin/sh
 if [ "$1" = '--version' ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
-if [ "$1" = 'plugin' ]; then echo '[]'; exit 0; fi
+${pluginList()}
 ref="feat-$(basename "$PWD")"
 echo "pushed via https ($ref)" > change.txt
 /usr/bin/git add change.txt
@@ -1078,7 +1079,8 @@ test('sandbox: the pinned srt contains a worker in a clone of its own: no keys, 
   const bin = join(root, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
-case "$1" in --version) echo '2.1.345 (Claude Code)'; exit 0 ;; plugin) echo '[]'; exit 0 ;; esac
+case "$1" in --version) echo '2.1.345 (Claude Code)'; exit 0 ;; esac
+${pluginList()}
 open=$(/usr/bin/curl -s -o /dev/null --max-time 20 -w '%{http_connect}' https://example.com/)
 metadata=$(/usr/bin/curl -s -o /dev/null --max-time 20 --noproxy '' -w '%{http_connect}' https://169.254.169.254/)
 printf '%s %s' "$open" "$metadata" > "$HOME/net.tmp" && mv "$HOME/net.tmp" "$HOME/net.txt"
@@ -1348,7 +1350,8 @@ test('sandbox: an srt worker gets its configured tokens from the guide\'s setup,
   const bin = join(root, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
-case "$1" in --version) echo '2.1.345 (Claude Code)'; exit 0 ;; plugin) echo '[]'; exit 0 ;; esac
+case "$1" in --version) echo '2.1.345 (Claude Code)'; exit 0 ;; esac
+${pluginList()}
 case "$*" in *"--resume ${SESSION} "*)
   printf '%s\\n' "$@" > "$HOME/resumed.txt"
   mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > .cedarloom/result.json
@@ -1518,7 +1521,8 @@ async function containerWorker(t, engine) {
   git('config', 'user.email', 'owner@example.com');
   // A CLI that commits, pushes a branch, records its env and writes the result.
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
-case "$1" in --version) echo '2.1.345 (Claude Code)'; exit 0 ;; plugin) echo '[]'; exit 0 ;; esac
+case "$1" in --version) echo '2.1.345 (Claude Code)'; exit 0 ;; esac
+${pluginList()}
 env > "$HOME/env.txt"
 echo work > work.txt && git add work.txt && git commit -qm work && git push -q origin HEAD:refs/heads/feature
 mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > .cedarloom/result.json

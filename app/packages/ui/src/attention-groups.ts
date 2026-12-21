@@ -6,6 +6,7 @@ type WarningGroupKind =
   | 'owner-issue'
   | 'owner-step'
   | 'check-warned'
+  | 'health'
   | 'job-capped'
   | 'job-set-aside'
   | 'usage-near'
@@ -21,6 +22,7 @@ type AttentionPill =
   | 'plan'
   | 'owner-step'
   | 'check-warned'
+  | 'health'
   | 'job-capped'
   | 'job-set-aside'
   | 'usage-near'
@@ -57,6 +59,7 @@ export const GROUP_ORDER: readonly WarningGroupKind[] = [
   'owner-issue',
   'owner-step',
   'check-warned',
+  'health',
   'job-capped',
   'job-set-aside',
   'usage-near',
@@ -178,6 +181,7 @@ const stepRow = (item: Finding, pullTitles: ReadonlyMap<string, string>): Classi
 
 const WARNING_CODES: Partial<Record<Finding['code'], { kind: WarningGroupKind; pill: AttentionPill }>> = {
   'attention.check-warned': { kind: 'check-warned', pill: 'check-warned' },
+  'attention.health': { kind: 'health', pill: 'health' },
   'attention.job-capped': { kind: 'job-capped', pill: 'job-capped' },
   'attention.job-set-aside': { kind: 'job-set-aside', pill: 'job-set-aside' },
   'attention.usage-near': { kind: 'usage-near', pill: 'usage-near' },

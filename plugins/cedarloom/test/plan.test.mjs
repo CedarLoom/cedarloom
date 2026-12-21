@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LABELS } from '../core/config.mts';
-import { acceptOwn, acceptPlan, checkItem, filePlan, items, ownPlans, planBody } from '../watcher/plan.mts';
+import { acceptOwn, acceptPlan, checkItem, filePlan, items, ownPlans, planBody, pollPlans } from '../watcher/plan.mts';
 
 const item = (key, fields = {}) => ({ key, title: `Title ${key}`, why: `why ${key}`, impact: `impact ${key}`, evidence: `evidence ${key}`, removal: false, body: `Body ${key}`, ...fields });
 
@@ -14,8 +14,8 @@ function github(issues = {}) {
     const [group, sub, n] = args;
     const flag = (name) => args[args.indexOf(name) + 1];
     if (group === 'issue' && sub === 'list') {
-      const label = flag('--label');
-      return JSON.stringify(Object.entries(issues).reverse().filter(([, i]) => i.labels.includes(label) && (flag('--state') === 'all' || i.state === 'OPEN')).map(([number, i]) => ({ ...i, number: Number(number), url: `https://github.com/acme/app/issues/${number}`, labels: i.labels.map((name) => ({ name })) })));
+      const label = args.includes('--label') ? flag('--label') : undefined;
+      return JSON.stringify(Object.entries(issues).reverse().filter(([, i]) => (!label || i.labels.includes(label)) && (flag('--state') === 'all' || i.state === 'OPEN')).map(([number, i]) => ({ ...i, number: Number(number), url: `https://github.com/acme/app/issues/${number}`, labels: i.labels.map((name) => ({ name })) })));
     }
     if (group === 'issue' && sub === 'view') { const i = issues[n]; return JSON.stringify({ createdAt: '2026-12-14T04:00:00Z', ...i, labels: i.labels.map((name) => ({ name })) }); }
     if (group === 'issue' && sub === 'create') {
@@ -158,4 +158,100 @@ test('plan own acceptance: an open backlog or maintain plan of a trusted account
   assert.equal(Object.keys(issues).length, 11);
   // A filer in trustedAuthors is trusted without write access.
   assert.equal(acceptOwn({ repo: 'acme/app', n: 13, gh, trustedAuthors: ['stranger'] }).filed.length, 2);
+});
+
+test('plan own acceptance: items a run added while it filed keep the plan open, and an issue filed but not recorded is found again, not filed twice', () => {
+  const spec = '**Goal:** Fix x.\n\n**Done when:**\n- x works. Check: `true`\n\n**Size:** S';
+  const plan = (list) => ({ state: 'OPEN', title: 'Plan: backlog 2026-12-14', body: planBody(list, LABELS), labels: ['cl:from-backlog', 'cl:needs-human'], comments: [] });
+  const { gh, issues } = github({ 7: plan([stored(1, undefined, { body: spec }), stored(2, undefined, { body: spec })]) });
+  // A run adds item 3 to the plan as the first issue is filed.
+  let added = false;
+  const racing = (args, input) => {
+    const out = gh(args, input);
+    if (!added && args[0] === 'issue' && args[1] === 'create') {
+      added = true;
+      issues[7].body = planBody([...items(issues[7].body), stored(3, undefined, { body: spec })], LABELS);
+    }
+    return out;
+  };
+  const partial = acceptOwn({ repo: 'acme/app', n: 7, gh: racing });
+  assert.deepEqual([partial.pending, partial.filed], [[3], [{ n: 1, issue: 101 }, { n: 2, issue: 102 }]]);
+  assert.equal(issues[7].state, 'OPEN');
+  assert.deepEqual(items(issues[7].body).map((i) => [i.n, i.issue ?? null]), [[1, 101], [2, 102], [3, null]]);
+  // The next poll files the item that came late, and only it.
+  assert.deepEqual(acceptOwn({ repo: 'acme/app', n: 7, gh }).filed, [{ n: 1, issue: 101 }, { n: 2, issue: 102 }, { n: 3, issue: 103 }]);
+  assert.deepEqual([issues[7].state, Object.keys(issues).length], ['CLOSED', 4]);
+
+  // The run stops after it filed item 1 and before it recorded it.
+  const crashing = github({ 7: plan([stored(1, undefined, { body: spec })]) });
+  let stopped = false;
+  const crash = (args, input) => {
+    if (!stopped && args[0] === 'issue' && args[1] === 'edit' && args.includes('--body-file') && Object.keys(crashing.issues).length === 2) { stopped = true; throw new Error('stopped'); }
+    return crashing.gh(args, input);
+  };
+  assert.throws(() => acceptOwn({ repo: 'acme/app', n: 7, gh: crash }), /stopped/);
+  assert.equal(items(crashing.issues[7].body)[0].issue, undefined);
+  // An account that is no writer files an issue with the same title and marker line: the run does not take it for its own.
+  crashing.issues[150] = { state: 'OPEN', title: 'Title 1', body: 'From item 1 of the plan acme/app#7, which CedarLoom accepted under actions.plans.', labels: [], comments: [], author: 'stranger', association: 'NONE' };
+  assert.deepEqual(acceptOwn({ repo: 'acme/app', n: 7, gh: crash }).filed, [{ n: 1, issue: 101 }]);
+  assert.equal(Object.keys(crashing.issues).length, 3);
+});
+
+test('plan own acceptance: a plan the owner accepts or a stranger edits while its items are filed stops the run', () => {
+  const spec = '**Goal:** Fix x.\n\n**Done when:**\n- x works. Check: `true`\n\n**Size:** S';
+  for (const [name, change, error] of [['accepted', (plan) => plan.labels.push('cl:plan-accepted'), /was accepted by its owner/], ['edited', (plan) => { plan.editors = ['stranger']; }, /not trusted/]]) {
+    const { gh, issues } = github({ 7: { state: 'OPEN', title: 'Plan: backlog 2026-12-14', body: planBody([stored(1, undefined, { body: spec })], LABELS), labels: ['cl:from-backlog', 'cl:needs-human'], comments: [] } });
+    let changed = false;
+    const racing = (args, input) => {
+      const out = gh(args, input);
+      if (!changed && args[0] === 'issue' && args[1] === 'create') { changed = true; change(issues[7]); }
+      return out;
+    };
+    assert.throws(() => acceptOwn({ repo: 'acme/app', n: 7, gh: racing }), error, name);
+    assert.equal(issues[7].state, 'OPEN', name);
+  }
+});
+
+test('plan: a run that finds the open plan changed since it read it adds nothing', () => {
+  const { gh, issues } = github();
+  file(gh, [item('a')]);
+  // The owner ticks item 1 while the next run files its item.
+  let ticked = false;
+  const racing = (args, input) => {
+    const out = gh(args, input);
+    if (!ticked && args[0] === 'issue' && args[1] === 'list') { ticked = true; issues[101].body = issues[101].body.replace('- [ ] 1.', '- [x] 1.'); }
+    return out;
+  };
+  assert.throws(() => file(racing, [item('a'), item('b')]), /changed while the run filed its items/);
+  assert.deepEqual(items(issues[101].body).map((i) => [i.n, i.ticked]), [[1, true]]);
+  assert.deepEqual(file(gh, [item('a'), item('b')]).added, [{ n: 2, title: 'Title b' }]);
+  assert.deepEqual(items(issues[101].body).map((i) => [i.n, i.ticked]), [[1, true], [2, false]]);
+});
+
+test('plan poll: the owner\'s accepted plans run first, then the plans of the kinds in scope when actions.plans does not ask, each once and named', () => {
+  const spec = '**Goal:** Fix x.\n\n**Done when:**\n- x works. Check: `true`\n\n**Size:** S';
+  const body = planBody([stored(1, undefined, { body: spec })], LABELS);
+  const plan = (labels, more = {}) => ({ state: 'OPEN', title: 'Plan: backlog 2026-12-14', body, labels, comments: [], ...more });
+  const setup = () => github({
+    20: plan(['cl:from-backlog', 'cl:plan-accepted'], { body: body.replace('- [ ] 1.', '- [x] 1.'), events: [['owner']] }),
+    21: plan(['cl:from-backlog', 'cl:needs-human']),
+    22: plan(['cl:from-maintain', 'cl:needs-human'], { title: 'Plan: maintain 2026-12-14' }),
+    23: plan(['cl:from-backlog', 'cl:plan-accepted'], { events: [['triager']] }),
+    24: plan(['cl:from-backlog', 'cl:needs-human'], { body: planBody([stored(1, undefined, { title: ' ' })], LABELS) }),
+  });
+  const poll = (gh, over = {}) => {
+    const logs = [];
+    const chosen = [];
+    pollPlans({ repo: 'acme/app', gh, ready: false, trustedAuthors: [], ownTrusted: [], own: true, inScope: (kind) => kind !== 'maintain', log: (line, level) => logs.push([level ?? 'info', line]), chose: (n, kind) => chosen.push([n, kind]), ...over });
+    return { logs, chosen };
+  };
+  const { gh, issues } = setup();
+  const done = poll(gh);
+  // 20 by the owner's label, 21 by the row; 22 is a kind out of scope, 23 was labelled by an account without write access, 24 fails its item check.
+  assert.deepEqual([20, 21, 22, 23, 24].map((n) => issues[n].state), ['CLOSED', 'CLOSED', 'OPEN', 'OPEN', 'OPEN']);
+  assert.deepEqual(done.chosen, [[21, 'backlog']]);
+  assert.deepEqual(done.logs.map(([level, line]) => [level, Number(/#(\d+)/.exec(line)[1])]), [['warn', 23], ['info', 20], ['error', 24], ['info', 21]]);
+  // Where the row asks, the owner's plans still run and the rest wait.
+  const asking = setup();
+  assert.deepEqual([poll(asking.gh, { own: false }).chosen, asking.issues[20].state, asking.issues[21].state], [[], 'CLOSED', 'OPEN']);
 });
