@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { isScalar, parseDocument } from 'yaml';
 import { FRONT_MATTER, frontMatter, readFrontMatter } from '../../plugins/cedarloom/core/front-matter.mts';
 import { links, linesOf, loadConfig } from '../../plugins/cedarloom/core/instruction-files.mts';
-import { agentFindings, MODELS, refFindings, skillFindings } from '../../plugins/cedarloom/lint.mts';
+import { agentFindings, refFindings, skillFindings } from '../../plugins/cedarloom/lint.mts';
 import { splitDescription } from './skills-doc.mjs';
 import { isMain } from './main.mjs';
 
@@ -164,9 +164,8 @@ export function lintAgent(file) {
   const fm = readFrontMatter(text);
   if (!('error' in fm)) {
     errors.push(...nested(file, fm));
-    // The model map names a role's model by alias.
-    const model = typeof fm.data.model === 'string' ? fm.data.model : '';
-    if (model && !MODELS.includes(model)) errors.push(`${file}: model "${model}" is not one of ${MODELS.join(', ')}`);
+    // agent-files.mjs gives each agent its role's model and effort from core/models.json.
+    for (const key of ['model', 'effort']) if (key in fm.data) errors.push(`${file}: ${key} comes from the agent's role in core/models.json; remove it here`);
   }
   const at = file.lastIndexOf(`${sep}instructions${sep}agents${sep}`);
   return [...errors, ...deadLinks(at < 0 ? dirname(file) : file.slice(0, at), [file])];
@@ -244,14 +243,14 @@ const bareLaunch = (text) => text.replace(/[\\`]\r?\n/g, ' ').split('\n').some((
 export const bareLaunches = (files) =>
   files.filter((file) => bareLaunch(readFileSync(file, 'utf8'))).map((file) => `${file}: starts claude with --bare, which runs no hooks`);
 
-// A model and effort come from the model map: a literal value outside the defaults file, the resolver, the schema enum, the
-// agent files, which carry their role's defaults, tests and evals is refused. Rules about a model's behavior stay prose.
+// A model and effort come from the model map: a literal value outside the defaults file, the resolver, the schema enum, the host
+// agent files agent-files.mjs writes with their role's defaults, tests and evals is refused. Rules about a model's behavior stay prose.
 const FAMILY = '(?:haiku|sonnet|opus|fable)';
 // An alias, or a full id with the version after or before the family (claude-<family>-<version>).
 const MODEL = String.raw`(?:claude-(?:\d+-)*${FAMILY}(?:-[\w-]+)?|${FAMILY})`;
 // `--model opus`, `model: opus`, `"model": "opus"`, model `opus`, and a model name next to an effort level (`opus` at `high`).
 const LITERAL_MODEL = new RegExp(String.raw`\bmodel[\s'"*:=]+${MODEL}\b|\bmodel\s+\x60${MODEL}\b|\b${MODEL}\b[\s'"\x60*]*(?:at\s+|,\s*)?[\s'"\x60*]*\b(?:low|medium|high|xhigh|max)\b`, 'gi');
-const MAP_FILES = /(?:^|\/)(?:core\/(?:models\.json|config\.mts|cedarloom\.schema\.json)|agents\/[^/]+\.md|CHANGELOG\.md)$|(?:^|\/)(?:test|evals)\//;
+const MAP_FILES = /(?:^|\/)(?:core\/(?:models\.json|config\.mts|cedarloom\.schema\.json)|CHANGELOG\.md)$|^plugins\/[^/]+\/(?:claude-code\/|opencode\/)?agents\/[^/]+\.md$|(?:^|\/)(?:test|evals)\//;
 
 export const literalModels = (files) =>
   files.filter((file) => !MAP_FILES.test(relative(root, file).split(sep).join('/'))).flatMap((file) => {

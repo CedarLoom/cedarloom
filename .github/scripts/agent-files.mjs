@@ -1,5 +1,5 @@
-// Writes the host files of the cedarloom plugin from its sources: every host's agents from instructions/agents/*.md, each on
-// the model and effort of its role in core/models.json, the Codex, Antigravity and OpenCode hooks of hooks/claude-code.json, the skills OpenCode registers, the Claude Code manifest's version, and Antigravity's rule from the output style.
+// Writes the host files of the cedarloom plugin from its sources: every host's agents from instructions/agents/*.md, each with
+// the defaults of its role in core/models.json where that host's agent file takes them, the Codex, Antigravity and OpenCode hooks of hooks/claude-code.json, the skills OpenCode registers, the Claude Code manifest's version, and Antigravity's rule from the output style.
 // git holds none of them but package.json, the plugin's workspace package (.gitignore): the build writes them into each host's
 // bundle, and running the plugin from its source needs them written into plugins/cedarloom first (docs/development.md#host-files).
 // Usage: node .github/scripts/agent-files.mjs [--check]   --check: exit 1 when package.json differs, git holds a host file or a
@@ -128,6 +128,7 @@ function agents() {
     const role = ROLES[name];
     if (!role) throw new Error(`${AGENT_SOURCES}/${file}: add its role to ROLES in agent-files.mjs`);
     const fm = frontMatter(text);
+    if (!fm) throw new Error(`${AGENT_SOURCES}/${file}: no front matter`);
     if ('model' in fm || 'effort' in fm) throw new Error(`${AGENT_SOURCES}/${file}: no model or effort here; its role's in core/models.json sets them on every host`);
     const body = text.replace(/^---\n[\s\S]*?\n---\n+/, '').replace(FINDINGS_LINK, FINDINGS_RULE);
     if (body.includes('${CLAUDE_PLUGIN_ROOT}')) throw new Error(`${AGENT_SOURCES}/${file}: \${CLAUDE_PLUGIN_ROOT} works only in Claude Code; map it in agent-files.mjs`);
@@ -150,7 +151,9 @@ function firstOn({ models, grades }, role, agent) {
 function claudeAgent({ name, text, role }, models) {
   const claude = firstOn(models, role, 'claude');
   if (!claude?.model || !claude.effort) throw new Error(`core/models.json: the role ${role} of the agent ${name} names no Claude Code model and effort`);
-  return text.replace(/^(---\n[\s\S]*?\n)(---\n)/, `$1model: ${claude.model}\neffort: ${claude.effort}\n$2`);
+  const out = text.replace(/^(---\n[\s\S]*?\n)(---\n)/, `$1model: ${claude.model}\neffort: ${claude.effort}\n$2`);
+  if (out === text) throw new Error(`${AGENT_SOURCES}/${name}.md: front matter must open and close with --- lines and LF line ends`);
+  return out;
 }
 
 // Each agent as a Codex agent role, on its role's first Codex candidate where the defaults name one.
