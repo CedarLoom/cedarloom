@@ -9,11 +9,11 @@ import {
   changesWith,
   accessibleInBoth,
   inBothSchemes,
-  marksStore,
   expectTips,
   recordedRead,
   kaizenAnswers,
 } from './fixtures.ts';
+import { marksStore, postsOf } from './posts.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -27,10 +27,7 @@ const proposalsOn = async (page: Page, answers: Answers = {}) => {
   const { proposals } = ProposalList.parse(recordedRead('proposals.json'));
   const [first, ...rest] = proposals;
   const listed = [{ ...first, title: 'Retry the <b>flaky</b> checkout test' }, ...rest];
-  const sent: [string, unknown][] = [];
-  page.on('request', (request) => {
-    if (request.method() === 'POST') sent.push([new URL(request.url()).pathname, request.postDataJSON()]);
-  });
+  const sent = postsOf(page);
   // The status each answer of 200 left, a filing's by default, recorded before the answer leaves, so the reread it starts lists it.
   const done = new Map<unknown, unknown>();
   const recorded = Object.entries(answers).map(([key, answer]) => [

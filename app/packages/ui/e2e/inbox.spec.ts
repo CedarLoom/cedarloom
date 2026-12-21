@@ -8,10 +8,10 @@ import {
   dashboards,
   accessibleInBoth,
   endedOverview,
-  marksStore,
   withLogLines,
   boxOf,
 } from './fixtures.ts';
+import { marksStore } from './posts.ts';
 
 const served = appServer();
 test.beforeAll(() => {

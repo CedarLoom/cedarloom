@@ -8,9 +8,9 @@ import {
   dashboards,
   accessibleInBoth,
   inBothSchemes,
-  postedPaths,
   openPalette,
 } from './fixtures.ts';
+import { postedPaths } from './posts.ts';
 
 const served = appServer();
 test.beforeAll(() => {

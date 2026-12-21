@@ -11,8 +11,8 @@ import {
   extensionFixture,
   extensions,
   stats,
-  postsOf,
 } from './fixtures.ts';
+import { postsOf } from './posts.ts';
 
 const served = appServer();
 test.beforeAll(() => {
