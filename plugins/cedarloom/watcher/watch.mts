@@ -894,7 +894,7 @@ export function mergeHold(files: ComparedFile[] | string, tree: [string, () => s
   const sensitive = names.filter((n) => hits.has(n));
   const paths = sensitive.length ? `sensitive paths ${sensitive.join(', ')}` : null;
   const checked = () => [...ownerOnly({ merge: { ownerOnlyPaths: CHECK_DEFINITIONS, ownerOnlyNames: CHECK_DEFINITION_NAMES } }, names, links), ...unsafe(names)];
-  if (pass ? checked().length : unsafe(names).length || kinds.some(([kind]) => levels.owned[kind].level !== 'never') || (levels.sensitive !== 'never' && config.length)) return { owner: paths, taken: null, passed: null, took: [] };
+  if (pass ? checked().length : unsafe(names).length || kinds.some(([kind]) => levels.owned[kind].level !== 'never') || (levels.sensitive !== 'never' && config.length)) return { owner: paths ?? `sensitive paths ${checked().join(', ')}`, taken: null, passed: null, took: [] };
   const passed = pass ? paths : null;
   const weakened = weakenedTests(files);
   const held: (readonly [string, NeedsHuman, Action])[] = [

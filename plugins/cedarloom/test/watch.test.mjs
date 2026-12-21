@@ -353,6 +353,8 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   // A kind passed while another asks stays the owner's; each kind answers for its own files.
   assert.equal(mergeHold([...flow, gate], [], [], [], held(lists('always', { ciPaths: { level: 'never' } }))).owner, 'sensitive paths .github/workflows/ci.yml, plugins/cedarloom/watcher/merge.mts');
   assert.deepEqual(mergeHold([...flow, gate], [], [], [], held(lists('always', { ciPaths: { level: 'never' }, gatePaths: { level: 'never' } }))), { owner: null, taken: 'owner-only paths (ciPaths) .github/workflows/ci.yml; owner-only paths (gatePaths) plugins/cedarloom/watcher/merge.mts', passed: null, took: ['ciPaths', 'gatePaths'] });
+  // A red-fix pass is held on a check definition even where the allow list frees it from its kind.
+  assert.equal(mergeHold([file('.github/workflows/docs.yml')], [], [], [], held(lists('always', { ciPaths: { allow: ['.github/workflows/docs.yml'] } })), true).owner, 'sensitive paths .github/workflows/docs.yml');
   // The allow list takes built-in entries out of a kind, the block list adds paths to it, whatever the allow list says; neither reaches another kind.
   const open = lists('never', { ciPaths: { allow: ['.github/workflows/docs.yml'], block: ['deploy'] } });
   assert.deepEqual(mergeHold([file('.github/workflows/docs.yml')], [], [], [], held(lists('always', { ciPaths: { allow: ['.github/workflows/docs.yml'] } }))), { owner: null, taken: null, passed: null, took: [] });

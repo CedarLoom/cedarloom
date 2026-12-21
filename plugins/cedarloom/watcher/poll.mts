@@ -66,10 +66,10 @@ const isOwnerKind = (a: Action): a is OwnerKind => (OWNER_KIND_NAMES as readonly
 const ownerListsOf = (cfg: Pick<Config, 'answers' | 'ownerPaths'>): OwnerLists => Object.fromEntries(OWNER_KIND_NAMES.map((kind) => [kind, { level: levelFor(cfg.answers, kind), ...cfg.ownerPaths[kind] }])) as OwnerLists;
 // A default taken by a merge at never, said after the merge in one comment and recorded; the merge stands without its comment, so a
 // failed post (said, the log) is recorded without a link and not posted again.
-export function mergedAtNever(c: Taken, body: string, said: (e: unknown) => void) {
-  try { defaulted(c, (allow) => (allow ? '' : comment(c.repo, c.n, body))); } catch (e) {
+export function mergedAtNever(c: Taken, body: string, said: (e: unknown) => void, answers?: Config['answers']) {
+  try { defaulted(c, (allow) => (allow ? '' : comment(c.repo, c.n, body)), answers); } catch (e) {
     said(e);
-    chose(c, null);
+    chose(c, null, answers);
   }
 }
 // A count comment; a head it names is recorded first (restarted). One whose reasons take one more follow-up past the safety stop at never (moreOf) is a default taken. once: no
@@ -1244,7 +1244,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
               // row, any other by the merge row.
               if (taken !== null) {
                 line += `; ${cfg.needsHuman === 'never' ? 'needsHuman never' : 'actions'} took the merge past ${taken}`;
-                mergedAtNever({ repo, n: pr.number, kind: taken === hold.taken && hold.took.every((a) => a === 'sensitivePaths') ? 'sensitive merge' : taken === hold.taken && hold.took.every(isOwnerKind) ? 'owner-path merge' : taken === hold.taken && hold.took.every((a) => a === 'dependencies') ? 'dependency merge' : 'merge', ask: 'never', reason: taken, ...(taken === hold.taken && hold.took.some(isOwnerKind) ? { action: hold.took.find((a) => cfg.answers[a].critical === 'notify') ?? hold.took.find(isOwnerKind) ?? hold.took[0] } : {}) }, `${TOOK} the merge instead of asking: ${taken}. Review it yourself.`, (e) => note(poll, `${at} needsHuman never comment`, `not posted: ${message(e)}`, 'warn'));
+                mergedAtNever({ repo, n: pr.number, kind: taken === hold.taken && hold.took.every((a) => a === 'sensitivePaths') ? 'sensitive merge' : taken === hold.taken && hold.took.every(isOwnerKind) ? 'owner-path merge' : taken === hold.taken && hold.took.every((a) => a === 'dependencies') ? 'dependency merge' : 'merge', ask: 'never', reason: taken, ...(taken === hold.taken && hold.took.some(isOwnerKind) ? { action: hold.took.find((a) => cfg.answers[a].critical === 'notify') ?? hold.took.find(isOwnerKind) ?? hold.took[0] } : {}) }, `${TOOK} the merge instead of asking: ${taken}. Review it yourself.`, (e) => note(poll, `${at} needsHuman never comment`, `not posted: ${message(e)}`, 'warn'), cfg.answers);
               }
               // A release pull request merges by the release row alone, which notify lists among the choices.
               if (isRelease(pr)) {

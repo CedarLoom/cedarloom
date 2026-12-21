@@ -795,7 +795,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
     else for (const [kind, lists] of entries(owned)) {
       const worse = unknownKeys(lists, `${prefix}ownerPaths.${kind}`, ['allow', 'block'], ignored);
       if (worse.length || !isObject(lists)) { found.push(...worse); continue; }
-      for (const [list, paths] of entries(lists)) if (!isPaths(paths)) found.push(`${prefix}ownerPaths.${kind}.${list}: ${PATHS}`);
+      for (const [list, paths] of entries(lists)) if ((list === 'allow' || list === 'block') && !isPaths(paths)) found.push(`${prefix}ownerPaths.${kind}.${list}: ${PATHS}`);
       if (layer === 'project' && lists['allow'] !== undefined) found.push(`ownerPaths.${kind}.allow: a project config may only add to the block list; set allow in the user or local config`);
     }
   }
