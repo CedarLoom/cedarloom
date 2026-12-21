@@ -988,7 +988,7 @@ type AnswerRow = Record<Risk, Answer>;
 export type Answers = Record<Action, AnswerRow>;
 // The match fields of each action whose row scopes it by allow and block lists: a list entry is an object of one or more of them, each a
 // glob; it matches a thing that matches every field it names.
-const MATCH_FIELDS = { dependencies: ['package'], configEdits: ['key'], dispatch: ['workflow'], release: ['tag'], ready: ['repo', 'label'] } as const;
+const MATCH_FIELDS = { dependencies: ['package'], configEdits: ['key'], dispatch: ['workflow'], release: ['tag', 'provider', 'branch', 'label', 'title'], ready: ['repo', 'label'] } as const;
 export type Scoped = keyof typeof MATCH_FIELDS;
 const SCOPED = Object.keys(MATCH_FIELDS) as Scoped[];
 type Match = Record<string, string>;
@@ -1058,9 +1058,9 @@ const everywhere = (doc: Record<string, unknown>, a: Scoped, current: ActionScop
   return { allow: scopes.flatMap((s) => s.allow), block: block.filter((e, i) => block.findIndex((o) => same(o, e)) === i) };
 };
 // A thing of a multi-field action by field: a value or several (an issue's labels), null where the call names the field and the guard
-// cannot read it, absent where the thing has no such field. repo and label match case-blind, as GitHub reads them.
+// cannot read it, absent where the thing has no such field. repo, label and provider match case-blind, as GitHub reads the first two.
 export type Thing = Record<string, string | string[] | null>;
-const CASE_BLIND = ['repo', 'label'];
+const CASE_BLIND = ['repo', 'label', 'provider'];
 const hit = (field: string, glob: string, value: string) => (CASE_BLIND.includes(field) ? globMatcher(glob.toLowerCase())(value.toLowerCase()) : globMatcher(glob)(value));
 // Whether an entry matches a thing: each field it names is there, and one of its values matches the glob; an unread field (null)
 // matches where unread is set, which a block entry counts so that it refuses what it may match.
@@ -1116,9 +1116,10 @@ export const levelAt = (level: NeedsHuman, risk: Risk): NeedsHuman => (rankOf(le
 // The shape of an entry of action a as an error names it.
 const shapeOf = (a: Scoped) => `{ ${MATCH_FIELDS[a].map((f) => `"${f}": "<glob>"`).join(', ')} }${MATCH_FIELDS[a].length > 1 ? ' of one or more of these fields' : ''}`;
 // The errors of a list of action a at path: objects of one or more of its match fields, each a glob.
-// A workflow glob is lower case, as the guard reads only lower-case workflow file names.
-const listErrors = (value: unknown, path: string, a: Scoped): string[] => (Array.isArray(value) && value.every((e) => isObject(e) && Object.keys(e).length > 0 && Object.entries(e).every(([field, glob]) => (MATCH_FIELDS[a] as readonly string[]).includes(field) && typeof glob === 'string' && glob !== '' && (a !== 'dispatch' || glob === glob.toLowerCase())))
-  ? [] : [`${path}: must be a list of objects ${shapeOf(a)}${a === 'dispatch' ? ', each glob in lower case' : ''}`]);
+// A workflow glob is lower case, as the guard reads only lower-case workflow file names. A release entry of a tag names no other field: a
+// tag has no pull request field, so such an entry would match nothing.
+const listErrors = (value: unknown, path: string, a: Scoped): string[] => (Array.isArray(value) && value.every((e) => isObject(e) && Object.keys(e).length > 0 && Object.entries(e).every(([field, glob]) => (MATCH_FIELDS[a] as readonly string[]).includes(field) && typeof glob === 'string' && glob !== '' && (a !== 'dispatch' || glob === glob.toLowerCase())) && (a !== 'release' || !('tag' in e) || Object.keys(e).length === 1))
+  ? [] : [`${path}: must be a list of objects ${shapeOf(a)}${a === 'dispatch' ? ', each glob in lower case' : ''}${a === 'release' ? ', an entry of tag naming no other field' : ''}`]);
 // The errors of action a's row at path: one answer, or an object of risk classes to answers in which no class answers looser than one
 // below it, with the allow and block lists of a scoped action (MATCH_FIELDS); a project config (project) sets block lists only.
 function rowErrors(value: unknown, path: string, a: string, project = false): string[] {
@@ -2436,7 +2437,10 @@ export function hookSettings(project = '.', env: Env = process.env): { features:
     const passes = (action: Guarded, thing?: string | null) => {
       read ??= passesIn(project, env);
       const named = action === 'configEdits' && typeof thing === 'string' ? settingPath(thing.split('.')).join('.') || undefined : thing;
-      return read.passes[action] && (named === null || !(action in MATCH_FIELDS) || inScope(read.scopes[action as Scoped], named, action === 'configEdits'));
+      if (!read.passes[action]) return false;
+      if (named === null || !(action in MATCH_FIELDS)) return true;
+      // A release call names a tag: one field of the row's things, as a release pull request has the others.
+      return inScope(read.scopes[action as Scoped], action === 'release' && typeof named === 'string' ? { tag: named } : named, action === 'configEdits');
     };
     // The ready label's answer for an issue's repository and labels at its class; the user config left out asks.
     const ready = (thing: Thing, risk: Risk) => {
