@@ -379,10 +379,35 @@ const answer = {
     r0: {
       issues: { totalCount: 4 },
       latestRelease: release,
-      defaultBranchRef: { target: { statusCheckRollup: { state: 'FAILURE' } } },
+      defaultBranchRef: { name: 'main', target: { statusCheckRollup: { state: 'FAILURE' } } },
+      pullRequests: {
+        nodes: [
+          {
+            number: 7,
+            title: 'older, updated later',
+            url: 'https://github.com/acme/app/pull/7',
+            mergedAt: '2026-12-02T08:00:00Z',
+            author: null,
+          },
+          {
+            number: 9,
+            title: 'fix: the cache',
+            url: 'https://github.com/acme/app/pull/9',
+            mergedAt: '2026-12-03T08:00:00Z',
+            author: { login: 'ada' },
+          },
+        ],
+      },
+      refs: { nodes: [{ name: 'v1.2.0', compare: { aheadBy: 5 } }] },
     },
     r1: null,
-    r2: { issues: { totalCount: 0 }, latestRelease: null, defaultBranchRef: { target: { statusCheckRollup: null } } },
+    r2: {
+      issues: { totalCount: 0 },
+      latestRelease: null,
+      defaultBranchRef: null,
+      pullRequests: { nodes: [] },
+      refs: { nodes: [{ name: 'v0.1.0', compare: { aheadBy: 3 } }] },
+    },
   },
   errors: [{ type: 'NOT_FOUND' }],
 };
@@ -394,7 +419,7 @@ describe('the projects read of other providers', () => {
       asked.push([command, ...args]);
       return printed(JSON.stringify(answer));
     };
-    expect(await projectStates(exec, ['contoso/fabrikam/web'])).toEqual({
+    expect(await projectStates(exec, ['contoso/fabrikam/web'], new Map())).toEqual({
       ok: true,
       value: { projects: [], findings: [] },
     });
@@ -409,7 +434,12 @@ describe('the projects read', () => {
       asked.push([command, ...args]);
       return printed(JSON.stringify(answer), 1);
     };
-    expect(await projectStates(exec, ['acme/app', 'acme/gone', 'beta/docs'])).toEqual({
+    const asks: string[] = [];
+    const clone: Exec = async (command, args) => {
+      asks.push([command, ...args].join(' '));
+      return args[0] === 'status' ? printed(' M a.txt\n') : printed('2\t1\n');
+    };
+    expect(await projectStates(exec, ['acme/app', 'acme/gone', 'beta/docs'], new Map([['acme/app', clone]]))).toEqual({
       ok: true,
       value: {
         projects: [
@@ -422,14 +452,34 @@ describe('the projects read', () => {
               url: 'https://github.com/acme/app/releases/1',
             },
             checks: 'FAILURE',
+            defaultBranch: 'main',
+            latestMerged: {
+              number: 9,
+              title: 'fix: the cache',
+              author: 'ada',
+              merged: '2026-12-03T08:00:00Z',
+              url: 'https://github.com/acme/app/pull/9',
+            },
+            unreleased: 5,
+            clone: { behind: 2, ahead: 1, dirty: true },
           },
-          { repo: 'beta/docs', openIssues: 0, release: null, checks: null },
+          {
+            repo: 'beta/docs',
+            openIssues: 0,
+            release: null,
+            checks: null,
+            defaultBranch: null,
+            latestMerged: null,
+            unreleased: null,
+            clone: null,
+          },
         ],
         findings: [
           { code: 'command.partial', severity: 'warning', params: { command: 'gh api graphql', exitCode: 1 } },
         ],
       },
     });
+    expect(asks).toEqual(['git status --porcelain', 'git rev-list --left-right --count @{upstream}...HEAD']);
     const [[gh, api, graphql, flag, query, ...names] = []] = asked;
     expect([gh, api, graphql, flag]).toEqual(['gh', 'api', 'graphql', '-f']);
     expect(query).not.toMatch(/acme|beta|gone|docs/);
@@ -447,6 +497,26 @@ describe('the projects read', () => {
       '-f',
       'n2=docs',
     ]);
+  });
+});
+
+describe('the clone state of a project', () => {
+  const only = { data: { r0: answer.data.r2 } };
+  const read = (clone: Exec) =>
+    projectStates(async () => printed(JSON.stringify(only)), ['acme/app'], new Map([['acme/app', clone]]));
+  const cloneOf = async (clone: Exec) => {
+    const done = await read(clone);
+    return done.ok ? done.value.projects[0]?.clone : undefined;
+  };
+
+  it('shows no commits behind or ahead for a clone without an upstream, and a clean tree', async () => {
+    const exec: Exec = async (_command, args) => (args[0] === 'status' ? printed('') : printed('', 128));
+    expect(await cloneOf(exec)).toEqual({ behind: null, ahead: null, dirty: false });
+  });
+
+  it('shows no clone where git is missing or the folder is no working tree', async () => {
+    expect(await cloneOf(async () => null)).toBeNull();
+    expect(await cloneOf(async () => printed('', 128))).toBeNull();
   });
 });
 
