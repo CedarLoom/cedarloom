@@ -1495,3 +1495,33 @@ test('resolveProviders warns on a refused user config and applies the default pr
     assert.throws(() => resolveProviders(setup({ project: { ownerAsk: true } })), /cedarloom\.json: ownerAsk/);
   } finally { mock.restoreAll(); }
 });
+
+test('decisions target: defaults to off, accepts repo across layers, and refuses any other value', () => {
+  const def = resolveConfig(setup());
+  assert.deepEqual(def.decisions, { target: 'off' });
+  assert.equal(def.sources['decisions.target'], 'default');
+
+  const inUser = resolveConfig(setup({ user: { decisions: { target: 'repo' } } }));
+  assert.deepEqual(inUser.decisions, { target: 'repo' });
+  assert.equal(inUser.sources['decisions.target'], 'user');
+
+  const inProject = resolveConfig(setup({ project: { decisions: { target: 'repo' } } }));
+  assert.deepEqual(inProject.decisions, { target: 'repo' });
+  assert.equal(inProject.sources['decisions.target'], 'project');
+
+  const overridden = resolveConfig({
+    ...setup({ user: { repos: { 'owner/repo': { decisions: { target: 'repo' } } } }, project: { decisions: { target: 'off' } } }),
+    repo: 'owner/repo',
+  });
+  assert.deepEqual(overridden.decisions, { target: 'off' });
+  assert.equal(overridden.sources['decisions.target'], 'project');
+
+  for (const [files, message] of [
+    [{ user: { decisions: { target: 'vault' } } }, /decisions\.target: must be one of off, repo/],
+    [{ project: { decisions: { target: 'vault' } } }, /cedarloom\.json: decisions\.target: must be one of off, repo/],
+    [{ user: { decisions: { target: 'wiki' } } }, /decisions\.target: must be one of off, repo/],
+    [{ project: { decisions: { target: true } } }, /cedarloom\.json: decisions\.target: must be one of off, repo/],
+    [{ user: { decisions: { target: 1 } } }, /decisions\.target: must be one of off, repo/],
+    [{ user: { decisions: 'repo' } }, /decisions: must be an object/],
+  ]) assert.throws(() => resolveConfig(setup(files)), message);
+});
