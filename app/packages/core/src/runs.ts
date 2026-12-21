@@ -181,3 +181,16 @@ export type TaskRunsQuery = z.infer<typeof TaskRunsQuery>;
 /** The runs of a task, in the order they started, and a warning that counts the runs the journal could not read. */
 export const TaskRuns = z.object({ runs: z.array(RunShow.shape.state), findings: z.array(Finding) });
 export type TaskRuns = z.infer<typeof TaskRuns>;
+
+/** `cedarloom run log <runId> --json`: ANSI-stripped, secret-redacted whole lines of a running step and the next byte offset. */
+export const RunLog = z.object({
+  runId: RunId,
+  step: z.string(),
+  text: z.string(),
+  next: z.int().nonnegative(),
+});
+export type RunLog = z.infer<typeof RunLog>;
+
+/** Path parameters for `GET /api/live/runs/:runId/log`. */
+export const RunLogParams = z.strictObject({ runId: RunId });
+export type RunLogParams = z.infer<typeof RunLogParams>;
