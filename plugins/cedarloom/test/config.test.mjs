@@ -1230,6 +1230,9 @@ test('config: flow batch config: off by default, set by the user, owner or local
   const off = resolveConfig(setup());
   assert.equal(off.flow.batch.enabled, false);
   assert.equal(off.sources['flow.batch.enabled'], 'default');
+  // A batch follows the flow.default of the layers, each class until a layer names its flow.
+  const shaped = resolveConfig(setup({ user: { flow: { default: 'builtin/shape', batch: { flow: { elevated: 'builtin/build' } } } } }));
+  assert.deepEqual(shaped.flow.batch.flow, { routine: 'builtin/shape', elevated: 'builtin/build' });
   const mine = resolveConfig(setup({ user: { flow: { batch: { enabled: true, flow: 'builtin/shape', issues: 8, softFiles: 40 } }, repos: { 'owner/repo': { flow: { batch: { flow: { elevated: 'builtin/build' }, hardFiles: 30 } } } } }, origin: 'git@github.com:owner/repo.git' }));
   assert.deepEqual(mine.flow.batch, { enabled: true, flow: { routine: 'builtin/shape', elevated: 'builtin/build' }, issues: 8, softFiles: 30, hardFiles: 30 });
   assert.deepEqual([mine.sources['flow.batch.enabled'], mine.sources['flow.batch.flow'], mine.sources['flow.batch.hardFiles'], mine.sources['flow.batch.softFiles']], ['user', 'local', 'local', 'user']);

@@ -46,6 +46,8 @@ export const BATCH_LABEL = 'cl:batch';
 export const BATCH_RISKS = ['routine', 'elevated'] as const;
 export type Batch = { enabled: boolean; flow: Record<(typeof BATCH_RISKS)[number], string>; issues: number; softFiles: number; hardFiles: number };
 export type Flow = { followUps: number; recheckShare: number; gates: Record<Risk, Gate>; points: Points; default: string; select: LayeredRule[]; triggers: Record<string, TriggerSpec>; batch: Batch };
+// The template flow.default names, and a batch's flow until a layer names one.
+const DEFAULT_TEMPLATE = 'builtin/plain';
 export const FLOW: Flow & { conflictFollowUps: number } = {
   followUps: 2,
   recheckShare: 0.25,
@@ -56,11 +58,11 @@ export const FLOW: Flow & { conflictFollowUps: number } = {
     critical: { review: 1, fixRounds: 2, recheck: 'always', spec: true, securityReview: true },
   },
   points: { ready: { before: [] }, gate: { before: [] }, followUp: { conflict: null, redCi: [] }, merge: { before: [] }, review: { before: [], findings: [] }, pr: { before: [] } },
-  default: 'builtin/plain',
+  default: DEFAULT_TEMPLATE,
   // The shipped rule, last: critical work starts on the full flow, whatever flow.default says. A run's second pick, after a step that writes, leaves it out.
   select: [{ when: { risk: ['critical'] }, template: 'builtin/build', layer: 'default' }],
   triggers: {},
-  batch: { enabled: false, flow: { routine: 'builtin/build', elevated: 'builtin/build' }, issues: 5, softFiles: 80, hardFiles: 100 },
+  batch: { enabled: false, flow: { routine: DEFAULT_TEMPLATE, elevated: DEFAULT_TEMPLATE }, issues: 5, softFiles: 80, hardFiles: 100 },
 };
 export const GATE_FIELDS = Object.keys(FLOW.gates.routine) as (keyof Gate)[];
 

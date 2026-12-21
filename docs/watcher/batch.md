@@ -43,7 +43,7 @@ A run that ends other than done or merged gives every issue of the batch to you,
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `enabled` | `false` | `true` groups ready issues into batches. |
-| `flow` | `builtin/build` | The flow template or chain id a batch follows: one id for each class, or `{ "routine": "...", "elevated": "..." }`. A class that names none keeps the default. A critical issue never batches. |
+| `flow` | `flow.default` | The flow template or chain id a batch follows: one id for each class, or `{ "routine": "...", "elevated": "..." }`. A class that names none follows `flow.default`. A critical issue never batches. |
 | `issues` | 5 | The most issues in one batch, 2 to 20. |
 | `softFiles` | 80 | The files the issue texts of a batch name together before it takes no more issues, 1 to 1000; never more than `hardFiles`. |
 | `hardFiles` | 100 | The most files a batch's diff may change, 1 to 1000. |
