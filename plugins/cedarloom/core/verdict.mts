@@ -183,6 +183,20 @@ export function ownerCleared<T extends { verdict: string; recordedAt: string; re
   });
 }
 
+// What the owner answered on the label name, of its events (each with the actor, `by`, null where the forge names none): the last removal by
+// one of owners and not by self, the watcher's own login, whose removals (a cap stop, an owner-reply lift) answer nothing, and the last
+// add before it. Nothing without one: a forge that names no actor, an empty self, or a watcher running as an owner cannot tell the two apart.
+export function ownerAnswerOf(events: { event: string; label: string; at: string; by: string | null }[], owners: string[], name: string, self: string): { labelled: string | null; unlabelled: string | null } {
+  const none = { labelled: null, unlabelled: null };
+  const lower = (t: string) => t.toLowerCase();
+  const mine = owners.filter((o) => o !== '').map(lower);
+  if (self === '' || mine.includes(lower(self))) return none;
+  const of = events.filter((e) => lower(e.label) === lower(name));
+  const removed = of.filter((e) => e.event === 'unlabeled' && e.by !== null && mine.includes(lower(e.by))).at(-1)?.at;
+  if (removed === undefined) return none;
+  return { labelled: of.filter((e) => e.event === 'labeled' && Date.parse(e.at) <= Date.parse(removed)).at(-1)?.at ?? null, unlabelled: removed };
+}
+
 // A verdict as the run journal holds it (core/journal.mts VerdictState): who gave it, on which tree and base, and when.
 // headSha: the commit the review ran on, which events recorded before it was kept lack.
 type Recorded = { reason?: string; reviewer: string; verdict: Verdict['verdict']; treeSha: string; baseSha: string; headSha?: string | undefined; recordedAt: string };

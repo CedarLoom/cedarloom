@@ -7,6 +7,7 @@ import type { LabelHistory } from '../providers/tracker/contract.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { formatQuestion, quote, type Question } from '../core/question.mts';
 import { unguarded } from '../core/registry.mts';
+import { ownerAnswerOf } from '../core/verdict.mts';
 import { accountName, resetOf } from '../shared/account-usage.mts';
 import { measure, readings as hostReadings, reserved } from './capacity.mts';
 import { authorLogin, trusts, writers } from '../core/precheck.mts';
@@ -49,12 +50,13 @@ export function chose(c: Taken, url: string | null, answers?: Config['answers'])
 export const labelEvents = (repo: string, n: number) => repositoryOf(repo).pullRequestLabelEvents(repo, n, true).map((e) => ({ ...e, label: e.label.toLowerCase() }));
 // The label events of issue n, as labelEvents gives a pull request's.
 const issueLabelEvents = (repo: string, n: number) => trackerOf(repo).events(repo, n, true)
-  .flatMap(({ event, label, at }) => ((event === 'labeled' || event === 'unlabeled') && label !== null ? [{ event, label: label.toLowerCase(), at }] : []));
+  .flatMap(({ event, label, at }) => ((event === 'labeled' || event === 'unlabeled') && label !== null ? [{ event, label: label.toLowerCase(), at, by: null }] : []));
 // The time label name was last added (labeled) or removed (unlabeled) on pull request n, or on issue n where issue is set.
 export function labelTimes(repo: string, n: number, issue = false) {
   const events = issue ? issueLabelEvents(repo, n) : labelEvents(repo, n);
   return (event: 'labeled' | 'unlabeled', name: string, before?: string | null) => events.filter((e) => e.event === event && e.label === name.toLowerCase() && (!before || Date.parse(e.at) < Date.parse(before))).at(-1)?.at ?? null;
 }
+export const ownerAnswer = (repo: string, n: number, name: string, owners: string[], self: string) => ownerAnswerOf(labelEvents(repo, n), [repo.split('/')[0] ?? '', ...owners], name, self);
 // The texts of pull request n: its comments, reviews and review comments.
 export function texts(repo: string, n: number): Text[] {
   const of = (kind: Text['kind']) => (t: Omit<Text, 'kind' | 'body'> & { body: string | null }): Text => ({ ...t, kind, body: t.body ?? '' });
