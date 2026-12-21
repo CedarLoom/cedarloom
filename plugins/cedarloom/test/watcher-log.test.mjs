@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { logger } from '../watcher/log.mts';
+import { logger } from '../shared/log.mts';
 import { conflictedFiles, startedLine } from '../watcher/watch.mts';
 import { initRepo } from './git-repo.mjs';
 

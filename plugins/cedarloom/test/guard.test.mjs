@@ -837,10 +837,11 @@ test('guard: refuses the writes of the cedarloom command\'s call.mts, however it
     '/p/providers/call.mts issues create',
     "bash -c 'node /p/providers/call.mts issues addLabel'",
     'node --title call.mts /p/providers/call.mts repository mergePullRequest < calls.json',
+    'node call.mjs repository mergePullRequest',
   ]) assert.match(await guard(command) ?? '', /refused a write through the cedarloom command's providers\/call\.mts/, command);
   // A read of call.mts beside the cedarloom command's merge hides no merge.
   assert.notEqual(await guard('node --import /p/providers/call.mts cli/src/cedarloom.mts merge'), null);
-  for (const command of ['node /p/providers/call.mts repository pullRequest < calls.json', 'node /p/providers/call.mts issues labelNames', 'node call.mjs repository mergePullRequest']) assert.equal(await guard(command), null, command);
+  for (const command of ['node /p/providers/call.mts repository pullRequest < calls.json', 'node /p/providers/call.mts issues labelNames']) assert.equal(await guard(command), null, command);
 });
 
 test('guard refuses ext grant, which lets the app run an action without asking, and passes ext revoke', async () => {

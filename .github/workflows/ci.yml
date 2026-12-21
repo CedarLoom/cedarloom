@@ -146,6 +146,11 @@ jobs:
       # A broken manifest and a broken skill front matter must fail the validation (fixtures built from a valid scratch plugin).
       - name: Validation fixtures
         run: node --test .github/scripts/plugin-validate.test.mjs
+      # One plugin per host from the lockfile (build.mjs fails on a bundle with another host's file or a path it lacks); Claude
+      # Code validates its own.
+      - name: Build the host bundles
+        run: pnpm install --frozen-lockfile --ignore-scripts && pnpm build && claude plugin validate dist/plugins/claude-code --strict
+      # The install test builds again, with the packages the step above installed.
       - name: Install each plugin and the bundle into an empty config
         run: node --test .github/scripts/plugin-install.test.mjs
 

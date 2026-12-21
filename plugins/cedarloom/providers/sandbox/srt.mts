@@ -9,8 +9,8 @@ import { accessSync, closeSync, constants, lstatSync, mkdirSync, openSync, readd
 import { homedir } from 'node:os';
 import { posix } from 'node:path';
 import { executable } from '../../core/git.mts';
-import { PROVIDER_ENV } from '../../watcher/policy.mts';
-import { REPOSITORY_PROVIDERS } from '../repository/contract.mts';
+import { PROVIDER_ENV } from '../../core/policy.mts';
+import { REPOSITORY_PROVIDERS } from '../tracker/contract.mts';
 import type { Command, SandboxJob, SandboxProvider, Tokens } from './contract.mts';
 
 const { basename, dirname, isAbsolute, join, normalize } = posix;
@@ -38,7 +38,7 @@ const SECRET_PATHS = LINUX ? ['/run/docker.sock', '/var/run/docker.sock', '/run/
 // The names srt 0.0.83 denies writes to in the worker's checkout, on both platforms (DANGEROUS_FILES and getDangerousDirectories() of
 // its dist/sandbox/sandbox-utils.js). On Linux it puts a placeholder at each missing one, which a SIGKILL leaves on the host.
 const PROTECTED = ['.gitconfig', '.gitmodules', '.bashrc', '.bash_profile', '.zshrc', '.zprofile', '.profile', '.ripgreprc', '.mcp.json', '.vscode', '.idea', '.claude/commands', '.claude/agents'];
-// The brief the worker reads and must not change, in its checkout (plain.mts BRIEF).
+// The brief the worker reads and must not change, in its checkout (worker-files.mts BRIEF).
 const BRIEF = '.cedarloom/brief.md';
 // A path in the private home and in the temp folder that no one makes. Denied for writing, it pins its folder on macOS: srt then denies
 // unlinking or moving each folder above a denied path, and creating the path itself, so the worker cannot swap either folder for a link.
@@ -451,7 +451,7 @@ export const srt: SandboxProvider = {
     if (app) writeAppGh(dir, gh, PROVIDER_ENV['github']!.token(command.env['GH_HOST'] || undefined));
     const hostHome = must(homedir());
     const reach = reachOf(command.env, [command.file, gh], hostHome, [dir]);
-    const read = [must(job.plugin), ...job.plugins.map(must), ...job.read.map(must), ...outputReads(job).map((o) => o.real), ...configReads(job.configHome), ...reach.read, ...(app ? [app] : [])];
+    const read = [must(job.plugin), must(job.scripts), ...job.plugins.map(must), ...job.read.map(must), ...outputReads(job).map((o) => o.real), ...configReads(job.configHome), ...reach.read, ...(app ? [app] : [])];
     writeSettings(dir, srtSettings({ dir, worktree: must(job.worktree), hostHome, srt: dirname(dirname(job.program)), read, domains: job.domains, port: job.port }));
     const args = [...[job.plugin, ...job.plugins].flatMap((d) => ['--plugin-dir', must(d)]), ...command.args];
     const git = gitEnv(helper, key, job.git, join(dir, 'home'));

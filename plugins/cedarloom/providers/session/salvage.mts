@@ -4,6 +4,7 @@ import { closeSync, constants, copyFileSync, existsSync, fstatSync, lstatSync, m
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { hookFreeGit } from '../../core/git.mts';
+import type { Kept } from './contract.mts';
 
 // The files of an unfinished rebase, merge, cherry-pick, revert or bisect: a worktree remove deletes them, an autostash with them. A
 // squash merge writes no MERGE_HEAD, only its MERGE_AUTOSTASH.
@@ -167,8 +168,6 @@ export function cleanupMode(args: string[]): Mode {
 // salvaged (salvage()) when it holds work. A dry run with work runs only the checks of the salvage that write nothing. A go has
 // proved the worktree clean, or its work saved, through the recorded git folder, so the provider removes it with --force: git's own
 // clean check would run git status through the worktree's .git file.
-// A cleanup that removes nothing: its reason, or for a dry run whether it would remove the worktree, and whether a salvage would take it.
-export type Kept = { job: string; removed: false; reason?: string; dryRun?: true; wouldRemove?: true; salvage?: true | string };
 // A worktree whose job.json names no absolute gitDir is kept: no git call may fall back to the worktree's own .git file. So is a
 // worktree whose .git is a folder other than its git folder, a repository made in it, which no check here reads. Before a go, a
 // linked worktree's .git file points at its git folder again (repoint), as git worktree remove refuses one that does not point back.

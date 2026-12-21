@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { issueText, reopen, retry, todo, triage } from '../watcher/alerts.mts';
-import { githubLinks } from '../providers/repository/github.mts';
+import { githubLinks } from '../providers/tracker/github/repository.mts';
 
 const dependabot = (number, patched, name = 'lodash') => ({ number, severity: 'high', ecosystem: 'npm', package: name, manifest: 'package.json', patched: patched ?? null });
 

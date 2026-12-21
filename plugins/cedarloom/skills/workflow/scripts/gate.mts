@@ -31,7 +31,7 @@ import { fileList, GATE_LOG, runStep, stepsHash, writeKept, writePoint } from '.
 import { TEST_FILE } from '../../../core/test-files.mts';
 import { MAX_ARTIFACT_BYTES } from '../../../core/journal.mts';
 import { help } from '../../../core/help.mts';
-import { blockedPaths } from '../../../watcher/owner-paths.mts';
+import { blockedPaths } from '../../../core/owner-paths.mts';
 
 const USAGE = 'usage: node gate.mts --risk routine|elevated|critical [--changed <base>] [--red-tests] -- <gate command>';
 // A line naming an error or a failure, a node:test cross among them; a passed test's line is none, whatever its name.

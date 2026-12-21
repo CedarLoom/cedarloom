@@ -1,6 +1,6 @@
 // An issue claim of a worker outside the watcher: `cedarloom claim` sets the session label and posts one agent comment with the owner and
 // the time; posting it again is the heartbeat. The watcher releases a claim nothing tracks and nobody renewed for sessionHours.
-import { agentPost, byAgent } from '../watcher/thread.mts';
+import { agentPost, byAgent } from './thread.mts';
 
 export const OWNER = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const CLAIM = /^CedarLoom claim by `([^`\n]+)` at (\S+)\.$/m;

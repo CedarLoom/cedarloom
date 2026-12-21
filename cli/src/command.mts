@@ -747,7 +747,7 @@ function triggersArgs(args: string[]): Command {
 }
 
 // run's arguments: show <runId> [--json], list [--since <t>] [--json] or artifact <runId> <artifactId>, forwarded to the plugin's
-// watcher/run-show.mts, which checks the run id and the time; log <runId> [--step <id>] [--from <byte>] [--json], to core/log-tail.mts, which checks its flags.
+// watcher/run-show.mts, which checks the run id and the time; log <runId> [--step <id>] [--from <byte>] [--json], to watcher/log-tail.mts, which checks its flags.
 function runArgs(args: string[]): Command {
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
   const [sub, id, ...rest] = args, usage = 'run show <runId> [--json], run list [--since <t>] [--json], run artifact <runId> <artifactId> or run log <runId> [--step <id>] [--from <byte>] [--json]';
@@ -761,7 +761,7 @@ function runArgs(args: string[]): Command {
   if (sub !== 'show' || !id || id.startsWith('-') || rest.length > 1 || (rest.length === 1 && rest[0] !== '--json')) throw new Usage(usage);
   return { name: 'run', args: ['show', id, ...rest] };
 }
-// issue's arguments: new <owner/repo> <file>, or view|edit|split|block forwarded to the plugin's providers/issues/issue.mts.
+// issue's arguments: new <owner/repo> <file>, or view|edit|split|block forwarded to the plugin's providers/tracker/issue.mts.
 function issueArgs(args: string[]): Command {
   const [sub, ...rest] = args;
   if ((sub === '--help' || sub === '-h') && !rest.length) return { name: 'help' };

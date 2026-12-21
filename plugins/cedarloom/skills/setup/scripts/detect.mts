@@ -134,7 +134,7 @@ function devcontainerConfig(root: string): string | null {
 }
 
 function gather(root: string): Facts {
-  const plugin = String((JSON.parse(readFileSync(fileURLToPath(new URL('../../../.claude-plugin/plugin.json', import.meta.url)), 'utf8')) as { version: string }).version);
+  const plugin = String((JSON.parse(readFileSync(fileURLToPath(new URL('../../../core/release.json', import.meta.url)), 'utf8')) as { version: string }).version);
   const npm = program('npm');
   const view = (...args: string[]) => (npm ? output(npm, ['view', ...args]) : null);
   const cedarloom = program('cedarloom');

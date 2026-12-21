@@ -1,18 +1,23 @@
-// Each plugin of the marketplace installs alone into an empty Claude Code config and brings exactly its dependencies.
+// Each plugin of the marketplace the release builds (pnpm build) installs alone into an empty Claude Code config and brings exactly
+// its dependencies.
 // Needs the `claude` binary: CI always has it, elsewhere the tests skip.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { build } from './build.mjs';
 
-const root = fileURLToPath(new URL('../..', import.meta.url));
-const marketplace = JSON.parse(readFileSync(join(root, '.claude-plugin/marketplace.json'), 'utf8'));
-const skillsPin = JSON.parse(readFileSync(join(root, 'plugins/cedarloom/core/skills-version.json'), 'utf8'));
+const source = fileURLToPath(new URL('../..', import.meta.url));
+const skillsPin = JSON.parse(readFileSync(join(source, 'plugins/cedarloom/core/skills-version.json'), 'utf8'));
 const hasClaude = spawnSync('claude', ['--version'], { stdio: 'ignore' }).status === 0;
 const skip = !hasClaude && !process.env.CI;
+const root = mkdtempSync(join(tmpdir(), 'plugin-install-ref-'));
+after(() => rmSync(root, { recursive: true, force: true }));
+if (!skip) await build({ out: root });
+const marketplace = JSON.parse(readFileSync(join(skip ? source : root, '.claude-plugin/marketplace.json'), 'utf8'));
 
 const EXPECTED = {
   cedarloom: [

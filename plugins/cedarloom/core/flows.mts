@@ -30,7 +30,7 @@ import { gitProgram, hookFreeGit } from './git.mts';
 import { help } from './help.mts';
 import { resolvableSkills, resolveStepSkill } from './skill-resolve.mts';
 import { userFolder } from './state.mts';
-import { escaped, printableJson } from '../watcher/policy.mts';
+import { escaped, printableJson } from './policy.mts';
 
 const BUILTIN_FLOWS = fileURLToPath(new URL('../skills/workflow/assets/flows', import.meta.url));
 const SUFFIX = '.flow.json';

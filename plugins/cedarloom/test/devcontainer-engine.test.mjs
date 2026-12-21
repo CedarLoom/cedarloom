@@ -6,7 +6,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { imageRepository, SCRIPT } from '../providers/sandbox/devcontainer.mts';
-import { composeProject, jobContainers, program, removeContainers } from '../providers/session/plain.mts';
+import { composeProject } from '../providers/session/plain.mts';
+import { jobContainers, removeContainers } from '../providers/session/containers.mts';
+import { program } from '../providers/session/process.mts';
 import { initRepo } from './git-repo.mjs';
 
 // The shared dev container image, package cache volume and cleanup against a real engine and the dev container CLI: CI's

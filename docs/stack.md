@@ -28,7 +28,7 @@ A further agent is added only when all three hold:
 
 Each path with what it holds and how it reaches a session.
 
-- [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json): the marketplace, read by Claude Code and Codex.
+- [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json): the marketplace of the source tree; the build writes the generated ref's, one per host ([Host bundles](development.md#host-bundles)).
   - Linked as `$HOME/.claude/plugins/`, `$HOME/.codex/plugins/`.
 - [plugins/cedarloom/skills/setup/assets/project.md](../plugins/cedarloom/skills/setup/assets/project.md): lines that point at the sections of a project's `AGENTS.md`.
   - Offered by `setup` for the project's `AGENTS.md`, each line alone; no hook loads it.
@@ -46,7 +46,7 @@ Each path with what it holds and how it reaches a session.
   - Linked as Claude Code plugin hooks, on while the plugin is enabled and hooks are not disabled.
 - [plugins/cedarloom/hooks/guard](../plugins/cedarloom/hooks/guard/guard.mts): refuses merges outside the merge path, releases, admin operations and token commands of `gh`, and the same requests of `curl`, `wget` and HTTPie to GitHub's API, in every session and subagent, with one judge per host CLI and one for the HTTP clients; fails closed on its own error and when its config cannot load ([plugins](plugins/github.md#guard)).
   - Linked as a Claude Code plugin hook, on while the plugin is enabled and hooks are not disabled.
-- [plugins/cedarloom/providers/session/plain.mts](../plugins/cedarloom/providers/session/plain.mts): the plain session provider, which runs headless `claude -p`, `codex exec` or `agy -p` workers in git worktrees ([Session providers](providers/session.md)).
+- [plugins/cedarloom/providers/session/plain.mts](../plugins/cedarloom/providers/session/plain.mts): the plain session provider, which runs headless `claude -p`, `codex exec` or `agy -p` workers in git worktrees ([Session providers](providers/session.md)). Beside it, the session providers and the watcher share [process.mts](../plugins/cedarloom/providers/session/process.mts) (worker processes and job records), [containers.mts](../plugins/cedarloom/providers/session/containers.mts) (a job's containers and images) and [worker-files.mts](../plugins/cedarloom/providers/session/worker-files.mts) (the brief, result and excluded files in a worktree).
 - [plugins/cedarloom/providers/session/terminal.mts](../plugins/cedarloom/providers/session/terminal.mts): the terminal provider, which runs interactive `claude`, `codex` or `agy` workers in new terminal windows, on the plain provider's worktree setup.
   - Not linked; a caller runs it with `node`.
 - [.github/scripts/token-budget.mjs](../.github/scripts/token-budget.mjs): runs `@cedarloom/skills`'s `token-budget.mts` to measure tokens and check budgets.

@@ -3,26 +3,27 @@
 import { createHash } from 'node:crypto';
 import { type Dirent, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { LabelHistory } from '../providers/issues/contract.mts';
+import type { LabelHistory } from '../providers/tracker/contract.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { formatQuestion, quote, type Question } from '../core/question.mts';
 import { unguarded } from '../core/registry.mts';
-import { accountName, resetOf } from './account-usage.mts';
+import { accountName, resetOf } from '../shared/account-usage.mts';
 import { measure, readings as hostReadings, reserved } from './capacity.mts';
-import { authorLogin, trusts, writers } from './precheck.mts';
-import { agentPost, byAgent } from './thread.mts';
+import { authorLogin, trusts, writers } from '../core/precheck.mts';
+import { agentPost, byAgent } from '../core/thread.mts';
 import { accountsMap, levelFor } from '../core/config.mts';
 import { choiceOf, rowOfTaken, type Taken } from './choices.mts';
 import type { Risk } from '../core/flow.mts';
-import { type NeedsHuman } from './order.mts';
+import { type NeedsHuman } from '../shared/order.mts';
 import { ENTRY, entryOf } from './queue.mts';
 import { capOf, keysOf, parse as parseCaps, type Cap, type Caps } from './caps.mts';
 import { read as readTasks, type Event, type WaitCause } from './tasks.mts';
 import { TOOK, capStopped, type Text } from './watch.mts';
-import { addLabel, append, CAPS, CHOICES, QUEUE, type Config, DIR, dropLabel, edited, HOUR, type Job, label, labelsOf, type Limit, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
+import { addLabel, append, CAPS, CHOICES, QUEUE, type Config, DIR, dropLabel, edited, HOUR, type Job, label, labelsOf, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
 import { nonColabCandidates, type AnyCandidate } from './colab-routing.mts';
 import { runStarted, takeMoved } from './run-journal.mts';
 import { accountArgs, activeOf, admitted, capabilitiesOf, ended, endWaits, hoursOf, kindOf, leftOf, pickedAccountOf, pluginArgs, provider, quietOf, sandboxArgs, sandboxOf, workerArgs } from './starts.mts';
+import type { Limit } from '../providers/session/contract.mts';
 
 // Whether job's task is taken now, as the poll marked it (markTaken).
 export const isTaken = (job: Pick<Job, 'takenAt' | 'released'>) => job.takenAt !== undefined && job.released === undefined;

@@ -1,6 +1,6 @@
 // The installed CedarLoom plugin: which agent's install the command runs, where its folder is, the user config and the state folder,
 // and the plugin's watcher, config loader and providers run as child processes from that folder.
-import { chmodSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { call, calls, type Capability } from './host.mts';
@@ -18,8 +18,8 @@ export const SKILLS_VERSION_DEFAULT = '0.7.0';
 export const SKILLS_NAMES = ['audit', 'backlog', 'kaizen', 'maintain', 'refine', 'research', 'scout', 'shape', 'spec'] as const;
 // The marketplace source the README installs from, as owner/repo#branch.
 export const SOURCE = `${REPO_SOURCE}#stable`;
-// Antigravity installs the plugin folder of a git ref; the same command again replaces the installed copy.
-const agyInstall = (ref: string) => `agy plugin install https://github.com/${REPO_SOURCE}/tree/${ref}/plugins/${PLUGIN}`;
+// Antigravity installs its plugin folder of the generated ref (plugins/antigravity); the same command again replaces the installed copy.
+const agyInstall = (ref: string) => `agy plugin install https://github.com/${REPO_SOURCE}/tree/${ref}/plugins/antigravity`;
 export const agySkillsInstall = (ref: string, repo = SKILLS_REPO) => `agy plugin install https://github.com/${repo}/tree/${ref}`;
 export const AGY_INSTALL = agyInstall('stable');
 // The agents whose plugin install this command runs, by the user config's pluginAgent: each one's name, CLI program, install
@@ -42,7 +42,7 @@ export const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string;
   },
   antigravity: {
     name: 'Antigravity', program: 'agy', install: `${AGY_INSTALL} && ${agySkillsInstall(`v${SKILLS_VERSION_DEFAULT}`)}`,
-    update: (tag) => [{ cmd: ['agy', 'plugin', 'install', `https://github.com/${REPO_SOURCE}/tree/${tag}/plugins/${PLUGIN}`] }],
+    update: (tag) => [{ cmd: ['agy', 'plugin', 'install', `https://github.com/${REPO_SOURCE}/tree/${tag}/plugins/antigravity`] }],
     inPlace: true,
   },
 };
@@ -239,6 +239,14 @@ export function agentIn(doc: unknown, file: string): PluginAgent {
   throw new Error(`pluginAgent in ${file}: must be one of ${Object.keys(PLUGIN_AGENTS).join(', ')}`);
 }
 export const pluginInstall = () => installOf(pluginAgent());
+// The hosts of the plugin among the agents the user config names (agents, claude by default), each of which needs its own install:
+// a worker loads its host's plugin. A user config that cannot be read names none here; pluginAgent reports it.
+export function configuredHosts(): PluginAgent[] {
+  let doc: unknown;
+  try { doc = JSON.parse(readFileSync(userFile(), 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') return []; doc = {}; }
+  const agents = isObject(doc) && Array.isArray(doc['agents']) ? doc['agents'] : ['claude'];
+  return (Object.keys(PLUGIN_AGENTS) as PluginAgent[]).filter((h) => agents.includes(h));
+}
 // Help prints it in place of the agent when the user config cannot name one.
 export const agentLine = () => { try { return `plugin agent: ${PLUGIN_AGENTS[pluginAgent()].name} (pluginAgent in ${userFile()}, claude by default)`; } catch (e) { return `plugin agent: ${(e as Error).message}`; } };
 // What brings the command and agent's plugin at version to one version. cedarloom update brings the command and every installed
@@ -266,11 +274,15 @@ export function pluginFolder(agent = pluginAgent()): string {
   if (install.version !== VERSION && !mismatchAllowed) throw new Error(`cedarloom ${VERSION} does not run ${PLUGIN} ${install.version} in ${PLUGIN_AGENTS[agent].name}; bring both to one version: ${versionFix(agent, install.version)}`);
   return install.folder;
 }
-export const loaderPath = (agent?: PluginAgent) => join(pluginFolder(agent), 'core', 'config.mts');
+// A script of a plugin folder, by its source path (x.mts): a built host bundle holds it as x.mjs.
+export const scriptIn = (folder: string, ...path: string[]) => join(folder, ...path).replace(/\.mts$/, existsSync(join(folder, 'core', 'config.mjs')) ? '.mjs' : '.mts');
+// A script of the installed plugin.
+export const pluginScript = (...path: string[]) => scriptIn(pluginFolder(), ...path);
+export const loaderPath = (agent?: PluginAgent) => scriptIn(pluginFolder(agent), 'core', 'config.mts');
 // A host call of the installed plugin (host.mts): one operation on the providers repo's config names, the user config's for null; and
 // several calls of one operation at once.
-export const host = <T,>(capability: Capability, operation: string, repo: string | null, ...args: unknown[]) => call<T>(join(pluginFolder(), 'providers', 'call.mts'), capability, operation, repo, ...args);
-export const hostEach = <T,>(capability: Capability, operation: string, list: { repo: string | null; args: unknown[] }[]) => calls<T>(join(pluginFolder(), 'providers', 'call.mts'), capability, operation, list);
+export const host = <T,>(capability: Capability, operation: string, repo: string | null, ...args: unknown[]) => call<T>(pluginScript('providers', 'call.mts'), capability, operation, repo, ...args);
+export const hostEach = <T,>(capability: Capability, operation: string, list: { repo: string | null; args: unknown[] }[]) => calls<T>(pluginScript('providers', 'call.mts'), capability, operation, list);
 // A plugin folder's config loader, as its own hooks/claude-code.json starts it on SessionStart (node <script> . --hook), so a folder
 // of any version names its own; undefined when the file names none in the plugin folder.
 export const loaderOf = (plugin: string) => {
@@ -280,7 +292,7 @@ export const loaderOf = (plugin: string) => {
   for (const group of Array.isArray(groups) ? (groups as { hooks?: unknown }[]) : []) {
     for (const hook of Array.isArray(group?.hooks) ? (group.hooks as { command?: unknown; args?: unknown }[]) : []) {
       const [script, ...rest] = Array.isArray(hook?.args) ? (hook.args as unknown[]) : [];
-      if (hook?.command !== 'node' || typeof script !== 'string' || !script.startsWith(ROOT) || !script.endsWith('/config.mts') || !rest.includes('--hook')) continue;
+      if (hook?.command !== 'node' || typeof script !== 'string' || !script.startsWith(ROOT) || !/\/config\.m[jt]s$/.test(script) || !rest.includes('--hook')) continue;
       const path = script.slice(ROOT.length);
       if (path.split('/').every((part) => part !== '' && part !== '.' && part !== '..')) return join(plugin, path);
     }
@@ -291,11 +303,11 @@ export const loaderOf = (plugin: string) => {
 // end while the watcher still polls, and status when its log or user config could not be read.
 export function watcher<T = Record<string, unknown>>(...args: string[]): T {
   // A whole store, such as attention's marks, can pass spawnSync's default 1 MiB of output.
-  return watcherAnswer<T>(args, run(process.execPath, [join(pluginFolder(), 'watcher', 'cedarloom.mts'), ...args], { maxBuffer: 2 ** 30 }));
+  return watcherAnswer<T>(args, run(process.execPath, [pluginScript('watcher', 'cedarloom.mts'), ...args], { maxBuffer: 2 ** 30 }));
 }
 // watcher, without waiting for the script, so other reads run meanwhile.
 export async function watcherAsync<T = Record<string, unknown>>(...args: string[]): Promise<T> {
-  return watcherAnswer<T>(args, await started(process.execPath, [join(pluginFolder(), 'watcher', 'cedarloom.mts'), ...args]));
+  return watcherAnswer<T>(args, await started(process.execPath, [pluginScript('watcher', 'cedarloom.mts'), ...args]));
 }
 function watcherAnswer<T>(args: string[], out: ReturnType<typeof run>): T {
   if (out.status !== 0 && !(out.status === 1 && out.stdout)) throw new Error(out.stderr || `the watcher's ${args[0]} failed`);
@@ -379,7 +391,7 @@ export async function labelsFor(repo: string): Promise<Labels> {
 }
 type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
 export type Resolved = { agents: string[]; accounts?: Record<string, { provider: string; layer: 'user' | 'default' }>; extensions?: string[]; models?: { build?: { candidates?: { agent: string }[] } }; providers?: Record<string, string>; experimental?: string[]; merge: boolean; sensitivePaths: string[]; ownerPaths: Record<string, { allow: string[]; block: string[] }>; answers: Record<string, Record<string, string>>; flow: { triggers: { build: { enabled: boolean } } }; labels: Labels; session: string; sandbox?: string; workers?: { antigravityToken?: unknown }; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
-// Whether the watcher touches repo, as enabledOf in the plugin's watcher/order.mts decides: its own entry's enabled, else its owner's, else true.
+// Whether the watcher touches repo, as enabledOf in the plugin's shared/order.mts decides: its own entry's enabled, else its owner's, else true.
 export function enabledOf({ watch }: Resolved, repo: string): boolean {
   const owner = Object.entries(watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];
   const own = (repos: Record<string, WatchEntry> | undefined) => Object.entries(repos ?? {}).find(([k]) => same(k, repo))?.[1]?.enabled;

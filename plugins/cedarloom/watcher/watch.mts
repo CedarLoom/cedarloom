@@ -1,24 +1,24 @@
 // The watcher's decisions for one open pull request, without I/O (docs/watcher/follow-ups.md): whose text counts, how many follow-ups ran,
 // whether to start one, hand the pull request to the owner, merge it or wait, and the brief a follow-up worker gets.
 import { fileURLToPath } from 'node:url';
-import { checkKey, checkStates, FAILED } from './merge.mts';
-import type { Check, ComparedFile, OpenPullRequest, OwnedRepository, RequiredReviewer, RunJob, RunStep, Thread } from '../providers/repository/contract.mts';
+import { checkKey, checkStates, FAILED } from '../core/merge.mts';
+import type { Check, ComparedFile, OpenPullRequest, OwnedRepository, RequiredReviewer, RunJob, RunStep, Thread } from '../providers/tracker/contract.mts';
 import { linkedManifests, ownerOnly, unsafe } from './merge-checks.mts';
-import { CHECK_DEFINITION_NAMES, CHECK_DEFINITIONS, OWNER_ONLY, OWNER_ONLY_NAMES } from './policy.mts';
-import { authorLogin, trusts } from './precheck.mts';
-import { AGENT_LINE, byAgent } from './thread.mts';
+import { CHECK_DEFINITION_NAMES, CHECK_DEFINITIONS, OWNER_ONLY, OWNER_ONLY_NAMES } from '../core/policy.mts';
+import { authorLogin, trusts } from '../core/precheck.mts';
+import { AGENT_LINE, byAgent } from '../core/thread.mts';
 import { CHECKS, CONTAINER, PUBLIC } from './alerts.mts';
 import type { Kind } from './choices.mts';
-import type { NeedsHuman } from './order.mts';
-import { LOCKFILES } from '../providers/sandbox/devcontainer.mts';
+import type { NeedsHuman } from '../shared/order.mts';
+import { LOCKFILES } from '../providers/sandbox/registry.mts';
 import { FLOW, RISKS, type Risk } from '../core/flow.mts';
 import { choiceIn, formatQuestion, parseQuestion, QUESTION, QUESTION_SHAPE, quote, type Choice, type Question } from '../core/question.mts';
 import { globMatcher } from '../core/instruction-files.mts';
 import { REPO_NAME } from '../core/registry.mts';
 import { TEST_FILE } from '../core/test-files.mts';
-import type { RepositoryLinks } from '../providers/repository/contract.mts';
+import type { RepositoryLinks } from '../providers/tracker/contract.mts';
 import { inScope, type Action, type ActionScope, type Labels } from '../core/config.mts';
-import { OWNER_KIND_NAMES, OWNER_KINDS, type OwnerKind } from './owner-paths.mts';
+import { OWNER_KIND_NAMES, OWNER_KINDS, type OwnerKind } from '../core/owner-paths.mts';
 import type { Standing } from '../core/verdict.mts';
 
 // A script of the plugin as a shell word in single quotes: the plugin's path may hold a space, and the shell expands nothing in it.
