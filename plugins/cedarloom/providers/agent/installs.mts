@@ -38,13 +38,13 @@ function codexInstall(env: NodeJS.ProcessEnv): string | undefined {
   return newest && join(cache, newest);
 }
 
-// Antigravity's entry of the plugin, as agy plugin list --json names it.
-function agyInstall(env: NodeJS.ProcessEnv): string | undefined {
+/** Antigravity's entry of the plugin, as agy plugin list --json names it: its folder and whether it is on. */
+export function agyInstall(env: NodeJS.ProcessEnv): { path?: string; enabled: boolean } | undefined {
   const listed = spawnSync('agy', ['plugin', 'list', '--json'], { env, encoding: 'utf8', timeout: 15_000, killSignal: 'SIGKILL', windowsHide: true });
   try {
     const plugins = listed.status === 0 ? (JSON.parse(listed.stdout) as unknown) : [];
-    const entry = Array.isArray(plugins) ? (plugins as { name?: unknown; path?: unknown }[]).find((p) => p?.name === 'cedarloom') : undefined;
-    return absolute(entry?.path) ? entry.path : undefined;
+    const entry = Array.isArray(plugins) ? (plugins as { name?: unknown; path?: unknown; enabled?: unknown }[]).find((p) => p?.name === 'cedarloom') : undefined;
+    return entry && { ...(absolute(entry.path) ? { path: entry.path } : {}), enabled: entry.enabled === true };
   } catch { return undefined; }
 }
 
@@ -56,7 +56,7 @@ const versionIn = (folder: string) => { try { return (JSON.parse(readFileSync(jo
  * OpenCode loads the folder its own config names (opencode.mts hooksOff). */
 export function hostPlugin(agent: Agent, env: NodeJS.ProcessEnv = process.env): string | null {
   if (servesHost(PLUGIN, agent)) return PLUGIN;
-  const install = agent === 'claude' ? claudeInstall(env) : agent === 'codex' ? codexInstall(env) : agent === 'antigravity' ? agyInstall(env) : undefined;
+  const install = agent === 'claude' ? claudeInstall(env) : agent === 'codex' ? codexInstall(env) : agent === 'antigravity' ? agyInstall(env)?.path : undefined;
   const version = versionIn(PLUGIN);
   return install && servesHost(install, agent) && typeof version === 'string' && versionIn(install) === version ? install : null;
 }

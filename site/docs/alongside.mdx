@@ -38,10 +38,10 @@ Both plugins reach beyond CedarLoom's own runs. Once installed, they shape every
 
 ### The `cedarloom` plugin
 
-- **Working rules.** At session start, after `/clear` and after compaction, a hook adds the working rules ([`global.md`](../../plugins/cedarloom/instructions/global.md)): think first, classify the risk, decide or ask, simplicity, surgical changes, verify in proportion, safe by default, claims carry evidence. In Claude Code, each subagent also gets Safe by default and Claims carry evidence ([Working rules](/reference/working-rules)).
+- **Working rules.** At session start, after `/clear` and after compaction, a hook adds the working rules ([`global.md`](../../plugins/cedarloom/instructions/global.md)): think first, classify the risk, decide or ask, simplicity, surgical changes, verify in proportion, safe by default, claims carry evidence. In Claude Code and Codex, each subagent also gets Safe by default and Claims carry evidence ([Working rules](/reference/working-rules)).
 - **Write for the reader.** The writing style ([`style.md`](../../plugins/cedarloom/instructions/style.md)): short, direct, result first.
 - **The model line and agent notes.** One line naming the model of each role, and notes on how your agent runs commands, questions and reviews. They come with the plugin on all four agents and have no switch.
-- **The guard.** Before each shell command, a hook refuses `gh` merges, releases, settings changes and token commands, in every session of Claude Code, Codex, Antigravity and OpenCode ([Guard](/reference/plugins/github#guard)).
+- **The guard.** Before each shell command and file edit, a hook refuses `gh` merges, releases, settings changes, token commands and edits of the owner's files, in every session of Claude Code, Codex, Antigravity and OpenCode ([Guard](/reference/plugins/github#guard)).
 - **Away mode.** While you are away, a hook refuses the question tool ([Terminal questions](/reference/plugins/questions#terminal-questions)).
 - **Session log.** With `monitor.scripts` on, as it is by default, a hook writes each session's id and repository to a local file for the usage report, on all four agents; it adds nothing to the session ([Usage report](../../docs/monitor.md#usage-report)).
 

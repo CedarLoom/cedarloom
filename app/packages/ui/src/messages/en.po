@@ -1449,11 +1449,11 @@ msgstr "Review choices"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.group"
-msgstr "{kind, select, merge {Ready to merge} pull_needs_owner {Pull requests needing you} owner_issue {Issues needing you} owner_step {Owner steps} check_warned {Check warnings} job_capped {Jobs at usage cap} job_set_aside {Set-aside jobs} usage_near {Usage near limit} watcher_restarted {Watcher restarts} choices_made {Choices made for you} other {Waiting}}"
+msgstr "{kind, select, merge {Ready to merge} pull_needs_owner {Pull requests needing you} owner_issue {Issues needing you} owner_step {Owner steps} check_warned {Check warnings} health {Health warnings} job_capped {Jobs at usage cap} job_set_aside {Set-aside jobs} usage_near {Usage near limit} watcher_restarted {Watcher restarts} choices_made {Choices made for you} other {Waiting}}"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.pill"
-msgstr "{pill, select, needs_owner {Needs owner} needs_human {Needs human} merge_ready {Merge ready} release {Release} plan {Plan} owner_step {Owner step} check_warned {Warning} job_capped {Usage cap} job_set_aside {Set aside} usage_near {Usage} watcher_restarted {Restarted} choices_made {Choices} other {Waiting}}"
+msgstr "{pill, select, needs_owner {Needs owner} needs_human {Needs human} merge_ready {Merge ready} release {Release} plan {Plan} owner_step {Owner step} check_warned {Warning} health {Health} job_capped {Usage cap} job_set_aside {Set aside} usage_near {Usage} watcher_restarted {Restarted} choices_made {Choices} other {Waiting}}"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.pick"

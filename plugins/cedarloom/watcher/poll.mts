@@ -30,8 +30,8 @@ import { holdLine, mergeHolds, MERGE_HELD, verifiedTree, type Hold } from './mer
 import { onOf } from '../shared/metrics.mts';
 import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from '../core/grade.mts';
 import { botThreads, closing, FIX_DAYS, fixesAfter, fold, read as readTasks, REVERT_DAYS, reverts, roundGate, type BotThread, type Event, type RoundGate } from './tasks.mts';
-import { acceptedPlans, acceptOwn, acceptPlan, ownPlans } from './plan.mts';
-import { brief, isOwnAuthor, mergeable, withoutBots, movedReviews, reviewAfterOf, reviewBrief, reviewLine, riskClass, sensitiveFiles, type OwnerLists, TOOK, conflictedFiles, mergeConflicts, generatedOnly, moreOf, namedHead, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, PAUSED, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun, type Release, releaseCause, releaseOf, releaseThing } from './watch.mts';
+import { pollPlans } from './plan.mts';
+import { brief, isOwnAuthor, mergeable, withoutBots, movedReviews, reviewAfterOf, reviewBrief, reviewLine, riskClass, sensitiveFiles, type OwnerLists, TOOK, conflictedFiles, mergeConflicts, generatedOnly, moreOf, namedHead, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, PAUSED, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun, type Release, releaseCause, releaseOf, releasePasses, labelsAddedBy } from './watch.mts';
 import { keptBranchRules } from './branch-rules.mts';
 import { ALERTS, askOf, branchKey, edited, headChecks, own, homeOf, UNSETTLED, noTried, noTriesOf, restarted, restartsOf, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, key, labelsOf, log, message, namesOf, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, syncCancelled, task, TASKS, trackerOf, VERSION, writeJobs, writeJson } from './common.mts';
 import { type AnyCandidate } from './model-servers.mts';
@@ -146,7 +146,7 @@ function baseLinks(repo: string, baseTip: string): [string, () => string][] | st
 // Merges pr pinned to the head the gate judged, never with --admin or --auto; where its base requires a merge queue (queue), enqueues it
 // pinned to that head, and the queue merges it later by its own merge method; not where a take landed since the poll's read (taken).
 // The review bots (bots) are never waited on (withoutBots). Returns what happened.
-export function merge(repo: string, n: number, head: string, base: string, queue: boolean, taken: () => boolean, release: (now: Pick<Pr, 'headRefName' | 'labels'>) => Release = () => null, bots: () => string[] = () => []): string {
+export function merge(repo: string, n: number, head: string, base: string, queue: boolean, taken: () => boolean, release: (now: Pick<Pr, 'headRefName' | 'title' | 'labels'>) => Release = () => null, bots: () => string[] = () => []): string {
   // Read again: a check can turn red after the list was read (merge.mts does the same).
   const now = repositoryOf(repo).pullRequest(repo, n);
   // --match-head-commit pins the head only: a retargeted pull request would land on a base the file check did not use.
@@ -959,9 +959,11 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       const waiting = poll.waiting.get(key(repo, pr.number));
       const waits = waiting !== undefined || (aside !== undefined && !aside.limited);
       // What it is to actions.release: not a release pull request, one the owner merges, or one the row passes at critical and its lists let
-      // through; only a provider the default branch has the config of passes. Read again at the merge with the labels it then has (merge reads no title).
+      // through; only a provider the default branch has the config of passes. Read again at the merge with the labels and title it then has.
       const releaseKind = releaseOf(pr);
-      const releaseFor = (now: Pick<Pr, 'headRefName' | 'title' | 'labels'>): Release => releaseKind && { provider: releaseKind, passes: providers.includes(releaseKind) && levelFor(cfg.answers, 'release') === 'never' && inScope(cfg.scopes.release, releaseThing(now, releaseKind)) };
+      // Not the code owners: one of a team may have triage only. The label history is the issue provider's, the pull request's only on GitHub, whose pull requests share the issues' numbers; a failed read holds the pull request.
+      const trustedLogin = (login: string) => writes(login) || [poll.self ?? '', ...(repoBot ? [repoBot] : []), ...cfg.trustedAuthors].some((m) => authorLogin(m) === authorLogin(login));
+      const releaseFor = (now: Pick<Pr, 'headRefName' | 'title' | 'labels'>): Release => releaseKind && { provider: releaseKind, passes: releasePasses({ provider: releaseKind, configured: providers, never: levelFor(cfg.answers, 'release') === 'never', scope: cfg.scopes.release, pr: now, trusted: () => { try { return namesOf(repo).issues === 'github' ? labelsAddedBy(trackerOf(repo).labelled([{ repo, number: pr.number }])[0] ?? null, trustedLogin) : []; } catch { return []; } } }) };
       const release = releaseFor(pr);
       // A cl:session its session left behind: the comment first, so a failed removal posts it again only once the pull request is quiet again.
       const seen = seenAt(pr);
@@ -1259,7 +1261,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             const taken = [hold.taken, graded?.grade === 'high' && !approvedHigh ? why : null, holds.length ? `merge.before ${holds.map(holdLine).join('; ')}` : null].filter((s) => s !== null).join('; ') || null;
             // Set first: a merge can land and the read after it fail. An enqueue moves no base, so the next pull request enqueues too.
             merged = true;
-            line = merge(repo, pr.number, pr.headRefOid, base, queue, takenNow, (now) => releaseFor({ ...now, title: pr.title }), () => cfg.reviewBots.logins);
+            line = merge(repo, pr.number, pr.headRefOid, base, queue, takenNow, releaseFor, () => cfg.reviewBots.logins);
             if (line === 'skip: taken' || line.startsWith('queued ')) merged = false;
             // Queued, the merge is the queue's: what is said after a merge is said now; the pull request stays open until it lands.
             const entered = line.startsWith('queued ');
@@ -1342,7 +1344,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   if (issuesDue && !paused) try { releaseStaleClaims(repo, cfg, poll); } catch (e) { note(poll, `${repo} issue claims`, message(e), 'error'); }
   // Accepted plans, with the ready issues' read.
   if (issuesDue && paused) note(poll, `${repo} plans`, `held: ${PAUSED}`);
-  else if (issuesDue) try { pollPlans(repo, cfg, poll); } catch (e) { note(poll, `${repo} plans`, message(e), 'error'); }
+  else if (issuesDue) try { pollPlans({ repo, gh: budget, ready: cfg.flow.triggers['build']!.enabled, trustedAuthors: cfg.trustedAuthors, ownTrusted: withBot(cfg.trustedAuthors, cfg.providers.issues === 'github' ? poll.appBot ?? null : null), own: cfg.answers.plans.elevated !== 'ask', inScope: (kind) => inScope(cfg.scopes.plans, kind), log, chose: (n, kind) => chose({ repo, n, kind: 'plan accepted', ask: 'never', reason: `a ${kind} plan` }, null, cfg.answers) }); } catch (e) { note(poll, `${repo} plans`, message(e), 'error'); }
   // Reverts of recent merges, with the ready issues' read.
   if (issuesDue) try { pollAfterMerge(repo, clone, base); } catch (e) { note(poll, `${repo} reverts and fixes after merge`, message(e), 'warn'); }
   // The weekly analysis, on each poll that read the config.
@@ -1350,33 +1352,6 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // Failed scheduled and deploy runs on the default branch, every 10 minutes, with alerts on or off and in a paused repository too.
   if (alertsDue) try { pollWorkflows(repo, base, poll); } catch (e) { note(poll, `${repo} workflow runs`, message(e), 'error'); }
   if (cfg.alerts.enabled && alertsDue) pollAlerts(repo, clone, base, prs, cfg, poll, paused);
-}
-// Each open plan of repo with the owner's planAccepted label (plan.mts acceptPlan): its accepted items filed as issues, labelled
-// the ready label where the default trigger build is on and the item passes the ready check, else the plan label; then the plan closes. Each is logged.
-function pollPlans(repo: string, cfg: Config, poll: Pick<Poll, 'appBot'>) {
-  const handled = new Set<number>();
-  for (const n of acceptedPlans(repo, budget)) {
-    handled.add(n);
-    try {
-      const r = acceptPlan({ repo, n, gh: budget, ready: cfg.flow.triggers['build']!.enabled, trustedAuthors: cfg.trustedAuthors });
-      if ('refused' in r) { log(`${repo}#${n}: plan not run, told on the plan: ${r.refused}`, 'warn'); continue; }
-      log(`${repo}#${n}: plan accepted: ${r.filed.length ? `filed ${r.filed.map((f) => `item ${f.n} as #${f.issue}`).join(', ')}` : 'no item accepted'}${r.dropped.length ? `; dropped ${r.dropped.join(', ')}` : ''}`);
-    } catch (e) { log(`${repo}#${n}: plan not run: ${message(e)}`, 'error'); }
-  }
-  // Where actions.plans does not ask at elevated, the plans of its kinds (not those its block list names) need no owner: every item is
-  // filed, never ready, and the plan closes; the choice is listed (notify) or only logged (allow).
-  if (cfg.answers.plans.elevated === 'ask') return;
-  // A plan the owner's label just ran or refused is not the row's to take in the same poll.
-  const trustedAuthors = withBot(cfg.trustedAuthors, cfg.providers.issues === 'github' ? poll.appBot ?? null : null);
-  for (const { n, kind } of ownPlans(repo, budget, (k) => inScope(cfg.scopes.plans, k))) {
-    if (handled.has(n)) continue;
-    try {
-      const r = acceptOwn({ repo, n, gh: budget, trustedAuthors });
-      if (!r) continue;
-      log(`${repo}#${n}: plan accepted by actions.plans: filed ${r.filed.map((f) => `item ${f.n} as #${f.issue}`).join(', ')}`);
-      chose({ repo, n, kind: 'plan accepted', ask: 'never', reason: `a ${kind} plan` }, null, cfg.answers);
-    } catch (e) { log(`${repo}#${n}: plan not accepted: ${message(e)}`, 'error'); }
-  }
 }
 // The reverted events (tasks.mts reverts) of repo's tasks merged in the last REVERT_DAYS days that tasks.jsonl does not mark reverted yet,
 // and the fixed-after events (tasks.mts fixesAfter) of those merged in the last FIX_DAYS days it does not mark fixed yet, appended: the
