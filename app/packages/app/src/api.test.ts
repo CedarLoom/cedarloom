@@ -68,7 +68,7 @@ const served = async (begun: (notes: string) => void = () => undefined) => {
     return 'u1';
   };
   const clock = { now: () => new Date('2026-11-19T07:00:00.000Z'), newChangeId };
-  const project = { storeDir: () => storeDir, clock, node: '26.13.0', required: '>=26' };
+  const project = { storeDir: () => storeDir, clock };
   const machine = { ...idleMachine, exec };
   const app = await buildServer({ session, log: () => undefined, project, machine, ui: join(root, 'ui') });
   onTestFinished(() => app.close());
@@ -97,17 +97,6 @@ const settle = (app: App) =>
 const answer = (reply: { statusCode: number; json: () => unknown }) => [reply.statusCode, reply.json()];
 
 describe('reads', () => {
-  it('answers GET /api/doctor with the report and its findings', async () => {
-    const { app } = await served();
-    expect(answer(await get(app, '/api/doctor'))).toEqual([
-      200,
-      {
-        checks: [{ id: 'node', status: 'pass' }],
-        findings: [],
-      },
-    ]);
-  });
-
   it('answers GET /api/changes with the change summaries', async () => {
     const { app } = await served();
     expect(answer(await get(app, '/api/changes'))).toEqual([200, { changes: [r1], repo: 'acme/app' }]);
@@ -396,7 +385,7 @@ const outside = async (lists: (clone: string) => (Executed | null)[]) => {
   let count = 0;
   const session = new Session({ now: () => 0, nonce: () => `secret-${count++}` });
   const clock = { now: () => new Date('2026-11-19T07:00:00.000Z'), newChangeId: () => 'u1' };
-  const project = { storeDir, clock, node: '26.13.0', required: '>=26' };
+  const project = { storeDir, clock };
   const machine = { ...idleMachine, exec };
   const app = await buildServer({ session, log: () => undefined, project, machine, ui: join(base, 'ui') });
   onTestFinished(() => app.close());

@@ -145,8 +145,6 @@ export const run = (manifest: { version: string; engines: { node: string } }): v
     storeDir: storeOf(home),
     uiDir: fileURLToPath(new URL('../dist/ui', import.meta.url)),
     clock: { now: () => new Date(), newChangeId: randomUUID },
-    node: process.versions.node,
-    required: manifest.engines.node,
     version: manifest.version,
     // Monotonic, so a change of the system clock does not stretch or cut the token's 10 minutes.
     now: () => performance.now(),

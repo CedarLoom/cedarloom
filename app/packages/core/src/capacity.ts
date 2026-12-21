@@ -148,9 +148,8 @@ export const ResourcesPast = Resources.extend({
       at: z.iso.datetime(),
       machine: z.object({
         usedBytes: z.number().nonnegative(),
-        // A reading of resources.jsonl written before the compressor and free figures has neither.
-        compressedBytes: z.number().nonnegative().nullable().optional(),
-        freeBytes: z.number().nonnegative().optional(),
+        compressedBytes: z.number().nonnegative().nullable(),
+        freeBytes: z.number().nonnegative(),
         pressure: Pressure,
       }),
       components: z.record(

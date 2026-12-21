@@ -45,9 +45,6 @@ export interface AppIo extends SessionSource {
   /** The built UI's folder. */
   uiDir: string;
   clock: StoreClock;
-  /** The running Node.js version and the package's engines.node range. */
-  node: string;
-  required: string;
   /** The package's version, which --version prints. */
   version: string;
   /** Opens a file in its default program: the redirect page in the browser. */
@@ -358,7 +355,7 @@ export const start = async (io: AppIo): Promise<Started> => {
     return stop({ code: 'cli.bad-value', params: { flag: '--resume', value: 'stdin' } }, 2);
   const session = new Session(io, removePage, handover);
   const restarts = restarter(io, removePage);
-  const project = { storeDir: io.storeDir, clock: io.clock, node: io.node, required: io.required };
+  const project = { storeDir: io.storeDir, clock: io.clock };
   const machine = machineOf(io, restarts.restart);
   const app = await buildServer({ session, log: io.stderr, project, machine, ui: io.uiDir });
   try {

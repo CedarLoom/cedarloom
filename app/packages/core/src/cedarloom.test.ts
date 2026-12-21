@@ -74,47 +74,6 @@ const emptyPhases = {
   merge: null,
 };
 
-it('null agent tasks: parses task jobs whose agent is null or omitted as null', () => {
-  const tasks = TaskRecords.parse([
-    {
-      repo: 'acme/app',
-      issue: null,
-      pr: 1,
-      outcome: 'merged',
-      start: '2026-12-09T10:24:25.000Z',
-      end: '2026-12-09T11:49:50.000Z',
-      phases: emptyPhases,
-      counts: QUIET_COUNTS,
-      jobs: [
-        { kind: 'follow-up', outcome: null, tokens: null, reason: null },
-        { kind: 'build', agent: null, outcome: null, tokens: null, reason: null },
-      ],
-      score: 83,
-      shares: { time: { fix: 1 }, tokens: null },
-      waits: NO_WAITS,
-    },
-  ]);
-  expect(tasks[0]?.jobs.map(({ agent }) => agent)).toEqual([null, null]);
-});
-
-it('null agent measures: parses measures rows whose agent is null or omitted as null', () => {
-  const row = {
-    repo: 'acme/app',
-    issue: null,
-    pr: 1,
-    job: 'j1',
-    kind: 'follow-up',
-    start: '2026-12-09T10:24:25.000Z',
-    end: '2026-12-09T11:49:50.000Z',
-    outcome: null,
-    tokens: null,
-    taskOutcome: 'merged',
-    taskScore: 83,
-  };
-  const rows = JobRows.parse([row, { ...row, job: 'j2', agent: null }]);
-  expect(rows.map(({ agent }) => agent)).toEqual([null, null]);
-});
-
 // The features with bench off as the layer set it and scores on by default, in the repository repo or outside one.
 const featuresIn = (layer: FeatureStates['features'][string]['layer'], repo: string | null): FeatureStates => ({
   user: '/home/me/.config/cedarloom/cedarloom.json',

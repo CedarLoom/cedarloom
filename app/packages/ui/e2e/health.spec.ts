@@ -196,27 +196,20 @@ test('health shows planned watcher stops in neutral style with their reason and 
   await accessibleInBoth(page);
 });
 
-test('health takes over checks: /doctor and /setup land on Health, which lists the app checks beside the CLI checks', async ({
-  page,
-}) => {
-  await changesWith(page, dashboards, '/doctor?repo=acme/app');
-  await expect(page).toHaveURL(/\/health\?repo=acme(%2F|\/)app$/);
+test('health lists the checks of cedarloom doctor', async ({ page }) => {
+  await changesWith(page, dashboards, '/health?repo=acme/app');
   await expect(viewLink(page, 'Health')).toHaveAttribute('aria-current', 'page');
   const panel = page.getByRole('main');
   await expect(panel.getByRole('table').first().getByRole('row')).toHaveText([/^Check/, /^disk/]);
-  await expect(panel).toContainText('2 of 3 pass');
-  await panel.getByText('2 checks passed or gave advice').click();
-  await expect(panel.getByRole('row', { name: /^Node\.js/ })).toBeVisible();
+  await expect(panel).toContainText('1 of 2 pass');
   const plugin = 'https://cedarloom.github.io/cedarloom/';
   await expect(panel.getByRole('link', { name: plugin })).toHaveAttribute('href', plugin);
-  await page.goto(new URL('/setup', target.url).href);
-  await onOverview(page, panel);
 });
 
-test('/logs leads to the Logs tab of Health, which charts, folds, searches and filters the log lines and passes axe in light and dark', async ({
+test('the Logs tab of Health charts, folds, searches and filters the log lines and passes axe in light and dark', async ({
   page,
 }) => {
-  await withLogLines(page, '/logs?repo=acme/site');
+  await withLogLines(page, '/health?tab=logs&repo=acme/site');
   await expect(page).toHaveURL(/\/health\?(?=.*tab=logs)(?=.*repo=acme(%2F|\/)site)/);
   await expect(viewLink(page, 'Health')).toHaveAttribute('aria-current', 'page');
   const panel = page.getByRole('main');

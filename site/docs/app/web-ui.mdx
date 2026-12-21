@@ -19,7 +19,7 @@ npx @cedarloom/app
 
 ## The cedarloom command
 
-Every view but Changes and Bench reads the output of the [`cedarloom` command](/cli) 0.39.0 or later, with `gh`, on this machine; Bench reads only whether its feature is on from it. Without the command, these views say how to install it, and Health shows only the app's own checks:
+Every view but Changes and Bench reads the output of the [`cedarloom` command](/cli) 0.39.0 or later, with `gh`, on this machine; Bench reads only whether its feature is on from it. Without the command, these views say how to install it:
 
 ```bash
 npm install --global @cedarloom/cli
@@ -65,7 +65,7 @@ See at a glance what needs you, whether the watcher is healthy and what it is wo
 
 ![Home: the verdict with one tile per group of items that wait for you, then tiles for the tasks in progress, waiting, merged and failed, and the factory map of the tasks by repository.](/img/app/home-light.png#gh-light-mode-only)![Home: the verdict with one tile per group of items that wait for you, then tiles for the tasks in progress, waiting, merged and failed, and the factory map of the tasks by repository.](/img/app/home-dark.png#gh-dark-mode-only)
 
-The first view when the app opens, at `/`; the old address `/overview` leads here. A verdict counts the problems and the items that wait for you, or says All clear. The attention list below it shows the problems in red first:
+The first view when the app opens, at `/`. A verdict counts the problems and the items that wait for you, or says All clear. The attention list below it shows the problems in red first:
 
 - The watcher is not running, or its last poll is older than `app.stalePollMinutes` (default 10).
 - A task gave up (failed, refused, timed out or stalled) within the last `app.failedTaskHours` (default 24). The task's outcome counts, not each job's: once the watcher retries it, the task leaves the list.
@@ -232,7 +232,7 @@ See whether the watcher runs, where it hits its limits and which checks fail.
 
 ![Health: the watcher, its last poll and the checks that pass, then each scope's workers and open pull requests against their caps and the held starts by reason.](/img/app/health-light.png#gh-light-mode-only)![Health: the watcher, its last poll and the checks that pass, then each scope's workers and open pull requests against their caps and the held starts by reason.](/img/app/health-dark.png#gh-dark-mode-only)
 
-At `/health`, where the old addresses `/doctor` and `/setup` lead, each read shown as soon as it answers: tiles for the watcher, its last poll and how many checks pass, with the count of failed and warning checks, then the failed checks and those with a warning. The checks are the app's own, of Node.js and of the project's Git repository, and those of `cedarloom doctor`: the plugin, gh, the accounts, free disk, the machine config, the rulesets and the watcher. A failed check says what to do, such as to update Node.js.
+At `/health`, each read shown as soon as it answers: tiles for the watcher, its last poll and how many checks pass, with the count of failed and warning checks, then the failed checks and those with a warning. The checks are those of `cedarloom doctor`: the plugin, gh, the accounts, free disk, the machine config, the rulesets and the watcher. A failed check says what to do.
 
 From `cedarloom overview`, read again every minute: each scope's workers and open pull requests against their caps, as meters that turn amber once full. A worker without a pull request yet counts as open.
 

@@ -20,8 +20,6 @@ const PROJECT = {
   tree: null,
   storeDir: () => '',
   clock: { now: () => new Date(0), newChangeId: () => 'r1' },
-  node: '26.13.0',
-  required: '>=26',
   cwd: '',
 };
 
