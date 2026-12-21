@@ -6030,6 +6030,61 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/live/runs/{runId}/log': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          runId: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/event-stream': string;
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/artifact': {
     parameters: {
       query?: never;
@@ -6195,6 +6250,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -6478,6 +6534,7 @@ export interface components {
             | 'project.clone-unknown'
             | 'project.path-unresolvable'
             | 'recovery.skipped'
+            | 'run.unknown'
             | 'server.listen-failed'
             | 'server.port-in-use'
             | 'session.cookie'
@@ -6600,6 +6657,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -6719,6 +6777,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -6869,6 +6928,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -6992,6 +7052,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -7114,6 +7175,7 @@ export interface components {
         | 'project.clone-unknown'
         | 'project.path-unresolvable'
         | 'recovery.skipped'
+        | 'run.unknown'
         | 'server.listen-failed'
         | 'server.port-in-use'
         | 'session.cookie'
@@ -7233,6 +7295,7 @@ export interface components {
         | 'project.clone-unknown'
         | 'project.path-unresolvable'
         | 'recovery.skipped'
+        | 'run.unknown'
         | 'server.listen-failed'
         | 'server.port-in-use'
         | 'session.cookie'
@@ -7462,6 +7525,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -7599,6 +7663,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -7733,6 +7798,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -8014,6 +8080,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -8148,6 +8215,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -8777,6 +8845,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -9003,6 +9072,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -9220,6 +9290,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -9483,6 +9554,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -9693,6 +9765,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -10020,6 +10093,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -10488,6 +10562,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -10963,6 +11038,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -11203,6 +11279,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -11486,6 +11563,7 @@ export interface components {
             | 'project.clone-unknown'
             | 'project.path-unresolvable'
             | 'recovery.skipped'
+            | 'run.unknown'
             | 'server.listen-failed'
             | 'server.port-in-use'
             | 'session.cookie'
@@ -11608,6 +11686,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -11727,6 +11806,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -11877,6 +11957,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -12000,6 +12081,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -12122,6 +12204,7 @@ export interface components {
         | 'project.clone-unknown'
         | 'project.path-unresolvable'
         | 'recovery.skipped'
+        | 'run.unknown'
         | 'server.listen-failed'
         | 'server.port-in-use'
         | 'session.cookie'
@@ -12241,6 +12324,7 @@ export interface components {
         | 'project.clone-unknown'
         | 'project.path-unresolvable'
         | 'recovery.skipped'
+        | 'run.unknown'
         | 'server.listen-failed'
         | 'server.port-in-use'
         | 'session.cookie'
@@ -12470,6 +12554,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -12607,6 +12692,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -12741,6 +12827,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -13022,6 +13109,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -13156,6 +13244,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -13785,6 +13874,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -14011,6 +14101,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -14228,6 +14319,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -14491,6 +14583,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -14709,6 +14802,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -15036,6 +15130,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -15504,6 +15599,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -15979,6 +16075,7 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
