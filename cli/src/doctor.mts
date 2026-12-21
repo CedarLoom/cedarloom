@@ -7,7 +7,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import { fileURLToPath } from 'node:url';
 import { run, started, startedLine } from './process.mts';
 import { type Doc, HOUR, isObject, same } from './command.mts';
-import { AGY_INSTALL, agyPlugin, agyPlugins, agySkillsInstall, below, claudeInstall, claudeLoadErrors, codexCache, codexHome, configsOf, enabledOf, copilotHome, entries, entryNames, GITHUB_REPO, host, hostEach, type Install, installedList, installOf, loaderOf, loaderPath, MARKETPLACE, newest, onPath, PLUGIN, PLUGIN_AGENTS, pluginAgent, readSkillsPin, REPO_SOURCE, type Resolved, type SkillsPin, SOURCE, stateFolder, userFile, VERSION, versionOf, watcherAsync, scriptIn } from './plugin.mts';
+import { AGY_INSTALL, agyPlugin, agyPlugins, agySkillsInstall, below, claudeInstall, claudeLoadErrors, codexCache, codexHome, configsOf, enabledOf, copilotHome, entries, entryNames, GITHUB_REPO, host, hostEach, type Install, installedList, installOf, loaderOf, loaderPath, MARKETPLACE, newest, onPath, PLUGIN, PLUGIN_AGENTS, pluginAgent, readSkillsPin, REPO_SOURCE, type Resolved, type SkillsPin, SOURCE, stateFolder, userFile, VERSION, versionOf, watcherAsync, scriptIn, configuredHosts, type PluginAgent } from './plugin.mts';
 import { printable, quoted, releasedTag } from './todo.mts';
 
 export function codexSkillsInstalled(pin: SkillsPin, tables?: Map<string, Record<string, string>>): boolean {
@@ -745,7 +745,9 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
     const latest = versionText(tag);
     return { latest, versionFix: (fix: string) => (latest === null ? `latest release not read: no version in ${JSON.stringify(tag)}` : fix) };
   }, (e: unknown) => ({ latest: null, versionFix: () => `latest release not read: ${(e as Error).message}` }));
-  const absent = (agent: AgentName, fix: string) => rows.push({ agent, key: 'installed', suggested: true, actual: false, state: 'missing', fix });
+  // A host the user config's agents name runs workers that load its own install, which cedarloom update brings.
+  const named = configuredHosts().filter((h) => onPath(PLUGIN_AGENTS[h].program));
+  const absent = (agent: AgentName, fix: string) => rows.push({ agent, key: 'installed', suggested: true, actual: false, state: 'missing', fix: named.includes(agent === 'claude-code' ? 'claude' : agent as PluginAgent) ? 'cedarloom update' : fix });
   const installedAgents: AgentName[] = [];
   const active = pluginAgent();
   // cedarloom update brings every installed host plugin and the command to the npm version.

@@ -11,7 +11,7 @@ import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { run, runLine } from './process.mts';
 import { AGENTS, type Command, type Doc, edit, isObject, keyOf, parse, REPO, same, Usage, USAGE } from './command.mts';
-import { agentIn, agentLine, allowMismatch, agySkillsInstall, below, claudeExtraMarketplaceFile, claudeHasKnownMarketplace, claudeLoadErrors, claudeMarketplaceLocation, claudeUserMarketplaceRef, configIn, configsOf, host, hostEach, installedList, installOf, type Labels, labelsFor, labelsOf, loaderPath, MARKETPLACE, onPath, PACKAGE, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, pluginFolder, pluginInstall, readSkillsPin, REPO_SOURCE, repoConfigOf, type Resolved, resolved, type SkillsPin, stateFolder, userFile, VERSION, versionOf, watcher, watcherAsync, pluginScript } from './plugin.mts';
+import { agentIn, agentLine, allowMismatch, agySkillsInstall, below, claudeExtraMarketplaceFile, claudeHasKnownMarketplace, claudeLoadErrors, claudeMarketplaceLocation, claudeUserMarketplaceRef, configIn, configsOf, host, hostEach, installedList, installOf, type Labels, labelsFor, labelsOf, loaderPath, MARKETPLACE, onPath, PACKAGE, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, pluginFolder, pluginInstall, readSkillsPin, REPO_SOURCE, repoConfigOf, type Resolved, resolved, type SkillsPin, stateFolder, userFile, VERSION, versionOf, watcher, watcherAsync, pluginScript, configuredHosts } from './plugin.mts';
 import { allGreen, cedarloomFile, cedarloomFiles, GOOD, labelled, type Listed, mergeSteps, type Note, openSteps, ownerRepositories, type PrCheck, printable, PUSH, readPolledPulls, releasedTag, todo, warn, watched, watchedRepos, watcherNotes } from './todo.mts';
 import { agySkillsInstalled, codexSkillsInstalled, compare, copilotSkillsInstalled, doctor, extensionFindings, gib, LIMITS, readJson, real } from './doctor.mts';
 function claudeSkillsInstalled(pin: SkillsPin): boolean {
@@ -178,7 +178,7 @@ async function asked(question: string): Promise<boolean> {
 // owner discovery misses it) and the labels the repository lacks. Prints one plan, applies it after one yes, then the warnings.
 async function setupCommand(command: Extract<Command, { name: 'setup' }>) {
   // --apply: the plan --plan saved, whose path and agents this plan takes.
-  let approved: { path: string; agents: string[] | null; items: unknown; labels: unknown } | undefined;
+  let approved: { path: string; agents: string[] | null; items: unknown; labels: unknown; hosts: unknown } | undefined;
   if (command.apply !== undefined) {
     try { approved = JSON.parse(readFileSync(command.apply, 'utf8')) as typeof approved; } catch (e) { throw new Error(`${command.apply}: no plan of cedarloom setup --plan: ${(e as Error).message}`); }
     if (!isObject(approved) || typeof approved.path !== 'string') throw new Error(`${command.apply}: no plan of cedarloom setup --plan`);
@@ -257,21 +257,31 @@ async function setupCommand(command: Extract<Command, { name: 'setup' }>) {
   console.log(proposal.stdout.slice(0, balanced.index).trimEnd());
   if (items.length) console.log([`user config ${userFile()}:`, ...items.map((i) => `  ${i.name === 'config set' ? `set ${i.key.join('.')} ${JSON.stringify(i.value)}` : `watch add ${repo} ${c.path}`}`)].join('\n'));
   if (labels.length) console.log([`labels to create in ${repo}:`, ...labels.map((l) => `  ${l}`)].join('\n'));
+  // The hosts the agents name, once this plan's agents are set, with their CLI and no install of this version: a worker loads its
+  // host's own install, which applying brings, as cedarloom update at this version does.
+  const agentsSet = items.find((i): i is Extract<Command, { name: 'config set' }> => i.name === 'config set' && i.key.join('.') === 'agents')?.value;
+  const named = Array.isArray(agentsSet) ? (Object.keys(PLUGIN_AGENTS) as PluginAgent[]).filter((h) => agentsSet.includes(h)) : configuredHosts();
+  const hosts = named.filter((h) => onPath(PLUGIN_AGENTS[h].program) && installOf(h)?.version !== VERSION);
+  if (hosts.length) console.log(`plugin to install at ${VERSION} in: ${hosts.map((h) => PLUGIN_AGENTS[h].name).join(', ')}`);
   if (steps.length) console.log(['your steps:', ...steps.map((s) => `  ${s}`)].join('\n'));
-  const plan = { path: c.path, agents: c.agents ?? null, items, labels };
+  const plan = { path: c.path, agents: c.agents ?? null, items, labels, hosts };
   if (c.plan !== undefined) {
     writeFileSync(c.plan, `${JSON.stringify(plan, null, 2)}\n`);
     console.log(`plan: ${c.plan}; cedarloom setup --apply ${c.plan} applies it while a new plan is the same`);
   }
   // The approved plan applies as it is, without a question, and only while a plan made now is the same: what changed since is the user's to approve.
-  const unchanged = approved && JSON.stringify([items, labels]) === JSON.stringify([approved.items, approved.labels]);
-  if (!items.length && !labels.length) console.log('nothing to change');
+  const unchanged = approved && JSON.stringify([items, labels, hosts]) === JSON.stringify([approved.items, approved.labels, approved.hosts]);
+  if (!items.length && !labels.length && !hosts.length) console.log('nothing to change');
   else if (approved && !unchanged) {
     console.error(`nothing applied: this plan differs from the plan in ${c.apply ?? ''}; approve this one and apply it`);
     process.exitCode = 1;
   } else if (!approved && !c.yes && !process.stdin.isTTY) console.log('nothing applied: no terminal to ask; run it again with --yes to apply this plan');
   else if (approved || c.yes || (await asked('Apply this plan? [y/N] '))) {
     if (items.length) write(items, planned);
+    if (hosts.length) {
+      const installed = run(process.execPath, [realpathSync(process.argv[1] ?? ''), 'update'], { stdio: 'inherit', env: { ...process.env, [HANDED_ON]: VERSION, [HANDED_HOSTS]: hosts.join(',') } });
+      if (installed.status !== 0) process.exitCode = 1;
+    }
     if (labels.length) {
       const created = run(process.execPath, [script('labels.mts'), 'create', repo, ...labels.map((l) => l.split('\t')[0] ?? '')]);
       process.stdout.write(created.stdout);
@@ -726,29 +736,40 @@ async function latestReleaseVersion(): Promise<string | null> {
 async function update() {
   // The version a command that installed this one hands on: this run then moves only the plugins, to that version.
   const handedOn = process.env[HANDED_ON];
+  // The hosts a setup hands on with its version, those its plan named: that run moves those alone.
+  const handedHosts = process.env[HANDED_HOSTS];
   delete process.env[HANDED_ON];
+  delete process.env[HANDED_HOSTS];
+  const named = handedHosts === undefined ? undefined : handedHosts.split(',');
+  if (named && (handedOn === undefined || !named.every((h) => Object.hasOwn(PLUGIN_AGENTS, h)))) throw new Error(`${HANDED_HOSTS} is set without ${HANDED_ON}, or names a host that is none of ${Object.keys(PLUGIN_AGENTS).join(', ')}: ${printable(handedHosts ?? '')}`);
   if (handedOn !== undefined && !/^\d+\.\d+\.\d+$/.test(handedOn)) throw new Error(`${HANDED_ON} is no version: ${printable(handedOn)}`);
   // Another update can replace the installed command before this one starts: its steps then belong to another release.
   if (handedOn !== undefined && handedOn !== VERSION) throw new Error(`handed ${handedOn} on, but the cedarloom command is ${VERSION}: run cedarloom update`);
   // Written when the new command's plugin steps fail, removed once a run's plugin steps pass: until then no update skips them.
   const unfinished = join(stateFolder(), 'update-unfinished');
+  // A handed-on run moves only the plugins, to the version it was handed, and needs no npm.
   const npm = onPath('npm');
-  if (!npm) throw new Error(`npm not found on PATH: cannot read ${PACKAGE} version`);
-  const version = handedOn ?? npmPublishedVersion(npm);
+  if (!npm && handedOn === undefined) throw new Error(`npm not found on PATH: cannot read ${PACKAGE} version`);
+  const version = handedOn ?? npmPublishedVersion(npm!);
   if (version === null) {
     console.log(`${PACKAGE} waits for npm: nothing installed; run cedarloom update again once npm has it`);
     return;
   }
   const tag = `plugin-v${version}`;
   const active = pluginAgent();
-  const installed = (Object.keys(PLUGIN_AGENTS) as PluginAgent[]).filter((h) => installOf(h) !== undefined);
-  const hosts = installed.length ? installed : [active];
+  // Every host with an install, then every other host the user config's agents name, which runs workers that load their host's own
+  // install. A named host whose CLI is missing gets no install here: doctor and todo report it.
+  const all = Object.keys(PLUGIN_AGENTS) as PluginAgent[];
+  const installed = all.filter((h) => installOf(h) !== undefined);
+  const added = all.filter((h) => !installed.includes(h) && configuredHosts().includes(h) && onPath(PLUGIN_AGENTS[h].program));
+  const wanted = named ? (named as PluginAgent[]) : [...installed, ...added];
+  const hosts = wanted.length ? wanted : [active];
   const latest = await latestReleaseVersion();
   const newerWaiting = latest !== null && below(versionOf(version)!, versionOf(latest)!);
   const allAtNpm = VERSION === version && hosts.every((h) => installOf(h)?.version === version);
   if (newerWaiting && allAtNpm && handedOn === undefined && !existsSync(unfinished)) {
     // The command stays at npm's version: the app follows the command's version.
-    updateApp(npm, npmGlobalFolder(npm), VERSION);
+    updateApp(npm!, npmGlobalFolder(npm!), VERSION);
     console.log(`v${latest} waits for npm (${PACKAGE} on npm is ${version}); the plugins and the command stay at ${version}`);
     return;
   }
@@ -770,6 +791,7 @@ async function update() {
   if (endFirst && !ended('plugin not updated: the watcher ends after the poll it runs; its workers keep running. Run cedarloom update again once cedarloom status says not running, then cedarloom start.')) return;
   let claudeDriftedFile: string | undefined;
   for (const host of hosts) {
+    try {
     const bin = bins.get(host)!;
     if (host === 'claude') {
       // Refresh the cedarloom marketplace first so we can read the target tag's skills-version.json before updating cedarloom@cedarloom.
@@ -826,8 +848,9 @@ async function update() {
         const retired = targetPin.skills
           .map((name) => `${PLUGIN}-${name}@${targetPin.marketplace}`)
           .filter((id) => Object.hasOwn(records, id) && Array.isArray(records[id]) && records[id].some((install) => install.scope === 'user'));
+        // A host the config names without an install takes one; its dependency, the skills bundle, comes with it.
         const cmds: { args: string[]; optional?: true }[] = [
-          { args: ['plugin', 'update', `${PLUGIN}@${MARKETPLACE}`, '--scope', 'user'] },
+          { args: ['plugin', installOf('claude') === undefined ? 'install' : 'update', `${PLUGIN}@${MARKETPLACE}`, '--scope', 'user'] },
           { args: ['plugin', 'update', `${targetPin.bundle}@${targetPin.marketplace}`, '--scope', 'user'], optional: true },
           ...retired.map((id) => ({ args: ['plugin', 'uninstall', id, '--scope', 'user'], optional: true as const })),
         ];
@@ -872,9 +895,15 @@ async function update() {
       const out = run(bin, ['plugin', 'install', url], { stdio: 'inherit', ...NPM_LIMITS });
       if (out.status !== 0) throw new Error(`${PLUGIN_AGENTS[host].program} plugin install ${url} failed`);
     }
+    } catch (e) {
+      // A host that had no install stops no other: the command and the installed hosts still move, and todo names it.
+      if (installed.includes(host)) throw e;
+      console.error(`warning: the plugin was not installed in ${PLUGIN_AGENTS[host].name}: ${(e as Error).message}; cedarloom todo lists it`);
+      process.exitCode = 1;
+    }
   }
   rmSync(unfinished, { force: true });
-  if (handedOn !== undefined) return;
+  if (handedOn !== undefined || !npm) return;
   const global = npmGlobalFolder(npm);
   const command = updateCommand(npm, version, global);
   // The new command moves the plugins once more with its own steps, which know what its plugin needs, such as the skills release to
@@ -930,6 +959,7 @@ function ended(message: string) {
 }
 const NPM_LIMITS = { timeout: 300_000, killSignal: 'SIGKILL' } as const;
 const HANDED_ON = 'CEDARLOOM_UPDATE_HANDED_ON';
+const HANDED_HOSTS = 'CEDARLOOM_UPDATE_HOSTS';
 // The CedarLoom app's npm package, which update keeps current where it is installed globally.
 const APP = '@cedarloom/app';
 
