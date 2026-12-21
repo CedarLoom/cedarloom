@@ -306,6 +306,8 @@ export type FlowTemplate = {
   entry: string;
   gates?: Partial<Record<Risk, PartialGate>> | undefined;
   followUps?: number | undefined;
+  // The template runs no review, security review, fix or recheck step: the watcher's review follow-up reviews its pull request.
+  watcherReviews?: true | undefined;
   steps: FlowStep[];
 };
 
@@ -358,7 +360,7 @@ export class FlowPlanHashMismatchError extends Error {
 
 // The shipped flow templates flow.default may name (skills/workflow/assets/flows/<name>.flow.json): not builtin/maintain or
 // builtin/backlog, which build nothing for an issue.
-export const BUILTIN_TEMPLATES: readonly string[] = ['builtin/build', 'builtin/shape'];
+export const BUILTIN_TEMPLATES: readonly string[] = ['builtin/build', 'builtin/plain', 'builtin/shape'];
 export const TEMPLATE_ID = /^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 export const STEP_ID = /^[a-z][a-z0-9-]{0,63}$/;
 const SINGLE_LINE = /^[^\r\n]+$/;
@@ -367,7 +369,7 @@ const END_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build', 're
 const PARALLEL_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate']);
 const MERGE_CHECKPOINT_ROLES: ReadonlySet<StepRole> = new Set(['review', 'recheck', 'securityReview']);
 const FINDING_ROLES: readonly StepRole[] = ['review', 'securityReview', 'recheck'];
-const TOP_KEYS = new Set(['$schema', 'schemaVersion', 'id', 'name', 'description', 'entry', 'gates', 'followUps', 'steps']);
+const TOP_KEYS = new Set(['$schema', 'schemaVersion', 'id', 'name', 'description', 'entry', 'gates', 'followUps', 'watcherReviews', 'steps']);
 const SKILL_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'text', 'transitions']);
 const INSTRUCTION_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'modelRole', 'agent', 'model', 'effort', 'text', 'file', 'transitions']);
 const SCRIPT_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'script', 'args', 'run', 'exits', 'transitions']);
@@ -1231,7 +1233,9 @@ export function verifyWriteDominance(
   const risksToCheck: readonly Risk[] = opts.risk ? [opts.risk] : RISKS;
 
   for (const risk of risksToCheck) {
-    const gate = effectiveGateFor(template, risk, baseFloor);
+    const floor = effectiveGateFor(template, risk, baseFloor);
+    // The watcher's review follow-up stands in for the reviews the template leaves out.
+    const gate: Gate = template.watcherReviews ? { ...floor, review: 0, securityReview: false, recheck: 'never' } : floor;
     verifyGraphDominance(template.steps, template.entry, gate, risk, null);
   }
 }
@@ -1328,6 +1332,7 @@ export function verifyTightenOnly(
   opts: { layer?: FlowLayer | undefined; watcherContext?: boolean | undefined; modelFloor?: ModelFloor | undefined } = {},
 ): void {
   const layer = opts.layer ?? 'project';
+  if (layer === 'project' && template.watcherReviews) throw new FlowValidationError('watcherReviews: a project template cannot leave its reviews to the watcher');
   if (layer !== 'builtin' && template.id.startsWith('builtin/')) {
     throw new FlowValidationError(`layer ${layer}: template id ${template.id} must not use reserved builtin/ prefix`);
   }
@@ -1474,6 +1479,7 @@ function parseFlowTemplateStructure(raw: unknown): FlowTemplate {
     followUps = raw['followUps'];
   }
 
+  if (raw['watcherReviews'] !== undefined && raw['watcherReviews'] !== true) throw new FlowValidationError('flow.watcherReviews: must be true');
   const steps = parseStepGraph(raw['steps'], raw['entry'], 'flow.', 0, { remaining: MAX_FLOW_STEPS });
 
   return {
@@ -1485,6 +1491,7 @@ function parseFlowTemplateStructure(raw: unknown): FlowTemplate {
     entry: raw['entry'],
     ...(gates !== undefined ? { gates } : {}),
     ...(followUps !== undefined ? { followUps } : {}),
+    ...(raw['watcherReviews'] === true ? { watcherReviews: true as const } : {}),
     steps,
   };
 }

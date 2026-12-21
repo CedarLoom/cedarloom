@@ -1173,7 +1173,7 @@ test('config: flow.default is builtin/build unless the user or local config name
   assert.deepEqual([resolveConfig(setup()).flow.default, resolveConfig(setup()).sources['flow.default']], ['builtin/build', 'default']);
   const mine = resolveConfig(setup({ user: { flow: { default: 'builtin/shape' }, repos: { 'owner/repo': { flow: { default: 'builtin/build' } } } }, origin: 'git@github.com:owner/repo.git' }));
   assert.deepEqual([mine.flow.default, mine.sources['flow.default']], ['builtin/build', 'local']);
-  assert.throws(() => resolveConfig(setup({ user: { flow: { default: 'mine' } } })), /flow\.default: must be a shipped flow template: builtin\/build, builtin\/shape$/);
+  assert.throws(() => resolveConfig(setup({ user: { flow: { default: 'mine' } } })), /flow\.default: must be a shipped flow template: builtin\/build, builtin\/plain, builtin\/shape$/);
   assert.throws(() => resolveConfig(setup({ project: { flow: { default: 'mine' } } })), /cedarloom\.json: flow\.default: set it in the user or local config/);
 });
 

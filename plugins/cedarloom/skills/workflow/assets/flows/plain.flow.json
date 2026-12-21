@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "builtin/plain",
+  "name": "Plain",
+  "description": "For a small, clear ready issue: the ready check, one build worker with the issue's text, the repository's own rules and the pull request template, then the pull request's checks and merge. It runs no spec, review, fix or recheck step: the watcher's review follow-up reviews the pull request.",
+  "entry": "ready",
+  "watcherReviews": true,
+  "steps": [
+    {"id": "ready", "kind": "script", "writeAccess": "read-only", "script": "ready-check", "transitions": {"ok": "build", "rejected": "refine", "fail": "failed"}},
+    {"id": "build", "kind": "instruction", "writeAccess": "workspace", "role": "build", "modelRole": "build", "text": "Do the ticket in the Thread above, and nothing else. Follow the repository's own rules: its AGENTS.md, CLAUDE.md, CONTRIBUTING.md and what they link, for how to build, test, check and commit. Run the project's own checks on your change before you finish, and fix what fails. Commit your work.", "transitions": {"ok": "checks", "fail": "failed"}},
+    {"id": "checks", "kind": "gate", "writeAccess": "read-only", "role": "gate", "gateKind": "checks", "transitions": {"approved": "merge", "rejected": "failed"}},
+    {"id": "merge", "kind": "gate", "writeAccess": "read-only", "role": "gate", "gateKind": "merged", "transitions": {"approved": "merged", "rejected": "stopped"}},
+    {"id": "merged", "kind": "end", "writeAccess": "read-only", "outcome": "merged"},
+    {"id": "stopped", "kind": "end", "writeAccess": "read-only", "outcome": "stopped"},
+    {"id": "failed", "kind": "end", "writeAccess": "read-only", "outcome": "failed"},
+    {"id": "refine", "kind": "end", "writeAccess": "read-only", "outcome": "refine"}
+  ]
+}
