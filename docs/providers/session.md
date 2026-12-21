@@ -15,7 +15,7 @@ The user config's `session` key ([Config](../watcher/config.md#keys)) picks the 
 | `"plain"` (default) | `node <plugin folder>/providers/session/plain.mts` | headless `claude -p`, `codex exec`, `agy -p` or `opencode run --format json`, no window |
 | `"terminal"` | `node <plugin folder>/providers/session/terminal.mts` | interactive `claude`, `codex` or `agy` in a new window of your terminal app, which you can watch and answer; `opencode run`, which you can watch only |
 | `"orca"` | `node <plugin folder>/providers/session/orca.mts` ([Other providers](#other-providers)) | Orca terminal agents |
-| `"<extension id>/<provider>"` | the approved extension's `providers` entry with `capability: "session"`, run from its approved commit in the `ext run` environment | the extension's own |
+| `"<extension id>/<provider>"` | the approved extension's `providers` entry with `capability: "session"`, run from its approved commit in the `ext run` environment; each subcommand's output must fit `cli/contract/providers/session.schema.json`, which allows no field it does not name | the extension's own |
 
 - [providers/session/contract.mts](../../plugins/cedarloom/providers/session/contract.mts) names the built-in providers, the capability flags `capabilities` prints and the JSON `status` prints.
 - [providers/session/run.mts](../../plugins/cedarloom/providers/session/run.mts) runs a provider for the watcher. It maps a built-in name to `<name>.mts` beside it and runs `<extension id>/<provider>` through the extension runner from its verified approved commit.

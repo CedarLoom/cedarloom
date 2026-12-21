@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/providers/session.schema.json",
+  "title": "session provider",
+  "description": "What CedarLoom accepts from an extension's session provider (docs/providers/session.md#command): <subcommand>.output is the JSON object each subcommand prints. Each subcommand takes the arguments that page lists, not a JSON argument.",
+  "$defs": {
+    "capabilities.output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["permissionMode", "plugins", "worktreesBesideClone", "terminalCommand", "needsYou", "limit", "link", "account"],
+      "properties": {
+        "permissionMode": { "type": "boolean" },
+        "plugins": { "type": "boolean" },
+        "worktreesBesideClone": { "type": "boolean" },
+        "terminalCommand": { "type": "boolean" },
+        "needsYou": { "type": "boolean" },
+        "limit": { "type": "boolean" },
+        "link": { "type": "boolean" },
+        "account": { "type": "boolean" },
+        "worktree": { "type": "boolean" },
+        "read": { "type": "boolean" }
+      }
+    },
+    "start.output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["job", "worktree", "branch"],
+      "properties": {
+        "job": { "type": "string", "minLength": 1 },
+        "worktree": { "type": "string" },
+        "branch": { "type": "string" }
+      }
+    },
+    "status.output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["job", "status", "result"],
+      "properties": {
+        "job": { "type": "string", "minLength": 1 },
+        "status": { "enum": ["running", "needs-you", "done", "failed", "stopped"] },
+        "worktree": { "type": "string" },
+        "branch": { "type": "string" },
+        "temp": { "type": "string" },
+        "result": { "type": ["object", "null"] },
+        "session": {
+          "anyOf": [
+            { "type": "null" },
+            { "type": "object", "additionalProperties": false, "required": ["id", "open"], "properties": { "id": { "type": "string" }, "open": { "type": "string" } } }
+          ]
+        },
+        "reason": { "type": "string" },
+        "refused": { "const": true },
+        "limit": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["agent", "resetsAt"],
+          "properties": { "agent": { "type": "string" }, "resetsAt": { "type": ["string", "null"] } }
+        },
+        "nudge": { "const": true }
+      }
+    },
+    "nudge.output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["job", "nudged"],
+      "properties": { "job": { "type": "string", "minLength": 1 }, "nudged": { "type": "boolean" }, "reason": { "type": "string" } }
+    },
+    "stop.output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["job", "stopped"],
+      "properties": { "job": { "type": "string", "minLength": 1 }, "stopped": { "type": "boolean" }, "reason": { "type": "string" } }
+    },
+    "pause.output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["job", "paused"],
+      "properties": { "job": { "type": "string", "minLength": 1 }, "paused": { "type": "boolean" }, "reason": { "type": "string" } }
+    },
+    "resume.output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["job", "resumed"],
+      "properties": { "job": { "type": "string", "minLength": 1 }, "resumed": { "type": "boolean" }, "reason": { "type": "string" } }
+    },
+    "continue.output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["job", "worktree", "branch"],
+      "properties": {
+        "job": { "type": "string", "minLength": 1 },
+        "worktree": { "type": "string" },
+        "branch": { "type": "string" },
+        "aside": { "type": "string" },
+        "left": { "type": "string" }
+      }
+    },
+    "cleanup.output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["job", "removed"],
+      "properties": {
+        "job": { "type": "string", "minLength": 1 },
+        "removed": { "type": "boolean" },
+        "reason": { "type": "string" },
+        "worktree": { "type": "string" },
+        "containers": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["removed", "kept"],
+          "properties": {
+            "stopped": { "type": "array", "items": { "type": "string" } },
+            "removed": { "type": "array", "items": { "type": "string" } },
+            "images": { "type": "array", "items": { "type": "string" } },
+            "volumes": { "type": "array", "items": { "type": "string" } },
+            "kept": { "type": "array", "items": { "type": "string" } }
+          }
+        }
+      }
+    }
+  }
+}

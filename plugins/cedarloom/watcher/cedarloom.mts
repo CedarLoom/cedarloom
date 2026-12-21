@@ -27,6 +27,7 @@ import { BRANCH, escaped, watcherEnv } from '../core/policy.mts';
 import { guardProblem } from '../hooks/guard/probe.mts';
 import { LEVELS, logLines, readLog, rotate, stamp, type Level, type LogLevel } from '../shared/log.mts';
 import { notify } from '../providers/notify/contract.mts';
+import { extensionNotify } from '../extensions/notify.mts';
 import { notifyUrl, send } from '../providers/notify/registry.mts';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, expiredRuns, finished, heldPaths, jobsAt, nextCleanup, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepRuns, sweepSessions, unlisted, unlistedKept, walk } from './cleanup.mts';
 import { actionCounts, actionNotices } from '../hooks/guard/action-log.mts';
@@ -228,7 +229,7 @@ export const outcomeOf = (job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 's
 const gone = (e: unknown, id: string) => /^ENOENT: .*[\\/]([^\\/]+)[\\/]job\.json'$/m.exec(String((e as { stderr?: string }).stderr ?? ''))?.[1] === id;
 // Sends the queued notices through the notify providers.
 export async function sendNotices(userFile: string | undefined) {
-  for (const text of pending.splice(0)) await notify(text, userFile, log);
+  for (const text of pending.splice(0)) await notify(text, userFile, log, extensionNotify);
 }
 // A regenerate job past this many active minutes is stopped; each of its steps stops after 30 (regenerate.mts).
 const REGENERATE_MINUTES = 60;
@@ -1165,7 +1166,7 @@ export async function checkMachine(machine: { incident: Incident | null }) {
     const done = (e: unknown) => (e ? log(`machine check: podman machine start failed: ${message(e)}`, 'warn') : log('machine check: podman machine start ran'));
     try { execFile(requireProgram('podman'), ['machine', 'start'], { env: watcherEnv(), timeout: 5 * 60_000, killSignal: 'SIGKILL', windowsHide: true }, done); } catch (e) { done(e); }
   }
-  if (notification) await notify(notification, cfg.files.user, log);
+  if (notification) await notify(notification, cfg.files.user, log, extensionNotify);
 }
 
 // The guard's newest failure to run on this host, which hooks/guard/guard.mts keeps in guard-failure.json, and, at the watcher's start

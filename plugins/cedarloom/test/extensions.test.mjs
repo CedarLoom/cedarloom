@@ -77,7 +77,7 @@ function validManifest(overrides = {}) {
       { name: 'interval', description: 'Poll interval.', schema: { type: 'integer' } },
     ],
     providers: [
-      { name: 'custom-session', capability: 'session', argv: ['bin/run.mjs'], output: { type: 'object' } },
+      { name: 'custom-session', capability: 'session', argv: ['bin/run.mjs'] },
     ],
     agentPlugins: [
       { name: 'helper-plugin', path: 'plugin' },
@@ -1988,7 +1988,7 @@ test('extension UI slots and when filters in manifest, list, and approve', async
       { name: 'extra-note', description: 'Settings page note.', slot: 'settings.section', schema: { type: 'string' } },
     ],
     providers: [
-      { name: 'accounts', capability: 'accounts', argv: ['bin/run.mjs', 'provider'], output: { type: 'object' } },
+      { name: 'accounts', capability: 'notify', argv: ['bin/run.mjs', 'provider'] },
     ],
   };
   writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify(slotManifest, null, 2));
@@ -2066,6 +2066,8 @@ test('extension UI slots and when filters in manifest, list, and approve', async
     ['setting in home.widgets', base({ settings: [{ name: 's', description: 'S.', slot: 'home.widgets', schema: { type: 'integer' } }] }), /settings\[0\]\.slot: must be one of/],
     ['setting constructor slot', base({ settings: [{ name: 's', description: 'S.', slot: 'constructor', schema: { type: 'integer' } }] }), /settings\[0\]\.slot: must be one of/],
     ['when on setting', base({ settings: [{ name: 's', description: 'S.', slot: 'accounts.header', when: { provider: 'cswap' }, schema: { type: 'integer' } }] }), /settings\[0\]\.when: not a key here/],
+    ['provider of another capability', base({ providers: [{ name: 'p', capability: 'issues', argv: ['bin/run.mjs'] }] }), /providers\[0\]\.capability: must be one of session, notify/],
+    ['provider with its own output schema', base({ providers: [{ name: 'p', capability: 'session', argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /providers\[0\]\.output: not a key here/],
     ['action missing view and slot', base({ actions: [{ name: 'a', description: 'A.', argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.view: must set either view or slot/],
     ['action with both view and slot', base({ actions: [{ name: 'a', description: 'A.', view: 'overview', slot: 'accounts.header', argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.slot: cannot set both view and slot/],
     ['action unknown slot', base({ actions: [{ name: 'a', description: 'A.', slot: 'nope.slot', argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.slot: must be one of/],

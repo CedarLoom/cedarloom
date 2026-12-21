@@ -1,7 +1,8 @@
 // The CLI's JSON contract version (cli/README.md#json-contract) follows from its schemas. A pull request changes schemas only: the
 // release pull request derives contract.json from the changes since the last release tag, so pull requests in parallel never meet on
 // the version. A schema removed, or changed beyond new fields and annotations, raises the major; any other change of cli/contract/
-// the minor.
+// the minor. A provider schema (providers/<capability>.schema.json, provider-contract.mjs) binds core and an extension both ways, so any
+// change of it beyond annotations raises the major.
 // Usage: node .github/scripts/contract-bump.mjs <base> [--title=<title>]
 //          fails where contract.json differs from the merge base with <base> other than as the release derives it and, with the pull
 //          request's title, where a schema breaks without the title marked breaking (`feat!:`: the squash commit is the title alone), or
@@ -61,7 +62,8 @@ function onlyAdds(before, after) {
 function changeOf(before, after) {
   const names = [...new Set([...before.keys(), ...after.keys()])].sort();
   const changed = names.filter((n) => before.get(n) !== after.get(n));
-  const broken = changed.filter((n) => !after.has(n) || (before.has(n) && !onlyAdds(JSON.parse(before.get(n)), JSON.parse(after.get(n)))));
+  const kept = (n, a, b) => onlyAdds(a, b) && (!n.startsWith('providers/') || onlyAdds(b, a));
+  const broken = changed.filter((n) => !after.has(n) || (before.has(n) && !kept(n, JSON.parse(before.get(n)), JSON.parse(after.get(n)))));
   return { changed, broken, step: broken.length ? 'major' : changed.length ? 'minor' : 'none' };
 }
 
@@ -124,11 +126,11 @@ if (isMain(import.meta.url)) {
   }
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
   const at = (commit) => {
-    const listed = git(root, 'ls-tree', '-z', '--name-only', commit, '--', `${FOLDER}/`).split('\0').filter(Boolean).map((p) => p.slice(FOLDER.length + 1));
+    const listed = git(root, 'ls-tree', '-r', '-z', '--name-only', commit, '--', `${FOLDER}/`).split('\0').filter(Boolean).map((p) => p.slice(FOLDER.length + 1));
     const shown = (name) => git(root, 'show', `${commit}:${FOLDER}/${name}`);
     return { version: listed.includes(VERSION) ? JSON.parse(shown(VERSION)) : null, schemas: new Map(listed.filter((n) => n.endsWith('.schema.json')).map((n) => [n, shown(n)])) };
   };
-  const here = { version: JSON.parse(readFileSync(join(root, FOLDER, VERSION), 'utf8')), schemas: new Map(readdirSync(join(root, FOLDER)).filter((n) => n.endsWith('.schema.json')).map((n) => [n, readFileSync(join(root, FOLDER, n), 'utf8')])) };
+  const here = { version: JSON.parse(readFileSync(join(root, FOLDER, VERSION), 'utf8')), schemas: new Map(readdirSync(join(root, FOLDER), { recursive: true }).filter((n) => n.endsWith('.schema.json')).map((n) => [n, readFileSync(join(root, FOLDER, n), 'utf8')])) };
   // The last release before HEAD with a contract, null without one.
   const tag = spawnSync('git', ['describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
   const released = tag ? at(tag) : null;

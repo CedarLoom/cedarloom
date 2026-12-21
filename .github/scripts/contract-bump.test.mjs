@@ -73,3 +73,9 @@ test('contract check: a break needs the title marked breaking', () => {
   assert.deepEqual(contractErrors(base, head, v(2, 0), 'feat(cli): drop list', new Set(['todo.schema.json'])), []);
   assert.deepEqual(contractErrors(base, head, v(2, 0), 'feat(cli): drop list', new Set(['list.schema.json'])), [error]);
 });
+
+test('contract derive: a provider schema binds both sides, so a new field takes the major and an annotation the minor', () => {
+  const provider = (extra) => schemas({ 'providers/notify.schema.json': `{"$defs":{"send.output":{"type":"object","additionalProperties":false,"properties":{"sent":{"type":"boolean"}${extra}}}}}` });
+  assert.deepEqual(derive(v(1, 2), provider(''), provider(',"reason":{"type":"string"}')), v(2, 0));
+  assert.deepEqual(derive(v(1, 2), provider(''), schemas({ 'providers/notify.schema.json': '{"description":"notify","$defs":{"send.output":{"type":"object","additionalProperties":false,"properties":{"sent":{"type":"boolean"}}}}}' })), v(1, 3));
+});
