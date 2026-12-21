@@ -1,6 +1,6 @@
 // Whether the guard hook starts and decides as every agent runs it: `node` from the PATH on guard.mts with a planted shell call, in a
 // temporary state folder. Codex runs the call of a hook that cannot start, so a Codex worker's start refuses on a problem, and the
-// watcher notices one (watcher/cedarloom.mts guardFailure).
+// watcher notices one (watcher/cedarloom.mts guardFailures).
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
