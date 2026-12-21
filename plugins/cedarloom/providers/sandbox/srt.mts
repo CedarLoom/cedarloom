@@ -242,15 +242,17 @@ function rulesIn(config: string, at: string) {
 // GIT_CONFIG_COUNT, GIT_CONFIG_KEY_<n> and GIT_CONFIG_VALUE_<n> for pairs: they outrank every config file and its includes.
 const gitConfig = (pairs: [string, string][]) => ({ GIT_CONFIG_COUNT: String(pairs.length), ...Object.fromEntries(pairs.flatMap(([k, v], i) => [[`GIT_CONFIG_KEY_${i}`, k], [`GIT_CONFIG_VALUE_${i}`, v]])) });
 
-// How git and gh in a sandbox push to the repository provider's host (git.origin) alone and sign: an empty helper first, which drops
+// How git and gh in a sandbox get credentials for the repository provider's host (git.origin) alone and sign: an empty helper first, which drops
 // every helper before it (macOS's osxkeychain), then one for that host: on GitHub gh's, which answers with the GitHub token, and on any
 // other host one that answers with the provider's token from the variable the worker already holds it in, so no token is written to a
 // config or file (GitLab, Gitea, Forgejo and Azure DevOps take a token as the password of any user name). A GitHub SSH origin goes over
 // https, as no SSH key or agent is inside. Commits and tags are signed with key by keygen, the system's ssh-keygen. The owner's identity
 // comes as the author and committer variables. gh keeps its config in the private home.
 export function gitEnv(gh: string, key: string, git: NonNullable<SandboxJob['git']>, home: string, keygen = '/usr/bin/ssh-keygen') {
-  const host = /^https:\/\/([A-Za-z0-9.-]+(?::\d+)?)$/.exec(git.origin)?.[1];
-  if (!host) throw new Error(`sandbox: ${git.origin} is no https scheme and host of a repository provider`);
+  // An origin is scheme, host and port alone: no user, path, query or fragment.
+  const url = URL.canParse(git.origin) ? new URL(git.origin) : null;
+  if (url?.protocol !== 'https:' || url.origin !== git.origin) throw new Error(`sandbox: ${git.origin} is no https scheme and host of a repository provider`);
+  const { host } = url;
   if (!Object.hasOwn(REPOSITORY_PROVIDERS, git.provider)) throw new Error(`sandbox: ${git.provider} is no repository provider`);
   const variable = git.provider === 'github' ? null : REPOSITORY_PROVIDERS[git.provider]!.env.token(undefined);
   const login = variable === null ? `!${quoted(gh)} auth git-credential` : `!f() { test "$1" = get && printf 'username=oauth2\\npassword=%s\\n' "$${variable}"; }; f`;

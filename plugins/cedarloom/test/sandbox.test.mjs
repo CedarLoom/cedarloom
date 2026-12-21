@@ -1042,7 +1042,7 @@ test('sandbox: job clone survives shared gc: with its base gone from the clone a
   // prepareJob makes the job's clone; the launch writes job.json as plain's does.
   const writeJob = (s) => writeFileSync(join(s.dir, 'job.json'), JSON.stringify({ job: s.job, pid: 2 ** 22 + 1, started: 'never', repo: s.repo, worktree: s.worktree, gitDir: s.gitDir, branch: s.branch, agent: 'claude', sandbox: 'srt' }));
   // On another host a sandboxed worker pushes over https to its provider's host alone, so this clone's local origin is refused at start.
-  assert.throws(() => startJob(['--repo', clone, '--branch', 'feat', '--base', 'base', '--brief-file', join(root, 'brief.md'), '--agent', 'claude', '--permission-mode', 'auto'], join(state, 'cedarloom', 'session', 'plain'), [], writeJob, [], () => ({ clone: true, provider: 'gitlab' })), (e) => e.refused === true && e.message.includes('https://gitlab.com'));
+  assert.throws(() => startJob(['--repo', clone, '--branch', 'feat', '--base', 'base', '--brief-file', join(root, 'brief.md'), '--agent', 'claude', '--permission-mode', 'auto'], join(state, 'cedarloom', 'session', 'plain'), [], writeJob, [], () => ({ clone: true, provider: 'gitlab' })), (e) => e.refused === true && /\bhttps:\/\/gitlab\.com\b/.test(e.message));
   const { job: id, worktree } = startJob(['--repo', clone, '--branch', 'feat', '--base', 'base', '--brief-file', join(root, 'brief.md'), '--agent', 'claude', '--permission-mode', 'auto'], join(state, 'cedarloom', 'session', 'plain'), [], writeJob, [], () => ({ clone: true, provider: 'github' }));
   writeFileSync(join(worktree, 'work.txt'), 'work\n');
   gitAt(worktree)('add', 'work.txt');
