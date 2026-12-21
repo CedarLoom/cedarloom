@@ -16,6 +16,8 @@ export type Result = { pr: string | null; summary: string | null; followUps: str
 export const RESULT = '.cedarloom/result.json';
 // The title and fields of a flow run's pull request, which its build or fix step's worker writes (watcher/flow-runner.mts).
 export const PR_FIELDS = '.cedarloom/pull-request.json';
+// The shared draft a flow run passes between agent steps (watcher/flow-runner.mts).
+export const FLOW_DRAFT = '.cedarloom/draft.json';
 // The URL of a pull request of the repository origin names, from its number or its URL; a URL of another repository or path is refused.
 // shortcut: origin is read at status time and a worker can rewrite it, so this holds for an honest worker only; record the
 // repository at start once result.pr drives an action.
@@ -79,7 +81,7 @@ export const BRIEF = '.cedarloom/brief.md';
 export const PROMPT = `Read ${BRIEF} in this folder and do what it says.`;
 // The worktree files of a job, which each start puts in the git folder's info/exclude, so commits and cleanup's count leave them out;
 // with the local folders the maintain and backlog skills keep, which they then add no line for.
-export const EXCLUDED = [RESULT, BRIEF, VERDICTS, POINT_FILES, GATE_LOG, PR_FIELDS, '.cedarloom/knowledge/', '.cedarloom/backlog/'];
+export const EXCLUDED = [RESULT, BRIEF, VERDICTS, POINT_FILES, GATE_LOG, PR_FIELDS, FLOW_DRAFT, '.cedarloom/knowledge/', '.cedarloom/backlog/'];
 // The text of the brief file at path; a blank one starts no worker, which would idle on it. Every provider reads its brief here.
 export function readBrief(path: string) {
   const text = readFileSync(path, 'utf8');
