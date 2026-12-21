@@ -2,7 +2,7 @@
 
 ## Context
 
-CedarLoom's own code covers what every user needs. Further tools, such as an account switcher, a coding-style plugin or a Slack bridge, want CLI commands, app views, settings and checks of their own, and need one approved extension model instead of per-feature special cases. [0001](0001-plugin-and-cli-only.md) kept CedarLoom to a plugin and a CLI with no app; the CedarLoom app now shows a project and the watcher's work in the browser, and extensions need a place to show theirs.
+CedarLoom's own code covers what every user needs. Further tools, such as an account switcher or a coding-style plugin, want CLI commands, app views, settings and checks of their own, and need one approved extension model instead of per-feature special cases. [0001](0001-plugin-and-cli-only.md) kept CedarLoom to a plugin and a CLI with no app; the CedarLoom app now shows a project and the watcher's work in the browser, and extensions need a place to show theirs.
 
 ## Decision
 

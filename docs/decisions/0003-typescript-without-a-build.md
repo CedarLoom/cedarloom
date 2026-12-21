@@ -17,7 +17,7 @@ Each plugin script is one `.mts` file that Node.js runs directly. Node removes t
 - Imports name the real file, as in `./policy.mts`.
 - The CLI is the one build: `tsc` emits `dist/` when the npm package is packed. Node refuses to strip types under a `node_modules` path, where npm installs it.
 
-The details and the conversion steps: [TypeScript plan](../typescript-plan.md).
+The details: [Development](../development.md#checks).
 
 ## Consequences
 
