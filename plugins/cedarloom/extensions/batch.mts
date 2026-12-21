@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { help } from '../core/help.mts';
 import { stateFolder } from '../core/state.mts';
 import { parseExtensionProvider } from './manifest.mts';
-import { escapeLines, runExtensionProvider } from './run.mts';
+import { escapeLines, runExtensionProvider, stopExtensionRuns } from './run.mts';
 
 const USAGE = 'usage: node batch.mts run <extension id>/<provider> (JSON on stdin)';
 // A batch runs every prompt of a judge pass: it ends within BATCH_MS, as the colab batch does, and prints at most OUTPUT_BYTES.
@@ -40,9 +40,9 @@ if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
     console.error(USAGE);
     process.exit(2);
   }
-  // An interrupt or the caller's timeout ends the extension's run, whose end removes its input file, which holds the judge's
-  // transcripts: this process waits for that end rather than leave the file.
-  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => { process.exitCode = 1; });
+  // An interrupt or the caller's timeout stops the extension's run, which runs in a process group of its own, and this process waits
+  // for that run to end, which removes its input file with the judge's transcripts, rather than exit and leave the file.
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => { process.exitCode = 1; stopExtensionRuns(); });
   try {
     console.log(JSON.stringify(await runBatch(name, await text(process.stdin))));
   } catch (e) {

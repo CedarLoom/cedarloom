@@ -218,9 +218,11 @@ function buildScrubbedEnv(sourceEnv: NodeJS.ProcessEnv, extra: Record<string, st
 // The process group of each extension process that runs, killed when this process exits, as a watcher that a signal ends mid-poll
 // does: the group was started detached, so it would outlive its timeout.
 const live = new Set<number>();
-process.on('exit', () => {
+// Kills the process group of each extension process that runs: each run then ends with its signal, after its own clean-up.
+export function stopExtensionRuns() {
   for (const group of live) { try { process.kill(-group, 'SIGKILL'); } catch { /* the group already ended */ } }
-});
+}
+process.on('exit', stopExtensionRuns);
 
 // Kills a long-running action's group once the process that started it is gone: SIGKILL runs no exit handler. It ends when the group does.
 // shortcut: it polls each second, so a group ends within about 2 seconds of the kill, and a reused parent pid keeps it alive until the group ends.

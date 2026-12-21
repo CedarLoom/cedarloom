@@ -72,7 +72,7 @@ An approved extension may provide a batch provider: its manifest declares it wit
 |---|---|---|
 | `run` | the path of a file (mode `600`, removed after the run) holding `{"model", "prompts"}`: the Hugging Face repo id and the prompts | `{"answers"}`: one per prompt, in their order, each `{"text", "tokens"}` (`tokens` as `{"input", "output", "cacheWrite"}`, or `null` where unread) or `{"error"}` |
 
-Core refuses answers whose count is not the prompts'. A run stops after 3 hours and may print up to 64 MiB; an interrupt waits for the run to end, so its input file, which holds the judge's transcripts, goes with it. The judge's transcripts reach the extension's code, in the `ext run` environment. The providers layer reaches it only as a child process: `providers/batch/extension.mts` runs `extensions/batch.mts`, with the prompts on its stdin, which verifies the extension's approval and folder first.
+Core refuses answers whose count is not the prompts'. A run stops after 3 hours and may print up to 64 MiB; an interrupt stops the run, and its input file, which holds the judge's transcripts, goes with it. The judge's transcripts reach the extension's code, in the `ext run` environment. The providers layer reaches it only as a child process: `providers/batch/extension.mts` runs `extensions/batch.mts`, with the prompts on its stdin, which verifies the extension's approval and folder first.
 
 ## Sources
 
