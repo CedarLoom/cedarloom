@@ -275,12 +275,12 @@ const kindOf = (labels: { name: string }[], names: Labels) => {
   const sources = SOURCES.filter((s) => labels.some((l) => l.name.toLowerCase() === names[s].toLowerCase()));
   return sources.length === 1 ? KINDS[sources[0]!] ?? null : null;
 };
-// The open plans of repo with no planAccepted label that a row may accept, with their kinds.
-export const ownPlans = (repo: string, gh: Run) => {
+// The open plans of repo with no planAccepted label that a row may accept, with their kinds, of the kinds in scope (the row's block list).
+export const ownPlans = (repo: string, gh: Run, inScope: (kind: string) => boolean) => {
   const { labels } = configOf(repo);
   return Object.keys(KINDS).flatMap((source) => plans(repo, source as Source, gh, 'open').filter((p) => !hasAccepted(p, labels)).flatMap((p) => {
     const kind = kindOf(p.labels, labels);
-    return kind ? [{ n: p.number, kind }] : [];
+    return kind && inScope(kind) ? [{ n: p.number, kind }] : [];
   }));
 };
 // Accepts plan n of repo for the owner (actions.plans notify or allow): every item of an open plan the owner has not accepted is filed

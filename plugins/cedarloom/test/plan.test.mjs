@@ -139,7 +139,8 @@ test('plan own acceptance: an open backlog or maintain plan of a trusted account
     15: plan(['cl:from-backlog'], { body: planBody([stored(1, undefined, { title: ' ' })], LABELS) }),
   });
   const own = (n) => acceptOwn({ repo: 'acme/app', n, gh });
-  assert.deepEqual(ownPlans('acme/app', gh).map((p) => [p.n, p.kind]).sort((a, b) => a[0] - b[0]), [[7, 'backlog'], [8, 'maintain'], [13, 'backlog'], [14, 'backlog'], [15, 'backlog']]);
+  assert.deepEqual(ownPlans('acme/app', gh, (kind) => kind !== 'maintain').map((p) => p.n).sort((a, b) => a - b), [7, 13, 14, 15]);
+  assert.deepEqual(ownPlans('acme/app', gh, () => true).map((p) => [p.n, p.kind]).sort((a, b) => a[0] - b[0]), [[7, 'backlog'], [8, 'maintain'], [13, 'backlog'], [14, 'backlog'], [15, 'backlog']]);
   for (const n of [9, 10, 11, 12, 13, 14]) assert.equal(own(n), null, `plan ${n}`);
   // An item that fails its checks files nothing, and the plan stays open.
   assert.throws(() => own(15), /title must be one line/);

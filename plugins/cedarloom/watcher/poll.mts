@@ -1337,8 +1337,8 @@ function pollPlans(repo: string, cfg: Config, poll: Pick<Poll, 'appBot'>) {
   if (cfg.answers.plans.elevated === 'ask') return;
   // A plan the owner's label just ran or refused is not the row's to take in the same poll.
   const trustedAuthors = withBot(cfg.trustedAuthors, cfg.providers.issues === 'github' ? poll.appBot ?? null : null);
-  for (const { n, kind } of ownPlans(repo, budget)) {
-    if (handled.has(n) || !inScope(cfg.scopes.plans, kind)) continue;
+  for (const { n, kind } of ownPlans(repo, budget, (k) => inScope(cfg.scopes.plans, k))) {
+    if (handled.has(n)) continue;
     try {
       const r = acceptOwn({ repo, n, gh: budget, trustedAuthors });
       if (!r) continue;
