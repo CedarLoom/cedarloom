@@ -122,7 +122,7 @@ test('the health view lists the failing checks first, meters each scope against 
   const panel = page.getByRole('main');
   const table = (index: number) => panel.getByRole('table').nth(index);
   await expect(panel).toContainText('Running, process 4242');
-  await expect(panel).toContainText('Checks3 of 4 pass1 failed, 0 warnings');
+  await expect(panel).toContainText('Checks2 of 3 pass1 failed, 0 warnings');
   await expect(table(0).getByRole('row')).toHaveText([/^Check/, /^disk.*free disk 12 GiB/]);
   await expect(table(1).locator('tbody tr')).toHaveText([
     'host1 of an automatic cap2 of 10',
@@ -204,13 +204,31 @@ test('health takes over checks: /doctor and /setup land on Health, which lists t
   await expect(viewLink(page, 'Health')).toHaveAttribute('aria-current', 'page');
   const panel = page.getByRole('main');
   await expect(panel.getByRole('table').first().getByRole('row')).toHaveText([/^Check/, /^disk/]);
-  await expect(panel).toContainText('3 of 4 pass');
+  await expect(panel).toContainText('2 of 3 pass');
   await panel.getByText('2 checks passed or gave advice').click();
   await expect(panel.getByRole('row', { name: /^Node\.js/ })).toBeVisible();
   const plugin = 'https://cedarloom.github.io/cedarloom/';
   await expect(panel.getByRole('link', { name: plugin })).toHaveAttribute('href', plugin);
   await page.goto(new URL('/setup', target.url).href);
   await onOverview(page, panel);
+});
+
+test('health lists a failed check of cedarloom health with what it read and what to do', async ({ page }) => {
+  const check = {
+    id: 'leftover-containers',
+    area: 'resources',
+    status: 'fail',
+    value: 3,
+    threshold: '0',
+    command: 'cedarloom resources',
+    since: '2026-12-20T08:00:00.000Z',
+    fix: 'Stop the containers.',
+  };
+  const report = { schema_version: 1, at: '2026-12-20T10:00:00.000Z', checks: [check] };
+  await changesWith(page, { ...dashboards, 'GET /api/health': () => [200, report] }, '/health');
+  const row = page.getByRole('main').getByRole('row', { name: /^leftover-containers/ });
+  await expect(row).toContainText('Failed');
+  await expect(row).toContainText('3 against 0. Stop the containers.');
 });
 
 test('/logs leads to the Logs tab of Health, which charts, folds, searches and filters the log lines and passes axe in light and dark', async ({
