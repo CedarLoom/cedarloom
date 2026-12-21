@@ -1196,13 +1196,13 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         const enqueued = (poll.enqueued ??= new Map());
         // A head behind the tip gets it merged in and merges on a later poll, once green; a conflict waits for GitHub to report it.
         // shortcut: GitHub reports such a conflict only once it makes a new test merge; start the conflict follow-up here if one waits long.
-        const again = queue && enqueued.get(at) === pr.headRefOid;
+        const again = queue && !queued && enqueued.get(at) === pr.headRefOid;
         const merges = !(queued || again || holdsTip(clone(), pr, tip));
         if (again) fence();
         const pushed = merges ? mergeBase(clone(), pr, signs(pr.baseRefName), fence) : undefined;
         if (queued) line = `wait: in the merge queue of ${base}`;
         else if (again) {
-          line = `not queued again, labelled ${names.needsHuman}: ${pr.headRefOid.slice(0, 7)} left the merge queue of ${base} unmerged${removed ? `: ${removed}` : ''}`;
+          line = `not queued again, labelled ${names.needsHuman}: ${pr.headRefOid.slice(0, 7)} left the merge queue of ${base} unmerged${removed ? `: \`${removed.replace(/[\s`]+/g, ' ').slice(0, 200)}\`` : ''}`;
           ownerTakes(pr, line);
         } else if (pushed !== undefined) {
           line = Array.isArray(pushed) ? `wait: ${base} moved to ${tip.slice(0, 7)}, and merging it in conflicts in ${pushed.join(', ')}: the conflict follow-up takes it once GitHub reports it`

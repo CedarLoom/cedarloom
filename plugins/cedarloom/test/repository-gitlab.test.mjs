@@ -365,7 +365,9 @@ test('gitlab merge trains: a project with one requires the queue; a car in the t
   const out = provider({ ...base, [car]: failed(404), 'projects/:id/merge_requests/:n/notes': notes }).on.mergeQueue('o/r', 133);
   assert.deepEqual(out, { required: true, queued: false, removed: 'removed this merge request from the merge train because the pipeline failed' });
   for (const status of ['idle', 'merging']) assert.deepEqual(provider({ ...base, [car]: { status } }).on.mergeQueue('o/r', 133), { required: true, queued: true, removed: null }, status);
-  const { on, calls } = provider({ ...base, [`POST ${car}`]: {} });
+  assert.equal(provider({ ...base, [`POST ${car}`]: {} }).on.enqueuePullRequest('o/r', 133, SHA), null);
+  assert.throws(() => provider(base).on.enqueuePullRequest('o/r', '133/../1', SHA), /invalid merge request number/);
+  const { on, calls } = provider({ ...base, [`POST ${car}`]: { status: 'idle' } });
   assert.equal(on.enqueuePullRequest('o/r', 133, SHA), API[`GET ${MR}`]?.sha ?? API[MR].sha);
   assert.deepEqual(calls[0].body, { sha: SHA, squash: true });
   assert.match(calls[0].call, /^POST projects\/.*\/merge_trains\/merge_requests\/133/);

@@ -13,6 +13,8 @@ import { httpError } from '../http.mts';
 type User = { id: number; username: string; bot?: boolean };
 type Member = { username: string; state: string; access_level: number };
 type Project = { path_with_namespace: string; default_branch: string | null; archived: boolean; forked_from_project?: unknown; namespace: { id: number; kind: string; full_path: string }; permissions?: { project_access: { access_level: number } | null; group_access: { access_level: number } | null }; only_allow_merge_if_pipeline_succeeds?: boolean; only_allow_merge_if_all_discussions_are_resolved?: boolean; merge_trains_enabled?: boolean; merge_method?: string };
+// The statuses of a merge train car that still waits or merges (https://docs.gitlab.com/api/merge_trains/).
+const CAR_ACTIVE = ['idle', 'fresh', 'stale', 'merging'];
 // A project's push rule (Premium, https://docs.gitlab.com/api/project_push_rules/), the parts branchRules reads.
 type PushRule = { reject_unsigned_commits?: boolean; commit_message_regex?: string | null; commit_message_negative_regex?: string | null; branch_name_regex?: string | null };
 type MergeRequest = {
@@ -229,10 +231,13 @@ export const gitlab = (run: Run): RepositoryProvider => {
     }
   };
   const at = (repo: string | null) => `projects/${repo === null ? ':fullpath' : encodeURIComponent(repo)}`;
-  const mrAt = (repo: string | null, n: number | string) => {
+  const mrNumber = (n: number | string) => {
     const num = String(n);
     if (!MR_NUMBER.test(num)) throw new Error(`invalid merge request number: ${num}`);
-    return `${at(repo)}/merge_requests/${num}`;
+    return num;
+  };
+  const mrAt = (repo: string | null, n: number | string) => {
+    return `${at(repo)}/merge_requests/${mrNumber(n)}`;
   };
   const commitAt = (repo: string, ref: string) => `${at(repo)}/repository/commits/${encodeURIComponent(ref)}`;
   const project = (repo: string) => get<Project>(at(repo));
@@ -464,14 +469,18 @@ export const gitlab = (run: Run): RepositoryProvider => {
     // that says the merge request was removed from the train (the host's words; unverified).
     mergeQueue: (repo, n) => {
       if (project(repo).merge_trains_enabled !== true) return { required: false, queued: false, removed: null };
-      const car = unless([404], null, () => get<{ status: string }>(`${at(repo)}/merge_trains/merge_requests/${n}`));
-      const queued = car !== null && ['idle', 'fresh', 'stale', 'merging'].includes(car.status);
+      const car = unless([404], null, () => get<{ status: string }>(`${at(repo)}/merge_trains/merge_requests/${mrNumber(n)}`));
+      const queued = car !== null && CAR_ACTIVE.includes(car.status);
       if (queued) return { required: true, queued, removed: null };
       const left = all<Note>(`${mrAt(repo, n)}/notes?sort=desc&order_by=created_at`, 100).find((x) => x.system && /removed this merge request from the merge train/i.test(x.body));
       return { required: true, queued, removed: left?.body ?? null };
     },
     // The head pinned by sha, and no auto_merge: GitLab adds the merge request at once or refuses, as a merge does.
-    enqueuePullRequest: (repo, n, head) => { send('POST', `${at(repo)}/merge_trains/merge_requests/${n}`, { sha: head, squash: true }); return mergeRequest(repo, n).sha ?? null; },
+    // A response that is no active car (a 2xx that queued nothing) gives no entry.
+    enqueuePullRequest: (repo, n, head) => {
+      const car = send<{ status?: string }>('POST', `${at(repo)}/merge_trains/merge_requests/${mrNumber(n)}`, { sha: head, squash: true });
+      return car.status !== undefined && CAR_ACTIVE.includes(car.status) ? mergeRequest(repo, n).sha ?? null : null;
+    },
     // The merge trains API has no removal: cancelling the merge request's auto merge takes it out.
     dequeuePullRequest: (repo, n) => { glab(`${mrAt(repo, n)}/cancel_auto_merge`, ['-X', 'POST']); },
     disableAutoMerge: (repo, n) => { glab(`${mrAt(repo, n)}/cancel_auto_merge`, ['-X', 'POST']); },
