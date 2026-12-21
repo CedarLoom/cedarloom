@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -17,7 +17,6 @@ import {
   spawnIn,
   startIn,
   stateDir,
-  storeDir,
 } from '@cedarloom/use-cases';
 import { z } from 'zod';
 import { opener } from './opener.ts';
@@ -121,19 +120,6 @@ export const respawner =
     return () => child.kill('SIGTERM');
   };
 
-// The store of a watched clone's root, which a relative CEDARLOOM_STATE_DIR places from that root.
-const storeOf =
-  (home: string) =>
-  (projectRoot: string): string =>
-    storeDir({
-      env: process.env,
-      platform: process.platform,
-      home,
-      cwd: projectRoot,
-      projectRoot,
-      realpath: realpathSync.native,
-    });
-
 /** The bin's entry: serves until SIGINT or SIGTERM, then closes the server and exits with the close's code; the manifest is the package's own. */
 export const run = (manifest: { version: string }): void => {
   const home = homedir();
@@ -142,9 +128,8 @@ export const run = (manifest: { version: string }): void => {
     argv: process.argv.slice(2),
     env: process.env,
     stateDir: stateDir({ env: process.env, platform: process.platform, home, cwd: home }),
-    storeDir: storeOf(home),
     uiDir: fileURLToPath(new URL('../dist/ui', import.meta.url)),
-    clock: { now: () => new Date(), newChangeId: randomUUID },
+    clock: { now: () => new Date() },
     version: manifest.version,
     // Monotonic, so a change of the system clock does not stretch or cut the token's 10 minutes.
     now: () => performance.now(),

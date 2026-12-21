@@ -12,7 +12,7 @@ import { requireProgram } from '../core/lock.mts';
 import { initRepo } from './git-repo.mjs';
 
 // The shared dev container image, package cache volume and cleanup against a real engine and the dev container CLI: CI's
-// devcontainer.yml runs it on Docker Engine. It builds, starts and removes images, containers and volumes of that engine, its own
+// The devcontainer job of ci.yml runs it on Docker Engine. It builds, starts and removes images, containers and volumes of that engine, its own
 // alone: names unique to the run, and each cleanup scoped to the fixture's repository. It runs only when asked, and alone.
 const ENGINE = process.env.CEDARLOOM_ENGINE_TEST;
 const skip = ENGINE ? false : 'run it alone against an engine: CEDARLOOM_ENGINE_TEST=docker (or podman) node --test plugins/cedarloom/test/devcontainer-engine.test.mjs';

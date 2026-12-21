@@ -53,13 +53,9 @@ To send routine jobs to the model server, list its model first under `models.bui
 }
 ```
 
-The other levels keep their models: a per-level map replaces only the levels it names. Unlisted, Colab takes no job.
+The other levels keep their models: a per-level map replaces only the levels it names. Unlisted, Colab takes no job. The watcher routes to it as to every model server ([Model servers](models.md#model-servers)); a start that fails, as when Colab has no A100 or H100 free, answers within minutes.
 
-- A routine job planned for Colab starts the server where it is down and waits while it starts, and only where this machine has room for one more worker under its worker cap, memory and disk. It then runs as a local OpenCode worker through your `session` provider, in a worktree on this machine, and commits and pushes as any worker does.
-- A start that fails, as when Colab has no A100 or H100 free (it answers within minutes), sends routine jobs to the level's next models for 30 minutes.
-- One routine job uses the server at a time; another meanwhile takes the level's next model. The server stops on the first poll with no routine job running on it or waiting for it, and at `cedarloom stop`.
-- Elevated and critical work, fixes of a red default branch, retries, judges and continued workers never run on Colab.
-- The watcher needs `colab`, `ssh` and `ssh-keygen` on its `PATH`, and OpenCode's `colab` provider as above.
+The watcher needs `colab`, `ssh` and `ssh-keygen` on its `PATH`, and OpenCode's `colab` provider as above.
 
 ## What a batch does
 

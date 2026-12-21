@@ -3,7 +3,8 @@
 import { isMain } from './main.mjs';
 import { budget } from './skills-audit.mjs';
 
-export const { check, loadConfig, measure, run } = budget;
+export const { check, loadConfig } = budget;
+const { run } = budget;
 
 if (isMain(import.meta.url)) {
   try {

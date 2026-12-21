@@ -18,7 +18,7 @@ import {
 import type { z } from 'zod';
 import { document, failed, whole } from './command-output.ts';
 import type { Exec } from './command-runner.ts';
-import type { Opened } from './store.ts';
+import type { Opened } from './opened.ts';
 
 // `cedarloom flow save` and `flow delete` print `<file>: planHash mismatch: <actual>, expected <expected>` (flows.mts) or
 // `flow template planHash mismatch: expected <expected>, actual <actual>` (flow.mts).

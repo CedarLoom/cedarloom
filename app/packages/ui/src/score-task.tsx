@@ -109,7 +109,7 @@ const useScoreRunner = (
     setStep(() => next);
     try {
       await send(
-        () => client.POST('/api/score', { body: { task } }),
+        () => client.POST('/api/score', { body: { tasks: [task] } }),
         ({ output }) => output,
       );
     } finally {

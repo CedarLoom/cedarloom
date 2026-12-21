@@ -3,6 +3,7 @@
 import { closeSync, constants, copyFileSync, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import { parseArgs } from 'node:util';
 import { hookFreeGit } from '../../core/git.mts';
 import type { Kept } from './contract.mts';
 
@@ -158,10 +159,13 @@ export function salvage(at: Checkout, folder: string, job: string, from: Origin)
 // The cleanup command's mode after its job id: none, --dry-run, or --salvage <folder>.
 export type Mode = { dryRun?: true; salvage?: string };
 export function cleanupMode(args: string[]): Mode {
-  if (!args.length) return {};
-  if (args.length === 1 && args[0] === '--dry-run') return { dryRun: true };
-  if (args.length === 2 && args[0] === '--salvage' && args[1]) return { salvage: args[1] };
-  throw new Error('usage: cleanup <job> [--dry-run | --salvage <absolute folder>]');
+  const usage = new Error('usage: cleanup <job> [--dry-run | --salvage <absolute folder>]');
+  let values;
+  try { ({ values } = parseArgs({ args, options: { 'dry-run': { type: 'boolean' }, salvage: { type: 'string' } } })); } catch { throw usage; }
+  if (values['dry-run'] && values.salvage !== undefined) throw usage;
+  if (values['dry-run']) return { dryRun: true };
+  if (values.salvage === '') throw usage;
+  return values.salvage === undefined ? {} : { salvage: values.salvage };
 }
 
 // The cleanup of a job's worktree that held() and mode decide, before the provider removes it: a refusal, a dry run's answer, or go,

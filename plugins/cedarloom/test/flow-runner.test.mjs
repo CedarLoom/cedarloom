@@ -6,7 +6,7 @@ import test from 'node:test';
 import { deflateSync } from 'node:zlib';
 import { gitProgram } from '../core/git.mts';
 import { installSessionProvider } from './ext-provider.mjs';
-import { root, gh, calls, status, advanceFlowRun, flowWorktree, startFlowRun, stopFlowRun, acquireClaim, appendEvent, readJournal, recordArtifact, releaseClaim, QUESTION, ruleHashOf, AGENT_LINE, flowEnded, watcher, flows, template, end, skillStep, n, clone, https, start, stateOf, startsOf, drop, watched, poll, starts, jobs } from './flow-runner-env.mjs';
+import { root, gh, calls, status, advanceFlowRun, flowWorktree, localSteps, startFlowRun, stopFlowRun, acquireClaim, appendEvent, readJournal, recordArtifact, releaseClaim, QUESTION, ruleHashOf, AGENT_LINE, flowEnded, watcher, flows, template, end, skillStep, n, clone, https, start, stateOf, startsOf, drop, watched, poll, starts, jobs } from './flow-runner-env.mjs';
 
 
 test('flow runner step advance: a script step runs once, a gate waits across polls and restarts, its decision ends the run, and a run can start at a later step', async () => {
@@ -700,6 +700,59 @@ test('flow runner checks gate: the gate pushes the run\'s head to its branch, op
   assert.match(hidden.reason, new RegExp(id));
 });
 
+test('flow runner checks gate app: a check its base branch binds to an app passes from that app\'s check run, not from a commit status of its name', async () => {
+  const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  // A conditional read's answer as gh api -i prints it: its status line, then the page length and one JSON line per item.
+  const page = (items) => `HTTP/2.0 200 OK\n\n${items.length}\n${items.map((i) => JSON.stringify(i)).join('\n')}`;
+  const required = (parameters) => ['repos/o/r/rules/branches/main', page([{ type: 'required_status_checks', parameters }])];
+  const branch = (checks) => ['repos/o/r/branches/main', page([{ protected: false, checks }])];
+  const run = async (answers, checks) => {
+    const s = start('checks');
+    const origin = join(root, `origin-${n}`);
+    gh({ origin, branch: s.branch, checks: [], answers });
+    const runId = startFlowRun(s);
+    git(flowWorktree(runId), 'commit', '-q', '--allow-empty', '-m', 'Change a');
+    await advanceFlowRun(runId);
+    gh({ origin, branch: s.branch, checks, answers });
+    return advanceFlowRun(runId);
+  };
+  const status = { context: 'build', state: 'SUCCESS' };
+  const fromApp = (id) => ({ name: 'build', status: 'COMPLETED', conclusion: 'SUCCESS', checkSuite: { app: { slug: 'some-app', databaseId: id }, workflowRun: null } });
+  const bound = [required({ required_status_checks: [{ context: 'build', integration_id: 15368 }] }), branch({})];
+  const waiting = await run(bound, [status]);
+  assert.deepEqual([waiting.outcome, waiting.steps.at(-1).status], [null, 'running']);
+  const other = await run(bound, [status, fromApp(1)]);
+  assert.deepEqual([other.outcome, other.steps.at(-1).status], [null, 'running']);
+  // The bound app's own failed run is not hidden by a newer green run of the name from another app.
+  const failedRun = { ...fromApp(15368), conclusion: 'FAILURE', startedAt: '2026-12-01T10:00:00Z' };
+  const newer = { ...fromApp(1), startedAt: '2026-12-01T10:05:00Z' };
+  const hidden = await run(bound, [failedRun, newer]);
+  assert.deepEqual([hidden.outcome, hidden.steps.at(-1).status], [null, 'running']);
+  const passed = await run(bound, [status, fromApp(15368)]);
+  assert.deepEqual([passed.outcome, passed.steps.at(-1).transition], ['done', 'approved']);
+  // Two apps bound to one name are each judged: the newer green run of one does not hide the failed run of the other.
+  const twoApps = [required({ required_status_checks: [{ context: 'build', integration_id: 15368 }, { context: 'build', integration_id: 7 }] }), branch({})];
+  const failedA = { ...fromApp(15368), conclusion: 'FAILURE', startedAt: '2026-12-01T10:00:00Z' };
+  const greenB = { ...fromApp(7), startedAt: '2026-12-01T10:05:00Z' };
+  const split = await run(twoApps, [failedA, greenB]);
+  assert.deepEqual([split.outcome, split.steps.at(-1).status], [null, 'running']);
+  const both = await run(twoApps, [fromApp(15368), greenB]);
+  assert.deepEqual([both.outcome, both.steps.at(-1).transition], ['done', 'approved']);
+  // Classic protection binds by app_id; -1 and null take any source.
+  const classic = (app_id) => [required({ required_status_checks: [] }), branch({ enforcement_level: 'everyone', contexts: ['build'], checks: [{ context: 'build', app_id }] })];
+  assert.equal((await run(classic(15368), [status])).steps.at(-1).status, 'running');
+  assert.equal((await run(classic(-1), [status])).steps.at(-1).transition, 'approved');
+  // A review bot's checks hold no run: not one bound to the bot's own app, and not the bot's status of a name another app's bound run carries.
+  const botConfig = ['defaultBranchRef', { data: { repository: { defaultBranchRef: { name: 'main', target: { oid: 'a'.repeat(40), statusCheckRollup: { state: 'SUCCESS' }, history: { nodes: [] } } }, f0: { text: JSON.stringify({ reviewBots: { logins: ['review-bot[bot]'] } }), isTruncated: false } } } }];
+  const test = { name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS', checkSuite: { app: null, workflowRun: { databaseId: 1, workflow: { name: 'CI' } } } };
+  const botRun = { ...fromApp(77), conclusion: 'FAILURE', checkSuite: { app: { slug: 'review-bot', databaseId: 77 }, workflowRun: null } };
+  const own = await run([botConfig, required({ required_status_checks: [{ context: 'build', integration_id: 77 }] }), branch({})], [botRun, test]);
+  assert.deepEqual([own.outcome, own.steps.at(-1).transition], ['done', 'approved']);
+  const botStatus = { context: 'build', state: 'FAILURE', creator: { kind: 'Bot', login: 'review-bot' } };
+  const collision = await run([botConfig, ...bound], [botStatus, { ...fromApp(15368), conclusion: 'FAILURE' }, test]);
+  assert.deepEqual([collision.outcome, collision.steps.at(-1).status], [null, 'running']);
+});
+
 test('flow runner hidden file: a review step whose run worktree holds a file that differs from the head, hidden from git by the index, fails before its worker starts and names the file', async () => {
   const git = (tree, ...args) => execFileSync(gitProgram(), ['-C', tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
   // A run of reviewed whose build commits b.js (with text) and a.js, then hides (hide) edits of b.js; gives the run's state and whether a review worker started.
@@ -926,6 +979,39 @@ test('plain flow: builtin/plain takes a ready issue to its worker, whose fields 
   assert.deepEqual(ended.steps.map((x) => x.step), ['ready', 'build', 'checks', 'merge']);
 });
 
+test('batch pull request: a batch run\'s pull request closes each issue and holds a row per Done when item of all of them, and a diff past hardFiles opens none', async () => {
+  const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  const risk = ['Alignment: low - as the issue asks.', 'Impact: low - one file.', 'Verification: low - tested.', 'Door: two-way - a revert undoes it.', 'Error detection: low - tests fail.'];
+  const batched = async (rows, hardFiles) => {
+    const s = start('shipped', { body: '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n', taskKeys: ['o/r#1', 'o/r#2'], batch: { issues: [{ number: 2, title: 'Second', body: '**Goal:** Build more.\n\n**Done when:**\n- It also builds. Check: `true`\n- It stays built. Check: `true`\n' }], hardFiles } });
+    mkdirSync(join(s.clone, '.github'), { recursive: true });
+    writeFileSync(join(s.clone, '.github', 'pull_request_template.md'), '## Summary\n\n## Merge risk\n');
+    gh({ origin: join(root, `origin-${n}`), branch: s.branch, checks: [] });
+    const runId = startFlowRun(s);
+    await advanceFlowRun(runId);
+    poll();
+    const tree = flowWorktree(runId);
+    for (const f of ['a', 'b']) writeFileSync(join(tree, f), f);
+    git(tree, 'add', 'a', 'b');
+    git(tree, 'commit', '-q', '-m', 'feat: build both');
+    mkdirSync(join(tree, '.cedarloom'), { recursive: true });
+    writeFileSync(join(tree, '.cedarloom', 'pull-request.json'), JSON.stringify({ title: 'feat: build both', fields: { Summary: 'Builds both.', 'Done when': rows, 'Merge risk': risk.join('\n') } }));
+    status(jobs().find((j) => j.flow.run === runId && j.flow.step === 'build').job, { status: 'done', result: { summary: 'built', reason: null } });
+    poll();
+    return advanceFlowRun(runId);
+  };
+  const three = '- It builds: met.\n- It also builds: met.\n- It stays built: met.';
+  const opened = await batched(three, 100);
+  assert.deepEqual([opened.status, opened.pr], ['open', 7]);
+  assert.match(readFileSync(join(root, 'pr-body.md'), 'utf8'), /^Closes o\/r#1\nCloses o\/r#2\n\n/);
+  assert.equal(opened.batch.issues.join(), '2');
+  // One row short of the three items fails the step; a diff of 2 files past hardFiles 1 opens no pull request.
+  assert.match((await batched('- It builds: met.\n- It also builds: met.', 100)).steps.at(-1).reason, /fail the template check: done: 2 rows, the issue has 3 Done when items/);
+  const wide = await batched(three, 1);
+  assert.deepEqual([wide.pr, wide.outcome], [null, 'failed']);
+  assert.match(wide.steps.at(-1).reason, /changed 2 files, more than flow\.batch\.hardFiles 1/);
+});
+
 test('flow runner checks gate red: a failed check waits for the pull request follow-ups, whose head the run takes and whose green checks approve it, and fails the step once the poll handed the pull request to the owner', async () => {
   const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
   const before = readFileSync(join(watcher, 'jobs.json'), 'utf8');
@@ -1103,4 +1189,248 @@ test('flow runner continued branch: a run of an issue whose branch is on origin 
   const state = await advanceFlowRun(runId);
   assert.deepEqual([state.status, state.pr, git(origin, 'rev-parse', `refs/heads/${s.branch}`)], ['open', 7, head]);
   drop(looked, runId);
+});
+
+test('decision record: with decisions.target repo a critical run and a spec-step run add one numbered file under docs/decisions/, while off and plain routine runs add none', async () => {
+  const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  const baseCfg = start('checks').config;
+  const withTarget = (target) => ({ ...baseCfg, decisions: { target } });
+  const addedDecisions = (origin, branch) => git(origin, 'diff', '--name-only', '--diff-filter=A', 'main', branch).split('\n').filter((p) => /^docs\/decisions\/\d{4}-.+\.md$/.test(p));
+
+  // With decisions.target "repo", a critical run adds one numbered file under docs/decisions/ into its pull request.
+  const critStart = start('checks', { risk: 'critical', body: '**Goal:** Rotate signing keys safely.\n', config: withTarget('repo') });
+  const critOrigin = join(root, `origin-${n}`);
+  mkdirSync(join(critOrigin, 'docs', 'decisions'), { recursive: true });
+  writeFileSync(join(critOrigin, 'docs', 'decisions', '0003-existing.md'), '# 0003: Existing\n');
+  git(critOrigin, 'add', 'docs');
+  git(critOrigin, 'commit', '-q', '-m', 'existing adr');
+  gh({ origin: critOrigin, branch: critStart.branch, checks: [] });
+  const critRun = startFlowRun(critStart);
+  const critTree = flowWorktree(critRun);
+  git(critTree, 'commit', '-q', '--allow-empty', '-m', 'Critical work');
+  assert.equal((await advanceFlowRun(critRun)).pr, 7);
+  const critFiles = addedDecisions(critOrigin, critStart.branch);
+  assert.equal(critFiles.length, 1);
+  assert.match(critFiles[0], /^docs\/decisions\/0004-rotate-signing-keys-safely\.md$/);
+
+  // With decisions.target "off", a critical run adds none.
+  const offStart = start('checks', { risk: 'critical', body: '**Goal:** Off target.\n', config: withTarget('off') });
+  const offOrigin = join(root, `origin-${n}`);
+  gh({ origin: offOrigin, branch: offStart.branch, checks: [] });
+  const offRun = startFlowRun(offStart);
+  git(flowWorktree(offRun), 'commit', '-q', '--allow-empty', '-m', 'Critical off work');
+  assert.equal((await advanceFlowRun(offRun)).pr, 7);
+  assert.deepEqual(addedDecisions(offOrigin, offStart.branch), []);
+
+  // With decisions.target "repo", a routine run without a spec step or group adds none.
+  const plainStart = start('checks', { risk: 'routine', body: '**Goal:** Routine tweak.\n', config: withTarget('repo') });
+  const plainOrigin = join(root, `origin-${n}`);
+  gh({ origin: plainOrigin, branch: plainStart.branch, checks: [] });
+  const plainRun = startFlowRun(plainStart);
+  git(flowWorktree(plainRun), 'commit', '-q', '--allow-empty', '-m', 'Routine work');
+  assert.equal((await advanceFlowRun(plainRun)).pr, 7);
+  assert.deepEqual(addedDecisions(plainOrigin, plainStart.branch), []);
+
+  // With decisions.target "repo", a routine run whose template has a spec step adds one numbered file under docs/decisions/.
+  template('spec-shipped', 'spec', [
+    { id: 'spec', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'spec', agent: 'claude', model: 'opus', text: 'Write spec.', transitions: { ok: 'build', fail: 'failed' } },
+    skillStep('build', 'workspace', 'checks'),
+    { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'done', rejected: 'failed' } },
+    end('done', 'escalated'), end('failed', 'failed'),
+  ], { routine: { spec: true } });
+  const specStart = start('spec-shipped', { risk: 'routine', body: '**Goal:** Add caching layer.\n', config: withTarget('repo') });
+  const specOrigin = join(root, `origin-${n}`);
+  gh({ origin: specOrigin, branch: specStart.branch, checks: [] });
+  const specRun = startFlowRun(specStart);
+  await advanceFlowRun(specRun);
+  const [specStep] = localSteps(specRun, specStart.config, {});
+  assert.match(specStep.brief, /docs\/decisions\/0001-add-caching-layer\.md/);
+  specStep.end({ status: 'done', result: { summary: 'Use bounded LRU cache in memory.', reason: null } });
+  await advanceFlowRun(specRun);
+  const [buildStep] = localSteps(specRun, specStart.config, {});
+  writeFileSync(join(buildStep.tree, 'src', 'a.js'), 'cached\n');
+  git(buildStep.tree, 'add', 'src/a.js');
+  git(buildStep.tree, 'commit', '-q', '-m', 'Add cache');
+  buildStep.end({ status: 'done', result: { summary: 'Implemented LRU cache.', reason: null } });
+  assert.equal((await advanceFlowRun(specRun)).pr, 7);
+  const specFiles = addedDecisions(specOrigin, specStart.branch);
+  assert.equal(specFiles.length, 1);
+  assert.match(specFiles[0], /^docs\/decisions\/0001-add-caching-layer\.md$/);
+  const content = git(specOrigin, 'show', `${specStart.branch}:${specFiles[0]}`);
+  assert.match(content, /Use bounded LRU cache in memory\./);
+
+  drop(critRun, offRun, plainRun, specRun);
+});
+
+test('decision record group: issues linked by blocked-by or one cl:plan issue share one record whose first run writes it and whose later run writes none and holds it in its brief', async () => {
+  const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  template('group-shipped', 'build', [
+    skillStep('build', 'workspace', 'checks'),
+    { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'done', rejected: 'failed' } },
+    end('done', 'escalated'), end('failed', 'failed'),
+  ]);
+  const baseCfg = { ...start('group-shipped').config, decisions: { target: 'repo' } };
+  const addedDecisions = (origin, branch) => git(origin, 'diff', '--name-only', '--diff-filter=A', 'main', branch).split('\n').filter((p) => /^docs\/decisions\/\d{4}-.+\.md$/.test(p));
+
+  // 1) Group linked by blocked-by: issue #12 is blocked by #11.
+  const firstStart = start('group-shipped', { issue: 11, taskKeys: ['o/r#11'], branch: 'cedarloom/11-first', body: '**Goal:** Auth token format.\n', config: baseCfg });
+  const origin1 = join(root, `origin-${n}`);
+  gh({
+    origin: origin1,
+    branch: firstStart.branch,
+    checks: [],
+    answers: [
+      ['repos/o/r/issues/11/dependencies/blocking', JSON.stringify({ repo: 'o/r', number: 12, state: 'OPEN' })],
+      ['repos/o/r/issues/12/dependencies/blocked_by', JSON.stringify({ repo: 'o/r', number: 11, state: 'CLOSED' })],
+    ],
+  });
+  const firstRun = startFlowRun(firstStart);
+  await advanceFlowRun(firstRun);
+  const [build1] = localSteps(firstRun, baseCfg, {});
+  writeFileSync(join(build1.tree, 'src', 'a.js'), 'token v1\n');
+  git(build1.tree, 'add', 'src/a.js');
+  git(build1.tree, 'commit', '-q', '-m', 'Auth token format');
+  build1.end({ status: 'done', result: { summary: 'Signed Ed25519 bearer tokens.', reason: null } });
+  assert.equal((await advanceFlowRun(firstRun)).pr, 7);
+  const firstFiles = addedDecisions(origin1, firstStart.branch);
+  assert.equal(firstFiles.length, 1);
+  const groupRecordPath = firstFiles[0];
+  const groupRecordText = git(origin1, 'show', `${firstStart.branch}:${groupRecordPath}`);
+  assert.match(groupRecordText, /Signed Ed25519 bearer tokens\./);
+
+  // Merge first run's decision record onto main, then run the dependent issue #12 on a clone from origin1.
+  git(origin1, 'merge', '--ff-only', firstStart.branch);
+  const secondStart = start('group-shipped', { clone: firstStart.clone, issue: 12, taskKeys: ['o/r#12'], branch: 'cedarloom/12-second', body: '**Goal:** Verify auth tokens.\n', config: baseCfg });
+  gh({
+    origin: origin1,
+    branch: secondStart.branch,
+    checks: [],
+    answers: [
+      ['repos/o/r/issues/12/dependencies/blocked_by', JSON.stringify({ repo: 'o/r', number: 11, state: 'CLOSED' })],
+      ['repos/o/r/issues/11/dependencies/blocking', JSON.stringify({ repo: 'o/r', number: 12, state: 'OPEN' })],
+    ],
+  });
+  const secondRun = startFlowRun(secondStart);
+  await advanceFlowRun(secondRun);
+  const [build2] = localSteps(secondRun, baseCfg, {});
+  assert.ok(build2.brief.includes(groupRecordPath), build2.brief);
+  assert.ok(build2.brief.includes('Signed Ed25519 bearer tokens.'), build2.brief);
+  writeFileSync(join(build2.tree, 'src', 'a.js'), 'verify v1\n');
+  git(build2.tree, 'add', 'src/a.js');
+  git(build2.tree, 'commit', '-q', '-m', 'Verify tokens');
+  build2.end({ status: 'done', result: { summary: 'Verified Ed25519 tokens.', reason: null } });
+  assert.equal((await advanceFlowRun(secondRun)).pr, 7);
+  assert.deepEqual(addedDecisions(origin1, secondStart.branch), []);
+
+  // 2) Group listed in one cl:plan issue (#99 lists #21 and #22): trusted plan author joins the group; untrusted plan is ignored.
+  const planAnswers = [
+    ['--label cl:plan', JSON.stringify([{ number: 99, title: 'Plan: storage', state: 'OPEN', body: 'Split issues:\n- o/r#21\n- o/r#22\n', url: 'https://github.com/o/r/issues/99', labels: [{ name: 'cl:plan' }], createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', closedAt: null }])],
+    ['repos/o/r/issues/99', JSON.stringify({ author: 'me', association: 'OWNER', editors: [], body: 'Split issues:\n- o/r#21\n- o/r#22\n', at: '2026-12-01T00:00:00Z', url: 'https://github.com/o/r/issues/99', number: 99, title: 'Plan: storage', state: 'OPEN', labels: [{ name: 'cl:plan' }], repo: 'o/r', pullRequest: false })],
+  ];
+  const planFirstStart = start('group-shipped', { issue: 21, taskKeys: ['o/r#21'], branch: 'cedarloom/21-plan-a', body: '**Goal:** Storage schema.\n', config: baseCfg });
+  const origin2 = join(root, `origin-${n}`);
+  gh({ origin: origin2, branch: planFirstStart.branch, checks: [], answers: planAnswers });
+  const planFirstRun = startFlowRun(planFirstStart);
+  await advanceFlowRun(planFirstRun);
+  const [planBuild1] = localSteps(planFirstRun, baseCfg, {});
+  writeFileSync(join(planBuild1.tree, 'src', 'a.js'), 'schema\n');
+  git(planBuild1.tree, 'add', 'src/a.js');
+  git(planBuild1.tree, 'commit', '-q', '-m', 'Storage schema');
+  planBuild1.end({ status: 'done', result: { summary: 'Append-only JSONL storage.', reason: null } });
+  assert.equal((await advanceFlowRun(planFirstRun)).pr, 7);
+  const planFiles = addedDecisions(origin2, planFirstStart.branch);
+  assert.equal(planFiles.length, 1);
+
+  const planSecondStart = start('group-shipped', { clone: planFirstStart.clone, issue: 22, taskKeys: ['o/r#22'], branch: 'cedarloom/22-plan-b', body: '**Goal:** Storage reader.\n', config: baseCfg });
+  gh({ origin: origin2, branch: planSecondStart.branch, checks: [], answers: planAnswers });
+  const planSecondRun = startFlowRun(planSecondStart);
+  await advanceFlowRun(planSecondRun);
+  const [planBuild2] = localSteps(planSecondRun, baseCfg, {});
+  assert.ok(planBuild2.brief.includes(planFiles[0]), planBuild2.brief);
+  assert.ok(planBuild2.brief.includes('Append-only JSONL storage.'), planBuild2.brief);
+  writeFileSync(join(planBuild2.tree, 'src', 'a.js'), 'reader\n');
+  git(planBuild2.tree, 'add', 'src/a.js');
+  git(planBuild2.tree, 'commit', '-q', '-m', 'Storage reader');
+  planBuild2.end({ status: 'done', result: { summary: 'Reads JSONL storage.', reason: null } });
+  assert.equal((await advanceFlowRun(planSecondRun)).pr, 7);
+  assert.deepEqual(addedDecisions(origin2, planSecondStart.branch), []);
+
+  drop(firstRun, secondRun, planFirstRun, planSecondRun);
+});
+
+test('decision record change asks once: a later run that changes a group decision asks the owner once at the needsHuman level, recorded in its run journal', async () => {
+  const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  const recordPath = 'docs/decisions/0001-queue-format.md';
+  const groupAnswers = [
+    ['repos/o/r/issues/32/dependencies/blocked_by', JSON.stringify({ repo: 'o/r', number: 31, state: 'CLOSED' })],
+  ];
+  const makeGroupRepo = () => {
+    const dir = clone(), origin = join(root, `origin-${n}`);
+    mkdirSync(join(origin, 'docs', 'decisions'), { recursive: true });
+    writeFileSync(join(origin, recordPath), '# 0001: Queue format\n\nIssues: o/r#31, o/r#32\n\n## Decision\n\nUse FIFO queue.\n');
+    git(origin, 'add', 'docs');
+    git(origin, 'commit', '-q', '-m', 'group decision');
+    return { dir, origin };
+  };
+  const cfgWithQuestions = (questions) => {
+    const base = start('checks').config;
+    return { ...base, decisions: { target: 'repo' }, answers: { ...base.answers, questions } };
+  };
+
+  // At needsHuman elevated, an elevated run that changes the group decision asks the owner once, recorded in its run journal.
+  const { dir: dir1, origin: origin1 } = makeGroupRepo();
+  const askCfg = cfgWithQuestions({ routine: 'notify', elevated: 'ask', critical: 'ask' });
+  const askStart = start('checks', { clone: dir1, issue: 32, taskKeys: ['o/r#32'], branch: 'cedarloom/32-change', risk: 'elevated', config: askCfg });
+  gh({ origin: origin1, branch: askStart.branch, checks: [], answers: groupAnswers });
+  const askRun = startFlowRun(askStart);
+  const askTree = flowWorktree(askRun);
+  writeFileSync(join(askTree, recordPath), '# 0001: Queue format\n\nIssues: o/r#31, o/r#32\n\n## Decision\n\nSwitch to priority queue.\n');
+  git(askTree, 'add', recordPath);
+  git(askTree, 'commit', '-q', '-m', 'Change group decision');
+  // First advance asks once and waits; repeated advances while unanswered ask no second time and push no PR.
+  for (let i = 0; i < 3; i++) {
+    const st = await advanceFlowRun(askRun);
+    assert.equal(st.status, 'open');
+    assert.equal(st.pr, null);
+  }
+  const askedEvents = readJournal(askRun).events.filter((e) => e.event === 'question.asked');
+  assert.equal(askedEvents.length, 1);
+  assert.equal(askedEvents[0].questionId, 'decision-change');
+  assert.match(askedEvents[0].prompt, /docs\/decisions\/0001-queue-format\.md/);
+  // Once the owner approves, the run proceeds to open its PR without asking again.
+  appendEvent(askRun, { event: 'question.answered', questionId: 'decision-change', answer: 'Approve decision change', actor: 'owner' });
+  const resumed = await advanceFlowRun(askRun);
+  assert.equal(resumed.pr, 7);
+  assert.equal(readJournal(askRun).events.filter((e) => e.event === 'question.asked').length, 1);
+
+  // At needsHuman critical (routine does not ask), a routine run that changes the group decision asks nothing.
+  const { dir: dir2, origin: origin2 } = makeGroupRepo();
+  const noAskCfg = cfgWithQuestions({ routine: 'notify', elevated: 'notify', critical: 'ask' });
+  const noAskStart = start('checks', { clone: dir2, issue: 32, taskKeys: ['o/r#32'], branch: 'cedarloom/32-routine', risk: 'routine', config: noAskCfg });
+  gh({ origin: origin2, branch: noAskStart.branch, checks: [], answers: groupAnswers });
+  const noAskRun = startFlowRun(noAskStart);
+  const noAskTree = flowWorktree(noAskRun);
+  writeFileSync(join(noAskTree, recordPath), '# 0001: Queue format\n\nIssues: o/r#31, o/r#32\n\n## Decision\n\nRoutine change.\n');
+  git(noAskTree, 'add', recordPath);
+  git(noAskTree, 'commit', '-q', '-m', 'Routine decision update');
+  assert.equal((await advanceFlowRun(noAskRun)).pr, 7);
+  assert.equal(readJournal(noAskRun).events.filter((e) => e.event === 'question.asked').length, 0);
+
+  // Unrecognized or negative answers fail closed (e.g. "B" or "Decline" rejects without opening a PR).
+  const { dir: dir3, origin: origin3 } = makeGroupRepo();
+  const rejStart = start('checks', { clone: dir3, issue: 32, taskKeys: ['o/r#32'], branch: 'cedarloom/32-reject', risk: 'elevated', config: askCfg });
+  gh({ origin: origin3, branch: rejStart.branch, checks: [], answers: groupAnswers });
+  const rejRun = startFlowRun(rejStart);
+  const rejTree = flowWorktree(rejRun);
+  writeFileSync(join(rejTree, recordPath), '# 0001: Queue format\n\nIssues: o/r#31, o/r#32\n\n## Decision\n\nRejected change.\n');
+  git(rejTree, 'add', recordPath);
+  git(rejTree, 'commit', '-q', '-m', 'Rejected update');
+  assert.equal((await advanceFlowRun(rejRun)).pr, null);
+  appendEvent(rejRun, { event: 'question.answered', questionId: 'decision-change', answer: 'B', actor: 'owner' });
+  const failed = await advanceFlowRun(rejRun);
+  assert.equal(failed.outcome, 'failed');
+  assert.equal(failed.pr, null);
+  assert.equal(readJournal(rejRun).events.filter((e) => e.event === 'question.asked').length, 1);
+
+  drop(askRun, noAskRun, rejRun);
 });

@@ -88,23 +88,23 @@ export class WorkerLimiter {
   }
 }
 
-export type StepOutcome = {
+type StepOutcome = {
   outcome: TransitionOutcome;
   output?: unknown;
 };
 
-export type MergeOutcome = StepOutcome & {
+type MergeOutcome = StepOutcome & {
   selectedIndex?: number | undefined;
 };
 
 // A handler's answer that its step waits on something outside the process, such as a job or an owner's gate: advanceFlow stops the
 // step's branch there and calls the handler again on its next call; executeFlow refuses it.
 export const STEP_PENDING: unique symbol = Symbol('cedarloom.flow.stepPending');
-export type Pending = typeof STEP_PENDING;
+type Pending = typeof STEP_PENDING;
 
 // Where a handler's step ran: branchPath names the parallel branches it ran in, outermost first, each "<parallel step>:<branch>";
 // target, a fanOut target's index.
-export type WaitingStep = { step: string; branchPath: string[]; target?: number | undefined };
+type WaitingStep = { step: string; branchPath: string[]; target?: number | undefined };
 // A step a handler ended, as onComplete gives it and advanceFlow's completed takes it back, in the order the steps ended. A handler
 // that threw gives error, which a replay throws again, so a branch fails as it did.
 export type CompletedStep = WaitingStep & ({ outcome: TransitionOutcome; output?: unknown; selectedIndex?: number | undefined } | { error: string });
@@ -113,7 +113,7 @@ export type LeafFlowStep = AgentFlowStep | ScriptFlowStep | GateFlowStep;
 
 // occurrence: 1 the first time the run reaches the step at its branchPath (and target), 2 the next time a loop brings it back, so a
 // waiting handler finds the job it started for this occurrence.
-export type StepRunContext = {
+type StepRunContext = {
   step: LeafFlowStep;
   branchId: string | null;
   branchPath: readonly string[];
@@ -121,7 +121,7 @@ export type StepRunContext = {
   writeAccess: WriteAccess;
 };
 
-export type FanOutTargetContext = {
+type FanOutTargetContext = {
   step: FanOutFlowStep;
   branchId: string | null;
   branchPath: readonly string[];
@@ -132,7 +132,7 @@ export type FanOutTargetContext = {
   writeAccess: WriteAccess;
 };
 
-export type FanOutTargetResult = {
+type FanOutTargetResult = {
   index: number;
   agent: Agent;
   model: string;
@@ -154,7 +154,7 @@ export type MergeRunContext = {
   writeAccess: WriteAccess;
 };
 
-export type BranchRunResult = {
+type BranchRunResult = {
   branchId: string;
   status: 'ok' | 'fail';
   terminalStepId: string | null;
@@ -163,7 +163,7 @@ export type BranchRunResult = {
   error?: string | undefined;
 };
 
-export type FlowStepTrace = {
+type FlowStepTrace = {
   stepId: string;
   kind: FlowStep['kind'];
   outcome?: TransitionOutcome | TerminalOutcome | undefined;

@@ -1,5 +1,6 @@
 import { NativeSelect } from '@mantine/core';
 import type { ReactNode } from 'react';
+import { text } from './message.ts';
 
 /** A select named `name` of `values`, each shown by `label`; it answers only a value of them. */
 export const Choice = <T extends string>({
@@ -26,5 +27,26 @@ export const Choice = <T extends string>({
       const picked = values.find((option) => option === event.currentTarget.value);
       if (picked !== undefined) choose(picked);
     }}
+  />
+);
+
+/** The window select of a view: one of `windows`, each shown as its span. */
+export const WindowChoice = <T extends string>({
+  name,
+  since,
+  windows,
+  choose,
+}: {
+  name: string;
+  since: T;
+  windows: readonly T[];
+  choose: (value: T) => void;
+}): ReactNode => (
+  <Choice
+    name={name}
+    value={since}
+    values={windows}
+    label={(value) => text('ui.choices.since', { since: value })}
+    choose={choose}
   />
 );

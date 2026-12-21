@@ -64,6 +64,33 @@ A pick tries the routes in this order and takes the first that is configured, se
 
 An OpenCode worker of a graded build runs the grade's first open model a route takes ([Start order](../watcher/start-order.md#candidate-order)). Each OpenCode session searches the routes once when it starts, and its model line names the route's OpenCode model, such as `openrouter/z-ai/glm-5.3`, for each graded role, and the agent's default model where no model of the grade has a route.
 
+## Model servers
+
+A model server serves one open model on a GPU machine while routine jobs use it, for an OpenCode provider id whose models a local OpenCode worker runs. The built-in one is the [Colab model server](colab.md), as `colab`; an approved extension may provide others ([Extension model servers](#extension-model-servers)). A routine job runs on one where `models.build.routine` lists its model, `{ "agent": "opencode", "model": "<provider id>/<model>" }`, before the models that take a job while it cannot.
+
+- A routine job planned for a server takes the first listed server that is free. It starts the server where it is down and waits while it starts, and only where this machine has room for one more worker under its worker cap, memory and disk. It then runs as a local OpenCode worker through your `session` provider, in a worktree on this machine, and commits and pushes as any worker does.
+- A start that fails sends routine jobs to the level's other models, another free server first, for 30 minutes.
+- One routine job uses a server at a time; another meanwhile takes the level's next model. A server stops on the first poll with no routine job running on it or waiting for it, and at `cedarloom stop`.
+- Elevated and critical work, fixes of a red default branch, retries, judges and continued workers never run on a model server.
+
+### Extension model servers
+
+The user config's `modelServers` maps an OpenCode provider id to the model server of an approved extension, `<extension id>/<provider>` ([Extensions](../../site/docs/extensions.mdx)). Only the user config sets it, and `colab` names the built-in server, so it is no key here:
+
+```json
+{ "modelServers": { "gpu": "gpu-ext/vllm" } }
+```
+
+The extension's provider declares the `model` capability and keeps core's schema for it ([`model.schema.json`](../../cli/contract/providers/model.schema.json)), whose answers the watcher checks:
+
+| Subcommand | Gets | Prints |
+|---|---|---|
+| `up` | `{ "model": "<model>" }`, the candidate's model after its provider id | `{ "started": true }` once the start runs, which goes on detached and serves the model also where the server is up with another one, or `{ "started": false, "reason" }` |
+| `status` | nothing | `{ "state": "up", "model" }`, `{ "state": "starting" }` or `{ "state": "down" }` |
+| `down` | nothing | `{ "stopped": true }` or `{ "stopped": false, "reason" }`, ending a start still running |
+
+`up` and `status` end within the extension time limit, 30 seconds, and `down` within 90 seconds. The watcher reads `status` on each poll while the server starts: `up` with the model takes the job, `down` or 60 minutes of `starting` fails the start, and a start it did not ask for is waited for the same way. It records each server it asks to start until its `down` answers, so a watcher restart, a server taken out of `modelServers` or pointed elsewhere, and `cedarloom stop` still stop it; after a `down` that fails, the next comes 5 minutes later. Your OpenCode config holds the provider id with the server's endpoint ([Enable a provider](#enable-a-provider)).
+
 ## Extension batch providers
 
 An approved extension may provide a batch provider: its manifest declares it with `"capability": "batch"` ([Extensions](../../site/docs/extensions.mdx)), and a judge candidate names it as `{ "agent": "opencode", "model": "<extension id>/<provider>/<Hugging Face repo id>" }`, four parts where a built-in batch provider's model has three. A four-part model counts as one only where an installed extension's manifest declares that batch provider, so a hosted OpenCode model of four parts stays no batch judge. The judge then sends all of a pass's prompts to its `run` subcommand at once, as it does to the `colab` batch provider ([Monitor](../monitor.md#rubric-scores)). Core checks what `run` takes and prints against its schema, `providers/batch/extension.schema.json`, published as `cli/contract/providers/batch.schema.json`:

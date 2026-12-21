@@ -1,4 +1,5 @@
 import type { Check, CiRun } from '../providers/tracker/contract.mts';
+import { sameRepo } from '../shared/repository.mts';
 
 // The check states of a pull request head, as the watcher reads them (docs/watcher/follow-ups.md#merge).
 const GOOD = ['SUCCESS', 'SKIPPED', 'NEUTRAL'];
@@ -31,7 +32,7 @@ export const checkKey = (c: Check): string => (c.workflow === null ? `status\n${
 // newer run decides. Once that run completes, its own checks start later and count (checkStates). runs: the head's CI runs, of which
 // those a fork started are left out; run ids only grow.
 export function superseded(checks: Check[], runs: CiRun[], repo: string): Check[] {
-  const mine = runs.filter((r) => r.headRepository?.toLowerCase() === repo.toLowerCase());
+  const mine = runs.filter((r) => sameRepo(r.headRepository, repo));
   const byId = new Map(mine.map((r) => [r.id, r]));
   return checks.map((c) => {
     const run = c.runId === null ? undefined : byId.get(c.runId);
@@ -48,6 +49,6 @@ export function ownChecks(checks: Check[], repo: string, headOf: (run: number) =
     if (!c.workflow || c.runId === null) return [c];
     const head = headOf(c.runId);
     if (head === null) return [{ ...c, state: 'pending' as const, conclusion: null }];
-    return head.toLowerCase() === repo.toLowerCase() ? [c] : [];
+    return sameRepo(head, repo) ? [c] : [];
   });
 }

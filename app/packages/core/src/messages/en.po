@@ -4,128 +4,8 @@ msgstr ""
 "Language: en\n"
 
 #. js-lingui-explicit-id
-msgid "store.version-unsupported"
-msgstr "The CedarLoom state store has version {found}, and this version of CedarLoom reads only version {supported}."
-
-#. js-lingui-explicit-id
-msgid "store.locked"
-msgstr "The CedarLoom state store {path} is in use by another CedarLoom process, for example a running cedarloom-app. Stop it, or make the change from the UI."
-
-#. js-lingui-explicit-id
-msgid "store.unreadable"
-msgstr "The CedarLoom state store {path} cannot be read or written."
-
-#. js-lingui-explicit-id
-msgid "plan.file-changed"
-msgstr "{path} changed after CedarLoom read it, so CedarLoom did not overwrite it. Review the file, then run the command again."
-
-#. js-lingui-explicit-id
-msgid "plan.stale"
-msgstr "The plan changed since it was shown. Review the new plan before you apply it."
-
-#. js-lingui-explicit-id
-msgid "plan.path-outside-roots"
-msgstr "{path} is outside the folders CedarLoom writes to (.claude/ and .cedarloom/workflows/)."
-
-#. js-lingui-explicit-id
-msgid "plan.symlink"
-msgstr "{path} is a symbolic link. CedarLoom does not write through links."
-
-#. js-lingui-explicit-id
-msgid "plan.not-text"
-msgstr "{path} is not a UTF-8 text file of at most 16 MiB, or CedarLoom may not read it. CedarLoom writes only text files it can read."
-
-#. js-lingui-explicit-id
-msgid "plan.text-mismatch"
-msgstr "The new text of {path} does not match the plan's hash, so the plan cannot be applied. Make the plan again."
-
-#. js-lingui-explicit-id
-msgid "plan.name-too-long"
-msgstr "The path of {path} leaves no room for the temporary names CedarLoom writes beside it, so the plan cannot be applied. Use shorter names, or a project folder with a shorter path."
-
-#. js-lingui-explicit-id
-msgid "plan.path-nested"
-msgstr "{path} and another path of the plan use one name as both a file and a folder, so the plan cannot be applied."
-
-#. js-lingui-explicit-id
-msgid "plan.path-through-file"
-msgstr "A folder on the way to {path} is a file, so CedarLoom cannot write {path}."
-
-#. js-lingui-explicit-id
-msgid "plan.folder-denied"
-msgstr "The permissions of {denied} keep CedarLoom from reading or writing {path}, so it leaves {path} as it is. Check those permissions, then try again."
-
-#. js-lingui-explicit-id
-msgid "plan.name-not-portable"
-msgstr "{path} holds a name Windows does not keep as written (one with < > \" | ? * or a control character, a trailing dot or space, or a device name such as NUL), so the plan cannot be applied."
-
-#. js-lingui-explicit-id
-msgid "plan.spelling-clash"
-msgstr "{path} and {other} differ only in letter case or Unicode form, and this volume keeps them as two files. CedarLoom treats them as one path, so the plan cannot be applied."
-
-#. js-lingui-explicit-id
-msgid "apply.no-hard-links"
-msgstr "{path} is on a volume without hard links, such as exFAT, FAT or some network shares. CedarLoom needs them to replace a file, or put one back, without leaving it half written. Move the project to a volume with hard links, such as APFS, NTFS or ext4."
-
-#. js-lingui-explicit-id
-msgid "apply.backup-failed"
-msgstr "The backup of {path} failed ({cause, select, mismatch {the backup did not match the file when read back} other {{cause}}}), so change {change} stopped and the file was not changed."
-
-#. js-lingui-explicit-id
-msgid "apply.write-mismatch"
-msgstr "{path} does not match the plan after the write. Change {change} stopped; the Changes view of cedarloom-app shows which steps were written."
-
-#. js-lingui-explicit-id
-msgid "apply.recovered"
-msgstr "{path} was left from the interrupted change {change} and was settled."
-
-#. js-lingui-explicit-id
-msgid "apply.unsettled"
-msgstr "The interrupted change {change} is not settled yet at {path}, so nothing was changed. Check that CedarLoom may change the files there and that no link is on the way, then try again."
-
-#. js-lingui-explicit-id
-msgid "recovery.skipped"
-msgstr "{path} was left from the interrupted change {change} and could not be settled: the filesystem refused a change there, or a link is on the way. No change is made until it is settled."
-
-#. js-lingui-explicit-id
-msgid "change.not-found"
-msgstr "No change with the id {change}."
-
-#. js-lingui-explicit-id
-msgid "change.already-undone"
-msgstr "Change {change} was already undone by change {by}."
-
-#. js-lingui-explicit-id
-msgid "undo.replaced"
-msgstr "Change {change} was undone again later by change {by}, so an older undo of it can no longer be brought back."
-
-#. js-lingui-explicit-id
-msgid "undo.file-changed"
-msgstr "{path} was edited after the change, so undo would lose that edit. Nothing was restored."
-
-#. js-lingui-explicit-id
-msgid "undo.result-kept"
-msgstr "{path} is still as change {change} left it, and this undo would leave change {change} counted as undone. Nothing was restored."
-
-#. js-lingui-explicit-id
-msgid "undo.backup-missing"
-msgstr "The backup of {path} is missing, so the change cannot be undone."
-
-#. js-lingui-explicit-id
-msgid "undo.backup-changed"
-msgstr "The backup of {path} no longer matches its recorded hash, so the change cannot be undone."
-
-#. js-lingui-explicit-id
-msgid "undo.unsettled"
-msgstr "Change {unsettled} is still running, or it was interrupted and is not settled yet, so no undo of change {change} is planned. Wait for it to end, or choose Settle to settle an interrupted change and plan the undo again."
-
-#. js-lingui-explicit-id
 msgid "node.version-unsupported"
 msgstr "Node.js {found} is running; CedarLoom needs Node.js {required}."
-
-#. js-lingui-explicit-id
-msgid "project.path-unresolvable"
-msgstr "The real path of {path} cannot be resolved, so CedarLoom cannot tell which state store belongs to this project. Nothing was changed."
 
 #. js-lingui-explicit-id
 msgid "project.clone-unknown"
@@ -396,6 +276,10 @@ msgid "attention.check-warned"
 msgstr "The check {check} warns: {detail}"
 
 #. js-lingui-explicit-id
+msgid "attention.health"
+msgstr "The health check {check} reads {value}, against {threshold}."
+
+#. js-lingui-explicit-id
 msgid "attention.job-capped"
 msgstr "The job {job} on {at} stopped at its usage cap."
 
@@ -450,6 +334,14 @@ msgstr "No flow trigger named {name} is configured."
 #. js-lingui-explicit-id
 msgid "trigger.refused"
 msgstr "cedarloom triggers did not run for {name}: {reason}"
+
+#. js-lingui-explicit-id
+msgid "history.not-found"
+msgstr "No action of {target} at {at} is in the history."
+
+#. js-lingui-explicit-id
+msgid "history.not-revertable"
+msgstr "The change to {target} cannot be reverted here: only an edit of the user config can, and not one whose value was a secret or was not set before."
 
 #. js-lingui-explicit-id
 msgid "run.unknown"

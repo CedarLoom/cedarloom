@@ -1,4 +1,4 @@
-import { ChoiceLevel, ChoiceQuery, ChoiceRisk, type CostWindow, MeasureWindow } from '@cedarloom/core';
+import { ChoiceLevel, ChoiceQuery, ChoiceRisk, type CostWindow, HistoryQuery, MeasureWindow } from '@cedarloom/core';
 import { AXES, type Axis } from './bench-measures.ts';
 import { INBOX_PICKS, type InboxPick } from './inbox-rows.ts';
 import { ORDER_NAMES, type Order, PERIOD_NAMES, type Period, STATUS_NAMES, type Status } from './task-measures.ts';
@@ -95,9 +95,21 @@ export const benchSearch = (search: Record<string, unknown>): BenchSearch => ({
   y: oneOf(AXES, search['y']),
 });
 
-/** The watched repository whose clone Changes or Settings shows; Changes keeps it to a change and back. */
-export type ChangesSearch = { clone?: string | undefined };
-export const changesSearch = (search: Record<string, unknown>): ChangesSearch => ({ clone: named(search['clone']) });
+/** The watched repository whose clone Settings shows. */
+export type CloneSearch = { clone?: string | undefined };
+export const cloneSearch = (search: Record<string, unknown>): CloneSearch => ({ clone: named(search['clone']) });
+
+/** The window of History and the actor and kind it keeps, every one where none is named. */
+export type HistorySearch = {
+  since?: HistoryQuery['since'] | undefined;
+  actor?: 'cli' | 'app' | 'watcher' | undefined;
+  kind?: 'action' | 'task' | 'choice' | undefined;
+};
+export const historySearch = (search: Record<string, unknown>): HistorySearch => ({
+  since: oneOf(HistoryQuery.shape.since.options, search['since']),
+  actor: oneOf(['cli', 'app', 'watcher'] as const, search['actor']),
+  kind: oneOf(['action', 'task', 'choice'] as const, search['kind']),
+});
 
 const asNumber = (value: unknown): number => {
   if (typeof value === 'number') return value;

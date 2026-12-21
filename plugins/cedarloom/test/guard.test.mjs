@@ -1270,6 +1270,25 @@ test('guard: a session writes neither the user config nor overrides.json, by she
     ['NotebookEdit', { notebook_path: config, new_source: '' }],
   ]) assert.match(await tool(name, input) ?? '', /refused a write of a file only the owner writes/, `${name} ${JSON.stringify(input)}`);
   assert.equal(await tool('Write', { file_path: join(home, 'notes.md'), content: 'x' }), null);
+  // Codex's apply_patch and OpenCode's write, edit and patch: the path they name, and each file a patch's header names.
+  const patch = (header, path) => `*** Begin Patch\n*** ${header}: ${path}\n@@\n-a\n+b\n*** End Patch\n`;
+  for (const [name, input] of [
+    ['apply_patch', { command: patch('Update File', '.config/cedarloom/cedarloom.json') }],
+    ['apply_patch', { command: `*** Begin Patch\n*** Update File: notes.md\n*** Move to: ${config}\n*** End Patch\n` }],
+    ['apply_patch', { command: `*** Begin Patch\n  *** Add File: ${config}\n+{}\n*** End Patch\n` }],
+    ['write', { path: config, content: '{}' }],
+    ['edit', { path: '.config/cedarloom/cedarloom.json', oldString: 'a', newString: 'b' }],
+    ['patch', { patchText: patch('Delete File', config) }],
+    // Spaces, a tab or U+0085 around the path, which the hosts trim.
+    ['patch', { patchText: patch('Add File', ` ${config}`) }],
+    ['patch', { patchText: `*** Begin Patch\n*** Update File:\t${config}  \n*** End Patch\n` }],
+    ['apply_patch', { command: `*** Begin Patch\n\u0085*** Update File: ${config}\u0085\n*** End Patch\n` }],
+    // A header without a path does not swallow the next one.
+    ['patch', { patchText: `*** Begin Patch\n*** Add File: \r\n*** Update File: ${config}\r\n*** End Patch\n` }],
+  ]) assert.match(await tool(name, input) ?? '', /refused a write of a file only the owner writes/, `${name} ${JSON.stringify(input)}`);
+  // A patch is no shell command, so one of another file passes.
+  assert.equal(await tool('apply_patch', { command: patch('Update File', 'notes.md') }), null);
+  assert.equal(await tool('patch', { patchText: patch('Add File', join(home, 'notes.md')) }), null);
   // A user config linked to a dotfiles copy: its target is the owner's file too.
   const dotfiles = join(home, 'dotfiles');
   mkdirSync(dotfiles);

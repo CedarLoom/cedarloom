@@ -15,6 +15,7 @@ import { ProposalsView } from './proposals.tsx';
 import type { components } from './openapi.d.ts';
 import { RateChart } from './rate-chart.tsx';
 import { ServerScoped, useMeasureQuery } from './repo-scope.tsx';
+import { ScoreMany } from './score-many.tsx';
 import { Section } from './section.tsx';
 import { numberText, percentText, timeText, tokensText } from './task-format.ts';
 import { Tiles } from './tiles.tsx';
@@ -180,6 +181,9 @@ const Scores = ({ client, watched }: { client: Api; watched: WatchedRepos }): Re
           </ServerScoped>
         )}
       </Load>
+      <Section title={text('ui.kaizen.section', { section: 'unscored' })}>
+        <ScoreMany client={client} />
+      </Section>
       <Section title={text('ui.kaizen.section', { section: 'causes' })}>
         <Load
           key={`improvements ${since}`}

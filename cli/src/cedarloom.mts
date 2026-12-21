@@ -4,11 +4,12 @@
 // but doctor's cache of the CedarLoom Directory's data and of the day's usage scan (doctor.mts), the status line's counts and the
 // head repository of each run todo read (todo.mts).
 import { spawn, type SpawnSyncOptions } from 'node:child_process';
-import { chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
+import { writeFileAtomic } from './atomic.mts';
 import { changeOf, type ConfigChange, record } from './actions.mts';
 import { run, runLine } from './process.mts';
 import { AGENTS, type Command, type Doc, edit, isObject, keyOf, parse, REPO, same, Usage, USAGE } from './command.mts';
@@ -101,16 +102,16 @@ function write(c: Command | Command[], planned?: Buffer | null, quiet = false) {
   } finally {
     rmSync(check, { recursive: true, force: true });
   }
-  // Onto a link's target, so a linked user config (dotfiles, say) stays a link. The project config is replaced in place, through a
-  // temporary file that must not exist yet, so a link the clone holds there is never followed.
+  // Onto a link's target, so a linked user config (dotfiles, say) stays a link. The project config is replaced in place, so a link
+  // the clone holds there is replaced, not followed.
   let target = file;
   if (scope !== 'project') try { target = realpathSync(file); } catch { mkdirSync(dirname(file), { recursive: true, mode: 0o700 }); }
   // config set and setup keep the file they replace, as read above, beside it with its mode; a crash leaves the older backup whole.
   // The new file keeps that mode too, so a config the user made private (it can hold tokens and a signing key) stays private; a
   // user config written for the first time is the user's alone, in a folder created for them alone.
   const backup = (!one || one.name === 'config set') && old ? `${target}.bak` : undefined;
-  if (backup && old) replaceFile(`${backup}.tmp`, backup, old.bytes, scope === 'project', old.mode);
-  replaceFile(`${target}.tmp`, target, next, scope === 'project', old?.mode ?? (scope === 'project' ? undefined : 0o600));
+  if (backup && old) writeFileAtomic(backup, old.bytes, old.mode);
+  writeFileAtomic(target, next, old?.mode ?? (scope === 'project' ? undefined : 0o600));
   configChange = changeOf(scope, c, before, edited, section, repo);
   if (!quiet) {
     console.log(`written: ${file}`);
@@ -168,26 +169,6 @@ function triggerOverrides(name: string, login?: string): string[] {
   const project = join(process.cwd(), 'cedarloom.json');
   if (existsSync(project) && lstatSync(project).isFile() && sets(readJson(project))) found.push(`flow.triggers.${name} in ${project}`);
   return found;
-}
-
-// Writes data in full to temporary, which must not exist yet where exclusive, then renames it onto target, so target is never
-// part-written. Only a temporary file this run created is removed, so a failed write leaves none to refuse the next one.
-function replaceFile(temporary: string, target: string, data: string | Buffer, exclusive: boolean, mode?: number) {
-  // Created with its mode, never wider first: a reader that opened it while wider would keep that access. A leftover temporary file
-  // outside the project goes first, as its mode is not ours.
-  if (!exclusive) rmSync(temporary, { force: true });
-  const fd = openSync(temporary, 'wx', mode ?? 0o666);
-  try {
-    try {
-      if (mode !== undefined) fchmodSync(fd, mode);
-      writeFileSync(fd, data);
-      fsyncSync(fd);
-    } finally { closeSync(fd); }
-    renameSync(temporary, target);
-  } catch (e) {
-    rmSync(temporary, { force: true });
-    throw e;
-  }
 }
 
 // Wakes an installed watcher for a poll; the file is written, so a failed wake only delays the change to its next poll.
@@ -426,12 +407,13 @@ async function liveCounts(print: boolean): Promise<Counts | null> {
   const steps = await openSteps((text) => { notRead += 1; warn(text); });
   const summary = { at: new Date().toISOString(), running: watcher<Job[]>('list').filter((j) => j.status === 'running' || j.status === 'taken').length, steps: steps.length, next: next ? whatOf(next) : null, red: [...watcherNotes().values()].filter((n) => n.hold === 'merges').map((n) => `${n.key}: ${n.text}`) };
   const file = statusFile();
-  const own = `${file}.${process.pid}`;
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  writeFileSync(own, JSON.stringify(summary));
-  const line = print ? statusPrint([own]) : null;
-  if (notRead) rmSync(own);
-  else renameSync(own, file);
+  // Counts that were not all read replace no file: the line is made from a copy that goes after it.
+  const scratch = notRead && print ? mkdtempSync(join(tmpdir(), 'cedarloom-')) : undefined;
+  const shown = scratch ? join(scratch, 'status-line.json') : file;
+  if (!notRead || scratch) writeFileAtomic(shown, JSON.stringify(summary));
+  let line: ReturnType<typeof statusPrint> | null;
+  try { line = print ? statusPrint([shown]) : null; } finally { if (scratch) rmSync(scratch, { recursive: true, force: true }); }
   if (line && line.status !== 0) throw new Error(line.stderr || 'the plugin\'s status line failed');
   if (line) process.stdout.write(line.stdout);
   return notRead ? null : summary;
@@ -1391,7 +1373,7 @@ async function overview(since: number) {
     const found = lookup(b.repo, i.number);
     if (found !== undefined && found.state !== 'OPEN') return [];
     const open = blocking.get(`${b.repo}#${i.number}`.toLowerCase())?.filter((x) => x.state === 'OPEN');
-    const refOf = (x: { repo: string; number: number }) => `${x.repo.toLowerCase() === b.repo.toLowerCase() ? '' : x.repo}#${x.number}`;
+    const refOf = (x: { repo: string; number: number }) => `${same(x.repo, b.repo) ? '' : x.repo}#${x.number}`;
     return [{ ...i, hold: own === undefined || own instanceof Error ? null : i.labels.some((l) => same(l, own.deferred)), blocks: open?.length ?? null, blocking: open?.map(refOf) ?? null }];
   }) }));
   return { since: from, health, limits: (s['scopes'] as Scope[] | undefined) ?? [], waits, actions, inProgress: inProgressJobs, pullRequests, merged, held, ready, next: order.slice(0, 10) };
@@ -1665,18 +1647,25 @@ async function main(c: Command) {
       return c.json ? process.stdout.write(out.stdout) : printScores(JSON.parse(out.stdout) as ScoreReport);
     }
     case 'score': {
-      const out = run(process.execPath, [pluginScript('monitor', 'score.mts'), '--task', c.target, ...(c.dryRun ? ['--dry-run'] : [])], { maxBuffer: 2 ** 30 });
+      const args = c.unscored ? ['--unscored', ...(c.since === undefined ? [] : ['--since', c.since]), ...(c.repo === undefined ? [] : ['--repo', c.repo])] : c.targets.flatMap((t) => ['--task', t]);
+      const out = run(process.execPath, [pluginScript('monitor', 'score.mts'), ...args, ...(c.dryRun ? ['--dry-run'] : [])], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the score script failed');
       // A judge call that failed is logged and skipped: its line goes on.
       process.stderr.write(out.stderr);
       if (c.json) return process.stdout.write(out.stdout);
-      const answer = JSON.parse(out.stdout) as { jobs?: { job: string | null; scorers: string[]; tokens: number }[]; tokens?: number; rows?: { job: string | null; scorer: string; label: string; score: number; passed: boolean; reason: string }[] };
-      if (answer.jobs) {
-        for (const j of answer.jobs) console.log(printable(`${j.job ?? 'session'}: ${j.scorers.join(', ')} (about ${j.tokens} tokens)`));
-        return console.log(`${answer.jobs.length ? `about ${answer.tokens ?? 0} input tokens in all` : 'nothing to grade'}: a dry run, no judge call`);
+      type Answer = { task: string; jobs?: { job: string | null; scorers: string[]; tokens: number }[]; tokens?: number; rows?: { job: string | null; scorer: string; label: string; score: number; passed: boolean; reason: string }[]; error?: string };
+      const parsed = JSON.parse(out.stdout) as Answer | { tasks: Answer[]; tokens?: number };
+      const tasks = 'tasks' in parsed ? parsed.tasks : [parsed];
+      if (!tasks.length && !c.dryRun) console.log('no unscored task');
+      for (const t of tasks) {
+        const lines = [...(t.jobs ?? []).map((j) => `${j.job ?? 'session'}: ${j.scorers.join(', ')} (about ${j.tokens} tokens)`), ...(t.rows ?? []).map((r) => `${r.job ?? 'session'}: ${r.scorer} ${r.label} (${r.score}${r.passed ? ', passed' : ''}): ${r.reason}`)];
+        const head = tasks.length > 1 ? `${t.task}: ` : '';
+        if (t.error !== undefined) console.log(printable(`${head}refused: ${t.error}`));
+        else if (!lines.length) { if (!c.dryRun || tasks.length > 1) console.log(printable(`${head}${c.dryRun ? 'nothing to grade' : 'nothing graded: no job of the task was due, or each judge call failed (see the lines above)'}`)); }
+        else for (const l of lines) console.log(printable(`${head}${l}`));
       }
-      for (const r of answer.rows ?? []) console.log(printable(`${r.job ?? 'session'}: ${r.scorer} ${r.label} (${r.score}${r.passed ? ', passed' : ''}): ${r.reason}`));
-      return answer.rows?.length ? undefined : console.log('nothing graded: no job of the task was due, or each judge call failed (see the lines above)');
+      if (c.dryRun) console.log(`${tasks.some((t) => t.jobs?.length) ? `about ${parsed.tokens ?? 0} input tokens in all` : 'nothing to grade'}: a dry run, no judge call`);
+      return;
     }
     case 'improvements': {
       const out = run(process.execPath, [pluginScript('monitor', 'improve.mts'), 'report', ...c.args], { maxBuffer: 2 ** 30 });

@@ -1,5 +1,5 @@
 // The improvement step of the kaizen skill, with features.kaizen on (docs/monitor.md#improvements). group runs the improve role's
-// first candidate as a child process to group the failures read prints by cause and records its tokens; rank decides which causes
+// first candidate as a child process to group by cause the failures read prints, except those of a mechanical cause, and records its tokens; rank decides which causes
 // qualify and ranks them; file files the proposals as one plan issue for the owner (plan.mts): it changes no file and opens no pull
 // request. report prints the ranked causes with their plans, whatever the switch.
 // Usage: node improve.mts read [--since <n>m|h|d | <date>] [--until <n>m|h|d | <date>]   (default: the last 7 days)
@@ -47,7 +47,7 @@ const ALL_TRANSCRIPTS = 80_000;
 
 type Failure = { run: string; source: keyof typeof SEVERITY; repo: string | null; pr: number | null } & Record<string, unknown>;
 type Cause = { cause: string; surface: string; runs: string[]; rule: string | null; change: string };
-export type Ranked = { cause: string; surface: string; runs: number; severity: number; score: number; proposal: boolean; reason: string; change: string; title: string };
+type Ranked = { cause: string; surface: string; runs: number; severity: number; score: number; proposal: boolean; reason: string; change: string; title: string };
 type Issue = { number: number; url: string; state: 'open' | 'closed' };
 
 // Whether path is a Markdown file of the plugin that exists under an instruction surface, written as it is.
@@ -109,6 +109,11 @@ function failures(from: string, until: string, run: Run): Failure[] {
     ...closed.flatMap((e) => feedback(texts(run, e.repo, e.pr!), self).map((f): Failure => ({ run: taskOf(e.repo, e.issue, e.pr, ''), source: 'review', repo: e.repo, pr: e.pr, surface: REVIEW_AGENT, ...f }))),
   ];
 }
+
+// The failure reasons of a cause no instruction controls (a gone folder, a GitHub outage, a stop, a cap): group sets such job failures
+// aside itself, as the model would leave them out, and calls no model when nothing else is left.
+const MECHANICAL = ['job folder gone', 'github 5xx', 'stopped', 'cap'];
+const mechanical = (f: Failure) => f.source === 'job' && MECHANICAL.includes(String((f['reason'] as { class?: unknown } | undefined)?.class));
 
 const isString = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
 
@@ -202,21 +207,22 @@ function withTranscripts(found: Failure[], env: Record<string, string | undefine
   });
 }
 
-// Groups the failures on the improve role's first candidate on a child agent (claude or codex), records the run's tokens as a group
+// Groups the failures other than mechanical ones on the improve role's first candidate on a child agent (claude or codex), records the run's tokens as a group
 // row in improvements.jsonl, and returns the checked causes that rank reads.
-export function group(
+function group(
   found: { window?: unknown; failures: Failure[] },
   { env = process.env, cwd = process.cwd(), repo, run = runChild, now = () => new Date() }: { env?: Record<string, string | undefined>; cwd?: string; repo?: string; run?: (c: Candidate, prompt: string) => { text: string; tokens: Tokens | null }; now?: () => Date } = {},
 ): Cause[] {
-  if (!found.failures.length) return [];
+  const failures = found.failures.filter((f) => !mechanical(f));
+  if (!failures.length) return [];
   const role = resolveConfig({ project: cwd, skipProject: true, ...(repo === undefined ? {} : { repo }), env }).models.improve;
   const candidate = role.candidates.find((c) => Object.hasOwn(CHILD_ARGS, c.agent));
   if (!candidate) throw new Error(`models.improve names no candidate on ${Object.keys(CHILD_ARGS).join(' or ')}, the agents improve.mts group runs on`);
-  const { text, tokens } = run(candidate, groupPrompt(withTranscripts(found.failures, env), surfaceFiles()));
+  const { text, tokens } = run(candidate, groupPrompt(withTranscripts(failures, env), surfaceFiles()));
   mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
   // Each row after a line break, as scores.jsonl: a write a crash cut off stays a line of its own.
   appendFileSync(join(stateFolder(env), 'improvements.jsonl'), `\n${JSON.stringify({ at: now().toISOString(), kind: 'group', window: found.window ?? null, improve: candidate, tokens })}`);
-  return causesOf(parseCauses(text), new Set(found.failures.map((f) => f.run)));
+  return causesOf(parseCauses(text), new Set(failures.map((f) => f.run)));
 }
 
 // The causes of the model, checked against the failures they group: each names a surface of the plugin that exists, the runs of the
@@ -242,7 +248,7 @@ function causesOf(value: unknown, known: Set<string>): Cause[] {
 
 // The causes ranked by the runs they affect times their severity, each with whether it yields a proposal and why. A cause qualifies
 // when seen in MIN_RUNS runs and no existing rule against it was ignored; the top MAX_PROPOSALS that qualify become proposals.
-export function rank(found: Failure[], causes: Cause[]): Ranked[] {
+function rank(found: Failure[], causes: Cause[]): Ranked[] {
   const severityOf = new Map<string, number>();
   for (const f of found) severityOf.set(f.run, Math.max(severityOf.get(f.run) ?? 0, SEVERITY[f.source]));
   let proposals = 0;
@@ -275,7 +281,7 @@ function issues(gh: Run): Map<string, Issue> {
 // The plan items of the proposals of ranked, for one plan issue in REPO (plan.mts), each marked by its title. ranked is rank's output,
 // which the model passes on: an entry whose title, surface or count rank would not give is refused. hidden: the names the plan, which
 // is public, must not hold (publicProblem); a proposal that holds one, or a text over a plan item's sizes, is left out, with why.
-export function planItems(ranked: Ranked[], hidden: string[]): { items: Item[]; unfit: { title: string; why: string }[] } {
+function planItems(ranked: Ranked[], hidden: string[]): { items: Item[]; unfit: { title: string; why: string }[] } {
   const proposals = ranked.filter((r) => r.proposal);
   if (proposals.length > MAX_PROPOSALS) throw new Error(`the ranked file holds ${proposals.length} proposals, rank gives ${MAX_PROPOSALS} at most`);
   for (const r of proposals) if (!isString(r.cause) || !onSurface(r.surface) || r.title !== titleOf(r.cause, r.surface)) throw new Error(`${JSON.stringify(r.title)}: not a proposal rank gives`);

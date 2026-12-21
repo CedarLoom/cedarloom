@@ -20,7 +20,7 @@ import { parseArgs } from 'node:util';
 import { gitProgram, hookFreeGit, program } from './git.mts';
 import { escaped } from './policy.mts';
 import { OWNER_KIND_NAMES, OWNER_KINDS, type OwnerKind } from './owner-paths.mts';
-import { EXTENSION_PROVIDER, ID, parseUrl } from '../extensions/manifest.mts';
+import { EXTENSION_PROVIDER, ID, isExtensionProvider, parseUrl } from '../extensions/manifest.mts';
 import { PROVIDERS } from '../providers/session/contract.mts';
 import { CONTAINER_SANDBOXES, NETWORK, SANDBOXES } from '../providers/sandbox/contract.mts';
 import { HOST_NAME } from '../providers/sandbox/srt.mts';
@@ -42,6 +42,7 @@ import { mergeSelectRules, SELECT_SCHEMA, type LayeredRule, type SelectLayer } f
 import { globMatcher } from './glob.mts';
 import { AT_NEVER, FLOW, FLOW_RANGES, GATE_FIELDS, looser, MAX_STEPS, MODEL_ROLES, MONITOR_ROLES, POINT_NAMES, POINTS, PROGRAM, RECHECKS, RISKS, POINT_STEP_KINDS, BATCH_RISKS, BUILTIN_TEMPLATES, TEMPLATE_ID, type Batch, type Conflict, type Flow, type MergeStep, type ModelFloor, type PointLayer, type PointStep, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
 import { configHome, userFolder } from './state.mts';
+import { sameRepo } from '../shared/repository.mts';
 
 // A role's grade, weakest first: the grade table maps each to a model and effort per agent.
 export const GRADES = ['fast', 'standard', 'frontier'] as const;
@@ -96,14 +97,14 @@ export type LabelRole = keyof typeof LABELS;
 export type Labels = Record<LabelRole, string>;
 const LABEL_ROLES = Object.keys(LABELS) as LabelRole[];
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
-const REPO_SETTINGS = ['features', 'mode', 'merge', 'reviewSpecs', 'sensitivePaths', 'generated', 'ownerPaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'labels', 'flow'];
+const REPO_SETTINGS = ['features', 'mode', 'merge', 'reviewSpecs', 'decisions', 'sensitivePaths', 'generated', 'ownerPaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'labels', 'flow'];
 // workerPermissionMode, workers, session, sandbox, sandboxDomains, sandboxNetwork and terminalCommand are user-only: a project config must
 // not raise what a worker may do, take it out of its sandbox, open its network or name a command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
 // agents and grades are user-only for the same reason: only the owner names an agent other than Claude. pluginAgent names the agent whose
 // plugin install the cedarloom command runs on this machine. usage sets the accounts this machine's workers use up, and caps the usage
 // metrics that stop them. levels names the owner's own needsHuman levels, tables of what CedarLoom does without the owner.
-const USER_ONLY = ['agents', 'accounts', 'grades', 'pluginAgent', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'maxNeedsOwner', 'mergeHours', 'workerPermissionMode', 'workers', 'session', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'worktreesBesideClone', 'levels', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine', 'app'];
+const USER_ONLY = ['agents', 'accounts', 'grades', 'pluginAgent', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'maxNeedsOwner', 'mergeHours', 'workerPermissionMode', 'workers', 'session', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'worktreesBesideClone', 'levels', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine', 'modelServers', 'app'];
 // daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the
 // guard lets a session dispatch: a project config, which any merged pull request can change, may set none of them. Of scoring, it
 // sets only scorers: sample decides how much of this machine's usage the judge spends. bench sets what a bench run spends, as
@@ -136,12 +137,16 @@ export const SUITE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 // The monitor's switches in the user config, with their defaults: scripts runs the usage scan, the task tokens, the session's
 // repository line and the watcher's daily mishap detectors; mishaps adds the mishap line to each session; analyze runs the watcher's
 // weekly analysis, which spends this machine's usage and files issues from its logs; context adds to the usage scan what fills each
-// session's context (the startup prompt, cache rewrites by cause, the largest tool results).
-const MONITOR = { scripts: true, mishaps: false, analyze: false, context: true };
+// session's context (the startup prompt, cache rewrites by cause, the largest tool results); issues files an issue in the analysis
+// repository for each health check that names a fix.
+const MONITOR = { scripts: true, mishaps: false, analyze: false, context: true, issues: false };
 // The days a flow point step runs without a hold before kaizen.mts --propose proposes its removal (kaizen.unusedFenceDays).
 const UNUSED_FENCE_DAYS = 30;
 // How a session starts: here (the user answers its questions) or away.
 const MODES = ['here', 'away'];
+// Where opt-in decision records are written: off (default) or repo (docs/decisions/).
+const DECISION_TARGETS = ['off', 'repo'] as const;
+export type DecisionTarget = (typeof DECISION_TARGETS)[number];
 // The user config's keys; `monitor` holds the monitor's switches and the mishap log's folder, which mishap.mts reads and checks alone, and `rules` the
 // organization's rules file (organizationRules), and in a repos section that repository's local rules file (localRules). A project config holds
 // neither: it must not add instructions to every session.
@@ -151,17 +156,14 @@ const USER_KEYS = ['$schema', 'models', 'monitor', 'owners', 'repos', 'rules', '
 const REPO_KEYS = ['models', 'rules', ...REPO_SETTINGS];
 // An owner section holds a repos section's keys but rules: a local rules file belongs to one repository.
 const OWNER_KEYS = REPO_KEYS.filter((k) => k !== 'rules');
-// Keys settingErrors refuses in every layer with the key that replaces them, so none is an unknown or ignored key.
-const REFUSED_KEYS = ['readyIssues', 'ownerAsk', 'humanAt', 'schedules'];
-// The refusal of a humanAt key, in any layer and on a watch entry: the key and the value it names now.
-const HUMAN_AT_GONE = 'use needsHuman; every is now always';
 // The project config holds only these keys; priority, needsHuman, actions and limits, its repository's watcher limits, only there, as the user
 // config's watch entry sets them on this machine. Which layer may set which step at a flow point is POINTS' (core/flow.mts).
 const PROJECT_KEYS = ['$schema', 'priority', 'needsHuman', 'actions', 'extensions', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
 // The keys sources names: each feature and each setting, labels by their fields; the model roles carry their own layer.
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
-  ...REPO_SETTINGS.filter((k) => !['features', 'alerts', 'bench', 'providers', 'labels', 'reviewBots', 'flow'].includes(k)),
+  ...REPO_SETTINGS.filter((k) => !['features', 'alerts', 'bench', 'providers', 'labels', 'reviewBots', 'flow', 'decisions'].includes(k)),
+  'decisions.target',
   'flow.followUps', 'flow.recheckShare', 'flow.default', 'flow.batch.enabled', 'flow.batch.flow', 'flow.batch.issues', 'flow.batch.softFiles', 'flow.batch.hardFiles', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
   'providers.repository', 'providers.issues', 'providers.issueMap', ...Object.keys(LABELS).map((r) => `labels.${r}`), 'reviewBots.logins', ...RISKS.map((r) => `reviewBots.fix.${r}`),
   'bench.suites', 'bench.k', 'bench.maxTokens', 'bench.auto', 'bench.retainTrials', 'scoring.auto', 'alerts.enabled', 'alerts.fix',
@@ -291,6 +293,8 @@ type Resolved = {
   mode: string;
   merge: boolean;
   reviewSpecs: string;
+  // Opt-in decision records: target "off" (default) or "repo" (docs/decisions/).
+  decisions: { target: DecisionTarget };
   sensitivePaths: string[];
   // The built-in owner-only list's allow and block paths by kind, added up over the layers (core/owner-paths.mts).
   ownerPaths: OwnerPaths;
@@ -336,6 +340,8 @@ type Resolved = {
   sandboxNetwork: string | null;
   terminalCommand: string[] | null;
   containerEngine: string | null;
+  // The model servers of approved extensions, <extension id>/<provider>, by the OpenCode provider id whose candidates run on them.
+  modelServers: Record<string, string>;
   worktreesBesideClone: boolean;
   scheduleHours: number;
   sessionHours: number;
@@ -409,6 +415,8 @@ export function plainFile(file: string): string | null {
 
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 // Comment keys start with //, as in cedarloom.json.
+// An OpenCode provider id that modelServers maps to an extension's model server; colab names the built-in Colab model server.
+export const MODEL_SERVER_ID = /^(?!colab$)[a-z0-9][a-z0-9_-]{0,63}$/;
 const entries = (o: Record<string, unknown>) => Object.entries(o).filter(([k]) => !k.startsWith('//'));
 // A key from a file on its way to the terminal: a control or format character becomes a ?.
 const shown = (key: string) => key.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
@@ -846,6 +854,12 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   if (section['mode'] !== undefined && !MODES.includes(section['mode'] as string)) found.push(`${prefix}mode: must be one of ${MODES.join(', ')}`);
   if (section['merge'] !== undefined && typeof section['merge'] !== 'boolean') found.push(`${prefix}merge: must be true or false`);
   if (section['reviewSpecs'] !== undefined && (typeof section['reviewSpecs'] !== 'string' || !PATH.test(section['reviewSpecs']))) found.push(`${prefix}reviewSpecs: expected a repository-relative folder`);
+  const decisions = section['decisions'];
+  if (decisions !== undefined) {
+    const bad = unknownKeys(decisions, `${prefix}decisions`, ['target'], ignored);
+    if (bad.length || !isObject(decisions)) found.push(...bad);
+    else found.push(...oneOf(decisions['target'], DECISION_TARGETS, `${prefix}decisions.target`));
+  }
   if (section['sensitivePaths'] !== undefined && !isPaths(section['sensitivePaths'])) found.push(`${prefix}sensitivePaths: ${PATHS}`);
   const owned = section['ownerPaths'];
   if (owned !== undefined) {
@@ -885,7 +899,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
       for (const c of HOSTED) if (providers[c] !== undefined) { const why = refusal(c, providers[c]); if (why) found.push(`${prefix}providers.${why}`); }
       const map = providers['issueMap'];
       const tracker = (key: string, entry: unknown) => isObject(entry) && !unknownKeys(entry, `${prefix}providers.issueMap.${shown(key)}`, ['issues', 'repo'], ignored).length && refusal('issues', entry['issues']) === null && typeof entry['repo'] === 'string' && REPO_NAME.test(entry['repo']);
-      if (map !== undefined && !(isObject(map) && entries(map).every(([key, entry]) => TRACKER_KEY.test(key) && tracker(key, entry)) && once(entries(map).map(([, entry]) => (entry as TrackerEntry).repo)) && !entries(map).some(([key]) => entries(map).some(([, entry]) => (entry as TrackerEntry).repo.toLowerCase() === key.toLowerCase())))) {
+      if (map !== undefined && !(isObject(map) && entries(map).every(([key, entry]) => TRACKER_KEY.test(key) && tracker(key, entry)) && once(entries(map).map(([, entry]) => (entry as TrackerEntry).repo)) && !entries(map).some(([key]) => entries(map).some(([, entry]) => sameRepo((entry as TrackerEntry).repo, key))))) {
         found.push(`${prefix}providers.issueMap: must map tracker keys (a team or project key, as ENG, or a tracker path, as owner/repo) to { "issues": <issue provider>, "repo": <owner/repo> }, each repository once and never as a key; issues: one of ${names('issues').join(', ')}`);
       }
     }
@@ -899,10 +913,6 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
     if (bad.length || !isObject(alerts)) found.push(...bad);
     else found.push(...switchErrors(alerts['enabled'], `${prefix}alerts.enabled`, inProject), ...switchErrors(alerts['fix'], `${prefix}alerts.fix`, inProject));
   }
-  // Refused in every layer, the project config's too, whose other unknown keys are only ignored: its off must not be lost.
-  if (section['readyIssues'] !== undefined) found.push(`${prefix}readyIssues: not a setting; the default trigger build starts the issues labelled ready, switched with ${prefix}flow.triggers.build.enabled`);
-  if (section['ownerAsk'] !== undefined) found.push(`${prefix}ownerAsk: not a setting; needsHuman sets the level`);
-  if (section['humanAt'] !== undefined) found.push(`${prefix}humanAt: ${HUMAN_AT_GONE}`);
   const labels = section['labels'];
   if (labels !== undefined && !inProject) {
     const bad = unknownKeys(labels, `${prefix}labels`, LABEL_ROLES, ignored);
@@ -912,7 +922,6 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
       for (const pair of sharedLabels(labels)) found.push(`${prefix}labels: ${pair} share a name: each role needs its own`);
     }
   }
-  if (section['schedules'] !== undefined) found.push(`${prefix}schedules: not a setting; the default triggers ${['maintain', 'backlog', 'maintain-merges', 'backlog-merges'].map((t) => `${prefix}flow.triggers.${t}`).join(', ')} start the maintain and backlog runs, each with its enabled, at or count, and models`);
   const scoring = section['scoring'];
   if (scoring !== undefined) {
     const bad = unknownKeys(scoring, `${prefix}scoring`, ['sample', 'scorers', 'auto'], ignored);
@@ -1181,15 +1190,12 @@ export function sandboxSessionWhy(sandbox: string, session: string | undefined, 
 // The errors of a watch entry at path: only the keys allowed, a priority of PRIORITY, a needsHuman of NEEDS_HUMAN or of named (the user
 // config's levels), its actions, enabled true or false, a session provider, its limits, and a repository's path absolute.
 function watchEntryErrors(entry: unknown, path: string, allowed: string[], named: string[], sandbox?: string): string[] {
-  const { humanAt, ...known } = isObject(entry) ? entry : {};
-  const gone = humanAt === undefined ? [] : [`${path}.humanAt: ${HUMAN_AT_GONE}`];
-  const bad = unknownKeys(isObject(entry) ? known : entry, path, allowed);
-  if (bad.length || !isObject(entry)) return [...gone, ...bad];
+  const bad = unknownKeys(entry, path, allowed);
+  if (bad.length || !isObject(entry)) return bad;
   const sessionWhy = entry['session'] === undefined ? null : refusal('session', entry['session']);
   const why = !sessionWhy && sandbox !== undefined && entry['session'] !== undefined ? sandboxSessionWhy(sandbox, String(entry['session'])) : null;
   const sandboxWhy = why ? `sandbox: ${why}, and ${path}.session is ${shown(String(entry['session']))}` : null;
   return [
-    ...gone,
     ...oneOf(entry['priority'], PRIORITY, `${path}.priority`),
     ...askErrors(entry['needsHuman'], `${path}.needsHuman`, named),
     ...actionsErrors(entry['actions'], `${path}.actions`),
@@ -1206,7 +1212,7 @@ function watchEntryErrors(entry: unknown, path: string, allowed: string[], named
 // watch.repos keyed by owner/repo, and the watch.paused list.
 function userErrors(doc: unknown): string[] {
   if (!isObject(doc)) return ['must be a JSON object'];
-  const found = entries(doc).filter(([k]) => !USER_KEYS.includes(k) && !REFUSED_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, expected one of ${USER_KEYS.join(', ')}`);
+  const found = entries(doc).filter(([k]) => !USER_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, expected one of ${USER_KEYS.join(', ')}`);
   if (doc['models'] !== undefined) found.push(...modelErrors(doc['models'], 'models'));
   if (doc['grades'] !== undefined) found.push(...gradeErrors(doc['grades'], 'grades'));
   if (doc['agents'] !== undefined) found.push(...agentsErrors(doc['agents'], 'agents'));
@@ -1231,7 +1237,7 @@ function userErrors(doc: unknown): string[] {
     found.push(...badAgents);
     for (const [agent, provider] of badAgents.length ? [] : entries(accounts as Record<string, unknown>)) {
       const allowed = AGENT_ACCOUNTS_PROVIDERS[agent as Agent];
-      if (typeof provider !== 'string' || !allowed.includes(provider as AccountProviderName)) found.push(`accounts.${agent}: must be one of ${allowed.join(', ')}`);
+      if (typeof provider !== 'string' || !((allowed as readonly string[]).includes(provider) || EXTENSION_PROVIDER.test(provider))) found.push(`accounts.${agent}: must be one of ${allowed.join(', ')}, or an accounts provider of an approved extension, <extension id>/<provider>`);
     }
   }
   const usage = doc['usage'];
@@ -1317,6 +1323,14 @@ function userErrors(doc: unknown): string[] {
     else for (const key of APP_KEYS) if (app[key] !== undefined && !isWhole(app[key], RANGE.positive)) found.push(`app.${key}: must be a whole number of 1 or more`);
   }
   if (doc['containerEngine'] !== undefined && !CONTAINER_SANDBOXES.includes(doc['containerEngine'] as string)) found.push(`containerEngine: must be ${CONTAINER_SANDBOXES.map((e) => `"${e}"`).join(' or ')}, the engines the machine checks know`);
+  const servers = doc['modelServers'];
+  if (servers !== undefined) {
+    if (!isObject(servers)) found.push('modelServers: must map an OpenCode provider id to a model server of an approved extension, <extension id>/<provider>');
+    else for (const [id, ref] of entries(servers)) {
+      if (!MODEL_SERVER_ID.test(id)) found.push(`modelServers: ${escaped(id.slice(0, 80))} is no OpenCode provider id, or names colab, whose server is built in`);
+      else if (!isExtensionProvider(ref)) found.push(`modelServers.${id}: must be a model server of an approved extension, <extension id>/<provider>`);
+    }
+  }
   const notify = doc['notify'];
   if (notify !== undefined) {
     const bad = unknownKeys(notify, 'notify', ['ntfy', 'heartbeat', 'command', 'providers']);
@@ -1371,7 +1385,7 @@ function userErrors(doc: unknown): string[] {
 
 // The errors of an owners or repos section of the user config at at: a repository section's keys, checked as layer sets them.
 function sectionErrors(entry: unknown, at: string, layer: 'owner' | 'local'): string[] {
-  const bad = unknownKeys(entry, at, [...(layer === 'owner' ? OWNER_KEYS : REPO_KEYS), ...REFUSED_KEYS]);
+  const bad = unknownKeys(entry, at, layer === 'owner' ? OWNER_KEYS : REPO_KEYS);
   if (bad.length || !isObject(entry)) return bad;
   return [...(entry['models'] !== undefined ? modelErrors(entry['models'], `${at}.models`) : []), ...(entry['rules'] !== undefined ? rulesErrors(entry['rules']).map((e) => `${at}.${e}`) : []), ...settingErrors(entry, `${at}.`, layer)];
 }
@@ -1508,7 +1522,7 @@ type Lookup = { project?: string | null; repository?: string | undefined; text?:
 // does not know, at any depth, go to ignored by their paths: a newer version's settings, which this one never reads, so they are
 // named instead of refusing the file. A user config key the project config may not hold is known and refused.
 function projectErrors(doc: Record<string, unknown>, ignored: string[]): string[] {
-  for (const [k] of entries(doc)) if (!PROJECT_KEYS.includes(k) && !USER_KEYS.includes(k) && !REFUSED_KEYS.includes(k)) ignored.push(shown(k));
+  for (const [k] of entries(doc)) if (!PROJECT_KEYS.includes(k) && !USER_KEYS.includes(k)) ignored.push(shown(k));
   const userOnly = USER_KEYS.filter((k) => doc[k] !== undefined && !PROJECT_KEYS.includes(k) && !NOT_PROJECT.includes(k)).map((k) => `${k}: user config only, set it there`);
   const limits = doc['limits'] === undefined ? [] : unknownKeys(doc['limits'], 'limits', ['maxWorkers', 'maxOpenPullRequests'], ignored);
   if (!limits.length && isObject(doc['limits'])) limits.push(...limitErrors(doc['limits'], 'limits'));
@@ -1646,7 +1660,7 @@ export function localRules(repo: () => string | undefined, env: Env = process.en
     return { file: user, error: `the repository's origin could not be read, so its local rules file cannot be picked: ${(error as Error).message.split('\n')[0] ?? ''}` };
   }
   if (!name) return undefined;
-  const key = Object.keys(repos).find((k) => !k.startsWith('//') && k.toLowerCase() === name.toLowerCase());
+  const key = Object.keys(repos).find((k) => !k.startsWith('//') && sameRepo(k, name));
   const entry = key === undefined ? undefined : repos[key];
   const rules = isObject(entry) ? entry['rules'] : undefined;
   if (rules === undefined) return undefined;
@@ -1693,7 +1707,7 @@ function layers({ project, repository: given, text, repo, env, skipUser, skipPro
     const login = name?.split('/')[0];
     const ownerKey = login && ownerNames.find((k) => k.toLowerCase() === login.toLowerCase());
     if (ownerKey) found.push({ layer: 'owner', path: user, at: `owners[${JSON.stringify(ownerKey)}].models`, models: (owners![ownerKey] as Record<string, unknown>)['models'] ?? {}, settings: owners![ownerKey] as Record<string, unknown> });
-    const key = name && names.find((k) => k.toLowerCase() === name.toLowerCase());
+    const key = name && names.find((k) => sameRepo(k, name));
     const entry = key ? (repos?.[key] as Record<string, unknown>) : undefined;
     if (key && entry) found.push({ layer: 'local', path: user, at: `repos[${JSON.stringify(key)}].models`, models: entry['models'] ?? {}, settings: entry });
   }
@@ -2216,6 +2230,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     mode,
     merge,
     reviewSpecs: lastOf(found, ['reviewSpecs'], ''),
+    decisions: { target: lastOf<DecisionTarget>(found, ['decisions', 'target'], 'off') },
     sensitivePaths,
     ownerPaths,
     generated,
@@ -2251,6 +2266,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     sandboxNetwork: (user['sandboxNetwork'] as string | undefined) ?? null,
     terminalCommand: (user['terminalCommand'] as string[] | undefined) ?? null,
     containerEngine: (user['containerEngine'] as string | undefined) ?? null,
+    modelServers: Object.fromEntries(entries((user['modelServers'] as Record<string, string> | undefined) ?? {})) as Record<string, string>,
     worktreesBesideClone: user['worktreesBesideClone'] === true,
     scheduleHours: (user['scheduleHours'] as number | undefined) ?? SCHEDULE_HOURS,
     sessionHours: (user['sessionHours'] as number | undefined) ?? SESSION_HOURS,
@@ -2700,6 +2716,7 @@ function main() {
   console.log(`kaizen: unusedFenceDays ${result.kaizen.unusedFenceDays}`);
   console.log(`mode: ${result.mode}`);
   console.log(`merge: ${result.merge ? 'on' : 'off'}`);
+  console.log(`decisions: target ${result.decisions.target}`);
   console.log(`sensitivePaths, besides the built-in list: ${list(result.sensitivePaths)}`);
   for (const kind of OWNER_KIND_NAMES) console.log(`ownerPaths.${kind}: allow ${list(result.ownerPaths[kind].allow)}; block ${list(result.ownerPaths[kind].block)}`);
   console.log(`generated, besides the built-in list: ${list(result.generated)}`);
@@ -2754,6 +2771,8 @@ function main() {
   console.log(`sandboxNetwork: ${result.sandboxNetwork ?? 'the engine\'s own'}`);
   console.log(`terminalCommand: ${result.terminalCommand ? result.terminalCommand.map(shown).join(' ') : 'the platform default'}`);
   console.log(`containerEngine: ${result.containerEngine ?? 'none'}`);
+  const servers = Object.entries(result.modelServers);
+  console.log(`modelServers: ${servers.length ? servers.map(([id, ref]) => `${id} ${ref}`).join(', ') : 'none'}`);
   console.log(`worktreesBesideClone: ${result.worktreesBesideClone ? 'on' : 'off'}`);
   console.log(`scheduleHours: ${result.scheduleHours}`);
   console.log(`sessionHours: ${result.sessionHours}`);
@@ -2923,6 +2942,9 @@ export function configSchema(): Schema {
     mode: { enum: [...MODES], default: d.mode, description: 'How a session starts: here (you answer its questions) or away.' },
     merge: bool('true lets the watcher merge where no layer turns it off.', d.merge),
     reviewSpecs: pattern(PATH, 'Folder of intended behavior specs for review.'),
+    decisions: fields({
+      target: { enum: [...DECISION_TARGETS], default: d.decisions.target, description: 'Where flow runs write numbered decision records: "off" (default) or "repo" (docs/decisions/).' },
+    }, 'Opt-in decision records for spec steps, critical runs and issue groups.'),
     sensitivePaths: { type: 'array', items: pattern(PATH, 'A path from the repository root.'), default: d.sensitivePaths, description: 'Paths the watcher never merges a change to, besides its built-in list; they add up over the layers.' },
     ownerPaths: fields(Object.fromEntries(OWNER_KIND_NAMES.map((kind) => [kind, fields({
       allow: { type: 'array', items: pattern(PATH, 'A path from the repository root.'), default: d.ownerPaths[kind].allow, description: `Built-in ${kind} entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it.` },
@@ -2998,7 +3020,7 @@ export function configSchema(): Schema {
         ? fields(Object.fromEntries(GRADES.map((g) => [g, { type: 'array', minItems: 1, items: { type: 'object', required: ['model'], additionalProperties: false, properties: { model: { type: 'string' } } } }])), 'The antigravity models of each grade, each scored against its own quota group.')
         : fields(Object.fromEntries(GRADES.map((g) => [g, { type: 'object', required: ['model'], properties: { model: { type: 'string' }, effort: { type: 'string' } } }])), `The ${agent} model and effort of each grade.`)])), 'The model and effort of each grade per agent, over the defaults; Antigravity\'s models and OpenCode\'s open models.'),
     pluginAgent: { enum: [...PLUGIN_AGENTS], default: d.pluginAgent, description: 'The agent whose plugin install the cedarloom command runs.' },
-    accounts: fields(Object.fromEntries(AGENTS.map((agent) => [agent, { enum: [...AGENT_ACCOUNTS_PROVIDERS[agent]], description: `The accounts provider that reads ${agent} account usage.` }])), 'The accounts provider per worker agent.'),
+    accounts: fields(Object.fromEntries(AGENTS.map((agent) => [agent, { anyOf: [{ enum: [...AGENT_ACCOUNTS_PROVIDERS[agent]] }, pattern(EXTENSION_PROVIDER, 'An accounts provider of an approved extension, <extension id>/<provider>.')], description: `The accounts provider that reads ${agent} account usage.` }])), 'The accounts provider per worker agent.'),
     usage: fields({ lines: fields(Object.fromEntries(AGENTS.map((agent) => [agent, fields(Object.fromEntries(Object.entries(USAGE_LINES).map(([w, pct]) => [w, { type: 'number', minimum: RANGE.usageLine[0], maximum: RANGE.usageLine[1], default: pct, description: `The used percent of the ${w} window at which the watcher starts no more workers.` }])), `The ${agent} account's lines.`)])), 'The usage lines per agent.') }, 'The usage of this machine\'s accounts.'),
     caps: fields({
       ...Object.fromEntries(METRICS.map((m) => [m, bool(`true stops a job at its ${m} cap.`, d.caps[m])])),
@@ -3034,6 +3056,7 @@ export function configSchema(): Schema {
     }, 'What the watcher polls and how it logs.'),
     notify: fields({ ntfy: pattern(/^https:\/\//, 'The https URL of an ntfy topic.'), heartbeat: pattern(/^https:\/\//, 'The https ping URL of a heartbeat check.'), command: { type: 'array', minItems: 1, prefixItems: [pattern(ABSOLUTE, 'The absolute path of the program.')], items: strings, description: 'A program and its arguments, run with no shell, that gets each notification as one JSON line on stdin.' }, providers: { type: 'array', uniqueItems: true, items: pattern(EXTENSION_PROVIDER, 'A notify provider of an approved extension, as <extension id>/<provider>.'), description: 'Notify providers of approved extensions, each of which gets every notification.' } }, 'Where the watcher sends notifications.'),
     containerEngine: { enum: [...CONTAINER_SANDBOXES], description: 'The container engine whose failure holds the watcher\'s starts.' },
+    modelServers: keyed(MODEL_SERVER_ID, pattern(EXTENSION_PROVIDER, 'A model server of an approved extension, <extension id>/<provider>.'), 'The model servers of approved extensions by the OpenCode provider id whose candidates run on them: a routine job\'s candidate <provider id>/<model> starts its server.'),
     app: fields({
       stalePollMinutes: whole(RANGE.positive, 'The minutes after which Home marks the watcher\'s last poll red.', d.app.stalePollMinutes),
       failedTaskHours: whole(RANGE.positive, 'The hours within which Home marks a task that gave up red.', d.app.failedTaskHours),
