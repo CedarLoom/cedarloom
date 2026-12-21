@@ -17,7 +17,8 @@ const expand = (word: string, env: NodeJS.ProcessEnv): string => word.replace(/^
   if (how?.endsWith('+')) return value ? expand(other, env) : '';
   return value || (how === undefined ? text : expand(other, env));
 });
-// A path from folder on, its .. left for the disk to resolve, which follows a link before it.
+// A path from folder on, its .. left for the disk to resolve, which follows a link before it: so does realpathSync.native, while
+// realpathSync takes a .. off the text first on some Node.js versions.
 const from = (folder: string, path: string) => (isAbsolute(path) ? path : `${folder}/${path}`);
 
 // The links one path is followed through before it gives up (Linux's MAXSYMLINKS) and the longest path read: twice what a disk takes
@@ -49,7 +50,7 @@ function ownership(env: NodeJS.ProcessEnv): (path: string) => boolean {
       // Above a .. the disk goes on from the folder it leads to, and nowhere from one that is not there.
       if (basename(at) === '..') {
         if (found === null) return out;
-        at = realpathSync(at);
+        at = realpathSync.native(at);
       }
       if (found !== null) out.push(found + rest);
       else if (hops < HOPS) try { out.push(...keys(from(dirname(at), readlinkSync(at)), rest, hops + 1)); } catch { /* no link */ }
@@ -66,7 +67,7 @@ function ownership(env: NodeJS.ProcessEnv): (path: string) => boolean {
 const XDG_NAMES = [/(?:\.config|xdg_config_home)\}?\/cedarloom\/cedarloom\.json/i, /(?:\.config|xdg_config_home)\}?\/cedarloom\/flows(?![\w.-])/i, /(?:\.local\/state|xdg_state_home)\}?\/cedarloom\/watcher\/overrides\.json/i, /(?:\.local\/state|xdg_state_home)\}?\/cedarloom\/extensions(?![\w.-])/i];
 const below = (path: string, folder: string) => { const rel = relative(folder, path); return rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel : null; };
 // The real path of a file, a link resolved too, else of its folder; and the path a link names, as a command would spell it.
-const whole = (path: string) => { try { return realpathSync(path); } catch { try { return resolve(realpathSync(dirname(path)), basename(path)); } catch { return path; } } };
+const whole = (path: string) => { try { return realpathSync.native(path); } catch { try { return resolve(realpathSync.native(dirname(path)), basename(path)); } catch { return path; } } };
 const target = (path: string) => { try { return resolve(dirname(path), readlinkSync(path)); } catch { return null; } };
 // Whether a command's text names an owner's file: the absolute path and the real one (a linked user config), the path below the home
 // folder (which ~/, $HOME/ and a cd to the home folder share), the path below the config or state home as the XDG variables or their
@@ -96,7 +97,7 @@ export function namesOwnerFile(text: string, calls: string[][], redirects: strin
     const dashes = args.indexOf('--');
     const to = expand(shown((dashes < 0 ? args.find((a) => !a.startsWith('-')) : args[dashes + 1]) ?? '~'), env);
     // cd takes a .. after a link off the path as written, cd -P after following the link: each folder is kept both ways.
-    for (const folder of [...folders].flatMap((f) => [resolve(f, to), from(f, to)])) try { if (statSync(folder).isDirectory()) folders.add(folder).add(realpathSync(folder)); } catch { /* cd fails there */ }
+    for (const folder of [...folders].flatMap((f) => [resolve(f, to), from(f, to)])) try { if (statSync(folder).isDirectory()) folders.add(folder).add(realpathSync.native(folder)); } catch { /* cd fails there */ }
     if (folders.size > FOLDERS) throw new Error(`its cd calls lead to more than ${FOLDERS} folders`);
   }
   const words = new Set([...calls.flat(), ...redirects].flatMap((w) => { const word = shown(w); return [word, word.slice(word.indexOf('=') + 1), ...attached(word)]; }));
