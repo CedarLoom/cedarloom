@@ -10,13 +10,20 @@ const LIMIT = 800;
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const GENERATED = new Set(['app/packages/ui/src/openapi.d.ts', 'app/packages/ui/src/messages/catalog.ts']);
 const SOURCE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
-const TEST = /\.test\.[^/]*$|\/test\//;
+const TEST = /\.(?:test|spec)\.[^/]*$|\/test\//;
 
 const baseline = new Set(JSON.parse(readFileSync(join(root, '.github/scripts/file-size-baseline.json'), 'utf8')));
 const listed = spawnSync('/usr/bin/git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8' });
 if (listed.status !== 0) throw new Error(`git ls-files failed: ${listed.stderr}`);
 const lines = f => {
-  try { return readFileSync(join(root, f), 'utf8').split('\n').length - 1; } catch { return 0; } // a deleted, uncommitted file has no lines
+  let text;
+  try {
+    text = readFileSync(join(root, f), 'utf8');
+  } catch (e) {
+    if (e.code === 'ENOENT') return 0; // a deleted, uncommitted file has no lines
+    throw e;
+  }
+  return (text.match(/\n/g) ?? []).length + (text === '' || text.endsWith('\n') ? 0 : 1);
 };
 const sizes = new Map(listed.stdout.split('\0').filter(f => SOURCE.test(f) && !TEST.test(f) && !GENERATED.has(f)).map(f => [f, lines(f)]));
 

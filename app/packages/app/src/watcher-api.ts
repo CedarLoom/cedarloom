@@ -39,12 +39,11 @@ import {
   choiceRoutes,
   usageRoutes,
   measureRoutes,
-  kaizenRoutes,
-  proposalRoutes,
   modelRoutes,
   attentionRoutes,
   journalRoutes,
 } from './reports-api.ts';
+import { kaizenRoutes, proposalRoutes } from './kaizen-api.ts';
 
 // Each watched repository with the real path of its clone where that is a working tree's top, as Changes takes it.
 const shown = ({ repos, findings }: WatchedClones): WatchedRepos => ({

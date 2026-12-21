@@ -15,20 +15,8 @@ import {
 import { z } from 'zod';
 import { type Exec } from './command-runner.ts';
 import type { Opened } from './store.ts';
-import { whole } from './command-output.ts';
+import { type RepoScope, scopeFlags, whole } from './command-output.ts';
 import { taskList } from './watcher.ts';
-
-/** The repositories and owners a measure narrows to: an item of any of them counts; with none, every item counts. */
-export interface RepoScope {
-  repos: readonly string[];
-  owners: readonly string[];
-}
-
-// The flags of cedarloom measures for the scope, each repeated per value.
-export const scopeFlags = ({ repos, owners }: RepoScope): string[] => [
-  ...repos.flatMap((repo) => ['--repo', repo]),
-  ...owners.flatMap((owner) => ['--owner', owner]),
-];
 
 // Whether the scope counts an item of `repo`, as cedarloom measures does: GitHub names ignore case.
 const counts = ({ repos, owners }: RepoScope, repo: string): boolean => {

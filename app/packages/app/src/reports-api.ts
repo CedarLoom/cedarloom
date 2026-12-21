@@ -8,7 +8,6 @@ import {
   Report,
   type ResourceReading,
   mergeResourceHistory,
-  ScoreTask,
   type UsageReading,
   usagePast,
 } from '@cedarloom/core';
@@ -20,14 +19,8 @@ import {
   costReport,
   flow,
   gateDecide,
-  improvements,
-  mishapLog,
   attentionMark,
   attentionMarks,
-  proposalDismiss,
-  proposalRestore,
-  proposalFile,
-  proposalList,
   runList,
   taskRuns,
   choicesMade,
@@ -35,9 +28,6 @@ import {
   report,
   resources,
   resourcesPast,
-  rubricScores,
-  scoreEstimate,
-  scoreTask,
   usageReport,
   accountsReport,
   watcherRuns,
@@ -95,12 +85,12 @@ export const usageRoutes = (app: FastifyInstance, { exec, version }: Machine): v
 };
 
 // A read of a window as ?since=7d: only these values reach the command line.
-const windowRead = <T extends z.ZodType>(body: T) => ({
+export const windowRead = <T extends z.ZodType>(body: T) => ({
   schema: { querystring: z.strictObject({ since: MeasureWindow }), response: { 200: body, ...ERRORS } },
 });
 
 // A scope of one value arrives as a string, of several as an array.
-const scopeOf = ({ repo, owner }: MeasureScope): { repos: string[]; owners: string[] } => ({
+export const scopeOf = ({ repo, owner }: MeasureScope): { repos: string[]; owners: string[] } => ({
   repos: repo === undefined ? [] : [repo].flat(),
   owners: owner === undefined ? [] : [owner].flat(),
 });
@@ -140,53 +130,6 @@ export const measureRoutes = (
     reads.set(since, remembered);
     return kept(reply, await remembered.read());
   });
-};
-
-// GET /api/scores and /api/improvements: the rubric scores and the kaizen skill's ranked causes of a window. GET
-// /api/mishaps: the mishap log by cause. GET /api/score/estimate: what grading one task would run and its estimated
-// tokens, without calling the judge. POST /api/score: grades one task's due jobs with the rubric judge.
-export const kaizenRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
-  const { answer, output } = replies(version);
-  const routes = app.withTypeProvider<ZodTypeProvider>();
-  const scores = {
-    schema: {
-      querystring: MeasureScope.extend({ since: MeasureWindow }),
-      response: { 200: BODIES.scores, ...ERRORS },
-    },
-  };
-  routes.get('/api/scores', scores, async ({ query: { since, ...scope } }, reply) =>
-    answer(reply, await rubricScores(exec, since, scopeOf(scope))),
-  );
-  routes.get('/api/improvements', windowRead(BODIES.improvements), async ({ query: { since } }, reply) =>
-    answer(reply, await improvements(exec, since)),
-  );
-  routes.get('/api/mishaps', read(BODIES.mishaps), async (_req, reply) => answer(reply, await mishapLog(exec)));
-  // Only a checked owner/repo#n reaches the command line.
-  const estimate = { schema: { querystring: ScoreTask, response: { 200: BODIES.scoreEstimate, ...ERRORS } } };
-  routes.get('/api/score/estimate', estimate, async ({ query }, reply) =>
-    answer(reply, await scoreEstimate(exec, query)),
-  );
-  const runScore = { schema: { body: BODIES.scoreTask, response: { 200: BODIES.output, ...ERRORS } } };
-  routes.post('/api/score', runScore, async ({ body }, reply) => output(reply, await scoreTask(exec, body)));
-};
-
-// GET /api/proposals: the watcher's local proposals. POST /api/proposals/file files one as an issue in its repository,
-// POST /api/proposals/dismiss dismisses one as wontfix, fixed or wrong, POST /api/proposals/restore opens a dismissed one
-// again; only a checked proposal id and type reach a command line.
-export const proposalRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
-  const { answer } = replies(version);
-  const routes = app.withTypeProvider<ZodTypeProvider>();
-  routes.get('/api/proposals', read(BODIES.proposals), async (_req, reply) => answer(reply, await proposalList(exec)));
-  const file = { schema: { body: BODIES.proposal, response: { 200: BODIES.filed, ...ERRORS } } };
-  routes.post('/api/proposals/file', file, async ({ body }, reply) => answer(reply, await proposalFile(exec, body.id)));
-  const dismiss = { schema: { body: BODIES.dismiss, response: { 200: BODIES.dismissed, ...ERRORS } } };
-  routes.post('/api/proposals/dismiss', dismiss, async ({ body }, reply) =>
-    answer(reply, await proposalDismiss(exec, body.id, body.type)),
-  );
-  const restore = { schema: { body: BODIES.proposal, response: { 200: BODIES.restored, ...ERRORS } } };
-  routes.post('/api/proposals/restore', restore, async ({ body }, reply) =>
-    answer(reply, await proposalRestore(exec, body.id)),
-  );
 };
 
 // GET /api/thresholds: what makes an entry ask for the owner. GET /api/attention: the owner's seen and resolved marks.

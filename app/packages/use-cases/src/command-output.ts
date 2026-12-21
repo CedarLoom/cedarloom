@@ -141,3 +141,15 @@ export const partial = async <T extends object>(
   const findings: Finding[] = exitCode === 0 ? [] : [{ code: 'command.partial', severity: 'warning', params }];
   return { ok: true, value: { ...data, findings } };
 };
+
+/** The repositories and owners a measure narrows to: an item of any of them counts; with none, every item counts. */
+export interface RepoScope {
+  repos: readonly string[];
+  owners: readonly string[];
+}
+
+// The flags of cedarloom measures for the scope, each repeated per value.
+export const scopeFlags = ({ repos, owners }: RepoScope): string[] => [
+  ...repos.flatMap((repo) => ['--repo', repo]),
+  ...owners.flatMap((owner) => ['--owner', owner]),
+];
