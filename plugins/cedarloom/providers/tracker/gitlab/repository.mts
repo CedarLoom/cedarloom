@@ -146,8 +146,8 @@ export const gitlabLinks: RepositoryLinks = {
 const OWNER = 50;
 const MAINTAINER = 40;
 const DEVELOPER = 30;
-const level = (p: Project) => Math.max(p.permissions?.project_access?.access_level ?? 0, p.permissions?.group_access?.access_level ?? 0);
-const permissionOf = (n: number) => (n >= OWNER ? 'ADMIN' : n >= MAINTAINER ? 'MAINTAIN' : n >= DEVELOPER ? 'WRITE' : n >= 20 ? 'TRIAGE' : n >= 10 ? 'READ' : null);
+export const level = (p: Project) => Math.max(p.permissions?.project_access?.access_level ?? 0, p.permissions?.group_access?.access_level ?? 0);
+export const permissionOf = (n: number) => (n >= OWNER ? 'ADMIN' : n >= MAINTAINER ? 'MAINTAIN' : n >= DEVELOPER ? 'WRITE' : n >= 20 ? 'TRIAGE' : n >= 10 ? 'READ' : null);
 
 // A job's or commit status' state as a check's: one that waits for a manual start is skipped where it may, else it needs an action.
 const ended = (status: string, allowFailure: boolean): string | null => {
