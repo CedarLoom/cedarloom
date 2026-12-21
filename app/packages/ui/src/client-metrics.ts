@@ -25,8 +25,10 @@ export const reportMetrics = (client: Api, router: AnyRouter): (() => void) => {
     void client.POST('/api/metrics', { body }).catch(() => undefined);
   const render = (): void => {
     const view = (router.state.matches.at(-1)?.routeId ?? '').slice(0, VIEW);
+    // Its navigation's start, which one that begins before the frame must not replace.
+    const started = began;
     requestAnimationFrame(() =>
-      send({ kind: 'render', view, ms: Math.min(MAX_MS, Math.round(performance.now() - began)) }),
+      send({ kind: 'render', view, ms: Math.min(MAX_MS, Math.round(performance.now() - started)) }),
     );
   };
   const error = (text: string): void => {
