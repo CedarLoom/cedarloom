@@ -15,7 +15,7 @@ import {
 import { type ConfigRead, configSet, isEntry, settingsAt } from './settings.ts';
 import { whole } from './command-output.ts';
 import type { Exec } from './command-runner.ts';
-import type { Opened } from './store.ts';
+import type { Opened } from './opened.ts';
 
 const MAX_REASON = 500;
 

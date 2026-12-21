@@ -1,5 +1,100 @@
 # Changelog
 
+## [0.59.0](https://github.com/CedarLoom/cedarloom/compare/v0.58.0...v0.59.0) (2026-12-21)
+
+
+### ⚠ BREAKING CHANGES
+
+* **watcher:** release pull requests of release-please and changesets, scoped by actions.release allow and block lists ([#2717](https://github.com/CedarLoom/cedarloom/issues/2717))
+* **flow:** plain is the default flow and the ready trigger ships on ([#2674](https://github.com/CedarLoom/cedarloom/issues/2674))
+* **app:** every automatic run is an opt-in part shown under its feature, alerts.fix off by default, and settings switch per organization ([#2697](https://github.com/CedarLoom/cedarloom/issues/2697))
+* **extensions:** core owns each provider capability's schemas, published beside the CLI contract, and extensions may provide notify ([#2683](https://github.com/CedarLoom/cedarloom/issues/2683))
+* **guard:** a tag push or tag ref write is a release, and actions.release scopes tags by allow and block lists ([#2681](https://github.com/CedarLoom/cedarloom/issues/2681))
+* **app:** remove the 14 view redirects, GET /api/doctor and the readers of old state ([#2636](https://github.com/CedarLoom/cedarloom/issues/2636))
+* **extensions:** an extension action runs only on a confirmation or a grant, and the guard protects the store ([#2670](https://github.com/CedarLoom/cedarloom/issues/2670))
+* **guard:** a ready action row decides whether a session may add the ready label, by risk class ([#2667](https://github.com/CedarLoom/cedarloom/issues/2667))
+* **flow:** the built-in flows are Shape and Build, flow.default is Build, and the default triggers are shape and build ([#2517](https://github.com/CedarLoom/cedarloom/issues/2517))
+
+### Features
+
+* **app:** a task override sets a vendor, a model and an effort for each step of its flow, named as the owner reads them ([#2486](https://github.com/CedarLoom/cedarloom/issues/2486)) ([83cb407](https://github.com/CedarLoom/cedarloom/commit/83cb40777fdf3f42eaa904b2c3734508cc48fdc4))
+* **app:** every automatic run is an opt-in part shown under its feature, alerts.fix off by default, and settings switch per organization ([#2697](https://github.com/CedarLoom/cedarloom/issues/2697)) ([0c94c01](https://github.com/CedarLoom/cedarloom/commit/0c94c01de5c641fadc7772ddb5b6b49f26adda1c))
+* **app:** Projects shows each repository's default branch, latest merged pull request, clone sync and unreleased commits ([#2640](https://github.com/CedarLoom/cedarloom/issues/2640)) ([c9d4fe1](https://github.com/CedarLoom/cedarloom/commit/c9d4fe1bcf6f16e8501d62b47d462371b39d9e6f))
+* **app:** remove the 14 view redirects, GET /api/doctor and the readers of old state ([#2636](https://github.com/CedarLoom/cedarloom/issues/2636)) ([b84c9a4](https://github.com/CedarLoom/cedarloom/commit/b84c9a4bfb5fe2ea062993daba0761fa3a6eea95))
+* **app:** the app records its startup, render and API timings and client errors for cedarloom health ([#2652](https://github.com/CedarLoom/cedarloom/issues/2652)) ([fac9383](https://github.com/CedarLoom/cedarloom/commit/fac93837089b8625b116d78b11c271c2deb46aa1))
+* **app:** the task page tails a running flow step's log ([#2682](https://github.com/CedarLoom/cedarloom/issues/2682)) ([46f1364](https://github.com/CedarLoom/cedarloom/commit/46f1364c3c21124242314d1d74827c56dd39c353))
+* **away:** the return marks the entries it presented as seen in the attention store ([#2653](https://github.com/CedarLoom/cedarloom/issues/2653)) ([e6a424d](https://github.com/CedarLoom/cedarloom/commit/e6a424d4725bd6b0b4b23881d2d81279d1dbbc67))
+* **cli:** cedarloom health --json checks every part of CedarLoom with no model call ([#2641](https://github.com/CedarLoom/cedarloom/issues/2641)) ([6ea8f86](https://github.com/CedarLoom/cedarloom/commit/6ea8f86500f3667efc55e65eb454943882a73823))
+* **cli:** cedarloom history lists what a person did, from a new actions.jsonl the write commands append to ([#2644](https://github.com/CedarLoom/cedarloom/issues/2644)) ([5a304a4](https://github.com/CedarLoom/cedarloom/commit/5a304a4d1f0d15870f665df85529cf6b5b4fd5c3))
+* **cli:** cedarloom run list --json says what each open flow run waits for ([#2567](https://github.com/CedarLoom/cedarloom/issues/2567)) ([706c750](https://github.com/CedarLoom/cedarloom/commit/706c750c04e74132b6fae9b6ea42bccf6fab4bb3))
+* **config:** a role names a grade with an effort or an effort range ([#2613](https://github.com/CedarLoom/cedarloom/issues/2613)) ([c410113](https://github.com/CedarLoom/cedarloom/commit/c410113ea560f4f48ce3e48840674bc7512a44e8))
+* **config:** actions rows of dependencies, configEdits and dispatch take allow and block lists ([#2572](https://github.com/CedarLoom/cedarloom/issues/2572)) ([e97b87a](https://github.com/CedarLoom/cedarloom/commit/e97b87ace730cacba6b8d664e35db2e75ef9c5b7))
+* **extensions:** an extension may provide a batch provider ([#2712](https://github.com/CedarLoom/cedarloom/issues/2712)) ([9f2b27e](https://github.com/CedarLoom/cedarloom/commit/9f2b27ea7a812dead879b71b120f23ddd1bd13a7))
+* **extensions:** core owns each provider capability's schemas, published beside the CLI contract, and extensions may provide notify ([#2683](https://github.com/CedarLoom/cedarloom/issues/2683)) ([5be7f1b](https://github.com/CedarLoom/cedarloom/commit/5be7f1bc1f0987e5b066669ab75cf1149132995a))
+* **flow:** a flow template can chain flows, and the built-in Full runs Shape then Build on the issue Shape filed ([#2518](https://github.com/CedarLoom/cedarloom/issues/2518)) ([0590d4b](https://github.com/CedarLoom/cedarloom/commit/0590d4bace172dda0f1b7c8e3d88382a57ff459d))
+* **flow:** a script step can run the owner's command from a builtin or user template ([#2504](https://github.com/CedarLoom/cedarloom/issues/2504)) ([cc94044](https://github.com/CedarLoom/cedarloom/commit/cc94044590b6058368352da74bcdbdce2a6ae451))
+* **flow:** agent steps of one flow run share a draft ([#2688](https://github.com/CedarLoom/cedarloom/issues/2688)) ([c1a7767](https://github.com/CedarLoom/cedarloom/commit/c1a77670b143536b6c79f1a4e4c1bb58c3570762))
+* **flow:** plain is the default flow and the ready trigger ships on ([#2674](https://github.com/CedarLoom/cedarloom/issues/2674)) ([0cb8f8f](https://github.com/CedarLoom/cedarloom/commit/0cb8f8fbddeea2fe3d31b196a9be05cb3a1a10fd))
+* **flow:** runs follow project flow templates under the tighten-only checks ([#2549](https://github.com/CedarLoom/cedarloom/issues/2549)) ([b2f4590](https://github.com/CedarLoom/cedarloom/commit/b2f4590a8dd67135e0cae97f192d29a1c14e5914))
+* **flow:** the built-in flows are Shape and Build, flow.default is Build, and the default triggers are shape and build ([#2517](https://github.com/CedarLoom/cedarloom/issues/2517)) ([4360f93](https://github.com/CedarLoom/cedarloom/commit/4360f9343321437839a5b1c6e38e02d6c9ec22ae))
+* **guard:** a Codex worker does not start while its guard hook does not run, and a guard failure reaches the owner ([#2576](https://github.com/CedarLoom/cedarloom/issues/2576)) ([36a4d0c](https://github.com/CedarLoom/cedarloom/commit/36a4d0c5a1a990e0e6f726e479bb8072a1a3e441))
+* **guard:** a ready action row decides whether a session may add the ready label, by risk class ([#2667](https://github.com/CedarLoom/cedarloom/issues/2667)) ([1adc13b](https://github.com/CedarLoom/cedarloom/commit/1adc13b4aedc011ef8b2d0822f6da6374198679d))
+* **guard:** a tag push or tag ref write is a release, and actions.release scopes tags by allow and block lists ([#2681](https://github.com/CedarLoom/cedarloom/issues/2681)) ([af7da9d](https://github.com/CedarLoom/cedarloom/commit/af7da9d7b12798af16af11c638e6944b4360b037))
+* **monitor:** the usage scan measures startup context, cache rewrites and tool result sizes ([#2662](https://github.com/CedarLoom/cedarloom/issues/2662)) ([4e970e6](https://github.com/CedarLoom/cedarloom/commit/4e970e6820c621132bf5124015d6a8c28bdce509))
+* **orca:** the orca session provider reports usage limits and continues the stopped worker ([#2690](https://github.com/CedarLoom/cedarloom/issues/2690)) ([d18e1dc](https://github.com/CedarLoom/cedarloom/commit/d18e1dcb183cc12603dbf3002952a3171eece09c))
+* **providers:** cedarloom answer and doctor work on every issue provider ([#2671](https://github.com/CedarLoom/cedarloom/issues/2671)) ([c682385](https://github.com/CedarLoom/cedarloom/commit/c68238594234bad5a719ffb4c8a221dea223e38a))
+* **providers:** issue.assigned, issue.matched and issue.status-changed on the trackers that have them ([#2625](https://github.com/CedarLoom/cedarloom/issues/2625)) ([0cb0395](https://github.com/CedarLoom/cedarloom/commit/0cb039504084574e8445894f37a5b60953f18647))
+* **providers:** one branchRules read replaces ruleTypes, pullRequestRules and requiredReviewers ([#2661](https://github.com/CedarLoom/cedarloom/issues/2661)) ([93bdadf](https://github.com/CedarLoom/cedarloom/commit/93bdadf1d8dec9fd8882a4b2123ad3b51d02529d))
+* **providers:** per-pull-request trigger events on GitLab, Gitea, Forgejo and Azure DevOps ([#2618](https://github.com/CedarLoom/cedarloom/issues/2618)) ([3056f9a](https://github.com/CedarLoom/cedarloom/commit/3056f9a583c351520acd9194b9d6698af1e19156))
+* **providers:** required reviewers by path on GitLab and Azure DevOps, and Azure DevOps Advanced Security alerts ([#2649](https://github.com/CedarLoom/cedarloom/issues/2649)) ([782c46b](https://github.com/CedarLoom/cedarloom/commit/782c46b4a32acd6e7b47eac4e35255ceef8c9aef))
+* **review:** a review can end needs-human when no spec or rule covers a change, and checks linked specs ([#2587](https://github.com/CedarLoom/cedarloom/issues/2587)) ([f904cb9](https://github.com/CedarLoom/cedarloom/commit/f904cb9a1baeacf466cc3c6c8574ec54fb82a167))
+* **site:** a docs screenshot opens full size in a modal dialog on a click or Enter ([#2629](https://github.com/CedarLoom/cedarloom/issues/2629)) ([e950289](https://github.com/CedarLoom/cedarloom/commit/e950289d32aca5f662541309aa6c64d7bd51643e))
+* **site:** the shared product switcher from @cedarloom/brand ([#2666](https://github.com/CedarLoom/cedarloom/issues/2666)) ([e6a8b56](https://github.com/CedarLoom/cedarloom/commit/e6a8b56a3f7ec7b5d632ee41805ef3bff255bbd0))
+* **watcher:** a base branch's rules are kept a day per login ([#2695](https://github.com/CedarLoom/cedarloom/issues/2695)) ([16c2373](https://github.com/CedarLoom/cedarloom/commit/16c2373bf1999fbddf90349feafee874d06e3cc4))
+* **watcher:** a conflict in a repository's generated files alone is regenerated without an agent ([#2565](https://github.com/CedarLoom/cedarloom/issues/2565)) ([a38a309](https://github.com/CedarLoom/cedarloom/commit/a38a3093c31780ac1b4a731b0d66d8fe42f96c17))
+* **watcher:** a red default branch is fixed without an issue or a needs-human label ([#2715](https://github.com/CedarLoom/cedarloom/issues/2715)) ([bb86bbc](https://github.com/CedarLoom/cedarloom/commit/bb86bbc1e064f11502d38d3ee86f06fa725684b5))
+* **watcher:** a review bot's check never holds a pull request ([#2547](https://github.com/CedarLoom/cedarloom/issues/2547)) ([7f9471a](https://github.com/CedarLoom/cedarloom/commit/7f9471a0ea5b84dcb19aebd14fbb7181ebdeedc2))
+* **watcher:** an outside tracker's issue events fire the user triggers of its mapped repository ([#2637](https://github.com/CedarLoom/cedarloom/issues/2637)) ([f5fd8b0](https://github.com/CedarLoom/cedarloom/commit/f5fd8b0ce1c1aeb40f4130f815ecd612161814e2))
+* **watcher:** related ready issues share one flow run and one pull request ([#2701](https://github.com/CedarLoom/cedarloom/issues/2701)) ([96aafbf](https://github.com/CedarLoom/cedarloom/commit/96aafbf9985419cc72e7113241a74f015df32587))
+* **watcher:** release pull requests of release-please and changesets, scoped by actions.release allow and block lists ([#2717](https://github.com/CedarLoom/cedarloom/issues/2717)) ([df2708e](https://github.com/CedarLoom/cedarloom/commit/df2708eb1072d5fe59d465182e234972aa831158))
+* **watcher:** the owner sets how each kind of the built-in owner-only paths answers ([#2559](https://github.com/CedarLoom/cedarloom/issues/2559)) ([a35c9d0](https://github.com/CedarLoom/cedarloom/commit/a35c9d042e00ddcab1504e65c4252e8ad9b63ec3))
+
+
+### Bug fixes
+
+* **app:** a read that failed stays shown as unreachable while it is asked again ([#2540](https://github.com/CedarLoom/cedarloom/issues/2540)) ([b1c2a9d](https://github.com/CedarLoom/cedarloom/commit/b1c2a9db7563d233a610530f848de5de33d4b145))
+* **app:** an effort is offered only where it is valid for the vendor picked ([#2563](https://github.com/CedarLoom/cedarloom/issues/2563)) ([6d573ca](https://github.com/CedarLoom/cedarloom/commit/6d573ca8bfef1d9725e8068c94d528159332d22e))
+* **away:** an Orca-dispatched structured worker counts as a session nobody answers in ([#2603](https://github.com/CedarLoom/cedarloom/issues/2603)) ([1064b93](https://github.com/CedarLoom/cedarloom/commit/1064b9359757316383b967abed2f7ddda46dee26))
+* **ci:** the Pages deploy runs after a build while release-pr is skipped ([#2615](https://github.com/CedarLoom/cedarloom/issues/2615)) ([105b3d1](https://github.com/CedarLoom/cedarloom/commit/105b3d120ba8e3bb2b51e0a678e12d863219f772))
+* **extensions:** an extension action runs only on a confirmation or a grant, and the guard protects the store ([#2670](https://github.com/CedarLoom/cedarloom/issues/2670)) ([c687079](https://github.com/CedarLoom/cedarloom/commit/c68707912f69390d6fd5f460e5c39a75415a562c))
+* **guard:** a label refusal on an unread config names the config, not an owner's label ([#2573](https://github.com/CedarLoom/cedarloom/issues/2573)) ([b90bc7b](https://github.com/CedarLoom/cedarloom/commit/b90bc7b9d896b8b559d4f65939600cb146693155))
+* **guard:** refuse calls whose program, command, route, method or options the shell hides ([#2569](https://github.com/CedarLoom/cedarloom/issues/2569)) ([77d4d61](https://github.com/CedarLoom/cedarloom/commit/77d4d614085134f6cd85c5f739f2191ec942a709))
+* **providers:** a pull request's labels and comments reach it on every provider ([#2550](https://github.com/CedarLoom/cedarloom/issues/2550)) ([799ac82](https://github.com/CedarLoom/cedarloom/commit/799ac82d987f0b4eba843e721c9abfc012957c51))
+* **release:** pack the CLI without the publish token and publish it from its own job ([#2546](https://github.com/CedarLoom/cedarloom/issues/2546)) ([c7b1920](https://github.com/CedarLoom/cedarloom/commit/c7b192039a92511943334998002d26e1d9091b40))
+* **release:** the release workflow always uses the GitHub App token ([#2620](https://github.com/CedarLoom/cedarloom/issues/2620)) ([702688f](https://github.com/CedarLoom/cedarloom/commit/702688f4bab313274ca95f4cc7a15b13177ea28b))
+* **review:** removing cl:needs-human answers a needs-human verdict as an owner approval of the head ([#2634](https://github.com/CedarLoom/cedarloom/issues/2634)) ([ec66a43](https://github.com/CedarLoom/cedarloom/commit/ec66a435079e003255ea0ca1a884a34eec395b57))
+* **review:** specs count from the merge base, a fail outranks a missing spec, and the check is off without reviewSpecs ([#2617](https://github.com/CedarLoom/cedarloom/issues/2617)) ([3e08a21](https://github.com/CedarLoom/cedarloom/commit/3e08a21866cb2101bf4d02fe8f747b428cd21ca1))
+* **security:** the GitHub App child sends only validated fields read from a stream ([#2621](https://github.com/CedarLoom/cedarloom/issues/2621)) ([6684fa4](https://github.com/CedarLoom/cedarloom/commit/6684fa48caa8099e44954397f99a5941104de2d7))
+* **skills:** run the skills package's built .mjs in place under node_modules ([#2642](https://github.com/CedarLoom/cedarloom/issues/2642)) ([0e61988](https://github.com/CedarLoom/cedarloom/commit/0e6198814f5f3cc8beebc1b11448367295ea88e4))
+* **test:** red main, trigger-runner tests record runs at the poll's time, not the real clock ([#2647](https://github.com/CedarLoom/cedarloom/issues/2647)) ([4ca4dca](https://github.com/CedarLoom/cedarloom/commit/4ca4dcac0dd30719a478e7281f069ff7fa80ff27))
+* **test:** the background trigger holds test stamps its runs with the simulated clock ([#2645](https://github.com/CedarLoom/cedarloom/issues/2645)) ([617237e](https://github.com/CedarLoom/cedarloom/commit/617237ef9642314bf723cc03ce2c47c243f754b4))
+* **watcher:** a flow run's review step reads worktree files that match the head it reviews ([#2664](https://github.com/CedarLoom/cedarloom/issues/2664)) ([afe1b36](https://github.com/CedarLoom/cedarloom/commit/afe1b36e5e120a8758bba097b31fcd502be37f36))
+* **watcher:** a pull request's comments and label events are read from that pull request on every provider ([#2566](https://github.com/CedarLoom/cedarloom/issues/2566)) ([0b2fd00](https://github.com/CedarLoom/cedarloom/commit/0b2fd00a7427587107701eba526c44216a06a4c5))
+* **watcher:** at needsHuman never, a flow run that ends without a pull request or escalated takes its default ([#2560](https://github.com/CedarLoom/cedarloom/issues/2560)) ([162d8f3](https://github.com/CedarLoom/cedarloom/commit/162d8f361e4bf2c296f527ab05143502b3c775ae))
+* **watcher:** every file under providers is owner-only ([#2544](https://github.com/CedarLoom/cedarloom/issues/2544)) ([46df600](https://github.com/CedarLoom/cedarloom/commit/46df60001328eab956895fc747204c699cf52965))
+* **watcher:** holds from a passing cause end without a restart ([#2557](https://github.com/CedarLoom/cedarloom/issues/2557)) ([bc4c941](https://github.com/CedarLoom/cedarloom/commit/bc4c941e0ddfb867867c572650c59290a5f1eb6a))
+* **workflow:** the pr text kind writes the four-section body and workers stop only their own gate run ([#2668](https://github.com/CedarLoom/cedarloom/issues/2668)) ([04427e4](https://github.com/CedarLoom/cedarloom/commit/04427e40a3d0e20d28bc0a993f24f5fdb4b2e2a5))
+
+
+### Performance
+
+* **ci:** fewer shards, so a run starts fewer jobs and queues less under load ([#2602](https://github.com/CedarLoom/cedarloom/issues/2602)) ([20a12d0](https://github.com/CedarLoom/cedarloom/commit/20a12d051cbb579dc21a22f181611c911e25f775))
+
+
+### Documentation
+
+* **providers:** a support matrix generated from the provider declarations ([#2541](https://github.com/CedarLoom/cedarloom/issues/2541)) ([08442f8](https://github.com/CedarLoom/cedarloom/commit/08442f88299eeda4fb7c81a547fb6a4db407f580))
+
 ## [0.58.0](https://github.com/CedarLoom/cedarloom/compare/v0.57.0...v0.58.0) (2026-12-20)
 
 

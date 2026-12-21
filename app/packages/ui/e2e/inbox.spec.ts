@@ -3,7 +3,7 @@ import { appServer } from './app-server.ts';
 import {
   target,
   type Answers,
-  changesWith,
+  viewWith,
   machine,
   dashboards,
   accessibleInBoth,
@@ -41,7 +41,7 @@ const manySteps = {
 const dashboardsMarked = async (page: Page, answers: Answers, path: string): Promise<ReturnType<typeof marksStore>> => {
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
   const store = marksStore('2026-11-19T06:10:00.000Z');
-  await changesWith(page, { ...machine, ...dashboards, ...store.answers, ...answers }, path);
+  await viewWith(page, { ...machine, ...dashboards, ...store.answers, ...answers }, path);
   return store;
 };
 
@@ -53,7 +53,7 @@ test('the inbox keeps the proposals link hidden while none wait, and shows it wh
     code: 'command.failed',
     params: { command: 'cedarloom proposals list --json', exitCode: 1, message: 'x' },
   };
-  await changesWith(
+  await viewWith(
     page,
     {
       ...machine,
@@ -78,7 +78,7 @@ test('the inbox lists each group by owner and repository with counts as filters,
   page,
 }) => {
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
-  await changesWith(page, { ...machine, ...dashboards, 'GET /api/todo': () => [200, manySteps] }, '/inbox');
+  await viewWith(page, { ...machine, ...dashboards, 'GET /api/todo': () => [200, manySteps] }, '/inbox');
   const panel = page.getByRole('main');
   const groups = panel.getByRole('navigation', { name: 'Groups' }).getByRole('link');
   await expect(groups).toHaveText([
@@ -127,7 +127,7 @@ test('the inbox lists each group by owner and repository with counts as filters,
 
 test('the inbox table fits a 1280 px window with every column in view and no sideways scroll', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await changesWith(page, { ...machine, ...dashboards, 'GET /api/todo': () => [200, manySteps] }, '/inbox');
+  await viewWith(page, { ...machine, ...dashboards, 'GET /api/todo': () => [200, manySteps] }, '/inbox');
   const table = page.getByRole('main').getByRole('table');
   await expect(table.locator('[data-inbox-row]').first()).toBeVisible();
   const { scrolls, past } = await table.evaluate((el) => {

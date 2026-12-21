@@ -21,7 +21,7 @@ export type Run = ((args: string[], input?: string) => string) & { of?: (tool: s
 
 // gh's variables, which GitHub's repository and issue providers share: it reads its token from GH_ENTERPRISE_TOKEN for a GitHub
 // Enterprise Server host, from GH_TOKEN for github.com and *.ghe.com (https://cli.github.com/manual/gh_help_environment).
-export const GH_ENV: ProviderEnv = {
+const GH_ENV: ProviderEnv = {
   token: (host) => (!host || /^(github\.com|[^:]+\.ghe\.com)(:\d+)?$/i.test(host) ? 'GH_TOKEN' : 'GH_ENTERPRISE_TOKEN'),
   host: 'GH_HOST',
   config: ['GH_CONFIG_DIR'],
@@ -29,10 +29,10 @@ export const GH_ENV: ProviderEnv = {
 };
 
 // glab's variables, which GitLab's repository and issue providers share: one token for any host, plus GITLAB_SUBFOLDER for subpath instances (https://docs.gitlab.com/cli/).
-export const GL_ENV: ProviderEnv = { token: () => 'GITLAB_TOKEN', host: 'GITLAB_HOST', extra: ['GITLAB_SUBFOLDER'], config: ['GLAB_CONFIG_DIR'], repo: ['GITLAB_REPO'] };
-export const GITEA_ENV: ProviderEnv = { token: () => 'GITEA_TOKEN', host: 'GITEA_HOST', config: [], repo: [] };
-export const FORGEJO_ENV: ProviderEnv = { token: () => 'FORGEJO_TOKEN', host: 'FORGEJO_HOST', config: [], repo: [] };
-export const AZURE_ENV: ProviderEnv = { token: () => 'AZURE_DEVOPS_EXT_PAT', host: 'AZURE_DEVOPS_ORG_URL', config: ['AZURE_CONFIG_DIR'], repo: [] };
+const GL_ENV: ProviderEnv = { token: () => 'GITLAB_TOKEN', host: 'GITLAB_HOST', extra: ['GITLAB_SUBFOLDER'], config: ['GLAB_CONFIG_DIR'], repo: ['GITLAB_REPO'] };
+const GITEA_ENV: ProviderEnv = { token: () => 'GITEA_TOKEN', host: 'GITEA_HOST', config: [], repo: [] };
+const FORGEJO_ENV: ProviderEnv = { token: () => 'FORGEJO_TOKEN', host: 'FORGEJO_HOST', config: [], repo: [] };
+const AZURE_ENV: ProviderEnv = { token: () => 'AZURE_DEVOPS_EXT_PAT', host: 'AZURE_DEVOPS_ORG_URL', config: ['AZURE_CONFIG_DIR'], repo: [] };
 
 // The trigger events each repository provider reports, which its triggerEvents reads.
 const GITHUB_REPOSITORY_EVENTS: readonly TriggerEvent[] = [
@@ -66,19 +66,18 @@ export const BRANCH_RULES = {
   commitPattern: 'Commit message pattern',
   branchPattern: 'Branch name pattern',
   pathLimits: 'File path, extension and size limits',
+  queue: 'Merge queue or merge train',
   noDeletion: 'No branch deletion',
   noForcePush: 'No force push',
   bypass: 'A rule source the acting identity is exempt from drops out; one it may bypass is named',
-} as const satisfies Record<Exclude<keyof BranchRules, 'bypassed' | 'other' | 'unread'> | 'bypass', string>;
+} as const satisfies Record<Exclude<keyof BranchRules, 'bound' | 'bypassed' | 'other' | 'unread'> | 'bypass', string>;
 export type RepositoryRow = Exclude<keyof RepositoryProvider, keyof RepositoryLinks> | TriggerEvent | keyof typeof REPOSITORY_FEATURES | keyof typeof BRANCH_RULES;
 
-const GITLAB_DOCS = 'https://docs.gitlab.com/api/';
 const GITEA_API = 'https://gitea.com/swagger.v1.json';
 const FORGEJO_API = 'https://codeberg.org/swagger.v1.json';
 const AZURE_GIT = 'https://learn.microsoft.com/en-us/rest/api/azure/devops/git/';
 const STACKS = { level: 'unbuilt', note: 'no stack is recognized or merged in order', issue: 2519 } as const;
 const RULES_LATER = (note: string) => ({ level: 'unbuilt', note, issue: 2575 }) as const;
-const SANDBOX_PUSH = { level: 'unbuilt', note: "the srt sandbox sets git's credential helper for GitHub alone", issue: 2524 } as const;
 const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Support>> => ({
   'pr.conflicted': { level: 'unbuilt', note: "the list's mergeable is false for a draft and while the host tests the merge too, so it tells no conflict", source: api, issue: 2521 },
   requiredReviewers: { level: 'host', note: 'CODEOWNERS requests reviews and requires none', source: 'https://docs.gitea.com/usage/code-owners' },
@@ -90,12 +89,12 @@ const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Su
   commitPattern: { level: 'host', note: 'no commit message rule (unverified)', source: api },
   branchPattern: { level: 'host', note: 'no branch name rule (unverified)', source: api },
   pathLimits: RULES_LATER('protected file patterns'),
+  queue: { level: 'host', note: 'no merge queue or train; auto-merge when checks pass is chosen per pull request, and the watcher never requests it', source: api },
   bypass: RULES_LATER('the push and merge allowlists'),
   testMerge: { level: 'host', note: 'no test merge commit of an open pull request (unverified)' },
   rateLimits: { level: 'host', note: 'no rate limit endpoint; a 429 answer holds the calls' },
   alerts: { level: 'host', note: 'no security alert API', source: api },
   stacks: STACKS,
-  sandboxPush: SANDBOX_PUSH,
 });
 
 // The repository providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), the variables
@@ -107,9 +106,6 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     stacks: { ...STACKS, source: 'https://docs.github.com/en/pull-requests/get-started/about-stacked-prs' },
   } },
   gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: GITLAB_EVENTS, support: {
-    mergeQueue: { level: 'emulated', note: 'reads whether the project has merge trains; one that has them gets no merge from the watcher' },
-    enqueuePullRequest: { level: 'unbuilt', note: 'merge trains (Premium) take a merge request by API', source: `${GITLAB_DOCS}merge_trains/`, issue: 2519 },
-    dequeuePullRequest: { level: 'unbuilt', note: 'merge trains (Premium) drop a merge request by API', source: `${GITLAB_DOCS}merge_trains/`, issue: 2519 },
     requiredChecks: { level: 'emulated', note: 'a required pipeline shows in the merge state, not as named checks' },
     linearHistory: { level: 'emulated', note: "the project's fast-forward merge method" },
     mergeMethods: RULES_LATER("the project's merge method and squash option"),
@@ -119,7 +115,6 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     rateLimits: { level: 'host', note: 'limits come in response headers alone; a 429 answer holds the calls' },
     activeWorkflows: { level: 'emulated', note: "a project's pipeline counts as its one workflow" },
     stacks: { ...STACKS, source: 'https://docs.gitlab.com/user/project/merge_requests/reviews/stacked_merge_requests/' },
-    sandboxPush: SANDBOX_PUSH,
   } },
   gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: GITEA_EVENTS, support: {
     ...GITEA_REPOSITORY_SUPPORT(GITEA_API),
@@ -141,6 +136,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     enqueuePullRequest: { level: 'host', note: 'no merge queue' },
     dequeuePullRequest: { level: 'host', note: 'no merge queue' },
     codeOwners: { level: 'host', note: 'no CODEOWNERS file; the automatically included reviewers policy is requiredReviewers', source: 'https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops' },
+    queue: { level: 'host', note: 'no merge queue; auto-complete when the policies pass is chosen per pull request, and the watcher never requests it', source: 'https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops' },
     signedCommits: { level: 'host', note: 'no commit signature verification (unverified)' },
     linearHistory: { level: 'emulated', note: 'a merge type policy without basic merge or semi-linear merge' },
     commitPattern: { level: 'host', note: 'no commit message policy (unverified)' },
@@ -154,7 +150,6 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     rateLimits: { level: 'emulated', note: 'from the rate limit headers of earlier answers' },
     teamSlug: { level: 'emulated', note: "a team's id stands for its slug" },
     stacks: STACKS,
-    sandboxPush: SANDBOX_PUSH,
   } },
 };
 
@@ -179,14 +174,20 @@ export type BranchRules = {
   signedCommits: boolean; linearHistory: boolean; mergeMethods: ('merge' | 'squash' | 'rebase')[] | null;
   requiredChecks: string[]; approvals: number; codeOwners: boolean; lastPushApproval: boolean; resolvedThreads: boolean;
   requiredReviewers: RequiredReviewer[]; commitPattern: RulePattern[]; branchPattern: RulePattern[];
-  pathLimits: { paths: string[]; extensions: string[]; maxPathLength: number | null; maxFileSize: number | null };
+  pathLimits: { paths: string[]; extensions: string[]; maxPathLength: number | null; maxFileSize: number | null }; queue: MergeQueueRule | null;
   noDeletion: boolean; noForcePush: boolean; bypassed: string[]; other: string[]; unread: string[];
+  // The required checks that only the app of that id may report, as a check run; a commit status of that name does not count for them (empty where the provider binds no check to an app).
+  bound: { check: string; app: number }[];
 };
+// A merge queue or train a branch requires (a pull request lands only through it): its kind, the merge method it names (null where it
+// names none), the most pull requests it merges as one group and the minutes it waits for the checks of a group, each null where the
+// host names none.
+export type MergeQueueRule = { kind: 'queue' | 'train'; method: 'merge' | 'squash' | 'rebase' | null; groupSize: number | null; timeoutMinutes: number | null };
 // A branch without rules, which each provider's read fills in.
 export const noRules = (): BranchRules => ({
   signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false,
-  resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null },
-  noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [],
+  resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null,
+  noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [], bound: [],
 });
 
 // Whether treeBlobs lists path for name: its last segment is name in any case, or holds a character outside ASCII, which a checkout that
@@ -209,7 +210,7 @@ export type ReviewComment = Post & { thread: string; bot: boolean; path: string 
 export type Thread = { id: string; comment: string | null; bot: boolean; author: string | null; path: string; line: number | null; left?: true; outdated: boolean; url: string; body: string; answeredBy: string | null };
 // A label added to (labeled) or removed from (unlabeled) a pull request, by the label's name, and when.
 // by: the login that did it, null where the provider's API does not name it.
-export type LabelEvent = { event: 'labeled' | 'unlabeled'; label: string; at: string; by: string | null };
+type LabelEvent = { event: 'labeled' | 'unlabeled'; label: string; at: string; by: string | null };
 
 // A CI run: its workflow (pipeline) by name, file path and id; what started it (push, pull_request, schedule, ...); its status (queued,
 // in_progress, completed) and once completed its conclusion (success, failure, cancelled, skipped, timed_out, startup_failure, ...);
@@ -231,8 +232,9 @@ export type SecurityAlert = { number: number; severity: string | null; ecosystem
 // status, which the name alone tells apart; its state, pending or completed, and once completed its conclusion: SUCCESS, SKIPPED,
 // NEUTRAL, FAILURE, TIMED_OUT, STARTUP_FAILURE, ERROR, CANCELLED, ACTION_REQUIRED or STALE, null while pending. runId: the CI run
 // that reports it, null for none; startedAt and completedAt: ISO times, '' where the provider gives none; url: the check's page; by:
-// who wrote it, an account's login or app/<slug> for an app, null where the read does not say.
-export type Check = { name: string; workflow: string | null; state: 'pending' | 'completed'; conclusion: string | null; runId: number | null; startedAt: string; completedAt: string; url: string; by: string | null };
+// who wrote it, an account's login or app/<slug> for an app, null where the read does not say; appId: the id of the app whose check
+// run it is, absent for a commit status and where the provider names none.
+export type Check = { name: string; workflow: string | null; state: 'pending' | 'completed'; conclusion: string | null; runId: number | null; startedAt: string; completedAt: string; url: string; by: string | null; appId?: number };
 // The combined state of a commit's checks: SUCCESS, FAILURE, ERROR, PENDING or EXPECTED; null for a commit without checks.
 export type CheckState = string | null;
 
@@ -277,6 +279,8 @@ export type RepositoryLinks = {
   // The link of a page of repo, and the URL git clones repo from.
   webUrl(repo: string, page: Page): string;
   cloneUrl(repo: string): string;
+  // The scheme and host its clone URLs name, as the provider's variables give them (https://gitlab.example.com:8443).
+  origin(): string;
   // The line in a pull request body that closes issue n of repo on merge (GitHub: `Closes owner/repo#n`).
   closingLine(repo: string, n: number): string;
   // The repository an origin URL names on the provider's host; undefined for another host, a local path or a URL that names none.
@@ -358,10 +362,11 @@ export type RepositoryProvider = RepositoryLinks & {
   addPullRequestLabel(repo: string, n: number, name: string): void;
   removePullRequestLabel(repo: string, n: number, name: string): void;
   commentPullRequest(repo: string, n: number, body: string): string;
-  // Whether pull request n's base requires a merge queue, whether n is in it and how many entries that queue holds; enqueues it, pinned to head, and returns the pull
+  // Whether pull request n's base requires a merge queue, whether n is in it, and why the
+  // queue last took n out (the host's reason, null where it never did); enqueues it, pinned to head, and returns the pull
   // request's head after the enqueue, or null for no queue entry (the queue then merges it by its own merge method); takes it out of
   // the queue.
-  mergeQueue(repo: string, n: number): { required: boolean; queued: boolean; entries: number };
+  mergeQueue(repo: string, n: number): { required: boolean; queued: boolean; removed: string | null };
   enqueuePullRequest(repo: string, n: number, head: string): string | null;
   dequeuePullRequest(repo: string, n: number): void;
   // The checks of pull request n's head in repo, else in the current folder's repository; [] while none is reported. Its workflow
@@ -422,8 +427,8 @@ export type RepositoryProvider = RepositoryLinks & {
   pullRequestDigest(repo: string, numbers: number[]): string;
 };
 
-export const LINEAR_ENV: ProviderEnv = { token: () => 'LINEAR_API_KEY', host: 'LINEAR_HOST', config: [], repo: [] };
-export const JIRA_ENV: ProviderEnv = { token: () => 'JIRA_API_TOKEN', host: 'JIRA_URL', extra: ['JIRA_EMAIL'], config: [], repo: [] };
+const LINEAR_ENV: ProviderEnv = { token: () => 'LINEAR_API_KEY', host: 'LINEAR_HOST', config: [], repo: [] };
+const JIRA_ENV: ProviderEnv = { token: () => 'JIRA_API_TOKEN', host: 'JIRA_URL', extra: ['JIRA_EMAIL'], config: [], repo: [] };
 
 // The trigger events each issue provider reports, which its triggerEvents reads.
 const GITHUB_ISSUE_EVENTS: readonly TriggerEvent[] = ['issue.opened', 'issue.labeled', 'issue.unlabeled', 'issue.assigned', 'issue.commented', 'issue.closed', 'issue.reopened', 'issue.matched'];

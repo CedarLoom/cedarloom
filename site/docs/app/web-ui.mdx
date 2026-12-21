@@ -6,7 +6,7 @@ description: Each view of the CedarLoom app, the commands it reads and its optio
 
 # Web UI
 
-`cedarloom-app` shows CedarLoom in your browser. It starts in any folder; started in a project's folder, a Git repository, it also shows that project's changes ([install steps](/app/getting-started#install)):
+`cedarloom-app` shows CedarLoom in your browser. It starts in any folder; started in a project's folder, a Git repository, it also shows that project ([install steps](/app/getting-started#install)):
 
 ```bash
 cd my-project
@@ -19,7 +19,7 @@ npx @cedarloom/app
 
 ## The cedarloom command
 
-Every view but Changes and Bench reads the output of the [`cedarloom` command](/cli) 0.39.0 or later, with `gh`, on this machine; Bench reads only whether its feature is on from it. Without the command, these views say how to install it:
+Every view but Bench reads the output of the [`cedarloom` command](/cli) 0.39.0 or later, with `gh`, on this machine; Bench reads only whether its feature is on from it. Without the command, these views say how to install it:
 
 ```bash
 npm install --global @cedarloom/cli
@@ -27,11 +27,11 @@ npm install --global @cedarloom/cli
 
 The reads that take seconds, most of them crawling GitHub (`config compare`, `todo`, `status`, `watch list`, `overview` and `doctor`), answer at once from the app's memory once they have been read, with how old that answer is, and the app starts each read again at most once a minute.
 
-The app imports no plugin code, and these views change files only through six kinds of buttons, which run commands: To top and To bottom in Queue, Add to bench on a task, which writes a suite file in your suite folder or the project's `.cedarloom/bench`, Apply in Bench's comparison, which sets the `models.build` and `models.review` lists `cedarloom bench promote` suggests in your user config, the watcher buttons in Shortcuts, Enable where a view's feature is off, and Save, Remove and the feature switches in Settings, which change the config you pick through `cedarloom config set`.
+The app imports no plugin code, and these views change files only through seven kinds of buttons, which run commands: To top and To bottom in Queue, Add to bench on a task, which writes a suite file in your suite folder or the project's `.cedarloom/bench`, Apply in Bench's comparison, which sets the `models.build` and `models.review` lists `cedarloom bench promote` suggests in your user config, the watcher buttons in Shortcuts, Enable where a view's feature is off, and Save, Remove and the feature switches in Settings, which change the config you pick through `cedarloom config set`, and Revert in History, which runs the same command with the value it replaced.
 
 ## Filter
 
-The Filter button under the brand narrows Home (all but its attention list), Board, Queue, Changes, Tasks, Cost, Usage report, Metrics, Bench, Owner steps, Choices made for you, Kaizen and the Logs tab of Health to the organizations and repositories you choose. With none chosen, they show everything. The button names the choice: All repositories, an organization with how many repositories it holds, such as `acme (4)`, one repository, or how many.
+The Filter button under the brand narrows Home (all but its attention list), Board, Queue, History, Tasks, Cost, Usage report, Metrics, Bench, Owner steps, Choices made for you, Kaizen and the Logs tab of Health to the organizations and repositories you choose. With none chosen, they show everything. The button names the choice: All repositories, an organization with how many repositories it holds, such as `acme (4)`, one repository, or how many.
 
 - The button opens a panel with a search, which has the focus. It lists the repositories the watcher polls, grouped by organization, and any other the current view holds; once the view's items arrive, each shows how many it has, where the view counts them. While the watched repositories load, the panel says so.
 - Pick an organization to take all its repositories, or single repositories. Only, or Shift+Enter, keeps just that one; Clear empties the choice. Apply takes it; Esc closes the panel without it and gives the focus back to the button.
@@ -39,7 +39,7 @@ The Filter button under the brand narrows Home (all but its attention list), Boa
 - While it is on, a note above the view says what the counts cover. Clear filter there shows everything again.
 - The choice stays in the address, so a link shares it. The next page you open without one starts from your last choice.
 - Cost and Metrics pass it to `cedarloom measures` as `--repo` or `--owner`, so their figures per period cover only those repositories. While no filter is on, Cost counts the tasks of each repository that ended in the window; with one on, and always on Metrics, the repositories go without a count.
-- A change belongs to the GitHub repository of the project folder's `origin`. A bench run belongs to the repository it ran in, as `cedarloom bench run` records it, else to that of its task when the task is an issue `owner/repo#n`.
+- A bench run belongs to the repository it ran in, as `cedarloom bench run` records it, else to that of its task when the task is an issue `owner/repo#n`.
 - An item without a repository counts under Unknown repository while no filter is on, and is hidden while one is; the note then says how many it hides.
 - On Kaizen the ranked causes name no repository and stay whole. On the Mishaps tab, a Seen line that names no repository counts only while no filter is on.
 - Usage report leaves its held starts and mishaps whole, since they name no repository.
@@ -121,22 +121,17 @@ Decide what the watcher starts next.
 
 From `cedarloom queue`: what starts next from every source, in start order. To top and To bottom move an entry of your local queue with `cedarloom queue move`; both are off while the local queue holds one entry.
 
-### Changes
+### History
 
-Find a recorded change to the project and undo it.
+See what was done in CedarLoom, by whom, and take back a config edit.
 
-![Changes: the recorded changes of the project, one undone and one failed.](../../../app/docs/screenshots/changes-light.png#gh-light-mode-only)![Changes: the recorded changes of the project, one undone and one failed.](../../../app/docs/screenshots/changes-dark.png#gh-dark-mode-only)
+![History: what was done by the command line, the app and the watcher, newest first, with filters.](../../../app/docs/screenshots/history-light.png#gh-light-mode-only)![History: what was done by the command line, the app and the watcher, newest first, with filters.](../../../app/docs/screenshots/history-dark.png#gh-dark-mode-only)
 
-A change is a recorded edit CedarLoom made to files in the project, below `.claude/` or `.cedarloom/workflows/`. Changes lists them newest first; a change's id opens it. Started outside a Git repository, the app has no project, and Changes lists in one table the watched repositories whose clone `cedarloom watch list` names, where the watcher works, at the top folder of a Git working tree: each with its newest change, that change's status and start, how many changes it holds and whether the watcher pauses it, the newest first, under each organization when there are several. The filter keeps the organizations and repositories you pick, and Refresh reads the list and each clone's changes again. Picking one shows that clone's changes, kept in the address as `?clone=owner/name`, and its undo; each undo reads the watch list again first, so a clone no longer watched is never written. Started inside a repository, Changes shows only that project's changes.
+From `cedarloom history`: every write command of the `cedarloom` command, by the command line or this app, the watcher's task events and the defaults it took for you, newest first. Filters narrow the window (24 hours, 7 days or 30 days), the actor (cli, app or watcher), the repository and the kind (action, task or choice). Details opens an entry; a config edit shows its value before and after as a diff, and a secret value is not shown.
 
-Read what a change did before you undo it.
-
-![One change: its steps and the diff of each file it wrote, above the plan of its undo.](../../../app/docs/screenshots/change-light.png#gh-light-mode-only)![One change: its steps and the diff of each file it wrote, above the plan of its undo.](../../../app/docs/screenshots/change-dark.png#gh-dark-mode-only)
-
-- Under Changes, each step shows the diff from the text it found to the text it wrote, and a created or removed file in full.
-- The text of a `.credentials.json` never shows.
-- Undo shows its plan first, which changes nothing, and applies it on your click.
-- A change interrupted before its end stops every undo plan until it is settled. Settle puts its files in order, shows what it found and plans the undo again; while another CedarLoom process holds the store, it refuses.
+- Revert on a config edit of your user config runs `cedarloom config set` with the value it replaced, so the config loader checks it like any edit.
+- Only a config edit reverts. An edit of a secret, of another config, one that was refused and one a later edit of the same key followed has no Revert.
+- The app marks its own writes: it sets `CEDARLOOM_ACTOR=app` for the commands it runs.
 
 ### Tasks
 

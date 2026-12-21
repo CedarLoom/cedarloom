@@ -27,7 +27,7 @@ const ELSEWHERE = new Set([
 const SCANNED = /^(README\.md|cli\/README\.md|(docs|site\/docs)\/.*\.mdx?|plugins\/[^/]+\/skills\/.*\.md)$/;
 const PATH = /^(?!\.{1,2}\/)[\w@.-]+(\/[\w@.-]+)+\/?$/;
 
-export function pathFindings(tracked, read) {
+function pathFindings(tracked, read) {
   const files = new Set(tracked);
   const folders = new Set(tracked.flatMap((f) => [...f.matchAll(/\//g)].map((m) => f.slice(0, m.index))));
   const exists = (p) => files.has(p) || folders.has(p);
@@ -45,7 +45,7 @@ export function pathFindings(tracked, read) {
 }
 
 // The command names of a syntax: its leading words, with `a | b` alternatives; `merge on | off` is `merge on` and `merge off`.
-export function commandNames(syntax) {
+function commandNames(syntax) {
   const words = [];
   for (const token of syntax.trim().split(/\s+/)) if (/^[a-z][a-z0-9-]*$/.test(token) || token === '|') words.push(token); else break;
   const groups = words.join(' ').split('|').map((g) => g.trim().split(' ').filter(Boolean)).filter((g) => g.length);
@@ -53,7 +53,7 @@ export function commandNames(syntax) {
   return groups.map((g) => (g.length < groups[0].length ? [...prefix, ...g] : g).join(' '));
 }
 
-export function commandFindings(usage, readme) {
+function commandFindings(usage, readme) {
   // A usage line starts with two spaces, then the syntax up to two spaces; its wrapped description lines start deeper.
   const used = new Set(usage.split('\n').slice(1).flatMap((l) => commandNames(/^ {2}(\S.*?)(?: {2,}|$)/.exec(l)?.[1] ?? '')));
   const lines = linesOf(readme);
@@ -68,7 +68,7 @@ export function commandFindings(usage, readme) {
 
 const decode = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
 
-export function orphanFindings(tracked, read) {
+function orphanFindings(tracked, read) {
   const linked = new Set();
   for (const file of tracked.filter((f) => /\.mdx?$/.test(f))) {
     const text = read(file);

@@ -1,9 +1,10 @@
 // The installed CedarLoom plugin: which agent's install the command runs, where its folder is, the user config and the state folder,
 // and the plugin's watcher, config loader and providers run as child processes from that folder.
-import { chmodSync, existsSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { call, calls, type Capability } from './host.mts';
+import { writeFileAtomic } from './atomic.mts';
 import { run, started } from './process.mts';
 import { type Doc, isObject, same } from './command.mts';
 
@@ -11,10 +12,10 @@ export const VERSION = (JSON.parse(readFileSync(new URL('../package.json', impor
 export const MARKETPLACE = 'cedarloom';
 export const PLUGIN = 'cedarloom';
 export const REPO_SOURCE = 'CedarLoom/cedarloom';
-export const SKILLS_REPO = 'CedarLoom/skills';
-export const SKILLS_MARKETPLACE = 'cedarloom-skills';
-export const SKILLS_BUNDLE = 'cedarloom-skills';
-export const SKILLS_VERSION_DEFAULT = '0.7.0';
+const SKILLS_REPO = 'CedarLoom/skills';
+const SKILLS_MARKETPLACE = 'cedarloom-skills';
+const SKILLS_BUNDLE = 'cedarloom-skills';
+const SKILLS_VERSION_DEFAULT = '0.7.0';
 // The marketplace source the README installs from, as owner/repo#branch.
 export const SOURCE = `${REPO_SOURCE}#stable`;
 // Antigravity installs its plugin folder of the generated ref (plugins/antigravity); the same command again replaces the installed copy.
@@ -153,20 +154,10 @@ export function claudeUserMarketplaceRef(market: string, repo: string, ref: stri
   if (source['ref'] === ref) return declared;
   if (from && !(typeof source['ref'] === 'string' && from.test(source['ref']))) return undefined;
   source['ref'] = ref;
-  // Written beside the file a link names and renamed over it, so a failed write never leaves the user's settings half written
-  // and a settings file linked from elsewhere stays linked.
+  // Written onto the file a link names, so a failed write never leaves the user's settings half written and a settings file linked
+  // from elsewhere stays linked.
   const target = realpathSync(file);
-  const next = `${target}.cedarloom-${process.pid}`;
-  try {
-    // Private from creation: the file holds the user's settings before it takes their mode.
-    writeFileSync(next, `${JSON.stringify(doc, null, 2)}\n`, { mode: 0o600 });
-    // Set after the write: the umask filters a mode given to it.
-    chmodSync(next, statSync(target).mode & 0o7777);
-    renameSync(next, target);
-  } catch (e) {
-    rmSync(next, { force: true });
-    throw e;
-  }
+  writeFileAtomic(target, `${JSON.stringify(doc, null, 2)}\n`, statSync(target).mode & 0o7777);
   return declared;
 }
 // Returns the highest-precedence Claude Code settings file declaring market under extraKnownMarketplaces, where `marketplace add`

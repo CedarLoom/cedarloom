@@ -13,6 +13,8 @@ import { httpError } from '../http.mts';
 type User = { id: number; username: string; bot?: boolean };
 type Member = { username: string; state: string; access_level: number };
 type Project = { path_with_namespace: string; default_branch: string | null; archived: boolean; forked_from_project?: unknown; namespace: { id: number; kind: string; full_path: string }; permissions?: { project_access: { access_level: number } | null; group_access: { access_level: number } | null }; only_allow_merge_if_pipeline_succeeds?: boolean; only_allow_merge_if_all_discussions_are_resolved?: boolean; merge_trains_enabled?: boolean; merge_method?: string };
+// The statuses of a merge train car that still waits or merges (https://docs.gitlab.com/api/merge_trains/).
+const CAR_ACTIVE = ['idle', 'fresh', 'stale', 'merging'];
 // A project's push rule (Premium, https://docs.gitlab.com/api/project_push_rules/), the parts branchRules reads.
 type PushRule = { reject_unsigned_commits?: boolean; commit_message_regex?: string | null; commit_message_negative_regex?: string | null; branch_name_regex?: string | null };
 type MergeRequest = {
@@ -102,6 +104,7 @@ const path = (page: Page) => {
 export const gitlabLinks: RepositoryLinks = {
   webUrl: (repo, page) => `${base()}/${repo}/-/${path(page)}`,
   cloneUrl: (repo) => `${base()}/${repo}.git`,
+  origin: () => baseUrl().url.origin,
   // GitLab closes an issue of another project by its full path too.
   closingLine: (repo, n) => `Closes ${repo}#${n}`,
   // A URL with a scheme or the scp form [user@]host:path on GitLab's host, whose path below the base URL's is group/project.
@@ -229,10 +232,13 @@ export const gitlab = (run: Run): RepositoryProvider => {
     }
   };
   const at = (repo: string | null) => `projects/${repo === null ? ':fullpath' : encodeURIComponent(repo)}`;
-  const mrAt = (repo: string | null, n: number | string) => {
+  const mrNumber = (n: number | string) => {
     const num = String(n);
     if (!MR_NUMBER.test(num)) throw new Error(`invalid merge request number: ${num}`);
-    return `${at(repo)}/merge_requests/${num}`;
+    return num;
+  };
+  const mrAt = (repo: string | null, n: number | string) => {
+    return `${at(repo)}/merge_requests/${mrNumber(n)}`;
   };
   const commitAt = (repo: string, ref: string) => `${at(repo)}/repository/commits/${encodeURIComponent(ref)}`;
   const project = (repo: string) => get<Project>(at(repo));
@@ -354,13 +360,14 @@ export const gitlab = (run: Run): RepositoryProvider => {
         r.codeOwners ||= b.code_owner_approval_required === true;
       }
       // A branch that requires code owner approval (Premium) asks the groups its CODEOWNERS sections name, for the paths each entry names.
-      if (r.codeOwners) {
+      if (r.codeOwners) try {
         const owners = CODEOWNERS_FILES.reduce<string | null>((found, f) => found ?? unless([404], null, () => fileText(repo, f, branch)), null);
         const groups = new Map<string, number | null>();
         const groupId = (path: string) => groups.has(path) ? groups.get(path)! : groups.set(path, unless([403, 404], null, () => get<{ id: number }>(`groups/${encodeURIComponent(path)}`)?.id ?? null)).get(path)!;
         r.requiredReviewers = codeOwnerEntries(owners ?? '').flatMap((e) => e.owners.flatMap((o) => { const team = groupId(o); return team === null ? [] : [{ patterns: e.patterns, team }]; }));
-      }
+      } catch { r.unread.push('code owner reviewers'); }
       r.linearHistory = p.merge_method === 'ff';
+      if (p.merge_trains_enabled === true) r.queue = { kind: 'train', method: null, groupSize: null, timeoutMinutes: null };
       r.resolvedThreads = p.only_allow_merge_if_all_discussions_are_resolved === true;
       r.approvals = Math.max(0, ...unless([403, 404], [], () => all<{ approvals_required: number }>(`${at(repo)}/approval_rules`)).map((a) => a.approvals_required));
       // A push rule needs the Maintainer role to read: a 403 is named unread, a 404 (a tier without push rules) reads as none.
@@ -404,7 +411,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
       pulls: (repo, since) => all<MergeRequest>(`${at(repo)}/merge_requests?state=all&order_by=updated_at&sort=desc&updated_after=${encodeURIComponent(since)}`, 100).map((mr) => ({
         number: mr.iid, title: mr.title, url: mr.web_url, base: mr.target_branch, author: mr.author?.username ?? null, labels: mr.labels, created: mr.created_at, closed: mr.closed_at, merged: mr.merged_at,
       })),
-      // The open merge requests, newest first, with whether each conflicts and, for the newest PER_POLL updated since, the checks of the head pipeline of the PER_POLL newest updated.
+      // The open merge requests, newest first, with whether each conflicts and, where checked is set, the checks of the head pipeline of the PER_POLL newest updated.
       open: (repo, _since, checked) => all<MergeRequest>(`${at(repo)}/merge_requests?state=opened&order_by=updated_at&sort=desc`, 100).map((mr, i) => ({
         number: mr.iid, title: mr.title, url: mr.web_url, base: mr.target_branch, labels: mr.labels, head: mr.sha ?? '', updated: mr.updated_at, conflicted: mr.has_conflicts,
         checks: checked && mr.sha && i < PER_POLL ? commitChecks(repo, mr.sha) : null,
@@ -458,10 +465,27 @@ export const gitlab = (run: Run): RepositoryProvider => {
     editPullRequestBody: (repo, n, body) => { send('PUT', mrAt(repo, n), { description: inert(body) }); },
     // sha pins the head; auto_merge is never sent, so GitLab merges now or refuses.
     mergePullRequest: (repo, n, head) => { send('PUT', `${mrAt(repo, n)}/merge`, { sha: head, squash: true }); },
-    // shortcut: a merge train (GitLab's merge queue, Premium) is read as required and never joined, so a project with one gets no merge from the watcher; add trains before GitLab leaves experimental.
-    mergeQueue: (repo) => ({ required: project(repo).merge_trains_enabled === true, queued: false, entries: 0 }),
-    enqueuePullRequest: () => { throw new Error('the GitLab provider adds no merge request to a merge train'); },
-    dequeuePullRequest: () => { throw new Error('the GitLab provider takes no merge request out of a merge train'); },
+    // A merge train (GitLab's merge queue, Premium: https://docs.gitlab.com/api/merge_trains/): the project has one, the merge request is
+    // in its active cars (a 404 for one that never was). Why a car left: the text of the newest system note
+    // that says the merge request was removed from the train (the host's words; unverified).
+    mergeQueue: (repo, n) => {
+      if (project(repo).merge_trains_enabled !== true) return { required: false, queued: false, removed: null };
+      const car = unless([404], null, () => get<{ status: string }>(`${at(repo)}/merge_trains/merge_requests/${mrNumber(n)}`));
+      const queued = car !== null && CAR_ACTIVE.includes(car.status);
+      if (queued) return { required: true, queued, removed: null };
+      const left = all<Note>(`${mrAt(repo, n)}/notes?sort=desc&order_by=created_at`, 100).find((x) => x.system && /removed this merge request from the merge train/i.test(x.body));
+      return { required: true, queued, removed: left?.body ?? null };
+    },
+    // The head pinned by sha, and no auto_merge: GitLab adds the merge request at once or refuses, as a merge does.
+    // The car is read after the add, as GitLab's response shape is not relied on: no active car gives no entry.
+    enqueuePullRequest: (repo, n, head) => {
+      const car = `${at(repo)}/merge_trains/merge_requests/${mrNumber(n)}`;
+      glab(car, ['-X', 'POST', '--input', '-'], JSON.stringify({ sha: head, squash: true }));
+      const now = unless([404], null, () => get<{ status: string }>(car));
+      return now !== null && CAR_ACTIVE.includes(now.status) ? mergeRequest(repo, n).sha ?? null : null;
+    },
+    // The merge trains API has no removal: cancelling the merge request's auto merge takes it out.
+    dequeuePullRequest: (repo, n) => { glab(`${mrAt(repo, n)}/cancel_auto_merge`, ['-X', 'POST']); },
     disableAutoMerge: (repo, n) => { glab(`${mrAt(repo, n)}/cancel_auto_merge`, ['-X', 'POST']); },
     // A merge request's iid is no issue's number: its labels and notes are its own.
     addPullRequestLabel: (repo, n, name) => { send('PUT', mrAt(repo, n), { add_labels: name }); },

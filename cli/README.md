@@ -498,7 +498,7 @@ Runs the plugin's `mishap.mts list` and prints the [mishap log](https://github.c
 Runs the plugin's `health.mts`, which checks each part of CedarLoom from the watcher's state files and the machine, with no model call. Each check has an `id`, an `area`, a `status` (`ok`, `warn`, `fail` or `unknown` where it could not be read), its `value`, its `threshold` and the `command` that looks further.
 
 - Areas: `watcher` (alive, last poll age, poll duration), `throughput` over 7 days (merges per day, median hours to merge, follow-up rounds per merged task, failed runs), `queue` (oldest ready wait, stale claims), `branches` (each watched default branch red, the release pull request red or behind its branch too long), `resources` (CPU use against `cpu.holdPct` of `host.json`, free memory, leftover containers (running containers while no worker runs, other projects' included), orphan processes), `bugs` (one error pattern of the watcher log, one reason of repeated job failures), `tokens` (the most a task spent against the median) and `app` (its startup, the 95th percentile of its render time and of its API route latency, and its client errors, of the last 24 hours, from the `app-metrics.jsonl` the app writes in the state folder; `unknown` where the app has not run).
-- `--json` prints `{"schema_version", "at", "checks": [{"id", "area", "status", "value", "threshold", "command"}]}`.
+- `--json` prints `{"schema_version", "at", "checks": [{"id", "area", "status", "value", "threshold", "command", "since", "fix"}]}`; `since` is when the check's status last changed, `fix` what to do about it or `null`.
 
 ### `cedarloom todo [--json | --script <file>] [--refresh]`
 
@@ -560,13 +560,13 @@ Runs the plugin's `score.mts report` and prints the [rubric scores](https://gith
 - It reads `scores.jsonl` and `improvements.jsonl`.
 - A refusal of the script is printed and exits 1.
 
-### `cedarloom score <owner/repo#n> [--dry-run] [--json]`
+### `cedarloom score <owner/repo#n>... [--dry-run] [--json]` and `cedarloom score --unscored [--since <time>] [--repo <owner/repo>] [--dry-run] [--json]`
 
-Runs the plugin's `score.mts --task` and grades the jobs of one task, the issue or pull request, with the [rubric scorers](https://github.com/CedarLoom/cedarloom/blob/main/docs/monitor.md#rubric-scores): each ended Claude Code worker job of it in `tasks.jsonl`, at any age and without the sample, by each scorer not yet graded for it, appending its rows to `scores.jsonl`.
+Runs the plugin's `score.mts --task` and grades the jobs of each task named, the issue or pull request (up to 50), with the [rubric scorers](https://github.com/CedarLoom/cedarloom/blob/main/docs/monitor.md#rubric-scores): each ended Claude Code worker job of it in `tasks.jsonl`, at any age and without the sample, by each scorer not yet graded for it, appending its rows to `scores.jsonl`. `--unscored` takes in place of the list each finished task none of whose jobs has a row in `scores.jsonl`, since `--since` (`<number>` and `m`, `h` or `d`, or a date; 7 days back by default) and of `--repo` only where given.
 
-- It refuses while `features.judge` is off for the repository.
-- `--dry-run` calls no judge and prints each job with its scorers and the estimated input tokens, the prompt's characters over 4, and their sum.
-- `--json` prints the script's JSON: `task` with `jobs` (`job`, `scorers`, `tokens`) and `tokens` for a dry run, else `task` with `rows`, the rows it wrote.
+- A task refused while `features.judge` is off for its repository is reported as refused, and the others are graded.
+- `--dry-run` calls no judge and prints each task's jobs with their scorers and the estimated input tokens, the prompt's characters over 4, and their sum.
+- `--json` prints the script's JSON. For one task: `task` with `jobs` (`job`, `scorers`, `tokens`) and `tokens` for a dry run, else `task` with `rows`, the rows it wrote. For several tasks or `--unscored`: `tasks`, each of those objects or `task` with `error`, the refusal, and for a dry run `tokens`, the sum.
 
 ### `cedarloom improvements [--json] [--since <time>]`
 
@@ -625,7 +625,7 @@ Runs the plugin's `bench.mts` in the current repository: each task of the suite 
 Runs the plugin's `bench.mts`, which reads the issue with `gh` and adds it to the suite (`default` unless named) as a task: its repository, its body as the prompt, the `Check:` commands of its Done when items as the checks, the base commit of the merged pull request that closes it as the start, its merge commit as the merge, its test files as the files that grade a run, and its kind, size, risk class (its `Risk` line, `routine` without one) and split as tags: one task in three, chosen by a hash of its title, `split:heldout`, the others `split:dev`.
 
 - `user` (the default) writes your suite folder, `$XDG_CONFIG_HOME/cedarloom/bench/`; `project` writes `.cedarloom/bench/` in the current repository.
-- It refuses an issue without a `Check:` command or a merged pull request, and one whose prompt does not state what its reference tests check (a name, flag, message or order a test asserts), naming why; the reference files are read at the merge commit in the current clone, which must hold it. It prints the checks it added ([Suites from finished tasks](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/bench.md#suites-from-finished-tasks)).
+- It refuses an issue without a `Check:` command or a merged pull request, and one whose prompt lacks a string, pattern, exit code or path that its graded tests assert, naming why; the reference files are read at the merge commit in the current clone, which must hold it. It prints the checks it added ([Suites from finished tasks](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/bench.md#suites-from-finished-tasks)).
 - `bench add --dry-run` writes nothing and prints what it would add.
 - `--json` prints `{ "file", "task", "reason" }`: the suite file, the task with its tags, checks and start commit, and the reason `bench suggest` gives it (`null` when the watcher's task records hold no merge of it).
 
@@ -641,9 +641,9 @@ Prints the suites of your suite folder and the current repository's, each with i
 
 ### `cedarloom bench screen [<suite name or file>]`
 
-Runs the plugin's `bench.mts`, which has a reviewer read each task's prompt beside its reference tests ([Suites from finished tasks](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/bench.md#suites-from-finished-tasks)) and prints each task whose tests assert a name, flag, message or order the prompt does not state, with what is missing.
+Runs the plugin's `bench.mts`, which lists the strings, patterns, exit codes and paths that the tests a task's checks run assert and its prompt does not contain ([Suites from finished tasks](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/bench.md#suites-from-finished-tasks)). A reviewer's further gaps print as advisory; the verdict is stored per task and screen version.
 
-- It exits 1 when a task has such a gap. A task without reference files is not screened.
+- It exits 1 when a task has such a missing fact. A task without reference files is not screened.
 - It reads the reference files at each task's merge commit in the current clone, which must hold it, and needs no `features.bench`: it spends no worker run.
 
 ### `cedarloom bench rescore [<suite>] [--missing] [--scorer checks|findings]`

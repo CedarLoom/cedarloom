@@ -19,7 +19,7 @@ function settingsOf(doc: unknown, path: string[] = []): Record<string, string> {
 }
 
 // The settings now: the user config's owner settings, and overrides.json whole. A file that does not parse counts by its text.
-export function ownerSettingsNow(env: NodeJS.ProcessEnv = process.env): Record<string, string> {
+function ownerSettingsNow(env: NodeJS.ProcessEnv = process.env): Record<string, string> {
   const [config = '', overrides = ''] = ownerFiles(env);
   const text = textOf(config);
   let parsed: Record<string, string>;

@@ -13,7 +13,7 @@ import {
 } from '@cedarloom/core';
 import { z } from 'zod';
 import { type Exec, type Start } from './command-runner.ts';
-import type { Opened } from './store.ts';
+import type { Opened } from './opened.ts';
 import { failed, printed, whole, partial } from './command-output.ts';
 import { configSet } from './settings.ts';
 

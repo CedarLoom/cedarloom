@@ -7,6 +7,7 @@ import { checkFiled } from '../../core/journal.mts';
 import { originMatch } from '../../core/registry.mts';
 import { VERDICTS } from '../../core/verdict.mts';
 import { GATE_LOG, GATE_RUN, POINT_FILES } from '../../core/point-step.mts';
+import { sameRepo } from '../../shared/repository.mts';
 
 // rerun: why a red fix's build worker found no cause in the code, asking the watcher to rerun the failed runs; drafts: the watcher's weekly
 // analysis's issue drafts (watcher/analyze.mts checks each) or the plan items of a scheduled maintain run or a builtin/maintain flow
@@ -31,7 +32,7 @@ function prOf(pr: unknown, origin: () => string): string {
   if (matched === undefined) throw new Error(`${RESULT}: pr not checked: origin's URL names no repository on a configured host`);
   const { repo, links } = matched;
   const link = typeof pr === 'string' ? links.parseWebUrl(pr) : undefined;
-  const n = Number.isSafeInteger(pr) && (pr as number) > 0 ? pr as number : link?.kind === 'pullRequest' && link.repo.toLowerCase() === repo.toLowerCase() ? link.number : undefined;
+  const n = Number.isSafeInteger(pr) && (pr as number) > 0 ? pr as number : link?.kind === 'pullRequest' && sameRepo(link.repo, repo) ? link.number : undefined;
   if (n === undefined) throw new Error(`${RESULT}: pr is no pull request URL or number of ${repo}`);
   return links.webUrl(repo, { kind: 'pullRequest', number: n });
 }

@@ -11,15 +11,16 @@ import { type RunState, readJournal, reduceRun } from '../core/journal.mts';
 import { FlowValidationError } from '../core/flow.mts';
 import { type Selected } from '../core/flow-select.mts';
 import { type FlowHooks, pickAt, pickTemplate, RERUN_ASKED, startFlowRun } from './flow-runner.mts';
-import { nonColabCandidates } from './colab-routing.mts';
+import { hostedCandidates } from './model-servers.mts';
 import { admitted, queue, scopeHeld } from './starts.mts';
 import { ownerIssue } from './ends.mts';
+import { sameRepo } from '../shared/repository.mts';
 
 // The CI runs of head that repo's own pushes and pull requests started, the newest of each workflow and event.
 export function newestRuns(repo: string, head: string): CiRun[] {
   const newest = new Map<string, CiRun>();
   for (const r of repositoryOf(repo).headRuns(repo, head)) {
-    if (r.headRepository?.toLowerCase() !== repo.toLowerCase()) continue;
+    if (!sameRepo(r.headRepository, repo)) continue;
     const k = `${r.workflowId} ${r.event}`;
     if (!newest.has(k) || (newest.get(k)?.createdAt ?? '') < r.createdAt) newest.set(k, r);
   }
@@ -142,7 +143,7 @@ export function fixRed(repo: string, base: string, oid: string, failed: string[]
     return null;
   }
   delete mark.adopted;
-  if (!nonColabCandidates(build.candidates).some((c) => runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent))) {
+  if (!hostedCandidates(build.candidates, poll.cfg.modelServers).some((c) => runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent))) {
     const none = `models.build names no candidate whose agent runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode} and has no refusal that holds`;
     noteHeld(poll, at, `${red}, no fix: ${none}`, 'merges');
     return null;

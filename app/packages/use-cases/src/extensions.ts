@@ -25,7 +25,7 @@ import {
 import { z } from 'zod';
 import { type Exec } from './command-runner.ts';
 import type { ExtensionRuns } from './extension-run.ts';
-import type { Opened } from './store.ts';
+import type { Opened } from './opened.ts';
 import { printed, whole } from './command-output.ts';
 import { configCompare } from './settings.ts';
 

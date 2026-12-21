@@ -96,7 +96,7 @@ export function stepEnv(env: NodeJS.ProcessEnv, gh: string): NodeJS.ProcessEnv {
 }
 
 // The verdict a step printed, or why it is none.
-export function verdictOf(out: string): { pass: boolean; text: string; data: Record<string, unknown> } | string {
+function verdictOf(out: string): { pass: boolean; text: string; data: Record<string, unknown> } | string {
   let v: unknown;
   try { v = JSON.parse(out); } catch { return 'its output is no JSON'; }
   if (v === null || typeof v !== 'object' || Array.isArray(v)) return 'its output is no JSON object';

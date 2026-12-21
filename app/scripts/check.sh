@@ -65,7 +65,6 @@ step format pnpm run format:check
 step test pnpm run test
 step changed-coverage node scripts/changed-coverage.ts
 step packed sh scripts/packed.sh
-step knip pnpm run knip
 step jscpd pnpm run jscpd
 step licenses pnpm run licenses
 step audit pnpm audit --audit-level high

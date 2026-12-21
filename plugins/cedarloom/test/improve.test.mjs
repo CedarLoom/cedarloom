@@ -252,3 +252,15 @@ console.log(JSON.stringify({ type: 'result', result: '[]', usage: { input_tokens
   assert.equal(sent[2].review, '1. **Blocking: wrong claim.**');
   assert.equal(sent[2].reply, 'That file does exist.');
 });
+
+test('improve groups known causes without a model, and sends the rest to it', () => {
+  const failures = { window: WINDOW, failures: [
+    { run: 'acme/widget#1', source: 'job', repo: 'acme/widget', pr: 1, outcome: 'failed', reason: { class: 'github 5xx', text: 'GitHub answered 502' } },
+    { run: 'acme/widget#2', source: 'job', repo: 'acme/widget', pr: 2, outcome: 'failed', reason: { class: 'cap', text: 'out of tokens' } },
+  ] };
+  const m = setup({ models: { improve: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] } }, { failures });
+  const out = m.run('group', m.failuresFile);
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout), []);
+  assert.throws(() => m.rows(), /ENOENT/);
+});
