@@ -540,11 +540,12 @@ test('trigger runner outside tracker: its issue event starts one flow run in the
 });
 
 test('trigger runner outside tracker holds: a trigger whose event the mapped tracker\'s provider does not report starts no run there, and the reason is logged once', () => {
-  const cfg = configure({ assigned: { enabled: true, trigger: 'issue.assigned', flow: 'builtin/build' } }, { trustedAuthors: ['writer'] });
+  // The repository's own issue provider reports a status change; the tracker's, Gitea's, does not.
+  const cfg = configure({ assigned: { enabled: true, trigger: 'issue.status-changed', flow: 'builtin/build' } }, { trustedAuthors: ['writer'], providers: { issues: 'gitlab' } });
   const p = poll();
-  const { starts, io: given } = io((home) => (home === 'o/r' ? [issueEvent(74, 5)] : [trackerEvent('o/tracker', 75, 5)]), { trackers: [['o/tracker', { issues: 'gitlab', repo: 'o/r' }]], issue: { editors: [] } });
+  const { starts, io: given } = io((home) => (home === 'o/r' ? [issueEvent(74, 5)] : [trackerEvent('o/tracker', 75, 5)]), { trackers: [['o/tracker', { issues: 'gitea', repo: 'o/r' }]], issue: { editors: [] } });
   const said = [...fire(cfg, p, T(0), given), ...fire(cfg, p, T(10), given), ...fire(cfg, p, T(20), given)].filter((l) => l.includes('o/tracker trigger assigned'));
   assert.deepEqual(starts.map((s) => [s.issue, s.tracker]), [[74, undefined]]);
   assert.equal(said.length, 1);
-  assert.equal(triggerCursor('o/tracker', 'assigned', 'issue.assigned'), null);
+  assert.equal(triggerCursor('o/tracker', 'assigned', 'issue.status-changed'), null);
 });
