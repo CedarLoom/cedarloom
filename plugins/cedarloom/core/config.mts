@@ -98,7 +98,7 @@ export type LabelRole = keyof typeof LABELS;
 export type Labels = Record<LabelRole, string>;
 const LABEL_ROLES = Object.keys(LABELS) as LabelRole[];
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
-const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'ownerPaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'labels', 'flow'];
+const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'generated', 'ownerPaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'labels', 'flow'];
 // workerPermissionMode, workers, session, sandbox, sandboxDomains, sandboxNetwork and terminalCommand are user-only: a project config must
 // not raise what a worker may do, take it out of its sandbox, open its network or name a command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
@@ -170,7 +170,7 @@ const SOURCE_KEYS = [
 ];
 // The switches any layer turns off, and the lists that add up over the layers (resolveConfig).
 const OFF_WINS = ['merge', 'alerts.enabled', 'alerts.fix', 'resumeOnReply', ...RISKS.map((r) => `reviewBots.fix.${r}`)];
-const ADDED_UP = ['sensitivePaths', 'trustedAuthors', 'reviewBots.logins', 'dispatchWorkflows'];
+const ADDED_UP = ['sensitivePaths', 'generated', 'trustedAuthors', 'reviewBots.logins', 'dispatchWorkflows'];
 const DAYS_KEPT = 7;
 const CLEANUP_TIME = '03:00';
 const LOG_DAYS = 90;
@@ -289,6 +289,8 @@ type Resolved = {
   sensitivePaths: string[];
   // The built-in owner-only list's allow and block paths by kind, added up over the layers (watcher/owner-paths.mts).
   ownerPaths: OwnerPaths;
+  // Path globs of the files a conflict follow-up regenerates without an agent, besides the built-in generated files.
+  generated: string[];
   trustedAuthors: string[];
   // The review bots whose threads and texts the watcher's follow-ups fix, and whether they do at each risk class of a pull request.
   reviewBots: { logins: string[]; fix: Record<Risk, boolean> };
@@ -799,6 +801,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
       if (layer === 'project' && lists['allow'] !== undefined) found.push(`ownerPaths.${kind}.allow: a project config may only add to the block list; set allow in the user or local config`);
     }
   }
+  if (section['generated'] !== undefined && !(isStrings(section['generated']) && (section['generated'] as string[]).every((g) => GLOB.test(g)))) found.push(`${prefix}generated: must be a list of path globs from the repository root, such as **/*-snapshots/*.png, without a leading / or ./, a trailing / or . or .. segments`);
   if (section['trustedAuthors'] !== undefined && !isStrings(section['trustedAuthors'])) found.push(`${prefix}trustedAuthors: must be a list of non-empty strings`);
   const dispatch = section['dispatchWorkflows'];
   if (dispatch !== undefined && !(Array.isArray(dispatch) && dispatch.every((f) => typeof f === 'string' && WORKFLOW_FILE.test(f)))) found.push(`${prefix}dispatchWorkflows: must be a list of workflow file names as snapshots.yml, without a folder`);
@@ -1695,7 +1698,7 @@ const reviewerKey = (r: Reviewer, agents: Agent[], grades: Grades) =>
 const sameReviewer = (a: Reviewer, b: Reviewer, agents: Agent[], grades: Grades) =>
   ('command' in a) === ('command' in b) && reviewerKey(a, agents, grades) === reviewerKey(b, agents, grades);
 
-// { files, ignored, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, trustedAuthors, reviewBots, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, maxNeedsOwner, workerPermissionMode, workers, session, terminalCommand,
+// { files, ignored, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, generated, trustedAuthors, reviewBots, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, maxNeedsOwner, workerPermissionMode, workers, session, terminalCommand,
 // containerEngine, worktreesBesideClone, scheduleHours, sessionHours, app, resumeOnReply, priority, needsHuman, answers, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
 // list keeping the other agents' candidates before it. A grade names its row of the grade table on each of the user config's agents,
 // in their order (claude alone by default); the user config's grades replace the default rows one by one. A repo
@@ -1705,7 +1708,7 @@ const sameReviewer = (a: Reviewer, b: Reviewer, agents: Agent[], grades: Grades)
 // and a repo layer adds reviewers, each once, never removing one. verifier, the Claude candidate of the verifier and the critical
 // recheck, is the strongest Claude candidate of the reviewers, the default's counting too while only the project config names one,
 // so that file can raise it, never lower it. For the same reason merge is on only where the
-// user or local layer turns it on and no layer turns it off; sensitivePaths adds up over the layers, alerts.enabled, alerts.fix and
+// user or local layer turns it on and no layer turns it off; sensitivePaths and generated add up over the layers, alerts.enabled, alerts.fix and
 // resumeOnReply are on only while no layer turns them off, and a project limit only lowers. trustedAuthors adds up over
 // the layers too, so a repo layer adds logins and never drops the user config's; so does dispatchWorkflows, which only the user and
 // local config set. Each feature, mode, daysKept and each field of scoring and bench come from the last
@@ -1974,6 +1977,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const mode = (found.findLast(({ settings }) => settings['mode'] !== undefined)?.settings['mode'] as string | undefined) ?? 'here';
   const sensitivePaths = [...new Set(found.flatMap(({ settings }) => (settings['sensitivePaths'] as string[] | undefined) ?? []))];
   const ownerPaths = Object.fromEntries(OWNER_KIND_NAMES.map((kind) => [kind, Object.fromEntries((['allow', 'block'] as const).map((list) => [list, [...new Set(found.flatMap(({ settings }) => (settings['ownerPaths'] as Partial<Record<OwnerKind, Partial<Record<'allow' | 'block', string[]>>>> | undefined)?.[kind]?.[list] ?? []))]]))])) as OwnerPaths;
+  const generated = [...new Set(found.flatMap(({ settings }) => (settings['generated'] as string[] | undefined) ?? []))];
   const trustedAuthors = [...new Set(found.flatMap(({ settings }) => (settings['trustedAuthors'] as string[] | undefined) ?? []))];
   const reviewBots = {
     logins: [...new Set(found.flatMap(({ settings }) => (settings['reviewBots'] as { logins?: string[] } | undefined)?.logins ?? []))],
@@ -2044,6 +2048,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     merge,
     sensitivePaths,
     ownerPaths,
+    generated,
     trustedAuthors,
     reviewBots,
     dispatchWorkflows,
@@ -2437,6 +2442,7 @@ function main() {
   console.log(`merge: ${result.merge ? 'on' : 'off'}`);
   console.log(`sensitivePaths, besides the built-in list: ${list(result.sensitivePaths)}`);
   for (const kind of OWNER_KIND_NAMES) console.log(`ownerPaths.${kind}: allow ${list(result.ownerPaths[kind].allow)}; block ${list(result.ownerPaths[kind].block)}`);
+  console.log(`generated, besides the built-in list: ${list(result.generated)}`);
   console.log(`trustedAuthors: ${list(result.trustedAuthors)}`);
   console.log(`reviewBots: ${list(result.reviewBots.logins)}; fix at ${RISKS.map((r) => `${r} ${result.reviewBots.fix[r] ? 'on' : 'off'}`).join(', ')}`);
   const layerOf = (key: string) => result.sources[`flow.${key}`];
@@ -2546,6 +2552,7 @@ const EFFECTS: Record<string, Effect[]> = {
   resumeOnReply: ['merging'],
   sensitivePaths: ['merging'],
   ownerPaths: ['security', 'merging'],
+  generated: ['merging'],
   mergeHours: ['merging'],
   watch: ['security', 'merging'],
 };
@@ -2553,7 +2560,7 @@ const EFFECTS: Record<string, Effect[]> = {
 // what steers its sessions; EFFECTS's keys but models, monitor, rules (a rules file only adds instructions) and the flows a session picks. The guard refuses a session's cedarloom
 // config set of one, or of a key above one, in the user, owner and local scopes (hooks/guard/guard-core.mts); a project config, a file
 // the owner merges unless actions.trustPaths passes it (watcher/owner-paths.mts), may change them only through a pull request. The watcher notes each change.
-export const OWNER_SETTINGS = ['needsHuman', 'levels', 'actions', 'merge', 'mergeHours', 'trustedAuthors', 'reviewBots', 'resumeOnReply', 'sensitivePaths', 'ownerPaths', 'dispatchWorkflows', 'labels', 'providers', 'agents', 'session', 'extensions', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'workers', 'notify', 'caps', 'usage', 'watch', 'features.guard', 'features.rules', 'features.kaizen', 'flow.gates', 'flow.points'];
+export const OWNER_SETTINGS = ['needsHuman', 'levels', 'actions', 'merge', 'mergeHours', 'trustedAuthors', 'reviewBots', 'resumeOnReply', 'sensitivePaths', 'generated', 'ownerPaths', 'dispatchWorkflows', 'labels', 'providers', 'agents', 'session', 'extensions', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'workers', 'notify', 'caps', 'usage', 'watch', 'features.guard', 'features.rules', 'features.kaizen', 'flow.gates', 'flow.points'];
 const OWNER_PATHS = OWNER_SETTINGS.map((s) => s.split('.'));
 // A path below a repos or owners entry, from its first repository-level key: a repository name may hold dots.
 function settingPath(path: string[]): string[] {
@@ -2646,6 +2653,7 @@ export function configSchema(): Schema {
       allow: { type: 'array', items: pattern(PATH, 'A path from the repository root.'), default: d.ownerPaths[kind].allow, description: `Built-in ${kind} entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it.` },
       block: { type: 'array', items: pattern(PATH, 'A path from the repository root.'), default: d.ownerPaths[kind].block, description: `Paths held as ${kind} besides the built-in ones; they add up over the layers, a project config's too.` },
     }, `The built-in owner-only list of the ${kind} kind (${OWNER_KINDS[kind].paths.length} paths, ${OWNER_KINDS[kind].names.length} names): the row actions.${kind} decides it.`)])), 'The allow and block lists of each kind of the built-in owner-only list.'),
+    generated: { type: 'array', items: pattern(GLOB, 'A path glob from the repository root: * and ? within a segment, ** across segments.'), default: d.generated, description: 'Path globs of generated files, besides the built-in lockfiles, *.generated.* files and screenshot folders: a conflict in these files alone starts a regenerate job instead of a worker; they add up over the layers.' },
     trustedAuthors: { type: 'array', items: strings, default: d.trustedAuthors, description: 'Logins whose review text the watcher acts on and whose pull requests it may merge; they add up over the layers.' },
     reviewBots: fields({
       logins: { type: 'array', items: strings, default: d.reviewBots.logins, description: 'The review bots whose threads and texts the watcher\'s follow-ups fix; they add up over the layers.' },

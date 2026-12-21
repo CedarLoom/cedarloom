@@ -521,12 +521,13 @@ export const ModelOverrides = z.object({
 });
 export type ModelOverrides = z.infer<typeof ModelOverrides>;
 
-/** `cedarloom model choices <issue> --json`: the issue's risk class, the steps its flow takes an override on and the override texts it allows alone. */
+/** `cedarloom model choices <issue> --json`: the issue's risk class, the steps its flow takes an override on and the override texts it allows, with where each effort is valid: alone, and with which agents. */
 export const ModelChoices = z.object({
   risk: ChoiceRisk,
   steps: z.array(z.enum(['build', 'review', 'verify'])),
   grades: GradeModels,
   choices: z.array(z.string()),
+  efforts: z.record(z.string(), z.object({ alone: z.boolean(), vendors: z.array(z.string()) })),
 });
 export type ModelChoices = z.infer<typeof ModelChoices>;
 

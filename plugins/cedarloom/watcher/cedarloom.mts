@@ -2280,7 +2280,9 @@ function modelCommand(args: string[]) {
     const scopeOf = (t: string) => t.split(':').slice(1, -1).join(':');
     const withOne = (t: string, kind: string) => all.some((m) => m.startsWith(kind) && scopeOf(m) === scopeOf(t) && allowed([t, m]));
     const choices = all.filter((t) => allowed([t]) || (t.startsWith('vendor:') && withOne(t, 'model:')) || (t.startsWith('effort:') && withOne(t, 'vendor:')));
-    return { risk, steps, grades: gradeModels(cfg), choices };
+    // Where an effort is valid: alone, and with which agent of its scope, so a picker offers only what the pick so far allows.
+    const efforts = Object.fromEntries(choices.filter((t) => t.startsWith('effort:')).map((t) => [t, { alone: allowed([t]), vendors: cfg.agents.filter((a) => allowed([t, `vendor:${scopeOf(t) ? `${scopeOf(t)}:` : ''}${a}`])) }]));
+    return { risk, steps, grades: gradeModels(cfg), choices, efforts };
   }
   if (verb === 'set') {
     const sources = storedSources(texts);

@@ -3565,6 +3565,10 @@ msgid "ui.model.none"
 msgstr "Keine Auswahl, die ihre Risikoklasse erlaubt"
 
 #. js-lingui-explicit-id
+msgid "ui.model.effort-vendor"
+msgstr "Diese Stufe gilt mit diesem Anbieter nicht"
+
+#. js-lingui-explicit-id
 msgid "ui.model.reading"
 msgstr "Vorgabe wird gelesen…"
 

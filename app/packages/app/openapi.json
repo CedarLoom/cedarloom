@@ -6483,9 +6483,21 @@
               "additionalProperties": { "type": "array", "items": { "type": "string" } }
             }
           },
-          "choices": { "type": "array", "items": { "type": "string" } }
+          "choices": { "type": "array", "items": { "type": "string" } },
+          "efforts": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "alone": { "type": "boolean" },
+                "vendors": { "type": "array", "items": { "type": "string" } }
+              },
+              "required": ["alone", "vendors"]
+            }
+          }
         },
-        "required": ["risk", "steps", "grades", "choices"]
+        "required": ["risk", "steps", "grades", "choices", "efforts"]
       },
       "ModelChangeInput": {
         "type": "object",
@@ -15698,9 +15710,22 @@
               "additionalProperties": { "type": "array", "items": { "type": "string" } }
             }
           },
-          "choices": { "type": "array", "items": { "type": "string" } }
+          "choices": { "type": "array", "items": { "type": "string" } },
+          "efforts": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "alone": { "type": "boolean" },
+                "vendors": { "type": "array", "items": { "type": "string" } }
+              },
+              "required": ["alone", "vendors"],
+              "additionalProperties": false
+            }
+          }
         },
-        "required": ["risk", "steps", "grades", "choices"],
+        "required": ["risk", "steps", "grades", "choices", "efforts"],
         "additionalProperties": false
       },
       "ModelChange": {

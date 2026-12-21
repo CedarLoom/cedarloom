@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { askedName, candidateName, gradesOf, partsOf, textName, textsName } from './override-names.ts';
+import { askedName, candidateName, effortFits, gradesOf, partsOf, textName, textsName } from './override-names.ts';
 
 describe('override names', () => {
   it('reads a text as kind, scope and value', () => {
@@ -46,5 +46,19 @@ describe('override names', () => {
     expect(textName('model:frontier', gradesOf(byIssue, 'ACME/site#2'))).toContain('Haiku');
     expect(textName('model:frontier', gradesOf(byIssue, 'acme/app#1'))).toContain('Opus');
     expect(gradesOf(byIssue, 'acme/other#3')).toEqual({});
+  });
+});
+
+describe('efforts by vendor', () => {
+  it('offers an effort only where it is valid for the vendor picked, or alone without one', () => {
+    const efforts = {
+      'effort:build:max': { alone: true, vendors: ['claude'] },
+      'effort:build:high': { alone: false, vendors: ['codex'] },
+    };
+    expect(effortFits(efforts, 'build', 'max', 'claude')).toBe(true);
+    expect(effortFits(efforts, 'build', 'max', 'codex')).toBe(false);
+    expect(effortFits(efforts, 'build', 'high', null)).toBe(false);
+    expect(effortFits(efforts, 'build', 'high', 'codex')).toBe(true);
+    expect(effortFits(efforts, 'review', 'max', 'codex')).toBe(true);
   });
 });

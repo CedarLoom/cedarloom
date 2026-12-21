@@ -44,5 +44,20 @@
     "vendor:review:codex",
     "vendor:verify:claude",
     "vendor:verify:codex"
-  ]
+  ],
+  "efforts": {
+    "effort:high": { "alone": true, "vendors": ["claude", "codex"] },
+    "effort:xhigh": { "alone": true, "vendors": ["claude", "codex"] },
+    "effort:max": { "alone": true, "vendors": ["claude"] },
+    "effort:build:medium": { "alone": true, "vendors": ["claude", "codex"] },
+    "effort:build:high": { "alone": true, "vendors": ["claude", "codex"] },
+    "effort:build:xhigh": { "alone": true, "vendors": ["claude", "codex"] },
+    "effort:build:max": { "alone": true, "vendors": ["claude"] },
+    "effort:review:high": { "alone": true, "vendors": ["claude", "codex"] },
+    "effort:review:xhigh": { "alone": true, "vendors": ["claude", "codex"] },
+    "effort:review:max": { "alone": true, "vendors": ["claude"] },
+    "effort:verify:high": { "alone": true, "vendors": ["claude", "codex"] },
+    "effort:verify:xhigh": { "alone": true, "vendors": ["claude", "codex"] },
+    "effort:verify:max": { "alone": true, "vendors": ["claude"] }
+  }
 }

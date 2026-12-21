@@ -389,7 +389,7 @@ function startRegenerate(repo: string, clone: string, pr: Pr, f: Extract<Decisio
   const fork = git('merge-base', head, base).trim();
   if (git('diff', '--no-renames', '--name-only', '-z', fork, head).split('\0').some((path) => SANDBOX.test(path))) return null;
   const conflicts = mergeConflicts(git, head, base);
-  if (!generatedOnly(conflicts)) return null;
+  if (!generatedOnly(conflicts, cfg.generated)) return null;
   const files = conflicts.map((c) => c.file);
   mkdirSync(join(DIR, 'briefs'), { recursive: true, mode: 0o700 });
   const file = join(DIR, 'briefs', `${repo.replace('/', '-')}-${pr.headRefName.replaceAll('/', '-')}.regenerate.json`);
