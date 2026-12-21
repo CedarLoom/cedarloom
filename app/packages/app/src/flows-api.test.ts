@@ -102,7 +102,13 @@ const start = async (
       calls.push({ args, folder, input });
       return handle(args, folder, input);
     };
-  const app = await buildServer({ session, log: () => {}, machine: machineOf(makeExec), ui: '' });
+  const app = await buildServer({
+    session,
+    log: () => {},
+    machine: machineOf(makeExec),
+    ui: '',
+    metrics: { record: () => undefined },
+  });
   onTestFinished(() => app.close());
   await app.inject({ method: 'POST', url: '/api/session', headers: { host: HOST }, payload: { token: 's-0' } });
   const authHeaders = { host: HOST, cookie: 'cedarloom_session_0=s-1', 'x-cedarloom-csrf': 's-2' };

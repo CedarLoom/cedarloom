@@ -76,6 +76,14 @@ export const viewWith = async (page: Page, answers: Answers, path = '/history'):
     'GET /api/runs': () => [200, { runs: [], findings: [] }],
     ...answers,
   };
+  // The page's timing and error reports are answered in the page, so no spec that lists the requests it sent sees them.
+  await page.addInitScript(() => {
+    const send = window.fetch.bind(window);
+    window.fetch = (input, init) =>
+      (input instanceof Request ? input.url : String(input)).endsWith('/api/metrics')
+        ? Promise.resolve(Response.json({}))
+        : send(input, init);
+  });
   await page.route('**/api/**', async (route) => {
     const request = route.request();
     const answer = answerOf(all, request.method(), new URL(request.url()));

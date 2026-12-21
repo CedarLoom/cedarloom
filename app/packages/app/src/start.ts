@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import {
@@ -27,6 +28,7 @@ import {
 import type { MessagePlaceholders } from './messages/catalog.ts';
 import ownGerman from './messages/de.json' with { type: 'json' };
 import own from './messages/en.json' with { type: 'json' };
+import { type Metrics, metricsFile } from './metrics.ts';
 import { type Redirect, sweepRedirects, writeRedirect } from './redirect.ts';
 import { type RestartPlan, restartPlan, type StartedAs } from './restart.ts';
 import { buildServer } from './server.ts';
@@ -329,6 +331,14 @@ const restarter = (io: AppIo, removePage: () => void) => {
   };
 };
 
+// Where the app records how it performs: the state folder, which `cedarloom health` reads; a failed write goes to stderr.
+const measured = (io: Pick<AppIo, 'stateDir' | 'clock' | 'stderr'>): Metrics =>
+  metricsFile(
+    join(io.stateDir, 'app-metrics.jsonl'),
+    () => io.clock.now(),
+    (error) => io.stderr(`${printableStack(error)}\n`),
+  );
+
 /** Starts the server on 127.0.0.1, wherever it starts, and prints its URL with the one-time token in the fragment. */
 export const start = async (io: AppIo): Promise<Started> => {
   const json = io.argv.includes('--json');
@@ -354,7 +364,7 @@ export const start = async (io: AppIo): Promise<Started> => {
   const session = new Session(io, removePage, handover);
   const restarts = restarter(io, removePage);
   const machine = machineOf(io, restarts.restart);
-  const app = await buildServer({ session, log: io.stderr, machine, ui: io.uiDir });
+  const app = await buildServer({ session, log: io.stderr, machine, ui: io.uiDir, metrics: measured(io) });
   try {
     await app.listen({ host: '127.0.0.1', port: options.port });
   } catch (error) {

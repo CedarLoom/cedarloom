@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { connect } from 'node:net';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it, onTestFinished } from 'vitest';
+import type { Measure } from './metrics.ts';
 import { buildServer } from './server.ts';
 import { portOf, Session } from './session.ts';
 import { idleMachine } from './idle-machine.ts';
@@ -38,12 +39,20 @@ const server = async (ui = join(base, 'missing')) => {
   let count = 0;
   const session = new Session({ now: () => now, nonce: () => `secret-${count++}` });
   const log: string[] = [];
+  const measures: Measure[] = [];
   const machine = idleMachine;
-  const app = await buildServer({ session, log: (text) => void log.push(text), machine, ui });
+  const metrics = { record: (measure: Measure) => void measures.push(measure) };
+  const app = await buildServer({
+    session,
+    log: (text) => void log.push(text),
+    machine,
+    ui,
+    metrics,
+  });
   const advance = (ms: number): void => {
     now += ms;
   };
-  return { app, advance, log };
+  return { app, advance, log, measures };
 };
 
 type App = Awaited<ReturnType<typeof server>>['app'];
@@ -517,7 +526,13 @@ const listening = async (watcher: string) => {
   let count = 0;
   const session = new Session({ now: () => 0, nonce: () => `secret-${count++}` });
   const machine = { ...idleMachine, watcher };
-  const app = await buildServer({ session, log: () => undefined, machine, ui: '' });
+  const app = await buildServer({
+    session,
+    log: () => undefined,
+    machine,
+    ui: '',
+    metrics: { record: () => undefined },
+  });
   onTestFinished(() => app.close());
   await app.listen({ host: '127.0.0.1', port: 0 });
   const port = portOf(app.server);
@@ -587,5 +602,52 @@ describe('the event stream', () => {
       response.on('end', () => done(sent));
     });
     expect([response.statusCode, await ended]).toEqual([200, ': open\n\nretry: 60000\n\n']);
+  });
+});
+
+const signedIn = { ...withCookie, 'x-cedarloom-csrf': 'secret-2' };
+const open = async () => {
+  const made = await server();
+  await exchange(made.app, 'secret-0');
+  return made;
+};
+
+// What the page reported: the measures the server takes itself, its startup and its routes, are not.
+const reported = (measures: Measure[]): Measure[] => measures.filter((m) => m.kind === 'render' || m.kind === 'error');
+
+describe('metrics', () => {
+  it('records each API route by its pattern, with its status', async () => {
+    const { app, measures } = await open();
+    await app.inject({ method: 'GET', url: '/api/session', headers: withCookie });
+    expect(measures.flatMap((m) => (m.kind === 'route' ? [[m.route, m.status]] : []))).toEqual([
+      ['/api/session', 200],
+      ['/api/session', 200],
+    ]);
+  });
+
+  it('records its startup once it listens', async () => {
+    const { app, measures } = await open();
+    await app.listen({ host: '127.0.0.1', port: 0 });
+    onTestFinished(() => app.close());
+    expect(measures.filter((m) => m.kind === 'startup')).toHaveLength(1);
+  });
+
+  it('records a view render and an error the page reports, the error cut to 200 characters', async () => {
+    const { app, measures } = await open();
+    const render = { kind: 'render', view: '/changes/$id', ms: 40 };
+    const error = { kind: 'error', message: 'x'.repeat(500) };
+    const replies = await Promise.all(
+      [render, error].map((payload) => app.inject({ method: 'POST', url: '/api/metrics', headers: signedIn, payload })),
+    );
+    expect(replies.map((reply) => reply.statusCode)).toEqual([200, 200]);
+    expect(reported(measures)).toEqual([render, { kind: 'error', message: 'x'.repeat(200) }]);
+  });
+
+  it('refuses a report without the CSRF value and one with an unknown kind', async () => {
+    const { app, measures } = await open();
+    const payload = { kind: 'render', view: 'v', ms: 1 };
+    const bare = await app.inject({ method: 'POST', url: '/api/metrics', headers: withCookie, payload });
+    const odd = await app.inject({ method: 'POST', url: '/api/metrics', headers: signedIn, payload: { kind: 'x' } });
+    expect([bare.statusCode, odd.statusCode, reported(measures)]).toEqual([403, 400, []]);
   });
 });

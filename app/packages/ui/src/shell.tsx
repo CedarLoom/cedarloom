@@ -8,6 +8,7 @@ import {
   useLocation,
   useNavigate,
   useParams,
+  useRouter,
   useSearch,
 } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -51,6 +52,7 @@ import { CommandPalette } from './command-palette.tsx';
 import { usePaletteActions } from './palette-actions.tsx';
 import { usePaletteEntities } from './palette-entities.tsx';
 import { CountBadge } from './count-badge.tsx';
+import { reportMetrics } from './client-metrics.ts';
 import { ClientContext } from './client-context.ts';
 import { APP_REPO_URL, bugReportInfo, bugReportUrl, detectOs, releaseNotesUrl } from './github-page.ts';
 import { GitHubMark } from './github-mark.tsx';
@@ -218,6 +220,8 @@ const useSession = (session: Session) => {
     made.use(staleCsrf(renew));
     return made;
   }, [csrf, renew]);
+  const router = useRouter();
+  useEffect(() => (client === null ? undefined : reportMetrics(client, router)), [client, router]);
   const watched = useWatchedRepos(client);
   return { opened, client, watched, repos: dataOf(watched.answered)?.repos.map(({ repo }) => repo) ?? [] };
 };

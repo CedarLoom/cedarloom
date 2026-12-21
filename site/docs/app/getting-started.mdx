@@ -41,6 +41,7 @@ The first view, [Home](/app/web-ui#home), says what needs you. [Health](/app/web
 
 ## Where state lives
 
-The app writes nothing to your project. Its state folder holds only the short-lived start page that carries the one-time token:
+The app writes nothing to your project. Its state folder holds the short-lived start page that carries the one-time token and a record of how the app performs:
 
 - The state folder is `CEDARLOOM_STATE_DIR` when it is set, else `cedarloom` in `XDG_STATE_HOME`, else `~/.local/state/cedarloom` on Linux and macOS and `%LOCALAPPDATA%\cedarloom` on Windows.
+- Its `app-metrics.jsonl` records how the app performs: its startup time, each API route's latency, each view's render time and each error the page throws, one JSON line each, the newest 2000 to 4000 kept. Nothing leaves the machine; [`cedarloom health`](../../../cli/README.md#cedarloom-health---json) reads it for its `app` area.

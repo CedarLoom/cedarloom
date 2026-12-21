@@ -24,7 +24,7 @@ const FIXED = {
 const withSession = async (machine: Machine, log: (text: string) => void) => {
   let count = 0;
   const session = new Session({ now: () => 0, nonce: () => `secret-${count++}` });
-  const app = await buildServer({ session, log, machine, ui: '' });
+  const app = await buildServer({ session, log, machine, ui: '', metrics: { record: () => undefined } });
   onTestFinished(() => app.close());
   await app.inject({ method: 'POST', url: '/api/session', headers: { host: HOST }, payload: { token: 'secret-0' } });
   return { app, headers: { host: HOST, cookie: 'cedarloom_session_0=secret-1', 'x-cedarloom-csrf': 'secret-2' } };

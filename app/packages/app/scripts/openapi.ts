@@ -5,7 +5,13 @@ import { Session } from '../src/session.ts';
 
 // Writes the OpenAPI document of the server's routes.
 const session = new Session({ now: () => 0, nonce: () => '' });
-const app = await buildServer({ session, log: () => undefined, machine: idleMachine, ui: '' });
+const app = await buildServer({
+  session,
+  log: () => undefined,
+  machine: idleMachine,
+  ui: '',
+  metrics: { record: () => undefined },
+});
 await app.ready();
 // fastify-type-provider-zod refers into __shared with a second '#', which no JSON Pointer resolves.
 const document = JSON.stringify(app.swagger()).replaceAll('/__shared#/$defs/', '/__shared/$defs/');
