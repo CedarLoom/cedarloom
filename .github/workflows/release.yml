@@ -229,9 +229,8 @@ jobs:
           path: ${{ runner.temp }}/sourcemaps
           if-no-files-found: error
 
-  # The generated ref: the release commit's tree with the bundle's plugins/ and marketplace files in place of plugins/cedarloom and the
-  # source marketplace file, as one commit whose first parent is
-  # the release commit and whose second is the previous stable, so stable only moves forward. The job pushes with the release App's
+  # The generated ref: the release commit's tree with the bundle's plugins/ and marketplace files in place of plugins/cedarloom, as one
+  # commit whose first parent is the release commit and whose second is the previous stable, so stable only moves forward. The job pushes with the release App's
   # token, the one identity the rulesets of the release refs let create them (docs/releasing.md#plugin-bundle). It publishes nothing
   # until the bundle matches the digest of plugin-bundle and the commit holds that bundle and nothing else new. A rerun finds the tag in place.
   plugin-ref:

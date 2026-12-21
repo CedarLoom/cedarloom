@@ -157,7 +157,7 @@ export function lintSkill(dir) {
   return errors;
 }
 
-// A plugin agent; links resolve from its plugin folder, the one above claude-code/agents/.
+// A plugin agent; links resolve from its plugin folder, the one above instructions/agents/.
 export function lintAgent(file) {
   const text = readFileSync(file, 'utf8');
   const errors = agentFindings(basename(file), text, true).map(message(dirname(file)));
@@ -168,7 +168,7 @@ export function lintAgent(file) {
     const model = typeof fm.data.model === 'string' ? fm.data.model : '';
     if (model && !MODELS.includes(model)) errors.push(`${file}: model "${model}" is not one of ${MODELS.join(', ')}`);
   }
-  const at = file.lastIndexOf(`${sep}claude-code${sep}agents${sep}`);
+  const at = file.lastIndexOf(`${sep}instructions${sep}agents${sep}`);
   return [...errors, ...deadLinks(at < 0 ? dirname(file) : file.slice(0, at), [file])];
 }
 
@@ -178,7 +178,7 @@ const BUDGETS = [
   { kind: 'workflow entry skill file', path: /(^|\/)plugins\/[^/]+\/skills\/workflow\/.+\.md$/, soft: 450, hard: 900 },
   { kind: 'SKILL.md', path: /\/skills\/[^/]+\/SKILL\.md$/, soft: 1200, hard: 3000 },
   { kind: 'skill reference file', path: /\/skills\/[^/]+\/.+\.md$/, soft: 1500, hard: 3000 },
-  { kind: 'subagent prompt', path: /(^|\/)plugins\/[^/]+\/claude-code\/agents\/.+\.md$/, soft: 400, hard: 600 },
+  { kind: 'subagent prompt', path: /(^|\/)plugins\/[^/]+\/instructions\/agents\/.+\.md$/, soft: 400, hard: 600 },
   { kind: 'working rules text (global.md with style.md)', path: /(^|\/)plugins\/[^/]+\/instructions\/global\.md$/, soft: 743, hard: 743 },
   { kind: 'rules file', path: /(^|\/)plugins\/[^/]+\/instructions\/.+\.md$/, soft: 450, hard: 600 },
 ];
@@ -219,8 +219,8 @@ export function descriptionWarnings(path) {
 // The folder named part of each plugin under plugins/ that has one.
 const pluginParts = (part) => readdirSync(join(root, 'plugins')).map((p) => join(root, 'plugins', p, part)).filter((d) => existsSync(d));
 
-// Claude Code loads the plugin agents its manifest lists, all in claude-code/agents/.
-export const ownAgents = () => pluginParts('claude-code/agents').flatMap(markdownFiles);
+// The plugin agents' sources, all in instructions/agents/, which agent-files.mjs turns into each host's agents.
+export const ownAgents = () => pluginParts('instructions/agents').flatMap(markdownFiles);
 
 // A command's words, split at spaces, quotes, commas, brackets and shell operators.
 const commandWords = (line) => line.split(/[\s'"`,()[\]{};|&<>]+/);
@@ -303,7 +303,7 @@ if (isMain(import.meta.url)) {
   const agents = ownAgents();
   const files = pluginFiles();
   const launches = [...bareLaunches(files), ...literalModels(files)];
-  const instructions = [...pluginParts('skills'), ...pluginParts('claude-code/agents'), ...pluginParts('instructions')].flatMap(markdownFiles)
+  const instructions = [...pluginParts('skills'), ...pluginParts('instructions')].flatMap(markdownFiles)
     .map((f) => relative(root, f).split(sep).join('/'));
   // The working rules end in Write for the reader, the output style beside global.md, so global.md's budget counts both bodies.
   const read = (path) => readFileSync(join(root, path), 'utf8');
