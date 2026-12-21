@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { AxeBuilder } from '@axe-core/playwright';
-import { TaskRecords } from '@cedarloom/core';
+import { AttentionMark, TaskRecords } from '@cedarloom/core';
 import { expect, type Locator, type Page, type Request } from '@playwright/test';
 
 /** The URL of the app server the running spec file started. */
@@ -383,6 +383,24 @@ export const homeTasks = [
   endedTask('failed', '2026-11-10T06:00:00.000Z'),
 ];
 
+// The owner's marks as `cedarloom attention` keeps them: GET lists them, POST marks entries seen or resolved or restores
+// them, each at the test's clock; `sent` keeps each POST's body.
+export const marksStore = (markedAt: string): { answers: Answers; sent: unknown[] } => {
+  let marks: { id: string; state: string; at: string }[] = [];
+  const sent: unknown[] = [];
+  const post = (request: Request): Reply => {
+    const { action, ids } = AttentionMark.parse(request.postDataJSON());
+    sent.push({ action, ids });
+    const kept = marks.filter(({ id }) => !ids.includes(id));
+    marks =
+      action === 'restore'
+        ? kept
+        : [...kept, ...ids.map((id) => ({ id, state: action === 'seen' ? 'seen' : 'resolved', at: markedAt }))];
+    return [200, { marks }];
+  };
+  return { answers: { 'GET /api/attention': () => [200, { marks }], 'POST /api/attention': post }, sent };
+};
+
 // Keeps the address window.open gets on the page's body, opening nothing.
 export const stubOpen = async (page: Page): Promise<void> => {
   await page.evaluate(() => {
@@ -391,6 +409,16 @@ export const stubOpen = async (page: Page): Promise<void> => {
       return null;
     };
   });
+};
+
+// The path of each POST the page sends from now on, but the session's own.
+export const postedPaths = (page: Page): string[] => {
+  const paths: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && !request.url().endsWith('/api/session'))
+      paths.push(new URL(request.url()).pathname);
+  });
+  return paths;
 };
 
 export const said =
@@ -486,95 +514,6 @@ export const held = Array.from({ length: 11 }, (_, index) => ({
   reason: 'not picked: blocked by acme/app#12',
 }));
 
-// The features the views show as the app answers them, with bench on or off in a layer, in the repository acme/app.
-export const USER_CONFIG = '/home/me/.config/cedarloom/cedarloom.json';
-// The features as GET /api/features answers them: bench on or off in a layer, the guard and rules on by default and
-// affecting security, scores off by the local config, and judge on by the user.
-const ALL_SCOPES = ['user', 'owner', 'local', 'project'] as const;
-const OWNER_SCOPES = ['user', 'owner', 'local'] as const;
-const USER_SCOPE = ['user'] as const;
-type Scopes = readonly ('user' | 'owner' | 'local' | 'project')[];
-type Rule = 'on-only' | 'off-only' | null;
-const autoPart = (key: string, scopes: Scopes, project: Rule, offWins = false) => ({
-  key,
-  on: false,
-  default: false,
-  layer: 'default',
-  model: true,
-  scopes: [...scopes],
-  project,
-  offWins,
-});
-const DEFAULT_FEAT = {
-  on: true,
-  default: true,
-  layer: 'default',
-  model: false,
-  scopes: [...ALL_SCOPES] as ('user' | 'owner' | 'local' | 'project')[],
-  project: 'on-only' as Rule,
-  offWins: false,
-  effects: [] as string[],
-  parts: [] as ReturnType<typeof autoPart>[],
-};
-const feat = (key: string | null, opts: Partial<typeof DEFAULT_FEAT> = {}) => ({ key, ...DEFAULT_FEAT, ...opts });
-const STATIC_FEATURES = {
-  guard: feat('features.guard', { effects: ['security'] }),
-  rules: feat('features.rules', { effects: ['security'] }),
-  alerts: feat('alerts.enabled', {
-    project: 'off-only',
-    offWins: true,
-    parts: [autoPart('alerts.fix', ALL_SCOPES, 'off-only', true)],
-  }),
-  scores: feat('features.scores', { on: false, layer: 'local' }),
-  judge: feat('features.judge', {
-    default: false,
-    layer: 'user',
-    model: true,
-    scopes: [...OWNER_SCOPES],
-    project: null,
-    parts: [autoPart('scoring.auto', USER_SCOPE, null)],
-  }),
-  kaizen: feat('features.kaizen', {
-    on: false,
-    default: false,
-    model: true,
-    scopes: [...USER_SCOPE],
-    project: null,
-    effects: ['security'],
-  }),
-  monitor: feat('monitor.scripts', {
-    scopes: [...USER_SCOPE],
-    project: null,
-    effects: ['security'],
-    parts: [autoPart('monitor.analyze', USER_SCOPE, null)],
-  }),
-  schedules: feat(null, {
-    on: false,
-    default: false,
-    scopes: [],
-    project: null,
-    parts: ['maintain', 'backlog', 'maintain-merges', 'backlog-merges'].map((n) =>
-      autoPart(`flow.triggers.${n}.enabled`, ALL_SCOPES, 'off-only'),
-    ),
-  }),
-};
-export const featuresOf = (on: boolean, layer: string) => ({
-  repo: 'acme/app',
-  user: USER_CONFIG,
-  features: {
-    ...STATIC_FEATURES,
-    bench: feat('features.bench', {
-      on,
-      default: false,
-      layer,
-      model: true,
-      scopes: [...OWNER_SCOPES],
-      project: null,
-      parts: [autoPart('bench.auto', USER_SCOPE, null)],
-    }),
-  },
-});
-
 // Opens the command palette by its shortcut once its search field has the focus.
 export const openPalette = async (page: Page) => {
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
@@ -582,24 +521,6 @@ export const openPalette = async (page: Page) => {
   const search = palette.getByRole('combobox', { name: 'Search views, actions, pull requests and settings' });
   await expect(search).toBeFocused();
   return { palette, search };
-};
-
-// The settings as GET /api/settings answers them for the clone of acme/app, from cedarloom's config schema.
-const settingsSchema = JSON.parse(
-  readFileSync(new URL('../../use-cases/src/fixtures/config-schema.json', import.meta.url), 'utf8'),
-) as unknown;
-export const settingsRead = {
-  schema: settingsSchema,
-  repo: 'acme/app',
-  sources: { merge: 'user' },
-  resolved: { actions: { removals: { routine: 'notify', elevated: 'ask', critical: 'ask' } } },
-  values: {
-    user: { merge: false, workerPermissionMode: 'auto', watch: { logDays: 30 } },
-    owner: {},
-    local: { mode: 'away' },
-    project: { merge: true },
-  },
-  hidden: { user: ['notify.ntfy'], owner: [], local: [], project: [] },
 };
 
 // The flow of the 7 days to 2026-12-03 12:00 UTC, as the use case reads it from the fixtures of cedarloom measures and tasks.
@@ -640,140 +561,11 @@ export const kaizenAnswers: Answers = {
   'GET /api/mishaps': () => [200, recordedRead('mishaps.json')],
 };
 
-// A window of the usage report: two repositories and sessions without one.
-export const usageAnswer = {
-  sessions: [
-    { repo: 'acme/site', sessions: 4 },
-    { repo: 'acme/docs', sessions: 2 },
-    { repo: null, sessions: 1 },
-  ],
-  tokens: [
-    { repo: 'acme/site', day: '2026-11-18', model: 'opus', tokens: 1_200_000 },
-    { repo: 'acme/site', day: '2026-11-19', model: 'sonnet', tokens: 300_000 },
-    { repo: 'acme/docs', day: '2026-11-19', model: 'opus', tokens: 500_000 },
-    { repo: null, day: '2026-11-19', model: 'gpt-6', tokens: 90_000 },
-  ],
-  calls: [
-    {
-      repo: 'acme/site',
-      kind: 'tool',
-      name: 'Bash',
-      agent: 'claude',
-      count: 40,
-      errors: 4,
-      tokens: 800_000,
-      sessions: 4,
-      lastUsed: '2026-11-19T11:30:00.000Z',
-    },
-    {
-      repo: 'acme/docs',
-      kind: 'tool',
-      name: 'Bash',
-      agent: 'claude',
-      count: 10,
-      errors: 0,
-      tokens: 200_000,
-      sessions: 2,
-      lastUsed: '2026-11-19T12:00:00.000Z',
-    },
-    {
-      repo: 'acme/site',
-      kind: 'skill',
-      name: 'workflow',
-      agent: 'claude',
-      count: 3,
-      errors: 0,
-      tokens: 450_000,
-      sessions: 2,
-      lastUsed: '2026-11-19T10:15:00.000Z',
-    },
-    {
-      repo: null,
-      kind: 'tool',
-      name: 'Read',
-      agent: 'codex',
-      count: 6,
-      errors: 1,
-      tokens: 1_200_000,
-      sessions: 1,
-      lastUsed: '2026-11-19T09:00:00.000Z',
-    },
-  ],
-  tasks: [
-    { repo: 'acme/site', day: '2026-11-19', outcome: 'merged', score: 82, issue: 12, pr: 14 },
-    { repo: 'acme/docs', day: '2026-11-18', outcome: 'failed', score: 29, issue: 7, pr: null },
-  ],
-  held: [{ reason: 'cap', count: 2 }],
-  mishaps: [
-    { cause: 'flaky-test', kind: 'failure', status: 'accepted', seen: 3 },
-    { cause: 'old-cause', kind: 'waste', status: 'done', seen: 0 },
-  ],
-};
-
-// The sample extension cswap of use-cases' fixtures: its list and the output of each view's command.
-export const extensionFixture = (name: string): unknown =>
-  JSON.parse(readFileSync(new URL(`../../use-cases/src/fixtures/${name}`, import.meta.url), 'utf8'));
-const EXTENSION_KINDS = { accounts: 'table', usage: 'stat', switches: 'list', 'usage-trend': 'chart' };
-export const extensions: Answers = {
-  'GET /api/extensions': () => [200, extensionFixture('ext-list.json')],
-  ...Object.fromEntries(
-    Object.entries(EXTENSION_KINDS).map(([view, kind]) => [
-      `GET /api/extensions/cswap/views/${view}`,
-      (): Reply => [200, { kind, data: extensionFixture(`ext-run-${view}.json`) }],
-    ]),
-  ),
-};
-export const stats = (label: string, value: number): Reply => [
-  200,
-  { kind: 'stat', data: { stats: [{ label, value }] } },
-];
-
-// Three watched repositories of two organizations, GitHub's read of two of them and the cost rows of one.
-const projectRepos = [
-  { repo: 'acme/app', paused: false, clone: '/home/sam/src/app' },
-  { repo: 'acme/site', paused: false, clone: null },
-  { repo: 'beta/docs', paused: true, clone: null },
-];
-export const projectRelease = {
-  tag: 'v1.4.0',
-  published: '2026-11-18T09:00:00Z',
-  url: 'https://github.com/acme/app/releases/1',
-};
-const projects = [
-  {
-    repo: 'acme/app',
-    openIssues: 9,
-    release: projectRelease,
-    checks: 'FAILURE',
-    defaultBranch: 'main',
-    latestMerged: {
-      number: 41,
-      title: 'fix: keep the queue order',
-      author: 'ada',
-      merged: '2026-12-01T09:00:00Z',
-      url: 'https://github.com/acme/app/pull/41',
-    },
-    unreleased: 6,
-    clone: { branch: 'fix/queue', behind: 2, ahead: 1, dirty: true },
-  },
-  {
-    repo: 'acme/site',
-    openIssues: 2,
-    release: null,
-    checks: null,
-    defaultBranch: 'main',
-    latestMerged: null,
-    unreleased: null,
-    clone: null,
-  },
-];
-const projectCost = [
-  { repo: 'acme/app', tokens: 1_200_000 },
-  { repo: 'acme/app', tokens: 300_000 },
-];
-export const projectAnswers: Answers = {
-  ...dashboards,
-  'GET /api/watcher/repos': () => [200, { repos: projectRepos, findings: [] }],
-  'GET /api/projects': () => [200, { projects, findings: [] }],
-  'GET /api/cost?by=day&since=7d': () => [200, { periods: [], rows: projectCost, tasks: [], repos: ['acme/app'] }],
+// The path and body of each POST the page sends, in order.
+export const postsOf = (page: Page): unknown[] => {
+  const sent: unknown[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST') sent.push([new URL(request.url()).pathname, request.postDataJSON()]);
+  });
+  return sent;
 };

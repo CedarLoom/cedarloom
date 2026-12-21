@@ -11,8 +11,8 @@ import {
   inBothSchemes,
   endedOverview,
   homeTasks,
+  postedPaths,
 } from './fixtures.ts';
-import { postedPaths } from './posts.ts';
 
 const served = appServer();
 test.beforeAll(() => {
