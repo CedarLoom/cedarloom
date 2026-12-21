@@ -93,12 +93,12 @@ test('release.yml pushes refs only in the job plugin-ref, and only after it chec
   assert.ok(at('Check the generated commit') < at('Push the tag and move stable'));
 });
 
-// The publish token is the job npm's alone: the job that builds the package holds none, and the job npm builds and checks out nothing.
 // The build runs the repository's code: the job that runs it holds no token that signs or publishes.
 test('release.yml gives the job plugin-bundle no id-token', () => {
   assert.doesNotMatch(job('plugin-bundle'), /id-token: write/);
 });
 
+// The publish token is the job npm's alone: the job that builds the package holds none, and the job npm builds and checks out nothing.
 test('release.yml gives id-token to the job npm of the CLI, for the release on main only, and to no job that builds it', () => {
   assert.doesNotMatch(job('cli-pack'), /id-token: write/);
   const npm = job('npm');
