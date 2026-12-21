@@ -199,6 +199,8 @@ claude plugin update cedarloom@cedarloom
 
 With the [`cedarloom` command](cli/README.md) installed, `cedarloom update` does both and restarts a running watcher; its workers keep running, and the restarted watcher picks them up. Or, in a session, open `/plugin`, go to the Marketplaces tab, select `cedarloom` and choose Update marketplace; the same menu can turn on auto-update. A running session keeps its old version until you run `/reload-plugins` or start a new one. Background: [Claude Code docs](https://code.claude.com/docs/en/discover-plugins#keep-plugins-updated).
 
+When `cedarloom update` stops partway, update the command first, then run it again: `npm install --global @cedarloom/cli@latest`, then `cedarloom update`. That is also the way from 0.58.0 to 0.59.0, where 0.58.0 stops at `invalid skills-version.json`.
+
 ## Uninstall
 
 ```text

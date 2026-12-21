@@ -10,7 +10,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { hookConfig } from '../../core/hook-config.mts';
-import { type Guarded, labelClass, ownerSetting } from '../../core/config.mts';
+import { type Guarded, ownerSetting, readyClass } from '../../core/config.mts';
 import { ownerFiles, ownerFolders } from '../../core/state.mts';
 import { logReady, readyDecision, type ReadyTarget } from '../../core/ready-label.mts';
 import { logRemoval } from '../../core/removal-log.mts';
@@ -18,7 +18,7 @@ import { actionOf, type ActionEntry, logActions } from './action-log.mts';
 import { OPERATIONS } from '../../providers/call.mts';
 import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, CLI_SETTINGS, CONFIG_EDIT, OWNER_FILE, FILLED, GIT_ALIAS, LABEL, LABEL_UNREAD, NEXT, READY, RELAXED, RELEASE, REMOVAL, REMOVALS, BODY, SHELL_UNREAD, SPLIT, TOKEN, held, passingFor, shown } from './categories.mts';
 import { consented, dispatchAllowed, firstRefused, ghCategory, optionValues, ownerLabel, ownerLabels, ownersRead, readyLabel, riskLabelIn, runGh } from './github.mts';
-import { folder, pushedTags, repositoryFolder } from './git-push.mts';
+import { folder, pushFolders, pushedTags } from './git-push.mts';
 import { cedarloomReadyRefs, ghReadyRefs, UNREAD_REF, type ReadyRef } from './ready.mts';
 import { azCategory } from './azure.mts';
 import { fjCategory, gtCategory, teaCategory } from './gitea.mts';
@@ -711,10 +711,23 @@ function guardLine(line: string, depth: number, skip: boolean): string[][] {
   return [...calls, ...[...subs].flatMap(([text, free]) => guardLine(text, depth + 1, free))];
 }
 
-// A command that makes tags before its push may: git tag or clone, or fetch or pull with --tags, --tag or -t, as the subcommand after
-// git's own options (each with an optional value, quoted or not). Anywhere in the command text: one after the push, or in an echo, counts too.
-const GIT_OPTION = String.raw`-\S+(?:\s+(?:"[^"]*"|'[^']*'|[^\s-]\S*))?`;
-const MAKES_TAGS = new RegExp(String.raw`\bgit\s+(?:${GIT_OPTION}\s+)*(?:(?:tag|clone)(?=[\s;&|)]|$)|(?:fetch|pull)\s[^;&|\n]*(?:--tags?|-t)(?=[\s;&|)]|$))`);
+// A command that makes tags before its push may: git tag, clone, a fetch or pull of tags (--tags, --tag, -t among bundled switches, a tag
+// refspec), an update-ref of refs/tags or from --stdin, fast-import and an unbundle, as the subcommand after git's own options (each with
+// an optional value, quoted or not). Read as typed, with a quoted or escaped git as git, and with its quotes and backslashes removed,
+// anywhere in the command text: one after the push, or in an echo, counts too. The tags a plain fetch or pull follows are not read.
+const WORD = String.raw`(?:"[^"]*"|'[^']*'|\\.|[^\s;&|)"'\\])+`;
+const GIT_OPTION = String.raw`-${WORD}(?:\s+(?!-)${WORD})?`;
+// A command that sets what a push sends before it pushes: git config of push.followTags or a remote's push or mirror, a remote added as a
+// mirror, a file that sets them (-c include.path, the environment's own config files and settings, a write to .git/config, ~/.gitconfig or
+// a git config file). Anywhere in the command text, as MAKES_TAGS is, and with its quotes removed. A write by other means (a link, a script)
+// is not read.
+const SETS_PUSH = /\bpush\.followtags\b|\bremote\.[^=;&|\n]*?\.(?:push|mirror)\b|\bremote\b[^;&|\n]*--mi\w*|\binclude(?:if)?\.[^=\n]*path\b|\b(?:GIT_CONFIG\w*|XDG_CONFIG_HOME|HOME)=|(?:>|\b(?:tee|sed|cp|mv|perl|python\d*|node|echo|printf|ln|dd|install)\b|\bgit\s+config\s+(?:-f|--file))[^\n]*(?:\.git\/config|\.gitconfig|\bgit\/config)\b/i;
+const MAKES_TAGS = new RegExp(String.raw`\bgit\s+(?:${GIT_OPTION}\s+)*(?:(?:tag|clone|fast-import)(?=[\s;&|)]|$)|bundle\s+unbundle(?=[\s;&|)]|$)|(?:fetch|pull)\s[^;&|\n]*(?:(?<=\s)--ta\w*|(?<=\s)-[a-zA-Z0-9]*t[a-zA-Z0-9]*(?=[\s;&|)]|$)|(?<=\s)tag\s|refs\/tags\/)|update-ref\s[^;&|\n]*(?:tags\/|--s\w*)|symbolic-ref\s[^;&|\n]*tags\/)`);
+const bare = (command: string) => command.replace(/["'\\]/g, '');
+// The command with each quoted or escaped piece that holds no space unquoted (g'i't, git "" , 'tag'), so a quoted space elsewhere does not split a word.
+const plainGit = (command: string) => command.replace(/"[^"\s]*"|'[^'\s]*'|\\[^\s]/g, (m) => (m[0] === '\\' ? m.slice(1) : m.slice(1, -1)));
+// A command this long is not read: the guard takes it for one that makes tags and sets config, and places no folder.
+const LONGEST = 20_000;
 // The category of one git call (its words after git), or null: git credential fill and a credential helper's get print the stored
 // credentials, the gh token among them where gh is the helper.
 function gitCategory(args: string[], command: string) {
@@ -732,12 +745,14 @@ function gitCategory(args: string[], command: string) {
   // A -c value the shell fills in may set an alias.
   if (args.slice(0, i).some((a, k) => args[k - 1] === '-c' && filled(a))) return GIT_ALIAS;
   if (sub.startsWith('credential') && (rest.includes(sub === 'credential' ? 'fill' : 'get') || rest.some(filled))) return TOKEN;
-  // A push of a tag is a release, as gh release create is; a tag the call does not name as one tag is judged without one. A -c setting
-  // that makes every push follow tags or sets a remote's refspecs or mirror names none either. fresh: the command makes tags first.
+  // A push of a tag is a release, as gh release create is; a tag the call does not name as one tag is judged without one. A setting that
+  // makes every push follow tags or sets a remote's refspecs or mirror names none either: set with -c or in the command (a git config
+  // or GIT_CONFIG_* it runs first), or read from the repository's config by git-push.mts. fresh: the command makes tags first.
   const options = args.slice(0, i);
-  const configured = options.some((a, k) => /^(push\.followtags|remote\..*\.(push|mirror))(=|$)/i.test(a) && options[k - 1] === '-c') || options.some((a, k) => /^(push\.followtags|remote\..*\.(push|mirror))=/i.test(options[k - 1] === '--config-env' ? a : a.startsWith('--config-env=') ? a.slice(13) : ''));
-  const fresh = MAKES_TAGS.test(command);
-  const pushed = sub === 'push' ? pushedTags(rest, repositoryFolder(options), fresh) ?? (configured ? { tags: [], unread: true } : null) : null;
+  const huge = command.length > LONGEST;
+  const set = options.some((a, k) => /^(push\.followtags|remote\..*\.(push|mirror))(=|$)/i.test(a) && options[k - 1] === '-c') || options.some((a, k) => /^(push\.followtags|remote\..*\.(push|mirror))=/i.test(options[k - 1] === '--config-env' ? a : a.startsWith('--config-env=') ? a.slice(13) : '')) || huge || SETS_PUSH.test(bare(command));
+  const fresh = huge || [command, plainGit(command), bare(command)].some((text) => MAKES_TAGS.test(text));
+  const pushed = sub === 'push' ? pushedTags(rest, huge ? null : pushFolders(command, options), fresh, set) : null;
   return pushed && [...pushed.tags, ...(pushed.unread ? [undefined] : [])].some((tag) => held(RELEASE, tag)) ? RELEASE : null;
 }
 
@@ -793,12 +808,13 @@ function readyCall(words: string[]): { refs: ReadyRef[]; record: boolean } {
 function readyTargets(refs: ReadyRef[]): ReadyTarget[] {
   const seen = new Set<string>();
   return refs.filter((r) => !seen.has(JSON.stringify(r)) && seen.add(JSON.stringify(r))).map(({ repo, n, created, unread }) => {
-    if (created) return { repo, n: null, labels: unread ? null : [] };
-    if (n === null || repo === null || unread) return { repo, n, labels: null };
+    if (created) return { repo, n: null, labels: unread ? null : [], body: '' };
+    if (n === null || repo === null || unread) return { repo, n, labels: null, body: '' };
     try {
-      return { repo, n, labels: (JSON.parse(runGh(['issue', 'view', n, '-R', repo, '--json', 'labels'])) as { labels: { name: string }[] }).labels.map((l) => l.name) };
+      const issue = JSON.parse(runGh(['issue', 'view', n, '-R', repo, '--json', 'labels,body'])) as { labels: { name: string }[]; body: string };
+      return { repo, n, labels: issue.labels.map((l) => l.name), body: issue.body };
     } catch {
-      return { repo, n, labels: null };
+      return { repo, n, labels: null, body: '' };
     }
   });
 }
@@ -1056,7 +1072,7 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
       const ready = (words: string[]) => {
         const call = readyCall(words);
         const owners = 'warning' in loaded ? null : loaded.settings.owners;
-        const decided = readyDecision(readyTargets(call.refs), logged(words), (labels) => labelClass(owners, labels), (thing, risk) => ('warning' in loaded ? { answer: 'ask', level: 'always' } : loaded.settings.ready(thing, risk)));
+        const decided = readyDecision(readyTargets(call.refs), logged(words), (labels, body) => readyClass(owners, labels, body), (thing, risk) => ('warning' in loaded ? { answer: 'ask', level: 'always' } : loaded.settings.ready(thing, risk)));
         return call.record ? decided : { ...decided, passes: [] };
       };
       const found = await refusal(command, allow, (read) => (consent ??= consented(command, read, runGh)), ready, calls, env, folder);
