@@ -22,7 +22,7 @@ const warning = (rule: string, file: string, line: number | null, message: strin
 // The keys Claude Code reads in a skill's front matter (https://code.claude.com/docs/en/skills#frontmatter-reference), which a
 // command file shares; Codex reads `name`, `description` and `metadata` and ignores the rest. Own fields go under `metadata`.
 const SKILL_KEYS = ['name', 'description', 'when_to_use', 'argument-hint', 'arguments', 'disable-model-invocation', 'user-invocable', 'allowed-tools', 'disallowed-tools', 'model', 'effort', 'context', 'agent', 'background', 'hooks', 'paths', 'shell', 'metadata', 'license', 'compatibility'];
-export const MODELS = ['fable', 'opus', 'sonnet', 'haiku', 'inherit'];
+const MODELS = ['fable', 'opus', 'sonnet', 'haiku', 'inherit'];
 // An alias with the 1M context suffix, or a model id, also with a provider's prefix or version (Bedrock, Vertex AI).
 const MODEL_ID = /^(?:(?:fable|opus|sonnet|haiku)(?:\[1m\])?|(?:[\w-]+\.)*claude-[\w.:@-]+(?:\[1m\])?)$/;
 // Plugin agents ignore these keys (https://code.claude.com/docs/en/plugins-reference); a project's agents read them.

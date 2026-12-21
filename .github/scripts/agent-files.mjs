@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMain } from './main.mjs';
-import { flag, frontMatter } from '../../plugins/cedarloom/core/front-matter.mts';
+import { flag, frontMatter, readFrontMatter } from '../../plugins/cedarloom/core/front-matter.mts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const plugin = join(root, 'plugins/cedarloom');
@@ -127,8 +127,9 @@ function agents() {
     const text = readFileSync(join(plugin, AGENT_SOURCES, file), 'utf8');
     const role = ROLES[name];
     if (!role) throw new Error(`${AGENT_SOURCES}/${file}: add its role to ROLES in agent-files.mjs`);
-    const fm = frontMatter(text);
-    if (!fm) throw new Error(`${AGENT_SOURCES}/${file}: no front matter`);
+    const read = readFrontMatter(text);
+    if ('error' in read) throw new Error(`${AGENT_SOURCES}/${file}: ${read.error}`);
+    const fm = read.data;
     if ('model' in fm || 'effort' in fm) throw new Error(`${AGENT_SOURCES}/${file}: no model or effort here; its role's in core/models.json sets them on every host`);
     const body = text.replace(/^---\n[\s\S]*?\n---\n+/, '').replace(FINDINGS_LINK, FINDINGS_RULE);
     if (body.includes('${CLAUDE_PLUGIN_ROOT}')) throw new Error(`${AGENT_SOURCES}/${file}: \${CLAUDE_PLUGIN_ROOT} works only in Claude Code; map it in agent-files.mjs`);
