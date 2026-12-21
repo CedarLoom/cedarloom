@@ -1,6 +1,7 @@
 // The mishap log: one Markdown file per cause in the monitor folder; a cause seen again gets one more line under `## Seen`.
 // Usage: node mishap.mts add --slug <cause> --kind <kind> --cost <cost> --who <who> --text <text> [--idea <idea>] [--repo <owner/repo>] | detect
 //        | list [--json] | top <n> [--status <list>] | status <slug> <status> | --help
+import { randomUUID } from 'node:crypto';
 import { closeSync, constants, linkSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
@@ -144,8 +145,8 @@ function write({ slug, kind, cost, who, text, idea, repo }: Entry, date: string,
       const body = `# ${title}\n\n- When: ${date}\n- Who: ${who}\n- Kind: ${kind}\n- Cost: ${cost}\n- Status: new\n\n${text}\n${idea ? `\nIdea: ${idea}\n` : ''}\n## Seen\n${seen}`;
       if (Buffer.byteLength(body) > MAX_FILE) throw new Refused(`the file would be ${Buffer.byteLength(body)} bytes, over ${MAX_FILE}: shorten --text, --idea, --cost or --who`);
       // The whole file appears at once through a link, so a session that records the same cause meanwhile never reads it half written.
-      const temp = join(dir, `.${slug}.${process.pid}.tmp`);
-      writeFileSync(temp, body);
+      const temp = join(dir, `.${slug}.${randomUUID()}.tmp`);
+      writeFileSync(temp, body, { flag: 'wx', mode: 0o644 });
       try {
         linkSync(temp, file);
         return `new cause: ${file}`;
