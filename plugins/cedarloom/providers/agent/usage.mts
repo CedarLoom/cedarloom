@@ -81,7 +81,7 @@ export function lastJson(output: string, keep: (v: Record<string, unknown>) => b
 }
 export const text = (v: unknown) => (typeof v === 'string' ? v : '');
 // Short terminal UI chrome before a CLI's own error line (indent, box borders, bullets, status symbols, "Error:").
-export const TEXT_PREFIX = '(?:^|\\n)[ \\t│┃|•●⏺■▪▸▹❯›>!✗✕✖⚠─-]{0,8}(?:Error:\\s*)?';
+export const TEXT_PREFIX = '(?:^|\\n)[ \\t\\u2502\\u2503|\\u2022\\u25cf\\u23fa\\u25a0\\u25aa\\u25b8\\u25b9\\u276f\\u203a>!\\u2717\\u2715\\u2716\\u26a0\\u2500-]{0,8}(?:Error:\\s*)?';
 // No usage-limit window resets more than two weeks out; a parsed timestamp past this falls back to host readings or the default pause.
 export const MAX_RESET_MS = 14 * 86_400_000;
 export const boundedReset = (resetsAt: number | null, at: number): number | null =>
