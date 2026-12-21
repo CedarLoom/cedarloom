@@ -6,7 +6,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { handlers } from './agent-files.mjs';
+import { files, handlers } from './agent-files.mjs';
 import { isMain } from './main.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -29,7 +29,10 @@ const OWN = {
   opencode: ['providers/agent/opencode-notes.md', 'opencode/agents'],
 };
 
+// A file or folder of the plugin: the host files as agent-files.mjs makes them, which git does not hold, else from the source.
 const read = (path) => {
+  const made = files().filter(([p]) => p === path || p.startsWith(`${path}/`)).map(([p, text]) => [p, text]);
+  if (made.length) return made;
   const full = join(plugin, path);
   try { return readdirSync(full).map((f) => [`${path}/${f}`, readFileSync(join(full, f), 'utf8')]); } catch (e) { if (e.code !== 'ENOTDIR') throw e; }
   return [[path, readFileSync(full, 'utf8')]];

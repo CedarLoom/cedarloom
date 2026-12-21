@@ -116,17 +116,25 @@ export async function build({ out = DIST } = {}) {
   return written;
 }
 
-// The repository's marketplace as each host reads it from the generated ref: Claude Code's .claude-plugin/marketplace.json names its
-// bundle; Codex reads .agents/plugins/marketplace.json before that file (checked with codex-cli 0.174.0), which names its own. Both
-// keep the plugin's name, so cedarloom@cedarloom installs each host's bundle.
+// The repository's marketplace as each host reads it from the generated ref, the only tree that has one: Claude Code's
+// .claude-plugin/marketplace.json names its bundle; Codex reads .agents/plugins/marketplace.json before that file (checked with
+// codex-cli 0.174.0), which names its own. Both keep the plugin's name, so cedarloom@cedarloom installs each host's bundle; the
+// plugin's description and its skills dependency's marketplace come from the plugin's manifest.
 function marketplaces() {
-  const claude = JSON.parse(readFileSync(join(root, '.claude-plugin/marketplace.json'), 'utf8'));
-  const [entry] = claude.plugins;
+  const manifest = JSON.parse(readFileSync(join(root, SOURCE, '.claude-plugin/plugin.json'), 'utf8'));
+  const claude = {
+    name: manifest.name,
+    owner: manifest.author,
+    description: MARKETPLACE_DESCRIPTION,
+    allowCrossMarketplaceDependenciesOn: manifest.dependencies.map((d) => d.marketplace),
+    plugins: [{ name: manifest.name, source: './plugins/claude-code', description: manifest.description, category: 'development' }],
+  };
   return [
-    ['.claude-plugin/marketplace.json', { ...claude, plugins: [{ ...entry, source: './plugins/claude-code' }] }],
-    ['.agents/plugins/marketplace.json', { name: claude.name, interface: { displayName: 'CedarLoom' }, plugins: [{ name: entry.name, source: { source: 'local', path: './plugins/codex' }, policy: { installation: 'AVAILABLE', authentication: 'ON_INSTALL' }, category: 'Coding', description: entry.description }] }],
+    ['.claude-plugin/marketplace.json', claude],
+    ['.agents/plugins/marketplace.json', { name: manifest.name, interface: { displayName: manifest.displayName }, plugins: [{ name: manifest.name, source: { source: 'local', path: './plugins/codex' }, policy: { installation: 'AVAILABLE', authentication: 'ON_INSTALL' }, category: 'Coding', description: manifest.description }] }],
   ];
 }
+const MARKETPLACE_DESCRIPTION = 'CedarLoom: one plugin for Claude Code, Codex, Antigravity and OpenCode with the workflow, repository, orchestration, rules and monitor features and the session provider for Orca.';
 
 // A bundle's README: what it is and where its source and docs are.
 const readme = (host) => `# CedarLoom for ${HOST_NAMES[host]}\n\nThe \`cedarloom\` plugin ${JSON.parse(readFileSync(join(root, SOURCE, 'core/release.json'), 'utf8')).version}, built for ${HOST_NAMES[host]} from [CedarLoom/cedarloom](https://github.com/CedarLoom/cedarloom) by its release. Its source, docs and license are there; this folder holds the built plugin and the packages it uses, with their licenses in THIRD_PARTY_LICENSES.md.\n`;
