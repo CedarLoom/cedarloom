@@ -82,18 +82,23 @@ test('release.yml leaves an existing Release alone', () => {
 
 const job = (name) => release.slice(release.indexOf(`\n  ${name}:\n`) + 1).split(/\n  [a-z-]+:\n/)[0];
 
-// A ref users install from is written by the job plugin-ref alone, after the bundle's attestation and the commit's content check.
-test('release.yml pushes refs only in the job plugin-ref, and only after it checks the attestation and the generated commit', () => {
+// A ref users install from is written by the job plugin-ref alone, after the bundle's digest and the commit's content check.
+test('release.yml pushes refs only in the job plugin-ref, and only after it checks the bundle digest and the generated commit', () => {
   for (const other of ['release', 'plugin-bundle', 'cli-pack', 'npm', 'finish']) assert.doesNotMatch(job(other), /git push/, other);
   const steps = job('plugin-ref').split('\n      - ').map((step) => step.match(/name: (.*)/)?.[1]).filter(Boolean);
   const at = (name) => steps.indexOf(name);
-  assert.ok(at("Check the bundle's attestation") >= 0);
-  assert.ok(at("Check the bundle's attestation") < at('Make the generated commit'));
+  assert.ok(at("Check the bundle's digest") >= 0);
+  assert.ok(at("Check the bundle's digest") < at('Make the generated commit'));
   assert.ok(at('Make the generated commit') < at('Check the generated commit'));
   assert.ok(at('Check the generated commit') < at('Push the tag and move stable'));
 });
 
 // The publish token is the job npm's alone: the job that builds the package holds none, and the job npm builds and checks out nothing.
+// The build runs the repository's code: the job that runs it holds no token that signs or publishes.
+test('release.yml gives the job plugin-bundle no id-token', () => {
+  assert.doesNotMatch(job('plugin-bundle'), /id-token: write/);
+});
+
 test('release.yml gives id-token to the job npm of the CLI, for the release on main only, and to no job that builds it', () => {
   assert.doesNotMatch(job('cli-pack'), /id-token: write/);
   const npm = job('npm');

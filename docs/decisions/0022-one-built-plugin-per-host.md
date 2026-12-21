@@ -20,8 +20,9 @@
 ## Consequences
 
 - A host loads only its own files, and a hook call skips type stripping.
-- The file a user runs is generated: it is reproducible from the release tag and the lockfile, and the ref's attestation ties it to the release workflow. Stack traces need the source maps of the release's artifact.
-- Antigravity installs `plugins/antigravity` and OpenCode loads `plugins/opencode` of the ref: an install at `plugins/cedarloom` stops updating until it moves.
+- The file a user runs is generated: it is reproducible from the release tag and the lockfile, and the ref's attestation ties it to the release workflow. Stack traces need the source maps, the artifact `plugin-sourcemaps` of the release's workflow run, which expires with the repository's artifact retention.
+- Antigravity installs `plugins/antigravity` and OpenCode loads `plugins/opencode` of the ref. An OpenCode clone set to `plugins/cedarloom` stops loading the plugin after its next pull until `opencode.json` names the new folder.
+- A CLI older than this change installs Antigravity's plugin from `plugins/cedarloom`, which the new ref lacks: its `cedarloom update` fails there, after Claude Code and Codex have moved and before it updates itself, and that CLI cannot run the built scripts. Such a user updates the CLI with npm first; the release notes say so.
 - Running workers on another host needs the plugin installed there; setup and update do it.
 
 ## Rejected options

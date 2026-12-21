@@ -1684,9 +1684,9 @@ test('cli: update uses marketplace update when Claude extraKnownMarketplaces dec
   const calls = join(home, 'calls');
   const marketDir = join(home, 'claude', 'plugins', 'marketplaces', 'cedarloom');
   const skillsMarketDir = join(home, 'claude', 'plugins', 'marketplaces', 'cedarloom-skills');
-  mkdirSync(join(marketDir, 'plugins', 'cedarloom', 'core'), { recursive: true });
+  mkdirSync(join(marketDir, 'plugins', 'claude-code', 'core'), { recursive: true });
   mkdirSync(skillsMarketDir, { recursive: true });
-  writeFileSync(join(marketDir, 'plugins', 'cedarloom', 'core', 'skills-version.json'), JSON.stringify({
+  writeFileSync(join(marketDir, 'plugins', 'claude-code', 'core', 'skills-version.json'), JSON.stringify({
     package: '@cedarloom/skills',
     version: '0.7.0',
     constraint: '~0.7.0',
@@ -1826,8 +1826,8 @@ test('cli: update moves a skills marketplace hand-added at an older tag as a git
     mkdirSync(bin);
     const calls = join(home, 'calls');
     const marketDir = join(home, 'claude', 'plugins', 'marketplaces', 'cedarloom');
-    mkdirSync(join(marketDir, 'plugins', 'cedarloom', 'core'), { recursive: true });
-    writeFileSync(join(marketDir, 'plugins', 'cedarloom', 'core', 'skills-version.json'), JSON.stringify({ package: '@cedarloom/skills', version: '0.7.0', constraint: '~0.7.0', repo: 'CedarLoom/skills', marketplace: 'cedarloom-skills', bundle: 'cedarloom-skills', skills: ['audit'] }));
+    mkdirSync(join(marketDir, 'plugins', 'claude-code', 'core'), { recursive: true });
+    writeFileSync(join(marketDir, 'plugins', 'claude-code', 'core', 'skills-version.json'), JSON.stringify({ package: '@cedarloom/skills', version: '0.7.0', constraint: '~0.7.0', repo: 'CedarLoom/skills', marketplace: 'cedarloom-skills', bundle: 'cedarloom-skills', skills: ['audit'] }));
     writeFileSync(join(home, 'claude', 'plugins', 'known_marketplaces.json'), JSON.stringify({ cedarloom: { installLocation: marketDir }, 'cedarloom-skills': { installLocation: join(home, 'skills-market') } }));
     const settingsFile = join(home, 'claude', 'settings.json');
     writeFileSync(settingsFile, JSON.stringify({ extraKnownMarketplaces: { 'cedarloom-skills': { source: { ...source, ref: 'v0.5.0' } } } }));
@@ -2054,7 +2054,7 @@ esac
   assert.ok(log.includes('codex plugin add cedarloom@cedarloom'));
   assert.ok(log.includes('codex plugin marketplace add CedarLoom/skills@v0.7.0'));
   assert.ok(log.includes('codex plugin add cedarloom-skills@cedarloom-skills'));
-  assert.ok(log.includes('agy plugin install https://github.com/CedarLoom/cedarloom/tree/plugin-v0.4.0/plugins/cedarloom'));
+  assert.ok(log.includes('agy plugin install https://github.com/CedarLoom/cedarloom/tree/plugin-v0.4.0/plugins/antigravity'));
   assert.ok(log.includes('agy plugin install https://github.com/CedarLoom/skills/tree/v0.7.0'));
   assert.ok(log.includes('npm install --global @cedarloom/cli@0.4.0'));
   assert.ok(!log.some((l) => l.includes('1.0.0') || l.includes('stable')));
@@ -3853,8 +3853,8 @@ if [ "$2" = list ]; then echo "$FAKE_AGY_PLUGINS"; else echo "agy $*" >> '${call
   rmSync(calls, { force: true });
   rmSync(join(copilot, 'installed-plugins', 'cedarloom-skills', 'cedarloom-skills'), { recursive: true, force: true });
   const marketDir = join(home, 'market-cedarloom');
-  mkdirSync(join(marketDir, 'plugins', 'cedarloom', 'core'), { recursive: true });
-  writeFileSync(join(marketDir, 'plugins', 'cedarloom', 'core', 'skills-version.json'), JSON.stringify({
+  mkdirSync(join(marketDir, 'plugins', 'claude-code', 'core'), { recursive: true });
+  writeFileSync(join(marketDir, 'plugins', 'claude-code', 'core', 'skills-version.json'), JSON.stringify({
     package: '@cedarloom/skills',
     version: '0.7.1',
     constraint: '~0.7.1',
