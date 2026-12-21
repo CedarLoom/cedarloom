@@ -55,7 +55,7 @@ The live sandbox tests in `plugins/cedarloom/test/sandbox.test.mjs` run on macOS
 - The `.github/scripts/` tests and checks:
   - skill lint with the word budgets of [Authoring](authoring.md), then `plugins/cedarloom/lint.mts`, the instruction lint of `cedarloom lint`, over the repository: an error fails, warnings print,
   - plugin boundary,
-  - the plugin bundle (`plugin-bundle.test.mjs`, which builds the bundle of the pinned packages from the lockfile with the esbuild of `.github/tools`; [Releasing](releasing.md#plugin-bundle)),
+  - the plugin bundle (`plugin-bundle.test.mjs`, which builds the bundle of the pinned packages from the lockfile with the esbuild of `.github/tools`; [Releasing](releasing.md#plugin-bundle)) and the [host bundles](#host-bundles) (`host-bundles.test.mjs`),
   - generated docs and agent files ([Agents](plugins/index.md#agents)),
   - no GitHub link to a repository file or folder in `site/docs` (`site-links.mjs`): a page there links it by its relative path, which the site build links at the release tag or `main`.
   - stale docs (`docs-check.mjs`): a repository path in backticks in `README.md`, `cli/README.md`, `docs/`, `site/docs/` or a plugin skill that names no tracked file or folder (a path counts when its first folder is tracked at the root, beside the file or at its plugin's root, and not under `.cedarloom/`, the folder CedarLoom writes in a clone; the script lists the paths the docs name in other repositories), a command of the CLI's usage text that no command heading of `cli/README.md` names, or a heading there for a command the usage text lacks, and a page in `docs/` that no other tracked Markdown page links and the site does not publish (`site/repo-links.ts`).
@@ -67,6 +67,10 @@ The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a t
 - imports a package that is neither a `node:` module nor `claude-code`,
 - has a hook matcher in `hooks/*.json` whose `^<prefix>:` is not the plugin's name in `.claude-plugin/plugin.json`,
 - breaks rule `orca-only-orchestration`: the name `orca` as a word or inside an identifier (cases: `plugin-boundary.test.mjs`) fails outside the orchestration parts of a plugin (its session providers, the Codex agent provider `plugins/cedarloom/providers/agent/codex.mts`, `watcher/`, `test/`, `skills/assistant/` and `instructions/worker.md`); the workflow, repository, rules and monitor features work without Orca.
+
+### Host bundles
+
+`pnpm build` (`.github/scripts/build.mjs`, with the esbuild of `.github/tools` and the root install) writes one plugin per host into `dist/plugins/<host>/`: `claude-code`, `codex`, `antigravity` and `opencode`. esbuild turns each `.mts` module of `plugins/cedarloom` into a `.mjs` at the same path, unbundled, since modules find their own files by `import.meta.url`; script paths in code, skill texts and hook maps name the `.mjs` files. A bundle holds the shared code, its host's manifest, hook map, agents and adapter (`HOST_FILES` in `build.mjs`) and the host files `agent-files.mjs` generates, the [bundled packages](releasing.md#plugin-bundle) under `node_modules/`, `LICENSE` and `THIRD_PARTY_LICENSES.md`. Source maps go to `dist/plugins/sourcemaps/<host>/`, outside every bundle. The build fails on a bundle that holds another host's file, a `.mts` source or a source map, or names a script or file it lacks. The plugin's version and the Claude Code minimum every host reads are in `plugins/cedarloom/core/release.json`. CI's `plugin-checks` job runs the build and validates the Claude Code bundle; no source branch holds `dist/`.
 
 ### Dev container engine
 

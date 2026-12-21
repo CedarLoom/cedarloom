@@ -2,3 +2,4 @@
 node_modules/
 # The cedarloom command, built from cli/src when the package is packed
 cli/dist/
+dist/
