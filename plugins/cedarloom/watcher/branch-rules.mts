@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { type BranchRules, type RepositoryProvider } from '../providers/tracker/contract.mts';
 import { DIR, edited, readJson, writeJson } from './common.mts';
 
-export const BRANCH_RULES = join(DIR, 'branch-rules.json');
+const BRANCH_RULES = join(DIR, 'branch-rules.json');
 const MAX_AGE_MS = 24 * 3_600_000;
 
 type Kept = { at: string; rules: BranchRules };
