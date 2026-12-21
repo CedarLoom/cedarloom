@@ -281,6 +281,41 @@ const ProjectsRead = z.object({
   ),
 });
 
+type Found = NonNullable<z.infer<typeof ProjectsRead>['data'][string]>;
+
+// The latest merged pull request among those read, which GitHub orders by last update.
+const latestMergedOf = (nodes: Found['pullRequests']['nodes']): ProjectStates['projects'][number]['latestMerged'] => {
+  const latest = nodes.toSorted((a, b) => b.mergedAt.localeCompare(a.mergedAt))[0];
+  if (latest === undefined) return null;
+  const { number, title, url, mergedAt, author } = latest;
+  return { number, title, author: author?.login ?? null, merged: mergedAt, url };
+};
+
+// The commits since the newest tag, which only the latest release's tag counts from.
+const unreleasedOf = (found: Found): number | null => {
+  const tag = found.refs.nodes[0];
+  return tag !== undefined && tag.name === found.latestRelease?.tagName ? (tag.compare?.aheadBy ?? null) : null;
+};
+
+// One repository's project, from GitHub's answer and the commands of its clone, if it has one.
+const projectOf = async (
+  repo: string,
+  found: Found,
+  clone: Exec | undefined,
+): Promise<ProjectStates['projects'][number]> => {
+  const { issues, latestRelease: release, defaultBranchRef: branch, pullRequests } = found;
+  return {
+    repo,
+    openIssues: issues.totalCount,
+    release: release === null ? null : { tag: release.tagName, published: release.publishedAt, url: release.url },
+    checks: branch?.target?.statusCheckRollup?.state ?? null,
+    defaultBranch: branch?.name ?? null,
+    latestMerged: latestMergedOf(pullRequests.nodes),
+    unreleased: unreleasedOf(found),
+    clone: clone === undefined ? null : await cloneState(clone),
+  };
+};
+
 // The clone's commits behind and ahead of its upstream, as of the last fetch, null without an upstream.
 const syncOf = async (exec: Exec): Promise<{ behind: number | null; ahead: number | null }> => {
   const counted = await exec('git', ['rev-list', '--left-right', '--count', '@{upstream}...HEAD']);
@@ -326,33 +361,7 @@ export const projectStates = async (
   const projects = await Promise.all(
     repos.flatMap((repo, i) => {
       const found = data.data[`r${i}`];
-      if (found === null || found === undefined) return [];
-      const { issues, latestRelease: release, defaultBranchRef: branch, pullRequests, refs } = found;
-      const merged = pullRequests.nodes.toSorted((a, b) => b.mergedAt.localeCompare(a.mergedAt))[0];
-      const tag = refs.nodes[0];
-      const cloneExec = clones.get(repo);
-      return [
-        (async () => ({
-          repo,
-          openIssues: issues.totalCount,
-          release: release === null ? null : { tag: release.tagName, published: release.publishedAt, url: release.url },
-          checks: branch?.target?.statusCheckRollup?.state ?? null,
-          defaultBranch: branch?.name ?? null,
-          latestMerged:
-            merged === undefined
-              ? null
-              : {
-                  number: merged.number,
-                  title: merged.title,
-                  author: merged.author?.login ?? null,
-                  merged: merged.mergedAt,
-                  url: merged.url,
-                },
-          // Counted from the newest tag, so only where that is the latest release's.
-          unreleased: release !== null && tag?.name === release.tagName ? (tag.compare?.aheadBy ?? null) : null,
-          clone: cloneExec === undefined ? null : await cloneState(cloneExec),
-        }))(),
-      ];
+      return found === null || found === undefined ? [] : [projectOf(repo, found, clones.get(repo))];
     }),
   );
   const params = { command: 'gh api graphql', exitCode };
