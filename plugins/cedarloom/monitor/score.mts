@@ -15,12 +15,12 @@ import { parseArgs } from 'node:util';
 import { gitProgram, program } from '../core/git.mts';
 import { agent, type Agent } from '../providers/agent/contract.mts';
 import { batchOf, type Answer } from '../providers/batch/contract.mts';
-import { scorerOf, type Scorer } from '../lint.mts';
 import { originRepo, plainFile, projectFolder, resolveConfig, runGit, userFolder } from '../core/config.mts';
 import { REPO_NAME } from '../core/registry.mts';
 import { withLock } from '../core/lock.mts';
 import { claudeProjects, stateFolder } from '../core/state.mts';
 import { continued, grouped, read, scope, since as sinceOf } from '../watcher/tasks.mts';
+import { scorerOf, type Scorer } from './scorer-file.mts';
 import * as testsRun from './scorers/tests-run.mts';
 
 const SCORERS = fileURLToPath(new URL('scorers', import.meta.url));
@@ -67,7 +67,7 @@ function readScorers(folder: string, inRepo: boolean): Scorer[] {
     const text = inRepo ? plainFile(file) : readFileSync(file, 'utf8');
     if (text === null) throw new Error(`${file}: no such file`);
     const { scorer, findings } = scorerOf(file, text);
-    if (!scorer) throw new Error(findings.filter((f) => f.level === 'error').map((f) => `${f.file}${f.line === null ? '' : `:${f.line}`}: ${f.message}`).join('\n'));
+    if (!scorer) throw new Error(findings.map((f) => `${f.file}${f.line === null ? '' : `:${f.line}`}: ${f.message}`).join('\n'));
     return scorer;
   });
   const twice = scorers.find((s, i) => scorers.findIndex((t) => t.name === s.name) !== i);

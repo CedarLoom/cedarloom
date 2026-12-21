@@ -180,6 +180,13 @@ export function resolveSkillFile(skillName: string, opts: ResolveOptions = {}): 
   return null;
 }
 
+// A script of an installed skill (skills/<skill>/scripts/<script>), or null when the skills are not installed. Node runs none of the
+// node_modules copy's .mts files, so a user's host plugin install is the one that runs; tests point CEDARLOOM_SKILLS_DIR at a copy.
+export function skillScript(skill: string, script: string, opts: ResolveOptions = {}): string | null {
+  const file = resolveSkillFile(skill, opts);
+  return file === null ? null : join(dirname(file), 'scripts', script);
+}
+
 // Returns the installed Claude Code plugin folder(s) for the cedarloom-skills@cedarloom-skills plugin,
 // so isolated workers loading cedarloom via --plugin-dir can satisfy its cross-marketplace dependency.
 export function claudeDependencyPluginDirs(opts: ResolveOptions = {}): string[] {
