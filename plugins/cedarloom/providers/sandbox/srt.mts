@@ -249,10 +249,10 @@ const gitConfig = (pairs: [string, string][]) => ({ GIT_CONFIG_COUNT: String(pai
 // https, as no SSH key or agent is inside. Commits and tags are signed with key by keygen, the system's ssh-keygen. The owner's identity
 // comes as the author and committer variables. gh keeps its config in the private home.
 export function gitEnv(gh: string, key: string, git: NonNullable<SandboxJob['git']>, home: string, keygen = '/usr/bin/ssh-keygen') {
-  // An origin is scheme, host and port alone: no user, path, query or fragment.
+  // An origin is scheme, host and port alone: no user, path, query or fragment. URL drops a default port such as :443.
   const url = URL.canParse(git.origin) ? new URL(git.origin) : null;
-  if (url?.protocol !== 'https:' || url.origin !== git.origin) throw new Error(`sandbox: ${git.origin} is no https scheme and host of a repository provider`);
-  const { host } = url;
+  if (url?.protocol !== 'https:' || url.href !== `${url.origin}/`) throw new Error(`sandbox: ${git.origin} is no https scheme and host of a repository provider`);
+  const { host, origin } = url;
   if (!Object.hasOwn(REPOSITORY_PROVIDERS, git.provider)) throw new Error(`sandbox: ${git.provider} is no repository provider`);
   const variable = git.provider === 'github' ? null : REPOSITORY_PROVIDERS[git.provider]!.env.token(undefined);
   const login = variable === null ? `!${quoted(gh)} auth git-credential` : `!f() { test "$1" = get && printf 'username=oauth2\\npassword=%s\\n' "$${variable}"; }; f`;
@@ -263,7 +263,7 @@ export function gitEnv(gh: string, key: string, git: NonNullable<SandboxJob['git
     GIT_AUTHOR_NAME: git.name, GIT_AUTHOR_EMAIL: git.email, GIT_COMMITTER_NAME: git.name, GIT_COMMITTER_EMAIL: git.email,
     ...gitConfig([
       ['credential.helper', ''],
-      [`credential.${git.origin}.helper`, login],
+      [`credential.${origin}.helper`, login],
       ...(variable === null ? [[`url.https://${host}/.insteadOf`, `git@${host}:`], [`url.https://${host}/.insteadOf`, `ssh://git@${host}/`]] as [string, string][] : []),
       ['gpg.format', 'ssh'],
       ['gpg.ssh.program', keygen],
