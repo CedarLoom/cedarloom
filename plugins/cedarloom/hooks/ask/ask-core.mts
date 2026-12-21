@@ -176,7 +176,7 @@ export async function runAsk(rawInput: string | (() => Promise<string>), options
     } else {
       // A command expands alike when typed, piped to claude -p or sent as a stream-json message, and no field of this input tells
       // them apart. So off changes nothing where the input shows an unattended session. A session a host types prompts into, such as
-      // a worker's, reads as attended.
+      // another host's worker, reads as attended; a dispatched worker does not.
       // On another agent the mode away is the only sign of a run nobody watches, so off there changes nothing.
       const refused = unattended(input) ?? (agent !== 'claude' && startsAway(modeSetting) ? 'the mode setting is away, which on this agent marks a run nobody watches' : null);
       if (refused) {
