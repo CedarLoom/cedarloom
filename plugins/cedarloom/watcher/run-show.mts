@@ -49,6 +49,8 @@ const readAsked = (): Asked => {
 const NO_WORKER = ['script', 'gate', 'end', 'parallel'];
 const waitingOf = (s: RunState, head: string | null, holds: Holds, asked: Asked): { kind: 'gate' | 'question' | 'hold'; reason: string } | null => {
   if (s.status !== 'open') return null;
+  const openQuestion = Object.values(s.questions).findLast((q) => q.status === 'open');
+  if (openQuestion) return { kind: 'question', reason: openQuestion.prompt };
   const step = s.steps.findLast((t) => t.status === 'running');
   const gate = Object.values(s.gates).filter((g) => g.status === 'open' && (g.step !== undefined ? g.step === step?.step : head !== null && g.headSha === head)).at(-1);
   if (gate) return { kind: 'gate', reason: gate.summary ?? `${gate.kind} gate at ${gate.headSha}` };
@@ -124,6 +126,7 @@ function summary(s: RunState): string[] {
     `claim: ${s.claim.active ? `held by ${s.claim.holder}, generation ${s.claim.generation}` : 'none'}`,
     `verdicts: ${s.verdicts.map((v) => `${v.reviewer} ${v.verdict}${v.reason ? `: ${v.reason}` : ''}`).join(', ') || 'none'}`,
     `gates: ${Object.values(s.gates).map((g) => `${g.kind} ${g.status} at ${g.headSha}`).join(', ') || 'none'}`,
+    ...(Object.keys(s.questions).length ? [`questions: ${Object.values(s.questions).map((q) => `${q.questionId} ${q.status}${q.answer ? ` (${q.answer})` : ''}`).join(', ')}`] : []),
     `artifacts: ${s.artifacts.length}`,
   ];
 }
