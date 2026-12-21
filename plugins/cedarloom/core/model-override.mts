@@ -1,11 +1,9 @@
 // A task's model override (docs/watcher/start-order.md#model-override): the vendor (agent), model or grade, and effort its build, review and
 // verify steps run on instead of what its risk class picks. Pure: the watcher reads the labels and who added them, and records what
 // resolveRunModels gives in the run's start (run.started.models), which each step's start reads.
-import { CODEX_EFFORTS } from '../providers/agent/codex.mts';
-import { EFFORTS, rank } from '../providers/agent/claude.mts';
-import { AGENTS, type Agent, workerOf } from '../providers/agent/contract.mts';
-import type { Candidate } from '../watcher/account-usage.mts';
-import { escaped } from '../watcher/policy.mts';
+import { AGENTS, CODEX_EFFORTS, EFFORTS, rank, type Agent, workerOf } from '../providers/agent/contract.mts';
+import type { Candidate } from '../shared/account-usage.mts';
+import { escaped } from './policy.mts';
 import { type AgentFlowStep, type FlowStep, isAgentStep, type MergeFlowStep, type Risk } from './flow.mts';
 
 const GRADE_ORDER = ['fast', 'standard', 'frontier'] as const;
@@ -128,7 +126,7 @@ export function labelSources(labels: string[], prefixes: Record<Kind, string>, a
     const last = added.filter((e) => e.label.toLowerCase() === name.toLowerCase()).at(-1);
     if (!last) { ignored.push({ what, why: 'its addition is not in the label history read' }); continue; }
     // A provider that cannot date a label's change (GitLab, Gitea, Forgejo) gives a time after any addition: a rename by someone
-    // without write access could have made it, so it counts for nothing (providers/issues/contract.mts LabelHistory).
+    // without write access could have made it, so it counts for nothing (providers/tracker/contract.mts LabelHistory).
     if (Date.parse(last.labelUpdatedAt) > Date.parse(last.at)) { ignored.push({ what, why: 'the label was changed after its addition, as a rename to it would' }); continue; }
     if (last.actor === null || !trusted(last.actor)) { ignored.push({ what, why: `added by ${shownLabel(last.actor ?? 'no actor')}, who has no write access` }); continue; }
     if (ran(last.at)) { ignored.push({ what, why: 'added while a job of its task ran, as a worker could have' }); continue; }

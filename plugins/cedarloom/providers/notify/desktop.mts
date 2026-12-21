@@ -1,7 +1,7 @@
 // The desktop notify provider: osascript on macOS, notify-send elsewhere, where installed; without one it shows nothing.
 import { execFileSync } from 'node:child_process';
 import { executable } from '../../core/git.mts';
-import { watcherEnv } from '../../watcher/policy.mts';
+import { watcherEnv } from '../../core/policy.mts';
 import type { NotifyProvider } from './contract.mts';
 import { failure } from './url.mts';
 

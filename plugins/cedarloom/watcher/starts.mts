@@ -4,36 +4,36 @@ import { spawn } from 'node:child_process';
 import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { pickAccount, type PickedAccount } from '../providers/accounts/contract.mts';
 import { agent, runs, type Agent } from '../providers/agent/contract.mts';
 import { CONTAINER_SANDBOXES } from '../providers/sandbox/contract.mts';
 import { isExtensionProvider } from '../extensions/manifest.mts';
-import { parseCapabilities, type Capabilities } from '../providers/session/run.mts';
+import { parseCapabilities, type Capabilities, type Status } from '../providers/session/contract.mts';
 import { approvedAgentPlugins } from '../extensions/plugins.mts';
 import { budget, provider as registered } from '../core/registry.mts';
 import { RISKS, type Risk } from '../core/flow.mts';
 import { claudeProjects } from '../core/state.mts';
-import { heldBy, roomOf, routed, unpaused, type Usage } from './account-usage.mts';
+import { heldBy, roomOf, routed, unpaused, type Usage } from '../shared/account-usage.mts';
 import { nonColabCandidates, planColabRoutine, provisionColabRoutine, type AnyCandidate, type ColabPoolState, type EnsureSessionResult } from './colab-routing.mts';
-import { bucketKeyOf, pickModel } from './model-pick.mts';
+import { bucketKeyOf, pickModel } from '../shared/model-pick.mts';
 import { capacity, measure, readings as hostReadings, reserved, type Measured } from './capacity.mts';
-import { escaped, watcherEnv } from './policy.mts';
-import { type Level } from './log.mts';
+import { escaped, watcherEnv } from '../core/policy.mts';
+import { type Level } from '../shared/log.mts';
 import { accountsMap, described, hookSettings, rowsOn, sandboxSessionWhy, type Grade } from '../core/config.mts';
 import { openRoutes } from '../providers/model/run.mts';
-import { folder as colabFolder, SESSION as COLAB_SESSION } from '../providers/model/colab.mts';
-import { running as alive, startTime } from '../providers/session/plain.mts';
-import { areasOf, limitsOf, priorityOf, sessionOf, scopeRoom, sourceOf, startInOrder, type Scope } from './order.mts';
+import { COLAB_SERVER, colabFolder, COLAB_SESSION } from '../providers/model/registry.mts';
+import { startTime } from '../core/lock.mts';
+import { running as alive } from '../providers/session/registry.mts';
+import { areasOf, limitsOf, priorityOf, sessionOf, scopeRoom, sourceOf, startInOrder, type Scope } from '../shared/order.mts';
 import { inAreas } from './ready.mts';
 import { applied, capOf, keysOf, overrides, parse as parseCaps, type Cap, type Caps } from './caps.mts';
-import { capsOf, NAMES, onOf, stallOf, type Metric, type Metrics } from './metrics.mts';
+import { capsOf, NAMES, onOf, stallOf, type Metric, type Metrics } from '../shared/metrics.mts';
 import { modelMismatch, read as readTasks, tokensOf, within, type Calls, type Event, type Interval, type Outcome, type Reason, type Tokens, type WaitCause } from './tasks.mts';
 import { benchLines, MARGIN, withinMargin } from '../bench/lines.mts';
 import { CAPPED, hasLabel } from './watch.mts';
 import { type Ended, runEnded, runStarted, stepEnded, takeMoved } from './run-journal.mts';
 import type { WorkerFailure } from '../core/journal.mts';
-import { type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, type Hold, type Job, key, type Memory, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, type Status, TASKS, VERSION, writeJobs, writeJson } from './common.mts';
+import { type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, type Hold, type Job, key, type Memory, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, TASKS, VERSION, writeJobs, writeJson } from './common.mts';
 
 // An agent whose last this many workers ended without a result and without a pull request gets no start for an hour (noResult).
 export const NO_RESULT_ENDS = 3;
@@ -269,9 +269,8 @@ function local<C extends Candidate>(poll: Poll, measured: Measured, order: C[]) 
   const jobs = poll.jobs.filter((j) => !j.handled && !j.limited).map((j) => j.job);
   return capacity({ folder: DIR, working: running.size, byAgent, lines: cfg.usage.lines, diskFloor: DISK_FLOOR, candidates: order, jobs }, { ...measured, config });
 }
-// The Colab model server for model (providers/model/colab.mts): ok where it answers with that model; else its start, run detached so the
+// The Colab model server for model (the model registry's COLAB_SERVER): ok where it answers with that model; else its start, run detached so the
 // poll goes on, holds the job until it answers, and a start that ended without a server is a failure.
-const COLAB_SERVER = fileURLToPath(new URL('../providers/model/colab.mts', import.meta.url));
 function colabServer(pool: ColabPoolState, model: string): EnsureSessionResult {
   let status: { up?: boolean; model?: string } = {};
   try { status = JSON.parse(exec(process.execPath, [COLAB_SERVER, 'status'])); } catch (e) { return { ok: false, reason: `colab model server status not read: ${message(e)}` }; }

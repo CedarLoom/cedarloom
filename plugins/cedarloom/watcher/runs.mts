@@ -4,13 +4,14 @@ import { spawn } from 'node:child_process';
 import { closeSync, openSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { running as workerRuns, startTime } from '../providers/session/plain.mts';
+import { startTime } from '../core/lock.mts';
+import { running as workerRuns } from '../providers/session/registry.mts';
 import { AGENTS, type Agent } from '../providers/agent/contract.mts';
 import { budget } from '../core/registry.mts';
-import { burn, parseUsageSamples } from './account-usage.mts';
+import { burn, parseUsageSamples } from '../shared/account-usage.mts';
 import { HARD_MAX, measure, readings as hostReadings } from './capacity.mts';
-import { escaped } from './policy.mts';
-import { agentPost } from './thread.mts';
+import { escaped } from '../core/policy.mts';
+import { agentPost } from '../core/thread.mts';
 import { accountsMap, hookSettings } from '../core/config.mts';
 import { begun, claudeModels, keptOf, leftover, nextRun, withModels, type Kind as LeftoverKind } from './leftover.mts';
 import { diffReviewers, ofSplit, userSuite, withModel, type Suite } from '../bench/bench.mts';
@@ -19,11 +20,12 @@ import { fileRunPlan } from './schedules.mts';
 import { ANALYZE_AT, ANALYZE_REPO, analyzeBrief, analyzeDue, analyzes, draftBody, skipped, toFile, type Cause } from './analyze.mts';
 import { folder as mishapFolder } from '../monitor/mishap.mts';
 import { PAUSED } from './watch.mts';
-import { type Candidate, cloneOf, type Config, DIR, exec, isPaused, type Job, KAIZEN, labelsOf, LEFTOVER, LEFTOVER_LOG, LEFTOVER_SUITE, live, loader, log, type Memory, message, MISHAP, note, noteHeld, ownerStep, ownRepository, type Poll, readJson, repositoryOf, type Role, SCHEDULES, type Status, trackerOf, watched, writeJson } from './common.mts';
+import { type Candidate, cloneOf, type Config, DIR, exec, isPaused, type Job, KAIZEN, labelsOf, LEFTOVER, LEFTOVER_LOG, LEFTOVER_SUITE, live, loader, log, type Memory, message, MISHAP, note, noteHeld, ownerStep, ownRepository, type Poll, readJson, repositoryOf, type Role, SCHEDULES, trackerOf, watched, writeJson } from './common.mts';
 import { admitted, MIN_ROOM, queue, scopeHeld, startWorker } from './starts.mts';
 import { listRuns } from '../core/journal.mts';
 import { isFlowRun } from './flow-runner.mts';
 import { backgroundRun } from './background.mts';
+import type { Status } from '../providers/session/contract.mts';
 
 // Queues the start of the analysis of repo (pollAnalyze), after the ready issues: while no pickable ready issue of repo waits
 // (readyWaits), no background trigger's run of it is open (backgroundRun), build's Claude candidates have room under the cap, the candidate's usage room is above MIN_ROOM (unknown room counts as room) and its

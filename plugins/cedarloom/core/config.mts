@@ -18,30 +18,26 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gitProgram, hookFreeGit, program } from './git.mts';
-import { escaped } from '../watcher/policy.mts';
-import { OWNER_KIND_NAMES, OWNER_KINDS, type OwnerKind } from '../watcher/owner-paths.mts';
+import { escaped } from './policy.mts';
+import { OWNER_KIND_NAMES, OWNER_KINDS, type OwnerKind } from './owner-paths.mts';
 import { EXTENSION_PROVIDER, ID, parseUrl } from '../extensions/manifest.mts';
-import { PROVIDERS } from '../providers/session/run.mts';
-import { NETWORK } from '../providers/sandbox/container.mts';
-import { CONTAINER_SANDBOXES, SANDBOXES } from '../providers/sandbox/contract.mts';
+import { PROVIDERS } from '../providers/session/contract.mts';
+import { CONTAINER_SANDBOXES, NETWORK, SANDBOXES } from '../providers/sandbox/contract.mts';
 import { HOST_NAME } from '../providers/sandbox/srt.mts';
-import { host as githubHost } from '../providers/repository/github.mts';
+import { host as githubHost } from '../providers/tracker/github/repository.mts';
 import { HOSTED, names, originRepository, refusal, REPO_NAME, status, TRACKER_KEY, type Hosted } from './registry.mts';
 import { DEFAULT_TRIGGERS, defaultTriggerErrors, defaultTriggers, mergeTriggers, TRIGGERS_SCHEMA, triggerShapeErrors, type TriggerLayer, type TriggerSpec } from './triggers.mts';
-import { RULES, styleBody, withSharedRiskClasses } from '../hooks/hook-config.mts';
-import { roomOf, urgencyOf, type Usage } from '../watcher/account-usage.mts';
-import { onlyInLowerLevel } from '../watcher/model-pick.mts';
-import { CODEX_EFFORTS } from '../providers/agent/codex.mts';
-import { EFFORTS, MODELS, rank, WORKER_MODES } from '../providers/agent/claude.mts';
+import { RULES, styleBody, withSharedRiskClasses } from './hook-config.mts';
+import { roomOf, urgencyOf, type Usage } from '../shared/account-usage.mts';
+import { onlyInLowerLevel } from '../shared/model-pick.mts';
 import { AGENT_ACCOUNTS_PROVIDERS, pickAccountsProvider, type AccountProviderName, type AccountsConfig } from '../providers/accounts/contract.mts';
 import { readAccounts } from '../providers/accounts/run.mts';
 import { openRoutes } from '../providers/model/run.mts';
-import { AGENTS, agent, LOW, VENDOR_MODEL, type Agent, type AgentUsage } from '../providers/agent/contract.mts';
-import { OPENCODE_MODEL } from '../providers/agent/opencode.mts';
-import { CAPS, METRICS, WAIT_HOURS, type Metric } from '../watcher/metrics.mts';
-import { LEVELS, type LogLevel } from '../watcher/log.mts';
-import { HOURS, MERGE_HOURS } from '../watcher/grade.mts';
-import { actionsOf, HOST_OPEN, limitsOf, NEEDS_HUMAN, needsHumanOf, PRIORITY, rankOf, REPO_LEVELS, sessionOf, SHARED, type Limits, type NeedsHuman, type Level, type Priority, type Watch as Watched } from '../watcher/order.mts';
+import { AGENTS, agent, CODEX_EFFORTS, EFFORTS, LOW, MODELS, OPENCODE_MODEL, rank, VENDOR_MODEL, WORKER_MODES, type Agent, type AgentUsage } from '../providers/agent/contract.mts';
+import { CAPS, METRICS, WAIT_HOURS, type Metric } from '../shared/metrics.mts';
+import { LEVELS, type LogLevel } from '../shared/log.mts';
+import { HOURS, MERGE_HOURS } from './grade.mts';
+import { actionsOf, HOST_OPEN, limitsOf, NEEDS_HUMAN, needsHumanOf, PRIORITY, rankOf, REPO_LEVELS, sessionOf, SHARED, type Limits, type NeedsHuman, type Level, type Priority, type Watch as Watched } from '../shared/order.mts';
 import { mergeSelectRules, SELECT_SCHEMA, type LayeredRule, type SelectLayer } from './flow-select.mts';
 import { globMatcher } from './instruction-files.mts';
 import { AT_NEVER, FLOW, FLOW_RANGES, GATE_FIELDS, looser, MAX_STEPS, MODEL_ROLES, MONITOR_ROLES, POINT_NAMES, POINTS, PROGRAM, RECHECKS, RISKS, POINT_STEP_KINDS, BUILTIN_TEMPLATES, type Conflict, type Flow, type MergeStep, type ModelFloor, type PointLayer, type PointStep, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
@@ -63,7 +59,8 @@ const AGENT_NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravit
 // The model a role without a candidate on agent runs there, as the model line and review.mts name it.
 export const defaultModel = (agent: Agent) => `the ${AGENT_NAMES[agent]} default model`;
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
-const PLUGIN_VERSION = (JSON.parse(readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8')) as { version: string }).version;
+// The plugin's version, the same in every host's bundle (release.json, which the release bumps).
+const PLUGIN_VERSION = (JSON.parse(readFileSync(new URL('release.json', import.meta.url), 'utf8')) as { version: string }).version;
 const SKILLS_DIR = fileURLToPath(new URL('../skills', import.meta.url));
 const AGENT_RUN = fileURLToPath(new URL('../providers/agent/run.mts', import.meta.url));
 // The label of each role by default (docs/watcher/config.md#labels): ready marks an issue a build worker may start, session an item a
@@ -288,7 +285,7 @@ type Resolved = {
   mode: string;
   merge: boolean;
   sensitivePaths: string[];
-  // The built-in owner-only list's allow and block paths by kind, added up over the layers (watcher/owner-paths.mts).
+  // The built-in owner-only list's allow and block paths by kind, added up over the layers (core/owner-paths.mts).
   ownerPaths: OwnerPaths;
   // Path globs of the files a conflict follow-up regenerates without an agent, besides the built-in generated files.
   generated: string[];
@@ -313,7 +310,7 @@ type Resolved = {
   pluginAgent: string;
   accounts: Record<Agent, { provider: AccountProviderName; layer: 'user' | 'default' }>;
   usage: { lines: Record<Agent, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> };
-  // The usage metrics whose caps stop a watcher's job (watcher/metrics.mts), each switched on or off, waits, the hours of waits
+  // The usage metrics whose caps stop a watcher's job (shared/metrics.mts), each switched on or off, waits, the hours of waits
   // after which the watcher sets a job aside (false: never), and progress, whether a worker without progress stalls.
   caps: Record<Metric, boolean> & { waits: number | false; progress: boolean };
   maxWorkers: number | 'auto';
@@ -938,7 +935,7 @@ export type OwnerPaths = Record<OwnerKind, { allow: string[]; block: string[] }>
 // The actions a needsHuman level answers for (docs/watcher/config.md#needs-human). Each is judged at the risk class of its check: questions
 // (worker defaults at the class their level lets a worker decide; the retry of a failed build worker at routine; every other stop at
 // critical), merge (a high-grade merge and merge.before holds, critical), sensitivePaths (critical), the six kinds of the built-in owner-only list (ciPaths, hookPaths,
-// gatePaths, trustPaths, providerPaths and supplyChainPaths, watcher/owner-paths.mts: critical, asked at every built-in level), closes (as completed on passing
+// gatePaths, trustPaths, providerPaths and supplyChainPaths, core/owner-paths.mts: critical, asked at every built-in level), closes (as completed on passing
 // checks, critical), removals (the guard, critical), cappedStop (routine without a red check, critical with one), release (the guard's
 // releases and tags and the watcher's merge of a release pull request, critical, asked at every built-in level), dispatch (the guard's workflow and pipeline runs outside dispatchWorkflows, critical), dependencies (a
 // merge that adds a package.json dependency, critical) and configEdits (the guard's cedarloom config set of a key that is no owner
@@ -2625,7 +2622,7 @@ const EFFECTS: Record<string, Effect[]> = {
 // The settings only the owner changes, as dotted paths: what CedarLoom may do without the owner, what it spends, whose work it takes and
 // what steers its sessions; EFFECTS's keys but models, monitor, rules (a rules file only adds instructions) and the flows a session picks. The guard refuses a session's cedarloom
 // config set of one, or of a key above one, in the user, owner and local scopes (hooks/guard/guard-core.mts); a project config, a file
-// the owner merges unless actions.trustPaths passes it (watcher/owner-paths.mts), may change them only through a pull request. The watcher notes each change.
+// the owner merges unless actions.trustPaths passes it (core/owner-paths.mts), may change them only through a pull request. The watcher notes each change.
 export const OWNER_SETTINGS = ['needsHuman', 'levels', 'actions', 'merge', 'mergeHours', 'trustedAuthors', 'reviewBots', 'resumeOnReply', 'sensitivePaths', 'generated', 'ownerPaths', 'dispatchWorkflows', 'labels', 'providers', 'agents', 'session', 'extensions', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'workers', 'notify', 'caps', 'usage', 'watch', 'features.guard', 'features.rules', 'features.kaizen', 'flow.gates', 'flow.points'];
 const OWNER_PATHS = OWNER_SETTINGS.map((s) => s.split('.'));
 // A path below a repos or owners entry, from its first repository-level key: a repository name may hold dots.

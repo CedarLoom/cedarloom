@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, test } from 'node:test';
-import { gitlab, gitlabLinks } from '../providers/repository/gitlab.mts';
+import { gitlab, gitlabLinks } from '../providers/tracker/gitlab/repository.mts';
 
 // The example response of each operation in GitLab's API docs (https://docs.gitlab.com/api/rest/), by its path.
 const API = JSON.parse(readFileSync(new URL('./fixtures/gitlab/api.json', import.meta.url), 'utf8'));

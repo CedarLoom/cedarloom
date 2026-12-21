@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { actionNotices, actionOf } from '../core/action-log.mts';
+import { actionNotices, actionOf } from '../hooks/guard/action-log.mts';
 import { retain } from '../watcher/cleanup.mts';
 import { guardCommand } from './guard-helper.mjs';
 

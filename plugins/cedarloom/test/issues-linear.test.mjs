@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { hosted, status } from '../core/registry.mts';
-import { assertSafeUrl, parseSearch } from '../providers/issues/http.mts';
-import { linearIssues } from '../providers/issues/linear.mts';
+import { assertSafeUrl, parseSearch } from '../providers/tracker/http.mts';
+import { linearIssues } from '../providers/tracker/linear/issues.mts';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/linear', import.meta.url));
 const load = (name) => {
