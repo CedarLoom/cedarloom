@@ -6,7 +6,7 @@ import { isAbsolute, resolve } from 'node:path';
 import { ownerOnlyLabel, removalOkFor, riskLabel, type OwnerLabels } from '../../core/config.mts';
 import { issueRisk, RISKS } from '../../core/flow.mts';
 import { gitProgram, program as onPath } from '../../core/git.mts';
-import { ADMIN, BODY, DISPATCH, FILLED, filledWrite, headerMethod, LABEL, MERGE, PATH_UNREAD, RELEASE, REMOVAL, TOKEN, UNREAD, held } from './categories.mts';
+import { ADMIN, BODY, DISPATCH, FILLED, filledWrite, headerMethod, LABEL, withOverride, MERGE, PATH_UNREAD, RELEASE, REMOVAL, TOKEN, UNREAD, held } from './categories.mts';
 
 // The mutation fields of a GraphQL text: a name counts anywhere in a text that also holds the word mutation, so no comma, comment
 // or fragment before its arguments hides it. Each test scans the text once.
@@ -92,7 +92,7 @@ function ghRequest(args: string[]): ApiRequest {
     } else if (API_VALUES.has(a)) i++;
     else if (!a.startsWith('-') && !endpoint) endpoint = a;
   }
-  return { method: headerMethod(args) ?? (method || (body ? 'POST' : 'GET')), endpoint, fields, input, unread, own: args.join(' ') };
+  return { method: method || (body ? 'POST' : 'GET'), endpoint, fields, input, unread, own: args.join(' ') };
 }
 
 // The category of a request to GitHub's API, or null. graphql is judged on the mutations of command, the whole tool command, so a
@@ -241,7 +241,7 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, command: s
   const [group, sub, third] = words;
   // shortcut: -h is --hostname in gh auth and --homepage in gh repo edit as of gh 2.106.1; recheck when gh gives -h to another command.
   if (help.has('--help') || (help.has('-h') && group !== 'auth' && !(group === 'repo' && sub === 'edit'))) return null;
-  if (group === 'api') return apiCategory(ghRequest(rest), command, allow);
+  if (group === 'api') return withOverride([ghRequest(rest)], headerMethod(rest)).reduce<string | null>((found, request) => found ?? apiCategory(request, command, allow), null);
   if (group === 'issue') return issueCategory(sub, rest, allow);
   if (group === 'pr' && sub === 'merge') return MERGE;
   if (group === 'pr' && addsOwnerLabel(sub, rest)) return LABEL;

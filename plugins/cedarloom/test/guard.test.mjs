@@ -90,14 +90,29 @@ test('guard: a call whose program, command, route, method or options the shell h
     ['curl --config=request.cfg', 'curl https://example.com', UNREAD],
     ['CURL_HOME=/tmp/c curl https://api.github.com/repos/o/r', 'curl https://api.github.com/repos/o/r', UNREAD],
     ['wget --config=w.rc https://example.com', 'wget https://example.com', UNREAD],
-    // A method override header.
-    ["curl -X POST -H 'X-HTTP-Method-Override: PUT' https://api.github.com/repos/o/r/pulls/6/merge", 'curl -X GET https://api.github.com/repos/o/r/pulls/6/merge', /refused a merge/],
-    ["gh api -X POST -H 'X-HTTP-Method-Override: PUT' repos/o/r/pulls/6/merge", 'gh api repos/o/r/pulls/6/merge', /refused a merge/],
-    ["glab api -X POST -H 'X-HTTP-Method-Override: PUT' projects/1/merge_requests/2/merge", 'glab api projects/1/merge_requests/2/merge', /refused a merge/],
-    ["http POST https://api.github.com/repos/o/r/pulls/6/merge X-HTTP-Method-Override:PUT", 'http GET https://api.github.com/repos/o/r/pulls/6/merge', /refused a merge/],
+    // A method override header: judged with the method it names and with the one the call sends.
+    ["gh api -X POST -H 'X-HTTP-Method-Override: DELETE' repos/o/r/issues/6/labels/cl:risk:critical", 'gh api -X POST repos/o/r/issues/6/labels/cl:risk:critical', /refused a change that sets an owner's label/],
+    ["curl -X POST -H 'X-HTTP-Method-Override: DELETE' https://api.github.com/repos/o/r/issues/6/labels/cl:risk:critical", 'curl -X POST https://api.github.com/repos/o/r/issues/6/labels/cl:risk:critical', /refused a change that sets an owner's label/],
+    ["http POST https://api.github.com/repos/o/r/issues/6/labels/cl:risk:critical X-HTTP-Method-Override:DELETE", 'http POST https://api.github.com/repos/o/r/issues/6/labels/cl:risk:critical', /refused a change that sets an owner's label/],
+    ["gh api -X PUT -H 'X-HTTP-Method-Override: GET' repos/o/r/pulls/6/merge", "gh api -H 'X-HTTP-Method-Override: GET' repos/o/r/pulls/6/merge", /refused a merge/],
+    // Reads with filled words pass.
+    ['gh search issues $Q', 'gh search issues bug', null],
+    ['gh api repos/o/r/pulls/$N/comments', 'gh api repos/o/r/pulls/6/comments', null],
+    ['git diff --name-only | xargs', 'git diff --name-only', null],
+    ['$HOME/bin/tool --version', 'tool --version', null],
+    ['X=$(dirname $(dirname $(dirname $(pwd))))', 'X=1', null],
+    // Option values and xargs forms that hide a command word.
+    ['git --no-pager $SUB fill', 'git --no-pager log', UNREAD],
+    ['gh -R $R issue edit 6', 'gh -R "$R" issue edit 6 --title t', UNREAD],
+    ['echo merge 5 | xargs --max-args 2 gh pr', 'echo 5 | xargs --max-args 1 gh pr view', UNREAD],
+    ["echo 'gh pr merge 5' | xargs -0I{} sh -c {}", 'echo 5 | xargs -0I{} gh pr view {}', UNREAD],
+    ["script -qc 'gh pr merge 5' /dev/null", "script -qc 'gh pr view 5' /dev/null", /refused a merge/],
+    ['"$SHELL" -c \'gh pr merge 5\'', '"$SHELL" -c \'gh pr view 5\'', /refused a merge/],
+    ['HOME=/tmp/c curl https://api.github.com/repos/o/r', 'curl https://api.github.com/repos/o/r', UNREAD],
   ];
   for (const [hidden, literal, refused] of forms) {
-    assert.match(await guard(hidden) ?? '', refused, hidden);
+    if (refused === null) assert.equal(await guard(hidden), null, hidden);
+    else assert.match(await guard(hidden) ?? '', refused, hidden);
     assert.equal(await guard(literal), null, literal);
   }
 });

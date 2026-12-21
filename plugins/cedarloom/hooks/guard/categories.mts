@@ -110,6 +110,9 @@ export const SPLIT = '\u0001';
 export const shown = (text: string) => text.replaceAll(FILLED, '').replaceAll(SPLIT, '');
 // The method a request header sets where a server honours it (X-HTTP-Method-Override and its kin), else null.
 export const methodOverride = (header: string) => /^\s*x-(?:http-method(?:-override)?|method-override)\s*:\s*(.*)$/is.exec(header)?.[1]?.trim().toUpperCase() ?? null;
+// Each request read with its method and, where a method override header names another, with that one too: a server that ignores the
+// header runs the first, one that honours it the second.
+export const withOverride = <T extends { method: string }>(requests: T[], override: string | null | undefined) => (override ? [...requests, ...requests.filter((r) => r.method !== override).map((r) => ({ ...r, method: override }))] : requests);
 // The method a host CLI's api call sets by a method override among its -H/--header values, else null.
 export const headerMethod = (args: string[]) => args.flatMap((a, i) => /^(?:-H|--header)$/.test(a) ? [args[i + 1] ?? ''] : /^(?:-H|--header=)(.+)$/s.exec(a)?.slice(1) ?? []).map(methodOverride).filter((m) => m !== null).at(-1) ?? null;
 // Whether a request's method, or a write's path before its query, holds a value the shell fills in ($, a backtick or FILLED): either

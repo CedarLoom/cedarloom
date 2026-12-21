@@ -1,7 +1,7 @@
 // The guard's judge of HTTP clients (guard.mts): each request a curl, wget or HTTPie (http, https) call sends to a provider's API
 // host is judged by that provider's API judge, as its CLI judge judges its own API calls; a request to any other host passes. A
 // body the guard cannot read as fields (a file, stdin, form or URL encoding, a word the shell fills in) counts as unread input.
-import { FILLED, filledWrite, methodOverride, PATH_UNREAD, SHELL_UNREAD } from './categories.mts';
+import { FILLED, filledWrite, methodOverride, PATH_UNREAD, SHELL_UNREAD, withOverride } from './categories.mts';
 import { azOption, azureApiCategory, azureEndpoint } from './azure.mts';
 import { apiCategory, githubEndpoint, positionals } from './github.mts';
 import { giteaApiCategory, giteaEndpoint } from './gitea.mts';
@@ -70,7 +70,7 @@ const CURL_UNREAD_DATA = new Set(['data-urlencode', 'form', 'form-string']);
 // --url-query adds to it. A URL
 // is also sent with the path --request-target names, and one ending in / with each -T file's name after it. --expand-<option> sets
 // <option> from variables (--variable): its value counts as written, a body from it as unread.
-// A method override header (methodOverride) sets the method; one from a file (-H @file) is a method the shell fills in. -K or
+// A method override header (methodOverride) adds a reading with its method; one from a file (-H @file) a method the shell fills in. -K or
 // --config reads options from a file (config).
 const NEW_SET = () => ({ method: '', override: '', urls: [] as string[], data: [] as Value[], files: [] as string[], query: [] as string[], unreadQuery: false, target: '', head: false, get: false });
 function curl(args: string[]): Parsed {
@@ -79,7 +79,7 @@ function curl(args: string[]): Parsed {
   let set = NEW_SET();
   const finish = () => {
     const { method, override, urls, data, files, query, unreadQuery, target, head, get } = set;
-    const verb = override || method || (files.length ? 'PUT' : head ? 'HEAD' : get ? 'GET' : data.length ? 'POST' : 'GET');
+    const verb = method || (files.length ? 'PUT' : head ? 'HEAD' : get ? 'GET' : data.length ? 'POST' : 'GET');
     const read = get && !method ? body([]) : files.length ? { ...body(data), input: true } : body(data);
     // A query value from a file leaves the request unread, whatever its method.
     const sent = unreadQuery ? { ...read, input: true } : read;
@@ -87,8 +87,8 @@ function curl(args: string[]): Parsed {
       const origin = /^(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/)?[^/?#]*/.exec(url)?.[0] ?? '';
       const named = url.endsWith('/') ? files.filter((f) => f !== '-').map((f) => url + (f.split('/').pop() ?? '')) : [];
       // --request-target is sent as written, without the --url-query parameters.
-      for (const each of [url, ...named]) out.push({ method: verb, url: withQuery(each, query), ...sent });
-      if (target) out.push({ method: verb, url: origin + (target.startsWith('/') ? target : `/${target}`), ...read });
+      for (const each of [url, ...named]) out.push(...withOverride([{ method: verb, url: withQuery(each, query), ...sent }], override));
+      if (target) out.push(...withOverride([{ method: verb, url: origin + (target.startsWith('/') ? target : `/${target}`), ...read }], override));
     }
     set = NEW_SET();
   };
@@ -155,7 +155,7 @@ const REQUEST_OPTIONS = ['method', 'post-data', 'post-file', 'body-data', 'body-
 const wgetName = (name: string) => WGET_LONG.has(name) ? name : REQUEST_OPTIONS.find((o) => o.startsWith(name)) ?? name;
 
 // The requests of a wget call: each URL with --method's method, else POST with --post-data or --post-file, else GET; a method
-// override header's method first. --config reads options from a file (config).
+// override header's method too. --config reads options from a file (config).
 function wget(args: string[]): Parsed {
   let method = '';
   let override = '';
@@ -194,8 +194,8 @@ function wget(args: string[]): Parsed {
       }
     } else urls.push(a);
   }
-  const verb = override || method || (data.length ? 'POST' : 'GET');
-  return { requests: urls.map((url) => ({ method: verb, url, ...body(data) })), config };
+  const verb = method || (data.length ? 'POST' : 'GET');
+  return { requests: withOverride(urls.map((url) => ({ method: verb, url, ...body(data) })), override), config };
 }
 
 // HTTPie's options that take a value; it takes --name=value too.
@@ -271,15 +271,15 @@ function httpie(args: string[]): Parsed {
     } else input = true;
   }
   const stdin = !data && !ignoreStdin;
-  const method = override || (named ? words[0]!.toUpperCase() : data || stdin ? 'POST' : 'GET');
+  const method = named ? words[0]!.toUpperCase() : data || stdin ? 'POST' : 'GET';
   const sent = raw.length ? body(raw) : { fields, input: input || stdin, query, raw: sentItems };
   const added = params.toString();
-  return { requests: [{ method, url: withQuery(url, added ? [added] : []), ...sent, input: sent.input || unreadQuery }], config: false };
+  return { requests: withOverride([{ method, url: withQuery(url, added ? [added] : []), ...sent, input: sent.input || unreadQuery }], override), config: false };
 }
 
 // The request of an az rest call (its words after rest): --method (GET by default, POST with a body), --url or --uri, --body (@file
 // unread) and --uri-parameters added to the query string, each by any prefix of its name as az reads it; a method override among
-// --headers (Name=value words or a JSON object; @file unread) first.
+// --headers (Name=value words or a JSON object; @file unread) too.
 function azRest(args: string[]): Request[] {
   const last = (long: string, short = '') => azOption(args, long, short).flat().at(-1);
   const url = last('url', 'u') ?? last('uri');
@@ -296,9 +296,9 @@ function azRest(args: string[]): Request[] {
     return [h.replace('=', ': ')];
   });
   const override = headers.map(methodOverride).filter((m) => m !== null).at(-1);
-  const method = override ?? (last('method', 'm') ?? (text === undefined ? 'GET' : 'POST')).toUpperCase();
+  const method = (last('method', 'm') ?? (text === undefined ? 'GET' : 'POST')).toUpperCase();
   const params = [...azOption(args, 'uri-parameters'), ...azOption(args, 'url-parameters')].flat();
-  return [{ method, url: withQuery(url, params), ...body(text === undefined ? [] : [{ text, unread: text.startsWith('@') }]) }];
+  return withOverride([{ method, url: withQuery(url, params), ...body(text === undefined ? [] : [{ text, unread: text.startsWith('@') }]) }], override);
 }
 
 // A client call's requests, and whether it reads options from a config file, which may hold any URL, method or body.
@@ -306,7 +306,8 @@ type Parsed = { requests: Request[]; config: boolean };
 // The clients by program name.
 export const CLIENTS: Record<string, (args: string[]) => Parsed> = { curl, wget, http: httpie, https: httpie };
 // The variables that point a client at another config file: CURL_HOME's .curlrc, WGETRC.
-const CONFIG_VARIABLES: Record<string, RegExp> = { curl: /\bCURL_HOME\b/, wget: /\bWGETRC\b/ };
+// and HOME or XDG_CONFIG_HOME set in the command, where curl and wget look for theirs.
+const CONFIG_VARIABLES: Record<string, RegExp> = { curl: /\bCURL_HOME\b|\b(?:XDG_CONFIG_HOME|HOME)=/, wget: /\bWGETRC\b|\bHOME=/ };
 
 // A URL's host in lower case without a trailing dot, its path with dot segments resolved and repeated slashes squeezed, as the servers
 // read it, its percent escapes left for each API's endpoint to decode, and its query string (?... or ''); a URL without a scheme reads
@@ -349,6 +350,8 @@ function judged(requests: Request[], command: string, allow: boolean) {
     for (const api of APIS) {
       const endpoint = api.endpoint(at.host, at.path, at.query);
       if (endpoint === null) continue;
+      // A method the shell fills in, or a header file's, may be any.
+      if (/[$`]/.test(request.method) || request.method.includes(FILLED)) return PATH_UNREAD;
       // A URL whose query= the shell fills in carries the mark FILLED, which the URL parser encodes away.
       const unread = request.input || request.url.includes(FILLED) || (request.raw.length > 0 && request.query === null);
       const found = api.category({ method: request.method, endpoint, fields: request.fields, input: request.input, unread, own: [request.query ?? '', ...request.raw].join(' '), query: request.query }, command, allow);
