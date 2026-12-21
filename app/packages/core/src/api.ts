@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { Finding, Refusal } from './finding.ts';
 import { Hash, PlanPreview } from './plan.ts';
 import { ChangeId, ChangeSummary } from './change.ts';
-import { RepoName } from './cedarloom.ts';
+import { RepoName } from './watcher.ts';
 
 /** The checks of this installation; the findings carry the details of each failed check. */
 export const DoctorReport = z.strictObject({
