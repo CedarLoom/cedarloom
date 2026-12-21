@@ -120,7 +120,7 @@ export const changesWith = async (page: Page, answers: Answers, path = '/changes
   await page.addInitScript(() => {
     const send = window.fetch.bind(window);
     window.fetch = (input, init) =>
-      (input instanceof Request ? input.url : String(input)).endsWith('/api/metrics')
+      (typeof input === 'object' && 'url' in input ? input.url : String(input)).endsWith('/api/metrics')
         ? Promise.resolve(Response.json({}))
         : send(input, init);
   });
