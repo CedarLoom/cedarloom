@@ -12,7 +12,7 @@ import { agentPost, byAgent } from './thread.mts';
 import { buildFor, configFacts, levelAt, overrideLabel, type Facts } from '../core/config.mts';
 import { read as readTasks } from './tasks.mts';
 import { keysOf } from './caps.mts';
-import { classModels, labelSources, resolveRunModels, shownIgnored, storedSources, type RunModels, type Source } from '../core/model-override.mts';
+import { classModels, labelSources, resolveRunModels, shownIgnored, storedSources, type OverrideStep, type RunModels, type Source } from '../core/model-override.mts';
 import { readOverrides, storedOf, type Stored } from './overrides.mts';
 import { doneLines, goal, size } from '../skills/workflow/scripts/text.mts';
 import { areasOf, scopeRoom, sessionOf } from './order.mts';
@@ -414,13 +414,13 @@ export function releaseStaleClaims(repo: string, cfg: Config, poll: Poll) {
 // The issues of repo, a repository or an outside tracker, an open flow run holds, also one whose claim was not labelled: not read again.
 const takenIn = (repo: string) => new Set(openFlowRuns().filter((r) => issueHome(r).toLowerCase() === repo.toLowerCase()).map((r) => r.issue));
 // Who last added label to an issue, from the timeline, read again only once the issue changed.
-// Whether a label of home is a model override label: of the model or effort prefix (labels.model, labels.effort).
+// Whether a label of home is a model override label: of the model, effort or vendor prefix (labels.model, labels.effort, labels.vendor).
 const isOverrideLabel = (home: string, name: string) => {
-  const { model, effort } = labelsOf(home);
-  return overrideLabel({ model: [model.toLowerCase()], effort: [effort.toLowerCase()] }, name);
+  const { model, effort, vendor } = labelsOf(home);
+  return overrideLabel({ model: [model.toLowerCase()], effort: [effort.toLowerCase()], vendor: [vendor.toLowerCase()] }, name);
 };
 // The model override of issue n of home, task as the queue writes it (model-override.mts): the owner's stored one (overrides.json),
-// which replaces its labels, else its labels. Each label of the model or effort prefix counts where a
+// which replaces its labels, else its labels. Each label of the model, effort or vendor prefix counts where a
 // login trusted accepts (write access, or trustedAuthors) added it last, while no job of the task ran (its ended jobs in tasks.jsonl,
 // its jobs not handled); the rest are ignored, each logged. The label history is read only for an issue with such a label; null where
 // it or overrides.json cannot be read, so the start waits for the next poll rather than lose the override.
@@ -472,9 +472,9 @@ function runModels(home: string, n: number, task: string, labels: string[], risk
 // The models sources set at risk under cfg: the class's candidates of each step role are their base and floor. Review's are its
 // reviewers' that run a worker, else build's (command reviewers only); verify's floor also counts review's, as a recheck merge step
 // runs on them.
-export function resolveClass(sources: Source[], cfg: Pick<Config, 'models' | 'agents' | 'grades'>, risk: Risk): RunModels {
+export function resolveClass(sources: Source[], cfg: Pick<Config, 'models' | 'agents' | 'grades'>, risk: Risk, steps?: readonly OverrideStep[]): RunModels {
   const { bases, floors } = classModels(cfg.models, risk);
-  return resolveRunModels(sources, bases, risk, { agents: cfg.agents, grades: cfg.grades }, floors);
+  return resolveRunModels(sources, bases, risk, { agents: cfg.agents, grades: cfg.grades }, floors, steps);
 }
 // The class of issue n of home over its Risk line by its risk labels (labelRisk): a lower one counts only on the repository's own
 // tracker (inside), where the watcher's login added it last (ownerAdded); an outside tracker's accounts are never the watcher's.

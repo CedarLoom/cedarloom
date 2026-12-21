@@ -136,13 +136,44 @@ test('model set: refuses a review below the elevated issue\'s floor and keeps no
   const low = model('set', 'o/a#2', 'cli', 'model:review:fast');
   assert.equal(low.status, 2, low.stderr);
   assert.match(low.stderr, /o\/a#2 \(elevated\): review: model:review:fast: .*the floor of review at elevated/);
-  assert.deepEqual(JSON.parse(model('list').stdout), { overrides: {} });
+  assert.deepEqual(JSON.parse(model('list').stdout), { overrides: {}, grades: {} });
   const set = model('set', 'o/a#2', 'app', 'model:build:fast');
   assert.equal(set.status, 0, set.stderr);
   assert.deepEqual(Object.entries(JSON.parse(set.stdout).overrides).map(([k, o]) => [k, o.from, o.texts]), [['o/a#2', 'app', ['model:build:fast']]]);
-  assert.deepEqual(JSON.parse(model('clear', 'o/a#2').stdout), { overrides: {} });
+  assert.deepEqual(JSON.parse(set.stdout).grades['o/a#2'].claude.fast, ['haiku']);
+  assert.deepEqual(JSON.parse(model('clear', 'o/a#2').stdout), { overrides: {}, grades: {} });
   const { risk, choices } = JSON.parse(model('choices', 'o/a#2').stdout);
   assert.equal(risk, 'elevated');
   assert.ok(choices.includes('model:build:fast') && choices.includes('model:review:frontier'), choices.join(' '));
   assert.ok(!choices.includes('model:review:fast') && !choices.includes('model:fast'), choices.join(' '));
+});
+
+test('model set: a vendor is one of the agents, set beside a model and an effort of its step, and refused with a model it does not serve; choices list the flow\'s steps and the active vendors', () => {
+  configure({ host: { maxWorkers: 3, agents: ['claude', 'codex'] }, repo: {} });
+  const model = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, '..', 'watcher', 'cedarloom.mts'), 'model', ...args], { env: process.env, encoding: 'utf8' });
+  const { steps, choices } = JSON.parse(model('choices', 'o/a#2').stdout);
+  assert.deepEqual(steps, ['build', 'review', 'verify']);
+  assert.ok(choices.includes('vendor:build:codex') && choices.includes('vendor:claude') && !choices.includes('vendor:build:opencode'), choices.join(' '));
+  const own = model('set', 'o/a#2', 'app', 'vendor:build:codex', 'model:build:fast', 'effort:build:high');
+  assert.equal(own.status, 0, own.stderr);
+  assert.deepEqual(Object.values(JSON.parse(own.stdout).overrides).map((o) => o.texts), [['vendor:build:codex', 'model:build:fast', 'effort:build:high']]);
+  const wrong = model('set', 'o/a#2', 'cli', 'vendor:build:codex', 'model:build:opus');
+  assert.equal(wrong.status, 2, wrong.stderr);
+  assert.match(wrong.stderr, /o\/a#2 \(elevated\): build: model:build:opus, vendor:build:codex: codex does not serve opus/);
+  assert.match(model('set', 'o/a#2', 'cli', 'vendor:build:gemini').stderr, /gemini is no vendor/);
+  model('clear', 'o/a#2');
+});
+
+test('model set and clear: --expect refuses a write when the override changed since it was read, and leaves it as it is', () => {
+  configure({ host: { maxWorkers: 3 }, repo: {} });
+  const model = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, '..', 'watcher', 'cedarloom.mts'), 'model', ...args], { env: process.env, encoding: 'utf8' });
+  const first = model('set', 'o/a#2', 'app', 'model:build:fast', '--expect', 'none');
+  assert.equal(first.status, 0, first.stderr);
+  const at = JSON.parse(first.stdout).overrides['o/a#2'].at;
+  const stale = model('set', 'o/a#2', 'app', 'effort:build:high', '--expect', 'none');
+  assert.equal(stale.status, 2, stale.stderr);
+  assert.match(stale.stderr, new RegExp(`o/a#2: its override changed since you read it \\(now set at ${at}, not none\\)`));
+  assert.equal(model('clear', 'o/a#2', '--expect', '2020-01-01T00:00:00.000Z').status, 2);
+  assert.deepEqual(Object.values(JSON.parse(model('list').stdout).overrides).map((o) => o.texts), [['model:build:fast']]);
+  assert.equal(model('clear', 'o/a#2', '--expect', at).status, 0);
 });

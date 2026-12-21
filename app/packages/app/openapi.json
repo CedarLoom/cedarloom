@@ -6440,6 +6440,19 @@
       "ModelOverridesInput": {
         "type": "object",
         "properties": {
+          "grades": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": {
+              "type": "object",
+              "propertyNames": { "type": "string" },
+              "additionalProperties": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          },
           "overrides": {
             "type": "object",
             "properties": {},
@@ -6454,15 +6467,25 @@
             }
           }
         },
-        "required": ["overrides"]
+        "required": ["grades", "overrides"]
       },
       "ModelChoicesInput": {
         "type": "object",
         "properties": {
           "risk": { "type": "string", "enum": ["routine", "elevated", "critical"] },
+          "steps": { "type": "array", "items": { "type": "string", "enum": ["build", "review", "verify"] } },
+          "grades": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": {
+              "type": "object",
+              "propertyNames": { "type": "string" },
+              "additionalProperties": { "type": "array", "items": { "type": "string" } }
+            }
+          },
           "choices": { "type": "array", "items": { "type": "string" } }
         },
-        "required": ["risk", "choices"]
+        "required": ["risk", "steps", "grades", "choices"]
       },
       "ModelChangeInput": {
         "type": "object",
@@ -6477,12 +6500,16 @@
             ]
           },
           "texts": {
-            "maxItems": 8,
+            "maxItems": 16,
             "type": "array",
-            "items": { "type": "string", "pattern": "^(?:model|effort):(?:(?:build|review|verify):)?[a-z]{2,10}$" }
-          }
+            "items": {
+              "type": "string",
+              "pattern": "^(?:model|effort|vendor):(?:(?:build|review|verify):)?[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$"
+            }
+          },
+          "expect": { "type": "string", "pattern": "^(?:none|\\d{4}-\\d{2}-\\d{2}T[\\d:.]+Z)$" }
         },
-        "required": ["issue", "texts"],
+        "required": ["issue", "texts", "expect"],
         "additionalProperties": false
       },
       "CliCompatInput": {
@@ -15626,6 +15653,19 @@
       "ModelOverrides": {
         "type": "object",
         "properties": {
+          "grades": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": {
+              "type": "object",
+              "propertyNames": { "type": "string" },
+              "additionalProperties": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          },
           "overrides": {
             "type": "object",
             "properties": {},
@@ -15641,16 +15681,26 @@
             }
           }
         },
-        "required": ["overrides"],
+        "required": ["grades", "overrides"],
         "additionalProperties": false
       },
       "ModelChoices": {
         "type": "object",
         "properties": {
           "risk": { "type": "string", "enum": ["routine", "elevated", "critical"] },
+          "steps": { "type": "array", "items": { "type": "string", "enum": ["build", "review", "verify"] } },
+          "grades": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": {
+              "type": "object",
+              "propertyNames": { "type": "string" },
+              "additionalProperties": { "type": "array", "items": { "type": "string" } }
+            }
+          },
           "choices": { "type": "array", "items": { "type": "string" } }
         },
-        "required": ["risk", "choices"],
+        "required": ["risk", "steps", "grades", "choices"],
         "additionalProperties": false
       },
       "ModelChange": {
@@ -15666,12 +15716,16 @@
             ]
           },
           "texts": {
-            "maxItems": 8,
+            "maxItems": 16,
             "type": "array",
-            "items": { "type": "string", "pattern": "^(?:model|effort):(?:(?:build|review|verify):)?[a-z]{2,10}$" }
-          }
+            "items": {
+              "type": "string",
+              "pattern": "^(?:model|effort|vendor):(?:(?:build|review|verify):)?[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$"
+            }
+          },
+          "expect": { "type": "string", "pattern": "^(?:none|\\d{4}-\\d{2}-\\d{2}T[\\d:.]+Z)$" }
         },
-        "required": ["issue", "texts"],
+        "required": ["issue", "texts", "expect"],
         "additionalProperties": false
       },
       "CliCompat": {
