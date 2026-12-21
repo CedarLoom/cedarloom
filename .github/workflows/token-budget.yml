@@ -12,7 +12,6 @@ on:
       - '**/AGENTS.md'
       - '.claude/**'
       - 'plugins/*/skills/**'
-      - 'plugins/*/claude-code/agents/**'
       - 'plugins/*/instructions/**'
       - 'plugins/*/providers/agent/*-notes.md'
       - 'docs/agents/**'

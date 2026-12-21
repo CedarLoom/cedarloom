@@ -17,7 +17,8 @@ const skip = !hasClaude && !process.env.CI;
 const root = mkdtempSync(join(tmpdir(), 'plugin-install-ref-'));
 after(() => rmSync(root, { recursive: true, force: true }));
 if (!skip) await build({ out: root });
-const marketplace = JSON.parse(readFileSync(join(skip ? source : root, '.claude-plugin/marketplace.json'), 'utf8'));
+// Only the build has a marketplace file; a skipped run names the expected plugins.
+const marketplace = skip ? null : JSON.parse(readFileSync(join(root, '.claude-plugin/marketplace.json'), 'utf8'));
 
 const EXPECTED = {
   cedarloom: [
@@ -26,7 +27,7 @@ const EXPECTED = {
   ],
 };
 
-for (const { name } of marketplace.plugins) {
+for (const name of marketplace ? marketplace.plugins.map((p) => p.name) : Object.keys(EXPECTED)) {
   const installed = EXPECTED[name];
   test(`${name} installs alone into an empty config with its dependencies, all enabled`, { skip }, () => {
     assert.ok(installed, `no expected install set for ${name}`);

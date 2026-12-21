@@ -762,7 +762,8 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
   const active = pluginAgent();
   // cedarloom update brings every installed host plugin and the command to the npm version.
   const updateFix = () => 'cedarloom update';
-  const sourceMatches = (actual: string | null) => actual !== null && (actual === SOURCE || new RegExp(`^${REPO_SOURCE.replace('/', '\\/')}#v\\d+\\.\\d+\\.\\d+$`).test(actual));
+  // A marketplace reads a build: the branch stable or a generated release tag, never a source tag, which holds no marketplace file.
+  const sourceMatches = (actual: string | null) => actual !== null && (actual === SOURCE || new RegExp(`^${REPO_SOURCE.replace('/', '\\/')}#plugin-v\\d+\\.\\d+\\.\\d+$`).test(actual));
 
   const claudeDir = process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude');
   const own = claudeInstall();
