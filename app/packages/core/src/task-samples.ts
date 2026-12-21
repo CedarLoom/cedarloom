@@ -1,4 +1,4 @@
-import type { TaskRecords } from './cedarloom.ts';
+import type { TaskRecords } from './measures.ts';
 
 type TaskRecord = TaskRecords[number];
 

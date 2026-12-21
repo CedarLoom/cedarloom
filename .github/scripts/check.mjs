@@ -57,6 +57,8 @@ const GROUPS = {
     // Own skills: front matter, name, quoted description, size, link targets, Codex policy; then the instruction lint every
     // repository gets (plugins/cedarloom/lint.mts), which fails on an error and prints its warnings.
     ['Skill lint', [node('--test', '.github/scripts/skill-lint.test.mjs'), node('.github/scripts/skill-lint.mjs'), node('plugins/cedarloom/lint.mts')]],
+    // No hand-written source file is over 800 lines; file-size-baseline.json lists the ones waiting for their split.
+    ['File size', [node('.github/scripts/file-size.mjs')]],
     ['PR title pattern', [node('--test', '.github/scripts/pr-title.test.mjs')]],
     // The CedarLoom Directory reads cli/capabilities.json from @cedarloom/cli at a pinned version.
     ['Capabilities', [node('--test', '.github/scripts/capabilities.test.mjs')]],

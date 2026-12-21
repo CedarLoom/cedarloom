@@ -27,7 +27,7 @@ const prompt = { ...BASE, permission_mode: 'default', prompt_id: '708efaa2-3c69-
 
 // Every run carries one CLAUDE_PID, as the hooks of one Claude Code process do, the terminal's entrypoint and no user config
 // unless a test names one.
-const ENV = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !['CLAUDE_CODE_ENTRYPOINT', 'ORCA_STRUCTURED_SESSION'].includes(key))), CLAUDE_CODE_ENTRYPOINT: 'cli' };
+const ENV = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !['CLAUDE_CODE_ENTRYPOINT', 'ORCA_STRUCTURED_SESSION', 'ORCA_TERMINAL_HANDLE'].includes(key))), CLAUDE_CODE_ENTRYPOINT: 'cli' };
 const cleanEnv = (data, env = {}) => Object.fromEntries(Object.entries({ ...ENV, CLAUDE_PLUGIN_DATA: data, CLAUDE_PID: '4242', ...env }).filter(([, v]) => v !== undefined));
 const spawn = (data, input, env = {}) => spawnSync(process.execPath, [HOOK], { input: JSON.stringify(input), env: cleanEnv(data, env), encoding: 'utf8' });
 const run = async (data, input, env = {}) => {
@@ -48,6 +48,19 @@ const file = (data) => join(data, 'ask', '4242.json');
 // The machine-wide window that the away command writes.
 const machine = (data) => join(data, 'ask', 'all.json');
 const scratch = () => mkdtempSync(join(tmpdir(), 'ask-'));
+
+test('ask hook orca worker: refused, and its off leaves the away; the owner chat keeps the question tool', async () => {
+  const data = scratch();
+  const orca = { CLAUDE_CODE_ENTRYPOINT: 'orca', ORCA_STRUCTURED_SESSION: '1' };
+  const worker = { ...orca, ORCA_TERMINAL_HANDLE: 'structworker_abc' };
+  assert.equal(await decision(data, {}, orca), 'none');
+  assert.equal(await decision(data, {}, worker), 'deny');
+  await run(data, typed(''), orca);
+  await run(data, off, worker);
+  assert.equal(existsSync(machine(data)), true);
+  await run(data, off, orca);
+  assert.equal(existsSync(machine(data)), false);
+});
 
 test('ask hook: questions are open by default; /cedarloom:away refuses them until off', async () => {
   const data = scratch();

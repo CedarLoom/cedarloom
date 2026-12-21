@@ -12,7 +12,8 @@ import {
   TriggerRunResult,
   TriggerTestResult,
 } from '@cedarloom/core';
-import { type ConfigRead, configSet, isEntry, settingsAt, whole } from './cedarloom.ts';
+import { type ConfigRead, configSet, isEntry, settingsAt } from './settings.ts';
+import { whole } from './command-output.ts';
 import type { Exec } from './command-runner.ts';
 import type { Opened } from './store.ts';
 
