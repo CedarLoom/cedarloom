@@ -121,7 +121,7 @@ function summary(s: RunState): string[] {
     `started ${s.startedAt ?? 'never'}${s.endedAt === null ? '' : `, ended ${s.endedAt}`}`,
     `steps: ${s.steps.map((t) => `${t.step} ${t.status}${minutes(t.durationMs ?? null)}`).join(', ') || 'none'}`,
     `claim: ${s.claim.active ? `held by ${s.claim.holder}, generation ${s.claim.generation}` : 'none'}`,
-    `verdicts: ${s.verdicts.map((v) => `${v.reviewer} ${v.verdict}`).join(', ') || 'none'}`,
+    `verdicts: ${s.verdicts.map((v) => `${v.reviewer} ${v.verdict}${v.reason ? `: ${v.reason}` : ''}`).join(', ') || 'none'}`,
     `gates: ${Object.values(s.gates).map((g) => `${g.kind} ${g.status} at ${g.headSha}`).join(', ') || 'none'}`,
     `artifacts: ${s.artifacts.length}`,
   ];

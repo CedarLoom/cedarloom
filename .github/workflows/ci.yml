@@ -105,7 +105,7 @@ jobs:
       - name: Core checks
         run: node .github/scripts/check.mjs --only core
 
-  # Each plugin as Claude Code reads it: manifest and skill front matter (strict), the marketplace file, the mod tests, an install of each plugin. Claude Code is pinned by `.github/claude-code/pnpm-lock.yaml` at the minimum in the README's Requirements, which `engines` in each `.claude-plugin/plugin.json` declares; bump it by hand.
+  # Each plugin as Claude Code reads it: manifest and skill front matter (strict), the mod tests, the built bundle and marketplace file, an install of each plugin. Claude Code is pinned by `.github/claude-code/pnpm-lock.yaml` at the minimum in the README's Requirements, which `engines` in each `.claude-plugin/plugin.json` declares; bump it by hand.
   plugin-checks:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -127,13 +127,17 @@ jobs:
         working-directory: .github/claude-code
         # No install scripts: the native binary of the runner's platform package goes on PATH instead of the postinstall copy.
         run: pnpm install --frozen-lockfile --ignore-scripts && echo "$PWD/node_modules/@anthropic-ai/claude-code-linux-x64" >> "$GITHUB_PATH"
-      - name: Validate the plugins and the marketplace
+      # agent-files.mjs and the build load yaml; no install scripts.
+      - name: Install
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      # The source folder with the host files git does not hold, which agent-files.mjs writes (docs/development.md#host-files).
+      - name: Validate the plugins
         run: |
           shopt -s failglob
+          node .github/scripts/agent-files.mjs
           for dir in plugins/*/; do
             claude plugin validate "$dir" --strict
           done
-          claude plugin validate .
       - name: Plugin mod tests
         run: |
           shopt -s failglob
@@ -147,10 +151,10 @@ jobs:
       - name: Validation fixtures
         run: node --test .github/scripts/plugin-validate.test.mjs
       # One plugin per host from the lockfile (build.mjs fails on a bundle with another host's file or a path it lacks); Claude
-      # Code validates its own.
+      # Code validates its own and the marketplace file the build writes, the only one there is.
       - name: Build the host bundles
-        run: pnpm install --frozen-lockfile --ignore-scripts && pnpm build && claude plugin validate dist/plugins/claude-code --strict
-      # The install test builds again, with the packages the step above installed.
+        run: pnpm build && claude plugin validate dist/plugins/claude-code --strict && claude plugin validate dist
+      # The install test builds again, with the packages the install step installed.
       - name: Install each plugin and the bundle into an empty config
         run: node --test .github/scripts/plugin-install.test.mjs
 
@@ -163,8 +167,8 @@ jobs:
       matrix:
         # 22.18.0 is the lowest Node.js that strips types by default (README Requirements): its bundled stripper is older than the current one's.
         node: ['26.13.0', '22.18.0']
-        # check.mjs splits the sorted test files over the shards; the slowest file runs about 2 minutes, so more shards add runners and little speed.
-        shard: [1, 2, 3, 4]
+        # check.mjs splits the sorted test files over the shards; the slowest file runs about 2 minutes, and every shard is a runner job: the free plan runs 20 at once, so more shards queue under load and the p90 of a run rises.
+        shard: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 12
     permissions:
@@ -183,7 +187,7 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Plugin tests
-        run: node .github/scripts/check.mjs --only plugin --shard ${{ matrix.shard }}/4
+        run: node .github/scripts/check.mjs --only plugin --shard ${{ matrix.shard }}/3
 
   # The cedarloom command (cli/): its tests, then the package as npm installs it: packed (prepack builds the JavaScript), installed
   # into an empty prefix and run.
@@ -295,6 +299,10 @@ jobs:
       - name: Install Claude Code
         working-directory: .github/claude-code
         run: pnpm install --frozen-lockfile --ignore-scripts && echo "$PWD/node_modules/@anthropic-ai/claude-code-linux-x64" >> "$GITHUB_PATH"
+      # The host files git does not hold, which the sandbox tests read (docs/development.md#host-files); agent-files.mjs reads front
+      # matter with yaml. No install scripts.
+      - name: Write the plugin's host files
+        run: pnpm install --frozen-lockfile --ignore-scripts && node .github/scripts/agent-files.mjs
       - name: Live srt tests
         env:
           CEDARLOOM_SRT_LIVE: '1'
@@ -384,7 +392,7 @@ jobs:
       fail-fast: false
       matrix:
         # Playwright's --shard splits the tests; app-e2e-report merges the shards' blobs into one report.
-        shard: [1, 2, 3]
+        shard: [1, 2]
     permissions:
       contents: read
     steps:
@@ -402,7 +410,7 @@ jobs:
         run: |
           specs=()
           [ "$SPECS" = all ] || read -ra specs <<< "$SPECS"
-          pnpm --filter @cedarloom/ui exec playwright test --project chromium --project showcase --shard ${{ matrix.shard }}/3 --pass-with-no-tests "${specs[@]}"
+          pnpm --filter @cedarloom/ui exec playwright test --project chromium --project showcase --shard ${{ matrix.shard }}/2 --pass-with-no-tests "${specs[@]}"
       # Playwright writes a missing baseline and passes: a screenshot the run wrote fails the job.
       - name: Refuse new screenshots
         run: |
@@ -437,7 +445,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2]
     permissions:
       contents: read
     steps:
@@ -454,7 +462,7 @@ jobs:
         run: |
           specs=()
           [ "$SPECS" = all ] || read -ra specs <<< "$SPECS"
-          pnpm --filter @cedarloom/ui exec playwright test --project firefox --shard ${{ matrix.shard }}/3 --pass-with-no-tests "${specs[@]}"
+          pnpm --filter @cedarloom/ui exec playwright test --project firefox --shard ${{ matrix.shard }}/2 --pass-with-no-tests "${specs[@]}"
       - name: Refuse new screenshots
         run: |
           git status --porcelain --untracked-files=all -- app/packages/ui/e2e

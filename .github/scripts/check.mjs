@@ -43,7 +43,7 @@ const GROUPS = {
     // One minimum Claude Code version, stated in the README's Requirements: any other 2.1.x version fails. Changelogs, tests, package manifests and lockfiles, workflows (action pin comments), the CI pin and the release tags of the app's sample project are exempt.
     ['Claude Code version', [noMatch('(?<![\\d.])2\\.1\\.(?!345(?!\\d))\\d+', [':!*CHANGELOG.md', ':!.github/claude-code', ':!*.test.*', ':!*/test/*', ':!.github/workflows', ':!*pnpm-lock.yaml', ':!*package.json', ':!*pnpm-workspace.yaml', ':!app/packages/ui/e2e/showcase-data.ts'])]],
     // The rules, skills, agents and hook lines every agent loads hold on every agent: an agent's command prefix, tool or built-in command (NAMES in agent-text.mjs) belongs in its notes, plugins/*/providers/agent/<agent>-notes.md. The agent hook files are exempt; the generated agent folders lie outside the scope.
-    ['Agent-neutral text', [noMatch(Object.values(AGENT_NAMES).flat().join('|'), [':!plugins/*/hooks/claude-code.json', ':!plugins/*/hooks/codex.json', ':!plugins/*/hooks/antigravity.mts', ':!plugins/*/hooks/opencode.mts'], [':(glob)plugins/*/instructions/**', ':(glob)plugins/*/skills/**', ':(glob)plugins/*/claude-code/agents/**', ':(glob)plugins/*/hooks/**'])]],
+    ['Agent-neutral text', [noMatch(Object.values(AGENT_NAMES).flat().join('|'), [':!plugins/*/hooks/claude-code.json', ':!plugins/*/hooks/antigravity.mts', ':!plugins/*/hooks/opencode.mts'], [':(glob)plugins/*/instructions/**', ':(glob)plugins/*/skills/**', ':(glob)plugins/*/hooks/**'])]],
     // The text each agent loads names no other agent's tools or commands (agent-text.mjs).
     ['Agent text', [node('--test', '.github/scripts/agent-text.test.mjs'), node('.github/scripts/agent-text.mjs')]],
     // CI and the dev container install the pnpm that .github/tools/package-lock.json pins by hash; packageManager in package.json, which Dependabot reads, names the same one.
@@ -57,6 +57,8 @@ const GROUPS = {
     // Own skills: front matter, name, quoted description, size, link targets, Codex policy; then the instruction lint every
     // repository gets (plugins/cedarloom/lint.mts), which fails on an error and prints its warnings.
     ['Skill lint', [node('--test', '.github/scripts/skill-lint.test.mjs'), node('.github/scripts/skill-lint.mjs'), node('plugins/cedarloom/lint.mts')]],
+    // No hand-written source file is over 800 lines; file-size-baseline.json lists the ones waiting for their split.
+    ['File size', [node('.github/scripts/file-size.mjs')]],
     ['PR title pattern', [node('--test', '.github/scripts/pr-title.test.mjs')]],
     // The CedarLoom Directory reads cli/capabilities.json from @cedarloom/cli at a pinned version.
     ['Capabilities', [node('--test', '.github/scripts/capabilities.test.mjs')]],
@@ -68,7 +70,7 @@ const GROUPS = {
     ['Skills page', [node('--test', '.github/scripts/skills-doc.test.mjs'), node('.github/scripts/skills-doc.mjs', '--check')]],
     // The docs/providers/matrix.md tables are generated from the repository and issue provider declarations.
     ['Provider matrix', [node('.github/scripts/provider-matrix.mjs', '--check')]],
-    // The Codex, Antigravity and OpenCode files of the plugin are generated from its Claude Code hooks, agents, skills and manifest.
+    // The plugin's host files are generated from its hooks, agent sources, skills and manifest; git holds only package.json of them.
     ['Agent files', [node('--test', '.github/scripts/agent-files.test.mjs'), node('.github/scripts/agent-files.mjs', '--check')]],
     // The skills range of the plugin's manifest takes the latest skills release, so a skills marketplace at it still loads the plugin.
     ['Skills release', [node('--test', '.github/scripts/skills-release.test.mjs', '.github/scripts/skills-pin.test.mjs'), node('.github/scripts/skills-release.mjs')]],
@@ -82,12 +84,12 @@ const GROUPS = {
     ['Token budget', [node('--test', '.github/scripts/token-budget-block.test.mjs', '.github/scripts/token-budget-repo.test.mjs'), node('.github/scripts/token-budget.mjs', 'check', '--budget-only')]],
   ],
   // The plugin's scripts and hooks, and bundled extensions, under Node.js with the root packages installed (yaml, which the release bundles): no app.
-  plugin: [['Plugin tests', [tests(
+  plugin: [['Plugin tests', [node('.github/scripts/agent-files.mjs'), tests(
     ...readdirSync(join(root, 'plugins')).flatMap(p => [`plugins/${p}/test`, `plugins/${p}/core`, `plugins/${p}/watcher`]),
     ...(existsSync(join(root, 'extensions')) ? readdirSync(join(root, 'extensions')).map(e => `extensions/${e}/test`) : []),
   )]]],
   // The CLI runs the plugin's scripts, so a plugin change reaches its tests too.
-  cli: [['CLI tests', [tests('cli/test')]]],
+  cli: [['CLI tests', [node('.github/scripts/agent-files.mjs'), tests('cli/test')]]],
   // The CLI's JSON contract (cli/README.md#json-contract): each document on a test state fits its schema, and contract.json moves only
   // as the release derives it.
   contract: [['CLI contract', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node(...testEnv, '--test-reporter=spec', '.github/scripts/contract.test.mjs'), node('--test', '.github/scripts/contract-bump.test.mjs'), node('.github/scripts/contract-bump.mjs', values.changed ?? 'origin/main')]]],
@@ -97,8 +99,8 @@ const GROUPS = {
 };
 // The area of each test group, as path prefixes; the core group always runs.
 const AREAS = {
-  plugin: ['plugins/', 'extensions/', '.github/scripts/plugin-test-env.mjs', '.github/scripts/ts-strip-cache.mjs'],
-  cli: ['cli/', 'plugins/', '.github/scripts/plugin-test-env.mjs', '.github/scripts/ts-strip-cache.mjs'],
+  plugin: ['plugins/', 'extensions/', '.github/scripts/plugin-test-env.mjs', '.github/scripts/ts-strip-cache.mjs', '.github/scripts/agent-files.mjs'],
+  cli: ['cli/', 'plugins/', '.github/scripts/plugin-test-env.mjs', '.github/scripts/ts-strip-cache.mjs', '.github/scripts/agent-files.mjs'],
   contract: ['cli/', 'plugins/', '.github/scripts/contract', '.github/scripts/main.mjs', 'package.json', 'pnpm-lock.yaml', '.github/scripts/plugin-test-env.mjs', '.github/scripts/ts-strip-cache.mjs'],
   // The paths of app-changes in ci.yml that a local run can change.
   app: ['app/', 'cli/contract/', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', '.github/tools/', '.github/dependency-review-config.json', '.github/scripts/check.mjs'],
