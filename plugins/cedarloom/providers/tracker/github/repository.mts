@@ -145,21 +145,23 @@ type Classic = {
 };
 const status = (e: unknown) => String((e as { stderr?: unknown }).stderr ?? (e as Error).message ?? '');
 const MB = 1024 * 1024;
-// The rules branch enforces, by its rulesets and classic branch protection, each read by a conditional request. Every ruleset's rules
-// count, as a merge without a bypass (the watcher's) meets them all; the rulesets the identity always bypasses (or is exempt from)
-// are named in bypassed. A ruleset deleted while read, or one the identity may not read (named in unread), adds its rules. Classic
+// The rules branch enforces on the authenticated identity, by its rulesets and classic branch protection, each read by a conditional
+// request. A ruleset the identity is exempt from adds no rule, as GitHub does not evaluate it for that identity. A ruleset it may
+// always bypass adds its rules, as a merge without a bypass (the watcher's) must meet them, and is named in bypassed. A ruleset
+// deleted while read, or one the identity may not read, adds its rules. Classic
 // protection needs Administration read: without it the read names the gap in unread and keeps the required checks the branch read shows.
 function githubBranchRules(read: <T>(path: string, jq: string) => T[], repo: string, branch: string): BranchRules {
   const at = `repos/${repo}/branches/${encodeURIComponent(branch)}`;
   const r = noRules();
   const all = read<GhRule>(`repos/${repo}/rules/branches/${encodeURIComponent(branch)}`, '.[]');
+  const exempt = new Set<number>();
   for (const id of new Set(all.flatMap((x) => x.ruleset_id ?? []))) {
-    let set: { name: string; bypassed: boolean } | undefined;
-    try { [set] = read(`repos/${repo}/rulesets/${id}`, '{name, bypassed: (.current_user_can_bypass == "always" or .current_user_can_bypass == "exempt")}'); } catch (e) {
-      if (/HTTP 403/.test(status(e)) && !RATE_LIMIT.test(status(e))) r.unread.push(`ruleset ${id}`);
-      else if (!/HTTP 404/.test(status(e))) throw e;
+    let set: { name: string; bypass: string | null } | undefined;
+    try { [set] = read(`repos/${repo}/rulesets/${id}`, '{name, bypass: .current_user_can_bypass}'); } catch (e) {
+      if (!/HTTP 40[34]/.test(status(e)) || RATE_LIMIT.test(status(e))) throw e;
     }
-    if (set?.bypassed) r.bypassed.push(set.name);
+    if (set?.bypass === 'exempt') exempt.add(id);
+    if (set?.bypass === 'always') r.bypassed.push(set.name);
   }
   const methods = (list: string[]) => { r.mergeMethods = (r.mergeMethods ?? ['merge', 'squash', 'rebase']).filter((m) => list.includes(m)); };
   const reviews = (approvals = 0, codeOwners = false, lastPush = false, threads = false) => {
@@ -167,7 +169,8 @@ function githubBranchRules(read: <T>(path: string, jq: string) => T[], repo: str
     r.codeOwners ||= codeOwners; r.lastPushApproval ||= lastPush; r.resolvedThreads ||= threads;
   };
   const least = (a: number | null, b: number) => (a === null ? b : Math.min(a, b));
-  for (const { type, parameters: p = {} } of all) {
+  for (const { type, ruleset_id, parameters: p = {} } of all) {
+    if (ruleset_id !== undefined && exempt.has(ruleset_id)) continue;
     const pattern = () => ({ operator: p['operator'] as BranchRules['commitPattern'][number]['operator'], pattern: String(p['pattern']), negate: p['negate'] === true });
     switch (type) {
       case 'required_signatures': r.signedCommits = true; break;

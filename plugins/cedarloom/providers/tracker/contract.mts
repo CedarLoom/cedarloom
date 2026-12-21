@@ -189,7 +189,7 @@ export type RequiredReviewer = { patterns: string[]; team: number };
 type RulePattern = { operator: 'starts_with' | 'ends_with' | 'contains' | 'regex'; pattern: string; negate: boolean };
 // The rules a branch enforces on the identity that reads them, in provider-neutral form. mergeMethods: null allows every method.
 // pathLimits: the restricted file paths (globs) and extensions, the longest path and largest file in bytes. Every rule counts, as a
-// merge without a bypass meets them all; bypassed names the rule sources the reading identity may always bypass; other names rule types with no field here, unread what the
+// merge without a bypass meets them all, but for a rule source the identity is exempt from; bypassed names those it may always bypass; other names rule types with no field here, unread what the
 // identity may not read (on GitHub, classic branch protection without Administration read), so a gap never reads as no rule.
 export type BranchRules = {
   signedCommits: boolean; linearHistory: boolean; mergeMethods: ('merge' | 'squash' | 'rebase')[] | null;

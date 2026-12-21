@@ -166,7 +166,7 @@ const rulesHost = (paths) => github((args) => {
   return Array.isArray(at) ? answer(at) : answer([at], Object.keys(at).length);
 });
 
-test('github branchRules: maps each ruleset rule, counts the rules of a ruleset the identity may bypass and names it, and names rule types it has no field for and rulesets it may not read, whose rules count', () => {
+test('github branchRules: maps each ruleset rule, counts the rules of a ruleset the identity may bypass and names it, leaves out one it is exempt from, and counts one it may not read', () => {
   // GitHub's documented rule shapes (https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch).
   const rules = [
     { type: 'pull_request', ruleset_id: 1, parameters: { required_approving_review_count: 1, required_review_thread_resolution: false, allowed_merge_methods: ['squash', 'merge'], required_reviewers: [{ file_patterns: ['docs/**'], reviewer: { id: 9, type: 'Team' } }] } },
@@ -184,11 +184,13 @@ test('github branchRules: maps each ruleset rule, counts the rules of a ruleset 
     { type: 'required_status_checks', ruleset_id: 7, parameters: { required_status_checks: [{ context: 'sign' }] } },
     { type: 'pull_request', ruleset_id: 7, parameters: { required_approving_review_count: 5, required_reviewers: [{ file_patterns: ['*.key'], reviewer: { id: 3, type: 'Team' } }] } },
     { type: 'file_path_restriction', ruleset_id: 8, parameters: { restricted_file_paths: ['secrets/**'] } },
+    { type: 'max_file_path_length', ruleset_id: 9, parameters: { max_file_path_length: 40 } },
   ];
   const rulesOf = rulesHost({
     'repos/o/r/rules/branches/release%2F1': rules,
-    'repos/o/r/rulesets/1': { name: 'main', bypassed: false },
-    'repos/o/r/rulesets/7': { name: 'signing', bypassed: true },
+    'repos/o/r/rulesets/1': { name: 'main', bypass: 'never' },
+    'repos/o/r/rulesets/7': { name: 'signing', bypass: 'always' },
+    'repos/o/r/rulesets/9': { name: 'paths', bypass: 'exempt' },
     'repos/o/r/rulesets/8': refused('Resource not accessible by integration (HTTP 403)'),
     'repos/o/r/branches/release%2F1': { protected: false, checks: {} },
   }).branchRules('o/r', 'release/1');
@@ -196,7 +198,7 @@ test('github branchRules: maps each ruleset rule, counts the rules of a ruleset 
     signedCommits: true, linearHistory: true, mergeMethods: ['squash'], requiredChecks: ['ci', 'lint', 'sign'], approvals: 5, codeOwners: true, lastPushApproval: true,
     resolvedThreads: true, requiredReviewers: [{ patterns: ['docs/**'], team: 9 }, { patterns: ['*.key'], team: 3 }], commitPattern: [{ operator: 'regex', pattern: '^(feat|fix)', negate: false }],
     branchPattern: [{ operator: 'starts_with', pattern: 'tmp/', negate: true }], pathLimits: { paths: ['secrets/**'], extensions: ['.exe'], maxPathLength: null, maxFileSize: 2097152 },
-    noDeletion: true, noForcePush: true, bypassed: ['signing'], other: ['code_scanning'], unread: ['ruleset 8'],
+    noDeletion: true, noForcePush: true, bypassed: ['signing'], other: ['code_scanning'], unread: [],
   });
 });
 
@@ -206,7 +208,7 @@ test('github branchRules classic protection: its rules join the rulesets, its ch
   const protection = { required_signatures: { enabled: true }, allow_force_pushes: { enabled: false }, allow_deletions: { enabled: true }, required_pull_request_reviews: { required_approving_review_count: 1 }, required_conversation_resolution: { enabled: true } };
   const read = (checks, classic) => rulesHost({
     'repos/o/r/rules/branches/main': ruleset,
-    'repos/o/r/rulesets/1': { name: 'main', bypassed: false },
+    'repos/o/r/rulesets/1': { name: 'main', bypass: 'never' },
     'repos/o/r/branches/main': { protected: true, checks },
     'repos/o/r/branches/main/protection': classic,
   }).branchRules('o/r', 'main');
