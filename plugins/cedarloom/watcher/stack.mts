@@ -11,7 +11,7 @@ import { withoutBots } from './watch.mts';
 import { REPOSITORY_PROVIDERS, type OpenPullRequest } from '../providers/tracker/contract.mts';
 
 // A stack holds at most this many pull requests; one more waits until the bottom one merges.
-export const STACK_CAP = 3;
+const STACK_CAP = 3;
 
 // Whether the repository stacks: its `stacks` setting is on and its repository provider has stacked pull requests natively (the others
 // take sequential pull requests, which is what an issue waiting for its blocker's merge is).
@@ -62,7 +62,7 @@ type Git = (...args: string[]) => string;
 const COMMIT = /^[0-9a-f]{40,64}$/;
 
 // Whether commit a is an ancestor of b (exit 1: no; any other failure throws).
-export function isAncestor(git: Git, a: string, b: string): boolean {
+function isAncestor(git: Git, a: string, b: string): boolean {
   try { git('merge-base', '--is-ancestor', a, b); return true; } catch (e) {
     if ((e as { status?: number }).status === 1) return false;
     throw e;
