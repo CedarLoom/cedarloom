@@ -12,8 +12,9 @@ import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync }
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { claimComment, claimOf, OWNER, releaseComment } from '../../core/claim.mts';
-import { hookSettings, originRepo, ownerOnlyLabel, removalOkFor, riskLabel, resolveConfig, type Guarded, type OwnerLabels } from '../../core/config.mts';
+import { hookSettings, labelClass, originRepo, ownerOnlyLabel, removalOkFor, riskLabel, resolveConfig, type Guarded, type OwnerLabels } from '../../core/config.mts';
 import { help } from '../../core/help.mts';
+import { logReady, readyDecision } from '../../core/ready-label.mts';
 import { logRemoval } from '../../core/removal-log.mts';
 import { hosted, REPO_NAME, runner } from '../../core/registry.mts';
 import { ownerLabels } from '../../hooks/guard/github.mts';
@@ -29,7 +30,7 @@ type LoadedProvider = { name: string; issues: IssueProvider; session: string };
 // read, so they add no label. removalOk: resolves the target repository's own consent label (never another repository's). removals:
 // whether actions.removals passes removals in every watched repository (core/config.mts hookSettings): there a body edit needs no consent;
 // removed records each one in the watcher log.
-type GuardPolicy = { guard: boolean; passes: (action: Guarded) => boolean; owners: OwnerLabels | null; removalOk?: (repo: string) => string | null; removed?: (repo: string, number: number, command: string) => void };
+type GuardPolicy = { guard: boolean; passes: (action: Guarded) => boolean; ready?: ReturnType<typeof hookSettings>['ready']; owners: OwnerLabels | null; removalOk?: (repo: string) => string | null; removed?: (repo: string, number: number, command: string) => void };
 type RunDeps = {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
@@ -138,7 +139,7 @@ function defaultProvider(cwd: string, env: NodeJS.ProcessEnv): (repo: string) =>
 function readGuardPolicy(cwd: string, env: NodeJS.ProcessEnv): GuardPolicy {
   const settings = hookSettings(cwd, env);
   if (settings.error) return { guard: true, passes: () => false, owners: null, removalOk: () => null };
-  return { guard: settings.features.guard, passes: settings.passes, owners: settings.owners, removalOk: (repo) => removalOkFor(repo, env), removed: (repo, number, command) => logRemoval(repo, String(number), command, env) };
+  return { guard: settings.features.guard, passes: settings.passes, ready: settings.ready, owners: settings.owners, removalOk: (repo) => removalOkFor(repo, env), removed: (repo, number, command) => logRemoval(repo, String(number), command, env) };
 }
 
 // Reads a regular file without hanging on a FIFO or special device.
@@ -153,6 +154,17 @@ function readInputFile(path: string): string {
   } finally {
     if (fd !== undefined) closeSync(fd);
   }
+}
+
+// The ready label passes where actions.ready answers other than ask for the issue at its class (a new issue, number null, counts as
+// critical): the passes to record, which the caller records once its other checks pass, as the call runs.
+function checkReady(labels: string[], at: { repo: string; number: number | null }, issues: IssueProvider, policy: GuardPolicy, command: string) {
+  const { owners } = policy;
+  if (!policy.guard || owners === null || !labels.some((l) => owners.ready.includes(l.toLowerCase()))) return [];
+  const existing = at.number === null ? [] : issues.view(at.repo, at.number).labels.map((l) => l.name);
+  const { refused, passes } = readyDecision([{ repo: at.repo.toLowerCase(), n: at.number === null ? null : String(at.number), labels: existing }], command, (l) => labelClass(owners, l), policy.ready ?? (() => ({ answer: 'ask', level: 'always' })));
+  if (refused) throw new BadInput('refused by guard: the ready label needs actions.ready to pass it for this issue in the user config');
+  return passes;
 }
 
 function checkGitLabBody(body: string, policy: GuardPolicy) {
@@ -228,7 +240,7 @@ function viewCommand(rest: string[], getProvider: (repo: string) => LoadedProvid
   return 0;
 }
 
-function editCommand(rest: string[], getProvider: (repo: string) => LoadedProvider, policy: GuardPolicy, print: (line: string) => void): number {
+function editCommand(rest: string[], getProvider: (repo: string) => LoadedProvider, policy: GuardPolicy, print: (line: string) => void, env: NodeJS.ProcessEnv): number {
   const usage = 'usage: issue edit <ref> [--title <text>] [--body <text> | --body-file <file>] [--add-label <name>]... [--remove-label <name>]... [--milestone <name> | --clear-milestone] [--json]';
   let parsed;
   try {
@@ -273,7 +285,9 @@ function editCommand(rest: string[], getProvider: (repo: string) => LoadedProvid
   if (!Object.keys(change).length) throw new BadInput(`edit requires at least one change; ${usage}`);
 
   const { name, issues } = getProvider(target.repo);
+  const readied = checkReady(addLabels, target, issues, policy, 'cedarloom issue edit --add-label');
   if (body !== undefined) checkBodyEdit(name, issues, target, body, policy);
+  for (const pass of readied) logReady(pass, env);
   issues.edit(target.repo, target.number, change);
   const ref = formatRef(target.repo, target.number, target.keyForm);
   if (values.json) {
@@ -284,7 +298,7 @@ function editCommand(rest: string[], getProvider: (repo: string) => LoadedProvid
   return 0;
 }
 
-function splitCommand(rest: string[], getProvider: (repo: string) => LoadedProvider, policy: GuardPolicy, print: (line: string) => void): number {
+function splitCommand(rest: string[], getProvider: (repo: string) => LoadedProvider, policy: GuardPolicy, print: (line: string) => void, env: NodeJS.ProcessEnv): number {
   const usage = 'usage: issue split <ref> <file>... [--chain] [--block-parent] [--label <name>]... [--json]';
   let parsed;
   try {
@@ -311,6 +325,7 @@ function splitCommand(rest: string[], getProvider: (repo: string) => LoadedProvi
   const drafts = files.map((file) => parseIssueFile(readInputFile(file), file));
 
   const { name, issues } = getProvider(parent.repo);
+  const readied = checkReady(labels, { repo: parent.repo, number: null }, issues, policy, 'cedarloom issue split --label');
   if (name === 'gitlab') {
     for (const draft of drafts) {
       checkGitLabBody(draft.body, policy);
@@ -320,6 +335,7 @@ function splitCommand(rest: string[], getProvider: (repo: string) => LoadedProvi
   // Confirm the parent issue exists before creating child issues so a typo leaves no orphan issues behind.
   const parentId = issues.id(parent.repo, parent.number).trim();
   if (!parentId) throw new Error(`no issue id for ${parentRef}`);
+  for (const pass of readied) logReady(pass, env);
 
   const created: { repo: string; number: number | null; ref: string | null; title: string; url: string }[] = [];
   for (const draft of drafts) {
@@ -495,8 +511,8 @@ export function runIssue(argv: string[], deps: RunDeps = {}): number {
   const print = deps.print ?? console.log;
   switch (command) {
     case 'view': return viewCommand(rest, getProvider, print);
-    case 'edit': return editCommand(rest, getProvider, policy, print);
-    case 'split': return splitCommand(rest, getProvider, policy, print);
+    case 'edit': return editCommand(rest, getProvider, policy, print, env);
+    case 'split': return splitCommand(rest, getProvider, policy, print, env);
     case 'block': return blockCommand(rest, getProvider, print);
     case 'claim': return claimCommand(rest, getProvider, print, deps.now ?? (() => new Date()), () => originRepo(cwd));
     default:
