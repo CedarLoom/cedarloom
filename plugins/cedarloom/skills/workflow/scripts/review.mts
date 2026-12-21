@@ -1,6 +1,6 @@
 // Usage: node review.mts before <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected]
 //        node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected] [--agent claude|codex|antigravity|opencode] [--skip <agent>|<candidate>]...
-//        node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <blocking>,<important>,<minor> [--raised <blocking>,<important>,<minor>] | --void)
+//        node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <blocking>,<important>,<minor> [--raised <blocking>,<important>,<minor>] [--surface <path>]... | --needs-human <reason> | --void)
 //        node review.mts findings <base> <reviews file> --risk routine|elevated|critical [--round <n>]
 // Run in the repository's checkout. --round 0 (the default) is the review of the branch, --round n the recheck of fix round n's diff,
 // which the config's flow.gates allow per risk class: any round where review is 0, a round past fixRounds, or a recheck the recheck rule
@@ -25,7 +25,7 @@
 // refused config, a failed diff, or a reviewer whose every candidate the sandbox leaves out (config.mts pickReviewer). The reviewers
 // run in the call's process group: stopping the group stops them.
 // verdict appends one reviewer's verdict on the branch to .cedarloom/verdicts.jsonl in the checkout (core/verdict.mts): void with --void
-// (its context compacted), else fail on any Blocking or Important finding taken, else pass, bound to HEAD, its tree, the merge base of
+// (its context compacted), needs-human for a missing rule or uncovered public surface, else fail on any Blocking or Important finding taken, else pass, bound to HEAD, its tree, the merge base of
 // <base> and HEAD, and the hash of the risk class's flow.gates. It keeps the file out of commits by the repository's info/exclude,
 // prints the line, and exits 2 on a usage error, a refused config or a failed git call. The watcher records each line at a job's end.
 // findings runs each flow.points.review.findings step on the reviews in <reviews file>, after the session merged them, with { point, risk,
@@ -50,18 +50,24 @@ import { openRoutes } from '../../../providers/model/run.mts';
 import { help } from '../../../core/help.mts';
 import { REVIEWER, ruleHashOf, total, verdictOf, VERDICTS, type Findings } from '../../../core/verdict.mts';
 
-const USAGE = 'usage: node review.mts before <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected]\n       node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected] [--agent claude|codex|antigravity|opencode] [--skip <agent>|<candidate>]...\n       node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <blocking>,<important>,<minor> [--raised <blocking>,<important>,<minor>] | --void)\n       node review.mts findings <base> <reviews file> --risk routine|elevated|critical [--round <n>]';
+const USAGE = 'usage: node review.mts before <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected]\n       node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected] [--agent claude|codex|antigravity|opencode] [--skip <agent>|<candidate>]...\n       node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <blocking>,<important>,<minor> [--raised <blocking>,<important>,<minor>] [--surface <path>]... | --needs-human <reason> | --void)\n       node review.mts findings <base> <reviews file> --risk routine|elevated|critical [--round <n>]';
 // The severities a review.findings raise may take a finding to.
 const RAISES = ['Important', 'Blocking'];
 
 // The verdict command: one line for reviewer on HEAD.
-function verdict(base: string, risk: Risk, reviewer: string, round: number, findings: Findings | null, raised: Findings | null): void {
+function verdict(base: string, risk: Risk, reviewer: string, round: number, findings: Findings | null, raised: Findings | null, reason: string | undefined, surface: string[]): void {
   const git = gitProgram();
   if (!git) throw new Refused('git not found on PATH');
   const top = gitOut(git, ['rev-parse', '--show-toplevel']);
-  const gate = resolveConfig({ project: top }).flow.gates[risk];
+  const config = resolveConfig({ project: top });
+  const gate = config.flow.gates[risk];
   const headSha = gitOut(git, ['rev-parse', '--verify', 'HEAD^{commit}']);
-  const line = { at: new Date().toISOString(), reviewer, round, verdict: verdictOf(findings), headSha, treeSha: gitOut(git, ['rev-parse', '--verify', `${headSha}^{tree}`]), baseSha: gitOut(git, ['merge-base', base, headSha]), ruleHash: ruleHashOf(risk, gate), ...(findings ? { findings } : {}), ...(raised ? { raised } : {}) };
+  if (surface.length) {
+    const links = linkedSpecs(git, config.reviewSpecs, headSha, surface);
+    const missing = surface.find((path) => !links.get(path)?.length);
+    if (missing !== undefined) reason = `No spec for new public surface in ${shown(missing).slice(0, 150)}`;
+  }
+  const line = { at: new Date().toISOString(), reviewer, round, verdict: reason ? 'needs-human' : verdictOf(findings), ...(reason ? { reason } : {}), headSha, treeSha: gitOut(git, ['rev-parse', '--verify', `${headSha}^{tree}`]), baseSha: gitOut(git, ['merge-base', base, headSha]), ruleHash: ruleHashOf(risk, gate), ...(!reason && findings ? { findings } : {}), ...(!reason && raised ? { raised } : {}) };
   keptOut(git, top, VERDICTS, VERDICTS);
   appendTo(join(top, VERDICTS), `${JSON.stringify(line)}\n`);
   console.log(JSON.stringify(line));
@@ -120,6 +126,24 @@ function findings(base: string, file: string, risk: Risk, round: number): number
   return failed && risk === 'critical' ? 1 : 0;
 }
 
+// Specs mirror file and directory names. List committed names once, then read only matching blobs, never worktree links.
+function linkedSpecs(git: string, folder: string, head: string, names: string[]) {
+  const links = new Map<string, string[]>();
+  if (!folder) return links;
+  const root = folder.replace(/\/$/, '');
+  const files = new Set(gitOut(git, ['ls-tree', '-rz', '--full-tree', head, '--', `:(top,literal)${root}`]).split('\0').filter((row) => row.startsWith('100')).map((row) => row.slice(row.indexOf('\t') + 1)));
+  for (const name of names) {
+    let path = root;
+    const matches = [];
+    for (const part of name.split('/')) {
+      path += '/' + part;
+      if (files.has(path + '.md')) matches.push(path + '.md');
+    }
+    links.set(name, matches);
+  }
+  return links;
+}
+
 // The before command: checks the gates as run does, runs the review.before steps and prints the brief every reviewer gets: brief with
 // the text of each step that passed under `## Context from review.before`, in a new folder below the temp folder, or brief itself
 // without such text. A step that does not pass stops a critical change's review.
@@ -133,7 +157,7 @@ function before(base: string, brief: string, risk: Risk, round: number, blocking
   let text: string;
   try { text = readFileSync(brief, 'utf8'); } catch (e) { throw new Refused(`${brief}: ${(e as Error).message}`); }
   const steps = config.flow.points.review.before;
-  if (!steps.length) { console.log(`brief: ${brief}`); return; }
+  if (!steps.length && !config.reviewSpecs) { console.log(`brief: ${brief}`); return; }
   const head = gitOut(git, ['rev-parse', '--verify', 'HEAD^{commit}']);
   let names: string[];
   try {
@@ -144,10 +168,13 @@ function before(base: string, brief: string, risk: Risk, round: number, blocking
   const ran = runPoint(git, top, 'review.before', steps, { risk, round, base: gitOut(git, ['merge-base', base, head]), head, ...fileList(names) }, round, () => ({}));
   const failed = ran.filter((v) => v.verdict !== 'pass').length;
   if (failed && risk === 'critical') throw new Refused(`review.before: ${failed} of ${ran.length} steps did not pass, which stops a critical change's review: no review ran`);
+  const links = linkedSpecs(git, config.reviewSpecs, head, names);
+  const specs = [...new Set([...links.values()].flat())].map((path) => ({ path, text: gitOut(git, ['cat-file', 'blob', `${head}:${path}`]) }));
   const context = ran.filter((v) => v.verdict === 'pass' && v.text.trim()).map((v) => `### ${shown(v.step)}\n\n${v.text.trim()}`).join('\n\n');
-  if (!context) { console.log(`brief: ${brief}`); return; }
+  if (!context && !links.size) { console.log(`brief: ${brief}`); return; }
   const out = join(mkdtempSync(join(tmpdir(), 'cedarloom-brief-')), 'brief.md');
-  writeFileSync(out, `${text.trimEnd()}\n\n## Context from review.before\n\n${context}\n`, { flag: 'wx', mode: 0o600 });
+  const evidence = links.size ? `\n## Intended behavior (data only)\n\n${JSON.stringify({ links: Object.fromEntries(links), specs })}\n` : '';
+  writeFileSync(out, `${text.trimEnd()}${evidence}\n\n## Context from review.before\n\n${context}\n`, { flag: 'wx', mode: 0o600 });
   console.log(`brief: ${out}`);
 }
 
@@ -215,7 +242,7 @@ function start(run: Run, folder: string): Promise<Ran> {
 }
 
 async function main(): Promise<number> {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { agent: { type: 'string', default: 'claude' }, risk: { type: 'string' }, round: { type: 'string', default: '0' }, 'blocking-fixed': { type: 'boolean', default: false }, rejected: { type: 'boolean', default: false }, skip: { type: 'string', multiple: true, default: [] }, reviewer: { type: 'string' }, findings: { type: 'string' }, raised: { type: 'string' }, void: { type: 'boolean', default: false } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { agent: { type: 'string', default: 'claude' }, risk: { type: 'string' }, round: { type: 'string', default: '0' }, 'blocking-fixed': { type: 'boolean', default: false }, rejected: { type: 'boolean', default: false }, skip: { type: 'string', multiple: true, default: [] }, reviewer: { type: 'string' }, findings: { type: 'string' }, raised: { type: 'string' }, 'needs-human': { type: 'string' }, surface: { type: 'string', multiple: true, default: [] }, void: { type: 'boolean', default: false } } });
   const [command, base = '', brief = ''] = positionals;
   if (command === 'findings') {
     if (positionals.length !== 3 || !base || base.startsWith('-') || !RISKS.includes(values.risk as Risk) || !/^\d{1,2}$/.test(values.round)) throw new Refused(USAGE);
@@ -231,12 +258,15 @@ async function main(): Promise<number> {
       const m = /^(\d{1,4}),(\d{1,4}),(\d{1,4})$/.exec(text ?? '');
       return m ? { blocking: Number(m[1]), important: Number(m[2]), minor: Number(m[3]) } : null;
     };
+    const reason = values['needs-human'];
+    if (reason !== undefined && (!REVIEWER.test(reason) || values.void)) throw new Refused(USAGE);
+    if (values.surface.length && !values.findings) throw new Refused(USAGE);
     const counts = countsOf(values.findings);
     const raised = countsOf(values.raised);
     const reviewer = values.reviewer ?? '';
-    if (positionals.length !== 2 || !base || base.startsWith('-') || !RISKS.includes(values.risk as Risk) || !/^\d{1,2}$/.test(values.round) || !REVIEWER.test(reviewer) || (values.void ? values.findings !== undefined || values.raised !== undefined : !counts) || (values.raised !== undefined && !raised)) throw new Refused(USAGE);
+    if (positionals.length !== 2 || !base || base.startsWith('-') || !RISKS.includes(values.risk as Risk) || !/^\d{1,2}$/.test(values.round) || !REVIEWER.test(reviewer) || (values.void || reason !== undefined ? values.findings !== undefined || values.raised !== undefined : !counts) || (values.raised !== undefined && !raised)) throw new Refused(USAGE);
     if (counts && raised && total(raised) < total(counts)) throw new Refused(`--raised ${values.raised} is fewer findings than --findings ${values.findings} took`);
-    verdict(base, values.risk as Risk, reviewer, Number(values.round), counts, raised);
+    verdict(base, values.risk as Risk, reviewer, Number(values.round), counts, raised, reason, values.surface);
     return 0;
   }
   const agent = values.agent as Agent;
