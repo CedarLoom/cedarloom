@@ -3,6 +3,7 @@
 // capability flags `capabilities` prints and the JSON `status` prints, and types the worker host and tools the watcher calls in its own
 // process (docs/providers/session.md#worker-host) with the containers, cleanup and regenerate records they pass; run.mts runs a
 // configured provider, registry.mts holds the hosts.
+import type { GithubApp } from '../../core/config.mts';
 import type { Question } from '../../core/question.mts';
 import type { Agent } from '../agent/contract.mts';
 
@@ -69,4 +70,7 @@ export type WorkerTools = {
   result: string;
   pullRequestFields: string;
   excluded: string[];
+  // The GitHub App of the user config's workers.tokens.github, or null for none or a token, and its <slug>[bot] login.
+  configuredApp: () => GithubApp | null;
+  appBotLogin: (app: GithubApp) => string;
 };

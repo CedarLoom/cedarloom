@@ -13,7 +13,7 @@ import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { executable, hookFreeGit } from '../../core/git.mts';
-import { startTime } from '../../core/lock.mts';
+import { requireProgram, running, startTime } from '../../core/lock.mts';
 import { claudeDependencyPluginDirs } from '../../core/skills.mts';
 import { stateFolder, userFolder } from '../../core/state.mts';
 import { PROVIDER_ENV } from '../../core/policy.mts';
@@ -31,7 +31,7 @@ import { removeAppToken, writeAppToken } from '../sandbox/srt.mts';
 import { apiBase, appSync, mintInChild, normalizeHost } from '../tracker/github/app.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 import type { Capabilities, RegenerateSpec, SessionLink, Status } from './contract.mts';
-import { groupAlive, JOB_ID, othersInGroup, program, readJob, running, signalGroup, writeJob } from './process.mts';
+import { groupAlive, JOB_ID, othersInGroup, readJob, signalGroup, writeJob } from './process.mts';
 import { createdSince, engine, firstLine, jobContainers, removeContainers, stopContainers } from './containers.mts';
 import { BRIEF, clearRun, EXCLUDED, PROMPT, readBrief, readResult, RESULT, writeBrief, type Result } from './worker-files.mts';
 
@@ -150,7 +150,7 @@ export function accountOf(worker: Worker, value: string | undefined, boxName = '
   if (worker.agent !== 'claude') throw new Error('usage: --account is for claude only');
   if (boxName !== 'none') throw new Error(`usage: --account requires --sandbox none, not ${boxName}`);
   const id = cswapAccount(value);
-  program('cswap');
+  requireProgram('cswap');
   workerPlugin('claude');
   return id;
 }
@@ -183,7 +183,7 @@ export function workerSettings(worktree: string, extraEnabled: string[] = [], ms
       throw new Error(`cswap run ${account} --require-session failed`);
     }
   } else {
-    raw = execFileSync(program('claude'), ['plugin', 'list', '--json'], { cwd: worktree, env: workerEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: ms, killSignal: 'SIGKILL', windowsHide: true });
+    raw = execFileSync(requireProgram('claude'), ['plugin', 'list', '--json'], { cwd: worktree, env: workerEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: ms, killSignal: 'SIGKILL', windowsHide: true });
   }
   let listed: unknown;
   try { listed = JSON.parse(raw); } catch {
@@ -1096,7 +1096,7 @@ export const boxJobOf = (dir: string, worktree: string, repo: string, { plugin, 
 // and a GitHub App's renewal input, on its stdin, never in its argv or env. A sandbox that does not start for this job (probe) refuses
 // the start.
 function launch(job: string, dir: string, worktree: string, gitDir: string, repo: string, branch: string, worker: Worker, { box, plugin, dirs, credentials, program: boxProgram }: ReturnType<typeof sandboxOf>, account: string | undefined, given: string | undefined, reads: string[]) {
-  const cli = program(agent(worker.agent).program);
+  const cli = requireProgram(agent(worker.agent).program);
   if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(worktree, [], credentials ? PLUGINS_MS : undefined, account, reads), null, 2)}\n`);
   if (credentials) stageKey(dir, credentials.key);
   const boxJob = boxJobOf(dir, worktree, repo, { plugin, dirs, credentials, ...(boxProgram ? { program: boxProgram } : {}) }, reads);
@@ -1135,8 +1135,8 @@ function start(argv: string[]) {
   let account: string | undefined;
   const excluded = [...EXCLUDED];
   return startJob(argv, jobsDir(), excluded, ({ job, dir, worktree, gitDir, repo, branch, worker, brief, given, reads }) => {
-    refuseOldClaude(program(agent(worker.agent).program), worker, dir, boxed?.credentials ? VERSION_MS : undefined);
-    refuseFallback(program(agent(worker.agent).program), inBox(worker, boxed?.box), dir);
+    refuseOldClaude(requireProgram(agent(worker.agent).program), worker, dir, boxed?.credentials ? VERSION_MS : undefined);
+    refuseFallback(requireProgram(agent(worker.agent).program), inBox(worker, boxed?.box), dir);
     writeBrief(worktree, brief);
     // The job's own copy, out of the worker's reach, which continue runs again.
     writeFileSync(join(dir, 'brief.md'), brief, { flag: 'wx' });
@@ -1248,8 +1248,8 @@ function continueJob(id: string, argv: string[]) {
   // A job's own clone keeps the origin URL it started with in its config, which its worker reads.
   if (clone && credentialed(git(old.worktree, 'remote', 'get-url', 'origin'))) throw refusal('refused start: the origin URL of the job\'s clone carries a user name or password, which the sandboxed worker would read: start a new worker');
   if (clone !== cloned({ sandbox: boxed.box.name })) throw new Error(`the job's worktree is ${clone ? 'a clone of its own' : 'a linked worktree of the clone'}, and sandbox ${boxed.box.name} runs in ${clone ? 'a linked worktree' : 'a clone of its own'}: continue it with its own sandbox, or start a new worker`);
-  refuseOldClaude(program(agent(worker.agent).program), worker, join(jobsDir(), id), boxed.credentials ? VERSION_MS : undefined);
-  refuseFallback(program(agent(worker.agent).program), inBox(worker, boxed.box), join(jobsDir(), id));
+  refuseOldClaude(requireProgram(agent(worker.agent).program), worker, join(jobsDir(), id), boxed.credentials ? VERSION_MS : undefined);
+  refuseFallback(requireProgram(agent(worker.agent).program), inBox(worker, boxed.box), join(jobsDir(), id));
   const next = continuedBrief(values['brief-file'], join(jobsDir(), id, 'brief.md'));
   // The old job's folder goes below, with anything in it.
   if (inside(resolve(old.worktree), join(jobsDir(), id))) throw new Error('the job\'s worktree lies in its job folder, which continue removes: start a new worker');
@@ -1400,7 +1400,7 @@ function stop(id: string) {
 function containersOf(job: Job) {
   const box = engineOf(job);
   if (!box) return {};
-  try { program(box); } catch { return { containers: { stopped: [], kept: [`${box} not found on PATH: its containers not read`] } }; }
+  try { requireProgram(box); } catch { return { containers: { stopped: [], kept: [`${box} not found on PATH: its containers not read`] } }; }
   const found = jobContainers([job.worktree], [box]);
   // A running container refuses unpause, and a paused one the engine keeps paused shows in stopContainers' kept lines.
   for (const c of found.containers.filter((c) => c.running)) { try { engine(c.engine, ['unpause', c.id]); } catch { /* not paused */ } }

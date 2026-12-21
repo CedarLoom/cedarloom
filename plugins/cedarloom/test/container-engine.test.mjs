@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { sandbox } from '../providers/sandbox/contract.mts';
 import { runEnv, workerEnv } from '../providers/session/plain.mts';
 import { jobContainers, removeContainers, stopContainers } from '../providers/session/containers.mts';
-import { program } from '../providers/session/process.mts';
+import { requireProgram } from '../core/lock.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { initRepo } from './git-repo.mjs';
 
@@ -49,7 +49,7 @@ function jobIn(root) {
 
   const checked = box.check([root]);
   assert.ok('program' in checked, JSON.stringify(checked));
-  const job = { dir, worktree, repo: clone, plugin: PLUGIN, scripts: PLUGIN, plugins: [], read: [], configHome, domains: [], program: checked.program, git: { gh: program('gh'), name: 'Owner', email: 'owner@example.com', provider: 'github', origin: 'https://github.com' } };
+  const job = { dir, worktree, repo: clone, plugin: PLUGIN, scripts: PLUGIN, plugins: [], read: [], configHome, domains: [], program: checked.program, git: { gh: requireProgram('gh'), name: 'Owner', email: 'owner@example.com', provider: 'github', origin: 'https://github.com' } };
   return { box, job, program: checked.program };
 }
 
