@@ -38,13 +38,13 @@ const readHolds = (): Holds => {
 const readAsked = (): Map<string, string> => {
   try { return new Map((JSON.parse(readFileSync(JOBS, 'utf8')) as { job: string; asked?: boolean; handled?: boolean; flow?: { run: string } }[]).flatMap((j) => (j.asked && !j.handled && j.flow ? [[j.flow.run, j.job] as const] : []))); } catch { return new Map(); /* no job read: no question known */ }
 };
-// What an open run waits for, null for an ended run and while nothing is known to hold it: an open gate of its running step, or between
-// steps one at the head its pull request has (an owner gate); else its worker's unanswered question; else the watcher's newest held
-// line of it since its newest step started or ended.
+// What an open run waits for, null for an ended run and while nothing is known to hold it: an open gate of its running step, or one of
+// no step (an owner gate) at the head its pull request has; else its worker's unanswered question; else the watcher's newest held line
+// of it since its newest step started or ended.
 const waitingOf = (s: RunState, head: string | null, holds: Holds, asked: Map<string, string>): { kind: 'gate' | 'question' | 'hold'; reason: string } | null => {
   if (s.status !== 'open') return null;
   const step = s.steps.findLast((t) => t.status === 'running');
-  const gate = Object.values(s.gates).filter((g) => g.status === 'open' && (step ? g.step === step.step : head !== null && g.headSha === head)).at(-1);
+  const gate = Object.values(s.gates).filter((g) => g.status === 'open' && (g.step !== undefined ? g.step === step?.step : head !== null && g.headSha === head)).at(-1);
   if (gate) return { kind: 'gate', reason: gate.summary ?? `${gate.kind} gate at ${gate.headSha}` };
   const worker = asked.get(s.runId);
   if (worker !== undefined) return { kind: 'question', reason: `worker ${worker} asked a question and waits for its answer` };

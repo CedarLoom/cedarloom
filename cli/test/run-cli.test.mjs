@@ -105,7 +105,7 @@ test('cli run list json: prints the reduced state of each open run, and with --s
 
 test('cli run list waiting: an open run lists its running step\'s open gate, its worker\'s question or the watcher\'s hold of its step, else null', () => {
   const head = 'a'.repeat(40);
-  const started = (jobId) => ({ at, event: 'run.started', repo: 'o/r', template: 'builtin/build', risk: 'elevated', issue: 5, pr: 9, branch: 'feat/5-x', taskKeys: ['o/r#5'], jobId });
+  const started = (jobId, pr = 9) => ({ at, event: 'run.started', repo: 'o/r', template: 'builtin/build', risk: 'elevated', issue: 5, pr, branch: 'feat/5-x', taskKeys: ['o/r#5'], jobId });
   const step = (id, kind) => ({ at, event: 'step.started', step: id, kind });
   const { home, cli } = runs({
     gate: [started('gate'), step('approve', 'gate'), { at, event: 'gate.opened', gateId: 'approve.1', kind: 'owner', headSha: head, step: 'approve' }],
@@ -113,10 +113,13 @@ test('cli run list waiting: an open run lists its running step\'s open gate, its
     held: [started('held'), step('build', 'skill')],
     stale: [started('stale'), step('build', 'skill')],
     working: [started('working'), step('build', 'skill')],
+    // An owner gate, of no step, opened while the merge gate step runs, at the head the watcher saw.
+    owner: [started('owner', 10), step('merge', 'gate'), { at, event: 'gate.opened', gateId: `owner-${head}`, kind: 'owner', headSha: head }],
     // An owner gate between steps on a head the watcher has not seen: no pull request head to match it to.
     between: [started('between'), step('build', 'skill'), { at, event: 'step.ended', step: 'build', outcome: 'ok' }, { at, event: 'gate.opened', gateId: `owner-${head}`, kind: 'owner', headSha: head }],
   });
   const state = join(home, 'state', 'cedarloom', 'watcher');
+  writeFileSync(join(state, 'pulls.json'), JSON.stringify({ pulls: { 'o/r#10': { headRefOid: head } } }));
   writeFileSync(join(state, 'jobs.json'), JSON.stringify([{ job: 'w1', sessionProvider: 'plain', repo: 'o/r', asked: true, flow: { run: 'question' } }]));
   writeFileSync(join(state, 'notes.json'), JSON.stringify([
     { at: '2026-12-16T10:05:00.000Z', key: 'o/r flow run held', text: 'held: no slot free', hold: 'start' },
@@ -126,7 +129,7 @@ test('cli run list waiting: an open run lists its running step\'s open gate, its
   const out = cli('run', 'list', '--json');
   assert.equal(out.status, 0, out.stderr);
   const waiting = Object.fromEntries(JSON.parse(out.stdout).runs.map((r) => [r.runId, r.waiting]));
-  assert.deepEqual(Object.fromEntries(Object.entries(waiting).map(([id, w]) => [id, w?.kind ?? null])), { gate: 'gate', question: 'question', held: 'hold', stale: null, working: null, between: null });
+  assert.deepEqual(Object.fromEntries(Object.entries(waiting).map(([id, w]) => [id, w?.kind ?? null])), { gate: 'gate', question: 'question', held: 'hold', stale: null, working: null, owner: 'gate', between: null });
   assert.equal(waiting.held.reason, 'held: no slot free');
 });
 

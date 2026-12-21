@@ -1465,8 +1465,8 @@ export const RunList = z.object({
       /** The head commit of the run's pull request as the watcher last saw it. */
       headSha: CommitSha.nullable().optional(),
       /**
-       * What an open run waits for: its open gate, its unanswered question or the watcher's hold of its next step, with why;
-       * null while a step runs, for an ended run and where nothing is known.
+       * What an open run waits for: an open gate, its worker's unanswered question or the watcher's hold of its step's start,
+       * with why; null for an ended run and while nothing holds it.
        */
       waiting: z.object({ kind: z.enum(['gate', 'question', 'hold']), reason: z.string() }).nullable().optional(),
       steps: z.array(RunStep).optional(),
