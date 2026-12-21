@@ -307,7 +307,9 @@ test('the features tab of Settings shows each automatic run under its feature an
   await auto.click();
   await expect(auto).toBeChecked();
   await page.getByRole('radio', { name: 'Organization' }).check();
-  const alerts = page.getByRole('group', { name: 'alerts' }).getByRole('switch', { name: 'alerts' });
+  const alerts = page
+    .getByRole('group', { name: 'alerts', exact: true })
+    .getByRole('switch', { name: 'alerts', exact: true });
   await alerts.click();
   await expect(alerts).not.toBeChecked();
   const alertsFix = page.getByRole('group', { name: 'alerts.fix' }).getByRole('switch', { name: 'alerts.fix' });
