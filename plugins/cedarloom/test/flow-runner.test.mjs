@@ -1166,9 +1166,10 @@ test('decision record group: issues linked by blocked-by or one cl:plan issue sh
   assert.equal((await advanceFlowRun(secondRun)).pr, 7);
   assert.deepEqual(addedDecisions(origin1, secondStart.branch), []);
 
-  // 2) Group listed in one cl:plan issue (#99 lists #21 and #22): first run writes record, second run sees it even before merge and writes none.
+  // 2) Group listed in one cl:plan issue (#99 lists #21 and #22): trusted plan author joins the group; untrusted plan is ignored.
   const planAnswers = [
     ['--label cl:plan', JSON.stringify([{ number: 99, title: 'Plan: storage', state: 'OPEN', body: 'Split issues:\n- o/r#21\n- o/r#22\n', url: 'https://github.com/o/r/issues/99', labels: [{ name: 'cl:plan' }], createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', closedAt: null }])],
+    ['repos/o/r/issues/99', JSON.stringify({ author: 'me', association: 'OWNER', editors: [], body: 'Split issues:\n- o/r#21\n- o/r#22\n', at: '2026-12-01T00:00:00Z', url: 'https://github.com/o/r/issues/99', number: 99, title: 'Plan: storage', state: 'OPEN', labels: [{ name: 'cl:plan' }], repo: 'o/r', pullRequest: false })],
   ];
   const planFirstStart = start('group-shipped', { issue: 21, taskKeys: ['o/r#21'], branch: 'cedarloom/21-plan-a', body: '**Goal:** Storage schema.\n', config: baseCfg });
   const origin2 = join(root, `origin-${n}`);
@@ -1259,7 +1260,7 @@ test('decision record change asks once: a later run that changes a group decisio
   assert.equal((await advanceFlowRun(noAskRun)).pr, 7);
   assert.equal(readJournal(noAskRun).events.filter((e) => e.event === 'question.asked').length, 0);
 
-  // If the owner rejects the decision change, the run ends failed without opening a PR.
+  // Unrecognized or negative answers fail closed (e.g. "B" or "Decline" rejects without opening a PR).
   const { dir: dir3, origin: origin3 } = makeGroupRepo();
   const rejStart = start('checks', { clone: dir3, issue: 32, taskKeys: ['o/r#32'], branch: 'cedarloom/32-reject', risk: 'elevated', config: askCfg });
   gh({ origin: origin3, branch: rejStart.branch, checks: [], answers: groupAnswers });
@@ -1269,7 +1270,7 @@ test('decision record change asks once: a later run that changes a group decisio
   git(rejTree, 'add', recordPath);
   git(rejTree, 'commit', '-q', '-m', 'Rejected update');
   assert.equal((await advanceFlowRun(rejRun)).pr, null);
-  appendEvent(rejRun, { event: 'question.answered', questionId: 'decision-change', answer: 'Keep existing decision', actor: 'owner' });
+  appendEvent(rejRun, { event: 'question.answered', questionId: 'decision-change', answer: 'B', actor: 'owner' });
   const failed = await advanceFlowRun(rejRun);
   assert.equal(failed.outcome, 'failed');
   assert.equal(failed.pr, null);
