@@ -741,7 +741,7 @@ async function update() {
   delete process.env[HANDED_ON];
   delete process.env[HANDED_HOSTS];
   const named = handedHosts === undefined ? undefined : handedHosts.split(',');
-  if (named && (handedOn === undefined || !named.every((h) => Object.hasOwn(PLUGIN_AGENTS, h)))) throw new Error(`${HANDED_HOSTS} names no host list of a handed-on run: ${printable(handedHosts ?? '')}`);
+  if (named && (handedOn === undefined || !named.every((h) => Object.hasOwn(PLUGIN_AGENTS, h)))) throw new Error(`${HANDED_HOSTS} is set without ${HANDED_ON}, or names a host that is none of ${Object.keys(PLUGIN_AGENTS).join(', ')}: ${printable(handedHosts ?? '')}`);
   if (handedOn !== undefined && !/^\d+\.\d+\.\d+$/.test(handedOn)) throw new Error(`${HANDED_ON} is no version: ${printable(handedOn)}`);
   // Another update can replace the installed command before this one starts: its steps then belong to another release.
   if (handedOn !== undefined && handedOn !== VERSION) throw new Error(`handed ${handedOn} on, but the cedarloom command is ${VERSION}: run cedarloom update`);
