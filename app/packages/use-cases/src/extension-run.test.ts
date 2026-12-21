@@ -7,7 +7,7 @@ import { extensionRuns } from './extension-run.ts';
 
 // The commit ext list prints and an action's ext run passes on, and that run's command.
 const COMMIT = '1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b';
-const LOGIN = `cedarloom ext run cswap login --commit ${COMMIT} --json`;
+const LOGIN = `cedarloom ext run cswap login --commit ${COMMIT} --confirm --json`;
 
 // cedarloom ext list --json: an approved extension with a long-running login and a one-call refresh.
 const LIST = JSON.stringify([
@@ -67,7 +67,7 @@ describe('extension runs', () => {
       ok: true,
       value: { run: '6b1f5c2e-8f1d-4c56-9a4e-0d6f2b7c9e10', lines: [], asking: false, ended: false },
     });
-    expect(fake.seen.args).toEqual(['ext', 'run', 'cswap', 'login', '--commit', COMMIT, '--input', '2', '--json']);
+    expect(fake.seen.args.join(' ')).toBe(`ext run cswap login --commit ${COMMIT} --confirm --input 2 --json`);
     const run = '6b1f5c2e-8f1d-4c56-9a4e-0d6f2b7c9e10';
     expect(runs.reply(run, '1234', 0)).toEqual({
       ok: false,

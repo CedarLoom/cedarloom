@@ -25,7 +25,7 @@ const featuresTab = async (
   page: Page,
   initial: ReturnType<typeof featuresOf>,
   replies: ReturnType<typeof featuresOf>[],
-  path = '/features',
+  path = '/settings?tab=features',
 ): Promise<unknown[]> => {
   const sent: unknown[] = [];
   let current = initial;
@@ -307,7 +307,9 @@ test('the features tab of Settings shows each automatic run under its feature an
   await auto.click();
   await expect(auto).toBeChecked();
   await page.getByRole('radio', { name: 'Organization' }).check();
-  const alerts = page.getByRole('group', { name: 'alerts' }).getByRole('switch', { name: 'alerts' });
+  const alerts = page
+    .getByRole('group', { name: 'alerts', exact: true })
+    .getByRole('switch', { name: 'alerts', exact: true });
   await alerts.click();
   await expect(alerts).not.toBeChecked();
   const alertsFix = page.getByRole('group', { name: 'alerts.fix' }).getByRole('switch', { name: 'alerts.fix' });
@@ -458,18 +460,16 @@ test('settings: a change that affects security asks first, then says it is saved
   expect(sent).toEqual([{ path: ['workerPermissionMode'], scope: 'user', value: 'dontAsk' }]);
 });
 
-test('settings: /config and /agents lead to their tabs of Settings', async ({ page }) => {
+test('settings: the Config and Agents tabs open from their addresses', async ({ page }) => {
   await changesWith(
     page,
     { 'GET /api/config': () => [200, compared], 'GET /api/agents': () => [200, agents] },
-    '/config',
+    '/settings?tab=config',
   );
-  await expect(page).toHaveURL(/\/settings\?tab=config/);
   await expect(page.getByRole('tablist').first().getByRole('tab', { selected: true })).toHaveText('Config');
   await expect(page.getByRole('tablist', { name: 'Agents' })).toBeVisible();
   await accessibleInBoth(page);
-  await page.goto(new URL('/agents', target.url).href);
-  await expect(page).toHaveURL(/\/settings\?tab=agents/);
+  await page.goto(new URL('/settings?tab=agents', target.url).href);
   await expect(page.getByRole('tab', { selected: true })).toHaveText('Agents');
   await expect(page.getByRole('group', { name: 'light' })).toBeVisible();
   await accessibleInBoth(page);
@@ -569,7 +569,7 @@ test('the view of agents edits model roles in the picked config layer', async ({
       'GET /api/agents': () => [200, agents],
       'POST /api/agents/role': () => [200, agentsAfterRole],
     },
-    '/agents',
+    '/settings?tab=agents',
   );
   page.on('request', (request) => {
     if (request.method() === 'POST') sent.push([new URL(request.url()).pathname, request.postDataJSON()]);

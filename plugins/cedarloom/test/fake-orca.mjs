@@ -46,6 +46,8 @@ function serve(file) {
     case 'agent launch': {
       const worktreeId = flag('worktree').slice('id:'.length);
       state.terminals = [{ handle: 'term_bb156068', tabId: 'ce762b9f', leafId: 'ee50f848', worktreeId, worktreePath: state.worktree.path, title: flag('agent'), connected: true, agentIdentity: flag('agent') }];
+      state.agents = state.agents.filter((a) => a.paneKey !== 'ce762b9f:ee50f848');
+      if (state.terminalOutput) delete state.terminalOutput['term_bb156068'];
       reply({
         outcome: { kind: ORCA_TERMINAL, handle: 'term_bb156068', paneKey: 'ce762b9f:ee50f848' },
         worktreeId,
@@ -69,6 +71,17 @@ function serve(file) {
     case 'terminal list':
       reply({ terminals: state.terminals, hostScope, totalCount: state.terminals.length, truncated: false });
       break;
+    case 'terminal read': {
+      const handle = flag('terminal');
+      const found = state.terminals.find((t) => t.handle === handle);
+      if (!found) { fail('selector_not_found'); break; }
+      const entry = state.terminalOutput?.[handle];
+      if (entry === null) { fail('selector_not_found'); break; }
+      if (typeof entry === 'string') { fail(entry); break; }
+      const tail = Array.isArray(entry) ? entry : Array.isArray(found.tail) ? found.tail : [];
+      reply({ terminal: { handle, status: 'running', tail, truncated: false, limited: false, oldestCursor: '0', nextCursor: '0', latestCursor: '0', returnedLineCount: tail.length, source: args.includes('--screen') ? 'screen' : 'stream' } });
+      break;
+    }
     case 'terminal send':
       reply({ accepted: true });
       break;

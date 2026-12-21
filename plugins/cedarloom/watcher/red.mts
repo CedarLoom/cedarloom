@@ -95,7 +95,7 @@ const closedGreen = (repo: string, n: number) => {
 // again (a rerun runs), so its fix mark holds, and goes once the commit is green or another is newest. A new red commit starts a new entry.
 export const markRed = (red: Memory['red'], repo: string, head: DefaultHead | null) => {
   const k = repo.toLowerCase();
-  if (head && isRed(head)) { if (red.get(k)?.oid !== head.oid) red.set(k, { oid: head.oid }); }
+  if (head && isRed(head)) { if (red.get(k)?.oid !== head.oid) red.set(k, { oid: head.oid, since: Date.now() }); }
   else if (head?.state !== 'PENDING' || red.get(k)?.oid !== head.oid) red.delete(k);
 };
 // Whether pr's head holds the red commit oid of repo (is ahead of it), cached per head in the repository's red mark of poll; null

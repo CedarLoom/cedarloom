@@ -73,8 +73,25 @@
     },
     "grade": {
       "title": "grade",
-      "enum": ["fast", "standard", "frontier"],
-      "description": "A grade, which the grade table maps to a model and effort on each agent your user config names: on Claude, frontier is opus high, standard sonnet medium, fast haiku medium."
+      "anyOf": [
+        { "enum": ["fast", "standard", "frontier"] },
+        {
+          "type": "object",
+          "required": ["grade", "effort"],
+          "additionalProperties": false,
+          "properties": {
+            "grade": { "enum": ["fast", "standard", "frontier"], "description": "The grade, as a grade alone names it." },
+            "effort": {
+              "description": "One effort, or a range [low, high], the lower first, of which a step starts at the low end.",
+              "anyOf": [
+                { "enum": ["medium", "high", "xhigh", "max"] },
+                { "type": "array", "minItems": 2, "maxItems": 2, "items": { "enum": ["medium", "high", "xhigh", "max"] } }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "A grade, which the grade table maps to a model and effort on each agent your user config names: on Claude, frontier is opus high, standard sonnet medium, fast haiku medium. { grade, effort } names the effort too, or a range [low, high] of which a step starts at the low end and moves one effort up where it shows it needs more."
     },
     "role": {
       "anyOf": [{ "$ref": "#/$defs/grade" }, { "$ref": "#/$defs/candidates" }]
@@ -133,7 +150,7 @@
             }
           ],
           "description": "A session CedarLoom starts to build, such as a worker: a grade, candidates first one first, or a per-risk-level map (routine, elevated, critical). A candidate with a size and the bench run that chose it builds the issues of that size; every other issue starts on the candidates without a size. A session you start runs on your model.",
-          "default": "standard"
+          "default": { "grade": "standard", "effort": ["medium", "high"] }
         },
         "review": {
           "anyOf": [

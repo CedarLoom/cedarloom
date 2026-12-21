@@ -245,6 +245,8 @@ type Size = (typeof SIZES)[number];
 type Sized = Candidate & { size: Size; bench: string };
 export type Grade = (typeof GRADES)[number];
 type Row = { model: string; effort?: string };
+// A role's effort as its grade names it: a step starts at low and moves one effort up, to high at most; low and high are equal for one effort.
+export type EffortRange = { low: string; high: string };
 // Per agent, each grade's model and effort. Antigravity's grade lists its models instead, each a candidate of its own that a pick scores
 // against its own quota group of `agy usage`. OpenCode's lists open models, each by its Hugging Face repo id, which a pick runs on the
 // route it finds (rowsOn).
@@ -256,7 +258,7 @@ type Layer = 'default' | 'user' | 'owner' | 'local' | 'project';
 // issue size each, kept out of candidates (buildFor).
 // byRisk: true when this role came from a per-risk-level map (models.build.<risk>, models.review.<risk>, models.verify.<risk>).
 // shadowed: a reviewer a later layer (owner, local or project) sets too, which the list keeps once.
-type Role = { grade?: Grade; candidates: Candidate[]; layer: Layer; sized?: Sized[]; byRisk?: true; shadowed?: true };
+type Role = { grade?: Grade; effort?: EffortRange; candidates: Candidate[]; layer: Layer; sized?: Sized[]; byRisk?: true; shadowed?: true };
 // One reviewer as resolved: a grade or candidate list, or a command with its run line: a shell line that pipes review.txt of the
 // folder it runs in into sh -c, so a $(cat) in the command reads the brief and never the session's terminal. Without the file the
 // line exits 1 before the command runs, so a reviewer never reviews an empty brief.
@@ -420,18 +422,41 @@ function unknownKeys(value: unknown, path: string, allowed: string[], ignored?: 
 }
 
 const isGrade = (v: unknown): v is Grade => GRADES.includes(v as Grade);
+// A role names its grade alone, or with an effort or an effort range: { "grade": "frontier", "effort": ["medium", "high"] }.
+type GradeEffort = { grade: Grade; effort: string | [string, string] };
+const isSpec = (v: unknown): v is GradeEffort => isObject(v) && 'grade' in v;
+const isGraded = (v: unknown): v is Grade | GradeEffort => isGrade(v) || isSpec(v);
+const gradeOf = (v: Grade | GradeEffort): Grade => (isGrade(v) ? v : v.grade);
+const rangeOf = (v: Grade | GradeEffort): EffortRange | undefined => {
+  if (isGrade(v)) return undefined;
+  const [low = '', high = low] = [v.effort].flat();
+  return { low, high };
+};
 const GRADE_RULE = `a grade (${GRADES.join(', ')})`;
+
+// The errors of a role's grade at path: a grade, or { grade, effort } whose effort is one of EFFORTS or a range [low, high], low first.
+function specErrors(value: Grade | GradeEffort, path: string): string[] {
+  if (isGrade(value)) return [];
+  const bad = unknownKeys(value, path, ['grade', 'effort']);
+  if (bad.length) return bad;
+  const { grade, effort } = value as Record<string, unknown>;
+  const found = isGrade(grade) ? [] : [`${path}.grade: must be one of ${GRADES.join(', ')}`];
+  const named = (e: unknown) => EFFORTS.includes(e as string);
+  if (!Array.isArray(effort)) return named(effort) ? found : [...found, `${path}.effort: must be one of ${EFFORTS.join(', ')}, or a range [low, high] of them`];
+  if (effort.length !== 2 || !effort.every(named)) return [...found, `${path}.effort: a range is [low, high], each one of ${EFFORTS.join(', ')}`];
+  return EFFORTS.indexOf(effort[0] as string) > EFFORTS.indexOf(effort[1] as string) ? [...found, `${path}.effort: the range ${effort.join(' to ')} is inverted, name the lower effort first`] : found;
+}
 
 // The errors of a review role at path: a grade, or a non-empty list of reviewers, each a grade, a candidate list or { command }. A
 // project config adds Claude reviewers only, so a cloned repository neither runs a command nor sends code to an agent the owner did not
 // choose.
 function reviewErrors(value: unknown, path: string, inProject: boolean, ignored?: string[]): string[] {
-  if (isGrade(value)) return [];
+  if (isGraded(value)) return specErrors(value, path);
   if (!Array.isArray(value) || !value.length) return [`${path}: must be ${GRADE_RULE} or a non-empty list of reviewers, each a grade, a candidate list or { command }`];
   const found: string[] = [];
   for (const [i, entry] of value.entries()) {
     const at = `${path}[${i}]`;
-    if (isGrade(entry)) continue;
+    if (isGraded(entry)) { found.push(...specErrors(entry, at)); continue; }
     if (Array.isArray(entry)) { found.push(...candidateErrors(entry, at, inProject, ignored)); continue; }
     if (!isObject(entry) || entry['command'] === undefined) { found.push(`${at}: must be ${GRADE_RULE}, a candidate list or { command }`); continue; }
     found.push(...unknownKeys(entry, at, ['command']));
@@ -507,7 +532,7 @@ function singleCandidateErrors(value: unknown, path: string, inProject: boolean,
 // elevated, critical), at least one present, and each entry passes checkEntry. A bare candidate object ({ agent, model }) falls
 // through to checkEntry so the error names the expected grade or list form.
 function riskRoleErrors(value: unknown, path: string, ignored: string[] | undefined, checkEntry: (entry: unknown, at: string) => string[]): string[] {
-  if (!isObject(value)) return checkEntry(value, path);
+  if (!isObject(value) || isSpec(value)) return checkEntry(value, path);
   const present = entries(value).filter(([k]) => (RISKS as readonly string[]).includes(k));
   if (!present.length && ('agent' in value || 'model' in value)) return checkEntry(value, path);
   const bad = unknownKeys(value, path, [...RISKS], ignored);
@@ -521,9 +546,9 @@ function modelErrors(models: unknown, path: string, inProject = false, ignored?:
   const found = unknownKeys(models, path, [...ROLES], ignored);
   if (!isObject(models)) return found;
   if (models['review'] !== undefined) found.push(...riskRoleErrors(models['review'], `${path}.review`, ignored, (e, at) => reviewErrors(e, at, inProject, ignored)));
-  if (models['build'] !== undefined) found.push(...riskRoleErrors(models['build'], `${path}.build`, ignored, (e, at) => (isGrade(e) ? [] : candidateErrors(e, at, inProject, ignored, true, true))));
-  if (models['verify'] !== undefined) found.push(...riskRoleErrors(models['verify'], `${path}.verify`, ignored, (e, at) => (isGrade(e) ? [] : candidateErrors(e, at, inProject, ignored, true, false))));
-  for (const role of LIST_ROLES.filter((r) => r !== 'build')) if (models[role] !== undefined && !isGrade(models[role])) found.push(...candidateErrors(models[role], `${path}.${role}`, inProject, ignored, true, false));
+  if (models['build'] !== undefined) found.push(...riskRoleErrors(models['build'], `${path}.build`, ignored, (e, at) => (isGraded(e) ? specErrors(e, at) : candidateErrors(e, at, inProject, ignored, true, true))));
+  if (models['verify'] !== undefined) found.push(...riskRoleErrors(models['verify'], `${path}.verify`, ignored, (e, at) => (isGraded(e) ? specErrors(e, at) : candidateErrors(e, at, inProject, ignored, true, false))));
+  for (const role of LIST_ROLES.filter((r) => r !== 'build')) if (models[role] !== undefined) found.push(...(isGraded(models[role]) ? specErrors(models[role], `${path}.${role}`) : candidateErrors(models[role], `${path}.${role}`, inProject, ignored, true, false)));
   if (models['fableFallback'] !== undefined) {
     if (inProject) found.push(`${path}.fableFallback: a project config may not set it, as it spends this machine's usage; set it in the user or local config`);
     else if (models['fableFallback'] !== 'wait') found.push(...singleCandidateErrors(models['fableFallback'], `${path}.fableFallback`, false, ignored));
@@ -609,11 +634,11 @@ function candidatesOf(models: unknown, path: string): [string, Candidate][] {
   };
   for (const role of ['build', 'verify'] as const) {
     const v = section[role];
-    if (isObject(v)) for (const [risk, entry] of entries(v)) pushList(`${path}.${role}.${risk}`, entry);
+    if (isObject(v) && !isSpec(v)) for (const [risk, entry] of entries(v)) pushList(`${path}.${role}.${risk}`, entry);
     else pushList(`${path}.${role}`, v);
   }
   const rev = section['review'];
-  if (isObject(rev)) for (const [risk, entry] of entries(rev)) pushReview(`${path}.review.${risk}`, entry);
+  if (isObject(rev) && !isSpec(rev)) for (const [risk, entry] of entries(rev)) pushReview(`${path}.review.${risk}`, entry);
   else pushReview(`${path}.review`, rev);
   for (const role of LIST_ROLES.filter((r) => r !== 'build')) pushList(`${path}.${role}`, section[role]);
   if (isObject(section['fableFallback'])) out.push([`${path}.fableFallback`, section['fableFallback'] as Candidate]);
@@ -1736,7 +1761,7 @@ export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agent
     const most = Math.max(...known.map((c) => room(c) as number));
     return known.find((c) => room(c) === most) ?? available[0];
   }
-  const own = rowsOn(grades, agent, r.grade, routes).map((c) => candidate(c));
+  const own = rowsOn(grades, agent, r.grade, routes).map((c) => candidate(r.effort ? withEffort(c, r.effort.low) : c));
   const all = [...own, ...r.candidates.filter((c) => c.agent !== agent && c.run)];
   const [first, ...others] = all.filter(runs);
   if (!first) return all.length ? null : undefined;
@@ -1757,6 +1782,20 @@ export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agent
 export function buildFor<R extends { sized?: { size: string }[] }>(build: R, size: string | null): R | { candidates: NonNullable<R['sized']> } {
   const own = (build.sized ?? []).filter((c) => c.size === size) as NonNullable<R['sized']>;
   return own.length ? { candidates: own } : build;
+}
+
+// A grade's candidate at an effort, on an agent that takes one: Codex has no max and takes its highest. Antigravity's and OpenCode's models
+// carry the effort in their name, so a role's effort leaves them as they are.
+export const withEffort = (c: Candidate, effort: string): Candidate =>
+  c.agent === 'claude' ? { ...c, effort } : c.agent === 'codex' ? { ...c, effort: CODEX_EFFORTS.includes(effort) ? effort : CODEX_EFFORTS.at(-1)! } : c;
+
+// A role's candidates one effort above the low end of its range, to the high end at most, where up; the role's own otherwise or where it names
+// no range.
+export function candidatesAt(role: { effort?: EffortRange; candidates: Candidate[] }, up: boolean): Candidate[] {
+  const { effort, candidates } = role;
+  if (!up || !effort) return candidates;
+  const next = EFFORTS[Math.min(EFFORTS.indexOf(effort.low) + 1, EFFORTS.indexOf(effort.high))] ?? effort.high;
+  return candidates.map((c) => (c.effort === withEffort(c, effort.low).effort ? withEffort(c, next) : c));
 }
 
 // A checked candidate as resolved; a reviewer's candidate gets its agent's run line, where the agent has one.
@@ -1808,14 +1847,17 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const grades = gradeTable(found[0]?.settings['grades'] as Grades, user['grades']);
   // A checked grade or candidate list as resolved: a grade names its rows on each agent; a reviewer's candidate gets its agent's run line;
   // a build candidate with a size goes to sized. Another role's size is a project config's ignored key (modelErrors).
-  const resolved = (value: Grade | (Candidate & Partial<Sized>)[], layer: Layer, reviews = false, build = false): Role => {
-    if (isGrade(value)) return { grade: value, candidates: graded(value, agents, grades).map((c) => candidate(c, reviews)), layer };
+  const resolved = (value: Grade | GradeEffort | (Candidate & Partial<Sized>)[], layer: Layer, reviews = false, build = false): Role => {
+    if (isGraded(value)) {
+      const effort = rangeOf(value);
+      return { grade: gradeOf(value), ...(effort ? { effort } : {}), candidates: graded(gradeOf(value), agents, grades).map((c) => candidate(effort ? withEffort(c, effort.low) : c, reviews)), layer };
+    }
     const sized = build ? value.flatMap((c) => (c.size === undefined ? [] : [{ ...candidate(c), size: c.size, bench: c.bench as string }])) : [];
     // A project config's Claude candidate gets no run line, so on another agent's session a cloned repository never spawns claude -p.
     return { candidates: value.filter((c) => !build || c.size === undefined).map((c) => candidate(c, reviews && layer !== 'project')), layer, ...(sized.length ? { sized } : {}) };
   };
-  const reviewer = (entry: Grade | Candidate[] | { command: string }, layer: Layer): Reviewer =>
-    isGrade(entry) || Array.isArray(entry) ? resolved(entry, layer, true) : { command: entry.command, run: `test -r review.txt && cat review.txt | sh -c '${entry.command.replaceAll("'", "'\\''")}'`, layer };
+  const reviewer = (entry: Grade | GradeEffort | Candidate[] | { command: string }, layer: Layer): Reviewer =>
+    isGraded(entry) || Array.isArray(entry) ? resolved(entry, layer, true) : { command: entry.command, run: `test -r review.txt && cat review.txt | sh -c '${entry.command.replaceAll("'", "'\\''")}'`, layer };
   const label = (c: Candidate, grade?: Grade) => (grade ? `${grade} (${c.model} ${c.effort})` : `${c.model} ${c.effort}`);
   const models: Partial<Resolved['models']> = {};
   // Per role, the first Claude candidate of the last layer that names one: a layer naming another agent only keeps the floor before it.
@@ -1842,16 +1884,17 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     lowered: string[],
   ) => {
     if (raw === undefined) return;
-    const byRisk = isObject(raw);
-    const items: [Risk, Grade | (Candidate & Partial<Sized>)[], string][] = byRisk
-      ? entries(raw).filter(([k]) => (RISKS as readonly string[]).includes(k)).map(([k, v]) => [k as Risk, v as Grade | (Candidate & Partial<Sized>)[], `${at}.${roleName}.${k}`])
-      : RISKS.map((r) => [r, raw as Grade | (Candidate & Partial<Sized>)[], `${at}.${roleName}`]);
+    const byRisk = isObject(raw) && !isSpec(raw);
+    type Entry = Grade | GradeEffort | (Candidate & Partial<Sized>)[];
+    const items: [Risk, Entry, string][] = byRisk
+      ? entries(raw).filter(([k]) => (RISKS as readonly string[]).includes(k)).map(([k, v]) => [k as Risk, v as Entry, `${at}.${roleName}.${k}`])
+      : RISKS.map((r) => [r, raw as Entry, `${at}.${roleName}`]);
     const repoLayer = layer === 'owner' || layer === 'local' || layer === 'project';
     for (const [risk, value, keyPath] of items) {
       const next = resolved(value, layer, false, roleName === 'build');
       const floor = targetFloors[risk];
-      const below = !floor || !repoLayer ? [] : isGrade(value)
-        ? next.candidates.filter((c) => c.agent === 'claude' && rank(c) < rank(floor.c)).map((c) => `${keyPath} is ${label(c, value)}, below ${floor.name} from the ${floor.layer} layer`)
+      const below = !floor || !repoLayer ? [] : isGraded(value)
+        ? next.candidates.filter((c) => c.agent === 'claude' && rank(c) < rank(floor.c)).map((c) => `${keyPath} is ${label(c, gradeOf(value))}, below ${floor.name} from the ${floor.layer} layer`)
         : value.flatMap((c, i) => (c.agent === 'claude' && rank(c) < rank(floor.c) ? [`${keyPath}[${i}] is ${label(c)}, below ${floor.name} from the ${floor.layer} layer`] : []));
       if (below.length) {
         if (byRisk || risk === 'critical') lowered.push(...below);
@@ -1867,14 +1910,15 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     const sec = section as Record<string, unknown>;
     const listed = sec['review'];
     if (listed !== undefined) {
-      const byRisk = isObject(listed);
-      const revItems: [Risk, Grade | (Grade | Candidate[] | { command: string })[]][] = byRisk
-        ? entries(listed).filter(([k]) => (RISKS as readonly string[]).includes(k)).map(([k, v]) => [k as Risk, v as Grade | (Grade | Candidate[] | { command: string })[]])
-        : RISKS.map((r) => [r, listed as Grade | (Grade | Candidate[] | { command: string })[]]);
+      const byRisk = isObject(listed) && !isSpec(listed);
+      type Listed = Grade | GradeEffort | (Grade | GradeEffort | Candidate[] | { command: string })[];
+      const revItems: [Risk, Listed][] = byRisk
+        ? entries(listed).filter(([k]) => (RISKS as readonly string[]).includes(k)).map(([k, v]) => [k as Risk, v as Listed])
+        : RISKS.map((r) => [r, listed as Listed]);
       for (const [risk, value] of revItems) {
         const list = reviewLevels[risk];
         if (layer === 'default' || layer === 'user') list.length = 0;
-        for (const r of (isGrade(value) ? [value] : value).map((e) => {
+        for (const r of (Array.isArray(value) ? value : [value]).map((e) => {
           const item = reviewer(e, layer);
           return byRisk ? { ...item, byRisk: true as const } : item;
         })) {
@@ -1889,13 +1933,13 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     applyListRole(buildLevels, buildFloors, 'build', sec['build'], layer, at, lowered);
     applyListRole(verifyLevels, verifyFloors, 'verify', sec['verify'], layer, at, lowered);
     for (const role of LIST_ROLES.filter((r) => r !== 'build')) {
-      const value = (section as Partial<Record<ListRole, Grade | Candidate[]>>)[role];
+      const value = (section as Partial<Record<ListRole, Grade | GradeEffort | Candidate[]>>)[role];
       if (!value) continue;
       const next = resolved(value, layer, false, false);
       const floor = floors[role];
       const repoLayer = layer === 'owner' || layer === 'local' || layer === 'project';
-      const below = !floor || !repoLayer ? [] : isGrade(value)
-        ? next.candidates.filter((c) => c.agent === 'claude' && rank(c) < rank(floor.c)).map((c) => `${at}.${role} is ${label(c, value)}, below ${floor.name} from the ${floor.layer} layer`)
+      const below = !floor || !repoLayer ? [] : isGraded(value)
+        ? next.candidates.filter((c) => c.agent === 'claude' && rank(c) < rank(floor.c)).map((c) => `${at}.${role} is ${label(c, gradeOf(value))}, below ${floor.name} from the ${floor.layer} layer`)
         : value.flatMap((c, i) => (c.agent === 'claude' && rank(c) < rank(floor.c) ? [`${at}.${role}[${i}] is ${label(c)}, below ${floor.name} from the ${floor.layer} layer`] : []));
       if (below.length) { lowered.push(...below); continue; }
       // The project config names no other agent itself, so the owner's candidates before it on the agents its value leaves out stay after its own.
@@ -2201,7 +2245,7 @@ export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 
   const routed: Routes = () => (found ??= routes([...new Set(GRADES.flatMap((g) => (result.grades.opencode?.[g] ?? []).map((r) => r.model)))]));
   // A role's model on agent, without reading usage: a grade's first row there (rowsOn), else a list's first candidate there.
   const onAgent = (r: Role) => {
-    const [c] = r.grade === undefined ? r.candidates.filter((c) => c.agent === agent) : rowsOn(result.grades, agent, r.grade, routed);
+    const [c] = r.grade === undefined ? r.candidates.filter((c) => c.agent === agent) : rowsOn(result.grades, agent, r.grade, routed).map((c) => (r.effort ? withEffort(c, r.effort.low) : c));
     return c ? modelOf(c) : fallback;
   };
   const readings = new Map<string, AgentUsage>();
@@ -2590,15 +2634,15 @@ function main() {
   // Each candidate list in its order of preference.
   const ranked = (candidates: Candidate[]) => candidates.map(described).join(' or ');
   // A grade first, then the candidates it names.
-  const shownRole = (r: Role) => `${r.grade ? `${r.grade}: ` : ''}${ranked(r.candidates)}${(r.sized ?? []).map((c) => `; size ${c.size}: ${described(c)} (bench ${shown(c.bench)})`).join('')}`;
+  const shownRole = (r: Role) => `${r.grade ? `${r.grade}${r.effort ? ` ${r.effort.low === r.effort.high ? r.effort.low : `${r.effort.low} to ${r.effort.high}`}` : ''}: ` : ''}${ranked(r.candidates)}${(r.sized ?? []).map((c) => `; size ${c.size}: ${described(c)} (bench ${shown(c.bench)})`).join('')}`;
   console.log(`agents: ${result.agents.join(', ')}`);
   for (const role of LIST_ROLES) console.log(`${role}: ${shownRole(result.models[role])} (${result.models[role].layer})`);
   console.log(`review: ${result.models.review.map((r) => `${'candidates' in r ? shownRole(r) : commandLabel(r)} (${r.layer})`).join(', ')}`);
   console.log(`verifier: ${modelOf(result.verifier)}`);
-  // Each level a per-level map sets (models.<role>.<risk>); the role lines above are its critical level.
-  const levelLines = (['build', 'review', 'verify'] as const).flatMap((role) => RISKS.flatMap((risk) => {
+  // Each risk level of each role; the role lines above are its critical level.
+  const levelLines = (['build', 'review', 'verify'] as const).flatMap((role) => RISKS.map((risk) => {
     const level: Reviewer[] = [result.models.levels[role][risk]].flat();
-    return level.some((r) => 'byRisk' in r) ? [{ role, risk, level }] : [];
+    return { role, risk, level };
   }));
   for (const { role, risk, level } of levelLines) console.log(`${role}.${risk}: ${level.map((r) => `${'candidates' in r ? shownRole(r) : commandLabel(r)} (${r.layer})`).join(', ')}`);
   const list = (values: string[]) => (values.length ? values.map(shown).join(', ') : 'none');
@@ -2778,7 +2822,8 @@ const REPOSITORY = REPO_NAME;
 export function configSchema(): Schema {
   const d = resolveConfig({ project: null, skipUser: true });
   const project = JSON.parse(readFileSync(fileURLToPath(new URL('cedarloom.schema.json', import.meta.url)), 'utf8').replaceAll('"#/$defs/', '"#/$defs/project/$defs/')) as { properties: Record<string, Schema> } & Schema;
-  const grade: Schema = { enum: [...GRADES], description: `a grade: ${GRADES.join(', ')}` };
+  const effortName: Schema = { enum: [...EFFORTS] };
+  const grade: Schema = { anyOf: [{ enum: [...GRADES] }, { type: 'object', required: ['grade', 'effort'], additionalProperties: false, properties: { grade: { enum: [...GRADES] }, effort: { anyOf: [effortName, { type: 'array', minItems: 2, maxItems: 2, items: effortName }] } } }], description: `a grade (${GRADES.join(', ')}), or { grade, effort } with one effort or a range [low, high] a step starts at the low end of` };
   const candidate = (extra: Record<string, Schema> = {}): Schema => ({ type: 'object', required: ['agent', 'model'], properties: { agent: { enum: [...AGENTS] }, model: { type: 'string' }, effort: { type: 'string' }, ...extra } });
   const candidates = (extra?: Record<string, Schema>): Schema => ({ type: 'array', minItems: 1, items: candidate(extra) });
   const role: Schema = { anyOf: [grade, candidates()] };

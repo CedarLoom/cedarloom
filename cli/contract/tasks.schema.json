@@ -415,7 +415,6 @@
                   "type": "string"
                 },
                 "agent": {
-                  "default": null,
                   "type": [
                     "string",
                     "null"
@@ -474,7 +473,6 @@
                   ]
                 },
                 "calls": {
-                  "default": null,
                   "anyOf": [
                     {
                       "type": "object",
@@ -525,8 +523,10 @@
               },
               "required": [
                 "kind",
+                "agent",
                 "outcome",
                 "tokens",
+                "calls",
                 "reason"
               ]
             }
