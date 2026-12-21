@@ -510,7 +510,6 @@ const trackerEvent = (home, n, minutes) => ({ key: `${home}#${n}@${minutes}`, at
 test('trigger runner outside tracker: its issue event starts one flow run in the mapped repository, a replay none, and its cursor moves apart from the repository\'s', () => {
   const user = { trustedAuthors: ['writer'] };
   const trigger = (name) => ({ [name]: { enabled: true, trigger: 'issue.opened', flow: 'builtin/build' } });
-  const cfg = configure(trigger('tracked'), user);
   // A tracker named by a path and one named by a key, each mapped to o/r in turn, with its own trigger.
   const cases = [
     ['tracked', 'o/tracker', { issues: 'github', repo: 'o/r' }, 172, [undefined, 'cedarloom/tracked/o-tracker-172', ['o/tracker#172']]],
