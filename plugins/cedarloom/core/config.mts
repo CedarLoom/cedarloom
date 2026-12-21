@@ -214,6 +214,8 @@ const isAppSource = (v: unknown): v is AppSource => isObject(v) && Object.keys(v
 // Whether v is notify.command: a program by its absolute path and its arguments, run with no shell. The error for it never shows v,
 // which may hold a webhook's secret.
 export const isNotifyCommand = (v: unknown): v is string[] => isStrings(v) && (v as string[])[0]?.startsWith('/') === true;
+// Whether v is notify.providers: notify providers of approved extensions, each <extension id>/<provider> once.
+export const isNotifyProviders = (v: unknown): v is string[] => Array.isArray(v) && v.every((p) => typeof p === 'string' && EXTENSION_PROVIDER.test(p)) && new Set(v).size === v.length;
 // A GitHub user or organization login.
 export const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 // A workflow file name as gh workflow run takes it: no folder, no leading - or ., no character a shell expands.
@@ -1284,12 +1286,13 @@ function userErrors(doc: unknown): string[] {
   if (doc['containerEngine'] !== undefined && !CONTAINER_SANDBOXES.includes(doc['containerEngine'] as string)) found.push(`containerEngine: must be ${CONTAINER_SANDBOXES.map((e) => `"${e}"`).join(' or ')}, the engines the machine checks know`);
   const notify = doc['notify'];
   if (notify !== undefined) {
-    const bad = unknownKeys(notify, 'notify', ['ntfy', 'heartbeat', 'command']);
+    const bad = unknownKeys(notify, 'notify', ['ntfy', 'heartbeat', 'command', 'providers']);
     if (bad.length || !isObject(notify)) found.push(...bad);
     else {
       if (notify['ntfy'] !== undefined && !secretUrl(notify['ntfy'])) found.push('notify.ntfy: must be the https URL of an ntfy topic, as https://ntfy.sh/<topic>');
       if (notify['heartbeat'] !== undefined && !secretUrl(notify['heartbeat'])) found.push('notify.heartbeat: must be the https ping URL of a heartbeat check, as https://hc-ping.com/<uuid>');
       if (notify['command'] !== undefined && !isNotifyCommand(notify['command'])) found.push('notify.command: must be a list of non-empty strings, the absolute path of the program first');
+      if (notify['providers'] !== undefined && !isNotifyProviders(notify['providers'])) found.push('notify.providers: must be a list of <extension id>/<provider>, each once');
     }
   }
   const watch = doc['watch'];
@@ -2899,7 +2902,7 @@ export function configSchema(): Schema {
       logLevel: { enum: [...LEVELS], default: d.watch.logLevel, description: 'The watcher\'s log level.' },
       logDays: whole(RANGE.logDays, 'The days the watcher keeps its log and task records.', d.watch.logDays),
     }, 'What the watcher polls and how it logs.'),
-    notify: fields({ ntfy: pattern(/^https:\/\//, 'The https URL of an ntfy topic.'), heartbeat: pattern(/^https:\/\//, 'The https ping URL of a heartbeat check.'), command: { type: 'array', minItems: 1, prefixItems: [pattern(ABSOLUTE, 'The absolute path of the program.')], items: strings, description: 'A program and its arguments, run with no shell, that gets each notification as one JSON line on stdin.' } }, 'Where the watcher sends notifications.'),
+    notify: fields({ ntfy: pattern(/^https:\/\//, 'The https URL of an ntfy topic.'), heartbeat: pattern(/^https:\/\//, 'The https ping URL of a heartbeat check.'), command: { type: 'array', minItems: 1, prefixItems: [pattern(ABSOLUTE, 'The absolute path of the program.')], items: strings, description: 'A program and its arguments, run with no shell, that gets each notification as one JSON line on stdin.' }, providers: { type: 'array', uniqueItems: true, items: pattern(EXTENSION_PROVIDER, 'A notify provider of an approved extension, as <extension id>/<provider>.'), description: 'Notify providers of approved extensions, each of which gets every notification.' } }, 'Where the watcher sends notifications.'),
     containerEngine: { enum: [...CONTAINER_SANDBOXES], description: 'The container engine whose failure holds the watcher\'s starts.' },
     app: fields({
       stalePollMinutes: whole(RANGE.positive, 'The minutes after which Home marks the watcher\'s last poll red.', d.app.stalePollMinutes),

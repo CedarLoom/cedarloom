@@ -342,7 +342,7 @@ if (args[0] === 'start') {
   let s = { status: 'running', result: null };
   try { s = JSON.parse(readFileSync(file('status-' + args[1] + '.json'), 'utf8')); } catch {}
   console.log(JSON.stringify(args[0] === 'capabilities' ? { permissionMode: true, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: false, limit: false, link: false, account: false, worktree: false }
-    : args[0] === 'status' ? { job: args[1], ...s } : { job: args[1], removed: true, stopped: true }));
+    : args[0] === 'status' ? { job: args[1], ...s } : args[0] === 'cleanup' ? { job: args[1], removed: true } : { job: args[1], stopped: true }));
 }
 `, { id: 'flat-session' });
   const body = '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n';

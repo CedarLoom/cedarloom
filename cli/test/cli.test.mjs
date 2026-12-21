@@ -1502,7 +1502,7 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', bran
   const runSh = join(extDir, 'bin', 'run.sh');
   writeFileSync(runSh, `#!/bin/sh\nexec '${process.execPath.replaceAll("'", "'\\''")}' bin/provider.mjs "$@"\n`);
   chmodSync(runSh, 0o755);
-  const extManifest = { id: 'cli-upd', version: '1.0.0', description: 'CLI update test session provider.', providers: [{ name: 'p', capability: 'session', argv: ['bin/run.sh'], output: { type: 'object' } }] };
+  const extManifest = { id: 'cli-upd', version: '1.0.0', description: 'CLI update test session provider.', providers: [{ name: 'p', capability: 'session', argv: ['bin/run.sh'] }] };
   writeFileSync(join(extDir, 'cedarloom-extension.json'), `${JSON.stringify(extManifest, null, 2)}\n`);
   const gitExt = (...args) => spawnSync('git', ['-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', '-c', 'core.hooksPath=/dev/null', '-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], { cwd: extDir, env: { PATH: process.env.PATH, HOME: home, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }, encoding: 'utf8' }).stdout.trim();
   gitExt('init', '-q', '-b', 'main');

@@ -70,6 +70,8 @@ const GROUPS = {
     ['Skills page', [node('--test', '.github/scripts/skills-doc.test.mjs'), node('.github/scripts/skills-doc.mjs', '--check')]],
     // The docs/providers/matrix.md tables are generated from the repository and issue provider declarations.
     ['Provider matrix', [node('.github/scripts/provider-matrix.mjs', '--check')]],
+    // cli/contract/providers/ publishes the schemas core holds for the capabilities an extension may provide.
+    ['Provider contract', [node('.github/scripts/provider-contract.mjs', '--check')]],
     // The plugin's host files are generated from its hooks, agent sources, skills and manifest; git holds only package.json of them.
     ['Agent files', [node('--test', '.github/scripts/agent-files.test.mjs'), node('.github/scripts/agent-files.mjs', '--check')]],
     // The skills range of the plugin's manifest takes the latest skills release, so a skills marketplace at it still loads the plugin.

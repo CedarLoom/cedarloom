@@ -4,14 +4,14 @@
 // These limits are not a sandbox: the process runs as the user with their files and network.
 import { spawn } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
-import { lstatSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { devNull, tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { program } from '../core/git.mts';
 import { killGroup } from '../core/process-group.mts';
 import { stateFolder } from '../core/state.mts';
 import { escaped } from '../core/policy.mts';
-import { FULL_SHA, ID, inFolder, isObject, manifestErrors, NAME, parseExtensionProvider, parseUrl } from './manifest.mts';
+import { FULL_SHA, ID, inFolder, isObject, manifestErrors, NAME, parseExtensionProvider, parseUrl, PROVIDER_CAPABILITIES, type ProviderCapability } from './manifest.mts';
 import { hasNonFiniteNumber, hasSecretSchema, schemaErrors, validateSchema } from './schema.mts';
 import { gitStderr, readRegularJsonFile, type VerifiedExtension, verifyApprovedFolder, verifyStoreDir } from './verify.mts';
 
@@ -593,21 +593,44 @@ async function runCheck(verified: VerifiedWithStore, id: string, name: string, p
   return parsed;
 }
 
-// Verifies approval, folder integrity, provider capability, output schema, and settings, then runs one declared provider
-// with subcommandArgs in the ext run environment and validates its JSON output against the provider's contract.
+// The schemas core holds for capability's extension providers (providers/<capability>/extension.schema.json): <subcommand>.input, the
+// one JSON argument core passes after the subcommand where the subcommand takes one, and <subcommand>.output, what it prints.
+const capabilitySchemas = new Map<ProviderCapability, Record<string, unknown>>();
+function providerSchema(capability: ProviderCapability, subcommand: string, part: 'input' | 'output'): Record<string, unknown> | undefined {
+  let defs = capabilitySchemas.get(capability);
+  if (!defs) {
+    defs = (JSON.parse(readFileSync(new URL(`../providers/${capability}/extension.schema.json`, import.meta.url), 'utf8')) as { $defs: Record<string, unknown> }).$defs;
+    capabilitySchemas.set(capability, defs);
+  }
+  const schema = own(defs, `${subcommand}.${part}`);
+  return isObject(schema) ? schema : undefined;
+}
+
+// Verifies approval, folder integrity, provider capability and settings, then runs one declared provider with subcommandArgs in the
+// ext run environment and validates its JSON output against core's schema of the capability's subcommand.
 export async function runExtensionProvider(
   store: string,
   id: string,
   providerName: string,
-  capability: string,
+  capability: ProviderCapability,
   subcommandArgs: string[],
   opts: RunOptions = {},
 ): Promise<ProviderRunResult> {
   if (!ID.test(id)) throw new Error(`invalid extension id: ${escaped(id)}`);
   if (!NAME.test(providerName)) throw new Error(`invalid provider name: ${escaped(providerName)}`);
-  if (!NAME.test(capability)) throw new Error(`invalid capability name: ${escaped(capability)}`);
+  if (!(PROVIDER_CAPABILITIES as readonly string[]).includes(capability)) throw new Error(`invalid capability name: ${escaped(capability)}`);
   if (!isStringArray(subcommandArgs) || subcommandArgs.some((a) => a.includes('\0'))) {
     throw new Error(`invalid provider arguments for ${id}/${providerName}`);
+  }
+  const subcommand = subcommandArgs[0] ?? '';
+  const outputSchema = providerSchema(capability, subcommand, 'output');
+  if (!outputSchema) throw new Error(`a ${capability} provider has no subcommand ${escaped(subcommand)}`);
+  const inputSchema = providerSchema(capability, subcommand, 'input');
+  if (inputSchema) {
+    let input: unknown;
+    try { input = subcommandArgs.length === 2 ? JSON.parse(subcommandArgs[1]!) : undefined; } catch { input = undefined; }
+    const errs = input === undefined ? ['must be one JSON argument'] : validateSchema(inputSchema, input);
+    if (errs.length) throw new Error(`${capability} ${subcommand} input for ${id}/${providerName}:\n${errs.map((e) => `  ${e}`).join('\n')}`);
   }
 
   const { timeoutMs, maxOutputBytes, env, git } = resolveLimits(opts);
@@ -622,22 +645,14 @@ export async function runExtensionProvider(
   }
 
   const argv = own(entry, 'argv');
-  const outputSchema = own(entry, 'output');
-  if (!isStringArray(argv) || argv.length === 0 || !isObject(outputSchema)) {
+  if (!isStringArray(argv) || argv.length === 0) {
     throw new Error(`${id} provider ${providerName} has an invalid manifest entry`);
-  }
-
-  // Validate output schema BEFORE spawning any outside code.
-  const sErrors = schemaErrors(outputSchema);
-  if (sErrors.length) {
-    throw new Error(`extension ${id} provider ${providerName} output schema is invalid:\n${sErrors.map((e) => `  ${e}`).join('\n')}`);
   }
 
   const realProgram = verifyExecutableInFolder(verified.realFolder, verified.commit, verified.localGit, argv[0]!);
   const settings = readExtensionSettings(verified.realStore, id, verified.manifest);
   const label = `extension ${id} provider ${providerName}`;
   const res = await spawnExtensionProcess(label, verified.realFolder, realProgram, [...argv.slice(1), ...subcommandArgs], settings, { timeoutMs, maxOutputBytes, env });
-  const subcommand = subcommandArgs[0];
 
   if (res.signal === null && res.code === 3 && capability === 'session' && (subcommand === 'start' || subcommand === 'continue')) {
     const clean = res.stderr ? escapeLines(res.stderr) : 'refused start';

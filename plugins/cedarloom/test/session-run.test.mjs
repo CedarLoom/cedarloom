@@ -56,7 +56,7 @@ if (sub === 'capabilities') {
     process.stderr.write('refused\\x1b[31m line1\\nline2\\u202e\\n');
     process.exit(3);
   }
-  console.log(JSON.stringify({ job: 'ext-job-1', worktree: '/tmp/wt-1', branch: 'feat/1-test', tag: settings.region ?? '' }));
+  console.log(JSON.stringify({ job: 'ext-job-1', worktree: '/tmp/wt-1', branch: \`feat/1-\${settings.region ?? ''}\` }));
 } else if (sub === 'continue') {
   if (rest.includes('refuse-cont')) {
     process.stderr.write('continue refused\\x1b[31m\\n');
@@ -67,7 +67,9 @@ if (sub === 'capabilities') {
   if (rest[0] === 'bad-schema') {
     console.log(JSON.stringify({ job: 123 }));
   } else if (rest[0] === 'large') {
-    console.log(JSON.stringify({ job: 'ext-job-large', status: 'done', blob: 'x'.repeat(131072) }));
+    console.log(JSON.stringify({ job: 'ext-job-large', status: 'done', result: null, reason: 'x'.repeat(131072) }));
+  } else if (rest[0] === 'extra-field') {
+    console.log(JSON.stringify({ job: rest[0], status: 'done', result: null, extra: true }));
   } else if (rest[0] === 'exit-1') {
     process.stderr.write('unexpected fail\\n');
     process.exit(1);
@@ -100,12 +102,6 @@ if (sub === 'capabilities') {
     env,
     settings: [{ name: 'region', description: 'Cloud region.', schema: { type: 'string' } }],
     settingsValues: { region: 'eu-west' },
-    output: {
-      type: 'object',
-      properties: {
-        job: { type: 'string' },
-      },
-    },
   });
   assert.equal(ref, 'cloud-ext/sandbox');
   // command() must route through providers/session/run.mts, never returning the raw extension executable.
@@ -118,7 +114,7 @@ if (sub === 'capabilities') {
 
   const startRes = run(ref, 'start', '--repo', '/tmp/r', '--branch', 'feat/1-test', '--brief-file', '/tmp/b', '--agent', 'claude');
   assert.equal(startRes.status, 0, startRes.stderr);
-  assert.deepEqual(JSON.parse(startRes.stdout), { job: 'ext-job-1', worktree: '/tmp/wt-1', branch: 'feat/1-test', tag: 'eu-west' });
+  assert.deepEqual(JSON.parse(startRes.stdout), { job: 'ext-job-1', worktree: '/tmp/wt-1', branch: 'feat/1-eu-west' });
 
   // Verify scrubbed env and stdin settings.
   const probe = JSON.parse(readFileSync(probeFile, 'utf8'));
@@ -137,7 +133,7 @@ if (sub === 'capabilities') {
   assert.equal(largeRes.status, 0, largeRes.stderr);
   const largeParsed = JSON.parse(largeRes.stdout);
   assert.equal(largeParsed.job, 'ext-job-large');
-  assert.equal(largeParsed.blob.length, 131072);
+  assert.equal(largeParsed.reason.length, 131072);
 
   const stopRes = run(ref, 'stop', 'ext-job-1');
   assert.equal(stopRes.status, 0, stopRes.stderr);
@@ -176,18 +172,20 @@ if (sub === 'capabilities') {
   assert.equal(run(ref, 'status', 'exit-1').status, 2);
   assert.equal(run(ref, 'status', 'exit-3').status, 2);
 
-  // Output failing declared JSON Schema fails closed with exit 2 and empty stdout.
-  const badSchema = run(ref, 'status', 'bad-schema');
-  assert.equal(badSchema.status, 2);
-  assert.equal(badSchema.stdout, '');
-  assert.match(badSchema.stderr, /failed schema/);
+  // Output failing core's session schema fails closed with exit 2 and empty stdout, a field the schema lacks too.
+  for (const job of ['bad-schema', 'extra-field']) {
+    const badSchema = run(ref, 'status', job);
+    assert.equal(badSchema.status, 2);
+    assert.equal(badSchema.stdout, '');
+    assert.match(badSchema.stderr, /failed schema/);
+  }
 
   // 3. Invalid capabilities object fails closed with exit 2 and empty stdout.
   const badCapRef = installSessionProvider('console.log(JSON.stringify({ permissionMode: true }));\n', { id: 'bad-cap', provider: 'p', env });
   const badCapRes = run(badCapRef, 'capabilities', '--agent', 'claude');
   assert.equal(badCapRes.status, 2);
   assert.equal(badCapRes.stdout, '');
-  assert.match(badCapRes.stderr, /must be true or false/);
+  assert.match(badCapRes.stderr, /failed schema/);
 
   // 4. Unapproved extension does not execute.
   const unapprovedMarker = join(root, 'unapproved-ran');
@@ -196,23 +194,15 @@ if (sub === 'capabilities') {
   assert.equal(unapprovedRes.status, 2);
   assert.equal(existsSync(unapprovedMarker), false);
 
-  // 5. Wrong capability (e.g. "issues") does not execute as a session provider.
+  // 5. Another capability (notify) does not execute as a session provider.
   const wrongCapMarker = join(root, 'wrongcap-ran');
-  const wrongCapRef = installSessionProvider(`import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(wrongCapMarker)}, 'ran'); console.log('{}');\n`, { id: 'issues-ext', provider: 'p', capability: 'issues', env });
+  const wrongCapRef = installSessionProvider(`import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(wrongCapMarker)}, 'ran'); console.log('{}');\n`, { id: 'notify-ext', provider: 'p', capability: 'notify', env });
   const wrongCapRes = run(wrongCapRef, 'status', 'j1');
   assert.equal(wrongCapRes.status, 2);
-  assert.match(wrongCapRes.stderr, /has capability issues, not session/);
+  assert.match(wrongCapRes.stderr, /has capability notify, not session/);
   assert.equal(existsSync(wrongCapMarker), false);
 
-  // 6. Unsupported schema keyword ($ref) fails closed BEFORE spawning.
-  const refMarker = join(root, 'ref-ran');
-  const refSchemaRef = installSessionProvider(`import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(refMarker)}, 'ran'); console.log('{}');\n`, { id: 'ref-schema-ext', provider: 'p', output: { $ref: '#/$defs/x' }, env });
-  const refSchemaRes = run(refSchemaRef, 'status', 'j1');
-  assert.equal(refSchemaRes.status, 2);
-  assert.match(refSchemaRes.stderr, /unsupported JSON Schema keyword \$ref/);
-  assert.equal(existsSync(refMarker), false);
-
-  // 7. Tampered working tree, mismatched approvedCommit, alternates, core.worktree decoy, and symlinked store all fail closed without spawning.
+  // 6. Tampered working tree, mismatched approvedCommit, alternates, core.worktree decoy, and symlinked store all fail closed without spawning.
   rmSync(probeFile, { force: true });
   const extDir = join(store, 'cloud-ext');
   const origFile = readFileSync(join(extDir, 'bin', 'provider.mjs'), 'utf8');
@@ -263,16 +253,18 @@ if (sub === 'capabilities') {
   assert.match(linkStoreRes.stderr, /must be a directory, not a symbolic link/);
   assert.equal(existsSync(probeFile), false);
 
-  // 8. Timeout and output cap enforcement via runExtensionProvider.
-  const limitRef = installSessionProvider(`const sub = process.argv[2];
+  // 7. Timeout and output cap enforcement via runExtensionProvider.
+  const limitRef = installSessionProvider(`const sub = process.argv[3];
 if (sub === 'slow') { setTimeout(() => console.log('{}'), 10000); }
 else if (sub === 'big') { process.stdout.write(JSON.stringify({ data: 'x'.repeat(2048) })); }
 `, { id: 'limit-ext', provider: 'p', env });
   assert.equal(limitRef, 'limit-ext/p');
-  await assert.rejects(() => runExtensionProvider(store, 'limit-ext', 'p', 'session', ['slow'], { timeoutMs: 150, env }), /timed out/);
-  await assert.rejects(() => runExtensionProvider(store, 'limit-ext', 'p', 'session', ['big'], { maxOutputBytes: 128, env }), /output exceeded/);
+  await assert.rejects(() => runExtensionProvider(store, 'limit-ext', 'p', 'session', ['status', 'slow'], { timeoutMs: 150, env }), /timed out/);
+  await assert.rejects(() => runExtensionProvider(store, 'limit-ext', 'p', 'session', ['status', 'big'], { maxOutputBytes: 128, env }), /output exceeded/);
+  // A subcommand core's schema does not name never runs.
+  await assert.rejects(() => runExtensionProvider(store, 'limit-ext', 'p', 'session', ['big'], { env }), /a session provider has no subcommand big/);
 
-  // 9. Symlinked executable in approved commit fails closed without running.
+  // 8. Symlinked executable in approved commit fails closed without running.
   const symStoreRoot = join(root, 'sym-state');
   const symStore = join(symStoreRoot, 'cedarloom', 'extensions');
   const symExtDir = join(symStore, 'sym-ext');
@@ -282,7 +274,7 @@ else if (sub === 'big') { process.stdout.write(JSON.stringify({ data: 'x'.repeat
   writeFileSync(outsideScript, `#!/bin/sh\necho ran > ${JSON.stringify(symMarker)}\necho '{}'\n`);
   chmodSync(outsideScript, 0o755);
   symlinkSync(outsideScript, join(symExtDir, 'bin', 'run.sh'));
-  const symManifest = { id: 'sym-ext', version: '1.0.0', description: 'Symlink exec.', providers: [{ name: 'p', capability: 'session', argv: ['bin/run.sh'], output: { type: 'object' } }] };
+  const symManifest = { id: 'sym-ext', version: '1.0.0', description: 'Symlink exec.', providers: [{ name: 'p', capability: 'session', argv: ['bin/run.sh'] }] };
   writeFileSync(join(symExtDir, 'cedarloom-extension.json'), JSON.stringify(symManifest));
   const gitSym = (...args) => execFileSync('git', ['-c', 'commit.gpgsign=false', '-c', 'user.name=T', '-c', 'user.email=t@t', ...args], { cwd: symExtDir, encoding: 'utf8' }).trim();
   gitSym('init', '-q', '-b', 'main');
