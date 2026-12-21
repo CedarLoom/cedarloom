@@ -16,7 +16,7 @@ const AFTER = /^(.*) after \d+(?:\.\d)? (?:s|min|h)(?:, .*)?$/;
 const PLANNED = /^planned \(([^)]+)\)$/;
 
 // Planned stop reasons recorded in watcher.log before exit.
-export const PLANNED_REASONS = ['stop', 'update', 'restart', 'handover', 'shutdown', 'no work'] as const;
+export const PLANNED_REASONS = ['stop', 'update', 'restart', 'handover', 'shutdown'] as const;
 export type PlannedReason = (typeof PLANNED_REASONS)[number];
 
 type WatcherRun = { start: string; end: string | null; cause: string | null; planned: boolean | null };

@@ -547,11 +547,11 @@ Runs the plugin's `monitor/improve.mts report` and prints the causes the kaizen 
 - It reads `improvements.jsonl` and, with one `gh issue list`, the `cl:from-improve` plan that holds each cause's title in CedarLoom/cedarloom.
 - A refusal of the script is printed and exits 1.
 
-### `cedarloom kaizen improve <read|group|rank|file|report> [args...]`
+### `cedarloom kaizen improve <read|group|rank|file> [args...]`
 
-Runs the plugin's `monitor/improve.mts` backend (`read`, `group`, `rank`, `file`, `report` or `--help`) and forwards all arguments, output and exit code directly.
+Runs the plugin's `monitor/improve.mts` backend (`read`, `group`, `rank` or `file`, or `--help`) and forwards all arguments, output and exit code directly.
 
-- `read`, `group`, `rank` and `file` require `features.kaizen` on in the user config; `report` reads `improvements.jsonl` regardless of the switch.
+- `read`, `group`, `rank` and `file` require `features.kaizen` on in the user config.
 
 ### `cedarloom lint [<path>] [--json]`
 
@@ -746,7 +746,7 @@ Validates a backlog proposals file and records `proposal.created` events (`origi
 
 Lists local proposals stored in `$XDG_STATE_HOME/cedarloom/watcher/proposals.jsonl` (open proposals by default).
 
-- Filter by `--status`, `--repo` or `--origin` (`backlog`, `kaizen`, `maintain`).
+- Filter by `--status`, `--repo` or `--origin` (`backlog`, `kaizen`).
 - A proposal that recurs after one dismissed as `fixed` or `wrong` names that proposal's id in `recurrenceOf`.
 - `--json` prints `{"proposals": [...]}`.
 
@@ -760,7 +760,7 @@ Files an open local proposal as an issue through its repository's configured iss
 
 Dismisses an open local proposal and appends a `proposal.dismissed` event with its `type` to `proposals.jsonl`.
 
-- `--type wontfix`, the default, keeps its fingerprint suppressed across future `backlog propose`, kaizen and maintain runs. A dismissal written without a type counts as `wontfix`.
+- `--type wontfix`, the default, keeps its fingerprint suppressed across future `backlog propose`, kaizen runs. A dismissal written without a type counts as `wontfix`.
 - `--type fixed` (the problem was fixed) or `--type wrong` (its analysis was wrong) lets the next proposal of the same fingerprint open again, with an id of its own and `recurrenceOf` naming the dismissed proposal's id.
 - `--json` prints `{"id", "status": "dismissed", "type", ...}`.
 - Refuses unknown, filed or already dismissed proposals and exits 1.
