@@ -20,7 +20,8 @@ import { eventRoutes } from './events-route.ts';
 import { lastAnswer } from './last-answer.ts';
 import { cookieName, cookieValues, frameworkErrors, guard, portOf, type Session } from './session.ts';
 import { uiRoutes } from './ui-files.ts';
-import { type Machine, watcherRoutes } from './watcher-api.ts';
+import { type Machine } from './route-context.ts';
+import { watcherRoutes } from './watcher-api.ts';
 
 export interface ServerOptions {
   session: Session;

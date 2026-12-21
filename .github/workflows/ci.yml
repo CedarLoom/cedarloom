@@ -167,8 +167,8 @@ jobs:
       matrix:
         # 22.18.0 is the lowest Node.js that strips types by default (README Requirements): its bundled stripper is older than the current one's.
         node: ['26.13.0', '22.18.0']
-        # check.mjs splits the sorted test files over the shards; the slowest file runs about 2 minutes, so more shards add runners and little speed.
-        shard: [1, 2, 3, 4]
+        # check.mjs splits the sorted test files over the shards; the slowest file runs about 2 minutes, and every shard is a runner job: the free plan runs 20 at once, so more shards queue under load and the p90 of a run rises.
+        shard: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 12
     permissions:
@@ -187,7 +187,7 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Plugin tests
-        run: node .github/scripts/check.mjs --only plugin --shard ${{ matrix.shard }}/4
+        run: node .github/scripts/check.mjs --only plugin --shard ${{ matrix.shard }}/3
 
   # The cedarloom command (cli/): its tests, then the package as npm installs it: packed (prepack builds the JavaScript), installed
   # into an empty prefix and run.
@@ -392,7 +392,7 @@ jobs:
       fail-fast: false
       matrix:
         # Playwright's --shard splits the tests; app-e2e-report merges the shards' blobs into one report.
-        shard: [1, 2, 3]
+        shard: [1, 2]
     permissions:
       contents: read
     steps:
@@ -410,7 +410,7 @@ jobs:
         run: |
           specs=()
           [ "$SPECS" = all ] || read -ra specs <<< "$SPECS"
-          pnpm --filter @cedarloom/ui exec playwright test --project chromium --project showcase --shard ${{ matrix.shard }}/3 --pass-with-no-tests "${specs[@]}"
+          pnpm --filter @cedarloom/ui exec playwright test --project chromium --project showcase --shard ${{ matrix.shard }}/2 --pass-with-no-tests "${specs[@]}"
       # Playwright writes a missing baseline and passes: a screenshot the run wrote fails the job.
       - name: Refuse new screenshots
         run: |
@@ -445,7 +445,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2]
     permissions:
       contents: read
     steps:
@@ -462,7 +462,7 @@ jobs:
         run: |
           specs=()
           [ "$SPECS" = all ] || read -ra specs <<< "$SPECS"
-          pnpm --filter @cedarloom/ui exec playwright test --project firefox --shard ${{ matrix.shard }}/3 --pass-with-no-tests "${specs[@]}"
+          pnpm --filter @cedarloom/ui exec playwright test --project firefox --shard ${{ matrix.shard }}/2 --pass-with-no-tests "${specs[@]}"
       - name: Refuse new screenshots
         run: |
           git status --porcelain --untracked-files=all -- app/packages/ui/e2e

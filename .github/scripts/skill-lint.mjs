@@ -1,4 +1,4 @@
-// Structural checks for CedarLoom's plugin skills and the plugin's agents: the plugin's lint.mts checks, which every
+// Structural checks for CedarLoom's plugin skills and the plugin's agents: the checks of the skills linter, which every
 // repository gets, as errors, and CedarLoom's own rules.
 // Usage: node .github/scripts/skill-lint.mjs   (every own skill, agent and rules file), exit 1 on any error; over a soft word
 // or description budget, it warns.
@@ -9,14 +9,16 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isScalar, parseDocument } from 'yaml';
 import { FRONT_MATTER, frontMatter, readFrontMatter } from '../../plugins/cedarloom/core/front-matter.mts';
-import { links, linesOf, loadConfig } from '../../plugins/cedarloom/core/instruction-files.mts';
-import { agentFindings, MODELS, refFindings, skillFindings } from '../../plugins/cedarloom/lint.mts';
+import { budget, lint } from './skills-audit.mjs';
 import { splitDescription } from './skills-doc.mjs';
 import { isMain } from './main.mjs';
 
+const { agentFindings, MODELS, refFindings, skillFindings } = lint;
+const { links, linesOf, loadConfig } = budget;
+
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
-// A finding of lint.mts as an error line; its file is relative to base.
+// A finding of the skills linter as an error line; its file is relative to base.
 const message = (base) => (f) => `${join(base, f.file)}${f.line === null ? '' : `:${f.line}`}: ${f.message}`;
 // The dead links and anchors of Markdown files under base.
 const deadLinks = (base, files) => refFindings(base, loadConfig(root), files.map((f) => relative(base, f).split(sep).join('/'))).filter((f) => f.level === 'error').map(message(base));

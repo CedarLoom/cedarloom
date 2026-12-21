@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
-import { ANSWERS, NOW, SHOWN } from './showcase-data.ts';
+import { ANSWERS, SHOWN } from './showcase-data.ts';
+import { NOW } from './showcase-tasks.ts';
 
 // The screenshots of README.md and the app's docs, one per view and color scheme, rendered from the showcase data.
 const served = appServer();

@@ -1,7 +1,7 @@
 // Locates the pinned @cedarloom/skills package or host-installed skill plugins and reads their SKILL.md and shared references.
 import { readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export type SkillsPin = {
@@ -11,7 +11,6 @@ export type SkillsPin = {
   repo: string;
   marketplace: string;
   bundle: string;
-  skills: string[];
 };
 
 export type ResolveOptions = {
@@ -178,6 +177,15 @@ export function resolveSkillFile(skillName: string, opts: ResolveOptions = {}): 
     if (readText(direct) !== null) return direct;
   }
   return null;
+}
+
+// A script of an installed skill (skills/<skill>/scripts/<script>), or null when the skills are not installed or hold no such script.
+// Node runs none of the .mts files under node_modules, so only a host plugin install or CEDARLOOM_SKILLS_DIR (tests point it at a copy) runs.
+export function skillScript(skill: string, script: string, opts: ResolveOptions = {}): string | null {
+  const file = resolveSkillFile(skill, opts);
+  if (file === null || file.split(sep).includes('node_modules')) return null;
+  const path = join(dirname(file), 'scripts', script);
+  return statSync(path, { throwIfNoEntry: false })?.isFile() ? path : null;
 }
 
 // Returns the installed Claude Code plugin folder(s) for the cedarloom-skills@cedarloom-skills plugin,

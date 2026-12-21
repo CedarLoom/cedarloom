@@ -9,12 +9,13 @@ import { GATE_FIELDS, type Gate, type Risk } from './flow.mts';
 
 // Its path in the checkout, with / as git's exclude files and the session providers name it.
 export const VERDICTS = '.cedarloom/verdicts.jsonl';
-export const VERDICT_VALUES = ['pass', 'fail', 'void'] as const;
+export const VERDICT_VALUES = ['pass', 'fail', 'needs-human', 'void'] as const;
 export type Findings = { blocking: number; important: number; minor: number };
 export type Verdict = {
   at: string;
   reviewer: string;
   round: number;
+  reason?: string;
   verdict: (typeof VERDICT_VALUES)[number];
   headSha: string;
   treeSha: string;
@@ -31,7 +32,7 @@ const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const HASH = /^[0-9a-f]{64}$/;
 // A reviewer's name: one line without control or format characters, which a terminal would run.
 export const REVIEWER = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,200}$/u;
-const KEYS = new Set(['at', 'reviewer', 'round', 'verdict', 'headSha', 'treeSha', 'baseSha', 'ruleHash', 'findings', 'raised']);
+const KEYS = new Set(['at', 'reviewer', 'round', 'verdict', 'reason', 'headSha', 'treeSha', 'baseSha', 'ruleHash', 'findings', 'raised']);
 const count = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
 const isFindings = (f: unknown): f is Findings => typeof f === 'object' && f !== null && !Array.isArray(f) && Object.keys(f).length === 3 && ['blocking', 'important', 'minor'].every((k) => count((f as Record<string, unknown>)[k]));
 // A finding's total: a review.findings step may raise a taken finding's severity, so raised and taken compare as totals.
@@ -54,7 +55,7 @@ export function parseVerdict(line: string): Verdict | string {
   if (typeof v['at'] !== 'string' || !AT.test(v['at']) || Number.isNaN(Date.parse(v['at']))) return 'at is no ISO time';
   if (typeof v['reviewer'] !== 'string' || !REVIEWER.test(v['reviewer'])) return 'reviewer is not 1 to 200 characters, not all blank, without control characters';
   if (!count(v['round']) || v['round'] > 99) return 'round is no whole number from 0 to 99';
-  if (!(VERDICT_VALUES as readonly unknown[]).includes(v['verdict'])) return 'verdict is none of pass, fail, void';
+  if (!(VERDICT_VALUES as readonly unknown[]).includes(v['verdict'])) return 'verdict is none of pass, fail, needs-human, void';
   for (const k of ['headSha', 'treeSha', 'baseSha'] as const) if (typeof v[k] !== 'string' || !SHA.test(v[k])) return `${k} is no object id`;
   if (typeof v['ruleHash'] !== 'string' || !HASH.test(v['ruleHash'])) return 'ruleHash is no sha256';
   const f = v['findings'];
@@ -65,7 +66,9 @@ export function parseVerdict(line: string): Verdict | string {
     if (f === undefined) return 'raised without findings';
     if (total(r) < total(f)) return 'raised is fewer findings than taken';
   }
-  if (v['verdict'] !== verdictOf(f ?? null)) return `verdict ${String(v['verdict'])} does not match its findings`;
+  if (v['verdict'] === 'needs-human') {
+    if (typeof v['reason'] !== 'string' || !REVIEWER.test(v['reason']) || f !== undefined) return 'needs-human requires a one-line reason and no counts';
+  } else if (v['reason'] !== undefined || v['verdict'] !== verdictOf(f ?? null)) return `verdict ${String(v['verdict'])} does not match its findings`;
   return v as Verdict;
 }
 
@@ -162,12 +165,19 @@ function numstat(git: (...args: string[]) => string, plain: string[], base: stri
   return found;
 }
 
+// Whether a reviewer's latest verdict of those given (oldest first, void ones left out) is needs-human.
+export function holdsHuman(verdicts: { reviewer: string; verdict: string }[]): boolean {
+  const latest = new Map<string, string>();
+  for (const v of verdicts) if (v.verdict !== 'void') latest.set(v.reviewer, v.verdict);
+  return [...latest.values()].includes('needs-human');
+}
+
 // A verdict as the run journal holds it (core/journal.mts VerdictState): who gave it, on which tree and base, and when.
 // headSha: the commit the review ran on, which events recorded before it was kept lack.
-type Recorded = { reviewer: string; verdict: Verdict['verdict']; treeSha: string; baseSha: string; headSha?: string | undefined; recordedAt: string };
+type Recorded = { reason?: string; reviewer: string; verdict: Verdict['verdict']; treeSha: string; baseSha: string; headSha?: string | undefined; recordedAt: string };
 // Where a pull request's head stands with its verdicts (standing): valid, else whether a verdict failed on it (failed: the findings
 // still hold at the head), and what review it needs: a recheck of files since a reviewed commit, or a full review (null).
-export type Standing = { valid: true } | { valid: false; failed: boolean; recheck: { since: string; files: string[] } | null };
+export type Standing = { valid: true } | { valid: false; reason?: string; failed: boolean; recheck: { since: string; files: string[] } | null };
 
 // The standing of head (its tree and merge base) by the verdicts recorded for its pull request, need the distinct reviewers flow.gates.<risk>.review asks for, and
 // fresh the freshness of a verdict's tree for head (freshness). A reviewer's latest verdict counts, a void one left out: a pass is valid
@@ -176,7 +186,6 @@ export type Standing = { valid: true } | { valid: false; failed: boolean; rechec
 // recheck clears its findings. No other reviewer's pass outweighs a fail. A head without valid verdicts
 // takes a recheck where a reviewer's latest verdict with its commit asks for one, else a full review.
 export function standing(verdicts: Recorded[], head: { treeSha: string; baseSha: string }, need: number, fresh: (v: Recorded) => Freshness): Standing {
-  if (need <= 0) return { valid: true };
   const latest = new Map<string, Recorded>();
   for (const v of [...verdicts].filter((v) => v.verdict !== 'void').sort((a, b) => Date.parse(a.recordedAt) - Date.parse(b.recordedAt))) latest.set(v.reviewer, v);
   const asked = new Map<Recorded, Freshness>();
@@ -186,6 +195,9 @@ export function standing(verdicts: Recorded[], head: { treeSha: string; baseSha:
     if (!asked.has(v)) asked.set(v, fresh(v));
     return asked.get(v) as Freshness;
   };
+  const human = [...latest.values()].find((v) => v.verdict === 'needs-human' && of(v).result === 'carry');
+  if (human) return { valid: false, failed: false, reason: human.reason ?? 'Missing review rule or spec', recheck: null };
+  if (need <= 0) return { valid: true };
   const passedSince = (v: Recorded) => verdicts.some((p) => p.verdict === 'pass' && p.treeSha === head.treeSha && p.baseSha === head.baseSha && Date.parse(p.recordedAt) >= Date.parse(v.recordedAt));
   const failed = [...latest.values()].some((v) => v.verdict === 'fail' && of(v).result === 'carry');
   const valid = [...latest.values()].filter((v) => {
