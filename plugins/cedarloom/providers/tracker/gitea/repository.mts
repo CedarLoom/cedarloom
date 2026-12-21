@@ -132,6 +132,7 @@ function makeLinks(flavor: Flavor): RepositoryLinks {
   return {
     webUrl: (repo, page) => `${baseUrl(flavor).base}/${repo}/${pagePath(page)}`,
     cloneUrl: (repo) => `${baseUrl(flavor).base}/${repo}.git`,
+    origin: () => baseUrl(flavor).url.origin,
     closingLine: (repo, n) => `Closes ${repo}#${n}`,
     parseRepository: (url) => {
       let own: URL;

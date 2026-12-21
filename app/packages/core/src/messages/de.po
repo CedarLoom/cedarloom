@@ -4,128 +4,8 @@ msgstr ""
 "Language: de\n"
 
 #. js-lingui-explicit-id
-msgid "store.version-unsupported"
-msgstr "Der CedarLoom-Zustandsspeicher hat die Version {found}, und diese Version von CedarLoom liest nur Version {supported}."
-
-#. js-lingui-explicit-id
-msgid "store.locked"
-msgstr "Der CedarLoom-Zustandsspeicher {path} wird von einem anderen CedarLoom-Prozess verwendet, zum Beispiel von einer laufenden cedarloom-app. Beenden Sie ihn, oder nehmen Sie die Änderung in der UI vor."
-
-#. js-lingui-explicit-id
-msgid "store.unreadable"
-msgstr "Der CedarLoom-Zustandsspeicher {path} lässt sich nicht lesen oder schreiben."
-
-#. js-lingui-explicit-id
-msgid "plan.file-changed"
-msgstr "{path} wurde geändert, nachdem CedarLoom die Datei gelesen hat, daher hat CedarLoom sie nicht überschrieben. Prüfen Sie die Datei und führen Sie den Befehl dann erneut aus."
-
-#. js-lingui-explicit-id
-msgid "plan.stale"
-msgstr "Der Plan hat sich geändert, seit er angezeigt wurde. Prüfen Sie den neuen Plan, bevor Sie ihn anwenden."
-
-#. js-lingui-explicit-id
-msgid "plan.path-outside-roots"
-msgstr "{path} liegt außerhalb der Ordner, in die CedarLoom schreibt (.claude/ und .cedarloom/workflows/)."
-
-#. js-lingui-explicit-id
-msgid "plan.symlink"
-msgstr "{path} ist ein symbolischer Link. CedarLoom schreibt nicht durch Links hindurch."
-
-#. js-lingui-explicit-id
-msgid "plan.not-text"
-msgstr "{path} ist keine UTF-8-Textdatei von höchstens 16 MiB, oder CedarLoom darf sie nicht lesen. CedarLoom schreibt nur Textdateien, die es lesen kann."
-
-#. js-lingui-explicit-id
-msgid "plan.text-mismatch"
-msgstr "Der neue Text von {path} passt nicht zum Hash des Plans, daher kann der Plan nicht angewendet werden. Erstellen Sie den Plan neu."
-
-#. js-lingui-explicit-id
-msgid "plan.name-too-long"
-msgstr "Der Pfad von {path} lässt keinen Platz für die temporären Namen, die CedarLoom daneben schreibt, daher kann der Plan nicht angewendet werden. Verwenden Sie kürzere Namen oder einen Projektordner mit einem kürzeren Pfad."
-
-#. js-lingui-explicit-id
-msgid "plan.path-nested"
-msgstr "{path} und ein anderer Pfad des Plans verwenden einen Namen zugleich als Datei und als Ordner, daher kann der Plan nicht angewendet werden."
-
-#. js-lingui-explicit-id
-msgid "plan.path-through-file"
-msgstr "Ein Ordner auf dem Weg zu {path} ist eine Datei, daher kann CedarLoom {path} nicht schreiben."
-
-#. js-lingui-explicit-id
-msgid "plan.folder-denied"
-msgstr "Die Berechtigungen von {denied} hindern CedarLoom daran, {path} zu lesen oder zu schreiben, daher lässt es {path} unverändert. Prüfen Sie diese Berechtigungen und versuchen Sie es dann erneut."
-
-#. js-lingui-explicit-id
-msgid "plan.name-not-portable"
-msgstr "{path} enthält einen Namen, den Windows nicht wie geschrieben behält (einen mit < > \" | ? * oder einem Steuerzeichen, einem Punkt oder Leerzeichen am Ende, oder einen Gerätenamen wie NUL), daher kann der Plan nicht angewendet werden."
-
-#. js-lingui-explicit-id
-msgid "plan.spelling-clash"
-msgstr "{path} und {other} unterscheiden sich nur in Groß- und Kleinschreibung oder in der Unicode-Form, und dieses Volume speichert sie als zwei Dateien. CedarLoom behandelt sie als einen Pfad, daher kann der Plan nicht angewendet werden."
-
-#. js-lingui-explicit-id
-msgid "apply.no-hard-links"
-msgstr "{path} liegt auf einem Volume ohne Hardlinks, etwa exFAT, FAT oder manche Netzwerkfreigaben. CedarLoom braucht sie, um eine Datei zu ersetzen oder wiederherzustellen, ohne sie halb geschrieben zu hinterlassen. Verschieben Sie das Projekt auf ein Volume mit Hardlinks, etwa APFS, NTFS oder ext4."
-
-#. js-lingui-explicit-id
-msgid "apply.backup-failed"
-msgstr "Die Sicherung von {path} ist fehlgeschlagen ({cause, select, mismatch {die Sicherung passte beim erneuten Lesen nicht zur Datei} other {{cause}}}), daher wurde Änderung {change} angehalten und die Datei nicht geändert."
-
-#. js-lingui-explicit-id
-msgid "apply.write-mismatch"
-msgstr "{path} passt nach dem Schreiben nicht zum Plan. Änderung {change} wurde angehalten; die Ansicht Änderungen von cedarloom-app zeigt, welche Schritte geschrieben wurden."
-
-#. js-lingui-explicit-id
-msgid "apply.recovered"
-msgstr "{path} war von der unterbrochenen Änderung {change} übrig und wurde bereinigt."
-
-#. js-lingui-explicit-id
-msgid "apply.unsettled"
-msgstr "Die unterbrochene Änderung {change} ist bei {path} noch nicht bereinigt, daher wurde nichts geändert. Prüfen Sie, ob CedarLoom die Dateien dort ändern darf und kein Link im Weg ist, und versuchen Sie es dann erneut."
-
-#. js-lingui-explicit-id
-msgid "recovery.skipped"
-msgstr "{path} war von der unterbrochenen Änderung {change} übrig und ließ sich nicht bereinigen: Das Dateisystem hat dort eine Änderung verweigert, oder ein Link ist im Weg. Bis zur Bereinigung wird nichts geändert."
-
-#. js-lingui-explicit-id
-msgid "change.not-found"
-msgstr "Keine Änderung mit der ID {change}."
-
-#. js-lingui-explicit-id
-msgid "change.already-undone"
-msgstr "Änderung {change} wurde bereits durch Änderung {by} rückgängig gemacht."
-
-#. js-lingui-explicit-id
-msgid "undo.replaced"
-msgstr "Änderung {change} wurde später durch Änderung {by} erneut rückgängig gemacht, daher lässt sich ein älteres Rückgängigmachen davon nicht mehr zurückholen."
-
-#. js-lingui-explicit-id
-msgid "undo.file-changed"
-msgstr "{path} wurde nach der Änderung bearbeitet, daher würde das Rückgängigmachen diese Bearbeitung verlieren. Nichts wurde wiederhergestellt."
-
-#. js-lingui-explicit-id
-msgid "undo.result-kept"
-msgstr "{path} ist noch so, wie Änderung {change} die Datei hinterlassen hat, und dieses Rückgängigmachen würde Änderung {change} als rückgängig gemacht zählen. Nichts wurde wiederhergestellt."
-
-#. js-lingui-explicit-id
-msgid "undo.backup-missing"
-msgstr "Die Sicherung von {path} fehlt, daher kann die Änderung nicht rückgängig gemacht werden."
-
-#. js-lingui-explicit-id
-msgid "undo.backup-changed"
-msgstr "Die Sicherung von {path} passt nicht mehr zu ihrem gespeicherten Hash, daher kann die Änderung nicht rückgängig gemacht werden."
-
-#. js-lingui-explicit-id
-msgid "undo.unsettled"
-msgstr "Änderung {unsettled} läuft noch, oder sie wurde unterbrochen und ist noch nicht bereinigt, daher wird kein Rückgängigmachen von Änderung {change} geplant. Warten Sie, bis sie endet, oder wählen Sie Bereinigen, um eine unterbrochene Änderung zu bereinigen und das Rückgängigmachen neu zu planen."
-
-#. js-lingui-explicit-id
 msgid "node.version-unsupported"
 msgstr "Node.js {found} läuft; CedarLoom braucht Node.js {required}."
-
-#. js-lingui-explicit-id
-msgid "project.path-unresolvable"
-msgstr "Der echte Pfad von {path} lässt sich nicht auflösen, daher kann CedarLoom nicht erkennen, welcher Zustandsspeicher zu diesem Projekt gehört. Nichts wurde geändert."
 
 #. js-lingui-explicit-id
 msgid "project.clone-unknown"
@@ -396,6 +276,10 @@ msgid "attention.check-warned"
 msgstr "Die Prüfung {check} warnt: {detail}"
 
 #. js-lingui-explicit-id
+msgid "attention.health"
+msgstr "Die Gesundheitsprüfung {check} zeigt {value}, gegen {threshold}."
+
+#. js-lingui-explicit-id
 msgid "attention.job-capped"
 msgstr "Der Job {job} für {at} wurde an seiner Nutzungsgrenze gestoppt."
 
@@ -450,6 +334,14 @@ msgstr "Kein Flow-Auslöser mit dem Namen {name} ist konfiguriert."
 #. js-lingui-explicit-id
 msgid "trigger.refused"
 msgstr "cedarloom triggers wurde für {name} nicht ausgeführt: {reason}"
+
+#. js-lingui-explicit-id
+msgid "history.not-found"
+msgstr "Im Verlauf steht keine Aktion für {target} um {at}."
+
+#. js-lingui-explicit-id
+msgid "history.not-revertable"
+msgstr "Die Änderung an {target} lässt sich hier nicht zurücknehmen: nur die Bearbeitung der Benutzerkonfiguration, und keine, deren Wert ein Geheimnis war oder vorher nicht gesetzt."
 
 #. js-lingui-explicit-id
 msgid "run.unknown"

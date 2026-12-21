@@ -1,7 +1,6 @@
 // How many workers this machine takes now (the watcher's worker cap, docs/watcher/start-order.md#worker-cap): measures each agent session's process tree and the machine's free memory, compressor, swap, CPU use (the load average where CPU use cannot be read) and disk, adds the usage terms of account-usage.mts for each candidate of the run's role and decides with admit(), up to host.json's maxWorkers. Past a hard machine-wide threshold, followUpThrottle() pauses running follow-ups until the readings recover. At a job's end, and once it has waited containers.idleMinutes (idleJobs), it stops the containers the job started (endContainers), so they take no memory from the next workers.
 import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, statfsSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, statfsSync, statSync } from 'node:fs';
 import { availableParallelism, cpus, freemem, homedir, loadavg, totalmem } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { workerTools } from '../providers/session/registry.mts';
@@ -9,14 +8,15 @@ import { burn, nextUsageSamples, parseUsageSamples, snapshotOf, usageNumbers, us
 import type { AccountsConfig } from '../providers/accounts/contract.mts';
 import { readAccounts } from '../providers/accounts/run.mts';
 import type { AgentUsage, Lines, Agent } from '../providers/agent/contract.mts';
+import { writeFileAtomic } from '../shared/atomic-write.mts';
 const { jobContainers, stopContainers } = workerTools;
 
 // The most workers host.json's maxWorkers may allow, and the clamp of "auto".
 export const HARD_MAX = 64;
 // The limit when the machine cannot be read.
-export const FALLBACK = 2;
+const FALLBACK = 2;
 // A new worker's memory before MIN_WORKERS workers were sampled.
-export const SEED = 3 * 2 ** 30;
+const SEED = 3 * 2 ** 30;
 const MIN_WORKERS = 5;
 // Every agent session on the host gives a sample per precheck, so 2000 hold a few dozen prechecks of a busy host.
 const KEPT = 2000;
@@ -42,9 +42,9 @@ export const DEFAULTS: HostConfig = { maxWorkers: 'auto', reservePct: 10, compre
 // shortcut: a sample names its tree by pid, so a reused pid joins two workers' peaks into one; add the start time if that skews the estimate.
 export type Sample = { pid: number; bytes: number; at: number };
 // A start reserved before its worker's session tree was sampled: when its start began and its job.
-export type Reserve = { at: number; job: string };
+type Reserve = { at: number; job: string };
 // swap: the swap readings of the prechecks of the last minute, oldest first, after the newest one older than that; none before the first precheck, which counts as no growth. matched: the session trees that ended a reserve, which end no other.
-export type MemorySamples = { swap: { swapped: number; at: number }[]; reserves: Reserve[]; matched: number[]; samples: Sample[] };
+type MemorySamples = { swap: { swapped: number; at: number }[]; reserves: Reserve[]; matched: number[]; samples: Sample[] };
 // A process tree outside the agent sessions, by its first process's program name.
 export type Tree = { name: string; bytes: number };
 export type LimitedBy = 'ceiling' | 'memory' | 'cpu' | 'load' | 'disk' | UsageTerm['by'];
@@ -179,7 +179,7 @@ export function parseHost(text: string | null): HostConfig {
 }
 
 // worker-memory.json; a missing, empty or corrupt file gives null, so the estimate falls back to the seed.
-export function parseMemorySamples(text: string | null): MemorySamples | null {
+function parseMemorySamples(text: string | null): MemorySamples | null {
   let doc: unknown;
   try { doc = JSON.parse(text ?? ''); } catch { return null; }
   if (!isObject(doc)) return null;
@@ -423,11 +423,9 @@ export function measure(folder: string, agents: Agent[], read: () => Readings = 
 }
 
 const save = (file: string, value: unknown, notes: string[]) => {
-  const temp = `${file}.${randomUUID()}`;
   try {
     mkdirSync(join(file, '..'), { recursive: true, mode: 0o700 });
-    writeFileSync(temp, `${JSON.stringify(value)}\n`, { flag: 'wx' });
-    renameSync(temp, file);
+    writeFileAtomic(file, `${JSON.stringify(value)}\n`);
   } catch (e) { notes.push(`${file} not saved (${(e as NodeJS.ErrnoException).code ?? (e as Error).message})`); }
 };
 

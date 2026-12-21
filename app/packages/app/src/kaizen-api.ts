@@ -8,7 +8,8 @@ import {
   proposalList,
   rubricScores,
   scoreEstimate,
-  scoreTask,
+  scoreTasks,
+  scoreUnscored,
 } from '@cedarloom/use-cases';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -20,7 +21,8 @@ import { scopeOf, windowRead } from './reports-api.ts';
 
 // GET /api/scores and /api/improvements: the rubric scores and the kaizen skill's ranked causes of a window. GET
 // /api/mishaps: the mishap log by cause. GET /api/score/estimate: what grading one task would run and its estimated
-// tokens, without calling the judge. POST /api/score: grades one task's due jobs with the rubric judge.
+// tokens, without calling the judge. GET /api/score/unscored: the same for each finished task without a score row. POST
+// /api/score: grades the due jobs of one or more tasks with the rubric judge.
 export const kaizenRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
   const { answer, output } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -42,8 +44,11 @@ export const kaizenRoutes = (app: FastifyInstance, { exec, version }: Machine): 
   routes.get('/api/score/estimate', estimate, async ({ query }, reply) =>
     answer(reply, await scoreEstimate(exec, query)),
   );
-  const runScore = { schema: { body: BODIES.scoreTask, response: { 200: BODIES.output, ...ERRORS } } };
-  routes.post('/api/score', runScore, async ({ body }, reply) => output(reply, await scoreTask(exec, body)));
+  routes.get('/api/score/unscored', read(BODIES.scoreUnscored), async (_req, reply) =>
+    answer(reply, await scoreUnscored(exec)),
+  );
+  const runScore = { schema: { body: BODIES.scoreTasks, response: { 200: BODIES.output, ...ERRORS } } };
+  routes.post('/api/score', runScore, async ({ body }, reply) => output(reply, await scoreTasks(exec, body)));
 };
 
 // GET /api/proposals: the watcher's local proposals. POST /api/proposals/file files one as an issue in its repository,

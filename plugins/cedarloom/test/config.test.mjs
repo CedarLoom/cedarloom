@@ -578,14 +578,6 @@ test('config: default triggers shape and build: build and shape come from the de
   assert.throws(() => resolved({ flow: { triggers: { ready: { enabled: true } } } }), /flow\.triggers\.ready/);
 });
 
-test('config: readyIssues refused in every layer, its message naming the switch of the default trigger build', () => {
-  for (const [files, message] of [
-    [{ user: { readyIssues: { enabled: true } } }, /: readyIssues: not a setting; the default trigger build starts the issues labelled ready, switched with flow\.triggers\.build\.enabled/],
-    [{ user: { repos: { 'owner/repo': { readyIssues: { enabled: false } } } } }, /repos\["owner\/repo"\]\.readyIssues: not a setting; .* switched with repos\["owner\/repo"\]\.flow\.triggers\.build\.enabled/],
-    [{ project: { readyIssues: { enabled: false } } }, /cedarloom\.json: readyIssues: not a setting/],
-  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
-});
-
 test('config: owner layer: an owners section reaches each repository of its owner, ignoring case, between the user and the local config', () => {
   const build = (enabled) => ({ flow: { triggers: { build: { enabled } } } });
   const user = { ...build(false), features: { judge: false }, owners: { Owner: { ...build(true), features: { judge: true }, models: { light: pair('opus', 'high') } } }, repos: { 'owner/off': build(false) } };
@@ -629,12 +621,6 @@ test('config: schedule triggers default: the four default run triggers start off
   assert.throws(() => resolved({ flow: { triggers: { maintain: { flow: 'builtin/build' } } } }), /flow\.triggers\.maintain\.flow: the default trigger maintain takes only enabled, activeHours, timezone, maxRunsPerWindow, models, precheck, at/);
   assert.throws(() => resolved({ flow: { triggers: { maintain: { models: pair('opus', 'huge') } } } }), /flow\.triggers\.maintain\.models\[0\]\.effort: must be one of/);
   assert.throws(() => resolved(undefined, { flow: { triggers: { maintain: { models: pair('opus', 'high') } } } }), /flow\.triggers\.maintain\.models: a project config may not set it/);
-});
-
-test('config: schedules refused: a config that sets schedules is refused, naming the default triggers that replace it', () => {
-  for (const files of [{ user: { schedules: { enabled: true } } }, { project: { schedules: {} } }, { user: { repos: { 'owner/repo': { schedules: {} } } } }]) {
-    assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), /schedules: not a setting; the default triggers .*flow\.triggers\.maintain, .*flow\.triggers\.backlog-merges start the maintain and backlog runs/);
-  }
 });
 
 test('config: labels by role: the user config renames a role, a repository section renames it there, the others keep their defaults', () => {
@@ -720,17 +706,7 @@ test('config: needsHuman never only global: the user config\'s top level sets it
   assert.throws(() => resolved(undefined, { needsHuman: 'never' }), /cedarloom\.json: needsHuman: "never" is set only/);
   assert.throws(() => resolved({ needsHuman: 'bypass' }), /needsHuman: the user config takes only "never" or a level of levels here/);
   assert.throws(() => resolved(undefined, { needsHuman: 'strict' }), /cedarloom\.json: needsHuman: must be one of always, elevated, critical/);
-  assert.throws(() => resolved(undefined, { ownerAsk: 'strict' }), /cedarloom\.json: ownerAsk: not a setting; needsHuman sets the level/);
-  // The old key humanAt is refused in every layer and on every watch entry, and the old value every, each with what to set instead.
-  for (const [user, project, at] of [[{ humanAt: 'never' }, undefined, ''], [{ repos: { 'owner/repo': { humanAt: 'every' } } }, undefined, 'repos\\["owner/repo"\\]\\.'],
-    [{ owners: { owner: { humanAt: 'every' } } }, undefined, 'owners\\["owner"\\]\\.'], [{ watch: { owners: { owner: { humanAt: 'every' } } } }, undefined, 'watch\\.owners\\["owner"\\]\\.'],
-    [{ watch: { owners: { owner: { repos: { 'owner/repo': { humanAt: 'every' } } } } } }, undefined, 'watch\\.owners\\["owner"\\]\\.repos\\["owner/repo"\\]\\.'],
-    [{ watch: { repos: { 'owner/repo': { humanAt: 'critical' } } } }, undefined, 'watch\\.repos\\["owner/repo"\\]\\.'], [undefined, { humanAt: 'every' }, 'cedarloom\\.json: ']]) {
-    assert.throws(() => resolved(user, project), new RegExp(`${at}humanAt: use needsHuman; every is now always`), at);
-  }
   assert.throws(() => resolved(undefined, { needsHuman: 'every' }), /cedarloom\.json: needsHuman: "every" is now "always"/);
-  // Beside another error of its watch entry, both are named, and the old key is no key the entry takes.
-  assert.throws(() => resolved({ watch: { repos: { 'owner/repo': { humanAt: 'every', prio: 1 } } } }), (e) => /humanAt: use needsHuman/.test(e.message) && /\.prio: unknown key, expected one of (?!.*humanAt)/.test(e.message));
   assert.throws(() => resolved({ watch: { repos: { 'owner/repo': { needsHuman: 'every' } } } }), /watch\.repos\["owner\/repo"\]\.needsHuman: "every" is now "always"/);
 });
 
@@ -1040,6 +1016,16 @@ test('config: notify.ntfy and notify.heartbeat are https URLs and containerEngin
     [{ project: { notify: { ntfy: 'https://ntfy.sh/topic' } } }, /cedarloom\.json: notify: user-only/],
     [{ user: { containerEngine: 'kubectl' } }, /containerEngine: must be "podman" or "docker"/],
     [{ project: { containerEngine: 'podman' } }, /cedarloom\.json: containerEngine: user-only/],
+  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+});
+
+test('config: modelServers maps an OpenCode provider id other than colab to an extension\'s model server, in the user config only', () => {
+  assert.deepEqual(resolveConfig({ ...setup({ user: { modelServers: { gpu: 'gpu-ext/vllm' } } }), repo: 'owner/repo' }).modelServers, { gpu: 'gpu-ext/vllm' });
+  for (const [files, message] of [
+    [{ user: { modelServers: { colab: 'colab/colab' } } }, /modelServers: "?colab"? is no OpenCode provider id, or names colab/],
+    [{ user: { modelServers: { gpu: 'gpu-ext/vllm/x' } } }, /modelServers\.gpu: must be a model server of an approved extension/],
+    [{ user: { modelServers: ['gpu-ext/vllm'] } }, /modelServers: must map an OpenCode provider id/],
+    [{ project: { modelServers: { gpu: 'gpu-ext/vllm' } } }, /cedarloom\.json: modelServers: user-only/],
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
@@ -1538,7 +1524,37 @@ test('resolveProviders warns on a refused user config and applies the default pr
   try {
     const refused = { providers: { repository: 'gitlab' }, ownerAsk: true };
     assert.equal(resolveProviders(setup({ user: refused })).repository, 'github');
-    assert.match(lines.join('\n'), /^warning: user config refused, the default providers apply: .*cedarloom\.json: ownerAsk: not a setting/);
-    assert.throws(() => resolveProviders(setup({ project: { ownerAsk: true } })), /cedarloom\.json: ownerAsk/);
+    assert.match(lines.join('\n'), /^warning: user config refused, the default providers apply: .*cedarloom\.json: ownerAsk: unknown key/);
+    assert.throws(() => resolveProviders(setup({ project: { needsHuman: 'strict' } })), /cedarloom\.json: needsHuman/);
   } finally { mock.restoreAll(); }
+});
+
+test('decisions target: defaults to off, accepts repo across layers, and refuses any other value', () => {
+  const def = resolveConfig(setup());
+  assert.deepEqual(def.decisions, { target: 'off' });
+  assert.equal(def.sources['decisions.target'], 'default');
+
+  const inUser = resolveConfig(setup({ user: { decisions: { target: 'repo' } } }));
+  assert.deepEqual(inUser.decisions, { target: 'repo' });
+  assert.equal(inUser.sources['decisions.target'], 'user');
+
+  const inProject = resolveConfig(setup({ project: { decisions: { target: 'repo' } } }));
+  assert.deepEqual(inProject.decisions, { target: 'repo' });
+  assert.equal(inProject.sources['decisions.target'], 'project');
+
+  const overridden = resolveConfig({
+    ...setup({ user: { repos: { 'owner/repo': { decisions: { target: 'repo' } } } }, project: { decisions: { target: 'off' } } }),
+    repo: 'owner/repo',
+  });
+  assert.deepEqual(overridden.decisions, { target: 'off' });
+  assert.equal(overridden.sources['decisions.target'], 'project');
+
+  for (const [files, message] of [
+    [{ user: { decisions: { target: 'vault' } } }, /decisions\.target: must be one of off, repo/],
+    [{ project: { decisions: { target: 'vault' } } }, /cedarloom\.json: decisions\.target: must be one of off, repo/],
+    [{ user: { decisions: { target: 'wiki' } } }, /decisions\.target: must be one of off, repo/],
+    [{ project: { decisions: { target: true } } }, /cedarloom\.json: decisions\.target: must be one of off, repo/],
+    [{ user: { decisions: { target: 1 } } }, /decisions\.target: must be one of off, repo/],
+    [{ user: { decisions: 'repo' } }, /decisions: must be an object/],
+  ]) assert.throws(() => resolveConfig(setup(files)), message);
 });

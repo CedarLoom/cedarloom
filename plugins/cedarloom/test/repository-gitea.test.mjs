@@ -5,7 +5,7 @@ import { afterEach, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { forgejoLinks, forgejoRepository, giteaLinks, giteaRepository } from '../providers/tracker/gitea/repository.mts';
 // A branch without rules, as branchRules reads it.
-const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [] };
+const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [], bound: [] };
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/gitea', import.meta.url));
 const load = (name) => {
@@ -156,6 +156,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
   for (const [op, args, expected] of [
     ['webUrl', ['acme/app', { kind: 'pullRequest', number: 12 }], 'https://gitea.example.com/acme/app/pulls/12'],
     ['cloneUrl', ['acme/app'], 'https://gitea.example.com/acme/app.git'],
+    ['origin', [], 'https://gitea.example.com'],
     ['closingLine', ['acme/app', 12], 'Closes acme/app#12'],
     ['parseRepository', ['https://gitea.example.com/acme/app.git'], 'acme/app'],
     ['parseWebUrl', ['https://gitea.example.com/acme/app/pulls/12'], { repo: 'acme/app', kind: 'pullRequest', number: 12 }],

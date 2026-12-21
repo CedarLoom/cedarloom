@@ -72,16 +72,19 @@ const taskEndTime = (taskRef: unknown, tasks: AttentionReads['tasks']): string |
 const jobStartTime = (jobId: unknown, overview: AttentionReads['overview']): string | null =>
   overview?.inProgress.find(({ job }) => job === jobId)?.started ?? null;
 
-// When an item began waiting, where its read carries a time; issue and pull request reads carry no timestamp.
-const timeOf = ({ code, params }: Finding, reads: AttentionReads): string | null => {
-  if (code === 'attention.task-gave-up') return taskEndTime(params['task'], reads.tasks);
-  if (code === 'attention.job-capped' || code === 'attention.job-set-aside') {
-    return jobStartTime(params['job'], reads.overview);
-  }
-  if (code === 'attention.poll-stale') return reads.overview?.health.polled ?? null;
-  if (code === 'attention.watcher-restarted') return reads.runs === null ? null : restartedAt(reads.runs);
-  return null;
+// When an item began waiting, by its code, where its read carries a time; issue and pull request reads carry no timestamp.
+type TimeOf = (params: Finding['params'], reads: AttentionReads) => string | null;
+const jobTime: TimeOf = (params, reads) => jobStartTime(params['job'], reads.overview);
+const TIMES: Partial<Record<Finding['code'], TimeOf>> = {
+  'attention.task-gave-up': (params, reads) => taskEndTime(params['task'], reads.tasks),
+  'attention.job-capped': jobTime,
+  'attention.job-set-aside': jobTime,
+  'attention.health': ({ since }) => (typeof since === 'string' ? since : null),
+  'attention.poll-stale': (_params, reads) => reads.overview?.health.polled ?? null,
+  'attention.watcher-restarted': (_params, reads) => (reads.runs === null ? null : restartedAt(reads.runs)),
 };
+const timeOf = ({ code, params }: Finding, reads: AttentionReads): string | null =>
+  TIMES[code]?.(params, reads) ?? null;
 
 /** Every problem and warning row of the layout as an Inbox row. */
 export const inboxRows = ({ problems, groups }: AttentionLayout, reads: AttentionReads): InboxRow[] => [

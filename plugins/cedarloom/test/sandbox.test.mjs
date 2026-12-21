@@ -425,7 +425,7 @@ async function appFixture(t) {
   const fake = fakeSrt(join(s.root, 'srt-run'), '0.0.83', { run: true });
   const mint = { client: CLIENT, key: privateKey, api: `https://${host}/api/v3`, repo: 'acme/widgets', proxy: {} };
   const runJob = (cli, input) => new Promise((resolve) => {
-    const job = { dir, worktree, plugin: PLUGIN, scripts: PLUGIN, plugins: [], read: [], configHome: s.configHome, domains: ['example.org'], program: fake.cli, git: { gh, name: 't', email: 't@example.com' } };
+    const job = { dir, worktree, plugin: PLUGIN, scripts: PLUGIN, plugins: [], read: [], configHome: s.configHome, domains: ['example.org'], program: fake.cli, git: { gh, name: 't', email: 't@example.com', provider: 'github', origin: 'https://github.com' } };
     writeFileSync(join(dir, 'output.jsonl'), '');
     const runner = spawn(process.execPath, [PLAIN, 'run', join(dir, 'output.jsonl'), cli, JSON.stringify({ agent: 'claude', mode: 'auto' }), 'srt', JSON.stringify(job)], { cwd: dir, env: { PATH: '/usr/bin:/bin', HOME: join(s.root, 'home'), GH_HOST: host, NODE_EXTRA_CA_CERTS: env.NODE_EXTRA_CA_CERTS }, stdio: ['pipe', 'ignore', 'pipe'] });
     let stderr = '';
@@ -772,7 +772,7 @@ test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\
   writeFileSync(config, JSON.stringify({ rules: { extra: rules }, repos: { 'acme/app': { rules: { extra: local } }, 'acme/web': { rules: { extra: `${configHome}/cedarloom/./acme-app.md` } } } }));
   // Each file once, so a container engine never sees two mounts at one target.
   assert.deepEqual(configFiles(configHome).map((f) => f.at), [config, rules, local]);
-  const job = { dir, worktree, plugin: PLUGIN, scripts: PLUGIN, plugins: [other], read: [], configHome, domains: ['models.example.com'], program: fake.cli, git: { gh, name: 'Owner Name', email: 'owner@example.com' } };
+  const job = { dir, worktree, plugin: PLUGIN, scripts: PLUGIN, plugins: [other], read: [], configHome, domains: ['models.example.com'], program: fake.cli, git: { gh, name: 'Owner Name', email: 'owner@example.com', provider: 'github', origin: 'https://github.com' } };
   assert.throws(() => srt.wrap({ file: cli, args: [], env: host }, job), /needs its Claude token/);
   // srt by its link, which a change of the link would send elsewhere, and no srt at all.
   for (const program of [join(fake.bin, 'srt'), undefined]) assert.throws(() => srt.wrap({ file: cli, args: [], env: host }, { ...job, program }, WRAP_TOKENS), /is not the real srt file the start checked/);
@@ -820,10 +820,17 @@ test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\
   assert.deepEqual(settingsFile(join(dir, 'srt.json'))[1].network, { allowedDomains: [], deniedDomains: [], httpProxyPort: 4321 });
   // A GitHub Enterprise Server host keeps GH_HOST and takes the GitHub token as GH_ENTERPRISE_TOKEN, which gh reads there; a ghe.com
   // host takes it as GH_TOKEN.
-  const enterprise = srt.wrap({ file: cli, args: [], env: { ...host, GH_HOST: 'git.example.com' } }, job, WRAP_TOKENS).env;
+  const enterprise = srt.wrap({ file: cli, args: [], env: { ...host, GH_HOST: 'git.example.com' } }, { ...job, git: { ...job.git, origin: 'https://git.example.com' } }, WRAP_TOKENS).env;
   assert.deepEqual([enterprise.GH_HOST, enterprise.GH_ENTERPRISE_TOKEN, enterprise.GH_TOKEN, enterprise.GIT_CONFIG_KEY_1], ['git.example.com', TOKENS.github, undefined, 'credential.https://git.example.com.helper']);
   const cloud = srt.wrap({ file: cli, args: [], env: { ...host, GH_HOST: 'acme.ghe.com' } }, job, WRAP_TOKENS).env;
   assert.deepEqual([cloud.GH_TOKEN, cloud.GH_ENTERPRISE_TOKEN], [TOKENS.github, undefined]);
+  // On another provider's host, git's helper answers with that provider's token from the variable the worker holds it in, for that host
+  // alone; no git setting holds the token.
+  const gitlab = srt.wrap({ file: cli, args: [], env: host }, { ...job, git: { ...job.git, provider: 'gitlab', origin: 'https://gitlab.example.com:8443' } }, { ...WRAP_TOKENS, providers: { gitlab: 'glpat-secret' } }).env;
+  assert.equal(Object.entries(gitlab).some(([k, v]) => k.startsWith('GIT_CONFIG') && v.includes('glpat-secret')), false);
+  const fill = (url) => spawnSync('/usr/bin/git', ['credential', 'fill'], { input: `url=${url}\n\n`, encoding: 'utf8', env: { ...Object.fromEntries(Object.entries(gitlab).filter(([k]) => k.startsWith('GIT_CONFIG') || k === 'GITLAB_TOKEN')), PATH: '/usr/bin:/bin', HOME: root, GIT_TERMINAL_PROMPT: '0' } });
+  assert.match(fill('https://gitlab.example.com:8443/acme/app.git').stdout, /^username=oauth2\npassword=glpat-secret$/m);
+  for (const url of ['https://github.com/acme/app.git', 'https://gitlab.example.com/acme/app.git', 'https://other.example.com:8443/acme/app.git']) assert.doesNotMatch(fill(url).stdout, /password=/, url);
   // A token of a provider the registry does not list, as a stray variable name, starts nothing.
   assert.throws(() => srt.wrap({ file: cli, args: [], env: host }, job, { ...WRAP_TOKENS, providers: { LD_PRELOAD: '/tmp/x.dylib' } }), /LD_PRELOAD is no repository or issue provider/);
   // The job's removal takes srt's temp folder, and a link in its place goes nowhere: the folder it points at stays.
@@ -849,7 +856,7 @@ test('step output read srt: a worker reads the folders of earlier steps\' output
   for (const file of [gh, cli]) writeFileSync(file, '#!/bin/sh\n', { mode: 0o755 });
   const outputs = join(root, 'run.out', 'review');
   mkdirSync(outputs, { recursive: true });
-  const job = { dir, worktree, plugin: PLUGIN, scripts: PLUGIN, plugins: [], read: [], configHome: join(root, 'config'), outputs: [outputs], domains: ['models.example.com'], program: fake.cli, git: { gh, name: 'Owner Name', email: 'owner@example.com' } };
+  const job = { dir, worktree, plugin: PLUGIN, scripts: PLUGIN, plugins: [], read: [], configHome: join(root, 'config'), outputs: [outputs], domains: ['models.example.com'], program: fake.cli, git: { gh, name: 'Owner Name', email: 'owner@example.com', provider: 'github', origin: 'https://github.com' } };
   srt.wrap({ file: cli, args: [], env: { PATH: join(root, 'tools') } }, job, WRAP_TOKENS);
   const { filesystem } = settingsFile(join(dir, 'srt.json'))[1];
   assert.ok(filesystem.allowRead.includes(outputs), JSON.stringify(filesystem.allowRead));
@@ -868,7 +875,7 @@ test('sandbox: Jira worker identity forwards JIRA_EMAIL alongside JIRA_URL and c
   writeFileSync(join(dir, 'signing', 'key'), 'key\n', { mode: 0o400 });
   const fake = fakeSrt(join(root, 'srt'), '0.0.83');
   const gh = join(bin, 'gh'), cli = join(bin, 'claude');
-  const job = { dir, worktree, plugin: PLUGIN, scripts: PLUGIN, plugins: [], read: [], configHome: join(root, 'config'), domains: ['models.example.com'], program: fake.cli, git: { gh, name: 'Owner Name', email: 'owner@example.com' } };
+  const job = { dir, worktree, plugin: PLUGIN, scripts: PLUGIN, plugins: [], read: [], configHome: join(root, 'config'), domains: ['models.example.com'], program: fake.cli, git: { gh, name: 'Owner Name', email: 'owner@example.com', provider: 'github', origin: 'https://github.com' } };
   const host = {
     PATH: bin,
     JIRA_URL: 'https://acme.atlassian.net',
@@ -1034,6 +1041,8 @@ test('sandbox: job clone survives shared gc: with its base gone from the clone a
   const state = join(root, 'state');
   // prepareJob makes the job's clone; the launch writes job.json as plain's does.
   const writeJob = (s) => writeFileSync(join(s.dir, 'job.json'), JSON.stringify({ job: s.job, pid: 2 ** 22 + 1, started: 'never', repo: s.repo, worktree: s.worktree, gitDir: s.gitDir, branch: s.branch, agent: 'claude', sandbox: 'srt' }));
+  // On another host a sandboxed worker pushes over https to its provider's host alone, so this clone's local origin is refused at start.
+  assert.throws(() => startJob(['--repo', clone, '--branch', 'feat', '--base', 'base', '--brief-file', join(root, 'brief.md'), '--agent', 'claude', '--permission-mode', 'auto'], join(state, 'cedarloom', 'session', 'plain'), [], writeJob, [], () => ({ clone: true, provider: 'gitlab' })), (e) => e.refused === true && /^refused start: a sandboxed worker pushes over https to https:\/\/gitlab\.com alone, /.test(e.message));
   const { job: id, worktree } = startJob(['--repo', clone, '--branch', 'feat', '--base', 'base', '--brief-file', join(root, 'brief.md'), '--agent', 'claude', '--permission-mode', 'auto'], join(state, 'cedarloom', 'session', 'plain'), [], writeJob, [], () => ({ clone: true, provider: 'github' }));
   writeFileSync(join(worktree, 'work.txt'), 'work\n');
   gitAt(worktree)('add', 'work.txt');
@@ -1110,7 +1119,7 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran inside","followUps":[]}
   // The job's clone has the clone's remote-tracking refs and origin/HEAD, not its local branches.
   assert.deepEqual([gitAt(worktree)('for-each-ref', '--format=%(refname)', 'refs/remotes/').toString().trim().split('\n'), gitAt(worktree)('symbolic-ref', 'refs/remotes/origin/HEAD').toString().trim()], [['refs/remotes/origin/HEAD', 'refs/remotes/origin/main'], 'refs/remotes/origin/main']);
   assert.equal(gitAt(clone)('worktree', 'list', '--porcelain').toString().split('\n').filter((l) => l.startsWith('worktree ')).length, 1);
-  const job = { dir: join(root, 'state', 'cedarloom', 'session', 'plain', id), worktree, plugin: PLUGIN, scripts: PLUGIN, plugins: [], read: [], configHome: config, domains: [], program, git: { gh: join(bin, 'gh'), name: 't', email: 't@example.com' } };
+  const job = { dir: join(root, 'state', 'cedarloom', 'session', 'plain', id), worktree, plugin: PLUGIN, scripts: PLUGIN, plugins: [], read: [], configHome: config, domains: [], program, git: { gh: join(bin, 'gh'), name: 't', email: 't@example.com', provider: 'github', origin: 'https://github.com' } };
 
   // Each probe is an argv: run drops the --plugin-dir options wrap gives the CLI and runs the rest; put writes x to the file $1, after
   // making its folder; open opens the file $1 for reading; forge plants a forged object under origin's next tip in the job's own git.
@@ -1425,7 +1434,7 @@ echo '{"type":"result","session_id":"${SESSION}"}'
   const run = script('run', 'while [ "$1" = --plugin-dir ]; do shift 2; done\nexec "$@"');
   const put = script('put', 'printf x >> "$1"');
   const fill = script('fill', "printf 'protocol=https\\nhost=github.com\\n\\n' | GIT_TERMINAL_PROMPT=0 /usr/bin/git credential fill");
-  const job = { dir, worktree, plugin: PLUGIN, scripts: PLUGIN, plugins: [], read: [sh], configHome: config, domains: ['example.org'], program, git: { gh: GH, name: 'Owner Name', email: 'owner@example.com' } };
+  const job = { dir, worktree, plugin: PLUGIN, scripts: PLUGIN, plugins: [], read: [sh], configHome: config, domains: ['example.org'], program, git: { gh: GH, name: 'Owner Name', email: 'owner@example.com', provider: 'github', origin: 'https://github.com' } };
   const inBox = (argv) => new Promise((resolve) => {
     const c = srt.wrap({ file: run, args: argv, env: { PATH: SYSTEM } }, job, WRAP_TOKENS);
     const child = spawn(c.file, c.args, { cwd: worktree, env: c.env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -1596,7 +1605,7 @@ test('sandbox: a container sandbox worker with a GitHub App token runs the job\'
   const cli = join(bin, 'claude');
   writeFileSync(cli, `#!/bin/sh\ncommand -v gh > '${join(root, 'gh.txt')}'\n`, { mode: 0o755 });
   const engine = realpathSync(join(bin, 'podman'));
-  const job = { dir, worktree, repo: root, plugin: PLUGIN, scripts: PLUGIN, plugins: [], read: [], configHome, domains: [], program: engine, git: { gh: 'gh', name: 't', email: 't@example.com' } };
+  const job = { dir, worktree, repo: root, plugin: PLUGIN, scripts: PLUGIN, plugins: [], read: [], configHome, domains: [], program: engine, git: { gh: 'gh', name: 't', email: 't@example.com', provider: 'github', origin: 'https://github.com' } };
   const c = podman.wrap({ file: cli, args: [], env: { PATH: process.env.PATH } }, job, { ...WRAP_TOKENS, app: true });
   const spec = JSON.parse(c.args.at(-1));
   assert.ok(spec.mounts.includes(`type=bind,source=${realpathSync(join(dir, 'app'))},target=${join(dir, 'app')},readonly`), JSON.stringify(spec.mounts));
@@ -1617,7 +1626,7 @@ test('step output read container: a worker\'s container binds the folders of ear
   writeFileSync(join(dir, 'container.json'), JSON.stringify({ id: 'container-id', user: 'dev', folder: worktree, arch: 'x64' }));
   for (const [name, box] of [['podman', podman], ['docker', docker]]) {
     fakeEngine(bin, join(root, `${name}.log`), name);
-    const job = { dir, worktree, repo: root, plugin: PLUGIN, scripts: PLUGIN, plugins: [], read: [], configHome, outputs: [outputs], domains: [], program: realpathSync(join(bin, name)), git: { gh: 'gh', name: 't', email: 't@example.com' } };
+    const job = { dir, worktree, repo: root, plugin: PLUGIN, scripts: PLUGIN, plugins: [], read: [], configHome, outputs: [outputs], domains: [], program: realpathSync(join(bin, name)), git: { gh: 'gh', name: 't', email: 't@example.com', provider: 'github', origin: 'https://github.com' } };
     const spec = JSON.parse(box.wrap({ file: join(bin, 'claude'), args: [], env: { PATH: process.env.PATH } }, job, WRAP_TOKENS).args.at(-1));
     assert.deepEqual(spec.mounts.filter((m) => m.includes(outputs)), [`type=bind,source=${outputs},target=${outputs},readonly`], name);
     // A folder named through a link is mounted at the name the worker's text gives.

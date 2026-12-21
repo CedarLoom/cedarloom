@@ -170,6 +170,8 @@ function githubBranchRules(read: <T>(path: string, jq: string) => T[], repo: str
     r.approvals = Math.max(r.approvals, approvals);
     r.codeOwners ||= codeOwners; r.lastPushApproval ||= lastPush; r.resolvedThreads ||= threads;
   };
+  // An app id above 0 binds the check to that app; null and -1 (classic protection's "any source") bind none.
+  const bind = (check: string, app?: number | null) => { if (app != null && app > 0 && !r.bound.some((b) => b.check === check && b.app === app)) r.bound.push({ check, app }); };
   const least = (a: number | null, b: number) => (a === null ? b : Math.min(a, b));
   for (const { type, ruleset_id, parameters: p = {} } of all) {
     if (ruleset_id !== undefined && exempt.has(ruleset_id)) continue;
@@ -180,7 +182,9 @@ function githubBranchRules(read: <T>(path: string, jq: string) => T[], repo: str
       case 'non_fast_forward': r.noForcePush = true; break;
       case 'deletion': r.noDeletion = true; break;
       case 'merge_queue': r.queue = { kind: 'queue', method: mergeMethodOf(p['merge_method']), groupSize: Number(p['max_entries_to_merge']) || null, timeoutMinutes: Number(p['check_response_timeout_minutes']) || null }; break;
-      case 'required_status_checks': r.requiredChecks.push(...((p['required_status_checks'] ?? []) as { context: string }[]).map((c) => c.context)); break;
+      case 'required_status_checks':
+        for (const c of (p['required_status_checks'] ?? []) as { context: string; integration_id?: number | null }[]) { r.requiredChecks.push(c.context); bind(c.context, c.integration_id); }
+        break;
       case 'commit_message_pattern': r.commitPattern.push(pattern()); break;
       case 'branch_name_pattern': r.branchPattern.push(pattern()); break;
       case 'file_path_restriction': r.pathLimits.paths.push(...(p['restricted_file_paths'] as string[] ?? [])); break;
@@ -197,9 +201,12 @@ function githubBranchRules(read: <T>(path: string, jq: string) => T[], repo: str
     }
   }
   // The branch read shows classic protection's required checks to anyone who reads the repository; enforcement off requires none.
-  const [branchRead] = read<{ protected: boolean; checks: { enforcement_level?: string; contexts?: string[] } }>(at, '{protected, checks: (.protection.required_status_checks // {})}');
+  const [branchRead] = read<{ protected: boolean; checks: { enforcement_level?: string; contexts?: string[]; checks?: { context: string; app_id?: number | null }[] } }>(at, '{protected, checks: (.protection.required_status_checks // {})}');
   const { protected: guarded = false, checks = {} } = branchRead ?? {};
-  if (checks.enforcement_level !== 'off') r.requiredChecks.push(...checks.contexts ?? []);
+  if (checks.enforcement_level !== 'off') {
+    r.requiredChecks.push(...checks.contexts ?? []);
+    for (const c of checks.checks ?? []) bind(c.context, c.app_id);
+  }
   if (guarded) {
     let c: Classic | undefined;
     // 404 "Branch not protected": rulesets alone protect it.
@@ -228,8 +235,8 @@ const UNRESOLVED = `.data.repository.pullRequest.reviewThreads.nodes[] | select(
 const RESOLVE = 'mutation($id: ID!) { resolveReviewThread(input: { threadId: $id }) { thread { id } } }';
 // A check context of the GraphQL API: a check run, or a commit status (context), and that check in the contract's shape. A status is
 // pending while PENDING or EXPECTED, else completed with its state as conclusion (SUCCESS, FAILURE, ERROR).
-type Context = { name?: string; status?: string; conclusion?: string | null; startedAt?: string | null; completedAt?: string | null; detailsUrl?: string | null; checkSuite?: { app?: { slug: string } | null; workflowRun: { databaseId: number; workflow: { name: string } } | null } | null; context?: string; state?: string; createdAt?: string; targetUrl?: string | null; creator?: { kind: string; login: string } | null };
-const CONTEXT = '... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { app { slug } workflowRun { databaseId workflow { name } } } } ... on StatusContext { context state createdAt targetUrl creator { kind: __typename login } }';
+type Context = { name?: string; status?: string; conclusion?: string | null; startedAt?: string | null; completedAt?: string | null; detailsUrl?: string | null; checkSuite?: { app?: { slug: string; databaseId: number | null } | null; workflowRun: { databaseId: number; workflow: { name: string } } | null } | null; context?: string; state?: string; createdAt?: string; targetUrl?: string | null; creator?: { kind: string; login: string } | null };
+const CONTEXT = '... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { app { slug databaseId } workflowRun { databaseId workflow { name } } } } ... on StatusContext { context state createdAt targetUrl creator { kind: __typename login } }';
 const checkOf = (c: Context): Check => {
   if (c.context !== undefined) {
     const pending = ['PENDING', 'EXPECTED'].includes(c.state ?? '');
@@ -239,7 +246,7 @@ const checkOf = (c: Context): Check => {
   const run = c.checkSuite?.workflowRun;
   // databaseId may be null: the run's id then comes from its details URL, so ownChecks still asks which repository's head it ran on.
   const link = githubLinks.parseWebUrl(c.detailsUrl ?? '');
-  return { name: c.name ?? '', workflow: run?.workflow.name ?? '', state: done ? 'completed' : 'pending', conclusion: done ? c.conclusion ?? null : null, runId: run?.databaseId ?? (link?.kind === 'run' ? link.number : null), startedAt: c.startedAt ?? '', completedAt: c.completedAt ?? '', url: c.detailsUrl ?? '', by: c.checkSuite?.app ? `app/${c.checkSuite.app.slug}` : null };
+  return { name: c.name ?? '', workflow: run?.workflow.name ?? '', state: done ? 'completed' : 'pending', conclusion: done ? c.conclusion ?? null : null, runId: run?.databaseId ?? (link?.kind === 'run' ? link.number : null), startedAt: c.startedAt ?? '', completedAt: c.completedAt ?? '', url: c.detailsUrl ?? '', by: c.checkSuite?.app ? `app/${c.checkSuite.app.slug}` : null, ...(c.checkSuite?.app?.databaseId ? { appId: c.checkSuite.app.databaseId } : {}) };
 };
 const CONTEXTS = `query($owner: String!, $name: String!, $oid: GitObjectID!, $endCursor: String) { repository(owner: $owner, name: $name) { object(oid: $oid) { ... on Commit { statusCheckRollup { contexts(first: 100, after: $endCursor) { nodes { ${CONTEXT} } pageInfo { hasNextPage endCursor } } } } } } }`;
 // shortcut: 20 pull requests and the first 100 checks of each; read more once a check that runs on pull requests only now and then (a path filter) goes uncounted.
@@ -317,6 +324,7 @@ const path = (page: Page) => {
 export const githubLinks: RepositoryLinks = {
   webUrl: (repo, page) => `https://${host()}/${repo}/${path(page)}`,
   cloneUrl: (repo) => `https://${host()}/${repo}.git`,
+  origin: () => `https://${host()}`,
   closingLine: (repo, n) => `Closes ${repo}#${n}`,
   // As gh reads a remote: a URL with a scheme, or the scp form [user@]host:path, whose path is exactly owner/repo once the slashes
   // around it and a .git suffix are dropped. An scp host without a dot, or gh's host with a -suffix, is an ssh alias of it.

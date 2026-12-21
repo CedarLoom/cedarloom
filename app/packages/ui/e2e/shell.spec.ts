@@ -5,7 +5,7 @@ import {
   accessible,
   viewLink,
   opened,
-  changesWith,
+  viewWith,
   compared,
   machine,
   usage,
@@ -109,7 +109,7 @@ const DRAWER_LINKS = [
   'Inbox',
   'Board',
   'Projects',
-  'Changes',
+  'History',
   'Tasks',
   'Cost',
   'Flows',
@@ -133,22 +133,22 @@ test('the token in the fragment opens the session, leaves the address and each v
   await page.goto(target.url);
   await expect(page).toHaveURL(new URL('/', target.url).href);
   await expect(viewLink(page, 'Home')).toHaveAttribute('aria-current', 'page');
-  await viewLink(page, 'Changes').click();
-  await expect(page.getByRole('heading', { name: 'Watched clones' })).toBeVisible();
+  await viewLink(page, 'History').click();
+  await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'History' })).toBeVisible();
   await accessible(page);
   await opened(page, '/bench', 'Bench');
   await accessible(page);
-  await opened(page, '/changes', 'Changes');
+  await opened(page, '/history', 'History');
   // A view's link changes the URL, and Back returns to the view before it.
   await viewLink(page, 'Bench').click();
   await expect(page).toHaveURL(new URL('/bench', target.url).href);
   await page.goBack();
-  await expect(viewLink(page, 'Changes')).toHaveAttribute('aria-current', 'page');
+  await expect(viewLink(page, 'History')).toHaveAttribute('aria-current', 'page');
   // The printed link opened again: its token is spent, the cookie of the first opening holds.
   const again = await page.context().newPage();
   await again.goto(target.url);
-  await viewLink(again, 'Changes').click();
-  await expect(again.getByRole('heading', { name: 'Watched clones' })).toBeVisible();
+  await viewLink(again, 'History').click();
+  await expect(again.getByRole('main').getByRole('heading', { level: 1, name: 'History' })).toBeVisible();
 });
 
 test.describe('with a browser that prefers German', () => {
@@ -170,7 +170,7 @@ test('without the token the session is refused and no view renders', async ({ pa
 });
 
 test('a view whose script does not load shows an alert in the shell that takes the focus', async ({ page }) => {
-  await changesWith(page, {});
+  await viewWith(page, {});
   // Wait for the shell and its shared chunks (such as settings-tab-*) to load before aborting the lazy settings chunk.
   await expect(viewLink(page, 'Settings')).toBeVisible();
   await page.route('**/assets/settings-*.js', (route) => route.abort());
@@ -184,7 +184,7 @@ test.describe('the usage chip in UTC', () => {
 
   test('the top bar has one usage chip for every agent, whose card meters each account', async ({ page }) => {
     await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
-    await changesWith(page, { ...machine, ...dashboards, 'GET /api/usage': () => [200, limitedUsage] }, '/');
+    await viewWith(page, { ...machine, ...dashboards, 'GET /api/usage': () => [200, limitedUsage] }, '/');
     const bar = page.getByRole('region', { name: 'Status' });
     // The chip names the most constrained agent; its card meters each account of Claude, its section after Codex's.
     const usageChip = bar.getByRole('link', { name: /^Codex limited until 7:30 AM/ });
@@ -210,7 +210,7 @@ test.describe('in UTC', () => {
 
   test('the top bar shows the watcher and what waits for you on every view', async ({ page }) => {
     await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
-    await changesWith(
+    await viewWith(
       page,
       {
         ...machine,
@@ -256,7 +256,7 @@ test('the sidebar footer stays pinned at short heights and exposes the GitHub li
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await changesWith(page, { ...machine, ...dashboards, 'GET /api/cli/compat': () => [200, compatOk] }, '/');
+  await viewWith(page, { ...machine, ...dashboards, 'GET /api/cli/compat': () => [200, compatOk] }, '/');
   expect((await page.getByRole('heading', { name: 'Factory' }).boundingBox())?.y).toBeLessThan(900);
   const links = page.getByRole('navigation', { name: 'GitHub' });
   await expect(links.getByRole('link')).toHaveText(['GitHub', "What's new", 'Report a bug']);
@@ -298,7 +298,7 @@ test('in tables numbers align right, an empty cell reads none and references lin
       },
     ],
   };
-  await changesWith(page, { ...machine, ...dashboards, 'GET /api/config': () => [200, fixes] }, '/settings?tab=config');
+  await viewWith(page, { ...machine, ...dashboards, 'GET /api/config': () => [200, fixes] }, '/settings?tab=config');
   await expect(
     page.getByRole('group', { name: 'features.monitor' }).getByRole('button', { name: /Set recommended/ }),
   ).toBeVisible();
@@ -333,7 +333,7 @@ test('at phone width a top bar opens the views in a drawer, and the views read i
   // Without motion the drawer opens at once: axe would measure the contrast of a half faded one.
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 375, height: 740 });
-  await changesWith(page, machine, '/settings?tab=config');
+  await viewWith(page, machine, '/settings?tab=config');
   await expect(page.getByRole('group', { name: 'features.monitor' })).toBeVisible();
   // One band: the views and the filter wait in the drawer.
   await expect(page.getByRole('navigation', { name: 'Views' })).toHaveCount(0);
@@ -367,14 +367,14 @@ test('the views group into Work, Monitor and Setup, the main content takes the f
   page,
 }) => {
   await page.emulateMedia({ colorScheme: 'light' });
-  await changesWith(page, dashboards, '/');
+  await viewWith(page, dashboards, '/');
   const nav = page.getByRole('navigation', { name: 'Views' });
   await expect(nav.getByRole('group', { name: 'Work' }).getByRole('link')).toHaveText([
     'Home',
     'Inbox 2',
     'Board',
     'Projects',
-    'Changes',
+    'History',
     'Tasks',
     'Cost',
     'Flows',
@@ -407,7 +407,7 @@ test('never banner: every view shows a compact needsHuman badge in the top bar l
   page,
 }) => {
   let never = true;
-  await changesWith(page, { 'GET /api/needs-human-never': () => [200, { never }] });
+  await viewWith(page, { 'GET /api/needs-human-never': () => [200, { never }] });
   const badge = page.getByRole('region', { name: 'Status' }).getByRole('link', { name: 'needsHuman: never' });
   await expect(badge).toBeVisible();
   await accessibleInBoth(page);

@@ -4,7 +4,7 @@
 // No agent runs, and no command of the repository runs on this host: only git, node, the dev container CLI and the container engine
 // do. Its result goes to <job folder>/.cedarloom/result.json, out of the container's reach.
 import { spawnSync } from 'node:child_process';
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { POINTS } from '../../core/flow.mts';
 import { hookFreeGit } from '../../core/git.mts';
@@ -14,6 +14,7 @@ import { git, regenerateSpec, workerEnv } from './plain.mts';
 import { RESULT } from './worker-files.mts';
 import { jobContainers, stopContainers } from './containers.mts';
 import { requireProgram } from '../../core/lock.mts';
+import { writeFileAtomic } from '../../shared/atomic-write.mts';
 
 // Each command, the dev container's start and the gate stop after this long.
 const STEP = POINTS['followUp.conflict'].timeout * 1000;
@@ -105,8 +106,7 @@ function regenerate(dir: string, branch: string, worktree: string, g: Git, head:
 function write(dir: string, result: { summary: string; reason: null } | { reason: string }) {
   const file = join(dir, RESULT);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(`${file}.tmp`, `${JSON.stringify(result)}\n`);
-  renameSync(`${file}.tmp`, file);
+  writeFileAtomic(file, `${JSON.stringify(result)}\n`);
 }
 
 // A stop's SIGTERM ends the running step; the script then resets the worktree and writes its result before the stop's SIGKILL.

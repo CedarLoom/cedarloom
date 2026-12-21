@@ -41,7 +41,8 @@ else if (ctl.origin && args[0] === 'pr' && args[1] === 'view') out({ number: 7, 
 else if (ctl.origin && args[0] === 'api' && args[1] === 'graphql' && args.join(' ').includes('statusCheckRollup')) { for (const c of ctl.checks ?? []) out(c); }
 else out('[]');
 `, { mode: 0o755 });
-export const gh = (ctl) => { writeFileSync(join(root, 'gh.json'), JSON.stringify(ctl)); writeFileSync(join(root, 'gh.log'), ''); };
+// New answers drop the branch rules the watcher kept from the old ones (watcher/branch-rules.mts).
+export const gh = (ctl) => { rmSync(join(root, 'state', 'cedarloom', 'watcher', 'branch-rules.json'), { force: true }); writeFileSync(join(root, 'gh.json'), JSON.stringify(ctl)); writeFileSync(join(root, 'gh.log'), ''); };
 process.env.PATH = `${ghBin}${delimiter}${process.env.PATH}`;
 // A session provider that starts worker job-<n> in the worktree its caller names, keeping its brief as brief-<job>, or continues a
 // worker as job-<n> in its worktree, logging each start, continue and stop, and refuses one in a worktree that
@@ -80,7 +81,7 @@ if (args[0] === 'start') {
 }
 `);
 export const status = (job, s) => writeFileSync(join(root, `status-${job}.json`), JSON.stringify(s));
-export const { advanceFlowRun, flowWorktree, openFlowRuns, pickAt, pickTemplate, RERUN_ASKED, startFlowRun, stopFlowRun } = await import('../watcher/flow-runner.mts');
+export const { advanceFlowRun, flowWorktree, localSteps, openFlowRuns, pickAt, pickTemplate, RERUN_ASKED, startFlowRun, stopFlowRun } = await import('../watcher/flow-runner.mts');
 export const { resolveConfig } = await import('../core/config.mts');
 export const { acquireClaim, appendEvent, readJournal, recordArtifact, reduceRun, releaseClaim } = await import('../core/journal.mts');
 export const { cycle } = await import('../watcher/cedarloom.mts');

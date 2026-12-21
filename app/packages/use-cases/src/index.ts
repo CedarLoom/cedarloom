@@ -1,4 +1,3 @@
-export { apply, StepFailed } from './apply.ts';
 export { benchRuns, stateOf as benchRunState } from './bench-runs.ts';
 export {
   agentRoleSet,
@@ -30,6 +29,7 @@ export {
   resources,
   resourcesPast,
   runCliFix,
+  healthReport,
   setupChecks,
   usageReport,
   accountsReport,
@@ -80,7 +80,8 @@ export {
   proposalList,
   rubricScores,
   scoreEstimate,
-  scoreTask,
+  scoreTasks,
+  scoreUnscored,
 } from './kaizen.ts';
 export { gateDecide, runArtifact, runList, runLog, runShow, taskRuns } from './runs.ts';
 export { changeRoots, rootOf, watchedClone } from './change-roots.ts';
@@ -97,21 +98,12 @@ export {
   startIn,
   alive,
 } from './command-runner.ts';
+export { historyEntries, historyRevert } from './history.ts';
 export { extensionRuns } from './extension-run.ts';
 export { readConfigFile } from './config-file.ts';
-export { resolvedStoreDir, stateDir, storeDir } from './state-dir.ts';
-export {
-  type Opened,
-  openChangeView,
-  openStore,
-  type ChangeStore,
-  type ChangeView,
-  type StoreClock,
-} from './store.ts';
-export { changeDiff } from './change-diff.ts';
+export { stateDir } from './state-dir.ts';
+export type { Opened } from './opened.ts';
 export { cedarloomState } from './cedarloom-state.ts';
-export { recover } from './recover.ts';
-export { previewUndo, undo } from './undo.ts';
 export {
   triggerDisable,
   triggerEnable,

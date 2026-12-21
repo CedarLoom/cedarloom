@@ -13,7 +13,7 @@ import {
   WithMarks,
 } from './attention-marks.tsx';
 import { StatusBadge } from './badge.tsx';
-import { Choice } from './choice.tsx';
+import { Choice, WindowChoice } from './choice.tsx';
 import { type ChoiceMade, keptChoices } from './choices-kept.ts';
 import { Listing } from './listing.tsx';
 import { Shown, useAnswer } from './load.tsx';
@@ -104,11 +104,10 @@ const Filters = ({
   choose: (next: ChoicesSearch) => void;
 }): ReactNode => (
   <Group align="flex-end">
-    <Choice
+    <WindowChoice
       name={text('ui.choices.filter', { filter: 'since' })}
-      value={since}
-      values={WINDOWS}
-      label={(value) => text('ui.choices.since', { since: value })}
+      since={since}
+      windows={WINDOWS}
       choose={(value) => choose({ since: value })}
     />
     <Choice

@@ -14,13 +14,15 @@
 // the owner's default in <owner>/.github, and prints where it came from; exit 1 prints why there is none.
 // A "warning:" line (two sentences that may say one fact twice) changes no exit code.
 // Exit 2 on a usage error or a file it cannot read.
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { closeSync, constants, fstatSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { resolveProviders } from '../../../core/config.mts';
 import { hookFreeGit, program } from '../../../core/git.mts';
+import { runGroup } from '../../../core/process-group.mts';
 import { ATTRIBUTION, EM_DASH, EMOJI, EMOTICON, prose, uncommented, words } from '../../../core/question.mts';
 import { hosted, hostProgram, links, REPO_NAME, runner } from '../../../core/registry.mts';
 import type { RepositoryLinks } from '../../../providers/tracker/contract.mts';
@@ -28,6 +30,7 @@ import { CHECK, KIND_CHECKS, KINDS, MAX_DONE, MAX_DONE_L, SIZES, type Field, typ
 import { MERGE_RISK, MERGE_RISK_FORM, mergeRisk } from '../../../core/grade.mts';
 import { ownImages } from '../../../core/images.mts';
 import { help } from '../../../core/help.mts';
+import { dashValues } from '../../../shared/dash-values.mts';
 
 const providersOf = (folder = '.') => resolveProviders({ project: folder, skipProject: true });
 
@@ -271,20 +274,12 @@ const CHECK_ENV = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'LC_CTYP
 
 // Whether command passes in cwd: true, false, or 'slow' when it runs over cap milliseconds. The check and every process it starts run in
 // a process group of their own, killed when the check ends or its time is up, so none outlives it.
-const passes = (command: string, cwd: string, cap: number) => new Promise<boolean | 'slow'>((resolve, reject) => {
+const passes = async (command: string, cwd: string, cap: number): Promise<boolean | 'slow'> => {
   const env = Object.fromEntries(CHECK_ENV.flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]]])));
-  const child = spawn('/bin/sh', ['-c', command], { cwd, env: { ...env, GIT_TERMINAL_PROMPT: '0' }, stdio: 'ignore', detached: true, windowsHide: true });
-  // A child that never started has no pid, and the group 0 would be this process's own.
-  const kill = () => { if (child.pid) try { process.kill(-child.pid, 'SIGKILL'); } catch { /* the group has ended */ } };
-  let slow = false;
-  const timer = setTimeout(() => { slow = true; kill(); }, cap);
-  child.on('error', (error) => { clearTimeout(timer); reject(error); });
-  child.on('exit', (status) => {
-    clearTimeout(timer);
-    kill();
-    resolve(slow ? 'slow' : status === 0);
-  });
-});
+  const { code, timedOut, error } = await runGroup('/bin/sh', ['-c', command], { cwd, env: { ...env, GIT_TERMINAL_PROMPT: '0' }, stdio: 'ignore', timeoutMs: cap }).ended;
+  if (error) throw error;
+  return timedOut ? 'slow' : code === 0;
+};
 
 // The red-first check of a ready body: each done item's check runs, in order, in a detached worktree of the default branch of the clone
 // at repo (origin/HEAD as last fetched). One failing check ends it with no problem: the work is still to do. A body whose checks all
@@ -400,7 +395,7 @@ const TOP = '(top)';
 const ADDED = ['Done when', MERGE_RISK];
 // The sections of a template: the text above its first heading (TOP, line -1), where it holds any, then each heading line outside
 // code; each with the template's text under it and the line that ends it (the next heading).
-export const sections = (template: string) => {
+const sections = (template: string) => {
   const lines = template.replace(/\r\n?/g, '\n').split('\n');
   const found: { heading: string; line: number; end: number }[] = [{ heading: TOP, line: -1, end: lines.length }];
   let fence = false;
@@ -441,7 +436,7 @@ export function fillTemplate(template: string, values: Values): { text: string; 
 // A pull request body in one call: the checkout's template, else the owner's default, filled from values keyed by its headings and
 // checked as check does, with its Merge risk section's five lines (grade.mts mergeRisk), which the watcher grades the merge by; without
 // either, the pr kind. A failed read of the owner's templates throws: the kind would hide it.
-export function pullRequest(values: Values, issue?: string, folder = '.', cli?: string): { text: string | null; problems: string[]; warnings: string[]; from?: string } {
+function pullRequest(values: Values, issue?: string, folder = '.', cli?: string): { text: string | null; problems: string[]; warnings: string[]; from?: string } {
   const repoLinks = links(providersOf(folder).repository);
   const found = template('pr', originOwner(folder), folder, cli);
   if (found.text === null) {
@@ -464,15 +459,13 @@ const write = (to: string, text: string) => {
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
-  const args = process.argv.slice(2);
-  const at = args.indexOf('--issue');
-  const issueFile = at === -1 ? undefined : args.splice(at, 2)[1];
-  const red = args.indexOf('--red-first');
-  if (red !== -1) args.splice(red, 1);
-  const [kind, from, to, extra] = args;
   try {
-    if (at !== -1 && (issueFile === undefined || (kind !== 'pr' && kind !== 'check'))) throw new Error('usage: --issue <issue body file> goes with a pr fill or check');
-    if (red !== -1 && kind !== 'ready') throw new Error('usage: --red-first goes with ready');
+    const options = { issue: { type: 'string' }, 'red-first': { type: 'boolean' } } as const;
+    const { values, positionals: args } = parseArgs({ args: dashValues(process.argv.slice(2), options), allowPositionals: true, options });
+    const [kind, from, to, extra] = args;
+    const issueFile = values.issue, red = values['red-first'] ?? false;
+    if (issueFile !== undefined && kind !== 'pr' && kind !== 'check') throw new Error('usage: --issue <issue body file> goes with a pr fill or check');
+    if (red && kind !== 'ready') throw new Error('usage: --red-first goes with ready');
     const issue = issueFile === undefined ? undefined : readFileSync(issueFile, 'utf8');
     if (kind === 'template' && from === 'issue' && to !== undefined && /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(to) && extra !== undefined && args.length === 4) {
       const found = template(from, to);
@@ -490,7 +483,7 @@ if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
     } else if (kind === 'ready' && from !== undefined && to === undefined) {
       const body = readFileSync(from, 'utf8');
       const rules = ready(body);
-      const problems = rules.length || red === -1 ? rules : await redFirst(body);
+      const problems = rules.length || !red ? rules : await redFirst(body);
       for (const line of problems) console.error(line);
       process.exitCode = problems.length ? 1 : 0;
     } else if (kind === 'pr' && from === undefined && issue === undefined) {

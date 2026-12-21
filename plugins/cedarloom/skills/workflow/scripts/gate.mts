@@ -199,15 +199,15 @@ function stop(): number {
 }
 
 async function main(): Promise<number> {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { changed: { type: 'string', default: 'HEAD' }, risk: { type: 'string' }, 'red-tests': { type: 'boolean', default: false }, stop: { type: 'boolean', default: false } } });
+  const { values, positionals, tokens } = parseArgs({ allowPositionals: true, tokens: true, options: { changed: { type: 'string', default: 'HEAD' }, risk: { type: 'string' }, 'red-tests': { type: 'boolean', default: false }, stop: { type: 'boolean', default: false } } });
   if (values.stop) {
-    if (positionals.length || process.argv.length > 3) throw new Refused(USAGE);
+    if (tokens.length !== 1) throw new Refused(USAGE);
     return stop();
   }
   const base = values.changed;
   const risk = values.risk as Risk;
   // A base that starts with - would be read as an option of git diff.
-  if (!positionals.length || base.startsWith('-') || !process.argv.includes('--') || !RISKS.includes(risk)) throw new Refused(USAGE);
+  if (!positionals.length || base.startsWith('-') || !tokens.some((t) => t.kind === 'option-terminator') || !RISKS.includes(risk)) throw new Refused(USAGE);
   const git = gitProgram();
   if (!git) throw new Refused('git not found on PATH');
   const touched = changedFiles(git, base, [], true).map((f) => f.replace(/^\.\//, ''));

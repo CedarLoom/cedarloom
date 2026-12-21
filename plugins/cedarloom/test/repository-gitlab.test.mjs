@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, test } from 'node:test';
 import { gitlab, gitlabLinks } from '../providers/tracker/gitlab/repository.mts';
 // A branch without rules, as branchRules reads it.
-const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [] };
+const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [], bound: [] };
 
 // The example response of each operation in GitLab's API docs (https://docs.gitlab.com/api/rest/), by its path.
 const API = JSON.parse(readFileSync(new URL('./fixtures/gitlab/api.json', import.meta.url), 'utf8'));
@@ -84,6 +84,7 @@ test('gitlab links: a remote URL or page link names its project only on GitLab\'
   process.env.GITLAB_HOST = 'https://git.example.com/gitlab';
   delete process.env.GITLAB_SUBFOLDER;
   assert.equal(gitlabLinks.cloneUrl('g/p'), 'https://git.example.com/gitlab/g/p.git');
+  assert.equal(gitlabLinks.origin(), 'https://git.example.com');
   assert.equal(gitlabLinks.closingLine('g/p', 9), 'Closes g/p#9');
   for (const [page, expected] of [
     [{ kind: 'issue', number: 3 }, 'https://git.example.com/gitlab/g/p/-/issues/3'],
@@ -119,6 +120,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
   for (const [op, args, expected] of [
     ['webUrl', ['o/r', { kind: 'issue', number: 1 }], 'https://gitlab.example.com/o/r/-/issues/1'],
     ['cloneUrl', ['o/r'], 'https://gitlab.example.com/o/r.git'],
+    ['origin', [], 'https://gitlab.example.com'],
     ['closingLine', ['o/r', 1], 'Closes o/r#1'],
     ['parseRepository', ['https://gitlab.example.com/o/r.git'], 'o/r'],
     ['parseWebUrl', ['https://gitlab.example.com/o/r/-/issues/1'], { repo: 'o/r', kind: 'issue', number: 1 }],

@@ -1,10 +1,11 @@
 // What CedarLoom uses on this machine (docs/watcher/index.md#resources): one process-table read, each process counted once in the most
 // specific component that claims it, with the machine's memory and load around it.
-import { readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, readlinkSync, realpathSync } from 'node:fs';
 import { isAbsolute, sep } from 'node:path';
 import { DEFAULTS, machineOf, PRESSURE, psRows, readHost, readings, system, type Readings } from './capacity.mts';
 import { executable } from '../core/git.mts';
 import { workerTools } from '../providers/session/registry.mts';
+import { writeFileAtomic } from '../shared/atomic-write.mts';
 const { engine, jobContainers } = workerTools;
 
 // A process of `ps -A -o pid=,ppid=,rss=,%cpu=,command=` (rss in KiB).
@@ -19,7 +20,7 @@ type Component =
   | Use & { id: 'sandbox'; vmBytes: number | null; shared: boolean | null; children: [] };
 // The jobs' running containers and whether another container runs beside them, from the container engine.
 type Containers = { ids: string[]; shared: boolean };
-export type Holds = { compressedBytes: number; freeBytes: number };
+type Holds = { compressedBytes: number; freeBytes: number };
 export type Resources = { at: string; machine: { totalBytes: number; usedBytes: number; compressedBytes: number | null; freeBytes: number; pressure: string | null; load: number; cores: number }; holds: Holds | null; total: Use; components: Component[] };
 
 export const parseProcesses = (text: string): Row[] => psRows(text).map(({ rest, ...row }) => {
@@ -170,9 +171,7 @@ export function keepReading(file: string, reading: Reading) {
   const lines = [...historyLines(file).filter((line) => atOf(line) >= from), JSON.stringify(reading)];
   let bytes = lines.reduce((sum, line) => sum + Buffer.byteLength(line) + 1, 0);
   while (bytes >= HISTORY_BYTES && lines.length) bytes -= Buffer.byteLength(lines.shift() ?? '') + 1;
-  const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, lines.map((line) => `${line}\n`).join(''));
-  renameSync(tmp, file);
+  writeFileAtomic(file, lines.map((line) => `${line}\n`).join(''));
 }
 
 // A poll's reading kept in file: one that fails to read or write costs the poll nothing but one warning.

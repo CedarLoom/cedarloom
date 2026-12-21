@@ -17,10 +17,10 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 106 | 96 | 86 | 85 | 85 |
+| native | 106 | 97 | 87 | 86 | 86 |
 | emulated | 2 | 4 | 1 | 1 | 4 |
 | host lacks | 0 | 2 | 13 | 16 | 14 |
-| not built | 0 | 6 | 8 | 6 | 5 |
+| not built | 0 | 5 | 7 | 5 | 4 |
 | n/a | 0 | 0 | 0 | 0 | 0 |
 
 ### Repository operations
@@ -155,10 +155,9 @@ Each cell says how the provider supports the row:
 | A self-hosted instance, through the host variable | native, `GH_HOST` | native, `GITLAB_HOST` | native, `GITEA_HOST` | native, `FORGEJO_HOST` | native, `AZURE_DEVOPS_ORG_URL` |
 | Stacked pull requests merge in order | native | emulated | emulated | emulated | emulated |
 | A review bot's threads and comments are told apart | native | native | native | native | native |
-| A worker in the srt sandbox pushes its branch | native | not built ([#2524](https://github.com/CedarLoom/cedarloom/issues/2524)) | not built ([#2524](https://github.com/CedarLoom/cedarloom/issues/2524)) | not built ([#2524](https://github.com/CedarLoom/cedarloom/issues/2524)) | not built ([#2524](https://github.com/CedarLoom/cedarloom/issues/2524)) |
+| A worker in the srt sandbox pushes its branch | native | native | native | native | native |
 
 - Stacked pull requests merge in order on GitLab, Gitea, Forgejo, Azure DevOps: emulated, sequential pull requests: the next part starts once the one below merged.
-- A worker in the srt sandbox pushes its branch on GitLab, Gitea, Forgejo, Azure DevOps: not built, the srt sandbox sets git's credential helper for GitHub alone, [#2524](https://github.com/CedarLoom/cedarloom/issues/2524).
 
 ### Repository branch rules
 

@@ -104,6 +104,7 @@ const path = (page: Page) => {
 export const gitlabLinks: RepositoryLinks = {
   webUrl: (repo, page) => `${base()}/${repo}/-/${path(page)}`,
   cloneUrl: (repo) => `${base()}/${repo}.git`,
+  origin: () => baseUrl().url.origin,
   // GitLab closes an issue of another project by its full path too.
   closingLine: (repo, n) => `Closes ${repo}#${n}`,
   // A URL with a scheme or the scp form [user@]host:path on GitLab's host, whose path below the base URL's is group/project.
@@ -359,12 +360,12 @@ export const gitlab = (run: Run): RepositoryProvider => {
         r.codeOwners ||= b.code_owner_approval_required === true;
       }
       // A branch that requires code owner approval (Premium) asks the groups its CODEOWNERS sections name, for the paths each entry names.
-      if (r.codeOwners) {
+      if (r.codeOwners) try {
         const owners = CODEOWNERS_FILES.reduce<string | null>((found, f) => found ?? unless([404], null, () => fileText(repo, f, branch)), null);
         const groups = new Map<string, number | null>();
         const groupId = (path: string) => groups.has(path) ? groups.get(path)! : groups.set(path, unless([403, 404], null, () => get<{ id: number }>(`groups/${encodeURIComponent(path)}`)?.id ?? null)).get(path)!;
         r.requiredReviewers = codeOwnerEntries(owners ?? '').flatMap((e) => e.owners.flatMap((o) => { const team = groupId(o); return team === null ? [] : [{ patterns: e.patterns, team }]; }));
-      }
+      } catch { r.unread.push('code owner reviewers'); }
       r.linearHistory = p.merge_method === 'ff';
       if (p.merge_trains_enabled === true) r.queue = { kind: 'train', method: null, groupSize: null, timeoutMinutes: null };
       r.resolvedThreads = p.only_allow_merge_if_all_discussions_are_resolved === true;
@@ -410,7 +411,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
       pulls: (repo, since) => all<MergeRequest>(`${at(repo)}/merge_requests?state=all&order_by=updated_at&sort=desc&updated_after=${encodeURIComponent(since)}`, 100).map((mr) => ({
         number: mr.iid, title: mr.title, url: mr.web_url, base: mr.target_branch, author: mr.author?.username ?? null, labels: mr.labels, created: mr.created_at, closed: mr.closed_at, merged: mr.merged_at,
       })),
-      // The open merge requests, newest first, with whether each conflicts and, for the newest PER_POLL updated since, the checks of the head pipeline of the PER_POLL newest updated.
+      // The open merge requests, newest first, with whether each conflicts and, where checked is set, the checks of the head pipeline of the PER_POLL newest updated.
       open: (repo, _since, checked) => all<MergeRequest>(`${at(repo)}/merge_requests?state=opened&order_by=updated_at&sort=desc`, 100).map((mr, i) => ({
         number: mr.iid, title: mr.title, url: mr.web_url, base: mr.target_branch, labels: mr.labels, head: mr.sha ?? '', updated: mr.updated_at, conflicted: mr.has_conflicts,
         checks: checked && mr.sha && i < PER_POLL ? commitChecks(repo, mr.sha) : null,

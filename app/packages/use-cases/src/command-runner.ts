@@ -1,4 +1,4 @@
-import { execFile, spawn } from 'node:child_process';
+import { type ChildProcess, execFile, spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { closeSync, constants, accessSync, mkdtempSync, openSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -50,8 +50,8 @@ export const onPath = (
   runnable: (file: string) => boolean,
 ): string | null => {
   const paths = platform === 'win32' ? win32 : posix;
-  // execFile starts no .cmd or .bat file without a shell, so only these.
   const names = platform === 'win32' ? [`${command}.com`, `${command}.exe`] : [command];
+  if (platform === 'win32' && command === 'cedarloom') names.push('cedarloom.cmd');
   for (const folder of (path ?? '').split(paths.delimiter).filter((entry) => paths.isAbsolute(entry))) {
     const found = names.map((name) => paths.join(folder, name)).find(runnable);
     if (found !== undefined) return found;
@@ -78,28 +78,87 @@ export const stoppedEarly = (error: unknown): boolean =>
 
 /** How long `execIn` waits before stopping a command: score runs, report and update need longer than other reads. */
 export const timeoutFor = (command: Parameters<Exec>[0], args: readonly string[]): number => {
-  if (command === 'cedarloom' && args[0] === 'score' && !args.includes('--dry-run')) return 600_000;
+  if (command === 'cedarloom' && args[0] === 'score' && !args.includes('--dry-run'))
+    return 600_000 * Math.max(1, args.filter((a) => a.includes('#')).length);
   if (command === 'cedarloom' && (args[0] === 'report' || args[0] === 'update')) return 300_000;
   return 120_000;
 };
 
 /**
- * The environment a command runs with, or undefined to inherit `base`: `cedarloom update` drops ORCA_PROVIDER_TREE so
- * a restarted watcher from an older CLI outlives the Orca session that started the app.
+ * The environment a command runs with, or undefined to inherit `base`: a cedarloom command gets CEDARLOOM_ACTOR=app, which
+ * its history records (but not `start` and `update`, whose watcher outlives the app), and `cedarloom update` loses ORCA_PROVIDER_TREE so a restarted watcher from an older CLI outlives the
+ * Orca session that started the app.
  */
 export const envFor = (
   command: Parameters<Exec>[0],
   args: readonly string[],
   base: NodeJS.ProcessEnv,
 ): NodeJS.ProcessEnv | undefined => {
-  if (command !== 'cedarloom' || args[0] !== 'update' || !('ORCA_PROVIDER_TREE' in base)) return undefined;
-  const { ORCA_PROVIDER_TREE: _dropped, ...rest } = base;
-  return rest;
+  if (command !== 'cedarloom') return undefined;
+  const env: NodeJS.ProcessEnv = { ...base, CEDARLOOM_ACTOR: 'app' };
+  if (args[0] === 'update') delete env['ORCA_PROVIDER_TREE'];
+  // The watcher started or updated from here runs workers, whose commands are not the app's.
+  if (args[0] === 'update' || args[0] === 'start') delete env['CEDARLOOM_ACTOR'];
+  return env;
 };
 
-// Runs a command from PATH in cwd by its full path and without a shell, so no argument is parsed again, and answers what it
-// printed as bytes; a command killed by its timeout or over the output limit rejects.
-// shortcut: on Windows npm installs cedarloom as a .cmd file, which execFile cannot start without a shell; add a cmd.exe path when the watcher runs there.
+const systemTool = (name: string) => win32.join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', name);
+
+/**
+ * How to launch the resolved command, or a refusal text. npm's Windows shim follows the quoting rules of
+ * cli/src/process.mts, and is refused when the path or an argument holds what cmd.exe would interpret.
+ */
+export const invocation = (file: string, args: readonly string[], platform: NodeJS.Platform) => {
+  if (platform !== 'win32' || !file.endsWith('.cmd')) return { file, args, windowsVerbatimArguments: false };
+  if (/["%\r\n]|\\$/.test(file) || args.some((arg) => /["%!\r\n]|\\$/.test(arg))) {
+    return { refused: 'The command path or an argument contains a character cmd.exe would interpret' };
+  }
+  const line = `"${[file, ...args].map((arg) => `"${arg}"`).join(' ')}"`;
+  return { file: systemTool('cmd.exe'), args: ['/d', '/v:off', '/s', '/c', line], windowsVerbatimArguments: true };
+};
+
+type Launch = Exclude<ReturnType<typeof invocation>, { refused: string }>;
+
+/** What a refused command answers, as a command that failed to start does: exit code 127 and the reason. */
+const refusal = (reason: string) => ({ exitCode: 127, stderr: reason });
+
+// How to launch `command`: null when it is not installed, a refusal text, or the launch.
+const resolveCommand = (command: string, args: readonly string[]): Launch | { refused: string } | null => {
+  const file = onPath(command, process.env['PATH'], process.platform, runnable);
+  return file === null ? null : invocation(file, args, process.platform);
+};
+
+/** Ends a started process and the processes it started: on Windows the whole tree, which a kill of cmd.exe alone leaves running. */
+const endTree = (child: ChildProcess, kill: () => boolean = () => child.kill()): void => {
+  if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+  if (process.platform === 'win32') {
+    execFile(
+      systemTool('taskkill.exe'),
+      ['/T', '/F', '/PID', String(child.pid)],
+      { windowsHide: true, timeout: 10000 },
+      (error) => {
+        if (error) kill();
+      },
+    );
+    return;
+  }
+  try {
+    process.kill(-child.pid, 'SIGTERM');
+  } catch {
+    // The group already ended.
+  }
+};
+
+// execFile ends a command at its timeout or output limit with `kill`, which on Windows reaches cmd.exe alone: it ends the tree, and tells `onEnd`.
+const killTree = (child: ChildProcess, onEnd: () => void): void => {
+  const kill = child.kill.bind(child);
+  child.kill = () => {
+    onEnd();
+    endTree(child, kill);
+    return true;
+  };
+};
+
 const run = (
   cwd: string,
   command: Parameters<Exec>[0],
@@ -107,17 +166,23 @@ const run = (
   input?: string,
 ): Promise<{ exitCode: number; stdout: Buffer; stderr: Buffer } | null> =>
   new Promise((resolve, reject) => {
-    const file = onPath(command, process.env['PATH'], process.platform, runnable);
-    if (file === null) {
+    const how = resolveCommand(command, args);
+    if (how === null) {
       resolve(null);
+      return;
+    }
+    if ('refused' in how) {
+      resolve({ exitCode: 127, stdout: Buffer.alloc(0), stderr: Buffer.from(how.refused) });
       return;
     }
     const timeout = timeoutFor(command, args);
     const env = envFor(command, args, process.env);
+    let ended = false;
     const child = execFile(
-      file,
-      args,
+      how.file,
+      how.args,
       {
+        windowsVerbatimArguments: how.windowsVerbatimArguments,
         cwd,
         timeout,
         windowsHide: true,
@@ -126,12 +191,16 @@ const run = (
         ...(env === undefined ? {} : { env }),
       },
       (error, stdout, stderr) => {
-        if (error === null) resolve({ exitCode: 0, stdout, stderr });
+        // taskkill makes the command exit with a code, where a kill by signal would reject as one stopped early; a command
+        // that exited by itself as the tree ended also counts as stopped.
+        if (ended) reject(Object.assign(error ?? new Error('The command was stopped'), { signal: 'SIGTERM' }));
+        else if (error === null) resolve({ exitCode: 0, stdout, stderr });
         else if (error.code === 'ENOENT') resolve(null);
         else if (typeof error.code === 'number') resolve({ exitCode: error.code, stdout, stderr });
         else reject(error);
       },
     );
+    if (process.platform === 'win32') killTree(child, () => (ended = true));
     if (child.stdin !== null) {
       // Stdin write errors (such as EPIPE when the child exits early) are ignored; the execFile callback reports the exit status.
       child.stdin.on('error', () => {});
@@ -165,16 +234,33 @@ export type Start = (
 // How long a started command may take to refuse its arguments before it counts as started.
 const START_GRACE_MS = 3000;
 
+const startLogged = (how: Launch, cwd: string, log: string) => {
+  const fd = openSync(log, 'w', 0o600);
+  try {
+    return spawn(how.file, how.args, {
+      windowsVerbatimArguments: how.windowsVerbatimArguments,
+      cwd,
+      // Windows processes outlive their parent without it, and a detached cmd.exe does not pass the log on to its program.
+      detached: process.platform !== 'win32',
+      stdio: ['ignore', 'ignore', fd],
+      windowsHide: true,
+    });
+  } finally {
+    closeSync(fd);
+  }
+};
+
 /**
- * Starts a command from PATH in cwd, as `run` finds it and without a shell, in a process group of its own that outlives this
+ * Starts a command from PATH in cwd, as `run` finds it, in a process group of its own that outlives this
  * app: a bench run, which records its own outcome. A command that exits with a failure in its first moments, as one refusing its
  * picks does, fails with what it said; its stderr goes to a file, so the command keeps writing after this app ends.
  */
 export const startIn =
   (cwd: string): Start =>
   (command, args) => {
-    const file = onPath(command, process.env['PATH'], process.platform, runnable);
-    if (file === null) return Promise.resolve(null);
+    const how = resolveCommand(command, args);
+    if (how === null) return Promise.resolve(null);
+    if ('refused' in how) return Promise.resolve(refusal(how.refused));
     return new Promise((resolve) => {
       const folder = mkdtempSync(join(tmpdir(), 'cedarloom-start-'));
       const log = join(folder, 'stderr');
@@ -195,12 +281,7 @@ export const startIn =
       };
       let child: ReturnType<typeof spawn>;
       try {
-        const fd = openSync(log, 'w', 0o600);
-        try {
-          child = spawn(file, args, { cwd, detached: true, stdio: ['ignore', 'ignore', fd], windowsHide: true });
-        } finally {
-          closeSync(fd);
-        }
+        child = startLogged(how, cwd, log);
       } catch (error) {
         clearTimeout(timer);
         cleanup();
@@ -287,15 +368,31 @@ export const alive = async (pid: number, started: string): Promise<boolean> => {
 const STDERR_KEPT = 64 * 1024;
 
 /**
- * Starts a command from PATH in cwd, as `run` finds it and without a shell, in a process group of its own, so a stop ends
- * `cedarloom` and the `ext run` it starts, which then stops the extension's group.
+ * Starts a command from PATH in cwd, as `run` finds it, in a process group of its own, so a stop ends
+ * `cedarloom` and the `ext run` it starts, which then stops the extension's group. On Windows, a stop ends the whole
+ * process tree at once, with no chance to clean up.
  */
 export const spawnIn =
   (cwd: string): Spawn =>
   (command, args) => {
-    const file = onPath(command, process.env['PATH'], process.platform, runnable);
-    if (file === null) return null;
-    const child = spawn(file, args, { cwd, detached: true, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    const how = resolveCommand(command, args);
+    if (how === null) return null;
+    if ('refused' in how) {
+      return {
+        lines: (async function* () {})(),
+        write: () => {},
+        stop: () => {},
+        exited: Promise.resolve(refusal(how.refused)),
+      };
+    }
+    const child = spawn(how.file, how.args, {
+      windowsVerbatimArguments: how.windowsVerbatimArguments,
+      cwd,
+      // A process group of its own, which only a signal to the group needs; Windows ends the tree by taskkill.
+      detached: process.platform !== 'win32',
+      stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
     let stderr = '';
     child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
       if (stderr.length < STDERR_KEPT) stderr += chunk.slice(0, STDERR_KEPT - stderr.length);
@@ -312,14 +409,7 @@ export const spawnIn =
       write: (line) => {
         child.stdin.write(`${line}\n`);
       },
-      stop: () => {
-        if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
-        try {
-          process.kill(-child.pid, 'SIGTERM');
-        } catch {
-          // The group already ended.
-        }
-      },
+      stop: () => endTree(child),
       exited,
     };
   };
