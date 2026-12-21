@@ -1,13 +1,2 @@
 # The flat layout: the plugin-checks job of ci.yml puts node_modules/@anthropic-ai/claude-code-linux-x64 on PATH.
 nodeLinker: hoisted
-# The pinned release is taken on its release day: the first with Claude Opus 5.6 and Sonnet 5.6.
-minimumReleaseAgeExclude:
-  - '@anthropic-ai/claude-code-darwin-arm64@2.1.354'
-  - '@anthropic-ai/claude-code-darwin-x64@2.1.354'
-  - '@anthropic-ai/claude-code-linux-arm64-musl@2.1.354'
-  - '@anthropic-ai/claude-code-linux-arm64@2.1.354'
-  - '@anthropic-ai/claude-code-linux-x64-musl@2.1.354'
-  - '@anthropic-ai/claude-code-linux-x64@2.1.354'
-  - '@anthropic-ai/claude-code-win32-arm64@2.1.354'
-  - '@anthropic-ai/claude-code-win32-x64@2.1.354'
-  - '@anthropic-ai/claude-code@2.1.354'
