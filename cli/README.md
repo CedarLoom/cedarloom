@@ -324,7 +324,7 @@ Drops an issue's override, so its override labels count again, and wakes the wat
 
 Prints the issue's risk class, the steps its flow takes an override on, and each override text it allows alone: `model:<grade>`, `effort:<effort>` and `vendor:<agent>` of your `agents`, for the whole task and for each step (`model:build:fast`). A text below a floor of the class is left out. The app offers these in its Model control.
 
-- `--json` prints `{ "risk", "steps", "grades", "choices" }`, a document of the [JSON contract](#json-contract).
+- `--json` prints `{ "risk", "steps", "grades", "choices", "efforts" }`, where `efforts` tells for each effort text whether it is valid alone and with which agents of its scope, a document of the [JSON contract](#json-contract).
 
 ### `cedarloom attention list [--json]`
 
