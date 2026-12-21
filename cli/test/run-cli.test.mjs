@@ -57,6 +57,13 @@ test('cli run show: prints the reduced run and its events from the run journal; 
   assert.equal(cli('run', 'show', '..').status, 2);
 });
 
+test('cli run show: lists the other issues of a batch run, as text and in state.batch', () => {
+  const { cli } = withRun([{ ...STARTED, taskKeys: ['o/r#5', 'o/r#7', 'o/r#9'], batch: { issues: [7, 9], hardFiles: 100 } }]);
+  assert.deepEqual(JSON.parse(cli('run', 'show', 'j1', '--json').stdout).state.batch, { issues: [7, 9], hardFiles: 100 });
+  assert.match(cli('run', 'show', 'j1').stdout, /\nbatch: with #7, #9, at most 100 changed files\n/);
+  assert.equal(JSON.parse(withRun([STARTED]).cli('run', 'show', 'j1', '--json').stdout).state.batch, null);
+});
+
 // A home whose plugin install is this checkout and whose watcher state holds the given runs, each journal as the watcher writes it
 // (core/journal.mts), and the CLI run there.
 function runs(journals) {

@@ -299,6 +299,18 @@ Moves a queued issue to the position and wakes the watcher.
 
 Takes an issue out of the queue and wakes the watcher.
 
+### `cedarloom batch [--json]`
+
+Prints the batches the watcher planned at its last ready read of each repository ([Batches](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/batch.md)): each batch's issues, risk class, flow, why they group and the files they name, then the groups you started by hand. `--json` prints `{ "planned", "hand" }`: each repository's `repo`, `read` (when its plan last changed) and `batches`, each with `issues`, `risk`, `flow`, `by` and `files`.
+
+### `cedarloom batch start <issue> <issue>...`
+
+Groups two or more ready issues of one repository (`owner/repo#n`) for the watcher to build as one batch, whatever their areas and milestones, and wakes it. Refuses where `flow.batch.enabled` is off for the repository.
+
+### `cedarloom batch drop <issue>`
+
+Ends the group started by hand that holds the issue and prints the groups left.
+
 ### `cedarloom model [--json]`
 
 Prints the model overrides you set on this machine, from `overrides.json` in the watcher's state folder: each issue's override, whether you set it here or in the app, and when.
@@ -833,7 +845,7 @@ Prints one run of the watcher's run journal, `$XDG_STATE_HOME/cedarloom/watcher/
 
 - Without `--json`: its status and outcome, template, risk, task, start and end, steps, claim, verdicts, gates (each by kind, status and head) and artifact count.
 - `--json` prints `{"state": ..., "events": [...], "recoveredTail": ...}`: the run's state as the journal reduces its events, with each time in UTC (`Z`), the events in order as the journal holds them, and whether a torn last line was left out. Control and format characters in either output are escaped.
-- `state` also carries `headSha` (the head of the run's pull request that the watcher last saw, else `null`).
+- `state` also carries `headSha` (the head of the run's pull request that the watcher last saw, else `null`) and `batch` (`{ "issues": [...], "hardFiles": n }`: the other issues the run builds with its own as one [batch](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/batch.md) and the most files its diff may change, else `null`); the text output names them in a `batch:` line.
 - Each verdict in `state.verdicts` carries `current`: `true` when it holds at the head of the run's pull request that the watcher last saw (`pulls.json`), given on that head's tree and merge base or carried over a clean merge of the pull request's base branch, as the merge check reads it; `false` when not; `null` for a run without a pull request, or where that head or the repository's clone cannot be read. It says where the verdict was given, not whether the merge check counts it: that also takes its reviewer's newest verdict, a value other than `void` and the gates of the pull request's risk class.
 - An unknown run, a journal with only a torn line, or one it cannot read, exits 1; a run ID outside `[A-Za-z0-9][A-Za-z0-9._-]{0,127}` exits 2.
 

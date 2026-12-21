@@ -133,6 +133,11 @@ export const RunShow = z.object({
     trigger: z.string().nullable(),
     agent: z.string().nullable(),
     headSha: CommitSha.nullable(),
+    /** The other issues the run builds with its own as one batch, and the most files its diff may change; null for a run of one issue. */
+    batch: z
+      .object({ issues: z.array(z.int().positive()), hardFiles: z.int().positive() })
+      .nullable()
+      .optional(),
     models: RunModels.nullable(),
     steps: z.array(RunStep),
     verdicts: z.array(

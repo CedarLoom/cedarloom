@@ -208,7 +208,12 @@ export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, overr
     if (!prior) {
       if (layer === 'project') { errors.push(`${at}: a project config may not add a trigger; add it in the user, owner or local config`); continue; }
       const missing = REQUIRED.filter((key) => given[key] === undefined);
-      if (missing.length) { errors.push(...missing.map((key) => `${at}.${key}: required for a new trigger`)); continue; }
+      if (missing.length) {
+        // An entry with neither trigger nor flow was meant for a shipped trigger: say which exist, and what a name that was one is now.
+        const shipped = DEFAULT_TRIGGERS.join(', '), now = name === 'ready' ? ' ready is now build.' : '';
+        errors.push(...missing.map((key) => `${at}.${key}: required for a new trigger; no shipped trigger is named ${name} (${shipped}).${now}`));
+        continue;
+      }
       triggers[name] = structuredClone(given) as TriggerSpec;
       continue;
     }
