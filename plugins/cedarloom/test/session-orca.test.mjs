@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { AGY_LISTS, unmet } from './fake-claude.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../providers/session/orca.mts', import.meta.url));
 const FAKE = fileURLToPath(new URL('./fake-orca.mjs', import.meta.url));
@@ -26,7 +27,8 @@ function setup() {
   mkdirSync(bin);
   for (const name of ['orca', 'orca-ide']) writeFileSync(join(bin, name), `#!/bin/sh\nexec '${process.execPath}' '${FAKE}' "$@"\n`, { mode: 0o755 });
   // claude plugin list --json, which the worker settings read.
-  writeFileSync(join(bin, 'claude'), `#!/bin/sh\necho '[{"id":"other@market"},{"id":"cedarloom@cedarloom"},{"id":"code@builtin"}]'\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\necho '[{"id":"other@market"},{"id":"cedarloom@cedarloom","enabled":true},{"id":"code@builtin"}]'\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'agy'), `#!/bin/sh\n${AGY_LISTS}\n`, { mode: 0o755 });
   const stateFile = join(root, 'orca.json');
   writeFileSync(stateFile, JSON.stringify({ repos: [], agents: [], terminals: [], log: [] }));
   const { ORCA_CLI_COMMAND, ORCA_ENVIRONMENT, ...env } = process.env;
@@ -60,7 +62,7 @@ test('orca provider: start worktree: the first start on a fresh state folder run
   const bin = join(root, 'bin');
   mkdirSync(bin);
   for (const name of ['orca', 'orca-ide']) writeFileSync(join(bin, name), `#!/bin/sh\nexec '${process.execPath}' '${FAKE}' "$@"\n`, { mode: 0o755 });
-  writeFileSync(join(bin, 'claude'), `#!/bin/sh\necho '[{"id":"cedarloom@cedarloom"}]'\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\necho '[{"id":"cedarloom@cedarloom","enabled":true}]'\n`, { mode: 0o755 });
   const stateFile = join(root, 'orca.json');
   writeFileSync(stateFile, JSON.stringify({ repos: [], agents: [], terminals: [], log: [] }));
   const { ORCA_CLI_COMMAND, ORCA_ENVIRONMENT, ...env } = process.env;
@@ -224,10 +226,20 @@ test('step output paths: orca start takes --read, as its worker reads each folde
   }
 });
 
+test('orca provider: a start is refused, and its worktree removed, where Claude Code would run the worker without CedarLoom', () => {
+  const { provider, orca, repo, root } = setup();
+  writeFileSync(join(root, 'bin', 'claude'), `#!/bin/sh\necho '${unmet('cedarloom@cedarloom')}'\n`, { mode: 0o755 });
+  const launched = orca().agents.length;
+  const r = spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/unloaded', '--brief-file', join(root, 'brief.md')], { env: provider.env, encoding: 'utf8' });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /refused start: Claude Code would run the worker without CedarLoom: Dependency "cedarloom-skills@cedarloom-skills" is disabled/);
+  assert.deepEqual([orca().log.at(-1).slice(0, 2), orca().agents.length], [['worktree', 'rm'], launched]);
+});
+
 test('orca provider: start names the worktree after the repository, the issue and the job, and gives a Claude Code worker its settings', () => {
   const { orca, job, worktree } = setup();
   assert.ok(orca().log.find((a) => a[0] === 'worktree' && a[1] === 'create').includes(`--name=repo-12-${job.slice(0, 8)}`));
-  assert.deepEqual(JSON.parse(readFileSync(join(worktree, '.claude/settings.local.json'), 'utf8')).enabledPlugins, { 'other@market': false, 'cedarloom@cedarloom': true });
+  assert.deepEqual(JSON.parse(readFileSync(join(worktree, '.claude/settings.local.json'), 'utf8')).enabledPlugins, { 'other@market': false, 'cedarloom@cedarloom': true, 'cedarloom-skills@cedarloom-skills': true });
 });
 
 test('orca provider: continue refuses a live worker, then starts a new agent in the stopped job\'s worktree', () => {

@@ -9,10 +9,13 @@ import { diskFold } from '../../shared/fold.mts';
 import { program, shown } from './categories.mts';
 
 export const home = (env: NodeJS.ProcessEnv) => env['HOME'] || homedir();
-// A word's ~, $NAME, ${NAME} and ${NAME:-other} as the shell fills them in from env; a name env does not hold stays as written.
-export const expand = (word: string, env: NodeJS.ProcessEnv): string => word.replace(/^~(?=\/|$)/, home(env)).replace(/\$(?:\{(\w+)(?::?-([^}]*))?\}|(\w+))/g, (text, braced?: string, other?: string, plain?: string) => {
+// A word's ~, $NAME, ${NAME}, ${NAME:-other} and ${NAME:+other} as the shell fills them in from env; a name env does not hold stays as
+// written, and an operator that takes a part off a value (${NAME%/}) leaves it whole here.
+export const expand = (word: string, env: NodeJS.ProcessEnv): string => word.replace(/^~(?=\/|$)/, home(env)).replace(/\$(?:\{(\w+)(?:(:?[-+=])((?:\$\{[^{}]*\}|[^}])*)|[%#/^,:@][^}]*)?\}|(\w+))/g, (text, braced?: string, how?: string, other = '', plain?: string) => {
   const name = braced ?? plain ?? '';
-  return (name === 'HOME' ? home(env) : env[name]) || (other === undefined ? text : expand(other, env));
+  const value = name === 'HOME' ? home(env) : env[name];
+  if (how?.endsWith('+')) return value ? expand(other, env) : '';
+  return value || (how === undefined ? text : expand(other, env));
 });
 // A path from folder on, its .. left for the disk to resolve, which follows a link before it.
 export const from = (folder: string, path: string) => (isAbsolute(path) ? path : `${folder}/${path}`);
@@ -22,7 +25,7 @@ export const from = (folder: string, path: string) => (isAbsolute(path) ? path :
 // this is refused, before its reading takes the hook's time.
 const HOPS = 40;
 const LONGEST = 2 * 4096;
-const FOLDERS = 50;
+const FOLDERS = 200;
 const LOOKS = 50_000;
 
 // A path as one key per folder on its way that exists, itself included: that folder's device and inode and the names after it. A link to
@@ -97,15 +100,17 @@ function spells(text: string, at: string, env: NodeJS.ProcessEnv) {
     return names.some((name) => name !== null && seen.includes(name)) || parts.slice(1).some((_, i) => seen.includes(parts.slice(0, i + 1).join('/')) && seen.includes(parts.slice(i + 1).join('/')));
   });
 }
+// What may stand attached after the letters of a short option or of several in one word (-ofile, -uofile).
+const attached = (word: string) => Array.from(/^-(\w+)./.exec(word)?.[1] ?? '', (_, i) => word.slice(i + 2)).filter(Boolean);
 // Whether a shell command names an owner's file: run inside an owner's folder, where any relative name is one of its files, in its text
-// (spells), or by a word of its calls or a redirect's target, whole, after its = or after a short option's letter, from the session's
+// (spells), or by a word of its calls or a redirect's target, whole, after its = or after a short option's letters, from the session's
 // folder or one the command's cd calls lead to; or moves, removes or replaces an owner's file or a folder above one (places).
 export function namesOwnerFile(text: string, calls: string[][], redirects: string[], cwd: string, env: NodeJS.ProcessEnv, keys: Keys): boolean {
   const owner = identity(ownerFiles(env), ownerFolders(env), keys);
   const start = resolve(home(env), expand(cwd, env));
   if (owner.is(start) || spells(text, start, env)) return true;
   const folders = commandFolders(calls, start, env);
-  const words = new Set([...calls.flat(), ...redirects].flatMap((w) => { const word = shown(w); return [word, word.slice(word.indexOf('=') + 1), ...(/^-\w./.test(word) ? [word.slice(2)] : [])]; }));
+  const words = new Set([...calls.flat(), ...redirects].flatMap((w) => { const word = shown(w); return [word, word.slice(word.indexOf('=') + 1), ...attached(word)]; }));
   return [...words].some((word) => { const path = expand(word, env); return path !== '' && folders.some((folder) => owner.is(from(folder, path))); })
     || calls.some((call) => { const { gone, made } = places(call, folders, env); return [...gone, ...made].some((path) => owner.is(path) || owner.holds(path)); });
 }
@@ -115,9 +120,10 @@ export function commandFolders(calls: string[][], start: string, env: NodeJS.Pro
   const folders = new Set([start]);
   for (const [name = '', ...args] of calls) {
     if (!['cd', 'pushd'].includes(program(name))) continue;
-    const to = expand(shown(args.find((a) => !a.startsWith('-')) ?? '~'), env);
-    // cd takes a .. after a link off the path as written, cd -P after following the link.
-    for (const folder of [...folders].flatMap((f) => [resolve(f, to), from(f, to)])) try { if (statSync(folder).isDirectory()) folders.add(realpathSync(folder)); } catch { /* cd fails there */ }
+    const dashes = args.indexOf('--');
+    const to = expand(shown((dashes < 0 ? args.find((a) => !a.startsWith('-')) : args[dashes + 1]) ?? '~'), env);
+    // cd takes a .. after a link off the path as written, cd -P after following the link: each folder is kept both ways.
+    for (const folder of [...folders].flatMap((f) => [resolve(f, to), from(f, to)])) try { if (statSync(folder).isDirectory()) folders.add(folder).add(realpathSync(folder)); } catch { /* cd fails there */ }
     if (folders.size > FOLDERS) throw new Error(`its cd calls lead to more than ${FOLDERS} folders`);
   }
   return [...folders];

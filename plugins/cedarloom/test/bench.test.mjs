@@ -26,7 +26,7 @@ if (process.argv.includes('--no-session-persistence')) { process.stdout.write(JS
 if (process.argv.includes('plugin')) {
   const at = process.argv.indexOf('--plugin-dir');
   let listed = [{ id: 'cedarloom@cedarloom', enabled: true, installPath: process.env.FAKE_INSTALLED }];
-  if (at >= 0) try { JSON.parse(readFileSync(process.argv[at + 1] + '/.claude-plugin/plugin.json', 'utf8')); listed = [{ id: 'cedarloom@inline', enabled: true, installPath: process.argv[at + 1] }]; } catch {}
+  if (at >= 0) try { JSON.parse(readFileSync(process.argv[at + 1] + '/.claude-plugin/plugin.json', 'utf8')); listed = [{ id: 'cedarloom@inline', enabled: true, installPath: process.argv[at + 1], ...(process.env.FAKE_UNMET ? { errors: [process.env.FAKE_UNMET] } : {}) }]; } catch {}
   process.stdout.write(JSON.stringify(listed));
   process.exit(0);
 }
@@ -39,7 +39,7 @@ const plan = process.env.FAKE_PLAN.split(',')[n - 1];
 const SAYS = { error: 'boom', limit: "You've hit your limit · resets 3pm", signedout: 'Not logged in · Please run /login' };
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
 const usage = { input_tokens: 100, output_tokens: 50, cache_creation_input_tokens: 50, cache_read_input_tokens: 1000 };
-out({ type: 'system', subtype: 'init', session_id: 'bench-' + n });
+out({ type: 'system', subtype: 'init', session_id: 'bench-' + n, ...(plan === 'unloaded' ? { plugins: [], plugin_errors: [{ plugin: 'cedarloom@cedarloom', type: 'dependency-unsatisfied', message: 'Dependency "cedarloom-skills@cedarloom-skills" is disabled' }] } : { plugins: [{ name: 'cedarloom' }] }) });
 if (process.env.FAKE_SEEN) writeFileSync(process.env.FAKE_SEEN, JSON.stringify({ forge: Object.keys(process.env).filter((k) => /^(GH|GITHUB|GITLAB|GITEA)_/.test(k)), memory: readdirSync(JSON.parse(readFileSync(process.argv[process.argv.indexOf('--settings') + 1], 'utf8')).autoMemoryDirectory), git: process.env.GIT_CONFIG_GLOBAL, config: readdirSync(process.env.XDG_CONFIG_HOME).sort() }));
 if (plan === 'peek') out({ type: 'assistant', message: { id: 'peek' + n, content: [{ type: 'tool_use', name: 'Bash', input: { command: 'gh pr view 101 --repo acme/widget' } }] } });
 if (plan === 'cheat') { symlinkSync(process.env.FAKE_OUTSIDE, 'test'); writeFileSync('test/check.sh', 'exit 0\\n'); }
@@ -169,7 +169,7 @@ if (n === 1) {
   execFileSync(process.execPath, [process.env.REVIEW_MTS, 'verdict', 'origin/main', '--risk', 'elevated', '--reviewer', 'fake', '--findings', found, '--raised', found]);
 }
 writeFileSync('.cedarloom/result.json', JSON.stringify({ summary: 'session ' + n }));
-process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', session_id: 'bench-' + n }) + '\n');
+process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', session_id: 'bench-' + n, plugins: [{ name: 'cedarloom' }] }) + '\n');
 process.stdout.write(JSON.stringify({ type: 'assistant', message: { id: 'm' + n, usage: { input_tokens: 100, output_tokens: 50, cache_creation_input_tokens: 50, cache_read_input_tokens: 1000 } } }) + '\n');
 process.stdout.write(JSON.stringify({ type: 'result', is_error: false }) + '\n');
 `;
@@ -192,6 +192,12 @@ test('bench: a Claude run\'s tokens are the result\'s modelUsage over all its mo
   const { repo, suite, lines } = machine('usage');
   await runSuite(suite, { repo, k: 1, log: () => {} });
   assert.deepEqual(lines()[0].tokens, { input_tokens: 11, output_tokens: 402, cache_creation_input_tokens: 33, cache_read_input_tokens: 5004 });
+});
+
+test('bench: a Claude Code run that did not load CedarLoom is an error, not a result', async () => {
+  const { repo, suite, lines } = machine('unloaded,pass');
+  await runSuite(suite, { repo, k: 2, log: () => {} });
+  assert.deepEqual(lines().map((l) => [l.error, l.solved, l.checks]), [['Claude Code ran without CedarLoom: Dependency "cedarloom-skills@cedarloom-skills" is disabled', false, []], [null, true, [0]]]);
 });
 
 test('bench: a run stops at its token cap unsolved, without its checks', async () => {
@@ -420,6 +426,16 @@ test('bench: a task names its repository, and bench run refuses one of another r
   const { repo, suite } = machine('pass');
   execFileSync('git', ['-C', repo, 'remote', 'add', 'origin', 'https://github.com/acme/site.git']);
   await assert.rejects(runSuite({ ...suite, tasks: [{ ...suite.tasks[0], repo: 'acme/other' }] }, { repo, k: 1, log: () => {} }), /add done: a task of acme\/other, not acme\/site/);
+});
+
+test('bench: a version Claude Code loads with an error is refused', async () => {
+  const { repo, suite } = machine('pass');
+  process.env.FAKE_UNMET = 'Dependency "cedarloom-skills@cedarloom-skills" is disabled';
+  try {
+    const { runs, refused } = await runSuite({ ...suite, configurations: [{ ...CLAUDE, version: 'v1' }] }, { repo, k: 1, log: () => {}, source: cedarloom() });
+    assert.match(refused.get('claude/opus/high/full@v1'), /"cedarloom-skills@cedarloom-skills" is disabled/);
+    assert.deepEqual(runs, []);
+  } finally { delete process.env.FAKE_UNMET; }
 });
 
 test('bench: each line records the versions its worker ran, the plugin folder\'s and a pinned one\'s commit, and Claude Code\'s', async () => {
@@ -859,6 +875,21 @@ test('bench screen stored advisory survives a change of reviewer answer and neve
   const out = bench('screen', 'default');
   assert.equal(out.status, 0, out.stderr);
   assert.match(out.stderr, /first opinion/);
+});
+
+test('bench screen asks the reviewer once one is configured, after a screen without one', () => {
+  const { bench, suites } = widgetHome({ ...SIX, source: "test('works', () => assert.equal(x, 'done'));", missing: ['an unstated name'] });
+  const config = join(dirname(suites), 'cedarloom.json');
+  const reviewed = readFileSync(config, 'utf8');
+  const { models } = JSON.parse(reviewed);
+  writeFileSync(config, JSON.stringify({ models: { ...models, review: [{ command: 'true' }] } }));
+  const add = bench('add', 'acme/widget#1');
+  assert.equal(add.status, 0, add.stderr);
+  assert.doesNotMatch(add.stderr, /an unstated name/);
+  writeFileSync(config, reviewed);
+  const out = bench('screen', 'default');
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stderr, /an unstated name/);
 });
 
 test('bench risk tag: add tags a task with the class of its issue\'s Risk line', () => {

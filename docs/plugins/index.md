@@ -64,7 +64,7 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 
 | Feature | Default | Calls a model | Switches |
 |---|---|---|---|
-| `rules` | on | no | the [working rules](rules.md#working-rules) added at session start, and their sections Safe by default and Claims carry evidence to a Claude Code subagent; not the [output style](rules.md#output-style) where your settings select it, nor Antigravity's rule `rules/writing.md` |
+| `rules` | on | no | the [working rules](rules.md#working-rules) added at session start, and their sections Safe by default and Claims carry evidence to a Claude Code or Codex subagent; not the [output style](rules.md#output-style) where your settings select it, nor Antigravity's rule `rules/writing.md` |
 | `guard` | on | no | the [guard](github.md#guard) hook |
 | `away` | on | no | the [terminal-questions](questions.md#terminal-questions) hook: the question-tool switch and `/cedarloom:away` |
 | `scores` | on | no | the usage scan's count of repeated tool calls and the efficiency part of the [task score](../monitor.md#task-scores) |

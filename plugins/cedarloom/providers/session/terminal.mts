@@ -12,10 +12,9 @@ import { open } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { claudeDependencyPluginDirs } from '../../core/skills.mts';
 import { agent } from '../agent/contract.mts';
 import { configDir } from '../agent/opencode.mts';
-import { accountOf, boxJobOf, capabilitiesAgent, composeProject, credentialsInput, git, pluginDirs, PLUGINS_MS, pluginsOf, probe, quoted, refusal, removeJob, renewal, runEnv, sandboxOf, stageKey, startJob, stateDir, tokensOf, workerEnv, workerPlugin, workerSettings, wrapped, type WorkerAccount } from './plain.mts';
+import { accountOf, boxJobOf, capabilitiesAgent, composeProject, credentialsInput, git, pluginDirs, pluginFolders, pluginsOf, prepareClaude, probe, quoted, refusal, removeJob, renewal, runEnv, sandboxOf, stageKey, startJob, stateDir, tokensOf, workerEnv, workerPlugin, wrapped, type WorkerAccount } from './plain.mts';
 import { EXCLUDED, PROMPT, readResult, writeBrief, type Result } from './worker-files.mts';
 import { groupAlive, signalGroup } from '../../core/process-group.mts';
 import { readJob, writeJob } from './process.mts';
@@ -108,8 +107,9 @@ function start(argv: string[]) {
     // worker on them waits unseen.
     // With the deny rules and plugin allowlist of a plain worker; extension agent plugins (and CedarLoom on an --account)
     // load via --plugin-dir after --settings, and under srt its wrap passes them.
-    if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify({ ...workerSettings(worktree, [], boxed ? PLUGINS_MS : undefined, account, reads), ...settings }, null, 2)}\n`);
-    const extra = worker.agent === 'claude' ? ['--settings', join(dir, 'settings.json'), ...(boxed ? [] : (account ? [...new Set([workerPlugin('claude'), ...claudeDependencyPluginDirs(), ...dirs])] : dirs).flatMap((d) => ['--plugin-dir', d]))] : [];
+    const folders = worker.agent !== 'claude' ? [] : boxed ? pluginFolders(boxed.plugin, boxed.dirs, account, true) : pluginFolders(account ? workerPlugin('claude') : '', dirs, account, false);
+    if (worker.agent === 'claude') prepareClaude(worktree, join(dir, 'settings.json'), folders, account, boxed !== undefined, reads, settings);
+    const extra = worker.agent === 'claude' ? ['--settings', join(dir, 'settings.json'), ...(boxed ? [] : folders.flatMap((d) => ['--plugin-dir', d]))] : [];
     const cliArgs = agent(worker.agent).args(worker, 'session', PROMPT, extra);
     const execArgv = account ? (() => { const w = wrapped(account, cliArgs); return [w.file, ...w.args]; })() : [cli, ...cliArgs];
     // From the probe on, a failed start ends a runner that took no tokens, and what srt made for the job goes with the rollback.

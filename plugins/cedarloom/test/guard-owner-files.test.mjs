@@ -72,6 +72,24 @@ test('guard: an owner file is refused by whichever path reaches it: a hard link,
   assert.match(await fresh.write(join(fresh.home, 'dotfiles.json')) ?? '', REFUSED);
 });
 
+test('guard: an owner file is refused behind a cd through links, a bundled option and an expansion with an operator', async (t) => {
+  const { home, config, files, shell } = owner(t, true);
+  symlinkSync(config, join(home, '-d'));
+  symlinkSync(files[0], join(home, 'same'));
+  // A cd to a link and back up leads to the link's folder, one that follows the link to its target's.
+  mkdirSync(join(home, 'far', 'deep'), { recursive: true });
+  symlinkSync(join(home, 'far', 'deep'), join(config, 'back'));
+  symlinkSync(config, join(home, 'a'));
+  for (const command of [
+    'cd -- -d && cp x.json cedarloom.json',
+    'cd a/back && cd .. && cp x.json cedarloom.json',
+    'sort -uosame x.json',
+    'cp x.json "${HOME%/}/same"',
+    'cp x.json "${HOME:+$HOME}/same"',
+  ]) assert.match(await shell(command) ?? '', REFUSED, command);
+  for (const command of ['cd -- far && cp x.json cedarloom.json', 'sort -uoother x.json', 'cp x.json "${HOME%/}/other"', 'cp x.json "${NONE:+$HOME/same}"']) assert.equal(await shell(command), null, command);
+});
+
 test('guard: a file tool\'s path in OpenCode\'s local environment is judged as the file of this machine', async (t) => {
   const { files, ask, home } = owner(t, false);
   for (const path of [`local:${files[0]}`, 'local:~/.config/cedarloom/cedarloom.json', `local:${files[2]}`]) {

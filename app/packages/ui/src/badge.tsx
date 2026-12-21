@@ -106,6 +106,7 @@ const LOOKS = {
     plan: ['accent', PencilLine],
     'owner-step': ['warn', Hand],
     'check-warned': ['warn', TriangleAlert],
+    health: ['warn', TriangleAlert],
     'job-capped': ['warn', Coins],
     'job-set-aside': ['warn', CirclePause],
     'usage-near': ['warn', Clock],

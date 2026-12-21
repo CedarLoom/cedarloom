@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { terminalStatus } from '../providers/session/terminal.mts';
+import { pluginList, unmet } from './fake-claude.mjs';
 import { clonedRepo, initRepo } from './git-repo.mjs';
 import { killGroup } from './leftovers.mjs';
 
@@ -29,7 +30,7 @@ test('terminal provider: the status follows the result file first, then the reco
 
 // A stand-in for interactive claude: lists one plugin, else records its arguments and its Compose project, waits for the test's go, writes the result file and stays open, as a session does.
 const FAKE_CLAUDE = `#!/bin/sh
-if [ "$1" = plugin ]; then echo '[{"id":"other@x"}]'; exit 0; fi
+${pluginList('\'[{"id":"other@x"}]\'')}
 printf '%s\\n%s\\n' "$*" "$COMPOSE_PROJECT_NAME" > "$ARGS_FILE"
 while [ ! -e "$GO_FILE" ]; do sleep 0.1; done
 mkdir -p .cedarloom
@@ -58,6 +59,7 @@ async function withFakeClaude(body) {
     assert.equal(r.stderr, '');
     return { code: r.status, out: JSON.parse(r.stdout) };
   };
+  provider.env = env;
   const until = async (job, wanted) => {
     let status;
     for (let i = 0; i < 100 && status?.status !== wanted; i++) {
@@ -91,7 +93,13 @@ test('terminal provider: start launches the script through the prefix, claude ge
     assert.equal(worktrees(), 1, `no worktree created for ${badDir}`);
   }
 
-  const { job, worktree } = provider('start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/bin/sh"]', '--plugins', JSON.stringify([extPlugin])).out;
+  const start = ['start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/bin/sh"]', '--plugins', JSON.stringify([extPlugin])];
+  const unloaded = spawnSync(process.execPath, [SCRIPT, ...start], { env: { ...provider.env, FAKE_CHECKED: unmet('cedarloom@cedarloom') }, encoding: 'utf8' });
+  assert.equal(unloaded.status, 3);
+  assert.match(unloaded.stderr, /refused start: Claude Code would run the worker without CedarLoom: Dependency "cedarloom-skills@cedarloom-skills" is disabled/);
+  assert.deepEqual([worktrees(), existsSync(join(root, 'args'))], [1, false]);
+
+  const { job, worktree } = provider(...start).out;
   const dir = join(state, 'cedarloom', 'session', 'terminal', job);
   for (let i = 0; i < 100 && !existsSync(join(root, 'args')); i++) await sleep(100);
   // The prompt names the brief's copy in the worktree, and --plugin-dir follows --settings.
@@ -105,7 +113,7 @@ test('terminal provider: start launches the script through the prefix, claude ge
   const { hooks, permissions, enabledPlugins } = JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'));
   // The plain worker's deny rules and plugin allowlist come with the hooks.
   assert.ok(permissions.deny.includes('Bash(git stash:*)'));
-  assert.deepEqual(enabledPlugins, { 'other@x': false, 'cedarloom@cedarloom': true });
+  assert.deepEqual(enabledPlugins, { 'other@x': false, 'cedarloom@cedarloom': true, 'cedarloom-skills@cedarloom-skills': true });
   const hook = (event, input) => assert.equal(spawnSync('/bin/sh', ['-c', hooks[event][0].hooks[0].command], { input, encoding: 'utf8' }).status, 0);
   hook('Notification', JSON.stringify({ hook_event_name: 'Notification', notification_type: 'permission_prompt', message: 'Claude needs your permission to use Bash' }));
   // The notification's text is the worker's: the watcher posts the reason, so it never carries that text.
@@ -165,7 +173,7 @@ function sandboxedWorld(work = `printf '%s\\n%s\\n' "$CLAUDE_CODE_OAUTH_TOKEN" "
   symlinkSync(join(pkg, 'dist', 'cli.js'), join(bin, 'srt'));
   for (const tool of ['bwrap', 'socat', 'rg']) writeFileSync(join(bin, tool), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
-  writeFileSync(join(bin, 'claude'), `#!/bin/sh\ncase "$1" in --version) echo '2.1.345 (Claude Code)'; exit 0 ;; plugin) echo '[]'; exit 0 ;; esac\nWORKER=${JSON.stringify(join(root, 'worker'))}\n${work}`, { mode: 0o755 });
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\ncase "$1" in --version) echo '2.1.345 (Claude Code)'; exit 0 ;; esac\n${pluginList()}\nWORKER=${JSON.stringify(join(root, 'worker'))}\n${work}`, { mode: 0o755 });
   const secrets = join(root, 'home', '.local', 'share', 'cedarloom-secrets');
   mkdirSync(secrets, { recursive: true, mode: 0o700 });
   writeFileSync(join(secrets, 'claude'), `${TOKEN}\n`, { mode: 0o600 });

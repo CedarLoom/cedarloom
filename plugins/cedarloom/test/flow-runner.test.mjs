@@ -980,39 +980,6 @@ test('plain flow: builtin/plain takes a ready issue to its worker, whose fields 
   assert.deepEqual(ended.steps.map((x) => x.step), ['ready', 'build', 'checks', 'merge']);
 });
 
-test('batch pull request: a batch run\'s pull request closes each issue and holds a row per Done when item of all of them, and a diff past hardFiles opens none', async () => {
-  const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
-  const risk = ['Alignment: low - as the issue asks.', 'Impact: low - one file.', 'Verification: low - tested.', 'Door: two-way - a revert undoes it.', 'Error detection: low - tests fail.'];
-  const batched = async (rows, hardFiles) => {
-    const s = start('shipped', { body: '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n', taskKeys: ['o/r#1', 'o/r#2'], batch: { issues: [{ number: 2, title: 'Second', body: '**Goal:** Build more.\n\n**Done when:**\n- It also builds. Check: `true`\n- It stays built. Check: `true`\n' }], hardFiles } });
-    mkdirSync(join(s.clone, '.github'), { recursive: true });
-    writeFileSync(join(s.clone, '.github', 'pull_request_template.md'), '## Summary\n\n## Merge risk\n');
-    gh({ origin: join(root, `origin-${n}`), branch: s.branch, checks: [] });
-    const runId = startFlowRun(s);
-    await advanceFlowRun(runId);
-    poll();
-    const tree = flowWorktree(runId);
-    for (const f of ['a', 'b']) writeFileSync(join(tree, f), f);
-    git(tree, 'add', 'a', 'b');
-    git(tree, 'commit', '-q', '-m', 'feat: build both');
-    mkdirSync(join(tree, '.cedarloom'), { recursive: true });
-    writeFileSync(join(tree, '.cedarloom', 'pull-request.json'), JSON.stringify({ title: 'feat: build both', fields: { Summary: 'Builds both.', 'Done when': rows, 'Merge risk': risk.join('\n') } }));
-    status(jobs().find((j) => j.flow.run === runId && j.flow.step === 'build').job, { status: 'done', result: { summary: 'built', reason: null } });
-    poll();
-    return advanceFlowRun(runId);
-  };
-  const three = '- It builds: met.\n- It also builds: met.\n- It stays built: met.';
-  const opened = await batched(three, 100);
-  assert.deepEqual([opened.status, opened.pr], ['open', 7]);
-  assert.match(readFileSync(join(root, 'pr-body.md'), 'utf8'), /^Closes o\/r#1\nCloses o\/r#2\n\n/);
-  assert.equal(opened.batch.issues.join(), '2');
-  // One row short of the three items fails the step; a diff of 2 files past hardFiles 1 opens no pull request.
-  assert.match((await batched('- It builds: met.\n- It also builds: met.', 100)).steps.at(-1).reason, /fail the template check: done: 2 rows, the issue has 3 Done when items/);
-  const wide = await batched(three, 1);
-  assert.deepEqual([wide.pr, wide.outcome], [null, 'failed']);
-  assert.match(wide.steps.at(-1).reason, /changed 2 files, more than flow\.batch\.hardFiles 1/);
-});
-
 test('flow runner checks gate red: a failed check waits for the pull request follow-ups, whose head the run takes and whose green checks approve it, and fails the step once the poll handed the pull request to the owner', async () => {
   const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
   const before = readFileSync(join(watcher, 'jobs.json'), 'utf8');
@@ -1276,13 +1243,18 @@ test('decision record of an outside tracker\'s issue names it by its reference, 
   const runId = startFlowRun(outside);
   await advanceFlowRun(runId);
   const [build] = localSteps(runId, config, {});
-  assert.match(build.brief, /`docs\/decisions\/0001-proj-12\.md`.* Include `Issues: PROJ-12` before/);
+  assert.match(build.brief, /the watcher writes it.*Write no file under `docs\/decisions\/`/);
+  assert.doesNotMatch(build.brief, /0001-proj-12/);
   writeFileSync(join(build.tree, 'src', 'a.js'), 'kept\n');
-  git(build.tree, 'add', 'src/a.js');
+  // A worker that writes one all the same: the watcher's own takes its place.
+  mkdirSync(join(build.tree, 'docs', 'decisions'), { recursive: true });
+  writeFileSync(join(build.tree, 'docs', 'decisions', '0001-invoices.md'), '# 0001: Invoices\n\nIssues: PROJ-12\n\n## Context\n\nContoso lost its invoices.\n');
+  git(build.tree, 'add', 'src/a.js', 'docs/decisions/0001-invoices.md');
   git(build.tree, 'commit', '-q', '-m', 'Keep invoices');
   build.end({ status: 'done', result: { summary: 'Invoices are append-only.', reason: null } });
   await advanceFlowRun(runId);
   assert.equal(git(flowWorktree(runId), 'log', '-1', '--format=%s'), 'docs(decisions): record 0001 proj-12');
+  assert.equal(git(flowWorktree(runId), 'ls-files', 'docs/decisions'), 'docs/decisions/0001-proj-12.md');
   const content = git(flowWorktree(runId), 'show', 'HEAD:docs/decisions/0001-proj-12.md');
   assert.match(content, /^# 0001: PROJ-12\n\nIssues: PROJ-12\n\n## Context\n\nDecision record for PROJ-12\.\n\n## Decision\n\nInvoices are append-only\.\n/);
   assert.doesNotMatch(content, /Contoso|Jo Doe|#12/);

@@ -3,15 +3,16 @@
 // list, what the login may read). A read takes them from there while younger than a day, and reads the host again once they are older,
 // read in the future of this clock, or none are kept. A failed read keeps nothing and throws, so the next read tries again.
 import { join } from 'node:path';
-import { type BranchRules, type RepositoryProvider } from '../providers/tracker/contract.mts';
+import { type BranchRules, noRules, type RepositoryProvider } from '../providers/tracker/contract.mts';
 import { DIR, edited, readJson, writeJson } from './common.mts';
 
 const BRANCH_RULES = join(DIR, 'branch-rules.json');
 const MAX_AGE_MS = 24 * 3_600_000;
 
 type Kept = { at: string; rules: BranchRules };
-// An entry with a rules object read at.
-const whole = (kept: Kept | undefined): kept is Kept => typeof kept?.rules === 'object' && kept.rules !== null && !Array.isArray(kept.rules);
+const FIELDS = Object.keys(noRules());
+// An entry whose rules hold every field this version reads; another version's entry may lack one.
+const whole = (kept: Kept | undefined): kept is Kept => typeof kept?.rules === 'object' && kept.rules !== null && FIELDS.every((f) => Object.hasOwn(kept.rules, f));
 const fresh = (kept: Kept | undefined, now: number): kept is Kept => {
   const at = Date.parse(kept?.at ?? '');
   return whole(kept) && at <= now && now - at < MAX_AGE_MS;

@@ -12,10 +12,10 @@ import { logReady, readyDecision, type ReadyTarget } from '../../core/ready-labe
 import { logRemoval } from '../../core/removal-log.mts';
 import { actionOf, type ActionEntry, logActions } from './action-log.mts';
 import { OPERATIONS } from '../../providers/call.mts';
-import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, CLI_SETTINGS, CONFIG_EDIT, HOST_SWITCH, OWNER_FILE, FILLED, GIT_ALIAS, LABEL, LABEL_UNREAD, NEXT, READY, RELAXED, RELEASE, REMOVAL, REMOVALS, BODY, SHELL_UNREAD, SPLIT, TOKEN, held, passingFor, program, shown } from './categories.mts';
+import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, CLI_SETTINGS, CONFIG_EDIT, HOST_SWITCH, OWNER_FILE, FILLED, GIT_ALIAS, PLAN_UNREAD, LABEL, LABEL_UNREAD, NEXT, READY, RELAXED, RELEASE, REMOVAL, REMOVALS, BODY, SHELL_UNREAD, SPLIT, TOKEN, held, passingFor, program, shown } from './categories.mts';
 import { consented, dispatchAllowed, firstRefused, ghCategory, optionValues, ownerLabel, ownerLabels, ownersRead, readyLabel, riskLabelIn, runGh } from './github.mts';
 import { folder, pushedTags, repositoryFolder } from './git-push.mts';
-import { backlogCategory } from './backlog.mts';
+import { backlogCategory, unreadPlan } from './backlog.mts';
 import { switchedByFile, switchedByShell } from './host-switches.mts';
 import { disk, namesOwnerFile, writesOwnerFile, writeTargets } from './owner-files.mts';
 import { cedarloomReadyRefs, ghReadyRefs, UNREAD_REF, type ReadyRef } from './ready.mts';
@@ -753,7 +753,7 @@ function gitCategory(args: string[], command: string) {
 function cliCategory(args: string[], _command: string, allow: boolean) {
   if (args[0] === 'merge' && !['on', 'off'].includes(args[1] ?? '')) return CLI_MERGE;
   if (args[0] === 'gate' && (['approve', 'reject'].includes(args[1] ?? '') || filled(args[1] ?? ''))) return CLI_MERGE;
-  if (args[0] === 'backlog' && (args[1] === 'apply' || filled(args[1] ?? ''))) return backlogCategory(args.slice(2), allow);
+  if (args[0] === 'backlog' && args[1] === 'apply') return backlogCategory(args.slice(2), allow);
   if ((args[0] === 'merge' && args[1] === 'on') || (args[0] === 'watch' && args[1] === 'add') || args[0] === 'resume' || args[0] === 'cap') return CLI_SETTINGS;
   // A command or a merge or watch subcommand the shell fills in may be any of them.
   if ((args[0] ?? '').includes(FILLED) || (['merge', 'watch', 'config'].includes(args[0] ?? '') && (args[1] ?? '').includes(FILLED))) return CLI_SETTINGS;
@@ -927,8 +927,11 @@ async function refusal(command: string, allow: (action: Guarded, thing?: string 
   }
   const calls = marked.map((words) => words.map((w) => w.replaceAll(SPLIT, '')));
   read.push(...calls);
+  const writes = WRITE_REDIRECT.test(command.replace(QUIET_REDIRECT, ''));
+  const plan = unreadPlan(command, marked, reads, writes);
+  if (plan) return { reason: `CedarLoom guard refused ${PLAN_UNREAD}: \`${shown(plan.join(' ')).slice(0, 120)}\`. ${NEXT[PLAN_UNREAD]}`, removals: [], readied: [] };
   const keys = disk();
-  if (namesOwnerFile(command, calls, redirects, cwd, env, keys) && (WRITE_REDIRECT.test(command.replace(QUIET_REDIRECT, '')) || calls.some((words) => !reads(words)))) {
+  if (namesOwnerFile(command, calls, redirects, cwd, env, keys) && (writes || calls.some((words) => !reads(words)))) {
     return { reason: `CedarLoom guard refused ${OWNER_FILE}: \`${shown(command).slice(0, 120)}\`. ${NEXT[OWNER_FILE]}`, removals: [], readied: [] };
   }
   if (switchedByShell(command, calls, redirects, cwd, env, keys)) {

@@ -341,7 +341,7 @@ msgstr "No action of {target} at {at} is in the history."
 
 #. js-lingui-explicit-id
 msgid "history.not-revertable"
-msgstr "The change to {target} cannot be reverted here: only an edit of the user config can, and not one whose value was a secret or was not set before."
+msgstr "The change to {target} cannot be reverted here: only an edit of the user config can, and not one whose value was a secret or was not set before, or that a later edit changed again."
 
 #. js-lingui-explicit-id
 msgid "run.unknown"

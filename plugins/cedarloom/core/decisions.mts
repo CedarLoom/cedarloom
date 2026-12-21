@@ -228,7 +228,8 @@ export function renderDecisionRecord({
   return format(fitBytes(rawContext, budget));
 }
 
-// Brief lines for a flow step when decisions.target is "repo".
+// Brief lines for a flow step when decisions.target is "repo". outside: the issue is an outside tracker's, whose record only the watcher
+// writes, as a worker knows the issue's private text.
 export function decisionBriefLines({
   existing,
   nextPath,
@@ -236,6 +237,7 @@ export function decisionBriefLines({
   headerLines,
   stepRole,
   writeAccess,
+  outside,
 }: {
   existing: DecisionRecord | null;
   nextPath: string | null;
@@ -243,6 +245,7 @@ export function decisionBriefLines({
   headerLines: string[];
   stepRole: string | undefined;
   writeAccess: string;
+  outside: boolean;
 }): string[] {
   if (existing) {
     const fence = '`'.repeat(Math.max(3, ...[...existing.content.matchAll(/`+/g)].map((m) => m[0].length + 1)));
@@ -255,6 +258,9 @@ export function decisionBriefLines({
     ];
   }
   if (!owesRecord || !nextPath) return [];
+  if (outside) {
+    return stepRole === 'spec' || writeAccess === 'workspace' ? [`Decision record: this run adds one numbered record under \`${DECISIONS_DIR}/\` into its pull request, and the watcher writes it from your result summary. Write no file under \`${DECISIONS_DIR}/\`; put the settled decisions in the summary, without the issue's own text.`] : [];
+  }
   if (stepRole === 'spec') {
     return [`Decision record: this run writes one numbered record at \`${nextPath}\` under \`${DECISIONS_DIR}/\`. Summarize the settled decisions concisely in your result summary so the record captures them.`];
   }

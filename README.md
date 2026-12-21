@@ -71,8 +71,10 @@ The orchestration part of the plugin starts a Claude Code, Codex or Antigravity 
 
 1. Start the [watcher](docs/watcher/index.md) with `cedarloom start` for a repository it watches: the default trigger `build` is on, so an issue you label ready gets a run of the plain flow, or of the full flow for critical work ([`flow.triggers.build`](docs/watcher/config.md#flowtriggers)). Switch it off with `flow.triggers.build.enabled` `false`.
 2. Mark an issue with the ready label (`cl:ready-for-agent` by default), yourself or through `/assistant`. The watcher starts one worker for it ([Ready issues](docs/watcher/start-order.md#ready-issues)).
-3. Each worker builds its issue in its own worktree, has fresh review subagents check the change and opens a pull request.
+3. Each worker builds its issue in its own worktree and opens a pull request. On the full flow, fresh review subagents check the change first.
 4. The watcher follows up on failed checks and review comments, posts a worker's question on its pull request, and merges only where you turned `merge` on in your user config. It never merges a change to a sensitive path, or one that deletes a JS or TS test file or adds `.only(` or `.skip(` to one ([limits](docs/watcher/follow-ups.md#sensitive-paths)), and it holds or times each merge by a [merge grade](docs/watcher/follow-ups.md#merge-grade). Releases always stay yours. Switch the default trigger `maintain` or `backlog` on and it also runs that audit on its schedule.
+
+The plain flow (`builtin/plain`) is for small, clear issues: one worker builds by the repository's own rules, with no spec, review, fix round or recheck before the pull request. To run the full flow (`builtin/build`) for every issue, set it with `cedarloom config set flow.default builtin/build`; for some issues, add a [`flow.select`](docs/watcher/config.md#flowselect) rule.
 
 `cedarloom list` shows where the workers stand.
 

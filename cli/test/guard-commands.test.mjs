@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { guardCommand } from '../../plugins/cedarloom/test/guard-helper.mjs';
@@ -100,4 +100,28 @@ test('cli: backlog apply is judged by the approved actions of its plan', async (
     assert.equal(await apply([{ id: 'a', issue: 1, approved: true, ...action }], ''), null, 'a preview');
   }
   assert.equal(await apply([{ id: 'a', issue: 1, approved: true, kind: 'close', reason: 'completed' }, { id: 'b', issue: 1, approved: true, kind: 'comment', body: 'x' }, { id: 'c', issue: 1, approved: true, kind: 'labels', add: ['bug'] }]), null);
+});
+
+test('cli: backlog apply is refused where the plan the guard reads may not be the plan applied', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'guard-backlog-'));
+  const plan = join(folder, 'plan.json');
+  writeFileSync(plan, JSON.stringify({ id: 'p', repo: 'o/r', actions: [{ id: 'a', issue: 1, approved: true, kind: 'comment', body: 'x' }] }));
+  const local = relative(process.cwd(), plan);
+  for (const command of [
+    `cp other.json ${plan} && cedarloom backlog apply --plan ${plan} --apply`,
+    `echo '{}' > ${plan}; cedarloom backlog apply --plan ${plan} --apply`,
+    `cd sub && cedarloom backlog apply --plan ${local} --apply`,
+    `env -C sub cedarloom backlog apply --plan ${local} --apply`,
+    'cedarloom backlog $SUB',
+    'cedarloom backlog "$SUB" --plan p.json',
+    'cedarloom backlog apply --plan $P',
+    'cedarloom backlog apply --plan=$P',
+  ]) assert.match(await guardCommand(command) ?? '', /refused cedarloom backlog apply of a plan the guard cannot read/, command);
+  for (const command of [
+    `cedarloom backlog apply --plan ${local} --apply`,
+    `cat ${plan} && cedarloom backlog apply --plan ${plan} --apply 2>&1`,
+    `npx -y @cedarloom/cli backlog apply --plan ${plan} --apply`,
+    `cp other.json ${plan} && cedarloom backlog apply --plan ${plan}`,
+    'cedarloom backlog apply --plan "$P"',
+  ]) assert.equal(await guardCommand(command), null, command);
 });

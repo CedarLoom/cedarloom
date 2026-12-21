@@ -255,7 +255,7 @@ describe('start, handing over to the app that follows', () => {
 });
 
 describe('start, in any folder', () => {
-  it('asks the changes for a watched clone', async () => {
+  it('answers a read with the cookie its token was exchanged for', async () => {
     const { io, out } = appIo(['--no-open', '--json']);
     const result = await start(io);
     if ('close' in result) servers.push(result.close);
@@ -266,8 +266,8 @@ describe('start, in any folder', () => {
       body: '{"token":"secret-0"}',
     });
     const headers = { cookie: `cedarloom_session_${port}=secret-1` };
-    const changes = await fetch(`http://127.0.0.1:${port}/api/history`, { headers });
-    expect([exchange.status, changes.status, await changes.json()]).toEqual([
+    const history = await fetch(`http://127.0.0.1:${port}/api/history`, { headers });
+    expect([exchange.status, history.status, await history.json()]).toEqual([
       200,
       400,
       { code: 'api.bad-fields', params: { issues: ['since'] } },
