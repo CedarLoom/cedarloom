@@ -132,12 +132,18 @@ async function triggerEvents(json: boolean) {
   console.log(printable(labelsError ? `labels: not read, ${labelsError}` : `labels: ${labels !== null ? labels.join(', ') || 'none' : doc.repo ? 'the issues provider keeps no label list' : 'no repository here'}`));
 }
 
-// The repository here, as the loader finds it from origin; null without one. Read without the user config, which may be refused:
-// the command that repairs it needs the repository too.
+// The repository here, as the loader finds it from origin; null without one. Where the config here is refused, it is read again
+// without the user config, so the command that repairs that one still names the repository.
 function repoHere(): string | null {
-  const empty = mkdtempSync(join(tmpdir(), 'cedarloom-'));
-  let here;
-  try { here = run(process.execPath, [loaderPath(), process.cwd(), '--json'], { env: { ...process.env, XDG_CONFIG_HOME: empty } }); } finally { rmSync(empty, { recursive: true, force: true }); }
+  const read = (env: NodeJS.ProcessEnv) => run(process.execPath, [loaderPath(), process.cwd(), '--json'], { env });
+  let here = read(process.env);
+  if (here.status !== 0) {
+    const empty = mkdtempSync(join(tmpdir(), 'cedarloom-'));
+    try {
+      const alone = read({ ...process.env, XDG_CONFIG_HOME: empty });
+      if (alone.status === 0) here = alone;
+    } finally { rmSync(empty, { recursive: true, force: true }); }
+  }
   if (here.status !== 0) throw new Error(`not written: the config here is refused, fix it first:\n${here.stderr}`);
   const { repo } = JSON.parse(here.stdout) as { repo?: string | null };
   if (repo === undefined) throw new Error('the installed plugin names no repository here; update both to one version: cedarloom update');
