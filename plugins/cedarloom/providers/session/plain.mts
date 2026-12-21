@@ -964,7 +964,7 @@ const GRACE = 'grace';
 // The variables a sandboxed job's run gets, which its sandbox picks from (srt.mts srtEnv): these, those a container engine needs
 // (container.mts ENGINE_VARS), each repository and issue provider's host and extra variables, and none that changes how Node.js
 // starts, as NODE_OPTIONS does.
-const RUN_VARS = /^(PATH|HOME|USER|LOGNAME|LANG|LC_[A-Z_]+|TERM|TMPDIR|COMPOSE_PROJECT_NAME|XDG_STATE_HOME|XDG_CONFIG_HOME)$/;
+const RUN_VARS = /^(PATH|HOME|USER|LOGNAME|LANG|LC_[A-Z_]+|TERM|TMPDIR|COMPOSE_PROJECT_NAME|XDG_STATE_HOME|CEDARLOOM_STATE_DIR|XDG_CONFIG_HOME)$/;
 const PROVIDER_HOSTS = new Set(Object.values(PROVIDER_ENV).flatMap((env) => [env.host, ...(env.extra ?? [])]));
 export const runEnv = (k: string) => RUN_VARS.test(k) || ENGINE_VARS.has(k) || PROVIDER_HOSTS.has(k);
 

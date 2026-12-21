@@ -306,10 +306,11 @@ export const userFile = () => {
   return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.config'), 'cedarloom', 'cedarloom.json');
 };
 export const PACKAGE = '@cedarloom/cli';
-// The watcher's state folder, as the watcher finds it: $XDG_STATE_HOME when absolute, else ~/.local/state.
+// The watcher's state folder, as the watcher finds it: `watcher` in $CEDARLOOM_STATE_DIR when absolute, else in $XDG_STATE_HOME/cedarloom
+// when absolute, else in ~/.local/state/cedarloom.
 export const stateFolder = () => {
-  const xdg = process.env['XDG_STATE_HOME'];
-  return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.local', 'state'), 'cedarloom', 'watcher');
+  const own = process.env['CEDARLOOM_STATE_DIR'], xdg = process.env['XDG_STATE_HOME'];
+  return join(own && isAbsolute(own) ? own : join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.local', 'state'), 'cedarloom'), 'watcher');
 };
 // A user tool as the watcher's capacity check finds it: a file in PATH's absolute folders.
 // The file names a program goes by: on Windows its name with each extension in PATHEXT, such as npm.cmd, as Windows looks it up.

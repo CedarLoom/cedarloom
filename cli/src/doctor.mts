@@ -985,6 +985,7 @@ async function hookRuns(agent: AgentName, folder: string, guard: boolean, rules:
   try {
     const env: NodeJS.ProcessEnv = { ...process.env, XDG_STATE_HOME: state, CLAUDE_PLUGIN_DATA: state, CLAUDE_PLUGIN_ROOT: folder, PLUGIN_ROOT: folder };
     delete env['CLAUDE_ENV_FILE'];
+    delete env['CEDARLOOM_STATE_DIR'];
     const problems: string[] = [];
     let refused = false, context = '';
     const hooks = hooksOf(agent, folder);

@@ -489,6 +489,16 @@ test('cli: doctor guard: a guard failure of the last 7 days fails the check, an 
   assert.equal(row({ at: ago(8), agent: 'codex', cause: 'no import' }), 'pass');
 });
 
+test('cli: doctor guard: the failure is read in the folder an absolute CEDARLOOM_STATE_DIR names, and a relative one is ignored', () => {
+  const { home, cli } = setup('{}');
+  const own = join(home, 'own');
+  mkdirSync(join(own, 'watcher'), { recursive: true });
+  writeFileSync(join(own, 'watcher', 'guard-failure.json'), JSON.stringify({ at: new Date().toISOString(), agent: 'codex', cause: 'no import' }));
+  const status = (dir) => JSON.parse(cli.env({ PATH: join(home, 'none'), CEDARLOOM_STATE_DIR: dir })('doctor', '--json').stdout).checks.find((x) => x.id === 'guard').status;
+  assert.equal(status(own), 'fail');
+  assert.equal(status('own'), 'pass');
+});
+
 test('cli: doctor marks workers.antigravityToken experimental when set and omits the check when unset', () => {
   const check = (config) => {
     const { home, cli } = setup(config);
@@ -609,6 +619,11 @@ test('cli: doctor runs each Claude Code hook with planted input on a temporary s
   // The monitor hook records the session and the ask hook its window file, each only in the temporary folder.
   assert.ok(!existsSync(join(home, 'state', 'cedarloom', 'sessions.jsonl')));
   assert.ok(!existsSync(join(home, 'claude', 'plugins', 'data')));
+  // A CEDARLOOM_STATE_DIR in the doctor's environment does not take the hooks out of the temporary folder.
+  const named = join(home, 'named');
+  const out = cli.env({ PATH: bin, CODEX_HOME: join(home, 'codex'), CEDARLOOM_STATE_DIR: named })('doctor', '--json');
+  assert.equal(JSON.parse(out.stdout).checks.find((c) => c.id === 'hooks:claude-code').status, 'pass');
+  assert.ok(!existsSync(join(named, 'sessions.jsonl')));
 
   // A copy of the plugin whose working rules hook exits 1 and whose guard lets every call through.
   const copy = join(home, 'copy');
@@ -2740,6 +2755,7 @@ test('cli: watch list clone names the folder the watcher works in for each repos
     ['o/h', join(root, 'h'), false],
   ]);
   // It makes no clone.
+  console.log('LS', readdirSync(own, { recursive: true }));
   assert.equal(existsSync(own), false);
 });
 

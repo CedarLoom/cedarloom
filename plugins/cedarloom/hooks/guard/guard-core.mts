@@ -962,8 +962,17 @@ async function refusal(command: string, allow: (action: Guarded, thing?: string 
 // folder (cd to the first part, then the rest).
 const home = (env: NodeJS.ProcessEnv) => env['HOME'] || homedir();
 const below = (path: string, from: string) => { const rel = relative(from, path); return rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel : null; };
+// A separator as the shell reads it: repeated slashes and `./` segments name the same path.
+const S = '\\/+(?:\\.\\/+)*';
 // Matched against the command folded as fold folds it.
-const XDG_NAMES = [/(?:\.config|xdg_config_home)\}?\/cedarloom\/cedarloom\.json/i, /(?:\.config|xdg_config_home)\}?\/cedarloom\/flows(?![\w.-])/i, /(?:\.local\/state|xdg_state_home)\}?["']?\/cedarloom\/watcher\/overrides\.json/i, /(?:\.local\/state|xdg_state_home)\}?["']?\/cedarloom\/extensions(?![\w.-])/i, /cedarloom_state_dir\}?["']?\/watcher\/overrides\.json/i, /cedarloom_state_dir\}?["']?\/extensions(?![\w.-])/i];
+const XDG_NAMES = [
+  new RegExp(`(?:\\.config|xdg_config_home)\\}?${S}cedarloom${S}cedarloom\\.json`, 'i'),
+  new RegExp(`(?:\\.config|xdg_config_home)\\}?${S}cedarloom${S}flows(?![\\w.-])`, 'i'),
+  new RegExp(`(?:\\.local${S}state|xdg_state_home(?::?-[^}]*)?)\\}?["']?${S}cedarloom${S}watcher${S}overrides\\.json`, 'i'),
+  new RegExp(`(?:\\.local${S}state|xdg_state_home(?::?-[^}]*)?)\\}?["']?${S}cedarloom${S}extensions(?![\\w.-])`, 'i'),
+  new RegExp(`cedarloom_state_dir(?::?-[^}]*)?\\}?["']?${S}watcher${S}overrides\\.json`, 'i'),
+  new RegExp(`cedarloom_state_dir(?::?-[^}]*)?\\}?["']?${S}extensions(?![\\w.-])`, 'i'),
+];
 // A path as the disk compares it: case-blind but on Linux, as macOS's and Windows' disks are by default.
 const fold = (path: string) => (process.platform === 'linux' ? path : path.toLowerCase());
 function namesOwnerFile(text: string, cwd: string, env: NodeJS.ProcessEnv) {
