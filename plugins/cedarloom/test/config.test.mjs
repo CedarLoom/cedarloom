@@ -871,6 +871,21 @@ test('config: answers: a built-in level asks from its class up and notifies belo
   assert.deepEqual([tightened.merge, tightened.closes], [row('notify', 'ask', 'ask'), row('notify', 'ask', 'ask')]);
   assert.deepEqual(answers({ needsHuman: 'never' }, { needsHuman: 'always' }).merge, row('notify', 'notify', 'notify'));
   assert.deepEqual(answers({ watch: { repos: { 'owner/repo': { actions: { merge: 'allow' } } } } }, { actions: { merge: { routine: 'notify' } } }).merge, row('notify', 'notify', 'notify'));
+  // Each kind of the built-in owner-only list asks at every built-in level, never included, until actions sets its row; the project config only tightens it.
+  const KINDS = ['ciPaths', 'hookPaths', 'gatePaths', 'trustPaths', 'providerPaths', 'supplyChainPaths'];
+  assert.deepEqual(KINDS.map((k) => [answers({ needsHuman: 'never' })[k], answers(undefined)[k]]), KINDS.map(() => [row('ask', 'ask', 'ask'), row('ask', 'ask', 'ask')]));
+  assert.deepEqual(answers({ needsHuman: 'never', actions: { ciPaths: 'notify' } }).ciPaths, row('notify', 'notify', 'notify'));
+  assert.deepEqual(answers({ needsHuman: 'never', actions: { ciPaths: 'notify' } }).hookPaths, row('ask', 'ask', 'ask'));
+  assert.deepEqual(answers({ needsHuman: 'never', actions: { gatePaths: 'notify' }, watch: { owners: { owner: { actions: { gatePaths: 'allow' } } } } }).gatePaths, row('allow', 'allow', 'allow'));
+  assert.deepEqual(answers({ needsHuman: 'never', actions: { trustPaths: 'allow' }, watch: { repos: { 'owner/repo': { actions: { trustPaths: { critical: 'ask' } } } } } }).trustPaths, row('allow', 'allow', 'ask'));
+  assert.deepEqual(answers({ needsHuman: 'never', actions: { providerPaths: 'allow' } }, { actions: { providerPaths: { critical: 'notify' } } }).providerPaths, row('allow', 'allow', 'notify'));
+  assert.deepEqual(answers({ needsHuman: 'never', actions: { supplyChainPaths: 'allow' } }, { actions: { supplyChainPaths: 'ask' } }).supplyChainPaths, row('ask', 'ask', 'ask'));
+  // The ownerPaths lists add up over the layers; a project config adds to block and may not set allow.
+  const lists = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).ownerPaths.ciPaths;
+  assert.deepEqual(lists({ ownerPaths: { ciPaths: { allow: ['.github/workflows/docs.yml'], block: ['deploy'] } }, repos: { 'owner/repo': { ownerPaths: { ciPaths: { block: ['ops'] } } } } }, { ownerPaths: { ciPaths: { block: ['infra', 'deploy'] } } }), { allow: ['.github/workflows/docs.yml'], block: ['deploy', 'ops', 'infra'] });
+  assert.throws(() => lists({}, { ownerPaths: { ciPaths: { allow: ['.github/workflows/docs.yml'] } } }), /ownerPaths\.ciPaths\.allow: a project config may only add to the block list/);
+  assert.throws(() => lists({ ownerPaths: { docs: { block: ['x'] } } }), /ownerPaths\.docs: unknown key/);
+  assert.throws(() => lists({ ownerPaths: { ciPaths: { block: ['/etc'] } } }), /ownerPaths\.ciPaths\.block: must be a list of paths/);
   // The brief says removals are on only where the guard passes them: no watch entry asks, whatever this repository answers.
   const brief = (user) => configFacts(resolveConfig({ ...setup({ user }), repo: 'owner/repo' }), 'claude', { state: 'off', why: 'not read in this test' }).split('\n').find((l) => l.startsWith('- actions.removals: '));
   assert.match(brief({ needsHuman: 'never', watch: { repos: { 'owner/repo': {} } } }), /^- actions\.removals: on: /);

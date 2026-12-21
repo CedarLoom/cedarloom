@@ -43,7 +43,6 @@ The capability lives in `plugins/cedarloom/providers/accounts/`:
 
 - Accounts providers never run a global account switch or write tool settings. Non-active Claude Code workers run in isolated `cswap` session profiles through `cswap run <n> --require-session --` with `--settings` and `--plugin-dir`.
 - `cswap` reads only account numbers, aliases, status codes, reading ages, usage windows and numeric thresholds; it drops an alias that holds an `@`, and never reads or prints email addresses or raw tool stderr/stdout on failure (including during worker plugin listing).
-- `plugins/cedarloom/providers/accounts/` is on `OWNER_ONLY` ([Sensitive paths](../watcher/follow-ups.md#sensitive-paths)): usage readings hold and admit workers, so changes require owner merge.
 
 ## Extending the Accounts page
 

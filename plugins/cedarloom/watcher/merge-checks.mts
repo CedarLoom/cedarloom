@@ -16,11 +16,11 @@ const fold = (path: string): string => path.normalize('NFKC').toUpperCase().toLo
 const CONTAINER = /^(\.env.*|.*(dockerfile|containerfile).*|.*compose.*\.ya?ml)$/;
 // lefthook's config and its -local overlay in every format it reads: the hooks it installs run these commands on the host.
 const LEFTHOOK = /^\.?lefthook(-local)?\.(ya?ml|toml|jsonc?)$/;
-const named = (paths: string[], names: string[]): ((file: string) => boolean) => {
+const named = (paths: string[], names: string[], containers = true): ((file: string) => boolean) => {
   const entries = paths.map(fold), segments = names.map(fold);
   return (file) => {
     const path = fold(file), parts = path.split('/');
-    return entries.some((entry) => under(path, entry)) || parts.some((segment) => segments.includes(segment)) || [CONTAINER, LEFTHOOK].some((re) => re.test(parts.at(-1) ?? ''));
+    return entries.some((entry) => under(path, entry)) || parts.some((segment) => segments.includes(segment)) || (containers && [CONTAINER, LEFTHOOK].some((re) => re.test(parts.at(-1) ?? '')));
   };
 };
 
@@ -78,11 +78,12 @@ function walk(entries: string[], isNamed: (file: string) => boolean, tree: Tree)
 }
 
 // The files that are the owner's: under a merge.ownerOnlyPaths entry, with a merge.ownerOnlyNames entry as a path segment, or named like a
-// container file or a lefthook config, and, through the links of tree ([path, read] pairs of the base branch), at or under a path such a
+// container file or a lefthook config (unless merge.ownerOnlyContainers is false), and, through the links of tree ([path, read] pairs of the base branch), at or under a path such a
 // lookup ends at, or at or above a path it looks up: a change there sends the lookup elsewhere.
-export function ownerOnly(policy: { merge: { ownerOnlyPaths: string[]; ownerOnlyNames: string[] } }, files: string[], tree: Tree): string[] {
-  const isNamed = named(policy.merge.ownerOnlyPaths, policy.merge.ownerOnlyNames);
-  const { walked, reached } = walk(policy.merge.ownerOnlyPaths, named([], policy.merge.ownerOnlyNames), tree);
+export function ownerOnly(policy: { merge: { ownerOnlyPaths: string[]; ownerOnlyNames: string[]; ownerOnlyContainers?: boolean } }, files: string[], tree: Tree): string[] {
+  const { ownerOnlyPaths, ownerOnlyNames, ownerOnlyContainers } = policy.merge;
+  const isNamed = named(ownerOnlyPaths, ownerOnlyNames, ownerOnlyContainers);
+  const { walked, reached } = walk(ownerOnlyPaths, named([], ownerOnlyNames, ownerOnlyContainers), tree);
   return files.filter((file) => {
     const path = fold(file);
     return isNamed(file) || reached.some((r) => r === '' || under(path, r)) || walked.some((w) => under(w, path));
