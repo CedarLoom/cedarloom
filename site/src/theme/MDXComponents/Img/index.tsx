@@ -13,7 +13,7 @@ function Viewer({src, alt, onClose}: {src?: string; alt?: string; onClose: () =>
     <dialog
       ref={dialog}
       className={styles.viewer}
-      aria-label={alt}
+      aria-label="Screenshot, full size"
       onClose={onClose}
       // The dialog fills the viewport: a click that lands on it, not on the image, is outside.
       onClick={(event) => event.target === event.currentTarget && dialog.current?.close()}>
@@ -26,15 +26,16 @@ function Viewer({src, alt, onClose}: {src?: string; alt?: string; onClose: () =>
   );
 }
 
-/** Every image of a page opens full size on a click or Enter. */
+/** A screenshot (its src ends in the theme fragment, see custom.css) opens full size on a click or Enter; any other image, a badge in a link for one, stays as it is. */
 export default function ZoomImg(props: Props): ReactNode {
   const [open, setOpen] = useState(false);
+  if (!props.src?.endsWith('-mode-only')) return <Img {...props} />;
+  // Like a button: Enter on keydown, Space on keyup, so the keyup does not click the Close button the dialog focuses.
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      setOpen(true);
-    }
+    if (event.key === 'Enter') setOpen(true);
+    if (event.key === 'Enter' || event.key === ' ') event.preventDefault();
   };
+  const onKeyUp = (event: KeyboardEvent) => event.key === ' ' && setOpen(true);
   return (
     <>
       <Img
@@ -45,6 +46,7 @@ export default function ZoomImg(props: Props): ReactNode {
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
         onKeyDown={onKeyDown}
+        onKeyUp={onKeyUp}
       />
       {open && <Viewer src={props.src} alt={props.alt} onClose={() => setOpen(false)} />}
     </>

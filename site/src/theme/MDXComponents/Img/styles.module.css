@@ -5,9 +5,9 @@
 /* Full viewport, so a click on the dialog itself is a click outside the image; the image keeps its natural size and the dialog scrolls. */
 .viewer {
   box-sizing: border-box;
-  width: 100vw;
+  width: 100%;
   max-width: none;
-  height: 100vh;
+  height: 100%;
   max-height: none;
   padding: 3.5rem 1rem 1rem;
   border: 0;
@@ -17,7 +17,7 @@
 }
 
 .viewer::backdrop {
-  background: color-mix(in srgb, var(--cl-ink) 70%, transparent);
+  background: rgb(0 0 0 / 70%);
 }
 
 .viewer img {
