@@ -3,6 +3,7 @@
 import type { Run } from '../contract.mts';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from '../contract.mts';
 import { issueMatch, trackerEvents } from '../issue-events.mts';
+import { questionReadOf } from '../question-read.mts';
 import { UNKNOWN_EDITOR, type Editor } from '../contract.mts';
 import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, parseSearch } from '../http.mts';
 
@@ -738,7 +739,14 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
       return `${base}/browse/${key}?focusedCommentId=${data.id}`;
     },
 
-    questionRead: () => { throw new Error('questionRead is unsupported on Jira: cedarloom answer reads questions on GitHub'); },
+    login: () => userLogin(getJson<JiraUser>('/myself')) ?? '',
+    // The project permissions of the account: administer, edit issues, comment, browse.
+    viewerPermission: (repo) => {
+      const { permissions } = getJson<{ permissions?: Record<string, { havePermission?: boolean }> }>(`/mypermissions?projectKey=${encodeURIComponent(repo)}&permissions=ADMINISTER_PROJECTS,EDIT_ISSUES,ADD_COMMENTS,BROWSE_PROJECTS`);
+      const has = (name: string) => permissions?.[name]?.havePermission === true;
+      return has('ADMINISTER_PROJECTS') ? 'ADMIN' : has('EDIT_ISSUES') ? 'WRITE' : has('ADD_COMMENTS') ? 'TRIAGE' : has('BROWSE_PROJECTS') ? 'READ' : '';
+    },
+    questionRead: (repo, n, label) => questionReadOf(issues)(repo, n, label),
     // issue.matched by the trigger's JQL, within the project's open issues.
     triggerEvents: (...ask) => trackerEvents(() => issues, 'Jira', (repo, query) => {
       if (/\border\s+by\b/i.test(query)) throw new Error(`issue.matched: leave ORDER BY out of the JQL: ${query}`);

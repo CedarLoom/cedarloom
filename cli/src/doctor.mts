@@ -87,6 +87,12 @@ export async function doctor(json: boolean) {
   const login = async () => {
     try { return [line('login', true, `logged in to the repository host as ${await host<string>('repository', 'login', null)}`)]; } catch (e) { return [line('login', false, (e as Error).message)]; }
   };
+  // The issue provider's login, where it is not the repository provider's host.
+  const issueLogin = async () => {
+    const names = (await resolving)?.providers;
+    if (!names || names['issues'] === names['repository']) return [];
+    try { return [line('login:issues', true, `logged in to the issue host (${names['issues']}) as ${await host<string>('issues', 'login', null)}`)]; } catch (e) { return [line('login:issues', false, (e as Error).message)]; }
+  };
   const accounts = async () => {
     if (usageOff) return [line('cswap', null, 'usage check off: usage.enabled is false in host.json')];
     if (!own) return [line('cswap', null, 'plugin is not installed')];
@@ -248,7 +254,7 @@ export async function doctor(json: boolean) {
     return extensionFindings(own.folder, resolvedCfg.extensions);
   };
 
-  const parts = await Promise.all([login(), accounts(), Promise.resolve(disk()), own ? installed(own) : Promise.resolve([]), hooks(), usage(), directoryFindings(), requestedExtensions()]);
+  const parts = await Promise.all([login(), issueLogin(), accounts(), Promise.resolve(disk()), own ? installed(own) : Promise.resolve([]), hooks(), usage(), directoryFindings(), requestedExtensions()]);
   const checks = [...first, ...parts.flat()];
   if (json) console.log(JSON.stringify({ checks }, null, 2));
   else for (const check of checks) console.log(`${{ pass: 'ok  ', fail: 'FAIL', skipped: 'skip', advice: 'note' }[check.status]} ${check.text}`);

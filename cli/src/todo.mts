@@ -433,6 +433,12 @@ const TODO_KINDS: Kind[] = [
     page: async () => 'https://github.com/CedarLoom/cedarloom/blob/main/docs/providers/index.md#support',
   },
   {
+    // The issue provider's login, where its host is not the repository provider's; doctor checks it too.
+    id: 'issue-login', targets: async () => { const names = (await resolving()).providers; return names?.['issues'] === names?.['repository'] ? [] : ['']; },
+    open: async () => { try { await host<string>('issues', 'login', null); return null; } catch (e) { return printable((e as Error).message); } },
+    page: async () => 'https://github.com/CedarLoom/cedarloom/blob/main/docs/providers/index.md#support',
+  },
+  {
     // A plugin that is not installed is doctor's.
     id: 'plugin-update', targets: async () => (pluginInstall() ? [''] : []), command: async () => ['cedarloom', 'update'],
     open: async () => {

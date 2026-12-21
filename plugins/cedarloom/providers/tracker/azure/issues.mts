@@ -1,9 +1,9 @@
 // The Azure DevOps Boards issue provider (../contract.mts), for Azure DevOps Services and Server (_apis/wit).
 // A repository is "org/project/repo" (or "org/project" / "project" when AZURE_DEVOPS_ORG_URL names the organization or collection).
-import type { Run } from '../contract.mts';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from '../contract.mts';
 import { issueMatch, trackerEvents } from '../issue-events.mts';
-import { UNKNOWN_EDITOR, type Editor } from '../contract.mts';
+import { azureViewer } from './viewer.mts';
+import { UNKNOWN_EDITOR, type Editor, type Run } from '../contract.mts';
 import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, parseSearch } from '../http.mts';
 
 type AzureIdentity = { displayName?: string; uniqueName?: string; id?: string } | null;
@@ -760,7 +760,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
       return data.url ?? `${base}/${encodeURIComponent(project)}/_workitems/edit/${n}`;
     },
 
-    questionRead: () => { throw new Error('questionRead is unsupported on Azure DevOps: cedarloom answer reads questions on GitHub'); },
+    ...azureViewer(getJson, targetOf, identityLogin, () => issues),
     triggerEvents: (...ask) => trackerEvents(() => issues, 'Azure DevOps', (repo, query) => { // a query that closes the parenthesis reaches past the project and its open items: the read is filtered
       if (/\border\s+by\b/i.test(query)) throw new Error(`issue.matched: leave ORDER BY out of the WIQL: ${query}`);
       const { base, project } = targetOf(repo), closed = closedSetFor(base, project);

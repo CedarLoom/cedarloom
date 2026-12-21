@@ -3,6 +3,7 @@
 import type { Run } from '../contract.mts';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from '../contract.mts';
 import { issueMatch, trackerEvents } from '../issue-events.mts';
+import { questionReadOf } from '../question-read.mts';
 import { UNKNOWN_EDITOR, type Editor } from '../contract.mts';
 import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, nextLink, parseSearch } from '../http.mts';
 
@@ -513,7 +514,14 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
       return `${base}/${repo}/-/issues/${n}#note_${data.id}`;
     },
 
-    questionRead: () => { throw new Error('questionRead is unsupported on GitLab: cedarloom answer reads questions on GitHub'); },
+    login: () => getJson<{ username: string }>('/user').username,
+    // The higher of the project's and its group's access level: 50 owner, 40 maintainer, 30 developer, 20 reporter, 10 guest.
+    viewerPermission: (repo) => {
+      const { permissions } = getJson<{ permissions?: { project_access?: { access_level?: number } | null; group_access?: { access_level?: number } | null } }>(project(repo));
+      const n = Math.max(permissions?.project_access?.access_level ?? 0, permissions?.group_access?.access_level ?? 0);
+      return n >= 50 ? 'ADMIN' : n >= 40 ? 'MAINTAIN' : n >= 30 ? 'WRITE' : n >= 20 ? 'TRIAGE' : n >= 10 ? 'READ' : '';
+    },
+    questionRead: (repo, n, label) => questionReadOf(issues)(repo, n, label),
     // issue.matched by the trigger's filter as JSON, within the project's open issues: MATCH_FILTERS names the fields the issue list takes.
     triggerEvents: (...ask) => trackerEvents(() => issues, 'GitLab', (repo, query) => {
       let wanted: unknown;

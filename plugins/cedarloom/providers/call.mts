@@ -19,7 +19,7 @@ export const OPERATIONS = {
     writes: ['mergePullRequest', 'disableAutoMerge', 'commentPullRequest'],
   },
   issues: {
-    reads: ['view', 'read', 'list', 'comments', 'labelNames', 'blocking', 'questionRead'],
+    reads: ['view', 'read', 'list', 'comments', 'labelNames', 'blocking', 'questionRead', 'login'],
     writes: ['addLabel', 'removeLabel', 'create', 'comment'],
   },
 } as const satisfies Record<Hosted, { reads: readonly string[]; writes: readonly string[] }>;

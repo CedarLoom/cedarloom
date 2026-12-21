@@ -178,7 +178,7 @@ Adds the ready label (`labels.ready` of the repository's config, as the watcher 
 
 ### `cedarloom answer <owner/repo#n> <letter> [<text>] [--question <id>]`
 
-Reads the newest CedarLoom question on an open pull request or issue again through the GitHub issue provider (the other issue providers refuse it), validates the option letter through the installed plugin's question script, posts the choice as your host login without the agent line, and wakes the watcher.
+Reads the newest CedarLoom question on an open pull request or issue again through the issue provider, validates the option letter through the installed plugin's question script, posts the choice as your host login without the agent line, and wakes the watcher.
 
 - Without `<text>`, it posts the uppercase letter (`B`); with single-line text, `<letter>. <text>`; with multi-line text, `<letter>` followed by a blank line and `<text>`.
 - `--question <id>` checks that the newest CedarLoom question matches that comment or issue id, database id, URL or timestamp, and refuses when a newer question exists.
