@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import test from 'node:test';
 import {
   claudeDependencyPluginDirs,
@@ -117,56 +117,47 @@ test('loadExternalSkills keeps the body of a skill with empty front matter up to
   }
 });
 
-// A skills package with the kaizen skill and its script, as a host plugin install, a CEDARLOOM_SKILLS_DIR or a node_modules package has it.
-function writePackage(root, version = '9.9.9') {
+// A skills package with the kaizen skill and its script, as the repository (.mts) or the published package (.mts and the built .mjs) has it.
+function writePackage(root, built = false) {
   writeSkill(root, 'kaizen');
-  mkdirSync(join(root, 'skills', 'kaizen', 'scripts', 'lib'), { recursive: true });
-  writeFileSync(join(root, 'skills', 'kaizen', 'scripts', 'mishap.mts'), 'export {};\n');
-  writeFileSync(join(root, 'skills', 'kaizen', 'scripts', 'lib', 'git.mts'), 'export {};\n');
-  writeFileSync(join(root, 'package.json'), JSON.stringify({ name: '@cedarloom/skills', version }));
-  return join(root, 'skills', 'kaizen', 'scripts', 'mishap.mts');
+  const scripts = join(root, 'skills', 'kaizen', 'scripts');
+  mkdirSync(scripts, { recursive: true });
+  writeFileSync(join(scripts, 'mishap.mts'), 'export {};\n');
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ name: '@cedarloom/skills', version: '9.9.9' }));
+  if (built) writeFileSync(join(scripts, 'mishap.mjs'), 'export {};\n');
+  return scripts;
 }
 
-test('skillScript: a host plugin install and CEDARLOOM_SKILLS_DIR run in place, a node_modules package from a copy in the state folder, and none installed gives null', (t) => {
+test('skillScript: a host install and an explicit folder run the .mts in place, a node_modules package runs its built .mjs, and none installed gives null', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-skill-script-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const env = { ...emptyEnv(root), XDG_STATE_HOME: join(root, 'state') };
+  const env = emptyEnv(root);
   const startDir = join(root, 'empty-start');
   mkdirSync(startDir, { recursive: true });
   assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir }), null);
 
-  // OpenCode: the package only under node_modules; the copy holds the scripts folder whole and is made once.
-  // As pnpm lays it out: a symlink to a folder of the package store.
+  // OpenCode: the package only under node_modules, as pnpm lays it out (a symlink into the store), where Node runs no .mts.
   const store = join(root, 'store', 'skills');
-  writePackage(store);
+  const scripts = writePackage(store);
   mkdirSync(join(startDir, 'node_modules', '@cedarloom'), { recursive: true });
   symlinkSync(store, join(startDir, 'node_modules', '@cedarloom', 'skills'));
-  const [copied] = [skillScript('kaizen', 'mishap.mts', { env, startDir })];
-  const copy = join(dirname(dirname(copied)), 'scripts');
-  assert.match(copied, /state\/cedarloom\/skills\/9\.9\.9-[0-9a-f]{8}\/kaizen\/scripts\/mishap\.mts$/);
-  assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir }), copied);
-  assert.equal(readFileSync(join(copy, 'lib', 'git.mts'), 'utf8'), 'export {};\n');
-  writeFileSync(join(copy, 'marker'), '');
-  skillScript('kaizen', 'mishap.mts', { env, startDir });
-  assert.equal(existsSync(join(copy, 'marker')), true);
+  const nodeModules = join(startDir, 'node_modules', '@cedarloom', 'skills', 'skills', 'kaizen', 'scripts');
+  assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir }), null);
+  writeFileSync(join(scripts, 'mishap.mjs'), 'export {};\n');
+  assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir }), join(nodeModules, 'mishap.mjs'));
   assert.equal(skillScript('kaizen', 'absent.mts', { env, startDir }), null);
-  // A skill without a scripts folder gives null and leaves no copy; a copy that lost its script is made again.
-  writeSkill(store, 'research');
-  assert.equal(skillScript('research', 'x.mts', { env, startDir }), null);
-  assert.equal(existsSync(join(dirname(dirname(copy)), 'research')), false);
-  rmSync(join(copy, 'mishap.mts'));
-  assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir }), copied);
-  assert.equal(existsSync(copied), true);
 
-  // A Claude Code host plugin install comes before node_modules and runs in place.
+  // A Claude Code host plugin install comes before node_modules and runs the .mts in place.
   const claude = join(root, 'claude-cedarloom-skills');
   writePackage(claude);
   mkdirSync(join(env.CLAUDE_CONFIG_DIR, 'plugins'), { recursive: true });
   writeFileSync(join(env.CLAUDE_CONFIG_DIR, 'plugins', 'installed_plugins.json'), JSON.stringify({ plugins: { 'cedarloom-skills@cedarloom-skills': [{ installPath: claude }] } }));
   assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir }), join(claude, 'skills', 'kaizen', 'scripts', 'mishap.mts'));
 
-  // An explicit folder is authoritative and runs in place.
+  // An explicit folder, by option or CEDARLOOM_SKILLS_DIR, is authoritative and runs the .mts in place.
   const explicit = join(root, 'explicit');
-  writePackage(explicit);
-  assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir, skillsDir: explicit }), join(explicit, 'skills', 'kaizen', 'scripts', 'mishap.mts'));
+  writePackage(explicit, true);
+  const mts = join(explicit, 'skills', 'kaizen', 'scripts', 'mishap.mts');
+  assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir, skillsDir: explicit }), mts);
+  assert.equal(skillScript('kaizen', 'mishap.mts', { env: { ...env, CEDARLOOM_SKILLS_DIR: explicit }, startDir }), mts);
 });
