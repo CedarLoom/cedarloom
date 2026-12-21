@@ -12,7 +12,7 @@ import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync }
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { claimComment, claimOf, OWNER, releaseComment } from '../../core/claim.mts';
-import { hookSettings, labelClass, originRepo, ownerOnlyLabel, removalOkFor, riskLabel, resolveConfig, type Guarded, type OwnerLabels } from '../../core/config.mts';
+import { hookSettings, originRepo, ownerOnlyLabel, readyClass, removalOkFor, riskLabel, resolveConfig, type Guarded, type OwnerLabels } from '../../core/config.mts';
 import { help } from '../../core/help.mts';
 import { logReady, readyDecision } from '../../core/ready-label.mts';
 import { logRemoval } from '../../core/removal-log.mts';
@@ -161,8 +161,9 @@ function readInputFile(path: string): string {
 function checkReady(labels: string[], at: { repo: string; number: number | null }, issues: IssueProvider, policy: GuardPolicy, command: string) {
   const { owners } = policy;
   if (!policy.guard || owners === null || !labels.some((l) => owners.ready.includes(l.toLowerCase()))) return [];
-  const existing = at.number === null ? [] : issues.view(at.repo, at.number).labels.map((l) => l.name);
-  const { refused, passes } = readyDecision([{ repo: at.repo.toLowerCase(), n: at.number === null ? null : String(at.number), labels: existing }], command, (l) => labelClass(owners, l), policy.ready ?? (() => ({ answer: 'ask', level: 'always' })));
+  const issue = at.number === null ? null : issues.view(at.repo, at.number);
+  const existing = issue?.labels.map((l) => l.name) ?? [];
+  const { refused, passes } = readyDecision([{ repo: at.repo.toLowerCase(), n: at.number === null ? null : String(at.number), labels: existing, body: issue?.body ?? '' }], command, (l, body) => readyClass(owners, l, body), policy.ready ?? (() => ({ answer: 'ask', level: 'always' })));
   if (refused) throw new BadInput('refused by guard: the ready label needs actions.ready to pass it for this issue in the user config');
   return passes;
 }

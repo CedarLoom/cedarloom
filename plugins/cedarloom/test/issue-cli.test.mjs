@@ -117,7 +117,7 @@ test('issue cli: runIssue enforces guard rules, owner labels, split parent check
 
 test('issue cli: the ready label passes where actions.ready answers other than ask at the issue\'s class', () => {
   const issues = { 5: ['cl:risk:routine'], 6: ['cl:risk:critical'] };
-  const provider = () => ({ name: 'github', issues: { view: (repo, n) => ({ state: 'OPEN', stateReason: null, title: 'T', body: '**Done when:**\n- A. Check: `a`\n', labels: (issues[n] ?? []).map((name) => ({ name })), milestone: null, createdAt: '', updatedAt: '' }), edit: () => {}, create: () => 'https://github.com/o/r/issues/9', id: () => 'id' } });
+  const provider = () => ({ name: 'github', issues: { view: (repo, n) => ({ state: 'OPEN', stateReason: null, title: 'T', body: '**Done when:**\n- A. Check: `a`\n\n**Risk:** routine\n', labels: (issues[n] ?? []).map((name) => ({ name })), milestone: null, createdAt: '', updatedAt: '' }), edit: () => {}, create: () => 'https://github.com/o/r/issues/9', id: () => 'id' } });
   const owners = { removalOk: [], planAccepted: [], uncapped: [], ready: ['cl:ready-for-agent'], model: [], effort: [], vendor: [], risk: ['cl:risk'] };
   const seen = [];
   const policy = { guard: true, passes: () => false, owners, ready: (thing, risk) => { seen.push([thing, risk]); return { answer: risk === 'critical' ? 'ask' : 'notify', level: 'critical' }; } };
