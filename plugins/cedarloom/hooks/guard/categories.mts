@@ -87,7 +87,7 @@ export const NEXT: Record<string, string> = {
   [LABEL]: "Only the owner sets the removalOk, planAccepted and uncapped labels of the CedarLoom config and the labels of its model, effort and vendor prefixes, and lowers a task's risk label: a session may add the risk prefix's critical label and remove none.",
   [READY]: "Ask the owner: they add the ready label, or set actions.ready to notify or allow in the user config for the issue's risk class (its risk label, critical without one), its repository and its labels; a new issue counts as critical.",
   [CLI_MERGE]: 'The owner runs `cedarloom merge` or `cedarloom gate` in a terminal, or decides in the app: tell them which pull requests wait for it.',
-  [PLAN_UNREAD]: 'Write the plan in a call of its own, then apply it by its literal path from the session folder.',
+  [PLAN_UNREAD]: 'Write the plan in a call of its own, then apply it in the next, alone and by its literal absolute path.',
   [CLI_MODEL]: 'The owner sets a model override with `cedarloom model set` or in the app: tell them which task needs which model and why.',
   [CALL_WRITE]: "Make the call with the host's own CLI, which the guard reads, or leave it to the owner.",
   [CLI_EXT_APPROVE]: 'The owner runs `cedarloom ext approve <id>`, `cedarloom ext grant <id> <action>` or `cedarloom ext run <id> <action> --confirm` themselves after reviewing the extension.',

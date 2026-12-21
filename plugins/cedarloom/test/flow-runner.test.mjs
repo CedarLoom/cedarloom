@@ -1276,13 +1276,18 @@ test('decision record of an outside tracker\'s issue names it by its reference, 
   const runId = startFlowRun(outside);
   await advanceFlowRun(runId);
   const [build] = localSteps(runId, config, {});
-  assert.match(build.brief, /`docs\/decisions\/0001-proj-12\.md`.* Include `Issues: PROJ-12` before/);
+  assert.match(build.brief, /the watcher writes it.*Write no file under `docs\/decisions\/`/);
+  assert.doesNotMatch(build.brief, /0001-proj-12/);
   writeFileSync(join(build.tree, 'src', 'a.js'), 'kept\n');
-  git(build.tree, 'add', 'src/a.js');
+  // A worker that writes one all the same: the watcher's own takes its place.
+  mkdirSync(join(build.tree, 'docs', 'decisions'), { recursive: true });
+  writeFileSync(join(build.tree, 'docs', 'decisions', '0001-invoices.md'), '# 0001: Invoices\n\nIssues: PROJ-12\n\n## Context\n\nContoso lost its invoices.\n');
+  git(build.tree, 'add', 'src/a.js', 'docs/decisions/0001-invoices.md');
   git(build.tree, 'commit', '-q', '-m', 'Keep invoices');
   build.end({ status: 'done', result: { summary: 'Invoices are append-only.', reason: null } });
   await advanceFlowRun(runId);
   assert.equal(git(flowWorktree(runId), 'log', '-1', '--format=%s'), 'docs(decisions): record 0001 proj-12');
+  assert.equal(git(flowWorktree(runId), 'ls-files', 'docs/decisions'), 'docs/decisions/0001-proj-12.md');
   const content = git(flowWorktree(runId), 'show', 'HEAD:docs/decisions/0001-proj-12.md');
   assert.match(content, /^# 0001: PROJ-12\n\nIssues: PROJ-12\n\n## Context\n\nDecision record for PROJ-12\.\n\n## Decision\n\nInvoices are append-only\.\n/);
   assert.doesNotMatch(content, /Contoso|Jo Doe|#12/);

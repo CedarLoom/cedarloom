@@ -702,7 +702,8 @@ function owesDecisionRecord(state: RunState, dec: DecisionStart | null): boolean
 }
 
 // Commits one numbered decision record under docs/decisions/ into tree via git plumbing when the run owes one and has not added one yet,
-// and records or refreshes the decision-record artifact so later runs of its group can read and follow it.
+// and records or refreshes the decision-record artifact so later runs of its group can read and follow it. On an outside tracker's issue
+// its own record takes the place of any other file the run added there, which may hold the issue's private text.
 function ensureDecisionRecord(runId: string, state: RunState, tree: string, stepId: string, stepSummary?: string | null) {
   const dec = decisionStateOf(state);
   if (!owesDecisionRecord(state, dec)) return;
@@ -711,20 +712,18 @@ function ensureDecisionRecord(runId: string, state: RunState, tree: string, step
   const { issue, body, title } = decisionIssue(state);
   const git = hookFreeGit(tree);
   const added = git('diff', '--name-only', '--diff-filter=A', '-z', base, 'HEAD').split('\0').filter((p) => DECISION_FILE.test(p));
+  const prev = state.artifacts.findLast((a) => a.kind === DECISION_RECORD_KIND);
+  let last: DecisionRecord | null = null;
+  try { if (prev) last = decisionRecordField(JSON.parse(readArtifact(runId, prev.id).toString('utf8'))); } catch { /* refresh unreadable artifact */ }
   const record = (path: string, content: string) => {
-    const prev = state.artifacts.findLast((a) => a.kind === DECISION_RECORD_KIND);
-    if (prev) {
-      try {
-        const last = decisionRecordField(JSON.parse(readArtifact(runId, prev.id).toString('utf8')));
-        if (last && last.path === path && last.content === content) return;
-      } catch { /* refresh unreadable artifact */ }
-    }
+    if (last && last.path === path && last.content === content) return;
     const parsed = parseRecordIssues(state.repo ?? '', content);
     const issues = [...new Set([...(dec!.group?.issues ?? []), ...(state.issue === null || state.tracker !== null ? [] : [state.issue]), ...parsed.issues])].sort((a, b) => a - b);
     const plan = dec!.group?.plan ?? parsed.plan;
     recordJson(runId, 'decision-record.json', DECISION_RECORD_KIND, stepId, { path, content, issues, ...(plan === undefined ? {} : { plan }) });
   };
-  if (added.length) {
+  if (state.tracker !== null && added.length === 1 && last !== null && last.path === added[0] && last.content === readDecisionBlobAt(git, 'HEAD', added[0]!)) return;
+  if (state.tracker === null && added.length) {
     const content = readDecisionBlobAt(git, 'HEAD', added[0]!);
     if (content === null) throw new Error(`${added[0]} is not a valid decision record (symlink or over size limit)`);
     if (dec!.group !== null && !recordMatchesGroup(parseRecordIssues(state.repo ?? '', content), dec!.group)) {
@@ -734,7 +733,7 @@ function ensureDecisionRecord(runId: string, state: RunState, tree: string, step
     record(added[0]!, content);
     return;
   }
-  const existing = listDecisionFilesAt(git, 'HEAD');
+  const existing = listDecisionFilesAt(git, 'HEAD').filter((p) => !added.includes(p));
   const num = nextDecisionNumber(existing);
   const path = decisionPath(existing, title);
   let specs = new Set<string>();
@@ -749,6 +748,7 @@ function ensureDecisionRecord(runId: string, state: RunState, tree: string, step
   try {
     const idxGit = hookFreeGit(tree, undefined, undefined, { GIT_INDEX_FILE: join(idxDir, 'index') });
     idxGit('read-tree', head);
+    if (added.length) idxGit('update-index', '--force-remove', '--', ...added);
     idxGit('update-index', '--add', '--cacheinfo', '100644', blobOid, path);
     newTree = idxGit('write-tree').trim();
   } finally { rmSync(idxDir, { recursive: true, force: true }); }
@@ -2134,7 +2134,7 @@ function briefOf({ state, step, place, occurrence, tree }: AgentStep, thread: st
     try { nextDecision = decisionPath(listDecisionFilesAt(hookFreeGit(tree), 'HEAD'), decisionIssue(state).title); } catch { nextDecision = null; }
   }
   const headerLines = dec?.target === 'repo' ? decisionHeaderLines(state.repo ?? '', decisionIssue(state).issue, dec.group) : [];
-  const decisionLines = dec?.target === 'repo' ? decisionBriefLines({ existing: dec.existing, nextPath: nextDecision, owesRecord: owes, headerLines, stepRole: step.role, writeAccess: step.writeAccess }) : [];
+  const decisionLines = dec?.target === 'repo' ? decisionBriefLines({ existing: dec.existing, nextPath: nextDecision, owesRecord: owes, headerLines, stepRole: step.role, writeAccess: step.writeAccess, outside: state.tracker !== null }) : [];
   return [
     `# CedarLoom flow run ${state.runId}: step ${step.id}`,
     '',
