@@ -1093,10 +1093,11 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
   if (pr.state !== 'OPEN' || !ours || pr.headRefOid !== push.headSha) throw new Error(`pull request #${push.pr} is no longer the run's: open, by ${login}, from ${state.branch} at ${push.headSha} into ${baseBranch}`);
   if (step.gateKind === 'checks') {
     // A review bot's check holds no run once reported (withoutBots), nor does a check bound to a review bot's own app.
-    const { all, bots, checks } = read(`the checks of ${push.headSha}`, () => {
+    let botLogins: string[] | undefined;
+    const bots = () => (botLogins ??= (repoConfig(repo)?.cfg.reviewBots.logins ?? []).map(authorLogin));
+    const { all, checks } = read(`the checks of ${push.headSha}`, () => {
       const all = headChecks(repo, push.headSha, provider.commitChecks(repo, push.headSha));
-      const bots = (repoConfig(repo)?.cfg.reviewBots.logins ?? []).map(authorLogin);
-      return { all, bots, checks: checkStates(withoutBots(all, () => bots, () => all).checks) };
+      return { all, checks: checkStates(withoutBots(all, bots, () => all).checks) };
     });
     const reported = all.map((c) => c.name);
     const rules = read(`the rules of ${baseBranch}`, () => provider.branchRules(repo, baseBranch ?? '')), bound = rules.boundChecks ?? [];
@@ -1104,7 +1105,7 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
     // same name from another source; a commit status of its name cannot meet it but, as at GitHub, still blocks while it is red (checks).
     // shortcut: a commit status written by the bound app counts at GitHub and not here (a status holds no app id); read its creator's slug once such an app reports by status.
     const missing = [...rules.requiredChecks.filter((name) => !reported.includes(name) && !bound.some((b) => b.check === name)), ...bound.filter((b) => !all.some((c) => c.name === b.check && c.appId === b.app)).map((b) => `${b.check} from app ${b.app}`)];
-    const judged = [...checks, ...bound.flatMap((b) => checkStates(all.filter((c) => c.name === b.check && c.appId === b.app && !bots.includes(authorLogin(c.by)))))];
+    const judged = [...checks, ...bound.flatMap((b) => checkStates(all.filter((c) => c.name === b.check && c.appId === b.app && !bots().includes(authorLogin(c.by)))))];
     if (!reported.length || missing.length) {
       if (Date.now() - Date.parse(push.at) < FIRST_CHECK_MS) return STEP_PENDING;
       throw new Error(`${missing.length ? `the required checks ${missing.join(', ')} were not` : 'no check was'} reported on ${push.headSha} ${FIRST_CHECK_MS / 60_000} minutes after its push`);
