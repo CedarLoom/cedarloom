@@ -278,7 +278,7 @@ test('alert flow run: an open alert with a patched version, also one alerts.json
     try { cycle(memory()); } finally { console.log = log; }
   };
   try {
-    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), sandbox: 'none', watch: { repos: { 'o/r': { path: dir } } }, flow: { select: [{ when: {}, template: 'alert-fix' }] } }));
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), sandbox: 'none', alerts: { fix: true }, watch: { repos: { 'o/r': { path: dir } } }, flow: { select: [{ when: {}, template: 'alert-fix' }] } }));
     gh({ answers: alerting });
     // A worker no job or run lists any more, which ended without a pull request or an owner issue, holds the alert no longer.
     writeFileSync(alertsFile, JSON.stringify({ 'o/r dependabot-7-fix': { job: 'gone-worker' } }));

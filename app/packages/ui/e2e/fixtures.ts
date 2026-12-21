@@ -520,7 +520,7 @@ const OWNER_SCOPES = ['user', 'owner', 'local'] as const;
 const USER_SCOPE = ['user'] as const;
 type Scopes = readonly ('user' | 'owner' | 'local' | 'project')[];
 type Rule = 'on-only' | 'off-only' | null;
-const autoPart = (key: string, scopes: Scopes, project: Rule) => ({
+const autoPart = (key: string, scopes: Scopes, project: Rule, offWins = false) => ({
   key,
   on: false,
   default: false,
@@ -528,38 +528,34 @@ const autoPart = (key: string, scopes: Scopes, project: Rule) => ({
   model: true,
   scopes: [...scopes],
   project,
+  offWins,
 });
-type FeatOpts = {
-  on?: boolean;
-  default?: boolean;
-  layer?: string;
-  model?: boolean;
-  scopes?: Scopes;
-  project?: Rule;
-  effects?: string[];
-  parts?: ReturnType<typeof autoPart>[];
+const DEFAULT_FEAT = {
+  on: true,
+  default: true,
+  layer: 'default',
+  model: false,
+  scopes: [...ALL_SCOPES] as ('user' | 'owner' | 'local' | 'project')[],
+  project: 'on-only' as Rule,
+  offWins: false,
+  effects: [] as string[],
+  parts: [] as ReturnType<typeof autoPart>[],
 };
-const feat = (key: string | null, opts: FeatOpts = {}) => ({
-  key,
-  on: opts.on ?? true,
-  default: opts.default ?? true,
-  layer: opts.layer ?? 'default',
-  model: opts.model ?? false,
-  scopes: [...(opts.scopes ?? ALL_SCOPES)],
-  project: opts.project === undefined ? 'on-only' : opts.project,
-  effects: opts.effects ?? [],
-  parts: opts.parts ?? [],
-});
+const feat = (key: string | null, opts: Partial<typeof DEFAULT_FEAT> = {}) => ({ key, ...DEFAULT_FEAT, ...opts });
 const STATIC_FEATURES = {
   guard: feat('features.guard', { effects: ['security'] }),
   rules: feat('features.rules', { effects: ['security'] }),
-  alerts: feat('alerts.enabled', { project: 'off-only', parts: [autoPart('alerts.fix', ALL_SCOPES, 'off-only')] }),
+  alerts: feat('alerts.enabled', {
+    project: 'off-only',
+    offWins: true,
+    parts: [autoPart('alerts.fix', ALL_SCOPES, 'off-only', true)],
+  }),
   scores: feat('features.scores', { on: false, layer: 'local' }),
   judge: feat('features.judge', {
     default: false,
     layer: 'user',
     model: true,
-    scopes: OWNER_SCOPES,
+    scopes: [...OWNER_SCOPES],
     project: null,
     parts: [autoPart('scoring.auto', USER_SCOPE, null)],
   }),
@@ -567,12 +563,12 @@ const STATIC_FEATURES = {
     on: false,
     default: false,
     model: true,
-    scopes: USER_SCOPE,
+    scopes: [...USER_SCOPE],
     project: null,
     effects: ['security'],
   }),
   monitor: feat('monitor.scripts', {
-    scopes: USER_SCOPE,
+    scopes: [...USER_SCOPE],
     project: null,
     effects: ['security'],
     parts: [autoPart('monitor.analyze', USER_SCOPE, null)],
@@ -597,7 +593,7 @@ export const featuresOf = (on: boolean, layer: string) => ({
       default: false,
       layer,
       model: true,
-      scopes: OWNER_SCOPES,
+      scopes: [...OWNER_SCOPES],
       project: null,
       parts: [autoPart('bench.auto', USER_SCOPE, null)],
     }),

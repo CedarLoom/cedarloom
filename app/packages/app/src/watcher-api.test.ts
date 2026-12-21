@@ -1628,8 +1628,8 @@ const detailPart = (
   key: string,
   scopes: string[],
   project: string | null,
-  state: { value: boolean; layer: string } = { value: false, layer: 'default' },
-) => ({ key, ...state, default: false, model: true, scopes, project });
+  state: { value?: boolean; layer?: string; offWins?: boolean } = {},
+) => ({ value: false, layer: 'default', offWins: false, ...state, key, default: false, model: true, scopes, project });
 const STATIC_FEATURE_DETAILS = {
   guard: {
     key: 'features.guard',
@@ -1639,6 +1639,7 @@ const STATIC_FEATURE_DETAILS = {
     model: false,
     scopes: ALL_SCOPES,
     project: 'on-only',
+    offWins: false,
     parts: [],
   },
   scores: {
@@ -1649,6 +1650,7 @@ const STATIC_FEATURE_DETAILS = {
     model: false,
     scopes: ALL_SCOPES,
     project: 'on-only',
+    offWins: false,
     parts: [],
   },
   monitor: {
@@ -1659,6 +1661,7 @@ const STATIC_FEATURE_DETAILS = {
     model: false,
     scopes: USER_SCOPE,
     project: null,
+    offWins: false,
     parts: [detailPart('monitor.analyze', USER_SCOPE, null)],
   },
   schedules: {
@@ -1669,6 +1672,7 @@ const STATIC_FEATURE_DETAILS = {
     model: false,
     scopes: [],
     project: null,
+    offWins: false,
     parts: [detailPart('flow.triggers.maintain.enabled', ALL_SCOPES, 'off-only')],
   },
   nightly: {
@@ -1679,6 +1683,7 @@ const STATIC_FEATURE_DETAILS = {
     model: true,
     scopes: OWNER_SCOPES,
     project: null,
+    offWins: false,
     parts: [],
   },
 };
@@ -1693,6 +1698,7 @@ const featureDetailsOf = (bench: boolean, layer: string, alertsFix: boolean) => 
     model: true,
     scopes: OWNER_SCOPES,
     project: null,
+    offWins: false,
     parts: [detailPart('bench.auto', USER_SCOPE, null)],
   },
   alerts: {
@@ -1703,8 +1709,13 @@ const featureDetailsOf = (bench: boolean, layer: string, alertsFix: boolean) => 
     model: false,
     scopes: ALL_SCOPES,
     project: 'off-only',
+    offWins: true,
     parts: [
-      detailPart('alerts.fix', ALL_SCOPES, 'off-only', { value: alertsFix, layer: alertsFix ? 'owner' : 'default' }),
+      detailPart('alerts.fix', ALL_SCOPES, 'off-only', {
+        value: alertsFix,
+        layer: alertsFix ? 'owner' : 'default',
+        offWins: true,
+      }),
     ],
   },
   monitor: STATIC_FEATURE_DETAILS.monitor,

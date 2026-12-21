@@ -9536,6 +9536,7 @@ export interface components {
           model: boolean;
           scopes: ('user' | 'owner' | 'local' | 'project')[];
           project: ('on-only' | 'off-only') | null;
+          offWins: boolean;
           effects: ('security' | 'merging')[];
           parts: {
             key: string;
@@ -9546,6 +9547,7 @@ export interface components {
             model: boolean;
             scopes: ('user' | 'owner' | 'local' | 'project')[];
             project: ('on-only' | 'off-only') | null;
+            offWins: boolean;
           }[];
         };
       };
@@ -9598,6 +9600,7 @@ export interface components {
           model: boolean;
           scopes: ('user' | 'owner' | 'local' | 'project')[];
           project: ('on-only' | 'off-only') | null;
+          offWins: boolean;
           effects: ('security' | 'merging')[];
           parts: {
             key: string;
@@ -9608,6 +9611,7 @@ export interface components {
             model: boolean;
             scopes: ('user' | 'owner' | 'local' | 'project')[];
             project: ('on-only' | 'off-only') | null;
+            offWins: boolean;
           }[];
         };
       };
@@ -14556,6 +14560,7 @@ export interface components {
           model: boolean;
           scopes: ('user' | 'owner' | 'local' | 'project')[];
           project: ('on-only' | 'off-only') | null;
+          offWins: boolean;
           effects: ('security' | 'merging')[];
           parts: {
             key: string;
@@ -14566,6 +14571,7 @@ export interface components {
             model: boolean;
             scopes: ('user' | 'owner' | 'local' | 'project')[];
             project: ('on-only' | 'off-only') | null;
+            offWins: boolean;
           }[];
         };
       };
@@ -14626,6 +14632,7 @@ export interface components {
           model: boolean;
           scopes: ('user' | 'owner' | 'local' | 'project')[];
           project: ('on-only' | 'off-only') | null;
+          offWins: boolean;
           effects: ('security' | 'merging')[];
           parts: {
             key: string;
@@ -14636,6 +14643,7 @@ export interface components {
             model: boolean;
             scopes: ('user' | 'owner' | 'local' | 'project')[];
             project: ('on-only' | 'off-only') | null;
+            offWins: boolean;
           }[];
         };
       };

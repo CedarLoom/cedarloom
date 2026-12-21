@@ -1977,6 +1977,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const triggerLayer = new Map<string, TriggerLayer>();
   const triggerPath = new Map<string, string>();
   const triggerSources: [string, Layer][] = Object.keys(mergedTriggers).map((name) => [`flow.triggers.${name}`, 'default']);
+  const triggerEnabledSources: [string, Layer][] = Object.keys(mergedTriggers).map((name) => [`flow.triggers.${name}.enabled`, 'default']);
   const defaultsSwitched = new Set<string>();
   for (const { layer, path, settings } of found) {
     if (layer === 'default') continue;
@@ -1992,6 +1993,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
         triggerLayer.set(name, layer);
         triggerPath.set(name, path);
         triggerSources.push([`flow.triggers.${name}`, layer]);
+        if (isObject(raw[name]) && typeof raw[name]['enabled'] === 'boolean') triggerEnabledSources.push([`flow.triggers.${name}.enabled`, layer]);
       }
     }
   }
@@ -2104,7 +2106,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const defaultSession = (user['session'] as string | undefined) ?? 'plain';
   const session = repo ? sessionOf(watch, repo, defaultSession) : defaultSession;
   const sessionSource: [string, Layer][] = repo && session !== defaultSession ? [['session', 'user']] : [];
-  const sources = Object.fromEntries([...SOURCE_KEYS.map((key) => [key, sourceOf(key)]), ...limitSources, ...askSource, ...sessionSource, ...triggerSources]);
+  const sources = Object.fromEntries([...SOURCE_KEYS.map((key) => [key, sourceOf(key)]), ...limitSources, ...askSource, ...sessionSource, ...triggerSources, ...triggerEnabledSources]);
   const daysKept = (found.findLast(({ settings }) => settings['daysKept'] !== undefined)?.settings['daysKept'] as number | undefined) ?? DAYS_KEPT;
   const providers = Object.fromEntries(HOSTED.map((c) => [c, (found.findLast(({ settings }) => isObject(settings['providers']) && settings['providers'][c] !== undefined)?.settings['providers'] as Record<Hosted, string> | undefined)?.[c] ?? 'github'])) as Record<Hosted, string>;
   return {
@@ -2451,21 +2453,23 @@ function printedOf(result: Resolved, repo: string | undefined, lists?: Map<Agent
     model: true,
     scopes,
     project,
+    offWins: OFF_WINS.includes(key),
   });
   const scheduleParts = (['maintain', 'backlog', 'maintain-merges', 'backlog-merges'] as const).map((name) => ({
     key: `flow.triggers.${name}.enabled`,
     value: result.flow.triggers[name]?.enabled === true,
     default: false,
-    layer: result.sources[`flow.triggers.${name}`] ?? 'default',
+    layer: result.sources[`flow.triggers.${name}.enabled`] ?? 'default',
     model: true,
     scopes: ALL_SCOPES,
     project: 'off-only' as ProjectRule,
+    offWins: false,
   }));
   const featureDetails = {
     ...Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => {
       const scopes = 'userOnly' in f ? USER_SCOPE : f.model ? OWNER_SCOPES : ALL_SCOPES;
       const project: ProjectRule = f.model || 'userOnly' in f ? null : 'on-only';
-      return [key, { key: `features.${key}`, value: result.features[key as keyof Features], default: f.default, layer: result.sources[`features.${key}`], model: f.model, scopes, project, parts: ('parts' in f ? f.parts : []).map((p) => partOf(p, USER_SCOPE, null)) }];
+      return [key, { key: `features.${key}`, value: result.features[key as keyof Features], default: f.default, layer: result.sources[`features.${key}`], model: f.model, scopes, project, offWins: false, parts: ('parts' in f ? f.parts : []).map((p) => partOf(p, USER_SCOPE, null)) }];
     })),
     alerts: {
       key: 'alerts.enabled',
@@ -2475,6 +2479,7 @@ function printedOf(result: Resolved, repo: string | undefined, lists?: Map<Agent
       model: false,
       scopes: ALL_SCOPES,
       project: 'off-only' as ProjectRule,
+      offWins: true,
       parts: [partOf('alerts.fix', ALL_SCOPES, 'off-only')],
     },
     monitor: {
@@ -2485,6 +2490,7 @@ function printedOf(result: Resolved, repo: string | undefined, lists?: Map<Agent
       model: false,
       scopes: USER_SCOPE,
       project: null as ProjectRule,
+      offWins: false,
       parts: [partOf('monitor.analyze', USER_SCOPE, null)],
     },
     schedules: {
@@ -2495,6 +2501,7 @@ function printedOf(result: Resolved, repo: string | undefined, lists?: Map<Agent
       model: false,
       scopes: [] as Scope[],
       project: null as ProjectRule,
+      offWins: false,
       parts: scheduleParts,
     },
   };

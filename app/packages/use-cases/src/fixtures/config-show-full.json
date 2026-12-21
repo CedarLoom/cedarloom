@@ -225,6 +225,7 @@
       "model": false,
       "scopes": ["user", "owner", "local", "project"],
       "project": "on-only",
+      "offWins": false,
       "parts": []
     },
     "guard": {
@@ -235,6 +236,7 @@
       "model": false,
       "scopes": ["user", "owner", "local", "project"],
       "project": "on-only",
+      "offWins": false,
       "parts": []
     },
     "away": {
@@ -245,6 +247,7 @@
       "model": false,
       "scopes": ["user", "owner", "local", "project"],
       "project": "on-only",
+      "offWins": false,
       "parts": []
     },
     "scores": {
@@ -255,6 +258,7 @@
       "model": false,
       "scopes": ["user", "owner", "local", "project"],
       "project": "on-only",
+      "offWins": false,
       "parts": []
     },
     "judge": {
@@ -265,6 +269,7 @@
       "model": true,
       "scopes": ["user", "owner", "local"],
       "project": null,
+      "offWins": false,
       "parts": [
         {
           "key": "scoring.auto",
@@ -273,7 +278,8 @@
           "layer": "user",
           "model": true,
           "scopes": ["user"],
-          "project": null
+          "project": null,
+          "offWins": false
         }
       ]
     },
@@ -285,6 +291,7 @@
       "model": false,
       "scopes": ["user", "owner", "local"],
       "project": null,
+      "offWins": false,
       "parts": [
         {
           "key": "bench.auto",
@@ -293,7 +300,8 @@
           "layer": "user",
           "model": true,
           "scopes": ["user"],
-          "project": null
+          "project": null,
+          "offWins": false
         }
       ]
     },
@@ -305,6 +313,7 @@
       "model": false,
       "scopes": ["user"],
       "project": null,
+      "offWins": false,
       "parts": []
     },
     "alerts": {
@@ -315,6 +324,7 @@
       "model": false,
       "scopes": ["user", "owner", "local", "project"],
       "project": "off-only",
+      "offWins": true,
       "parts": [
         {
           "key": "alerts.fix",
@@ -323,7 +333,8 @@
           "layer": "owner",
           "model": true,
           "scopes": ["user", "owner", "local", "project"],
-          "project": "off-only"
+          "project": "off-only",
+          "offWins": true
         }
       ]
     },
@@ -335,6 +346,7 @@
       "model": false,
       "scopes": ["user"],
       "project": null,
+      "offWins": false,
       "parts": [
         {
           "key": "monitor.analyze",
@@ -343,7 +355,8 @@
           "layer": "user",
           "model": true,
           "scopes": ["user"],
-          "project": null
+          "project": null,
+          "offWins": false
         }
       ]
     },
@@ -355,6 +368,7 @@
       "model": false,
       "scopes": [],
       "project": null,
+      "offWins": false,
       "parts": [
         {
           "key": "flow.triggers.maintain.enabled",
@@ -363,7 +377,8 @@
           "layer": "owner",
           "model": true,
           "scopes": ["user", "owner", "local", "project"],
-          "project": "off-only"
+          "project": "off-only",
+          "offWins": false
         },
         {
           "key": "flow.triggers.backlog.enabled",
@@ -372,7 +387,8 @@
           "layer": "local",
           "model": true,
           "scopes": ["user", "owner", "local", "project"],
-          "project": "off-only"
+          "project": "off-only",
+          "offWins": false
         },
         {
           "key": "flow.triggers.maintain-merges.enabled",
@@ -381,7 +397,8 @@
           "layer": "project",
           "model": true,
           "scopes": ["user", "owner", "local", "project"],
-          "project": "off-only"
+          "project": "off-only",
+          "offWins": false
         },
         {
           "key": "flow.triggers.backlog-merges.enabled",
@@ -390,7 +407,8 @@
           "layer": "user",
           "model": true,
           "scopes": ["user", "owner", "local", "project"],
-          "project": "off-only"
+          "project": "off-only",
+          "offWins": false
         }
       ]
     }

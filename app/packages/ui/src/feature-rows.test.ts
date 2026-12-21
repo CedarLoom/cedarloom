@@ -17,6 +17,7 @@ const sample = {
     model: false,
     scopes: [...ALL],
     project: 'on-only',
+    offWins: false,
     effects: ['security'],
     parts: [],
   },
@@ -28,6 +29,7 @@ const sample = {
     model: false,
     scopes: [...ALL],
     project: 'on-only',
+    offWins: false,
     effects: ['security'],
     parts: [],
   },
@@ -39,6 +41,7 @@ const sample = {
     model: false,
     scopes: [...ALL],
     project: 'on-only',
+    offWins: false,
     effects: [],
     parts: [],
   },
@@ -50,6 +53,7 @@ const sample = {
     model: false,
     scopes: [...ALL],
     project: 'off-only',
+    offWins: true,
     effects: [],
     parts: [
       {
@@ -60,6 +64,7 @@ const sample = {
         model: true,
         scopes: [...ALL],
         project: 'off-only',
+        offWins: true,
       },
     ],
   },
@@ -71,6 +76,7 @@ const sample = {
     model: false,
     scopes: [...ALL],
     project: 'on-only',
+    offWins: false,
     effects: [],
     parts: [],
   },
@@ -82,6 +88,7 @@ const sample = {
     model: true,
     scopes: [...OWNER],
     project: null,
+    offWins: false,
     effects: [],
     parts: [
       {
@@ -92,6 +99,7 @@ const sample = {
         model: true,
         scopes: [...USER],
         project: null,
+        offWins: false,
       },
     ],
   },
@@ -103,9 +111,19 @@ const sample = {
     model: true,
     scopes: [...OWNER],
     project: null,
+    offWins: false,
     effects: [],
     parts: [
-      { key: 'bench.auto', on: false, default: false, layer: 'user', model: true, scopes: [...USER], project: null },
+      {
+        key: 'bench.auto',
+        on: false,
+        default: false,
+        layer: 'user',
+        model: true,
+        scopes: [...USER],
+        project: null,
+        offWins: false,
+      },
     ],
   },
   kaizen: {
@@ -116,6 +134,7 @@ const sample = {
     model: true,
     scopes: [...USER],
     project: null,
+    offWins: false,
     effects: ['security'],
     parts: [],
   },
@@ -127,6 +146,7 @@ const sample = {
     model: false,
     scopes: [...USER],
     project: null,
+    offWins: false,
     effects: ['security'],
     parts: [
       {
@@ -137,6 +157,7 @@ const sample = {
         model: true,
         scopes: [...USER],
         project: null,
+        offWins: false,
       },
     ],
   },
@@ -148,6 +169,7 @@ const sample = {
     model: false,
     scopes: [],
     project: null,
+    offWins: false,
     effects: [],
     parts: [
       {
@@ -158,6 +180,7 @@ const sample = {
         model: true,
         scopes: [...ALL],
         project: 'off-only',
+        offWins: false,
       },
     ],
   },
@@ -292,6 +315,7 @@ const withUnknown: Features = {
     model: false,
     scopes: [...ALL],
     project: 'on-only',
+    offWins: false,
     effects: [],
     parts: [],
   },

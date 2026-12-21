@@ -285,12 +285,19 @@ test('the features tab of Settings shows each automatic run under its feature an
 }) => {
   const before = featuresOf(true, 'user');
   const afterBenchAuto = withPartOn(before, 'bench', 'bench.auto', 'user');
-  const afterAlertsFix = withPartOn(afterBenchAuto, 'alerts', 'alerts.fix', 'owner');
+  const afterAlertsOff = {
+    ...afterBenchAuto,
+    features: {
+      ...afterBenchAuto.features,
+      alerts: { ...afterBenchAuto.features.alerts, on: false, layer: 'owner' },
+    },
+  };
+  const afterAlertsFix = withPartOn(afterAlertsOff, 'alerts', 'alerts.fix', 'owner');
   const afterSchedule = withPartOn(afterAlertsFix, 'schedules', 'flow.triggers.maintain.enabled', 'owner');
   const sent = await featuresTab(
     page,
     before,
-    [afterBenchAuto, afterAlertsFix, afterSchedule],
+    [afterBenchAuto, afterAlertsOff, afterAlertsFix, afterSchedule],
     '/settings?tab=features',
   );
   const auto = page.getByRole('group', { name: 'bench.auto' }).getByRole('switch', { name: 'bench.auto' });
@@ -300,6 +307,9 @@ test('the features tab of Settings shows each automatic run under its feature an
   await auto.click();
   await expect(auto).toBeChecked();
   await page.getByRole('radio', { name: 'Organization' }).check();
+  const alerts = page.getByRole('group', { name: 'alerts' }).getByRole('switch', { name: 'alerts' });
+  await alerts.click();
+  await expect(alerts).not.toBeChecked();
   const alertsFix = page.getByRole('group', { name: 'alerts.fix' }).getByRole('switch', { name: 'alerts.fix' });
   await alertsFix.click();
   await expect(alertsFix).toBeChecked();
@@ -310,6 +320,7 @@ test('the features tab of Settings shows each automatic run under its feature an
   await expect(maintain).toBeChecked();
   expect(sent).toEqual([
     { feature: 'bench', part: 'bench.auto', scope: 'user', on: true },
+    { feature: 'alerts', scope: 'owner', on: false },
     { feature: 'alerts', part: 'alerts.fix', scope: 'owner', on: true },
     { feature: 'schedules', part: 'flow.triggers.maintain.enabled', scope: 'owner', on: true },
   ]);

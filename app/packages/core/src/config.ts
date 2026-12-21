@@ -62,28 +62,27 @@ const PartKey = z.string().regex(/^[a-z][A-Za-z0-9-]{0,31}(?:\.[a-z][A-Za-z0-9-]
 /** The direction a project config (`cedarloom.json`) may move a switch, or null when it may not set it. */
 const ProjectRule = z.enum(['on-only', 'off-only']).nullable();
 
-// A feature's part: whether it is on, its default, the config layer that set it, whether it calls a model, the scopes it
-// accepts and any project-layer direction rule.
-const FeaturePart = z.strictObject({
-  key: PartKey,
-  on: z.boolean(),
+// Shared metadata fields of every feature and part switch.
+const SwitchFields = {
   default: z.boolean(),
   layer: ConfigLayer,
   model: z.boolean(),
   scopes: z.array(ConfigScope),
   project: ProjectRule,
-});
+  offWins: z.boolean(),
+};
+
+// A feature's part: whether it is on, its default, the config layer that set it, whether it calls a model, the scopes it
+// accepts, any project-layer direction rule and whether false in any layer overrides true.
+const FeaturePart = z.strictObject({ key: PartKey, on: z.boolean(), ...SwitchFields });
 
 // A feature: its config key (null when only its parts switch), whether it is on, its default, the config layer that set it,
-// whether it calls a model, spending usage, the scopes it accepts, any project-layer rule, what a change of it affects, and its parts.
+// whether it calls a model, spending usage, the scopes it accepts, any project-layer rule, whether false in any layer wins,
+// what a change of it affects, and its parts.
 const FeatureStateSchema = z.strictObject({
   key: PartKey.nullable(),
   on: z.boolean(),
-  default: z.boolean(),
-  layer: ConfigLayer,
-  model: z.boolean(),
-  scopes: z.array(ConfigScope),
-  project: ProjectRule,
+  ...SwitchFields,
   effects: z.array(SettingEffect),
   parts: z.array(FeaturePart),
 });
@@ -98,7 +97,7 @@ export const FeatureStates = z.strictObject({
   features: z.record(FeatureName, FeatureStateSchema),
 });
 export type FeatureStates = z.infer<typeof FeatureStates>;
-type SwitchMeta = Pick<z.infer<typeof FeaturePart>, 'layer' | 'model' | 'scopes' | 'project'>;
+type SwitchMeta = Pick<z.infer<typeof FeaturePart>, 'on' | 'layer' | 'model' | 'scopes' | 'project' | 'offWins'>;
 
 /** A feature a view shows a notice for while it is off. */
 export const ShownFeature = z.enum(['bench']);
@@ -117,22 +116,8 @@ export const ConfigFeatures = z
       z.object({
         key: PartKey.nullable(),
         value: z.boolean(),
-        default: z.boolean(),
-        layer: ConfigLayer,
-        model: z.boolean(),
-        scopes: z.array(ConfigScope),
-        project: ProjectRule,
-        parts: z.array(
-          z.object({
-            key: PartKey,
-            value: z.boolean(),
-            default: z.boolean(),
-            layer: ConfigLayer,
-            model: z.boolean(),
-            scopes: z.array(ConfigScope),
-            project: ProjectRule,
-          }),
-        ),
+        ...SwitchFields,
+        parts: z.array(z.object({ key: PartKey, value: z.boolean(), ...SwitchFields })),
       }),
     ),
     repo: z.string().nullable(),
@@ -176,10 +161,21 @@ const scopeAllowedReason = (
   return scope === 'project' ? projectDirectionReason(project, on) : null;
 };
 
+// Whether another layer overrides writing `on` in `scope`: for an off-wins switch, false in any other layer blocks turning it
+// on (while turning it off always wins); otherwise a more specific layer setting it overrides a less specific scope.
+const overriddenReason = (
+  { on: current, layer, offWins }: Pick<SwitchMeta, 'on' | 'layer' | 'offWins'>,
+  scope: ConfigScope,
+  on: boolean,
+): string | null => {
+  if (offWins) return on && !current && layer !== 'default' && layer !== scope ? 'overridden' : null;
+  return ConfigLayer.options.indexOf(layer) > ConfigLayer.options.indexOf(scope) ? 'overridden' : null;
+};
+
 // The reason the loader refuses changing a switch to `on` in `scope`, else null.
 const switchScopeReason = (meta: SwitchMeta, repo: string | null, scope: ConfigScope, on: boolean): string | null =>
   scopeAllowedReason(meta, scope, on) ??
-  (ConfigLayer.options.indexOf(meta.layer) > ConfigLayer.options.indexOf(scope) ? 'overridden' : null) ??
+  overriddenReason(meta, scope, on) ??
   (scope !== 'user' && repo === null ? 'no_repo' : null);
 
 /**

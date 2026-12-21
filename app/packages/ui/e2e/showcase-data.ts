@@ -408,6 +408,7 @@ export const ANSWERS: Record<string, unknown> = {
         model: false,
         scopes: ['user', 'owner', 'local', 'project'],
         project: 'on-only',
+        offWins: false,
         effects: ['security'],
         parts: [],
       },
@@ -415,10 +416,11 @@ export const ANSWERS: Record<string, unknown> = {
         key: 'features.guard',
         on: true,
         default: true,
-        layer: 'default',
+        layer: 'user',
         model: false,
         scopes: ['user', 'owner', 'local', 'project'],
         project: 'on-only',
+        offWins: false,
         effects: ['security'],
         parts: [],
       },
@@ -430,6 +432,7 @@ export const ANSWERS: Record<string, unknown> = {
         model: false,
         scopes: ['user', 'owner', 'local', 'project'],
         project: 'on-only',
+        offWins: false,
         effects: [],
         parts: [],
       },
@@ -441,6 +444,7 @@ export const ANSWERS: Record<string, unknown> = {
         model: false,
         scopes: ['user', 'owner', 'local', 'project'],
         project: 'off-only',
+        offWins: true,
         effects: [],
         parts: [
           {
@@ -451,6 +455,7 @@ export const ANSWERS: Record<string, unknown> = {
             model: true,
             scopes: ['user', 'owner', 'local', 'project'],
             project: 'off-only',
+            offWins: true,
           },
         ],
       },
@@ -462,6 +467,7 @@ export const ANSWERS: Record<string, unknown> = {
         model: false,
         scopes: ['user', 'owner', 'local', 'project'],
         project: 'on-only',
+        offWins: false,
         effects: [],
         parts: [],
       },
@@ -473,6 +479,7 @@ export const ANSWERS: Record<string, unknown> = {
         model: true,
         scopes: ['user', 'owner', 'local'],
         project: null,
+        offWins: false,
         effects: [],
         parts: [
           {
@@ -483,6 +490,7 @@ export const ANSWERS: Record<string, unknown> = {
             model: true,
             scopes: ['user'],
             project: null,
+            offWins: false,
           },
         ],
       },
@@ -494,6 +502,7 @@ export const ANSWERS: Record<string, unknown> = {
         model: true,
         scopes: ['user', 'owner', 'local'],
         project: null,
+        offWins: false,
         effects: [],
         parts: [
           {
@@ -504,6 +513,7 @@ export const ANSWERS: Record<string, unknown> = {
             model: true,
             scopes: ['user'],
             project: null,
+            offWins: false,
           },
         ],
       },
@@ -515,6 +525,7 @@ export const ANSWERS: Record<string, unknown> = {
         model: true,
         scopes: ['user'],
         project: null,
+        offWins: false,
         effects: ['security'],
         parts: [],
       },
@@ -526,6 +537,7 @@ export const ANSWERS: Record<string, unknown> = {
         model: false,
         scopes: ['user'],
         project: null,
+        offWins: false,
         effects: ['security'],
         parts: [
           {
@@ -536,6 +548,7 @@ export const ANSWERS: Record<string, unknown> = {
             model: true,
             scopes: ['user'],
             project: null,
+            offWins: false,
           },
         ],
       },
@@ -547,6 +560,7 @@ export const ANSWERS: Record<string, unknown> = {
         model: false,
         scopes: [],
         project: null,
+        offWins: false,
         effects: [],
         parts: [
           {
@@ -557,6 +571,7 @@ export const ANSWERS: Record<string, unknown> = {
             model: true,
             scopes: ['user', 'owner', 'local', 'project'],
             project: 'off-only',
+            offWins: false,
           },
           {
             key: 'flow.triggers.backlog.enabled',
@@ -566,6 +581,7 @@ export const ANSWERS: Record<string, unknown> = {
             model: true,
             scopes: ['user', 'owner', 'local', 'project'],
             project: 'off-only',
+            offWins: false,
           },
           {
             key: 'flow.triggers.maintain-merges.enabled',
@@ -575,6 +591,7 @@ export const ANSWERS: Record<string, unknown> = {
             model: true,
             scopes: ['user', 'owner', 'local', 'project'],
             project: 'off-only',
+            offWins: false,
           },
           {
             key: 'flow.triggers.backlog-merges.enabled',
@@ -584,6 +601,7 @@ export const ANSWERS: Record<string, unknown> = {
             model: true,
             scopes: ['user', 'owner', 'local', 'project'],
             project: 'off-only',
+            offWins: false,
           },
         ],
       },

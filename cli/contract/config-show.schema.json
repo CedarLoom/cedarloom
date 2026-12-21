@@ -475,6 +475,9 @@
                   }
                 ]
               },
+              "offWins": {
+                "type": "boolean"
+              },
               "parts": {
                 "type": "array",
                 "items": {
@@ -528,6 +531,9 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "offWins": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -537,7 +543,8 @@
                     "layer",
                     "model",
                     "scopes",
-                    "project"
+                    "project",
+                    "offWins"
                   ]
                 }
               }
@@ -550,6 +557,7 @@
               "model",
               "scopes",
               "project",
+              "offWins",
               "parts"
             ]
           }

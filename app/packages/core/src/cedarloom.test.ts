@@ -128,8 +128,18 @@ const partOf = (
   key: string,
   scopes: ScopeList,
   project: 'on-only' | 'off-only' | null,
-  layer: Layer = 'default',
-): PartState => ({ key, on: false, default: false, layer, model: true, scopes: [...scopes], project });
+  extra: Partial<PartState> = {},
+): PartState => ({
+  key,
+  on: false,
+  default: false,
+  layer: 'default',
+  model: true,
+  scopes: [...scopes],
+  project,
+  offWins: false,
+  ...extra,
+});
 
 const featOf = (entry: Partial<FeatureEntry> & { key: string | null }): FeatureEntry => ({
   on: false,
@@ -138,6 +148,7 @@ const featOf = (entry: Partial<FeatureEntry> & { key: string | null }): FeatureE
   model: false,
   scopes: [...ALL_SCOPES],
   project: 'on-only',
+  offWins: false,
   effects: [],
   parts: [],
   ...entry,
@@ -169,7 +180,8 @@ const featuresIn = (layer: Layer, repo: string | null): FeatureStates => ({
       on: true,
       default: true,
       project: 'off-only',
-      parts: [partOf('alerts.fix', ALL_SCOPES, 'off-only', layer)],
+      offWins: true,
+      parts: [partOf('alerts.fix', ALL_SCOPES, 'off-only', { layer, offWins: true })],
     }),
     monitor: featOf({
       key: 'monitor.scripts',
@@ -184,7 +196,7 @@ const featuresIn = (layer: Layer, repo: string | null): FeatureStates => ({
       key: null,
       scopes: [],
       project: null,
-      parts: [partOf('flow.triggers.maintain.enabled', ALL_SCOPES, 'off-only', layer)],
+      parts: [partOf('flow.triggers.maintain.enabled', ALL_SCOPES, 'off-only', { layer })],
     }),
   },
 });
@@ -267,6 +279,28 @@ describe('the scopes a feature part may use', () => {
       partReason(fresh, { feature: 'schedules', part: 'flow.triggers.maintain.enabled', scope: 'project', on: true }),
     ).toBe('off_only');
     expect(partReason(states, { feature: 'alerts', part: 'alerts.fix', scope: 'owner' })).toBe('overridden');
+    expect(partReason(featuresIn('user', 'acme/app'), { feature: 'alerts', part: 'alerts.fix', scope: 'owner' })).toBe(
+      'overridden',
+    );
+    expect(
+      partReason(featuresIn('user', 'acme/app'), { feature: 'alerts', part: 'alerts.fix', scope: 'user' }),
+    ).toBeNull();
+    const base = featuresIn('default', 'acme/app');
+    const ownerOn: FeatureStates = {
+      ...base,
+      features: {
+        ...base.features,
+        alerts: featOf({
+          key: 'alerts.enabled',
+          on: true,
+          default: true,
+          project: 'off-only',
+          offWins: true,
+          parts: [partOf('alerts.fix', ALL_SCOPES, 'off-only', { on: true, layer: 'owner', offWins: true })],
+        }),
+      },
+    };
+    expect(partReason(ownerOn, { feature: 'alerts', part: 'alerts.fix', scope: 'user', on: false })).toBeNull();
     expect(partReason(featuresIn('default', null), { feature: 'alerts', part: 'alerts.fix', scope: 'owner' })).toBe(
       'no_repo',
     );
