@@ -429,8 +429,10 @@ export const gitlab = (run: Run): RepositoryProvider => {
     pullRequestFiles: (repo, n) => diffs(repo, n).flatMap((d) => (d.old_path === d.new_path ? [d.new_path] : [d.new_path, d.old_path])),
     // GitLab answers 404 for an unsigned commit.
     commitVerifications: (repo, n) => all<Commit>(`${mrAt(repo, n)}/commits`).map((c) => String(unless([404], '', () => get<{ verification_status: string }>(`${commitAt(repo, c.id)}/signature`).verification_status).startsWith('verified'))),
-    createPullRequest: (repo, head, title, body) => send<MergeRequest>('POST', `${at(repo)}/merge_requests`, { source_branch: head, target_branch: project(repo).default_branch, title, description: inert(body) }).web_url,
+    createPullRequest: (repo, head, base, title, body) => send<MergeRequest>('POST', `${at(repo)}/merge_requests`, { source_branch: head, target_branch: base, title, description: inert(body) }).web_url,
     editPullRequestBody: (repo, n, body) => { send('PUT', mrAt(repo, n), { description: inert(body) }); },
+    stackPullRequest: () => { throw new Error('the GitLab provider builds no stacked merge requests'); },
+    mergeStack: () => { throw new Error('the GitLab provider merges no stacked merge requests'); },
     // sha pins the head; auto_merge is never sent, so GitLab merges now or refuses.
     mergePullRequest: (repo, n, head) => { send('PUT', `${mrAt(repo, n)}/merge`, { sha: head, squash: true }); },
     // shortcut: a merge train (GitLab's merge queue, Premium) is read as required and never joined, so a project with one gets no merge from the watcher; add trains before GitLab leaves experimental.

@@ -14,7 +14,8 @@ import { read as readTasks } from './tasks.mts';
 import { keysOf } from './caps.mts';
 import { classModels, labelSources, resolveRunModels, shownIgnored, storedSources, type OverrideStep, type RunModels, type Source } from '../core/model-override.mts';
 import { readOverrides, storedOf, type Stored } from './overrides.mts';
-import { doneLines, goal, size } from '../skills/workflow/scripts/text.mts';
+import { doneLines, goal, size, startsAfter } from '../skills/workflow/scripts/text.mts';
+import { lowerOf, stackOn, stacksOn } from './stack.mts';
 import { areasOf, scopeRoom, sessionOf } from '../shared/order.mts';
 import { isColabCandidate, planColabRoutine, type AnyCandidate } from './colab-routing.mts';
 import { refOf } from './queue.mts';
@@ -134,8 +135,23 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
   const areas = areasOf(poll.cfg.watch, repo);
   if (areas.length) readPrFiles(repo, prs, poll);
   const files = areas.length ? filesOf(treeOf(repo, head, base, poll)) : (_named: string[]): string[] => [];
+  // The pull request a ready issue's own stacks on, where it is one of the three cases (stack.mts): not an outside tracker's issue, nor a queued one,
+  // whose blockers are closed by the time it comes here. A stacked issue is held by neither its blocker nor its Starts after line.
+  const stackFor = (i: (typeof issues)[number]) => {
+    if (!inside || i.queued !== undefined || !stacksOn(cfg)) return null;
+    const lower = lowerOf({ repo, blockers: openBlockers(home, i.number), after: startsAfter(i.body) }, (n) => {
+      const open = trackerOf(repo).closing(repo, n)?.closedBy.filter((p) => p.state === 'OPEN' && !p.isCrossRepository) ?? [];
+      return open.length === 1 ? open[0]!.number : null;
+    });
+    return lower === null ? null : stackOn(prs, lower, { def: base, needsHuman: names.needsHuman });
+  };
+  const stacked = new Map<number, NonNullable<ReturnType<typeof stackFor>>>();
   // A queued issue's blockers were read with the queue: it comes here only once none is open.
-  const candidates = issues.map((i) => ({ number: i.number, labels: i.labels, files: files(paths(i.body)), body: i.body, ...(i.queued !== undefined ? { queued: i.queued, labeler: null, blockers: [] } : free(i) ? { labeler: labeler(i.number, i.updatedAt), blockers: blockers(i.number) } : { labeler: null, blockers: [] }) }));
+  const candidates = issues.map((i) => {
+    const stack = free(i) ? stackFor(i) : null;
+    if (stack) stacked.set(i.number, stack);
+    return { number: i.number, labels: i.labels, files: files(paths(i.body)), body: i.body, ...(i.queued !== undefined ? { queued: i.queued, labeler: null, blockers: [] } : free(i) ? { labeler: labeler(i.number, i.updatedAt), blockers: stack ? [] : blockers(i.number), ...(stack ? { stacked: true as const } : {}) } : { labeler: null, blockers: [] }) };
+  });
   const blockersRead = (i: (typeof issues)[number]) => (free(i) || i.queued !== undefined ? candidates.find((c) => c.number === i.number)?.blockers ?? null : null);
   board(blockersRead);
   // Each area's room under its own limits now, so an issue held there takes no slot of the worker cap from another area's.
@@ -283,7 +299,10 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       const kept = pushed !== undefined && headOf({ repo, branch: pushed }) !== null ? pushed : undefined;
       // An issue whose body's author is not trusted starts no run.
       const outside = inside ? undefined : { tracker: home, ref: ref(n) };
-      const trustedBrief = workerBrief({ repo, number: n, ...(outside ? { outside } : {}), title: item.title, labels: item.labels.map((l) => l.name), base, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8'), kept, facts: '', reviewAfter });
+      // A stacked issue's pull request goes into the head branch of the one below it, which its worker starts from.
+      const stack = stacked.get(n);
+      const into = stack?.base ?? base;
+      const trustedBrief = workerBrief({ repo, number: n, ...(outside ? { outside } : {}), title: item.title, labels: item.labels.map((l) => l.name), base: into, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8'), kept, facts: '', reviewAfter });
       if (!trustedBrief) {
         if (appPending(item)) {
           poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
@@ -307,7 +326,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       const { template } = picked;
       const continues = headOf({ repo, branch: trustedBrief.branch }) !== null;
       let runId: string;
-      try { runId = startFlowRun({ repo, clone: clone(), base, branch: trustedBrief.branch, issue: n, ...(inside ? {} : { tracker: home, key: issue.key === true }), ...(issue.queued === undefined ? {} : { queued: true }), ...(retry ? { retry: true } : {}), body: item.body, risk: freshRisk, labels, models, continues, taskKeys: [key(home, n)], template, step: picked.step, sandbox: poll.cfg.sandbox, files: candidate.files, config: cfg }, flowHooks); } catch (e) {
+      try { runId = startFlowRun({ repo, clone: clone(), base: into, ...(stack ? { stack: stack.parent } : {}), branch: trustedBrief.branch, issue: n, ...(inside ? {} : { tracker: home, key: issue.key === true }), ...(issue.queued === undefined ? {} : { queued: true }), ...(retry ? { retry: true } : {}), body: item.body, risk: freshRisk, labels, models, continues, taskKeys: [key(home, n)], template, step: picked.step, sandbox: poll.cfg.sandbox, files: candidate.files, config: cfg }, flowHooks); } catch (e) {
         if (e instanceof FlowValidationError) return hold(`not started: ${e.message}`);
         throw e;
       }

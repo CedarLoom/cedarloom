@@ -25,7 +25,7 @@ import { type Taken } from './choices.mts';
 import { limitsOf, sessionOf } from '../shared/order.mts';
 import { applied, capOf, keysOf } from './caps.mts';
 import { claimRun, gateDecision, type GateHolder, ownerGate, takeMoved, unsandboxed } from './run-journal.mts';
-import { alertsOf, isFlowRun, issueHome, mergeHead, openFlowRuns, pickAt, pickTemplate, redOf, startFlowRun } from './flow-runner.mts';
+import { alertsOf, isFlowRun, issueHome, mergeHead, openFlowRuns, pickAt, pickTemplate, redOf, stackParent, startFlowRun } from './flow-runner.mts';
 import { holdLine, mergeHolds, MERGE_HELD, verifiedTree, type Hold } from './merge-before.mts';
 import { onOf } from '../shared/metrics.mts';
 import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from '../core/grade.mts';
@@ -40,6 +40,7 @@ import { chose, closeOutside, defaulted, issueState, isTaken, labelEvents, label
 import { closeRed, failedLogs, failedRuns, fixRed, holdsRed, markRed, newestRuns, pollWorkflows, type RedFix, rerunAll, rerunLogs, withLogs } from './red.mts';
 import { factsOf, flowHooks, followChains, ownerAdded, pollIssues, pollShape, releaseStaleClaims } from './issues.mts';
 import { labelRisk } from './ready.mts';
+import { restack, restackPart, stacksOn } from './stack.mts';
 import { fireTriggers } from './trigger-runner.mts';
 import { pollAnalyze } from './runs.mts';
 
@@ -143,8 +144,9 @@ function baseLinks(repo: string, baseTip: string): [string, () => string][] | st
 }
 // Merges pr pinned to the head the gate judged, never with --admin or --auto; where its base requires a merge queue (queue), enqueues it
 // pinned to that head, and the queue merges it later by its own merge method; not where a take landed since the poll's read (taken).
-// The review bots (bots) are never waited on (withoutBots). Returns what happened.
-export function merge(repo: string, n: number, head: string, base: string, queue: boolean, taken: () => boolean, release = false, bots: () => string[] = () => []): string {
+// The review bots (bots) are never waited on (withoutBots). A part of a stack (stacked) merges by the asynchronous merge, which the legacy
+// merge endpoints cannot do for one, and which queues it where the base has a merge queue. Returns what happened.
+export function merge(repo: string, n: number, head: string, base: string, queue: boolean, taken: () => boolean, release = false, bots: () => string[] = () => [], stacked = false): string {
   // Read again: a check can turn red after the list was read (merge.mts does the same).
   const now = repositoryOf(repo).pullRequest(repo, n);
   // --match-head-commit pins the head only: a retargeted pull request would land on a base the file check did not use.
@@ -162,7 +164,9 @@ export function merge(repo: string, n: number, head: string, base: string, queue
   // The head the queue entry holds, null for none.
   let queued: string | null = null;
   try {
-    if (queue) {
+    if (stacked) {
+      if (repositoryOf(repo).mergeStack(repo, n, head) === 'queued') queued = head;
+    } else if (queue) {
       queued = repositoryOf(repo).enqueuePullRequest(repo, n, head);
       if (queued === null) failed = 'the merge queue gave no entry';
     } else repositoryOf(repo).mergePullRequest(repo, n, head);
@@ -1036,6 +1040,20 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       // that comes after another read or action.
       const takenNow = () => takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName));
       const fence = () => { if (takenNow()) throw new NextPoll('skip: taken'); };
+      // A part of a stack follows the part below it by a rebase, never a merge (stack.mts), where nothing works on its branch. The part
+      // a stack's flow run opened it as (stacked) lands by the asynchronous merge; one with a part on it (bottom) is rebased, not merged into.
+      const stacked = stacksOn(cfg) && (flowRuns.some((r) => stackParent(r) !== null) || prs.some((x) => x.baseRefName === pr.headRefName && !x.isCrossRepository));
+      const bottom = stacksOn(cfg) && prs.some((x) => x.baseRefName === pr.headRefName && !x.isCrossRepository);
+      // Brings the base's tip into its head: a rebase for the part with another on it (a merge commit would unlink the stack), else a merge.
+      const catchUp = (tip: () => string) => (bottom ? restack(clone(), { branch: pr.headRefName, head: pr.headRefOid, onto: tip(), sign: signs(base) || gitSigns(hookFreeGit(clone())) }, fence) : mergeBase(clone(), pr, signs(pr.baseRefName), fence));
+      if (stacked && !running && !waits && !pr.isDraft && !pr.isCrossRepository && !hasLabel(pr, names.needsHuman)) {
+        const restacked = restackPart(clone(), { pr, prs, def: base, parent: flowRuns.map(stackParent).findLast((n) => n !== null) ?? null, read: (n) => { const p = repositoryOf(repo).pullRequest(repo, n); return { state: p.state, head: p.headRefOid }; }, sign: signs(base) || gitSigns(hookFreeGit(clone())) }, fence);
+        if (restacked !== null) {
+          poll.handled.push({ repo, number: pr.number });
+          note(poll, at, restacked);
+          continue;
+        }
+      }
       // null: the start order logs it (startAll).
       let line: string | null = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
       const wait = greenWait(poll.green.get(at), pr.headRefOid, Date.now());
@@ -1045,7 +1063,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       let conflicts: string[] = [];
       if (d.action === 'follow-up' && 'conflict' in d) {
         try {
-          const merged = mergeBase(clone(), pr, signs(pr.baseRefName), fence);
+          const merged = catchUp(() => baseTipOf(repo, base));
           if (typeof merged === 'string') pushed = merged;
           else conflicts = merged;
         } catch (e) {
@@ -1184,7 +1202,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         const ahead = queue && !queued && entries > 0;
         const merges = !(queued || ahead || again || holdsTip(clone(), pr, tip));
         if (again) fence();
-        const pushed = merges ? mergeBase(clone(), pr, signs(pr.baseRefName), fence) : undefined;
+        const pushed = merges ? catchUp(() => tip) : undefined;
         if (queued) line = `wait: in the merge queue of ${base}`;
         else if (ahead) line = `wait: ${entries} pull request(s) in the merge queue of ${base}, enqueued once it is empty`;
         else if (again) {
@@ -1192,7 +1210,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           ownerTakes(pr, line);
         } else if (pushed !== undefined) {
           line = Array.isArray(pushed) ? `wait: ${base} moved to ${tip.slice(0, 7)}, and merging it in conflicts in ${pushed.join(', ')}: the conflict follow-up takes it once GitHub reports it`
-            : `wait: ${base} moved to ${tip.slice(0, 7)}, merged it in as ${pushed.slice(0, 7)}, merges once that head is green`;
+            : `wait: ${base} moved to ${tip.slice(0, 7)}, ${bottom ? 'rebased onto it' : 'merged it in'} as ${pushed.slice(0, 7)}, merges once that head is green`;
         } else {
           const landed = landedFiles(repo, pr, tip);
           const links = typeof landed === 'string' ? landed : baseLinks(repo, tip);
@@ -1241,7 +1259,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             const taken = [hold.taken, graded?.grade === 'high' && !approvedHigh ? why : null, holds.length ? `merge.before ${holds.map(holdLine).join('; ')}` : null].filter((s) => s !== null).join('; ') || null;
             // Set first: a merge can land and the read after it fail.
             merged = true;
-            line = merge(repo, pr.number, pr.headRefOid, base, queue, takenNow, releases, () => cfg.reviewBots.logins);
+            line = merge(repo, pr.number, pr.headRefOid, base, queue, takenNow, releases, () => cfg.reviewBots.logins, stacked);
             if (line === 'skip: taken') merged = false;
             // Queued, the merge is the queue's: what is said after a merge is said now; the pull request stays open until it lands.
             const entered = line.startsWith('queued ');
@@ -1485,7 +1503,8 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName
     if (!Array.isArray(list) || !list.every((x) => typeof x === 'string')) throw new Error('not a list of run IDs');
     settled = new Set(list);
   } catch (e) { note(poll, `${repo} flow run outside issues`, `none closed: ${OUTSIDE_CLOSED} not read: ${message(e)}`, 'warn'); }
-  const outside = (r: RunState) => settled !== null && r.tracker !== null && r.issue !== null && !settled.has(r.runId);
+  // A stacked part's issue too: GitHub's closing keyword may not reach a pull request that was opened on another part's branch.
+  const outside = (r: RunState) => settled !== null && (r.tracker !== null || stackParent(r) !== null) && r.issue !== null && !settled.has(r.runId);
   const due = runsOf(poll).filter((r) => isFlowRun(r.runId) && r.repo?.toLowerCase() === repo.toLowerCase() && r.pr !== null && !open.has(r.pr) && (event(r) || outside(r)));
   if (!due.length) return;
   if (due.some(event)) {
@@ -1500,7 +1519,7 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName
       const { state, closedAt, mergedAt } = repositoryOf(repo).pullRequest(repo, n);
       if (state === 'OPEN') continue;
       if (outside(r) && state === 'MERGED') {
-        closeOutside({ tracker: r.tracker!, issue: r.issue! }, repositoryOf(repo).webUrl(repo, { kind: 'pullRequest', number: n }));
+        closeOutside({ tracker: r.tracker ?? repo, issue: r.issue! }, repositoryOf(repo).webUrl(repo, { kind: 'pullRequest', number: n }));
         settled!.add(r.runId);
         // Only the runs still kept stay listed.
         const kept = new Set(runsOf(poll).map((x) => x.runId));

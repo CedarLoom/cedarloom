@@ -116,15 +116,17 @@ const redField = (red: unknown): { oid: string; issue: number } | null => {
   return typeof r === 'object' && r !== null && typeof r.oid === 'string' && /^[0-9a-f]{40,64}$/.test(r.oid) && Number.isSafeInteger(r.issue) ? { oid: r.oid, issue: r.issue as number } : null;
 };
 // The run's start (START), each value null where it cannot be read: a null sandbox counts as one other than none.
-function runStart(state: RunState): { sandbox: string | null; baseBranch: string | null; base: string | null; continued: string | null; baseTree: string | null; labels: string[]; origin: string | null; review: ReviewConfig | null; files: string[]; clone: string | null; alerts: string[]; retries: number | null; red: { oid: string; issue: number } | null } {
+function runStart(state: RunState): { sandbox: string | null; baseBranch: string | null; base: string | null; continued: string | null; baseTree: string | null; labels: string[]; origin: string | null; review: ReviewConfig | null; files: string[]; clone: string | null; alerts: string[]; retries: number | null; red: { oid: string; issue: number } | null; stack: number | null } {
   const art = state.artifacts.find((a) => a.name === START);
   const strings = (v: unknown) => (Array.isArray(v) ? v.filter((l): l is string => typeof l === 'string') : []);
   try {
-    const { sandbox, baseBranch, base, continued, baseTree, labels, origin, review, files, clone, alerts, retries, red } = JSON.parse(readArtifact(state.runId, art?.id ?? '').toString('utf8')) as { sandbox?: unknown; baseBranch?: unknown; base?: unknown; continued?: unknown; baseTree?: unknown; labels?: unknown; origin?: unknown; review?: unknown; files?: unknown; clone?: unknown; alerts?: unknown; retries?: unknown; red?: unknown };
+    const { sandbox, baseBranch, base, continued, baseTree, labels, origin, review, files, clone, alerts, retries, red, stack } = JSON.parse(readArtifact(state.runId, art?.id ?? '').toString('utf8')) as { sandbox?: unknown; baseBranch?: unknown; base?: unknown; continued?: unknown; baseTree?: unknown; labels?: unknown; origin?: unknown; review?: unknown; files?: unknown; clone?: unknown; alerts?: unknown; retries?: unknown; red?: unknown; stack?: unknown };
     const hex = (v: unknown, n: string) => (typeof v === 'string' && new RegExp(`^[0-9a-f]{${n}}$`).test(v) ? v : null);
-    return { sandbox: typeof sandbox === 'string' ? sandbox : null, baseBranch: typeof baseBranch === 'string' && baseBranch ? baseBranch : null, base: hex(base, '40,64'), continued: hex(continued, '40,64'), baseTree: hex(baseTree, '64'), labels: strings(labels), origin: typeof origin === 'string' && origin ? origin : null, review: reviewOf(review), files: strings(files), clone: typeof clone === 'string' && isAbsolute(clone) ? clone : null, alerts: strings(alerts), retries: Number.isSafeInteger(retries) ? retries as number : null, red: redField(red) };
-  } catch { return { sandbox: null, baseBranch: null, base: null, continued: null, baseTree: null, labels: [], origin: null, review: null, files: [], clone: null, alerts: [], retries: null, red: null }; }
+    return { sandbox: typeof sandbox === 'string' ? sandbox : null, baseBranch: typeof baseBranch === 'string' && baseBranch ? baseBranch : null, base: hex(base, '40,64'), continued: hex(continued, '40,64'), baseTree: hex(baseTree, '64'), labels: strings(labels), origin: typeof origin === 'string' && origin ? origin : null, review: reviewOf(review), files: strings(files), clone: typeof clone === 'string' && isAbsolute(clone) ? clone : null, alerts: strings(alerts), retries: Number.isSafeInteger(retries) ? retries as number : null, red: redField(red), stack: Number.isSafeInteger(stack) ? stack as number : null };
+  } catch { return { sandbox: null, baseBranch: null, base: null, continued: null, baseTree: null, labels: [], origin: null, review: null, files: [], clone: null, alerts: [], retries: null, red: null, stack: null }; }
 }
+// The pull request a run's pull request stacks on (FlowStart's stack), null for a run that builds on the default branch.
+export const stackParent = (state: RunState) => runStart(state).stack;
 // The red default branch commit a red fix's run fixes and its owner issue (red.mts fixRed), null for another run or one whose start was
 // not recorded. A recorded start that cannot be read throws, as alertsOf does, so no caller takes a red fix's run for another.
 export function redOf(state: RunState): { oid: string; issue: number } | null {
@@ -345,9 +347,11 @@ export type FlowHooks = {
 
 export type FlowStart = {
   repo: string;
-  // The repository's clone, which the run's worktree is added to, and its default branch, fetched, which the worktree starts at.
+  // The repository's clone, which the run's worktree is added to, and the branch the run's pull request goes into, fetched, which the
+  // worktree starts at: the default branch, or with stack the head branch of the pull request below, that stack's number.
   clone: string;
   base: string;
+  stack?: number;
   branch: string;
   // The issue the run builds, none for an alert fix's run, which fixes the alert keys alerts and retries the owner issue retries of a
   // failed fix, where it does.
@@ -519,7 +523,7 @@ export function startFlowRun(given: FlowStart, hooks: FlowHooks = {}): string {
     try {
       writeFileSync(join(tmp, 'issue.md'), start.body);
       recordArtifact(runId, { sourcePath: join(tmp, 'issue.md'), name: 'issue.md', kind: ISSUE_BODY });
-      writeFileSync(join(tmp, START), JSON.stringify({ sandbox: start.sandbox, baseBranch: start.base, base: head, continued, baseTree, labels: start.labels, origin, review: reviewConfigOf(start.config), files: start.files, clone: start.clone, ...(start.alerts ? { alerts: start.alerts } : {}), ...(start.retries === undefined ? {} : { retries: start.retries }), ...(start.red ? { red: start.red } : {}) }));
+      writeFileSync(join(tmp, START), JSON.stringify({ sandbox: start.sandbox, baseBranch: start.base, base: head, continued, baseTree, labels: start.labels, origin, ...(start.stack === undefined ? {} : { stack: start.stack }), review: reviewConfigOf(start.config), files: start.files, clone: start.clone, ...(start.alerts ? { alerts: start.alerts } : {}), ...(start.retries === undefined ? {} : { retries: start.retries }), ...(start.red ? { red: start.red } : {}) }));
       recordArtifact(runId, { sourcePath: join(tmp, START), name: START, kind: 'run-start' });
       if (instructions.length) {
         writeFileSync(join(tmp, INSTRUCTIONS), JSON.stringify(Object.fromEntries(instructions.map((i) => [i.file, { sha256: i.sha256, text: i.text }]))));
@@ -916,6 +920,9 @@ function pushPullRequest(runId: string, state: RunState) {
     if (at !== leased) throw new Error(`branch ${branch} holds ${at ?? 'nothing'}, which the run did not push${continued === null ? '' : ` or continue`}`);
     try { git('push', '--quiet', `--force-with-lease=refs/heads/${branch}:${leased ?? ''}`, 'origin', `${head}:refs/heads/${branch}`); } catch (e) { throw new Unread(`${head} not pushed to ${branch}: ${message(e)}`); }
   }
+  // A pull request of a stacked run joins the stack of the one below it, again on each push (the call keeps one that holds it).
+  const below = runStart(state).stack;
+  const link = (n: number) => { if (below !== null) try { provider.stackPullRequest(repo, below, n); } catch (e) { throw new Unread(`pull request #${n} not stacked on #${below}: ${message(e)}`); } };
   let pr = state.pr;
   if (pr === null) {
     const open = read(`the pull requests of ${branch}`, () => provider.pullRequests(repo, { state: 'open', head: branch })).filter((p) => p.headRefName === branch && !p.isCrossRepository);
@@ -928,16 +935,18 @@ function pushPullRequest(runId: string, state: RunState) {
     if (pr === null) {
       const { title, body, text } = textOf(runId, state, head);
       try {
-        const url = provider.createPullRequest(repo, branch, title, body).trim();
+        const url = provider.createPullRequest(repo, branch, baseBranch, title, body).trim();
         const made = provider.parseWebUrl(url);
         if (made?.kind !== 'pullRequest') throw new Error(`its link names none: ${url}`);
         pr = made.number;
       } catch (e) { throw new Unread(`pull request of ${branch} not opened: ${message(e)}`); }
+      link(pr);
       if (text) posted(runId, text);
       appendEvent(runId, { event: 'pr.pushed', pr, headSha: head });
       return;
     }
   }
+  link(pr);
   postText(runId, state, pr);
   appendEvent(runId, { event: 'pr.pushed', pr, headSha: head });
 }

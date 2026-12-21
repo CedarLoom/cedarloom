@@ -414,6 +414,9 @@ test('config: merge is on only where the owner turns it on and no layer turns it
   assert.throws(() => resolveConfig(setup({ user: { sandbox: 'srt', session: 'cloud-ext/sandbox' } })), /sandbox: srt runs the plain session provider's workers only, and session is cloud-ext\/sandbox/);
   assert.equal(resolveConfig(setup()).resumeOnReply, true);
   assert.equal(resolveConfig({ ...setup({ user: { resumeOnReply: true }, project: { resumeOnReply: false } }), repo: 'owner/repo' }).resumeOnReply, false);
+  assert.equal(resolveConfig(setup()).stacks, true);
+  assert.equal(resolveConfig({ ...setup({ user: { stacks: true }, project: { stacks: false } }), repo: 'owner/repo' }).stacks, false);
+  assert.equal(resolveConfig({ ...setup({ user: { stacks: false } }), repo: 'owner/repo' }).stacks, false);
 
   for (const [files, message] of [
     [{ project: { watch: { repos: {} } } }, /cedarloom\.json: watch: user-only, set it in the user config/],

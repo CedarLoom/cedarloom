@@ -343,6 +343,8 @@ export const githubLinks: RepositoryLinks = {
 // once enqueued.
 const QUEUE = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { isMergeQueueEnabled isInMergeQueue mergeQueue { entries(first: 1) { totalCount } } } } }';
 const ENQUEUE = 'mutation($id: ID!, $head: GitObjectID!) { enqueuePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head }) { mergeQueueEntry { pullRequest { headRefOid } } } }';
+// GitHub's stacked pull request calls take this API version (https://docs.github.com/en/rest/pulls/stacks).
+const STACKS_API = 'X-GitHub-Api-Version: 2026-03-10';
 const DEQUEUE = 'mutation($id: ID!) { dequeuePullRequest(input: { id: $id }) { clientMutationId } }';
 
 // The provider over run, a runner or the budget.
@@ -431,10 +433,36 @@ export const github = (run: Run): RepositoryProvider => {
     },
     pullRequestFiles: (repo, n) => listed(gh('api', '--paginate', `repos/${repo}/pulls/${n}/files?per_page=100`, '--jq', '.[] | .filename, (.previous_filename // empty)')),
     commitVerifications: (repo, n) => listed(gh('api', '--paginate', `repos/${repo}/pulls/${n}/commits?per_page=100`, '--jq', '.[].commit.verification.verified')),
-    createPullRequest: (repo, head, title, body) => run(['pr', 'create', '-R', repo, '--head', head, '--title', title, '--body-file', '-'], body),
+    createPullRequest: (repo, head, base, title, body) => run(['pr', 'create', '-R', repo, '--head', head, '--base', base, '--title', title, '--body-file', '-'], body),
     editPullRequestBody: (repo, n, body) => { run(['pr', 'edit', String(n), '-R', repo, '--body-file', '-'], body); },
     mergePullRequest: (repo, n, head) => { gh('pr', 'merge', String(n), '-R', repo, '--squash', '--match-head-commit', head); },
     disableAutoMerge: (repo, n) => { gh('pr', 'merge', String(n), '-R', repo, '--disable-auto'); },
+    // The REST calls of GitHub's stacked pull requests (https://docs.github.com/en/rest/pulls/stacks), which the gh stack extension makes
+    // too, but from a clone: n joins the stack that holds `below`, or the two make one. Its parts are ready: createPullRequest opens none as a draft.
+    stackPullRequest: (repo, below, n) => {
+      const stacks = JSON.parse(gh('api', `repos/${repo}/stacks?pull_request=${below}`, '-H', STACKS_API)) as { number: number; open: boolean; pull_requests: { number: number }[] }[];
+      const open = stacks.find((s) => s.open);
+      if (open?.pull_requests.some((p) => p.number === n)) return;
+      run(['api', '-X', 'POST', open ? `repos/${repo}/stacks/${open.number}/add` : `repos/${repo}/stacks`, '-H', STACKS_API, '--input', '-'], JSON.stringify({ pull_requests: open ? [n] : [below, n] }));
+    },
+    // The asynchronous merge is the only call that merges a stacked pull request, with the open ones below it, or queues them where the base has
+    // a queue (merge_action default). Its result comes while pending, so it is read for a moment; one still pending is read again by the next poll
+    // (a second request answers 409 with the first one's id).
+    mergeStack: (repo, n, head) => {
+      const at = `repos/${repo}/pulls/${n}/merge-async`;
+      const read = (path: string, ...more: string[]) => JSON.parse(gh('api', path, '-H', STACKS_API, ...more)) as { status: string; details?: { message?: string; uuid?: string } };
+      let result: ReturnType<typeof read>;
+      try { result = read(at, '-X', 'PUT', '-f', `sha=${head}`, '-f', 'merge_method=squash', '-f', 'merge_action=default'); } catch (e) {
+        if (/HTTP 409/.test(String((e as { stderr?: unknown }).stderr ?? e))) return 'pending';
+        throw e;
+      }
+      for (let tries = 0; result.status === 'pending' && result.details?.uuid && tries < 5; tries++) {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
+        result = read(`${at}/${result.details.uuid}`);
+      }
+      if (result.status === 'failed') throw new Error(`merge of #${n} failed: ${result.details?.message ?? 'no reason given'}`);
+      return result.status === 'merged' ? 'merged' : result.status === 'enqueued' ? 'queued' : 'pending';
+    },
     // A pull request is an issue to the labels API, which creates a label repo lacks.
     addPullRequestLabel: (repo, n, name) => { gh('api', '-X', 'POST', `repos/${repo}/issues/${n}/labels`, '-f', `labels[]=${name}`); },
     removePullRequestLabel: (repo, n, name) => { gh('api', '-X', 'DELETE', `repos/${repo}/issues/${n}/labels/${encodeURIComponent(name)}`); },

@@ -17,10 +17,10 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 102 | 91 | 86 | 85 | 83 |
-| emulated | 2 | 4 | 0 | 0 | 3 |
-| host lacks | 0 | 2 | 10 | 13 | 10 |
-| not built | 1 | 8 | 9 | 7 | 9 |
+| native | 105 | 91 | 86 | 85 | 83 |
+| emulated | 2 | 5 | 1 | 1 | 4 |
+| host lacks | 0 | 2 | 12 | 15 | 12 |
+| not built | 0 | 9 | 8 | 6 | 8 |
 | n/a | 0 | 0 | 0 | 0 | 0 |
 
 ### Repository operations
@@ -61,6 +61,7 @@ Each cell says how the provider supports the row:
 | `login` | native | native | native | native | native |
 | `mergePullRequest` | native | native | native | native | native |
 | `mergeQueue` | native | emulated | not built ([#2519](https://github.com/CedarLoom/cedarloom/issues/2519)) | host lacks | host lacks |
+| `mergeStack` | native | not built ([#2691](https://github.com/CedarLoom/cedarloom/issues/2691)) | host lacks | host lacks | host lacks |
 | `openPullRequestList` | native | native | native | native | native |
 | `openPullRequests` | native | native | native | native | native |
 | `ownerAccount` | native | native | native | native | native |
@@ -91,6 +92,7 @@ Each cell says how the provider supports the row:
 | `rulesets` | native | native | native | native | native |
 | `runHeadRepository` | native | native | native | native | native |
 | `runJobs` | native | native | native | native | native |
+| `stackPullRequest` | native | not built ([#2691](https://github.com/CedarLoom/cedarloom/issues/2691)) | host lacks | host lacks | host lacks |
 | `teamMembers` | native | native | native | native | native |
 | `teamSlug` | native | native | native | native | emulated |
 | `testMerge` | native | native | host lacks | host lacks | native |
@@ -115,10 +117,16 @@ Each cell says how the provider supports the row:
 - `mergeQueue` on GitLab: emulated, reads whether the project has merge trains; one that has them gets no merge from the watcher.
 - `mergeQueue` on Gitea ([docs](https://gitea.com/swagger.v1.json)): not built, Gitea 29.0 (unreleased) adds a merge queue API, [#2519](https://github.com/CedarLoom/cedarloom/issues/2519).
 - `mergeQueue` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps: host lacks, no merge queue.
+- `mergeStack` on GitLab ([docs](https://docs.gitlab.com/api/merge_trains/)): not built, a merge train takes the merge requests of a stack in order (Premium), [#2691](https://github.com/CedarLoom/cedarloom/issues/2691).
+- `mergeStack` on Gitea, Forgejo, Azure DevOps: host lacks, no stack feature.
 - `pullRequestLabelEvents` on Azure DevOps ([docs](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-labels/list?view=azure-devops-rest-7.1)): host lacks, a pull request label keeps no history, as far as the labels API shows (names alone; unverified), so a cap stop is not lifted by its label and a reply resumes no question.
 - `rateLimits` on GitLab: host lacks, limits come in response headers alone; a 429 answer holds the calls.
 - `rateLimits` on Gitea, Forgejo: host lacks, no rate limit endpoint; a 429 answer holds the calls.
 - `rateLimits` on Azure DevOps: emulated, from the rate limit headers of earlier answers.
+- `stackPullRequest` on GitLab ([docs](https://docs.gitlab.com/user/project/merge_requests/reviews/stacked_merge_requests/)): not built, a merge request that targets another one's source branch is a stack, which glab stack (an experiment) manages, [#2691](https://github.com/CedarLoom/cedarloom/issues/2691).
+- `stackPullRequest` on Gitea: host lacks, no stack feature: a pull request on another one's branch retargets once that one merges (unverified).
+- `stackPullRequest` on Forgejo: host lacks, no stack feature: a pull request on another one's branch retargets once that one merges.
+- `stackPullRequest` on Azure DevOps: host lacks, no stack feature: the target branch of a pull request changes by hand.
 - `teamSlug` on Azure DevOps: emulated, a team's id stands for its slug.
 - `testMerge` on Gitea, Forgejo: host lacks, no test merge commit of an open pull request (unverified).
 
@@ -149,11 +157,11 @@ Each cell says how the provider supports the row:
 | --- | --- | --- | --- | --- | --- |
 | The guard refuses its owner steps, so the watcher starts workers on it | native | native | native | native | native |
 | A self-hosted instance, through the host variable | native, `GH_HOST` | native, `GITLAB_HOST` | native, `GITEA_HOST` | native, `FORGEJO_HOST` | native, `AZURE_DEVOPS_ORG_URL` |
-| Stacked pull requests merge in order | not built ([#2519](https://github.com/CedarLoom/cedarloom/issues/2519)) | not built ([#2519](https://github.com/CedarLoom/cedarloom/issues/2519)) | not built ([#2519](https://github.com/CedarLoom/cedarloom/issues/2519)) | not built ([#2519](https://github.com/CedarLoom/cedarloom/issues/2519)) | not built ([#2519](https://github.com/CedarLoom/cedarloom/issues/2519)) |
+| Stacked pull requests merge in order | native | emulated | emulated | emulated | emulated |
 | A review bot's threads and comments are told apart | native | native | native | native | native |
 | A worker in the srt sandbox pushes its branch | native | not built ([#2524](https://github.com/CedarLoom/cedarloom/issues/2524)) | not built ([#2524](https://github.com/CedarLoom/cedarloom/issues/2524)) | not built ([#2524](https://github.com/CedarLoom/cedarloom/issues/2524)) | not built ([#2524](https://github.com/CedarLoom/cedarloom/issues/2524)) |
 
-- Stacked pull requests merge in order on GitHub ([docs](https://docs.github.com/en/pull-requests/get-started/about-stacked-prs)), GitLab ([docs](https://docs.gitlab.com/user/project/merge_requests/reviews/stacked_merge_requests/)), Gitea, Forgejo, Azure DevOps: not built, no stack is recognized or merged in order, [#2519](https://github.com/CedarLoom/cedarloom/issues/2519).
+- Stacked pull requests merge in order on GitLab, Gitea, Forgejo, Azure DevOps: emulated, sequential pull requests: the next part starts once the one below merged.
 - A worker in the srt sandbox pushes its branch on GitLab, Gitea, Forgejo, Azure DevOps: not built, the srt sandbox sets git's credential helper for GitHub alone, [#2524](https://github.com/CedarLoom/cedarloom/issues/2524).
 
 ### Repository branch rules

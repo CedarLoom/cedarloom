@@ -235,7 +235,7 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     assert.deepEqual(call('testMerge', repo, 22), { head: HEAD_SHA, merge: MERGE_SHA });
     assert.deepEqual(call('pullRequestFiles', repo, 22), ['src/app.ts', 'src/new.ts', 'src/old.ts']);
     assert.deepEqual(call('commitVerifications', repo, 22), ['false', 'false']);
-    assert.equal(call('createPullRequest', repo, 'feat/widget', 'feat: add widget', 'body'), 'https://dev.azure.com/acme/web/_git/app/pullrequest/22');
+    assert.equal(call('createPullRequest', repo, 'feat/widget', 'main', 'feat: add widget', 'body'), 'https://dev.azure.com/acme/web/_git/app/pullrequest/22');
     call('editPullRequestBody', repo, 22, 'updated body');
     call('disableAutoMerge', repo, 22);
     const disableCall = calls.at(-1);
@@ -245,6 +245,7 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     assert.deepEqual(call('mergeQueue', repo, 22), { required: false, queued: false, entries: 0 });
     assert.throws(() => call('enqueuePullRequest', repo, 22, HEAD_SHA), /unsupported/i);
     assert.throws(() => call('dequeuePullRequest', repo, 22), /unsupported/i);
+    for (const op of ['stackPullRequest', 'mergeStack']) assert.throws(() => call(op, repo, 22, 23), /no stacked pull requests/, op);
 
     // Checks (statuses latest iteration + uniterated + policy evaluations, and ownChecks verifies build-policy runId)
     const checks = call('pullRequestChecks', '22', repo);

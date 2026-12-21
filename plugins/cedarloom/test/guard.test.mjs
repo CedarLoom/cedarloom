@@ -53,6 +53,9 @@ test('guard: a call whose program, command, route, method or options the shell h
     ['gh api -X DELETE $(echo repos/o/r/issues/6/labels/cl:risk:critical)', 'gh api -X DELETE repos/o/r/issues/6/labels/bug', /refused/],
     ['gh api -X PUT $(echo repos/o/r/pulls/6/merge)', 'gh api repos/o/r/pulls/6', /refused/],
     ['gh api -X PUT `echo repos/o/r/pulls/6/merge`', 'gh api repos/o/r/pulls/6', /refused/],
+    // The asynchronous merge, the one call that merges a stacked pull request, and the stack extension's merge.
+    ['gh api -X PUT repos/o/r/pulls/6/merge-async -f merge_action=default', 'gh api repos/o/r/pulls/6/merge-async/9b7e', /refused a merge/],
+    ['gh stack merge 6 --yes', 'gh stack view', /refused a merge/],
     // A fill in the URL before the path.
     ['curl -X DELETE "https://api.github.com$P"', 'curl -X DELETE https://api.github.com/repos/o/r/issues/6/labels/bug', /refused a write to an API path the shell fills in/],
     ['curl -X DELETE "$U"', 'curl -s "$U"', /refused a write to an API path the shell fills in/],
