@@ -903,6 +903,9 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
     const pair = (r: Resolved, v: Doc) => {
       const graded = typeof v['grade'] === 'string' ? r.grades[own]?.[v['grade']] : undefined;
       if (Array.isArray(graded)) return graded.map(model).join(', ');
+      // A role's own effort, or the low end of its range, replaces the row's on an agent that takes one.
+      const low = (v['effort'] as Doc | undefined)?.['low'];
+      if (graded && typeof low === 'string' && graded['effort'] !== undefined) return model({ ...graded, effort: low });
       return model(graded ?? (v['candidates'] as Doc[]).find((c) => c['agent'] === own));
     };
     // Each reviewer as its grade and row on the agent, its candidate list in order, or a command by its text.

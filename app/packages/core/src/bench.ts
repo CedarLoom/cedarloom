@@ -22,17 +22,16 @@ const BenchConfiguration = z.object({
  */
 export const BenchRun = z.object({
   at: z.iso.datetime(),
-  // The origin of the folder the run ran in, null without a GitHub one; a line written before the repo field has none.
-  repo: RepoName.nullable().default(null),
+  // The origin of the folder the run ran in, null without a GitHub one.
+  repo: RepoName.nullable(),
   suite: z.string(),
-  // The start of the suite run that recorded it, the runs that suite run planned, its k and its planned cells; a line written before
-  // them has none.
+  // The start of the suite run that recorded it, the runs that suite run planned, its k and its planned cells; the progress view shows none without all four.
   started: z.iso.datetime().optional(),
   planned: z.int().positive().optional(),
   k: z.int().positive().optional(),
   cells: z.array(z.object({ task: z.string(), configuration: BenchConfiguration })).optional(),
   task: z.string(),
-  // The title of the task's issue; a line written before it, and a task without one, has none.
+  // The title of the task's issue; a task without one has none.
   heading: z.string().optional(),
   configuration: BenchConfiguration,
   run: z.int().positive(),

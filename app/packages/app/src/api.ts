@@ -1,7 +1,6 @@
 import {
   ApplyRefusal,
   type Code,
-  DoctorResult,
   Refusal,
   RepoName,
   Change,
@@ -15,8 +14,6 @@ import {
   UndoPreview,
 } from '@cedarloom/core';
 import {
-  type DoctorRequest,
-  doctor,
   type Opened,
   openChangeView,
   openStore,
@@ -41,8 +38,8 @@ import type { Remembered } from './last-answer.ts';
 import { replies } from './replies.ts';
 import type { Machine } from './route-context.ts';
 
-/** What the API routes act on: the store folder of a clone's root, its clock, and the inputs of the doctor checks. */
-export interface Project extends DoctorRequest {
+/** What the API routes act on: the store folder of a clone's root and its clock. */
+export interface Project {
   /** The store folder of a clone's root. */
   storeDir: (root: string) => string;
   clock: StoreClock;
@@ -68,7 +65,6 @@ interface Where {
 
 // Named components of the OpenAPI document, so the client generated from it names its types.
 const BODIES = {
-  doctor: DoctorResult.meta({ id: 'DoctorResult' }),
   changes: ChangeList.meta({ id: 'ChangeList' }),
   change: Change.meta({ id: 'Change' }),
   diff: ChangeDiff.meta({ id: 'ChangeDiff' }),
@@ -167,16 +163,11 @@ const undone = (store: ChangeStore, request: Parameters<typeof undo>[1]): UndoAp
 };
 
 /**
- * GET /api/doctor, GET /api/changes, GET /api/changes/{id} and GET /api/changes/{id}/diff: the checks of this installation,
- * the changes of the watched clone `clone` names newest first with its repository, a change with its steps, and the diff
- * of each step.
+ * GET /api/changes, GET /api/changes/{id} and GET /api/changes/{id}/diff: the changes of the watched clone `clone` names
+ * newest first with its repository, a change with its steps, and the diff of each step.
  */
 const reads = (app: FastifyInstance, where: Where): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  routes.get('/api/doctor', { schema: { response: { 200: BODIES.doctor, ...ERRORS } } }, async () => {
-    const { report, findings } = doctor(where.project);
-    return { ...report, findings };
-  });
   const list = { querystring: ChangesQuery, response: { 200: BODIES.changes, ...ERRORS } };
   routes.get('/api/changes', { schema: list }, async ({ query }, reply) => {
     const tree = await forRead(where, reply, query.clone);
@@ -245,7 +236,7 @@ const undoRoutes = (app: FastifyInstance, where: Where): void => {
   });
 };
 
-/** The routes over the changes of a watched repository's clone, from the watch list `remembered` keeps, and the doctor checks. */
+/** The routes over the changes of a watched repository's clone, from the watch list `remembered` keeps. */
 export const apiRoutes = (
   app: FastifyInstance,
   project: Project,

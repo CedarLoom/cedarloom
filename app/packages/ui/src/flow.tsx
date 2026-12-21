@@ -16,8 +16,6 @@ import { Section } from './section.tsx';
 import { durationText, numberText, percentText } from './task-format.ts';
 import { TaskLink } from './task-link.tsx';
 import { Tiles } from './tiles.tsx';
-import type { ScopeSearch } from './repo-filter.ts';
-import type { FlowSearch } from './view-search.ts';
 import { WindowPicker } from './window-picker.tsx';
 
 type Flow = components['schemas']['Flow'];
@@ -280,12 +278,13 @@ const Measured = ({ flow, since }: { flow: Flow; since: MeasureWindow }): ReactN
  * jobs by kind and the revert rate, of the filter's repositories. Another window or filter asks the server again.
  */
 export const FlowView = ({ client }: { client: Api }): ReactNode => {
-  const { since = '7d' } = useSearch({ from: '/metrics' });
+  const search = useSearch({ from: '/metrics' });
+  const { since = '7d' } = search;
   const navigate = useNavigate();
   const setSince = (next: MeasureWindow): void =>
     void navigate({
       to: '/metrics',
-      search: (prev: ScopeSearch & FlowSearch) => ({ ...prev, since: next }),
+      search: { ...search, since: next },
       replace: true,
     });
   const scope = useMeasureQuery();

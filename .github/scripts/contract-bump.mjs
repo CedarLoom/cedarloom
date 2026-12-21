@@ -87,12 +87,13 @@ const RELEASE_TITLE = /^chore\(main\): release cedarloom v/;
  * The errors of a pull request from base to head, each `{ version, schemas }`: the contract version and each schema file's text by
  * name. release: the version the release derives at head (derive), null where no release tag precedes it. title: the pull request's,
  * null where unknown, which leaves the breaking mark and the release pull request's version unchecked. shipped: the schemas the last
- * release holds, null where no release tag precedes it; a break of a schema no release shipped needs no breaking mark.
+ * release holds by name, null where no release tag precedes it. A schema this pull request changes counts as broken where it breaks
+ * the last release's, not main's, and one no release shipped needs no breaking mark.
  * @param {{ version: { major: number, minor: number }, schemas: Map<string, string> }} base
  * @param {{ version: { major: number, minor: number }, schemas: Map<string, string> }} head
  * @param {{ major: number, minor: number } | null} release
  * @param {string | null} title
- * @param {Set<string> | null} [shipped]
+ * @param {Map<string, string> | null} [shipped]
  */
 export function contractErrors(base, head, release, title, shipped = null) {
   const shown = (v) => `${v.major}.${v.minor}`;
@@ -104,7 +105,8 @@ export function contractErrors(base, head, release, title, shipped = null) {
   if (title !== null && RELEASE_TITLE.test(title) && release && !same(head.version, release)) {
     errors.push(`${FOLDER}/${VERSION}: the release pull request takes ${shown(release)}, the version its schemas derive from the last release (now ${shown(head.version)})`);
   }
-  const broken = changeOf(base.schemas, head.schemas).broken.filter((name) => shipped === null || shipped.has(name));
+  const changed = changeOf(base.schemas, head.schemas).changed;
+  const broken = shipped === null ? changeOf(base.schemas, head.schemas).broken : changeOf(shipped, head.schemas).broken.filter((name) => changed.includes(name));
   if (broken.length && title !== null && !markedBreaking(title)) {
     errors.push(`${FOLDER}: ${broken.join(', ')} removed, or changed beyond new fields and annotations: the release raises the major, so mark the title breaking, as in feat!:`);
   }
@@ -141,7 +143,7 @@ if (isMain(import.meta.url)) {
     console.log(`${version.major}.${version.minor}`);
   } else {
     const was = at(git(root, 'merge-base', base, 'HEAD').trim());
-    const errors = was.version === null ? [] : contractErrors({ version: was.version, schemas: was.schemas }, here, release, values.title ?? null, released ? new Set(released.schemas.keys()) : null);
+    const errors = was.version === null ? [] : contractErrors({ version: was.version, schemas: was.schemas }, here, release, values.title ?? null, released ? released.schemas : null);
     for (const e of errors) console.log(`::error::${e}`);
     if (errors.length) process.exit(1);
     console.log(`contract: ${FOLDER} and ${VERSION} agree with ${base}${values.title === undefined ? '' : ' and the pull request title'}`);

@@ -45,6 +45,10 @@
             "type": "string",
             "format": "date-time"
           },
+          "until": {
+            "type": "string",
+            "format": "date-time"
+          },
           "texts": {
             "type": "array",
             "items": {

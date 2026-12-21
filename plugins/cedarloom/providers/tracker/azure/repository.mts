@@ -6,7 +6,7 @@ import { checkStates } from '../../../core/merge.mts';
 import { byAgent } from '../../../core/thread.mts';
 import type { Post } from '../contract.mts';
 import { conditionalGet, httpError, httpRunner, isNotFound, json, text as httpText } from '../http.mts';
-import type { Check, CheckState, CiRun, ComparedFile, DefaultBranch, ListedPullRequest, OpenPullRequest, OpenPullRequests, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, ReviewComment, RepositoryProvider, Ruleset, Run, RunJob, RunStep, Thread } from '../contract.mts';
+import type { AlertKind, Check, CheckState, CiRun, ComparedFile, DefaultBranch, ListedPullRequest, OpenPullRequest, OpenPullRequests, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, ReviewComment, RepositoryProvider, Ruleset, Run, RunJob, RunStep, Thread } from '../contract.mts';
 import { mayBeNamed, noRules } from '../contract.mts';
 import { PER_POLL, type PullEventItem, type PullEventKind, repositoryEvents } from '../repository-events.mts';
 
@@ -38,6 +38,7 @@ type AzurePolicyEval = {
   context?: { buildId?: number; [key: string]: unknown };
   configuration?: { id?: number; isEnabled?: boolean; isBlocking?: boolean; isDeleted?: boolean; type?: { id?: string; displayName?: string }; settings?: { displayName?: string; [key: string]: unknown } };
 };
+type AzureAlert = { alertId: number; severity?: string; title?: string; logicalLocations?: { fullyQualifiedName?: string; kind?: string }[]; physicalLocations?: { filePath?: string }[] };
 type AzurePolicyConfig = {
   id: number;
   isEnabled?: boolean;
@@ -463,6 +464,17 @@ const threadEvents = (pr: AzurePr, thread: AzureThread, event: PullEventKind, ur
       return state ? [{ ...item, key: `review:${pr.pullRequestId}:${thread.id}`, reviewer: identityLogin(first.author), state }] : [];
     }
   }
+};
+
+// The policy of the automatically included reviewers, and the alert type of Advanced Security each AlertKind is read as.
+const REVIEWERS_POLICY = 'fd2167ab-b0be-447a-8ec8-39368250530e';
+const ALERT_TYPES: Record<AlertKind, string> = { dependabot: 'dependency', 'code-scanning': 'code', 'secret-scanning': 'secret' };
+const ALERT_SEVERITIES = new Set(['low', 'medium', 'high', 'critical']);
+// A path filter of the reviewers policy (/dir/, /dir/file, *.cs: a * runs across folders) as the fnmatch patterns of a required reviewer.
+// A ! filter leaves paths out, which it cannot say, and addedFilesOnly narrows the files: a reviewer may be asked once too often.
+const fnmatchOf = (filter: string): string[] => {
+  const p = filter.replace(/^\//, '').replace(/\*+/g, '**');
+  return p.endsWith('/') ? [`${p}**`] : [p, `${p}/**`];
 };
 
 const POLICY_RULE_TYPES: Record<string, string> = {
@@ -1064,6 +1076,12 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       r.approvals = Math.max(0, ...reviewers.map((cfg) => Number(cfg.settings?.['minimumApproverCount']) || 0));
       r.lastPushApproval = reviewers.some((cfg) => cfg.settings?.['requireVoteOnLastIteration'] === true);
       r.resolvedThreads = typed('c6a1889d-b943-4856-b76f-9e46bb6b0df2').length > 0;
+      // The blocking policy of automatically included reviewers, by its path filters (none: every file); a ! filter leaves paths out, which is not read. An id is a group's or a user's.
+      r.requiredReviewers = typed(REVIEWERS_POLICY).flatMap((c) => {
+        const filters = (c.settings?.['filenamePatterns'] as string[] | undefined) ?? [];
+        const patterns = filters.length ? filters.filter((f) => !f.startsWith('!')).flatMap(fnmatchOf) : ['**'];
+        return patterns.length ? ((c.settings?.['requiredReviewerIds'] as string[] | undefined) ?? []).map((team) => ({ patterns, team })) : [];
+      });
       r.requiredChecks = [...new Set([...typed('0609b952-1397-4640-95ec-e00a01b2c241'), ...typed('cbdc66da-9728-4af8-aada-9a5a32e4a226')].map(policyName))];
       for (const cfg of typed('fa4e907d-c16b-4a4c-9dfa-4916e5d171ab')) {
         const older = !['allowNoFastForward', 'allowSquash', 'allowRebase', 'allowRebaseMerge'].some((key) => Object.hasOwn(cfg.settings ?? {}, key));
@@ -1466,6 +1484,7 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       const t = targetOf(repo);
       const id = validateId(n, 'pull request');
       if (!users.length && !teams.length) return;
+      const on = new Set((getPr(repo, id).reviewers ?? []).map((r) => (r?.id ?? '').toLowerCase()));
       const members = users.length ? listProjectTeamMembers(repo) : [];
       const teamList = teams.length
         ? (reqJson<{ value?: { id: string; name: string }[] }>('GET', `${t.base}/_apis/projects/${enc(t.project)}/teams?api-version=${API_VERSION}`).value ?? [])
@@ -1473,11 +1492,13 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       for (const u of users) {
         const match = members.find((m) => m.login.toLowerCase() === u.toLowerCase() || m.id.toLowerCase() === u.toLowerCase());
         const reviewerId = match?.id ?? u;
+        if (on.has(reviewerId.toLowerCase())) continue;
         reqJson('PUT', `${t.gitApi}/pullrequests/${id}/reviewers/${enc(reviewerId)}?api-version=${API_VERSION}`, { body: { vote: 0 } });
       }
       for (const team of teams) {
         const match = teamList.find((tm) => tm.name.toLowerCase() === team.toLowerCase() || tm.id.toLowerCase() === team.toLowerCase());
         const reviewerId = match?.id ?? team;
+        if (on.has(reviewerId.toLowerCase())) continue;
         reqJson('PUT', `${t.gitApi}/pullrequests/${id}/reviewers/${enc(reviewerId)}?api-version=${API_VERSION}`, { body: { vote: 0 } });
       }
     },
@@ -1652,9 +1673,27 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       reqJson('PATCH', `${t.projectApi}/build/builds/${validateId(id, 'build')}?retry=true&api-version=${API_VERSION}`, { body: {} });
     },
 
-    alerts: (repo, _kind) => {
-      targetOf(repo);
-      return [];
+    // The active alerts of Advanced Security (an add-on, on Azure DevOps Services alone): none where the project lacks it or the token may not read it.
+    // shortcut: the first 100 alerts of the default branch; page on the x-ms-continuationtoken header once a repository has more open ones.
+    alerts: (repo, kind) => {
+      const t = targetOf(repo), cfg = envConfig();
+      const host = t.base.startsWith('https://dev.azure.com/') ? t.base.replace('https://dev.azure.com/', 'https://advsec.dev.azure.com/') : cfg.kind === 'services-vs' ? `https://advsec.dev.azure.com/${enc(cfg.org)}` : null;
+      if (host === null) return [];
+      const q = new URLSearchParams({ 'criteria.alertType': ALERT_TYPES[kind], 'criteria.states': 'active', top: '100', 'api-version': '7.2-preview.1' });
+      let found: AzureAlert[];
+      try {
+        // The docs list a bare array; a list the API wraps elsewhere comes as { value }.
+        const read = reqJson<AzureAlert[] | { value?: AzureAlert[] }>('GET', `${host}/${enc(t.project)}/_apis/alert/repositories/${enc(t.gitRepo)}/alerts?${q.toString()}`);
+        found = Array.isArray(read) ? read : read.value ?? [];
+      } catch (e) {
+        if (isNotFound(e) || (e as { status?: number }).status === 403) return [];
+        throw e;
+      }
+      return found.map((a) => ({
+        number: a.alertId, severity: ALERT_SEVERITIES.has(a.severity ?? '') ? a.severity! : null, ecosystem: null,
+        package: kind === 'dependabot' ? a.logicalLocations?.find((l) => l.kind === 'vulnerableDependency')?.fullyQualifiedName ?? a.title ?? null : null,
+        manifest: kind === 'dependabot' ? a.physicalLocations?.[0]?.filePath ?? null : null, patched: null,
+      }));
     },
 
     ownerRepositories: (owner): OwnedRepository[] => {

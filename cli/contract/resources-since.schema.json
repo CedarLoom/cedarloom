@@ -412,6 +412,8 @@
             },
             "required": [
               "usedBytes",
+              "compressedBytes",
+              "freeBytes",
               "pressure"
             ]
           },

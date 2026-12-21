@@ -1811,10 +1811,10 @@ test('ext run passes action input', async (t) => {
 
   // 1. Refused inputs fail closed BEFORE spawning any code.
   for (const [label, args, pattern] of [
-    ['missing required --input', ['run', 'act-run-ext', 'set-limit'], /requires --input/],
-    ['schema violation', ['run', 'act-run-ext', 'set-limit', '--input', '{"account":1,"percent":200}'], /input failed schema/],
-    ['invalid json', ['run', 'act-run-ext', 'set-limit', '--input', '{bad'], /must be valid JSON/],
-    ['input for action without schema', ['run', 'act-run-ext', 'refresh', '--input', '{}'], /declares no input schema/],
+    ['missing required --input', ['run', 'act-run-ext', 'set-limit', '--confirm'], /requires --input/],
+    ['schema violation', ['run', 'act-run-ext', 'set-limit', '--confirm', '--input', '{"account":1,"percent":200}'], /input failed schema/],
+    ['invalid json', ['run', 'act-run-ext', 'set-limit', '--confirm', '--input', '{bad'], /must be valid JSON/],
+    ['input for action without schema', ['run', 'act-run-ext', 'refresh', '--confirm', '--input', '{}'], /declares no input schema/],
     ['input for command', ['run', 'act-run-ext', 'status', '--input', '{}'], /takes no --input/],
   ]) {
     const res = await invokeExt(args, { env });
@@ -1824,12 +1824,12 @@ test('ext run passes action input', async (t) => {
   }
 
   // 2. Valid input reaches the process as one JSON text argument right after the action's argv.
-  const okAction = await invokeExt(['run', 'act-run-ext', 'set-limit', '--input', '{"account":2,"percent":80}', '--json'], { env });
+  const okAction = await invokeExt(['run', 'act-run-ext', 'set-limit', '--confirm', '--input', '{"account":2,"percent":80}', '--json'], { env });
   assert.equal(okAction.status, 0, okAction.stderr);
   assert.deepEqual(JSON.parse(okAction.stdout), { argv: ['--set-limit', '{"account":2,"percent":80}'] });
 
   // 3. Action without input schema runs without --input.
-  const okNoInput = await invokeExt(['run', 'act-run-ext', 'refresh', '--json'], { env });
+  const okNoInput = await invokeExt(['run', 'act-run-ext', 'refresh', '--confirm', '--json'], { env });
   assert.equal(okNoInput.status, 0, okNoInput.stderr);
   assert.deepEqual(JSON.parse(okNoInput.stdout), { argv: ['--refresh'] });
 });
@@ -1928,13 +1928,13 @@ test('extension row action run', async (t) => {
 
   // 1. Refused rows fail closed before any extension code runs.
   for (const [label, args, pattern] of [
-    ['row action without --row', ['run', 'row-run-ext', 'use'], /requires --row/],
-    ['--row for an action without row', ['run', 'row-run-ext', 'refresh', '--row', '"2"'], /acts on no row/],
+    ['row action without --row', ['run', 'row-run-ext', 'use', '--confirm'], /requires --row/],
+    ['--row for an action without row', ['run', 'row-run-ext', 'refresh', '--confirm', '--row', '"2"'], /acts on no row/],
     ['--row for a command', ['run', 'row-run-ext', 'status', '--row', '"2"'], /takes no --row/],
-    ['row key of another type', ['run', 'row-run-ext', 'use', '--row', '{"n":2}'], /--row must be a JSON string or finite number/],
-    ['row key past a finite number', ['run', 'row-run-ext', 'use', '--row', '1e309'], /--row must be a JSON string or finite number/],
-    ['row key that is not JSON', ['run', 'row-run-ext', 'use', '--row', '{bad'], /--row must be valid JSON/],
-    ['row action input past its schema', ['run', 'row-run-ext', 'set-limit', '--row', '2', '--input', '101'], /input failed schema/],
+    ['row key of another type', ['run', 'row-run-ext', 'use', '--confirm', '--row', '{"n":2}'], /--row must be a JSON string or finite number/],
+    ['row key past a finite number', ['run', 'row-run-ext', 'use', '--confirm', '--row', '1e309'], /--row must be a JSON string or finite number/],
+    ['row key that is not JSON', ['run', 'row-run-ext', 'use', '--confirm', '--row', '{bad'], /--row must be valid JSON/],
+    ['row action input past its schema', ['run', 'row-run-ext', 'set-limit', '--confirm', '--row', '2', '--input', '101'], /input failed schema/],
   ]) {
     const res = await invokeExt(args, { env });
     assert.equal(res.status, 1, label);
@@ -1943,10 +1943,10 @@ test('extension row action run', async (t) => {
   }
 
   // 2. The row key, with the input where the action declares one, reaches the process as one JSON argument after its argv.
-  const used = await invokeExt(['run', 'row-run-ext', 'use', '--row', '"2"', '--json'], { env });
+  const used = await invokeExt(['run', 'row-run-ext', 'use', '--confirm', '--row', '"2"', '--json'], { env });
   assert.equal(used.status, 0, used.stderr);
   assert.deepEqual(JSON.parse(used.stdout), { argv: ['--use', '{"row":"2"}'] });
-  const set = await invokeExt(['run', 'row-run-ext', 'set-limit', '--row', '2', '--input', '85.5', '--json'], { env });
+  const set = await invokeExt(['run', 'row-run-ext', 'set-limit', '--confirm', '--row', '2', '--input', '85.5', '--json'], { env });
   assert.equal(set.status, 0, set.stderr);
   assert.deepEqual(JSON.parse(set.stdout), { argv: ['--set', '{"row":2,"input":85.5}'] });
 });
@@ -2128,14 +2128,14 @@ test('ext run validates --row and --input identically for slot actions', async (
 
   // 1. Refused --row / --input combinations fail closed BEFORE spawning any code.
   for (const [label, args, pattern] of [
-    ['accounts.row action without --row', ['run', 'slot-run-ext', 'use'], /requires --row/],
-    ['accounts.row action with unexpected --input', ['run', 'slot-run-ext', 'use', '--row', '"2"', '--input', '50'], /declares no input schema/],
-    ['accounts.row input action without --row', ['run', 'slot-run-ext', 'set-limit', '--input', '80'], /requires --row/],
-    ['accounts.row input action without --input', ['run', 'slot-run-ext', 'set-limit', '--row', '"2"'], /requires --input/],
-    ['accounts.row input action failing schema', ['run', 'slot-run-ext', 'set-limit', '--row', '"2"', '--input', '150'], /input failed schema/],
-    ['accounts.header action with --row', ['run', 'slot-run-ext', 'apply-limits', '--row', '"2"'], /acts on no row/],
-    ['accounts.header input action with --row', ['run', 'slot-run-ext', 'set-global', '--row', '"2"', '--input', '80'], /acts on no row/],
-    ['accounts.header input action failing schema', ['run', 'slot-run-ext', 'set-global', '--input', '-1'], /input failed schema/],
+    ['accounts.row action without --row', ['run', 'slot-run-ext', 'use', '--confirm'], /requires --row/],
+    ['accounts.row action with unexpected --input', ['run', 'slot-run-ext', 'use', '--confirm', '--row', '"2"', '--input', '50'], /declares no input schema/],
+    ['accounts.row input action without --row', ['run', 'slot-run-ext', 'set-limit', '--confirm', '--input', '80'], /requires --row/],
+    ['accounts.row input action without --input', ['run', 'slot-run-ext', 'set-limit', '--confirm', '--row', '"2"'], /requires --input/],
+    ['accounts.row input action failing schema', ['run', 'slot-run-ext', 'set-limit', '--confirm', '--row', '"2"', '--input', '150'], /input failed schema/],
+    ['accounts.header action with --row', ['run', 'slot-run-ext', 'apply-limits', '--confirm', '--row', '"2"'], /acts on no row/],
+    ['accounts.header input action with --row', ['run', 'slot-run-ext', 'set-global', '--confirm', '--row', '"2"', '--input', '80'], /acts on no row/],
+    ['accounts.header input action failing schema', ['run', 'slot-run-ext', 'set-global', '--confirm', '--input', '-1'], /input failed schema/],
   ]) {
     const res = await invokeExt(args, { env });
     assert.equal(res.status, 1, label);
@@ -2144,19 +2144,19 @@ test('ext run validates --row and --input identically for slot actions', async (
   }
 
   // 2. Valid calls pass --row and --input identically to table-view actions.
-  const useRes = await invokeExt(['run', 'slot-run-ext', 'use', '--row', '"2"', '--json'], { env });
+  const useRes = await invokeExt(['run', 'slot-run-ext', 'use', '--confirm', '--row', '"2"', '--json'], { env });
   assert.equal(useRes.status, 0, useRes.stderr);
   assert.deepEqual(JSON.parse(useRes.stdout), { argv: ['--use', '{"row":"2"}'] });
 
-  const setRes = await invokeExt(['run', 'slot-run-ext', 'set-limit', '--row', '"2"', '--input', '80', '--json'], { env });
+  const setRes = await invokeExt(['run', 'slot-run-ext', 'set-limit', '--confirm', '--row', '"2"', '--input', '80', '--json'], { env });
   assert.equal(setRes.status, 0, setRes.stderr);
   assert.deepEqual(JSON.parse(setRes.stdout), { argv: ['--set', '{"row":"2","input":80}'] });
 
-  const applyRes = await invokeExt(['run', 'slot-run-ext', 'apply-limits', '--json'], { env });
+  const applyRes = await invokeExt(['run', 'slot-run-ext', 'apply-limits', '--confirm', '--json'], { env });
   assert.equal(applyRes.status, 0, applyRes.stderr);
   assert.deepEqual(JSON.parse(applyRes.stdout), { argv: ['--apply'] });
 
-  const globalRes = await invokeExt(['run', 'slot-run-ext', 'set-global', '--input', '90', '--json'], { env });
+  const globalRes = await invokeExt(['run', 'slot-run-ext', 'set-global', '--confirm', '--input', '90', '--json'], { env });
   assert.equal(globalRes.status, 0, globalRes.stderr);
   assert.deepEqual(JSON.parse(globalRes.stdout), { argv: ['--global', '90'] });
 });
@@ -2215,7 +2215,7 @@ if (process.argv[2] === 'login') {
   const stdin = new PassThrough();
   let stdout = '';
   let stderr = '';
-  const login = runExtDirect(['run', 'long-ext', 'login', '--json'], {
+  const login = runExtDirect(['run', 'long-ext', 'login', '--confirm', '--json'], {
     env,
     stdin,
     stdout: (s) => { stdout += s; if (s.includes('"ask"')) stdin.write('"1234"\n'); },
@@ -2231,12 +2231,12 @@ if (process.argv[2] === 'login') {
   // 2. A reply the reply schema refuses ends the run before it reaches the action.
   const refusedIn = new PassThrough();
   let refusedErr = '';
-  const refused = await runExtDirect(['run', 'long-ext', 'login'], { env, stdin: refusedIn, stdout: () => refusedIn.write('"abc"\n'), stderr: (s) => { refusedErr += s; } });
+  const refused = await runExtDirect(['run', 'long-ext', 'login', '--confirm'], { env, stdin: refusedIn, stdout: () => refusedIn.write('"abc"\n'), stderr: (s) => { refusedErr += s; } });
   assert.equal(refused, 1);
   assert.match(refusedErr, /reply failed schema/);
 
   // 3. At its declared limit, not the 30-second one, the action's process group is killed.
-  const limited = await invokeExt(['run', 'long-ext', 'wait'], { env, stdin: new PassThrough() });
+  const limited = await invokeExt(['run', 'long-ext', 'wait', '--confirm'], { env, stdin: new PassThrough() });
   assert.equal(limited.status, 1);
   assert.match(limited.stderr, /timed out after 1000ms/);
   const [own, grandchild] = readFileSync(pidFile, 'utf8').split(' ').map(Number);
@@ -2246,7 +2246,7 @@ if (process.argv[2] === 'login') {
   // 4. A caller that stops ext run stops the action's process group.
   rmSync(pidFile);
   const { spawn } = await import('node:child_process');
-  const running = spawn(process.execPath, [EXT, 'run', 'long-ext', 'wait-long'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+  const running = spawn(process.execPath, [EXT, 'run', 'long-ext', 'wait-long', '--confirm'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
   const asked = await new Promise((resolve) => running.stdout.on('data', (chunk) => { if (String(chunk).includes('"ask"')) resolve(true); }));
   assert.equal(asked, true);
   const [ownLong, grandchildLong] = readFileSync(pidFile, 'utf8').split(' ').map(Number);
@@ -2259,7 +2259,7 @@ if (process.argv[2] === 'login') {
 
   // 4b. SIGKILL runs no handler of ext run: the action and its grandchild still end within 5 seconds.
   rmSync(pidFile);
-  const killed = spawn(process.execPath, [EXT, 'run', 'long-ext', 'wait-long'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+  const killed = spawn(process.execPath, [EXT, 'run', 'long-ext', 'wait-long', '--confirm'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
   await new Promise((resolve) => killed.stdout.on('data', (chunk) => { if (String(chunk).includes('"ask"')) resolve(true); }));
   const [ownKilled, grandchildKilled] = readFileSync(pidFile, 'utf8').split(' ').map(Number);
   pids.push(ownKilled, grandchildKilled);
@@ -2268,20 +2268,20 @@ if (process.argv[2] === 'login') {
   assert.equal(await ends(grandchildKilled, 5000), true, 'its grandchild dies too');
 
   // 5. An action that asks without declaring reply could never get its answer: the ask ends the run.
-  const noReply = await invokeExt(['run', 'long-ext', 'login-no-reply'], { env, stdin: new PassThrough() });
+  const noReply = await invokeExt(['run', 'long-ext', 'login-no-reply', '--confirm'], { env, stdin: new PassThrough() });
   assert.equal(noReply.status, 1);
   assert.match(noReply.stderr, /declares no reply/);
 
   // 6. A secret reply that is no JSON ends the run without the parser quoting any of it.
   const secretIn = new PassThrough();
   let secretErr = '';
-  const secret = await runExtDirect(['run', 'long-ext', 'login-secret'], { env, stdin: secretIn, stdout: () => secretIn.write('sk-ant-api03-secret\n'), stderr: (s) => { secretErr += s; } });
+  const secret = await runExtDirect(['run', 'long-ext', 'login-secret', '--confirm'], { env, stdin: secretIn, stdout: () => secretIn.write('sk-ant-api03-secret\n'), stderr: (s) => { secretErr += s; } });
   assert.equal(secret, 1);
   assert.match(secretErr, /reply must be valid JSON/);
   assert.equal(secretErr.includes('sk-ant'), false);
 
   // 7. ext run ends with the action, though its caller keeps its stdin open.
-  const open = spawn(process.execPath, [EXT, 'run', 'long-ext', 'login'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+  const open = spawn(process.execPath, [EXT, 'run', 'long-ext', 'login', '--confirm'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
   open.stdout.on('data', (chunk) => { if (String(chunk).includes('"ask"')) open.stdin.write('"4321"\n'); });
   assert.equal(await new Promise((resolve) => open.on('exit', resolve)), 0);
 });
@@ -2368,4 +2368,74 @@ test('a command with repos gets each enabled watched repository that has a clone
   const plain = runExt(env, 'run', 'repos-ext', 'plain', '--json');
   assert.equal(plain.status, 0, plain.stderr);
   assert.deepEqual(JSON.parse(plain.stdout).args, []);
+});
+
+test('ext run guard: an action runs only on --confirm or a grant at the approved commit, a command and a grant of another commit do not change that, and nothing starts without one', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-run-guard-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { env, store } = makeEnv(root);
+  const marker = join(root, 'ran-marker');
+  const repo = makeRunnableExtension(
+    root,
+    'guard-run-ext',
+    `#!${process.execPath}\nimport { appendFileSync } from 'node:fs';\nappendFileSync(${JSON.stringify(marker)}, 'x');\nconsole.log(JSON.stringify({ ok: true }));\n`,
+    {
+      commands: [{ name: 'status', description: 'Status.', argv: ['bin/run.mjs'], output: { type: 'object' } }],
+      views: [{ name: 'accounts', kind: 'table', command: 'status' }],
+      actions: [{ name: 'refresh', description: 'Refresh.', view: 'accounts', argv: ['bin/run.mjs'], output: { type: 'object' } }],
+    },
+  );
+  assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
+  assert.equal((await invokeExt(['approve', 'guard-run-ext', '--confirm', 'guard-run-ext'], { env })).status, 0);
+  const ran = () => (existsSync(marker) ? readFileSync(marker, 'utf8').length : 0);
+
+  const bare = await invokeExt(['run', 'guard-run-ext', 'refresh', '--json'], { env });
+  assert.equal(bare.status, 1);
+  assert.equal(ran(), 0);
+  // A grant of another commit grants nothing.
+  writeFileSync(join(store, 'grants.json'), JSON.stringify({ 'guard-run-ext': { refresh: 'a'.repeat(40) } }));
+  assert.equal((await invokeExt(['run', 'guard-run-ext', 'refresh', '--json'], { env })).status, 1);
+  assert.equal(ran(), 0);
+  // A command asks for nothing.
+  assert.equal((await invokeExt(['run', 'guard-run-ext', 'status', '--json'], { env })).status, 0);
+  assert.equal(ran(), 1);
+  const confirmed = await invokeExt(['run', 'guard-run-ext', 'refresh', '--confirm', '--json'], { env });
+  assert.equal(confirmed.status, 0, confirmed.stderr);
+  assert.equal(ran(), 2);
+  // A grant at the approved commit runs it without --confirm.
+  rmSync(join(store, 'grants.json'));
+  assert.equal((await invokeExt(['grant', 'guard-run-ext', 'refresh'], { env })).status, 0);
+  assert.equal((await invokeExt(['run', 'guard-run-ext', 'refresh', '--json'], { env })).status, 0);
+  assert.equal(ran(), 3);
+});
+
+test('corrupt grants.json: ext list still lists the extensions with no action granted and says why, and a grant, revoke, update or remove refuses and leaves the file as it was', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-grants-corrupt-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { env, store } = makeEnv(root);
+  const repo = join(root, 'repo-corrupt');
+  initRepo(repo);
+  const actions = [{ name: 'refresh', description: 'Refresh view.', view: 'overview', argv: ['bin/run.mjs'], output: { type: 'object' } }];
+  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify(validManifest({ actions }), null, 2));
+  commitAll(repo, 'v1');
+  assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
+  assert.equal((await invokeExt(['approve', 'sample-ext', '--confirm', 'sample-ext'], { env })).status, 0);
+  assert.equal((await invokeExt(['grant', 'sample-ext', 'refresh'], { env })).status, 0);
+
+  writeFileSync(join(repo, 'notes.txt'), 'v2');
+  commitAll(repo, 'v2');
+  const corrupt = '{"sample-ext": {"refresh": ';
+  writeFileSync(join(store, 'grants.json'), corrupt);
+  for (const args of [['list', '--json'], ['list']]) {
+    const listed = await invokeExt(args, { env });
+    assert.equal(listed.status, 0, listed.stderr);
+    assert.match(listed.stderr, /grants\.json/);
+    assert.match(listed.stdout, /sample-ext/);
+  }
+  const rows = JSON.parse((await invokeExt(['list', '--json'], { env })).stdout);
+  assert.deepEqual(rows[0].actions.map((a) => a.granted), [false]);
+  for (const args of [['grant', 'sample-ext', 'refresh'], ['revoke', 'sample-ext', 'refresh'], ['update', 'sample-ext'], ['remove', 'sample-ext']]) {
+    assert.equal((await invokeExt(args, { env })).status, 1, args.join(' '));
+  }
+  assert.equal(readFileSync(join(store, 'grants.json'), 'utf8'), corrupt);
 });
