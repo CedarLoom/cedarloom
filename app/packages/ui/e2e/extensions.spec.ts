@@ -8,11 +8,9 @@ import {
   accessibleInBoth,
   inBothSchemes,
   tasksView,
-  extensionFixture,
-  extensions,
-  stats,
+  postsOf,
 } from './fixtures.ts';
-import { postsOf } from './posts.ts';
+import { extensionFixture, extensions, stats } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
