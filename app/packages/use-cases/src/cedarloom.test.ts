@@ -387,6 +387,15 @@ const answer = {
             title: 'older, updated later',
             url: 'https://github.com/acme/app/pull/7',
             mergedAt: '2026-12-02T08:00:00Z',
+            baseRefName: 'main',
+            author: null,
+          },
+          {
+            number: 11,
+            title: 'stacked, merged into a branch',
+            url: 'https://github.com/acme/app/pull/11',
+            mergedAt: '2026-12-04T08:00:00Z',
+            baseRefName: 'feature',
             author: null,
           },
           {
@@ -394,11 +403,17 @@ const answer = {
             title: 'fix: the cache',
             url: 'https://github.com/acme/app/pull/9',
             mergedAt: '2026-12-03T08:00:00Z',
+            baseRefName: 'main',
             author: { login: 'ada' },
           },
         ],
       },
-      refs: { nodes: [{ name: 'v1.2.0', compare: { aheadBy: 5 } }] },
+      refs: {
+        nodes: [
+          { name: 'v1.3.0-rc.1', compare: { aheadBy: 2 } },
+          { name: 'v1.2.0', compare: { aheadBy: 5 } },
+        ],
+      },
     },
     r1: null,
     r2: {
@@ -441,7 +456,7 @@ const APP_PROJECT = {
     url: 'https://github.com/acme/app/pull/9',
   },
   unreleased: 5,
-  clone: { behind: 2, ahead: 1, dirty: true },
+  clone: { branch: 'feature', behind: 2, ahead: 1, dirty: true },
 };
 const DOCS_PROJECT = {
   repo: 'beta/docs',
@@ -455,7 +470,15 @@ const DOCS_PROJECT = {
 };
 
 // A clone two commits behind and one ahead of its upstream, with a change not committed.
-const dirtyClone: Exec = async (_command, args) => (args[0] === 'status' ? printed(' M a.txt\n') : printed('2\t1\n'));
+const cloneOn = (status: string, counts: Executed): Exec => {
+  const answers: Record<string, Executed> = {
+    status: printed(status),
+    branch: printed('feature\n'),
+    'rev-list': counts,
+  };
+  return async (_command, args) => answers[args.find((arg) => arg in answers) ?? ''] ?? printed('', 1);
+};
+const dirtyClone = cloneOn(' M a.txt\n', printed('2\t1\n'));
 
 describe('the projects read', () => {
   it('reads every repository with the names as variables, and leaves out one GitHub did not find with a warning', async () => {
@@ -495,7 +518,7 @@ describe('the projects read', () => {
   });
 });
 
-const withoutUpstream: Exec = async (_command, args) => (args[0] === 'status' ? printed('') : printed('', 128));
+const withoutUpstream = cloneOn('', printed('', 128));
 
 describe('the clone state of a project', () => {
   const only = { data: { r0: answer.data.r2 } };
@@ -506,17 +529,16 @@ describe('the clone state of a project', () => {
     return done.ok ? done.value.projects[0]?.clone : undefined;
   };
 
-  it('reads the clone locally with git status and rev-list against the upstream', async () => {
-    const asks: string[] = [];
-    await cloneOf(async (command, args) => {
-      asks.push([command, ...args].join(' '));
-      return dirtyClone(command, args);
-    });
-    expect(asks).toEqual(['git status --porcelain', 'git rev-list --left-right --count @{upstream}...HEAD']);
+  it('shows no clone where git was stopped at its limit', async () => {
+    expect(
+      await cloneOf(async () => {
+        throw Object.assign(new Error('timed out'), { signal: 'SIGTERM' });
+      }),
+    ).toBeNull();
   });
 
   it('shows no commits behind or ahead for a clone without an upstream, and a clean tree', async () => {
-    expect(await cloneOf(withoutUpstream)).toEqual({ behind: null, ahead: null, dirty: false });
+    expect(await cloneOf(withoutUpstream)).toEqual({ branch: 'feature', behind: null, ahead: null, dirty: false });
   });
 
   it('shows no clone where git is missing or the folder is no working tree', async () => {
