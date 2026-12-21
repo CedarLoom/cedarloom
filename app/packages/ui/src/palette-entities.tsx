@@ -9,7 +9,7 @@ import { restartText, type Updated, updateCli } from './cli-update.tsx';
 import type { PaletteCommand } from './command-palette.ts';
 import { configKey } from './config-clone.ts';
 import { GITHUB } from './github-page.ts';
-import { inboxRows } from './inbox-rows.ts';
+import { type InboxPick, inboxRows } from './inbox-rows.ts';
 import { dataOf, useAnswer } from './load.tsx';
 import { REREAD_MS } from './palette-actions.tsx';
 import { text } from './message.ts';
@@ -110,7 +110,7 @@ const inboxEntry = (
   { group, item }: ReturnType<typeof inboxRows>[number],
   reads: Parameters<typeof attentionFix>[1],
   { client, queries }: { client: Api; queries: QueryClient },
-  show: (group: string) => void,
+  show: (group: InboxPick) => void,
 ): PaletteCommand => {
   const command: PaletteCommand = {
     id: `inbox:${item.code}:${JSON.stringify(item.params)}`,

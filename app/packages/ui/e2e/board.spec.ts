@@ -438,7 +438,7 @@ test('the Queue view offers no move for the only entry of the local queue', asyn
 test('the Config and Owner steps views show what cedarloom prints, with editable settings and copyable commands', async ({
   page,
 }) => {
-  await changesWith(page, machine, '/config');
+  await changesWith(page, machine, '/settings?tab=config');
   const monitor = page.getByRole('group', { name: 'features.monitor' });
   await expect(monitor.getByRole('switch', { name: 'features.monitor' })).toBeChecked();
   await expect(monitor.getByRole('button', { name: 'Set recommended for features.monitor' })).toBeVisible();

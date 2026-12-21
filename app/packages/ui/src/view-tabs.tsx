@@ -1,5 +1,5 @@
 import { Tabs } from '@mantine/core';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 
 /**
@@ -18,6 +18,7 @@ export const ViewTabs = <T extends string>({
   panels: Record<T, ReactNode>;
 }): ReactNode => {
   const navigate = useNavigate();
+  const search = useSearch({ strict: false });
   return (
     <Tabs
       value={tab ?? tabs[0]}
@@ -26,7 +27,8 @@ export const ViewTabs = <T extends string>({
         const picked = tabs.find((one) => one === value);
         void navigate({
           to: '.',
-          search: (prev: Record<string, unknown>) => ({ ...prev, tab: picked === tabs[0] ? undefined : picked }),
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the view's own tabs are among the router's, and its route validates `tab`
+          search: { ...search, tab: (picked === tabs[0] ? undefined : picked) as typeof search.tab },
         });
       }}
     >

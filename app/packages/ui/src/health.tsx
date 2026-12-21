@@ -20,7 +20,7 @@ import { UsageLines } from './usage-lines.tsx';
 import { LastPoll, WatcherState } from './watcher-state.tsx';
 
 type Schemas = components['schemas'];
-// A check of the app's or of cedarloom doctor: its row key, its name, its status and what it found.
+// A check of cedarloom doctor: its row key, its name, its status and what it found.
 type Check = { key: string; name: string; status: string; detail: string };
 
 // cedarloom overview reads GitHub once per run, so a minute keeps it current without spending the API quota.
@@ -28,26 +28,12 @@ const REFRESH_MS = 60_000;
 
 const PLUGIN = 'https://cedarloom.github.io/cedarloom/';
 
-// The app's own checks, each with the messages of its findings, whose codes start with its id.
-const appChecks = ({ checks, findings }: Schemas['DoctorResult']): Check[] =>
-  checks.map(({ id, status }) => ({
-    key: `app ${id}`,
-    name: text('ui.doctor.check', { id }),
-    status,
-    detail: findings
-      .filter(({ code }) => code.startsWith(`${id}.`))
-      .map(({ code, params }) => text(code, params))
-      .join(' '),
-  }));
-
 const cliChecks = ({ checks }: Schemas['SetupChecks']): Check[] =>
   checks.map(({ id, status, text: detail }) => ({ key: id, name: id, status, detail }));
 
-// The app's checks beside those of cedarloom doctor, of the reads that answered; null while neither did.
-const checksOf = (app: Schemas['DoctorResult'] | null, cli: Schemas['SetupChecks'] | null): CheckList<Check> | null =>
-  app === null && cli === null
-    ? null
-    : checkList([...(app === null ? [] : appChecks(app)), ...(cli === null ? [] : cliChecks(cli))]);
+// The checks of cedarloom doctor; null while the read has not answered.
+const checksOf = (cli: Schemas['SetupChecks'] | null): CheckList<Check> | null =>
+  cli === null ? null : checkList(cliChecks(cli));
 
 const checkRows = (checks: readonly Check[], client: Api): [string, ...ReactNode[]][] =>
   checks.map(({ key, name, status, detail }) => [
@@ -198,36 +184,28 @@ const AllChecks = ({ checks: { shown, folded }, client }: { checks: CheckList<Ch
  * The watcher's health: tiles of the watcher, its last poll and the checks that pass; the failed and warning checks;
  * each scope's limits as meters against their caps from `cedarloom overview`; the watcher's runs of the last 7 days and
  * each account's usage against its lines; the held starts of the last 7 days by the class of their reason; the guard's action counts per day from `cedarloom overview`; then every check, the passed ones and the advice folded, and where the cedarloom plugin lives.
- * The checks are the app's own and those of `cedarloom doctor`, each shown once it answers, so the app's show without
- * the command. Each read loads on its own.
+ * The checks are those of `cedarloom doctor`, shown once it answers. Each read loads on its own.
  */
 export const Health = ({ client }: { client: Api }): ReactNode => {
   const overview = useAnswer(['overview'], () => client.GET('/api/overview'), REFRESH_MS);
-  const doctor = useAnswer(['doctor'], () => client.GET('/api/doctor'));
   const setup = useAnswer(['setup'], () => client.GET('/api/setup'));
   const flow = useAnswer(['metrics', { since: '7d' }], () =>
     client.GET('/api/metrics', { params: { query: { since: '7d' } } }),
   );
-  const app = dataOf(doctor.answered);
   const cli = dataOf(setup.answered);
-  const checks = checksOf(app, cli);
+  const checks = checksOf(cli);
   return (
     <Stack gap="xl">
-      <HealthTiles
-        overview={overview.answered}
-        checks={checks}
-        pending={doctor.answered === null || setup.answered === null}
-      />
+      <HealthTiles overview={overview.answered} checks={checks} pending={setup.answered === null} />
       <Section title={text('ui.health.section', { section: 'problems' })}>
         {/* Each read's loader, or why it failed; the checks of those that answered show below. */}
-        <Shown {...doctor}>{() => null}</Shown>
         <Shown {...setup} reads="checks">
           {() => null}
         </Shown>
         {checks !== null && checks.problems.length > 0 ? (
           <Listing columns={['check', 'status', 'detail', 'action']} rows={checkRows(checks.problems, client)} />
         ) : (
-          app !== null && cli !== null && <Empty>{text('ui.health.none')}</Empty>
+          cli !== null && <Empty>{text('ui.health.none')}</Empty>
         )}
       </Section>
       <Section title={text('ui.health.section', { section: 'limits' })}>
