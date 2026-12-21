@@ -700,6 +700,34 @@ test('flow runner checks gate: the gate pushes the run\'s head to its branch, op
   assert.match(hidden.reason, new RegExp(id));
 });
 
+test('flow runner checks gate app: a check its base branch binds to an app passes from that app\'s check run, not from a commit status of its name', async () => {
+  const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  const required = (parameters) => ['repos/o/r/rules/branches/main', JSON.stringify({ type: 'required_status_checks', parameters })];
+  const run = async (answers, checks) => {
+    const s = start('checks');
+    const origin = join(root, `origin-${n}`);
+    gh({ origin, branch: s.branch, checks: [], answers });
+    const runId = startFlowRun(s);
+    git(flowWorktree(runId), 'commit', '-q', '--allow-empty', '-m', 'Change a');
+    await advanceFlowRun(runId);
+    gh({ origin, branch: s.branch, checks, answers });
+    return advanceFlowRun(runId);
+  };
+  const status = { context: 'build', state: 'SUCCESS' };
+  const fromApp = (id) => ({ name: 'build', status: 'COMPLETED', conclusion: 'SUCCESS', checkSuite: { app: { slug: 'some-app', databaseId: id }, workflowRun: null } });
+  const bound = [required({ required_status_checks: [{ context: 'build', integration_id: 15368 }] }), ['repos/o/r/branches/main', '{}']];
+  const waiting = await run(bound, [status]);
+  assert.deepEqual([waiting.outcome, waiting.steps.at(-1).status], [null, 'running']);
+  const other = await run(bound, [status, fromApp(1)]);
+  assert.deepEqual([other.outcome, other.steps.at(-1).status], [null, 'running']);
+  const passed = await run(bound, [status, fromApp(15368)]);
+  assert.deepEqual([passed.outcome, passed.steps.at(-1).transition], ['done', 'approved']);
+  // Classic protection binds by app_id; -1 and null take any source.
+  const classic = (app_id) => [required({ required_status_checks: [] }), ['repos/o/r/branches/main', JSON.stringify({ enforcement_level: 'everyone', contexts: ['build'], checks: [{ context: 'build', app_id }] })]];
+  assert.equal((await run(classic(15368), [status])).steps.at(-1).status, 'running');
+  assert.equal((await run(classic(-1), [status])).steps.at(-1).transition, 'approved');
+});
+
 test('flow runner merged gate: the gate opens the run\'s pull request and waits on it, approved once it merged and rejected once it closed unmerged', async () => {
   const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
   // A run whose worktree gained a commit, then whose pull request reads as state; gives the run's state.

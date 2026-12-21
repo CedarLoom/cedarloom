@@ -141,8 +141,8 @@ const UNRESOLVED = `.data.repository.pullRequest.reviewThreads.nodes[] | select(
 const RESOLVE = 'mutation($id: ID!) { resolveReviewThread(input: { threadId: $id }) { thread { id } } }';
 // A check context of the GraphQL API: a check run, or a commit status (context), and that check in the contract's shape. A status is
 // pending while PENDING or EXPECTED, else completed with its state as conclusion (SUCCESS, FAILURE, ERROR).
-type Context = { name?: string; status?: string; conclusion?: string | null; startedAt?: string | null; completedAt?: string | null; detailsUrl?: string | null; checkSuite?: { app?: { slug: string } | null; workflowRun: { databaseId: number; workflow: { name: string } } | null } | null; context?: string; state?: string; createdAt?: string; targetUrl?: string | null; creator?: { kind: string; login: string } | null };
-const CONTEXT = '... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { app { slug } workflowRun { databaseId workflow { name } } } } ... on StatusContext { context state createdAt targetUrl creator { kind: __typename login } }';
+type Context = { name?: string; status?: string; conclusion?: string | null; startedAt?: string | null; completedAt?: string | null; detailsUrl?: string | null; checkSuite?: { app?: { slug: string; databaseId: number | null } | null; workflowRun: { databaseId: number; workflow: { name: string } } | null } | null; context?: string; state?: string; createdAt?: string; targetUrl?: string | null; creator?: { kind: string; login: string } | null };
+const CONTEXT = '... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { app { slug databaseId } workflowRun { databaseId workflow { name } } } } ... on StatusContext { context state createdAt targetUrl creator { kind: __typename login } }';
 const checkOf = (c: Context): Check => {
   if (c.context !== undefined) {
     const pending = ['PENDING', 'EXPECTED'].includes(c.state ?? '');
@@ -152,7 +152,7 @@ const checkOf = (c: Context): Check => {
   const run = c.checkSuite?.workflowRun;
   // databaseId may be null: the run's id then comes from its details URL, so ownChecks still asks which repository's head it ran on.
   const link = githubLinks.parseWebUrl(c.detailsUrl ?? '');
-  return { name: c.name ?? '', workflow: run?.workflow.name ?? '', state: done ? 'completed' : 'pending', conclusion: done ? c.conclusion ?? null : null, runId: run?.databaseId ?? (link?.kind === 'run' ? link.number : null), startedAt: c.startedAt ?? '', completedAt: c.completedAt ?? '', url: c.detailsUrl ?? '', by: c.checkSuite?.app ? `app/${c.checkSuite.app.slug}` : null };
+  return { name: c.name ?? '', workflow: run?.workflow.name ?? '', state: done ? 'completed' : 'pending', conclusion: done ? c.conclusion ?? null : null, runId: run?.databaseId ?? (link?.kind === 'run' ? link.number : null), startedAt: c.startedAt ?? '', completedAt: c.completedAt ?? '', url: c.detailsUrl ?? '', by: c.checkSuite?.app ? `app/${c.checkSuite.app.slug}` : null, ...(c.checkSuite?.app?.databaseId ? { appId: c.checkSuite.app.databaseId } : {}) };
 };
 const CONTEXTS = `query($owner: String!, $name: String!, $oid: GitObjectID!, $endCursor: String) { repository(owner: $owner, name: $name) { object(oid: $oid) { ... on Commit { statusCheckRollup { contexts(first: 100, after: $endCursor) { nodes { ${CONTEXT} } pageInfo { hasNextPage endCursor } } } } } } }`;
 // shortcut: 20 pull requests and the first 100 checks of each; read more once a check that runs on pull requests only now and then (a path filter) goes uncounted.
@@ -300,18 +300,22 @@ export const github = (run: Run): RepositoryProvider => {
     }),
     ruleTypes: (repo, branch) => gh('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`, '--jq', '.[].type').split('\n'),
     pullRequestRules: (repo, branch) => {
-      type Rule = { type: string; parameters?: { required_approving_review_count?: number; required_review_thread_resolution?: boolean; required_status_checks?: { context: string }[] } };
+      type Rule = { type: string; parameters?: { required_approving_review_count?: number; required_review_thread_resolution?: boolean; required_status_checks?: { context: string; integration_id?: number | null }[] } };
       const rules = parsed<Rule>(gh('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`, '--jq', '.[]'));
       const reviews = rules.filter((r) => r.type === 'pull_request').map((r) => r.parameters ?? {});
       // Classic branch protection's required checks, which the rules read leaves out; enforcement off requires none.
-      const classic = JSON.parse(gh('api', `repos/${repo}/branches/${encodeURIComponent(branch)}`, '--jq', '.protection.required_status_checks // {}')) as { enforcement_level?: string; contexts?: string[] };
+      const classic = JSON.parse(gh('api', `repos/${repo}/branches/${encodeURIComponent(branch)}`, '--jq', '.protection.required_status_checks // {}')) as { enforcement_level?: string; contexts?: string[]; checks?: { context: string; app_id?: number | null }[] };
+      const required = rules.flatMap((r) => (r.type === 'required_status_checks' ? r.parameters?.required_status_checks ?? [] : []).map((c) => ({ context: c.context, app: c.integration_id ?? null })));
+      const classics = classic.enforcement_level === 'off' ? [] : classic.checks ?? [];
       return {
         approvals: Math.max(0, ...reviews.map((p) => p.required_approving_review_count ?? 0)),
         threadResolution: reviews.some((p) => p.required_review_thread_resolution === true),
         checks: [...new Set([
-          ...rules.flatMap((r) => (r.type === 'required_status_checks' ? r.parameters?.required_status_checks ?? [] : []).map((c) => c.context)),
+          ...required.map((c) => c.context),
           ...(classic.enforcement_level === 'off' ? [] : classic.contexts ?? []),
         ])],
+        // An app id above 0 binds the check to that app; null and -1 (classic protection's "any source") bind none.
+        bound: [...required, ...classics.map((c) => ({ context: c.context, app: c.app_id ?? null }))].flatMap((c) => (c.app !== null && c.app > 0 ? [{ check: c.context, app: c.app }] : [])),
       };
     },
     // GitHub answers 404 for a repository without a release.

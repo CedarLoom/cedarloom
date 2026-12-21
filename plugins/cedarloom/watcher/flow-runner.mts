@@ -1065,7 +1065,7 @@ function postText(runId: string, state: RunState, pr: number) {
 // (headChecks, checkStates) and waits until each check its base branch requires reported and every check ended: approved where each
 // passed and the head stands by the run's verdicts (restand); where one did not, the pull request follow-ups fix it as a build's (poll.mts), whose head the gate takes, and the gate waits,
 // rejected once the poll handed the pull request to the owner (cl:needs-human), which at needsHuman never leaves it open past its
-// follow-ups, the gate waiting with it; a head that lacks a required check, or reports none, 10
+// follow-ups, the gate waiting with it; a head that lacks a required check (one its base branch binds to an app, from that app's check run), or reports none, 10
 // minutes after its push fails the step. A
 // review gate waits for an approval or change request of that head, given after its push by a reviewer with write access: the newest
 // decides. A merged gate waits on the pull request, which the poll merges by its own gates (poll.mts): approved once it merged at the
@@ -1093,11 +1093,14 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
   if (pr.state !== 'OPEN' || !ours || pr.headRefOid !== push.headSha) throw new Error(`pull request #${push.pr} is no longer the run's: open, by ${login}, from ${state.branch} at ${push.headSha} into ${baseBranch}`);
   if (step.gateKind === 'checks') {
     // A review bot's check holds no run once reported (withoutBots).
-    const { reported, checks } = read(`the checks of ${push.headSha}`, () => {
+    const { all, checks } = read(`the checks of ${push.headSha}`, () => {
       const all = headChecks(repo, push.headSha, provider.commitChecks(repo, push.headSha));
-      return { reported: all.map((c) => c.name), checks: checkStates(withoutBots(all, () => repoConfig(repo)?.cfg.reviewBots.logins ?? [], () => all).checks) };
+      return { all, checks: checkStates(withoutBots(all, () => repoConfig(repo)?.cfg.reviewBots.logins ?? [], () => all).checks) };
     });
-    const missing = read(`the rules of ${baseBranch}`, () => provider.pullRequestRules(repo, baseBranch ?? '').checks).filter((name) => !reported.includes(name));
+    const reported = all.map((c) => c.name);
+    const rules = read(`the rules of ${baseBranch}`, () => provider.pullRequestRules(repo, baseBranch ?? ''));
+    // A check the base branch binds to an app counts from that app's check run alone, not from a commit status of its name.
+    const missing = [...rules.checks.filter((name) => !reported.includes(name)), ...(rules.bound ?? []).filter((b) => !all.some((c) => c.name === b.check && c.appId === b.app)).map((b) => `${b.check} from app ${b.app}`)];
     if (!reported.length || missing.length) {
       if (Date.now() - Date.parse(push.at) < FIRST_CHECK_MS) return STEP_PENDING;
       throw new Error(`${missing.length ? `the required checks ${missing.join(', ')} were` : 'no check was'} reported on ${push.headSha} ${FIRST_CHECK_MS / 60_000} minutes after its push`);

@@ -167,7 +167,7 @@ test('github pull request rules: the most approving reviews, thread resolution a
     assert.deepEqual(args, ['api', '--paginate', 'repos/o/r/rules/branches/release%2F1', '--jq', '.[]']);
     return rules.map((r) => JSON.stringify(r)).join('\n');
   };
-  assert.deepEqual(github(run).pullRequestRules('o/r', 'release/1'), { approvals: 2, threadResolution: true, checks: ['ci', 'lint'] });
+  assert.deepEqual(github(run).pullRequestRules('o/r', 'release/1'), { approvals: 2, threadResolution: true, checks: ['ci', 'lint'], bound: [] });
 });
 
 test('github pullRequestRules classic protection: the checks classic branch protection requires join the ruleset ones, each name once, unless its enforcement is off', () => {

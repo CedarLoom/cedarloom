@@ -139,8 +139,9 @@ export type Page = { kind: 'issue' | 'pullRequest' | 'run'; number: number } | {
 export type Ruleset = { target: string; active: boolean; bypassed: boolean; include: string[]; exclude: string[]; rules: string[] };
 
 // What a branch's rules require of a pull request before it merges: the approving reviews, whether every review thread is resolved,
-// and the checks by name.
-export type PullRequestRules = { approvals: number; threadResolution: boolean; checks: string[] };
+// and the checks by name. bound: the checks of them that only the app of that id may report, as a check run; a commit status of that
+// name does not count for them (absent where the provider binds no check to an app).
+export type PullRequestRules = { approvals: number; threadResolution: boolean; checks: string[]; bound?: { check: string; app: number }[] };
 
 // A team a branch's pull request rule requires as reviewer, by its id, for the files that match one of patterns.
 export type RequiredReviewer = { patterns: string[]; team: number };
@@ -186,8 +187,9 @@ export type SecurityAlert = { number: number; severity: string | null; ecosystem
 // status, which the name alone tells apart; its state, pending or completed, and once completed its conclusion: SUCCESS, SKIPPED,
 // NEUTRAL, FAILURE, TIMED_OUT, STARTUP_FAILURE, ERROR, CANCELLED, ACTION_REQUIRED or STALE, null while pending. runId: the CI run
 // that reports it, null for none; startedAt and completedAt: ISO times, '' where the provider gives none; url: the check's page; by:
-// who wrote it, an account's login or app/<slug> for an app, null where the read does not say.
-export type Check = { name: string; workflow: string | null; state: 'pending' | 'completed'; conclusion: string | null; runId: number | null; startedAt: string; completedAt: string; url: string; by: string | null };
+// who wrote it, an account's login or app/<slug> for an app, null where the read does not say; appId: the id of the app whose check
+// run it is, absent for a commit status and where the provider names none.
+export type Check = { name: string; workflow: string | null; state: 'pending' | 'completed'; conclusion: string | null; runId: number | null; startedAt: string; completedAt: string; url: string; by: string | null; appId?: number };
 // The combined state of a commit's checks: SUCCESS, FAILURE, ERROR, PENDING or EXPECTED; null for a commit without checks.
 export type CheckState = string | null;
 
