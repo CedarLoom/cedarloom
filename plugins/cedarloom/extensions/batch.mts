@@ -1,0 +1,49 @@
+// The batch providers of approved extensions (docs/providers/models.md#extension-batch-providers), run as a command of their own so
+// providers/batch/extension.mts reaches them as a child process, never by import: reads { "model", "prompts" } as JSON on stdin, runs
+// the run subcommand of <extension id>/<provider> through runExtensionProvider, which checks the input and the answer against core's
+// schema (providers/batch/extension.schema.json), refuses answers whose count is not the prompts', and prints { "answers" }. A failure
+// prints its reason on stderr and exits 1.
+// Usage: node batch.mts run <extension id>/<provider> (JSON on stdin)
+import { realpathSync } from 'node:fs';
+import { join } from 'node:path';
+import { text } from 'node:stream/consumers';
+import { fileURLToPath } from 'node:url';
+import { help } from '../core/help.mts';
+import { stateFolder } from '../core/state.mts';
+import { parseExtensionProvider } from './manifest.mts';
+import { escapeLines, runExtensionProvider } from './run.mts';
+
+const USAGE = 'usage: node batch.mts run <extension id>/<provider> (JSON on stdin)';
+// A batch runs every prompt of a judge pass: it ends within BATCH_MS, as the colab batch does, and prints at most OUTPUT_BYTES.
+export const BATCH_MS = 180 * 60_000;
+const OUTPUT_BYTES = 64 << 20;
+
+// The answers of name's run to input, a JSON text the schema's run.input holds.
+export async function runBatch(name: string, input: string): Promise<{ answers: unknown[] }> {
+  const ref = parseExtensionProvider(name);
+  if (!ref) throw new Error(`${name} is no <extension id>/<provider>`);
+  const res = await runExtensionProvider(join(stateFolder(process.env), 'extensions'), ref.id, ref.provider, 'batch', ['run', input], { timeoutMs: BATCH_MS, maxOutputBytes: OUTPUT_BYTES });
+  // Only a session provider's start and continue refuse with exit 3.
+  if (!('output' in res)) throw new Error(`${name} run refused`);
+  const answers = res.output['answers'] as unknown[];
+  // runExtensionProvider checked input against the schema, so it parses.
+  const prompts = (JSON.parse(input) as { prompts: unknown[] }).prompts.length;
+  if (answers.length !== prompts) throw new Error(`${name} answered ${answers.length} of ${prompts} prompts`);
+  return { answers };
+}
+
+const SELF = fileURLToPath(import.meta.url);
+const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
+if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+  const [sub, name, ...rest] = process.argv.slice(2);
+  if (sub !== 'run' || name === undefined || rest.length) {
+    console.error(USAGE);
+    process.exit(2);
+  }
+  try {
+    console.log(JSON.stringify(await runBatch(name, await text(process.stdin))));
+  } catch (e) {
+    console.error(escapeLines((e as Error).message).replaceAll('\n', '; '));
+    process.exit(1);
+  }
+}

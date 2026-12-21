@@ -612,6 +612,10 @@ function providerSchema(capability: ProviderCapability, subcommand: string, part
   return isObject(schema) ? schema : undefined;
 }
 
+// The capabilities whose subcommand gets its JSON argument as the path of a file holding it (mode 0600, in a folder of mode 0700 that
+// the run removes after): a batch's prompts can pass the size an argument may have.
+const INPUT_IN_FILE: readonly ProviderCapability[] = ['batch'];
+
 // Verifies approval, folder integrity, provider capability and settings, then runs one declared provider with subcommandArgs in the
 // ext run environment and validates its JSON output against core's schema of the capability's subcommand.
 export async function runExtensionProvider(
@@ -658,7 +662,17 @@ export async function runExtensionProvider(
   const realProgram = verifyExecutableInFolder(verified.realFolder, verified.commit, verified.localGit, argv[0]!);
   const settings = readExtensionSettings(verified.realStore, id, verified.manifest);
   const label = `extension ${id} provider ${providerName}`;
-  const res = await spawnExtensionProcess(label, verified.realFolder, realProgram, [...argv.slice(1), ...subcommandArgs], settings, { timeoutMs, maxOutputBytes, env });
+  const dir = inputSchema && INPUT_IN_FILE.includes(capability) ? mkdtempSync(join(tmpdir(), 'cedarloom-provider-')) : undefined;
+  let res: RawProcessResult;
+  try {
+    let args = subcommandArgs;
+    if (dir) {
+      const inputFile = resolve(dir, 'input.json');
+      writeFileSync(inputFile, subcommandArgs[1]!, { flag: 'wx', mode: 0o600 });
+      args = [subcommand, inputFile];
+    }
+    res = await spawnExtensionProcess(label, verified.realFolder, realProgram, [...argv.slice(1), ...args], settings, { timeoutMs, maxOutputBytes, env });
+  } finally { if (dir) rmSync(dir, { recursive: true, force: true }); }
 
   if (res.signal === null && res.code === 3 && capability === 'session' && (subcommand === 'start' || subcommand === 'continue')) {
     const clean = res.stderr ? escapeLines(res.stderr) : 'refused start';
