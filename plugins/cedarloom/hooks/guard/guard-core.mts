@@ -754,7 +754,7 @@ function cliCategory(args: string[]) {
     if (scopes.some((scope) => scope === undefined || scope === 'user' || scope.includes(FILLED))) return CLI_SETTINGS;
   }
   if (args[0] === 'model' && !['choices', 'list'].includes(args.slice(1).find((a) => a !== '--json') ?? 'list')) return CLI_MODEL;
-  if (args[0] === 'ext' && (args[1] === 'approve' || args[1] === 'grant' || (args[1] === 'run' && args.slice(2).some((a) => a === '--confirm' || a.includes(FILLED))))) return CLI_EXT_APPROVE;
+  if (args[0] === 'ext' && (args[1] === 'approve' || args[1] === 'grant' || (args[1] === 'run' && args.slice(2).some((a) => a === '--confirm' || filled(a))) || filled(args[1] ?? ''))) return CLI_EXT_APPROVE;
   if (args[0] === 'issue' && (args[1] === 'edit' || args[1] === 'split')) {
     const flag = args[1] === 'edit' ? 'add-label' : 'label';
     const labels = optionValues(args.slice(2), '', flag).flatMap((v) => v.split(/[;,]/));
@@ -913,7 +913,7 @@ async function refusal(command: string, allow: (action: Guarded, thing?: string 
 const home = (env: NodeJS.ProcessEnv) => env['HOME'] || homedir();
 const below = (path: string, from: string) => { const rel = relative(from, path); return rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel : null; };
 // Matched against the command folded as fold folds it.
-const XDG_NAMES = [/(?:\.config|xdg_config_home)\}?\/cedarloom\/cedarloom\.json/i, /(?:\.config|xdg_config_home)\}?\/cedarloom\/flows(?![\w.-])/i, /(?:\.local\/state|xdg_state_home)\}?\/cedarloom\/watcher\/overrides\.json/i, /(?:\.local\/state|xdg_state_home)\}?\/cedarloom\/extensions\/(?:extensions|grants)\.json/i];
+const XDG_NAMES = [/(?:\.config|xdg_config_home)\}?\/cedarloom\/cedarloom\.json/i, /(?:\.config|xdg_config_home)\}?\/cedarloom\/flows(?![\w.-])/i, /(?:\.local\/state|xdg_state_home)\}?\/cedarloom\/watcher\/overrides\.json/i, /(?:\.local\/state|xdg_state_home)\}?\/cedarloom\/extensions(?![\w.-])/i];
 // A path as the disk compares it: case-blind but on Linux, as macOS's and Windows' disks are by default.
 const fold = (path: string) => (process.platform === 'linux' ? path : path.toLowerCase());
 function namesOwnerFile(text: string, cwd: string, env: NodeJS.ProcessEnv) {

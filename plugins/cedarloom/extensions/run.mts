@@ -414,7 +414,9 @@ export async function runExtensionCommand(store: string, id: string, commandName
   const kind = isObject(commandEntry) ? 'command' : isObject(actionEntry) ? 'action' : null;
   const entry = commandEntry ?? actionEntry;
   if (!kind || !isObject(entry)) throw new Error(`${id} has no command or action ${escaped(commandName)}`);
-  if (kind === 'action' && opts.confirmed !== true && grantedCommit(verified.realStore, id, commandName) !== verified.commit) {
+  // ext grant refuses an action that takes an input or runs long, so a grant of one is not one the owner gave.
+  const askedEachRun = own(entry, 'input') !== undefined || own(entry, 'timeout') !== undefined;
+  if (kind === 'action' && opts.confirmed !== true && (askedEachRun || grantedCommit(verified.realStore, id, commandName) !== verified.commit)) {
     throw new Error(`${id} action ${commandName} runs only on the owner's confirmation (ext run --confirm) or a grant at ${verified.commit} (cedarloom ext grant ${id} ${commandName})`);
   }
 

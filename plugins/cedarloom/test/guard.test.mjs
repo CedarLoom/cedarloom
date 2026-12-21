@@ -857,6 +857,9 @@ test('guard refuses ext run --confirm and an ext run the shell fills in, which r
     'node plugins/cedarloom/extensions/ext.mts run sample-ext refresh --confirm',
     'pnpm exec cedarloom ext run sample-ext refresh --json --confirm',
     'cedarloom ext run sample-ext refresh $FLAG',
+    'echo --confirm | xargs cedarloom ext run sample-ext refresh',
+    'node plugins/cedarloom/extensions/ext.mts run sample-ext refresh $FLAG',
+    'cedarloom ext $SUB sample-ext refresh --confirm',
   ]) assert.match(await guard(command) ?? '', /ext run --confirm/, command);
   for (const command of ['cedarloom ext run sample-ext refresh --json', 'cedarloom ext run sample-ext status']) assert.equal(await guard(command), null, command);
 });
@@ -870,11 +873,11 @@ test('guard: a session writes neither the extension approvals nor its grants, by
     `echo '{}' > ~/.local/state/cedarloom/extensions/grants.json`,
     `jq '.a.b="c"' "$XDG_STATE_HOME/cedarloom/extensions/extensions.json" | tee "$XDG_STATE_HOME/cedarloom/extensions/extensions.json"`,
     `node -e "require('fs').writeFileSync('${join(store, 'grants.json')}', '{}')"`,
+    'cp -r /tmp/forged/. ~/.local/state/cedarloom/extensions/',
   ]) assert.match(await guardCommand(command, env) ?? '', /refused a write of a file only the owner writes/, command);
   assert.equal(await guardCommand('cat ~/.local/state/cedarloom/extensions/grants.json', env), null);
   const tool = (tool_name, tool_input) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, cwd: home, tool_input }), { env });
-  for (const file of ['grants.json', 'extensions.json']) assert.match(await tool('Write', { file_path: join(store, file), content: '{}' }) ?? '', /refused a write of a file only the owner writes/, file);
-  assert.equal(await tool('Write', { file_path: join(store, 'settings.json'), content: '{}' }), null);
+  for (const file of ['grants.json', 'extensions.json', 'settings.json']) assert.match(await tool('Write', { file_path: join(store, file), content: '{}' }) ?? '', /refused a write of a file only the owner writes/, file);
 });
 
 test('guard refuses ext approve', async () => {

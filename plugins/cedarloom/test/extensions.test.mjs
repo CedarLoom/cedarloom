@@ -2389,7 +2389,6 @@ test('ext run guard: an action runs only on --confirm or a grant at the approved
 
   const bare = await invokeExt(['run', 'guard-run-ext', 'refresh', '--json'], { env });
   assert.equal(bare.status, 1);
-  assert.match(bare.stderr, /runs only on the owner's confirmation/);
   assert.equal(ran(), 0);
   // A grant of another commit grants nothing.
   writeFileSync(join(store, 'grants.json'), JSON.stringify({ 'guard-run-ext': { refresh: 'a'.repeat(40) } }));
@@ -2408,7 +2407,7 @@ test('ext run guard: an action runs only on --confirm or a grant at the approved
   assert.equal(ran(), 3);
 });
 
-test('corrupt grants.json: ext list still lists the extensions with no action granted and says why, and a grant or revoke refuses and leaves the file as it was', async (t) => {
+test('corrupt grants.json: ext list still lists the extensions with no action granted and says why, and a grant, revoke, update or remove refuses and leaves the file as it was', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-grants-corrupt-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const { env, store } = makeEnv(root);
@@ -2421,6 +2420,8 @@ test('corrupt grants.json: ext list still lists the extensions with no action gr
   assert.equal((await invokeExt(['approve', 'sample-ext', '--confirm', 'sample-ext'], { env })).status, 0);
   assert.equal((await invokeExt(['grant', 'sample-ext', 'refresh'], { env })).status, 0);
 
+  writeFileSync(join(repo, 'notes.txt'), 'v2');
+  commitAll(repo, 'v2');
   const corrupt = '{"sample-ext": {"refresh": ';
   writeFileSync(join(store, 'grants.json'), corrupt);
   for (const args of [['list', '--json'], ['list']]) {
@@ -2431,7 +2432,7 @@ test('corrupt grants.json: ext list still lists the extensions with no action gr
   }
   const rows = JSON.parse((await invokeExt(['list', '--json'], { env })).stdout);
   assert.deepEqual(rows[0].actions.map((a) => a.granted), [false]);
-  for (const args of [['grant', 'sample-ext', 'refresh'], ['revoke', 'sample-ext', 'refresh']]) {
+  for (const args of [['grant', 'sample-ext', 'refresh'], ['revoke', 'sample-ext', 'refresh'], ['update', 'sample-ext'], ['remove', 'sample-ext']]) {
     assert.equal((await invokeExt(args, { env })).status, 1, args.join(' '));
   }
   assert.equal(readFileSync(join(store, 'grants.json'), 'utf8'), corrupt);

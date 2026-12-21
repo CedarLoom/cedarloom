@@ -30,7 +30,7 @@ export const CLI_EXT_APPROVE = "cedarloom ext approve, ext grant or ext run --co
 export const CLI_SETTINGS = "a change of the owner's settings (cedarloom config set of an owner setting, merge on, watch add, resume, cap, or flow save or delete of a user template)";
 // Any other setting a session writes in the user or local config: actions.configEdits passes it.
 export const CONFIG_EDIT = 'a change of a user or local config setting (cedarloom config set, or triggers enable, disable or remove, outside the project scope)';
-export const OWNER_FILE = "a write of a file only the owner writes (the user config, the watcher's overrides.json, a file of the user's flow templates, or the extension store's extensions.json or grants.json)";
+export const OWNER_FILE = "a write of a file only the owner writes (the user config, the watcher's overrides.json, a file of the user's flow templates, or a file of the extension store, whose approvals and grants the owner writes)";
 // GitLab's (gitlab.mts): no consent path, so a removal or description edit needs actions.removals to pass it. GL_UNREAD: a text GitLab may run quick
 // actions from (a description or note) or a request body that may set labels, which the guard cannot read.
 export const GL_ADMIN = 'a GitLab admin operation';

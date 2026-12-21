@@ -12,12 +12,12 @@ export const stateFolder = (env: NodeJS.ProcessEnv = process.env) => {
 export const configHome = (env: Record<string, string | undefined> = process.env) =>
   (env['XDG_CONFIG_HOME'] && isAbsolute(env['XDG_CONFIG_HOME']) ? env['XDG_CONFIG_HOME'] : join(env['HOME'] || homedir(), '.config'));
 export const userFolder = (env: Record<string, string | undefined> = process.env) => join(configHome(env), 'cedarloom');
-// The files only the owner writes, which the guard keeps from sessions: the user config, the watcher's model overrides, and the
-// extension store's approvals and grants, which the ext approve and ext grant commands write from their own process.
-export const ownerFiles = (env: NodeJS.ProcessEnv = process.env) => [join(userFolder(env), 'cedarloom.json'), join(stateFolder(env), 'watcher', 'overrides.json'), join(stateFolder(env), 'extensions', 'extensions.json'), join(stateFolder(env), 'extensions', 'grants.json')];
+// The files only the owner writes, which the guard keeps from sessions: the user config and the watcher's model overrides.
+export const ownerFiles = (env: NodeJS.ProcessEnv = process.env) => [join(userFolder(env), 'cedarloom.json'), join(stateFolder(env), 'watcher', 'overrides.json')];
 // The owner's folders, each file below one an owner's file: the user's flow templates, which name commands the watcher runs on this
-// machine (a run step) and the instruction files its workers follow.
-export const ownerFolders = (env: NodeJS.ProcessEnv = process.env) => [join(userFolder(env), 'flows')];
+// machine (a run step) and the instruction files its workers follow, and the extension store, whose approvals and grants the
+// ext approve and ext grant commands write from their own process.
+export const ownerFolders = (env: NodeJS.ProcessEnv = process.env) => [join(userFolder(env), 'flows'), join(stateFolder(env), 'extensions')];
 
 const real = (path: string) => { try { return realpathSync(path); } catch { return null; } };
 const isDir = (path: string) => { try { return lstatSync(path).isDirectory(); } catch { return false; } };

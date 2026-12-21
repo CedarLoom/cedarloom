@@ -160,7 +160,17 @@ const confirmedAction = async (
     };
   const consent = await consented(exec, { id, action }, body, declared.value);
   return consent.ok
-    ? { ok: true, value: [id, action, '--commit', declared.value.commit, ...(body.confirm === true ? ['--confirm'] : []), ...rowAndInput(row, input)] }
+    ? {
+        ok: true,
+        value: [
+          id,
+          action,
+          '--commit',
+          declared.value.commit,
+          ...(body.confirm === true ? ['--confirm'] : []),
+          ...rowAndInput(row, input),
+        ],
+      }
     : consent;
 };
 
