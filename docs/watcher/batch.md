@@ -9,6 +9,7 @@ With `flow.batch.enabled` on, the watcher groups the ready issues that would sta
 An issue starts alone, never in a batch, where it is:
 
 - critical (its `Risk` line or a risk label),
+- a part of a stack ([Stacked pull requests](stacks.md)),
 - in your queue ([Queue](start-order.md#queue)),
 - a retry of a failed start, or has a model override (a label or `cedarloom model set`),
 - held, claimed or blocked by an issue outside its batch.

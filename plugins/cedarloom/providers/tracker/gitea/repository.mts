@@ -640,10 +640,9 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
     },
     pullRequestFiles: (repo, n) => all<GtPrFile>(`/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}/files`).flatMap((f) => (f.previous_filename && f.previous_filename !== f.filename ? [f.filename, f.previous_filename] : [f.filename])),
     commitVerifications: (repo, n) => all<GtCommit>(`/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}/commits`).map((c) => String(Boolean(c.commit?.verification?.verified))),
-    createPullRequest: (repo, head, title, body) => {
-      const base = getRepo(repo).default_branch || 'main';
-      return send<GtPr>('POST', `/repos/${repoPath(repo)}/pulls`, { head, base, title, body }).data.html_url;
-    },
+    createPullRequest: (repo, head, base, title, body) => send<GtPr>('POST', `/repos/${repoPath(repo)}/pulls`, { head, base, title, body }).data.html_url,
+    stackPullRequest: () => { throw new Error(`${flavor} has no stacked pull requests`); },
+    mergeStack: () => { throw new Error(`${flavor} has no stacked pull requests`); },
     editPullRequestBody: (repo, n, body) => {
       send('PATCH', `/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}`, { body });
     },

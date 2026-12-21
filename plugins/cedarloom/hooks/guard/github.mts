@@ -219,7 +219,7 @@ function routeCategory({ method, endpoint, fields, input, unread, own: text, lab
   // A label renamed to an owner's label puts it on every issue and pull request that carries the label.
   if (first === 'labels' && second !== undefined && (input || ownerLabel(fields.filter((f) => f.startsWith('new_name=')).map((f) => f.slice('new_name='.length))))) return LABEL;
   if (first === 'labels' && second !== undefined && readyLabel(fields.filter((f) => f.startsWith('new_name=')).map((f) => f.slice('new_name='.length)))) return READY;
-  if ((first === 'pulls' && third === 'merge') || first === 'merges' || (first === 'pulls' && parts.includes('dismissals'))) return MERGE;
+  if ((first === 'pulls' && (third === 'merge' || third === 'merge-async')) || first === 'merges' || (first === 'pulls' && parts.includes('dismissals'))) return MERGE;
   // A release names its tag in tag_name where it is created; another write of one, and a body from --input, name none.
   if ((first === 'releases' && second !== 'generate-notes') && held(RELEASE, parts.length === 4 && method === 'POST' && !input ? plainTag(fieldValue(fields, 'tag_name')) : undefined)) return RELEASE;
   if (first === 'git' && (second === 'refs' || second === 'tags')) {
@@ -341,7 +341,7 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, command: s
   if (help.has('--help') || (help.has('-h') && group !== 'auth' && !(group === 'repo' && sub === 'edit'))) return null;
   if (group === 'api') return firstRefused(withOverride([ghRequest(rest)], headerMethods(rest)).map((request) => apiCategory(request, command, allow)));
   if (group === 'issue') return issueCategory(sub, rest, allow);
-  if (group === 'pr' && sub === 'merge') return MERGE;
+  if ((group === 'pr' || group === 'stack') && sub === 'merge') return MERGE;
   if (group === 'pr' && addsOwnerLabel(sub, rest)) return LABEL;
   if (group === 'label' && sub === 'edit' && ownerLabel(optionValues(rest, 'n', 'name'))) return LABEL;
   // A risk label deleted or renamed leaves every issue and pull request that carries it.

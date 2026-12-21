@@ -21,6 +21,7 @@
     "alerts.enabled": "default",
     "alerts.fix": "default",
     "resumeOnReply": "default",
+    "stacks": "default",
     "daysKept": "default",
     "dispatchWorkflows": "default",
     "scoring": "default",
@@ -472,6 +473,7 @@
   "sessionHours": 2,
   "app": { "stalePollMinutes": 10, "failedTaskHours": 24, "usageNearPoints": 5 },
   "resumeOnReply": true,
+  "stacks": true,
   "priority": null,
   "needsHuman": "never",
   "answers": {

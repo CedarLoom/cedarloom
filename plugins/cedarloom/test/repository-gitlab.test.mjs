@@ -185,10 +185,11 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
 
   assert.equal(callOp('comparedFiles', 'o/r', 'a', 'b').length, 1);
   assert.equal(callOp('openPullRequestList', 'o/r', 5)[0].changedFiles, 2);
-  assert.equal(callOp('createPullRequest', 'o/r', 'topic', 'Title', 'Body'), 'http://gitlab.example.com/my-group/my-project/merge_requests/1');
+  assert.equal(callOp('createPullRequest', 'o/r', 'topic', 'main', 'Title', 'Body'), 'http://gitlab.example.com/my-group/my-project/merge_requests/1');
   callOp('editPullRequestBody', 'o/r', 133, 'Body');
   callOp('mergePullRequest', 'o/r', 133, SHA);
   assert.deepEqual(callOp('mergeQueue', 'o/r', 133), { required: false, queued: false, removed: null });
+  for (const op of ['stackPullRequest', 'mergeStack']) assert.throws(() => callOp(op, 'o/r', 133, 134), /stacked merge requests/, op);
   callOp('disableAutoMerge', 'o/r', 133);
   callOp('enqueuePullRequest', 'o/r', 133, SHA);
   callOp('dequeuePullRequest', 'o/r', 133);
@@ -277,11 +278,11 @@ test('gitlab pull request labels and notes: a merge request takes them by its ow
 test('gitlab texts: no line of a description or reply runs as a quick action', () => {
   const { on, calls } = provider({ 'PUT projects/:id/merge_requests/:n': {}, [`POST ${MR}/discussions/:n/notes`]: { id: 9 } });
   on.editPullRequestBody('o/r', 133, 'Text\n/merge\n  /approve\nsee /etc/hosts');
-  on.createPullRequest('o/r', 'topic', 'Title', '/label ~"owner"');
+  on.createPullRequest('o/r', 'topic', 'feat/lower', 'Title', '/label ~"owner"');
   assert.equal(on.replyInThread('o/r', 133, 1126, '/close'), 'https://gitlab.com/marcel.amirault/test-project/-/merge_requests/133#note_9');
   assert.deepEqual(calls.flatMap(({ body }) => (body ? [body] : [])), [
     { description: 'Text\n\\/merge\n  \\/approve\nsee /etc/hosts' },
-    { source_branch: 'topic', target_branch: 'main', title: 'Title', description: '\\/label ~"owner"' },
+    { source_branch: 'topic', target_branch: 'feat/lower', title: 'Title', description: '\\/label ~"owner"' },
     { body: '\\/close' },
   ]);
 });
