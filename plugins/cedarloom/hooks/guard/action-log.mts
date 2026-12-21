@@ -165,7 +165,7 @@ export function actionOf(words: string[], category: string | null = null): Actio
 
 // A command's shape: its kind's words and its option names, each value and operand replaced by …, a run of them by one. A long
 // option keeps its name up to =, a short one its letter: what follows may be its value (-pSECRET).
-export const shapeOf = (command: string, kind: string) => {
+const shapeOf = (command: string, kind: string) => {
   const [program = '', ...rest] = kind.split(' ');
   const subs = rest.filter((w) => !w.startsWith('-'));
   const option = (w: string) => (w.startsWith('--') ? w.replace(/=.*/s, '=…') : w.length > 2 ? `${w.slice(0, 2)}…` : w);

@@ -8,7 +8,7 @@ import { globMatcher } from './glob.mts';
 import { REPO_NAME } from './registry.mts';
 
 export type SelectLayer = 'user' | 'owner' | 'local' | 'project';
-export type FlowSelectRule = { when: { risk?: Risk[]; repo?: string[]; paths?: string[]; labels?: string[] }; template: string; step?: string };
+type FlowSelectRule = { when: { risk?: Risk[]; repo?: string[]; paths?: string[]; labels?: string[] }; template: string; step?: string };
 export type LayeredRule = FlowSelectRule & { layer: SelectLayer };
 export type SelectInput = { risk: Risk; repo: string; paths: readonly string[]; labels: readonly string[] };
 export type Selected = { template: string; step?: string; layer: SelectLayer | 'default' };

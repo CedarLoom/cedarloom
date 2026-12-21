@@ -21,7 +21,7 @@ export type Run = ((args: string[], input?: string) => string) & { of?: (tool: s
 
 // gh's variables, which GitHub's repository and issue providers share: it reads its token from GH_ENTERPRISE_TOKEN for a GitHub
 // Enterprise Server host, from GH_TOKEN for github.com and *.ghe.com (https://cli.github.com/manual/gh_help_environment).
-export const GH_ENV: ProviderEnv = {
+const GH_ENV: ProviderEnv = {
   token: (host) => (!host || /^(github\.com|[^:]+\.ghe\.com)(:\d+)?$/i.test(host) ? 'GH_TOKEN' : 'GH_ENTERPRISE_TOKEN'),
   host: 'GH_HOST',
   config: ['GH_CONFIG_DIR'],
@@ -29,10 +29,10 @@ export const GH_ENV: ProviderEnv = {
 };
 
 // glab's variables, which GitLab's repository and issue providers share: one token for any host, plus GITLAB_SUBFOLDER for subpath instances (https://docs.gitlab.com/cli/).
-export const GL_ENV: ProviderEnv = { token: () => 'GITLAB_TOKEN', host: 'GITLAB_HOST', extra: ['GITLAB_SUBFOLDER'], config: ['GLAB_CONFIG_DIR'], repo: ['GITLAB_REPO'] };
-export const GITEA_ENV: ProviderEnv = { token: () => 'GITEA_TOKEN', host: 'GITEA_HOST', config: [], repo: [] };
-export const FORGEJO_ENV: ProviderEnv = { token: () => 'FORGEJO_TOKEN', host: 'FORGEJO_HOST', config: [], repo: [] };
-export const AZURE_ENV: ProviderEnv = { token: () => 'AZURE_DEVOPS_EXT_PAT', host: 'AZURE_DEVOPS_ORG_URL', config: ['AZURE_CONFIG_DIR'], repo: [] };
+const GL_ENV: ProviderEnv = { token: () => 'GITLAB_TOKEN', host: 'GITLAB_HOST', extra: ['GITLAB_SUBFOLDER'], config: ['GLAB_CONFIG_DIR'], repo: ['GITLAB_REPO'] };
+const GITEA_ENV: ProviderEnv = { token: () => 'GITEA_TOKEN', host: 'GITEA_HOST', config: [], repo: [] };
+const FORGEJO_ENV: ProviderEnv = { token: () => 'FORGEJO_TOKEN', host: 'FORGEJO_HOST', config: [], repo: [] };
+const AZURE_ENV: ProviderEnv = { token: () => 'AZURE_DEVOPS_EXT_PAT', host: 'AZURE_DEVOPS_ORG_URL', config: ['AZURE_CONFIG_DIR'], repo: [] };
 
 // The trigger events each repository provider reports, which its triggerEvents reads.
 const GITHUB_REPOSITORY_EVENTS: readonly TriggerEvent[] = [
@@ -127,7 +127,7 @@ export type Ruleset = { target: string; active: boolean; bypassed: boolean; incl
 
 // What a branch's rules require of a pull request before it merges: the approving reviews, whether every review thread is resolved,
 // and the checks by name.
-export type PullRequestRules = { approvals: number; threadResolution: boolean; checks: string[] };
+type PullRequestRules = { approvals: number; threadResolution: boolean; checks: string[] };
 
 // A team a branch's pull request rule requires as reviewer, by its id, for the files that match one of patterns.
 export type RequiredReviewer = { patterns: string[]; team: number };
@@ -151,7 +151,7 @@ export type ComparedFile = { path: string; previousPath: string | null; status: 
 export type ReviewComment = Post & { thread: string; bot: boolean; path: string | null; line: number | null; commit: string | null };
 export type Thread = { id: string; comment: string | null; bot: boolean; author: string | null; path: string; line: number | null; left?: true; outdated: boolean; url: string; body: string; answeredBy: string | null };
 // A label added to (labeled) or removed from (unlabeled) a pull request, by the label's name, and when.
-export type LabelEvent = { event: 'labeled' | 'unlabeled'; label: string; at: string };
+type LabelEvent = { event: 'labeled' | 'unlabeled'; label: string; at: string };
 
 // A CI run: its workflow (pipeline) by name, file path and id; what started it (push, pull_request, schedule, ...); its status (queued,
 // in_progress, completed) and once completed its conclusion (success, failure, cancelled, skipped, timed_out, startup_failure, ...);
@@ -367,8 +367,8 @@ export type RepositoryProvider = RepositoryLinks & {
   pullRequestDigest(repo: string, numbers: number[]): string;
 };
 
-export const LINEAR_ENV: ProviderEnv = { token: () => 'LINEAR_API_KEY', host: 'LINEAR_HOST', config: [], repo: [] };
-export const JIRA_ENV: ProviderEnv = { token: () => 'JIRA_API_TOKEN', host: 'JIRA_URL', extra: ['JIRA_EMAIL'], config: [], repo: [] };
+const LINEAR_ENV: ProviderEnv = { token: () => 'LINEAR_API_KEY', host: 'LINEAR_HOST', config: [], repo: [] };
+const JIRA_ENV: ProviderEnv = { token: () => 'JIRA_API_TOKEN', host: 'JIRA_URL', extra: ['JIRA_EMAIL'], config: [], repo: [] };
 
 // The trigger events each issue provider reports, which its triggerEvents reads.
 const GITHUB_ISSUE_EVENTS: readonly TriggerEvent[] = ['issue.opened', 'issue.labeled', 'issue.unlabeled', 'issue.assigned', 'issue.commented', 'issue.closed', 'issue.reopened', 'issue.matched'];

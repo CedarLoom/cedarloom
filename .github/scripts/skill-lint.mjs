@@ -48,7 +48,7 @@ const markdownFiles = (dir) => filesIn(dir).filter((p) => p.endsWith('.md'));
 // files it may hold, null for a file; scripts are TypeScript, the owner's language for plugin code. Dot files such as .DS_Store
 // are the file system's, not the skill's.
 const LAYOUT = { 'SKILL.md': null, agents: [/^openai\.yaml$/, 'only openai.yaml'], scripts: [/\.mts$/, 'only .mts scripts'], references: [/\.md$/, 'only Markdown'], assets: [/./, ''] };
-export function layoutErrors(dir) {
+function layoutErrors(dir) {
   return readdirSync(dir).filter((name) => !name.startsWith('.')).sort().flatMap((name) => {
     const p = join(dir, name);
     if (!Object.hasOwn(LAYOUT, name)) return [`${p}: a skill folder holds only SKILL.md, agents/, scripts/, references/ and assets/`];
@@ -83,7 +83,7 @@ export function helpErrors(dir) {
 // A path after a skill folder placeholder in skill text (`<this skill's folder>/scripts/gate.mts`, `<workflow>/scripts/text.mts`)
 // resolves from that folder: the skill's own, or the sibling skill the placeholder names.
 const PLACEHOLDER_PATH = /<([^<>\n]+)>\/([\w./-]*[\w-])/g;
-export function placeholderErrors(dir, files) {
+function placeholderErrors(dir, files) {
   const skills = readdirSync(dirname(dir));
   return files.flatMap((file) => [...readFileSync(file, 'utf8').matchAll(PLACEHOLDER_PATH)].flatMap(([whole, holder, path]) => {
     const folder = /\bskill\b.*\bfolder\b|\bskill-folder\b/.test(holder) ? dir : skills.includes(holder) ? join(dirname(dir), holder) : null;

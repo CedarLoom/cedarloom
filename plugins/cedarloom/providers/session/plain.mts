@@ -731,7 +731,7 @@ function ownerSshCommand(repo: string): boolean {
 
 // Rewrites a GitHub SSH origin (including ~/.ssh/config host aliases such as github-work:owner/repo) to GitHub's HTTPS clone URL
 // once ssh -G confirms the destination resolves to the gh host, so a sandboxed job clone pushes with its job token.
-export function cloneOriginUrl(url: string, provider: string): string {
+function cloneOriginUrl(url: string, provider: string): string {
   if (provider !== 'github' || process.env['GIT_SSH_COMMAND'] || process.env['GIT_SSH']) return url;
   const sshDest = sshDestination(url);
   if (!sshDest) return url;

@@ -139,6 +139,9 @@ importers:
       ajv-formats:
         specifier: 'catalog:'
         version: 3.0.1(ajv@8.20.0)
+      knip:
+        specifier: 'catalog:'
+        version: 6.56.2
       oxlint:
         specifier: 'catalog:'
         version: 1.98.0(oxlint-tsgolint@7.0.2009)
@@ -163,9 +166,6 @@ importers:
       jscpd:
         specifier: 'catalog:'
         version: 5.4.3
-      knip:
-        specifier: 'catalog:'
-        version: 6.56.2
       oxlint:
         specifier: 'catalog:'
         version: 1.98.0(oxlint-tsgolint@7.0.2009)

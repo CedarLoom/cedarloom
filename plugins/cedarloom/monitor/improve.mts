@@ -47,7 +47,7 @@ const ALL_TRANSCRIPTS = 80_000;
 
 type Failure = { run: string; source: keyof typeof SEVERITY; repo: string | null; pr: number | null } & Record<string, unknown>;
 type Cause = { cause: string; surface: string; runs: string[]; rule: string | null; change: string };
-export type Ranked = { cause: string; surface: string; runs: number; severity: number; score: number; proposal: boolean; reason: string; change: string; title: string };
+type Ranked = { cause: string; surface: string; runs: number; severity: number; score: number; proposal: boolean; reason: string; change: string; title: string };
 type Issue = { number: number; url: string; state: 'open' | 'closed' };
 
 // Whether path is a Markdown file of the plugin that exists under an instruction surface, written as it is.
@@ -60,7 +60,7 @@ const part = (text: string) => (text.length > PART ? `${text.slice(0, PART)}...`
 // The owner's replies to the reviewer's texts on one pull request, each as feedback on the review agent. Agents post as self, so a
 // reviewer text is self's agent text with findings (the review kind of the workflow's text.mts); a reply is self's text that is no
 // agent text, after a reviewer text with no other agent text between them, such as a fixer's answer in a thread.
-export function feedback(texts: Text[], self: string): { review: string; reply: string; at: string }[] {
+function feedback(texts: Text[], self: string): { review: string; reply: string; at: string }[] {
   const own = (t: Text) => t.author?.toLowerCase() === self.toLowerCase();
   let last: Text | undefined;
   const out: { review: string; reply: string; at: string }[] = [];
@@ -204,7 +204,7 @@ function withTranscripts(found: Failure[], env: Record<string, string | undefine
 
 // Groups the failures on the improve role's first candidate on a child agent (claude or codex), records the run's tokens as a group
 // row in improvements.jsonl, and returns the checked causes that rank reads.
-export function group(
+function group(
   found: { window?: unknown; failures: Failure[] },
   { env = process.env, cwd = process.cwd(), repo, run = runChild, now = () => new Date() }: { env?: Record<string, string | undefined>; cwd?: string; repo?: string; run?: (c: Candidate, prompt: string) => { text: string; tokens: Tokens | null }; now?: () => Date } = {},
 ): Cause[] {
@@ -242,7 +242,7 @@ function causesOf(value: unknown, known: Set<string>): Cause[] {
 
 // The causes ranked by the runs they affect times their severity, each with whether it yields a proposal and why. A cause qualifies
 // when seen in MIN_RUNS runs and no existing rule against it was ignored; the top MAX_PROPOSALS that qualify become proposals.
-export function rank(found: Failure[], causes: Cause[]): Ranked[] {
+function rank(found: Failure[], causes: Cause[]): Ranked[] {
   const severityOf = new Map<string, number>();
   for (const f of found) severityOf.set(f.run, Math.max(severityOf.get(f.run) ?? 0, SEVERITY[f.source]));
   let proposals = 0;
@@ -275,7 +275,7 @@ function issues(gh: Run): Map<string, Issue> {
 // The plan items of the proposals of ranked, for one plan issue in REPO (plan.mts), each marked by its title. ranked is rank's output,
 // which the model passes on: an entry whose title, surface or count rank would not give is refused. hidden: the names the plan, which
 // is public, must not hold (publicProblem); a proposal that holds one, or a text over a plan item's sizes, is left out, with why.
-export function planItems(ranked: Ranked[], hidden: string[]): { items: Item[]; unfit: { title: string; why: string }[] } {
+function planItems(ranked: Ranked[], hidden: string[]): { items: Item[]; unfit: { title: string; why: string }[] } {
   const proposals = ranked.filter((r) => r.proposal);
   if (proposals.length > MAX_PROPOSALS) throw new Error(`the ranked file holds ${proposals.length} proposals, rank gives ${MAX_PROPOSALS} at most`);
   for (const r of proposals) if (!isString(r.cause) || !onSurface(r.surface) || r.title !== titleOf(r.cause, r.surface)) throw new Error(`${JSON.stringify(r.title)}: not a proposal rank gives`);

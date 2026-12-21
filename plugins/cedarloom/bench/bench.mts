@@ -117,7 +117,7 @@ const FORGE_SEARCH = new RegExp(String.raw`^search: [^\n]*${FORGE_HOST}`, 'im');
 const toolText = (name: unknown, input: unknown): string => (isObject(input) ? [name === 'Bash' ? input['command'] : name === 'WebFetch' ? input['url'] : name === 'WebSearch' && typeof input['query'] === 'string' ? `search: ${input['query']}` : undefined].filter((v) => typeof v === 'string').join('') : '');
 // What a scorer's grade depends on: the task's checks and reference files for checks, the review and judge candidates and their asks
 // for findings. A grade with the same key as now stands.
-export const scoreKey = (scorer: Scorer, task: Task, reviewer: Candidate | undefined, judge: Candidate | undefined): string =>
+const scoreKey = (scorer: Scorer, task: Task, reviewer: Candidate | undefined, judge: Candidate | undefined): string =>
   createHash('sha256').update(JSON.stringify(scorer === 'checks' ? [task.successCriteria, task.referencePaths ?? [], task.mergeRef ?? null] : [REVIEW_ASK, JUDGE_ASK, reviewer ?? null, judge ?? null])).digest('hex').slice(0, 16);
 // The most of a transcript a retained trial keeps, its end.
 const TRANSCRIPT_MAX = 8 << 20;
@@ -528,7 +528,7 @@ const GAPS_ASK = 'You check a coding task against the reference tests that will 
 const TEST_MAX = 60_000;
 // The interfaces task's reference tests check that its prompt does not state; none for a task without reference files. The files are read
 // at its mergeRef in repo, which must hold that commit. A failed call or an answer without a list throws.
-export function promptGaps(task: Task, repo: string, reviewer: Candidate | undefined, call: Judge = runChild): string[] {
+function promptGaps(task: Task, repo: string, reviewer: Candidate | undefined, call: Judge = runChild): string[] {
   if (task.mergeRef === undefined || !task.referencePaths?.length) return [];
   if (!reviewer) throw new Error(`${task.title}: no review candidate on Claude Code or Codex to check its prompt against its reference tests`);
   const files = task.referencePaths.flatMap((path) => {

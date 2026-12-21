@@ -31,7 +31,7 @@ function trackerFor(name: string) {
 
 // Why the issue's work is stale, or null when it is not; undefined for an issue that does not exist. own: whether a pull request is
 // this checkout's, which one named with neither branch nor head may be.
-export function staleReason(repo: string, n: number, own: (pr: ClosingPullRequest) => boolean, ref = `${repo}#${n}`): string | null | undefined {
+function staleReason(repo: string, n: number, own: (pr: ClosingPullRequest) => boolean, ref = `${repo}#${n}`): string | null | undefined {
   const issue = trackerFor(repo).closing(repo, n);
   if (!issue) return undefined;
   if (issue.state !== 'OPEN') return `${ref} is closed`;

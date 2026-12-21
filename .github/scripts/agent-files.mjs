@@ -206,7 +206,7 @@ export function files() {
 
 // Writes every host file into plugins/cedarloom, a file whose text is already there left alone, and removes the ones no source makes
 // any more.
-export function writeFiles() {
+function writeFiles() {
   const made = files();
   for (const [path, content] of made) {
     const file = join(plugin, path);

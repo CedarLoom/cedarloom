@@ -80,6 +80,8 @@ const GROUPS = {
     ['Docs', [node(...testEnv, '.github/scripts/docs-check.test.mjs'), node('.github/scripts/docs-check.mjs')]],
     // Every e2e spec and every screen of the UI has an entry in app/packages/ui/e2e/spec-map.json, which ci.yml reads to run the specs a pull request reaches.
     ['E2E map', [node('--test', '.github/scripts/e2e-affected.test.mjs'), node('.github/scripts/e2e-affected.mjs', 'check')]],
+    // No unused file, export or dependency in the plugin, CLI, scripts and app (knip.json at the root).
+    ['Knip', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], ['pnpm', 'run', 'knip']]],
     // The budget in .github/token-budget.json binds here, a required check; token-budget.yml only reports the change in the job summary.
     ['Token budget', [node('--test', '.github/scripts/token-budget-repo.test.mjs'), node('.github/scripts/token-budget.mjs', 'check', '--budget-only')]],
   ],
@@ -93,7 +95,7 @@ const GROUPS = {
   // as the release derives it.
   contract: [['CLI contract', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node(...testEnv, '--test-reporter=spec', '.github/scripts/contract.test.mjs'), node('--test', '.github/scripts/contract-bump.test.mjs'), node('.github/scripts/contract-bump.mjs', values.changed ?? 'origin/main')]]],
   // The app's gates (app/scripts/check.sh): messages, OpenAPI document, typecheck, lint, format, tests with coverage, the packed
-  // tarball, knip, jscpd, licenses, audit and typos. It needs uv; its end-to-end tests run in ci.yml only.
+  // tarball, jscpd, licenses, audit and typos. It needs uv; its end-to-end tests run in ci.yml only.
   app: [['App check', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], ['pnpm', '--dir', 'app', 'run', 'check']]]],
 };
 // The area of each test group, as path prefixes; the core group always runs.

@@ -400,7 +400,7 @@ const TOP = '(top)';
 const ADDED = ['Done when', MERGE_RISK];
 // The sections of a template: the text above its first heading (TOP, line -1), where it holds any, then each heading line outside
 // code; each with the template's text under it and the line that ends it (the next heading).
-export const sections = (template: string) => {
+const sections = (template: string) => {
   const lines = template.replace(/\r\n?/g, '\n').split('\n');
   const found: { heading: string; line: number; end: number }[] = [{ heading: TOP, line: -1, end: lines.length }];
   let fence = false;
@@ -441,7 +441,7 @@ export function fillTemplate(template: string, values: Values): { text: string; 
 // A pull request body in one call: the checkout's template, else the owner's default, filled from values keyed by its headings and
 // checked as check does, with its Merge risk section's five lines (grade.mts mergeRisk), which the watcher grades the merge by; without
 // either, the pr kind. A failed read of the owner's templates throws: the kind would hide it.
-export function pullRequest(values: Values, issue?: string, folder = '.', cli?: string): { text: string | null; problems: string[]; warnings: string[]; from?: string } {
+function pullRequest(values: Values, issue?: string, folder = '.', cli?: string): { text: string | null; problems: string[]; warnings: string[]; from?: string } {
   const repoLinks = links(providersOf(folder).repository);
   const found = template('pr', originOwner(folder), folder, cli);
   if (found.text === null) {

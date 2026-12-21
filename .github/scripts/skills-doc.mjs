@@ -44,7 +44,7 @@ export function skillEntry(text, plugin) {
   return { name, plugin, purpose, start, when, writes };
 }
 
-export function render(skills) {
+function render(skills) {
   const out = [row(['Skill', 'What it is for', 'Started by', 'When it runs', 'What it writes']), row(['---', '---', '---', '---', '---'])];
   for (const s of skills) out.push(row([`[${s.name}](../plugins/${s.plugin}/skills/${s.name}/SKILL.md)`, s.purpose, s.start, s.when, s.writes]));
   return out.join('\n');

@@ -40,7 +40,7 @@ export type RunOptions = {
 };
 
 // A line of a long-running action: progress to show, a question its next reply answers, or its output, always last.
-export type ActionEvent = { progress: string } | { ask: string } | { output: unknown };
+type ActionEvent = { progress: string } | { ask: string } | { output: unknown };
 
 export type ProviderRunResult =
   | { status: 0 | 1; output: Record<string, unknown> }
