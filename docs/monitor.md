@@ -6,6 +6,16 @@ Shows what your agents do: a [mishap log](plugins/rules.md#mishap-log) with `/ka
 
 `node <plugin folder>/monitor/mishap.mts list --json` prints one object, `schema_version` 1, with `causes`: per cause its `slug`, `kind`, `status`, `status_date` (the date `mishap.mts status` set it, for `done` the accepted date, `null` without one), `seen` (the dates of its Seen lines) and `places`, one `{ date, repo }` per Seen line in the order of `seen`, `repo` in lower case. `node <plugin folder>/monitor/mishap.mts add --repo <owner/repo>` writes the repository on the Seen line, by default the origin of the clone that holds the current folder; outside a clone, or with an origin on another host than gh's, the line has none and `repo` is `null`: machine-wide. With `--hash-projects`, `cedarloom report --json` hashes each `repo` as the scan hashes a repository. An `accepted` or `done` cause also has `seen_per_week_before` and `seen_per_week_after`: its Seen lines per 7 days in the 28 days up to and including the status date, and in the 28 days after it (`null` until those days are over). Days count in UTC, and `add` writes its dates in UTC. A fix whose cause is seen as often after as before is a candidate for removal. The JSON never holds a cause's text, cost or who, and the script refuses to print any other key.
 
+## Health notices
+
+What [`cedarloom health`](../cli/README.md#cedarloom-health---json) finds reaches you once, three ways. Each check also reports `since`, the time its status last changed (the watcher's state folder keeps it in `health.json`), and `fix`, what to do about it for the checks CedarLoom can name a cause for (the watcher not running, stale claims, leftover containers, orphan processes).
+
+- **App.** Each failed or warned check is one attention entry, `health:<check id>`, on Home and in the inbox, and a row on the Health page. A mark covers it until the check's `since` changes.
+- **Mishap.** The daily mishap detectors record each warned or failed check as the cause `health-<check id>`, with one Seen line per day however often the check is read.
+- **Issue.** With `monitor.issues` on in the user config, off by default, and `CedarLoom/cedarloom` watched, the daily cleanup files one issue labelled `cl:plan` per warned or failed check that has a `fix`, titled `health: <check id>`, and edits its open issue's body when the check's status changed; a second detection files none, and an issue you closed after the check's `since` stays closed until the check goes wrong again. Only issues the watcher's own login filed count. The issue names the check's mishap cause, so the weekly analysis leaves the cause to it. It files no text that names a watched repository, another repository of a watched owner, a login or a local path, so a check that names a repository is not filed.
+
+With `monitor.analyze` on, the [weekly analysis](#weekly-analysis) brief also holds the `health --json` output as data.
+
 ## Weekly analysis
 
 With `monitor.analyze` on in the user config, off by default, the [watcher](watcher/index.md) turns this machine's mishaps, held starts and failed jobs into issue drafts for CedarLoom. `plugins/cedarloom/watcher/analyze.mts` holds the rules.

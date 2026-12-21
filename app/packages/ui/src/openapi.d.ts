@@ -5362,6 +5362,59 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/health': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['HealthReport'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/watcher/runs': {
     parameters: {
       query?: never;
@@ -5930,6 +5983,7 @@ export interface components {
         | 'attention.choices-critical'
         | 'attention.choices-made'
         | 'attention.clear'
+        | 'attention.health'
         | 'attention.job-capped'
         | 'attention.job-set-aside'
         | 'attention.owner-step'
@@ -6143,6 +6197,7 @@ export interface components {
           | 'attention.choices-critical'
           | 'attention.choices-made'
           | 'attention.clear'
+          | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
           | 'attention.owner-step'
@@ -6252,6 +6307,7 @@ export interface components {
           | 'attention.choices-critical'
           | 'attention.choices-made'
           | 'attention.clear'
+          | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
           | 'attention.owner-step'
@@ -6375,6 +6431,7 @@ export interface components {
           | 'attention.choices-critical'
           | 'attention.choices-made'
           | 'attention.clear'
+          | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
           | 'attention.owner-step'
@@ -6628,6 +6685,7 @@ export interface components {
           | 'attention.choices-critical'
           | 'attention.choices-made'
           | 'attention.clear'
+          | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
           | 'attention.owner-step'
@@ -6734,6 +6792,7 @@ export interface components {
           | 'attention.choices-critical'
           | 'attention.choices-made'
           | 'attention.clear'
+          | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
           | 'attention.owner-step'
@@ -6820,6 +6879,24 @@ export interface components {
         id: string;
         status: string;
         text: string;
+      }[];
+    };
+    HealthReportInput: {
+      /** @constant */
+      schema_version: 1;
+      /** Format: date-time */
+      at: string;
+      checks: {
+        id: string;
+        area: string;
+        /** @enum {string} */
+        status: 'ok' | 'warn' | 'fail' | 'unknown';
+        value: string | number | null;
+        threshold: string | number | null;
+        command: string;
+        /** Format: date-time */
+        since: string;
+        fix: string | null;
       }[];
     };
     TaskListInput: {
@@ -7342,6 +7419,7 @@ export interface components {
           | 'attention.choices-critical'
           | 'attention.choices-made'
           | 'attention.clear'
+          | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
           | 'attention.owner-step'
@@ -7540,6 +7618,7 @@ export interface components {
           | 'attention.choices-critical'
           | 'attention.choices-made'
           | 'attention.clear'
+          | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
           | 'attention.owner-step'
@@ -7728,6 +7807,7 @@ export interface components {
           | 'attention.choices-critical'
           | 'attention.choices-made'
           | 'attention.clear'
+          | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
           | 'attention.owner-step'
@@ -7963,6 +8043,7 @@ export interface components {
           | 'attention.choices-critical'
           | 'attention.choices-made'
           | 'attention.clear'
+          | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
           | 'attention.owner-step'
@@ -8145,6 +8226,7 @@ export interface components {
           | 'attention.choices-critical'
           | 'attention.choices-made'
           | 'attention.clear'
+          | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
           | 'attention.owner-step'
@@ -8446,6 +8528,7 @@ export interface components {
           | 'attention.choices-critical'
           | 'attention.choices-made'
           | 'attention.clear'
+          | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
           | 'attention.owner-step'
@@ -8886,6 +8969,7 @@ export interface components {
           | 'attention.choices-critical'
           | 'attention.choices-made'
           | 'attention.clear'
+          | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
           | 'attention.owner-step'
@@ -9333,6 +9417,7 @@ export interface components {
           | 'attention.choices-critical'
           | 'attention.choices-made'
           | 'attention.clear'
+          | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
           | 'attention.owner-step'
@@ -9565,6 +9650,7 @@ export interface components {
         | 'attention.choices-critical'
         | 'attention.choices-made'
         | 'attention.clear'
+        | 'attention.health'
         | 'attention.job-capped'
         | 'attention.job-set-aside'
         | 'attention.owner-step'
@@ -9778,6 +9864,7 @@ export interface components {
           | 'attention.choices-critical'
           | 'attention.choices-made'
           | 'attention.clear'
+          | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
           | 'attention.owner-step'
@@ -9887,6 +9974,7 @@ export interface components {
           | 'attention.choices-critical'
           | 'attention.choices-made'
           | 'attention.clear'
+          | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
           | 'attention.owner-step'
@@ -10010,6 +10098,7 @@ export interface components {
           | 'attention.choices-critical'
           | 'attention.choices-made'
           | 'attention.clear'
+          | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
           | 'attention.owner-step'
@@ -10263,6 +10352,7 @@ export interface components {
           | 'attention.choices-critical'
           | 'attention.choices-made'
           | 'attention.clear'
+          | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
           | 'attention.owner-step'
@@ -10369,6 +10459,7 @@ export interface components {
           | 'attention.choices-critical'
           | 'attention.choices-made'
           | 'attention.clear'
+          | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
           | 'attention.owner-step'
@@ -10455,6 +10546,24 @@ export interface components {
         id: string;
         status: string;
         text: string;
+      }[];
+    };
+    HealthReport: {
+      /** @constant */
+      schema_version: 1;
+      /** Format: date-time */
+      at: string;
+      checks: {
+        id: string;
+        area: string;
+        /** @enum {string} */
+        status: 'ok' | 'warn' | 'fail' | 'unknown';
+        value: string | number | null;
+        threshold: string | number | null;
+        command: string;
+        /** Format: date-time */
+        since: string;
+        fix: string | null;
       }[];
     };
     TaskList: {
@@ -10977,6 +11086,7 @@ export interface components {
           | 'attention.choices-critical'
           | 'attention.choices-made'
           | 'attention.clear'
+          | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
           | 'attention.owner-step'
@@ -11175,6 +11285,7 @@ export interface components {
           | 'attention.choices-critical'
           | 'attention.choices-made'
           | 'attention.clear'
+          | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
           | 'attention.owner-step'
@@ -11363,6 +11474,7 @@ export interface components {
           | 'attention.choices-critical'
           | 'attention.choices-made'
           | 'attention.clear'
+          | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
           | 'attention.owner-step'
@@ -11598,6 +11710,7 @@ export interface components {
           | 'attention.choices-critical'
           | 'attention.choices-made'
           | 'attention.clear'
+          | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
           | 'attention.owner-step'
@@ -11788,6 +11901,7 @@ export interface components {
           | 'attention.choices-critical'
           | 'attention.choices-made'
           | 'attention.clear'
+          | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
           | 'attention.owner-step'
@@ -12089,6 +12203,7 @@ export interface components {
           | 'attention.choices-critical'
           | 'attention.choices-made'
           | 'attention.clear'
+          | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
           | 'attention.owner-step'
@@ -12529,6 +12644,7 @@ export interface components {
           | 'attention.choices-critical'
           | 'attention.choices-made'
           | 'attention.clear'
+          | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
           | 'attention.owner-step'
@@ -12976,6 +13092,7 @@ export interface components {
           | 'attention.choices-critical'
           | 'attention.choices-made'
           | 'attention.clear'
+          | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
           | 'attention.owner-step'

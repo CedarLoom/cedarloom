@@ -1500,6 +1500,10 @@ msgid "ui.health.none"
 msgstr "No check failed or warned."
 
 #. js-lingui-explicit-id
+msgid "ui.health.reading"
+msgstr "{value, select, null {Not read} other {{value}}} against {threshold, select, null {no threshold} other {{threshold}}}. {next}"
+
+#. js-lingui-explicit-id
 msgid "ui.health.checks"
 msgstr "{failed} failed, {warned, plural, one {# warning} other {# warnings}}"
 

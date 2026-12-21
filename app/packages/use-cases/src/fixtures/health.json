@@ -8,7 +8,9 @@
       "status": "ok",
       "value": "running",
       "threshold": "running",
-      "command": "cedarloom status"
+      "command": "cedarloom status",
+      "since": "2026-12-20T08:00:00.000Z",
+      "fix": "cedarloom start"
     },
     {
       "id": "branch-red:acme/widget",
@@ -16,7 +18,9 @@
       "status": "fail",
       "value": 5.2,
       "threshold": "green",
-      "command": "cedarloom overview"
+      "command": "cedarloom overview",
+      "since": "2026-12-20T08:00:00.000Z",
+      "fix": null
     },
     {
       "id": "leftover-containers",
@@ -24,7 +28,9 @@
       "status": "unknown",
       "value": null,
       "threshold": "0",
-      "command": "cedarloom resources"
+      "command": "cedarloom resources",
+      "since": "2026-12-20T08:00:00.000Z",
+      "fix": null
     }
   ]
 }

@@ -20,7 +20,7 @@ import { UsageLines } from './usage-lines.tsx';
 import { LastPoll, WatcherState } from './watcher-state.tsx';
 
 type Schemas = components['schemas'];
-// A check of cedarloom doctor: its row key, its name, its status and what it found.
+// A check of cedarloom doctor or cedarloom health: its row key, its name, its status and what it found.
 type Check = { key: string; name: string; status: string; detail: string };
 
 // cedarloom overview reads GitHub once per run, so a minute keeps it current without spending the API quota.
@@ -31,9 +31,22 @@ const PLUGIN = 'https://cedarloom.github.io/cedarloom/';
 const cliChecks = ({ checks }: Schemas['SetupChecks']): Check[] =>
   checks.map(({ id, status, text: detail }) => ({ key: id, name: id, status, detail }));
 
-// The checks of cedarloom doctor; null while the read has not answered.
-const checksOf = (cli: Schemas['SetupChecks'] | null): CheckList<Check> | null =>
-  cli === null ? null : checkList(cliChecks(cli));
+const HEALTH_STATUS: Record<string, string> = { ok: 'pass', unknown: 'skipped' };
+
+// The checks of cedarloom health: a passed one reads ok, one it could not read unknown; its fix or else the command to look further follows its reading.
+const healthChecks = ({ checks }: Schemas['HealthReport']): Check[] =>
+  checks.map(({ id, status, value, threshold, fix, command }) => ({
+    key: `health ${id}`,
+    name: id,
+    status: HEALTH_STATUS[status] ?? status,
+    detail: text('ui.health.reading', { value: String(value), threshold: String(threshold), next: fix ?? command }),
+  }));
+
+// The checks of cedarloom doctor and cedarloom health, of the reads that answered; null while none did.
+const checksOf = (cli: Schemas['SetupChecks'] | null, health: Schemas['HealthReport'] | null): CheckList<Check> | null =>
+  cli === null && health === null
+    ? null
+    : checkList([...(cli === null ? [] : cliChecks(cli)), ...(health === null ? [] : healthChecks(health))]);
 
 const checkRows = (checks: readonly Check[], client: Api): [string, ...ReactNode[]][] =>
   checks.map(({ key, name, status, detail }) => [
@@ -180,32 +193,51 @@ const AllChecks = ({ checks: { shown, folded }, client }: { checks: CheckList<Ch
   </Section>
 );
 
+type Read<T> = { answered: Answered<T>; again: () => void };
+
+// Each check read's loader, or why it failed; the checks of those that answered show with the rest.
+const CheckReads = ({
+  setup,
+  health,
+}: {
+  setup: Read<Schemas['SetupChecks']>;
+  health: Read<Schemas['HealthReport']>;
+}): ReactNode => (
+  <>
+    <Shown {...setup} reads="checks">
+      {() => null}
+    </Shown>
+    <Shown {...health} reads="checks">
+      {() => null}
+    </Shown>
+  </>
+);
+
 /**
  * The watcher's health: tiles of the watcher, its last poll and the checks that pass; the failed and warning checks;
  * each scope's limits as meters against their caps from `cedarloom overview`; the watcher's runs of the last 7 days and
  * each account's usage against its lines; the held starts of the last 7 days by the class of their reason; the guard's action counts per day from `cedarloom overview`; then every check, the passed ones and the advice folded, and where the cedarloom plugin lives.
- * The checks are those of `cedarloom doctor`, shown once it answers. Each read loads on its own.
+ * The checks are those of `cedarloom doctor` and `cedarloom health`, shown as each answers. Each read loads on its own.
  */
 export const Health = ({ client }: { client: Api }): ReactNode => {
   const overview = useAnswer(['overview'], () => client.GET('/api/overview'), REFRESH_MS);
   const setup = useAnswer(['setup'], () => client.GET('/api/setup'));
+  const healthRead = useAnswer(['health'], () => client.GET('/api/health'));
   const flow = useAnswer(['metrics', { since: '7d' }], () =>
     client.GET('/api/metrics', { params: { query: { since: '7d' } } }),
   );
   const cli = dataOf(setup.answered);
-  const checks = checksOf(cli);
+  const health = dataOf(healthRead.answered);
+  const checks = checksOf(cli, health);
   return (
     <Stack gap="xl">
       <HealthTiles overview={overview.answered} checks={checks} pending={setup.answered === null} />
       <Section title={text('ui.health.section', { section: 'problems' })}>
-        {/* Each read's loader, or why it failed; the checks of those that answered show below. */}
-        <Shown {...setup} reads="checks">
-          {() => null}
-        </Shown>
+        <CheckReads setup={setup} health={healthRead} />
         {checks !== null && checks.problems.length > 0 ? (
           <Listing columns={['check', 'status', 'detail', 'action']} rows={checkRows(checks.problems, client)} />
         ) : (
-          cli !== null && <Empty>{text('ui.health.none')}</Empty>
+          cli !== null && health !== null && <Empty>{text('ui.health.none')}</Empty>
         )}
       </Section>
       <Section title={text('ui.health.section', { section: 'limits' })}>

@@ -2,10 +2,11 @@
 // an area, a status (ok, warn, fail or unknown), its value, its threshold and a command to look further.
 // Usage: node health.mts [--json]
 import { execFileSync } from 'node:child_process';
-import { readFileSync, realpathSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { type Check, type Status } from '../core/health-check.mts';
 import { activeClaims } from '../core/journal.mts';
 import { startTime } from '../core/lock.mts';
 import { checkStates } from '../core/merge.mts';
@@ -16,8 +17,6 @@ import { type Machine, readHost, readMachine } from '../watcher/capacity.mts';
 import { readResources } from '../watcher/resources.mts';
 import { continued, fold, hoursToMerge, median, read, rounds, tokensKnown, total, type Task } from '../watcher/tasks.mts';
 
-export type Status = 'ok' | 'warn' | 'fail' | 'unknown';
-export type Check = { id: string; area: string; status: Status; value: string | number | null; threshold: string | number | null; command: string };
 export type Health = { schema_version: 1; at: string; checks: Check[] };
 
 const HOUR = 3_600_000;
@@ -67,12 +66,24 @@ const defaults = (): Sources => {
   };
 };
 
-const one = (id: string, area: string, status: Status, value: string | number | null, threshold: string | number | null, command: string): Check => ({ id, area, status, value, threshold, command });
+type Found = Omit<Check, 'since' | 'fix'>;
+const one = (id: string, area: string, status: Status, value: string | number | null, threshold: string | number | null, command: string): Found => ({ id, area, status, value, threshold, command });
+
+// What to do about a check, by its id, for the checks of the machine alone: none of them names a repository, so an issue of one is public text.
+const FIXES: Record<string, string> = {
+  'watcher-alive': 'Start the watcher with `cedarloom start`.',
+  'stale-claims': 'Release a claim nothing tracks with `cedarloom claim release --owner <name>`.',
+  'leftover-containers': 'Stop the containers `podman ps` or `docker ps` lists that no worker uses.',
+  'orphan-processes': 'Stop the CedarLoom processes `cedarloom resources` lists under other, which no worker or the watcher owns.',
+};
+
+// The checks as health.json last recorded them, by id: each keeps the time its status changed.
+type Recorded = Record<string, { status: Status; since: string }>;
 
 export function health(src: Sources = defaults()): Health {
   const { folder, now } = src;
-  const checks: Check[] = [];
-  const guard = (area: string, ids: string[], f: () => Check[]) => {
+  const checks: Found[] = [];
+  const guard = (area: string, ids: string[], f: () => Found[]) => {
     try { checks.push(...f()); } catch { checks.push(...ids.map((id) => one(id, area, 'unknown', null, null, 'cedarloom logs'))); }
   };
   const tasks = (() => { try { return fold(read(join(folder, 'tasks.jsonl'))); } catch { return null; } })();
@@ -122,7 +133,7 @@ export function health(src: Sources = defaults()): Health {
     const fresh = state?.at !== undefined && now - Date.parse(state.at) <= LIMITS.pollAgeMin[1] * 60_000;
     const red = state?.red ?? {};
     const pulls = json<{ repos?: Record<string, unknown>; pulls?: Record<string, { headRefName: string; checks: Pr['checks']; mergeStateStatus: string; createdAt: string }> }>(join(folder, 'pulls.json'));
-    const out: Check[] = [];
+    const out: Found[] = [];
     for (const repo of Object.keys(pulls?.repos ?? {})) {
       const r = red[repo.toLowerCase()];
       out.push(one(`branch-red:${repo}`, 'branches', !fresh ? 'unknown' : r ? 'fail' : 'ok', !fresh ? null : r ? round((now - Date.parse(r.since)) / HOUR) : 0, 'green', `cedarloom overview`));
@@ -190,8 +201,18 @@ export function health(src: Sources = defaults()): Health {
     ];
   });
 
-  return { schema_version: 1, at: new Date(now).toISOString(), checks };
+  const at = new Date(now).toISOString();
+  const before = (() => { try { return json<Recorded>(join(folder, 'health.json')) ?? {}; } catch { return {}; } })();
+  return { schema_version: 1, at, checks: checks.map((c) => ({ ...c, since: before[c.id]?.status === c.status ? before[c.id]!.since : at, fix: FIXES[c.id] ?? null })) };
 }
+
+// Written beside the other state of the watcher, whole through a rename, so a reader never sees half of it.
+const record = (h: Health): void => {
+  const file = join(stateFolder(), 'watcher', 'health.json');
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  writeFileSync(`${file}.${process.pid}.tmp`, JSON.stringify(Object.fromEntries(h.checks.map((c) => [c.id, { status: c.status, since: c.since }]))));
+  renameSync(`${file}.${process.pid}.tmp`, file);
+};
 
 const line = (c: Check) => `${c.status.padEnd(7)} ${c.id.padEnd(28)} ${String(c.value ?? '-').padEnd(24)} ${c.threshold ?? '-'}`;
 
@@ -199,4 +220,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
   const { values } = parseArgs({ options: { json: { type: 'boolean' } }, strict: true });
   const h = health();
   console.log(values.json ? JSON.stringify(h, null, 2) : h.checks.map(line).join('\n'));
+  // The report is out: a state folder that cannot be written costs the next report its since times, not this one.
+  try { record(h); } catch (error) { console.error(`health.json not written: ${(error as Error).message}`); }
 }

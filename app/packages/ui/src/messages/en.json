@@ -1547,6 +1547,13 @@
       ["cap", "select", { "workers": ["workers"], "other": ["open pull requests"] }]
     ],
     "ui.health.none": ["No check failed or warned."],
+    "ui.health.reading": [
+      ["value", "select", { "null": ["Not read"], "other": [["value"]] }],
+      " against ",
+      ["threshold", "select", { "null": ["no threshold"], "other": [["threshold"]] }],
+      ". ",
+      ["next"]
+    ],
     "ui.health.reason": [
       [
         "key",

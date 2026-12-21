@@ -52,7 +52,7 @@ function withoutBots(measures: string): string {
 
 // The run's brief. list: mishap.mts list --json, with the skipped causes left out; files: each cause file of list; measures and rows:
 // kaizen.mts of the last 7 days, without and with --rows. Each goes in as fenced data.
-export function analyzeBrief({ list, files, measures, rows }: { list: string; files: { slug: string; text: string }[]; measures: string; rows: string }): string {
+export function analyzeBrief({ list, files, measures, rows, health }: { list: string; files: { slug: string; text: string }[]; measures: string; rows: string; health: string }): string {
   return [
     `# CedarLoom weekly analysis on ${ANALYZE_REPO}`,
     '',
@@ -82,6 +82,10 @@ export function analyzeBrief({ list, files, measures, rows }: { list: string; fi
     '## Jobs of the last 7 days (`kaizen.mts --rows`)',
     '',
     fenced(cut(rows)),
+    '',
+    '## Health checks of this machine (`health.mts --json`)',
+    '',
+    fenced(cut(health)),
   ].join('\n');
 }
 

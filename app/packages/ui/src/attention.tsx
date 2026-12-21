@@ -13,6 +13,7 @@ import {
   itemEntry,
   newChoices,
   type OwnerSteps,
+  type HealthReport,
   type SetupChecks,
   type TaskList,
   type UsageReport,
@@ -51,6 +52,7 @@ const REFRESH_MS = 60_000;
 export interface AttentionAnswers {
   overview: Asked<NonNullable<AttentionReads['overview']>>;
   setup: Asked<SetupChecks>;
+  health: Asked<HealthReport>;
   tasks: Asked<TaskList>;
   steps: Asked<OwnerSteps>;
   thresholds: Asked<AttentionThresholds>;
@@ -176,6 +178,7 @@ const useAttentionAnswers = (
 ): Omit<AttentionAnswers, 'overview'> & { overview: Renewed<components['schemas']['WatcherOverview']> } => ({
   overview: useAnswer(['overview'], lists ? () => client.GET('/api/overview') : null, REFRESH_MS),
   setup: useAnswer(['setup'], lists ? () => client.GET('/api/setup') : null),
+  health: useAnswer(['health'], () => client.GET('/api/health'), REFRESH_MS),
   tasks: useAnswer(['tasks'], () => client.GET('/api/tasks'), REFRESH_MS),
   steps: useAnswer(['todo'], lists ? () => client.GET('/api/todo') : null),
   thresholds: useAnswer(['thresholds'], () => client.GET('/api/thresholds')),
@@ -199,6 +202,7 @@ const readsOf = (answers: AttentionAnswers): AttentionReads => {
   return {
     overview: dataOf(answers.overview.answered),
     setup: dataOf(answers.setup.answered),
+    health: dataOf(answers.health.answered),
     tasks: tasks === null ? null : tasks.tasks,
     steps: dataOf(answers.steps.answered),
     thresholds: dataOf(answers.thresholds.answered),

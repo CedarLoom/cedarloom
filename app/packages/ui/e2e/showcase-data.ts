@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { healthReport } from './fixtures.ts';
 import {
   AttentionMarks,
   AttentionThresholds,
@@ -18,6 +19,7 @@ import {
   RubricScores,
   RunListResult,
   SettingsRead,
+  HealthReport,
   SetupChecks,
   WatchedRepos,
   StartQueueResult,
@@ -81,6 +83,7 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/overview': WatcherOverviewResult.parse(overview),
   'GET /api/queue': StartQueueResult.parse(queue),
   'GET /api/todo': OwnerStepsResult.parse(todo),
+  'GET /api/health': HealthReport.parse(healthReport),
   'GET /api/setup': SetupChecks.parse({
     checks: [
       { id: 'plugin', status: 'pass', text: 'cedarloom plugin installed' },

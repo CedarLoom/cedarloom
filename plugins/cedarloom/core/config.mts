@@ -137,8 +137,9 @@ export const SUITE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 // The monitor's switches in the user config, with their defaults: scripts runs the usage scan, the task tokens, the session's
 // repository line and the watcher's daily mishap detectors; mishaps adds the mishap line to each session; analyze runs the watcher's
 // weekly analysis, which spends this machine's usage and files issues from its logs; context adds to the usage scan what fills each
-// session's context (the startup prompt, cache rewrites by cause, the largest tool results).
-const MONITOR = { scripts: true, mishaps: false, analyze: false, context: true };
+// session's context (the startup prompt, cache rewrites by cause, the largest tool results); issues files an issue in the analysis
+// repository for each health check that names a fix.
+const MONITOR = { scripts: true, mishaps: false, analyze: false, context: true, issues: false };
 // The days a flow point step runs without a hold before kaizen.mts --propose proposes its removal (kaizen.unusedFenceDays).
 const UNUSED_FENCE_DAYS = 30;
 // How a session starts: here (the user answers its questions) or away.

@@ -20,6 +20,7 @@
       " made for you in the last day."
     ],
     "attention.clear": ["All clear"],
+    "attention.health": ["The health check ", ["check"], " reads ", ["value"], ", against ", ["threshold"], "."],
     "attention.job-capped": ["The job ", ["job"], " on ", ["at"], " stopped at its usage cap."],
     "attention.job-set-aside": [
       "The job ",

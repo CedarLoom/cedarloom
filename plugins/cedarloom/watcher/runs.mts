@@ -20,7 +20,9 @@ import { fileRunPlan } from './schedules.mts';
 import { ANALYZE_AT, ANALYZE_REPO, analyzeBrief, analyzeDue, analyzes, draftBody, skipped, toFile, type Cause } from './analyze.mts';
 import { folder as mishapFolder } from '../monitor/mishap.mts';
 import { PAUSED } from './watch.mts';
-import { type Candidate, cloneOf, type Config, DIR, exec, isPaused, type Job, KAIZEN, labelsOf, LEFTOVER, LEFTOVER_LOG, LEFTOVER_SUITE, live, loader, log, type Memory, message, MISHAP, note, noteHeld, ownerStep, ownRepository, type Poll, readJson, repositoryOf, type Role, SCHEDULES, trackerOf, watched, writeJson } from './common.mts';
+import type { Check } from '../core/health-check.mts';
+import { healthIssues } from './health-issues.mts';
+import { type Candidate, cloneOf, type Config, DIR, exec, isPaused, type Job, HEALTH, KAIZEN, labelsOf, LEFTOVER, LEFTOVER_LOG, LEFTOVER_SUITE, live, loader, log, type Memory, message, MISHAP, note, noteHeld, ownerStep, ownRepository, type Poll, readJson, repositoryOf, type Role, SCHEDULES, trackerOf, watched, writeJson } from './common.mts';
 import { admitted, MIN_ROOM, queue, scopeHeld, startWorker } from './starts.mts';
 import { listRuns } from '../core/journal.mts';
 import { isFlowRun } from './flow-runner.mts';
@@ -92,7 +94,7 @@ function analysisBrief(repo: string): string | null {
   if (!causes.length) return null;
   const dir = mishapFolder();
   const files = causes.map((c) => ({ slug: c.slug, text: readFileSync(join(dir, `${c.slug}.md`), 'utf8') }));
-  return analyzeBrief({ list: JSON.stringify({ ...doc, causes }, null, 2), files, measures: exec(process.execPath, [KAIZEN]).trim(), rows: exec(process.execPath, [KAIZEN, '--rows']).trim() });
+  return analyzeBrief({ list: JSON.stringify({ ...doc, causes }, null, 2), files, measures: exec(process.execPath, [KAIZEN]).trim(), rows: exec(process.execPath, [KAIZEN, '--rows']).trim(), health: exec(process.execPath, [HEALTH, '--json']).trim() });
 }
 // The names a filed draft must not name: the watched repositories and the other repositories of the watched owners (watched() lists
 // them, also on the first poll after a restart), the repositories of the last 7 days' jobs, which the brief's rows name, each as owner/repo,
@@ -121,6 +123,21 @@ export function endAnalysis(job: Job, s: Status, cfg: Config, memory: Memory): s
     const out = [...lines, ...dropped.map((d) => `${d.slug ?? 'a draft'} not filed: ${d.why}`)];
     return out.length ? out.join('; ') : `no draft${s.result.summary ? `: ${s.result.summary.slice(0, 300)}` : ''}`;
   } catch (e) { return `no draft filed: ${message(e)}`; }
+}
+// The daily health notices: with monitor.issues on and the analysis repository watched, each warned or failed health check that names a fix
+// files one issue there, or edits its open one when its status changed (health-issues.mts). Says what it did; a failed call throws.
+export function fileHealthIssues(cfg: Config, memory: Memory): string {
+  if (!watched(cfg, memory).some(([r]) => r.toLowerCase() === ANALYZE_REPO.toLowerCase())) return `${ANALYZE_REPO} is not watched`;
+  const { checks } = JSON.parse(exec(process.execPath, [HEALTH, '--json'])) as { checks: Check[] };
+  const tracker = trackerOf(ANALYZE_REPO);
+  // Only issues this login filed count: another machine's watcher, or a person, may use the same title.
+  memory.self ||= ownRepository().login();
+  if (!memory.self) throw new Error('gh names no login');
+  const issues = checks.filter((c) => c.fix !== null && c.status !== 'ok' && c.status !== 'unknown').flatMap((c) => tracker.list(ANALYZE_REPO, { state: 'all', search: `author:${memory.self} in:title "health: ${c.id}"`, limit: 20 }));
+  const plan = healthIssues({ checks, issues, hidden: privateNames(cfg, memory) });
+  for (const c of plan.create) tracker.create(ANALYZE_REPO, c.title, [labelsOf(ANALYZE_REPO).plan], c.body);
+  for (const e of plan.edit) tracker.edit(ANALYZE_REPO, e.number, { body: e.body });
+  return [`${plan.create.length} filed`, `${plan.edit.length} updated`, ...plan.skipped.map((s) => `${s.id} not filed: ${s.why}`)].join(', ');
 }
 // Files a done maintain run's drafts in repo as its plan issue, or adds them to its open plan (schedules.mts fileRunPlan), and says
 // what it filed; an added item is the owner's step. A filing that fails throws.

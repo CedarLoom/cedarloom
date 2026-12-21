@@ -1640,6 +1640,13 @@
       ["cap", "select", { "workers": ["Worker"], "other": ["offene Pull Requests"] }]
     ],
     "ui.health.none": ["Keine Prüfung schlug fehl oder warnte."],
+    "ui.health.reading": [
+      ["value", "select", { "null": ["Nicht gelesen"], "other": [["value"]] }],
+      " gegen ",
+      ["threshold", "select", { "null": ["keine Schwelle"], "other": [["threshold"]] }],
+      ". ",
+      ["next"]
+    ],
     "ui.health.reason": [
       [
         "key",

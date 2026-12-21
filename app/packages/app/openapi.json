@@ -37,6 +37,7 @@
               "attention.choices-critical",
               "attention.choices-made",
               "attention.clear",
+              "attention.health",
               "attention.job-capped",
               "attention.job-set-aside",
               "attention.owner-step",
@@ -407,6 +408,7 @@
                     "attention.choices-critical",
                     "attention.choices-made",
                     "attention.clear",
+                    "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
                     "attention.owner-step",
@@ -566,6 +568,7 @@
                     "attention.choices-critical",
                     "attention.choices-made",
                     "attention.clear",
+                    "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
                     "attention.owner-step",
@@ -791,6 +794,7 @@
                     "attention.choices-critical",
                     "attention.choices-made",
                     "attention.clear",
+                    "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
                     "attention.owner-step",
@@ -1402,6 +1406,7 @@
                     "attention.choices-critical",
                     "attention.choices-made",
                     "attention.clear",
+                    "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
                     "attention.owner-step",
@@ -1556,6 +1561,7 @@
                     "attention.choices-critical",
                     "attention.choices-made",
                     "attention.clear",
+                    "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
                     "attention.owner-step",
@@ -1671,6 +1677,39 @@
           }
         },
         "required": ["checks"]
+      },
+      "HealthReportInput": {
+        "type": "object",
+        "properties": {
+          "schema_version": { "type": "number", "const": 1 },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "area": { "type": "string" },
+                "status": { "type": "string", "enum": ["ok", "warn", "fail", "unknown"] },
+                "value": { "type": ["string", "number", "null"] },
+                "threshold": { "type": ["string", "number", "null"] },
+                "command": { "type": "string" },
+                "since": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "fix": { "type": ["string", "null"] }
+              },
+              "required": ["id", "area", "status", "value", "threshold", "command", "since", "fix"]
+            }
+          }
+        },
+        "required": ["schema_version", "at", "checks"]
       },
       "TaskListInput": {
         "type": "object",
@@ -3288,6 +3327,7 @@
                     "attention.choices-critical",
                     "attention.choices-made",
                     "attention.clear",
+                    "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
                     "attention.owner-step",
@@ -3658,6 +3698,7 @@
                     "attention.choices-critical",
                     "attention.choices-made",
                     "attention.clear",
+                    "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
                     "attention.owner-step",
@@ -3999,6 +4040,7 @@
                     "attention.choices-critical",
                     "attention.choices-made",
                     "attention.clear",
+                    "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
                     "attention.owner-step",
@@ -4448,6 +4490,7 @@
                     "attention.choices-critical",
                     "attention.choices-made",
                     "attention.clear",
+                    "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
                     "attention.owner-step",
@@ -4740,6 +4783,7 @@
                     "attention.choices-critical",
                     "attention.choices-made",
                     "attention.clear",
+                    "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
                     "attention.owner-step",
@@ -5409,6 +5453,7 @@
                     "attention.choices-critical",
                     "attention.choices-made",
                     "attention.clear",
+                    "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
                     "attention.owner-step",
@@ -6237,6 +6282,7 @@
                   "attention.choices-critical",
                   "attention.choices-made",
                   "attention.clear",
+                  "attention.health",
                   "attention.job-capped",
                   "attention.job-set-aside",
                   "attention.owner-step",
@@ -7122,6 +7168,7 @@
                       "attention.choices-critical",
                       "attention.choices-made",
                       "attention.clear",
+                      "attention.health",
                       "attention.job-capped",
                       "attention.job-set-aside",
                       "attention.owner-step",
@@ -7512,6 +7559,7 @@
               "attention.choices-critical",
               "attention.choices-made",
               "attention.clear",
+              "attention.health",
               "attention.job-capped",
               "attention.job-set-aside",
               "attention.owner-step",
@@ -7891,6 +7939,7 @@
                     "attention.choices-critical",
                     "attention.choices-made",
                     "attention.clear",
+                    "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
                     "attention.owner-step",
@@ -8051,6 +8100,7 @@
                     "attention.choices-critical",
                     "attention.choices-made",
                     "attention.clear",
+                    "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
                     "attention.owner-step",
@@ -8276,6 +8326,7 @@
                     "attention.choices-critical",
                     "attention.choices-made",
                     "attention.clear",
+                    "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
                     "attention.owner-step",
@@ -8900,6 +8951,7 @@
                     "attention.choices-critical",
                     "attention.choices-made",
                     "attention.clear",
+                    "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
                     "attention.owner-step",
@@ -9056,6 +9108,7 @@
                     "attention.choices-critical",
                     "attention.choices-made",
                     "attention.clear",
+                    "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
                     "attention.owner-step",
@@ -9173,6 +9226,41 @@
           }
         },
         "required": ["checks"],
+        "additionalProperties": false
+      },
+      "HealthReport": {
+        "type": "object",
+        "properties": {
+          "schema_version": { "type": "number", "const": 1 },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "area": { "type": "string" },
+                "status": { "type": "string", "enum": ["ok", "warn", "fail", "unknown"] },
+                "value": { "type": ["string", "number", "null"] },
+                "threshold": { "type": ["string", "number", "null"] },
+                "command": { "type": "string" },
+                "since": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "fix": { "type": ["string", "null"] }
+              },
+              "required": ["id", "area", "status", "value", "threshold", "command", "since", "fix"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["schema_version", "at", "checks"],
         "additionalProperties": false
       },
       "TaskList": {
@@ -10863,6 +10951,7 @@
                     "attention.choices-critical",
                     "attention.choices-made",
                     "attention.clear",
+                    "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
                     "attention.owner-step",
@@ -11249,6 +11338,7 @@
                     "attention.choices-critical",
                     "attention.choices-made",
                     "attention.clear",
+                    "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
                     "attention.owner-step",
@@ -11602,6 +11692,7 @@
                     "attention.choices-critical",
                     "attention.choices-made",
                     "attention.clear",
+                    "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
                     "attention.owner-step",
@@ -12063,6 +12154,7 @@
                     "attention.choices-critical",
                     "attention.choices-made",
                     "attention.clear",
+                    "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
                     "attention.owner-step",
@@ -12371,6 +12463,7 @@
                     "attention.choices-critical",
                     "attention.choices-made",
                     "attention.clear",
+                    "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
                     "attention.owner-step",
@@ -13061,6 +13154,7 @@
                     "attention.choices-critical",
                     "attention.choices-made",
                     "attention.clear",
+                    "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
                     "attention.owner-step",
@@ -13919,6 +14013,7 @@
                   "attention.choices-critical",
                   "attention.choices-made",
                   "attention.clear",
+                  "attention.health",
                   "attention.job-capped",
                   "attention.job-set-aside",
                   "attention.owner-step",
@@ -14831,6 +14926,7 @@
                       "attention.choices-critical",
                       "attention.choices-made",
                       "attention.clear",
+                      "attention.health",
                       "attention.job-capped",
                       "attention.job-set-aside",
                       "attention.owner-step",
@@ -17799,6 +17895,24 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Accounts" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/HealthReport" } } }
           },
           "4XX": {
             "description": "Default Response",

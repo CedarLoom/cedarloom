@@ -252,6 +252,22 @@ export const setup = {
     { id: 'cswap', status: 'skipped', text: 'cswap: not on the PATH' },
   ],
 };
+export const healthReport = {
+  schema_version: 1,
+  at: '2026-12-20T10:00:00.000Z',
+  checks: [
+    {
+      id: 'watcher-alive',
+      area: 'watcher',
+      status: 'ok',
+      value: 'running',
+      threshold: 'running',
+      command: 'cedarloom status',
+      since: '2026-12-20T08:00:00.000Z',
+      fix: null,
+    },
+  ],
+};
 // An account well under its lines, read twice in the last hours.
 export const usage = {
   agents: [
@@ -284,6 +300,7 @@ const watcherRuns = {
   findings: [],
 };
 export const dashboards: Answers = {
+  'GET /api/health': () => [200, healthReport],
   'GET /api/metrics': () => [200, flow],
   'GET /api/overview': () => [200, overview],
   'GET /api/queue': () => [200, queue],

@@ -276,6 +276,10 @@ msgid "attention.check-warned"
 msgstr "Die Prüfung {check} warnt: {detail}"
 
 #. js-lingui-explicit-id
+msgid "attention.health"
+msgstr "Die Gesundheitsprüfung {check} zeigt {value}, gegen {threshold}."
+
+#. js-lingui-explicit-id
 msgid "attention.job-capped"
 msgstr "Der Job {job} für {at} wurde an seiner Nutzungsgrenze gestoppt."
 
