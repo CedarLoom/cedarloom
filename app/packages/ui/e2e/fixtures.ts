@@ -603,6 +603,7 @@ export const recordedRead = (name: string): unknown =>
   JSON.parse(readFileSync(new URL(`../../use-cases/src/fixtures/${name}`, import.meta.url), 'utf8'));
 export const kaizenAnswers: Answers = {
   'GET /api/scores': () => [200, recordedRead('scores.json')],
+  'GET /api/score/unscored': () => [200, { tasks: [], tokens: 0 }],
   'GET /api/improvements': () => [200, recordedRead('improvements.json')],
   'GET /api/mishaps': () => [200, recordedRead('mishaps.json')],
 };

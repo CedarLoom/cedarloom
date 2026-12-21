@@ -278,6 +278,7 @@ export const ANSWERS: Record<string, unknown> = {
   }),
   'GET /api/metrics': Flow.parse(flow),
   'GET /api/scores': RubricScores.parse(scores),
+  'GET /api/score/unscored': { tasks: [], tokens: 0 },
   'GET /api/improvements': Improvements.parse(improvements),
   'GET /api/mishaps': MishapLog.parse(mishaps),
   'GET /api/proposals': ProposalList.parse({ proposals }),
