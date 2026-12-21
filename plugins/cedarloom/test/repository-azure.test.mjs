@@ -9,7 +9,7 @@ import { hosted } from '../core/registry.mts';
 import { azureLinks, azureRepository } from '../providers/tracker/azure/repository.mts';
 import { ownChecks } from '../core/merge.mts';
 // A branch without rules, as branchRules reads it.
-const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [] };
+const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [], bound: [] };
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/azure/', import.meta.url));
 const THREADS_SCRIPT = fileURLToPath(new URL('../skills/workflow/scripts/threads.mts', import.meta.url));

@@ -47,6 +47,7 @@ import { replies, type Text, withoutBots } from './watch.mts';
 import { QUESTION, QUESTION_SHAPE } from '../core/question.mts';
 import { outsideTrust, threadText, workerRules } from './ready.mts';
 import type { Status } from '../providers/session/contract.mts';
+import type { Check } from '../providers/tracker/contract.mts';
 import { refOf } from './queue.mts';
 import { size } from '../skills/workflow/scripts/text.mts';
 import { checkStates } from '../core/merge.mts';
@@ -1066,7 +1067,7 @@ function postText(runId: string, state: RunState, pr: number) {
 // (headChecks, checkStates) and waits until each check its base branch requires reported and every check ended: approved where each
 // passed and the head stands by the run's verdicts (restand); where one did not, the pull request follow-ups fix it as a build's (poll.mts), whose head the gate takes, and the gate waits,
 // rejected once the poll handed the pull request to the owner (cl:needs-human), which at needsHuman never leaves it open past its
-// follow-ups, the gate waiting with it; a head that lacks a required check, or reports none, 10
+// follow-ups, the gate waiting with it; a head that lacks a required check (one its base branch binds to an app, from that app's check run), or reports none, 10
 // minutes after its push fails the step. A
 // review gate waits for an approval or change request of that head, given after its push by a reviewer with write access: the newest
 // decides. A merged gate waits on the pull request, which the poll merges by its own gates (poll.mts): approved once it merged at the
@@ -1094,17 +1095,24 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
   if (pr.state !== 'OPEN' || !ours || pr.headRefOid !== push.headSha) throw new Error(`pull request #${push.pr} is no longer the run's: open, by ${login}, from ${state.branch} at ${push.headSha} into ${baseBranch}`);
   if (step.gateKind === 'checks') {
     // A review bot's check holds no run once reported (withoutBots).
-    const { reported, checks } = read(`the checks of ${push.headSha}`, () => {
+    const { all, checks } = read(`the checks of ${push.headSha}`, () => {
       const all = headChecks(repo, push.headSha, provider.commitChecks(repo, push.headSha));
-      return { reported: all.map((c) => c.name), checks: checkStates(withoutBots(all, () => repoConfig(repo)?.cfg.reviewBots.logins ?? [], () => all).checks) };
+      return { all, checks: checkStates(withoutBots(all, () => repoConfig(repo)?.cfg.reviewBots.logins ?? [], () => all).checks) };
     });
-    const missing = read(`the rules of ${baseBranch}`, () => provider.branchRules(repo, baseBranch ?? '').requiredChecks).filter((name) => !reported.includes(name));
+    const reported = all.map((c) => c.name);
+    const rules = read(`the rules of ${baseBranch}`, () => provider.branchRules(repo, baseBranch ?? '')), bound = rules.bound;
+    // A check the base branch binds to an app counts from that app's check run alone, not from a commit status of its name, and that run
+    // judges it, not a newer run of the same name from another source.
+    // shortcut: a commit status written by the bound app counts at GitHub and not here (a status holds no app id); read its creator's slug once such an app reports by status.
+    const onApp = (c: Check) => bound.some((b) => b.check === c.name && b.app === c.appId);
+    const missing = [...rules.requiredChecks.filter((name) => !reported.includes(name) && !bound.some((b) => b.check === name)), ...bound.filter((b) => !all.some((c) => c.name === b.check && c.appId === b.app)).map((b) => `${b.check} from app ${b.app}`)];
+    const judged = [...checks, ...checkStates(all.filter(onApp))];
     if (!reported.length || missing.length) {
       if (Date.now() - Date.parse(push.at) < FIRST_CHECK_MS) return STEP_PENDING;
-      throw new Error(`${missing.length ? `the required checks ${missing.join(', ')} were` : 'no check was'} reported on ${push.headSha} ${FIRST_CHECK_MS / 60_000} minutes after its push`);
+      throw new Error(`${missing.length ? `the required checks ${missing.join(', ')} were not` : 'no check was'} reported on ${push.headSha} ${FIRST_CHECK_MS / 60_000} minutes after its push`);
     }
-    if (checks.some((c) => c.state === 'pending')) return STEP_PENDING;
-    if (checks.every((c) => c.state === 'green')) return restand(state, step, push.headSha) ?? { outcome: 'approved' };
+    if (judged.some((c) => c.state === 'pending')) return STEP_PENDING;
+    if (judged.every((c) => c.state === 'green')) return restand(state, step, push.headSha) ?? { outcome: 'approved' };
     // A failed check is the pull request follow-ups' (poll.mts) until the poll hands the pull request to the owner.
     return pr.labels.some((l) => sameLabel(l.name, labelsOf(repo).needsHuman)) ? { outcome: 'rejected' } : STEP_PENDING;
   }

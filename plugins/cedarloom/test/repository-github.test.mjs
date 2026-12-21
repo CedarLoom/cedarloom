@@ -171,7 +171,7 @@ test('github branchRules: maps each ruleset rule, counts the rules of a ruleset 
   const rules = [
     { type: 'pull_request', ruleset_id: 1, parameters: { required_approving_review_count: 1, required_review_thread_resolution: false, allowed_merge_methods: ['squash', 'merge'], required_reviewers: [{ file_patterns: ['docs/**'], reviewer: { id: 9, type: 'Team' } }] } },
     { type: 'pull_request', ruleset_id: 1, parameters: { required_approving_review_count: 2, required_review_thread_resolution: true, require_code_owner_review: true, require_last_push_approval: true, allowed_merge_methods: ['squash'] } },
-    { type: 'required_status_checks', ruleset_id: 1, parameters: { required_status_checks: [{ context: 'ci' }, { context: 'lint' }] } },
+    { type: 'required_status_checks', ruleset_id: 1, parameters: { required_status_checks: [{ context: 'ci', integration_id: -1 }, { context: 'lint', integration_id: 15368 }] } },
     { type: 'deletion', ruleset_id: 1 },
     { type: 'non_fast_forward', ruleset_id: 1 },
     { type: 'required_linear_history', ruleset_id: 1 },
@@ -198,7 +198,7 @@ test('github branchRules: maps each ruleset rule, counts the rules of a ruleset 
     signedCommits: true, linearHistory: true, mergeMethods: ['squash'], requiredChecks: ['ci', 'lint', 'sign'], approvals: 5, codeOwners: true, lastPushApproval: true,
     resolvedThreads: true, requiredReviewers: [{ patterns: ['docs/**'], team: 9 }, { patterns: ['*.key'], team: 3 }], commitPattern: [{ operator: 'regex', pattern: '^(feat|fix)', negate: false }],
     branchPattern: [{ operator: 'starts_with', pattern: 'tmp/', negate: true }], pathLimits: { paths: ['secrets/**'], extensions: ['.exe'], maxPathLength: null, maxFileSize: 2097152 },
-    noDeletion: true, noForcePush: true, bypassed: ['signing'], other: ['code_scanning'], unread: [],
+    noDeletion: true, noForcePush: true, bypassed: ['signing'], other: ['code_scanning'], unread: [], bound: [{ check: 'lint', app: 15368 }],
   });
 });
 
@@ -215,6 +215,10 @@ test('github branchRules classic protection: its rules join the rulesets, its ch
   const both = read({ enforcement_level: 'non_admins', contexts: ['lint', 'build (ubuntu-latest)'] }, protection);
   assert.deepEqual([both.requiredChecks, both.signedCommits, both.noForcePush, both.noDeletion, both.approvals, both.resolvedThreads, both.unread], [['ci', 'lint', 'build (ubuntu-latest)'], true, true, false, 1, true, []]);
   assert.deepEqual(read({ enforcement_level: 'off', contexts: ['build (ubuntu-latest)'] }, protection).requiredChecks, ['ci', 'lint']);
+  // A classic check binds to its app_id; -1 and null take any source, and enforcement off binds none.
+  const checks = [{ context: 'build', app_id: 15368 }, { context: 'lint', app_id: -1 }, { context: 'docs', app_id: null }];
+  assert.deepEqual(read({ enforcement_level: 'everyone', contexts: ['build', 'lint', 'docs'], checks }, protection).bound, [{ check: 'build', app: 15368 }]);
+  assert.deepEqual(read({ enforcement_level: 'off', contexts: ['build'], checks }, protection).bound, []);
   const hidden = read({ contexts: ['build'] }, refused('Resource not accessible by integration (HTTP 403)'));
   assert.deepEqual([hidden.requiredChecks, hidden.signedCommits, hidden.unread], [['ci', 'lint', 'build'], false, ['classic branch protection']]);
   assert.deepEqual(read({}, refused('Branch not protected (HTTP 404)')).unread, []);

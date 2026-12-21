@@ -69,7 +69,7 @@ export const BRANCH_RULES = {
   noDeletion: 'No branch deletion',
   noForcePush: 'No force push',
   bypass: 'A rule source the acting identity is exempt from drops out; one it may bypass is named',
-} as const satisfies Record<Exclude<keyof BranchRules, 'bypassed' | 'other' | 'unread'> | 'bypass', string>;
+} as const satisfies Record<Exclude<keyof BranchRules, 'bound' | 'bypassed' | 'other' | 'unread'> | 'bypass', string>;
 export type RepositoryRow = Exclude<keyof RepositoryProvider, keyof RepositoryLinks> | TriggerEvent | keyof typeof REPOSITORY_FEATURES | keyof typeof BRANCH_RULES;
 
 const GITLAB_DOCS = 'https://docs.gitlab.com/api/';
@@ -177,12 +177,14 @@ export type BranchRules = {
   requiredReviewers: RequiredReviewer[]; commitPattern: RulePattern[]; branchPattern: RulePattern[];
   pathLimits: { paths: string[]; extensions: string[]; maxPathLength: number | null; maxFileSize: number | null };
   noDeletion: boolean; noForcePush: boolean; bypassed: string[]; other: string[]; unread: string[];
+  // The required checks that only the app of that id may report, as a check run; a commit status of that name does not count for them (empty where the provider binds no check to an app).
+  bound: { check: string; app: number }[];
 };
 // A branch without rules, which each provider's read fills in.
 export const noRules = (): BranchRules => ({
   signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false,
   resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null },
-  noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [],
+  noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [], bound: [],
 });
 
 // Whether treeBlobs lists path for name: its last segment is name in any case, or holds a character outside ASCII, which a checkout that
@@ -227,8 +229,9 @@ export type SecurityAlert = { number: number; severity: string | null; ecosystem
 // status, which the name alone tells apart; its state, pending or completed, and once completed its conclusion: SUCCESS, SKIPPED,
 // NEUTRAL, FAILURE, TIMED_OUT, STARTUP_FAILURE, ERROR, CANCELLED, ACTION_REQUIRED or STALE, null while pending. runId: the CI run
 // that reports it, null for none; startedAt and completedAt: ISO times, '' where the provider gives none; url: the check's page; by:
-// who wrote it, an account's login or app/<slug> for an app, null where the read does not say.
-export type Check = { name: string; workflow: string | null; state: 'pending' | 'completed'; conclusion: string | null; runId: number | null; startedAt: string; completedAt: string; url: string; by: string | null };
+// who wrote it, an account's login or app/<slug> for an app, null where the read does not say; appId: the id of the app whose check
+// run it is, absent for a commit status and where the provider names none.
+export type Check = { name: string; workflow: string | null; state: 'pending' | 'completed'; conclusion: string | null; runId: number | null; startedAt: string; completedAt: string; url: string; by: string | null; appId?: number };
 // The combined state of a commit's checks: SUCCESS, FAILURE, ERROR, PENDING or EXPECTED; null for a commit without checks.
 export type CheckState = string | null;
 
