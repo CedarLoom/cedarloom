@@ -69,7 +69,16 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["job", "stopped"],
-      "properties": { "job": { "type": "string", "minLength": 1 }, "stopped": { "type": "boolean" }, "reason": { "type": "string" } }
+      "properties": {
+        "job": { "type": "string", "minLength": 1 },
+        "stopped": { "type": "boolean" },
+        "reason": { "type": "string" },
+        "containers": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "stopped": { "type": "array", "items": { "type": "string" } }, "kept": { "type": "array", "items": { "type": "string" } } }
+        }
+      }
     },
     "pause.output": {
       "type": "object",
