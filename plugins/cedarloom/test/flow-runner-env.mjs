@@ -80,7 +80,7 @@ if (args[0] === 'start') {
 }
 `);
 export const status = (job, s) => writeFileSync(join(root, `status-${job}.json`), JSON.stringify(s));
-export const { advanceFlowRun, flowWorktree, openFlowRuns, pickAt, pickTemplate, RERUN_ASKED, startFlowRun, stopFlowRun } = await import('../watcher/flow-runner.mts');
+export const { advanceFlowRun, flowWorktree, localSteps, openFlowRuns, pickAt, pickTemplate, RERUN_ASKED, startFlowRun, stopFlowRun } = await import('../watcher/flow-runner.mts');
 export const { resolveConfig } = await import('../core/config.mts');
 export const { acquireClaim, appendEvent, readJournal, recordArtifact, reduceRun, releaseClaim } = await import('../core/journal.mts');
 export const { cycle } = await import('../watcher/cedarloom.mts');
