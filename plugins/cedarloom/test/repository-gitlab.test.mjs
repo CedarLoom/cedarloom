@@ -107,7 +107,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
     [`POST ${MR}/discussions/:n/notes`]: { id: 9 },
     [`POST ${MR}/notes`]: { id: 306 },
     [`${MR}/resource_label_events`]: [
-      { created_at: '2018-08-21T14:38:20.077Z', action: 'remove', label: { name: 'cl:needs-human' } },
+      { created_at: '2018-08-21T14:38:20.077Z', action: 'remove', label: { name: 'cl:needs-human' }, user: { username: 'alice' } },
       { created_at: '2018-08-20T13:38:20.077Z', action: 'add', label: { name: 'cl:needs-human' } },
     ],
   });
@@ -167,7 +167,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
       { author: 'root', association: 'NONE', body: 'a single comment', at: '2018-03-04T09:17:22.520Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133#note_1128' },
       { author: 'root', association: 'NONE', body: 'reply to the discussion', at: '2018-03-04T13:38:02.127Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133#note_1129' },
     ]],
-    ['pullRequestLabelEvents', ['o/r', 133, false], [{ event: 'labeled', label: 'cl:needs-human', at: '2018-08-20T13:38:20.077Z' }, { event: 'unlabeled', label: 'cl:needs-human', at: '2018-08-21T14:38:20.077Z' }]],
+    ['pullRequestLabelEvents', ['o/r', 133, false], [{ event: 'labeled', label: 'cl:needs-human', at: '2018-08-20T13:38:20.077Z', by: null }, { event: 'unlabeled', label: 'cl:needs-human', at: '2018-08-21T14:38:20.077Z', by: 'alice' }]],
     ['runHeadRepository', ['o/r', 287], 'o/r'],
     ['activeWorkflows', ['o/r'], [1]],
     ['runJobs', ['o/r', 287], [
