@@ -1,8 +1,0 @@
-{
-  "source": "https://gitea.com/swagger.v1.json /repos/{owner}/{repo}/actions/jobs/{job_id}/logs",
-  "status": 200,
-  "headers": {
-    "content-type": "text/plain"
-  },
-  "body": "step failed: exit 1\n"
-}

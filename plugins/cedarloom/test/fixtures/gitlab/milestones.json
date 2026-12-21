@@ -1,8 +1,0 @@
-{
-  "source": "https://docs.gitlab.com/api/milestones/#list-project-milestones",
-  "status": 200,
-  "headers": { "content-type": "application/json" },
-  "body": [
-    { "id": 12, "title": "v1.0" }
-  ]
-}

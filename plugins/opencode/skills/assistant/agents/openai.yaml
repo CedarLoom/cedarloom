@@ -1,0 +1,5 @@
+interface:
+  display_name: "Assistant"
+  short_description: "Status, the issues you file and the work you start"
+policy:
+  allow_implicit_invocation: false

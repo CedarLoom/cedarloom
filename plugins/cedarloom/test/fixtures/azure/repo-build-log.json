@@ -1,8 +1,0 @@
-{
-  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/build/builds/get-build-log?view=azure-devops-rest-7.1",
-  "status": 200,
-  "headers": {
-    "content-type": "text/plain"
-  },
-  "body": "2026-12-16T08:01:00Z FAIL src/app.test.ts\n"
-}

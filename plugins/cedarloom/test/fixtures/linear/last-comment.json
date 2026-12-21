@@ -1,9 +1,0 @@
-{
-  "source": "https://linear.app/developers/graphql",
-  "schema": "https://github.com/linear/linear/blob/master/packages/sdk/src/schema.graphql",
-  "status": 200,
-  "headers": { "content-type": "application/json" },
-  "body": {
-    "data": { "issue": { "comments": { "nodes": [{ "body": "Root cause identified in the auth module." }] } } }
-  }
-}

@@ -1,6 +1,0 @@
-{
-  "source": "https://docs.gitlab.com/api/issues/#single-project-issue",
-  "status": 404,
-  "headers": { "content-type": "application/json" },
-  "body": { "message": "404 Issue Not Found" }
-}

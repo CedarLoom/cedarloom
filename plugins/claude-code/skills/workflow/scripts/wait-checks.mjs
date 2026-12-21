@@ -1,0 +1,60 @@
+import { realpathSync } from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { resolveProviders } from "../../../core/config.mjs";
+import { hosted, hostProgram, REPO_NAME, runner } from "../../../core/registry.mjs";
+import { escaped } from "../../../core/policy.mjs";
+import { help } from "../../../core/help.mjs";
+const USAGE = "usage: node wait-checks.mjs <pr> [-R <owner/repo>]";
+const INTERVAL = 3e4;
+const EMPTY_READS = 20;
+const NUMBER = /^[1-9]\d*$/;
+const PASSED = /* @__PURE__ */ new Set(["SUCCESS", "SKIPPED", "NEUTRAL"]);
+class Failed extends Error {
+}
+function read(repository, pr, repo) {
+  try {
+    return repository.pullRequestChecks(pr, repo);
+  } catch (e) {
+    throw new Failed(e.message);
+  }
+}
+function failedLines(checks) {
+  return checks.filter((c) => !PASSED.has(c.conclusion ?? "")).map((c) => escaped(`${c.conclusion === "CANCELLED" ? "cancel" : "fail"}: ${c.workflow ? `${c.workflow} / ` : ""}${c.name}, ${c.runId !== null ? `run ${c.runId}` : c.url || "no link"}`));
+}
+async function main() {
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { repo: { type: "string", short: "R" } } });
+  const [pr = ""] = positionals;
+  if (positionals.length !== 1 || !NUMBER.test(pr) || values.repo !== void 0 && !REPO_NAME.test(values.repo)) throw new Failed(USAGE);
+  const lookup = { project: values.repo === void 0 ? process.cwd() : null, ...values.repo === void 0 ? {} : { repo: values.repo }, skipProject: true };
+  const providers = resolveProviders(lookup);
+  const program = hostProgram("repository", providers.repository);
+  if (!program) throw new Failed(`${providers.repository} CLI not found on PATH`);
+  const repository = hosted(providers, runner({ program, maxBuffer: 16 << 20 })).repository;
+  for (let empty = 0; ; await sleep(INTERVAL)) {
+    const checks = read(repository, pr, values.repo);
+    if (!checks.length && ++empty >= EMPTY_READS) throw new Failed(`no checks reported on pull request ${pr}`);
+    if (!checks.length || checks.some((c) => c.state === "pending")) continue;
+    const failed = failedLines(checks);
+    for (const line of failed) console.log(line);
+    return failed.length ? 1 : 0;
+  }
+}
+const isMain = () => {
+  try {
+    return realpathSync(process.argv[1] ?? "") === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+};
+if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+  main().then((code) => {
+    process.exitCode = code;
+  }, (error) => {
+    const code = error.code;
+    if (!(error instanceof Failed) && code !== "ERR_PARSE_ARGS_UNKNOWN_OPTION" && code !== "ERR_PARSE_ARGS_INVALID_OPTION_VALUE") throw error;
+    console.error(error.message);
+    process.exitCode = 2;
+  });
+}
