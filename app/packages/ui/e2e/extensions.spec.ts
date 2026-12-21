@@ -1,14 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
-import {
-  target,
-  type Answers,
-  viewWith,
-  machine,
-  accessibleInBoth,
-  inBothSchemes,
-  tasksView,
-} from './fixtures.ts';
+import { target, type Answers, viewWith, machine, accessibleInBoth, inBothSchemes, tasksView } from './fixtures.ts';
 import { postsOf } from './posts.ts';
 import { extensionFixture, extensions, stats } from './view-fixtures.ts';
 

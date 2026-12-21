@@ -14,7 +14,7 @@ const WEEK_HOURS = 7 * 24;
 
 // A valid cswap account slot number: a positive base-10 integer string with no leading zero or sign.
 export const CSWAP_ACCOUNT = /^[1-9]\d*$/;
-export function cswapAccount(value: string): string {
+function cswapAccount(value: string): string {
   if (!CSWAP_ACCOUNT.test(value)) throw new Error('usage: --account must be a positive account number');
   return value;
 }
