@@ -1,7 +1,8 @@
 // The mishap log: one Markdown file per cause in the monitor folder; a cause seen again gets one more line under `## Seen`.
 // Usage: node mishap.mts add --slug <cause> --kind <kind> --cost <cost> --who <who> --text <text> [--idea <idea>] [--repo <owner/repo>] | detect
 //        | list [--json] | top <n> [--status <list>] | status <slug> <status> | --help
-import { closeSync, constants, linkSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { closeSync, constants, linkSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +13,7 @@ import { REPO_NAME } from '../core/registry.mts';
 import { stateFolder } from '../core/state.mts';
 import { holds, parsed, readLog } from '../shared/log.mts';
 import { read, type Event } from '../watcher/tasks.mts';
+import { writeFileAtomic } from '../shared/atomic-write.mts';
 
 const KINDS = ['failure', 'correction', 'rule blocked work', 'waste'];
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -143,8 +145,8 @@ function write({ slug, kind, cost, who, text, idea, repo }: Entry, date: string,
       const body = `# ${title}\n\n- When: ${date}\n- Who: ${who}\n- Kind: ${kind}\n- Cost: ${cost}\n- Status: new\n\n${text}\n${idea ? `\nIdea: ${idea}\n` : ''}\n## Seen\n${seen}`;
       if (Buffer.byteLength(body) > MAX_FILE) throw new Refused(`the file would be ${Buffer.byteLength(body)} bytes, over ${MAX_FILE}: shorten --text, --idea, --cost or --who`);
       // The whole file appears at once through a link, so a session that records the same cause meanwhile never reads it half written.
-      const temp = join(dir, `.${slug}.${process.pid}.tmp`);
-      writeFileSync(temp, body);
+      const temp = join(dir, `.${slug}.${randomUUID()}.tmp`);
+      writeFileSync(temp, body, { flag: 'wx', mode: 0o644 });
       try {
         linkSync(temp, file);
         return `new cause: ${file}`;
@@ -257,9 +259,7 @@ function detect(args: string[]) {
   const all = [...failedEnds(read(join(dir, 'tasks.jsonl'))).filter(since), ...redJobs(log).filter(since), ...heldOther(log, mark, now)];
   for (const f of all.sort((a, b) => a.at.localeCompare(b.at))) console.log(`${write(f, f.at.slice(0, 10), true)}: ${f.who}: ${f.cost}`);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const temp = `${markFile}.${process.pid}.tmp`;
-  writeFileSync(temp, `${now}\n`);
-  renameSync(temp, markFile);
+  writeFileAtomic(markFile, `${now}\n`);
 }
 
 // The cause files of dir, most seen first, each with its Seen lines, its status and the status's date.
@@ -313,13 +313,8 @@ function status(args: string[]) {
     if (!now) throw new Refused(`${file}: has no Status line`);
     const [line, was = '', date] = now;
     if (to === 'done' && !(['accepted', 'done'].includes(was.trim()) && date)) throw new Refused(`${slug} is ${was.trim()}: done takes an accepted cause, and keeps its accepted date`);
-    const temp = join(dir, `.${slug}.${process.pid}.tmp`);
-    writeFileSync(temp, `${text.slice(0, now.index)}- Status: ${to} ${to === 'done' ? date : today()}${text.slice(now.index + line.length)}`);
-    try {
-      renameSync(temp, file);
-    } finally {
-      rmSync(temp, { force: true });
-    }
+    // The cause file keeps its mode: the folder may be shared with others.
+    writeFileAtomic(file, `${text.slice(0, now.index)}- Status: ${to} ${to === 'done' ? date : today()}${text.slice(now.index + line.length)}`, { mode: statSync(file).mode & 0o777 });
   });
   console.log(`${slug}: ${to}`);
 }

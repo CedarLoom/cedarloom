@@ -4,14 +4,14 @@
 // prepareJob), its private home and its temp folder. The network is open through CedarLoom's proxy (proxy.mts), or with a list of
 // hosts (sandboxDomains) only those, through srt's own proxy.
 import { spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
-import { accessSync, closeSync, constants, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { posix } from 'node:path';
 import { executable } from '../../core/git.mts';
 import { PROVIDER_ENV } from '../../core/policy.mts';
 import { REPOSITORY_PROVIDERS } from '../tracker/contract.mts';
 import type { Command, SandboxJob, SandboxProvider, Tokens } from './contract.mts';
+import { writeFileAtomic } from '../../shared/atomic-write.mts';
 
 const { basename, dirname, isAbsolute, join, normalize } = posix;
 
@@ -62,15 +62,7 @@ exec /usr/bin/mktemp "$@"
 const appFolder = (dir: string) => join(dir, 'app');
 function writeAppFile(dir: string, name: string, text: string, mode: number) {
   mkdirSync(appFolder(dir), { recursive: true, mode: 0o700 });
-  const fresh = join(appFolder(dir), `${name}.${randomUUID()}`);
-  const fd = openSync(fresh, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, mode);
-  try {
-    try { writeFileSync(fd, text); } finally { closeSync(fd); }
-    renameSync(fresh, join(appFolder(dir), name));
-  } catch (e) {
-    rmSync(fresh, { force: true });
-    throw e;
-  }
+  writeFileAtomic(join(appFolder(dir), name), text, { mode });
 }
 export const writeAppToken = (dir: string, token: string) => writeAppFile(dir, 'token', token, 0o600);
 export const removeAppToken = (dir: string) => rmSync(appFolder(dir), { recursive: true, force: true, maxRetries: 3 });
@@ -317,15 +309,7 @@ function srtEnv(host: NodeJS.ProcessEnv, dir: string, entries: string[], configH
 
 // The settings as <job>/srt.json, mode 600: written to a new file opened without following a link, then renamed into place.
 function writeSettings(dir: string, settings: ReturnType<typeof srtSettings>) {
-  const fresh = join(dir, `srt.json.${randomUUID()}`);
-  const fd = openSync(fresh, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
-  try {
-    try { writeFileSync(fd, `${JSON.stringify(settings, null, 2)}\n`); } finally { closeSync(fd); }
-    renameSync(fresh, join(dir, 'srt.json'));
-  } catch (e) {
-    rmSync(fresh, { force: true });
-    throw e;
-  }
+  writeFileAtomic(join(dir, 'srt.json'), `${JSON.stringify(settings, null, 2)}\n`);
 }
 
 // The job's folders the worker uses, made in the job folder: the private home, with its .claude (the worker's CLAUDE_CONFIG_DIR) and

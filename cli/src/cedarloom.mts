@@ -4,11 +4,12 @@
 // but doctor's cache of the CedarLoom Directory's data and of the day's usage scan (doctor.mts), the status line's counts and the
 // head repository of each run todo read (todo.mts).
 import { spawn, type SpawnSyncOptions } from 'node:child_process';
-import { chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
+import { writeFileAtomic } from './atomic.mts';
 import { run, runLine } from './process.mts';
 import { AGENTS, type Command, type Doc, edit, isObject, keyOf, parse, REPO, same, Usage, USAGE } from './command.mts';
 import { agentIn, agentLine, allowMismatch, agySkillsInstall, below, claudeExtraMarketplaceFile, claudeHasKnownMarketplace, claudeLoadErrors, claudeMarketplaceLocation, claudeUserMarketplaceRef, configIn, configsOf, host, hostEach, installedList, installOf, type Labels, labelsFor, labelsOf, loaderPath, MARKETPLACE, onPath, PACKAGE, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, pluginFolder, pluginInstall, readSkillsPin, REPO_SOURCE, repoConfigOf, type Resolved, resolved, type SkillsPin, stateFolder, userFile, VERSION, versionOf, watcher, watcherAsync, pluginScript, configuredHosts } from './plugin.mts';
@@ -81,16 +82,16 @@ function write(c: Command | Command[], planned?: Buffer | null, quiet = false) {
   } finally {
     rmSync(check, { recursive: true, force: true });
   }
-  // Onto a link's target, so a linked user config (dotfiles, say) stays a link. The project config is replaced in place, through a
-  // temporary file that must not exist yet, so a link the clone holds there is never followed.
+  // Onto a link's target, so a linked user config (dotfiles, say) stays a link. The project config is replaced in place, so a link
+  // the clone holds there is replaced, not followed.
   let target = file;
   if (scope !== 'project') try { target = realpathSync(file); } catch { mkdirSync(dirname(file), { recursive: true, mode: 0o700 }); }
   // config set and setup keep the file they replace, as read above, beside it with its mode; a crash leaves the older backup whole.
   // The new file keeps that mode too, so a config the user made private (it can hold tokens and a signing key) stays private; a
   // user config written for the first time is the user's alone, in a folder created for them alone.
   const backup = (!one || one.name === 'config set') && old ? `${target}.bak` : undefined;
-  if (backup && old) replaceFile(`${backup}.tmp`, backup, old.bytes, scope === 'project', old.mode);
-  replaceFile(`${target}.tmp`, target, next, scope === 'project', old?.mode ?? (scope === 'project' ? undefined : 0o600));
+  if (backup && old) writeFileAtomic(backup, old.bytes, old.mode);
+  writeFileAtomic(target, next, old?.mode ?? (scope === 'project' ? undefined : 0o600));
   if (!quiet) {
     console.log(`written: ${file}`);
     if (backup) console.log(`backup: ${backup}`);
@@ -138,26 +139,6 @@ function triggerOverrides(name: string, login?: string): string[] {
   const project = join(process.cwd(), 'cedarloom.json');
   if (existsSync(project) && lstatSync(project).isFile() && sets(readJson(project))) found.push(`flow.triggers.${name} in ${project}`);
   return found;
-}
-
-// Writes data in full to temporary, which must not exist yet where exclusive, then renames it onto target, so target is never
-// part-written. Only a temporary file this run created is removed, so a failed write leaves none to refuse the next one.
-function replaceFile(temporary: string, target: string, data: string | Buffer, exclusive: boolean, mode?: number) {
-  // Created with its mode, never wider first: a reader that opened it while wider would keep that access. A leftover temporary file
-  // outside the project goes first, as its mode is not ours.
-  if (!exclusive) rmSync(temporary, { force: true });
-  const fd = openSync(temporary, 'wx', mode ?? 0o666);
-  try {
-    try {
-      if (mode !== undefined) fchmodSync(fd, mode);
-      writeFileSync(fd, data);
-      fsyncSync(fd);
-    } finally { closeSync(fd); }
-    renameSync(temporary, target);
-  } catch (e) {
-    rmSync(temporary, { force: true });
-    throw e;
-  }
 }
 
 // Wakes an installed watcher for a poll; the file is written, so a failed wake only delays the change to its next poll.
@@ -379,12 +360,13 @@ async function liveCounts(print: boolean): Promise<Counts | null> {
   const steps = await openSteps((text) => { notRead += 1; warn(text); });
   const summary = { at: new Date().toISOString(), running: watcher<Job[]>('list').filter((j) => j.status === 'running' || j.status === 'taken').length, steps: steps.length, next: next ? whatOf(next) : null };
   const file = statusFile();
-  const own = `${file}.${process.pid}`;
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  writeFileSync(own, JSON.stringify(summary));
-  const line = print ? statusPrint([own]) : null;
-  if (notRead) rmSync(own);
-  else renameSync(own, file);
+  // Counts that were not all read replace no file: the line is made from a copy that goes after it.
+  const scratch = notRead && print ? mkdtempSync(join(tmpdir(), 'cedarloom-')) : undefined;
+  const shown = scratch ? join(scratch, 'status-line.json') : file;
+  if (!notRead || scratch) writeFileAtomic(shown, JSON.stringify(summary));
+  let line: ReturnType<typeof statusPrint> | null;
+  try { line = print ? statusPrint([shown]) : null; } finally { if (scratch) rmSync(scratch, { recursive: true, force: true }); }
   if (line && line.status !== 0) throw new Error(line.stderr || 'the plugin\'s status line failed');
   if (line) process.stdout.write(line.stdout);
   return notRead ? null : summary;

@@ -2,7 +2,7 @@
 // processes, the providers of each repository, owner labels and the read of a repository's default branch and config.
 import { type RunState, type Stage } from '../core/journal.mts';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,6 +32,7 @@ import { type Metric, type Metrics } from '../shared/metrics.mts';
 import { type Event, type RoundGate, type WaitCause } from './tasks.mts';
 import { type DefaultHead, type Green, headState, isRed, type OwnerLists, type Pr, type PushOnly, type Restart, RESTART_SLACK, watchable } from './watch.mts';
 import { processCwds } from './resources.mts';
+import { writeFileAtomic } from '../shared/atomic-write.mts';
 
 // pr: its pull request; left: the head a follow-up's worktree held at a clean end, which its pull request's flow run takes
 // (flow-runner.mts followUpOf); issue: the ready issue a build worker builds; files: a build worker's, the repository's files that issue names (ready.mts filesOf);
@@ -219,8 +220,7 @@ export const commitDate = (repo: string, sha: string) => dates.get(`${repo.toLow
 // Runs fn, a read, change and write of a state file the cedarloom command edits too (queue.json, caps.json), holding that file's lock
 // (core/lock.mts): the other side waits up to 10 seconds, so neither loses the other's change.
 export const edited = <T,>(file: string, fn: () => T): T => withLock(`${file}.lock`, fn, 10_000);
-// A temporary file per process: `start` and the watcher it starts write watcher.json at about the same time.
-export const writeJson = (file: string, value: unknown) => { const tmp = `${file}.${process.pid}.tmp`; writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`); renameSync(tmp, file); };
+export const writeJson = (file: string, value: unknown) => writeFileAtomic(file, `${JSON.stringify(value, null, 2)}\n`);
 export const readJson = <T,>(file: string, empty: T): T => { try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return empty; throw e; } };
 // jobs.json's records (all), and those of them that name a session provider (jobs). A record without one names nothing to check, stop
 // or clean it with: it is left out, and the poll drops it from the file with a log line (cycle).

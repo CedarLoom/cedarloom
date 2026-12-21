@@ -7,7 +7,7 @@
 // environment, timeout, output cap and schema check, or a check at a flow point (core/point-step.mts), prints a view's data (views.mts),
 // or removes one. Only ext run and ext view execute extension code.
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync } from 'node:fs';
 import { devNull } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -25,6 +25,7 @@ import { escapeLines, runExtensionCommand, safeJson } from './run.mts';
 import { forgetViews, hasKeptViews, viewData } from './views.mts';
 import { hasNonFiniteNumber, hasSecretSchema, schemaErrors, validateSchema } from './schema.mts';
 import { MAX_JSON_FILE_BYTES, readRegularJsonFile, storeLock, verifyStoreDir } from './verify.mts';
+import { writeFileAtomic } from '../shared/atomic-write.mts';
 
 const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> [--commit <sha>] | revoke <id> <action> | run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>';
 const VIEW_USAGE = 'ext view <id> <view> [--json]';
@@ -122,13 +123,7 @@ function readRecords(store: string): Record<string, ExtensionRecord> {
 
 function writeRecords(store: string, records: Record<string, ExtensionRecord>): void {
   const file = recordsPath(store);
-  const tmp = `${file}.${randomUUID()}.tmp`;
-  try {
-    writeFileSync(tmp, `${JSON.stringify(records, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
-    renameSync(tmp, file);
-  } finally {
-    rmSync(tmp, { force: true });
-  }
+  writeFileAtomic(file, `${JSON.stringify(records, null, 2)}\n`);
 }
 
 // settings.json (each extension's setting values) or grants.json (each extension's actions the app runs without asking, each with
@@ -158,13 +153,7 @@ function writeMap(realStore: string, name: StoreMap, map: Record<string, Record<
     fail(`${name}: larger than ${MAX_JSON_FILE_BYTES} bytes`);
   }
   const file = join(realStore, name);
-  const tmp = `${file}.${randomUUID()}.tmp`;
-  try {
-    writeFileSync(tmp, payload, { flag: 'wx', mode: 0o600 });
-    renameSync(tmp, file);
-  } finally {
-    rmSync(tmp, { force: true });
-  }
+  writeFileAtomic(file, payload);
 }
 
 // The transports a fetch of a URL of scheme may use. git checks GIT_ALLOW_PROTOCOL after the user's url.<base>.insteadOf rewrites, and

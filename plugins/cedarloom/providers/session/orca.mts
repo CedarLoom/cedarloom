@@ -3,7 +3,7 @@
 // | continue <job> --agent <agent> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--brief-file <path>]
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { agent, workerOf, type Worker } from '../agent/contract.mts';
@@ -16,6 +16,7 @@ import type { Capabilities, SessionLink, Status } from './contract.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 import { VERDICTS } from '../../core/verdict.mts';
 import { GATE_LOG, POINT_FILES } from '../../core/point-step.mts';
+import { writeFileAtomic } from '../../shared/atomic-write.mts';
 
 // nudged: nudge sent the worker its one nudge.
 // given: the worktree is its caller's (start --worktree), when the job took it (ISO): cleanup closes the worker's terminal, removes the
@@ -71,8 +72,7 @@ const readJob = (id: string): Job => {
 };
 const writeJob = (job: Job) => {
   const dir = join(jobsDir(), job.job);
-  writeFileSync(join(dir, 'job.json.tmp'), `${JSON.stringify(job, null, 2)}\n`);
-  renameSync(join(dir, 'job.json.tmp'), join(dir, 'job.json'));
+  writeFileAtomic(join(dir, 'job.json'), `${JSON.stringify(job, null, 2)}\n`);
 };
 
 // The worker's terminal: Orca keeps its pane key (<tab>:<leaf>) while the handle changes with each Orca start.

@@ -10,7 +10,7 @@
 //   status  prints the server's record and whether it answers now
 import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { chmodSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, openSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -20,6 +20,7 @@ import { help } from '../../core/help.mts';
 import { stateFolder } from '../../core/state.mts';
 import { GPUS } from '../batch/colab.mts';
 import { running, startTime } from '../../core/lock.mts';
+import { writeFileAtomic } from '../../shared/atomic-write.mts';
 
 export const DEFAULT_MODEL = 'Qwen/Qwen3.8-27B-FP8';
 export const PORT = 18_000;
@@ -46,19 +47,11 @@ const paths = (env: NodeJS.ProcessEnv) => {
 const readServer = (env: NodeJS.ProcessEnv): Server | null => {
   try { return JSON.parse(readFileSync(paths(env).server, 'utf8')) as Server; } catch { return null; }
 };
-const writeServer = (env: NodeJS.ProcessEnv, server: Server) => writeFileSync(paths(env).server, JSON.stringify(server, null, 2), { mode: 0o600 });
+const writeServer = (env: NodeJS.ProcessEnv, server: Server) => writeFileAtomic(paths(env).server, JSON.stringify(server, null, 2));
 // Replace the key file atomically with mode 600 so OpenCode's {file:...} reference never sees a missing or half-written file.
 function writeKey(p: ReturnType<typeof paths>, value: string) {
   mkdirSync(p.dir, { recursive: true, mode: 0o700 });
-  const tmp = `${p.key}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
-  try {
-    writeFileSync(tmp, value, { flag: 'wx', mode: 0o600 });
-    chmodSync(tmp, 0o600);
-    renameSync(tmp, p.key);
-  } catch (e) {
-    rmSync(tmp, { force: true });
-    throw e;
-  }
+  writeFileAtomic(p.key, value);
 }
 
 // The last line of a failed call's error, where a Python CLI and ssh put the message.
@@ -130,7 +123,7 @@ type Options = { gpus?: string[]; context?: number; signal?: AbortSignal };
 export async function up(model: string = DEFAULT_MODEL, env: NodeJS.ProcessEnv = process.env, options: Options = {}) {
   const p = paths(env), started = startTime(process.pid);
   mkdirSync(p.dir, { recursive: true, mode: 0o700 });
-  if (started) writeFileSync(p.up, JSON.stringify({ pid: process.pid, started }), { mode: 0o600 });
+  if (started) writeFileAtomic(p.up, JSON.stringify({ pid: process.pid, started }));
   try { return await start(model, env, options); } finally { rmSync(p.up, { force: true }); }
 }
 
