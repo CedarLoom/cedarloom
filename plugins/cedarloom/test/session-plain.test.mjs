@@ -8,6 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { codexHome } from './codex-home.mjs';
 import { clonedRepo, gitAt, initRepo, plainJob } from './git-repo.mjs';
+import { killGroup } from './leftovers.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
 const { boxJobOf, cloneOriginUrl, pluginDirs } = await import('../providers/session/plain.mts');
@@ -875,7 +876,7 @@ echo $! > '${child}'
   assert.equal(r.status, 0, r.stderr);
   const { job } = JSON.parse(r.stdout);
   const { pid } = JSON.parse(readFileSync(join(root, 'state', 'cedarloom', 'session', 'plain', job, 'job.json'), 'utf8'));
-  t.after(() => { try { process.kill(-pid, 'SIGKILL'); } catch { /* gone */ } });
+  t.after(() => killGroup(pid));
   const alive = () => { try { process.kill(-pid, 0); return true; } catch { return false; } };
   let out;
   for (let i = 0; i < 100 && (out = JSON.parse(spawnSync(process.execPath, [SCRIPT, 'status', job], { env, encoding: 'utf8' }).stdout)).status === 'running'; i++) await sleep(100);
@@ -897,7 +898,7 @@ sleep 300 >/dev/null 2>&1 &
   assert.equal(r.status, 0, r.stderr);
   const { job } = JSON.parse(r.stdout);
   const { pid } = JSON.parse(readFileSync(join(root, 'state', 'cedarloom', 'session', 'plain', job, 'job.json'), 'utf8'));
-  t.after(() => { try { process.kill(-pid, 'SIGKILL'); } catch { /* gone */ } });
+  t.after(() => killGroup(pid));
   const alive = () => { try { process.kill(-pid, 0); return true; } catch { return false; } };
   let out;
   for (let i = 0; i < 100 && (out = JSON.parse(spawnSync(process.execPath, [SCRIPT, 'status', job], { env, encoding: 'utf8' }).stdout)).status === 'running'; i++) await sleep(100);
