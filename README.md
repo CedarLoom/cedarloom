@@ -88,7 +88,7 @@ How an issue moves, step by step: [Lifecycle](https://cedarloom.github.io/cedarl
 
 If something fails:
 
-- Node.js older than 22.18.0: the plugin scripts exit with `ERR_UNKNOWN_FILE_EXTENSION`. The question tool, plan mode and every shell call stay refused (in Codex and Antigravity the shell calls go ahead unchecked by the guard).
+- Node.js older than 22.18.0: the plugin scripts exit with `ERR_UNKNOWN_FILE_EXTENSION`. The question tool, plan mode and every shell call stay refused (in Antigravity, and in a Codex that predates its `onFailure` setting, the shell calls go ahead unchecked by the guard).
 - Node.js 23.6.0 to 24.2.x runs the scripts but is not supported: it prints an extra two-line `ExperimentalWarning` before each error.
 - Node.js does not run these files from a path that contains a `node_modules` folder, so keep the plugin out of one.
 

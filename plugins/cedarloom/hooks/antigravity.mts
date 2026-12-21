@@ -60,7 +60,8 @@ if (script === '--away') {
     // Antigravity has one start event; the scripts match it as a start.
     ...(event === 'SessionStart' ? { source: 'startup' } : {}),
     // No input field tells an unattended run apart, so the question switch reads every session as one a person answers in.
-    ...(event === 'PreToolUse' ? { tool_name: call?.name, tool_input: { command: call?.args?.CommandLine }, permission_mode: 'default' } : {}),
+    // run_command's CommandLine is the shell command, write_file's and edit_file's Path the file the guard judges.
+    ...(event === 'PreToolUse' ? { tool_name: call?.name, tool_input: { command: call?.args?.CommandLine, file_path: call?.args?.Path }, permission_mode: 'default' } : {}),
   };
   const out = runScript(script, args, mapped, folder ?? process.cwd());
   const hook = out.hookSpecificOutput ?? {};
