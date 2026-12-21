@@ -267,7 +267,15 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     assert.deepEqual(call('reviewersAt', repo, 22, BASE_SHA), []);
     call('requestReviewers', repo, 22, { users: ['bob@example.com'], teams: ['CoreTeam'] });
     assert.equal(call('reviews', repo, 22, true)[0].state, 'APPROVED');
-    assert.equal(call('reviewComments', repo, 22, true).length, 4);
+    // Pull request 22's threads hold its comments and review comments; no read reaches work item 22.
+    const before = calls.length;
+    const comments = call('pullRequestComments', repo, 22, true);
+    const reviewComments = call('reviewComments', repo, 22, true);
+    // Thread 103 is on no file, threads 101 and 102 are; system thread 104 is neither.
+    assert.deepEqual(comments.map((c) => c.body), ['Already resolved']);
+    assert.deepEqual(reviewComments.map((c) => c.thread), ['101', '102', '102']);
+    assert.deepEqual(call('pullRequestLabelEvents', repo, 22, true), []);
+    assert.ok(calls.slice(before).every((c) => c.url.includes('/pullrequests/22/threads')), calls.slice(before).map((c) => c.url).join('\n'));
     const threads = call('unresolvedThreads', repo, 22);
     assert.equal(threads.length, 2);
     assert.equal(threads[0].id, 'azure:acme/web/app#22:101');

@@ -202,8 +202,9 @@ const RUN = '{id, name, path, workflowId: .workflow_id, event, status, conclusio
 const ALERTS: Record<AlertKind, string> = { dependabot: 'dependabot/alerts?state=open', 'code-scanning': 'code-scanning/alerts?state=open', 'secret-scanning': 'secret-scanning/alerts?state=open&hide_secret=true' };
 // A REST review or review comment as a Post, its time from at.
 const POST = (at: string) => `{author: .user.login, association: .author_association, body: (.body // ""), at: ${at}, url: .html_url}`;
-// The path of a pull request's reviews or review comments.
+// The path of a pull request's reviews or review comments, and of its comments or events, which GitHub keeps on the issue of its number.
 const TEXTS = (repo: string, n: number, list: string) => `repos/${repo}/pulls/${n}/${list}`;
+const ISSUE_TEXTS = (repo: string, n: number, list: string) => `repos/${repo}/issues/${n}/${list}`;
 
 // A GitHub repository's name: owner/repo, with no . or .. as the repository.
 const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
@@ -266,7 +267,7 @@ export const github = (run: Run): RepositoryProvider => {
   const graphql = (query: string, variables: Record<string, string | number> = {}, read: { paginate?: boolean; jq?: string } = {}) => gh('api', 'graphql', ...(read.paginate ? ['--paginate'] : []), '-f', `query=${query}`,
     ...Object.entries(variables).flatMap(([k, v]) => [typeof v === 'number' ? '-F' : '-f', `${k}=${v}`]), ...(read.jq === undefined ? [] : ['--jq', read.jq]));
   const nodeId = (repo: string, n: number) => gh('pr', 'view', String(n), '-R', repo, '--json', 'id', '--jq', '.id').trim();
-  const texts = <T,>(repo: string, n: number, list: string, jq: string, cached: boolean) => (cached ? conditional<T>(run, TEXTS(repo, n, list), jq) : parsed<T>(gh('api', TEXTS(repo, n, list), '--paginate', '--jq', jq)));
+  const texts = <T,>(path: string, jq: string, cached: boolean) => (cached ? conditional<T>(run, path, jq) : parsed<T>(gh('api', path, '--paginate', '--jq', jq)));
   const provider: RepositoryProvider = {
     ...githubLinks,
     login: () => gh('api', 'user', '--jq', '.login').trim(),
@@ -402,9 +403,11 @@ export const github = (run: Run): RepositoryProvider => {
     requestedReviewers: (repo, n) => JSON.parse(gh('api', `repos/${repo}/pulls/${n}/requested_reviewers`, '--jq', '{users: [.users[].login], teams: [.teams[].slug]}')) as { users: string[]; teams: string[] },
     reviewersAt: (repo, n, head) => listed(gh('api', '--paginate', `repos/${repo}/pulls/${n}/reviews?per_page=100`, '--jq', `.[] | select(.commit_id == "${head}" and (.state == "APPROVED" or .state == "CHANGES_REQUESTED")) | .user.login // empty`)),
     requestReviewers: (repo, n, { users, teams }) => { gh('api', '-X', 'POST', `repos/${repo}/pulls/${n}/requested_reviewers`, ...users.flatMap((u) => ['-f', `reviewers[]=${u}`]), ...teams.flatMap((t) => ['-f', `team_reviewers[]=${t}`])); },
-    reviews: (repo, n, cached) => texts(repo, n, 'reviews', `.[] | ${POST('.submitted_at')} + {state}`, cached),
+    reviews: (repo, n, cached) => texts(TEXTS(repo, n, 'reviews'), `.[] | ${POST('.submitted_at')} + {state}`, cached),
     // A reply names its thread's opening comment as in_reply_to_id.
-    reviewComments: (repo, n, cached) => texts(repo, n, 'comments', `.[] | ${POST('.created_at')} + {thread: ((.in_reply_to_id // .id) | tostring), bot: (.user.type == "Bot"), path: (.path // null), line: (.original_line // .line // null), commit: (.original_commit_id // null)}`, cached),
+    reviewComments: (repo, n, cached) => texts(TEXTS(repo, n, 'comments'), `.[] | ${POST('.created_at')} + {thread: ((.in_reply_to_id // .id) | tostring), bot: (.user.type == "Bot"), path: (.path // null), line: (.original_line // .line // null), commit: (.original_commit_id // null)}`, cached),
+    pullRequestComments: (repo, n, cached) => texts(ISSUE_TEXTS(repo, n, 'comments'), `.[] | ${POST('.created_at')}`, cached),
+    pullRequestLabelEvents: (repo, n, cached) => texts(ISSUE_TEXTS(repo, n, 'events'), '.[] | select((.event == "labeled" or .event == "unlabeled") and .label.name != null) | {event, label: .label.name, at: .created_at}', cached),
     unresolvedThreads: (repo, n) => {
       const { owner, name } = ownerName(repo ?? HERE);
       return parsed(gh('api', 'graphql', '--paginate', '-f', `query=${THREADS}`, ...(repo ? ['-f', `owner=${owner}`, '-f', `name=${name}`] : ['-F', `owner=${owner}`, '-F', `name=${name}`]), '-F', `n=${n}`, '--jq', UNRESOLVED));

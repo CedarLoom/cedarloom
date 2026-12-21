@@ -6,7 +6,7 @@ A provider is one interchangeable integration of one capability: the agent CLI a
 
 A supported provider runs in CedarLoom's own tests and on real accounts. An experimental one keeps its contract against responses recorded from the vendor's documentation, never against a live account: `cedarloom config show`, `cedarloom doctor` and `cedarloom setup` mark it `(experimental)`, and the watcher logs it once per repository ([Config](../watcher/config.md#keys)).
 
-Repository providers (branches, pull requests, checks and merges) and issue providers (issues, their labels, comments and blockers):
+Repository providers (branches, pull requests with their labels and comments, checks and merges) and issue providers (issues, their labels, comments and blockers):
 
 | Provider | Status | Repository | Issues | Self-hosted |
 |---|---|---|---|---|
