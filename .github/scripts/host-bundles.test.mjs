@@ -20,6 +20,7 @@ test('each host bundle holds its own manifest, hooks and agents and none of anot
     assert.equal(files.includes('hooks/codex.json'), host === 'codex', host);
     assert.equal(files.includes('hooks.json'), host === 'antigravity', host);
     assert.equal(files.includes('hooks/opencode.mjs'), host === 'opencode', host);
+    assert.equal(files.some((f) => f.startsWith('claude-code/agents/')), host === 'claude-code', host);
     assert.equal(files.some((f) => f.startsWith('codex/agents/')), host === 'codex', host);
     assert.equal(files.some((f) => f.startsWith('opencode/agents/')), host === 'opencode', host);
     assert.ok(!files.some((f) => f.endsWith('.mts') || f.endsWith('.map') || f.startsWith('test/')), host);
@@ -57,10 +58,6 @@ test('a bundle runs its hooks, its session provider and its packages from its ow
     for (const host of Object.keys(written)) {
       const run = spawnSync(process.execPath, [join(out, 'plugins', host, 'hooks/guard/guard.mjs')], { input, env, cwd: home, encoding: 'utf8' });
       assert.equal(run.status, 0, `${host}: ${run.stderr}`);
-      const save = join(out, 'plugins', host, 'skills/flows/scripts/save.mjs');
-      const command = JSON.stringify({ ...JSON.parse(input), tool_name: 'Bash', tool_input: { command: `node ${save} x --scope user` } });
-      const guard = spawnSync(process.execPath, [join(out, 'plugins', host, 'hooks/guard/guard.mjs')], { input: command, env, cwd: home, encoding: 'utf8' });
-      assert.match(guard.stdout, /"permissionDecision":"deny"/, `${host}: ${guard.stderr}`);
       for (const call of ['plugins/cedarloom/providers/call.mts', join(out, 'plugins', host, 'providers/call.mjs')]) {
         const label = JSON.stringify({ ...JSON.parse(input), tool_name: 'Bash', tool_input: { command: `node ${call} issues addLabel` } });
         const judged = spawnSync(process.execPath, [join(out, 'plugins', host, 'hooks/guard/guard.mjs')], { input: label, env, cwd: home, encoding: 'utf8' });

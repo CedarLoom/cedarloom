@@ -73,13 +73,17 @@ function machine(plan, more = {}) {
 }
 
 // A CedarLoom repository whose plugin folder's VERSION reads one at the tag v1 (manifest version 1.0.0) and two on main (2.0.0),
-// each with a config loader that reads any user config, where its hooks/claude-code.json names it; on the branch old, its loader
-// refuses every user config; on the branch broken, its manifest does not parse.
+// each with a config loader that reads any user config, where its hooks/claude-code.json names it, and an agent-files.mjs that adds
+// " hosts", read with yaml, to VERSION; on the branch old, its loader refuses every user config; on the branch broken, its manifest does not parse; on
+// the branch ancient, it has no agent-files.mjs. The tag plugin-v3.0.0 holds the release bundle plugins/claude-code, VERSION bundle,
+// whose hooks start config.mjs.
 function cedarloom() {
   const source = mkdtempSync(join(tmpdir(), 'bench-cedarloom-'));
   const plugin = join(source, 'plugins', 'cedarloom');
   const git = (...args) => execFileSync('git', ['-C', source, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' });
   git('init', '-q', '-b', 'main');
+  mkdirSync(join(source, '.github', 'scripts'), { recursive: true });
+  writeFileSync(join(source, '.github', 'scripts', 'agent-files.mjs'), "import { appendFileSync } from 'node:fs';\nimport { parse } from 'yaml';\nappendFileSync('plugins/cedarloom/VERSION', ` ${parse('a: hosts').a}`);\n");
   mkdirSync(join(plugin, '.claude-plugin'), { recursive: true });
   mkdirSync(join(plugin, 'lib'), { recursive: true });
   mkdirSync(join(plugin, 'hooks'));
@@ -98,7 +102,22 @@ function cedarloom() {
   git('checkout', '-q', '-b', 'broken', 'main');
   writeFileSync(join(plugin, '.claude-plugin', 'plugin.json'), '{"name":\n');
   git('commit', '-q', '-am', 'broken');
-  git('checkout', '-q', 'main');
+  git('checkout', '-q', '-b', 'ancient', 'main');
+  git('rm', '-q', '.github/scripts/agent-files.mjs');
+  git('commit', '-q', '-m', 'ancient');
+  git('checkout', '-q', '--orphan', 'ref');
+  git('rm', '-q', '-r', '--cached', '.');
+  const bundle = join(source, 'plugins', 'claude-code');
+  mkdirSync(join(bundle, '.claude-plugin'), { recursive: true });
+  mkdirSync(join(bundle, 'hooks'));
+  writeFileSync(join(bundle, 'VERSION'), 'bundle');
+  writeFileSync(join(bundle, '.claude-plugin', 'plugin.json'), '{"name":"cedarloom","version":"3.0.0"}\n');
+  writeFileSync(join(bundle, 'hooks', 'claude-code.json'), JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/config.mjs', '.', '--hook'] }] }] } }));
+  writeFileSync(join(bundle, 'config.mjs'), 'process.stdout.write(\'{"features":{"rules":true}}\');\n');
+  git('add', 'plugins/claude-code');
+  git('commit', '-q', '-m', 'bundle');
+  git('-c', 'tag.gpgSign=false', 'tag', '-a', '-m', 'plugin-v3.0.0', 'plugin-v3.0.0');
+  git('checkout', '-q', '-f', 'main');
   return source;
 }
 
@@ -349,23 +368,25 @@ test('bench: the matrix of two configurations on three tasks', () => {
 
 test('bench: version columns, one per configuration pinned to a CedarLoom ref, each worker on its plugin folder', async () => {
   const { repo, suite, plugins } = machine('pass,pass');
-  const pinned = { ...suite, configurations: [{ ...CLAUDE, version: 'v1' }, { ...CLAUDE, version: 'main' }] };
+  const pinned = { ...suite, configurations: [{ ...CLAUDE, version: 'v1' }, { ...CLAUDE, version: 'main' }, { ...CLAUDE, version: 'v3.0.0' }] };
   const { runs, stopped } = await runSuite(pinned, { repo, k: 1, log: () => {}, source: cedarloom() });
   assert.equal(stopped, null);
-  assert.deepEqual(plugins(), ['one', 'two']);
-  assert.equal(matrix(pinned, 'dev', runs).split('\n')[0], 'TASK (dev)  claude/opus/high/full@v1  claude/opus/high/full@main');
+  assert.deepEqual(plugins(), ['one hosts', 'two hosts', 'bundle']);
+  assert.equal(matrix(pinned, 'dev', runs).split('\n')[0], 'TASK (dev)  claude/opus/high/full@v1  claude/opus/high/full@main  claude/opus/high/full@v3.0.0');
 });
 
 test('bench: version refused, for its cell alone, when the ref does not resolve, Claude Code does not load it or its loader refuses the user config', async () => {
   const { repo, suite, plugins } = machine('pass');
-  const pinned = { ...suite, configurations: [CLAUDE, { ...CLAUDE, version: 'nope' }, { ...CLAUDE, version: 'old' }, { ...CLAUDE, version: 'broken' }] };
+  const pinned = { ...suite, configurations: [CLAUDE, { ...CLAUDE, version: 'nope' }, { ...CLAUDE, version: 'old' }, { ...CLAUDE, version: 'broken' }, { ...CLAUDE, version: 'ancient' }, { ...CLAUDE, version: 'v9.0.0' }] };
   const { runs, stopped, refused } = await runSuite(pinned, { repo, k: 1, log: () => {}, source: cedarloom() });
   assert.equal(stopped, null);
   assert.deepEqual(plugins(), ['installed']);
   assert.match(refused.get('claude/opus/high/full@nope'), /nope/);
   assert.match(refused.get('claude/opus/high/full@old'), /features\.bench: unknown key/);
   assert.match(refused.get('claude/opus/high/full@broken'), /does not load it as cedarloom@inline/);
-  assert.match(matrix(pinned, 'dev', runs, refused).split('\n')[1], /^add done +1\/1 200t \d+s +refused +refused +refused$/);
+  assert.match(refused.get('claude/opus/high/full@ancient'), /^ancient has no \.github\/scripts\/agent-files\.mjs/);
+  assert.match(refused.get('claude/opus/high/full@v9.0.0'), /as plugin-v9\.0\.0, its generated tag/);
+  assert.match(matrix(pinned, 'dev', runs, refused).split('\n')[1], /^add done +1\/1 200t \d+s +refused +refused +refused +refused +refused$/);
 });
 
 test('bench: each line names its suite run\'s start and planned runs', async () => {

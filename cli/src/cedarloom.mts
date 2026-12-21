@@ -834,25 +834,19 @@ async function update() {
           }
           return useUpdate ? extraFile : undefined;
         };
-        // A cedarloom marketplace at a release tag, a source tag v<x.y.z> or a generated plugin-v<x.y.z>, moves to this release; one
-        // that follows a branch such as the README's #stable stays on it.
-        const extraFile = refreshMarket(MARKETPLACE, REPO_SOURCE, tag, undefined, /^(?:plugin-)?v\d+\.\d+\.\d+$/);
+        // A cedarloom marketplace at a generated plugin-v<x.y.z> moves to this release; one that follows a branch such as the
+        // README's #stable stays on it.
+        const extraFile = refreshMarket(MARKETPLACE, REPO_SOURCE, tag, undefined, /^plugin-v\d+\.\d+\.\d+$/);
         const marketLoc = claudeMarketplaceLocation(MARKETPLACE);
         const targetPin = readSkillsPin(marketLoc ? join(marketLoc, 'plugins', 'claude-code') : installOf('claude')?.folder);
         // The skills marketplace moves to the release the plugin requires: one that follows another ref, such as the README's
         // #stable, serves skills releases outside the plugin's range, and Claude Code then refuses to load the plugin.
         const skillsRef = `v${targetPin.version}`;
         const skillsExtraFile = refreshMarket(targetPin.marketplace, targetPin.repo, skillsRef, true);
-        // The per-skill plugins the skills marketplace served before its one bundle, which Claude Code keeps installed.
-        const records = (readJson(installedList()) as { plugins?: Record<string, { scope?: string }[]> } | undefined)?.plugins ?? {};
-        const retired = targetPin.skills
-          .map((name) => `${PLUGIN}-${name}@${targetPin.marketplace}`)
-          .filter((id) => Object.hasOwn(records, id) && Array.isArray(records[id]) && records[id].some((install) => install.scope === 'user'));
         // A host the config names without an install takes one; its dependency, the skills bundle, comes with it.
         const cmds: { args: string[]; optional?: true }[] = [
           { args: ['plugin', installOf('claude') === undefined ? 'install' : 'update', `${PLUGIN}@${MARKETPLACE}`, '--scope', 'user'] },
           { args: ['plugin', 'update', `${targetPin.bundle}@${targetPin.marketplace}`, '--scope', 'user'], optional: true },
-          ...retired.map((id) => ({ args: ['plugin', 'uninstall', id, '--scope', 'user'], optional: true as const })),
         ];
         for (const { args, optional } of cmds) {
           const out = run(bin, args, claudeOpts);
@@ -1473,9 +1467,9 @@ async function main(c: Command) {
     case 'merge steps': return mergeSteps();
     case 'watch list': return watchList(c.json);
     case 'report': return usageReport(c);
-    // The plugin's lint prints its findings and exits 0, 1 on an error or 2 on a usage error; its status is this command's.
+    // The skills linter prints its findings and exits 0, 1 on an error or 2 on a usage error; its status is this command's.
     case 'lint': {
-      const out = run(process.execPath, [pluginScript('lint.mts'), c.path, ...(c.json ? ['--json'] : [])], { maxBuffer: 2 ** 30 });
+      const out = run(process.execPath, [pluginScript('core', 'skill-run.mts'), 'audit', 'lint.mts', c.path, ...(c.json ? ['--json'] : [])], { maxBuffer: 2 ** 30 });
       process.stdout.write(out.stdout);
       if (out.stderr) console.error(out.stderr);
       process.exitCode = out.status;
@@ -1593,7 +1587,7 @@ async function main(c: Command) {
       return c.json ? console.log(JSON.stringify(o, null, 2)) : printOverview(o);
     }
     case 'config show': {
-      const out = run(process.execPath, [loaderPath(), process.cwd(), ...(c.json ? ['--json'] : [])], { stdio: 'inherit' });
+      const out = run(process.execPath, [loaderPath(), process.cwd(), '--models', ...(c.json ? ['--json'] : [])], { stdio: 'inherit' });
       process.exitCode = out.status;
       return;
     }
