@@ -1188,7 +1188,7 @@ test('config: flow key rename: a trigger names its flow in flow and the default 
 });
 
 // The rule every config ends with: critical work keeps the full flow.
-const SHIPPED = { when: { risk: ['critical'] }, template: 'builtin/build', layer: 'user' };
+const SHIPPED = { when: { risk: ['critical'] }, template: 'builtin/build', layer: 'default' };
 
 test('config: flow.select takes the rules of every layer, the later layer\'s first, and refuses a malformed rule in any layer and a project rule\'s step', () => {
   const at = setup({
