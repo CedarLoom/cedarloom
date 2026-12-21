@@ -40,7 +40,7 @@ test('config skills: the triggers and flows scripts refuse an invalid change wit
   assert.match(noEntry.stderr, /missing/);
   const saved = run('flows/scripts/save.mts', ['-', '--expect', 'none'], JSON.stringify(flow));
   assert.equal(saved.status, 0, saved.stderr);
-  assert.deepEqual([JSON.parse(saved.stdout).id, JSON.parse(saved.stdout).previousPlanHash, JSON.parse(saved.stdout).file], ['quick', null, join(home, 'config', 'cedarloom', 'flows', 'quick.flow.json')]);
+  assert.deepEqual([JSON.parse(saved.stdout).id, JSON.parse(saved.stdout).previousPlanHash, JSON.parse(saved.stdout).file], ['quick', null, join(repo, '.cedarloom', 'flows', 'quick.flow.json')]);
 
   const badRule = run('flows/scripts/save.mts', ['--select', '-'], JSON.stringify([{ when: { risk: ['urgent'] }, template: 'quick' }]));
   assert.equal(badRule.status, 1);

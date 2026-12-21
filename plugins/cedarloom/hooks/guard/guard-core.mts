@@ -10,7 +10,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
 import { hookConfig } from '../../core/hook-config.mts';
 import { type Guarded, ownerSetting } from '../../core/config.mts';
-import { ownerFiles } from '../../core/state.mts';
+import { ownerFiles, ownerFolders } from '../../core/state.mts';
 import { logRemoval } from '../../core/removal-log.mts';
 import { actionOf, type ActionEntry, logActions } from './action-log.mts';
 import { OPERATIONS } from '../../providers/call.mts';
@@ -43,6 +43,8 @@ const WRAPPERS = new Map(Object.entries({
 // Programs that run a package's command or a script file named after them: cedarloom's, as cedarloom merge (CLI_FILES), or ext.mts (EXT_FILES).
 const RUNNERS = new Set(['node', 'tsx', 'npx', 'bunx', 'pnpm', 'npm', 'yarn', 'bun', 'deno']);
 const CLI_FILES = new Set(['cedarloom', 'cedarloom.mts', 'cedarloom.mjs', 'cedarloom.js']);
+// The flows skill's script that saves a template, by the end of its path: a copy elsewhere is any script, which the guard cannot read.
+const FLOW_SAVE_FILE = /(?:^|\/)skills\/flows\/scripts\/save\.mts$/;
 // The cedarloom command's host call script, which a runner runs by its path (callCategory).
 const CALL_FILE = 'call.mts';
 const EXT_FILES = new Set(['ext.mts', 'ext.mjs', 'ext.js']);
@@ -505,6 +507,13 @@ function guarded(words: string[], depth: number): string[][] {
         pushWithNpmVariants(['cedarloom'], rest.slice(next), npmEnd - next);
         if (npmLike && k < npmEnd && next > k + 1) pushWithNpmVariants(['cedarloom'], rest.slice(k + 1), npmEnd - (k + 1));
       }
+      // The flows skill's save.mts saves a template as cedarloom flow save does (project unless it names another scope), its words read
+      // as that call's. Its --select form sets flow.select, which is no owner setting, through cedarloom config set.
+      if (FLOW_SAVE_FILE.test(w)) {
+        const args = rest.slice(k + 1);
+        const options = args.includes('--') ? args.slice(0, args.indexOf('--')) : args;
+        if (!options.includes('--select')) out.push(['cedarloom', 'flow', 'save', ...args.map((a) => (/[$`]/.test(a) ? a + FILLED : a))]);
+      }
       if (EXT_FILES.has(program(w))) {
         let next = k + 1;
         while (rest[next]?.startsWith('-')) next += 1;
@@ -611,6 +620,13 @@ function cliCategory(args: string[]) {
     if (scope?.includes(FILLED) || key.includes(FILLED)) return CLI_SETTINGS;
     if (args[0] === 'config' && scope !== 'project' && ownerSetting(key.split('.'))) return CLI_SETTINGS;
     if (scope !== 'project' && held(CONFIG_EDIT)) return CONFIG_EDIT;
+  }
+  // A user template names commands the watcher runs on this machine: only the owner saves or deletes one (project is save's default).
+  if (args[0] === 'flow' && (args[1] === 'save' || args[1] === 'delete' || (args[1] ?? '').includes(FILLED))) {
+    // Every --scope counts, as a parser may take any of them (Node's the last).
+    const rest = args.slice(2);
+    const scopes = rest.flatMap((a, i) => (a === '--scope' ? [rest[i + 1]] : a.startsWith('--scope=') ? [a.slice('--scope='.length)] : []));
+    if (scopes.some((scope) => scope === undefined || scope === 'user' || scope.includes(FILLED))) return CLI_SETTINGS;
   }
   if (args[0] === 'model' && !['choices', 'list'].includes(args.slice(1).find((a) => a !== '--json') ?? 'list')) return CLI_MODEL;
   if (args[0] === 'ext' && (args[1] === 'approve' || args[1] === 'grant')) return CLI_EXT_APPROVE;
@@ -730,14 +746,21 @@ async function refusal(command: string, allow: (action: Guarded) => boolean, con
 // folder (cd to the first part, then the rest).
 const home = (env: NodeJS.ProcessEnv) => env['HOME'] || homedir();
 const below = (path: string, from: string) => { const rel = relative(from, path); return rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel : null; };
-const XDG_NAMES = [/(?:\.config|XDG_CONFIG_HOME)\}?\/cedarloom\/cedarloom\.json/, /(?:\.local\/state|XDG_STATE_HOME)\}?\/cedarloom\/watcher\/overrides\.json/];
+// Matched against the command folded as fold folds it.
+const XDG_NAMES = [/(?:\.config|xdg_config_home)\}?\/cedarloom\/cedarloom\.json/i, /(?:\.config|xdg_config_home)\}?\/cedarloom\/flows(?![\w.-])/i, /(?:\.local\/state|xdg_state_home)\}?\/cedarloom\/watcher\/overrides\.json/i];
+// A path as the disk compares it: case-blind but on Linux, as macOS's and Windows' disks are by default.
+const fold = (path: string) => (process.platform === 'linux' ? path : path.toLowerCase());
 function namesOwnerFile(text: string, cwd: string, env: NodeJS.ProcessEnv) {
-  if (XDG_NAMES.some((name) => name.test(text))) return true;
-  return ownerFiles(env).some((file) => {
+  const seen = fold(text);
+  if (XDG_NAMES.some((name) => name.test(seen))) return true;
+  // A command run inside an owner's folder names its files by any relative name.
+  const at = resolve(home(env), cwd.replace(/^~(?=\/|$)/, home(env)));
+  if (ownerFolders(env).some((folder) => below(fold(at), fold(folder)) !== null || fold(at) === fold(folder))) return true;
+  return [...ownerFiles(env), ...ownerFolders(env)].some((file) => {
     const rel = below(file, home(env));
-    const names = [file, whole(file), target(file), rel, below(file, resolve(home(env), cwd.replace(/^~(?=\/|$)/, home(env))))];
-    const parts = rel?.split('/') ?? [];
-    return names.some((name) => name !== null && text.includes(name)) || parts.slice(1).some((_, i) => text.includes(parts.slice(0, i + 1).join('/')) && text.includes(parts.slice(i + 1).join('/')));
+    const names = [file, whole(file), target(file), rel, below(file, at)].map((name) => (name === null ? null : fold(name)));
+    const parts = rel === null ? [] : fold(rel).split('/');
+    return names.some((name) => name !== null && seen.includes(name)) || parts.slice(1).some((_, i) => seen.includes(parts.slice(0, i + 1).join('/')) && seen.includes(parts.slice(i + 1).join('/')));
   });
 }
 // A shell command that names an owner's file passes only when every call reads and no output goes to a file: a redirect other than to
@@ -759,7 +782,10 @@ function writesOwnerFile(input: Record<string, unknown>, cwd: string, env: NodeJ
   const target = [input['file_path'], input['notebook_path']].find((p): p is string => typeof p === 'string');
   if (target === undefined) return false;
   const path = resolve(cwd, target.replace(/^~(?=\/|$)/, home(env)));
-  return ownerFiles(env).some((file) => same(path, file) || same(whole(path), whole(file)));
+  // As same, case-blind but on Linux.
+  const fold = (p: string) => (process.platform === 'linux' ? p : p.toLowerCase());
+  const inside = (p: string, folder: string) => { const rel = relative(fold(folder), fold(p)); return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel)); };
+  return ownerFiles(env).some((file) => same(path, file) || same(whole(path), whole(file))) || ownerFolders(env).some((folder) => inside(path, folder) || inside(whole(path), whole(folder)));
 }
 
 export type GuardLoaded = Awaited<ReturnType<typeof hookConfig>>;

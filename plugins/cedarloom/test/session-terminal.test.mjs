@@ -139,9 +139,9 @@ test('terminal provider: a test that fails while its worker waits leaves no fake
 
 test('terminal provider: capabilities reports plugins and needsYou for claude only and refuses an unknown agent', () => {
   const cap = (...args) => spawnSync(process.execPath, [SCRIPT, 'capabilities', ...args], { encoding: 'utf8' });
-  assert.deepEqual(JSON.parse(cap('--agent', 'claude').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: true, needsYou: true, limit: false, link: false, account: true, worktree: true });
-  assert.deepEqual(JSON.parse(cap('--agent', 'codex').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: true, needsYou: false, limit: false, link: false, account: false, worktree: true });
-  assert.deepEqual(JSON.parse(cap('--agent', 'antigravity').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: true, needsYou: false, limit: false, link: false, account: false, worktree: true });
+  assert.deepEqual(JSON.parse(cap('--agent', 'claude').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: true, needsYou: true, limit: false, link: false, account: true, worktree: true, read: true });
+  assert.deepEqual(JSON.parse(cap('--agent', 'codex').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: true, needsYou: false, limit: false, link: false, account: false, worktree: true, read: true });
+  assert.deepEqual(JSON.parse(cap('--agent', 'antigravity').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: true, needsYou: false, limit: false, link: false, account: false, worktree: true, read: true });
   assert.equal(cap('--agent', 'gemini').status, 2);
 });
 
@@ -176,7 +176,7 @@ function sandboxedWorld(work = `printf '%s\\n%s\\n' "$CLAUDE_CODE_OAUTH_TOKEN" "
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ workers: { claudeToken: { file: join(secrets, 'claude') }, tokens: { github: { file: join(secrets, 'gh') } }, signingKey: { file: join(secrets, 'key') } } }));
   writeFileSync(join(root, 'brief.md'), 'the brief');
   const env = { ...process.env, HOME: join(root, 'home'), PATH: `${bin}${delimiter}/usr/bin${delimiter}/bin`, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: configHome, CLAUDE_CONFIG_DIR: join(root, 'claude') };
-  const start = (path = env.PATH) => spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', clone, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--terminal-command', '["/bin/sh"]', '--sandbox', 'srt'], { env: { ...env, PATH: path }, encoding: 'utf8' });
+  const start = (path = env.PATH, ...more) => spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', clone, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--terminal-command', '["/bin/sh"]', '--sandbox', 'srt', ...more], { env: { ...env, PATH: path }, encoding: 'utf8' });
   const call = (...args) => JSON.parse(spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' }).stdout);
   const jobs = () => { try { return readdirSync(join(root, 'state', 'cedarloom', 'session', 'terminal')).filter((n) => n !== 'slots'); } catch { return []; } };
   return { root, clone, start, call, jobs };
@@ -214,6 +214,24 @@ test('terminal provider: a terminal worker runs sandboxed: on Linux under srt, i
     const { status: state, sandbox, repo } = call('status', job);
     assert.deepEqual([state, sandbox, repo], ['done', 'srt', clone]);
     assert.equal(call('cleanup', job).removed, true);
+  } finally {
+    for (const id of jobs()) rmSync(`/tmp/cedarloom-srt-${id}`, { recursive: true, force: true });
+  }
+});
+
+test('step output paths: a sandboxed terminal worker\'s srt reads each folder start --read names and writes none of them', { skip: process.platform !== 'linux' && 'srt runs a terminal worker on Linux only' }, async () => {
+  const { root, start, call, jobs } = sandboxedWorld();
+  try {
+    const outputs = join(root, 'run.out', 'a');
+    mkdirSync(outputs, { recursive: true });
+    const started = start(undefined, '--read', outputs);
+    assert.equal(started.status, 0, started.stderr);
+    const { job } = JSON.parse(started.stdout);
+    const { filesystem } = JSON.parse(readFileSync(join(root, 'state', 'cedarloom', 'session', 'terminal', job, 'srt.json'), 'utf8'));
+    assert.ok(filesystem.allowRead.includes(outputs), JSON.stringify(filesystem.allowRead));
+    assert.equal(filesystem.allowWrite.some((p) => outputs.startsWith(p)), false, JSON.stringify(filesystem.allowWrite));
+    for (let i = 0; i < 100 && call('status', job).status !== 'done'; i++) await sleep(100);
+    call('cleanup', job);
   } finally {
     for (const id of jobs()) rmSync(`/tmp/cedarloom-srt-${id}`, { recursive: true, force: true });
   }

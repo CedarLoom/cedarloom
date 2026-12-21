@@ -33,8 +33,9 @@ test('machine incident: one notification at its start and one at its recovery, w
   assert.ok(opened.incident);
   assert.match(opened.notification, /Podman answers.*exit 125.*podman info/);
   assert.equal(step(opened.incident, failed).notification, null);
-  // A poll that does not read the failed check keeps the incident open.
-  assert.deepEqual(step(opened.incident, []), { incident: opened.incident, notification: null });
+  // A poll that no longer reads the failed check, and reads no other failing, ends the incident.
+  const disk = step(null, [{ check: 'Podman VM disk', ok: false, value: 'not read, no answer in time', command: 'podman machine ssh' }]);
+  assert.deepEqual(step(disk.incident, [{ check: 'Podman answers', ok: true, value: 'answers', command: 'podman info' }]), { incident: null, notification: 'Machine incident over: Podman VM disk is no longer read, and no check fails. Look further: podman machine ssh' });
   const closed = step(opened.incident, [{ check: 'Podman answers', ok: true, value: 'answers', command: 'podman info' }]);
   assert.equal(closed.incident, null);
   assert.match(closed.notification, /Podman answers.*podman info/);

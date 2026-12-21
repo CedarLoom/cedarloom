@@ -114,7 +114,7 @@ if (sub === 'capabilities') {
   const capRes = run(ref, 'capabilities', '--agent', 'claude');
   assert.equal(capRes.status, 0, capRes.stderr);
   // An extension provider that prints no worktree capability takes no --worktree.
-  assert.deepEqual(JSON.parse(capRes.stdout), { permissionMode: true, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: false, limit: false, link: false, account: false, worktree: false });
+  assert.deepEqual(JSON.parse(capRes.stdout), { permissionMode: true, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: false, limit: false, link: false, account: false, worktree: false, read: false });
 
   const startRes = run(ref, 'start', '--repo', '/tmp/r', '--branch', 'feat/1-test', '--brief-file', '/tmp/b', '--agent', 'claude');
   assert.equal(startRes.status, 0, startRes.stderr);

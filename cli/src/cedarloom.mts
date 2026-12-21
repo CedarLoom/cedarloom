@@ -1098,7 +1098,7 @@ function printImprovements(r: Improvements) {
 const FOLLOW_UP = /^CedarLoom follow-up \d+ of \d+\b/;
 // The state of a pull request head's checks: none, success (allGreen), failure where a run ended not green, else pending.
 // shortcut: an older failed run of a check that runs again reads as failure; pick the newest run of each, as allGreen does, if that misleads.
-// A login as the plugin's watcher compares it (authorLogin in its watcher/precheck.mjs): an app's app/<slug> is <slug>[bot], any case.
+// A login as the plugin's watcher compares it (authorLogin in its core/precheck.mts): an app's app/<slug> is <slug>[bot], any case.
 const loginKey = (login: string) => login.replace(/^app\/(.+)$/i, '$1[bot]').toLowerCase();
 // The checks of a review bot (reviewBots.logins), which the watcher never waits on: a check outside a workflow that one of them wrote.
 const isBotCheck = (bots: string[]) => (c: PrCheck) => !c.workflow && !!c.by && bots.some((b) => loginKey(b) === loginKey(c.by!));

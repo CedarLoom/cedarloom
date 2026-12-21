@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import type { DraftCheck } from './flow-check.ts';
-import { STEP_KINDS } from './flow-draft.ts';
+import { GROUP_LABELS, kindLabel, STEP_GROUPS, type STEP_KINDS } from './flow-draft.ts';
 import { text } from './message.ts';
 import type { MessagePlaceholders } from './messages/catalog.ts';
 
@@ -131,7 +131,7 @@ const PaletteEntry = ({
     tabIndex={0}
     draggable
     className="flows-palette-entry"
-    aria-label={text('ui.flows.palette.add', { kind })}
+    aria-label={text('ui.flows.palette.add', { kind: kindLabel(kind) })}
     onDragStart={(e) => {
       e.dataTransfer.setData(PALETTE_TYPE, kind);
       e.dataTransfer.effectAllowed = 'copy';
@@ -144,7 +144,7 @@ const PaletteEntry = ({
     }}
   >
     {KIND_ICON[kind]}
-    <span>{kind}</span>
+    <span>{kindLabel(kind)}</span>
   </div>
 );
 
@@ -212,8 +212,15 @@ export const ControlBar = (p: ControlBarProps): ReactNode => {
       </Group>
       {p.editable && (
         <div className="flows-palette" role="group" aria-label={text('ui.flows.palette.label')}>
-          {STEP_KINDS.map((kind) => (
-            <PaletteEntry key={kind} kind={kind} onAdd={p.onAdd} />
+          {(['steps', 'control'] as const).map((group) => (
+            <div key={group} className="flows-palette-group" role="group" aria-label={text(GROUP_LABELS[group])}>
+              <span className="flows-palette-heading" aria-hidden="true">
+                {text(GROUP_LABELS[group])}
+              </span>
+              {STEP_GROUPS[group].map((kind) => (
+                <PaletteEntry key={kind} kind={kind} onAdd={p.onAdd} />
+              ))}
+            </div>
           ))}
         </div>
       )}
