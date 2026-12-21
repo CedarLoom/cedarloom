@@ -427,6 +427,36 @@ describe('the projects read of other providers', () => {
   });
 });
 
+const APP_PROJECT = {
+  repo: 'acme/app',
+  openIssues: 4,
+  release: { tag: 'v1.2.0', published: '2026-12-01T10:00:00Z', url: 'https://github.com/acme/app/releases/1' },
+  checks: 'FAILURE',
+  defaultBranch: 'main',
+  latestMerged: {
+    number: 9,
+    title: 'fix: the cache',
+    author: 'ada',
+    merged: '2026-12-03T08:00:00Z',
+    url: 'https://github.com/acme/app/pull/9',
+  },
+  unreleased: 5,
+  clone: { behind: 2, ahead: 1, dirty: true },
+};
+const DOCS_PROJECT = {
+  repo: 'beta/docs',
+  openIssues: 0,
+  release: null,
+  checks: null,
+  defaultBranch: null,
+  latestMerged: null,
+  unreleased: null,
+  clone: null,
+};
+
+// A clone two commits behind and one ahead of its upstream, with a change not committed.
+const dirtyClone: Exec = async (_command, args) => (args[0] === 'status' ? printed(' M a.txt\n') : printed('2\t1\n'));
+
 describe('the projects read', () => {
   it('reads every repository with the names as variables, and leaves out one GitHub did not find with a warning', async () => {
     const asked: string[][] = [];
@@ -434,52 +464,17 @@ describe('the projects read', () => {
       asked.push([command, ...args]);
       return printed(JSON.stringify(answer), 1);
     };
-    const asks: string[] = [];
-    const clone: Exec = async (command, args) => {
-      asks.push([command, ...args].join(' '));
-      return args[0] === 'status' ? printed(' M a.txt\n') : printed('2\t1\n');
-    };
-    expect(await projectStates(exec, ['acme/app', 'acme/gone', 'beta/docs'], new Map([['acme/app', clone]]))).toEqual({
+    expect(
+      await projectStates(exec, ['acme/app', 'acme/gone', 'beta/docs'], new Map([['acme/app', dirtyClone]])),
+    ).toEqual({
       ok: true,
       value: {
-        projects: [
-          {
-            repo: 'acme/app',
-            openIssues: 4,
-            release: {
-              tag: 'v1.2.0',
-              published: '2026-12-01T10:00:00Z',
-              url: 'https://github.com/acme/app/releases/1',
-            },
-            checks: 'FAILURE',
-            defaultBranch: 'main',
-            latestMerged: {
-              number: 9,
-              title: 'fix: the cache',
-              author: 'ada',
-              merged: '2026-12-03T08:00:00Z',
-              url: 'https://github.com/acme/app/pull/9',
-            },
-            unreleased: 5,
-            clone: { behind: 2, ahead: 1, dirty: true },
-          },
-          {
-            repo: 'beta/docs',
-            openIssues: 0,
-            release: null,
-            checks: null,
-            defaultBranch: null,
-            latestMerged: null,
-            unreleased: null,
-            clone: null,
-          },
-        ],
+        projects: [APP_PROJECT, DOCS_PROJECT],
         findings: [
           { code: 'command.partial', severity: 'warning', params: { command: 'gh api graphql', exitCode: 1 } },
         ],
       },
     });
-    expect(asks).toEqual(['git status --porcelain', 'git rev-list --left-right --count @{upstream}...HEAD']);
     const [[gh, api, graphql, flag, query, ...names] = []] = asked;
     expect([gh, api, graphql, flag]).toEqual(['gh', 'api', 'graphql', '-f']);
     expect(query).not.toMatch(/acme|beta|gone|docs/);
@@ -500,6 +495,8 @@ describe('the projects read', () => {
   });
 });
 
+const withoutUpstream: Exec = async (_command, args) => (args[0] === 'status' ? printed('') : printed('', 128));
+
 describe('the clone state of a project', () => {
   const only = { data: { r0: answer.data.r2 } };
   const read = (clone: Exec) =>
@@ -509,9 +506,17 @@ describe('the clone state of a project', () => {
     return done.ok ? done.value.projects[0]?.clone : undefined;
   };
 
+  it('reads the clone locally with git status and rev-list against the upstream', async () => {
+    const asks: string[] = [];
+    await cloneOf(async (command, args) => {
+      asks.push([command, ...args].join(' '));
+      return dirtyClone(command, args);
+    });
+    expect(asks).toEqual(['git status --porcelain', 'git rev-list --left-right --count @{upstream}...HEAD']);
+  });
+
   it('shows no commits behind or ahead for a clone without an upstream, and a clean tree', async () => {
-    const exec: Exec = async (_command, args) => (args[0] === 'status' ? printed('') : printed('', 128));
-    expect(await cloneOf(exec)).toEqual({ behind: null, ahead: null, dirty: false });
+    expect(await cloneOf(withoutUpstream)).toEqual({ behind: null, ahead: null, dirty: false });
   });
 
   it('shows no clone where git is missing or the folder is no working tree', async () => {
