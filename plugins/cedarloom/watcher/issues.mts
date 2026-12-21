@@ -28,7 +28,7 @@ import { defaulted, headOf, labelTimes, ownerIssue, RETRY, RETRY_BRANCH, retryOn
 import { issueText, type Handled } from './alerts.mts';
 import { readyHold } from './start-points.mts';
 import { listRuns, MAX_CHAIN_DEPTH, readJournal, reduceRun, type RunState } from '../core/journal.mts';
-import { alertsOf, CANCELLED, isFlowRun, issueHome, openFlowRuns, pickAt, pickTemplate, redOf, runDrafts, runFilesOf, startFlowRun } from './flow-runner.mts';
+import { alertsOf, CANCELLED, isFlowRun, issueHome, openFlowRuns, pickAt, pickTemplate, redOf, runDrafts, runFilesOf, stackParent, startFlowRun } from './flow-runner.mts';
 import { FlowNotFoundError } from '../core/flows.mts';
 import { holdsHuman } from '../core/verdict.mts';
 import { filedPlan } from './runs.mts';
@@ -135,15 +135,20 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
   const areas = areasOf(poll.cfg.watch, repo);
   if (areas.length) readPrFiles(repo, prs, poll);
   const files = areas.length ? filesOf(treeOf(repo, head, base, poll)) : (_named: string[]): string[] => [];
-  // The pull request a ready issue's own stacks on, where it is one of the three cases (stack.mts): not an outside tracker's issue, nor a queued one,
-  // whose blockers are closed by the time it comes here. A stacked issue is held by neither its blocker nor its Starts after line.
+  // The pull request a ready issue stacks on, where it is one of the three cases (stack.mts): the pull request of the open flow run of the
+  // issue it follows, so one the watcher itself opened. An outside tracker's issue and a queued one do not stack. A stacked issue is held by
+  // neither its blocker nor its Starts after line; one whose read fails stays blocked. occupied: the pull requests an open run, or an issue
+  // picked in this read, stacks on already.
+  const stackRuns = openFlowRuns().filter((r) => r.repo?.toLowerCase() === repo.toLowerCase());
+  const occupied = new Set(stackRuns.flatMap((r) => stackParent(r) ?? []));
   const stackFor = (i: (typeof issues)[number]) => {
     if (!inside || i.queued !== undefined || !stacksOn(cfg)) return null;
-    const lower = lowerOf({ repo, blockers: openBlockers(home, i.number), after: startsAfter(i.body) }, (n) => {
-      const open = trackerOf(repo).closing(repo, n)?.closedBy.filter((p) => p.state === 'OPEN' && !p.isCrossRepository) ?? [];
-      return open.length === 1 ? open[0]!.number : null;
-    });
-    return lower === null ? null : stackOn(prs, lower, { def: base, needsHuman: names.needsHuman });
+    try {
+      const lower = lowerOf({ repo, blockers: openBlockers(home, i.number), after: startsAfter(i.body) }, (n) => stackRuns.find((r) => r.issue === n && issueHome(r).toLowerCase() === home.toLowerCase())?.pr ?? null);
+      const stack = lower === null ? null : stackOn(prs, lower, { def: base, needsHuman: names.needsHuman, owned: (n) => stackRuns.some((r) => r.pr === n), occupied, bots: cfg.reviewBots.logins });
+      if (stack) occupied.add(stack.parent);
+      return stack;
+    } catch (e) { note(poll, `${repo}#${i.number} stack`, `not stacked: ${message(e)}`, 'warn'); return null; }
   };
   const stacked = new Map<number, NonNullable<ReturnType<typeof stackFor>>>();
   // A queued issue's blockers were read with the queue: it comes here only once none is open.

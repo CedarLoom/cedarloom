@@ -1079,6 +1079,12 @@
           "description": "true lets your reply to a worker's question on a pull request lift cl:needs-human and start the follow-up worker with your answer. false leaves a worker's question on a cl:needs-human pull request for you to take up by hand. false in any config layer wins. Set false where you answer workers' questions by hand.",
           "examples": [false]
         },
+        "stacks": {
+          "type": "boolean",
+          "default": true,
+          "description": "false keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch. false in any config layer wins. Set false in a repository whose pull requests you review one at a time, or whose host has no stacked pull requests.",
+          "examples": [false]
+        },
         "priority": {
           "enum": ["high", "normal", "low"],
           "description": "The repository priority in the watcher's start order, which may only lower what the watch entry of your user config gives: a higher value than that entry's counts as the entry's. Set low for a repository whose work may wait behind your other repositories.",
@@ -2691,6 +2697,11 @@
               "default": true,
               "description": "true lets your reply to a worker's question resume it."
             },
+            "stacks": {
+              "type": "boolean",
+              "default": true,
+              "description": "false keeps the watcher from stacking pull requests here."
+            },
             "daysKept": {
               "type": "integer",
               "minimum": 0,
@@ -3814,6 +3825,16 @@
       "x-effect": ["merging"],
       "x-project": {
         "$ref": "#/$defs/project/properties/resumeOnReply"
+      }
+    },
+    "stacks": {
+      "type": "boolean",
+      "default": true,
+      "description": "false keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch.",
+      "x-scopes": ["user", "owner", "local", "project"],
+      "x-effect": ["merging"],
+      "x-project": {
+        "$ref": "#/$defs/project/properties/stacks"
       }
     },
     "daysKept": {

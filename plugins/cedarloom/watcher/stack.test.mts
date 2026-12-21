@@ -6,32 +6,38 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { hookFreeGit } from '../core/git.mts';
 import type { Check } from '../providers/tracker/contract.mts';
-import { below, lowerOf, restack, restackOnto, restackPart, stackOn, stacksOn } from './stack.mts';
+import { below, lowerOf, restack, restackOnto, restackTo, stackOn, stacksOn } from './stack.mts';
 
 const green: Check = { name: 'check', workflow: 'ci', state: 'completed', conclusion: 'SUCCESS', runId: 1, startedAt: '2026-12-21T10:00:00Z', completedAt: '2026-12-21T10:05:00Z', url: '', by: null };
 const pr = (number: number, head: string, base: string, extra: Record<string, unknown> = {}) => ({ number, headRefName: head, headRefOid: `sha-${number}`, baseRefName: base, isDraft: false, isCrossRepository: false, labels: [], checks: [green], ...extra });
 const NEEDS = 'cl:needs-human';
+const OPTS = { def: 'main', needsHuman: NEEDS, owned: () => true, occupied: new Set<number>(), bots: [] as string[] };
 
 void test('a pull request stacks on the green open one of its single blocker, up to three parts', () => {
   const p1 = pr(1, 'feat/1-a', 'main'), p2 = pr(2, 'feat/2-b', 'feat/1-a'), p3 = pr(3, 'feat/3-c', 'feat/2-b');
-  assert.deepEqual(stackOn([p1], 1, { def: 'main', needsHuman: NEEDS }), { base: 'feat/1-a', parent: 1 });
-  assert.deepEqual(stackOn([p1, p2], 2, { def: 'main', needsHuman: NEEDS }), { base: 'feat/2-b', parent: 2 });
+  assert.deepEqual(stackOn([p1], 1, { ...OPTS }), { base: 'feat/1-a', parent: 1 });
+  assert.deepEqual(stackOn([p1, p2], 2, { ...OPTS }), { base: 'feat/2-b', parent: 2 });
   // The fourth part waits: its stack would hold 4. Once the bottom merged, the others are two parts and it fits.
-  assert.equal(stackOn([p1, p2, p3], 3, { def: 'main', needsHuman: NEEDS }), null);
-  assert.deepEqual(stackOn([{ ...p2, baseRefName: 'main' }, { ...p3, baseRefName: 'feat/2-b' }], 3, { def: 'main', needsHuman: NEEDS }), { base: 'feat/3-c', parent: 3 });
+  assert.equal(stackOn([p1, p2, p3], 3, { ...OPTS }), null);
+  assert.deepEqual(stackOn([{ ...p2, baseRefName: 'main' }, { ...p3, baseRefName: 'feat/2-b' }], 3, { ...OPTS }), { base: 'feat/3-c', parent: 3 });
 });
 
 void test('a pull request that is red, pending, a draft, a fork, held for the owner or without checks takes no stack', () => {
-  const on = (over: Record<string, unknown>) => stackOn([pr(1, 'feat/1-a', 'main', over)], 1, { def: 'main', needsHuman: NEEDS });
+  const on = (over: Record<string, unknown>) => stackOn([pr(1, 'feat/1-a', 'main', over)], 1, { ...OPTS });
   assert.equal(on({ checks: [{ ...green, conclusion: 'FAILURE' }] }), null);
   assert.equal(on({ checks: [{ ...green, state: 'pending', conclusion: null }] }), null);
   assert.equal(on({ checks: [] }), null);
   assert.equal(on({ isDraft: true }), null);
   assert.equal(on({ isCrossRepository: true }), null);
   assert.equal(on({ labels: [{ name: 'CL:Needs-Human' }] }), null);
-  assert.equal(stackOn([], 1, { def: 'main', needsHuman: NEEDS }), null);
+  assert.equal(stackOn([], 1, { ...OPTS }), null);
+  // One the watcher did not open, one an open run stacks on already, and one whose only red check is a review bot's.
+  assert.equal(stackOn([pr(1, 'feat/1-a', 'main')], 1, { ...OPTS, owned: () => false }), null);
+  assert.equal(stackOn([pr(1, 'feat/1-a', 'main')], 1, { ...OPTS, occupied: new Set([1]) }), null);
+  const botCheck = { ...green, name: 'review', workflow: '', conclusion: 'FAILURE', by: 'bot[bot]' };
+  assert.deepEqual(stackOn([pr(1, 'feat/1-a', 'main', { checks: [green, botCheck] })], 1, { ...OPTS, bots: ['bot[bot]'] }), { base: 'feat/1-a', parent: 1 });
   // One that has a pull request on it already: a stack has no branches.
-  assert.equal(stackOn([pr(1, 'feat/1-a', 'main'), pr(2, 'feat/2-b', 'feat/1-a')], 1, { def: 'main', needsHuman: NEEDS }), null);
+  assert.equal(stackOn([pr(1, 'feat/1-a', 'main'), pr(2, 'feat/2-b', 'feat/1-a')], 1, { ...OPTS }), null);
 });
 
 void test('a repository stacks where its setting is on and its provider has stacks of its own', () => {
@@ -149,21 +155,39 @@ void test('a rebase that conflicts pushes nothing, leaves the branch as it was a
   assert.equal(git(clone, 'worktree', 'list').split('\n').length, 1);
 });
 
-void test('a part whose lower part merged is restacked onto the default branch; one whose lower part is still open and unmoved is left', (t) => {
+void test('a part whose lower part squash-merged is restacked onto the default branch, one whose lower part merged by a commit or is open and unmoved is left', (t) => {
   const { git, clone, origin, commit } = fixture(t);
   git(clone, 'checkout', '--quiet', '-b', 'lower');
   const lowerHead = commit('lower.txt', '1\n', 'lower 1');
   git(clone, 'checkout', '--quiet', '-b', 'upper');
   const own = commit('upper.txt', 'u\n', 'upper 1');
   git(clone, 'push', '--quiet', 'origin', 'lower', 'upper');
-  const upper = pr(2, 'upper', 'main', { headRefOid: own });
-  const args = (state: string) => ({ pr: upper, prs: [upper], def: 'main', parent: 1, read: () => ({ state, head: lowerHead }), sign: false });
-  assert.equal(restackPart(clone, args('OPEN'), () => {}), null);
+  // The pull request ref of a merged part stays on the remote though its branch goes.
+  git(origin, 'update-ref', 'refs/pull/1/head', lowerHead);
+  const args = (state: string) => ({ branch: 'upper', head: own, def: 'main', lower: { number: 1, state, head: lowerHead }, sign: () => false });
+  assert.equal(restackTo(clone, args('OPEN'), () => {}), null);
+  // Merged by a merge commit: the lower commits are on main and in the part already.
   git(clone, 'checkout', '--quiet', 'main');
+  git(clone, 'merge', '--quiet', '--no-ff', '-m', 'merge lower', 'lower');
+  git(clone, 'push', '--quiet', 'origin', 'main');
+  assert.equal(restackTo(clone, args('MERGED'), () => {}), null);
+  // Merged by a squash: one new commit on main, none of the part's lower commits.
+  git(clone, 'reset', '--quiet', '--hard', 'HEAD^');
   writeFileSync(join(clone, 'lower.txt'), '1\n');
   git(clone, 'add', 'lower.txt');
   git(clone, 'commit', '--quiet', '-m', 'lower (#1)');
-  git(clone, 'push', '--quiet', 'origin', 'main');
-  assert.match(String(restackPart(clone, args('MERGED'), () => {})), /^restacked onto main, pushed /);
+  git(clone, 'push', '--quiet', '--force', 'origin', 'main');
+  const pushed = restackTo(clone, args('MERGED'), () => {});
+  assert.equal(git(origin, 'rev-parse', 'upper'), pushed);
   assert.equal(git(origin, 'log', '--format=%s', 'upper'), ['upper 1', 'lower (#1)', 'base'].join('\n'));
+  // Restacked, the part holds the lower head no more: nothing more to do.
+  assert.equal(restackTo(clone, { ...args('MERGED'), head: String(pushed) }, () => {}), null);
+});
+
+void test('a branch name or commit that is no plain one reaches no git command', (t) => {
+  const { clone } = fixture(t);
+  const sha = 'a'.repeat(40);
+  assert.throws(() => restack(clone, { branch: 'main:other', head: sha, onto: sha, sign: false }, () => {}), /no plain name/);
+  assert.throws(() => restack(clone, { branch: 'upper', head: '--upload-pack=x', onto: sha, sign: false }, () => {}), /no full id/);
+  assert.throws(() => restackTo(clone, { branch: 'upper', head: sha, def: 'main', lower: { number: 1, state: 'OPEN', head: '-x' }, sign: () => false }, () => {}), /no full id/);
 });

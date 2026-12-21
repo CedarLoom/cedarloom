@@ -26,7 +26,7 @@ Thread: the issue's text by trusted authors, the only issue or pull request text
 - Write texts with the edit tools or from a file, never through a shell expanding `$` or backticks.
 - Stage named paths only.
 - No AI attribution in commits, pull requests or comments.
-- Update a branch by merging the default branch in, never by a rebase. A part of a stack (its pull request's base is another pull request's branch) is rebased by the watcher alone: never rebase it, and merge only what its brief names.
+- Update a branch by merging the default branch in, never by a rebase. The watcher rebases a stack's parts: never rebase one.
 - Run `git commit` and `git push` on the host, only the project's gates in a container.
 - Start a dev container only where the repository has one and its Commands use `devcontainer exec`: run `node "{devcontainer.mts}" up <devcontainer up options>`, not `devcontainer up`, to reuse the shared image. Keep `COMPOSE_PROJECT_NAME` for both.
 - Locally, run only the changed-files check and the tests of what you changed: full suites, browser and end-to-end tests run in CI, whose checks gate the merge.

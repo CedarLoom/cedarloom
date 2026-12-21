@@ -1,12 +1,13 @@
 // Stacked pull requests (docs/watcher/stacks.md, docs/decisions/0023-stack-branches-rebase.md): which ready issue builds on the pull request
-// of the issue it follows, how a part is rebased onto the part below it, and which pull requests land as a stack. No model call decides any
-// of it: each function reads what it is given, git and the repository provider apart.
+// of the issue it follows, and how a part is rebased onto the part below it. No model call decides any of it: each function reads what it
+// is given, git and the repository provider apart.
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { hookFreeGit } from '../core/git.mts';
 import { checkStates } from '../core/merge.mts';
 import { BRANCH } from '../core/policy.mts';
+import { withoutBots } from './watch.mts';
 import { REPOSITORY_PROVIDERS, type OpenPullRequest } from '../providers/tracker/contract.mts';
 
 // A stack holds at most this many pull requests; one more waits until the bottom one merges.
@@ -44,19 +45,21 @@ export function lowerOf({ repo, blockers, after }: { repo: string; blockers: str
 }
 
 // Where an issue's pull request goes: on the head branch of pull request lower, as the part above it, or null. The lower one must be
-// open, ready (no draft), of this repository, with every check green and no needs-human label, with no pull request on it yet (a stack
-// has no branches) and with room: its stack and the new part hold at most STACK_CAP pull requests. def: the default branch; needsHuman: its label.
-export function stackOn(prs: Part[], lower: number, { def, needsHuman }: { def: string; needsHuman: string }): { base: string; parent: number } | null {
+// open, ready (no draft), of this repository, one of the watcher's own (owned), with every check green (a review bot's, in bots, never
+// counts) and no needs-human label, with no pull request on it yet and no run on it (occupied: the pull requests that open runs stack on),
+// and with room: its stack and the new part hold at most STACK_CAP pull requests. def: the default branch; needsHuman: its label.
+export function stackOn(prs: Part[], lower: number, { def, needsHuman, owned, occupied, bots }: { def: string; needsHuman: string; owned: (n: number) => boolean; occupied: ReadonlySet<number>; bots: string[] }): { base: string; parent: number } | null {
   const p = prs.find((x) => x.number === lower);
-  if (!p || p.isDraft || p.isCrossRepository || p.labels.some((l) => l.name.toLowerCase() === needsHuman.toLowerCase())) return null;
+  if (!p || p.isDraft || p.isCrossRepository || !owned(lower) || occupied.has(lower) || p.labels.some((l) => l.name.toLowerCase() === needsHuman.toLowerCase())) return null;
   if (prs.some((x) => x.baseRefName === p.headRefName)) return null;
   const chain = below(prs, p, def);
   if (!chain || chain.length + 2 > STACK_CAP) return null;
-  const states = checkStates(p.checks);
+  const states = checkStates(withoutBots(p.checks, () => bots, () => p.checks).checks);
   return states.length && states.every((s) => s.state === 'green') ? { base: p.headRefName, parent: p.number } : null;
 }
 
 type Git = (...args: string[]) => string;
+const COMMIT = /^[0-9a-f]{40,64}$/;
 
 // Whether commit a is an ancestor of b (exit 1: no; any other failure throws).
 export function isAncestor(git: Git, a: string, b: string): boolean {
@@ -72,7 +75,8 @@ export function isAncestor(git: Git, a: string, b: string): boolean {
 // (`git rebase --onto <tip> <the merged part's last head>`). A lower part closed unmerged leaves the stack broken: throws.
 export function restackOnto(git: Git, head: string, lower: { number: number; state: string; head: string }, tip: string): { onto: string; from?: string } | null {
   if (lower.state === 'OPEN') return isAncestor(git, lower.head, head) ? null : { onto: lower.head };
-  if (lower.state === 'MERGED') return isAncestor(git, lower.head, head) ? { onto: tip, from: lower.head } : null;
+  // A merge commit or a fast-forward left the part's lower commits on the default branch: nothing to take out.
+  if (lower.state === 'MERGED') return !isAncestor(git, lower.head, tip) && isAncestor(git, lower.head, head) ? { onto: tip, from: lower.head } : null;
   throw new Error(`the part below it, #${lower.number}, closed without merging`);
 }
 
@@ -81,6 +85,7 @@ export function restackOnto(git: Git, head: string, lower: { number: number; sta
 // head. sign: every commit it makes is signed (-S). fence runs right before the push and throws to hold it. Returns the pushed commit;
 // on a conflict, which the conflict follow-up resolves, the files it left conflicted, with nothing pushed or changed.
 export function restack(clone: string, { branch, head, onto, from, sign }: { branch: string; head: string; onto: string; from?: string | undefined; sign: boolean }, fence: () => void, git: Git = hookFreeGit(clone)): string | string[] {
+  if (!BRANCH.test(branch) || ![head, onto, from ?? head].every((c) => COMMIT.test(c))) throw new Error('a branch has no plain name, or a commit no full id');
   const dir = mkdtempSync(join(tmpdir(), 'cedarloom-restack-'));
   try {
     git('worktree', 'add', '--quiet', '--detach', dir, head);
@@ -104,27 +109,16 @@ export function restack(clone: string, { branch, head, onto, from, sign }: { bra
   }
 }
 
-// The restack of pull request pr, when it is a part above another: onto the open part below it that moved, or, once the part it was
-// opened on merged (parent: the pull request its flow run stacked it on; read: its state and last head), onto the default branch's tip.
-// The line to log where it pushed or left a conflict to the conflict follow-up, null where nothing is due. sign: the commits are signed.
-export function restackPart(clone: string, { pr, prs, def, parent, read, sign }: { pr: Part; prs: Part[]; def: string; parent: number | null; read: (n: number) => { state: string; head: string }; sign: boolean }, fence: () => void, git: Git = hookFreeGit(clone)): string | null {
-  const chain = below(prs, pr, def);
-  const under = chain?.at(-1);
-  let lower: { number: number; state: string; head: string };
-  if (under) lower = { number: under.number, state: 'OPEN', head: under.headRefOid };
-  else if (chain && parent !== null) {
-    const was = read(parent);
-    if (was.state !== 'MERGED') return null;
-    lower = { number: parent, state: 'MERGED', head: was.head };
-  } else return null;
-  if (!BRANCH.test(def) || !BRANCH.test(pr.headRefName)) throw new Error('a branch has no plain name');
-  git('fetch', '--quiet', 'origin', `+refs/heads/${def}:refs/remotes/origin/${def}`, `+refs/heads/${pr.headRefName}:refs/remotes/origin/${pr.headRefName}`, lower.head);
+// Brings branch, at head, up to date with the part below it (lower: that pull request as the provider reads it now, its last head if it
+// merged) or, merged, the default branch (def): restack, once restackOnto finds something to do. Null where nothing is due; the pushed
+// commit; the conflicted files where the rebase conflicts, which changes and pushes nothing. A lower part closed unmerged throws. sign: read
+// only once a rebase is due.
+export function restackTo(clone: string, { branch, head, def, lower, sign }: { branch: string; head: string; def: string; lower: { number: number; state: string; head: string }; sign: () => boolean }, fence: () => void, git: Git = hookFreeGit(clone)): string | string[] | null {
+  if (!BRANCH.test(def) || !BRANCH.test(branch) || ![head, lower.head].every((c) => COMMIT.test(c))) throw new Error('a branch has no plain name, or a commit no full id');
+  // The pull request refs stay after a part's branch is deleted, so the merged part's last head can be fetched.
+  git('fetch', '--quiet', 'origin', `+refs/heads/${def}:refs/remotes/origin/${def}`, `+refs/heads/${branch}:refs/remotes/origin/${branch}`, `refs/pull/${lower.number}/head`);
   const tip = git('rev-parse', '--verify', `refs/remotes/origin/${def}^{commit}`).trim();
-  const head = git('rev-parse', '--verify', `refs/remotes/origin/${pr.headRefName}^{commit}`).trim();
-  if (head !== pr.headRefOid) return `wait: the head moved to ${head.slice(0, 7)}, restacked on the next poll`;
+  if (git('rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`).trim() !== head) throw new Error(`branch ${branch} is not at ${head}`);
   const onto = restackOnto(git, head, lower, tip);
-  if (!onto) return null;
-  const done = restack(clone, { branch: pr.headRefName, head, ...onto, sign }, fence, git);
-  const where = lower.state === 'OPEN' ? `#${lower.number}` : def;
-  return Array.isArray(done) ? `wait: restacking onto ${where} conflicts in ${done.join(', ')}: the conflict follow-up takes it once GitHub reports it` : `restacked onto ${where}, pushed ${done.slice(0, 7)}`;
+  return onto ? restack(clone, { branch, head, ...onto, sign: sign() }, fence, git) : null;
 }

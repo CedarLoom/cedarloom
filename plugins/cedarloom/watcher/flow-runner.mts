@@ -31,7 +31,7 @@ import { compileFlow, type FlowPlan } from '../core/flow-plan.mts';
 import { type AgentFlowStep, effectiveGateFor, type InstructionFile, type FanOutFlowStep, type Flow, FlowAccessError, type MergeFlowStep, type FlowTemplate, FlowValidationError, type FlowLayer, type FlowStep, type ModelFloor, type Gate, GATE_FIELDS, looser, resolveStaticScript, type Risk, RISKS, type TransitionOutcome, isAgentStep, exitsOf, fillPlaceholders, namedOutputs, variableOf, verifyPlaceholders } from '../core/flow.mts';
 import { selectTemplate, type Selected, type SelectInput } from '../core/flow-select.mts';
 import { FlowNotFoundError, loadChainById, loadFlowAtRef, loadFlowById } from '../core/flows.mts';
-import { hookFreeGit, hookFreeGitBatch, program } from '../core/git.mts';
+import { gitSigns, hookFreeGit, hookFreeGitBatch, program } from '../core/git.mts';
 import { MAX_DRAFTS } from './schedules.mts';
 import { appendEvent, atPlace, checkFiled, MAX_SUMMARY, foldRunToIndexes, type JournalEvent, listRuns, readArtifact, readJournal, recordArtifact, reduceRun, runsRoot, type RunState, type WorkerFailure } from '../core/journal.mts';
 import { DEFAULT_STEP_SKILL, formatStepSkillBrief, resolveStepSkill, validateSkillName } from '../core/skill-resolve.mts';
@@ -59,6 +59,7 @@ import { admitted, capabilitiesOf, endWaits, provider, queue, resolveRoomBeforeS
 import { sessionOf } from '../shared/order.mts';
 import { nonColabCandidates } from './colab-routing.mts';
 import { filesOffHead, gitFolderState, snapshotWorktree, verifyWriteAccess, type WorktreeSnapshot } from './write-access.mts';
+import { restackTo } from './stack.mts';
 const { excludeIn, sandboxOrigin, clearRun, excluded: EXCLUDED, pullRequestFields: PR_FIELDS } = workerTools;
 
 // The plugin's folder, which a static script's path is relative to.
@@ -920,9 +921,10 @@ function pushPullRequest(runId: string, state: RunState) {
     if (at !== leased) throw new Error(`branch ${branch} holds ${at ?? 'nothing'}, which the run did not push${continued === null ? '' : ` or continue`}`);
     try { git('push', '--quiet', `--force-with-lease=refs/heads/${branch}:${leased ?? ''}`, 'origin', `${head}:refs/heads/${branch}`); } catch (e) { throw new Unread(`${head} not pushed to ${branch}: ${message(e)}`); }
   }
-  // A pull request of a stacked run joins the stack of the one below it, again on each push (the call keeps one that holds it).
+  // A pull request of a stacked run joins the stack of the one below it, again on each push (the call keeps one that holds it). A link
+  // that fails changes nothing else: the part still lands after the one below it, by the poll's own gates.
   const below = runStart(state).stack;
-  const link = (n: number) => { if (below !== null) try { provider.stackPullRequest(repo, below, n); } catch (e) { throw new Unread(`pull request #${n} not stacked on #${below}: ${message(e)}`); } };
+  const link = (n: number) => { if (below !== null) try { provider.stackPullRequest(repo, below, n); } catch (e) { log(`${repo}#${n} not stacked on #${below}: ${message(e)}`, 'warn'); } };
   let pr = state.pr;
   if (pr === null) {
     const open = read(`the pull requests of ${branch}`, () => provider.pullRequests(repo, { state: 'open', head: branch })).filter((p) => p.headRefName === branch && !p.isCrossRepository);
@@ -1083,11 +1085,14 @@ function postText(runId: string, state: RunState, pr: number) {
 // adopted (adoptHead) where a follow-up of the watcher left it or it merges the base branch into that push, as the poll's own merge of the
 // base does (mergeBase).
 function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowStep, { kind: 'gate' }>): { outcome: TransitionOutcome } | typeof STEP_PENDING {
-  const repo = state.repo ?? '', { baseBranch } = runStart(state), push = lastPush(runId)!, provider = repositoryOf(repo);
+  const repo = state.repo ?? '', { baseBranch, stack } = runStart(state), push = lastPush(runId)!, provider = repositoryOf(repo);
   const pr = read(`pull request #${push.pr}`, () => provider.pullRequest(repo, push.pr));
   const login = read('the login', () => provider.login());
-  const ours = pr.author?.login === login && pr.headRefName === state.branch && !pr.isCrossRepository && pr.baseRefName === baseBranch;
+  // A stacked run's pull request goes to the default branch once the part below it merged, where the default branch's rules apply to it.
+  const landing = stack !== null ? repoConfig(repo)?.base ?? null : null;
+  const ours = pr.author?.login === login && pr.headRefName === state.branch && !pr.isCrossRepository && (pr.baseRefName === baseBranch || (landing !== null && pr.baseRefName === landing));
   const followed = pr.headRefOid === push.headSha ? [] : followUpOf(state, push);
+  if (ours && pr.state === 'OPEN' && pr.headRefOid === push.headSha && followUpOf(state, push) !== 'running' && stack !== null && restackPush(runId, state, push, stack, landing)) return STEP_PENDING;
   if (step.gateKind === 'merged' && pr.state === 'CLOSED') return { outcome: 'rejected' };
   if (step.gateKind === 'merged' && pr.state === 'MERGED') {
     if (!ours || followed === 'running') throw new Error(`pull request #${push.pr} merged at ${pr.headRefOid}, which the run did not push`);
@@ -1106,7 +1111,8 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
       const all = headChecks(repo, push.headSha, provider.commitChecks(repo, push.headSha));
       return { reported: all.map((c) => c.name), checks: checkStates(withoutBots(all, () => repoConfig(repo)?.cfg.reviewBots.logins ?? [], () => all).checks) };
     });
-    const missing = read(`the rules of ${baseBranch}`, () => provider.branchRules(repo, baseBranch ?? '').requiredChecks).filter((name) => !reported.includes(name));
+    const ruled = landing ?? baseBranch ?? '';
+    const missing = read(`the rules of ${ruled}`, () => provider.branchRules(repo, ruled).requiredChecks).filter((name) => !reported.includes(name));
     if (!reported.length || missing.length) {
       if (Date.now() - Date.parse(push.at) < FIRST_CHECK_MS) return STEP_PENDING;
       throw new Error(`${missing.length ? `the required checks ${missing.join(', ')} were` : 'no check was'} reported on ${push.headSha} ${FIRST_CHECK_MS / 60_000} minutes after its push`);
@@ -1174,6 +1180,29 @@ function followUpOf(state: RunState, push: Pushed): 'running' | string[] {
 // merged, as its branch may be gone), head must descend from that push, and its commits, new trees and new blobs read as their IDs name them, none
 // but the base branch's own keeping CI from running (verifyHead). The worktree moves to it, recorded as pr.pushed, and the gate reads it
 // again. Else the step fails as for a push by anyone else, also where the head of a merged pull request cannot be fetched.
+// The run's part, pushed at push.headSha, brought up to date with the part below it, #lower, or the default branch (landing), once that
+// merged: rebased by the watcher (stack.mts, decision 0023), signed where the base's rules or git's config sign, and recorded as the run's
+// push, as a worker's push is. True where it pushed. A conflict fails the run: the owner takes the pull request. A lower part closed
+// unmerged fails it too.
+function restackPush(runId: string, state: RunState, push: Pushed, lower: number, landing: string | null): boolean {
+  const repo = state.repo ?? '', branch = state.branch ?? '', { clone } = runStart(state), provider = repositoryOf(repo);
+  if (clone === null || landing === null) throw new Error('the run recorded no clone, or its repository has no default branch');
+  const part = read(`pull request #${lower}`, () => provider.pullRequest(repo, lower));
+  const own = hookFreeGit(clone);
+  const sign = () => read(`the rules of ${landing}`, () => provider.branchRules(repo, landing).signedCommits) || read('git config', () => gitSigns(own));
+  let done: string | string[] | null;
+  try { done = restackTo(clone, { branch, head: push.headSha, def: landing, lower: { number: lower, state: part.state, head: part.headRefOid }, sign }, () => {}, own); } catch (e) {
+    if (part.state === 'CLOSED') throw e;
+    throw new Unread(`pull request #${push.pr} not restacked: ${message(e)}`);
+  }
+  if (done === null) return false;
+  if (Array.isArray(done)) throw new Error(`restacking pull request #${push.pr} onto #${lower} conflicts in ${done.join(', ')}`);
+  const tree = flowWorktree(runId), git = runGit(state, tree);
+  try { git('fetch', '--quiet', '--no-tags', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`); git('checkout', '--quiet', '--detach', done); } catch (e) { throw new Unread(`the restack ${done} not fetched: ${message(e)}`); }
+  appendEvent(runId, { event: 'pr.pushed', pr: push.pr, headSha: done });
+  return true;
+}
+
 function adoptHead(runId: string, state: RunState, push: Pushed, head: string, as: 'follow-up' | 'open' | 'merged'): typeof STEP_PENDING {
   const repo = state.repo ?? '', branch = state.branch ?? '', { baseBranch, clone } = runStart(state), tree = flowWorktree(runId);
   if (baseBranch === null) throw new Error('the run recorded no base branch');
