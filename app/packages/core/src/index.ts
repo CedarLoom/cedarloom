@@ -143,6 +143,7 @@ export {
   LogQuery,
   LogRead,
   MeasureRows,
+  HealthReport,
   MishapLog,
   MeasureScope,
   SCOPE_MAX,

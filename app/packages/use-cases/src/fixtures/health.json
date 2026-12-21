@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "at": "2026-12-20T10:00:00.000Z",
+  "checks": [
+    { "id": "watcher-alive", "area": "watcher", "status": "ok", "value": "running", "threshold": "running", "command": "cedarloom status" },
+    { "id": "branch-red:acme/widget", "area": "branches", "status": "fail", "value": 5.2, "threshold": "green", "command": "cedarloom overview" },
+    { "id": "leftover-containers", "area": "resources", "status": "unknown", "value": null, "threshold": "0", "command": "cedarloom resources" }
+  ]
+}

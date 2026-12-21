@@ -1660,3 +1660,23 @@ export const MishapLog = z.object({
   ),
 });
 export type MishapLog = z.infer<typeof MishapLog>;
+
+/**
+ * `cedarloom health --json`: each check of how CedarLoom performs, with no model call: its id, area, status, value and
+ * threshold, and the command to look further.
+ */
+export const HealthReport = z.object({
+  schema_version: z.literal(1),
+  at: z.iso.datetime(),
+  checks: z.array(
+    z.object({
+      id: z.string(),
+      area: z.string(),
+      status: z.enum(['ok', 'warn', 'fail', 'unknown']),
+      value: z.union([z.string(), z.number()]).nullable(),
+      threshold: z.union([z.string(), z.number()]).nullable(),
+      command: z.string(),
+    }),
+  ),
+});
+export type HealthReport = z.infer<typeof HealthReport>;
