@@ -81,7 +81,7 @@ const DRAFT_KEYS = new Set(['ticket', 'parts', 'decisions']);
 const TICKET_KEYS = new Set(['title', 'body']);
 const PART_KEYS = new Set(['id', 'title', 'body', 'blockedBy']);
 
-export type DraftPart = {
+type DraftPart = {
   id: string;
   title: string;
   body: string;
@@ -95,7 +95,7 @@ export type FlowDraft = {
 };
 
 // Validates and normalizes a flow run's shared draft: plain object with optional ticket, parts (unique ids, acyclic blockedBy) and decisions.
-export function parseDraft(raw: unknown): FlowDraft {
+function parseDraft(raw: unknown): FlowDraft {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error('draft must be a JSON object');
   const obj = raw as Record<string, unknown>;
   for (const key of Object.keys(obj)) if (!DRAFT_KEYS.has(key)) throw new Error(`unknown draft field ${JSON.stringify(key)}`);
@@ -109,7 +109,7 @@ export function parseDraft(raw: unknown): FlowDraft {
     if (tr['title'] !== undefined && (typeof tr['title'] !== 'string' || !DRAFT_ONE_LINE.test(tr['title'].trim()))) {
       throw new Error('ticket.title must be a single line up to 256 characters without control characters');
     }
-    out.ticket = { ...(tr['title'] === undefined ? {} : { title: (tr['title'] as string).trim() }), body: tr['body'] };
+    out.ticket = { ...(tr['title'] === undefined ? {} : { title: tr['title'].trim() }), body: tr['body'] };
   }
   if (obj['parts'] !== undefined) {
     if (!Array.isArray(obj['parts'])) throw new Error('parts must be an array');
