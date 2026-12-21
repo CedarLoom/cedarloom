@@ -2,7 +2,7 @@
 // A repository is a project path (for example group/project or group/sub/project), URL-encoded on the API path.
 import type { Run } from '../contract.mts';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from '../contract.mts';
-import { trackerEvents } from '../issue-events.mts';
+import { issueMatch, trackerEvents } from '../issue-events.mts';
 import { UNKNOWN_EDITOR, type Editor } from '../contract.mts';
 import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, nextLink, parseSearch } from '../http.mts';
 
@@ -43,6 +43,8 @@ type GitLabMr = {
 };
 type GitLabDiff = { old_path: string; new_path: string; deleted_file?: boolean };
 type GitLabNote = { id: number; body: string; author?: GitLabUser; created_at: string; updated_at?: string; system?: boolean };
+// The fields of GitLab's issue list an issue.matched filter takes, which narrow the open issues of the project.
+const MATCH_FILTERS = ['labels', 'not[labels]', 'assignee_username', 'author_username', 'milestone', 'search', 'in'];
 type GitLabLabelEvent = { created_at: string; user?: GitLabUser; action: string; label?: { name: string } | null };
 type GitLabStateEvent = { created_at: string; user?: GitLabUser; state: string };
 type GitLabLink = { id: number; iid: number; issue_link_id: number; project_id: number; state: string; link_type: string; web_url?: string };
@@ -127,6 +129,16 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
       if (!e.label?.name) continue;
       if (e.action === 'add') events.push({ event: 'labeled', label: e.label.name, actor: e.user?.username ?? null, at: e.created_at });
       else if (e.action === 'remove') events.push({ event: 'unlabeled', label: e.label.name, actor: e.user?.username ?? null, at: e.created_at });
+    }
+    // shortcut: every history read also reads the system notes, which only assigned and moved events need; split the read by event once the extra call per issue shows in a watcher's API use.
+    // Assignee and status changes are system notes only: "assigned to @a and unassigned @b", "set status to **In progress**" (Premium).
+    for (const note of getPages<GitLabNote>(`${project(repo)}/issues/${n}/notes?activity_filter=only_activity&per_page=100&sort=asc`, undefined, cached)) {
+      if (!note.system) continue;
+      const actor = note.author?.username ?? null;
+      const assigned = /^assigned to (.+?)(?: and unassigned .*)?$/.exec(note.body)?.[1];
+      for (const m of assigned?.matchAll(/@([\w.-]+)/g) ?? []) events.push({ event: 'assigned', label: null, actor, at: note.created_at, to: m[1]! });
+      const status = /^set status to \*\*(.+)\*\*/.exec(note.body)?.[1];
+      if (status) events.push({ event: 'moved', label: null, actor, at: note.created_at, to: status });
     }
     for (const e of stateEvents) {
       if (e.state === 'closed') events.push({ event: 'closed', label: null, actor: e.user?.username ?? null, at: e.created_at });
@@ -502,7 +514,23 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
     },
 
     questionRead: () => { throw new Error('questionRead is unsupported on GitLab: cedarloom answer reads questions on GitHub'); },
-    triggerEvents: (...ask) => trackerEvents(() => issues, 'GitLab')(...ask),
+    // issue.matched by the trigger's filter as JSON, within the project's open issues: MATCH_FILTERS names the fields the issue list takes.
+    triggerEvents: (...ask) => trackerEvents(() => issues, 'GitLab', (repo, query) => {
+      let wanted: unknown;
+      try { wanted = JSON.parse(query); } catch { throw new Error(`issue.matched: the GitLab query is no filter as JSON: ${query}`); }
+      if (wanted === null || typeof wanted !== 'object' || Array.isArray(wanted)) throw new Error(`issue.matched: the GitLab query is no filter object: ${query}`);
+      if (Object.keys(wanted).length === 0) throw new Error('issue.matched: the GitLab filter names no field');
+      const q = new URLSearchParams({ state: 'opened', order_by: 'updated_at', sort: 'desc', per_page: '100' });
+      for (const [key, value] of Object.entries(wanted)) {
+        if (!MATCH_FILTERS.includes(key)) throw new Error(`issue.matched: the GitLab filter takes ${MATCH_FILTERS.join(', ')}, not ${key}`);
+        // Only the label fields take a list: GitLab reads a comma list in another field as one name.
+        const listed = key === 'labels' || key === 'not[labels]';
+        const values = Array.isArray(value) && listed ? value : [value];
+        if (!values.length || !values.every((v) => typeof v === 'string' && v.length > 0)) throw new Error(`issue.matched: the GitLab filter ${key} takes a text${listed ? ' or a list of texts' : ''}`);
+        q.set(key, values.join(','));
+      }
+      return getPages<GitLabIssue>(`${project(repo)}/issues?${q.toString()}`, 100).map((i) => issueMatch(`issue:${i.iid}`, i.updated_at, i.iid, i.title, i.web_url));
+    })(...ask),
 
     events: (repo, n, cached) => readEvents(repo, n, cached),
     timeline: (repo, n) => readEvents(repo, n, false),
