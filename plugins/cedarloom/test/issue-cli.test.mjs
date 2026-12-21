@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -112,6 +112,35 @@ test('issue cli: runIssue enforces guard rules, owner labels, split parent check
     assert.equal(plainOut[0].includes('\r'), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('issue cli: the ready label passes where actions.ready answers other than ask at the issue\'s class', () => {
+  const issues = { 5: ['cl:risk:routine'], 6: ['cl:risk:critical'] };
+  const provider = () => ({ name: 'github', issues: { view: (repo, n) => ({ state: 'OPEN', stateReason: null, title: 'T', body: '**Done when:**\n- A. Check: `a`\n', labels: (issues[n] ?? []).map((name) => ({ name })), milestone: null, createdAt: '', updatedAt: '' }), edit: () => {}, create: () => 'https://github.com/o/r/issues/9', id: () => 'id' } });
+  const owners = { removalOk: [], planAccepted: [], uncapped: [], ready: ['cl:ready-for-agent'], model: [], effort: [], vendor: [], risk: ['cl:risk'] };
+  const seen = [];
+  const policy = { guard: true, passes: () => false, owners, ready: (thing, risk) => { seen.push([thing, risk]); return { answer: risk === 'critical' ? 'ask' : 'notify', level: 'critical' }; } };
+  const state = mkdtempSync(join(tmpdir(), 'issue-cli-ready-'));
+  const env = { ...process.env, XDG_STATE_HOME: state };
+  try {
+    const recorded = () => { try { return readFileSync(join(state, 'cedarloom', 'watcher', 'choices.jsonl'), 'utf8').split('\n').filter(Boolean).length; } catch { return 0; } };
+    assert.equal(runIssue(['edit', 'o/r#5', '--add-label', 'cl:ready-for-agent'], { provider, guardPolicy: policy, env, print: () => {} }), 0);
+    assert.deepEqual(seen, [[{ repo: 'o/r', label: ['cl:risk:routine'] }, 'routine']]);
+    assert.equal(recorded(), 1);
+    // A pass is recorded once, after the command's other checks: a refused body edit leaves none.
+    assert.throws(() => runIssue(['edit', 'o/r#5', '--add-label', 'cl:ready-for-agent', '--body', 'x'], { provider, guardPolicy: policy, env }), BadInput);
+    assert.equal(recorded(), 1);
+    assert.throws(() => runIssue(['edit', 'o/r#6', '--add-label', 'cl:ready-for-agent'], { provider, guardPolicy: policy, env }), /refused by guard: the ready label needs actions\.ready/);
+    assert.throws(() => runIssue(['edit', 'o/r#7', '--add-label', 'cl:ready-for-agent'], { provider, guardPolicy: policy, env }), /refused by guard/);
+    const file = join(state, 'a.md');
+    writeFileSync(file, '# Part\n\nBody\n');
+    assert.throws(() => runIssue(['split', 'o/r#5', file, '--label', 'cl:ready-for-agent'], { provider, guardPolicy: policy, env }), /refused by guard/);
+    // Without a ready policy the label asks.
+    assert.throws(() => runIssue(['edit', 'o/r#5', '--add-label', 'cl:ready-for-agent'], { provider, guardPolicy: { ...policy, ready: undefined }, env }), /refused by guard/);
+    assert.equal(runIssue(['edit', 'o/r#5', '--add-label', 'bug'], { provider, guardPolicy: { ...policy, ready: undefined }, env, print: () => {} }), 0);
+  } finally {
+    rmSync(state, { recursive: true, force: true });
   }
 });
 
