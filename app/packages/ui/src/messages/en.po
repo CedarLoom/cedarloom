@@ -2544,30 +2544,6 @@ msgid "ui.projects.tree"
 msgstr "{tree, select, clean {Clean} other {Uncommitted}}"
 
 #. js-lingui-explicit-id
-msgid "ui.projects.sync"
-msgstr "{sync, select, synced {In sync} behind {{behind} behind} ahead {{ahead} ahead} diverged {{behind} behind, {ahead} ahead} detached {Detached HEAD} other {No upstream}}"
-
-#. js-lingui-explicit-id
-msgid "ui.projects.fetched"
-msgstr "Commits behind and ahead are counted as of the clone's last fetch"
-
-#. js-lingui-explicit-id
-msgid "ui.projects.clone-branch"
-msgstr "the clone's branch"
-
-#. js-lingui-explicit-id
-msgid "ui.projects.default-branch"
-msgstr "default branch"
-
-#. js-lingui-explicit-id
-msgid "ui.projects.unreleased"
-msgstr "{count, plural, one {# unreleased commit} other {# unreleased commits}}"
-
-#. js-lingui-explicit-id
-msgid "ui.projects.tree"
-msgstr "{tree, select, clean {Clean} other {Uncommitted}}"
-
-#. js-lingui-explicit-id
 msgid "ui.projects.empty"
 msgstr "The watcher watches no repository yet."
 

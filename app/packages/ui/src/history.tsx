@@ -6,7 +6,7 @@ import { type ReactNode, useState } from 'react';
 import { SentAnswer, useSent } from './action.tsx';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
-import { Choice } from './choice.tsx';
+import { Choice, WindowChoice } from './choice.tsx';
 import { entriesOf, type HistoryEntry, revertable } from './history-kept.ts';
 import { Listing } from './listing.tsx';
 import { Shown, useAnswer } from './load.tsx';
@@ -144,11 +144,10 @@ const Filters = ({
   choose: (next: HistorySearch) => void;
 }): ReactNode => (
   <Group align="flex-end">
-    <Choice
+    <WindowChoice
       name={text('ui.history.filter', { filter: 'since' })}
-      value={since}
-      values={WINDOWS}
-      label={(value) => text('ui.choices.since', { since: value })}
+      since={since}
+      windows={WINDOWS}
       choose={(value) => choose({ since: value })}
     />
     <Choice
