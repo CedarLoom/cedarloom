@@ -730,7 +730,8 @@ function gitCategory(args: string[]) {
 
 // The category of a cedarloom call, or null: cedarloom merge merges pull requests (merge on | off writes the config); cedarloom model
 // set | clear sets or clears a task's model override (the CLI's and the watcher script's alike), and only its list and choices read;
-// cedarloom ext approve approves outside extension code and ext grant lets the app run an action without asking (always the owner's step); issue edit and issue split cannot set owner-only labels.
+// cedarloom ext approve approves outside extension code, ext grant lets the app run an action without asking and ext run --confirm runs
+// one without a grant (always the owner's step, so is an ext run whose words the shell fills in); issue edit and issue split cannot set owner-only labels.
 // config set of an owner setting or a key above one outside the project scope, merge on, watch add, resume and cap widen what CedarLoom
 // does without the owner or what it spends; merge off, watch remove and pause only narrow it. Any other config set, and a trigger's
 // enable, disable or remove, outside the project scope is a config edit, which actions.configEdits passes.
@@ -755,7 +756,7 @@ function cliCategory(args: string[]) {
     if (scopes.some((scope) => scope === undefined || scope === 'user' || scope.includes(FILLED))) return CLI_SETTINGS;
   }
   if (args[0] === 'model' && !['choices', 'list'].includes(args.slice(1).find((a) => a !== '--json') ?? 'list')) return CLI_MODEL;
-  if (args[0] === 'ext' && (args[1] === 'approve' || args[1] === 'grant')) return CLI_EXT_APPROVE;
+  if (args[0] === 'ext' && (args[1] === 'approve' || args[1] === 'grant' || (args[1] === 'run' && args.slice(2).some((a) => a === '--confirm' || filled(a))) || filled(args[1] ?? ''))) return CLI_EXT_APPROVE;
   // cedarloom ready adds the ready label, as issue edit --add-label and issue split --label may.
   if (args[0] === 'ready' && !['--help', '-h'].includes(args[1] ?? '')) return READY;
   if (args[0] === 'issue' && (args[1] === 'edit' || args[1] === 'split')) {
@@ -948,7 +949,7 @@ async function refusal(command: string, allow: (action: Guarded, thing?: string 
 const home = (env: NodeJS.ProcessEnv) => env['HOME'] || homedir();
 const below = (path: string, from: string) => { const rel = relative(from, path); return rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel : null; };
 // Matched against the command folded as fold folds it.
-const XDG_NAMES = [/(?:\.config|xdg_config_home)\}?\/cedarloom\/cedarloom\.json/i, /(?:\.config|xdg_config_home)\}?\/cedarloom\/flows(?![\w.-])/i, /(?:\.local\/state|xdg_state_home)\}?\/cedarloom\/watcher\/overrides\.json/i];
+const XDG_NAMES = [/(?:\.config|xdg_config_home)\}?\/cedarloom\/cedarloom\.json/i, /(?:\.config|xdg_config_home)\}?\/cedarloom\/flows(?![\w.-])/i, /(?:\.local\/state|xdg_state_home)\}?\/cedarloom\/watcher\/overrides\.json/i, /(?:\.local\/state|xdg_state_home)\}?\/cedarloom\/extensions(?![\w.-])/i];
 // A path as the disk compares it: case-blind but on Linux, as macOS's and Windows' disks are by default.
 const fold = (path: string) => (process.platform === 'linux' ? path : path.toLowerCase());
 function namesOwnerFile(text: string, cwd: string, env: NodeJS.ProcessEnv) {
