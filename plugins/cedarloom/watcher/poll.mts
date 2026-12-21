@@ -231,7 +231,7 @@ function mergeGrade(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<typeof f
   const built = jobs.findLast((j) => buildOf(repo, pr)(j) && j.agent !== undefined);
   const refs = new Map(repositoryOf(repo).closingIssues(repo, pr.number).map((i) => [`${i.repo}#${i.number}`.toLowerCase(), i]));
   if (built?.issue !== undefined) refs.set(`${homeOf(built)}#${built.issue}`.toLowerCase(), { repo: homeOf(built), number: built.issue });
-  for (const r of runs) if (r.issue !== null) refs.set(`${issueHome(r)}#${r.issue}`.toLowerCase(), { repo: issueHome(r), number: r.issue });
+  for (const r of runs) for (const n of [r.issue, ...(r.batch?.issues ?? [])]) if (n !== null) refs.set(`${issueHome(r)}#${n}`.toLowerCase(), { repo: issueHome(r), number: n });
   return grade({
     body: isOwnAuthor(pr.author?.login, self, appBot) ? repositoryOf(repo).pullRequest(repo, pr.number).body : null,
     issues: [...refs.values()].map((i) => {

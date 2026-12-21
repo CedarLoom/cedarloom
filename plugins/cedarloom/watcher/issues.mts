@@ -3,6 +3,8 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { CHAIN_GO_ON, FlowValidationError, issueRisk, RISKS, type Risk, type TerminalOutcome } from '../core/flow.mts';
+import { groupBatches, type Planned } from './batch.mts';
+import { handGroups, recordPlan, settleHand } from './batch-command.mts';
 import type { Selected } from '../core/flow-select.mts';
 import { runs } from '../providers/agent/contract.mts';
 import type { Editor, Item, LabelHistory, Post } from '../providers/tracker/contract.mts';
@@ -27,7 +29,7 @@ import { defaulted, headOf, labelTimes, ownerIssue, RETRY, RETRY_BRANCH, retryOn
 import { issueText, type Handled } from './alerts.mts';
 import { readyHold } from './start-points.mts';
 import { listRuns, MAX_CHAIN_DEPTH, readJournal, reduceRun, type RunState } from '../core/journal.mts';
-import { alertsOf, CANCELLED, isFlowRun, issueHome, openFlowRuns, pickAt, pickTemplate, redOf, runDrafts, runFilesOf, startFlowRun } from './flow-runner.mts';
+import { alertsOf, batchIssuesOf, CANCELLED, isFlowRun, issueHome, openFlowRuns, pickAt, pickTemplate, redOf, runDrafts, runFilesOf, startFlowRun } from './flow-runner.mts';
 import { FlowNotFoundError } from '../core/flows.mts';
 import { holdsHuman } from '../core/verdict.mts';
 import { filedPlan } from './runs.mts';
@@ -133,7 +135,8 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
   // ready.mts filesOf); and the open pull requests' files, which count in their areas (areaScopes).
   const areas = areasOf(poll.cfg.watch, repo);
   if (areas.length) readPrFiles(repo, prs, poll);
-  const files = areas.length ? filesOf(treeOf(repo, head, base, poll)) : (_named: string[]): string[] => [];
+  const batchOn = inside && cfg.flow.batch.enabled;
+  const files = areas.length || batchOn ? filesOf(treeOf(repo, head, base, poll)) : (_named: string[]): string[] => [];
   // A queued issue's blockers were read with the queue: it comes here only once none is open.
   const candidates = issues.map((i) => ({ number: i.number, labels: i.labels, files: files(paths(i.body)), body: i.body, ...(i.queued !== undefined ? { queued: i.queued, labeler: null, blockers: [] } : free(i) ? { labeler: labeler(i.number, i.updatedAt), blockers: blockers(i.number) } : { labeler: null, blockers: [] }) }));
   const blockersRead = (i: (typeof issues)[number]) => (free(i) || i.queued !== undefined ? candidates.find((c) => c.number === i.number)?.blockers ?? null : null);
@@ -187,7 +190,22 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
     poll.issuesRead.delete(i.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
     waits(i, tier(i), `${alone(i)} waits for ${alone(i) === 'critical work' ? 'the first build candidate or one within the bench margin' : 'the first build candidate'}: ${(alone(i) === 'critical work' ? criticalRoom : retryRoom)?.line}`);
   }
-  const { picked, skipped } = pick(candidates.filter((c) => !held.includes(c.number)), options);
+  // Batches (flow.batch, batch.mts): the issues that would start but for their open blockers and the room, which stay with their run
+  // where it is the owner's queue, a retry, a model override or critical work. A batch starts as its first issue, with that issue's turn and
+  // slot, and the files and risk of all; its other issues leave the pick and wait with it.
+  const overrideOf = (i: (typeof issues)[number]) => i.labels.some((l) => isOverrideLabel(home, l.name)) || (() => { try { return storedOf(readOverrides(), ref(i.number)) !== undefined; } catch { return true; } })();
+  const planned: Planned[] = batchOn ? (() => {
+    const solo = new Set(issues.filter((i) => !free(i) || i.queued !== undefined || held.includes(i.number) || retried(i) || overrideOf(i)).map((i) => i.number));
+    const eligible = new Set(pick(candidates.map((c) => ({ ...c, blockers: [] })), { ...options, room: Infinity, areas: [], areaRoom: [] }).picked);
+    const hand = new Map(handGroups(repo).flatMap((g, i) => g.map((n) => [n, `hand:${i}`] as const)));
+    const startable = issues.filter((i) => eligible.has(i.number)).sort((a, b) => tier(a) - tier(b) || a.number - b.number);
+    return groupBatches(startable.map((i) => ({ number: i.number, labels: i.labels.map((l) => l.name), milestone: milestoneOf(home, i), ...(hand.has(i.number) ? { group: hand.get(i.number)! } : {}), files: candidates.find((c) => c.number === i.number)?.files ?? [], risk: taskRisk(home, inside, i.number, i.body, i.labels.map((l) => l.name), poll), blockers: candidates.find((c) => c.number === i.number)?.blockers ?? [] })), cfg.flow.batch, solo, areas);
+  })() : [];
+  if (batchOn) try { recordPlan(repo, planned); } catch (e) { note(poll, 'batches', `not written: ${message(e)}`, 'error'); }
+  const leads = new Map(planned.map((b) => [b.issues[0]!, b])), mates = new Map(planned.flatMap((b) => b.issues.slice(1).map((n) => [n, b.issues[0]!] as const)));
+  const unit = candidates.filter((c) => !held.includes(c.number) && !mates.has(c.number)).map((c) => { const b = leads.get(c.number); return b ? { ...c, blockers: [], files: b.files } : c; });
+  const { picked, skipped } = pick(unit, options);
+  for (const [n, lead] of mates) { const why = skipped.find((s) => s.number === lead); if (why) skipped.push({ number: n, reason: `batched with #${lead}: ${why.reason}` }); }
   // The App bot posts in the repository's own tracker only.
   const appBot = inside && cfg.providers.issues === 'github';
   const byPolicy = trusts({ trustedAuthors: withBot(trustedAuthors, appBot ? poll.appBot : null) }, writes);
@@ -213,7 +231,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
   const started: number[] = [];
   for (const n of picked) {
     const issue = issues.find((i) => i.number === n);
-    const candidate = candidates.find((i) => i.number === n);
+    const candidate = unit.find((i) => i.number === n);
     if (!issue || !candidate) continue;
     // Checked as its turn comes: the starts before it in the order took their slots.
     queue(poll, startOf(issue, tier(candidate)), (hold) => {
@@ -222,7 +240,8 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       // failed only where that is the first. A size none of whose candidates can run waits alone: it holds neither a leftover run
       // (hostWaits) nor a scheduled run (readyWaits).
       const sized = size(issue.body);
-      const risk = taskRisk(home, inside, n, issue.body, issue.labels.map((l) => l.name), poll);
+      const group = leads.get(n);
+      const risk = higher(taskRisk(home, inside, n, issue.body, issue.labels.map((l) => l.name), poll), group?.risk);
       const risky = risk === 'critical';
       const retry = retried(issue);
       const levelBuild = cfg.models.levels?.build[risk] ?? build;
@@ -238,7 +257,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       const now = (first ? hostRoom : admitted)(poll, issueRole);
       // An issue with an override label or a stored override waits on its override's room, checked once its labels are read (runModels);
       // an unreadable overrides.json counts as one, and its read holds the start there.
-      const overridden = issue.labels.some((l) => isOverrideLabel(home, l.name)) || (() => { try { return storedOf(readOverrides(), ref(n)) !== undefined; } catch { return true; } })();
+      const overridden = overrideOf(issue);
       const limit = now.fits || overridden ? scopeHeld(poll, repo, true, candidate.files) : null;
       if ((!now.fits && !overridden) || limit) {
         // An area's room holds no scheduled run, which counts in no area: its issue is read again at the next read.
@@ -256,8 +275,18 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       const has = item.labels.map((l) => l.name.toLowerCase());
       const claimed = [names.session, names.needsHuman, names.deferred].find((l) => has.includes(l.toLowerCase()));
       if (claimed || (issue.queued === undefined && !has.includes(ready.toLowerCase()))) return hold(`not started: ${claimed ? `it has ${claimed}` : `it no longer has ${ready}`}`, null);
-      // Re-check Risk from the freshly read body and labels, which the run starts at.
-      const freshRisk = taskRisk(home, inside, n, item.body, item.labels.map((l) => l.name), poll);
+      // Re-check Risk from the freshly read body and labels, which the run starts at. A batch's other issues are read again as well: one no
+      // longer open, ready, unclaimed, trusted or below critical stays out of the batch and goes back to its own run.
+      const leadRisk = taskRisk(home, inside, n, item.body, item.labels.map((l) => l.name), poll);
+      const batched = leadRisk === 'critical' || !group ? [] : group.issues.slice(1).flatMap((m) => {
+        try {
+          const it = trackerOf(home).read(home, m, false), h = it.labels.map((l) => l.name.toLowerCase());
+          const ok = !it.pullRequest && it.number === m && it.state === 'OPEN' && it.repo.toLowerCase() === home.toLowerCase() && h.includes(ready.toLowerCase()) && ![names.session, names.needsHuman, names.deferred].some((l) => h.includes(l.toLowerCase())) && trusted(it) && !appPending(it);
+          const itRisk = ok ? taskRisk(home, inside, m, it.body, it.labels.map((l) => l.name), poll) : 'critical';
+          return itRisk === 'critical' ? [] : [{ item: it, risk: itRisk }];
+        } catch (e) { log(`${ref(m)}: not batched with #${n}, read failed: ${message(e)}`, 'warn'); return []; }
+      });
+      const freshRisk = batched.reduce((r, b) => higher(r, b.risk), leadRisk);
       const freshRisky = freshRisk === 'critical';
       const freshLevelBuild = cfg.models.levels?.build[freshRisk] ?? build;
       const freshOwn = freshRisky || retry ? freshLevelBuild : buildFor(freshLevelBuild, size(item.body));
@@ -300,14 +329,14 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       // write access to the repository, or the watcher, pushes a branch there.
       const labels = item.labels.map((l) => l.name);
       let picked: Selected;
-      try { picked = pickTemplate(cfg.flow, { risk: freshRisk, repo, paths: [], labels }, pickAt(clone(), base, repo)); } catch (e) {
+      try { picked = batched.length ? { template: cfg.flow.batch.flow[freshRisk as keyof typeof cfg.flow.batch.flow], layer: 'default' } : pickTemplate(cfg.flow, { risk: freshRisk, repo, paths: [], labels }, pickAt(clone(), base, repo)); } catch (e) {
         if (e instanceof FlowValidationError) return hold(`not started: ${e.message}`);
         throw e;
       }
       const { template } = picked;
       const continues = headOf({ repo, branch: trustedBrief.branch }) !== null;
       let runId: string;
-      try { runId = startFlowRun({ repo, clone: clone(), base, branch: trustedBrief.branch, issue: n, ...(inside ? {} : { tracker: home, key: issue.key === true }), ...(issue.queued === undefined ? {} : { queued: true }), ...(retry ? { retry: true } : {}), body: item.body, risk: freshRisk, labels, models, continues, taskKeys: [key(home, n)], template, step: picked.step, sandbox: poll.cfg.sandbox, files: candidate.files, config: cfg }, flowHooks); } catch (e) {
+      try { runId = startFlowRun({ repo, clone: clone(), base, branch: trustedBrief.branch, issue: n, ...(inside ? {} : { tracker: home, key: issue.key === true }), ...(issue.queued === undefined ? {} : { queued: true }), ...(retry ? { retry: true } : {}), ...(batched.length ? { batch: { issues: batched.map((b) => ({ number: b.item.number, title: b.item.title, body: b.item.body })), hardFiles: cfg.flow.batch.hardFiles } } : {}), body: item.body, risk: freshRisk, labels, models, continues, taskKeys: [key(home, n), ...batched.map((b) => key(home, b.item.number))], template, step: picked.step, sandbox: poll.cfg.sandbox, files: candidate.files, config: cfg }, flowHooks); } catch (e) {
         if (e instanceof FlowValidationError) return hold(`not started: ${e.message}`);
         throw e;
       }
@@ -322,8 +351,15 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       let claim = '';
       try { addLabel(home, n, 'issue', names.session); if (inside) dropLabel(home, n, 'issue', ready); } catch (e) { claim = `; claim not labelled, the run holds it: ${message(e)}`; }
       started.push(n);
+      // The batch's other issues are claimed as its first is, each holding the run too.
+      for (const b of batched) {
+        const m = b.item.number;
+        try { addLabel(home, m, 'issue', names.session); dropLabel(home, m, 'issue', ready); } catch (e) { claim += `; ${ref(m)}'s claim not labelled, the run holds it: ${message(e)}`; }
+        started.push(m);
+      }
       board(blockersRead, started);
-      return note(poll, ref(n), `flow run ${runId} of ${template} ${continues ? 'continues' : 'started on'} ${trustedBrief.branch}${claim}`);
+      if (batched.length) try { settleHand(repo, [n, ...batched.map((b) => b.item.number)]); } catch (e) { note(poll, 'batches', `hand group not ended: ${message(e)}`, 'warn'); }
+      return note(poll, ref(n), `flow run ${runId} of ${template} ${continues ? 'continues' : 'started on'} ${trustedBrief.branch}${batched.length ? ` with ${batched.map((b) => ref(b.item.number)).join(', ')}` : ''}${claim}`);
     });
   }
 }
@@ -398,7 +434,7 @@ export function releaseStaleClaims(repo: string, cfg: Config, poll: Poll) {
   const tracker = trackerOf(repo);
   const chained = chainHeld(repo);
   const tracked = (n: number) => poll.jobs.some((j) => !j.handled && j.issue === n && homeOf(j).toLowerCase() === repo.toLowerCase())
-    || open.some((r) => r.issue === n && issueHome(r).toLowerCase() === repo.toLowerCase()) || chained.has(n)
+    || open.some((r) => (r.issue === n || r.batch?.issues.includes(n)) && issueHome(r).toLowerCase() === repo.toLowerCase()) || chained.has(n)
     || Object.hasOwn(poll.takes.claims, key(repo, n));
   for (const { number: n } of tracker.list(repo, { state: 'open', label: names.session, limit: 100 })) {
     if (tracked(n)) continue;
@@ -413,7 +449,17 @@ export function releaseStaleClaims(repo: string, cfg: Config, poll: Poll) {
   }
 }
 // The issues of repo, a repository or an outside tracker, an open flow run holds, also one whose claim was not labelled: not read again.
-const takenIn = (repo: string) => new Set(openFlowRuns().filter((r) => issueHome(r).toLowerCase() === repo.toLowerCase()).map((r) => r.issue));
+const takenIn = (repo: string) => new Set(openFlowRuns().flatMap((r) => (issueHome(r).toLowerCase() === repo.toLowerCase() ? [r.issue, ...(r.batch?.issues ?? [])] : [])));
+// The higher of two risk classes; b may be absent.
+const higher = (a: Risk, b?: Risk): Risk => (b !== undefined && RISKS.indexOf(b) > RISKS.indexOf(a) ? b : a);
+// The milestone of an issue of home, read once per change of the issue; null for none or an unread one, which only keeps it from grouping by it.
+const milestones = new Map<string, string | null>();
+const MILESTONES_KEPT = 2000;
+function milestoneOf(home: string, i: { number: number; updatedAt: string }): string | null {
+  const at = `${key(home, i.number)}@${i.updatedAt}`;
+  if (!milestones.has(at)) { if (milestones.size >= MILESTONES_KEPT) milestones.clear(); try { milestones.set(at, trackerOf(home).view(home, i.number).milestone); } catch { return null; } }
+  return milestones.get(at) ?? null;
+}
 // Who last added label to an issue, from the timeline, read again only once the issue changed.
 // Whether a label of home is a model override label: of the model, effort or vendor prefix (labels.model, labels.effort, labels.vendor).
 const isOverrideLabel = (home: string, name: string) => {
@@ -648,7 +694,7 @@ export function flowEnded(state: RunState, again = false) {
     const ended = state.steps.filter((x) => x.endedAt !== null).sort((a, b) => Date.parse(a.endedAt!) - Date.parse(b.endedAt!));
     const failed = ended.filter((x) => x.transition === 'fail'), last = failed.at(-1);
     const siblings = last !== undefined && ended.slice(ended.indexOf(last) + 1).every((x) => (x.branchPath?.length ?? 0) > 0 || x.target !== undefined);
-    const failure = state.outcome === 'failed' && state.pr === null && label === ready && siblings && failed.every((x) => x.failure !== undefined) ? last.failure : undefined;
+    const failure = state.outcome === 'failed' && state.pr === null && label === ready && state.batch === null && siblings && failed.every((x) => x.failure !== undefined) ? last.failure : undefined;
     const ask = failure ? levelAt(askOf(repo, 'questions'), state.risk ?? 'routine') : 'always';
     let retried = false;
     if (failure && ask !== 'always' && !again) {
@@ -658,15 +704,18 @@ export function flowEnded(state: RunState, again = false) {
       log(`${home}#${issue}: flow run ${state.runId} ${failure} without a pull request, retried once by needsHuman ${ask}`);
       return;
     }
-    dropLabel(home, issue, 'issue', labelsOf(home).session);
-    if (state.tracker === null) dropLabel(home, issue, 'issue', label);
-    const why = `Flow run ${state.runId} of ${state.template} ended ${state.outcome}`;
-    if (!['done', 'merged', 'proposals-only'].includes(state.outcome ?? '')) {
-      // At needsHuman never the issue stays open without needs-human, once said since the run started (toOwner).
-      // An outside tracker's comments come from its own account, which no repository login names: its comment is found by its heading alone.
-      const atNever = askOf(repo, 'questions') === 'never' ? { self: state.tracker === null ? ownRepository().login() : null, since: state.startedAt ?? '' } : undefined;
-      const said = !atNever && again && trackerOf(home).comments(home, issue, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${why};`));
-      toOwner(home, issue, said ? null : `${why}; \`cedarloom run show ${state.runId}\` says why`, label, state.queued, null, atNever);
+    // Each issue of a batch run settles as the run's own: a failed run gives every one of them to the owner.
+    for (const n of [issue, ...(state.batch?.issues ?? [])]) {
+      dropLabel(home, n, 'issue', labelsOf(home).session);
+      if (state.tracker === null) dropLabel(home, n, 'issue', label);
+      const why = `Flow run ${state.runId} of ${state.template} ended ${state.outcome}`;
+      if (!['done', 'merged', 'proposals-only'].includes(state.outcome ?? '')) {
+        // At needsHuman never the issue stays open without needs-human, once said since the run started (toOwner).
+        // An outside tracker's comments come from its own account, which no repository login names: its comment is found by its heading alone.
+        const atNever = askOf(repo, 'questions') === 'never' ? { self: state.tracker === null ? ownRepository().login() : null, since: state.startedAt ?? '' } : undefined;
+        const said = !atNever && again && trackerOf(home).comments(home, n, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${why};`));
+        toOwner(home, n, said ? null : `${why}; \`cedarloom run show ${state.runId}\` says why`, label, state.queued, null, atNever);
+      }
     }
     if (again) unsettled(state.runId, true);
   } catch (e) {
@@ -713,6 +762,12 @@ export function followChains(repo: string, clone: () => string, base: string, cf
     if (waits) continue;
     try {
       if (!openFlowRuns().some((r) => r.issue === own && issueHome(r).toLowerCase() === repo.toLowerCase())) dropLabel(repo, own, 'issue', labels.session);
+      // A batch's other issues that no next run took on (the first issue was split into parts) go to the owner.
+      for (const m of parent.batch?.issues ?? []) {
+        if (openFlowRuns().some((r) => (r.issue === m || r.batch?.issues.includes(m)) && issueHome(r).toLowerCase() === repo.toLowerCase())) continue;
+        dropLabel(repo, m, 'issue', labels.session);
+        toOwner(repo, m, `Flow run ${parent.runId} of batch with #${own} ended, and its chain went on without this issue; \`cedarloom run show ${parent.runId}\` says more`, labels.ready, false, null);
+      }
       unsettled(parent.runId, true);
     } catch (e) { note(poll, at, `flow run ${parent.runId}: its chain's end not settled, tried again next poll: ${message(e)}`, 'warn'); }
   }
@@ -724,7 +779,7 @@ function chainHeld(repo: string): Set<number> {
     try {
       const { events } = readJournal(runId);
       const s = events.length ? reduceRun(runId, events) : null;
-      return s !== null && s.status === 'ended' && chainGoesOn(s) && (s.repo ?? '').toLowerCase() === repo.toLowerCase() ? [s.issue!] : [];
+      return s !== null && s.status === 'ended' && chainGoesOn(s) && (s.repo ?? '').toLowerCase() === repo.toLowerCase() ? [s.issue!, ...(s.batch?.issues ?? [])] : [];
     } catch { return []; }
   }));
 }
@@ -739,7 +794,9 @@ function startLink(repo: string, n: number, item: Item, parent: RunState, clone:
   const branch = branchOf(branchStem(null, n), item.title, labels);
   try {
     const risk = linkRisk(repo, n, item, parent, poll);
-    const child = startFlowRun({ repo, clone: clone(), base, branch, issue: n, body: item.body, risk, labels, continues: headOf({ repo, branch }) !== null, taskKeys: [key(repo, n)], template: next, links: { of: parent.chainOf!, next: parent.next.slice(1) }, chain: { parentRunId: parent.runId, depth: parent.chainDepth + 1 }, sandbox: poll.cfg.sandbox, files: [], config: cfg }, flowHooks);
+    // A batch's chain goes on with the batch where its first issue does: the next run builds them all.
+    const carried = n === parent.issue && parent.batch ? batchIssuesOf(parent) : [];
+    const child = startFlowRun({ repo, clone: clone(), base, branch, issue: n, body: item.body, risk, labels, continues: headOf({ repo, branch }) !== null, taskKeys: [key(repo, n), ...carried.map((i) => key(repo, i.number))], ...(carried.length ? { batch: { issues: carried, hardFiles: parent.batch!.hardFiles } } : {}), template: next, links: { of: parent.chainOf!, next: parent.next.slice(1) }, chain: { parentRunId: parent.runId, depth: parent.chainDepth + 1 }, sandbox: poll.cfg.sandbox, files: [], config: cfg }, flowHooks);
     record({ event: 'claimed', at: new Date().toISOString(), repo, issue: n, pr: null }, `${repo}#${n}`);
     const { session, ready } = labelsOf(repo);
     try { addLabel(repo, n, 'issue', session); dropLabel(repo, n, 'issue', ready); } catch (e) { note(poll, `${repo}#${n}`, `claim not labelled, the run holds it: ${message(e)}`, 'warn'); }

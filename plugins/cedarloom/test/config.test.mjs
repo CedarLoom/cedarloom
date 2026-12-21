@@ -1177,6 +1177,20 @@ test('config: flow.default is builtin/build unless the user or local config name
   assert.throws(() => resolveConfig(setup({ project: { flow: { default: 'mine' } } })), /cedarloom\.json: flow\.default: set it in the user or local config/);
 });
 
+test('config: flow batch config: off by default, set by the user, owner or local config, one flow or one per class, soft never past hard; a project config cannot', () => {
+  const off = resolveConfig(setup());
+  assert.deepEqual(off.flow.batch, { enabled: false, flow: { routine: 'builtin/build', elevated: 'builtin/build' }, issues: 5, softFiles: 80, hardFiles: 100 });
+  assert.equal(off.sources['flow.batch.enabled'], 'default');
+  const mine = resolveConfig(setup({ user: { flow: { batch: { enabled: true, flow: 'builtin/shape', issues: 8, softFiles: 40 } }, repos: { 'owner/repo': { flow: { batch: { flow: { elevated: 'builtin/build' }, hardFiles: 30 } } } } }, origin: 'git@github.com:owner/repo.git' }));
+  assert.deepEqual(mine.flow.batch, { enabled: true, flow: { routine: 'builtin/shape', elevated: 'builtin/build' }, issues: 8, softFiles: 30, hardFiles: 30 });
+  assert.deepEqual([mine.sources['flow.batch.enabled'], mine.sources['flow.batch.flow'], mine.sources['flow.batch.hardFiles'], mine.sources['flow.batch.softFiles']], ['user', 'local', 'local', 'user']);
+  assert.throws(() => resolveConfig(setup({ user: { flow: { batch: { issues: 1 } } } })), /flow\.batch\.issues: must be a whole number from 2 to 20/);
+  assert.throws(() => resolveConfig(setup({ user: { flow: { batch: { softFiles: 90, hardFiles: 50 } } } })), /flow\.batch\.softFiles: must not be more than hardFiles/);
+  assert.throws(() => resolveConfig(setup({ user: { flow: { batch: { flow: { critical: 'builtin/build' } } } } })), /flow\.batch\.flow\.critical: unknown key/);
+  assert.throws(() => resolveConfig(setup({ user: { flow: { batch: { flow: 'Not A Flow' } } } })), /flow\.batch\.flow: must be a flow id/);
+  assert.throws(() => resolveConfig(setup({ project: { flow: { batch: { enabled: true } } } })), /cedarloom\.json: flow\.batch: set it in the user or local config/);
+});
+
 test('config: flow key rename: a trigger names its flow in flow and the default flow is flow.default, and the message for another key names them', () => {
   assert.throws(() => resolveConfig(setup({ user: { flow: { triggers: { nightly: { enabled: true, trigger: 'schedule', at: 'daily 04:00', template: 'builtin/build' } } } } })), /flow\.triggers\.nightly\."template": unknown key, expected one of [^\n]*\bflow\b/);
   // The old key spelled in parts: no file but the changelogs names it.

@@ -318,6 +318,22 @@ function queue(c: Extract<Command, { name: 'queue' | 'queue add' | 'queue move' 
   if (unreached.length) console.log(`\nQueued, not reached by the last poll (${unreached.length})\n${unreached.map((e, i) => `${i + 1}. ${printable(e)}`).join('\n')}`);
 }
 
+// The batches of the plugin's watcher/batch.mts: what its last read of each repository planned, and the groups started by hand, which a start
+// or a drop edits under the watcher's lock and wakes it.
+type Planned = { issues: number[]; risk: string; flow: string; by: string; files: string[] };
+function batch(c: Extract<Command, { name: 'batch' | 'batch start' | 'batch drop' }>) {
+  if (c.name !== 'batch') {
+    const { hand } = watcher<{ hand: string[][] }>('batch', c.name.slice('batch '.length), ...('issues' in c ? c.issues : [c.issue]));
+    console.log(hand.length ? hand.map((g) => `by hand: ${g.map(printable).join(', ')}`).join('\n') : 'by hand: none');
+    return wake();
+  }
+  const out = watcher<{ planned: { repo: string; read: string; batches: Planned[] }[]; hand: string[][] }>('batch');
+  if (c.json) return console.log(JSON.stringify(out, null, 2));
+  const rows = out.planned.flatMap((p) => p.batches.map((b) => `${printable(p.repo)}: ${b.issues.map((n) => `#${n}`).join(', ')} (${b.risk}, ${b.flow}, ${printable(b.by)}, ${b.files.length} files)`));
+  console.log(`Planned batches at the last read (${rows.length})${rows.length ? `\n${rows.join('\n')}` : ''}`);
+  if (out.hand.length) console.log(`\nStarted by hand (${out.hand.length})\n${out.hand.map((g) => g.map(printable).join(', ')).join('\n')}`);
+}
+
 // A row of order.json, which the watcher writes on each poll (startAll in the plugin's watcher/starts.mts): its starts in the start
 // order, each held with its reason or null when it started; source queue marks the local queue's entries; issue, a ready start's issue
 // as the queue writes it (owner/repo#12, PROJ-12), else null.
@@ -1605,6 +1621,7 @@ async function main(c: Command) {
     case 'setup': return setupCommand(c);
     case 'attention': return attention(c);
     case 'queue': case 'queue add': case 'queue move': case 'queue remove': return queue(c);
+    case 'batch': case 'batch start': case 'batch drop': return batch(c);
     default: return write(c);
   }
 }

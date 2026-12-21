@@ -299,6 +299,18 @@ Moves a queued issue to the position and wakes the watcher.
 
 Takes an issue out of the queue and wakes the watcher.
 
+### `cedarloom batch [--json]`
+
+Prints the batches the watcher planned at its last ready read of each repository ([Batches](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/batch.md)): each batch's issues, risk class, flow, why they group and the files they name, then the groups you started by hand. `--json` prints `{ "planned", "hand" }`: each repository's `repo`, `read` time and `batches`, each with `issues`, `risk`, `flow`, `by` and `files`.
+
+### `cedarloom batch start <issue> <issue>...`
+
+Groups two or more ready issues of one repository (`owner/repo#n`) for the watcher to build as one batch, whatever their areas and milestones, and wakes it. Refuses where `flow.batch.enabled` is off for the repository.
+
+### `cedarloom batch drop <issue>`
+
+Ends the group started by hand that holds the issue and prints the groups left.
+
 ### `cedarloom model [--json]`
 
 Prints the model overrides you set on this machine, from `overrides.json` in the watcher's state folder: each issue's override, whether you set it here or in the app, and when.

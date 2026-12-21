@@ -37,7 +37,7 @@ const sidebars: SidebarsConfig = {
           type: 'category',
           label: 'The watcher',
           link: {type: 'doc', id: 'docs/watcher/index'},
-          items: ['docs/watcher/start-order', 'docs/watcher/follow-ups', 'docs/watcher/scheduled', 'docs/watcher/config'],
+          items: ['docs/watcher/start-order', 'docs/watcher/follow-ups', 'docs/watcher/scheduled', 'docs/watcher/batch', 'docs/watcher/config'],
         },
         {
           type: 'category',
