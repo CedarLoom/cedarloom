@@ -522,6 +522,14 @@ test('config: bench.auto and scoring.auto, which the watcher reads from the user
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
+test('config: a trigger entry with no trigger or flow that names no shipped trigger is refused with the shipped names, and ready is now build', () => {
+  const refused = (name) => { try { resolveConfig({ ...setup({ user: { flow: { triggers: { [name]: { enabled: false } } } } }), repo: 'owner/repo' }); } catch (e) { return e; } throw new Error(`${name} was not refused`); };
+  const ready = refused('ready');
+  assert.match(ready.message, /flow\.triggers\.ready\.trigger: required for a new trigger; no shipped trigger is named ready \(build, shape, maintain, backlog, maintain-merges, backlog-merges\)\. ready is now build\./);
+  assert.doesNotMatch(refused('nightly').message, /is now/);
+  assert.equal(resolveConfig({ ...setup({ user: { flow: { triggers: { build: { enabled: false } } } } }), repo: 'owner/repo' }).flow.triggers.build.enabled, false);
+});
+
 test('config: default triggers shape and build: build and shape come from the default layer, build on and shape off until the user, owner or local config switches one, the more specific of them winning and a project off winning', () => {
   const resolved = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' });
   const local = (settings) => ({ repos: { 'owner/repo': settings } });
