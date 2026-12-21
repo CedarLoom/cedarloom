@@ -11,8 +11,9 @@
 // counts as changed. The bytes are read here, not from git's diff output, which hookFreeGit gives as UTF-8 text: two different edits of
 // a file that is not UTF-8 would read the same there, and a path whose name is not UTF-8 fails the snapshot.
 import { createHash } from 'node:crypto';
-import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readFileSync, readlinkSync, readSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { closeSync, constants, fstatSync, lstatSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, rmSync } from 'node:fs';
+import { devNull, tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { FlowAccessError, type WriteAccess } from '../core/flow.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { SANDBOXES, sandbox } from '../providers/sandbox/contract.mts';
@@ -139,6 +140,20 @@ function excludeLines(file: string, box: string | null): string[] | string {
     if (!st.isFile() || st.size > 1 << 20) return pathState(file);
     return readFileSync(fd, 'utf8').split(/\r?\n/).filter((line) => line !== '' && !added.has(line));
   } finally { closeSync(fd); }
+}
+
+// The tracked paths of the worktree whose files differ from HEAD's: git compares each against an index read from HEAD anew, which holds
+// no assume-unchanged or skip-worktree flag, no sparse-checkout bit and no stat data, so none a worker wrote to the real index hides a file
+// (git status and diff trust them). Its conversions (ident, eol, working-tree-encoding) come from HEAD's own attributes, not from a
+// .gitattributes file the worker left in the worktree (info/attributes and core.autocrlf, in the git folder, gitFolderState guards). Untracked files and gitlinks are no content of HEAD's tree.
+// shortcut: git hashes every tracked file, within 10 minutes; a repository too big for it fails the step, as it would a checkout.
+export function filesOffHead(worktree: string): string[] {
+  const dir = mkdtempSync(join(tmpdir(), 'cedarloom-index-'));
+  try {
+    const git = hookFreeGit(worktree, undefined, 10 * 60_000, { GIT_INDEX_FILE: join(dir, 'index'), GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.quotePath', GIT_CONFIG_VALUE_0: 'true' });
+    git('read-tree', '--no-sparse-checkout', 'HEAD');
+    return lines(git('--attr-source=HEAD', '-c', `core.attributesFile=${devNull}`, 'diff', '--name-only', '--ignore-submodules=all', 'HEAD')).map(unquoted);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
 // What differs between two snapshots, each item a line.

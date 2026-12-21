@@ -19,14 +19,14 @@ const configure = (triggers, user = {}) => {
   writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...user, flow: { ...user.flow, triggers } }));
   return resolveConfig({ project: null, repo: 'o/r' });
 };
-// Times in minutes from 31 minutes ago, so a run's start, which its journal records at the real time, lies between T(31) and T(40).
+// Times in minutes from 31 minutes ago, so the end endedRun records for a run, at the real time, lies after every event the tests read.
 const BASE = Date.now() - 31 * 60_000;
 const T = (minutes) => new Date(BASE + minutes * 60_000);
 const issueEvent = (n, minutes, key = `o/r#${n}@${minutes}`) => ({ key, at: T(minutes).toISOString(), subject: { kind: 'issue', number: n, title: null, url: `https://github.com/o/r/issues/${n}` } });
 const pullEvent = (n, minutes) => ({ key: `o/r!${n}@${minutes}`, at: T(minutes).toISOString(), subject: { kind: 'pull-request', number: n, title: null, url: `https://github.com/o/r/pull/${n}` } });
 // The I/O of the triggers: the provider gives events whatever the cursor, as a replay would, or with strict those after it, as GitHub's do; the issues and pull requests read as
 // given; start records the run's run.started as startFlowRun does, and each start.
-const io = (events, { issue = {}, pull = {}, head = null, start = null, strict = false, history = () => null, room = { fits: true, line: '', room: null }, precheck = () => ({ status: 0, error: null }), startAt = null, changed = () => false } = {}) => {
+const io = (events, { issue = {}, pull = {}, head = null, start = null, strict = false, history = () => null, room = { fits: true, line: '', room: null }, precheck = () => ({ status: 0, error: null }), changed = () => false } = {}) => {
   const starts = [];
   return {
     starts,
@@ -43,15 +43,19 @@ const io = (events, { issue = {}, pull = {}, head = null, start = null, strict =
       start: (s) => {
         if (start) start(s);
         starts.push(s);
-        appendEvent(s.runId, { event: 'run.started', repo: s.repo, template: s.template, risk: s.risk, issue: s.issue, pr: null, branch: s.branch, taskKeys: s.taskKeys, trigger: s.trigger.name, dedupKey: s.trigger.dedupKey, ...(s.chain ? { parentRunId: s.chain.parentRunId, chainDepth: s.chain.depth } : {}) }, startAt ? { at: startAt() } : {});
+        appendEvent(s.runId, { event: 'run.started', repo: s.repo, template: s.template, risk: s.risk, issue: s.issue, pr: null, branch: s.branch, taskKeys: s.taskKeys, trigger: s.trigger.name, dedupKey: s.trigger.dedupKey, ...(s.chain ? { parentRunId: s.chain.parentRunId, chainDepth: s.chain.depth } : {}) }, { at: clock.toISOString() });
       },
     },
   };
 };
 const poll = () => ({ seen: new Map(), appBot: null, self: 'watcher', cfg: { sandbox: 'none' }, jobs: [], readyWaits: new Map() });
 const writes = (login) => login === 'writer';
+// The poll's time of the last fire: a run it starts or ends in a test is recorded then, so fixed test times never meet the real clock.
+let clock = new Date();
+const endRun = (runId, outcome) => appendEvent(runId, { event: 'run.ended', outcome }, { at: clock.toISOString() });
 // fireTriggers at now, with the log lines it wrote.
 const fire = (cfg, p, now, given) => {
+  clock = now;
   const lines = [];
   const log = console.log;
   console.log = (line) => lines.push(String(line));
@@ -160,7 +164,7 @@ test('trigger runner failed start: a start the flow refuses passes its event, an
   fail = true;
   const again = io([issueEvent(17, 9), issueEvent(18, 11)], { strict: true, start: (s) => { if (s.issue === 18 && fail) throw new Error('fetch failed'); } });
   fire(stalled, p, T(40), again.io);
-  appendEvent(again.starts[0].runId, { event: 'run.ended', outcome: 'done' });
+  endRun(again.starts[0].runId, 'done');
   fail = false;
   fire(stalled, p, T(41), again.io);
   assert.deepEqual(again.starts.map((s) => s.issue), [17, 18]);
@@ -251,7 +255,7 @@ test('schedule trigger fires: a due schedule starts one flow run of no issue, no
   // While its run is open it starts none; once it ended, the latest time due.
   fire(cfg, p, new Date('2026-12-20T13:30:00Z'), given);
   assert.equal(starts.length, 1);
-  appendEvent(starts[0].runId, { event: 'run.ended', outcome: 'done' });
+  endRun(starts[0].runId, 'done');
   fire(cfg, p, new Date('2026-12-20T14:30:00Z'), given);
   assert.deepEqual(starts.map((s) => [s.issue, s.taskKeys, s.branch === `cedarloom/${s.runId}`, s.trigger.dedupKey, s.body]), [
     [null, [], true, 'schedule:2026-12-20T11:00:00.000Z', 'Flow trigger hourly fired on schedule: every 1h came due at 2026-12-20T11:00:00.000Z\n'],
@@ -353,7 +357,7 @@ test('trigger models: a default run trigger switched on fires on its schedule, i
   fire(cfg, p, new Date('2026-12-20T10:10:00Z'), given);
   fire(cfg, p, new Date('2026-12-20T11:05:00Z'), given);
   assert.deepEqual(starts.map((s) => [s.template, s.models]), [['builtin/maintain', { build: { candidates: models, from: 'trigger', by: 'maintain', asked: [] } }]]);
-  appendEvent(starts[0].runId, { event: 'run.ended', outcome: 'done' });
+  endRun(starts[0].runId, 'done');
 });
 
 test('trigger models floor: a trigger whose models run below the build floor starts no run of critical work, and its event passes', () => {
@@ -371,7 +375,7 @@ test('default run triggers skip without change: a due maintain time with no merg
   const p = poll();
   let head = { oid: 'a', history: [{ oid: 'a', bot: false }] };
   const { starts, io: given } = io([], { history: () => head });
-  const ended = () => appendEvent(starts.at(-1).runId, { event: 'run.ended', outcome: 'done' });
+  const ended = () => endRun(starts.at(-1).runId, 'done');
   const cfg = configure({ maintain: { enabled: true, at: 'every 1h', timezone: 'UTC' }, 'maintain-merges': { enabled: true, count: 1 } });
   // Seen the first time, or due at once after the time an earlier test left: one run either way.
   fire(cfg, p, new Date('2026-12-21T10:10:00Z'), given);
@@ -405,10 +409,10 @@ test('default run triggers skip without change: backlog with no merge starts on 
   const cfg = configure({ backlog: { enabled: true, at: 'every 1h', timezone: 'UTC' } });
   fire(cfg, p, new Date('2026-12-22T10:10:00Z'), given);
   fire(cfg, p, new Date('2026-12-22T11:05:00Z'), given);
-  appendEvent(starts[0].runId, { event: 'run.ended', outcome: 'done' });
+  endRun(starts[0].runId, 'done');
   fire(cfg, p, new Date('2026-12-22T12:05:00Z'), given);
   assert.equal(starts.length, 2);
-  appendEvent(starts[1].runId, { event: 'run.ended', outcome: 'done' });
+  endRun(starts[1].runId, 'done');
   change = false;
   fire(cfg, p, new Date('2026-12-22T13:05:00Z'), given);
   assert.equal(starts.length, 2);
@@ -418,9 +422,8 @@ test('background trigger holds: a schedule trigger starts nothing while a ready 
   const daily = { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/build' };
   const cfg = configure({ first: daily, second: daily });
   const p = poll();
-  let clock = '2026-12-20T10:10:00Z';
-  const fires = (now, given) => { clock = now; fire(cfg, p, new Date(now), given); };
-  const quiet = io([], { startAt: () => clock });
+  const fires = (now, given) => fire(cfg, p, new Date(now), given);
+  const quiet = io([]);
   fires('2026-12-20T10:10:00Z', quiet.io);
   p.readyWaits.set('o/r', true);
   fires('2026-12-20T11:05:00Z', quiet.io);
@@ -438,7 +441,7 @@ test('background trigger holds: a schedule trigger starts nothing while a ready 
   assert.deepEqual(quiet.starts.map((s) => s.trigger.name), ['first']);
   fires('2026-12-20T11:08:00Z', quiet.io);
   assert.equal(quiet.starts.length, 1);
-  appendEvent(quiet.starts[0].runId, { event: 'run.ended', outcome: 'done' });
+  endRun(quiet.starts[0].runId, 'done');
   fires('2026-12-20T11:09:00Z', quiet.io);
   assert.deepEqual(quiet.starts.map((s) => s.trigger.name), ['first', 'second']);
 });
@@ -473,17 +476,15 @@ test('trigger precheck: exit 1 starts no session and logs skip, and the skipped 
 test('trigger backoff: two failed runs in a row double the due times skipped, capped at every 8th, and a completed run resets it', () => {
   const cfg = configure({ backing: { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/build' } });
   const p = poll();
-  let clock = '2026-12-21T00:10:00.000Z';
-  const { starts, io: given } = io([], { startAt: () => clock });
-  fire(cfg, p, new Date(clock), given);
+  const { starts, io: given } = io([]);
+  fire(cfg, p, new Date('2026-12-21T00:10:00.000Z'), given);
   const hours = [];
   for (let h = 1; h <= 17; h++) {
-    clock = `2026-12-21T${String(h).padStart(2, '0')}:05:00.000Z`;
     const before = starts.length;
-    fire(cfg, p, new Date(clock), given);
+    fire(cfg, p, new Date(`2026-12-21T${String(h).padStart(2, '0')}:05:00.000Z`), given);
     if (starts.length === before) continue;
     hours.push(h);
-    appendEvent(starts.at(-1).runId, { event: 'run.ended', outcome: h === 16 ? 'done' : 'failed' }, { at: clock });
+    endRun(starts.at(-1).runId, h === 16 ? 'done' : 'failed');
   }
   // Two failures: every 2nd due time; three: every 4th; four or more: every 8th; then a done run starts the next due time.
   assert.deepEqual(hours, [1, 2, 4, 8, 16, 17]);

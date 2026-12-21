@@ -840,7 +840,7 @@ const openPr = (repo, n, mergeStateStatus, more = {}) => ({
 // A fakeHost answer from data: the open pull requests by repository (open), with a later state by owner/repo#n (state); each run's
 // head repository (heads); a default branch's file by repo/path (files); the issues a pull request closes (closing) and those an issue
 // blocks (blocking) by owner/repo#n; the open issues of a repository by label (issues) and an issue read alone by owner/repo#n (items);
-// the unresolved review threads by owner/repo#n (threads) and the base's rules (rules, ruleTypes); the merged pull requests by
+// the unresolved review threads by owner/repo#n (threads) and the base's rules (rules); the merged pull requests by
 // repository (merged), the comments by owner/repo#n (comments) and the checks state of a default branch's head by repository (branch).
 // The repositories of an owner (owned), the login's permission by repository (permission, else WRITE), and the link of a filed issue
 // (created). loggedOut fails the login, unread each call on its repositories, offline every call.
@@ -865,8 +865,7 @@ function hostAnswer(capability, operation, repo, args, data) {
     case 'viewerPermission': return data.permission?.[repo] ?? 'WRITE';
     case 'addLabel': case 'removeLabel': return null;
     case 'create': return data.created;
-    case 'pullRequestRules': return data.rules ?? { approvals: 0, threadResolution: false, checks: [] };
-    case 'ruleTypes': return data.ruleTypes ?? [];
+    case 'branchRules': return data.rules ?? { approvals: 0, resolvedThreads: false, requiredChecks: [], signedCommits: false, unread: [] };
     case 'questionRead': return data.questions?.[`${repo}#${args[1]}`] ?? new Error('gh: not found');
     default: return undefined;
   }
@@ -1112,7 +1111,7 @@ test('cli: todo lists owner issues: each open needs-human or decision issue of a
 test('cli: todo names the unmet rule and the unresolved review threads of a blocked needs-human pull request', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   // The rules require thread resolution and no approving review; 5 review threads are unresolved.
-  fakeHost(home, hostAnswer, { open: { 'o/r': [openPr('o/r', 1, 'BLOCKED')] }, heads: { 1: 'o/r' }, threads: { 'o/r#1': [{}, {}, {}, {}, {}] }, rules: { approvals: 0, threadResolution: true, checks: [] }, ruleTypes: ['pull_request', 'deletion'] });
+  fakeHost(home, hostAnswer, { open: { 'o/r': [openPr('o/r', 1, 'BLOCKED')] }, heads: { 1: 'o/r' }, threads: { 'o/r#1': [{}, {}, {}, {}, {}] }, rules: { approvals: 0, resolvedThreads: true, requiredChecks: [], signedCommits: false, unread: [] } });
   const listed = cli.env({ PATH: '/usr/bin:/bin' })('todo', '--json');
   assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s) => s.kind === 'needs-human').map((s) => s.reason), ['labelled cl:needs-human: blocked: 5 unresolved review thread(s); the rules require thread resolution']);
 });
@@ -2918,7 +2917,7 @@ test('cli: take and handback record generation-fenced claims in the run journal 
   const journalEvents = () => readFileSync(join(dir, 'runs', `${id}.take`, 'journal.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
   const took = cli('take', 'o/r#5');
   assert.equal(took.status, 0, took.stderr);
-  assert.deepEqual(readdirSync(dir).sort(), ['jobs.json', 'runs']);
+  assert.deepEqual(readdirSync(dir).sort(), ['actions.jsonl', 'jobs.json', 'runs']);
   const afterTake = journalEvents();
   assert.deepEqual(afterTake.slice(-2).map((e) => [e.event, e.generation]), [['claim.acquired', 1], ['claim.taken', 1]]);
   assert.deepEqual(afterTake.at(-2).taskKeys, ['o/r#5', 'o/r#9']);
@@ -3909,4 +3908,23 @@ test('cli: todo --json attaches structured question metadata via question.mts op
   assert.deepEqual(issueStep?.question?.options, [{ letter: 'A', label: 'Ship now', recommended: true }, { letter: 'B', label: 'Wait' }]);
   assert.equal(prStep?.question?.id, 'IC_pr9');
   assert.deepEqual(prStep?.question?.options, [{ letter: 'A', label: 'Ship now', recommended: true }, { letter: 'B', label: 'Wait' }]);
+});
+
+test('cli: history lists each write command after it ran, with a config write\'s values before and after, a secret never shown', () => {
+  const { home, cli } = setup('{"daysKept": 5, "notify": {"ntfy": "https://ntfy.sh/abc"}}');
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(state, { recursive: true });
+  writeFileSync(join(state, 'choices.jsonl'), `${JSON.stringify({ at: '2026-12-01T09:00:00.000Z', task: 'o/a#10', reason: 'why', ask: 'never', asks: 'critical', choice: 'merge', url: null, risk: 'critical' })}\n`);
+  assert.equal(cli('config', 'set', 'daysKept', '7').status, 0);
+  assert.equal(cli.env({ CEDARLOOM_ACTOR: 'app' })('config', 'set', 'notify.ntfy', '"https://ntfy.sh/new"').status, 0);
+  assert.equal(cli('config', 'set', 'daysKept', '9999').status, 1);
+  const out = cli('history', '--json', '--since', '1h');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout).map((e) => [e.kind, e.actor, e.command, e.target, e.outcome, e.config]), [
+    ['action', 'cli', 'config set', 'user daysKept', 'refused', null],
+    ['action', 'app', 'config set', 'user notify.ntfy', 'ok', { scope: 'user', key: 'notify.ntfy', before: null, after: null, redacted: true }],
+    ['action', 'cli', 'config set', 'user daysKept', 'ok', { scope: 'user', key: 'daysKept', before: 5, after: 7, redacted: false }],
+  ]);
+  assert.deepEqual(JSON.parse(cli('history', '--json').stdout).at(-1).kind, 'choice');
+  assert.equal(JSON.parse(cli('history', '--json', '--repo', 'o/a').stdout).length, 1);
 });
