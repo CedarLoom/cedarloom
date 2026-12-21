@@ -1,0 +1,76 @@
+---
+slug: /alongside
+title: Working alongside your setup
+description: What your forge and your team take care of, how CedarLoom builds on it, and what the plugins add to every session.
+---
+
+# Working alongside your setup
+
+CedarLoom is a software factory: the watcher, the flows, the workers, the reviews and the guard. It plans, builds, checks and follows up on changes. Your forge (GitHub, GitLab, Gitea, Forgejo or Azure DevOps) and your team set the house rules: who may merge, what must pass first, how a release goes out. CedarLoom reads those rules and works within them. It never stands in for them.
+
+Here is an example. You want nobody to push straight to `main`. You set that up in GitHub with a ruleset, and every push, by a person, a script or CedarLoom, meets it. CedarLoom helps by opening pull requests and waiting for your checks, but the ruleset is what keeps `main` safe.
+
+## What your forge takes care of
+
+| Your forge or team owns | Where it lives on GitHub | How CedarLoom works with it |
+|---|---|---|
+| Protecting the default branch | A ruleset: no deletion, no force push, changes through pull requests | Workers push their own branches and open pull requests. The watcher merges only a pull request GitHub calls `CLEAN`, never with `--admin` ([Principles](/principles#enforced-by-code-or-by-instructions)). |
+| Required checks | The ruleset's required status checks | The watcher waits for them to stay green before it merges. A failed check on its pull request starts a follow-up worker that fixes it ([Follow-ups](/reference/watcher/follow-ups)). |
+| Required reviews and code owners | The ruleset's pull request rule, `CODEOWNERS` | CedarLoom reviews each change before its pull request. That review adds to yours: an approval your ruleset asks for stays a person's. |
+| Signed commits, linear history, merge methods | Ruleset rules and repository settings | Unsigned commits on a pull request start a follow-up that signs them. Most other rules still show up only at merge time; reading every rule early is planned in [CedarLoom/cedarloom#2575](https://github.com/CedarLoom/cedarloom/issues/2575). |
+| Secrets and environments | Environments with their branches and reviewers | The guard refuses a session's writes to secrets, variables and environments ([Guard](/reference/plugins/github#guard)). |
+| Release and deploy approvals | Environments, release-please, tag rulesets | Releases and tags stay with you ([Owner-only decisions](/principles#owner-only-decisions)). |
+| Dependency updates | Dependabot or Renovate | With `alerts.fix` on, the watcher fixes a vulnerable dependency the alert names; scheduled updates stay with your update bot ([Scheduled work](/reference/watcher/scheduled)). |
+| Code scanning | CodeQL on every pull request, a ruleset's code scanning rule | The watcher reads code scanning alerts and fixes or reports them. |
+| Who has access | Organization members, teams, two-factor, tokens | CedarLoom acts as your `gh` login or the token you give it. Give it the narrowest one that does the job. |
+
+The other forges have their own form of most rows: GitLab protected branches and approval rules, Gitea and Forgejo branch protection, Azure DevOps branch policies. What CedarLoom supports on each: [Providers](/reference/providers) and the [provider matrix](/reference/providers/matrix).
+
+## A setup that works well
+
+Not sure where to start? [A recommended setup](/recommended-setup) walks through one that works well for a small team: settings as code, a ruleset for the default branch, one required CI check, CodeQL, dependency updates and automated releases. It is one example. Bring your own setup, or keep the one you have: CedarLoom works with whatever your forge enforces.
+
+The `maintain` skill of `@cedarloom/skills` can help you get there. Its `forge` category compares a repository or a whole organization with the recommended setup, tells you what it would change and why, and on your yes writes the change as code in a pull request ([maintain](https://github.com/CedarLoom/skills/tree/main/skills/maintain)). It changes no live setting by itself.
+
+## What the plugins add to every session
+
+Both plugins reach beyond CedarLoom's own runs. Once installed, they shape every agent session on the machine, also work that has nothing to do with the watcher. Each part is optional, and you can swap it for your own.
+
+### The `cedarloom` plugin
+
+- **Working rules.** At session start, after `/clear` and after compaction, a hook adds the working rules ([`global.md`](../../plugins/cedarloom/instructions/global.md)): think first, classify the risk, decide or ask, simplicity, surgical changes, verify in proportion, safe by default, claims carry evidence. In Claude Code, each subagent also gets Safe by default and Claims carry evidence ([Working rules](/reference/working-rules)).
+- **Write for the reader.** The writing style ([`style.md`](../../plugins/cedarloom/instructions/style.md)): short, direct, result first.
+- **The model line and agent notes.** One line naming the model of each role, and notes on how your agent runs commands, questions and reviews. They come with the plugin and have no switch.
+- **The guard.** Before each shell command, a hook refuses `gh` merges, releases, settings changes and token commands, in every session ([Guard](/reference/plugins/github#guard)).
+- **Away mode.** While you are away, a hook refuses the question tool ([Terminal questions](/reference/plugins/questions#terminal-questions)).
+- **Usage line.** With `monitor.scripts` on, a hook notes each session and its repository for the usage report.
+
+How each part arrives differs by agent:
+
+| Agent | Working rules | Write for the reader |
+|---|---|---|
+| Claude Code | added at session start | the output style `cedarloom:CedarLoom` where your `outputStyle` setting picks it, else added after the rules |
+| Codex | added at session start, once you trust the plugin's hooks in `/hooks` | added after the rules |
+| Antigravity | added at session start | the always-on rule `rules/writing.md` |
+| OpenCode | in the system prompt of each request | added after the rules |
+| Copilot CLI | not added: the `cedarloom` plugin does not run there | not added |
+
+The full table per agent, with the guard and the question switch: [Agents](/reference/plugins#agents).
+
+### The `@cedarloom/skills` plugin
+
+It adds general skills you can use without the watcher: `audit`, `backlog`, `kaizen`, `maintain`, `refine`, `research`, `restructure`, `scout`, `shape` and `spec` ([Skills](/skills)). On Claude Code, Codex and Antigravity, its session-start hook adds one line on how to record a mishap in the [mishap log](/reference/plugins/rules#mishap-log); OpenCode and Copilot CLI get the skills alone.
+
+### Turning parts off
+
+| To turn off | Do this |
+|---|---|
+| The working rules | `cedarloom config set features.rules false` |
+| Write for the reader | turn `features.rules` off, and in Claude Code also remove `outputStyle` from your settings; on Antigravity it stays while the plugin is installed |
+| The guard | `cedarloom config set features.guard false` |
+| Away mode and the question switch | `cedarloom config set features.away false` |
+| The usage line | `"monitor": { "scripts": false }` in your user config |
+| The mishap line | `"monitor": { "mishaps": false }` in your user config |
+| Every part | uninstall the plugin ([Uninstall](/reference#uninstall)) |
+
+Your own instructions sit beside these, or replace them: your `AGENTS.md` or `CLAUDE.md`, and an organization rules file that every session loads ([Working rules](/reference/plugins/rules#working-rules)). The `cedarloom` plugin installs `@cedarloom/skills` with it, since its flows use those skills. Installed on its own, `@cedarloom/skills` needs nothing else, and you can use any skills of your own instead.

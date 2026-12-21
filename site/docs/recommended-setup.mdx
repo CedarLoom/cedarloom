@@ -1,0 +1,104 @@
+---
+slug: /recommended-setup
+title: A recommended setup
+description: One forge setup that works well with CedarLoom, as an example: settings as code, a default branch ruleset, CI, CodeQL, dependency updates and releases.
+---
+
+# A recommended setup
+
+This page shows one setup that works well for a small team, on GitHub first and then on the other forges. It follows the practice of the public [LandinHaus handbook](https://github.com/LandinHaus/handbook/blob/main/docs/ci.md) and the way the CedarLoom repositories themselves run. Take what helps you. Bring your own setup, or keep the one you have: CedarLoom works with whatever your forge enforces ([Working alongside your setup](/alongside)).
+
+Want a second pair of eyes on your current setup? The `forge` category of the `maintain` skill compares a repository or an organization with this page, explains each suggestion and, on your yes, writes the change as code in a pull request ([maintain](https://github.com/CedarLoom/skills/tree/main/skills/maintain)).
+
+## Keep settings as code
+
+Settings changed by hand drift, and nobody remembers why. Keep them in files, review them in pull requests like code, and let CI apply them:
+
+1. A pull request that changes the settings runs a plan, which lists each change with its value now and the value wanted.
+2. After the merge, an apply job writes them, from an environment that deploys from `main` only, so the write token never reaches a pull request.
+3. A nightly plan reports drift, so a change made by hand is either written into the files or set back.
+
+You have three good options:
+
+| Option | Fits | Keep in mind |
+|---|---|---|
+| OpenTofu or Terraform with the forge's provider: [`integrations/github`](https://registry.terraform.io/providers/integrations/github/latest/docs), [`gitlabhq/gitlab`](https://registry.terraform.io/providers/gitlabhq/gitlab/latest/docs), [`microsoft/azuredevops`](https://registry.terraform.io/providers/microsoft/azuredevops/latest/docs); community providers for Gitea and Forgejo | several repositories, several forges, a team that knows infrastructure as code | the state file needs a safe home; a provider can lag behind a new forge feature |
+| Ruleset JSON files applied with `gh api` | one repository or a few | you write the plan and the drift check yourself, or go without |
+| Your own settings script with plan and apply, as [LandinHaus/workflows](https://github.com/LandinHaus/workflows/blob/main/docs/ci-conventions.md#settings-as-code) does | an owner with many repositories and settings no provider covers | you maintain the script |
+
+**Our pick: OpenTofu with the forge's provider.** The plan on the pull request shows exactly what will change, providers exist for GitHub, GitLab and Azure DevOps, and its open license keeps you free to run it anywhere. For a single repository, ruleset JSON with `gh api` is enough to start.
+
+## Protect the default branch
+
+One ruleset on the default branch does most of the work:
+
+| Rule | Why it helps |
+|---|---|
+| No deletion, no force push | history others built on stays put |
+| Changes through pull requests, conversations resolved | every change is seen, and no review comment is left behind |
+| One required status check (`check`) | a change merges only once CI is green |
+| Code scanning results (CodeQL) | a new security alert blocks the merge |
+| Linear history, squash merge only | one commit per pull request, easy to read and to revert |
+| Signed commits | every commit shows who made it |
+
+As ruleset JSON, the body of `POST /repos/{owner}/{repo}/rulesets`:
+
+```json
+{
+  "name": "main",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": { "ref_name": { "include": ["~DEFAULT_BRANCH"], "exclude": [] } },
+  "rules": [
+    { "type": "deletion" },
+    { "type": "non_fast_forward" },
+    { "type": "required_linear_history" },
+    { "type": "required_signatures" },
+    { "type": "pull_request", "parameters": { "allowed_merge_methods": ["squash"], "required_approving_review_count": 0, "required_review_thread_resolution": true, "dismiss_stale_reviews_on_push": true, "require_code_owner_review": false, "require_last_push_approval": false } },
+    { "type": "required_status_checks", "parameters": { "required_status_checks": [{ "context": "check" }], "strict_required_status_checks_policy": false } },
+    { "type": "code_scanning", "parameters": { "code_scanning_tools": [{ "tool": "CodeQL", "alerts_threshold": "errors_and_warnings", "security_alerts_threshold": "all" }] } }
+  ]
+}
+```
+
+A team with more than one maintainer sets `required_approving_review_count` to 1 or more, and `require_code_owner_review` where a `CODEOWNERS` file names owners. A second ruleset on all tags (`~ALL`) blocks moving or deleting a released tag.
+
+## Gate pull requests with CI
+
+- **One required job.** A job named `check` that needs every other job and fails when any of them fails, so the ruleset names one check that never goes stale.
+- **No path filter on the required workflow.** A skipped workflow leaves its check pending and blocks the merge; skip jobs inside it instead.
+- **Least privilege.** Each workflow starts with `permissions: {}`, each job asks for what it needs, and the default workflow token is read only.
+- **Pinned actions.** Every `uses:` names a full commit SHA, with the version as a comment, so a moved tag cannot change your build.
+- **Fork pull requests.** Workflows on a pull request from an outside contributor wait for your approval.
+
+## Scan with CodeQL
+
+CodeQL runs on every pull request and on pushes to the default branch, and the ruleset's code scanning rule turns its results into a merge gate. Add secret scanning with push protection, Dependabot alerts and security updates, and private vulnerability reporting on public repositories.
+
+## Keep dependencies current
+
+Dependabot (or Renovate) updates every ecosystem, GitHub Actions included, weekly. Minor and patch updates arrive grouped in one pull request; a major update gets its own. A cooldown of a few days keeps a release that is pulled soon after publishing out of your updates.
+
+## Release with release-please
+
+release-please opens one release pull request with the next version and changelog, and merging it releases. Packages publish to npm through [trusted publishing](https://docs.npmjs.com/trusted-publishers) with provenance, from an environment that deploys from `main` only, so no long-lived npm token exists. Releases and tags stay your decision ([Owner-only decisions](/principles#owner-only-decisions)).
+
+## Set up the organization
+
+Require two-factor authentication, give members read (or no) access by default and grant write per team, and make the workflow token read only for every repository.
+
+## On other forges
+
+Most of this setup has a counterpart on the other forges. What CedarLoom itself supports on each, and how to connect it: [Providers](/reference/providers) and the [provider matrix](/reference/providers/matrix).
+
+| Setup | GitLab | Gitea and Forgejo | Azure DevOps |
+|---|---|---|---|
+| Protect the default branch | protected branches | branch protection | branch policies |
+| Required check | "Pipelines must succeed" | required status checks in branch protection | build validation policy |
+| Reviews, resolved threads | approval rules, "All threads must be resolved" | required approvals | minimum reviewers, comment resolution policy |
+| Signed commits | push rule "Reject unsigned commits" (Premium) | "Require signed commits" in branch protection | none |
+| Squash only | merge method and squash settings | allowed merge styles | merge type policy |
+| Code scanning | SAST templates in `.gitlab-ci.yml` | none built in | GitHub Advanced Security for Azure DevOps |
+| Dependency updates | Renovate | Renovate | Renovate, or Dependabot in a pipeline |
+| Protected releases | protected environments and tags | protected tags | environments with approvals and checks |
+| Settings as code | `gitlabhq/gitlab` provider | community providers | `microsoft/azuredevops` provider |
