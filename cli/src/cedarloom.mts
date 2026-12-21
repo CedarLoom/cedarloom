@@ -1024,19 +1024,25 @@ function handOff(npm: string, version: string, step: Step) {
   // A registry install leaves a folder there; npm link and a folder install leave a link, which an install would replace.
   const fromNpm = folder !== '' && lstatSync(folder, { throwIfNoEntry: false })?.isSymbolicLink() === false && real(folder) === real(fileURLToPath(new URL('..', import.meta.url)));
   const env: NodeJS.ProcessEnv = { ...process.env, [INSTALLED]: version };
+  const fetched = (args: string[], options: SpawnSyncOptions = {}) => {
+    const out = run(npm, args, { ...NPM_LIMITS, ...options });
+    if (out.status !== 0) throw new Error(/\bETARGET\b/.test(out.stderr) ? `npm does not serve ${PACKAGE}@${version} yet, it does a few minutes after the release` : `npm ${args.join(' ')} failed:\n${out.stderr.split('\n').map(printable).join('\n')}`);
+  };
   let next;
   if (fromNpm) {
-    const out = run(npm, install, NPM_LIMITS);
-    if (out.status !== 0) throw new Error(/\bETARGET\b/.test(out.stderr) ? `npm does not serve ${PACKAGE}@${version} yet, it does a few minutes after the release` : `npm ${install.join(' ')} failed:\n${out.stderr.split('\n').map(printable).join('\n')}`);
+    fetched(install);
     console.log(`the cedarloom command: updated to ${version}`);
     next = run(process.execPath, [realpathSync(process.argv[1] ?? ''), 'update'], { stdio: 'inherit', env });
   } else {
-    console.log(`the cedarloom command ${VERSION} did not come from npm's global folder and stays as it is; cedarloom ${version} runs this update from npm's cache. To update the command: npm ${install.join(' ')}`);
     // npm reads the project .npmrc of its folder, which could name any registry: it runs in the private state folder, so the
     // folders the environment names relative to this one are resolved first.
     for (const key of ['CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_PLUGIN_CACHE_DIR', 'CODEX_HOME', 'COPILOT_HOME']) if (env[key]) env[key] = resolve(env[key]);
     mkdirSync(stateFolder(), { recursive: true, mode: 0o700 });
-    next = run(npm, ['exec', '--yes', `--package=${PACKAGE}@${version}`, '--', 'cedarloom', 'update'], { stdio: 'inherit', env, cwd: stateFolder() });
+    const exec = ['exec', '--yes', `--package=${PACKAGE}@${version}`, '--', 'cedarloom'];
+    // Fetched first, so a failed download names its step.
+    fetched([...exec, '--version'], { env, cwd: stateFolder() });
+    console.log(`the cedarloom command ${VERSION} did not come from npm's global folder and stays as it is; cedarloom ${version} runs this update from npm's cache. To update the command: npm ${install.join(' ')}`);
+    next = run(npm, [...exec, 'update'], { stdio: 'inherit', env, cwd: stateFolder() });
   }
   // The run that was handed the update names its own failures; this one reports only a run that did not start.
   if (next.stderr) console.error(next.stderr);

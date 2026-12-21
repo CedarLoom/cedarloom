@@ -1568,6 +1568,13 @@ test('cli: update keeps the watcher on a refused config, and names the refused k
   const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
   const state = join(home, 'state', 'cedarloom', 'watcher');
   const pid = () => JSON.parse(readFileSync(join(state, 'watcher.json'), 'utf8')).supervisor.pid;
+  // Without a running watcher, the refusal is named too.
+  const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
+  const installed = readFileSync(list);
+  const idle = run('update');
+  assert.equal(idle.status, 1);
+  assert.ok(idle.stderr.includes('cedarloom.json: needsHuman: takes only "never"'), idle.stderr);
+  writeFileSync(list, installed);
   const started = run('start');
   assert.equal(started.status, 0, started.stderr);
   const before = pid();
@@ -1911,7 +1918,7 @@ test('cli: update installs the command at npm\'s version first, which then runs 
 case "$1" in
   view) echo "0.0.0";;
   root) echo "$FAKE_NPM_ROOT";;
-  exec) echo "npm $*" >> '${calls}'; shift 5; exec '${process.execPath}' '${join(cached, 'src', 'cedarloom.mts')}' "$@";;
+  exec) [ -z "$FAKE_NPM_LATE" ] || { echo 'npm error code ETARGET' >&2; exit 1; }; echo "npm $*" >> '${calls}'; shift 5; exec '${process.execPath}' '${join(cached, 'src', 'cedarloom.mts')}' "$@";;
   install) echo "npm $*" >> '${calls}'; [ -z "$FAKE_NPM_LATE" ] || { echo 'npm error code ETARGET' >&2; exit 1; }; ${installs(command)};;
 esac
 `, { mode: 0o755 });
@@ -1953,7 +1960,11 @@ esac
   assert.match(late.stderr, /^To go on: npm install --global @cedarloom\/cli@0\.0\.0, then cedarloom update$/m);
   assert.ok(!steps().includes(pluginUpdate));
 
-  // A command npm did not install stays, and the release runs the update from npm's cache.
+  // A command npm did not install stays, and the release runs the update from npm's cache, once npm serves it.
+  const unserved = update({ FAKE_NPM_ROOT: join(home, 'linked'), FAKE_NPM_LATE: '1' });
+  assert.equal(unserved.status, 1);
+  assert.match(unserved.stderr, /^To go on: npm install --global @cedarloom\/cli@0\.0\.0, then cedarloom update$/m);
+  assert.ok(!steps().includes(pluginUpdate));
   const linked = update({ FAKE_NPM_ROOT: join(home, 'linked') });
   assert.equal(linked.status, 0, linked.stderr);
   assert.match(linked.stdout, /To update the command: npm install --global @cedarloom\/cli@0\.0\.0$/m);
