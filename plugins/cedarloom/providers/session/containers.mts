@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { basename, isAbsolute, resolve, sep } from 'node:path';
 import { program } from './process.mts';
+import type { Containers } from './contract.mts';
 
 // The repository name every shared dev container image (devcontainer.mts) starts with, after the engine's localhost/ (Podman).
 export const IMAGE_PREFIX = 'cedarloom-';
@@ -16,10 +17,6 @@ export const packagesVolume = (repository: string, sandbox = false) => `${reposi
 // The folder each tool labels a container with: the dev container CLI's workspace folder, Compose's project folder.
 const FOLDER_LABELS = ['devcontainer.local_folder', 'com.docker.compose.project.working_dir'];
 type Inspected = { Id: string; Name: string; Created?: string; State?: { Running?: boolean; Paused?: boolean; Restarting?: boolean; FinishedAt?: string }; Config?: { Labels?: Record<string, string> | null } };
-// containers: those a cleanup removes, each with its label folder that matched, whether it runs (running, paused or restarting), when
-// it was created or last stopped, whichever is later (ms, NaN when unread), and which image repositories were built for it; kept: a
-// line for each engine it cannot list and each container a later step keeps.
-export type Containers = { containers: { engine: string; id: string; name: string; folder: string; running: boolean; created: number; ended: number; built: (repository: string) => boolean }[]; kept: string[] };
 // The containers of found created at or after since (an ISO time): those the worker of a job in a worktree its caller made (given)
 // started there, and none of the caller's.
 export const createdSince = (found: Containers, since: string): Containers => ({ ...found, containers: found.containers.filter((c) => c.created >= Date.parse(since)) });

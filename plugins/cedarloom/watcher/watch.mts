@@ -10,7 +10,7 @@ import { AGENT_LINE, byAgent } from '../core/thread.mts';
 import { CHECKS, CONTAINER, PUBLIC } from './alerts.mts';
 import type { Kind } from './choices.mts';
 import type { NeedsHuman } from '../shared/order.mts';
-import { LOCKFILES } from '../providers/sandbox/devcontainer.mts';
+import { LOCKFILES } from '../providers/sandbox/registry.mts';
 import { FLOW, RISKS, type Risk } from '../core/flow.mts';
 import { choiceIn, formatQuestion, parseQuestion, QUESTION, QUESTION_SHAPE, quote, type Choice, type Question } from '../core/question.mts';
 import { globMatcher } from '../core/instruction-files.mts';

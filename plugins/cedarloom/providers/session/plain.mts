@@ -30,7 +30,7 @@ import { proxyThread, startProxy } from '../sandbox/proxy.mts';
 import { removeAppToken, writeAppToken } from '../sandbox/srt.mts';
 import { apiBase, appSync, mintInChild, normalizeHost } from '../tracker/github/app.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
-import type { Capabilities, SessionLink, Status } from './contract.mts';
+import type { Capabilities, RegenerateSpec, SessionLink, Status } from './contract.mts';
 import { groupAlive, JOB_ID, othersInGroup, program, readJob, running, signalGroup, writeJob } from './process.mts';
 import { createdSince, engine, firstLine, jobContainers, removeContainers, stopContainers } from './containers.mts';
 import { BRIEF, clearRun, EXCLUDED, PROMPT, readBrief, readResult, RESULT, writeBrief, type Result } from './worker-files.mts';
@@ -1146,10 +1146,6 @@ function start(argv: string[]) {
   });
 }
 
-// The job a regenerate job's spec file describes: the conflicting generated files it takes from the base, the commands that regenerate
-// them and the gate (the project config's flow.points.followUp.conflict), the base's branch name, the head the watcher checked, the dev container config
-// the base holds, and the container engine for --docker-path, null for the dev container CLI's default.
-export type RegenerateSpec = { files: string[]; commands: string[]; gate: string; base: string; head: string; config: string; engine: string | null };
 const PATH = /^(?!-)[^\0\n]{1,4096}$/;
 const REGENERATE = fileURLToPath(new URL('regenerate.mts', import.meta.url));
 

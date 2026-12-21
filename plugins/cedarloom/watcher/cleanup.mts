@@ -5,13 +5,14 @@
 import { type Dirent, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve, sep } from 'node:path';
 import { foldRunToIndexes, listRuns, runDir } from '../core/journal.mts';
-import type { Containers } from '../providers/session/containers.mts';
-import { hiddenFiles, operations } from '../providers/session/salvage.mts';
+import type { Containers } from '../providers/session/contract.mts';
+import { workerTools } from '../providers/session/registry.mts';
 import { dropParts } from '../shared/log.mts';
 import { BRANCH } from '../core/policy.mts';
 import { claimRun } from './run-journal.mts';
 import { isFlowRun } from './flow-runner.mts';
 import { grouped, read, rows } from './tasks.mts';
+const { hiddenFiles, operations } = workerTools;
 
 type Git = (...args: string[]) => string;
 type Merged = { number: number; headRefOid: string };

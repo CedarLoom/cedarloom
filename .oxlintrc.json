@@ -183,11 +183,15 @@
             "patterns": [
               {
                 "group": [
+                  "**/providers/**",
+                  "!**/providers/*/contract.mts",
+                  "!**/providers/*/registry.mts",
+                  "!**/providers/*/run.mts",
                   "**/monitor/**",
                   "**/bench/**",
                   "**/skills/**"
                 ],
-                "message": "A plugin folder imports only from folders below it: shared, core, providers, hooks and extensions, watcher, then monitor, bench and skills (docs/architecture.md)."
+                "message": "A plugin folder imports only from folders below it: shared, core, providers, hooks and extensions, watcher, then monitor, bench and skills; the watcher reaches a provider kind only through its contract.mts, registry.mts and run.mts (docs/architecture.md)."
               }
             ]
           }
@@ -208,7 +212,15 @@
         "plugins/cedarloom/providers/tracker/issue.mts",
         "plugins/cedarloom/shared/account-usage.mts",
         "plugins/cedarloom/shared/metrics.mts",
-        "plugins/cedarloom/shared/model-pick.mts",
+        "plugins/cedarloom/shared/model-pick.mts"
+      ],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    },
+    // Baseline: these watcher files import from monitor, bench or skills today; the provider rule holds for them.
+    {
+      "files": [
         "plugins/cedarloom/watcher/analyze.mts",
         "plugins/cedarloom/watcher/flow-runner.mts",
         "plugins/cedarloom/watcher/issues.mts",
@@ -218,7 +230,22 @@
         "plugins/cedarloom/watcher/starts.mts"
       ],
       "rules": {
-        "no-restricted-imports": "off"
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/providers/**",
+                  "!**/providers/*/contract.mts",
+                  "!**/providers/*/registry.mts",
+                  "!**/providers/*/run.mts"
+                ],
+                "message": "The watcher reaches a provider kind only through its contract.mts, registry.mts and run.mts (docs/architecture.md)."
+              }
+            ]
+          }
+        ]
       }
     }
   ]

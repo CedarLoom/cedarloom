@@ -2,7 +2,7 @@
 // issue for the owner, which closed owner issue reopens, the run's task and the issue's text. Alert text is GitHub's own, but only
 // checked structured fields (package, versions, severity, a link the repository provider builds) leave this file; an advisory's summary or description
 // never does, and no secret is read.
-import { SCRIPT } from '../providers/sandbox/devcontainer.mts';
+import { DEVCONTAINER_SCRIPT as SCRIPT } from '../providers/sandbox/registry.mts';
 import { ALERT_KINDS, type AlertKind, type RepositoryLinks, type SecurityAlert } from '../providers/tracker/contract.mts';
 
 export type Fix = { ecosystem: string; package: string; manifest: string; version: string };

@@ -5,7 +5,7 @@ import { closeSync, openSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startTime } from '../core/lock.mts';
-import { running as workerRuns } from '../providers/session/process.mts';
+import { running as workerRuns } from '../providers/session/registry.mts';
 import { AGENTS, type Agent } from '../providers/agent/contract.mts';
 import { budget } from '../core/registry.mts';
 import { burn, parseUsageSamples } from '../shared/account-usage.mts';
