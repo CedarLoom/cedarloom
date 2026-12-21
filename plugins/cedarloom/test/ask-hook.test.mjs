@@ -306,14 +306,16 @@ test('ask hook: off typed under an agent that starts its own sessions, as a chat
 
 test('ask hook: on Codex a prompt that starts with $cedarloom:away sets the state, and each other prompt carries the away line while away', async () => {
   const data = scratch();
-  const codex = async (text, argv = ['--agent', 'codex']) => {
-    const r = await runAsk(JSON.stringify({ ...prompt, prompt: text }), { argv, env: cleanEnv(data) });
+  const codex = async (text, argv = ['--agent', 'codex'], fields = {}) => {
+    const r = await runAsk(JSON.stringify({ ...prompt, prompt: text, ...fields }), { argv, env: cleanEnv(data) });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout === '' ? null : JSON.parse(r.stdout).hookSpecificOutput;
   };
   assert.equal(await codex('hi'), null);
   // Claude Code's prompt submit leaves the away command to its expansion hook.
   assert.equal(await codex('$cedarloom:away 2h', []), null);
+  // A subagent's first prompt comes from the model that spawned it.
+  assert.equal(await codex('$cedarloom:away 2h', undefined, { agent_id: 'agent-1' }), null);
   assert.equal(existsSync(machine(data)), false);
   const set = await codex('$cedarloom:away 2h');
   assert.equal(set.hookEventName, 'UserPromptSubmit');

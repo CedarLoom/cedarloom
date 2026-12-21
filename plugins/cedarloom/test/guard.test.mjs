@@ -1143,6 +1143,10 @@ test('guard: a session writes neither the user config nor overrides.json, by she
     ['write', { path: config, content: '{}' }],
     ['edit', { path: '.config/cedarloom/cedarloom.json', oldString: 'a', newString: 'b' }],
     ['patch', { patchText: patch('Delete File', config) }],
+    // Spaces, a tab or U+0085 around the path, which the hosts trim.
+    ['patch', { patchText: patch('Add File', ` ${config}`) }],
+    ['patch', { patchText: `*** Begin Patch\n*** Update File:\t${config}  \n*** End Patch\n` }],
+    ['apply_patch', { command: `*** Begin Patch\n\u0085*** Update File: ${config}\u0085\n*** End Patch\n` }],
   ]) assert.match(await tool(name, input) ?? '', /refused a write of a file only the owner writes/, `${name} ${JSON.stringify(input)}`);
   // A patch is no shell command, so one of another file passes.
   assert.equal(await tool('apply_patch', { command: patch('Update File', 'notes.md') }), null);

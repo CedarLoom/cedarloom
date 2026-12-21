@@ -15,7 +15,7 @@ import { FORMS, HERE, SESSION, alone, away, awayUntil, everyone, returnLine } fr
 import { awayEnd, configSettings, machineEnd, machineFile, machineText, processId, startsAway, windowDir, windowFile } from './window-file.mts';
 
 // The hook input fields this hook reads; JSON.parse gives them unchecked.
-type HookInput = { hook_event_name?: string; permission_mode?: string; source?: string; command_name?: string; command_args?: unknown; cwd?: string; prompt?: unknown };
+type HookInput = { hook_event_name?: string; permission_mode?: string; source?: string; command_name?: string; command_args?: unknown; cwd?: string; prompt?: unknown; agent_id?: unknown };
 // The permission modes a person can answer in. Any other value, a mode added later too, refuses until it is judged.
 const ATTENDED = new Set<string | undefined>(['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions']);
 // The question queue the return follows, named in the return line of a session where the away skill is not loaded.
@@ -121,8 +121,9 @@ export async function runAsk(rawInput: string | (() => Promise<string>), options
     // Exit 2 refuses the question tool; onFailure "block" also refuses it when the hook cannot start.
     return { stdout: '', stderr: 'CedarLoom ask hook: the hook input is no JSON object.\n', status: 2 };
   }
-  // Codex has no prompt-expansion event, so its prompt submit reads a typed away command as Claude Code's expansion gives it.
-  const typed = event === 'UserPromptSubmit' && agent === 'codex' && typeof input.prompt === 'string' ? /^\$(?:cedarloom:)?away\b(.*)$/s.exec(input.prompt.trim()) : null;
+  // Codex has no prompt-expansion event, so its prompt submit reads a typed away command as Claude Code's expansion gives it. A
+  // subagent's first prompt (agent_id) comes from the model that spawned it, so it sets nothing.
+  const typed = event === 'UserPromptSubmit' && agent === 'codex' && input.agent_id === undefined && typeof input.prompt === 'string' ? /^\$(?:cedarloom:)?away\b(.*)$/s.exec(input.prompt.trim()) : null;
   if (typed) input = { ...input, command_name: 'cedarloom:away', command_args: typed[1]!.trim() };
   if (event === 'PreToolUse') {
     const reason = refusal(input, now);

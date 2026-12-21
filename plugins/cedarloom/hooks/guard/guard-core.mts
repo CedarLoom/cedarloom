@@ -962,8 +962,9 @@ const QUIET_REDIRECT = /\d*>&\d+|\d*>\s*\/dev\/null\b/g;
 const WRITE_REDIRECT = />/;
 // The files a file-write tool names: Claude Code's file_path or notebook_path (Antigravity's Path, which its adapter maps to file_path),
 // OpenCode's path, and each file of a patch: Codex's apply_patch command or OpenCode's patchText. A patch names a file on an Add, Delete
-// or Update header and a rename's target on Move to; both hosts trim the line before they read it.
-const PATCH_FILE = /^\s*\*\*\* (?:Add File|Delete File|Update File|Move to): (.+?)\s*$/gm;
+// or Update header and a rename's target on Move to. The hosts trim the line and the path, Codex by Rust's whitespace, which holds
+// U+0085, so the guard trims both as widely.
+const PATCH_FILE = /^[\s\u0085]*\*\*\* (?:Add File|Delete File|Update File|Move to):[\s\u0085]*(.+?)[\s\u0085]*$/gm;
 function writeTargets(toolName: unknown, input: Record<string, unknown>): string[] {
   const patch = toolName === 'apply_patch' ? input['command'] : input['patchText'];
   const paths = [input['file_path'], input['notebook_path'], input['path']].filter((p): p is string => typeof p === 'string');

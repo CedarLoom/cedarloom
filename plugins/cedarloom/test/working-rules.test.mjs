@@ -64,7 +64,9 @@ test('working rules hook: gives a subagent Safe by default and Claims carry evid
   assert.ok(out.additionalContext.startsWith('## Safe by default\n'));
   assert.deepEqual(out.additionalContext.match(/^#+ .*/gm), ['## Safe by default', '## Claims carry evidence']);
   assert.equal(run(subagent('cedarloom:review')), null);
-  assert.equal(run(subagent('cedarloom-review')), null);
+  // Codex names the plugin's agents cedarloom-<agent>; in Claude Code that name is another agent's.
+  assert.equal(run(subagent('cedarloom-review'), { args: ['--agent', 'codex'] }), null);
+  assert.notEqual(run(subagent('cedarloom-helper')), null);
   assert.equal(run(subagent('Explore'), { env: config({ rules: false }) }), null);
 });
 

@@ -15,7 +15,7 @@ const subagent = event === 'SubagentStart';
 const { argv } = process;
 const agentName = argv.includes('--agent') ? argv[argv.indexOf('--agent') + 1] : 'claude';
 // The plugin's own agents: cedarloom:<agent> in Claude Code, cedarloom-<agent> in Codex.
-if (subagent && /^cedarloom[:-]/.test(String(agent))) process.exit(0);
+if (subagent && String(agent).startsWith(agentName === 'codex' ? 'cedarloom-' : 'cedarloom:')) process.exit(0);
 // The sections of the rules a subagent gets, by heading, in the rules' order: those no request loosens.
 const SUBAGENT_SECTIONS = ['Safe by default', 'Claims carry evidence'];
 
