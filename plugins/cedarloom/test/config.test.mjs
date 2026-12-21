@@ -103,7 +103,7 @@ test('config: the monitor roles take a grade or a candidate list from the user o
 test('config: a grade names its row on each agent of the user config\'s agents in their order, the user config replacing rows, and the verifier reads it', () => {
   const at = setup({ user: { agents: ['codex', 'claude'], grades: { codex: { frontier: { model: 'gpt-y', effort: 'xhigh' } }, claude: { frontier: { model: 'fable', effort: 'high' } } } } });
   const { models, verifier } = resolveConfig(at);
-  assert.deepEqual(models.build, { grade: 'standard', candidates: [candidate('codex', 'gpt-6.1-terra', 'medium'), candidate('claude', 'sonnet', 'medium')], layer: 'default' });
+  assert.deepEqual(models.build, { grade: 'standard', effort: { low: 'medium', high: 'high' }, candidates: [candidate('codex', 'gpt-6.1-terra', 'medium'), candidate('claude', 'sonnet', 'medium')], layer: 'default' });
   assert.deepEqual(models.improve, { grade: 'frontier', candidates: [candidate('codex', 'gpt-y', 'xhigh'), candidate('claude', 'fable', 'high')], layer: 'default' });
   assert.deepEqual(models.review[0].candidates[0].run, ['codex', 'exec', '--json', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', 'gpt-y', '-c', 'model_reasoning_effort="xhigh"', '-']);
   assert.deepEqual(models.review[0].candidates[1].run, claudeRun('fable', 'high'));
@@ -725,7 +725,7 @@ test('config: the command prints each role with its layer, and exits 1 on a refu
   const printed = run(at.project);
   assert.equal(printed.status, 0);
   assert.match(printed.stdout, /^light: claude haiku medium \(user\)$/m);
-  assert.match(printed.stdout, /^build: standard: claude sonnet medium \(default\)$/m);
+  assert.match(printed.stdout, /^build: standard medium to high: claude sonnet medium \(default\)$/m);
   const refused = setup({ project: { models: { light: pair('sonnet', 'low') } } });
   const failed = run(refused.project);
   assert.equal(failed.status, 1);
@@ -898,6 +898,10 @@ test('config: answers: a built-in level asks from its class up and notifies belo
   // The guard's actions take every context's lists, as it cannot tell the repository a call reaches.
   const runs = scopes({ actions: { dispatch: { allow: [{ workflow: 'docs*.yml' }] } }, watch: { repos: { 'o/x': { actions: { dispatch: { allow: [{ workflow: '*.yml' }], block: [{ workflow: 'release.yml' }] } } } } } }).dispatch;
   assert.deepEqual(runs, { allow: [[{ workflow: 'docs*.yml' }], [{ workflow: 'docs*.yml' }], [{ workflow: '*.yml' }]], block: [{ workflow: 'release.yml' }] });
+  // release: its entries name a tag, a glob matched in the tag's case; a row without a class answer asks, as release is opt-in.
+  const tags = scopes({ actions: { release: { allow: [{ tag: 'v*' }], block: [{ tag: 'v2.*' }] } } }).release;
+  assert.deepEqual(['v1.0.0', 'v2.0.0', 'V1.0.0', 'rc-1', undefined].map((n) => inScope(tags, n)), [true, false, false, false, false]);
+  assert.throws(() => resolveConfig({ ...setup({ user: { actions: { release: { block: [{ workflow: 'x' }] } } } }), repo: 'owner/repo' }), /actions\.release\.block: must be a list of objects \{ "tag": "<glob>" \}/);
   // A config key is matched with the keys above it, and blocked where a block glob may match a key below it.
   const keys = { allow: [[{ key: 'models' }]], block: [{ key: 'models.build.*' }] };
   assert.deepEqual(['models.light', 'models', 'models.build', 'models.build.agent', 'notify'].map((k) => inScope(keys, k, true)), [true, false, false, false, false]);

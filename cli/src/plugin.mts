@@ -335,6 +335,15 @@ function loaded(out: ReturnType<typeof run>) {
   return JSON.parse(out.stdout) as Resolved;
 }
 // The user config as the loader resolves it outside any project folder.
+// The issue providers of a resolved config whose host is not the repository provider's, each with a key to ask it by: null for the
+// default one, else a providers.issueMap key (the first of each provider).
+export const otherIssueHosts = (r: Resolved | undefined): { name: string; key: string | null }[] => {
+  const found = new Map<string, string | null>();
+  for (const [name, key] of [[r?.providers?.['issues'], null], ...Object.entries(r?.issueMap ?? {}).map(([k, e]) => [e.issues, k] as const)] as const) {
+    if (name !== undefined && name !== r?.providers?.['repository'] && !found.has(name)) found.set(name, key);
+  }
+  return [...found].map(([name, key]) => ({ name, key }));
+};
 export const resolved = () => loaded(run(process.execPath, [loaderPath(), '--json'], { cwd: tmpdir() }));
 // resolved, without waiting for the loader, so other reads run meanwhile.
 export const resolving = async () => loaded(await started(process.execPath, [loaderPath(), '--json'], { cwd: tmpdir(), timeout: 60_000, killSignal: 'SIGKILL' }));
@@ -384,7 +393,7 @@ export async function labelsFor(repo: string): Promise<Labels> {
   return own;
 }
 type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
-export type Resolved = { agents: string[]; accounts?: Record<string, { provider: string; layer: 'user' | 'default' }>; extensions?: string[]; models?: { build?: { candidates?: { agent: string }[] } }; providers?: Record<string, string>; experimental?: string[]; merge: boolean; sensitivePaths: string[]; ownerPaths: Record<string, { allow: string[]; block: string[] }>; answers: Record<string, Record<string, string>>; flow: { triggers: { build: { enabled: boolean } } }; labels: Labels; session: string; sandbox?: string; workers?: { antigravityToken?: unknown }; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
+export type Resolved = { agents: string[]; accounts?: Record<string, { provider: string; layer: 'user' | 'default' }>; extensions?: string[]; models?: { build?: { candidates?: { agent: string }[] } }; providers?: Record<string, string>; issueMap?: Record<string, { issues: string; repo: string }>; experimental?: string[]; merge: boolean; sensitivePaths: string[]; ownerPaths: Record<string, { allow: string[]; block: string[] }>; answers: Record<string, Record<string, string>>; flow: { triggers: { build: { enabled: boolean } } }; labels: Labels; session: string; sandbox?: string; workers?: { antigravityToken?: unknown }; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
 // Whether the watcher touches repo, as enabledOf in the plugin's shared/order.mts decides: its own entry's enabled, else its owner's, else true.
 export function enabledOf({ watch }: Resolved, repo: string): boolean {
   const owner = Object.entries(watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];

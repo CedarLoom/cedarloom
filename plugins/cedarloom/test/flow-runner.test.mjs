@@ -5,6 +5,7 @@ import { delimiter, join } from 'node:path';
 import test from 'node:test';
 import { deflateSync } from 'node:zlib';
 import { gitProgram } from '../core/git.mts';
+import { BRANCH_RULES } from '../watcher/branch-rules.mts';
 import { installSessionProvider } from './ext-provider.mjs';
 import { root, gh, calls, status, advanceFlowRun, flowWorktree, startFlowRun, stopFlowRun, acquireClaim, appendEvent, readJournal, recordArtifact, releaseClaim, QUESTION, ruleHashOf, AGENT_LINE, flowEnded, watcher, flows, template, end, skillStep, n, clone, https, start, stateOf, startsOf, drop, watched, poll, starts, jobs } from './flow-runner-env.mjs';
 
@@ -707,6 +708,7 @@ test('flow runner checks gate app: a check its base branch binds to an app passe
   const rulesOf = (...contexts) => ['repos/o/r/rules/branches/main', page(contexts.map((required_status_checks) => ({ type: 'required_status_checks', parameters: { required_status_checks } })))];
   const branchOf = (checks = {}) => ['repos/o/r/branches/main', page([{ protected: false, checks }], 2)];
   const run = async (answers, checks) => {
+    rmSync(BRANCH_RULES, { force: true }); // each case reads its own rules, not the ones kept for main
     const s = start('checks');
     const origin = join(root, `origin-${n}`);
     gh({ origin, branch: s.branch, checks: [], answers });
@@ -891,7 +893,7 @@ test('flow runner pull request body: the build step\'s worker gives the title an
   assert.equal(refused.outcome, 'failed');
   assert.match(refused.steps.at(-1).reason, /its pull request fields fail the template check/);
   // A repository without a template gets the pr kind, whose fields take lists.
-  const kind = await shipped({ summary: 'Builds it.', changes: [{ before: 'It did not build.', after: 'It builds.' }], how: ['A change in one file.'], why: ['The smallest change.'], closes: ['o/r#1'], done: [{ status: 'met', item: 'It builds', evidence: '`true` passes' }], checks: ['true: passed'], tests: 'None: the build is the test.', risk: 'Low: one file, a revert undoes it.', merge: risk }, undefined, true);
+  const kind = await shipped({ summary: 'Builds it.', changes: [{ before: 'It did not build.', after: 'It builds.' }], closes: ['o/r#1'], done: [{ status: 'met', item: 'It builds', evidence: '`true` passes' }], risk: 'Low: one file, a revert undoes it.', merge: risk }, undefined, true);
   assert.deepEqual([kind.status, kind.pr], ['open', 7]);
   assert.match(readFileSync(join(root, 'pr-body.md'), 'utf8'), /^\| It did not build\. \| It builds\. \|$/m);
 });

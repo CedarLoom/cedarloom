@@ -541,6 +541,7 @@ function removalGuard(issues = {}, machine = {}, origin = null) {
   if (origin) { execFileSync('git', ['init', '--quiet', folder]); execFileSync('git', ['-C', folder, 'remote', 'add', 'origin', `https://github.com/${origin}.git`]); }
   const run = (command) =>
     decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd: folder, tool_input: { command } }), { env: { PATH: `${bin}:${process.env.PATH}`, XDG_CONFIG_HOME: home, XDG_STATE_HOME: state } });
+  run.folder = folder;
   run.log = () => { try { return readFileSync(join(state, 'cedarloom', 'watcher', 'watcher.log'), 'utf8'); } catch { return ''; } };
   run.choices = () => { try { return readFileSync(join(state, 'cedarloom', 'watcher', 'choices.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
   return run;
@@ -850,6 +851,35 @@ test('guard refuses ext grant, which lets the app run an action without asking, 
     assert.notEqual(await guard(command), null, command);
   }
   assert.equal(await guard('cedarloom ext revoke sample-ext refresh'), null);
+});
+
+test('guard refuses ext run --confirm and an ext run the shell fills in, which run an action without a grant, and passes the run without them', async () => {
+  for (const command of [
+    'cedarloom ext run sample-ext refresh --confirm --json',
+    'node plugins/cedarloom/extensions/ext.mts run sample-ext refresh --confirm',
+    'pnpm exec cedarloom ext run sample-ext refresh --json --confirm',
+    'cedarloom ext run sample-ext refresh $FLAG',
+    'echo --confirm | xargs cedarloom ext run sample-ext refresh',
+    'node plugins/cedarloom/extensions/ext.mts run sample-ext refresh $FLAG',
+    'cedarloom ext $SUB sample-ext refresh --confirm',
+  ]) assert.match(await guard(command) ?? '', /ext run --confirm/, command);
+  for (const command of ['cedarloom ext run sample-ext refresh --json', 'cedarloom ext run sample-ext status']) assert.equal(await guard(command), null, command);
+});
+
+test('guard: a session writes neither the extension approvals nor its grants, by shell or a file tool; reads pass', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'guard-ext-store-'));
+  const env = { HOME: home, XDG_CONFIG_HOME: undefined, XDG_STATE_HOME: undefined };
+  const store = join(home, '.local', 'state', 'cedarloom', 'extensions');
+  mkdirSync(store, { recursive: true });
+  for (const command of [
+    `echo '{}' > ~/.local/state/cedarloom/extensions/grants.json`,
+    `jq '.a.b="c"' "$XDG_STATE_HOME/cedarloom/extensions/extensions.json" | tee "$XDG_STATE_HOME/cedarloom/extensions/extensions.json"`,
+    `node -e "require('fs').writeFileSync('${join(store, 'grants.json')}', '{}')"`,
+    'cp -r /tmp/forged/. ~/.local/state/cedarloom/extensions/',
+  ]) assert.match(await guardCommand(command, env) ?? '', /refused a write of a file only the owner writes/, command);
+  assert.equal(await guardCommand('cat ~/.local/state/cedarloom/extensions/grants.json', env), null);
+  const tool = (tool_name, tool_input) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, cwd: home, tool_input }), { env });
+  for (const file of ['grants.json', 'extensions.json', 'settings.json']) assert.match(await tool('Write', { file_path: join(store, file), content: '{}' }) ?? '', /refused a write of a file only the owner writes/, file);
 });
 
 test('guard refuses ext approve', async () => {
@@ -1163,6 +1193,38 @@ test('guard: a release, a run and a config edit pass only where every layer answ
   const watched = removalGuard({}, { needsHuman: 'never', actions: { dispatch: { allow: [{ workflow: '*.yml' }] } }, watch: { repos: { 'o/x': { actions: { dispatch: { block: [{ workflow: 'ci.yml' }] } } } } } }, 'o/r');
   assert.match(await watched('gh workflow run ci.yml --ref main') ?? '', /refused a workflow or pipeline run/);
   assert.equal(await watched('gh workflow run docs.yml --ref main'), null);
+});
+
+test('guard: a tag push or a tag ref write is a release, and actions.release scopes tags by allow and block lists', async () => {
+  const withTags = (guard, ...tags) => {
+    const git = (...args) => execFileSync('git', ['-C', guard.folder, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgSign=false', '-c', 'tag.gpgSign=false', ...args]);
+    git('commit', '--allow-empty', '-qm', 'x');
+    for (const tag of tags) git('tag', tag);
+    return guard;
+  };
+  const strict = withTags(removalGuard({}, {}, 'o/r'), 'v1.0.0', 'rc-1', 'docs-1');
+  const tagged = withTags(removalGuard({}, { needsHuman: 'never', actions: { release: 'allow' } }, 'o/r'), 'v1.0.0', 'rc-1', 'docs-1');
+  const pushes = ['git push origin refs/tags/v1.0.0', 'git push origin v1.0.0', 'git push origin tag v1.0.0', 'git push origin +HEAD:refs/tags/v1.0.0', 'git push origin :refs/tags/v1.0.0', 'git push --delete origin v1.0.0', 'git push origin HEAD v1.0.0', 'git push --tags', 'git push origin --follow-tags', 'git push --mirror origin', 'git push origin refs/tags/*:refs/tags/*', 'git -C . push origin v1.0.0', 'git push origin v1.0.0:release', 'git push -o ci.skip origin refs/tags/v1.0.0', 'git push --tag origin', 'git push --follow origin main', 'git push --mirr origin', 'git push origin tags/v1.0.0', 'git push -f origin HEAD:v1.0.0', 'git push origin :tags/v1.0.0', "git push origin 'refs/*:refs/*'", "git push --prune origin 'refs/t*:refs/t*'", 'git tag v3.0.0 && git push origin v3.0.0', 'git fetch --tags && git push origin v9.9.9', 'git fetch origin --tags; git push origin x9', 'git pull -t&&git push origin x9', 'git --git-dir x tag v5; git push origin x9', 'git -C "a b" tag v5; git push origin x9', 'git -P tag v5; git push origin x9', 'git -c push.followTags=true push origin main', "git -c remote.origin.push='refs/tags/*:refs/tags/*' push origin"];
+  for (const command of pushes) assert.match(await strict(command) ?? '', /refused a release/, command);
+  // The lookup follows the repository the options name: -C, --git-dir and --work-tree.
+  const other = withTags(removalGuard({}, {}, 'o/x'), 'v9.0.0');
+  for (const command of [`git -C ${other.folder} push origin v9.0.0`, `git --git-dir=${other.folder}/.git push origin v9.0.0`, `git --git-dir ${other.folder}/.git push origin v9.0.0`, `git --work-tree=${other.folder} push origin v9.0.0`, 'git -c push.followTags push origin main', 'git -c remote.origin.mirror=true push origin', 'git --config-env=push.followTags=X push origin main']) assert.match(await strict(command) ?? '', /refused a release/, command);
+  // A branch push, and a push that names no ref, is no release.
+  // A bare name the repository has no tag of, and one the shell fills in, is a branch.
+  for (const command of ['git push', 'git push origin main', 'git push -u origin HEAD', 'git push origin HEAD:refs/heads/v1.0.0', 'git push --force-with-lease origin feature', 'git push -o v1.0.0 origin main', 'git push -u origin "$(git branch --show-current)"', 'git pull && git push origin main', 'git fetch origin && git rebase origin/main && git push origin feature', 'git commit -m "add tag support, then pull" && git push origin main', 'git push origin HEAD:newbranch', "git push origin 'refs/heads/*:refs/heads/*'", 'git -C /nonexistent push origin main']) assert.equal(await strict(command), null, command);
+  // The API writes of a tag ref or tag object are releases, a branch ref's are not.
+  const api = ['gh api repos/o/r/git/refs -f ref=refs/tags/v1.0.0 -f sha=abc', 'gh api -X PATCH repos/o/r/git/refs/tags/v1.0.0 -f sha=abc', 'gh api -X DELETE repos/o/r/git/refs/tags/v1.0.0', 'gh api repos/o/r/git/tags -f tag=v1.0.0 -f message=m -f object=abc -f type=commit', 'gh api repos/o/r/git/refs --input ref.json', 'gh api repos/o/r/git/refs -f ref="$REF" -f sha=abc', `curl -X POST -d '{"ref":"refs/tags/v1.0.0","sha":"abc"}' https://api.github.com/repos/o/r/git/refs`, 'gh api graphql -f query=\'mutation { createRef(input: {name: "refs/tags/v1.0.0", oid: "abc", repositoryId: "x"}) { ref { id } } }\'', 'gh api graphql -f query=\'mutation { updateRefs(input: {refUpdates: [{name: "refs/tags/v1.0.0", afterOid: "abc"}], repositoryId: "x"}) { clientMutationId } }\'', 'gh api graphql -f query=\'mutation { deleteRef(input: {refId: "x"}) { clientMutationId } } # refs/heads/\''];
+  for (const command of api) assert.match(await strict(command) ?? '', /refused (a release|a write to an API path the shell fills in)/, command);
+  for (const command of ['gh api repos/o/r/git/refs -f ref=refs/heads/topic -f sha=abc', 'gh api -X DELETE repos/o/r/git/refs/heads/topic', 'gh api repos/o/r/git/ref/tags/v1.0.0']) assert.equal(await strict(command), null, command);
+  // Where actions.release passes with no list, all of them pass.
+  for (const command of [...pushes.filter((c) => !c.includes('*') && !c.includes('--tags')), ...api.slice(0, 4)]) assert.equal(await tagged(command), null, command);
+  // A tag passes only where it is in every context's allow list and in no block list; one the guard cannot read as one tag is refused
+  // while a list is set.
+  const listed = withTags(removalGuard({}, { needsHuman: 'never', actions: { release: { routine: 'allow', elevated: 'allow', critical: 'allow', allow: [{ tag: 'v*' }], block: [{ tag: 'v2.*' }] } } }, 'o/r'), 'v1.0.0', 'v2.0.0', 'rc-1');
+  for (const command of ['git push origin refs/tags/v1.0.0', 'git push origin v1.0.0', 'git push origin tag v1.0.0', 'gh release create v1.0.0 --notes x', 'gh release create --title "Big one" v1.0.0', 'gh api repos/o/r/git/refs -f ref=refs/tags/v1.0.0 -f sha=abc', 'gh api repos/o/r/releases -f tag_name=v1.0.0']) assert.equal(await listed(command), null, command);
+  for (const command of ['git push origin refs/tags/v2.0.0', 'git push origin v2.0.0', 'git push origin rc-1', 'git push origin refs/tags/v1.0.0 refs/tags/v2.0.0', 'gh release create v2.0.0', 'gh release create rc-1', 'gh release create', 'gh release create "$TAG"', 'gh release delete v2.0.0 --yes', 'gh api -X DELETE repos/o/r/git/refs/tags/v2.0.0', 'gh api repos/o/r/git/refs -f ref=refs/tags/rc-1 -f sha=abc', 'gh api repos/o/r/releases -f tag_name=rc-1', 'git push --tags', 'git push origin refs/tags/"$TAG"', 'git push -f origin HEAD:v2.0.0', 'git push origin tags/v2.0.0', 'gh api -X PATCH repos/o/r/releases/5 -f tag_name=v1.0.0', 'glab release create v1.0.0', 'tea releases create --tag v1.0.0']) assert.match(await listed(command) ?? '', /refused a release/, command);
+  // A release passed beside another refusal hides nothing.
+  assert.match(await tagged('git push origin v1.0.0 && gh issue edit 5 -R o/r --add-label cl:removal-ok') ?? '', /refused a change that sets an owner's label/);
 });
 
 test('guard: a session writes neither the user config nor overrides.json, by shell or a file tool; reads pass', async () => {

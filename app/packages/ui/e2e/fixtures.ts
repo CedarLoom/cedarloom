@@ -284,10 +284,6 @@ export const setup = {
     { id: 'cswap', status: 'skipped', text: 'cswap: not on the PATH' },
   ],
 };
-const doctor = {
-  checks: [{ id: 'node', status: 'pass' }],
-  findings: [],
-};
 // An account well under its lines, read twice in the last hours.
 export const usage = {
   agents: [
@@ -320,7 +316,6 @@ const watcherRuns = {
   findings: [],
 };
 export const dashboards: Answers = {
-  'GET /api/doctor': () => [200, doctor],
   'GET /api/metrics': () => [200, flow],
   'GET /api/overview': () => [200, overview],
   'GET /api/queue': () => [200, queue],
@@ -716,8 +711,32 @@ export const projectRelease = {
   url: 'https://github.com/acme/app/releases/1',
 };
 const projects = [
-  { repo: 'acme/app', openIssues: 9, release: projectRelease, checks: 'FAILURE' },
-  { repo: 'acme/site', openIssues: 2, release: null, checks: null },
+  {
+    repo: 'acme/app',
+    openIssues: 9,
+    release: projectRelease,
+    checks: 'FAILURE',
+    defaultBranch: 'main',
+    latestMerged: {
+      number: 41,
+      title: 'fix: keep the queue order',
+      author: 'ada',
+      merged: '2026-12-01T09:00:00Z',
+      url: 'https://github.com/acme/app/pull/41',
+    },
+    unreleased: 6,
+    clone: { branch: 'fix/queue', behind: 2, ahead: 1, dirty: true },
+  },
+  {
+    repo: 'acme/site',
+    openIssues: 2,
+    release: null,
+    checks: null,
+    defaultBranch: 'main',
+    latestMerged: null,
+    unreleased: null,
+    clone: null,
+  },
 ];
 const projectCost = [
   { repo: 'acme/app', tokens: 1_200_000 },

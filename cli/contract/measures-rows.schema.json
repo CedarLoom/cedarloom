@@ -43,7 +43,6 @@
             "type": "string"
           },
           "agent": {
-            "default": null,
             "type": [
               "string",
               "null"
@@ -78,7 +77,6 @@
             ]
           },
           "calls": {
-            "default": null,
             "anyOf": [
               {
                 "type": "object",
@@ -123,10 +121,12 @@
           "pr",
           "job",
           "kind",
+          "agent",
           "start",
           "end",
           "outcome",
           "tokens",
+          "calls",
           "taskOutcome",
           "taskScore"
         ]

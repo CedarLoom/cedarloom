@@ -1,6 +1,6 @@
 {
   "models": {
-    "build": "standard",
+    "build": { "grade": "standard", "effort": ["medium", "high"] },
     "review": "frontier",
     "light": "standard",
     "judge": "fast",

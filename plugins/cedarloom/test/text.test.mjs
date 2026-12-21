@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { mergeRisk } from '../core/grade.mts';
 import { check as lint, doneLines, fill, fillTemplate, goal, redFirst, template } from '../skills/workflow/scripts/text.mts';
 
 const problems = (kind, values) => fill(kind, values).problems;
@@ -36,11 +37,11 @@ test('fill numbers the review items', () => {
 test('fill puts a Before / After table with screenshots in the Summary of a pull request', () => {
   const views = ['Login', 'Settings page'];
   const changes = views.map((view) => { const file = view.toLowerCase().replace(' ', '-'); return { before: `![${view} before](./${file}-before.png)`, after: `![${view} after](./${file}-after.png)` }; });
-  const base = { summary: 'The theme changes.', how: ['The theme file.'], why: ['Contrast.'], closes: ['none'], checks: ['The tests passed.'], tests: 'None.', risk: 'Low.', merge: MERGE };
+  const base = { summary: 'The theme changes.', closes: ['none'], risk: 'Low.', merge: MERGE };
   const pr = fill('pr', { ...base, changes });
   assert.deepEqual(pr.problems, []);
-  assert.ok(pr.text.includes('## Summary\n\nThe theme changes.\n\n| Before | After |\n| --- | --- |\n| ![Login before](./login-before.png) | ![Login after](./login-after.png) |\n| ![Settings page before](./settings-page-before.png) | ![Settings page after](./settings-page-after.png) |\n\n## How'));
-  assert.ok(fill('pr', base).text.includes('The theme changes.\n\nNo user-visible change\n\n## How'));
+  assert.ok(pr.text.includes('## Summary\n\nThe theme changes.\n\n| Before | After |\n| --- | --- |\n| ![Login before](./login-before.png) | ![Login after](./login-after.png) |\n| ![Settings page before](./settings-page-before.png) | ![Settings page after](./settings-page-after.png) |\n\n## Linked issue'));
+  assert.ok(fill('pr', base).text.includes('The theme changes.\n\nNo user-visible change\n\n## Linked issue'));
   const escaped = fill('pr', { ...base, changes: [{ before: 'Ran `C:\\tools\\a.exe` or a|b', after: 'Typed c\\|d' }] });
   assert.ok(escaped.text.includes('| Ran `C:\\tools\\a.exe` or a\\|b | Typed c\\\\\\|d |'));
   const span = fill('pr', { ...base, changes: [{ before: 'Code `a\\|b` and ``x|y` z``', after: 'Open `a|b' }] });
@@ -133,18 +134,18 @@ test('the question kind keeps the question short, named and free of IDs', () => 
 });
 
 test('a pull request names the issue it closes, or none', () => {
-  const pr = { summary: 'The theme changes.', changes: [{ before: 'Light.', after: 'Dark.' }], how: ['The theme file.'], why: ['Contrast.'], checks: ['The tests passed.'], tests: 'None.', risk: 'Low.', merge: MERGE };
+  const pr = { summary: 'The theme changes.', changes: [{ before: 'Light.', after: 'Dark.' }], risk: 'Low.', merge: MERGE };
   assert.deepEqual(problems('pr', pr), ['closes: missing']);
   assert.ok(fill('pr', { ...pr, closes: ['acme/app#7'] }).text.includes('## Linked issue\n\nCloses acme/app#7\n'));
   assert.ok(fill('pr', { ...pr, closes: ['none'] }).text.includes('## Linked issue\n\nNone\n'));
   assert.deepEqual(problems('pr', { ...pr, closes: ['none', 'acme/app#7'] }), ['closes: none is no owner/repo#number']);
 });
 
-const closingPr = { summary: 'The theme changes.', changes: [{ before: 'Light.', after: 'Dark.' }], how: ['The theme file.'], why: ['Contrast.'], closes: ['acme/app#7'], checks: ['The tests passed.'], tests: 'None.', risk: 'Low.', merge: MERGE };
+const closingPr = { summary: 'The theme changes.', changes: [{ before: 'Light.', after: 'Dark.' }], closes: ['acme/app#7'], risk: 'Low.', merge: MERGE };
 
 test('a pull request lists its done rows as met or not met', () => {
   const done = [{ status: 'met', item: 'The theme is dark.', evidence: 'The theme test passed.' }, { status: 'not met', item: 'The logo is dark.', evidence: 'The logo waits on the design.' }];
-  assert.ok(fill('pr', { ...closingPr, done }).text.includes('## Done when\n\n- **Met:** The theme is dark. The theme test passed.\n- **Not met:** The logo is dark. The logo waits on the design.\n\n## Evidence'));
+  assert.ok(fill('pr', { ...closingPr, done }).text.includes('## Done when\n\n- **Met:** The theme is dark. The theme test passed.\n- **Not met:** The logo is dark. The logo waits on the design.\n\n## Risk'));
   assert.deepEqual(problems('pr', { ...closingPr, done: [{ ...done[0], status: 'partly' }] }), ['done[0].status: one of met, not met']);
 });
 
@@ -179,6 +180,19 @@ test('a done item or row over several lines stays one item, in the issue and in 
   const pr = fill('pr', { ...closingPr, done: [row('Dark.', 'Checks:\n- `a` passed.\n- `c` passed.'), row('Logo.', '`b` passed.')] }).text;
   assert.ok(pr.includes('- **Met:** Dark. Checks:\n  - `a` passed.\n  - `c` passed.\n- **Met:** Logo.'));
   assert.deepEqual(lint(pr, '', issue).problems, []);
+});
+
+test('text pr four sections: the pr kind renders Summary, Linked issue, Done when, Risk and Merge risk in that order and no other heading, and asks a UI change for screenshots', () => {
+  const body = fill('pr', { ...closingPr, ui: 'yes', done: [{ status: 'met', item: 'The theme is dark.', evidence: 'The test passed.' }] }).text;
+  assert.deepEqual(body.match(/^## .*$/gm), ['## Summary', '## Linked issue', '## Done when', '## Risk', '## Merge risk']);
+  assert.ok(body.includes('| Light. | Dark. |\n\nUI change: add before and after screenshots here.\n\n## Linked issue'));
+  assert.equal(fill('pr', closingPr).text.includes('UI change:'), false);
+});
+
+test('text pr merge risk graded: the merge risk lines of the pr kind are read by the grader', () => {
+  const graded = mergeRisk(fill('pr', closingPr).text);
+  assert.deepEqual(graded.lines, MERGE);
+  assert.equal('problem' in graded, false);
 });
 
 test('pr text needs merge risk: the kind and a template refuse a pull request without the five merge risk lines in order', () => {

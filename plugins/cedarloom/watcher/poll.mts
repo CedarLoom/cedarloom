@@ -11,7 +11,7 @@ import { type Selected } from '../core/flow-select.mts';
 import { inActiveHours } from '../core/triggers.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { listRuns, readJournal, reduceRun, type RunState } from '../core/journal.mts';
-import { freshness, holdsHuman, ruleHashOf, standing, type Standing } from '../core/verdict.mts';
+import { freshness, holdsHuman, ruleHashOf, standing, ownerCleared, type Standing } from '../core/verdict.mts';
 import { budget, unguarded } from '../core/registry.mts';
 import { type Usage } from '../shared/account-usage.mts';
 import { checkStates } from '../core/merge.mts';
@@ -32,11 +32,12 @@ import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } fro
 import { botThreads, closing, FIX_DAYS, fixesAfter, fold, read as readTasks, REVERT_DAYS, reverts, roundGate, type BotThread, type Event, type RoundGate } from './tasks.mts';
 import { acceptedPlans, acceptPlan } from './plan.mts';
 import { brief, isOwnAuthor, mergeable, withoutBots, movedReviews, reviewAfterOf, reviewBrief, reviewLine, riskClass, sensitiveFiles, type OwnerLists, TOOK, conflictedFiles, mergeConflicts, generatedOnly, moreOf, namedHead, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, PAUSED, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun, isRelease, releaseCause } from './watch.mts';
+import { keptBranchRules } from './branch-rules.mts';
 import { ALERTS, askOf, branchKey, edited, headChecks, own, homeOf, UNSETTLED, noTried, noTriesOf, restarted, restartsOf, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, key, labelsOf, log, message, namesOf, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, syncCancelled, task, TASKS, trackerOf, VERSION, writeJobs, writeJson } from './common.mts';
 import { type AnyCandidate } from './colab-routing.mts';
 import { admitted, ended, endWaits, kindOf, markStopped, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
 import { recordRedCi, redCiContext } from './start-points.mts';
-import { chose, closeOutside, defaulted, issueState, isTaken, labelEvents, labelTimes, ownerIssue, prOf, texts } from './ends.mts';
+import { chose, closeOutside, defaulted, issueState, isTaken, labelEvents, labelTimes, ownerAnswer, ownerIssue, prOf, texts } from './ends.mts';
 import { closeRed, failedLogs, failedRuns, fixRed, holdsRed, markRed, newestRuns, pollWorkflows, type RedFix, rerunAll, rerunLogs, withLogs } from './red.mts';
 import { factsOf, flowHooks, followChains, ownerAdded, pollIssues, pollShape, releaseStaleClaims } from './issues.mts';
 import { labelRisk } from './ready.mts';
@@ -289,15 +290,15 @@ const flowRunsOf = (poll: Poll, repo: string, pr: { number: number; headRefName:
   return Object.assign(runs, { critical: runs.some((r) => r.risk === 'critical') });
 };
 // The review gate of pr at risk (decide's review), null where risk is routine or its gates review nothing: the standing of its head by
-// the verdicts the runs of its pull request recorded (a run without one: of its branch) under the gates of risk or a higher class
+// the verdicts the runs of its pull request recorded (a run without one: of its branch; a needs-human one the owner answered by removing the label counts as a pass, ownerCleared) under the gates of risk or a higher class
 // (core/verdict.mts), judged in the clone against the tip of its base. A head that moved since the list was read throws, and the pull
 // request waits for the next poll. A recheck since a commit that is no ancestor of the head, as after a force push, takes a full review.
 // shortcut: the head's merge base comes from the clone, which workers share; take it from the repository provider once one offers it.
-function reviewGate(repo: string, clone: () => string, pr: Pr, cfg: Config, poll: Poll, risk: Risk): { standing: Standing; fixRounds: number } | null {
+function reviewGate(repo: string, clone: () => string, pr: Pr, cfg: Config, poll: Poll, risk: Risk, answered: () => { labelled: string | null; unlabelled: string | null }): { standing: Standing; fixRounds: number } | null {
   const gate = cfg.flow.gates[risk];
   const required = reviewAfterOf(risk, cfg);
   const rules = new Set(RISKS.slice(RISKS.indexOf(risk)).map((r) => ruleHashOf(r, cfg.flow.gates[r])));
-  const verdicts = runsOf(poll).filter((r) => r.repo?.toLowerCase() === repo.toLowerCase() && (r.pr === null ? r.branch === pr.headRefName : r.pr === pr.number)).flatMap((r) => r.verdicts).filter((v) => rules.has(v.ruleHash));
+  const verdicts = ((v) => (holdsHuman(v) ? ownerCleared(v, answered().labelled, answered().unlabelled) : v))(runsOf(poll).filter((r) => r.repo?.toLowerCase() === repo.toLowerCase() && (r.pr === null ? r.branch === pr.headRefName : r.pr === pr.number)).flatMap((r) => r.verdicts).filter((v) => rules.has(v.ruleHash)));
   if (!required && !holdsHuman(verdicts)) return null;
   if (!verdicts.length) return { standing: { valid: false, failed: false, recheck: null }, fixRounds: gate.fixRounds };
   if (!BRANCH.test(pr.baseRefName) || !BRANCH.test(pr.headRefName)) throw new Error('a branch has no plain name');
@@ -619,7 +620,7 @@ function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | und
   const ownerAccount = () => (account ??= repositoryOf(repo).ownerAccount(repo));
   // A rules read that fails (a plan without rulesets, say) names no team, as for the signature rule.
   let required: RequiredReviewer[] = [];
-  try { required = repositoryOf(repo).branchRules(repo, pr.baseRefName).requiredReviewers; } catch (e) {
+  try { required = keptBranchRules(repositoryOf(repo), repositoryOf(repo).login(), repo, pr.baseRefName).requiredReviewers; } catch (e) {
     note(poll, `${at} rules`, `not read, taken as no required reviewers: ${message(e)}`, 'warn');
   }
   // A team that cannot be read is left out and logged, as in ownersOf.
@@ -648,6 +649,13 @@ function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | und
       for (const [name, who] of asks) try { ask(who); asked.push(name); } catch (e) { refused.push(`${name} (${message(e)})`); }
     }
     note(poll, `${at} reviews`, `at ${pr.headRefOid.slice(0, 7)}${asked.length ? ` review requested from ${asked.join(', ')}` : ''}${refused.length ? `; refused: ${refused.join(', ')}` : ''}`);
+    // Every request refused (GitLab asks no group): the code owners' users, else the repository's owner or admins, are asked instead.
+    if (!asked.length && refused.length) {
+      const instead = reviewers(pr, { owners: { logins: coded.logins, teams: [] }, fallback, requested, reviewed }).users.filter((u) => !r.users.includes(u));
+      if (instead.length) {
+        try { ask({ users: instead, teams: [] }); note(poll, `${at} reviews`, `review requested from ${instead.join(', ')} instead`); } catch (e) { note(poll, `${at} reviews`, `refused: ${message(e)}`, 'warn'); }
+      }
+    }
   } else if (r.none) {
     note(poll, `${at} reviews`, `no review requested at ${pr.headRefOid.slice(0, 7)}: nobody but the author to ask`);
   }
@@ -804,11 +812,13 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     }
   };
 
-  // Each base branch's rules, read once per poll and only for a decision that needs them; a failed read throws each time it is asked.
+  // Each base branch's rules, kept a day (branch-rules.mts) and asked once per poll, only for a decision that needs them; a failed read
+  // throws each time it is asked.
   const ruleReads = new Map<string, BranchRules | { failed: unknown }>();
+  let actor: string | undefined;
   const rulesOf = (branch: string): BranchRules => {
     if (!ruleReads.has(branch)) {
-      try { ruleReads.set(branch, repositoryOf(repo).branchRules(repo, branch)); } catch (e) { ruleReads.set(branch, { failed: e }); }
+      try { ruleReads.set(branch, keptBranchRules(repositoryOf(repo), actor ??= repositoryOf(repo).login(), repo, branch)); } catch (e) { ruleReads.set(branch, { failed: e }); }
     }
     const read = ruleReads.get(branch)!;
     if ('failed' in read) throw read.failed;
@@ -996,6 +1006,9 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // The label events, oldest first: when cl:session was last removed, and when needs-human was last added and removed.
         const last = labelTimes(repo, pr.number);
         const needsOwner = { labelled: last('labeled', names.needsHuman), unlabelled: last('unlabeled', names.needsHuman) };
+        // Read only where a needs-human verdict holds (reviewGate, below): the owner's answer to it by removing the label.
+        let answered: ReturnType<typeof ownerAnswer> | undefined;
+        const ownerAnswered = () => answered ??= ownerAnswer(repo, pr.number, names.needsHuman, cfg.trustedAuthors, poll.self ?? '');
         const unsigned = () => signs(pr.baseRefName) && unverified(repo, pr.number);
         // Once per job that names an issue, before any merge: a failed check throws and holds the pull request until the next poll. So
         // does a bot's pull request while the App bot login is not read this poll: it may be the App's, which would merge without its
@@ -1011,7 +1024,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         const built = poll.jobs.find((j) => ofRepo(j) && j.pr === pr.number && j.issue !== undefined && !j.followUp);
         // The review gate holds the watcher's own pull requests (reviewGate), read once its checks are green; one handed back at review
         // gets a full review whatever its verdicts say.
-        const review = stage === 'review' ? () => ({ standing: { valid: false, failed: false, recheck: null }, fixRounds: cfg.flow.gates[riskOf()].fixRounds }) : ours ? () => reviewGate(repo, clone, pr, cfg, poll, riskOf()) : undefined;
+        const review = stage === 'review' ? () => ({ standing: { valid: false, failed: false, recheck: null }, fixRounds: cfg.flow.gates[riskOf()].fixRounds }) : ours ? () => reviewGate(repo, clone, pr, cfg, poll, riskOf(), ownerAnswered) : undefined;
         d = decide(judged, { threads: openThreads, fixBots: () => fixesBots(cfg.reviewBots.fix, flowRuns.critical || labelledCritical, () => (built?.issue !== undefined ? trackerOf(homeOf(built)).issue(homeOf(built), built.issue)?.body ?? null : flowIssue?.issue != null ? trackerOf(issueHome(flowIssue)).issue(issueHome(flowIssue), flowIssue.issue)?.body ?? null : null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, needsHuman: levelAt(levelFor(cfg.answers, 'questions'), riskOf()), release: releases, followUps: cfg.flow.followUps, redHeads: () => redHeads(pr.headRefName, pr.headRefOid), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, authored: () => repositoryOf(repo).commitChecks(repo, pr.headRefOid), requiredChecks: () => rulesOf(pr.baseRefName).requiredChecks, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
         // Handed back at merge, it gets no follow-up: only the merge checks decide, and one it needs goes to the owner, which ends the stage.
         if (stage === 'merge' && (d.action === 'follow-up' || d.action === 'review')) {
@@ -1028,7 +1041,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // (issues.mts leavePullRequest), as the safety stop does: no merge and no follow-up at the head it last pushed; one you push goes on
         // by the usual rules. Below never its needs-human label holds it.
         const left = flowRuns.at(-1);
-        if (d.action !== 'skip' && left?.status === 'ended' && left.prHead === pr.headRefOid && (left.outcome === 'escalated' || (left.outcome === 'failed' && (left.verdicts.at(-1)?.verdict === 'fail' || holdsHuman(left.verdicts.filter((v) => v.headSha === left.prHead))))) && askOf(repo, 'questions') === 'never') d = { action: 'skip', reason: `its flow run ${left.runId} ended ${left.outcome} at this head, left open by needsHuman never` };
+        if (d.action !== 'skip' && left?.status === 'ended' && left.prHead === pr.headRefOid && (left.outcome === 'escalated' || (left.outcome === 'failed' && (left.verdicts.at(-1)?.verdict === 'fail' || holdsHuman(ownerCleared(left.verdicts.filter((v) => v.headSha === left.prHead), ownerAnswered().labelled, ownerAnswered().unlabelled))))) && askOf(repo, 'questions') === 'never') d = { action: 'skip', reason: `its flow run ${left.runId} ended ${left.outcome} at this head, left open by needsHuman never` };
         // A take that landed while decide read GitHub holds the pull request from here: no push, comment, label or start.
         if (d.action !== 'skip' && takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName))) d = { action: 'skip', reason: 'taken' };
       }

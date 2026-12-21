@@ -3,6 +3,8 @@
 import type { Run } from '../contract.mts';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from '../contract.mts';
 import { issueMatch, trackerEvents } from '../issue-events.mts';
+import { questionReadOf } from '../question-read.mts';
+import { permOf } from './repository.mts';
 import { UNKNOWN_EDITOR } from '../contract.mts';
 import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, nextLink, parseSearch } from '../http.mts';
 
@@ -555,7 +557,9 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
       return json<GiteaComment>(run, 'POST', `${api}/repos/${repoPath(repo)}/issues/${n}/comments`, { headers, body: { body } }).data.html_url;
     },
 
-    questionRead: () => { throw new Error('questionRead is unsupported on Gitea and Forgejo: cedarloom answer reads questions on GitHub'); },
+    login: () => getJson<{ login: string }>('/user').login,
+    viewerPermission: (repo) => permOf(getJson<{ permissions?: { admin?: boolean; push?: boolean; pull?: boolean } }>(`/repos/${repoPath(repo)}`).permissions) ?? '',
+    questionRead: (repo, n, label) => questionReadOf(issues)(repo, n, label),
     // issue.matched by the trigger's search text (the host's q), within the repository's open issues.
     triggerEvents: (...ask) => trackerEvents(() => issues, 'Gitea and Forgejo', (repo, query) => {
       if (query.trim() === '' || query.length > 256 || /[\u0000-\u001f]/.test(query)) throw new Error(`issue.matched: the Gitea or Forgejo query is no search text of 1 to 256 characters: ${query}`);

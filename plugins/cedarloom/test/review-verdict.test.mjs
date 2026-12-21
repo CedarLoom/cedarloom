@@ -82,3 +82,38 @@ test('standing: a needs-human verdict holds the pull request whatever the passes
   assert.equal(holdsHuman(held), true);
   assert.equal(holdsHuman([...held, v('b', 'pass', 3)]), false);
 });
+
+test('ownerCleared: a needs-human verdict recorded before the label went on and removed since counts as a pass, any other stays', async () => {
+  const { ownerCleared, holdsHuman } = await import('../core/verdict.mts');
+  const v = (verdict, recordedAt) => ({ reviewer: 'a', verdict, recordedAt, ...(verdict === 'needs-human' ? { reason: 'x' } : {}) });
+  const held = [v('needs-human', '2026-01-01T00:00:01Z')];
+  const cleared = ownerCleared(held, '2026-01-01T00:00:02Z', '2026-01-01T00:00:05Z');
+  assert.deepEqual([cleared[0].verdict, 'reason' in cleared[0]], ['pass', false]);
+  assert.equal(holdsHuman(ownerCleared(held, '2026-01-01T00:00:02Z', null)), true);
+  assert.equal(holdsHuman(ownerCleared(held, '2026-01-01T00:00:00Z', '2026-01-01T00:00:05Z')), true);
+  assert.equal(holdsHuman(ownerCleared(held, '2026-01-01T00:00:00Z', '2026-01-01T00:00:01Z')), true);
+  assert.equal(holdsHuman(ownerCleared(held, 'garbage', '2026-01-01T00:00:05Z')), true);
+});
+
+test('ownerAnswerOf: only an owner login removing the label counts, not the watcher, another login or an event without an actor', async () => {
+  const { ownerAnswerOf, ownerCleared, holdsHuman } = await import('../core/verdict.mts');
+  const off = (by, at) => ({ event: 'unlabeled', label: 'cl:needs-human', at, by });
+  const on = { event: 'labeled', label: 'cl:needs-human', at: '2026-01-01T00:00:02Z', by: 'watcher' };
+  const held = [{ reviewer: 'a', verdict: 'needs-human', reason: 'x', recordedAt: '2026-01-01T00:00:01Z' }];
+  const cleared = (events, owners = ['acme'], self = 'bot-login') => {
+    const { labelled, unlabelled } = ownerAnswerOf(events, owners, 'cl:needs-human', self);
+    return !holdsHuman(ownerCleared(held, labelled, unlabelled));
+  };
+  assert.equal(cleared([on, off('Acme', '2026-01-01T00:00:05Z')]), true);
+  assert.equal(cleared([on, off('maintainer', '2026-01-01T00:00:05Z')], ['acme', 'maintainer']), true);
+  assert.equal(cleared([on, off('bot-login', '2026-01-01T00:00:05Z')]), false);
+  assert.equal(cleared([on, off('someone', '2026-01-01T00:00:05Z')]), false);
+  assert.equal(cleared([on, off(null, '2026-01-01T00:00:05Z')]), false);
+  assert.equal(cleared([on, off('acme', '2026-01-01T00:00:05Z')], ['acme'], 'acme'), false);
+  assert.equal(cleared([on, off('acme', '2026-01-01T00:00:05Z')], ['acme'], ''), false);
+  assert.equal(cleared([on, off('acme', '2026-01-01T00:00:05Z'), off('bot-login', '2026-01-01T00:00:09Z')]), true);
+  // A verdict recorded after the label went on is not the one the owner saw: the removal leaves it held.
+  assert.equal(cleared([{ ...on, at: '2026-01-01T00:00:00Z' }, off('acme', '2026-01-01T00:00:05Z')]), false);
+  // The owner's answer stays whatever re-adds the label after it.
+  assert.equal(cleared([on, off('acme', '2026-01-01T00:00:05Z'), { ...on, at: '2026-01-01T00:00:06Z' }]), true);
+});

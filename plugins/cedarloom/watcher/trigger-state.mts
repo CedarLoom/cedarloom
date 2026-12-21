@@ -1,4 +1,5 @@
-// The flow triggers' state: per repository and trigger, the cursor of the events read so far, each event key (dedupKey) a run started
+// The flow triggers' state: per source (a repository, or an outside tracker providers.issueMap maps to one, each with its own cursor)
+// and trigger, the cursor of the events read so far, each event key (dedupKey) a run started
 // for and the default branch head at its last start where its caller gave one, in $XDG_STATE_HOME/cedarloom/watcher/triggers.json.
 // Every change is a read, change and write under triggers.json.lock, written to a new file renamed over the old one, so a reader never
 // sees half a file.
@@ -12,7 +13,7 @@
 import { constants, closeSync, fstatSync, mkdirSync, openSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEDUP_KEY, readJournal, reduceRun, TRIGGER_NAME, validateRunId } from '../core/journal.mts';
-import { REPO_NAME } from '../core/registry.mts';
+import { TRACKER_KEY } from '../core/registry.mts';
 import { stateFolder } from '../core/state.mts';
 import { edited, writeJson } from './common.mts';
 
@@ -42,7 +43,7 @@ export const triggerStateFile = (env: NodeJS.ProcessEnv = process.env) => join(f
 const repoKey = (repo: string) => repo.toLowerCase();
 
 function check(repo: string, trigger: string): void {
-  if (!REPO_NAME.test(repo)) throw new Error(`trigger state: ${repo}: not a repository as owner/repo`);
+  if (!TRACKER_KEY.test(repo)) throw new Error(`trigger state: ${repo}: not a repository as owner/repo, or an outside tracker's key`);
   if (!TRIGGER_NAME.test(trigger)) throw new Error(`trigger state: ${trigger}: not a trigger name`);
 }
 
@@ -66,7 +67,7 @@ function read(file: string): TriggerFile {
   if (!isObject(parsed) || !isObject(parsed['repos'])) throw bad();
   const repos = dict<Record<string, Entry>>();
   for (const [repo, triggers] of Object.entries(parsed['repos'])) {
-    if (!REPO_NAME.test(repo) || repo !== repoKey(repo) || !isObject(triggers)) throw bad();
+    if (!TRACKER_KEY.test(repo) || repo !== repoKey(repo) || !isObject(triggers)) throw bad();
     repos[repo] = dict();
     for (const [trigger, entry] of Object.entries(triggers)) {
       if (!TRIGGER_NAME.test(trigger) || !isObject(entry) || !isObject(entry['seen'])) throw bad();
@@ -114,7 +115,7 @@ function prune(entry: Entry): void {
 // Whether runId's journal holds a run.started for this repository, trigger and key; false for a run without a journal.
 function startedFor(runId: string, repo: string, trigger: string, dedupKey: string, env: NodeJS.ProcessEnv): boolean {
   const run = reduceRun(runId, readJournal(runId, { env }).events);
-  return run.startedAt !== null && repoKey(run.repo ?? '') === repoKey(repo) && run.trigger === trigger && run.dedupKey === dedupKey;
+  return run.startedAt !== null && repoKey(run.tracker ?? run.repo ?? '') === repoKey(repo) && run.trigger === trigger && run.dedupKey === dedupKey;
 }
 
 // Settles the keys of entry left starting, but for except: each whose run wrote run.started is started. One whose run did not throws,
