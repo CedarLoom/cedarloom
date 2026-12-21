@@ -1077,6 +1077,15 @@ test('watcher merge: a pull request of a run that runs no reviews (builtin/plain
   assert.ok(both.lines.some((l) => l.startsWith(`o/a#10: wait: no valid verdicts at ${head}`)), both.lines.join('\n'));
 });
 
+test('watcher merge: a default branch whose flat build model only critical work refuses is still polled, and the log names the kept model', () => {
+  holdsMain();
+  repoAnswer({ models: { build: 'standard' } });
+  let polled;
+  try { polled = gate([10], { files: A_TXT }); } finally { repoAnswer(null); }
+  assert.ok(polled.lines.some((l) => l.startsWith('o/a: ') && l.endsWith('critical work keeps the stricter model')), polled.lines.join('\n'));
+  assert.ok(polled.lines.some((l) => l.startsWith('o/a#10: merged ')), polled.lines.join('\n'));
+});
+
 test('watcher merge: a risk label raises the class a pull request is judged at, so its elevated verdicts no longer merge it under cl:risk:critical', () => {
   holdsMain();
   const head = tip('feat/7-x');

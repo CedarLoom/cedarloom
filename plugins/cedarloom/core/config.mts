@@ -1934,7 +1934,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
       : RISKS.map((r) => [r, raw as Entry, `${at}.${roleName}`]);
     const repoLayer = layer === 'owner' || layer === 'local' || layer === 'project';
     const critical: string[] = [];
-    let applied = false;
+    let elsewhere = false;
     for (const [risk, value, keyPath] of items) {
       const next = resolved(value, layer, false, roleName === 'build');
       const floor = targetFloors[risk];
@@ -1944,17 +1944,17 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
       if (below.length) {
         if (byRisk) lowered.push(...below);
         else if (risk === 'critical') critical.push(...below);
+        else elsewhere = true;
         continue;
       }
-      applied = true;
       const kept = layer === 'project' ? (target[risk]?.candidates ?? []).filter((c) => !next.candidates.some((n) => n.agent === c.agent)) : [];
       target[risk] = { ...next, candidates: [...next.candidates, ...kept], ...(byRisk ? { byRisk: true as const } : {}) };
       const first = firstClaude(next.candidates);
       if (first) targetFloors[risk] = { c: first, name: label(first, next.grade), layer };
     }
-    // A flat build value another class takes does not set out to lower critical work, whose shipped build model is above the others':
-    // critical keeps the stricter one. One every class refuses, and a flat verify value, refuse the config.
-    if (roleName === 'build' && applied) stays.push(...critical);
+    // A flat build value only critical work refuses does not set out to lower it, whose shipped build model is above the others':
+    // critical keeps the stricter one. One another class refuses too, and a flat verify value, refuse the config.
+    if (roleName === 'build' && !elsewhere) stays.push(...critical);
     else lowered.push(...critical);
   };
   for (const { layer, path, at, models: section } of found) {

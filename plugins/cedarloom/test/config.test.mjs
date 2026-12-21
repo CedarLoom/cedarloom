@@ -73,9 +73,11 @@ test('config: a flat build value only critical work refuses applies to the other
   const at = setup({ project: { models: { build: 'standard' } } });
   const { models, errors } = resolveConfig(at);
   assert.deepEqual(models.levels.build.routine, { grade: 'standard', candidates: [candidate('claude', 'sonnet', 'medium')], layer: 'project' });
+  assert.deepEqual(models.levels.build.elevated.candidates, [candidate('claude', 'sonnet', 'medium')]);
   assert.deepEqual(models.levels.build.critical.candidates, [candidate('claude', 'opus', 'medium')]);
   assert.deepEqual(errors, [`${join(at.project, 'cedarloom.json')}: models.build is standard (sonnet medium), below frontier (opus medium) from the default layer: critical work keeps the stricter model`]);
-  // Named for the critical class itself, the same value is an attempt to lower it.
+  // Refused by another class too, or named for the critical class itself, the same value is an attempt to lower it.
+  assert.throws(() => resolveConfig(setup({ user: { models: { build: { elevated: 'frontier' } } }, project: { models: { build: 'standard' } } })), /cannot lower a role/);
   assert.throws(() => resolveConfig(setup({ project: { models: { build: { critical: 'standard' } } } })), /models\.build\.critical is standard \(sonnet medium\), below frontier.*cannot lower a role/);
 });
 
