@@ -131,10 +131,11 @@ export const USAGE = `usage: cedarloom <command>
   queue move <issue> <pos>         move a queued issue to position pos
   queue remove <issue>             take an issue out of the queue
   model [--json]                   the model overrides you set, each task's, with where and when you set it
-  model set <issue> <text>... [--app] [--expect <time|none>] [--json]
+  model set <issue> <text>... [--app] [--expect <time|none>] [--until <time>] [--json]
                                    run issue on another model, effort or vendor: model:[<step>:]<target>, effort:[<step>:]<effort>,
                                    vendor:[<step>:]<agent>, as the cl:model, cl:effort and cl:vendor labels name them; refused
-                                   below the floor of the issue's risk class
+                                   below the floor of the issue's risk class; --until ends the override at that time, which the
+                                   watcher then clears and logs
   model clear <issue> [--expect <time|none>] [--json]
                                    drop an issue's override; its labels count again; --expect refuses it where the override changed since
   model choices <issue> [--json]   the issue's risk class and the steps of its flow and each model:<grade>, effort:<effort> and vendor:<agent>, of the task or a step, it allows
@@ -301,7 +302,7 @@ export type Command =
   | { name: 'triggers toggle'; enable: boolean; trigger: string; scope: ConfigScope; json: boolean }
   | { name: 'triggers remove'; trigger: string; scope: ConfigScope; json: boolean }
   | { name: 'run'; args: string[] }
-  | { name: 'model'; verb: 'list' | 'choices' | 'set' | 'clear'; issue: string; texts: string[]; app: boolean; json: boolean; expect?: string }
+  | { name: 'model'; verb: 'list' | 'choices' | 'set' | 'clear'; issue: string; texts: string[]; app: boolean; json: boolean; expect?: string; until?: string }
   | { name: 'attention'; verb: 'list' | 'seen' | 'resolve' | 'restore'; ids: string[]; json: boolean }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 export class Usage extends Error {}
@@ -361,18 +362,20 @@ function gateArgs(argv: string[]): Command {
 // model's arguments: [--json], choices <issue>, set <issue> <text>... or clear <issue>, each with --json once, set also with --app
 // once, the app's own call.
 function modelArgs(argv: string[]): Command {
-  const usage = 'model [--json] | model choices <owner/repo#n | KEY-n> [--json] | model set <owner/repo#n | KEY-n> <model:[<step>:]<target> | effort:[<step>:]<effort> | vendor:[<step>:]<agent>>... [--app] [--expect <time | none>] [--json] | model clear <owner/repo#n | KEY-n> [--expect <time | none>] [--json]';
+  const usage = 'model [--json] | model choices <owner/repo#n | KEY-n> [--json] | model set <owner/repo#n | KEY-n> <model:[<step>:]<target> | effort:[<step>:]<effort> | vendor:[<step>:]<agent>>... [--app] [--expect <time | none>] [--until <time>] [--json] | model clear <owner/repo#n | KEY-n> [--expect <time | none>] [--json]';
   const at = argv.indexOf('--expect'), expect = at < 0 ? undefined : argv[at + 1];
-  if (at >= 0 && (expect === undefined || expect.startsWith('--'))) throw new Usage(usage);
-  const plain = at < 0 ? argv : argv.filter((_, i) => i !== at && i !== at + 1);
+  const upto = argv.indexOf('--until'), until = upto < 0 ? undefined : argv[upto + 1];
+  if ((at >= 0 && (expect === undefined || expect.startsWith('--'))) || (upto >= 0 && (until === undefined || until.startsWith('--') || !Number.isFinite(Date.parse(until)) || Date.parse(until) <= Date.now()))) throw new Usage(usage);
+  const plain = argv.filter((_, i) => i !== at && i !== at + 1 && i !== upto && i !== upto + 1);
   const json = plain.includes('--json'), app = plain.includes('--app'), words = plain.filter((a) => a !== '--json' && a !== '--app');
   if (plain.length - words.length !== Number(json) + Number(app)) throw new Usage(usage);
   const [verb, issue = '', ...texts] = words;
   if (verb === undefined && !app) return { name: 'model', verb: 'list', issue, texts, app, json };
   if (!(verb === 'set' ? texts.length > 0 : (verb === 'clear' || verb === 'choices') && !texts.length && !app)) throw new Usage(usage);
   if (expect !== undefined && verb !== 'set' && verb !== 'clear') throw new Usage(usage);
+  if (until !== undefined && verb !== 'set') throw new Usage(usage);
   if (!(ISSUE.test(issue) || ENTRY.test(issue))) throw new Usage(`not an issue as owner/repo#number or KEY-number: ${issue || '(none)'}`);
-  return { name: 'model', verb: verb === 'set' ? 'set' : verb === 'clear' ? 'clear' : 'choices', issue, texts, app, json, ...(expect === undefined ? {} : { expect }) };
+  return { name: 'model', verb: verb === 'set' ? 'set' : verb === 'clear' ? 'clear' : 'choices', issue, texts, app, json, ...(expect === undefined ? {} : { expect }), ...(until === undefined ? {} : { until }) };
 }
 // attention's arguments: list [--json], or seen, resolve or restore, then one or more entry ids and --json once.
 function attentionArgs([verb = '', ...rest]: string[]): Command {

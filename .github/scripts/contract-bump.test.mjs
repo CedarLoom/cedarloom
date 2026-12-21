@@ -70,6 +70,10 @@ test('contract check: a break needs the title marked breaking', () => {
   // Without the title, as in a local check, the mark goes unchecked.
   assert.deepEqual(contractErrors(base, head, v(2, 0), null), []);
   // A schema the last release does not hold shipped nowhere: its break needs no mark; one it holds does.
-  assert.deepEqual(contractErrors(base, head, v(2, 0), 'feat(cli): drop list', new Set(['todo.schema.json'])), []);
-  assert.deepEqual(contractErrors(base, head, v(2, 0), 'feat(cli): drop list', new Set(['list.schema.json'])), [error]);
+  assert.deepEqual(contractErrors(base, head, v(2, 0), 'feat(cli): drop list', new Map([['todo.schema.json', '{}']])), []);
+  assert.deepEqual(contractErrors(base, head, v(2, 0), 'feat(cli): drop list', new Map([['list.schema.json', released.get('list.schema.json')]])), [error]);
+  // A break main already carries is no break of this pull request: it changes no schema against main.
+  assert.deepEqual(contractErrors({ version: v(1, 2), schemas: head.schemas }, head, v(2, 0), 'feat(cli): more', released), []);
+  // A schema this pull request changes breaks the release's, whatever main holds.
+  assert.deepEqual(contractErrors({ version: v(1, 2), schemas: head.schemas }, { version: v(1, 2), schemas: schemas({ 'todo.schema.json': todo, 'list.schema.json': '{"type":"string"}' }) }, v(2, 0), 'feat(cli): more', released), [error]);
 });

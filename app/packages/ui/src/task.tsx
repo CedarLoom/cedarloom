@@ -1,5 +1,5 @@
 import { Anchor, Box, Button, Group, Stack, Tabs, Text, Title } from '@mantine/core';
-import type { ReactNode } from 'react';
+import { type ReactNode, useRef } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { AddToBench } from './bench-add.tsx';
@@ -335,9 +335,13 @@ const TaskHeader = ({
 // task that waits for no such start has none: its override is set in the queue or with `cedarloom model set`.
 const TaskModel = ({ task, issue, client }: { task: Task; issue: number; client: Api }): ReactNode => {
   const { answered } = useAnswer(['queue'], () => client.GET('/api/queue'), RUNS_MS);
+  // A failed refresh keeps the last read, so the form's unsent picks stay mounted.
+  const read = dataOf(answered)?.starts;
+  const last = useRef(read);
+  const starts = read ?? last.current;
+  last.current = starts;
   const failure = failureOf(answered);
-  if (failure !== null) return <Failed message={failure} focus={false} />;
-  const starts = dataOf(answered)?.starts;
+  if (failure !== null && starts === undefined) return <Failed message={failure} focus={false} />;
   if (starts === undefined)
     return (
       <Text size="sm" c="dimmed">

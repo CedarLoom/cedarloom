@@ -54,7 +54,7 @@ import { emptyColabPool, reapIdleColabSession, syncColabPool } from './colab-rou
 import { COLAB_SERVER, colabFolder, COLAB_SESSION } from '../providers/model/registry.mts';
 import { flowHooks, holdRunSlots, openBlockers, resolveClass, settleFlowRuns, taskRisk } from './issues.mts';
 import { gradeModels, storedSources } from '../core/model-override.mts';
-import { OVERRIDES, readOverrides, type Stored, storedOf } from './overrides.mts';
+import { expired, OVERRIDES, readOverrides, type Stored, storedOf } from './overrides.mts';
 import { noteOwnerSettings } from './owner-settings.mts';
 import { advanceFlowRuns, endFlowRun, flowOverrideSteps, flowStepEnded, mayEndDone, openFlowRuns, pickAt, queueFlowSteps, stepRuns, stopFlowRun } from './flow-runner.mts';
 import { endAnalysis, pollLeftover, stopLeftover } from './runs.mts';
@@ -75,7 +75,7 @@ const PAUSE_LIMIT = 30 * 60_000;
 // How long start waits for the supervisor it started to name itself.
 const START_WAIT = 30_000;
 const CAP_USAGE = 'cap <owner/repo#n|KEY-n> <tokens|x2|unlimited>';
-const MODEL_USAGE = 'model list | model choices <owner/repo#n|KEY-n> | model set <owner/repo#n|KEY-n> <cli|app> <model:<value>|effort:<value>|vendor:<value>>... [--expect <iso time|none>] | model clear <owner/repo#n|KEY-n> [--expect <iso time|none>]';
+const MODEL_USAGE = 'model list | model choices <owner/repo#n|KEY-n> | model set <owner/repo#n|KEY-n> <cli|app> <model:<value>|effort:<value>|vendor:<value>>... [--expect <iso time|none>] [--until <iso time>] | model clear <owner/repo#n|KEY-n> [--expect <iso time|none>]';
 const QUEUE_USAGE = 'queue add|move|remove <owner/repo#n | KEY-n> [<position>]';
 const ATTENTION_USAGE = 'attention list | attention seen|resolve|restore <id>...';
 const TAKE_USAGE = 'take <owner/repo#n>';
@@ -2297,12 +2297,14 @@ function classOf(task: string, entry: NonNullable<ReturnType<typeof entryOf>>) {
 // caller built it from an override another session has changed since. Returns the overrides after it, and the grades of each
 // task's repository, which name a grade's models (gradesOf).
 function modelCommand(args: string[]) {
-  const at = args.indexOf('--expect');
+  const at = args.indexOf('--expect'), upto = args.indexOf('--until');
   const expect = at < 0 ? undefined : args[at + 1];
-  const rest = at < 0 ? args : args.filter((_, i) => i !== at && i !== at + 1);
-  if (at >= 0 && (expect === undefined || !rest.length)) throw new Error(`usage: cedarloom.mts ${MODEL_USAGE}`);
+  const until = upto < 0 ? undefined : args[upto + 1];
+  const taken = (i: number) => i === at || i === at + 1 || i === upto || i === upto + 1;
+  const rest = args.filter((_, i) => !taken(i));
+  if ((at >= 0 && (expect === undefined || !rest.length)) || (upto >= 0 && (until === undefined || args[0] !== 'set' || !Number.isFinite(Date.parse(until)) || Date.parse(until) <= Date.now()))) throw new Error(`usage: cedarloom.mts ${MODEL_USAGE}; --until is a future time`);
   const [verb = '', task = '', ...more] = rest;
-  if (verb === 'list' && rest.length === 1) return withGrades(readOverrides());
+  if (verb === 'list' && rest.length === 1) return withGrades(Object.fromEntries(Object.entries(readOverrides()).filter(([, o]) => !expired(o, Date.now()))));
   const entry = entryOf(task);
   const [from = '', ...texts] = more;
   if (!entry || (expect !== undefined && verb !== 'set' && verb !== 'clear') || !(verb === 'clear' || verb === 'choices' ? rest.length === 2 : verb === 'set' && (from === 'cli' || from === 'app') && texts.length > 0)) throw new Error(`usage: cedarloom.mts ${MODEL_USAGE}`);
@@ -2335,7 +2337,7 @@ function modelCommand(args: string[]) {
     const was = storedOf(stored, task)?.at ?? 'none';
     if (expect !== undefined && expect !== was) throw new Error(`${task}: its override changed since you read it (${was === 'none' ? 'now none' : `now set at ${was}`}, not ${expect}): read it again`);
     const file = Object.fromEntries(Object.entries(stored).filter(([k]) => k.toLowerCase() !== task.toLowerCase()));
-    const next = verb === 'set' ? { ...file, [task]: { from: from as 'cli' | 'app', at: new Date().toISOString(), texts } } : file;
+    const next = verb === 'set' ? { ...file, [task]: { from: from as 'cli' | 'app', at: new Date().toISOString(), ...(until === undefined ? {} : { until: new Date(until).toISOString() }), texts } } : file;
     const named = withGrades(next);
     writeJson(OVERRIDES, next);
     return named;

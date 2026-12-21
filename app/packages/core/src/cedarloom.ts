@@ -515,6 +515,7 @@ export const ModelOverrides = z.object({
     z.object({
       from: z.enum(['cli', 'app']),
       at: z.string().meta({ format: 'date-time' }),
+      until: z.string().meta({ format: 'date-time' }).optional(),
       texts: z.array(z.string()),
     }),
   ),

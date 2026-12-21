@@ -13,7 +13,7 @@ import { buildFor, configFacts, levelAt, overrideLabel, type Facts } from '../co
 import { read as readTasks } from './tasks.mts';
 import { keysOf } from './caps.mts';
 import { classModels, labelSources, resolveRunModels, shownIgnored, storedSources, type OverrideStep, type RunModels, type Source } from '../core/model-override.mts';
-import { readOverrides, storedOf, type Stored } from './overrides.mts';
+import { clearExpired, readOverrides, storedOf, type Stored } from './overrides.mts';
 import { doneLines, goal, size } from '../skills/workflow/scripts/text.mts';
 import { areasOf, scopeRoom, sessionOf } from '../shared/order.mts';
 import { isColabCandidate, planColabRoutine, type AnyCandidate } from './colab-routing.mts';
@@ -428,7 +428,11 @@ function runModels(home: string, n: number, task: string, labels: string[], risk
   const at = `${task} model override`;
   // The owner's override on this machine (overrides.json): above any label. A file that cannot be read holds the start.
   let stored: Stored | undefined;
-  try { stored = storedOf(readOverrides(), task); } catch (e) {
+  try {
+    const gone = clearExpired();
+    if (gone.length) note(poll, at, `expired and cleared: ${gone.join(', ')}`);
+    stored = storedOf(readOverrides(), task);
+  } catch (e) {
     note(poll, at, `not read: ${message(e)}`, 'warn');
     return null;
   }
