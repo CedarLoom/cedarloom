@@ -226,7 +226,10 @@ test('health lists a failed check of cedarloom health with what it read and what
   };
   const report = { schema_version: 1, at: '2026-12-20T10:00:00.000Z', checks: [check] };
   await changesWith(page, { ...dashboards, 'GET /api/health': () => [200, report] }, '/health');
-  const row = page.getByRole('main').getByRole('row', { name: /^leftover-containers/ });
+  const row = page
+    .getByRole('main')
+    .getByRole('row', { name: /^leftover-containers/ })
+    .first();
   await expect(row).toContainText('Failed');
   await expect(row).toContainText('3 against 0. Stop the containers.');
 });
