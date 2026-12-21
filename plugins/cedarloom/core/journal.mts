@@ -26,6 +26,7 @@ import { RISKS, TEMPLATE_ID, TRANSITION_OUTCOMES, type Risk, type TransitionOutc
 import { OVERRIDE_SOURCES, OVERRIDE_STEPS, type RunModels } from './model-override.mts';
 import { withLock } from './lock.mts';
 import { REPO_NAME, TRACKER_KEY } from './registry.mts';
+import { REVIEWER, VERDICT_VALUES as VERDICTS } from './verdict.mts';
 import { stateFolder } from './state.mts';
 import { writeFileAtomic } from '../shared/atomic-write.mts';
 
@@ -50,7 +51,6 @@ const NOFOLLOW = constants.O_NOFOLLOW ?? 0;
 const NONBLOCK = constants.O_NONBLOCK ?? 0;
 
 const STEP_OUTCOMES = ['ok', 'failed', 'skipped', 'stopped'] as const;
-const VERDICTS = ['pass', 'fail', 'void'] as const;
 const GATE_DECISIONS = ['approved', 'rejected', 'deferred'] as const;
 const PROPOSAL_ORIGINS = ['backlog', 'kaizen', 'maintain'] as const;
 const TASK_KINDS = ['build', 'follow-up', 'conflict', 'review', 'fix', 'schedule'] as const;
@@ -182,6 +182,7 @@ export type JournalEventPayload =
       event: 'verdict.recorded';
       step: string;
       reviewer: string;
+      reason?: string;
       verdict: VerdictValue;
       treeSha: string;
       baseSha: string;
@@ -364,6 +365,7 @@ export type ArtifactState = {
 export type VerdictState = {
   step: string;
   reviewer: string;
+  reason?: string;
   verdict: VerdictValue;
   treeSha: string;
   baseSha: string;
@@ -1004,6 +1006,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       if (!isNonEmptyString(raw['step'])) throw new Error('verdict.recorded.step must be non-empty');
       if (!isNonEmptyString(raw['reviewer'])) throw new Error('verdict.recorded.reviewer must be non-empty');
       if (typeof raw['verdict'] !== 'string' || !(VERDICTS as readonly string[]).includes(raw['verdict'])) throw new Error('verdict.recorded.verdict is invalid');
+      if (raw['verdict'] === 'needs-human' ? typeof raw['reason'] !== 'string' || !REVIEWER.test(raw['reason']) : raw['reason'] !== undefined) throw new Error('verdict.recorded.reason is invalid');
       if (typeof raw['treeSha'] !== 'string' || !HASH_HEX.test(raw['treeSha'])) throw new Error('verdict.recorded.treeSha must be 40 or 64 hex');
       if (typeof raw['baseSha'] !== 'string' || !HASH_HEX.test(raw['baseSha'])) throw new Error('verdict.recorded.baseSha must be 40 or 64 hex');
       if (raw['headSha'] !== undefined && (typeof raw['headSha'] !== 'string' || !HASH_HEX.test(raw['headSha']))) throw new Error('verdict.recorded.headSha must be 40 or 64 hex');
@@ -1351,6 +1354,7 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
         step: event.step,
         reviewer: event.reviewer,
         verdict: event.verdict,
+        ...(event.reason ? { reason: event.reason } : {}),
         treeSha: event.treeSha,
         baseSha: event.baseSha,
         ...(event.headSha !== undefined ? { headSha: event.headSha } : {}),
