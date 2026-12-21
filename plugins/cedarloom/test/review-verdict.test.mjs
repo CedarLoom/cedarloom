@@ -28,37 +28,57 @@ test('review verdict raised: --raised records what the reviewers raised beside w
   assert.equal(lines.length, 1);
 });
 
-test('review compares public surface with committed specs and escalates uncovered paths', async () => {
-  const { parseVerdict, standing } = await import('../core/verdict.mts');
+const specRepo = (specsOnBase) => {
   const root = mkdtempSync(join(tmpdir(), 'review-specs-'));
   const git = initRepo(root);
-  git('checkout', '-qb', 'feature');
-  writeFileSync(join(root, 'cedarloom.json'), '{"reviewSpecs":"specs"}');
   mkdirSync(join(root, 'specs'));
+  writeFileSync(join(root, 'cedarloom.json'), '{"reviewSpecs":"specs"}');
   writeFileSync(join(root, 'specs', 'README.md.md'), 'covered behavior');
   writeFileSync(join(root, 'specs', 'other.md'), 'unrelated behavior');
+  if (specsOnBase) { git('add', '-A'); git('commit', '-qm', 'specs'); }
+  git('checkout', '-qb', 'feature');
   writeFileSync(join(root, 'README.md'), 'changed');
   git('add', '-A');
   git('commit', '-qm', 'change');
   const review = fileURLToPath(new URL('../skills/workflow/scripts/review.mts', import.meta.url));
   const run = (...args) => spawnSync(process.execPath, [review, ...args, '--risk', 'elevated'], { cwd: root, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: root, HOME: root } });
+  return { run };
+};
+
+test('review before loads only the specs a changed path links to, from the merge base', () => {
+  const { run } = specRepo(true);
   const before = run('before', 'main', 'README.md');
   assert.equal(before.status, 0, before.stderr);
   const brief = readFileSync(before.stdout.trim().slice(7), 'utf8');
   assert.match(brief, /covered behavior/);
   assert.doesNotMatch(brief, /unrelated behavior/);
-  const record = (name, ...args) => {
-    const result = run('verdict', 'main', '--reviewer', name, ...args);
+});
+
+test('review verdict: surface without a spec on the base is needs-human, a taken Blocking finding stays fail, a bad reason is refused', () => {
+  const { run } = specRepo(false);
+  const verdictOf = (...args) => {
+    const result = run('verdict', 'main', '--reviewer', 'a', ...args);
     assert.equal(result.status, 0, result.stderr);
-    const v = parseVerdict(result.stdout);
-    assert.equal(typeof v, 'object');
-    return { ...v, recordedAt: v.at };
+    return JSON.parse(result.stdout).verdict;
   };
-  const pass = record('a', '--findings', '0,0,0', '--surface', 'README.md');
-  const fail = record('b', '--findings', '1,0,0');
-  const human = record('c', '--findings', '0,0,0', '--surface', 'cedarloom.json');
-  assert.deepEqual([pass.verdict, fail.verdict, human.verdict], ['pass', 'fail', 'needs-human']);
-  assert.match(human.reason, /cedarloom\.json/);
-  for (const need of [0, 1]) assert.equal(standing([pass, human], pass, need, assert.fail).valid, false);
+  assert.equal(verdictOf('--findings', '0,0,0', '--surface', 'README.md'), 'needs-human');
+  assert.equal(verdictOf('--findings', '1,0,0', '--surface', 'README.md'), 'fail');
   assert.equal(run('verdict', 'main', '--reviewer', 'd', '--needs-human', 'two\nlines').status, 2);
+});
+
+test('review verdict: surface with a spec on the base passes', () => {
+  const { run } = specRepo(true);
+  const result = run('verdict', 'main', '--reviewer', 'a', '--findings', '0,0,0', '--surface', 'README.md');
+  assert.equal(JSON.parse(result.stdout).verdict, 'pass');
+});
+
+test('standing: a needs-human verdict holds the pull request whatever the passes, until a later verdict of its reviewer replaces it', async () => {
+  const { holdsHuman, standing } = await import('../core/verdict.mts');
+  const at = (n) => `2026-01-01T00:00:0${n}Z`;
+  const tree = { treeSha: 'a'.repeat(40), baseSha: 'b'.repeat(40) };
+  const v = (reviewer, verdict, n) => ({ reviewer, verdict, ...tree, recordedAt: at(n), reason: verdict === 'needs-human' ? 'x' : undefined });
+  const held = [v('a', 'pass', 1), v('b', 'needs-human', 2)];
+  for (const need of [0, 1]) assert.equal(standing(held, tree, need, () => ({ result: 'carry' })).valid, false);
+  assert.equal(holdsHuman(held), true);
+  assert.equal(holdsHuman([...held, v('b', 'pass', 3)]), false);
 });

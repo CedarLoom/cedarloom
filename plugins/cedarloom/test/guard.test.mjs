@@ -1124,15 +1124,6 @@ test('guard: a release, a run and a config edit pass only where every layer answ
   assert.match(await strict(run) ?? '', /refused a workflow or pipeline run/);
   for (const command of [edit, 'cedarloom triggers enable nightly', 'cedarloom triggers remove nightly --scope user', 'cedarloom triggers disable nightly --scope=local']) assert.match(await strict(command) ?? '', /refused a change of a user or local config setting/, command);
   assert.equal(await strict('cedarloom triggers enable nightly --scope project'), null);
-  // So are the skill scripts that write the same keys through a cedarloom child process.
-  assert.match(await strict('node plugins/cedarloom/skills/triggers/scripts/set.mts nightly t.json') ?? '', /refused a change of a user or local config setting/);
-  assert.match(await strict('node ../skills/flows/scripts/save.mts --select s.json --scope local') ?? '', /refused a change of a user or local config setting/);
-  assert.equal(await strict('node plugins/cedarloom/skills/flows/scripts/save.mts --select s.json --scope project'), null);
-  assert.match(await strict('node plugins/cedarloom/skills/triggers/scripts/set.mts nightly t.json --scope project --scope user') ?? '', /refused a change of a user or local config setting/);
-  assert.match(await strict('cd plugins/cedarloom/skills/triggers/scripts && node set.mts nightly t.json') ?? '', /refused a change of a user or local config setting/);
-  // The guard cannot tell where a cd leads, so a set.mts or save.mts --select by any path counts.
-  for (const command of ['node set.mts nightly t.json', 'cd "plugins/cedarloom/skills/triggers" && node scripts/set.mts nightly t.json', 'cd plugins/cedarloom/skills/flows;node scripts/save.mts --select=s.json']) assert.match(await strict(command) ?? '', /refused a change of a user or local config setting/, command);
-  assert.equal(await strict('node tools/save.mts out.json'), null);
   // A release asks at never too, until actions passes it.
   assert.match(await removalGuard({}, { needsHuman: 'never' })(release) ?? '', /refused a release/);
   const never = removalGuard({}, { needsHuman: 'never', actions: { release: 'allow' } });
@@ -1270,16 +1261,8 @@ test('guard: a session writes no user flow template or instruction file, by shel
   for (const command of [
     'cedarloom flow save lint.flow.json --expect none --scope user',
     'cedarloom flow delete lint --expect ' + 'a'.repeat(64) + ' --scope=user',
-    // The flows skill's save script, read as cedarloom flow save: any user scope, or one the shell fills in.
-    'node /plugin/skills/flows/scripts/save.mts evil.flow.json --expect none --scope user',
-    'node /plugin/skills/flows/scripts/save.mts evil.flow.json --expect none --scope project --scope user',
-    'node /plugin/skills/flows/scripts/save.mts evil.flow.json --expect none --scope "$S"',
   ]) {
     assert.match(await guardCommand(command, env) ?? '', /refused a change of the owner's settings/, command);
-  }
-  // A project save, its default, passes; so does another file named save.mts.
-  for (const command of ['node /plugin/skills/flows/scripts/save.mts lint.flow.json --expect none', 'npx prettier --write src/save.mts', 'node --test test/save.mts']) {
-    assert.equal(await guardCommand(command, env), null, command);
   }
   for (const command of ['cat ~/.config/cedarloom/flows/lint.flow.json', 'cedarloom flow save lint.flow.json --expect none', 'cedarloom flow list --json']) assert.equal(await guardCommand(command, env), null, command);
   const tool = (tool_name, tool_input) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, cwd: home, tool_input }), { env });

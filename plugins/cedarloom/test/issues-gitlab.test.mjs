@@ -136,7 +136,7 @@ test('gitlab writes, quick actions, events and blockers', () => withEnv(
       'issue', 'issue', 'issue', 'issue',
       'label', 'labels', 'label',
       'notes', JSON.stringify({ status: 304, headers: {}, body: '' }), 'note-create',
-      'label-events', 'state-events', 'label-events', 'state-events',
+      'label-events', 'state-events', 'system-notes', 'label-events', 'state-events', 'system-notes',
       'links', 'links', 'links', 'no-content',
     ]);
     const p = gitlabIssues(run);
@@ -165,16 +165,19 @@ test('gitlab writes, quick actions, events and blockers', () => withEnv(
     const expectedEvents = [
       { event: 'labeled', label: 'a1', actor: 'root', at: '2018-08-20T13:38:20.077Z' },
       { event: 'unlabeled', label: 'p1', actor: 'root', at: '2018-08-20T13:39:20.077Z' },
+      { event: 'assigned', label: null, actor: 'root', at: '2018-08-20T13:40:00.000Z', to: 'alice' },
+      { event: 'assigned', label: null, actor: 'root', at: '2018-08-20T13:40:00.000Z', to: 'bob' },
+      { event: 'moved', label: null, actor: 'root', at: '2018-08-20T13:41:00.000Z', to: 'In progress' },
       { event: 'closed', label: null, actor: 'root', at: '2018-08-21T14:38:20.077Z' },
     ];
     assert.deepEqual(p.events('example/project', 1, false), expectedEvents);
     assert.deepEqual(p.timeline('example/project', 1), expectedEvents);
     assert.deepEqual(p.blockers('example/project', 1, false), [{ repo: 'example/project', number: 14, state: 'OPEN' }]);
     p.addBlocker('example/project', 1, '4:14');
-    assert.deepEqual(calls[22].body, { target_project_id: '4', target_issue_iid: '14', link_type: 'is_blocked_by' });
+    assert.deepEqual(calls[24].body, { target_project_id: '4', target_issue_iid: '14', link_type: 'is_blocked_by' });
     p.removeBlocker('example/project', 1, '4:14');
-    assert.equal(calls[24].method, 'DELETE');
-    assert.match(calls[24].url, /\/issues\/1\/links\/1$/);
+    assert.equal(calls[26].method, 'DELETE');
+    assert.match(calls[26].url, /\/issues\/1\/links\/1$/);
     // Reject cross-origin Link: rel="next" headers so tokens never leave the configured GitLab host.
     const badLink = replay([JSON.stringify({ status: 200, headers: { link: '<https://evil.example/api/v4/issues?page=2>; rel="next"' }, body: '[]' })]);
     assert.throws(() => gitlabIssues(badLink.run).list('example/project', { state: 'open', limit: 20 }), /origin mismatch/);

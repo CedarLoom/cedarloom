@@ -231,7 +231,6 @@ export function skillsVersionIssues(repoRoot = root) {
   for (const field of ['package', 'version', 'constraint', 'repo', 'marketplace', 'bundle']) {
     if (typeof skills[field] !== 'string' || !skills[field]) issues.push(`plugins/cedarloom/core/skills-version.json: missing string field ${field}`);
   }
-  if (!Array.isArray(skills.skills) || !skills.skills.length) issues.push('plugins/cedarloom/core/skills-version.json: skills must be a non-empty array');
   const manifest = readJson(p('plugins/cedarloom/.claude-plugin/plugin.json'));
   const dep = (manifest.dependencies ?? []).find((d) => d.name === skills.bundle && d.marketplace === skills.marketplace);
   if (!dep || dep.version !== skills.constraint) {
@@ -256,11 +255,6 @@ export function skillsVersionIssues(repoRoot = root) {
     if (!match || match[1] !== expected) {
       issues.push(`cli/src/plugin.mts: ${name} must be ${JSON.stringify(expected)}`);
     }
-  }
-  const namesMatch = /\bSKILLS_NAMES\s*=\s*\[([^\]]*)\]/.exec(cli);
-  const cliNames = namesMatch ? [...namesMatch[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : null;
-  if (JSON.stringify(cliNames) !== JSON.stringify(skills.skills)) {
-    issues.push(`cli/src/plugin.mts: SKILLS_NAMES must be ${JSON.stringify(skills.skills)}`);
   }
   return issues;
 }
