@@ -13,6 +13,7 @@ import type { Run } from '../providers/tracker/contract.mts';
 import { resolveConfig, type Labels, type LabelRole } from '../core/config.mts';
 import { hosted, REPO_NAME, standalone } from '../core/registry.mts';
 import { ready } from '../skills/workflow/scripts/text.mts';
+import { message } from './common.mts';
 import { PLAN_TITLE } from './watch.mts';
 
 const PREFIX = PLAN_TITLE;
@@ -90,6 +91,9 @@ function parse(body: string) {
 }
 // The items of a plan body that parse.
 export const items = (body: string) => parse(body).list;
+// Whether two readings of a plan body hold the same items, each with the same number, key, tick and issue.
+const sameItems = (a: (Stored & { ticked?: boolean })[], b: (Stored & { ticked?: boolean })[]) =>
+  a.length === b.length && a.every((x, k) => x.n === b[k]!.n && x.key === b[k]!.key && Boolean(x.ticked) === Boolean(b[k]!.ticked) && (x.issue ?? null) === (b[k]!.issue ?? null));
 // All items of plan n of repo, or an error naming why the body does not hold them all.
 function whole(repo: string, n: number, body: string) {
   const { list, problem } = parse(body);
@@ -181,6 +185,9 @@ export function filePlan({ repo, kind, source, list, gh, now, apply }: { repo: s
   const numbers = added.map((i) => i.n).join(', ');
   if (!apply) return { dryRun: true, plan: open?.url ?? `a new issue titled ${PREFIX}${kind} ${date}`, added: added.map((i) => ({ n: i.n, title: i.title })), skipped, body };
   if (open) {
+    // The plan as this run read it: a concurrent acceptance of it (acceptOwn) may have recorded issues in it since, which this body would erase.
+    const now = tracker.view(repo, open.number);
+    if (now.state.toLowerCase() !== 'open' || hasAccepted(now, labels) || !sameItems(parse(now.body).list, parse(open.body).list)) throw new Error(`${repo}#${open.number} changed while the run filed its items: nothing was added, the next run adds them`);
     tracker.edit(repo, open.number, { body });
     tracker.edit(repo, open.number, { addLabels: [labels.needsHuman] });
     tracker.comment(repo, open.number, agentPost(`The ${kind} run of ${date} added items ${numbers}.`));
@@ -240,23 +247,53 @@ export function acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors = [] }:
     return m[1]!.toLowerCase() === 'all' ? known : m[1]!.split(',').map((s) => Number(s.trim())).filter((k) => known.includes(k));
   })));
   const accepted = list.filter((i) => i.ticked || named.has(i.n));
-  return fileItems({ repo, n, hosts, names, list, accepted, readyOn });
+  return fileItems({ repo, n, hosts, names, list, accepted, readyOn, trusted });
 }
 
+// The marker line an item's issue body holds, by which a rerun finds the issue a run filed and did not record.
+const filedLine = (repo: string, n: number, i: Stored) => `From item ${i.n} of the plan ${repo}#${n},`;
 // Files each of the accepted items of plan n as an ordinary issue, labelled ready where readyOn holds and the item's body passes the
-// ready check, else plan, and closes the plan as completed with a comment naming what was filed and what was dropped, after lead.
-function fileItems({ repo, n, hosts, names, list, accepted, readyOn, own = false, lead = '' }: { repo: string; n: number; hosts: ReturnType<typeof hostsOf>; names: Labels; list: (Stored & { ticked?: boolean })[]; accepted: Stored[]; readyOn: boolean; own?: boolean; lead?: string }) {
+// ready check, else plan, and closes the plan as completed with a comment naming what was filed and what was dropped, after lead. An
+// issue an earlier run filed and did not record (it stopped between the two) is found by its marker line among the newest issues, of a
+// trusted account, and recorded instead of filed again. Where own, the plan is read again before each record: items another run added
+// since are kept, and the plan stays open for them (the run stops, and the next poll files them).
+function fileItems({ repo, n, hosts, names, list, accepted, readyOn, trusted, own = false, lead = '' }: { repo: string; n: number; hosts: ReturnType<typeof hostsOf>; names: Labels; list: (Stored & { ticked?: boolean })[]; accepted: Stored[]; readyOn: boolean; trusted: (post: { author: string | null; association: string }) => boolean; own?: boolean; lead?: string }) {
   const { repository, issues: tracker } = hosts;
+  const mine = new Set(list);
+  let recent: { number: number; body: string; title: string }[] | undefined;
+  const earlier = (i: Stored) => {
+    recent ??= tracker.list(repo, { state: 'all', limit: 100 });
+    return recent.find((found) => found.title === i.title && found.body.includes(filedLine(repo, n, i)) && trusted(tracker.read(repo, found.number, false)))?.number;
+  };
+  const record = () => {
+    if (own) {
+      const now = tracker.view(repo, n);
+      const latest = parse(now.body);
+      if (now.state.toLowerCase() !== 'open' || latest.problem) throw new Error(`${repo}#${n} changed while it was accepted: ${latest.problem ?? 'it is no longer open'}`);
+      for (const x of latest.list) if (!list.some((i) => i.key === x.key)) list.push(x);
+    }
+    tracker.edit(repo, n, { body: planBody(list, names) });
+  };
   for (const i of accepted) {
     if (i.issue) continue;
-    const body = issueBody(repo, n, i, names.removalOk, own);
-    // A comment in agent text is hidden from the owner who accepts it, so the item is never ready.
-    const label = readyOn && !body.includes('<!--') && !ready(body).length ? names.ready : names.plan;
-    const url = tracker.create(repo, i.title, [label], ownImages(body).text);
-    const created = repository.parseWebUrl(url);
-    if (created?.kind !== 'issue') throw new Error(`gh issue create printed no issue: ${escaped(url)}`);
-    i.issue = created.number;
-    tracker.edit(repo, n, { body: planBody(list, names) });
+    const found = earlier(i);
+    if (found !== undefined) i.issue = found;
+    else {
+      const body = issueBody(repo, n, i, names.removalOk, own);
+      // A comment in agent text is hidden from the owner who accepts it, so the item is never ready.
+      const label = readyOn && !body.includes('<!--') && !ready(body).length ? names.ready : names.plan;
+      const url = tracker.create(repo, i.title, [label], ownImages(body).text);
+      const created = repository.parseWebUrl(url);
+      if (created?.kind !== 'issue') throw new Error(`gh issue create printed no issue: ${escaped(url)}`);
+      i.issue = created.number;
+    }
+    record();
+  }
+  // Items a concurrent run added to the plan since it was read are no one's to drop: the plan stays open, and the next poll takes them.
+  if (own) {
+    record();
+    const late = list.filter((i) => !mine.has(i));
+    if (late.length) throw new Error(`${repo}#${n}: items ${late.map((i) => i.n).join(', ')} were added while the plan was accepted: it stays open for them`);
   }
   const dropped = list.filter((i) => !accepted.includes(i));
   const said = [
@@ -297,15 +334,42 @@ export function acceptOwn({ repo, n, gh, trustedAuthors = [] }: { repo: string; 
   const { list, problem } = parse(plan.body);
   if (problem || !list.length) return null;
   list.forEach((i) => checkItem(i, `${repo}#${n} item ${i.n}`));
-  return fileItems({ repo, n, hosts, names, list, accepted: list, readyOn: false, own: true, lead: 'CedarLoom accepted this plan itself (actions.plans).' });
+  return fileItems({ repo, n, hosts, names, list, accepted: [...list], readyOn: false, trusted, own: true, lead: 'CedarLoom accepted this plan itself (actions.plans).' });
 }
 
 // The open plans of repo that carry planAccepted.
-export const acceptedPlans = (repo: string, gh: Run) => {
+const acceptedPlans = (repo: string, gh: Run) => {
   const { labels } = configOf(repo);
   const sources = SOURCES.map((s) => labels[s].toLowerCase());
   return hostsOf(repo, gh).issues.list(repo, { state: 'open', label: labels.planAccepted, limit: 100 }).filter((p) => p.title.startsWith(PREFIX) && p.labels.some((l) => sources.includes(l.name.toLowerCase()))).map((p) => p.number);
 };
+
+
+// One poll's work on the plans of repo. The plans an owner's planAccepted label runs, then, where own (actions.plans does not ask at
+// elevated), the plans of the kinds inScope that no owner is needed for, each accepted by acceptOwn and named to chose once: a plan the
+// owner's label just ran or refused is not taken again in the same poll, and a plan that fails is logged and leaves the rest. ready: the
+// build trigger is on; ownTrusted: the accounts whose plans acceptOwn takes besides writers.
+export function pollPlans({ repo, gh, ready: readyOn, trustedAuthors, ownTrusted, own, inScope, log, chose }: { repo: string; gh: Run; ready: boolean; trustedAuthors: string[]; ownTrusted: string[]; own: boolean; inScope: (kind: string) => boolean; log: (line: string, level?: 'warn' | 'error') => void; chose: (n: number, kind: string) => void }) {
+  const handled = new Set<number>();
+  for (const n of acceptedPlans(repo, gh)) {
+    handled.add(n);
+    try {
+      const r = acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors });
+      if ('refused' in r) { log(`${repo}#${n}: plan not run, told on the plan: ${r.refused}`, 'warn'); continue; }
+      log(`${repo}#${n}: plan accepted: ${r.filed.length ? `filed ${r.filed.map((f) => `item ${f.n} as #${f.issue}`).join(', ')}` : 'no item accepted'}${r.dropped.length ? `; dropped ${r.dropped.join(', ')}` : ''}`);
+    } catch (e) { log(`${repo}#${n}: plan not run: ${message(e)}`, 'error'); }
+  }
+  if (!own) return;
+  for (const { n, kind } of ownPlans(repo, gh, inScope)) {
+    if (handled.has(n)) continue;
+    try {
+      const r = acceptOwn({ repo, n, gh, trustedAuthors: ownTrusted });
+      if (!r) continue;
+      log(`${repo}#${n}: plan accepted by actions.plans: filed ${r.filed.map((f) => `item ${f.n} as #${f.issue}`).join(', ')}`);
+      chose(n, kind);
+    } catch (e) { log(`${repo}#${n}: plan not accepted: ${message(e)}`, 'error'); }
+  }
+}
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain()) {
