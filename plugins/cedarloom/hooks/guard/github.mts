@@ -94,7 +94,7 @@ export function ghRequest(args: string[]): ApiRequest {
       else fields.push(value);
       // -F key=@file reads the value from a file or stdin, which the guard does not read.
       // A field with no key, where the shell filled the key in, may read a file too.
-      if ((field[1] === '-F' || field[1] === '--field') && (/^[^=]*=@/.test(value) || !value.includes('='))) {
+      if ((field[1] === '-F' || field[1] === '--field') && (/^[^=]*=@/.test(value) || !value.includes('=') || /[$`\0]/.test(value.slice(0, value.indexOf('='))))) {
         input = true;
         // A key the shell fills in may be labels.
         if (/^labels(\[|=)/.test(value) || !value.includes('=') || /[$`\0]/.test(value.slice(0, value.indexOf('=')))) labelsUnread = true;

@@ -721,9 +721,10 @@ const GIT_OPTION = String.raw`-${WORD}(?:\s+(?!-)${WORD})?`;
 // a git config file). Anywhere in the command text, as MAKES_TAGS is, and with its quotes removed. A write by other means (a link, a script)
 // is not read.
 const SETS_PUSH = /\bpush\.followtags\b|\bremote\.[^=;&|\n]*?\.(?:push|mirror)\b|\bremote\b[^;&|\n]*--mi\w*|\binclude(?:if)?\.[^=\n]*path\b|\b(?:GIT_CONFIG\w*|XDG_CONFIG_HOME|HOME)=|(?:>|\b(?:tee|sed|cp|mv|perl|python\d*|node|echo|printf|ln|dd|install)\b|\bgit\s+config\s+(?:-f|--file))[^\n]*(?:\.git\/config|\.gitconfig|\bgit\/config)\b/i;
-const MAKES_TAGS = new RegExp(String.raw`\bgit\s+(?:${GIT_OPTION}\s+)*(?:(?:tag|clone|fast-import|unbundle)(?=[\s;&|)]|$)|(?:fetch|pull)\s[^;&|\n]*(?:--ta\w*|-[a-zA-Z0-9]*t[a-zA-Z0-9]*(?=[\s;&|)]|$)|\btag\s|refs\/tags\/)|update-ref\s[^;&|\n]*(?:tags\/|--stdin))`);
+const MAKES_TAGS = new RegExp(String.raw`\bgit\s+(?:${GIT_OPTION}\s+)*(?:(?:tag|clone|fast-import)(?=[\s;&|)]|$)|bundle\s+unbundle(?=[\s;&|)]|$)|(?:fetch|pull)\s[^;&|\n]*(?:(?<=\s)--ta\w*|(?<=\s)-[a-zA-Z0-9]*t[a-zA-Z0-9]*(?=[\s;&|)]|$)|(?<=\s)tag\s|refs\/tags\/)|update-ref\s[^;&|\n]*(?:tags\/|--s\w*)|symbolic-ref\s[^;&|\n]*tags\/)`);
 const bare = (command: string) => command.replace(/["'\\]/g, '');
-const plainGit = (command: string) => command.replace(/(^|[\s;&|(])["'\\]+git["'\\]*(?=\s)/g, '$1git');
+// The command with each quoted or escaped piece that holds no space unquoted (g'i't, git "" , 'tag'), so a quoted space elsewhere does not split a word.
+const plainGit = (command: string) => command.replace(/"[^"\s]*"|'[^'\s]*'|\\[^\s]/g, (m) => (m[0] === '\\' ? m.slice(1) : m.slice(1, -1)));
 // A command this long is not read: the guard takes it for one that makes tags and sets config, and places no folder.
 const LONGEST = 20_000;
 // The category of one git call (its words after git), or null: git credential fill and a credential helper's get print the stored

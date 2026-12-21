@@ -47,7 +47,7 @@ const reach = (dirs: string[], word: string): string[] | null => {
 export function repositoryFolders(options: string[], from: string, values: string[] = []): string[] | null {
   let moved = [from];
   const found = [from];
-  const given = [...values];
+  const given = new Set(values);
   for (let i = 0; i < options.length; i++) {
     const a = options[i]!;
     const [, name = '', value] = /^(-C|--git-dir|--work-tree)$/.test(a) ? [a, a, options[++i] ?? ''] : /^(--git-dir|--work-tree)=(.*)$/s.exec(a) ?? [];
@@ -57,14 +57,17 @@ export function repositoryFolders(options: string[], from: string, values: strin
       if (there === null) return null;
       moved = there;
       found.push(...there);
-    } else given.push(value);
+    } else given.add(value);
   }
+  // Each from the folders -C led to, not from one another's: the count stays a product of the options, never a power of it.
+  const stages = [...new Set(found)];
   for (const value of given) {
-    const there = reach([...new Set(found)], value);
+    const there = reach(stages, value);
     if (there === null) return null;
     found.push(...there);
   }
-  return [...new Set(found)];
+  const all = [...new Set(found)];
+  return all.length <= MOST ? all : null;
 }
 
 // The folders a command's git may run in: the session's, and each folder a cd, pushd or chdir word of the command text reaches from any
@@ -77,7 +80,9 @@ const GIT_ENV = /\bGIT_(?:DIR|WORK_TREE|COMMON_DIR)=((?:"[^"]*"|'[^']*'|[^\s"';&
 // The operand of a cd: the first word that is no option (-P, -L, -e, -@, or one after --), quoted or not.
 const TARGET = /^\s*(?:(?:-[A-Za-z@]+|--)\s+)*((?:"[^"]*"|'[^']*'|[^\s"'])*)/;
 const MOST = 64;
-const TOP = /"?\$\(git rev-parse --show-toplevel\)"?(?=[\s;&|)]|$)/g;
+const TOP = /(?<=^|[\s;&|(])"?\$\(git rev-parse --show-toplevel\)"?(?=[\s;&|)]|$)/g;
+// A cd at the start of a command (not a word of a commit message or an echo), where zsh reads a second operand as a substitution.
+const AT_START = /(?:^|[;&|({\n])\s*$/;
 export function lookupFolders(command: string): { dirs: string[]; envs: string[] } | null {
   // CDPATH makes a relative cd lead elsewhere.
   if (/\bCDPATH=/.test(command.replace(/["'\\]/g, ''))) return null;
@@ -90,10 +95,18 @@ export function lookupFolders(command: string): { dirs: string[]; envs: string[]
     return dirs.length <= MOST;
   };
   const top = command.replace(TOP, '.');
-  for (const text of [top, top.replace(/["'\\]/g, '')]) {
-    for (const [, words = ''] of text.matchAll(CD)) {
-      const target = TARGET.exec(words)?.[1] ?? '';
-      if ((target === '' && words.trim() !== '') || /[$`\\]/.test(words) || !add(target)) return null;
+  const stripped = top.replace(/["'\\]/g, '');
+  const count = (text: string) => [...text.matchAll(CD)].length;
+  // The text without its quotes too, where that shows a cd the quotes hid (c"d"); a quoted folder name alone does not.
+  for (const text of count(stripped) > count(top) ? [top, stripped] : [top]) {
+    for (const found of text.matchAll(CD)) {
+      const words = found[1] ?? '';
+      const operand = TARGET.exec(words);
+      const target = operand?.[1] ?? '';
+      const after = words.slice(operand?.[0].length ?? 0).trim();
+      // At the start of a command, a second operand (zsh swaps it into the working folder's name) or a redirect in place of the folder is not placed.
+      const odd = AT_START.test(text.slice(0, found.index)) && ((after !== '' && !/^(?:#|[0-9]*[<>])/.test(after)) || /^[<>]/.test(target));
+      if ((target === '' && /[^\s"']/.test(words)) || odd || /[$`\\]/.test(words) || !add(target)) return null;
     }
     for (const [, value = ''] of text.matchAll(GIT_ENV)) {
       envs.push(value);
@@ -103,7 +116,7 @@ export function lookupFolders(command: string): { dirs: string[]; envs: string[]
   return { dirs, envs };
 }
 // A command that may make a folder the push then runs in, so a folder that is not there when the hook reads it may hold a repository by then.
-const CREATES = /\b(?:mkdir|ln|cp|mv|rsync|tar|unzip|install|ditto|touch|clone|init|worktree|checkout|switch|curl|wget|dd|tee|scp)\b|>/;
+const CREATES = /\b(?:mkdir|ln|cp|mv|rsync|tar|unzip|install|ditto|clone|init|worktree|restore|stash|scp|node|python\d*|perl|ruby|php|bash|sh|zsh|eval|source)\b/;
 // The folders the lookups of a push run in: lookupFolders, each moved by the git options (-C, --git-dir, --work-tree) and the GIT_DIR of
 // the command; those that exist (null where one that does not may be made by the command, or where a folder is unplaced).
 export function pushFolders(command: string, options: string[]): string[] | null {
@@ -113,7 +126,7 @@ export function pushFolders(command: string, options: string[]): string[] | null
   if (placed.includes(null)) return null;
   const all = [...new Set(placed.flat() as string[])];
   const there = all.filter((dir) => existsSync(dir));
-  return there.length < all.length && CREATES.test(command) ? null : there.length ? there : [session];
+  return there.length < all.length && [command, command.replace(/["'\\]/g, '')].some((text) => CREATES.test(text)) ? null : there.length ? there : [session];
 }
 
 // Whether a failed git call says there is nothing: it exits with the code that says no, or 128 where that means no repository (the push
