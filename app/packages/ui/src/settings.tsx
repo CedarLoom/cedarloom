@@ -1,5 +1,5 @@
 import { Box, Stack } from '@mantine/core';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { Agents } from './agents.tsx';
 import type { Api } from './api.ts';
@@ -21,6 +21,7 @@ import type { WatchedRepos } from './watched-repos.ts';
 // the server matches it ignoring case, and one the list no longer names stays, so its refusal shows.
 const ClonePick = ({ watched, clone }: { watched: WatchedRepos; clone: string | undefined }): ReactNode => {
   const navigate = useNavigate();
+  const search = useSearch({ from: '/settings' });
   const clones = (dataOf(watched.answered)?.repos ?? [])
     .filter((entry) => entry.clone !== null)
     .map(({ repo }) => repo);
@@ -35,7 +36,7 @@ const ClonePick = ({ watched, clone }: { watched: WatchedRepos; clone: string | 
         choose={(repo) =>
           void navigate({
             to: '/settings',
-            search: (prev: { clone?: string }) => ({ ...prev, clone: repo || undefined }),
+            search: { ...search, clone: repo || undefined },
           })
         }
       />

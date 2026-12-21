@@ -525,7 +525,7 @@ const GateSection = ({ day, height }: { day: ResourcesPast; height: number }): R
         tips={runs.flat().map((point) => ({
           title: timeText(point.at),
           x: point.x,
-          y: Math.max(point.compressed ?? 0, point.free ?? 0) / GIB,
+          y: Math.max(point.compressed ?? 0, point.free) / GIB,
           values: [
             ...(point.compressed === null
               ? []

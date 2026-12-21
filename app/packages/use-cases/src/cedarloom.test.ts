@@ -920,7 +920,7 @@ describe('the cost report', () => {
       weekOf('2026-11-23T11:30:00.000Z', '2026-11-30T00:00:00.000Z'),
       weekOf('2026-11-30T00:00:00.000Z', '2026-12-02T14:00:00.000Z'),
     ];
-    // A job that ended before cedarloom counted tool calls: its row has no calls key.
+    // A job of a watcher with features.scores off counted no calls.
     const job = {
       repo: 'acme/app',
       issue: 3,
@@ -932,6 +932,7 @@ describe('the cost report', () => {
       end: '2026-11-12T10:00:00.000Z',
       outcome: null,
       tokens: 2,
+      calls: null,
       taskOutcome: 'merged',
       taskScore: 100,
     };
@@ -939,7 +940,7 @@ describe('the cost report', () => {
     const read = await cost({ ...answers, [TASKS]: printed(recorded('tasks.json')) });
     expect(read.ok && [read.value.periods, read.value.rows, read.value.tasks.map(({ issue }) => issue)]).toEqual([
       weeks,
-      [{ ...job, calls: null }],
+      [job],
       [12, 7],
     ]);
   });
@@ -1395,18 +1396,6 @@ it('resources past: the reading now and the watcher readings of the day, oldest 
       watcher: { rssBytes: 516099364, cpuPercent: 2 },
     },
   });
-  // A reading of resources.jsonl written before the compressor and free figures still parses.
-  const olderPast = read.value.past.map(({ at, machine: { usedBytes, pressure }, components }) => ({
-    at,
-    machine: { usedBytes, pressure },
-    components,
-  }));
-  const older = await resourcesPast(
-    fake({ 'cedarloom resources --json --since 24h': printed(JSON.stringify({ ...read.value, past: olderPast })) })
-      .exec,
-  );
-  if (!older.ok) throw new Error('older readings not read');
-  expect(older.value.past[0]?.machine).toEqual({ usedBytes: 21334479423, pressure: 'normal' });
 });
 
 const CHOICES = 'cedarloom choices --json --since 7d';

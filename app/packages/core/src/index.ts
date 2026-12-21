@@ -28,8 +28,6 @@ export {
 } from './triggers.ts';
 export {
   ApplyRefusal,
-  DoctorReport,
-  DoctorResult,
   ChangeDiff,
   ChangeList,
   Settled,
@@ -216,7 +214,6 @@ export {
   printableLines,
   printableStack,
 } from './message-text.ts';
-export { nodeSupported } from './node-range.js';
 export { Hash, PlanOperation, PlanPreview, planHash } from './plan.ts';
 export { Change, ChangeId, ChangeOperation, ChangeSummary, SettingsEntry } from './change.ts';
 export { isReservedName } from './reserved-name.ts';

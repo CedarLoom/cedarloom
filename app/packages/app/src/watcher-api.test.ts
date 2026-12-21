@@ -1135,6 +1135,7 @@ const ROWS = ['acme/site', 'acme/app', 'acme/site'].map((repo) => ({
   end: '2026-12-07T10:00:00.000Z',
   outcome: null,
   tokens: 1,
+  calls: null,
   taskOutcome: null,
   taskScore: null,
 }));
@@ -1423,6 +1424,7 @@ describe('the bench routes', () => {
     const configuration = { agent: 'claude', model: 'opus', variant: 'full' };
     const run = {
       at: '2026-12-12T10:00:00.000Z',
+      repo: null,
       suite: 'default',
       started: '2026-12-12T09:00:00.000Z',
       planned: 2,

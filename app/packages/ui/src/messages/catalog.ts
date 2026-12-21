@@ -229,7 +229,6 @@ export const MESSAGE_IDS = [
   'ui.details.tool.tile',
   'ui.diff',
   'ui.diff.withheld',
-  'ui.doctor.check',
   'ui.doctor.plugin',
   'ui.doctor.status',
   'ui.empty',
@@ -1184,7 +1183,6 @@ export interface MessagePlaceholders {
   'ui.details.tool.tile': 'tile';
   'ui.diff': never;
   'ui.diff.withheld': 'reason';
-  'ui.doctor.check': 'id';
   'ui.doctor.plugin': never;
   'ui.doctor.status': 'status';
   'ui.empty': never;

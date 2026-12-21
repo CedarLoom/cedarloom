@@ -257,7 +257,7 @@ test('kaizen proposals: Dismiss asks why, shows a refusal, keeps the dismissed p
   ]);
 });
 
-test('kaizen: /scores leads to Kaizen, which plots each scorer pass rate per day and lists the failed runs and the ranked causes', async ({
+test('kaizen: the view plots each scorer pass rate per day and lists the failed runs and the ranked causes', async ({
   page,
 }) => {
   const asked: [string | null, string[]][] = [];
@@ -265,7 +265,7 @@ test('kaizen: /scores leads to Kaizen, which plots each scorer pass rate per day
     const sent = new URL(request.url());
     if (sent.pathname === '/api/scores') asked.push([sent.searchParams.get('since'), sent.searchParams.getAll('repo')]);
   });
-  await changesWith(page, kaizenAnswers, '/scores?repo=acme/app');
+  await changesWith(page, kaizenAnswers, '/kaizen?repo=acme/app');
   await expect(page).toHaveURL(/\/kaizen\?repo=acme(%2F|\/)app$/);
   await expect(viewLink(page, 'Kaizen')).toHaveAttribute('aria-current', 'page');
   const panel = page.getByRole('main');
@@ -279,11 +279,11 @@ test('kaizen: /scores leads to Kaizen, which plots each scorer pass rate per day
   ]);
 });
 
-test('mishaps: /mishaps leads to the Mishaps tab of Kaizen, which ranks the causes by their Seen lines and narrows them to the filter', async ({
+test('mishaps: the Mishaps tab of Kaizen ranks the causes by their Seen lines and narrows them to the filter', async ({
   page,
 }) => {
   await page.clock.install({ time: new Date('2026-12-14T12:00:00.000Z') });
-  await changesWith(page, kaizenAnswers, '/mishaps');
+  await changesWith(page, kaizenAnswers, '/kaizen?tab=mishaps');
   await expect(page).toHaveURL(new URL('/kaizen?tab=mishaps', target.url).href);
   const panel = page.getByRole('main');
   await expect(panel.getByRole('tab', { name: 'Mishaps' })).toHaveAttribute('aria-selected', 'true');
