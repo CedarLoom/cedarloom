@@ -725,6 +725,10 @@ function guardLine(line: string, depth: number, skip: boolean): string[][] {
   return [...calls, ...[...subs].flatMap(([text, free]) => guardLine(text, depth + 1, free))];
 }
 
+// A command that makes tags before its push may: git tag or clone, or fetch or pull with --tags, --tag or -t, as the subcommand after
+// git's own options (each with an optional value, quoted or not). Anywhere in the command text: one after the push, or in an echo, counts too.
+const GIT_OPTION = String.raw`-\S+(?:\s+(?:"[^"]*"|'[^']*'|[^\s-]\S*))?`;
+const MAKES_TAGS = new RegExp(String.raw`\bgit\s+(?:${GIT_OPTION}\s+)*(?:(?:tag|clone)(?=[\s;&|)]|$)|(?:fetch|pull)\s[^;&|\n]*(?:--tags?|-t)(?=[\s;&|)]|$))`);
 // The category of one git call (its words after git), or null: git credential fill and a credential helper's get print the stored
 // credentials, the gh token among them where gh is the helper.
 function gitCategory(args: string[], command: string) {
@@ -746,7 +750,7 @@ function gitCategory(args: string[], command: string) {
   // that makes every push follow tags or sets a remote's refspecs or mirror names none either. fresh: the command makes tags first.
   const options = args.slice(0, i);
   const configured = options.some((a, k) => /^(push\.followtags|remote\..*\.(push|mirror))(=|$)/i.test(a) && options[k - 1] === '-c') || options.some((a, k) => /^(push\.followtags|remote\..*\.(push|mirror))=/i.test(options[k - 1] === '--config-env' ? a : a.startsWith('--config-env=') ? a.slice(13) : ''));
-  const fresh = /\bgit(?:\s+(?:-[Cc]\s+\S+|--[\w-]+(?:=\S*)?))*\s+(?:(?:tag|clone)(?:\s|$)|(?:fetch|pull)\s[^;&|\n]*(?:--tags?|-t)(?:\s|$))/.test(command);
+  const fresh = MAKES_TAGS.test(command);
   const pushed = sub === 'push' ? pushedTags(rest, repositoryFolder(options), fresh) ?? (configured ? { tags: [], unread: true } : null) : null;
   return pushed && [...pushed.tags, ...(pushed.unread ? [undefined] : [])].some((tag) => held(RELEASE, tag)) ? RELEASE : null;
 }
