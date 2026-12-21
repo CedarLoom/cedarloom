@@ -377,7 +377,8 @@ export const spawnIn =
     const child = spawn(how.file, how.args, {
       windowsVerbatimArguments: how.windowsVerbatimArguments,
       cwd,
-      detached: true,
+      // A process group of its own, which only a signal to the group needs; Windows ends the tree by taskkill.
+      detached: process.platform !== 'win32',
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
     });

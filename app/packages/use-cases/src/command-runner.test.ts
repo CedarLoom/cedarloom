@@ -185,7 +185,8 @@ describe('startIn', () => {
   it('answers started once a command runs past the first moments', async () => {
     const { bin } = withCedarloom(`setTimeout(() => {process.stderr.write('late\\n'); process.exitCode = 1;}, 4000)`);
     vi.stubEnv('PATH', bin);
-    expect(await startIn(bin)('cedarloom', ['bench', 'run'])).toBe('started');
+    // Outside bin: Windows cannot remove a folder that a running process has as its working folder.
+    expect(await startIn(tmpdir())('cedarloom', ['bench', 'run'])).toBe('started');
   }, 10_000);
 });
 
