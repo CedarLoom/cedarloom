@@ -1,28 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { type AttentionReads, attentionItems, TaskRecords, uptimeOf, usageMeters } from '@cedarloom/core';
 import { describe, expect, it } from 'vitest';
+import { agentRoleSet, agentSetup, configCompare } from './settings.ts';
+import { benchAdd, benchCandidate, benchSuites } from './bench.ts';
 import {
-  agentRoleSet,
-  agentSetup,
-  benchAdd,
-  benchCandidate,
-  benchSuites,
   capTask,
   choicesMade,
   cliCompatibility,
   cliUpdate,
-  configCompare,
-  costReport,
-  extensionApprove,
-  extensionCatalog,
-  extensionInstallApproved,
-  extensionInstallUrl,
-  extensionRemove,
-  extensionSettingSet,
-  extensionUpdate,
-  extensionView,
-  flow,
-  improvements,
   mishapLog,
   logLines,
   needsOwner,
@@ -31,12 +16,8 @@ import {
   projectStates,
   holdIssue,
   queueMove,
-  report,
   resourcesPast,
-  rubricScores,
   runCliFix,
-  scoreEstimate,
-  scoreTask,
   setupChecks,
   startQueue,
   taskList,
@@ -46,12 +27,28 @@ import {
   watcherOverview,
   watcherRuns,
   watcherState,
+} from './watcher.ts';
+import { costReport, flow, report } from './reports.ts';
+import {
+  extensionApprove,
+  extensionCatalog,
+  extensionInstallApproved,
+  extensionInstallUrl,
+  extensionRemove,
+  extensionSettingSet,
+  extensionUpdate,
+  extensionView,
+} from './extensions.ts';
+import {
+  improvements,
+  rubricScores,
+  scoreEstimate,
+  scoreTask,
   proposalDismiss,
   proposalFile,
   proposalList,
-  runList,
-  taskRuns,
-} from './cedarloom.ts';
+} from './kaizen.ts';
+import { runList, taskRuns } from './runs.ts';
 import type { Exec, Executed } from './command-runner.ts';
 
 const recorded = (name: string): string => readFileSync(new URL(`fixtures/${name}`, import.meta.url), 'utf8');

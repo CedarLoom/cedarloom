@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ConfigScope } from './cedarloom.ts';
+import { ConfigScope } from './config.ts';
 
 // Valid declarative flow trigger name: 2 to 64 lowercase letters, digits and hyphens.
 const TriggerName = z.string().regex(/^[a-z][a-z0-9-]{0,62}[a-z0-9]$/);

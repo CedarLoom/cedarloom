@@ -1,4 +1,6 @@
-import type { AttentionMarks, MishapLog, ProposalList, TaskRecords, WatcherRuns } from './cedarloom.ts';
+import type { AttentionMarks, MishapLog, WatcherRuns } from './watcher.ts';
+import type { ProposalList } from './kaizen.ts';
+import type { TaskRecords } from './measures.ts';
 import type { ChoiceMade } from './choices.ts';
 import type { Finding } from './finding.ts';
 import { restartedAt } from './watcher-runs.ts';
