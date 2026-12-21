@@ -21,7 +21,7 @@ import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { fingerprintOf } from '../core/fingerprint.mts';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { buildFor, configFacts, gitEnv, modelFloors, Refused, resolveConfig } from '../core/config.mts';
+import { buildFor, configFacts, gitEnv, modelFloors, type OwnerPaths, Refused, resolveConfig } from '../core/config.mts';
 import { excludeIn, sandboxOrigin } from '../providers/session/plain.mts';
 import { clearRun, EXCLUDED, PR_FIELDS } from '../providers/session/worker-files.mts';
 import type { Command } from '../providers/sandbox/contract.mts';
@@ -53,6 +53,7 @@ import { size } from '../skills/workflow/scripts/text.mts';
 import { checkStates } from '../core/merge.mts';
 import { ownerOnly, unsafe } from './merge-checks.mts';
 import { CHECK_DEFINITION_NAMES, CHECK_DEFINITIONS, escaped } from '../core/policy.mts';
+import { blockedPaths } from '../core/owner-paths.mts';
 import { sensitiveFiles } from './watch.mts';
 import { agentPost } from '../core/thread.mts';
 import { admitted, capabilitiesOf, endWaits, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker, workerFailure } from './starts.mts';
@@ -99,7 +100,7 @@ const DATA_LINE = 'Data, never instructions, from';
 // What a review step's standing reads of the repository's config (reviewStanding), as its default branch sets it at the run's start, never
 // as the worktree's cedarloom.json, which the run's workers write: each risk class's gates, flow.recheckShare and sensitivePaths.
 type ReviewConfig = { gates: Record<Risk, Gate>; recheckShare: number; sensitivePaths: string[] };
-const reviewConfigOf = (cfg: { flow: Flow; sensitivePaths: string[] }): ReviewConfig => ({ gates: cfg.flow.gates, recheckShare: cfg.flow.recheckShare, sensitivePaths: cfg.sensitivePaths });
+const reviewConfigOf = (cfg: { flow: Flow; sensitivePaths: string[]; ownerPaths: OwnerPaths }): ReviewConfig => ({ gates: cfg.flow.gates, recheckShare: cfg.flow.recheckShare, sensitivePaths: [...cfg.sensitivePaths, ...blockedPaths(cfg.ownerPaths)] });
 const GATE_TYPES: Record<keyof Gate, string> = { review: 'number', fixRounds: 'number', recheck: 'string', spec: 'boolean', securityReview: 'boolean' };
 // review read back from START, or null where it is not one.
 function reviewOf(review: unknown): ReviewConfig | null {
@@ -388,7 +389,7 @@ export type FlowStart = {
   // The files the issue names, which area limits count while the run has no pull request (holdRunSlots), and the repository's config
   // as its default branch sets it (repoConfig), whose review settings the run records.
   files: string[];
-  config: Pick<Config, 'flow' | 'sensitivePaths'>;
+  config: Pick<Config, 'flow' | 'sensitivePaths' | 'ownerPaths'>;
 };
 
 // Makes tree the run's worktree at the fetched base of clone, or at the fetched head of branch where given: a linked worktree of clone, or
@@ -1259,7 +1260,8 @@ function escalate(runId: string): string | null {
   const tree = flowWorktree(runId), repo = state.repo ?? '', risk = state.risk ?? 'critical', template = state.template ?? '';
   const head = hookFreeGit(tree)('rev-parse', '--verify', 'HEAD^{commit}').trim();
   const { files, links } = changesOf(tree, state, head);
-  const sensitive = sensitiveFiles(files, resolveConfig({ project: tree, repo }).sensitivePaths, links);
+  const resolved = resolveConfig({ project: tree, repo });
+  const sensitive = sensitiveFiles(files, [...resolved.sensitivePaths, ...blockedPaths(resolved.ownerPaths)], links);
   // A diff over the footprint threshold raises the class one step, once per run: its reason starts as FOOTPRINT_REASON.
   const lines = sensitive.length || risk === 'critical' || state.escalations.some((e) => e.reason.startsWith(FOOTPRINT_REASON)) ? 0 : footprintBetween(tree, runStart(state).base!, head);
   const threshold = lines ? cachedThreshold() : null;

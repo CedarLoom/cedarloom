@@ -70,9 +70,11 @@ const isOwnersStep = (pr: Pick<Pr, 'labels' | 'isDraft' | 'isCrossRepository' | 
 const isMergeStep = (pr: Pick<Pr, 'labels' | 'isDraft'>, l: Labels) => !labelled(pr, l.session) && !pr.isDraft;
 // The watcher's pulls.json: per repository its poll time and config, and per open pull request (owner/repo#n) its listed fields,
 // its checks in the plugin's neutral shape and updatedAt. openPrs takes a repository from it while its entry is younger than two polls (6 minutes).
-// sensitivePaths: those that hold the repository's merges, as the poll wrote them (none where its sensitivePaths row does not ask).
+// sensitivePaths: those that hold the repository's merges, as the poll wrote them (none where its sensitivePaths row does not ask);
+// ownerPaths: each kind of the built-in owner-only list with the level its row reaches and the config's allow and block paths.
 // reviewBots: the review bots' logins of its config (reviewBots.logins).
-type PolledBucket = { repo: string; polled: string; merge?: boolean; sensitivePaths?: string[]; reviewBots?: string[]; prs: Pr[] };
+type PolledBucket = { repo: string; polled: string; merge?: boolean; sensitivePaths?: string[]; ownerPaths?: Record<string, OwnerList>; reviewBots?: string[]; prs: Pr[] };
+type OwnerList = { level: string; allow: string[]; block: string[] };
 type PolledPulls = { owners: Set<string>; fresh: Map<string, PolledBucket>; known: string[] };
 const pullsFile = () => join(stateFolder(), 'pulls.json');
 const isCheck = (c: unknown): c is PrCheck => isObject(c) && typeof c['name'] === 'string' && (c['workflow'] === null || typeof c['workflow'] === 'string')
@@ -102,6 +104,7 @@ export function readPolledPulls(): PolledPulls | null {
     const bucket: PolledBucket = { repo, polled: entry['polled'], prs: [] };
     if (typeof entry['merge'] === 'boolean') bucket.merge = entry['merge'];
     if (Array.isArray(entry['sensitivePaths']) && entry['sensitivePaths'].every((s) => typeof s === 'string')) bucket.sensitivePaths = entry['sensitivePaths'];
+    if (isObject(entry['ownerPaths']) && Object.values(entry['ownerPaths']).every((l) => isObject(l) && typeof l['level'] === 'string' && Array.isArray(l['allow']) && Array.isArray(l['block']))) bucket.ownerPaths = entry['ownerPaths'] as Record<string, OwnerList>;
     if (Array.isArray(entry['reviewBots']) && entry['reviewBots'].every((s) => typeof s === 'string')) bucket.reviewBots = entry['reviewBots'];
     fresh.set(repo.toLowerCase(), bucket);
   }
@@ -148,7 +151,7 @@ export function readPolledPulls(): PolledPulls | null {
   for (const lower of invalid) fresh.delete(lower);
   // A repository with open pull requests must carry its resolved config from the watcher, else read it live so its committed cedarloom.json applies.
   for (const [lower, bucket] of fresh) {
-    if (bucket.prs.length && (bucket.merge === undefined || bucket.sensitivePaths === undefined)) fresh.delete(lower);
+    if (bucket.prs.length && (bucket.merge === undefined || bucket.sensitivePaths === undefined || bucket.ownerPaths === undefined)) fresh.delete(lower);
     else bucket.prs.sort((a, b) => b.number - a.number);
   }
   return { owners, fresh, known };
@@ -190,7 +193,7 @@ async function readOpenPrs(notRead: (text: string) => void, refresh = false): Pr
   const freshWithSteps = freshRepos.map(([repo, bucket]): [string, PolledBucket, Pr[]] => [repo, bucket, bucket.prs.filter((pr) => step(repo, pr))]).filter(([, , list]) => list.length);
   for (const [repo, bucket] of freshWithSteps) {
     // The poll's paths hold already: its sensitivePaths row counts as asking.
-    repoConfigs.set(repo, Promise.resolve({ ...userCfg, merge: bucket.merge!, sensitivePaths: bucket.sensitivePaths!, answers: { ...userCfg.answers, sensitivePaths: { critical: 'ask' } } }));
+    repoConfigs.set(repo, Promise.resolve({ ...userCfg, merge: bucket.merge!, sensitivePaths: bucket.sensitivePaths!, ownerPaths: Object.fromEntries(Object.entries(bucket.ownerPaths!).map(([kind, { allow, block }]) => [kind, { allow, block }])), answers: { ...userCfg.answers, sensitivePaths: { critical: 'ask' }, ...Object.fromEntries(Object.entries(bucket.ownerPaths!).map(([kind, { level }]) => [kind, { critical: level === 'never' ? 'allow' : 'ask' }])) } }));
   }
   const mergeOff = async (repo: string) => { try { return !(await repoConfig(repo)).merge; } catch { return true; } };
   for (const [repo, bucket, list] of freshWithSteps) {
@@ -360,7 +363,7 @@ function repoConfig(repo: string): Promise<Resolved> {
 }
 const mergeOn = async (repo: string) => (await repoConfig(repo)).merge;
 // The changed files that bring a removed needs-human label back: the watcher's merge gate labels a pull request again while it changes one
-// (sensitiveFiles in the plugin's watcher/watch.mts, through its script). null where it never does: no label, from a fork or
+// (heldFiles in the plugin's watcher/watch.mts, through its script). null where it never does: no label, from a fork or
 // release-please, or merge off.
 // shortcut: the changed files by path, and no links of the base followed; read them as the watcher does (the comparison and the base's
 // tree) once a missed hold shows.
@@ -369,10 +372,11 @@ function comesBack(repo: string, pr: Pr): Promise<string[] | null> {
   let files = heldFiles.get(pr);
   if (!files) heldFiles.set(pr, files = (async () => {
     if (!labelled(pr, (await labelsFor(repo)).needsHuman) || pr.isCrossRepository || pr.headRefName.startsWith('release-please--')) return null;
-    const { merge, sensitivePaths, answers } = await repoConfig(repo);
+    const { merge, sensitivePaths, answers, ownerPaths } = await repoConfig(repo);
     // The config's sensitive paths hold only where some risk class of the sensitivePaths row asks (the plugin's levelFor).
     const held = Object.values(answers['sensitivePaths'] ?? {}).includes('ask') ? sensitivePaths : [];
-    return merge ? (pr.files.length ? scriptGate(() => watcherAsync<string[]>('sensitive', JSON.stringify({ files: pr.files.map((f) => f.path), sensitivePaths: held }))) : []) : null;
+    const owned = Object.fromEntries(Object.entries(ownerPaths).map(([kind, lists]) => [kind, { level: Object.values(answers[kind] ?? {}).includes('ask') ? 'always' : 'never', ...lists }]));
+    return merge ? (pr.files.length ? scriptGate(() => watcherAsync<string[]>('sensitive', JSON.stringify({ files: pr.files.map((f) => f.path), sensitivePaths: held, ownerPaths: owned }))) : []) : null;
   })());
   return files;
 }
@@ -686,8 +690,8 @@ export type MergeStep = { target: string; head: string; base: string; watcher: b
 // A merge step read again: its head and base, why it is still the owner's merge step (null: no longer one), and whether the host still
 // computes its merge state (UNKNOWN), which a merge to its base leaves for a while.
 export type Reread = { head: string; base: string; why: string | null; unknown: boolean };
-// The watcher's own code: its folder and the folders it loads, those besides its own owner-only (plugins/cedarloom/core/policy.mts, which
-// the CLI does not import: a test holds the two together).
+// The watcher's own code: its folder and the folders it loads, the core owner-only and the providers in part (plugins/cedarloom/core/owner-paths.mts,
+// which the CLI does not import: a test holds the two together).
 export const WATCHER_CODE = ['plugins/cedarloom/watcher/', 'plugins/cedarloom/core/', 'plugins/cedarloom/providers/'];
 // A merge of the watcher's own code restarts the watcher, so those merge after the others.
 const watcherLast = <T extends MergeStep>(steps: T[]): T[] => [...steps.filter((s) => !s.watcher), ...steps.filter((s) => s.watcher)];

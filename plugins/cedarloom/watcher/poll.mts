@@ -18,7 +18,8 @@ import { checkStates } from '../core/merge.mts';
 import { BRANCH, keep, RATE_LIMIT } from '../core/policy.mts';
 import { authorLogin, writers } from '../core/precheck.mts';
 import { agentPost } from '../core/thread.mts';
-import { levelAt, levelFor, type LabelRole } from '../core/config.mts';
+import { levelAt, levelFor, type Action, type LabelRole } from '../core/config.mts';
+import { blockedPaths, OWNER_KIND_NAMES, type OwnerKind } from '../core/owner-paths.mts';
 import { alertTask, issueText, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type OpenPr } from './alerts.mts';
 import { type Taken } from './choices.mts';
 import { limitsOf, sessionOf } from '../shared/order.mts';
@@ -30,7 +31,7 @@ import { onOf } from '../shared/metrics.mts';
 import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from '../core/grade.mts';
 import { botThreads, closing, FIX_DAYS, fixesAfter, fold, read as readTasks, REVERT_DAYS, reverts, roundGate, type BotThread, type Event, type RoundGate } from './tasks.mts';
 import { acceptedPlans, acceptPlan } from './plan.mts';
-import { brief, isOwnAuthor, mergeable, withoutBots, movedReviews, reviewAfterOf, reviewBrief, reviewLine, riskClass, sensitiveFiles, TOOK, conflictedFiles, mergeConflicts, generatedOnly, moreOf, namedHead, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, PAUSED, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun, isRelease, releaseCause } from './watch.mts';
+import { brief, isOwnAuthor, mergeable, withoutBots, movedReviews, reviewAfterOf, reviewBrief, reviewLine, riskClass, sensitiveFiles, type OwnerLists, TOOK, conflictedFiles, mergeConflicts, generatedOnly, moreOf, namedHead, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, PAUSED, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun, isRelease, releaseCause } from './watch.mts';
 import { ALERTS, askOf, branchKey, edited, headChecks, own, homeOf, UNSETTLED, noTried, noTriesOf, restarted, restartsOf, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, key, labelsOf, log, message, namesOf, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, syncCancelled, task, TASKS, trackerOf, VERSION, writeJobs, writeJson } from './common.mts';
 import { type AnyCandidate } from './colab-routing.mts';
 import { admitted, ended, endWaits, kindOf, markStopped, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
@@ -60,12 +61,15 @@ function prTaken(poll: Pick<Poll, 'jobs' | 'takes'>, repo: string, n: number, br
   if (poll.takes.partial && mine.length > 0 && (poll.takes.allUnreadable || mine.some((j) => poll.takes.unreadable.includes(claimRun(j.job))))) return true;
   return false;
 }
+// The kinds of the built-in owner-only list (core/owner-paths.mts) with the level each row reaches and the config's paths for each.
+const isOwnerKind = (a: Action): a is OwnerKind => (OWNER_KIND_NAMES as readonly string[]).includes(a);
+const ownerListsOf = (cfg: Pick<Config, 'answers' | 'ownerPaths'>): OwnerLists => Object.fromEntries(OWNER_KIND_NAMES.map((kind) => [kind, { level: levelFor(cfg.answers, kind), ...cfg.ownerPaths[kind] }])) as OwnerLists;
 // A default taken by a merge at never, said after the merge in one comment and recorded; the merge stands without its comment, so a
 // failed post (said, the log) is recorded without a link and not posted again.
-export function mergedAtNever(c: Taken, body: string, said: (e: unknown) => void) {
-  try { defaulted(c, (allow) => (allow ? '' : comment(c.repo, c.n, body))); } catch (e) {
+export function mergedAtNever(c: Taken, body: string, said: (e: unknown) => void, answers?: Config['answers']) {
+  try { defaulted(c, (allow) => (allow ? '' : comment(c.repo, c.n, body)), answers); } catch (e) {
     said(e);
-    chose(c, null);
+    chose(c, null, answers);
   }
 }
 // A count comment; a head it names is recorded first (restarted). One whose reasons take one more follow-up past the safety stop at never (moreOf) is a default taken. once: no
@@ -115,7 +119,7 @@ function landedFiles(repo: string, pr: Pr, baseTip: string): { files: ComparedFi
 // The package.json files of files whose scripts or pnpm settings the test merge changes against the base's tip (changes,
 // merge-checks.mts manifestChanges) and those that add a dependency (added, addedDependencies), each side read from GitHub pinned to its
 // commit, as landedFiles reads the files; a tree GitHub truncates counts as a change.
-function manifestHolds(repo: string, files: ComparedFile[], baseTip: string, merge: string): { changes: string[]; added: string[] } {
+function manifestHolds(repo: string, files: ComparedFile[], baseTip: string, merge: string): { changes: string[]; added: ReturnType<typeof addedDependencies> } {
   if (!files.some((f) => [f.path, f.previousPath].some((p) => p !== null && isManifest(p)))) return { changes: [], added: [] };
   const base = repositoryOf(repo).treeBlobs(repo, baseTip, 'package.json');
   const head = repositoryOf(repo).treeBlobs(repo, merge, 'package.json');
@@ -307,7 +311,7 @@ function reviewGate(repo: string, clone: () => string, pr: Pr, cfg: Config, poll
   const at = { headSha: head, baseSha: git('merge-base', head, base).trim() };
   let links: [string, () => string][] | string | undefined;
   // Without the base's links every moved file counts as sensitive.
-  const sensitive = (files: string[]) => { links ??= baseLinks(repo, base); return typeof links === 'string' ? files : sensitiveFiles(files, cfg.sensitivePaths, links); };
+  const sensitive = (files: string[]) => { links ??= baseLinks(repo, base); return typeof links === 'string' ? files : sensitiveFiles(files, [...cfg.sensitivePaths, ...blockedPaths(cfg.ownerPaths)], links); };
   const found = standing(verdicts, { treeSha: git('rev-parse', `${head}^{tree}`).trim(), baseSha: at.baseSha }, gate.review, (v) => freshness(git, v, at, { recheckShare: cfg.flow.recheckShare, sensitive }));
   const ancestor = (commit: string) => { try { git('merge-base', '--is-ancestor', commit, head); return true; } catch { return false; } };
   return { standing: !found.valid && found.recheck && !ancestor(found.recheck.since) ? { ...found, recheck: null } : found, fixRounds: gate.fixRounds };
@@ -795,7 +799,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   const redHeads = (branch: string, head: string) => {
     const left = redOpen.filter((r) => r.branch === branch).flatMap((r) => mergeHead(r) ?? []);
     if (!left.length || left.includes(head) || defaultHead === null) return left;
-    try { return ownSince(hookFreeGit(clone()), repo, branch, head, left, defaultHead.oid, cfg.sensitivePaths) ? [...left, head] : left; } catch (e) {
+    try { return ownSince(hookFreeGit(clone()), repo, branch, head, left, defaultHead.oid, [...cfg.sensitivePaths, ...blockedPaths(cfg.ownerPaths)]) ? [...left, head] : left; } catch (e) {
       note(poll, `${repo} ${branch}`, `head ${head.slice(0, 7)} not compared with the heads its red fix left: ${message(e)}`, 'warn');
       return left;
     }
@@ -1182,7 +1186,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           const manifests = typeof landed === 'string' || typeof files === 'string' ? { changes: [], added: [] } : manifestHolds(repo, landed.files, tip, landed.merge);
           // The level of the merge row: a high-grade merge and merge.before holds are judged at critical.
           const mergeAt = levelFor(cfg.answers, 'merge');
-          const hold = mergeHold(files, typeof links === 'string' ? [] : links, manifests.changes, cfg.sensitivePaths, { sensitive: levelFor(cfg.answers, 'sensitivePaths'), merge: mergeAt, dependencies: levelFor(cfg.answers, 'dependencies') }, d.pass === true, manifests.added, isRelease(pr) && releases);
+          const hold = mergeHold(files, typeof links === 'string' ? [] : links, manifests.changes, cfg.sensitivePaths, { sensitive: levelFor(cfg.answers, 'sensitivePaths'), owned: ownerListsOf(cfg), merge: mergeAt, dependencies: levelFor(cfg.answers, 'dependencies'), dependencyScope: cfg.scopes.dependencies }, d.pass === true, manifests.added, isRelease(pr) && releases);
           // No grade holds the default branch red for its own fix; a fix the owner must merge is named as the fix, and its notice says so at once.
           // A bot's pull request, maybe the App's, waits for its login: graded without it, the App's would read as another author's;
           // so does a red fix branch's, which may be the App's own fix.
@@ -1240,7 +1244,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
               // row, any other by the merge row.
               if (taken !== null) {
                 line += `; ${cfg.needsHuman === 'never' ? 'needsHuman never' : 'actions'} took the merge past ${taken}`;
-                mergedAtNever({ repo, n: pr.number, kind: taken === hold.taken && hold.took.every((a) => a === 'sensitivePaths') ? 'sensitive merge' : taken === hold.taken && hold.took.every((a) => a === 'dependencies') ? 'dependency merge' : 'merge', ask: 'never', reason: taken }, `${TOOK} the merge instead of asking: ${taken}. Review it yourself.`, (e) => note(poll, `${at} needsHuman never comment`, `not posted: ${message(e)}`, 'warn'));
+                mergedAtNever({ repo, n: pr.number, kind: taken === hold.taken && hold.took.every((a) => a === 'sensitivePaths') ? 'sensitive merge' : taken === hold.taken && hold.took.every(isOwnerKind) ? 'owner-path merge' : taken === hold.taken && hold.took.every((a) => a === 'dependencies') ? 'dependency merge' : 'merge', ask: 'never', reason: taken, ...(taken === hold.taken && hold.took.some(isOwnerKind) ? { action: hold.took.find((a) => cfg.answers[a].critical === 'notify') ?? hold.took.find(isOwnerKind) ?? hold.took[0] } : {}) }, `${TOOK} the merge instead of asking: ${taken}. Review it yourself.`, (e) => note(poll, `${at} needsHuman never comment`, `not posted: ${message(e)}`, 'warn'), cfg.answers);
               }
               // A release pull request merges by the release row alone, which notify lists among the choices.
               if (isRelease(pr)) {
@@ -1274,8 +1278,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   poll.pulls.set(repo.toLowerCase(), {
     repo,
     polled: new Date().toISOString(),
-    // The sensitive paths that hold a merge: none where the sensitivePaths row does not ask.
-    ...(configRead ? { merge: cfg.merge, sensitivePaths: levelFor(cfg.answers, 'sensitivePaths') === 'never' ? [] : cfg.sensitivePaths, reviewBots: cfg.reviewBots.logins } : {}),
+    // The sensitive paths that hold a merge: none where the sensitivePaths row does not ask; ownerPaths, each kind of the built-in list with its level and paths.
+    ...(configRead ? { merge: cfg.merge, sensitivePaths: levelFor(cfg.answers, 'sensitivePaths') === 'never' ? [] : cfg.sensitivePaths, ownerPaths: ownerListsOf(cfg), reviewBots: cfg.reviewBots.logins } : {}),
     prs: prs.filter((pr) => !mergedNumbers.has(pr.number)),
   });
 
