@@ -35,7 +35,7 @@ The rulesets of the release refs (only the release App creates `plugin-v*` tags 
 
 ## Release App
 
-The job `release-please` opens the release pull request with a token of the release GitHub App when the variable `RELEASE_APP_CLIENT_ID` (organization or repository) holds the App's client ID; without it the job uses `GITHUB_TOKEN`. The job reads the App's private key, the secret `RELEASE_APP_PRIVATE_KEY`, from the environment `release`, which only runs on `main`. One-time setup by an admin:
+The job `release-please` opens the release pull request with a token of the release GitHub App, whose client ID the variable `RELEASE_APP_CLIENT_ID` (organization or repository) holds. The job reads the App's private key, the secret `RELEASE_APP_PRIVATE_KEY`, from the environment `release`, which only runs on `main`. One-time setup by an admin:
 
 1. Settings, Environments: create the environment `release`, set its deployment branches to the branch `main` only, and add no required reviewers. The job `plugin-ref` runs in it as well and needs the App's contents write permission on this repository.
 2. Add the secret `RELEASE_APP_PRIVATE_KEY`, the App's private key, to that environment.
