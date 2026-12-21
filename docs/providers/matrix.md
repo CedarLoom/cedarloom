@@ -17,8 +17,8 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 103 | 86 | 80 | 80 | 78 |
-| emulated | 1 | 4 | 0 | 0 | 3 |
+| native | 102 | 86 | 80 | 80 | 78 |
+| emulated | 2 | 4 | 0 | 0 | 3 |
 | host lacks | 0 | 2 | 10 | 13 | 10 |
 | not built | 1 | 13 | 15 | 12 | 14 |
 | n/a | 0 | 0 | 0 | 0 | 0 |
@@ -167,7 +167,7 @@ Each cell says how the provider supports the row:
 | --- | --- | --- | --- | --- | --- |
 | Signed commits | native | native | native | native | host lacks |
 | Linear history | native | emulated | host lacks | host lacks | emulated |
-| Allowed merge methods | native | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | native |
+| Allowed merge methods | emulated | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | native |
 | Required checks by name | native | emulated | native | native | native |
 | Required approving reviews | native | native | native | native | native |
 | Code owner review | native | native | host lacks | host lacks | not built ([#2522](https://github.com/CedarLoom/cedarloom/issues/2522)) |
@@ -179,12 +179,13 @@ Each cell says how the provider supports the row:
 | File path, extension and size limits | native | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) |
 | No branch deletion | native | native | native | native | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) |
 | No force push | native | native | native | native | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) |
-| Rules the acting identity bypasses are left out | emulated | host lacks | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) |
+| The rule sources the acting identity may bypass are named | emulated | host lacks | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) |
 
 - Signed commits on Azure DevOps: host lacks, no commit signature verification (unverified).
 - Linear history on GitLab: emulated, the project's fast-forward merge method.
 - Linear history on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, no linear history rule (unverified).
 - Linear history on Azure DevOps: emulated, a merge type policy without basic merge or semi-linear merge.
+- Allowed merge methods on GitHub: emulated, a ruleset's allowed merge methods; the repository's merge settings are not read.
 - Allowed merge methods on GitLab: not built, the project's merge method and squash option, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
 - Allowed merge methods on Gitea, Forgejo: not built, the repository's allowed merge styles, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
 - Required checks by name on GitLab: emulated, a required pipeline shows in the merge state, not as named checks.
@@ -205,10 +206,10 @@ Each cell says how the provider supports the row:
 - File path, extension and size limits on Azure DevOps: not built, the repository policies for file size and path length, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
 - No branch deletion on Azure DevOps: not built, branch security permissions, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
 - No force push on Azure DevOps: not built, branch security permissions, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
-- Rules the acting identity bypasses are left out on GitHub: emulated, a ruleset's bypass list; classic branch protection counts for an admin too.
-- Rules the acting identity bypasses are left out on GitLab: host lacks, protected branches name who may push and merge; no rule has a bypass list.
-- Rules the acting identity bypasses are left out on Gitea, Forgejo: not built, the push and merge allowlists, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
-- Rules the acting identity bypasses are left out on Azure DevOps: not built, the bypass policies permission, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
+- The rule sources the acting identity may bypass are named on GitHub: emulated, a ruleset's bypass list; classic branch protection's admin exemption is not named.
+- The rule sources the acting identity may bypass are named on GitLab: host lacks, protected branches name who may push and merge; no rule has a bypass list.
+- The rule sources the acting identity may bypass are named on Gitea, Forgejo: not built, the push and merge allowlists, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
+- The rule sources the acting identity may bypass are named on Azure DevOps: not built, the bypass policies permission, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
 
 ## Issue providers
 

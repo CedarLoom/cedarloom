@@ -1045,7 +1045,8 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
         const older = !['allowNoFastForward', 'allowSquash', 'allowRebase', 'allowRebaseMerge'].some((key) => Object.hasOwn(cfg.settings ?? {}, key));
         const squash = cfg.settings?.['useSquashMerge'] === true;
         const allowed = (key: string) => (older ? (key === 'allowSquash' ? squash : key === 'allowNoFastForward' && !squash) : cfg.settings?.[key] === true);
-        const own = [...(allowed('allowNoFastForward') ? ['merge' as const] : []), ...(allowed('allowSquash') ? ['squash' as const] : []), ...(allowed('allowRebase') || allowed('allowRebaseMerge') ? ['rebase' as const] : [])];
+        // Semi-linear merge (allowRebaseMerge) rebases, then makes a merge commit: a merge.
+        const own = [...(allowed('allowNoFastForward') || allowed('allowRebaseMerge') ? ['merge' as const] : []), ...(allowed('allowSquash') ? ['squash' as const] : []), ...(allowed('allowRebase') ? ['rebase' as const] : [])];
         r.mergeMethods = (r.mergeMethods ?? own).filter((m) => own.includes(m));
         r.linearHistory ||= !allowed('allowNoFastForward') && !allowed('allowRebaseMerge');
       }

@@ -312,7 +312,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
       ...all<{ name: string; create_access_levels: { access_level: number | null }[] }>(`${at(repo)}/protected_tags`).map((t): Ruleset => ({ target: 'tag', active: true, bypassed: false, include: [`refs/tags/${t.name}`], exclude: [], rules: ['update', 'deletion', ...(t.create_access_levels.every((l) => l.access_level === 0) ? ['creation'] : [])] })),
     ],
     // The protected branches that cover branch, the project's merge settings, its approval rules (a tier without them answers 403 or
-    // 404: none) and its push rule (Premium; 403 or 404 without it). Approvals are required by rule, not by the files changed, so no
+    // 404: none) and its push rule (Premium). Approvals are required by rule, not by the files changed, so no
     // reviewer is required by file pattern; a required pipeline is one, not a named check, and shows in the merge state.
     branchRules: (repo, branch) => {
       const r = noRules();
@@ -325,7 +325,9 @@ export const gitlab = (run: Run): RepositoryProvider => {
       r.linearHistory = p.merge_method === 'ff';
       r.resolvedThreads = p.only_allow_merge_if_all_discussions_are_resolved === true;
       r.approvals = Math.max(0, ...unless([403, 404], [], () => all<{ approvals_required: number }>(`${at(repo)}/approval_rules`)).map((a) => a.approvals_required));
-      const push = unless([403, 404], null, () => get<PushRule | null>(`${at(repo)}/push_rule`));
+      // A push rule needs the Maintainer role to read: a 403 is named unread, a 404 (a tier without push rules) reads as none.
+      const push = unless([404], null, () => unless([403], undefined, () => get<PushRule | null>(`${at(repo)}/push_rule`)));
+      if (push === undefined) r.unread.push('push rule');
       r.signedCommits = push?.reject_unsigned_commits === true;
       if (push?.commit_message_regex) r.commitPattern.push({ operator: 'regex', pattern: push.commit_message_regex, negate: false });
       if (push?.commit_message_negative_regex) r.commitPattern.push({ operator: 'regex', pattern: push.commit_message_negative_regex, negate: true });

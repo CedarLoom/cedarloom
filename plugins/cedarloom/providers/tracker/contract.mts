@@ -69,7 +69,7 @@ export const BRANCH_RULES = {
   pathLimits: 'File path, extension and size limits',
   noDeletion: 'No branch deletion',
   noForcePush: 'No force push',
-  bypass: 'Rules the acting identity bypasses are left out',
+  bypass: 'The rule sources the acting identity may bypass are named',
 } as const satisfies Record<Exclude<keyof BranchRules, 'bypassed' | 'other' | 'unread'> | 'bypass', string>;
 export type RepositoryRow = Exclude<keyof RepositoryProvider, keyof RepositoryLinks> | TriggerEvent | keyof typeof REPOSITORY_FEATURES | keyof typeof BRANCH_RULES;
 
@@ -114,7 +114,8 @@ const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Su
 // of its CLI, the trigger events it reports and the matrix rows it does not support natively.
 export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>> = {
   github: { experimental: false, guarded: true, env: GH_ENV, supportedEvents: GITHUB_REPOSITORY_EVENTS, support: {
-    bypass: { level: 'emulated', note: "a ruleset's bypass list; classic branch protection counts for an admin too" },
+    bypass: { level: 'emulated', note: "a ruleset's bypass list; classic branch protection's admin exemption is not named" },
+    mergeMethods: { level: 'emulated', note: "a ruleset's allowed merge methods; the repository's merge settings are not read" },
     stacks: { ...STACKS, source: 'https://docs.github.com/en/pull-requests/get-started/about-stacked-prs' },
   } },
   gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: GITLAB_EVENTS, support: {
@@ -185,10 +186,10 @@ export type Ruleset = { target: string; active: boolean; bypassed: boolean; incl
 export type RequiredReviewer = { patterns: string[]; team: number };
 
 // A commit message or branch name rule: the name must (or, negate, must not) match pattern by operator.
-export type RulePattern = { operator: 'starts_with' | 'ends_with' | 'contains' | 'regex'; pattern: string; negate: boolean };
+type RulePattern = { operator: 'starts_with' | 'ends_with' | 'contains' | 'regex'; pattern: string; negate: boolean };
 // The rules a branch enforces on the identity that reads them, in provider-neutral form. mergeMethods: null allows every method.
-// pathLimits: the restricted file paths (globs) and extensions, the longest path and largest file in bytes. A rule of a ruleset the
-// identity always bypasses is left out, but for its required checks and reviewers, the ruleset named in bypassed; other names rule types with no field here, unread what the
+// pathLimits: the restricted file paths (globs) and extensions, the longest path and largest file in bytes. Every rule counts, as a
+// merge without a bypass meets them all; bypassed names the rule sources the reading identity may always bypass; other names rule types with no field here, unread what the
 // identity may not read (on GitHub, classic branch protection without Administration read), so a gap never reads as no rule.
 export type BranchRules = {
   signedCommits: boolean; linearHistory: boolean; mergeMethods: ('merge' | 'squash' | 'rebase')[] | null;

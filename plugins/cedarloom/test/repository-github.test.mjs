@@ -166,7 +166,7 @@ const rulesHost = (paths) => github((args) => {
   return Array.isArray(at) ? answer(at) : answer([at], Object.keys(at).length);
 });
 
-test('github branchRules: maps each ruleset rule, leaves out the rules of a ruleset the identity always bypasses but for its checks and reviewers, and names rule types it has no field for and rulesets it may not read', () => {
+test('github branchRules: maps each ruleset rule, counts the rules of a ruleset the identity may bypass and names it, and names rule types it has no field for and rulesets it may not read, whose rules count', () => {
   // GitHub's documented rule shapes (https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch).
   const rules = [
     { type: 'pull_request', ruleset_id: 1, parameters: { required_approving_review_count: 1, required_review_thread_resolution: false, allowed_merge_methods: ['squash', 'merge'], required_reviewers: [{ file_patterns: ['docs/**'], reviewer: { id: 9, type: 'Team' } }] } },
@@ -183,7 +183,7 @@ test('github branchRules: maps each ruleset rule, leaves out the rules of a rule
     { type: 'required_signatures', ruleset_id: 7 },
     { type: 'required_status_checks', ruleset_id: 7, parameters: { required_status_checks: [{ context: 'sign' }] } },
     { type: 'pull_request', ruleset_id: 7, parameters: { required_approving_review_count: 5, required_reviewers: [{ file_patterns: ['*.key'], reviewer: { id: 3, type: 'Team' } }] } },
-    { type: 'deletion', ruleset_id: 8 },
+    { type: 'file_path_restriction', ruleset_id: 8, parameters: { restricted_file_paths: ['secrets/**'] } },
   ];
   const rulesOf = rulesHost({
     'repos/o/r/rules/branches/release%2F1': rules,
@@ -193,9 +193,9 @@ test('github branchRules: maps each ruleset rule, leaves out the rules of a rule
     'repos/o/r/branches/release%2F1': { protected: false, checks: {} },
   }).branchRules('o/r', 'release/1');
   assert.deepEqual(rulesOf, {
-    signedCommits: false, linearHistory: true, mergeMethods: ['squash'], requiredChecks: ['ci', 'lint', 'sign'], approvals: 2, codeOwners: true, lastPushApproval: true,
+    signedCommits: true, linearHistory: true, mergeMethods: ['squash'], requiredChecks: ['ci', 'lint', 'sign'], approvals: 5, codeOwners: true, lastPushApproval: true,
     resolvedThreads: true, requiredReviewers: [{ patterns: ['docs/**'], team: 9 }, { patterns: ['*.key'], team: 3 }], commitPattern: [{ operator: 'regex', pattern: '^(feat|fix)', negate: false }],
-    branchPattern: [{ operator: 'starts_with', pattern: 'tmp/', negate: true }], pathLimits: { paths: [], extensions: ['.exe'], maxPathLength: null, maxFileSize: 2097152 },
+    branchPattern: [{ operator: 'starts_with', pattern: 'tmp/', negate: true }], pathLimits: { paths: ['secrets/**'], extensions: ['.exe'], maxPathLength: null, maxFileSize: 2097152 },
     noDeletion: true, noForcePush: true, bypassed: ['signing'], other: ['code_scanning'], unread: ['ruleset 8'],
   });
 });
