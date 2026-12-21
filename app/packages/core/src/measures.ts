@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Owner, RepoName } from './watcher.ts';
+import { Owner, RepoName } from './watcher-control.ts';
 
 // A phase's span: its end null when it never closed, so it lasts to the task's end, or to now while the task runs.
 // Times as toISOString writes them, so they order as text.

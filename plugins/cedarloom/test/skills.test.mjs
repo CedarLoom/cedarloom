@@ -33,8 +33,6 @@ test('skills: resolves single cedarloom-skills root plugin across hosts and igno
   const pin = skillsVersion();
   assert.equal(pin.bundle, 'cedarloom-skills');
   assert.equal(pin.marketplace, 'cedarloom-skills');
-  assert.ok(pin.skills.includes('shape'));
-  assert.ok(!pin.skills.includes('docket'));
 
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-skills-test-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));

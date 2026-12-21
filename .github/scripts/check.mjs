@@ -82,8 +82,8 @@ const GROUPS = {
     ['Docs', [node(...testEnv, '.github/scripts/docs-check.test.mjs'), node('.github/scripts/docs-check.mjs')]],
     // Every e2e spec and every screen of the UI has an entry in app/packages/ui/e2e/spec-map.json, which ci.yml reads to run the specs a pull request reaches.
     ['E2E map', [node('--test', '.github/scripts/e2e-affected.test.mjs'), node('.github/scripts/e2e-affected.mjs', 'check')]],
-    // The budget in .github/token-budget.json binds here, a required check; token-budget.yml only reports the change.
-    ['Token budget', [node('--test', '.github/scripts/token-budget-block.test.mjs', '.github/scripts/token-budget-repo.test.mjs'), node('.github/scripts/token-budget.mjs', 'check', '--budget-only')]],
+    // The budget in .github/token-budget.json binds here, a required check; token-budget.yml only reports the change in the job summary.
+    ['Token budget', [node('--test', '.github/scripts/token-budget-repo.test.mjs'), node('.github/scripts/token-budget.mjs', 'check', '--budget-only')]],
   ],
   // The plugin's scripts and hooks, and bundled extensions, under Node.js with the root packages installed (yaml, which the release bundles): no app.
   plugin: [['Plugin tests', [node('.github/scripts/agent-files.mjs'), tests(

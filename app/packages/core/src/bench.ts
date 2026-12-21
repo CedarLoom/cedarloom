@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { ChoiceRisk } from './choices.ts';
 import { Finding } from './finding.ts';
-import { RepoName, IssueRef } from './watcher.ts';
+import { RepoName, IssueRef } from './watcher-control.ts';
 
 const BenchConfiguration = z.object({
   agent: z.string(),

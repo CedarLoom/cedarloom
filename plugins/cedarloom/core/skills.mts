@@ -11,7 +11,6 @@ export type SkillsPin = {
   repo: string;
   marketplace: string;
   bundle: string;
-  skills: string[];
 };
 
 export type ResolveOptions = {

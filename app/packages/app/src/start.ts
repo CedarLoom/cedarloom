@@ -32,7 +32,7 @@ import { type Redirect, sweepRedirects, writeRedirect } from './redirect.ts';
 import { type RestartPlan, restartPlan, type StartedAs } from './restart.ts';
 import { buildServer } from './server.ts';
 import { type Handover, portOf, Session, type SessionSource, TOKEN_MS } from './session.ts';
-import type { Machine } from './route-schema.ts';
+import type { Machine } from './route-context.ts';
 
 /** What cedarloom-app takes from its process; tests pass their own. */
 export interface AppIo extends SessionSource {
