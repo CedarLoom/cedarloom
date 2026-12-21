@@ -67,18 +67,7 @@ describe('extension runs', () => {
       ok: true,
       value: { run: '6b1f5c2e-8f1d-4c56-9a4e-0d6f2b7c9e10', lines: [], asking: false, ended: false },
     });
-    expect(fake.seen.args).toEqual([
-      'ext',
-      'run',
-      'cswap',
-      'login',
-      '--commit',
-      COMMIT,
-      '--confirm',
-      '--input',
-      '2',
-      '--json',
-    ]);
+    expect(fake.seen.args.join(' ')).toBe(`ext run cswap login --commit ${COMMIT} --confirm --input 2 --json`);
     const run = '6b1f5c2e-8f1d-4c56-9a4e-0d6f2b7c9e10';
     expect(runs.reply(run, '1234', 0)).toEqual({
       ok: false,
