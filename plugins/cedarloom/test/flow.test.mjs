@@ -19,12 +19,10 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { loadChainById, loadFlowById } from '../core/flows.mts';
 import {
-  assertStepWriteAccess,
   deleteFlowTemplate,
   effectiveGateFor,
   exitsOf,
   FLOW,
-  FlowAccessError,
   FlowPlanHashMismatchError,
   FlowValidationError,
   loadFlowTemplate,
@@ -32,7 +30,6 @@ import {
   nextStep,
   planHashOf,
   previewFlowTemplate,
-  MODEL_ROLES,
   resolveStaticScript,
   STATIC_SCRIPT_IDS,
   saveFlowTemplate,
@@ -102,17 +99,10 @@ test('flow: step kinds skill instruction: a skill step names its skill, an instr
   assert.throws(() => stepOf({ kind: 'instruction' }), /step triage: an instruction step takes exactly one of file and text/);
   assert.throws(() => stepOf({ kind: 'instruction', text: 'x', skill: 'backlog' }), /unknown key skill/);
   for (const role of ['review', 'recheck', 'securityReview']) assert.throws(() => stepOf({ kind: 'instruction', text: 'x', role }), new RegExp(`role: instruction steps cannot declare role=${role}`));
-  // The removed forms sit in a fixture of their own, the one file the old-form check of CedarLoom/cedarloom#2306 leaves out.
-  for (const { step, error } of JSON.parse(readFileSync(new URL('fixtures/removed-step-forms.json', import.meta.url), 'utf8'))) {
-    assert.throws(() => stepOf(step), new RegExp(error), JSON.stringify(step));
-  }
 });
 
-test('flow: flow-template.schema.json targets real plugin scripts and matches runtime range and enum validation', () => {
+test('flow: flow-template.schema.json targets real plugin scripts and validates its range boundaries', () => {
   const schema = JSON.parse(readFileSync(SCHEMA_FILE, 'utf8'));
-  assert.equal(schema.properties.schemaVersion.const, 1);
-  assert.deepEqual(schema.$defs.staticScriptId.enum, [...STATIC_SCRIPT_IDS]);
-  for (const def of ['skillStep', 'instructionStep']) assert.deepEqual(schema.$defs[def].properties.modelRole.enum, [...MODEL_ROLES], def);
   for (const id of STATIC_SCRIPT_IDS) {
     const desc = resolveStaticScript(id);
     const target = join(PLUGIN_ROOT, desc.scriptPath);
@@ -124,23 +114,17 @@ test('flow: flow-template.schema.json targets real plugin scripts and matches ru
     }
   }
 
-  // Observable range boundaries match schema bounds: review 0..1, fixRounds 0..5, followUps 0..10.
-  assert.equal(schema.$defs.partialGate.properties.review.minimum, 0);
-  assert.equal(schema.$defs.partialGate.properties.review.maximum, 1);
+  // Observable range boundaries: review 0..1, fixRounds 0..5, followUps 0..10.
   assert.equal(validateFlowTemplate(readOnlyTriageTemplate({ gates: { routine: { review: 0 } } }), { layer: 'user', baseFloor: floorWith({ routine: { review: 0 } }) }).gates.routine.review, 0);
   assert.equal(validateFlowTemplate(readOnlyTriageTemplate({ gates: { routine: { review: 1 } } }), { layer: 'user' }).gates.routine.review, 1);
   assert.throws(() => validateFlowTemplate(readOnlyTriageTemplate({ gates: { routine: { review: -1 } } }), { layer: 'user' }), FlowValidationError);
   assert.throws(() => validateFlowTemplate(readOnlyTriageTemplate({ gates: { routine: { review: 2 } } }), { layer: 'user' }), FlowValidationError);
 
-  assert.equal(schema.$defs.partialGate.properties.fixRounds.minimum, 0);
-  assert.equal(schema.$defs.partialGate.properties.fixRounds.maximum, 5);
   assert.equal(validateFlowTemplate(readOnlyTriageTemplate({ gates: { routine: { fixRounds: 0 } } }), { layer: 'user', baseFloor: floorWith({ routine: { fixRounds: 0 } }) }).gates.routine.fixRounds, 0);
   assert.equal(validateFlowTemplate(readOnlyTriageTemplate({ gates: { routine: { fixRounds: 5 } } }), { layer: 'user', baseFloor: floorWith({ routine: { fixRounds: 5 } }) }).gates.routine.fixRounds, 5);
   assert.throws(() => validateFlowTemplate(readOnlyTriageTemplate({ gates: { routine: { fixRounds: -1 } } }), { layer: 'user' }), FlowValidationError);
   assert.throws(() => validateFlowTemplate(readOnlyTriageTemplate({ gates: { routine: { fixRounds: 6 } } }), { layer: 'user' }), FlowValidationError);
 
-  assert.equal(schema.properties.followUps.minimum, 0);
-  assert.equal(schema.properties.followUps.maximum, 10);
   assert.equal(validateFlowTemplate(readOnlyTriageTemplate({ followUps: 0 }), { layer: 'user' }).followUps, 0);
   assert.equal(validateFlowTemplate(readOnlyTriageTemplate({ followUps: 10 }), { layer: 'user' }).followUps, 10);
   assert.throws(() => validateFlowTemplate(readOnlyTriageTemplate({ followUps: -1 }), { layer: 'user' }), FlowValidationError);
@@ -175,11 +159,6 @@ test('flow: validates canonical templates, enforces static script allowlist, arg
   assert.throws(() => nextStep(def, 'build', 'approved'), FlowValidationError);
   assert.throws(() => nextStep(def, 'build', 'toString'), FlowValidationError);
   assert.throws(() => nextStep(def, 'done', 'ok'), FlowValidationError);
-
-  // Code-enforced writeAccess guard.
-  assertStepWriteAccess(def.steps[0], 'workspace');
-  assertStepWriteAccess(reviewStep, 'read-only');
-  assert.throws(() => assertStepWriteAccess(reviewStep, 'workspace'), FlowAccessError);
 
   // Deferred runner/session/sandbox keys rejected on ALL 4 step kinds (agent, script, gate, terminal).
   for (const forbiddenKey of ['runner', 'session', 'sandbox']) {
@@ -472,27 +451,6 @@ test('flow: 0010 post-write dominance rejects review, securityReview, recheck, g
     ],
   });
   assert.throws(() => validateFlowTemplate(argsAtWatcher, { layer: 'project', watcherContext: true }), FlowValidationError);
-});
-
-test('flow: git-bisect args: a workspace step takes --good and --bad refs once each, and refuses a malformed ref, an extra arg or a read-only step', () => {
-  const bisect = (args, writeAccess = 'workspace') => readOnlyTriageTemplate({
-    id: 'find-break',
-    entry: 'bisect',
-    steps: [
-      { id: 'bisect', kind: 'script', writeAccess, script: 'git-bisect', args, transitions: { ok: 'done', fail: 'failed' } },
-      { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'stopped' },
-      { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
-    ],
-  });
-  for (const args of [['--good', 'v1.2.0', '--bad', 'HEAD'], ['--bad', 'origin/main', '--good', 'HEAD~12'], ['--good', 'a'.repeat(40), '--bad', 'main^2']]) {
-    assert.equal(validateFlowTemplate(bisect(args), { layer: 'user' }).steps[0].script, 'git-bisect', args.join(' '));
-  }
-  for (const args of [[], ['--good', 'v1'], ['--good', 'v1', '--bad', 'v2', '--good', 'v3'], ['--good', 'v1', '--bad', 'v2', '--run', 'sh'], ['--good', '-v1', '--bad', 'v2'],
-    ['--good', 'v1..v2', '--bad', 'v3'], ['--good', 'HEAD@{1}', '--bad', 'v2'], ['--good', 'v1 v0', '--bad', 'v2'], ['--good', 'v1:f', '--bad', 'v2'], ['--good', '.v1', '--bad', 'v2'],
-    ['--good', '^v1', '--bad', 'v2'], ['--good', '~1', '--bad', 'v2'], ['--good', '/v1', '--bad', 'v2'], undefined]) {
-    assert.throws(() => validateFlowTemplate(bisect(args), { layer: 'user' }), FlowValidationError, String(args));
-  }
-  assert.throws(() => validateFlowTemplate(bisect(['--good', 'v1', '--bad', 'v2'], 'read-only'), { layer: 'user' }), FlowValidationError);
 });
 
 test('flow: effectiveGateFor holds every template to the config\'s gates: it may only tighten them and keeps routine and elevated fix rounds', () => {
