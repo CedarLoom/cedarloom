@@ -1248,6 +1248,7 @@ test('guard: a session writes neither the user config nor overrides.json, by she
     `jq '.needsHuman="critical"' "\${XDG_CONFIG_HOME:-$HOME/.config}/cedarloom/cedarloom.json" > c && mv c "\${XDG_CONFIG_HOME:-$HOME/.config}/cedarloom/cedarloom.json"`,
     `printf '{}' > "$XDG_STATE_HOME/cedarloom/watcher/overrides.json"`,
     `printf '{}' > "$CEDARLOOM_STATE_DIR/watcher/overrides.json"`,
+    `printf '{}' > "$CEDARLOOM_STATE_DIR"/watcher/overrides.json`,
     `cd ~/.config && jq '.x=1' cedarloom/cedarloom.json > c && mv c cedarloom/cedarloom.json`,
     `node -e "require('fs').writeFileSync(require('os').homedir() + '/.config/cedarloom/cedarloom.json', '{}')"`,
     `npx json -I -f ~/.config/cedarloom/cedarloom.json -e "this.merge=true"`,
