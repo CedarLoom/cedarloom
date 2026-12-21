@@ -12,11 +12,12 @@ import { logReady, readyDecision, type ReadyTarget } from '../../core/ready-labe
 import { logRemoval } from '../../core/removal-log.mts';
 import { actionOf, type ActionEntry, logActions } from './action-log.mts';
 import { OPERATIONS } from '../../providers/call.mts';
-import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, CLI_SETTINGS, CONFIG_EDIT, OWNER_FILE, FILLED, GIT_ALIAS, LABEL, LABEL_UNREAD, NEXT, READY, RELAXED, RELEASE, REMOVAL, REMOVALS, BODY, SHELL_UNREAD, SPLIT, TOKEN, held, passingFor, program, shown } from './categories.mts';
+import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, CLI_SETTINGS, CONFIG_EDIT, HOST_SWITCH, OWNER_FILE, FILLED, GIT_ALIAS, LABEL, LABEL_UNREAD, NEXT, READY, RELAXED, RELEASE, REMOVAL, REMOVALS, BODY, SHELL_UNREAD, SPLIT, TOKEN, held, passingFor, program, shown } from './categories.mts';
 import { consented, dispatchAllowed, firstRefused, ghCategory, optionValues, ownerLabel, ownerLabels, ownersRead, readyLabel, riskLabelIn, runGh } from './github.mts';
 import { folder, pushedTags, repositoryFolder } from './git-push.mts';
 import { backlogCategory } from './backlog.mts';
-import { namesOwnerFile, writesOwnerFile, writeTargets } from './owner-files.mts';
+import { switchedByFile, switchedByShell } from './host-switches.mts';
+import { disk, namesOwnerFile, writesOwnerFile, writeTargets } from './owner-files.mts';
 import { cedarloomReadyRefs, ghReadyRefs, UNREAD_REF, type ReadyRef } from './ready.mts';
 import { azCategory } from './azure.mts';
 import { fjCategory, gtCategory, teaCategory } from './gitea.mts';
@@ -926,8 +927,12 @@ async function refusal(command: string, allow: (action: Guarded, thing?: string 
   }
   const calls = marked.map((words) => words.map((w) => w.replaceAll(SPLIT, '')));
   read.push(...calls);
-  if (namesOwnerFile(command, calls, redirects, cwd, env) && (WRITE_REDIRECT.test(command.replace(QUIET_REDIRECT, '')) || calls.some((words) => !reads(words)))) {
+  const keys = disk();
+  if (namesOwnerFile(command, calls, redirects, cwd, env, keys) && (WRITE_REDIRECT.test(command.replace(QUIET_REDIRECT, '')) || calls.some((words) => !reads(words)))) {
     return { reason: `CedarLoom guard refused ${OWNER_FILE}: \`${shown(command).slice(0, 120)}\`. ${NEXT[OWNER_FILE]}`, removals: [], readied: [] };
+  }
+  if (switchedByShell(command, calls, redirects, cwd, env, keys)) {
+    return { reason: `CedarLoom guard refused ${HOST_SWITCH}: \`${shown(command).slice(0, 120)}\`. ${NEXT[HOST_SWITCH]}`, removals: [], readied: [] };
   }
   for (const [n, words] of calls.entries()) {
     const judge = JUDGES[program(words[0] ?? '')] ?? (filled(marked[n]![0] ?? '') ? anyJudge : undefined);
@@ -1012,8 +1017,10 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
       for (const pass of found.readied) logReady(pass, options.env);
     } else if (typeof command === 'string') calls.push(command.trim().split(/ +/));
     const tool = input?.tool_input;
-    if (typeof command !== 'string' && tool !== null && typeof tool === 'object' && writesOwnerFile(writeTargets(input?.tool_name, tool), folder, env)) {
-      reason = `CedarLoom guard refused ${OWNER_FILE}. ${NEXT[OWNER_FILE]}`;
+    if (typeof command !== 'string' && tool !== null && typeof tool === 'object') {
+      const keys = disk();
+      const refused = writesOwnerFile(writeTargets(input?.tool_name, tool), folder, env, keys) ? OWNER_FILE : switchedByFile(input?.tool_name, tool, folder, env, keys) ? HOST_SWITCH : null;
+      if (refused) reason = `CedarLoom guard refused ${refused}. ${NEXT[refused]}`;
     }
   } catch (error) {
     // Fails closed: a call the guard could not check is refused.
