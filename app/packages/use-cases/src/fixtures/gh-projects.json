@@ -7,12 +7,27 @@
         "publishedAt": "2026-12-10T09:30:00Z",
         "url": "https://github.com/acme/docs/releases/tag/v2.4.0"
       },
-      "defaultBranchRef": { "target": { "statusCheckRollup": { "state": "SUCCESS" } } }
+      "defaultBranchRef": { "name": "main", "target": { "statusCheckRollup": { "state": "SUCCESS" } } },
+      "pullRequests": {
+        "nodes": [
+          {
+            "number": 88,
+            "title": "docs: explain the release steps",
+            "url": "https://github.com/acme/docs/pull/88",
+            "mergedAt": "2026-12-11T14:00:00Z",
+            "baseRefName": "main",
+            "author": { "login": "ada" }
+          }
+        ]
+      },
+      "refs": { "nodes": [{ "name": "v2.4.0", "compare": { "aheadBy": 3 } }] }
     },
     "r1": {
       "issues": { "totalCount": 3 },
       "latestRelease": null,
-      "defaultBranchRef": { "target": { "statusCheckRollup": { "state": "FAILURE" } } }
+      "defaultBranchRef": { "name": "main", "target": { "statusCheckRollup": { "state": "FAILURE" } } },
+      "pullRequests": { "nodes": [] },
+      "refs": { "nodes": [] }
     }
   }
 }
