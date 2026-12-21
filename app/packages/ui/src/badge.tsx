@@ -2,7 +2,6 @@ import './badge.css';
 import {
   ArrowDown,
   Check,
-  CheckCheck,
   CircleDot,
   CirclePause,
   CircleSlash,
@@ -46,18 +45,20 @@ const LOOKS = {
     unstable: ['warn', TriangleAlert],
     draft: ['neutral', PencilLine],
   },
-  change: {
-    running: ['accent', CircleDot],
-    done: ['ok', Check],
+  history: {
+    ok: ['ok', Check],
+    refused: ['bad', X],
+    merged: ['ok', GitMerge],
+    closed: ['neutral', CircleSlash],
     failed: ['bad', X],
-    interrupted: ['warn', CirclePause],
-  },
-  operation: {
-    pending: ['neutral', Clock],
     done: ['ok', Check],
-    failed: ['bad', X],
-    settled: ['ok', CheckCheck],
-    untouched: ['neutral', Minus],
+    question: ['warn', TriangleAlert],
+    stopped: ['warn', CircleStop],
+    'timed out': ['warn', TriangleAlert],
+    stalled: ['warn', TriangleAlert],
+    capped: ['warn', TriangleAlert],
+    limit: ['warn', TriangleAlert],
+    taken: ['neutral', CircleSlash],
   },
   step: {
     running: ['accent', CircleDot],

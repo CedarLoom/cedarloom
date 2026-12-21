@@ -45,44 +45,7 @@ const logLines = JSON.parse(
   readFileSync(new URL('../src/fixtures/log-lines.json', import.meta.url), 'utf8'),
 ) as unknown;
 
-export const r1 = {
-  id: 'r1',
-  kind: 'apply',
-  action: 'workflow.new',
-  subject: 'notes',
-  status: 'done',
-  startedAt: '2026-11-19T06:00:00.000Z',
-  endedAt: '2026-11-19T06:00:00.000Z',
-  undoes: null,
-  undoneBy: null,
-};
 export const HASH = 'a'.repeat(64);
-const created = { kind: 'create', path: '.claude/notes.md', beforeHash: null, afterHash: HASH };
-export const steps = [{ ...created, status: 'done', entries: null, mode: null, madeFolders: 0 }];
-const deleted = {
-  kind: 'delete',
-  path: '.claude/notes.md',
-  beforeHash: HASH,
-  afterHash: null,
-  before: 'notes',
-  after: null,
-};
-export const preview = {
-  planHash: HASH,
-  plan: { planHash: HASH, operations: [deleted], skipped: [] },
-  refusals: [],
-  findings: [],
-};
-// A line longer than the view, so the diff block scrolls.
-export const diff = {
-  steps: [
-    {
-      path: '.claude/notes.md',
-      diff: `--- /dev/null\n+++ b/.claude/notes.md\n@@ -0,0 +1,1 @@\n+notes ${'n'.repeat(400)}\n`,
-    },
-    { path: '.claude/.credentials.json', withheld: 'credentials' },
-  ],
-};
 // A status, a body and, if any, headers.
 export type Reply = [number, unknown] | [number, unknown, Record<string, string>];
 export type Answers = Record<string, ((request: Request) => Reply | Promise<Reply>) | undefined>;
@@ -98,15 +61,12 @@ const answerOf = (all: Answers, method: string, address: URL): Answers[string] =
   return query === '' ? all[path] : (all[`${path}?${query}`] ?? all[path]);
 };
 
-// The view at `path`, by default the Changes of the clone acme/app, with the API answered by `answers`, by method and path, or method, path and
-// query: no recorded change is needed. An unlisted request fails as one the server never answered.
-export const changesWith = async (page: Page, answers: Answers, path = '/changes?clone=acme/app'): Promise<void> => {
+// The view at `path`, by default History, with the API answered by `answers`, by method and path, or method, path and
+// query. An unlisted request fails as one the server never answered.
+export const viewWith = async (page: Page, answers: Answers, path = '/history'): Promise<void> => {
   const all: Answers = {
     'GET /api/session': () => [200, { csrf: 'csrf' }],
-    'GET /api/changes': () => [200, { changes: [r1], repo: 'acme/app' }],
-    'GET /api/changes/r1': () => [200, { ...r1, planHash: HASH, operations: steps, generatedFrom: [] }],
-    'GET /api/changes/r1/undo': () => [200, preview],
-    'GET /api/changes/r1/diff': () => [200, diff],
+    'GET /api/history': () => [200, { entries: [] }],
     'GET /api/logs': () => [200, { lines: [], cut: false }],
     'GET /api/choices': () => [200, { choices: [] }],
     'GET /api/needs-human-never': () => [200, { never: false }],
@@ -354,9 +314,6 @@ export const inBothSchemes = async (page: Page, name: string): Promise<void> => 
   await inScheme(page, name, 'dark');
 };
 
-// A path of the clone acme/docs.
-export const at = (path: string): string => `${path}?clone=acme/docs`;
-
 export const tasks = JSON.parse(
   readFileSync(new URL('../../use-cases/src/fixtures/tasks.json', import.meta.url), 'utf8'),
 ) as unknown;
@@ -424,7 +381,7 @@ export const said =
 // The view at `path` with the log lines of the fixture, at 15:00 UTC on their day.
 export const withLogLines = async (page: Page, path: string): Promise<void> => {
   await page.clock.install({ time: new Date('2026-12-14T15:00:00.000Z') });
-  await changesWith(page, { ...dashboards, 'GET /api/logs': () => [200, logLines] }, path);
+  await viewWith(page, { ...dashboards, 'GET /api/logs': () => [200, logLines] }, path);
 };
 
 export const boxOf = async (locator: Locator) => {
@@ -482,7 +439,7 @@ const templateRuns = [
 // The Tasks view the day after the last task: its relative times and running task stay the same between runs.
 export const tasksView = async (page: Page, answers: Answers = {}) => {
   await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
-  await changesWith(
+  await viewWith(
     page,
     {
       'GET /api/tasks': () => [200, { tasks }],

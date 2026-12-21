@@ -23,7 +23,6 @@ import {
   type ExecBytes,
   type Spawn,
   type Start,
-  type StoreClock,
 } from '@cedarloom/use-cases';
 import type { MessagePlaceholders } from './messages/catalog.ts';
 import ownGerman from './messages/de.json' with { type: 'json' };
@@ -40,11 +39,10 @@ export interface AppIo extends SessionSource {
   env: Readonly<Record<string, string | undefined>>;
   /** The state folder, which holds the redirect page's folder. */
   stateDir: string;
-  /** The store folder of a watched clone's root. */
-  storeDir: (root: string) => string;
   /** The built UI's folder. */
   uiDir: string;
-  clock: StoreClock;
+  /** The wall clock, which dates the redirect pages. */
+  clock: { now: () => Date };
   /** The running Node.js version and the package's engines.node range. */
   node: string;
   required: string;
@@ -358,7 +356,7 @@ export const start = async (io: AppIo): Promise<Started> => {
     return stop({ code: 'cli.bad-value', params: { flag: '--resume', value: 'stdin' } }, 2);
   const session = new Session(io, removePage, handover);
   const restarts = restarter(io, removePage);
-  const project = { storeDir: io.storeDir, clock: io.clock, node: io.node, required: io.required };
+  const project = { node: io.node, required: io.required };
   const machine = machineOf(io, restarts.restart);
   const app = await buildServer({ session, log: io.stderr, project, machine, ui: io.uiDir });
   try {

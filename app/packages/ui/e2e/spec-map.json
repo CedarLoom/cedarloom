@@ -2,8 +2,7 @@
   "specs": {
     "accounts.spec.ts": ["accounts.tsx"],
     "bench.spec.ts": ["bench.tsx", "settings.tsx"],
-    "board.spec.ts": ["bench.tsx", "board-tabs.tsx", "changes.tsx", "home.tsx", "settings.tsx"],
-    "changes.spec.ts": ["changes.tsx"],
+    "board.spec.ts": ["bench.tsx", "board-tabs.tsx", "home.tsx", "settings.tsx"],
     "cost.spec.ts": [
       "cost-tabs.tsx",
       "held-detail.tsx",
@@ -23,6 +22,7 @@
     "filter.spec.ts": "all",
     "flows.spec.ts": ["flows.tsx"],
     "health.spec.ts": ["health-tabs.tsx", "held-detail.tsx"],
+    "history.spec.ts": ["history.tsx"],
     "home.spec.ts": ["board-tabs.tsx", "health-tabs.tsx", "home.tsx", "inbox.tsx", "tasks.tsx"],
     "inbox.spec.ts": ["health-tabs.tsx", "home.tsx", "inbox.tsx", "kaizen.tsx"],
     "kaizen.spec.ts": ["board-tabs.tsx", "kaizen.tsx", "mishap-detail.tsx"],
@@ -42,7 +42,6 @@
     "/agents": "settings.tsx",
     "/bench": "bench.tsx",
     "/board": "board-tabs.tsx",
-    "/changes": "changes.tsx",
     "/choices": "kaizen.tsx",
     "/config": "settings.tsx",
     "/cost": "cost-tabs.tsx",
@@ -51,6 +50,7 @@
     "/flows": "flows.tsx",
     "/health": "health-tabs.tsx",
     "/health/held": "held-detail.tsx",
+    "/history": "history.tsx",
     "/inbox": "inbox.tsx",
     "/kaizen": "kaizen.tsx",
     "/kaizen/mishaps": "mishap-detail.tsx",

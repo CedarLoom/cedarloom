@@ -4,7 +4,7 @@ import {
   target,
   accessible,
   type Reply,
-  changesWith,
+  viewWith,
   compared,
   machine,
   accessibleIn,
@@ -30,7 +30,7 @@ const featuresTab = async (
   const sent: unknown[] = [];
   let current = initial;
   const next = [...replies];
-  await changesWith(
+  await viewWith(
     page,
     {
       'GET /api/features': () => [200, current],
@@ -51,7 +51,7 @@ const featuresTab = async (
 const settingsWith = async (page: Page, answers: Reply[]): Promise<unknown[]> => {
   const sent: unknown[] = [];
   const post = (): Reply => answers.shift() ?? [500, {}];
-  await changesWith(page, { 'GET /api/settings': () => [200, settingsRead], 'POST /api/settings': post }, '/settings');
+  await viewWith(page, { 'GET /api/settings': () => [200, settingsRead], 'POST /api/settings': post }, '/settings');
   page.on('request', (request) => {
     if (request.method() === 'POST') sent.push(request.postDataJSON());
   });
@@ -105,7 +105,7 @@ const editableConfig = async (
 ): Promise<{ path: string; body: unknown }[]> => {
   const sent: { path: string; body: unknown }[] = [];
   const rows: EditableRow[] = structuredClone(initial);
-  await changesWith(
+  await viewWith(
     page,
     {
       'GET /api/config': () => [200, { rows }],
@@ -318,7 +318,7 @@ test('the features tab of Settings asks for confirmation before turning off a se
 test('settings: All settings shows the settings of a scope, with the config that decides each and its secrets hidden', async ({
   page,
 }) => {
-  await changesWith(page, { 'GET /api/settings': () => [200, settingsRead] }, '/settings');
+  await viewWith(page, { 'GET /api/settings': () => [200, settingsRead] }, '/settings');
   await expect(page.getByRole('tab', { selected: true })).toHaveText('All settings');
   await expect(page.getByRole('tab')).toHaveText([
     'All settings',
@@ -354,7 +354,7 @@ test('settings: the repository picked reads its clone, and without one only the 
     { repo: 'acme/app', paused: false, clone: '/home/sam/src/app' },
     { repo: 'acme/site', paused: false, clone: null },
   ];
-  await changesWith(
+  await viewWith(
     page,
     {
       'GET /api/watcher/repos': () => [200, { repos, findings: [] }],
@@ -418,7 +418,7 @@ test('settings: a change that affects security asks first, then says it is saved
 });
 
 test('settings: /config and /agents lead to their tabs of Settings', async ({ page }) => {
-  await changesWith(
+  await viewWith(
     page,
     { 'GET /api/config': () => [200, compared], 'GET /api/agents': () => [200, agents] },
     '/config',
@@ -522,7 +522,7 @@ test('the Config tab applies structured set targets with null resets and scopes 
 
 test('the view of agents edits model roles in the picked config layer', async ({ page }) => {
   const sent: [string, unknown][] = [];
-  await changesWith(
+  await viewWith(
     page,
     {
       'GET /api/agents': () => [200, agents],
@@ -564,7 +564,7 @@ test('the Shortcuts view pauses a repository, shows the log lines while the stat
 }) => {
   let sent: unknown;
   let paused = false;
-  await changesWith(
+  await viewWith(
     page,
     {
       ...machine,
@@ -610,7 +610,7 @@ test('the needs-owner search of Shortcuts asks again when the repositories read 
     const asked = new URL(request.url());
     if (asked.pathname === '/api/needs-owner') owners.push(asked.searchParams.getAll('owner'));
   });
-  await changesWith(
+  await viewWith(
     page,
     {
       ...machine,
@@ -635,7 +635,7 @@ test('a paused repository on Shortcuts shows Paused and only Resume, then Active
   page,
 }) => {
   let paused = true;
-  await changesWith(
+  await viewWith(
     page,
     {
       ...machine,
@@ -664,7 +664,7 @@ test('a pause whose read of the repositories anew failed offers Resume beside Pa
     params: { command: 'cedarloom watch list --json', exitCode: 1, message: null },
   };
   let headers: Record<string, string> | undefined;
-  await changesWith(
+  await viewWith(
     page,
     {
       ...machine,

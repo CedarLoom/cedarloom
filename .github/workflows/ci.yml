@@ -45,7 +45,7 @@ jobs:
     permissions: { security-events: write, contents: read, actions: read }
     uses: LandinHaus/workflows/.github/workflows/codeql.yml@494eb98ad8c94c0f2d027220eb9316ea80ca8641 # v0.15.0
     with:
-      languages: '["actions", "javascript-typescript", "python"]'
+      languages: '["actions", "javascript-typescript"]'
       queries: security-and-quality
 
   # A schema of the CLI's JSON contract removed, or changed beyond new fields and annotations, needs the title marked breaking,

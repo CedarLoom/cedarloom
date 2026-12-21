@@ -18,7 +18,7 @@ import {
   AccountsReport,
 } from '@cedarloom/core';
 import { type Exec } from './command-runner.ts';
-import type { Opened } from './store.ts';
+import type { Opened } from './opened.ts';
 import { printed, document, whole, capabilities } from './command-output.ts';
 
 /** The mishap log by cause with the date and repository of each Seen line, from `cedarloom mishaps --json`. */

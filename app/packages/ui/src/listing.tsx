@@ -6,15 +6,12 @@ import { text } from './message.ts';
 
 type Column =
   | 'pick'
+  | 'actor'
+  | 'action'
+  | 'started'
   | 'check'
   | 'status'
   | 'run'
-  | 'change'
-  | 'action'
-  | 'subject'
-  | 'started'
-  | 'operation'
-  | 'path'
   | 'setting'
   | 'suggested'
   | 'actual'
@@ -145,8 +142,6 @@ type Column =
   | 'findings'
   | 'freshness'
   | 'size'
-  | 'latest'
-  | 'changes'
   | 'template'
   | 'failure_rate'
   | 'average';

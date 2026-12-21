@@ -1,7 +1,7 @@
 import { extractCliVersion, type Finding, PrintedVersion, type Refusal } from '@cedarloom/core';
 import { z } from 'zod';
 import { type Exec, type Executed, stoppedEarly } from './command-runner.ts';
-import type { Opened } from './store.ts';
+import type { Opened } from './opened.ts';
 
 type Command = Parameters<Exec>[0];
 

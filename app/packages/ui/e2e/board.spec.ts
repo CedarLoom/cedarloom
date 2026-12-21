@@ -5,7 +5,7 @@ import {
   accessible,
   opened,
   type Reply,
-  changesWith,
+  viewWith,
   ownerSteps,
   machine,
   start,
@@ -36,7 +36,7 @@ const capBoard = async (page: Page, answers: [number, unknown][]) => {
     })),
     pullRequests: overview.pullRequests.map((pull) => Object.assign({}, pull, { capped: true })),
   };
-  await changesWith(
+  await viewWith(
     page,
     {
       ...machine,
@@ -55,7 +55,7 @@ const capBoard = async (page: Page, answers: [number, unknown][]) => {
 test('hover, focus and filter clicks keep the factory map and board matrix controls in place', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
   await page.setViewportSize({ width: 1440, height: 900 });
-  await changesWith(page, { ...machine, ...dashboards, 'GET /api/tasks': () => [200, { tasks: homeTasks }] }, '/');
+  await viewWith(page, { ...machine, ...dashboards, 'GET /api/tasks': () => [200, { tasks: homeTasks }] }, '/');
   const factory = page.locator('section[aria-labelledby="factory-heading"]');
   const card = factory.locator('.factory-card');
   await expect(card).toContainText('All repositories.');
@@ -98,7 +98,7 @@ test('the work board shows the repository by state matrix, squares, side panel, 
     ...queue,
     starts: queue.starts.map((started) => ({ ...started, held: started.held ?? 'held: no room under the worker cap' })),
   };
-  await changesWith(page, { ...machine, ...dashboards, 'GET /api/queue': () => [200, held] }, '/board');
+  await viewWith(page, { ...machine, ...dashboards, 'GET /api/queue': () => [200, held] }, '/board');
   const panel = page.getByRole('main');
   const table = panel.getByRole('table', { name: 'Tasks by repository and state' });
   await expect(table.getByRole('columnheader')).toHaveText([
@@ -130,7 +130,7 @@ test('the work board shows the repository by state matrix, squares, side panel, 
 test('the work board shows its matrix before the owner steps arrive', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
   const todo = Promise.withResolvers<void>();
-  await changesWith(
+  await viewWith(
     page,
     {
       ...machine,
@@ -150,7 +150,7 @@ test('the work board shows its matrix before the owner steps arrive', async ({ p
 
 test('the work board keeps its matrix when the owner steps fail to load', async ({ page }) => {
   const todo = Promise.withResolvers<void>();
-  await changesWith(
+  await viewWith(
     page,
     { ...machine, ...dashboards, 'GET /api/todo': async () => todo.promise.then(() => [503, {}]) },
     '/board',
@@ -167,7 +167,7 @@ test('Owner steps after Board answers from the cache while it asks again in the 
   let asked = 0;
   // After the first answer, the owner steps never arrive.
   const held = new Promise<Reply>(() => undefined);
-  await changesWith(
+  await viewWith(
     page,
     {
       ...machine,
@@ -293,7 +293,7 @@ test('the Queue view sets and clears the override of one step with a vendor, a m
   let texts: string[] = [];
   const overrides = (): [number, unknown] => overridesOf(texts);
   const sent: unknown[] = [];
-  await changesWith(
+  await viewWith(
     page,
     {
       ...dashboards,
@@ -338,7 +338,7 @@ test('the Queue view moves local entries to the top or the bottom with the queue
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
   const sent: unknown[] = [];
   const reordered = { ...queue, unreached: [] };
-  await changesWith(page, { ...dashboards, 'POST /api/queue/move': () => [200, reordered] }, '/board?tab=queue');
+  await viewWith(page, { ...dashboards, 'POST /api/queue/move': () => [200, reordered] }, '/board?tab=queue');
   page.on('request', (request) => {
     if (request.method() === 'POST') sent.push(request.postDataJSON());
   });
@@ -375,7 +375,7 @@ test('the Queue view renders a sortable, filterable table with state pills', asy
     unreached: [],
     findings: [],
   };
-  await changesWith(page, { ...dashboards, 'GET /api/queue': () => [200, multi] }, '/board?tab=queue');
+  await viewWith(page, { ...dashboards, 'GET /api/queue': () => [200, multi] }, '/board?tab=queue');
   const panel = page.getByRole('main');
   const table = panel.getByRole('table').first();
   await expect(table.getByRole('columnheader')).toHaveText([
@@ -401,19 +401,13 @@ test('the Queue view renders a sortable, filterable table with state pills', asy
   await accessibleInBoth(page);
 });
 
-test('each of Changes, Queue and Bench explains an empty view and what fills it', async ({ page }) => {
-  await changesWith(page, {
+test('each of Queue and Bench explains an empty view and what fills it', async ({ page }) => {
+  await viewWith(page, {
     ...dashboards,
-    'GET /api/changes': () => [200, { changes: [], repo: 'acme/app' }],
     'GET /api/queue': () => [200, { ...queue, starts: [] }],
     'GET /api/bench': () => [200, { runs: [], state: null, findings: [] }],
   });
   const panel = page.getByRole('main');
-  await expect(panel.getByRole('link', { name: /Web UI/ })).toHaveAttribute(
-    'href',
-    'https://cedarloom.github.io/cedarloom/app/web-ui#changes',
-  );
-  await accessibleInBoth(page);
   await page.goto(new URL('/board?tab=queue', target.url).href);
   // The empty start order sits under its heading, above the unreached entry.
   await expect(panel.getByRole('heading', { level: 2 })).toHaveText([
@@ -429,7 +423,7 @@ test('each of Changes, Queue and Bench explains an empty view and what fills it'
 
 test('the Queue view offers no move for the only entry of the local queue', async ({ page }) => {
   const one = { ...queue, starts: queue.starts.slice(0, 2), unreached: [] };
-  await changesWith(page, { ...dashboards, 'GET /api/queue': () => [200, one] }, '/board?tab=queue');
+  await viewWith(page, { ...dashboards, 'GET /api/queue': () => [200, one] }, '/board?tab=queue');
   const panel = page.getByRole('main');
   await expect(panel.getByRole('button', { name: 'To top: acme/app#14' })).toBeDisabled();
   await expect(panel.getByRole('button', { name: 'To bottom: acme/app#14' })).toBeDisabled();
@@ -438,7 +432,7 @@ test('the Queue view offers no move for the only entry of the local queue', asyn
 test('the Config and Owner steps views show what cedarloom prints, with editable settings and copyable commands', async ({
   page,
 }) => {
-  await changesWith(page, machine, '/config');
+  await viewWith(page, machine, '/config');
   const monitor = page.getByRole('group', { name: 'features.monitor' });
   await expect(monitor.getByRole('switch', { name: 'features.monitor' })).toBeChecked();
   await expect(monitor.getByRole('button', { name: 'Set recommended for features.monitor' })).toBeVisible();
@@ -467,7 +461,7 @@ test('an Owner step with an open question posts the pressed option as the answer
       ],
     },
   };
-  await changesWith(
+  await viewWith(
     page,
     {
       ...machine,
@@ -499,7 +493,7 @@ test('an Owner step shows a refused answer in its row and reads the steps again'
   const newer = { id: 'IC_kwDOA1c3', options: [{ letter: 'A', label: 'Start on Monday' }] };
   let question = first;
   const command = 'cedarloom answer acme/docs#9 A --question IC_kwDOA1b2';
-  await changesWith(
+  await viewWith(
     page,
     {
       ...machine,

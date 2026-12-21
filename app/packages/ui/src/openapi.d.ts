@@ -41,7 +41,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -84,7 +84,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -135,7 +135,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -188,345 +188,13 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
     };
     put?: never;
     post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/changes': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: {
-      parameters: {
-        query: {
-          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
-          clone: string;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['ChangeList'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['ApplyRefusal'];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/changes/{id}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: {
-      parameters: {
-        query: {
-          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
-          clone: string;
-        };
-        header?: never;
-        path: {
-          id: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Change'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['ApplyRefusal'];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/changes/{id}/diff': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: {
-      parameters: {
-        query: {
-          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
-          clone: string;
-        };
-        header?: never;
-        path: {
-          id: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['ChangeDiff'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['ApplyRefusal'];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/changes/{id}/undo': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: {
-      parameters: {
-        query: {
-          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
-          clone: string;
-        };
-        header?: never;
-        path: {
-          id: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['UndoPreview'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['ApplyRefusal'];
-          };
-        };
-      };
-    };
-    put?: never;
-    post: {
-      parameters: {
-        query: {
-          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
-          clone: string;
-        };
-        header?: never;
-        path: {
-          id: string;
-        };
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          'application/json': components['schemas']['UndoApplyInput'];
-        };
-      };
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['UndoApplied'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['ApplyRefusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['ApplyRefusal'];
-          };
-        };
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/changes/settle': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: {
-      parameters: {
-        query: {
-          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
-          clone: string;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Settled'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['ApplyRefusal'];
-          };
-        };
-      };
-    };
     delete?: never;
     options?: never;
     head?: never;
@@ -576,7 +244,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -632,7 +300,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -694,7 +362,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -748,7 +416,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -812,7 +480,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -874,7 +542,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -935,7 +603,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -990,7 +658,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -1054,7 +722,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -1112,7 +780,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -1170,7 +838,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -1230,7 +898,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -1281,7 +949,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -1334,7 +1002,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -1393,7 +1061,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -1450,7 +1118,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -1509,7 +1177,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -1568,7 +1236,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -1627,7 +1295,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -1687,7 +1355,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -1741,7 +1409,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -1803,7 +1471,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -1863,7 +1531,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -1916,7 +1584,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -1977,7 +1645,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -2032,7 +1700,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -2092,7 +1760,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -2143,7 +1811,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -2196,7 +1864,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -2255,7 +1923,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -2306,7 +1974,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -2359,7 +2027,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -2412,7 +2080,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -2465,7 +2133,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -2518,7 +2186,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -2574,7 +2242,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -2627,7 +2295,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -2680,7 +2348,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -2733,7 +2401,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -2786,7 +2454,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -2841,7 +2509,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -2896,7 +2564,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -2953,7 +2621,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -3010,7 +2678,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -3067,7 +2735,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -3124,7 +2792,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -3175,7 +2843,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -3230,7 +2898,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -3287,7 +2955,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -3343,7 +3011,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -3400,7 +3068,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -3455,7 +3123,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -3512,7 +3180,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -3567,7 +3235,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -3620,7 +3288,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -3675,7 +3343,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -3734,7 +3402,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -3785,7 +3453,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -3844,7 +3512,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -3901,7 +3569,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -3958,7 +3626,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -4009,7 +3677,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -4062,7 +3730,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -4105,7 +3773,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -4156,7 +3824,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -4199,7 +3867,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -4252,7 +3920,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -4305,7 +3973,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -4360,7 +4028,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -4419,7 +4087,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -4476,7 +4144,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -4532,7 +4200,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -4588,7 +4256,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -4645,7 +4313,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -4707,7 +4375,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -4767,7 +4435,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -4827,7 +4495,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -4887,7 +4555,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -4938,7 +4606,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -4997,7 +4665,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -5054,7 +4722,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -5107,7 +4775,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -5164,7 +4832,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -5223,7 +4891,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -5277,7 +4945,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -5320,7 +4988,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -5374,7 +5042,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -5436,7 +5104,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -5490,7 +5158,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -5536,7 +5204,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -5587,7 +5255,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -5640,7 +5308,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -5693,7 +5361,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -5746,7 +5414,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -5799,7 +5467,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -5854,7 +5522,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -5907,7 +5575,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -5966,7 +5634,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -6017,7 +5685,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
@@ -6076,13 +5744,127 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ApplyRefusal'];
+            'application/json': components['schemas']['Refusal'];
           };
         };
       };
     };
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/history': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          since: '24h' | '7d' | '30d';
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['History'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/history/revert': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['HistoryRevertInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              output: string;
+            };
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
     delete?: never;
     options?: never;
     head?: never;
@@ -6108,11 +5890,6 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
           | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -6134,8 +5911,6 @@ export interface components {
           | 'bench.state-unreadable'
           | 'bench.truncated'
           | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -6178,23 +5953,11 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
           | 'journal.unreadable'
           | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -6205,814 +5968,8 @@ export interface components {
           | 'setting.file'
           | 'setting.size'
           | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
           | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
-        /** @enum {string} */
-        severity: 'error' | 'warning' | 'info';
-        params: {
-          [key: string]: string | number | boolean | null | string[];
-        };
-      }[];
-    };
-    ChangeListInput: {
-      changes: {
-        id: string;
-        /** @enum {string} */
-        kind: 'apply' | 'undo';
-        /** @enum {string} */
-        action:
-          | 'workflow.new'
-          | 'workflow.edit'
-          | 'workflow.generate'
-          | 'workflow.off'
-          | 'workflow.on'
-          | 'bot.install'
-          | 'bot.snapshot'
-          | 'bot.restore'
-          | 'undo';
-        subject: string | null;
-        /** @enum {string} */
-        status: 'running' | 'done' | 'failed' | 'interrupted';
-        /** Format: date-time */
-        startedAt: string;
-        endedAt: string | null;
-        undoes: string | null;
-        undoneBy: string | null;
-      }[];
-      repo: string;
-    };
-    ChangeInput: {
-      id: string;
-      /** @enum {string} */
-      kind: 'apply' | 'undo';
-      /** @enum {string} */
-      action:
-        | 'workflow.new'
-        | 'workflow.edit'
-        | 'workflow.generate'
-        | 'workflow.off'
-        | 'workflow.on'
-        | 'bot.install'
-        | 'bot.snapshot'
-        | 'bot.restore'
-        | 'undo';
-      subject: string | null;
-      /** @enum {string} */
-      status: 'running' | 'done' | 'failed' | 'interrupted';
-      /** Format: date-time */
-      startedAt: string;
-      endedAt: string | null;
-      undoes: string | null;
-      undoneBy: string | null;
-      planHash: string;
-      operations: (
-        | {
-            /** @constant */
-            kind: 'create';
-            path: string;
-            beforeHash: null;
-            afterHash: string;
-            /** @enum {string} */
-            status: 'pending' | 'done' | 'failed' | 'settled' | 'untouched';
-            entries:
-              | {
-                  /** Format: starts_with */
-                  pointer: string;
-                  value: components['schemas']['JsonValueInput'];
-                  before?: components['schemas']['JsonValueInput'];
-                }[]
-              | null;
-            mode: number | null;
-            madeFolders: number;
-          }
-        | {
-            /** @constant */
-            kind: 'replace';
-            path: string;
-            beforeHash: string;
-            afterHash: string;
-            /** @enum {string} */
-            status: 'pending' | 'done' | 'failed' | 'settled' | 'untouched';
-            entries:
-              | {
-                  /** Format: starts_with */
-                  pointer: string;
-                  value: components['schemas']['JsonValueInput'];
-                  before?: components['schemas']['JsonValueInput'];
-                }[]
-              | null;
-            mode: number | null;
-            madeFolders: number;
-          }
-        | {
-            /** @constant */
-            kind: 'delete';
-            path: string;
-            beforeHash: string;
-            afterHash: null;
-            /** @enum {string} */
-            status: 'pending' | 'done' | 'failed' | 'settled' | 'untouched';
-            entries:
-              | {
-                  /** Format: starts_with */
-                  pointer: string;
-                  value: components['schemas']['JsonValueInput'];
-                  before?: components['schemas']['JsonValueInput'];
-                }[]
-              | null;
-            mode: number | null;
-            madeFolders: number;
-          }
-      )[];
-      generatedFrom: {
-        name: string;
-        definition: string;
-      }[];
-    };
-    ChangeDiffInput: {
-      steps: (
-        | {
-            path: string;
-            diff: string;
-          }
-        | {
-            path: string;
-            /** @enum {string} */
-            withheld: 'credentials' | 'unwritten' | 'missing' | 'oversized';
-          }
-      )[];
-    };
-    UndoPreviewInput: {
-      planHash: string | null;
-      plan: {
-        planHash: string;
-        operations: (
-          | {
-              /** @constant */
-              kind: 'create';
-              path: string;
-              beforeHash: null;
-              afterHash: string;
-              before: null;
-              after: string;
-            }
-          | {
-              /** @constant */
-              kind: 'replace';
-              path: string;
-              beforeHash: string;
-              afterHash: string;
-              before: string;
-              after: string;
-            }
-          | {
-              /** @constant */
-              kind: 'delete';
-              path: string;
-              beforeHash: string;
-              afterHash: null;
-              before: string;
-              after: null;
-            }
-        )[];
-        skipped: {
-          /** @enum {string} */
-          code:
-            | 'api.bad-fields'
-            | 'api.bad-request'
-            | 'api.internal'
-            | 'api.not-found'
-            | 'apply.backup-failed'
-            | 'apply.no-hard-links'
-            | 'apply.recovered'
-            | 'apply.unsettled'
-            | 'apply.write-mismatch'
-            | 'artifact.unknown'
-            | 'attention.check-failed'
-            | 'attention.check-warned'
-            | 'attention.choices-critical'
-            | 'attention.choices-made'
-            | 'attention.clear'
-            | 'attention.job-capped'
-            | 'attention.job-set-aside'
-            | 'attention.owner-step'
-            | 'attention.poll-stale'
-            | 'attention.pull-needs-owner'
-            | 'attention.task-gave-up'
-            | 'attention.usage-near'
-            | 'attention.verdict'
-            | 'attention.watcher-restarted'
-            | 'attention.watcher-stopped'
-            | 'bench.no-suggestion'
-            | 'bench.running'
-            | 'bench.state-unreadable'
-            | 'bench.truncated'
-            | 'bench.unreadable'
-            | 'change.already-undone'
-            | 'change.not-found'
-            | 'cli.bad-value'
-            | 'cli.flag-conflict'
-            | 'cli.internal'
-            | 'cli.mismatch'
-            | 'cli.missing-argument'
-            | 'cli.surplus-argument'
-            | 'cli.unknown-flag'
-            | 'command.failed'
-            | 'command.missing'
-            | 'command.partial'
-            | 'command.shape'
-            | 'command.stopped'
-            | 'command.unreadable'
-            | 'config.feature'
-            | 'config.refused'
-            | 'config.scope'
-            | 'extension.action-long'
-            | 'extension.action-short'
-            | 'extension.action-size'
-            | 'extension.action-unconfirmed'
-            | 'extension.action-unknown'
-            | 'extension.ambiguous'
-            | 'extension.catalog-unknown'
-            | 'extension.commit-changed'
-            | 'extension.confirm-id'
-            | 'extension.data'
-            | 'extension.grant-unknown'
-            | 'extension.id-mismatch'
-            | 'extension.id-mismatch-kept'
-            | 'extension.installed'
-            | 'extension.kind'
-            | 'extension.not-installed'
-            | 'extension.run-not-asking'
-            | 'extension.run-unknown'
-            | 'extension.runs-busy'
-            | 'extension.setting-unknown'
-            | 'extension.unapproved'
-            | 'extension.unknown'
-            | 'flow.conflict'
-            | 'flow.invalid'
-            | 'flow.size'
-            | 'flow.unknown'
-            | 'journal.unreadable'
-            | 'node.version-unsupported'
-            | 'plan.file-changed'
-            | 'plan.folder-denied'
-            | 'plan.name-not-portable'
-            | 'plan.name-too-long'
-            | 'plan.not-text'
-            | 'plan.path-nested'
-            | 'plan.path-outside-roots'
-            | 'plan.path-through-file'
-            | 'plan.spelling-clash'
-            | 'plan.stale'
-            | 'plan.symlink'
-            | 'plan.text-mismatch'
-            | 'project.clone-unknown'
-            | 'project.path-unresolvable'
-            | 'recovery.skipped'
-            | 'server.listen-failed'
-            | 'server.port-in-use'
-            | 'session.cookie'
-            | 'session.csrf'
-            | 'session.host'
-            | 'session.origin'
-            | 'session.token'
-            | 'setting.file'
-            | 'setting.size'
-            | 'setting.unknown'
-            | 'store.locked'
-            | 'store.unreadable'
-            | 'store.version-unsupported'
-            | 'trigger.refused'
-            | 'trigger.unknown'
-            | 'undo.backup-changed'
-            | 'undo.backup-missing'
-            | 'undo.file-changed'
-            | 'undo.replaced'
-            | 'undo.result-kept'
-            | 'undo.unsettled';
-          /** @enum {string} */
-          severity: 'error' | 'warning' | 'info';
-          params: {
-            [key: string]: string | number | boolean | null | string[];
-          };
-        }[];
-      } | null;
-      refusals: {
-        /** @enum {string} */
-        code:
-          | 'api.bad-fields'
-          | 'api.bad-request'
-          | 'api.internal'
-          | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
-          | 'artifact.unknown'
-          | 'attention.check-failed'
-          | 'attention.check-warned'
-          | 'attention.choices-critical'
-          | 'attention.choices-made'
-          | 'attention.clear'
-          | 'attention.job-capped'
-          | 'attention.job-set-aside'
-          | 'attention.owner-step'
-          | 'attention.poll-stale'
-          | 'attention.pull-needs-owner'
-          | 'attention.task-gave-up'
-          | 'attention.usage-near'
-          | 'attention.verdict'
-          | 'attention.watcher-restarted'
-          | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
-          | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
-          | 'cli.bad-value'
-          | 'cli.flag-conflict'
-          | 'cli.internal'
-          | 'cli.mismatch'
-          | 'cli.missing-argument'
-          | 'cli.surplus-argument'
-          | 'cli.unknown-flag'
-          | 'command.failed'
-          | 'command.missing'
-          | 'command.partial'
-          | 'command.shape'
-          | 'command.stopped'
-          | 'command.unreadable'
-          | 'config.feature'
-          | 'config.refused'
-          | 'config.scope'
-          | 'extension.action-long'
-          | 'extension.action-short'
-          | 'extension.action-size'
-          | 'extension.action-unconfirmed'
-          | 'extension.action-unknown'
-          | 'extension.ambiguous'
-          | 'extension.catalog-unknown'
-          | 'extension.commit-changed'
-          | 'extension.confirm-id'
-          | 'extension.data'
-          | 'extension.grant-unknown'
-          | 'extension.id-mismatch'
-          | 'extension.id-mismatch-kept'
-          | 'extension.installed'
-          | 'extension.kind'
-          | 'extension.not-installed'
-          | 'extension.run-not-asking'
-          | 'extension.run-unknown'
-          | 'extension.runs-busy'
-          | 'extension.setting-unknown'
-          | 'extension.unapproved'
-          | 'extension.unknown'
-          | 'flow.conflict'
-          | 'flow.invalid'
-          | 'flow.size'
-          | 'flow.unknown'
-          | 'journal.unreadable'
-          | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
-          | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
-          | 'server.listen-failed'
-          | 'server.port-in-use'
-          | 'session.cookie'
-          | 'session.csrf'
-          | 'session.host'
-          | 'session.origin'
-          | 'session.token'
-          | 'setting.file'
-          | 'setting.size'
-          | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
-          | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
-        params: {
-          [key: string]: string | number | boolean | null | string[];
-        };
-      }[];
-      findings: {
-        /** @enum {string} */
-        code:
-          | 'api.bad-fields'
-          | 'api.bad-request'
-          | 'api.internal'
-          | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
-          | 'artifact.unknown'
-          | 'attention.check-failed'
-          | 'attention.check-warned'
-          | 'attention.choices-critical'
-          | 'attention.choices-made'
-          | 'attention.clear'
-          | 'attention.job-capped'
-          | 'attention.job-set-aside'
-          | 'attention.owner-step'
-          | 'attention.poll-stale'
-          | 'attention.pull-needs-owner'
-          | 'attention.task-gave-up'
-          | 'attention.usage-near'
-          | 'attention.verdict'
-          | 'attention.watcher-restarted'
-          | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
-          | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
-          | 'cli.bad-value'
-          | 'cli.flag-conflict'
-          | 'cli.internal'
-          | 'cli.mismatch'
-          | 'cli.missing-argument'
-          | 'cli.surplus-argument'
-          | 'cli.unknown-flag'
-          | 'command.failed'
-          | 'command.missing'
-          | 'command.partial'
-          | 'command.shape'
-          | 'command.stopped'
-          | 'command.unreadable'
-          | 'config.feature'
-          | 'config.refused'
-          | 'config.scope'
-          | 'extension.action-long'
-          | 'extension.action-short'
-          | 'extension.action-size'
-          | 'extension.action-unconfirmed'
-          | 'extension.action-unknown'
-          | 'extension.ambiguous'
-          | 'extension.catalog-unknown'
-          | 'extension.commit-changed'
-          | 'extension.confirm-id'
-          | 'extension.data'
-          | 'extension.grant-unknown'
-          | 'extension.id-mismatch'
-          | 'extension.id-mismatch-kept'
-          | 'extension.installed'
-          | 'extension.kind'
-          | 'extension.not-installed'
-          | 'extension.run-not-asking'
-          | 'extension.run-unknown'
-          | 'extension.runs-busy'
-          | 'extension.setting-unknown'
-          | 'extension.unapproved'
-          | 'extension.unknown'
-          | 'flow.conflict'
-          | 'flow.invalid'
-          | 'flow.size'
-          | 'flow.unknown'
-          | 'journal.unreadable'
-          | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
-          | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
-          | 'server.listen-failed'
-          | 'server.port-in-use'
-          | 'session.cookie'
-          | 'session.csrf'
-          | 'session.host'
-          | 'session.origin'
-          | 'session.token'
-          | 'setting.file'
-          | 'setting.size'
-          | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
-          | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
-        /** @enum {string} */
-        severity: 'error' | 'warning' | 'info';
-        params: {
-          [key: string]: string | number | boolean | null | string[];
-        };
-      }[];
-    };
-    UndoApplyInput: {
-      planHash: string;
-    };
-    UndoAppliedInput: {
-      change: {
-        id: string;
-        /** @enum {string} */
-        kind: 'apply' | 'undo';
-        /** @enum {string} */
-        action:
-          | 'workflow.new'
-          | 'workflow.edit'
-          | 'workflow.generate'
-          | 'workflow.off'
-          | 'workflow.on'
-          | 'bot.install'
-          | 'bot.snapshot'
-          | 'bot.restore'
-          | 'undo';
-        subject: string | null;
-        /** @enum {string} */
-        status: 'running' | 'done' | 'failed' | 'interrupted';
-        /** Format: date-time */
-        startedAt: string;
-        endedAt: string | null;
-        undoes: string | null;
-        undoneBy: string | null;
-      };
-      findings: {
-        /** @enum {string} */
-        code:
-          | 'api.bad-fields'
-          | 'api.bad-request'
-          | 'api.internal'
-          | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
-          | 'artifact.unknown'
-          | 'attention.check-failed'
-          | 'attention.check-warned'
-          | 'attention.choices-critical'
-          | 'attention.choices-made'
-          | 'attention.clear'
-          | 'attention.job-capped'
-          | 'attention.job-set-aside'
-          | 'attention.owner-step'
-          | 'attention.poll-stale'
-          | 'attention.pull-needs-owner'
-          | 'attention.task-gave-up'
-          | 'attention.usage-near'
-          | 'attention.verdict'
-          | 'attention.watcher-restarted'
-          | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
-          | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
-          | 'cli.bad-value'
-          | 'cli.flag-conflict'
-          | 'cli.internal'
-          | 'cli.mismatch'
-          | 'cli.missing-argument'
-          | 'cli.surplus-argument'
-          | 'cli.unknown-flag'
-          | 'command.failed'
-          | 'command.missing'
-          | 'command.partial'
-          | 'command.shape'
-          | 'command.stopped'
-          | 'command.unreadable'
-          | 'config.feature'
-          | 'config.refused'
-          | 'config.scope'
-          | 'extension.action-long'
-          | 'extension.action-short'
-          | 'extension.action-size'
-          | 'extension.action-unconfirmed'
-          | 'extension.action-unknown'
-          | 'extension.ambiguous'
-          | 'extension.catalog-unknown'
-          | 'extension.commit-changed'
-          | 'extension.confirm-id'
-          | 'extension.data'
-          | 'extension.grant-unknown'
-          | 'extension.id-mismatch'
-          | 'extension.id-mismatch-kept'
-          | 'extension.installed'
-          | 'extension.kind'
-          | 'extension.not-installed'
-          | 'extension.run-not-asking'
-          | 'extension.run-unknown'
-          | 'extension.runs-busy'
-          | 'extension.setting-unknown'
-          | 'extension.unapproved'
-          | 'extension.unknown'
-          | 'flow.conflict'
-          | 'flow.invalid'
-          | 'flow.size'
-          | 'flow.unknown'
-          | 'journal.unreadable'
-          | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
-          | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
-          | 'server.listen-failed'
-          | 'server.port-in-use'
-          | 'session.cookie'
-          | 'session.csrf'
-          | 'session.host'
-          | 'session.origin'
-          | 'session.token'
-          | 'setting.file'
-          | 'setting.size'
-          | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
-          | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
-        /** @enum {string} */
-        severity: 'error' | 'warning' | 'info';
-        params: {
-          [key: string]: string | number | boolean | null | string[];
-        };
-      }[];
-    };
-    SettledInput: {
-      findings: {
-        /** @enum {string} */
-        code:
-          | 'api.bad-fields'
-          | 'api.bad-request'
-          | 'api.internal'
-          | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
-          | 'artifact.unknown'
-          | 'attention.check-failed'
-          | 'attention.check-warned'
-          | 'attention.choices-critical'
-          | 'attention.choices-made'
-          | 'attention.clear'
-          | 'attention.job-capped'
-          | 'attention.job-set-aside'
-          | 'attention.owner-step'
-          | 'attention.poll-stale'
-          | 'attention.pull-needs-owner'
-          | 'attention.task-gave-up'
-          | 'attention.usage-near'
-          | 'attention.verdict'
-          | 'attention.watcher-restarted'
-          | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
-          | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
-          | 'cli.bad-value'
-          | 'cli.flag-conflict'
-          | 'cli.internal'
-          | 'cli.mismatch'
-          | 'cli.missing-argument'
-          | 'cli.surplus-argument'
-          | 'cli.unknown-flag'
-          | 'command.failed'
-          | 'command.missing'
-          | 'command.partial'
-          | 'command.shape'
-          | 'command.stopped'
-          | 'command.unreadable'
-          | 'config.feature'
-          | 'config.refused'
-          | 'config.scope'
-          | 'extension.action-long'
-          | 'extension.action-short'
-          | 'extension.action-size'
-          | 'extension.action-unconfirmed'
-          | 'extension.action-unknown'
-          | 'extension.ambiguous'
-          | 'extension.catalog-unknown'
-          | 'extension.commit-changed'
-          | 'extension.confirm-id'
-          | 'extension.data'
-          | 'extension.grant-unknown'
-          | 'extension.id-mismatch'
-          | 'extension.id-mismatch-kept'
-          | 'extension.installed'
-          | 'extension.kind'
-          | 'extension.not-installed'
-          | 'extension.run-not-asking'
-          | 'extension.run-unknown'
-          | 'extension.runs-busy'
-          | 'extension.setting-unknown'
-          | 'extension.unapproved'
-          | 'extension.unknown'
-          | 'flow.conflict'
-          | 'flow.invalid'
-          | 'flow.size'
-          | 'flow.unknown'
-          | 'journal.unreadable'
-          | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
-          | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
-          | 'server.listen-failed'
-          | 'server.port-in-use'
-          | 'session.cookie'
-          | 'session.csrf'
-          | 'session.host'
-          | 'session.origin'
-          | 'session.token'
-          | 'setting.file'
-          | 'setting.size'
-          | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
-          | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
+          | 'trigger.unknown';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -7027,11 +5984,6 @@ export interface components {
         | 'api.bad-request'
         | 'api.internal'
         | 'api.not-found'
-        | 'apply.backup-failed'
-        | 'apply.no-hard-links'
-        | 'apply.recovered'
-        | 'apply.unsettled'
-        | 'apply.write-mismatch'
         | 'artifact.unknown'
         | 'attention.check-failed'
         | 'attention.check-warned'
@@ -7053,8 +6005,6 @@ export interface components {
         | 'bench.state-unreadable'
         | 'bench.truncated'
         | 'bench.unreadable'
-        | 'change.already-undone'
-        | 'change.not-found'
         | 'cli.bad-value'
         | 'cli.flag-conflict'
         | 'cli.internal'
@@ -7097,23 +6047,11 @@ export interface components {
         | 'flow.invalid'
         | 'flow.size'
         | 'flow.unknown'
+        | 'history.not-found'
+        | 'history.not-revertable'
         | 'journal.unreadable'
         | 'node.version-unsupported'
-        | 'plan.file-changed'
-        | 'plan.folder-denied'
-        | 'plan.name-not-portable'
-        | 'plan.name-too-long'
-        | 'plan.not-text'
-        | 'plan.path-nested'
-        | 'plan.path-outside-roots'
-        | 'plan.path-through-file'
-        | 'plan.spelling-clash'
-        | 'plan.stale'
-        | 'plan.symlink'
-        | 'plan.text-mismatch'
         | 'project.clone-unknown'
-        | 'project.path-unresolvable'
-        | 'recovery.skipped'
         | 'server.listen-failed'
         | 'server.port-in-use'
         | 'session.cookie'
@@ -7124,140 +6062,11 @@ export interface components {
         | 'setting.file'
         | 'setting.size'
         | 'setting.unknown'
-        | 'store.locked'
-        | 'store.unreadable'
-        | 'store.version-unsupported'
         | 'trigger.refused'
-        | 'trigger.unknown'
-        | 'undo.backup-changed'
-        | 'undo.backup-missing'
-        | 'undo.file-changed'
-        | 'undo.replaced'
-        | 'undo.result-kept'
-        | 'undo.unsettled';
+        | 'trigger.unknown';
       params: {
         [key: string]: string | number | boolean | null | string[];
       };
-    };
-    ApplyRefusalInput: {
-      /** @enum {string} */
-      code:
-        | 'api.bad-fields'
-        | 'api.bad-request'
-        | 'api.internal'
-        | 'api.not-found'
-        | 'apply.backup-failed'
-        | 'apply.no-hard-links'
-        | 'apply.recovered'
-        | 'apply.unsettled'
-        | 'apply.write-mismatch'
-        | 'artifact.unknown'
-        | 'attention.check-failed'
-        | 'attention.check-warned'
-        | 'attention.choices-critical'
-        | 'attention.choices-made'
-        | 'attention.clear'
-        | 'attention.job-capped'
-        | 'attention.job-set-aside'
-        | 'attention.owner-step'
-        | 'attention.poll-stale'
-        | 'attention.pull-needs-owner'
-        | 'attention.task-gave-up'
-        | 'attention.usage-near'
-        | 'attention.verdict'
-        | 'attention.watcher-restarted'
-        | 'attention.watcher-stopped'
-        | 'bench.no-suggestion'
-        | 'bench.running'
-        | 'bench.state-unreadable'
-        | 'bench.truncated'
-        | 'bench.unreadable'
-        | 'change.already-undone'
-        | 'change.not-found'
-        | 'cli.bad-value'
-        | 'cli.flag-conflict'
-        | 'cli.internal'
-        | 'cli.mismatch'
-        | 'cli.missing-argument'
-        | 'cli.surplus-argument'
-        | 'cli.unknown-flag'
-        | 'command.failed'
-        | 'command.missing'
-        | 'command.partial'
-        | 'command.shape'
-        | 'command.stopped'
-        | 'command.unreadable'
-        | 'config.feature'
-        | 'config.refused'
-        | 'config.scope'
-        | 'extension.action-long'
-        | 'extension.action-short'
-        | 'extension.action-size'
-        | 'extension.action-unconfirmed'
-        | 'extension.action-unknown'
-        | 'extension.ambiguous'
-        | 'extension.catalog-unknown'
-        | 'extension.commit-changed'
-        | 'extension.confirm-id'
-        | 'extension.data'
-        | 'extension.grant-unknown'
-        | 'extension.id-mismatch'
-        | 'extension.id-mismatch-kept'
-        | 'extension.installed'
-        | 'extension.kind'
-        | 'extension.not-installed'
-        | 'extension.run-not-asking'
-        | 'extension.run-unknown'
-        | 'extension.runs-busy'
-        | 'extension.setting-unknown'
-        | 'extension.unapproved'
-        | 'extension.unknown'
-        | 'flow.conflict'
-        | 'flow.invalid'
-        | 'flow.size'
-        | 'flow.unknown'
-        | 'journal.unreadable'
-        | 'node.version-unsupported'
-        | 'plan.file-changed'
-        | 'plan.folder-denied'
-        | 'plan.name-not-portable'
-        | 'plan.name-too-long'
-        | 'plan.not-text'
-        | 'plan.path-nested'
-        | 'plan.path-outside-roots'
-        | 'plan.path-through-file'
-        | 'plan.spelling-clash'
-        | 'plan.stale'
-        | 'plan.symlink'
-        | 'plan.text-mismatch'
-        | 'project.clone-unknown'
-        | 'project.path-unresolvable'
-        | 'recovery.skipped'
-        | 'server.listen-failed'
-        | 'server.port-in-use'
-        | 'session.cookie'
-        | 'session.csrf'
-        | 'session.host'
-        | 'session.origin'
-        | 'session.token'
-        | 'setting.file'
-        | 'setting.size'
-        | 'setting.unknown'
-        | 'store.locked'
-        | 'store.unreadable'
-        | 'store.version-unsupported'
-        | 'trigger.refused'
-        | 'trigger.unknown'
-        | 'undo.backup-changed'
-        | 'undo.backup-missing'
-        | 'undo.file-changed'
-        | 'undo.replaced'
-        | 'undo.result-kept'
-        | 'undo.unsettled';
-      params: {
-        [key: string]: string | number | boolean | null | string[];
-      };
-      change?: string;
     };
     ConfigCompareInput: {
       rows: {
@@ -7375,11 +6184,6 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
           | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -7401,8 +6205,6 @@ export interface components {
           | 'bench.state-unreadable'
           | 'bench.truncated'
           | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -7445,23 +6247,11 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
           | 'journal.unreadable'
           | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -7472,17 +6262,8 @@ export interface components {
           | 'setting.file'
           | 'setting.size'
           | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
           | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
+          | 'trigger.unknown';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -7512,11 +6293,6 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
           | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -7538,8 +6314,6 @@ export interface components {
           | 'bench.state-unreadable'
           | 'bench.truncated'
           | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -7582,23 +6356,11 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
           | 'journal.unreadable'
           | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -7609,17 +6371,8 @@ export interface components {
           | 'setting.file'
           | 'setting.size'
           | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
           | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
+          | 'trigger.unknown';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -7646,11 +6399,6 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
           | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -7672,8 +6420,6 @@ export interface components {
           | 'bench.state-unreadable'
           | 'bench.truncated'
           | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -7716,23 +6462,11 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
           | 'journal.unreadable'
           | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -7743,17 +6477,8 @@ export interface components {
           | 'setting.file'
           | 'setting.size'
           | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
           | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
+          | 'trigger.unknown';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -7927,11 +6652,6 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
           | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -7953,8 +6673,6 @@ export interface components {
           | 'bench.state-unreadable'
           | 'bench.truncated'
           | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -7997,23 +6715,11 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
           | 'journal.unreadable'
           | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -8024,17 +6730,8 @@ export interface components {
           | 'setting.file'
           | 'setting.size'
           | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
           | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
+          | 'trigger.unknown';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -8061,11 +6758,6 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
           | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -8087,8 +6779,6 @@ export interface components {
           | 'bench.state-unreadable'
           | 'bench.truncated'
           | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -8131,23 +6821,11 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
           | 'journal.unreadable'
           | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -8158,17 +6836,8 @@ export interface components {
           | 'setting.file'
           | 'setting.size'
           | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
           | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
+          | 'trigger.unknown';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -8690,11 +7359,6 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
           | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -8716,8 +7380,6 @@ export interface components {
           | 'bench.state-unreadable'
           | 'bench.truncated'
           | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -8760,23 +7422,11 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
           | 'journal.unreadable'
           | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -8787,17 +7437,8 @@ export interface components {
           | 'setting.file'
           | 'setting.size'
           | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
           | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
+          | 'trigger.unknown';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -8916,11 +7557,6 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
           | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -8942,8 +7578,6 @@ export interface components {
           | 'bench.state-unreadable'
           | 'bench.truncated'
           | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -8986,23 +7620,11 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
           | 'journal.unreadable'
           | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -9013,17 +7635,8 @@ export interface components {
           | 'setting.file'
           | 'setting.size'
           | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
           | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
+          | 'trigger.unknown';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -9133,11 +7746,6 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
           | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -9159,8 +7767,6 @@ export interface components {
           | 'bench.state-unreadable'
           | 'bench.truncated'
           | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -9203,23 +7809,11 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
           | 'journal.unreadable'
           | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -9230,17 +7824,8 @@ export interface components {
           | 'setting.file'
           | 'setting.size'
           | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
           | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
+          | 'trigger.unknown';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -9396,11 +7981,6 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
           | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -9422,8 +8002,6 @@ export interface components {
           | 'bench.state-unreadable'
           | 'bench.truncated'
           | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -9466,23 +8044,11 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
           | 'journal.unreadable'
           | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -9493,17 +8059,8 @@ export interface components {
           | 'setting.file'
           | 'setting.size'
           | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
           | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
+          | 'trigger.unknown';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -9606,11 +8163,6 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
           | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -9632,8 +8184,6 @@ export interface components {
           | 'bench.state-unreadable'
           | 'bench.truncated'
           | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -9676,23 +8226,11 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
           | 'journal.unreadable'
           | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -9703,17 +8241,8 @@ export interface components {
           | 'setting.file'
           | 'setting.size'
           | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
           | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
+          | 'trigger.unknown';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -9933,11 +8462,6 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
           | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -9959,8 +8483,6 @@ export interface components {
           | 'bench.state-unreadable'
           | 'bench.truncated'
           | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -10003,23 +8525,11 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
           | 'journal.unreadable'
           | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -10030,17 +8540,8 @@ export interface components {
           | 'setting.file'
           | 'setting.size'
           | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
           | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
+          | 'trigger.unknown';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -10401,11 +8902,6 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
           | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -10427,8 +8923,6 @@ export interface components {
           | 'bench.state-unreadable'
           | 'bench.truncated'
           | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -10471,23 +8965,11 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
           | 'journal.unreadable'
           | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -10498,17 +8980,8 @@ export interface components {
           | 'setting.file'
           | 'setting.size'
           | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
           | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
+          | 'trigger.unknown';
         params: {
           [key: string]: string | number | boolean | null | string[];
         };
@@ -10876,11 +9349,6 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
           | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -10902,8 +9370,6 @@ export interface components {
           | 'bench.state-unreadable'
           | 'bench.truncated'
           | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -10946,23 +9412,11 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
           | 'journal.unreadable'
           | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -10973,17 +9427,8 @@ export interface components {
           | 'setting.file'
           | 'setting.size'
           | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
           | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
+          | 'trigger.unknown';
         params: {
           [key: string]: string | number | boolean | null | string[];
         };
@@ -11049,6 +9494,33 @@ export interface components {
     };
     SessionProofInput: {
       proof: string | null;
+    };
+    HistoryInput: {
+      entries: {
+        /** Format: date-time */
+        at: string;
+        /** @enum {string} */
+        kind: 'action' | 'task' | 'choice';
+        /** @enum {string} */
+        actor: 'cli' | 'app' | 'watcher';
+        repo: string | null;
+        command: string;
+        target: string;
+        outcome: string | null;
+        reason: string | null;
+        config: {
+          scope: string;
+          key: string;
+          before: unknown;
+          after: unknown;
+          redacted: boolean;
+        } | null;
+      }[];
+    };
+    HistoryRevertInput: {
+      /** Format: date-time */
+      at: string;
+      target: string;
     };
     __shared: {
       $defs: {
@@ -11116,11 +9588,6 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
           | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -11142,8 +9609,6 @@ export interface components {
           | 'bench.state-unreadable'
           | 'bench.truncated'
           | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -11186,23 +9651,11 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
           | 'journal.unreadable'
           | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -11213,814 +9666,8 @@ export interface components {
           | 'setting.file'
           | 'setting.size'
           | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
           | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
-        /** @enum {string} */
-        severity: 'error' | 'warning' | 'info';
-        params: {
-          [key: string]: string | number | boolean | null | string[];
-        };
-      }[];
-    };
-    ChangeList: {
-      changes: {
-        id: string;
-        /** @enum {string} */
-        kind: 'apply' | 'undo';
-        /** @enum {string} */
-        action:
-          | 'workflow.new'
-          | 'workflow.edit'
-          | 'workflow.generate'
-          | 'workflow.off'
-          | 'workflow.on'
-          | 'bot.install'
-          | 'bot.snapshot'
-          | 'bot.restore'
-          | 'undo';
-        subject: string | null;
-        /** @enum {string} */
-        status: 'running' | 'done' | 'failed' | 'interrupted';
-        /** Format: date-time */
-        startedAt: string;
-        endedAt: string | null;
-        undoes: string | null;
-        undoneBy: string | null;
-      }[];
-      repo: string;
-    };
-    Change: {
-      id: string;
-      /** @enum {string} */
-      kind: 'apply' | 'undo';
-      /** @enum {string} */
-      action:
-        | 'workflow.new'
-        | 'workflow.edit'
-        | 'workflow.generate'
-        | 'workflow.off'
-        | 'workflow.on'
-        | 'bot.install'
-        | 'bot.snapshot'
-        | 'bot.restore'
-        | 'undo';
-      subject: string | null;
-      /** @enum {string} */
-      status: 'running' | 'done' | 'failed' | 'interrupted';
-      /** Format: date-time */
-      startedAt: string;
-      endedAt: string | null;
-      undoes: string | null;
-      undoneBy: string | null;
-      planHash: string;
-      operations: (
-        | {
-            /** @constant */
-            kind: 'create';
-            path: string;
-            beforeHash: null;
-            afterHash: string;
-            /** @enum {string} */
-            status: 'pending' | 'done' | 'failed' | 'settled' | 'untouched';
-            entries:
-              | {
-                  /** Format: starts_with */
-                  pointer: string;
-                  value: components['schemas']['JsonValue'];
-                  before?: components['schemas']['JsonValue'];
-                }[]
-              | null;
-            mode: number | null;
-            madeFolders: number;
-          }
-        | {
-            /** @constant */
-            kind: 'replace';
-            path: string;
-            beforeHash: string;
-            afterHash: string;
-            /** @enum {string} */
-            status: 'pending' | 'done' | 'failed' | 'settled' | 'untouched';
-            entries:
-              | {
-                  /** Format: starts_with */
-                  pointer: string;
-                  value: components['schemas']['JsonValue'];
-                  before?: components['schemas']['JsonValue'];
-                }[]
-              | null;
-            mode: number | null;
-            madeFolders: number;
-          }
-        | {
-            /** @constant */
-            kind: 'delete';
-            path: string;
-            beforeHash: string;
-            afterHash: null;
-            /** @enum {string} */
-            status: 'pending' | 'done' | 'failed' | 'settled' | 'untouched';
-            entries:
-              | {
-                  /** Format: starts_with */
-                  pointer: string;
-                  value: components['schemas']['JsonValue'];
-                  before?: components['schemas']['JsonValue'];
-                }[]
-              | null;
-            mode: number | null;
-            madeFolders: number;
-          }
-      )[];
-      generatedFrom: {
-        name: string;
-        definition: string;
-      }[];
-    };
-    ChangeDiff: {
-      steps: (
-        | {
-            path: string;
-            diff: string;
-          }
-        | {
-            path: string;
-            /** @enum {string} */
-            withheld: 'credentials' | 'unwritten' | 'missing' | 'oversized';
-          }
-      )[];
-    };
-    UndoPreview: {
-      planHash: string | null;
-      plan: {
-        planHash: string;
-        operations: (
-          | {
-              /** @constant */
-              kind: 'create';
-              path: string;
-              beforeHash: null;
-              afterHash: string;
-              before: null;
-              after: string;
-            }
-          | {
-              /** @constant */
-              kind: 'replace';
-              path: string;
-              beforeHash: string;
-              afterHash: string;
-              before: string;
-              after: string;
-            }
-          | {
-              /** @constant */
-              kind: 'delete';
-              path: string;
-              beforeHash: string;
-              afterHash: null;
-              before: string;
-              after: null;
-            }
-        )[];
-        skipped: {
-          /** @enum {string} */
-          code:
-            | 'api.bad-fields'
-            | 'api.bad-request'
-            | 'api.internal'
-            | 'api.not-found'
-            | 'apply.backup-failed'
-            | 'apply.no-hard-links'
-            | 'apply.recovered'
-            | 'apply.unsettled'
-            | 'apply.write-mismatch'
-            | 'artifact.unknown'
-            | 'attention.check-failed'
-            | 'attention.check-warned'
-            | 'attention.choices-critical'
-            | 'attention.choices-made'
-            | 'attention.clear'
-            | 'attention.job-capped'
-            | 'attention.job-set-aside'
-            | 'attention.owner-step'
-            | 'attention.poll-stale'
-            | 'attention.pull-needs-owner'
-            | 'attention.task-gave-up'
-            | 'attention.usage-near'
-            | 'attention.verdict'
-            | 'attention.watcher-restarted'
-            | 'attention.watcher-stopped'
-            | 'bench.no-suggestion'
-            | 'bench.running'
-            | 'bench.state-unreadable'
-            | 'bench.truncated'
-            | 'bench.unreadable'
-            | 'change.already-undone'
-            | 'change.not-found'
-            | 'cli.bad-value'
-            | 'cli.flag-conflict'
-            | 'cli.internal'
-            | 'cli.mismatch'
-            | 'cli.missing-argument'
-            | 'cli.surplus-argument'
-            | 'cli.unknown-flag'
-            | 'command.failed'
-            | 'command.missing'
-            | 'command.partial'
-            | 'command.shape'
-            | 'command.stopped'
-            | 'command.unreadable'
-            | 'config.feature'
-            | 'config.refused'
-            | 'config.scope'
-            | 'extension.action-long'
-            | 'extension.action-short'
-            | 'extension.action-size'
-            | 'extension.action-unconfirmed'
-            | 'extension.action-unknown'
-            | 'extension.ambiguous'
-            | 'extension.catalog-unknown'
-            | 'extension.commit-changed'
-            | 'extension.confirm-id'
-            | 'extension.data'
-            | 'extension.grant-unknown'
-            | 'extension.id-mismatch'
-            | 'extension.id-mismatch-kept'
-            | 'extension.installed'
-            | 'extension.kind'
-            | 'extension.not-installed'
-            | 'extension.run-not-asking'
-            | 'extension.run-unknown'
-            | 'extension.runs-busy'
-            | 'extension.setting-unknown'
-            | 'extension.unapproved'
-            | 'extension.unknown'
-            | 'flow.conflict'
-            | 'flow.invalid'
-            | 'flow.size'
-            | 'flow.unknown'
-            | 'journal.unreadable'
-            | 'node.version-unsupported'
-            | 'plan.file-changed'
-            | 'plan.folder-denied'
-            | 'plan.name-not-portable'
-            | 'plan.name-too-long'
-            | 'plan.not-text'
-            | 'plan.path-nested'
-            | 'plan.path-outside-roots'
-            | 'plan.path-through-file'
-            | 'plan.spelling-clash'
-            | 'plan.stale'
-            | 'plan.symlink'
-            | 'plan.text-mismatch'
-            | 'project.clone-unknown'
-            | 'project.path-unresolvable'
-            | 'recovery.skipped'
-            | 'server.listen-failed'
-            | 'server.port-in-use'
-            | 'session.cookie'
-            | 'session.csrf'
-            | 'session.host'
-            | 'session.origin'
-            | 'session.token'
-            | 'setting.file'
-            | 'setting.size'
-            | 'setting.unknown'
-            | 'store.locked'
-            | 'store.unreadable'
-            | 'store.version-unsupported'
-            | 'trigger.refused'
-            | 'trigger.unknown'
-            | 'undo.backup-changed'
-            | 'undo.backup-missing'
-            | 'undo.file-changed'
-            | 'undo.replaced'
-            | 'undo.result-kept'
-            | 'undo.unsettled';
-          /** @enum {string} */
-          severity: 'error' | 'warning' | 'info';
-          params: {
-            [key: string]: string | number | boolean | null | string[];
-          };
-        }[];
-      } | null;
-      refusals: {
-        /** @enum {string} */
-        code:
-          | 'api.bad-fields'
-          | 'api.bad-request'
-          | 'api.internal'
-          | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
-          | 'artifact.unknown'
-          | 'attention.check-failed'
-          | 'attention.check-warned'
-          | 'attention.choices-critical'
-          | 'attention.choices-made'
-          | 'attention.clear'
-          | 'attention.job-capped'
-          | 'attention.job-set-aside'
-          | 'attention.owner-step'
-          | 'attention.poll-stale'
-          | 'attention.pull-needs-owner'
-          | 'attention.task-gave-up'
-          | 'attention.usage-near'
-          | 'attention.verdict'
-          | 'attention.watcher-restarted'
-          | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
-          | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
-          | 'cli.bad-value'
-          | 'cli.flag-conflict'
-          | 'cli.internal'
-          | 'cli.mismatch'
-          | 'cli.missing-argument'
-          | 'cli.surplus-argument'
-          | 'cli.unknown-flag'
-          | 'command.failed'
-          | 'command.missing'
-          | 'command.partial'
-          | 'command.shape'
-          | 'command.stopped'
-          | 'command.unreadable'
-          | 'config.feature'
-          | 'config.refused'
-          | 'config.scope'
-          | 'extension.action-long'
-          | 'extension.action-short'
-          | 'extension.action-size'
-          | 'extension.action-unconfirmed'
-          | 'extension.action-unknown'
-          | 'extension.ambiguous'
-          | 'extension.catalog-unknown'
-          | 'extension.commit-changed'
-          | 'extension.confirm-id'
-          | 'extension.data'
-          | 'extension.grant-unknown'
-          | 'extension.id-mismatch'
-          | 'extension.id-mismatch-kept'
-          | 'extension.installed'
-          | 'extension.kind'
-          | 'extension.not-installed'
-          | 'extension.run-not-asking'
-          | 'extension.run-unknown'
-          | 'extension.runs-busy'
-          | 'extension.setting-unknown'
-          | 'extension.unapproved'
-          | 'extension.unknown'
-          | 'flow.conflict'
-          | 'flow.invalid'
-          | 'flow.size'
-          | 'flow.unknown'
-          | 'journal.unreadable'
-          | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
-          | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
-          | 'server.listen-failed'
-          | 'server.port-in-use'
-          | 'session.cookie'
-          | 'session.csrf'
-          | 'session.host'
-          | 'session.origin'
-          | 'session.token'
-          | 'setting.file'
-          | 'setting.size'
-          | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
-          | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
-        params: {
-          [key: string]: string | number | boolean | null | string[];
-        };
-      }[];
-      findings: {
-        /** @enum {string} */
-        code:
-          | 'api.bad-fields'
-          | 'api.bad-request'
-          | 'api.internal'
-          | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
-          | 'artifact.unknown'
-          | 'attention.check-failed'
-          | 'attention.check-warned'
-          | 'attention.choices-critical'
-          | 'attention.choices-made'
-          | 'attention.clear'
-          | 'attention.job-capped'
-          | 'attention.job-set-aside'
-          | 'attention.owner-step'
-          | 'attention.poll-stale'
-          | 'attention.pull-needs-owner'
-          | 'attention.task-gave-up'
-          | 'attention.usage-near'
-          | 'attention.verdict'
-          | 'attention.watcher-restarted'
-          | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
-          | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
-          | 'cli.bad-value'
-          | 'cli.flag-conflict'
-          | 'cli.internal'
-          | 'cli.mismatch'
-          | 'cli.missing-argument'
-          | 'cli.surplus-argument'
-          | 'cli.unknown-flag'
-          | 'command.failed'
-          | 'command.missing'
-          | 'command.partial'
-          | 'command.shape'
-          | 'command.stopped'
-          | 'command.unreadable'
-          | 'config.feature'
-          | 'config.refused'
-          | 'config.scope'
-          | 'extension.action-long'
-          | 'extension.action-short'
-          | 'extension.action-size'
-          | 'extension.action-unconfirmed'
-          | 'extension.action-unknown'
-          | 'extension.ambiguous'
-          | 'extension.catalog-unknown'
-          | 'extension.commit-changed'
-          | 'extension.confirm-id'
-          | 'extension.data'
-          | 'extension.grant-unknown'
-          | 'extension.id-mismatch'
-          | 'extension.id-mismatch-kept'
-          | 'extension.installed'
-          | 'extension.kind'
-          | 'extension.not-installed'
-          | 'extension.run-not-asking'
-          | 'extension.run-unknown'
-          | 'extension.runs-busy'
-          | 'extension.setting-unknown'
-          | 'extension.unapproved'
-          | 'extension.unknown'
-          | 'flow.conflict'
-          | 'flow.invalid'
-          | 'flow.size'
-          | 'flow.unknown'
-          | 'journal.unreadable'
-          | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
-          | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
-          | 'server.listen-failed'
-          | 'server.port-in-use'
-          | 'session.cookie'
-          | 'session.csrf'
-          | 'session.host'
-          | 'session.origin'
-          | 'session.token'
-          | 'setting.file'
-          | 'setting.size'
-          | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
-          | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
-        /** @enum {string} */
-        severity: 'error' | 'warning' | 'info';
-        params: {
-          [key: string]: string | number | boolean | null | string[];
-        };
-      }[];
-    };
-    UndoApply: {
-      planHash: string;
-    };
-    UndoApplied: {
-      change: {
-        id: string;
-        /** @enum {string} */
-        kind: 'apply' | 'undo';
-        /** @enum {string} */
-        action:
-          | 'workflow.new'
-          | 'workflow.edit'
-          | 'workflow.generate'
-          | 'workflow.off'
-          | 'workflow.on'
-          | 'bot.install'
-          | 'bot.snapshot'
-          | 'bot.restore'
-          | 'undo';
-        subject: string | null;
-        /** @enum {string} */
-        status: 'running' | 'done' | 'failed' | 'interrupted';
-        /** Format: date-time */
-        startedAt: string;
-        endedAt: string | null;
-        undoes: string | null;
-        undoneBy: string | null;
-      };
-      findings: {
-        /** @enum {string} */
-        code:
-          | 'api.bad-fields'
-          | 'api.bad-request'
-          | 'api.internal'
-          | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
-          | 'artifact.unknown'
-          | 'attention.check-failed'
-          | 'attention.check-warned'
-          | 'attention.choices-critical'
-          | 'attention.choices-made'
-          | 'attention.clear'
-          | 'attention.job-capped'
-          | 'attention.job-set-aside'
-          | 'attention.owner-step'
-          | 'attention.poll-stale'
-          | 'attention.pull-needs-owner'
-          | 'attention.task-gave-up'
-          | 'attention.usage-near'
-          | 'attention.verdict'
-          | 'attention.watcher-restarted'
-          | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
-          | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
-          | 'cli.bad-value'
-          | 'cli.flag-conflict'
-          | 'cli.internal'
-          | 'cli.mismatch'
-          | 'cli.missing-argument'
-          | 'cli.surplus-argument'
-          | 'cli.unknown-flag'
-          | 'command.failed'
-          | 'command.missing'
-          | 'command.partial'
-          | 'command.shape'
-          | 'command.stopped'
-          | 'command.unreadable'
-          | 'config.feature'
-          | 'config.refused'
-          | 'config.scope'
-          | 'extension.action-long'
-          | 'extension.action-short'
-          | 'extension.action-size'
-          | 'extension.action-unconfirmed'
-          | 'extension.action-unknown'
-          | 'extension.ambiguous'
-          | 'extension.catalog-unknown'
-          | 'extension.commit-changed'
-          | 'extension.confirm-id'
-          | 'extension.data'
-          | 'extension.grant-unknown'
-          | 'extension.id-mismatch'
-          | 'extension.id-mismatch-kept'
-          | 'extension.installed'
-          | 'extension.kind'
-          | 'extension.not-installed'
-          | 'extension.run-not-asking'
-          | 'extension.run-unknown'
-          | 'extension.runs-busy'
-          | 'extension.setting-unknown'
-          | 'extension.unapproved'
-          | 'extension.unknown'
-          | 'flow.conflict'
-          | 'flow.invalid'
-          | 'flow.size'
-          | 'flow.unknown'
-          | 'journal.unreadable'
-          | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
-          | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
-          | 'server.listen-failed'
-          | 'server.port-in-use'
-          | 'session.cookie'
-          | 'session.csrf'
-          | 'session.host'
-          | 'session.origin'
-          | 'session.token'
-          | 'setting.file'
-          | 'setting.size'
-          | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
-          | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
-        /** @enum {string} */
-        severity: 'error' | 'warning' | 'info';
-        params: {
-          [key: string]: string | number | boolean | null | string[];
-        };
-      }[];
-    };
-    Settled: {
-      findings: {
-        /** @enum {string} */
-        code:
-          | 'api.bad-fields'
-          | 'api.bad-request'
-          | 'api.internal'
-          | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
-          | 'artifact.unknown'
-          | 'attention.check-failed'
-          | 'attention.check-warned'
-          | 'attention.choices-critical'
-          | 'attention.choices-made'
-          | 'attention.clear'
-          | 'attention.job-capped'
-          | 'attention.job-set-aside'
-          | 'attention.owner-step'
-          | 'attention.poll-stale'
-          | 'attention.pull-needs-owner'
-          | 'attention.task-gave-up'
-          | 'attention.usage-near'
-          | 'attention.verdict'
-          | 'attention.watcher-restarted'
-          | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
-          | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
-          | 'cli.bad-value'
-          | 'cli.flag-conflict'
-          | 'cli.internal'
-          | 'cli.mismatch'
-          | 'cli.missing-argument'
-          | 'cli.surplus-argument'
-          | 'cli.unknown-flag'
-          | 'command.failed'
-          | 'command.missing'
-          | 'command.partial'
-          | 'command.shape'
-          | 'command.stopped'
-          | 'command.unreadable'
-          | 'config.feature'
-          | 'config.refused'
-          | 'config.scope'
-          | 'extension.action-long'
-          | 'extension.action-short'
-          | 'extension.action-size'
-          | 'extension.action-unconfirmed'
-          | 'extension.action-unknown'
-          | 'extension.ambiguous'
-          | 'extension.catalog-unknown'
-          | 'extension.commit-changed'
-          | 'extension.confirm-id'
-          | 'extension.data'
-          | 'extension.grant-unknown'
-          | 'extension.id-mismatch'
-          | 'extension.id-mismatch-kept'
-          | 'extension.installed'
-          | 'extension.kind'
-          | 'extension.not-installed'
-          | 'extension.run-not-asking'
-          | 'extension.run-unknown'
-          | 'extension.runs-busy'
-          | 'extension.setting-unknown'
-          | 'extension.unapproved'
-          | 'extension.unknown'
-          | 'flow.conflict'
-          | 'flow.invalid'
-          | 'flow.size'
-          | 'flow.unknown'
-          | 'journal.unreadable'
-          | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
-          | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
-          | 'server.listen-failed'
-          | 'server.port-in-use'
-          | 'session.cookie'
-          | 'session.csrf'
-          | 'session.host'
-          | 'session.origin'
-          | 'session.token'
-          | 'setting.file'
-          | 'setting.size'
-          | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
-          | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
+          | 'trigger.unknown';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -12035,11 +9682,6 @@ export interface components {
         | 'api.bad-request'
         | 'api.internal'
         | 'api.not-found'
-        | 'apply.backup-failed'
-        | 'apply.no-hard-links'
-        | 'apply.recovered'
-        | 'apply.unsettled'
-        | 'apply.write-mismatch'
         | 'artifact.unknown'
         | 'attention.check-failed'
         | 'attention.check-warned'
@@ -12061,8 +9703,6 @@ export interface components {
         | 'bench.state-unreadable'
         | 'bench.truncated'
         | 'bench.unreadable'
-        | 'change.already-undone'
-        | 'change.not-found'
         | 'cli.bad-value'
         | 'cli.flag-conflict'
         | 'cli.internal'
@@ -12105,23 +9745,11 @@ export interface components {
         | 'flow.invalid'
         | 'flow.size'
         | 'flow.unknown'
+        | 'history.not-found'
+        | 'history.not-revertable'
         | 'journal.unreadable'
         | 'node.version-unsupported'
-        | 'plan.file-changed'
-        | 'plan.folder-denied'
-        | 'plan.name-not-portable'
-        | 'plan.name-too-long'
-        | 'plan.not-text'
-        | 'plan.path-nested'
-        | 'plan.path-outside-roots'
-        | 'plan.path-through-file'
-        | 'plan.spelling-clash'
-        | 'plan.stale'
-        | 'plan.symlink'
-        | 'plan.text-mismatch'
         | 'project.clone-unknown'
-        | 'project.path-unresolvable'
-        | 'recovery.skipped'
         | 'server.listen-failed'
         | 'server.port-in-use'
         | 'session.cookie'
@@ -12132,140 +9760,11 @@ export interface components {
         | 'setting.file'
         | 'setting.size'
         | 'setting.unknown'
-        | 'store.locked'
-        | 'store.unreadable'
-        | 'store.version-unsupported'
         | 'trigger.refused'
-        | 'trigger.unknown'
-        | 'undo.backup-changed'
-        | 'undo.backup-missing'
-        | 'undo.file-changed'
-        | 'undo.replaced'
-        | 'undo.result-kept'
-        | 'undo.unsettled';
+        | 'trigger.unknown';
       params: {
         [key: string]: string | number | boolean | null | string[];
       };
-    };
-    ApplyRefusal: {
-      /** @enum {string} */
-      code:
-        | 'api.bad-fields'
-        | 'api.bad-request'
-        | 'api.internal'
-        | 'api.not-found'
-        | 'apply.backup-failed'
-        | 'apply.no-hard-links'
-        | 'apply.recovered'
-        | 'apply.unsettled'
-        | 'apply.write-mismatch'
-        | 'artifact.unknown'
-        | 'attention.check-failed'
-        | 'attention.check-warned'
-        | 'attention.choices-critical'
-        | 'attention.choices-made'
-        | 'attention.clear'
-        | 'attention.job-capped'
-        | 'attention.job-set-aside'
-        | 'attention.owner-step'
-        | 'attention.poll-stale'
-        | 'attention.pull-needs-owner'
-        | 'attention.task-gave-up'
-        | 'attention.usage-near'
-        | 'attention.verdict'
-        | 'attention.watcher-restarted'
-        | 'attention.watcher-stopped'
-        | 'bench.no-suggestion'
-        | 'bench.running'
-        | 'bench.state-unreadable'
-        | 'bench.truncated'
-        | 'bench.unreadable'
-        | 'change.already-undone'
-        | 'change.not-found'
-        | 'cli.bad-value'
-        | 'cli.flag-conflict'
-        | 'cli.internal'
-        | 'cli.mismatch'
-        | 'cli.missing-argument'
-        | 'cli.surplus-argument'
-        | 'cli.unknown-flag'
-        | 'command.failed'
-        | 'command.missing'
-        | 'command.partial'
-        | 'command.shape'
-        | 'command.stopped'
-        | 'command.unreadable'
-        | 'config.feature'
-        | 'config.refused'
-        | 'config.scope'
-        | 'extension.action-long'
-        | 'extension.action-short'
-        | 'extension.action-size'
-        | 'extension.action-unconfirmed'
-        | 'extension.action-unknown'
-        | 'extension.ambiguous'
-        | 'extension.catalog-unknown'
-        | 'extension.commit-changed'
-        | 'extension.confirm-id'
-        | 'extension.data'
-        | 'extension.grant-unknown'
-        | 'extension.id-mismatch'
-        | 'extension.id-mismatch-kept'
-        | 'extension.installed'
-        | 'extension.kind'
-        | 'extension.not-installed'
-        | 'extension.run-not-asking'
-        | 'extension.run-unknown'
-        | 'extension.runs-busy'
-        | 'extension.setting-unknown'
-        | 'extension.unapproved'
-        | 'extension.unknown'
-        | 'flow.conflict'
-        | 'flow.invalid'
-        | 'flow.size'
-        | 'flow.unknown'
-        | 'journal.unreadable'
-        | 'node.version-unsupported'
-        | 'plan.file-changed'
-        | 'plan.folder-denied'
-        | 'plan.name-not-portable'
-        | 'plan.name-too-long'
-        | 'plan.not-text'
-        | 'plan.path-nested'
-        | 'plan.path-outside-roots'
-        | 'plan.path-through-file'
-        | 'plan.spelling-clash'
-        | 'plan.stale'
-        | 'plan.symlink'
-        | 'plan.text-mismatch'
-        | 'project.clone-unknown'
-        | 'project.path-unresolvable'
-        | 'recovery.skipped'
-        | 'server.listen-failed'
-        | 'server.port-in-use'
-        | 'session.cookie'
-        | 'session.csrf'
-        | 'session.host'
-        | 'session.origin'
-        | 'session.token'
-        | 'setting.file'
-        | 'setting.size'
-        | 'setting.unknown'
-        | 'store.locked'
-        | 'store.unreadable'
-        | 'store.version-unsupported'
-        | 'trigger.refused'
-        | 'trigger.unknown'
-        | 'undo.backup-changed'
-        | 'undo.backup-missing'
-        | 'undo.file-changed'
-        | 'undo.replaced'
-        | 'undo.result-kept'
-        | 'undo.unsettled';
-      params: {
-        [key: string]: string | number | boolean | null | string[];
-      };
-      change?: string;
     };
     ConfigCompare: {
       rows: {
@@ -12383,11 +9882,6 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
           | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -12409,8 +9903,6 @@ export interface components {
           | 'bench.state-unreadable'
           | 'bench.truncated'
           | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -12453,23 +9945,11 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
           | 'journal.unreadable'
           | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -12480,17 +9960,8 @@ export interface components {
           | 'setting.file'
           | 'setting.size'
           | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
           | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
+          | 'trigger.unknown';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -12520,11 +9991,6 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
           | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -12546,8 +10012,6 @@ export interface components {
           | 'bench.state-unreadable'
           | 'bench.truncated'
           | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -12590,23 +10054,11 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
           | 'journal.unreadable'
           | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -12617,17 +10069,8 @@ export interface components {
           | 'setting.file'
           | 'setting.size'
           | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
           | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
+          | 'trigger.unknown';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -12654,11 +10097,6 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
           | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -12680,8 +10118,6 @@ export interface components {
           | 'bench.state-unreadable'
           | 'bench.truncated'
           | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -12724,23 +10160,11 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
           | 'journal.unreadable'
           | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -12751,17 +10175,8 @@ export interface components {
           | 'setting.file'
           | 'setting.size'
           | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
           | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
+          | 'trigger.unknown';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -12935,11 +10350,6 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
           | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -12961,8 +10371,6 @@ export interface components {
           | 'bench.state-unreadable'
           | 'bench.truncated'
           | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -13005,23 +10413,11 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
           | 'journal.unreadable'
           | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -13032,17 +10428,8 @@ export interface components {
           | 'setting.file'
           | 'setting.size'
           | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
           | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
+          | 'trigger.unknown';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -13069,11 +10456,6 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
           | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -13095,8 +10477,6 @@ export interface components {
           | 'bench.state-unreadable'
           | 'bench.truncated'
           | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -13139,23 +10519,11 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
           | 'journal.unreadable'
           | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -13166,17 +10534,8 @@ export interface components {
           | 'setting.file'
           | 'setting.size'
           | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
           | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
+          | 'trigger.unknown';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -13698,11 +11057,6 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
           | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -13724,8 +11078,6 @@ export interface components {
           | 'bench.state-unreadable'
           | 'bench.truncated'
           | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -13768,23 +11120,11 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
           | 'journal.unreadable'
           | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -13795,17 +11135,8 @@ export interface components {
           | 'setting.file'
           | 'setting.size'
           | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
           | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
+          | 'trigger.unknown';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -13924,11 +11255,6 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
           | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -13950,8 +11276,6 @@ export interface components {
           | 'bench.state-unreadable'
           | 'bench.truncated'
           | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -13994,23 +11318,11 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
           | 'journal.unreadable'
           | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -14021,17 +11333,8 @@ export interface components {
           | 'setting.file'
           | 'setting.size'
           | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
           | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
+          | 'trigger.unknown';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -14141,11 +11444,6 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
           | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -14167,8 +11465,6 @@ export interface components {
           | 'bench.state-unreadable'
           | 'bench.truncated'
           | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -14211,23 +11507,11 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
           | 'journal.unreadable'
           | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -14238,17 +11522,8 @@ export interface components {
           | 'setting.file'
           | 'setting.size'
           | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
           | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
+          | 'trigger.unknown';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -14404,11 +11679,6 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
           | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -14430,8 +11700,6 @@ export interface components {
           | 'bench.state-unreadable'
           | 'bench.truncated'
           | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -14474,23 +11742,11 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
           | 'journal.unreadable'
           | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -14501,17 +11757,8 @@ export interface components {
           | 'setting.file'
           | 'setting.size'
           | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
           | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
+          | 'trigger.unknown';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -14622,11 +11869,6 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
           | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -14648,8 +11890,6 @@ export interface components {
           | 'bench.state-unreadable'
           | 'bench.truncated'
           | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -14692,23 +11932,11 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
           | 'journal.unreadable'
           | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -14719,17 +11947,8 @@ export interface components {
           | 'setting.file'
           | 'setting.size'
           | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
           | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
+          | 'trigger.unknown';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -14949,11 +12168,6 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
           | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -14975,8 +12189,6 @@ export interface components {
           | 'bench.state-unreadable'
           | 'bench.truncated'
           | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -15019,23 +12231,11 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
           | 'journal.unreadable'
           | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -15046,17 +12246,8 @@ export interface components {
           | 'setting.file'
           | 'setting.size'
           | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
           | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
+          | 'trigger.unknown';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -15417,11 +12608,6 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
           | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -15443,8 +12629,6 @@ export interface components {
           | 'bench.state-unreadable'
           | 'bench.truncated'
           | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -15487,23 +12671,11 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
           | 'journal.unreadable'
           | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -15514,17 +12686,8 @@ export interface components {
           | 'setting.file'
           | 'setting.size'
           | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
           | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
+          | 'trigger.unknown';
         params: {
           [key: string]: string | number | boolean | null | string[];
         };
@@ -15892,11 +13055,6 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
-          | 'apply.backup-failed'
-          | 'apply.no-hard-links'
-          | 'apply.recovered'
-          | 'apply.unsettled'
-          | 'apply.write-mismatch'
           | 'artifact.unknown'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -15918,8 +13076,6 @@ export interface components {
           | 'bench.state-unreadable'
           | 'bench.truncated'
           | 'bench.unreadable'
-          | 'change.already-undone'
-          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -15962,23 +13118,11 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
           | 'journal.unreadable'
           | 'node.version-unsupported'
-          | 'plan.file-changed'
-          | 'plan.folder-denied'
-          | 'plan.name-not-portable'
-          | 'plan.name-too-long'
-          | 'plan.not-text'
-          | 'plan.path-nested'
-          | 'plan.path-outside-roots'
-          | 'plan.path-through-file'
-          | 'plan.spelling-clash'
-          | 'plan.stale'
-          | 'plan.symlink'
-          | 'plan.text-mismatch'
           | 'project.clone-unknown'
-          | 'project.path-unresolvable'
-          | 'recovery.skipped'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -15989,17 +13133,8 @@ export interface components {
           | 'setting.file'
           | 'setting.size'
           | 'setting.unknown'
-          | 'store.locked'
-          | 'store.unreadable'
-          | 'store.version-unsupported'
           | 'trigger.refused'
-          | 'trigger.unknown'
-          | 'undo.backup-changed'
-          | 'undo.backup-missing'
-          | 'undo.file-changed'
-          | 'undo.replaced'
-          | 'undo.result-kept'
-          | 'undo.unsettled';
+          | 'trigger.unknown';
         params: {
           [key: string]: string | number | boolean | null | string[];
         };
@@ -16065,6 +13200,33 @@ export interface components {
     };
     SessionProof: {
       proof: string | null;
+    };
+    History: {
+      entries: {
+        /** Format: date-time */
+        at: string;
+        /** @enum {string} */
+        kind: 'action' | 'task' | 'choice';
+        /** @enum {string} */
+        actor: 'cli' | 'app' | 'watcher';
+        repo: string | null;
+        command: string;
+        target: string;
+        outcome: string | null;
+        reason: string | null;
+        config: {
+          scope: string;
+          key: string;
+          before: unknown;
+          after: unknown;
+          redacted: boolean;
+        } | null;
+      }[];
+    };
+    HistoryRevert: {
+      /** Format: date-time */
+      at: string;
+      target: string;
     };
   };
   responses: never;

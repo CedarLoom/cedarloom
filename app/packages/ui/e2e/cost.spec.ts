@@ -8,7 +8,7 @@ import {
   viewLink,
   filterButton,
   filterOptions,
-  changesWith,
+  viewWith,
   machine,
   dashboards,
   accessibleIn,
@@ -51,7 +51,7 @@ test('the cost view shows tokens per merged change per day and agent, opens a da
     params: { command: 'cedarloom measures --json', exitCode: 1, message: null },
   };
   let answered = 0;
-  await changesWith(page, { 'GET /api/cost': () => (answered++ === 0 ? [200, cost] : [502, refusal]) }, '/cost');
+  await viewWith(page, { 'GET /api/cost': () => (answered++ === 0 ? [200, cost] : [502, refusal]) }, '/cost');
   const panel = page.getByRole('main');
   await expect(panel.getByRole('table').first().locator('tbody tr').first()).toHaveText(
     '2026-12-097100%1.9Mclaude-code 1.9M411',
@@ -86,7 +86,7 @@ test('Tasks and Cost open with their key numbers first, in light and dark', asyn
   expect(sort).toBeLessThan(listed);
   await accessibleIn(page, 'light');
   await accessibleIn(page, 'dark');
-  await changesWith(page, { 'GET /api/cost': () => [200, cost] }, '/cost');
+  await viewWith(page, { 'GET /api/cost': () => [200, cost] }, '/cost');
   await expect(tilesOf(panel)).toHaveText([
     'Tokens28.3M',
     'Merged changes22',
@@ -103,7 +103,7 @@ test('a chart tooltip names each series value on hover and keyboard focus, and C
   page,
 }) => {
   await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
-  await changesWith(page, { 'GET /api/cost': () => [200, cost], 'GET /api/metrics': () => [200, flow] }, '/cost');
+  await viewWith(page, { 'GET /api/cost': () => [200, cost], 'GET /api/metrics': () => [200, flow] }, '/cost');
   const panel = page.getByRole('main');
   const tip = page.getByRole('tooltip');
   const bars = panel.getByRole('img', { name: 'Tokens per merged change per agent and day' });
@@ -147,7 +147,7 @@ test('Cost lists its periods newest first, folds the empty ones and opens the pe
     window: { since: '2026-12-06T00:00:00.000Z', until: '2026-12-07T00:00:00.000Z' },
   };
   const answer = { ...cost, periods: [quiet, ...parsed] };
-  await changesWith(page, { 'GET /api/cost': () => [200, answer] }, '/cost');
+  await viewWith(page, { 'GET /api/cost': () => [200, answer] }, '/cost');
   const panel = page.getByRole('main');
   const periods = panel.getByRole('table').first();
   // The rows of the periods table, without those of a table opened in it.
@@ -185,7 +185,7 @@ test('Cost and Metrics ask the server for the chosen repositories and say what t
     const sent = new URL(request.url());
     if (['/api/cost', '/api/metrics'].includes(sent.pathname)) asked.push(`${sent.pathname}${sent.search}`);
   });
-  await changesWith(
+  await viewWith(
     page,
     { 'GET /api/cost': () => [200, cost], 'GET /api/metrics': () => [200, flow] },
     '/cost?repo=acme/site',
@@ -225,7 +225,7 @@ test('the Usage report view sums the window, and the filter narrows all but held
   page,
 }) => {
   let asked = '';
-  await changesWith(
+  await viewWith(
     page,
     {
       'GET /api/report': () => {
@@ -263,7 +263,7 @@ test('the Usage report view sums the window, and the filter narrows all but held
 });
 
 test('details pages open for scored tasks, mishaps, held starts and tool rows with GitHub links', async ({ page }) => {
-  await changesWith(
+  await viewWith(
     page,
     { ...machine, ...dashboards, ...kaizenAnswers, 'GET /api/report': () => [200, usageAnswer] },
     '/cost?tab=usage',

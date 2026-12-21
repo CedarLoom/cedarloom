@@ -3,8 +3,6 @@ import { get, type IncomingMessage } from 'node:http';
 import { tmpdir } from 'node:os';
 import { connect } from 'node:net';
 import { join } from 'node:path';
-import type { Finding } from '@cedarloom/core';
-import { StepFailed } from '@cedarloom/use-cases';
 import { afterAll, describe, expect, it, onTestFinished } from 'vitest';
 import { buildServer } from './server.ts';
 import { portOf, Session } from './session.ts';
@@ -18,8 +16,7 @@ const CSP =
 // No route of these tests reaches the project.
 const PROJECT = {
   tree: null,
-  storeDir: () => '',
-  clock: { now: () => new Date(0), newChangeId: () => 'r1' },
+  clock: { now: () => new Date(0) },
   node: '26.13.0',
   required: '>=26',
   cwd: '',
@@ -209,7 +206,7 @@ describe('request guard, CSRF and headers', () => {
   it.each(['POST', 'DELETE'] as const)('refuses %s without the CSRF header with 403 session.csrf', async (method) => {
     const { app } = await server();
     await exchange(app, 'secret-0');
-    const reply = await app.inject({ method, url: '/api/changes', headers: withCookie });
+    const reply = await app.inject({ method, url: '/api/history/revert', headers: withCookie });
     expect([reply.statusCode, reply.json()]).toEqual([403, { code: 'session.csrf', params: {} }]);
   });
 
@@ -217,7 +214,7 @@ describe('request guard, CSRF and headers', () => {
     const { app } = await server();
     await exchange(app, 'secret-0');
     const headers = { ...withCookie, 'x-cedarloom-csrf': 'secret-1' };
-    const reply = await app.inject({ method: 'POST', url: '/api/changes', headers });
+    const reply = await app.inject({ method: 'POST', url: '/api/history/revert', headers });
     expect([reply.statusCode, reply.json()]).toEqual([403, { code: 'session.csrf', params: {} }]);
   });
 
@@ -450,24 +447,18 @@ describe('errors inside routes', () => {
     expect([status, log]).toEqual([400, []]);
   });
 
-  const skipped: Finding = {
-    code: 'recovery.skipped',
-    severity: 'error',
-    params: { path: '.claude/skipped.md', change: 'u1' },
-  };
   it.each([
-    ['a 4xx error not of Fastify', Object.assign(new Error('tea\u202epot'), { statusCode: 418 }), {}, 'tea\\u202epot'],
-    ['null', null, {}, 'null'],
-    ['an error with a cause', new Error('outer', { cause: new Error('the cause') }), {}, 'the cause'],
-    ['StepFailed', new StepFailed('u1', [skipped], new Error('step')), { change: 'u1' }, '.claude/skipped.md'],
-  ])('answers a route throwing %s with 500 api.internal and logs it', async (_case, thrown, change, logged) => {
+    ['a 4xx error not of Fastify', Object.assign(new Error('tea\u202epot'), { statusCode: 418 }), 'tea\\u202epot'],
+    ['null', null, 'null'],
+    ['an error with a cause', new Error('outer', { cause: new Error('the cause') }), 'the cause'],
+  ])('answers a route throwing %s with 500 api.internal and logs it', async (_case, thrown, logged) => {
     const { app, log } = await server();
     app.get('/api/throws', async () => {
       throw thrown;
     });
     await exchange(app, 'secret-0');
     const reply = await app.inject({ method: 'GET', url: '/api/throws', headers: withCookie });
-    expect([reply.statusCode, reply.json()]).toEqual([500, { code: 'api.internal', params: {}, ...change }]);
+    expect([reply.statusCode, reply.json()]).toEqual([500, { code: 'api.internal', params: {} }]);
     expect(log.join('')).toContain(logged);
   });
 });

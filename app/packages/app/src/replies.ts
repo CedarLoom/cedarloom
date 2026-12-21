@@ -15,6 +15,8 @@ const STATUS: Partial<Record<Code, number>> = {
   'artifact.unknown': 404,
   'extension.unknown': 404,
   'project.clone-unknown': 404,
+  'history.not-found': 404,
+  'history.not-revertable': 409,
   'extension.unapproved': 409,
   'extension.action-unknown': 404,
   'extension.action-size': 409,

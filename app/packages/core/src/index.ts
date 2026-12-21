@@ -26,17 +26,8 @@ export {
   TriggerTestResult,
   TriggerToggleBody,
 } from './triggers.ts';
-export {
-  ApplyRefusal,
-  DoctorReport,
-  DoctorResult,
-  ChangeDiff,
-  ChangeList,
-  Settled,
-  UndoApplied,
-  UndoApply,
-  UndoPreview,
-} from './api.ts';
+export { DoctorReport, DoctorResult } from './api.ts';
+export { History, HistoryDocument, HistoryQuery, HistoryRevert } from './history.ts';
 export { type AttentionReads, attentionItems, attentionVerdict, newChoices } from './attention.ts';
 export {
   choiceEntry,
@@ -215,9 +206,6 @@ export {
   printableStack,
 } from './message-text.ts';
 export { nodeSupported } from './node-range.js';
-export { Hash, PlanOperation, PlanPreview, planHash } from './plan.ts';
-export { Change, ChangeId, ChangeOperation, ChangeSummary, SettingsEntry } from './change.ts';
-export { isReservedName } from './reserved-name.ts';
 export { type AccountUsage, type UsageMeter, usageMeter, usageMeters, usagePast } from './usage.ts';
 export { type ResourceReading, mergeResourceHistory } from './resources-history.ts';
 export { flowWaits } from './flow-waits.ts';
