@@ -84,10 +84,10 @@ it('quotes the Windows shim and refuses characters cmd.exe could reinterpret', (
   });
 });
 
-// A cedarloom.cmd in C:\\npm reads as runnable, as on Windows, though the files are the host's.
+// A cedarloom.cmd in C:\npm reads as runnable, as on Windows, though the files are the host's.
+const shim = (file: unknown) => file === 'C:\\npm\\cedarloom.cmd';
 vi.mock('node:fs', async (importOriginal) => {
   const real = await importOriginal<typeof import('node:fs')>();
-  const shim = (file: unknown) => typeof file === 'string' && file === 'C:\\npm\\cedarloom.cmd';
   return {
     ...real,
     accessSync: (file: string, mode?: number) => (shim(file) ? undefined : real.accessSync(file, mode)),
