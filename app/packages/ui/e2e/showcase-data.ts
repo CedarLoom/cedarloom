@@ -202,7 +202,6 @@ const undo = {
   findings: [],
 };
 
-/** Each answer of the app's API, by method and path, that the showcase views ask for. */
 // What the projects read adds to each repository: its default branch, a merged pull request and a clean clone in step.
 const REPO_STATUS = {
   defaultBranch: 'main',
@@ -214,9 +213,10 @@ const REPO_STATUS = {
     url: 'https://github.com/example/example/pull/212',
   },
   unreleased: 4,
-  clone: { behind: 0, ahead: 0, dirty: false },
+  clone: { branch: 'main', behind: 0, ahead: 0, dirty: false },
 };
 
+/** Each answer of the app's API, by method and path, that the showcase views ask for. */
 export const ANSWERS: Record<string, unknown> = {
   'GET /api/session': { csrf: 'showcase' },
   'GET /api/doctor': DoctorResult.parse({

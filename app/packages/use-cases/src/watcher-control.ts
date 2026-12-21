@@ -234,10 +234,10 @@ export const needsOwner = async (exec: Exec, owners: readonly string[]): Promise
 const PROJECT_FIELDS =
   'fragment P on Repository { issues(states: OPEN) { totalCount } latestRelease { tagName publishedAt url } ' +
   'defaultBranchRef { name target { ... on Commit { statusCheckRollup { state } } } } ' +
-  'pullRequests(states: MERGED, first: 10, orderBy: {field: UPDATED_AT, direction: DESC}) ' +
-  '{ nodes { number title url mergedAt author { login } } } ' +
-  // The newest tag, compared with the default branch's head: the commits since it, where it is the latest release's tag.
-  'refs(refPrefix: "refs/tags/", first: 1, orderBy: {field: TAG_COMMIT_DATE, direction: DESC}) ' +
+  'pullRequests(states: MERGED, first: 30, orderBy: {field: UPDATED_AT, direction: DESC}) ' +
+  '{ nodes { number title url mergedAt baseRefName author { login } } } ' +
+  // The newest tags, compared with the default branch's head: the commits since the latest release's tag among them.
+  'refs(refPrefix: "refs/tags/", first: 20, orderBy: {field: TAG_COMMIT_DATE, direction: DESC}) ' +
   '{ nodes { name compare(headRef: "HEAD") { aheadBy } } } }';
 
 // GitHub's answer of each repository by its alias, null where it found none.
@@ -267,6 +267,7 @@ const ProjectsRead = z.object({
               title: z.string(),
               url: z.url({ protocol: /^https$/ }),
               mergedAt: z.iso.datetime(),
+              baseRefName: z.string(),
               author: z.object({ login: z.string() }).nullable(),
             }),
           ),
@@ -283,19 +284,18 @@ const ProjectsRead = z.object({
 
 type Found = NonNullable<z.infer<typeof ProjectsRead>['data'][string]>;
 
-// The latest merged pull request among those read, which GitHub orders by last update.
-const latestMergedOf = (nodes: Found['pullRequests']['nodes']): ProjectStates['projects'][number]['latestMerged'] => {
-  const latest = nodes.toSorted((a, b) => b.mergedAt.localeCompare(a.mergedAt))[0];
+// The latest pull request merged into the default branch among those read, which GitHub orders by last update.
+const latestMergedOf = (found: Found): ProjectStates['projects'][number]['latestMerged'] => {
+  const onDefault = found.pullRequests.nodes.filter((pull) => pull.baseRefName === found.defaultBranchRef?.name);
+  const latest = onDefault.toSorted((a, b) => b.mergedAt.localeCompare(a.mergedAt))[0];
   if (latest === undefined) return null;
   const { number, title, url, mergedAt, author } = latest;
   return { number, title, author: author?.login ?? null, merged: mergedAt, url };
 };
 
-// The commits since the newest tag, which only the latest release's tag counts from.
-const unreleasedOf = (found: Found): number | null => {
-  const tag = found.refs.nodes[0];
-  return tag !== undefined && tag.name === found.latestRelease?.tagName ? (tag.compare?.aheadBy ?? null) : null;
-};
+// The commits since the latest release's tag, where it is among the newest tags read.
+const unreleasedOf = (found: Found): number | null =>
+  found.refs.nodes.find((tag) => tag.name === found.latestRelease?.tagName)?.compare?.aheadBy ?? null;
 
 // One repository's project, from GitHub's answer and the commands of its clone, if it has one.
 const projectOf = async (
@@ -303,41 +303,58 @@ const projectOf = async (
   found: Found,
   clone: Exec | undefined,
 ): Promise<ProjectStates['projects'][number]> => {
-  const { issues, latestRelease: release, defaultBranchRef: branch, pullRequests } = found;
+  const { issues, latestRelease: release, defaultBranchRef: branch } = found;
   return {
     repo,
     openIssues: issues.totalCount,
     release: release === null ? null : { tag: release.tagName, published: release.publishedAt, url: release.url },
     checks: branch?.target?.statusCheckRollup?.state ?? null,
     defaultBranch: branch?.name ?? null,
-    latestMerged: latestMergedOf(pullRequests.nodes),
+    latestMerged: latestMergedOf(found),
     unreleased: unreleasedOf(found),
     clone: clone === undefined ? null : await cloneState(clone),
   };
 };
 
+// Git as the app runs it in a clone: its configuration cannot start an fsmonitor, and a read takes no index lock a worker's commit would meet.
+const GIT_READ = ['--no-optional-locks', '-c', 'core.fsmonitor=false'];
+
+// What `git` printed for a read of the clone, null where it is missing, failed or was stopped at its limit.
+const readGit = async (exec: Exec, args: readonly string[]): Promise<string | null> => {
+  try {
+    const done = await exec('git', [...GIT_READ, ...args]);
+    return done?.exitCode === 0 ? done.stdout.trim() : null;
+  } catch (error) {
+    if (stoppedEarly(error)) return null;
+    throw error;
+  }
+};
+
 // The clone's commits behind and ahead of its upstream, as of the last fetch, null without an upstream.
 const syncOf = async (exec: Exec): Promise<{ behind: number | null; ahead: number | null }> => {
-  const counted = await exec('git', ['rev-list', '--left-right', '--count', '@{upstream}...HEAD']);
-  const [behind, ahead] = counted?.exitCode === 0 ? counted.stdout.trim().split(/\s+/).map(Number) : [];
+  const [behind, ahead] = ((await readGit(exec, ['rev-list', '--left-right', '--count', '@{upstream}...HEAD'])) ?? '')
+    .split(/\s+/)
+    .map(Number);
   return Number.isInteger(behind) && Number.isInteger(ahead)
     ? { behind: behind ?? null, ahead: ahead ?? null }
     : { behind: null, ahead: null };
 };
 
-// What a watched repository's clone holds locally, without a network call; null where Git is missing or says it is no working tree. */
+// The checked-out branch's name and what the clone holds locally, without a network call; null where Git is missing, says
+// it is no working tree or was stopped at its limit.
 const cloneState = async (exec: Exec): Promise<ProjectStates['projects'][number]['clone']> => {
-  const status = await exec('git', ['status', '--porcelain']);
-  if (status === null || status.exitCode !== 0) return null;
-  return { ...(await syncOf(exec)), dirty: status.stdout.trim() !== '' };
+  const status = await readGit(exec, ['status', '--porcelain']);
+  if (status === null) return null;
+  const branch = await readGit(exec, ['branch', '--show-current']);
+  return { branch: branch === '' ? null : branch, ...(await syncOf(exec)), dirty: status !== '' };
 };
 
 /**
  * The open issues, latest release, default branch and its checks, latest merged pull request and unreleased commits of
  * each GitHub repository `watched` names (owner/repo), in one `gh api graphql` read that takes the names as variables,
- * never as query text, and the clone state of each repository `clones` has the commands of. A repository of another provider, such as
- * Azure DevOps' organization/project/repository, and one GitHub did not find are left out; for the latter a warning says
- * GitHub answered in part.
+ * never as query text, and the clone state of each repository `clones` has the commands of. A repository of another
+ * provider, such as Azure DevOps' organization/project/repository, and one GitHub did not find are left out; for the
+ * latter a warning says GitHub answered in part.
  */
 export const projectStates = async (
   exec: Exec,

@@ -7650,6 +7650,7 @@ export interface components {
         } | null;
         unreleased: number | null;
         clone: {
+          branch: string | null;
           behind: number | null;
           ahead: number | null;
           dirty: boolean;
@@ -12674,6 +12675,7 @@ export interface components {
         } | null;
         unreleased: number | null;
         clone: {
+          branch: string | null;
           behind: number | null;
           ahead: number | null;
           dirty: boolean;
