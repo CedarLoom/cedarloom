@@ -887,6 +887,7 @@ test('config: answers: a built-in level asks from its class up and notifies belo
   const kinds = resolveConfig({ ...setup({ user: { actions: { plans: { block: [{ kind: 'maintain' }] } } }, project: { actions: { plans: { block: [{ kind: 'backlog' }] } } } }), repo: 'owner/repo' }).scopes.plans;
   assert.deepEqual(['backlog', 'maintain', 'improve'].map((kind) => inScope(kinds, kind)), [false, false, true]);
   assert.throws(() => resolveConfig({ ...setup({ user: { actions: { plans: { block: [{ package: 'x' }] } } } }), repo: 'owner/repo' }), /actions\.plans\.block: must be a list of objects \{ "kind": "<glob>" \}/);
+  assert.throws(() => resolveConfig({ ...setup({ user: { actions: { plans: { block: [{ kind: 'Backlog' }] } } } }), repo: 'owner/repo' }), /actions\.plans\.block: must be a list of objects.*each glob in lower case/);
   // The ownerPaths lists add up over the layers; a project config adds to block and may not set allow.
   const lists = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).ownerPaths.ciPaths;
   assert.deepEqual(lists({ ownerPaths: { ciPaths: { allow: ['.github/workflows/docs.yml'], block: ['deploy'] } }, repos: { 'owner/repo': { ownerPaths: { ciPaths: { block: ['ops'] } } } } }, { ownerPaths: { ciPaths: { block: ['infra', 'deploy'] } } }), { allow: ['.github/workflows/docs.yml'], block: ['deploy', 'ops', 'infra'] });

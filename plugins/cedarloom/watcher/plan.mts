@@ -129,7 +129,7 @@ const configOf = (repo: string) => resolveConfig({ project: null, repo });
 const hostsOf = (repo: string, gh: Run) => hosted(configOf(repo).providers, gh);
 
 // The plans of source in repo, open or closed, newest first. Only a person with triage access labels an issue.
-export const plans = (repo: string, source: Source, gh: Run) => hostsOf(repo, gh).issues.list(repo, { state: 'all', label: configOf(repo).labels[source], limit: 1000 }).filter((p) => p.title.startsWith(PREFIX));
+export const plans = (repo: string, source: Source, gh: Run, state: 'open' | 'all' = 'all') => hostsOf(repo, gh).issues.list(repo, { state, label: configOf(repo).labels[source], limit: 1000 }).filter((p) => p.title.startsWith(PREFIX));
 const isOpen = (p: Listed) => p.state.toLowerCase() === 'open';
 const hasAccepted = (p: Pick<Listed, 'labels'>, labels: Labels) => p.labels.some((l) => l.name.toLowerCase() === labels.planAccepted.toLowerCase());
 
@@ -190,14 +190,17 @@ export function filePlan({ repo, kind, source, list, gh, now, apply }: { repo: s
   return { plan: url, added: added.map((i) => ({ n: i.n, title: i.title })), skipped };
 }
 
-// The issue an accepted item becomes: its body, the plan it came from and, for a removal, the consent it still needs. No agent line:
-// the owner accepted it, so it counts as the owner's text.
-const issueBody = (repo: string, plan: number, i: Stored, removalOk: string) => [
-  i.body,
-  '',
-  ...(i.removal ? [`Removal: each issue this closes, or whose Done when items it drops, needs the owner's \`${removalOk}\` first.`, ''] : []),
-  `From item ${i.n} of the plan ${repo}#${plan}, which the owner accepted.`,
-].join('\n');
+// The issue an accepted item becomes: its body, the plan it came from and, for a removal, the consent it still needs. The owner's
+// acceptance makes it the owner's text, without an agent line; the watcher's (actions.plans) makes it agent text, as no one read it.
+const issueBody = (repo: string, plan: number, i: Stored, removalOk: string, own: boolean) => {
+  const text = [
+    i.body,
+    '',
+    ...(i.removal ? [`Removal: each issue this closes, or whose Done when items it drops, needs the owner's \`${removalOk}\` first.`, ''] : []),
+    `From item ${i.n} of the plan ${repo}#${plan}, which ${own ? 'CedarLoom accepted under actions.plans' : 'the owner accepted'}.`,
+  ].join('\n');
+  return own ? agentPost(text) : text;
+};
 
 // Runs an accepted plan: plan n of repo must be open and carry a source label and planAccepted. The label counts when added last by a
 // login with write access or of trustedAuthors, after the plan was filed, and the body holds all its items; else the plan gets one
@@ -242,11 +245,11 @@ export function acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors = [] }:
 
 // Files each of the accepted items of plan n as an ordinary issue, labelled ready where readyOn holds and the item's body passes the
 // ready check, else plan, and closes the plan as completed with a comment naming what was filed and what was dropped, after lead.
-function fileItems({ repo, n, hosts, names, list, accepted, readyOn, lead = '' }: { repo: string; n: number; hosts: ReturnType<typeof hostsOf>; names: Labels; list: (Stored & { ticked?: boolean })[]; accepted: Stored[]; readyOn: boolean; lead?: string }) {
+function fileItems({ repo, n, hosts, names, list, accepted, readyOn, own = false, lead = '' }: { repo: string; n: number; hosts: ReturnType<typeof hostsOf>; names: Labels; list: (Stored & { ticked?: boolean })[]; accepted: Stored[]; readyOn: boolean; own?: boolean; lead?: string }) {
   const { repository, issues: tracker } = hosts;
   for (const i of accepted) {
     if (i.issue) continue;
-    const body = issueBody(repo, n, i, names.removalOk);
+    const body = issueBody(repo, n, i, names.removalOk, own);
     // A comment in agent text is hidden from the owner who accepts it, so the item is never ready.
     const label = readyOn && !body.includes('<!--') && !ready(body).length ? names.ready : names.plan;
     const url = tracker.create(repo, i.title, [label], ownImages(body).text);
@@ -267,21 +270,34 @@ function fileItems({ repo, n, hosts, names, list, accepted, readyOn, lead = '' }
 
 // The kind each plan source names in the block list of actions.plans; the kaizen plan (fromImprove) is always the owner's.
 const KINDS: Partial<Record<Source, string>> = { fromBacklog: 'backlog', fromMaintain: 'maintain' };
+// The kind of a plan by its labels: its one source label's, else null (the kaizen plan, no source or several).
+const kindOf = (labels: { name: string }[], names: Labels) => {
+  const sources = SOURCES.filter((s) => labels.some((l) => l.name.toLowerCase() === names[s].toLowerCase()));
+  return sources.length === 1 ? KINDS[sources[0]!] ?? null : null;
+};
 // The open plans of repo with no planAccepted label that a row may accept, with their kinds.
 export const ownPlans = (repo: string, gh: Run) => {
   const { labels } = configOf(repo);
-  return Object.entries(KINDS).flatMap(([source, kind]) => plans(repo, source as Source, gh).filter((p) => isOpen(p) && !hasAccepted(p, labels)).map((p) => ({ n: p.number, kind })));
+  return Object.keys(KINDS).flatMap((source) => plans(repo, source as Source, gh, 'open').filter((p) => !hasAccepted(p, labels)).flatMap((p) => {
+    const kind = kindOf(p.labels, labels);
+    return kind ? [{ n: p.number, kind }] : [];
+  }));
 };
 // Accepts plan n of repo for the owner (actions.plans notify or allow): every item of an open plan the owner has not accepted is filed
-// as an issue that is never ready, and the plan closes as completed. Null for a plan it leaves the owner's: closed meanwhile, already
-// accepted, with a body it cannot read whole, or with no item.
-export function acceptOwn({ repo, n, gh }: { repo: string; n: number; gh: Run }) {
+// as an issue of agent text that is never ready, and the plan closes as completed. Null for a plan it leaves the owner's: closed meanwhile,
+// already accepted, of the kaizen source or none, filed or edited by an account that is neither trusted nor a writer, with a body it
+// cannot read whole, or with no item. An item that fails checkItem throws before anything is filed.
+export function acceptOwn({ repo, n, gh, trustedAuthors = [] }: { repo: string; n: number; gh: Run; trustedAuthors?: string[] }) {
   const hosts = hostsOf(repo, gh);
   const { labels: names } = configOf(repo);
-  const plan = hosts.issues.view(repo, n);
+  const plan = hosts.issues.read(repo, n, true);
+  const trusted = trusts({ trustedAuthors }, writers((login) => hosts.repository.permission(repo, login)));
+  if (plan.state.toLowerCase() !== 'open' || !plan.title.startsWith(PREFIX) || hasAccepted(plan, names) || !kindOf(plan.labels, names)) return null;
+  if (![plan, ...plan.editors].every(trusted)) return null;
   const { list, problem } = parse(plan.body);
-  if (plan.state.toLowerCase() !== 'open' || !plan.title.startsWith(PREFIX) || hasAccepted(plan, names) || problem || !list.length) return null;
-  return fileItems({ repo, n, hosts, names, list, accepted: list, readyOn: false, lead: 'CedarLoom accepted this plan itself (actions.plans).' });
+  if (problem || !list.length) return null;
+  list.forEach((i) => checkItem(i, `${repo}#${n} item ${i.n}`));
+  return fileItems({ repo, n, hosts, names, list, accepted: list, readyOn: false, own: true, lead: 'CedarLoom accepted this plan itself (actions.plans).' });
 }
 
 // The open plans of repo that carry planAccepted.

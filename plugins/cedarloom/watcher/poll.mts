@@ -36,7 +36,7 @@ import { ALERTS, askOf, branchKey, edited, headChecks, own, homeOf, UNSETTLED, n
 import { type AnyCandidate } from './colab-routing.mts';
 import { admitted, ended, endWaits, kindOf, markStopped, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
 import { recordRedCi, redCiContext } from './start-points.mts';
-import { chose, closeOutside, defaulted, issueState, isTaken, labelEvents, labelTimes, ownerIssue, prOf, texts } from './ends.mts';
+import { chose, closeOutside, defaulted, issueState, isTaken, labelEvents, labelTimes, ownerIssue, prOf, texts, withBot } from './ends.mts';
 import { closeRed, failedLogs, failedRuns, fixRed, holdsRed, markRed, newestRuns, pollWorkflows, type RedFix, rerunAll, rerunLogs, withLogs } from './red.mts';
 import { factsOf, flowHooks, followChains, ownerAdded, pollIssues, pollShape, releaseStaleClaims } from './issues.mts';
 import { labelRisk } from './ready.mts';
@@ -1311,7 +1311,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   if (issuesDue && !paused) try { releaseStaleClaims(repo, cfg, poll); } catch (e) { note(poll, `${repo} issue claims`, message(e), 'error'); }
   // Accepted plans, with the ready issues' read.
   if (issuesDue && paused) note(poll, `${repo} plans`, `held: ${PAUSED}`);
-  else if (issuesDue) try { pollPlans(repo, cfg); } catch (e) { note(poll, `${repo} plans`, message(e), 'error'); }
+  else if (issuesDue) try { pollPlans(repo, cfg, poll); } catch (e) { note(poll, `${repo} plans`, message(e), 'error'); }
   // Reverts of recent merges, with the ready issues' read.
   if (issuesDue) try { pollAfterMerge(repo, clone, base); } catch (e) { note(poll, `${repo} reverts and fixes after merge`, message(e), 'warn'); }
   // The weekly analysis, on each poll that read the config.
@@ -1322,8 +1322,10 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
 }
 // Each open plan of repo with the owner's planAccepted label (plan.mts acceptPlan): its accepted items filed as issues, labelled
 // the ready label where the default trigger build is on and the item passes the ready check, else the plan label; then the plan closes. Each is logged.
-function pollPlans(repo: string, cfg: Config) {
+function pollPlans(repo: string, cfg: Config, poll: Pick<Poll, 'appBot'>) {
+  const handled = new Set<number>();
   for (const n of acceptedPlans(repo, budget)) {
+    handled.add(n);
     try {
       const r = acceptPlan({ repo, n, gh: budget, ready: cfg.flow.triggers['build']!.enabled, trustedAuthors: cfg.trustedAuthors });
       if ('refused' in r) { log(`${repo}#${n}: plan not run, told on the plan: ${r.refused}`, 'warn'); continue; }
@@ -1333,10 +1335,12 @@ function pollPlans(repo: string, cfg: Config) {
   // Where actions.plans does not ask at elevated, the plans of its kinds (not those its block list names) need no owner: every item is
   // filed, never ready, and the plan closes; the choice is listed (notify) or only logged (allow).
   if (cfg.answers.plans.elevated === 'ask') return;
+  // A plan the owner's label just ran or refused is not the row's to take in the same poll.
+  const trustedAuthors = withBot(cfg.trustedAuthors, cfg.providers.issues === 'github' ? poll.appBot ?? null : null);
   for (const { n, kind } of ownPlans(repo, budget)) {
-    if (!inScope(cfg.scopes.plans, kind)) continue;
+    if (handled.has(n) || !inScope(cfg.scopes.plans, kind)) continue;
     try {
-      const r = acceptOwn({ repo, n, gh: budget });
+      const r = acceptOwn({ repo, n, gh: budget, trustedAuthors });
       if (!r) continue;
       log(`${repo}#${n}: plan accepted by actions.plans: filed ${r.filed.map((f) => `item ${f.n} as #${f.issue}`).join(', ')}`);
       chose({ repo, n, kind: 'plan accepted', ask: levelFor(cfg.answers, 'plans') as Taken['ask'], reason: `a ${kind} plan` }, null, cfg.answers);

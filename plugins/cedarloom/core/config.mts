@@ -974,7 +974,7 @@ const ALLOW_ROW = rowOver(presetRow('never'), 'allow');
 const stricter = (a: Answer, b: Answer) => (ANSWERS.indexOf(a) >= ANSWERS.indexOf(b) ? a : b);
 type Overrides = Partial<Record<Action, RowSet>>;
 // action's row of level (a built-in one, else a table of levels, whose missing cells take always's), then replaced by each layer of
-// overrides in turn, the most specific last. release and the owner-only kinds ask at every built-in level, never included: only actions passes them.
+// overrides in turn, the most specific last. release, plans and the owner-only kinds ask at every built-in level, never included: only actions passes them.
 const mergedRow = (level: string, levels: Record<string, Overrides>, overrides: (Overrides | undefined)[], a: Action): AnswerRow =>
   overrides.reduce((r, layer) => rowOver(r, layer?.[a]), BUILT_IN.includes(level) ? presetRow(OPT_IN.includes(a) ? 'always' : level as NeedsHuman) : rowOver(presetRow('always'), levels[level]?.[a]));
 // The error of a merged row at path in which a higher class answers looser than a lower one, else null.
@@ -1063,9 +1063,9 @@ export const levelFor = (answers: Answers, action: Action): NeedsHuman => {
 export const levelAt = (level: NeedsHuman, risk: Risk): NeedsHuman => (rankOf(level) <= RISKS.indexOf(risk) ? 'always' : level);
 
 // The errors of a list of action a at path: objects of its one match field, each a glob.
-// A workflow glob is lower case, as the guard reads only lower-case workflow file names.
-const listErrors = (value: unknown, path: string, a: Scoped): string[] => (Array.isArray(value) && value.every((e) => isObject(e) && Object.keys(e).length === 1 && typeof e[MATCH_FIELDS[a]] === 'string' && e[MATCH_FIELDS[a]] !== '' && (a !== 'dispatch' || e[MATCH_FIELDS[a]] === (e[MATCH_FIELDS[a]] as string).toLowerCase()))
-  ? [] : [`${path}: must be a list of objects { "${MATCH_FIELDS[a]}": "<glob>" }${a === 'dispatch' ? ', each glob in lower case' : ''}`]);
+// A workflow glob is lower case, as the guard reads only lower-case workflow file names, and a plan kind's, as the kinds are.
+const listErrors = (value: unknown, path: string, a: Scoped): string[] => (Array.isArray(value) && value.every((e) => isObject(e) && Object.keys(e).length === 1 && typeof e[MATCH_FIELDS[a]] === 'string' && e[MATCH_FIELDS[a]] !== '' && ((a !== 'dispatch' && a !== 'plans') || e[MATCH_FIELDS[a]] === (e[MATCH_FIELDS[a]] as string).toLowerCase()))
+  ? [] : [`${path}: must be a list of objects { "${MATCH_FIELDS[a]}": "<glob>" }${a === 'dispatch' || a === 'plans' ? ', each glob in lower case' : ''}`]);
 // The errors of action a's row at path: one answer, or an object of risk classes to answers in which no class answers looser than one
 // below it, with the allow and block lists of a scoped action (MATCH_FIELDS); a project config (project) sets block lists only.
 function rowErrors(value: unknown, path: string, a: string, project = false): string[] {
