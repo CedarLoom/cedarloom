@@ -440,16 +440,17 @@ test('bench: compare ref adds each Claude Code configuration pinned to the ref a
 const judging = (bin, missing = []) => writeFileSync(join(bin, 'claude'), `#!${process.execPath}\nprocess.stdout.write(JSON.stringify({ result: JSON.stringify({ missing: ${JSON.stringify(missing)} }), usage: {} }));\n`, { mode: 0o755 });
 
 // A repository at repo with a start commit and a merge commit that writes each file of files, as a pull request does; returns both.
-function withMerge(repo, files) {
+function withMerge(repo, files, source, lock) {
   const git = (...args) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' }).trim();
   git('init', '-q', '-b', 'main');
+  if (lock) writeFileSync(join(repo, lock), '');
   writeFileSync(join(repo, 'README.md'), 'widget\n');
   git('add', '.');
   git('commit', '-q', '-m', 'start');
   const base = git('rev-parse', 'HEAD');
   for (const file of files) {
     mkdirSync(dirname(join(repo, file)), { recursive: true });
-    writeFileSync(join(repo, file), `the content of ${file}\n`);
+    writeFileSync(join(repo, file), source ?? `the content of ${file}\n`);
   }
   git('add', '.');
   git('commit', '-q', '-m', 'merge');
@@ -711,11 +712,11 @@ const SIX = {
 
 // A clone of acme/widget, a user config whose build role is Claude sonnet at medium effort, a fake gh answering acme/widget's issues
 // by number, and the watcher's task log of events; returns a run of bench.mts in the clone, the clone and the user suite folder.
-function widgetHome({ issues, events, missing = [] }) {
+function widgetHome({ issues, events, missing = [], source, lock }) {
   const root = mkdtempSync(join(tmpdir(), 'bench-home-'));
   const bin = join(root, 'bin'), repo = join(root, 'repo'), config = join(root, 'config'), state = join(root, 'state');
   for (const dir of [bin, repo, join(config, 'cedarloom'), join(state, 'cedarloom', 'watcher')]) mkdirSync(dir, { recursive: true });
-  const { base, merge } = withMerge(repo, ['test/w.test.mjs']);
+  const { base, merge } = withMerge(repo, ['test/w.test.mjs'], source, lock);
   judging(bin, missing);
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 const field = (name) => process.argv.find((a) => a.startsWith(name + '='))?.slice(name.length + 1);
@@ -818,23 +819,46 @@ test('bench: add dry run prints the task it would add with its reason as JSON, a
   assert.equal(existsSync(suites), false);
 });
 
-test('bench: add refuses a task whose prompt omits what its reference tests check, naming it, and writes no suite', () => {
-  const { bench, suites } = widgetHome({ ...SIX, missing: ['test/w.test.mjs: the flag --plugins'] });
-  const out = bench('add', 'acme/widget#1');
-  assert.equal(out.status, 1);
-  assert.match(out.stderr, /acme\/widget#1 is no bench task: its prompt does not state what its reference tests check: test\/w\.test\.mjs: the flag --plugins;/);
-  assert.equal(existsSync(suites), false);
+test('bench install prepares fresh clones and refuses a failed command', async () => {
+  const { repo, suite } = machine('pass');
+  const task = suite.tasks[0];
+  task.install = ['test ! -f done && touch ready'];
+  task.successCriteria = ['test -f ready && test -f done'];
+  assert.equal((await runSuite(suite, { repo, k: 1, log: () => {} })).runs[0].solved, true);
+  task.install = ['exit 17'];
+  await assert.rejects(runSuite(suite, { repo, k: 1 }), /exit 17.*exited 17/);
 });
 
-test('bench: screen lists each task of a suite whose prompt omits what its reference tests check, and exits 1', () => {
-  for (const [missing, status] of [[['test/w.test.mjs: the message "no such widget"'], 1], [[], 0]]) {
-    const { bench, suites, base, merge } = widgetHome({ ...SIX, missing });
-    mkdirSync(suites, { recursive: true });
-    writeFileSync(join(suites, 'screened.json'), JSON.stringify({ name: 'screened', configurations: [CLAUDE], tasks: [{ title: 'acme/widget#1', prompt: 'Add a widget.', successCriteria: ['true'], startingRepoRefs: [base], mergeRef: merge, referencePaths: ['test/w.test.mjs'] }] }));
-    const out = bench('screen', 'screened');
-    assert.equal(out.status, status, out.stderr);
-    assert.equal(out.stdout.trim(), status ? 'acme/widget#1: its prompt does not state: test/w.test.mjs: the message "no such widget"' : 'screened: each prompt states what its reference tests check');
-  }
+test('bench add install uses the lock and installs browsers for Playwright', () => {
+  const issue = widget('feat: browser', 'S');
+  issue.body = issue.body.replace('test -f done', 'pnpm --dir app exec playwright test');
+  const { bench } = widgetHome({ issues: { 1: issue }, events: [], lock: 'pnpm-lock.yaml' });
+  const out = bench('add', 'acme/widget#1', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout).task.install, ['pnpm install --frozen-lockfile', 'cd app && pnpm exec playwright install']);
+});
+
+const source = `test('graded', () => { assert.equal(result.status, 17); assert.match(out, /missing/); expect(args).toContain('--flag'); assert.equal(file, 'dir/file'); });
+test('other', () => assert.equal(x, 'ungraded'));`;
+
+test('bench screen graded tests and bench screen literals only refuse missing expectations', () => {
+  const { bench, suites, base, merge } = widgetHome({ ...SIX, source });
+  mkdirSync(suites, { recursive: true });
+  const task = { title: 'acme/widget#1', prompt: 'Use --flag.', successCriteria: ["node --test --test-name-pattern '^graded$' test/w.test.mjs"], startingRepoRefs: [base], mergeRef: merge, referencePaths: ['test/w.test.mjs'] };
+  writeFileSync(join(suites, 'screened.json'), JSON.stringify({ name: 'screened', configurations: [CLAUDE], tasks: [task] }));
+  const out = bench('screen', 'screened');
+  assert.equal(out.status, 1, out.stderr);
+  assert.deepEqual([...out.stdout.matchAll(/w\.test\.mjs: ([^;\n]+)/g)].map((m) => m[1]), ['17', 'missing', 'dir/file']);
+});
+
+test('bench screen stored advisory survives a change of reviewer answer and never refuses', () => {
+  const { bench, repo } = widgetHome({ ...SIX, source: "test('works', () => assert.equal(x, 'done'));", missing: ['first opinion'] });
+  const add = bench('add', 'acme/widget#1');
+  assert.equal(add.status, 0, add.stderr);
+  judging(join(dirname(repo), 'bin'), ['second opinion']);
+  const out = bench('screen', 'default');
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stderr, /first opinion/);
 });
 
 test('bench risk tag: add tags a task with the class of its issue\'s Risk line', () => {
