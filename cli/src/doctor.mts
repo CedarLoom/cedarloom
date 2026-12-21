@@ -746,7 +746,7 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
     return { latest, versionFix: (fix: string) => (latest === null ? `latest release not read: no version in ${JSON.stringify(tag)}` : fix) };
   }, (e: unknown) => ({ latest: null, versionFix: () => `latest release not read: ${(e as Error).message}` }));
   // A host the user config's agents name runs workers that load its own install, which cedarloom update brings.
-  const named = configuredHosts();
+  const named = configuredHosts().filter((h) => onPath(PLUGIN_AGENTS[h].program));
   const absent = (agent: AgentName, fix: string) => rows.push({ agent, key: 'installed', suggested: true, actual: false, state: 'missing', fix: named.includes(agent === 'claude-code' ? 'claude' : agent as PluginAgent) ? 'cedarloom update' : fix });
   const installedAgents: AgentName[] = [];
   const active = pluginAgent();
