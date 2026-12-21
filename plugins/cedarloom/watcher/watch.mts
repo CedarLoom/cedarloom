@@ -13,7 +13,7 @@ import type { NeedsHuman } from '../shared/order.mts';
 import { LOCKFILES } from '../providers/sandbox/registry.mts';
 import { FLOW, RISKS, type Risk } from '../core/flow.mts';
 import { choiceIn, formatQuestion, parseQuestion, QUESTION, QUESTION_SHAPE, quote, type Choice, type Question } from '../core/question.mts';
-import { globMatcher } from '../core/instruction-files.mts';
+import { globMatcher } from '../core/glob.mts';
 import { REPO_NAME } from '../core/registry.mts';
 import { TEST_FILE } from '../core/test-files.mts';
 import type { RepositoryLinks } from '../providers/tracker/contract.mts';

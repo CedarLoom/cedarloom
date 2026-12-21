@@ -28,7 +28,7 @@ export const proposals = [
     body: '## Goal\n\nThe survey export groups its rows by site.',
   },
   {
-    ...proposal('e90d5a3c4f18', CLI, 'maintain', 50),
+    ...proposal('e90d5a3c4f18', CLI, 'kaizen', 50),
     removal: true,
     title: 'Drop the legacy XML import that no command reads',
     why: 'No command has read the XML import since the JSON format arrived.',
