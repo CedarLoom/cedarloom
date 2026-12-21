@@ -702,14 +702,14 @@ test('flow runner checks gate: the gate pushes the run\'s head to its branch, op
 
 test('flow runner hidden file: a review step whose run worktree holds a file that differs from the head, hidden from git by the index, fails before its worker starts and names the file', async () => {
   const git = (tree, ...args) => execFileSync(gitProgram(), ['-C', tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
-  // A run of reviewed whose build commits b.js and a.js, then hides (hide) edits of b.js; gives the run's state and whether a review worker started.
-  const reviewed = async (hide) => {
+  // A run of reviewed whose build commits b.js (with text) and a.js, then hides (hide) edits of b.js; gives the run's state and whether a review worker started.
+  const reviewed = async (hide, text = 'b\n') => {
     const runId = startFlowRun(start('reviewed'));
     await advanceFlowRun(runId);
     poll();
     const tree = flowWorktree(runId);
     writeFileSync(join(tree, 'a.js'), 'a\n');
-    writeFileSync(join(tree, 'b.js'), 'b\n');
+    writeFileSync(join(tree, 'b.js'), text);
     git(tree, 'add', '.');
     git(tree, 'commit', '-q', '-m', 'build');
     hide?.(tree);
@@ -727,6 +727,13 @@ test('flow runner hidden file: a review step whose run worktree holds a file tha
     assert.deepEqual([review.transition, started], ['fail', false], flag);
     assert.match(review.reason, /its worker did not start: the worktree's files differ from its head: b\.js$/, flag);
   }
+  // An attribute the worker left in the worktree (ident) makes git read other bytes as the head's: the head's own attributes decide.
+  const { state, started } = await reviewed((tree) => {
+    writeFileSync(join(tree, '.gitattributes'), 'b.js ident\n');
+    git(tree, 'update-index', '--assume-unchanged', 'b.js');
+    writeFileSync(join(tree, 'b.js'), '$Id: hidden$\n');
+  }, '$Id$\n');
+  assert.deepEqual([state.steps.find((x) => x.step === 'review').transition, started], ['fail', false]);
 });
 
 test('flow runner merged gate: the gate opens the run\'s pull request and waits on it, approved once it merged and rejected once it closed unmerged', async () => {
