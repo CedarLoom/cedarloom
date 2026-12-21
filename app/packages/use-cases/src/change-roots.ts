@@ -1,6 +1,6 @@
 import { realpathSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
-import type { WatchedClone } from './cedarloom.ts';
+import type { WatchedClone } from './watcher-control.ts';
 import { isTreeTop } from './tree-top.ts';
 
 /** A watched repository and the real path of its clone, the top folder of a Git working tree. */

@@ -1,4 +1,4 @@
-import type { Flow, Measures, TaskRecords } from './cedarloom.ts';
+import type { Flow, Measures, TaskRecords } from './measures.ts';
 
 const HOUR_MS = 3_600_000;
 const LONGEST_WAITS = 5;

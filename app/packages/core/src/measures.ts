@@ -1,0 +1,362 @@
+import { z } from 'zod';
+import { Owner, RepoName } from './watcher-control.ts';
+
+// A phase's span: its end null when it never closed, so it lasts to the task's end, or to now while the task runs.
+// Times as toISOString writes them, so they order as text.
+const Span = z.object({ start: z.iso.datetime(), end: z.iso.datetime().nullable() });
+const Ended = z.object({ start: z.iso.datetime(), end: z.iso.datetime() });
+// A task's waits by cause in hours, as cedarloom tasks --json prints them.
+const WAIT_FIELDS = {
+  queue: z.number().nonnegative(),
+  owner: z.number().nonnegative(),
+  ci: z.number().nonnegative(),
+  limit: z.number().nonnegative(),
+};
+const TaskWaits = z.object(WAIT_FIELDS);
+
+// Review findings by severity.
+export const FindingCounts = z.object({ blocking: z.int(), important: z.int(), minor: z.int() });
+
+/**
+ * `cedarloom tasks --json`: the watcher's task records, from queue or claim to merge, each with its phases, its follow-up
+ * and conflict rounds, its workers' agents and tokens per model and hashed account, its score (null while it runs), each phase's share of its time
+ * and tokens, and its waits by cause.
+ */
+
+export const TaskRecords = z.array(
+  z.object({
+    repo: RepoName,
+    issue: z.int().positive().nullable(),
+    pr: z.int().positive().nullable(),
+    outcome: z.string().nullable(),
+    start: z.iso.datetime(),
+    end: z.iso.datetime().nullable(),
+    phases: z.object({
+      queued: Span.nullable(),
+      claimed: Span.nullable(),
+      build: Span.nullable(),
+      push: Span.nullable(),
+      ci: z.array(Ended.extend({ result: z.enum(['red', 'green']) })),
+      review: z.array(Ended),
+      fix: z.array(Ended),
+      owner: z.array(Span),
+      merge: Span.nullable(),
+    }),
+    counts: z.object({
+      ciRed: z.int(),
+      ciGreen: z.int(),
+      findings: FindingCounts,
+      followUps: z.int(),
+      conflicts: z.int(),
+      questions: z.int(),
+    }),
+    jobs: z.array(
+      z.object({
+        kind: z.string(),
+        // An ended event of tasks.jsonl written before the agent field has none.
+        agent: z.string().nullable().default(null),
+        outcome: z.string().nullable(),
+        tokens: z
+          .array(
+            z.object({
+              model: z.string(),
+              account: z.string().nullable(),
+              input_tokens: z.int(),
+              output_tokens: z.int(),
+              cache_creation_input_tokens: z.int(),
+            }),
+          )
+          .nullable(),
+        // An ended event of tasks.jsonl written before the watcher counted tool calls has none.
+        calls: z.object({ failed: z.int(), repeated: z.int() }).nullable().default(null),
+        // Why it ended failed, timed out, stalled, stopped or capped: its class and the text the watcher logs.
+        reason: z.object({ class: z.string(), text: z.string() }).nullable(),
+      }),
+    ),
+    score: z.number().nullable(),
+    shares: z.object({
+      time: z.record(z.string(), z.number()),
+      tokens: z.record(z.string(), z.number()).nullable(),
+    }),
+    waits: TaskWaits,
+  }),
+);
+export type TaskRecords = z.infer<typeof TaskRecords>;
+/** The task records as the app answers them. */
+export const TaskList = z.object({ tasks: TaskRecords });
+export type TaskList = z.infer<typeof TaskList>;
+
+/** A window of the measures, passed to cedarloom as `--since`. */
+export const MeasureWindow = z.enum(['7d', '30d', '90d']);
+export type MeasureWindow = z.infer<typeof MeasureWindow>;
+
+// The median hours of the merged changes: claim to pull request, pull request to the owner's first phase, that phase to merge, claim to merge.
+const MedianHours = z.object({
+  claimToPr: z.number(),
+  prToOwner: z.number(),
+  ownerToMerge: z.number(),
+  claimToMerge: z.number(),
+});
+
+/**
+ * `cedarloom measures --json`: the tune measures of one window, or with `--by day` of each UTC day it touches; firstTryRate
+ * is 0 where no task ended, heldByReason counts the held starts by the class of their reason.
+ */
+export const Measures = z.object({
+  merges: z.int(),
+  firstTryRate: z.number(),
+  ownerStops: z.int(),
+  heldStarts: z.int(),
+  heldByReason: z.record(z.string(), z.int()),
+  medianHours: MedianHours,
+  ownerTouchesPerMerge: z.number(),
+  // The merged changes a commit reverted.
+  reverts: z.int(),
+  // The share of the merged changes whose files a later commit changed within 14 days of the merge.
+  fixedAfterRate: z.number(),
+  // Per review bot login, its threads on the merged changes and how many a later commit of the pull request addressed.
+  addressedRate: z.record(z.string(), z.object({ threads: z.int(), addressed: z.int(), rate: z.number() })),
+  // The review bot threads of the second or later follow-ups that ended in the window, and the share the round gate would skip.
+  roundGate: z.object({ threads: z.int(), wouldSkip: z.int(), wouldSkipShare: z.number() }),
+  // The merged changes with an owner phase, what prToOwner and ownerToMerge rest on.
+  runs: z.object({ withOwner: z.int() }),
+  // The changed lines above which a merged change of the last 90 days was fixed again twice as often (a diff over it raises a run's risk one class); null without one.
+  footprintThreshold: z.number().nullable(),
+  window: z.object({ since: z.iso.datetime(), until: z.iso.datetime() }),
+});
+export type Measures = z.infer<typeof Measures>;
+
+/** `cedarloom measures --json --rows`: a row per job that ended in the window, by its repository and its end. */
+export const MeasureRows = z.array(z.object({ repo: RepoName, kind: z.string(), end: z.iso.datetime() }));
+
+/** The most repositories, and the most owners, a scope of the measures names, so the command line stays short. */
+export const SCOPE_MAX = 50;
+// One value or several, as ?repo=a or ?repo=a&repo=b.
+const OneOrMore = <T extends z.ZodType>(item: T) => z.union([item, z.array(item).min(1).max(SCOPE_MAX)]).optional();
+/** The repositories and owners the measures narrow to: an item of any of them counts; with none, every item counts. */
+export const MeasureScope = z.strictObject({ repo: OneOrMore(RepoName), owner: OneOrMore(Owner) });
+export type MeasureScope = z.infer<typeof MeasureScope>;
+
+// The jobs of a day by kind: the kinds tasks.jsonl records.
+const JobCounts = z.strictObject({ build: z.int(), fix: z.int(), 'follow-up': z.int(), conflict: z.int() });
+/** The job kinds the Flow view counts per day. */
+export const JOB_KINDS = JobCounts.keyof().options;
+export type JobKind = (typeof JOB_KINDS)[number];
+
+// Wait hours by cause, in the order Flow lists them.
+const WaitHours = z.strictObject(WAIT_FIELDS);
+/** The wait causes a task's waits carry, in display order. */
+export const WAIT_CAUSES = WaitHours.keyof().options;
+
+// Hours of task time by cause: active work, then each wait cause.
+const TimeByCause = z.strictObject({ active: z.number().nonnegative(), ...WaitHours.shape });
+/** The causes the Flow view splits task hours into, in display order. */
+export const TIME_CAUSES = TimeByCause.keyof().options;
+export type TimeCause = (typeof TIME_CAUSES)[number];
+
+// Where task time went in the window: total hours by cause, hours per UTC day by cause, and the five tasks with the longest waits.
+const FlowWaits = z.strictObject({
+  totals: TimeByCause,
+  days: z.array(z.strictObject({ day: z.iso.date(), hours: TimeByCause })),
+  longest: z.array(
+    z.strictObject({
+      repo: RepoName,
+      issue: z.int().positive().nullable(),
+      pr: z.int().positive().nullable(),
+      wait: z.number().nonnegative(),
+      waits: WaitHours,
+    }),
+  ),
+});
+
+/**
+ * The flow of a window: the median hours and owner touches per merged change, each null without a change it rests on,
+ * the share of them a later change fixed, the held starts by the class of their reason, per UTC day the pull requests opened and merged, the merged changes a
+ * commit reverted and the jobs that ended, by kind, and, where `cedarloom tasks --json` carries `waits`, hours by cause
+ * and the five longest waits.
+ */
+export const Flow = z.strictObject({
+  medianHours: z.strictObject({
+    claimToPr: z.number().nullable(),
+    prToOwner: z.number().nullable(),
+    ownerToMerge: z.number().nullable(),
+    claimToMerge: z.number().nullable(),
+  }),
+  ownerTouchesPerMerge: z.number().nullable(),
+  // The share of the merged changes a later commit changed a file of within 14 days, null without a merged change.
+  fixedAfterRate: z.number().nullable(),
+  heldByReason: z.record(z.string(), z.int()),
+  // Each review bot with threads on the merged changes: how many, and the share a later commit addressed.
+  bots: z.array(z.strictObject({ bot: z.string(), threads: z.int(), rate: z.number() })),
+  // The review bot threads of the second or later follow-ups that ended in the window, and the share the round gate would skip.
+  roundGate: z.strictObject({ threads: z.int(), wouldSkipShare: z.number() }),
+  days: z.array(
+    z.strictObject({ day: z.iso.date(), opened: z.int(), merged: z.int(), reverted: z.int(), jobs: JobCounts }),
+  ),
+  waits: FlowWaits.optional(),
+  // The repositories of the jobs that ended in the window, in the scope or not, each once: the filter offers them.
+  repos: z.array(RepoName),
+});
+export type Flow = z.infer<typeof Flow>;
+
+/** The window of the Cost view: the days before now that `cedarloom measures --since` reads, and its periods. */
+export const CostWindow = z.strictObject({ since: MeasureWindow, by: z.enum(['day', 'week']) });
+export type CostWindow = z.infer<typeof CostWindow>;
+
+/**
+ * `cedarloom measures --json --by day|week`: the tune measures of each UTC day or week from Monday the window touches, each
+ * cut to the window; tokens are input, output and cache writes, per merged change; firstTryRate is 0 where no task ended.
+ */
+export const PeriodMeasures = z.array(
+  z.object({
+    tokensPerMerge: z.int(),
+    tokensPerMergeByAgent: z.record(z.string(), z.int()),
+    merges: z.int(),
+    firstTryRate: z.number(),
+    // The tasks that ended in the period, which firstTryRate rests on.
+    runs: z.object({ tasks: z.int() }),
+    window: z.object({ since: z.iso.datetime(), until: z.iso.datetime() }),
+  }),
+);
+
+/**
+ * `cedarloom measures --json --rows`: one row per job that ended in the window, by its end, with its tokens (null where
+ * unread), its failed and repeated tool calls (null where not counted) and its task's outcome and score.
+ */
+export const JobRows = z.array(
+  z.object({
+    repo: RepoName,
+    issue: z.int().positive().nullable(),
+    pr: z.int().positive().nullable(),
+    job: z.string(),
+    kind: z.string(),
+    // An ended event of tasks.jsonl written before the agent field has none.
+    agent: z.string().nullable().default(null),
+    start: z.iso.datetime(),
+    end: z.iso.datetime(),
+    outcome: z.string().nullable(),
+    tokens: z.int().nullable(),
+    // A job recorded before cedarloom counted tool calls prints no calls key.
+    calls: z.object({ failed: z.int(), repeated: z.int() }).nullable().default(null),
+    taskOutcome: z.string().nullable(),
+    taskScore: z.number().nullable(),
+  }),
+);
+
+/**
+ * The measures of the window per period and per job, the task records that ended in it with an outcome, which the
+ * per-model and top-change numbers rest on, and the repositories of the jobs that ended in it, in the scope or not, each
+ * once: the filter offers them.
+ */
+export const CostReport = z.object({
+  periods: PeriodMeasures,
+  rows: JobRows,
+  tasks: TaskRecords,
+  repos: z.array(RepoName),
+});
+export type CostReport = z.infer<typeof CostReport>;
+
+// A repository as the usage report names it, null for a session or task without one.
+const ReportRepo = RepoName.nullable();
+
+// A finished task as cedarloom report names it, and as the Usage view shows it.
+const REPORT_TASK = {
+  day: z.iso.date(),
+  outcome: z.string(),
+  repo: ReportRepo,
+  score: z.number(),
+  issue: z.int().positive().nullable(),
+  pr: z.int().positive().nullable(),
+  hours: z.number().nullable(),
+  rounds: z.int().nullable(),
+  agent: z.string().nullable(),
+  model: z.string().nullable(),
+};
+
+const REPORT_CALL = {
+  repo: ReportRepo,
+  kind: z.string(),
+  name: z.string(),
+  agent: z.string(),
+  count: z.int(),
+  errors: z.int(),
+};
+
+/**
+ * `cedarloom report --json`: the usage report's data, the fields the Usage view reads. The scan's
+ * tool, skill and subagent calls and its tokens per session, model and day, the mishap causes, the finished tasks of the
+ * period (before: of the period before it) and the held starts by reason.
+ */
+export const ReportData = z.object({
+  scan: z.object({
+    // The window's start, null for all.
+    since: z.iso.datetime().nullable(),
+    usage: z.array(
+      z.object({
+        repo: ReportRepo,
+        session: z.string(),
+        day: z.iso.date(),
+        kind: z.string(),
+        name: z.string(),
+        agent: z.string(),
+        count: z.int(),
+        errors: z.int(),
+        // Only a tool row of a scan with the scores feature on.
+        repeats: z.int().optional(),
+      }),
+    ),
+    calls: z.array(
+      z.object({
+        ...REPORT_CALL,
+        sessions: z.int(),
+        last_used: z.iso.datetime(),
+        input_tokens: z.int(),
+        output_tokens: z.int(),
+        cache_creation_input_tokens: z.int(),
+        cache_read_input_tokens: z.int(),
+      }),
+    ),
+    tokens: z.array(
+      z.object({
+        repo: ReportRepo,
+        session: z.string(),
+        day: z.iso.date(),
+        model: z.string(),
+        input_tokens: z.int(),
+        output_tokens: z.int(),
+        cache_creation_input_tokens: z.int(),
+      }),
+    ),
+  }),
+  mishaps: z.object({
+    causes: z.array(z.object({ slug: z.string(), kind: z.string(), status: z.string(), seen: z.array(z.string()) })),
+  }),
+  tasks: z.array(z.object({ before: z.boolean(), ...REPORT_TASK })),
+  held: z.array(z.object({ reason: z.string(), count: z.int() })),
+});
+export type ReportData = z.infer<typeof ReportData>;
+
+/**
+ * The Usage report view of a window: per repository its sessions, per repository, day and model the tokens (input, output and
+ * cache writes), per repository and call its count, errors, repeats, sessions, daily totals and (when the report carries
+ * them) attributed tokens and last use time, the finished tasks, and, for every repository, the held starts by reason and
+ * the mishap causes with how often each was seen.
+ */
+export const Report = z.strictObject({
+  sessions: z.array(z.strictObject({ repo: ReportRepo, sessions: z.int() })),
+  tokens: z.array(z.strictObject({ repo: ReportRepo, day: z.iso.date(), model: z.string(), tokens: z.int() })),
+  calls: z.array(
+    z.strictObject({
+      ...REPORT_CALL,
+      sessions: z.int().optional(),
+      repeats: z.int().optional(),
+      days: z.array(z.strictObject({ day: z.iso.date(), count: z.int(), errors: z.int() })).optional(),
+      tokens: z.int().nullable().optional(),
+      lastUsed: z.iso.datetime().nullable().optional(),
+    }),
+  ),
+  tasks: z.array(z.strictObject(REPORT_TASK)),
+  held: z.array(z.strictObject({ reason: z.string(), count: z.int() })),
+  mishaps: z.array(z.strictObject({ cause: z.string(), kind: z.string(), status: z.string(), seen: z.int() })),
+});
+export type Report = z.infer<typeof Report>;

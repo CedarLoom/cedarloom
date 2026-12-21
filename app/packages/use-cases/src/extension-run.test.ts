@@ -1,7 +1,7 @@
 import { createInterface } from 'node:readline';
 import { PassThrough } from 'node:stream';
 import { describe, expect, it } from 'vitest';
-import { extensionAction, extensionRunStart } from './cedarloom.ts';
+import { extensionAction, extensionRunStart } from './extensions.ts';
 import type { Exec, Spawned } from './command-runner.ts';
 import { extensionRuns } from './extension-run.ts';
 

@@ -51,12 +51,14 @@ const GROUPS = {
     // tsc type-checks the .mts sources Node runs as they are (noEmit), Oxlint lints the plugin's .mts sources, the CLI and these
     // scripts by oxlint.config.mts; every plugin script is a .mts; every tsconfig is strict, with
     // noUncheckedIndexedAccess, noImplicitOverride and noFallthroughCasesInSwitch (tsconfig-check.mjs).
-    ['TypeScript check', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node('node_modules/typescript/bin/tsc', '-p', '.'), ['pnpm', 'exec', 'oxlint', 'plugins', 'cli', 'extensions', '.github/scripts'], node('.github/scripts/typescript-sources.mjs'), node('--test', '.github/scripts/tsconfig-check.test.mjs'), node('.github/scripts/tsconfig-check.mjs')]],
+    ['TypeScript check', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node('node_modules/typescript/bin/tsc', '-p', '.'), ['pnpm', 'exec', 'oxlint', 'plugins', 'cli', '.github/scripts'], node('.github/scripts/typescript-sources.mjs'), node('--test', '.github/scripts/tsconfig-check.test.mjs'), node('.github/scripts/tsconfig-check.mjs')]],
     // The release's bundle of the plugin's pinned packages builds from the lockfile (plugin-bundle.mjs), and so does each host's plugin (build.mjs); both need the install above and the esbuild of .github/tools. No source branch holds them.
     ['Plugin bundle', [node('--test', '.github/scripts/plugin-bundle.test.mjs'), node('--test', '.github/scripts/host-bundles.test.mjs'), noMatch('.', [], [':(glob)plugins/*/node_modules/**', ':(glob)dist/**'])]],
     // Own skills: front matter, name, quoted description, size, link targets, Codex policy; then the instruction lint every
-    // repository gets (plugins/cedarloom/lint.mts), which fails on an error and prints its warnings.
-    ['Skill lint', [node('--test', '.github/scripts/skill-lint.test.mjs'), node('.github/scripts/skill-lint.mjs'), node('plugins/cedarloom/lint.mts')]],
+    // repository gets (the skills linter, skills-audit.mjs), which fails on an error and prints its warnings.
+    ['Skill lint', [node('--test', '.github/scripts/skill-lint.test.mjs'), node('.github/scripts/skill-lint.mjs'), node('.github/scripts/skills-audit.mjs')]],
+    // No hand-written source file is over 800 lines; file-size-baseline.json lists the ones waiting for their split.
+    ['File size', [node('.github/scripts/file-size.mjs')]],
     ['PR title pattern', [node('--test', '.github/scripts/pr-title.test.mjs')]],
     // The CedarLoom Directory reads cli/capabilities.json from @cedarloom/cli at a pinned version.
     ['Capabilities', [node('--test', '.github/scripts/capabilities.test.mjs')]],
@@ -78,13 +80,12 @@ const GROUPS = {
     ['Docs', [node(...testEnv, '.github/scripts/docs-check.test.mjs'), node('.github/scripts/docs-check.mjs')]],
     // Every e2e spec and every screen of the UI has an entry in app/packages/ui/e2e/spec-map.json, which ci.yml reads to run the specs a pull request reaches.
     ['E2E map', [node('--test', '.github/scripts/e2e-affected.test.mjs'), node('.github/scripts/e2e-affected.mjs', 'check')]],
-    // The budget in .github/token-budget.json binds here, a required check; token-budget.yml only reports the change.
-    ['Token budget', [node('--test', '.github/scripts/token-budget-block.test.mjs', '.github/scripts/token-budget-repo.test.mjs'), node('.github/scripts/token-budget.mjs', 'check', '--budget-only')]],
+    // The budget in .github/token-budget.json binds here, a required check; token-budget.yml only reports the change in the job summary.
+    ['Token budget', [node('--test', '.github/scripts/token-budget-repo.test.mjs'), node('.github/scripts/token-budget.mjs', 'check', '--budget-only')]],
   ],
-  // The plugin's scripts and hooks, and bundled extensions, under Node.js with the root packages installed (yaml, which the release bundles): no app.
+  // The plugin's scripts and hooks under Node.js with the root packages installed (yaml, which the release bundles): no app.
   plugin: [['Plugin tests', [node('.github/scripts/agent-files.mjs'), tests(
     ...readdirSync(join(root, 'plugins')).flatMap(p => [`plugins/${p}/test`, `plugins/${p}/core`, `plugins/${p}/watcher`]),
-    ...(existsSync(join(root, 'extensions')) ? readdirSync(join(root, 'extensions')).map(e => `extensions/${e}/test`) : []),
   )]]],
   // The CLI runs the plugin's scripts, so a plugin change reaches its tests too.
   cli: [['CLI tests', [node('.github/scripts/agent-files.mjs'), tests('cli/test')]]],
@@ -97,7 +98,7 @@ const GROUPS = {
 };
 // The area of each test group, as path prefixes; the core group always runs.
 const AREAS = {
-  plugin: ['plugins/', 'extensions/', '.github/scripts/plugin-test-env.mjs', '.github/scripts/ts-strip-cache.mjs', '.github/scripts/agent-files.mjs'],
+  plugin: ['plugins/', '.github/scripts/plugin-test-env.mjs', '.github/scripts/ts-strip-cache.mjs', '.github/scripts/agent-files.mjs'],
   cli: ['cli/', 'plugins/', '.github/scripts/plugin-test-env.mjs', '.github/scripts/ts-strip-cache.mjs', '.github/scripts/agent-files.mjs'],
   contract: ['cli/', 'plugins/', '.github/scripts/contract', '.github/scripts/main.mjs', 'package.json', 'pnpm-lock.yaml', '.github/scripts/plugin-test-env.mjs', '.github/scripts/ts-strip-cache.mjs'],
   // The paths of app-changes in ci.yml that a local run can change.

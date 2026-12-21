@@ -4,16 +4,5 @@
   "constraint": "~0.7.0",
   "repo": "CedarLoom/skills",
   "marketplace": "cedarloom-skills",
-  "bundle": "cedarloom-skills",
-  "skills": [
-    "audit",
-    "backlog",
-    "kaizen",
-    "maintain",
-    "refine",
-    "research",
-    "scout",
-    "shape",
-    "spec"
-  ]
+  "bundle": "cedarloom-skills"
 }

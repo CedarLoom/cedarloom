@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ConfigLayer, ConfigScope } from './cedarloom.ts';
+import { ConfigLayer, ConfigScope } from './config.ts';
 import type { Refusal } from './finding.ts';
 
 // The agents cedarloom's config schema names.
