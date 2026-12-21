@@ -15,7 +15,6 @@ export const SKILLS_REPO = 'CedarLoom/skills';
 export const SKILLS_MARKETPLACE = 'cedarloom-skills';
 export const SKILLS_BUNDLE = 'cedarloom-skills';
 export const SKILLS_VERSION_DEFAULT = '0.7.0';
-export const SKILLS_NAMES = ['audit', 'backlog', 'kaizen', 'maintain', 'refine', 'research', 'scout', 'shape', 'spec'] as const;
 // The marketplace source the README installs from, as owner/repo#branch.
 export const SOURCE = `${REPO_SOURCE}#stable`;
 // Antigravity installs its plugin folder of the generated ref (plugins/antigravity); the same command again replaces the installed copy.
@@ -60,13 +59,13 @@ export const codexHome = () => process.env['CODEX_HOME'] || join(homedir(), '.co
 export const copilotHome = () => process.env['COPILOT_HOME'] || join(homedir(), '.copilot');
 // Codex's plugin cache of the plugin, one folder per version.
 export const codexCache = () => join(codexHome(), 'plugins', 'cache', MARKETPLACE, PLUGIN);
-export type SkillsPin = { package: string; version: string; constraint: string; repo: string; marketplace: string; bundle: string; skills: string[] };
+export type SkillsPin = { package: string; version: string; constraint: string; repo: string; marketplace: string; bundle: string };
 export const GITHUB_REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 const SKILLS_SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const SKILLS_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 // Reads and validates core/skills-version.json from an installed plugin folder, falling back to the built-in pin only when absent.
 export function readSkillsPin(folder?: string): SkillsPin {
-  const fallback: SkillsPin = { package: '@cedarloom/skills', version: SKILLS_VERSION_DEFAULT, constraint: `~${SKILLS_VERSION_DEFAULT.replace(/\d+$/, '0')}`, repo: SKILLS_REPO, marketplace: SKILLS_MARKETPLACE, bundle: SKILLS_BUNDLE, skills: [...SKILLS_NAMES] };
+  const fallback: SkillsPin = { package: '@cedarloom/skills', version: SKILLS_VERSION_DEFAULT, constraint: `~${SKILLS_VERSION_DEFAULT.replace(/\d+$/, '0')}`, repo: SKILLS_REPO, marketplace: SKILLS_MARKETPLACE, bundle: SKILLS_BUNDLE };
   if (!folder) return fallback;
   const file = join(folder, 'core', 'skills-version.json');
   let raw: Partial<SkillsPin>;
@@ -84,11 +83,10 @@ export function readSkillsPin(folder?: string): SkillsPin {
     || typeof raw.repo !== 'string' || !GITHUB_REPO.test(raw.repo)
     || typeof raw.marketplace !== 'string' || !SKILLS_SLUG.test(raw.marketplace)
     || typeof raw.bundle !== 'string' || !SKILLS_SLUG.test(raw.bundle)
-    || !Array.isArray(raw.skills) || !raw.skills.length || !raw.skills.every((s): s is string => typeof s === 'string' && SKILLS_SLUG.test(s))
   ) {
     throw new Error(`${file}: invalid skills-version.json`);
   }
-  return { package: raw.package, version: raw.version, constraint: raw.constraint, repo: raw.repo, marketplace: raw.marketplace, bundle: raw.bundle, skills: raw.skills };
+  return { package: raw.package, version: raw.version, constraint: raw.constraint, repo: raw.repo, marketplace: raw.marketplace, bundle: raw.bundle };
 }
 // Reads Claude Code's known_marketplaces.json map, when present and valid.
 function claudeKnownMarketplaces(): Record<string, unknown> | undefined {
@@ -154,9 +152,6 @@ export function claudeUserMarketplaceRef(market: string, repo: string, ref: stri
   const declared = String(source['source'] === 'github' ? source['repo'] : source['url']);
   if (source['ref'] === ref) return declared;
   if (from && !(typeof source['ref'] === 'string' && from.test(source['ref']))) return undefined;
-  // A source tag v<x.y.z> has no bundled packages: the declaration moves to the generated plugin ref once.
-  const notice = from && typeof source['ref'] === 'string' && /^v\d/.test(source['ref'])
-    ? `${market} in ${file} moved from ${source['ref']} to ${ref}, which holds the bundled packages` : undefined;
   source['ref'] = ref;
   // Written beside the file a link names and renamed over it, so a failed write never leaves the user's settings half written
   // and a settings file linked from elsewhere stays linked.
@@ -168,7 +163,6 @@ export function claudeUserMarketplaceRef(market: string, repo: string, ref: stri
     // Set after the write: the umask filters a mode given to it.
     chmodSync(next, statSync(target).mode & 0o7777);
     renameSync(next, target);
-    if (notice) console.error(notice);
   } catch (e) {
     rmSync(next, { force: true });
     throw e;
