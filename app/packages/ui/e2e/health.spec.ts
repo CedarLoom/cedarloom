@@ -206,6 +206,24 @@ test('health lists the checks of cedarloom doctor', async ({ page }) => {
   await expect(panel.getByRole('link', { name: plugin })).toHaveAttribute('href', plugin);
 });
 
+test('health lists a failed check of cedarloom health with what it read and what to do', async ({ page }) => {
+  const check = {
+    id: 'leftover-containers',
+    area: 'resources',
+    status: 'fail',
+    value: 3,
+    threshold: '0',
+    command: 'cedarloom resources',
+    since: '2026-12-20T08:00:00.000Z',
+    fix: 'Stop the containers.',
+  };
+  const report = { schema_version: 1, at: '2026-12-20T10:00:00.000Z', checks: [check] };
+  await viewWith(page, { ...dashboards, 'GET /api/health': () => [200, report] }, '/health');
+  const row = page.getByRole('main').getByRole('row', { name: /^leftover-containers/ });
+  await expect(row).toContainText('Failed');
+  await expect(row).toContainText('3 against 0. Stop the containers.');
+});
+
 test('the Logs tab of Health charts, folds, searches and filters the log lines and passes axe in light and dark', async ({
   page,
 }) => {
