@@ -44,8 +44,9 @@ const stepTarget = (step: unknown): string | undefined => {
   return space === -1 ? undefined : step.slice(space + 1);
 };
 
-const rulesetRepo = (check: unknown): string | undefined =>
-  typeof check === 'string' && check.startsWith('ruleset:') ? check.slice('ruleset:'.length) : undefined;
+// The checks of one repository hold it after their name, as cedarloom doctor and cedarloom health write their ids.
+const checkRepo = (check: unknown): string | undefined =>
+  typeof check === 'string' ? /^(?:ruleset|branch-red|release-pr):(.+)$/.exec(check)?.[1] : undefined;
 
 const refOf = (row: WarningRow | null, { params }: Finding): { repo: string | null; number: number | null } => {
   const candidates = [
@@ -54,7 +55,7 @@ const refOf = (row: WarningRow | null, { params }: Finding): { repo: string | nu
     params['pull'],
     stepTarget(params['step']),
     params['at'],
-    rulesetRepo(params['check']),
+    checkRepo(params['check']),
   ];
   for (const candidate of candidates) {
     const match = typeof candidate === 'string' ? REF.exec(candidate) : null;

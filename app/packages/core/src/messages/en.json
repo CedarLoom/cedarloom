@@ -373,7 +373,7 @@
     "history.not-revertable": [
       "The change to ",
       ["target"],
-      " cannot be reverted here: only an edit of the user config can, and not one whose value was a secret or was not set before."
+      " cannot be reverted here: only an edit of the user config can, and not one whose value was a secret or was not set before, or that a later edit changed again."
     ],
     "journal.unreadable": [
       [

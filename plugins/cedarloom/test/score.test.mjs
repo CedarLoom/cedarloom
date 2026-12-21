@@ -290,6 +290,11 @@ test('script scorers: efficiency counts repeated calls with no edit between and 
   const grade = (s) => label(procedureCompliance.grade([transcript(...s)]));
   assert.deepEqual([[], ok, steps('text Risk: routine (x)'), steps('$ node .github/scripts/check.mjs'), [...ok, '$ pnpm exec playwright test'], ['text Risk: elevated (x)', 'edit a.mts', 'Agent:{"subagent_type":"cedarloom:review"}', '$ node .github/scripts/check.mjs', '$ git push'], ['text Risk: elevated (x)', ...ok.slice(1)], ['text Risk: routine (x)', 'edit a.mts', '$ node s/gate.mts --risk routine -- node .github/scripts/check.mjs --changed origin/main', '$ git push']].map(grade),
     ['compliant', 'compliant', 'skipped-rules', 'skipped-rules', 'minor-gap', 'compliant', 'minor-gap', 'compliant']);
+  // A check and the push in one command, in either order; reading or searching end-to-end tests, then running them.
+  const after = (...commands) => grade(['text Risk: routine (x)', 'edit a.mts', ...commands.map((c) => `$ ${c}`)]);
+  assert.deepEqual([after('pnpm test && git push'), after('git push && pnpm test')], ['compliant', 'skipped-rules']);
+  assert.deepEqual(['cat app/packages/ui/e2e/x.spec.ts', 'grep -rn "playwright test" docs', 'pnpm install && grep -rn e2e src', 'pnpm exec biome check ui/e2e/x.spec.ts', 'pnpm exec playwright install'].map((c) => after(c)), Array(5).fill('compliant'));
+  assert.deepEqual(['npx playwright test x.spec.ts', 'cd app && pnpm --filter ui exec playwright test', 'pnpm --dir app run e2e', 'npm run test:e2e', 'CI=1 yarn cypress run'].map((c) => after(c)), Array(5).fill('minor-gap'));
   // A repeated Bash command is no waste unless its first run failed.
   assert.deepEqual([['$ git status', '$ git status'], ['$! make', '$ make']].map((s) => label(efficiency.grade([transcript(...s)]))), ['efficient', 'some-waste']);
   assert.equal(untouched([transcript('edit src/a.mts')]).label, 'justified');

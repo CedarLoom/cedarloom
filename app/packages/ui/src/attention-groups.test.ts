@@ -111,3 +111,9 @@ describe('home problems first', () => {
     expect(layout.groups[0]?.rows).toHaveLength(6);
   });
 });
+
+it('a health warning has its own group and pill', () => {
+  const items = [warn('attention.health', { check: 'cpu-busy', value: '90', threshold: '80 %' })];
+  const { groups } = attentionLayout(items, { overview: overview() });
+  expect(groups.map(({ kind, rows }) => [kind, rows.map(({ pill }) => pill)])).toEqual([['health', ['health']]]);
+});

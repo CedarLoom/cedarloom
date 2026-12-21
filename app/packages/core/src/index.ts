@@ -26,7 +26,7 @@ export {
   TriggerTestResult,
   TriggerToggleBody,
 } from './triggers.ts';
-export { History, HistoryDocument, HistoryQuery, HistoryRevert } from './history.ts';
+export { History, HistoryDocument, HistoryQuery, HistoryRevert, revertable } from './history.ts';
 export { type AttentionReads, attentionItems, attentionVerdict, newChoices } from './attention.ts';
 export {
   choiceEntry,

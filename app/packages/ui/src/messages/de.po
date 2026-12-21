@@ -1449,11 +1449,11 @@ msgstr "Entscheidungen ansehen"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.group"
-msgstr "{kind, select, merge {Bereit zum Mergen} pull_needs_owner {Pull Requests für dich} owner_issue {Issues für dich} owner_step {Besitzerschritte} check_warned {Prüfungswarnungen} job_capped {Jobs am Nutzungslimit} job_set_aside {Zurückgestellte Jobs} usage_near {Nutzung nahe Grenze} watcher_restarted {Watcher-Neustarts} choices_made {Für dich getroffene Entscheidungen} other {Wartet}}"
+msgstr "{kind, select, merge {Bereit zum Mergen} pull_needs_owner {Pull Requests für dich} owner_issue {Issues für dich} owner_step {Besitzerschritte} check_warned {Prüfungswarnungen} health {Gesundheitswarnungen} job_capped {Jobs am Nutzungslimit} job_set_aside {Zurückgestellte Jobs} usage_near {Nutzung nahe Grenze} watcher_restarted {Watcher-Neustarts} choices_made {Für dich getroffene Entscheidungen} other {Wartet}}"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.pill"
-msgstr "{pill, select, needs_owner {Benötigt dich} needs_human {Mensch nötig} merge_ready {Bereit zum Mergen} release {Release} plan {Plan} owner_step {Besitzerschritt} check_warned {Warnung} job_capped {Nutzungslimit} job_set_aside {Zurückgestellt} usage_near {Nutzung} watcher_restarted {Neugestartet} choices_made {Entscheidungen} other {Wartet}}"
+msgstr "{pill, select, needs_owner {Benötigt dich} needs_human {Mensch nötig} merge_ready {Bereit zum Mergen} release {Release} plan {Plan} owner_step {Besitzerschritt} check_warned {Warnung} health {Gesundheit} job_capped {Nutzungslimit} job_set_aside {Zurückgestellt} usage_near {Nutzung} watcher_restarted {Neugestartet} choices_made {Entscheidungen} other {Wartet}}"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.pick"
