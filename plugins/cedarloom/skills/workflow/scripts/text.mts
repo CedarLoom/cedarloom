@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { resolveProviders } from '../../../core/config.mts';
 import { hookFreeGit, program } from '../../../core/git.mts';
-import { runGroup } from '../../../core/process-group.mts';
+import { runGroupLine } from '../../../core/process-group.mts';
 import { ATTRIBUTION, EM_DASH, EMOJI, EMOTICON, prose, uncommented, words } from '../../../core/question.mts';
 import { hosted, hostProgram, links, REPO_NAME, runner } from '../../../core/registry.mts';
 import type { RepositoryLinks } from '../../../providers/tracker/contract.mts';
@@ -276,7 +276,7 @@ const CHECK_ENV = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'LC_CTYP
 // a process group of their own, killed when the check ends or its time is up, so none outlives it.
 const passes = async (command: string, cwd: string, cap: number): Promise<boolean | 'slow'> => {
   const env = Object.fromEntries(CHECK_ENV.flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]]])));
-  const { code, timedOut, error } = await runGroup('/bin/sh', ['-c', command], { cwd, env: { ...env, GIT_TERMINAL_PROMPT: '0' }, stdio: 'ignore', timeoutMs: cap }).ended;
+  const { code, timedOut, error } = await runGroupLine(command, { cwd, env: { ...env, GIT_TERMINAL_PROMPT: '0' }, stdio: 'ignore', timeoutMs: cap }).ended;
   if (error) throw error;
   return timedOut ? 'slow' : code === 0;
 };
