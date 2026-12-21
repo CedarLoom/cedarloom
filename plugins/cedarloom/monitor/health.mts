@@ -197,7 +197,8 @@ export function health(src: Sources = defaults()): Health {
     let text: string;
     try { text = readFileSync(join((process.env['CEDARLOOM_STATE_DIR'] ?? '') || dirname(folder), 'app-metrics.jsonl'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') text = ''; else throw e; }
     const all = text.split('\n').flatMap((l) => { try { return [JSON.parse(l) as { at?: string; kind?: string; ms?: number }]; } catch { return []; } });
-    const lines = all.filter((m) => m.at !== undefined && now - Date.parse(m.at) <= DAY);
+    // shortcut: the app keeps its newest 2000 route lines, so the route p95 is that of the newest 2000 within 24 hours; raise it by keeping a full day.
+    const lines = all.filter((m) => m.at !== undefined && now - Date.parse(m.at) >= 0 && now - Date.parse(m.at) <= DAY);
     const p95 = (kind: string) => { const ms = lines.filter((m) => m.kind === kind).map((m) => m.ms ?? 0).toSorted((a, b) => a - b); return ms.length ? ms[Math.ceil(ms.length * 0.95) - 1] ?? null : null; };
     const startup = all.findLast((m) => m.kind === 'startup')?.ms ?? null;
     const errors = lines.length ? lines.filter((m) => m.kind === 'error').length : null;
@@ -218,7 +219,9 @@ export function health(src: Sources = defaults()): Health {
 const record = (h: Health): void => {
   const file = join(stateFolder(), 'watcher', 'health.json');
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  writeFileSync(`${file}.${process.pid}.tmp`, JSON.stringify(Object.fromEntries(h.checks.map((c) => [c.id, { status: c.status, since: c.since }]))));
+  // An unknown read keeps the check's last known state, so a fail that reads unknown once is still the same episode when it fails again.
+  const before = (() => { try { return json<Recorded>(file) ?? {}; } catch { return {}; } })();
+  writeFileSync(`${file}.${process.pid}.tmp`, JSON.stringify(Object.fromEntries(h.checks.map((c) => [c.id, c.status === 'unknown' && before[c.id] ? before[c.id] : { status: c.status, since: c.since }]))));
   renameSync(`${file}.${process.pid}.tmp`, file);
 };
 
