@@ -108,7 +108,7 @@ function terminalLimit(job: Job, terminal: Terminal): Limit | null {
   const strings = tail.filter((line): line is string => typeof line === 'string');
   // Keep the window spanning the last TERMINAL_TAIL_LINES non-empty lines while preserving blank lines as paragraph boundaries.
   const nonEmpty = strings.flatMap((line, i) => (line.trim().length > 0 ? [i] : []));
-  const start = nonEmpty.at(-TERMINAL_TAIL_LINES);
+  const start = nonEmpty[Math.max(0, nonEmpty.length - TERMINAL_TAIL_LINES)];
   const end = nonEmpty.at(-1);
   const output = start === undefined || end === undefined ? '' : strings.slice(start, end + 1).join('\n');
   const at = typeof terminal.lastOutputAt === 'number' && Number.isFinite(terminal.lastOutputAt) && terminal.lastOutputAt > 0 && terminal.lastOutputAt <= MAX_EPOCH ? terminal.lastOutputAt : Date.now();
