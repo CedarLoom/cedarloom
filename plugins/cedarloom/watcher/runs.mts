@@ -126,11 +126,14 @@ export function endAnalysis(job: Job, s: Status, cfg: Config, memory: Memory): s
 // The daily health notices: with monitor.issues on and the analysis repository watched, each warned or failed health check that names a fix
 // files one issue there, or edits its open one when its text changed (health-issues.mts). Says what it did; a failed call throws.
 export function fileHealthIssues(cfg: Config, memory: Memory): string {
-  if (!cfg.monitor.issues) return 'monitor.issues is off';
   if (!watched(cfg, memory).some(([r]) => r.toLowerCase() === ANALYZE_REPO.toLowerCase())) return `${ANALYZE_REPO} is not watched`;
   const { checks } = JSON.parse(exec(process.execPath, [HEALTH, '--json'])) as { checks: Check[] };
   const tracker = trackerOf(ANALYZE_REPO);
-  const plan = healthIssues({ on: true, checks, open: openIssues(ANALYZE_REPO), hidden: privateNames(cfg, memory) });
+  // Only issues this login filed count: another machine's watcher, or a person, may use the same title.
+  memory.self ||= ownRepository().login();
+  if (!memory.self) throw new Error('gh names no login');
+  const issues = tracker.list(ANALYZE_REPO, { state: 'all', search: `author:${memory.self} in:title health:`, limit: 200 });
+  const plan = healthIssues({ checks, issues, hidden: privateNames(cfg, memory) });
   for (const c of plan.create) tracker.create(ANALYZE_REPO, c.title, [labelsOf(ANALYZE_REPO).plan], c.body);
   for (const e of plan.edit) tracker.edit(ANALYZE_REPO, e.number, { body: e.body });
   return [`${plan.create.length} filed`, `${plan.edit.length} updated`, ...plan.skipped.map((s) => `${s.id} not filed: ${s.why}`)].join(', ');

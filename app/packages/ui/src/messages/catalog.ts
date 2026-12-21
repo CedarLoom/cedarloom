@@ -487,6 +487,7 @@ export const MESSAGE_IDS = [
   'ui.health.folded',
   'ui.health.meter',
   'ui.health.none',
+  'ui.health.reading',
   'ui.health.reason',
   'ui.health.section',
   'ui.health.tab',
@@ -1436,6 +1437,7 @@ export interface MessagePlaceholders {
   'ui.health.folded': 'count';
   'ui.health.meter': 'cap' | 'scope';
   'ui.health.none': never;
+  'ui.health.reading': 'next' | 'threshold' | 'value';
   'ui.health.reason': 'key' | 'reason';
   'ui.health.section': 'section';
   'ui.health.tab': 'tab';

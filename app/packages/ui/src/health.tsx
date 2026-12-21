@@ -51,7 +51,7 @@ const healthChecks = ({ checks }: Schemas['HealthReport']): Check[] =>
     key: `health ${id}`,
     name: id,
     status: HEALTH_STATUS[status] ?? status,
-    detail: `${String(value)} against ${String(threshold)}. ${fix ?? command}`,
+    detail: text('ui.health.reading', { value: String(value), threshold: String(threshold), next: fix ?? command }),
   }));
 
 // The app's checks beside those of cedarloom doctor and cedarloom health, of the reads that answered; null while none did.

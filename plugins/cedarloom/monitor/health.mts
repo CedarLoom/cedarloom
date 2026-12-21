@@ -211,10 +211,13 @@ export function health(src: Sources = defaults()): Health {
 // Written beside the other state of the watcher, whole through a rename, so a reader never sees half of it.
 const record = (h: Health): void => {
   const file = join(stateFolder(), 'watcher', 'health.json');
-  mkdirSync(dirname(file), { recursive: true });
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   writeFileSync(`${file}.${process.pid}.tmp`, JSON.stringify(Object.fromEntries(h.checks.map((c) => [c.id, { status: c.status, since: c.since }]))));
   renameSync(`${file}.${process.pid}.tmp`, file);
 };
+
+// The mishap cause of a check, which the issue of the check names so the weekly analysis leaves the cause to it.
+export const healthSlug = (id: string) => `health-${id.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`.slice(0, 80).replace(/-$/, '');
 
 const line = (c: Check) => `${c.status.padEnd(7)} ${c.id.padEnd(28)} ${String(c.value ?? '-').padEnd(24)} ${c.threshold ?? '-'}`;
 
@@ -222,5 +225,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
   const { values } = parseArgs({ options: { json: { type: 'boolean' } }, strict: true });
   const h = health();
   console.log(values.json ? JSON.stringify(h, null, 2) : h.checks.map(line).join('\n'));
-  record(h);
+  // The report is out: a state folder that cannot be written costs the next report its since times, not this one.
+  try { record(h); } catch (error) { console.error(`health.json not written: ${(error as Error).message}`); }
 }

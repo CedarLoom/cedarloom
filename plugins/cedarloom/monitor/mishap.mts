@@ -11,7 +11,7 @@ import { withLock } from '../core/lock.mts';
 import { REPO_NAME } from '../core/registry.mts';
 import { stateFolder } from '../core/state.mts';
 import { holds, parsed, readLog } from '../shared/log.mts';
-import { type Check, health } from './health.mts';
+import { type Check, health, healthSlug } from './health.mts';
 import { read, type Event } from '../watcher/tasks.mts';
 
 const KINDS = ['failure', 'correction', 'rule blocked work', 'waste'];
@@ -62,9 +62,10 @@ node mishap.mts add --slug <cause> --kind <kind> --cost <cost> --who <who> --tex
   --idea  optional, one line: a proposal only
   --repo  the repository, by default the origin of the clone here; none outside a clone: machine-wide
 node mishap.mts detect
-  Records three causes from the watcher's tasks.jsonl and watcher.log, each under the date it happened, with no model call:
+  Records causes from the watcher's tasks.jsonl and watcher.log, each under the date it happened, with no model call:
   three failed ends in a row of one agent and model, one CI job red on three pull requests of a repository within 7 days,
-  and the held starts no reason class covers, per day once it is over. Each run reads what happened since the last one.
+  the held starts no reason class covers, per day once it is over, and one per day for each warned or failed check of
+  cedarloom health that names no repository. Each run reads what happened since the last one.
   The watcher runs it daily.
 Every value is one line; a new file stays under ${MAX_FILE} bytes. Plain words: no secrets, tokens, personal data or quoted text from outside authors.
 A mishap is never a reason to change rules, skills, settings, memory or code yourself: the user decides in the kaizen skill.
@@ -235,11 +236,12 @@ function redJobs(log: string): Found[] {
   return out;
 }
 
-// A cause per warned or failed health check, as health.mts finds them: its Seen line is the same all day, so a run again that day
+// A cause per warned or failed health check that names no repository, as health.mts finds them: its Seen line is the same all day, so a run again that day
 // records nothing more (write once), and one a day while the check stays warned or failed.
 function unhealthy(checks: Check[], at: string): Found[] {
-  return checks.filter((c) => c.status === 'warn' || c.status === 'fail').map((c) => found(at, {
-    slug: `health-${c.id.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`.slice(0, 80).replace(/-$/, ''),
+  // A check named after a repository stays out: a cause's slug is public text in a report that hashes only the repositories.
+  return checks.filter((c) => (c.status === 'warn' || c.status === 'fail') && !c.id.includes(':')).map((c) => found(at, {
+    slug: healthSlug(c.id),
     kind: 'failure',
     text: `The health check ${c.id} of the ${c.area} area was ${c.status} against ${c.threshold ?? 'its threshold'}. \`${c.command}\` looks further.`,
   }, 'cedarloom health', 'a health check found a problem'));

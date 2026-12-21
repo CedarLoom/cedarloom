@@ -1584,6 +1584,10 @@ msgid "ui.health.none"
 msgstr "Keine Prüfung schlug fehl oder warnte."
 
 #. js-lingui-explicit-id
+msgid "ui.health.reading"
+msgstr "{value, select, null {Nicht gelesen} other {{value}}} gegen {threshold, select, null {keine Schwelle} other {{threshold}}}. {next}"
+
+#. js-lingui-explicit-id
 msgid "ui.health.checks"
 msgstr "{failed} fehlgeschlagen, {warned, plural, one {# Warnung} other {# Warnungen}}"
 

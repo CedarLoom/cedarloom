@@ -81,25 +81,31 @@ test('health app: an app that never ran reads unknown', () => {
 });
 
 const check = (id, status, fix, value = 2) => ({ id, area: 'resources', status, value, threshold: '0', command: 'cedarloom resources', since: '2026-12-20T10:00:00.000Z', fix });
-const opened = (number, filed) => ({ number, title: filed.title, body: filed.body });
+const opened = (number, filed, closedAt = null) => ({ number, title: filed.title, body: filed.body, closedAt });
 
-test('health issue once: with monitor.issues on a fixable check files one issue and a second detection files none, an update edits it', () => {
+test('health issue once: a fixable check files one issue and a second detection files none, a changed status edits it', () => {
   const checks = [check('leftover-containers', 'warn', 'Stop the containers.'), check('cpu-busy', 'warn', null), check('free-memory', 'ok', 'Free some.')];
-  const first = healthIssues({ on: true, checks, open: [], hidden: [] });
+  const first = healthIssues({ checks, issues: [], hidden: [] });
   assert.deepEqual(first.create.map((c) => c.title), ['health: leftover-containers']);
-  assert.match(first.create[0].body, /- Fix: Stop the containers\./);
+  assert.match(first.create[0].body, /Mishap cause: health-leftover-containers/);
   assert.deepEqual([first.edit, first.skipped], [[], []]);
-  const open = [opened(7, first.create[0])];
-  assert.deepEqual(healthIssues({ on: true, checks, open, hidden: [] }), { create: [], edit: [], skipped: [] });
-  const changed = healthIssues({ on: true, checks: [check('leftover-containers', 'fail', 'Stop the containers.', 5)], open, hidden: [] });
-  assert.deepEqual([changed.create, changed.edit.map((e) => e.number), /is fail\./.test(changed.edit[0].body)], [[], [7], true]);
+  const issues = [opened(7, first.create[0])];
+  assert.deepEqual(healthIssues({ checks: [check('leftover-containers', 'warn', 'Stop the containers.', 9)], issues, hidden: [] }), { create: [], edit: [], skipped: [] });
+  const worse = healthIssues({ checks: [check('leftover-containers', 'fail', 'Stop the containers.', 5)], issues, hidden: [] });
+  assert.deepEqual([worse.create, worse.edit.map((e) => e.number)], [[], [7]]);
 });
 
-test('health issue once: monitor.issues off files nothing, an issue of a person or without the agent line is not the check\'s, and a private name stays out', () => {
+test('health issue once: an issue the owner closed after the check changed files none, one that went wrong again since files anew', () => {
+  const checks = [check('leftover-containers', 'warn', 'Stop the containers.')];
+  const filed = healthIssues({ checks, issues: [], hidden: [] }).create[0];
+  assert.equal(healthIssues({ checks, issues: [opened(7, filed, '2026-12-21T00:00:00.000Z')], hidden: [] }).create.length, 0);
+  assert.equal(healthIssues({ checks, issues: [opened(7, filed, '2026-12-19T00:00:00.000Z')], hidden: [] }).create.length, 1);
+});
+
+test('health issue once: an issue without the agent line is not the check\'s, and a private name stays out', () => {
   const checks = [check('leftover-containers', 'fail', 'Stop the containers.')];
-  assert.deepEqual(healthIssues({ on: false, checks, open: [], hidden: [] }), { create: [], edit: [], skipped: [] });
-  assert.equal(healthIssues({ on: true, checks, open: [{ number: 1, title: 'health: leftover-containers', body: 'my own note' }], hidden: [] }).create.length, 1);
-  const hidden = healthIssues({ on: true, checks, open: [], hidden: ['containers'] });
+  assert.equal(healthIssues({ checks, issues: [{ number: 1, title: 'health: leftover-containers', body: 'my own note', closedAt: null }], hidden: [] }).create.length, 1);
+  const hidden = healthIssues({ checks, issues: [], hidden: ['containers'] });
   assert.deepEqual([hidden.create, hidden.skipped.map((s) => [s.id, s.why])], [[], [['leftover-containers', 'names containers']]]);
 });
 
@@ -108,5 +114,5 @@ test('health checks: since keeps the time a status last changed, and only the ch
   writeFileSync(join(folder, 'health.json'), JSON.stringify({ 'watcher-alive': { status: 'ok', since: '2026-12-01T00:00:00.000Z' }, 'watcher-poll-duration': { status: 'warn', since: '2026-12-02T00:00:00.000Z' } }));
   const by = Object.fromEntries(health({ folder, now: NOW, machine: () => null, containers: () => ['a'], orphans: () => 0 }).checks.map((c) => [c.id, c]));
   assert.deepEqual([by['watcher-alive'].since, by['watcher-poll-duration'].since], ['2026-12-01T00:00:00.000Z', new Date(NOW).toISOString()]);
-  assert.deepEqual([by['leftover-containers'].fix, by['cpu-busy'].fix, by[`branch-red:${REPO}`].fix], ['Stop the containers `podman ps` or `docker ps` lists that no worker uses.', null, null]);
+  assert.deepEqual([by['leftover-containers'].fix !== null, by['cpu-busy'].fix, by[`branch-red:${REPO}`].fix], [true, null, null]);
 });

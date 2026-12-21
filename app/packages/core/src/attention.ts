@@ -73,10 +73,11 @@ const checkItems = (setup: SetupChecks, status: 'fail' | 'warn', stopped: boolea
         : amber('attention.check-warned', { check: id, detail: text }),
     );
 
-// The checks of cedarloom health with `status`, with when it last changed; the watcher check repeats a stopped watcher.
-const healthItems = (health: HealthReport | null, status: 'fail' | 'warn', stopped: boolean): Finding[] =>
+// The checks of cedarloom health with `status`, with when it last changed; the watcher checks repeat a stopped or stale watcher.
+const WATCHER_CHECKS: ReadonlySet<string> = new Set(['watcher-alive', 'watcher-poll-age']);
+const healthItems = (health: HealthReport | null, status: 'fail' | 'warn', repeated: boolean): Finding[] =>
   (health?.checks ?? [])
-    .filter((check) => check.status === status && !(stopped && check.id === 'watcher-alive'))
+    .filter((check) => check.status === status && !(repeated && WATCHER_CHECKS.has(check.id)))
     .map(({ id, value, threshold, since }) =>
       (status === 'fail' ? red : amber)('attention.health', {
         check: id,
@@ -169,15 +170,16 @@ const choiceItems = (reads: Pick<AttentionReads, 'choices' | 'marks'>, now: numb
 export const attentionItems = (reads: AttentionReads, now: number): Finding[] => {
   const { overview, setup, health, tasks, steps, thresholds, usage, runs } = reads;
   const stopped = overview !== null && !overview.health.running;
+  const watcher = overview === null ? [] : watcherItems(overview, thresholds, now);
   return [
-    ...(overview === null ? [] : watcherItems(overview, thresholds, now)),
+    ...watcher,
     ...(tasks === null || thresholds === null ? [] : gaveUp(tasks, thresholds, now)),
     ...(setup === null ? [] : checkItems(setup, 'fail', stopped)),
-    ...healthItems(health, 'fail', stopped),
+    ...healthItems(health, 'fail', watcher.length > 0),
     ...choiceItems(reads, now, true),
     ...ownerItems(overview, steps, stopped),
     ...(setup === null ? [] : checkItems(setup, 'warn', stopped)),
-    ...healthItems(health, 'warn', stopped),
+    ...healthItems(health, 'warn', watcher.length > 0),
     ...(overview === null ? [] : cappedItems(overview)),
     ...(overview === null ? [] : setAsideItems(overview)),
     ...usageItems(usage, thresholds, now),

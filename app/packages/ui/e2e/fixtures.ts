@@ -285,7 +285,7 @@ export const setup = {
     { id: 'cswap', status: 'skipped', text: 'cswap: not on the PATH' },
   ],
 };
-const healthReport = {
+export const healthReport = {
   schema_version: 1,
   at: '2026-12-20T10:00:00.000Z',
   checks: [
