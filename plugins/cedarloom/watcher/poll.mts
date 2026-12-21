@@ -1343,7 +1343,7 @@ function pollPlans(repo: string, cfg: Config, poll: Pick<Poll, 'appBot'>) {
       const r = acceptOwn({ repo, n, gh: budget, trustedAuthors });
       if (!r) continue;
       log(`${repo}#${n}: plan accepted by actions.plans: filed ${r.filed.map((f) => `item ${f.n} as #${f.issue}`).join(', ')}`);
-      chose({ repo, n, kind: 'plan accepted', ask: levelFor(cfg.answers, 'plans') as Taken['ask'], reason: `a ${kind} plan` }, null, cfg.answers);
+      chose({ repo, n, kind: 'plan accepted', ask: 'never', reason: `a ${kind} plan` }, null, cfg.answers);
     } catch (e) { log(`${repo}#${n}: plan not accepted: ${message(e)}`, 'error'); }
   }
 }

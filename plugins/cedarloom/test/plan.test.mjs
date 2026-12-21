@@ -136,11 +136,14 @@ test('plan own acceptance: an open backlog or maintain plan of a trusted account
     12: plan(['cl:from-backlog', 'cl:from-improve']),
     13: plan(['cl:from-backlog'], { author: 'stranger', association: 'NONE' }),
     14: plan(['cl:from-backlog'], { editors: ['stranger'] }),
+    15: plan(['cl:from-backlog'], { body: planBody([stored(1, undefined, { title: ' ' })], LABELS) }),
   });
   const own = (n) => acceptOwn({ repo: 'acme/app', n, gh });
-  assert.deepEqual(ownPlans('acme/app', gh).map((p) => [p.n, p.kind]).sort((a, b) => a[0] - b[0]), [[7, 'backlog'], [13, 'backlog'], [14, 'backlog'], [8, 'maintain']].sort((a, b) => a[0] - b[0]));
+  assert.deepEqual(ownPlans('acme/app', gh).map((p) => [p.n, p.kind]).sort((a, b) => a[0] - b[0]), [[7, 'backlog'], [8, 'maintain'], [13, 'backlog'], [14, 'backlog'], [15, 'backlog']]);
   for (const n of [9, 10, 11, 12, 13, 14]) assert.equal(own(n), null, `plan ${n}`);
-  assert.equal(Object.keys(issues).length, 8);
+  // An item that fails its checks files nothing, and the plan stays open.
+  assert.throws(() => own(15), /title must be one line/);
+  assert.deepEqual([Object.keys(issues).length, issues[15].state], [9, 'OPEN']);
   assert.deepEqual(own(7), { plan: 7, filed: [{ n: 1, issue: 101 }, { n: 2, issue: 102 }], dropped: [] });
   // The body passes the ready check, and the item is still not ready.
   assert.deepEqual([issues[101].labels, issues[102].labels], [['cl:plan'], ['cl:plan']]);
@@ -151,5 +154,7 @@ test('plan own acceptance: an open backlog or maintain plan of a trusted account
   // A body the owner or an edit left unreadable stays the owner's.
   issues[8].body = body.replace('- [ ] 2. ', '- 2. ');
   assert.equal(own(8), null);
-  assert.equal(Object.keys(issues).length, 10);
+  assert.equal(Object.keys(issues).length, 11);
+  // A filer in trustedAuthors is trusted without write access.
+  assert.equal(acceptOwn({ repo: 'acme/app', n: 13, gh, trustedAuthors: ['stranger'] }).filed.length, 2);
 });
