@@ -212,7 +212,7 @@ export function health(src: Sources = defaults()): Health {
 
   const at = new Date(now).toISOString();
   const before = (() => { try { return json<Recorded>(join(folder, 'health.json')) ?? {}; } catch { return {}; } })();
-  return { schema_version: 1, at, checks: checks.map((c) => ({ ...c, since: before[c.id]?.status === c.status ? before[c.id]!.since : at, fix: FIXES[c.id] ?? null })) };
+  return { schema_version: 1, at, checks: checks.map((c) => ({ ...c, since: before[c.id]?.status === c.status ? before[c.id]!.since : at, fix: c.status === 'ok' ? null : FIXES[c.id] ?? null })) };
 }
 
 // Written beside the other state of the watcher, whole through a rename, so a reader never sees half of it.

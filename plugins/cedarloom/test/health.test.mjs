@@ -47,6 +47,8 @@ test('health checks: each area reads fixture state', () => {
   assert.deepEqual([by['cpu-busy'].value, by['cpu-busy'].status], [90, 'warn']);
   assert.deepEqual([by['free-memory'].status, by['leftover-containers'].value, by['orphan-processes'].status], ['warn', 2, 'ok']);
   assert.deepEqual([by['log-errors'].value, by['log-errors'].status], [6, 'warn']);
+  // Only a check that did not pass says what to do.
+  assert.deepEqual([by['watcher-alive'].fix, by['leftover-containers'].fix], [null, 'Stop the containers `podman ps` or `docker ps` lists that no worker uses.']);
   assert.deepEqual([by['repeated-job-failures'].value, by['tokens-per-task'].status], ['no result: 1', 'fail']);
   for (const c of out.checks) assert.ok(['ok', 'warn', 'fail', 'unknown'].includes(c.status) && c.command.startsWith('cedarloom '), c.id);
 });
