@@ -1,7 +1,7 @@
 import { NO_WAITS, QUIET_COUNTS } from './task-samples.ts';
 import { describe, expect, it } from 'vitest';
 import { type FeatureStates, partRefusal, scopeRefusal } from './config.ts';
-import { IssueRef, RepoName, WatcherOverview } from './watcher.ts';
+import { IssueRef, RepoName, WatcherOverview } from './watcher-control.ts';
 import { JobRows, Measures, TaskRecords } from './measures.ts';
 
 const limits = [

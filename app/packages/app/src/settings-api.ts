@@ -14,7 +14,8 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { CloneQuery, ERRORS } from './api.ts';
 import { replies } from './replies.ts';
-import { type Machine, BODIES, watchLists, type Listed, cloneRoot } from './route-schema.ts';
+import { type Machine, watchLists, type Listed, cloneRoot } from './route-context.ts';
+import { BODIES } from './route-schema.ts';
 
 /** A config write's key and scope, which a write without a watched repository may only make in the user scope. */
 export interface Written {
