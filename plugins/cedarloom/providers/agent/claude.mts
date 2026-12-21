@@ -4,7 +4,8 @@ import { program } from '../../core/git.mts';
 import type { Account, AgentUsage, Window, Windows, Worker, WorkerProvider } from './contract.mts';
 import { boundedReset, converse, iso, isObject, lastJson, nextClock, percent, reading, text, TEXT_PREFIX, unknown } from './usage.mts';
 
-const flags = ({ mode, model, effort }: Worker) => [...(mode === undefined ? [] : ['--permission-mode', mode]), ...(model === undefined ? [] : ['--model', model]), ...(effort === undefined ? [] : ['--effort', effort])];
+// A flow step or bench configuration may name a model and no effort: 5.6 defaults to medium and keeps no level saved for 5.5.
+const flags = ({ mode, model, effort = model === undefined ? undefined : 'high' }: Worker) => [...(mode === undefined ? [] : ['--permission-mode', mode]), ...(model === undefined ? [] : ['--model', model]), ...(effort === undefined ? [] : ['--effort', effort])];
 
 // The answer of Claude Code's get_usage control request: the signed-in account's plan rate limits, the windows the status line
 // shows as rate_limits. A weekly_scoped limit is the 7-day window of its model.

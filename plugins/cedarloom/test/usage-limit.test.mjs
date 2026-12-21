@@ -66,6 +66,11 @@ test('usage limit: each agent\'s limit output gives its reset, and no other end 
   assert.deepEqual(agent('codex').limitInText('You\u2019ve hit your usage limit. Try again at Dec 31st, 9999 11:59 PM.', at), { resetsAt: null });
 });
 
+test('claude start: a model named without an effort, as by a flow step or bench configuration, gets effort high', () => {
+  const effortOf = (model) => { const args = agent('claude').args({ agent: 'claude', model }, 'print', 'x'); return args[args.indexOf('--effort') + 1]; };
+  assert.equal(effortOf('sonnet'), 'high');
+});
+
 test('usage limit: a Claude result naming the usage limit and a reset at 14:00 pauses claude until 14:00 and continues on an antigravity candidate', () => {
   const limit = agent('claude').limitOf(fixture('claude'), at);
   const paused = { claude: resetOf(limit.resetsAt, usageOff, 'claude', at) };

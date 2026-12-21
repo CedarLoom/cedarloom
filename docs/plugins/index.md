@@ -131,7 +131,7 @@ Each role takes a grade (balanced) or a candidate list (strict):
   | `claude` | `haiku`, `sonnet`, `opus` or `fable` | `medium`, `high`, `xhigh` or `max` |
   | `codex` | a model name Codex's `model/list` gives | `medium`, `high` or `xhigh` |
   | `antigravity` | a model slug `agy models` gives, not ending in `-low` or `-minimal` | none: the slug names it |
-  | `opencode` | `provider/model`, such as `anthropic/claude-sonnet-5-5` | optional: a variant of the model other than `low` or `minimal` |
+  | `opencode` | `provider/model`, such as `anthropic/claude-sonnet-5-6` | optional: a variant of the model other than `low` or `minimal` |
 
 - A Codex or Antigravity model name is letters, digits, `.`, `_`, `:` and `-`. Where its agent's list can be read at load (`agy models`, or `model/list` of `codex app-server`, each from an absolute folder of `PATH`, run in your home folder, within 15 seconds), a model the agent does not list is refused; where it cannot, or it is empty, the name is taken as it is. `cedarloom config show` and `cedarloom doctor` check it (`--models`); the other reads do not, as the watcher and every hook read the loader often. `config set` does not check it either.
 - An OpenCode model is a provider and a model name of letters, digits, `.`, `_`, `:` and `-` around a `/` (the model name may hold more `/`), and its variant is letters, digits, `.`, `_`, `:` and `-`. OpenCode's list is not read, so the name is taken as it is.
