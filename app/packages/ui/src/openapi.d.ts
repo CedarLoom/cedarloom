@@ -8657,6 +8657,11 @@ export interface components {
         next?: string[];
         agent?: string | null;
         headSha?: string | null;
+        waiting?: {
+          /** @enum {string} */
+          kind: 'gate' | 'question' | 'hold';
+          reason: string;
+        } | null;
         steps?: {
           step: string;
           status: string;
@@ -13660,6 +13665,11 @@ export interface components {
         next?: string[];
         agent?: string | null;
         headSha?: string | null;
+        waiting?: {
+          /** @enum {string} */
+          kind: 'gate' | 'question' | 'hold';
+          reason: string;
+        } | null;
         steps?: {
           step: string;
           status: string;
