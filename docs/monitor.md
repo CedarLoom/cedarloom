@@ -235,6 +235,7 @@ Each default the [watcher](watcher/index.md) takes in place of asking you, at `n
 | --- | --- | --- |
 | A worker stopped past its usage cap without a red check, a failed build run's one retry | `routine` | `always` |
 | A worker's default, by the most its level lets it decide: a reading of the issue's text at `elevated`, a product choice too at `critical`, anything but work only you can do at `never` | `routine`, `elevated`, `critical` | `always`, `elevated`, `critical` |
+| A plan the watcher accepted for you (`actions.plans` notifies) | `elevated` | `elevated` |
 | At `never`: one more follow-up past the safety stop, a pull request left open at the stop, any other worker out of time, the issue of a build run left open | `elevated` | `critical` |
 | At `never`: a pull request left open for review threads or review bot text no follow-up fixes, a merge past sensitive paths or weakened tests, an issue closed as completed | `critical` | `critical` |
 | A session's ready label the [guard](plugins/github.md#the-ready-label) passed where `actions.ready` answers `notify`, written by the guard when the call runs, with no `url`; `allow` writes `watcher.log` instead | the issue's class | `always`, `elevated`, `critical` by the level of the row |

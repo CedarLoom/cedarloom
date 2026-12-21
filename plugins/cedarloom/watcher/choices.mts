@@ -33,6 +33,7 @@ const KINDS = {
   'dependency merge': ['critical', 'critical', 'merge'],
   'release merge': ['critical', 'critical', 'merge'],
   close: ['critical', 'critical', 'close the issue as completed'],
+  'plan accepted': ['elevated', 'elevated', 'file each item of the plan as its own issue and close the plan'],
 } as const satisfies Record<string, readonly [Level, Risk, string]>;
 // A worker's default counts by the most its level lets it decide: at elevated a reading of the issue's text, at critical a product
 // choice too, at never anything but work the owner alone can do, a critical task among it. The loosest level that still asks is the
@@ -57,6 +58,7 @@ const ROWS: Record<keyof typeof KINDS, readonly [Action, Risk]> = {
   'dependency merge': ['dependencies', 'critical'],
   'release merge': ['release', 'critical'],
   close: ['closes', 'critical'],
+  'plan accepted': ['plans', 'elevated'],
 };
 // The row, read at the higher of the kind's class and its task's (risk), where the task's is known.
 export const rowOfTaken = (c: Pick<Taken, 'kind' | 'ask' | 'risk' | 'action'>): readonly [Action, Risk] => {
