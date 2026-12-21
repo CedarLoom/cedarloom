@@ -4,6 +4,7 @@ import { benchRuns } from './bench-runs.ts';
 const PATH = '/state/cedarloom/bench.jsonl';
 const run = {
   at: '2026-12-12T10:00:00.000Z',
+  repo: null,
   suite: 'default',
   task: 'acme/site#7',
   configuration: { agent: 'claude', model: 'opus', effort: 'high', variant: 'full', version: 'v0.31.0' },

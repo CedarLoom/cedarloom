@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, test } from 'node:test';
 import { gitlab, gitlabLinks } from '../providers/tracker/gitlab/repository.mts';
+// A branch without rules, as branchRules reads it.
+const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [] };
 
 // The example response of each operation in GitLab's API docs (https://docs.gitlab.com/api/rest/), by its path.
 const API = JSON.parse(readFileSync(new URL('./fixtures/gitlab/api.json', import.meta.url), 'utf8'));
@@ -98,6 +100,8 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
     'projects/:id/repository/files/a%2Fb.md/raw': 'text',
     'projects/:id/jobs/:n/trace': 'log',
     [`projects/:id/repository/blobs/${SHA}/raw`]: '../target',
+    // https://docs.gitlab.com/api/project_push_rules/#get-project-push-rules
+    'projects/:id/push_rule': { id: 1, project_id: 3, commit_message_regex: 'Fixed \\d+\\..*', commit_message_negative_regex: '', branch_name_regex: '^(feat|fix)/', deny_delete_tag: false, member_check: false, prevent_secrets: false, author_email_regex: '', file_name_regex: '', max_file_size: 5, reject_unsigned_commits: true },
     'projects/:id/approval_rules': [{ id: 1, name: 'security', rule_type: 'regular', approvals_required: 3 }, { id: 2, name: 'docs', rule_type: 'regular', approvals_required: 1 }],
     'projects/:id/releases': [{ tag_name: 'v0.2', name: 'Awesome app v0.2 beta', released_at: '2019-01-03T01:56:19.539Z' }],
     'projects/:id/members/all': [...API['projects/:id/members/all'], { id: 9, username: 'owner_user', state: 'active', access_level: 50 }, { id: 10, username: 'blocked_owner', state: 'blocked', access_level: 50 }],
@@ -106,7 +110,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
     [`POST ${MR}/discussions/:n/notes`]: { id: 9 },
     [`POST ${MR}/notes`]: { id: 306 },
     [`${MR}/resource_label_events`]: [
-      { created_at: '2018-08-21T14:38:20.077Z', action: 'remove', label: { name: 'cl:needs-human' } },
+      { created_at: '2018-08-21T14:38:20.077Z', action: 'remove', label: { name: 'cl:needs-human' }, user: { username: 'alice' } },
       { created_at: '2018-08-20T13:38:20.077Z', action: 'add', label: { name: 'cl:needs-human' } },
     ],
   });
@@ -132,10 +136,8 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
       { target: 'branch', active: true, bypassed: false, include: ['refs/heads/release/*'], exclude: [], rules: ['non_fast_forward', 'deletion'] },
       { target: 'tag', active: true, bypassed: false, include: ['refs/tags/release-1-0'], exclude: [], rules: ['update', 'deletion'] },
     ]],
-    ['ruleTypes', ['o/r', 'release/1/x'], ['non_fast_forward', 'deletion']],
-    ['ruleTypes', ['o/r', 'maintenance'], []],
-    ['requiredReviewers', ['o/r', 'main'], []],
-    ['pullRequestRules', ['o/r', 'main'], { approvals: 3, threadResolution: false, checks: [] }],
+    ['branchRules', ['o/r', 'release/1/x'], { ...NO_RULES, approvals: 3, noDeletion: true, noForcePush: true, signedCommits: true, commitPattern: [{ operator: 'regex', pattern: 'Fixed \\d+\\..*', negate: false }], branchPattern: [{ operator: 'regex', pattern: '^(feat|fix)/', negate: false }] }],
+    ['branchRules', ['o/r', 'maintenance'], { ...NO_RULES, approvals: 3, signedCommits: true, commitPattern: [{ operator: 'regex', pattern: 'Fixed \\d+\\..*', negate: false }], branchPattern: [{ operator: 'regex', pattern: '^(feat|fix)/', negate: false }] }],
     ['latestRelease', ['o/r'], 'v0.2'],
     ['branchTip', ['o/r', 'main'], '7b5c3cc8be40ee161ae89a06bba6229da1032a0c'],
     ['branchHead', ['o/r', 'main'], '7b5c3cc8be40ee161ae89a06bba6229da1032a0c'],
@@ -165,7 +167,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
       { author: 'root', association: 'NONE', body: 'a single comment', at: '2018-03-04T09:17:22.520Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133#note_1128' },
       { author: 'root', association: 'NONE', body: 'reply to the discussion', at: '2018-03-04T13:38:02.127Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133#note_1129' },
     ]],
-    ['pullRequestLabelEvents', ['o/r', 133, false], [{ event: 'labeled', label: 'cl:needs-human', at: '2018-08-20T13:38:20.077Z' }, { event: 'unlabeled', label: 'cl:needs-human', at: '2018-08-21T14:38:20.077Z' }]],
+    ['pullRequestLabelEvents', ['o/r', 133, false], [{ event: 'labeled', label: 'cl:needs-human', at: '2018-08-20T13:38:20.077Z', by: null }, { event: 'unlabeled', label: 'cl:needs-human', at: '2018-08-21T14:38:20.077Z', by: 'alice' }]],
     ['runHeadRepository', ['o/r', 287], 'o/r'],
     ['activeWorkflows', ['o/r'], [1]],
     ['runJobs', ['o/r', 287], [
@@ -385,4 +387,25 @@ test('gitlab pull request texts: merge request 7\'s notes and label events are r
   const read = calls.map((c) => c.call.split('?')[0]);
   assert.ok(read.includes('projects/o%2Fr/merge_requests/7/discussions') && read.includes('projects/o%2Fr/merge_requests/7/resource_label_events'), read.join('\n'));
   assert.ok(!read.some((c) => c.includes('/issues/')), read.join('\n'));
+});
+
+test('gitlab required reviewers: the code owner groups of a branch that requires code owner approval, by the paths of each CODEOWNERS entry', () => {
+  const protectedBranch = 'projects/:id/protected_branches';
+  const CODEOWNERS = [
+    '# owners', '* @acme/devs', '[Security] @acme/sec @alice', '/src/auth/ @acme/sec', 'docs/ @alice', '^[Optional] @acme/opt', 'tmp/ @acme/opt',
+    '[Ops][2] @acme/ops', 'infra/main.tf', '!infra/old/',
+  ].join('\n');
+  const changes = (required = true) => ({
+    [protectedBranch]: [{ name: 'ma*', push_access_levels: [], allow_force_push: false, code_owner_approval_required: required }],
+    'projects/:id/approval_rules': failed(404), 'projects/:id/push_rule': failed(404),
+    'projects/:id/repository/files/CODEOWNERS/raw': CODEOWNERS,
+    'groups/acme%2Fdevs': { id: 11 }, 'groups/acme%2Fsec': { id: 12 }, 'groups/acme%2Fops': { id: 13 }, 'groups/alice': failed(404),
+  });
+  assert.deepEqual(provider(changes()).on.branchRules('o/r', 'main').requiredReviewers, [
+    { patterns: ['**/*', '**/*/**'], team: 11 },
+    { patterns: ['src/auth/**'], team: 12 },
+    { patterns: ['**/infra/main.tf', '**/infra/main.tf/**'], team: 13 },
+  ]);
+  assert.deepEqual(provider(changes(false)).on.branchRules('o/r', 'main').requiredReviewers, []);
+  assert.throws(() => provider({ [protectedBranch]: failed(500) }).on.branchRules('o/r', 'main').requiredReviewers, /glab failed/);
 });

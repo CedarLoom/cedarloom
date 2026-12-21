@@ -52,17 +52,45 @@ export const REPOSITORY_FEATURES = {
   reviewBots: "A review bot's threads and comments are told apart",
   sandboxPush: 'A worker in the srt sandbox pushes its branch',
 } as const;
-export type RepositoryRow = Exclude<keyof RepositoryProvider, keyof RepositoryLinks> | TriggerEvent | keyof typeof REPOSITORY_FEATURES;
+// The matrix rows of the rules branchRules reads, each by its description.
+export const BRANCH_RULES = {
+  signedCommits: 'Signed commits',
+  linearHistory: 'Linear history',
+  mergeMethods: 'Allowed merge methods',
+  requiredChecks: 'Required checks by name',
+  approvals: 'Required approving reviews',
+  codeOwners: 'Code owner review',
+  lastPushApproval: 'Approval after the last push',
+  resolvedThreads: 'Resolved review threads',
+  requiredReviewers: 'Required reviewers by file pattern',
+  commitPattern: 'Commit message pattern',
+  branchPattern: 'Branch name pattern',
+  pathLimits: 'File path, extension and size limits',
+  noDeletion: 'No branch deletion',
+  noForcePush: 'No force push',
+  bypass: 'A rule source the acting identity is exempt from drops out; one it may bypass is named',
+} as const satisfies Record<Exclude<keyof BranchRules, 'bypassed' | 'other' | 'unread'> | 'bypass', string>;
+export type RepositoryRow = Exclude<keyof RepositoryProvider, keyof RepositoryLinks> | TriggerEvent | keyof typeof REPOSITORY_FEATURES | keyof typeof BRANCH_RULES;
 
 const GITLAB_DOCS = 'https://docs.gitlab.com/api/';
 const GITEA_API = 'https://gitea.com/swagger.v1.json';
 const FORGEJO_API = 'https://codeberg.org/swagger.v1.json';
 const AZURE_GIT = 'https://learn.microsoft.com/en-us/rest/api/azure/devops/git/';
 const STACKS = { level: 'unbuilt', note: 'no stack is recognized or merged in order', issue: 2519 } as const;
+const RULES_LATER = (note: string) => ({ level: 'unbuilt', note, issue: 2575 }) as const;
 const SANDBOX_PUSH = { level: 'unbuilt', note: "the srt sandbox sets git's credential helper for GitHub alone", issue: 2524 } as const;
 const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Support>> => ({
   'pr.conflicted': { level: 'unbuilt', note: "the list's mergeable is false for a draft and while the host tests the merge too, so it tells no conflict", source: api, issue: 2521 },
   requiredReviewers: { level: 'host', note: 'CODEOWNERS requests reviews and requires none', source: 'https://docs.gitea.com/usage/code-owners' },
+  codeOwners: { level: 'host', note: 'CODEOWNERS requests reviews and requires none', source: 'https://docs.gitea.com/usage/code-owners' },
+  linearHistory: { level: 'host', note: 'no linear history rule (unverified)', source: api },
+  mergeMethods: RULES_LATER("the repository's allowed merge styles"),
+  lastPushApproval: { level: 'host', note: 'stale approvals can be dismissed on a push, which is no approval after the last push (unverified)', source: api },
+  resolvedThreads: { level: 'host', note: 'no rule requires resolved review threads (unverified)', source: api },
+  commitPattern: { level: 'host', note: 'no commit message rule (unverified)', source: api },
+  branchPattern: { level: 'host', note: 'no branch name rule (unverified)', source: api },
+  pathLimits: RULES_LATER('protected file patterns'),
+  bypass: RULES_LATER('the push and merge allowlists'),
   testMerge: { level: 'host', note: 'no test merge commit of an open pull request (unverified)' },
   rateLimits: { level: 'host', note: 'no rate limit endpoint; a 429 answer holds the calls' },
   alerts: { level: 'host', note: 'no security alert API', source: api },
@@ -74,14 +102,20 @@ const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Su
 // of its CLI, the trigger events it reports and the matrix rows it does not support natively.
 export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>> = {
   github: { experimental: false, guarded: true, env: GH_ENV, supportedEvents: GITHUB_REPOSITORY_EVENTS, support: {
+    bypass: { level: 'emulated', note: "a ruleset's bypass list; classic branch protection's admin exemption is not named" },
+    mergeMethods: { level: 'emulated', note: "a ruleset's allowed merge methods; the repository's merge settings are not read" },
     stacks: { ...STACKS, source: 'https://docs.github.com/en/pull-requests/get-started/about-stacked-prs' },
   } },
   gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: GITLAB_EVENTS, support: {
     mergeQueue: { level: 'emulated', note: 'reads whether the project has merge trains; one that has them gets no merge from the watcher' },
     enqueuePullRequest: { level: 'unbuilt', note: 'merge trains (Premium) take a merge request by API', source: `${GITLAB_DOCS}merge_trains/`, issue: 2519 },
     dequeuePullRequest: { level: 'unbuilt', note: 'merge trains (Premium) drop a merge request by API', source: `${GITLAB_DOCS}merge_trains/`, issue: 2519 },
-    requiredReviewers: { level: 'unbuilt', note: 'Code Owners approval on a protected branch (Premium)', source: 'https://docs.gitlab.com/user/project/codeowners/', issue: 2522 },
-    pullRequestRules: { level: 'emulated', note: 'a required pipeline shows in the merge state, not as named checks' },
+    requiredChecks: { level: 'emulated', note: 'a required pipeline shows in the merge state, not as named checks' },
+    linearHistory: { level: 'emulated', note: "the project's fast-forward merge method" },
+    mergeMethods: RULES_LATER("the project's merge method and squash option"),
+    lastPushApproval: RULES_LATER('the approval setting that removes approvals on a push'),
+    pathLimits: RULES_LATER("the push rule's file name pattern and largest file"),
+    bypass: { level: 'host', note: 'protected branches name who may push and merge; no rule has a bypass list' },
     rateLimits: { level: 'host', note: 'limits come in response headers alone; a 429 answer holds the calls' },
     activeWorkflows: { level: 'emulated', note: "a project's pipeline counts as its one workflow" },
     stacks: { ...STACKS, source: 'https://docs.gitlab.com/user/project/merge_requests/reviews/stacked_merge_requests/' },
@@ -106,10 +140,17 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     mergeQueue: { level: 'host', note: 'no merge queue' },
     enqueuePullRequest: { level: 'host', note: 'no merge queue' },
     dequeuePullRequest: { level: 'host', note: 'no merge queue' },
-    requiredReviewers: { level: 'unbuilt', note: 'the automatically included reviewers policy takes path filters', source: 'https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops', issue: 2522 },
+    codeOwners: { level: 'host', note: 'no CODEOWNERS file; the automatically included reviewers policy is requiredReviewers', source: 'https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops' },
+    signedCommits: { level: 'host', note: 'no commit signature verification (unverified)' },
+    linearHistory: { level: 'emulated', note: 'a merge type policy without basic merge or semi-linear merge' },
+    commitPattern: { level: 'host', note: 'no commit message policy (unverified)' },
+    branchPattern: { level: 'host', note: 'no branch name policy (unverified)' },
+    pathLimits: RULES_LATER('the repository policies for file size and path length'),
+    noDeletion: RULES_LATER('branch security permissions'),
+    noForcePush: RULES_LATER('branch security permissions'),
+    bypass: RULES_LATER('the bypass policies permission'),
     commitVerifications: { level: 'host', note: 'no commit signature verification; each commit reads unverified (unverified)' },
     pullRequestLabelEvents: { level: 'host', note: 'a pull request label keeps no history, as far as the labels API shows (names alone; unverified), so a cap stop is not lifted by its label and a reply resumes no question', source: `${AZURE_GIT}pull-request-labels/list?view=azure-devops-rest-7.1` },
-    alerts: { level: 'unbuilt', note: 'Advanced Security (an add-on) lists alerts', source: 'https://learn.microsoft.com/en-us/rest/api/azure/devops/advancedsecurity/alerts/list?view=azure-devops-rest-7.2', issue: 2523 },
     rateLimits: { level: 'emulated', note: 'from the rate limit headers of earlier answers' },
     teamSlug: { level: 'emulated', note: "a team's id stands for its slug" },
     stacks: STACKS,
@@ -125,12 +166,28 @@ export type Page = { kind: 'issue' | 'pullRequest' | 'run'; number: number } | {
 // is exempt from it (bypassed), the refs it covers and leaves out by the provider's patterns, and its rule types.
 export type Ruleset = { target: string; active: boolean; bypassed: boolean; include: string[]; exclude: string[]; rules: string[] };
 
-// What a branch's rules require of a pull request before it merges: the approving reviews, whether every review thread is resolved,
-// and the checks by name.
-export type PullRequestRules = { approvals: number; threadResolution: boolean; checks: string[] };
+// A team (on Azure DevOps a user or group by its identity id) a branch's pull request rule requires as reviewer, by its id, for the files that match one of patterns.
+export type RequiredReviewer = { patterns: string[]; team: number | string };
 
-// A team a branch's pull request rule requires as reviewer, by its id, for the files that match one of patterns.
-export type RequiredReviewer = { patterns: string[]; team: number };
+// A commit message or branch name rule: the name must (or, negate, must not) match pattern by operator.
+type RulePattern = { operator: 'starts_with' | 'ends_with' | 'contains' | 'regex'; pattern: string; negate: boolean };
+// The rules a branch enforces on the identity that reads them, in provider-neutral form. mergeMethods: null allows every method.
+// pathLimits: the restricted file paths (globs) and extensions, the longest path and largest file in bytes. Every rule counts, as a
+// merge without a bypass meets them all, but for a rule source the identity is exempt from; bypassed names those it may always bypass; other names rule types with no field here, unread what the
+// identity may not read (on GitHub, classic branch protection without Administration read), so a gap never reads as no rule.
+export type BranchRules = {
+  signedCommits: boolean; linearHistory: boolean; mergeMethods: ('merge' | 'squash' | 'rebase')[] | null;
+  requiredChecks: string[]; approvals: number; codeOwners: boolean; lastPushApproval: boolean; resolvedThreads: boolean;
+  requiredReviewers: RequiredReviewer[]; commitPattern: RulePattern[]; branchPattern: RulePattern[];
+  pathLimits: { paths: string[]; extensions: string[]; maxPathLength: number | null; maxFileSize: number | null };
+  noDeletion: boolean; noForcePush: boolean; bypassed: string[]; other: string[]; unread: string[];
+};
+// A branch without rules, which each provider's read fills in.
+export const noRules = (): BranchRules => ({
+  signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false,
+  resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null },
+  noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [],
+});
 
 // Whether treeBlobs lists path for name: its last segment is name in any case, or holds a character outside ASCII, which a checkout that
 // folds names may open as name.
@@ -151,7 +208,8 @@ export type ComparedFile = { path: string; previousPath: string | null; status: 
 export type ReviewComment = Post & { thread: string; bot: boolean; path: string | null; line: number | null; commit: string | null };
 export type Thread = { id: string; comment: string | null; bot: boolean; author: string | null; path: string; line: number | null; left?: true; outdated: boolean; url: string; body: string; answeredBy: string | null };
 // A label added to (labeled) or removed from (unlabeled) a pull request, by the label's name, and when.
-export type LabelEvent = { event: 'labeled' | 'unlabeled'; label: string; at: string };
+// by: the login that did it, null where the provider's API does not name it.
+export type LabelEvent = { event: 'labeled' | 'unlabeled'; label: string; at: string; by: string | null };
 
 // A CI run: its workflow (pipeline) by name, file path and id; what started it (push, pull_request, schedule, ...); its status (queued,
 // in_progress, completed) and once completed its conclusion (success, failure, cancelled, skipped, timed_out, startup_failure, ...);
@@ -237,7 +295,7 @@ export type RepositoryProvider = RepositoryLinks & {
   // The logins of repo's admins, of a team's members, and a team's slug by its id in the organization of that id.
   admins(repo: string): string[];
   teamMembers(org: string, team: string): string[];
-  teamSlug(orgId: number, team: number): string;
+  teamSlug(orgId: number, team: number | string): string;
   // The type (User or Organization) and id of repo's owner.
   ownerAccount(repo: string): { type: string; id: number };
   // The core and GraphQL rate limits; GitHub does not count this read.
@@ -246,11 +304,8 @@ export type RepositoryProvider = RepositoryLinks & {
   // Whether the authenticated user is an admin of repo, and its default branch; and its rulesets, without one deleted while they are read.
   repository(repo: string): { admin: boolean; defaultBranch: string };
   rulesets(repo: string): Ruleset[];
-  // The rule types of branch's rulesets, and the required reviewers of their pull request rules.
-  ruleTypes(repo: string, branch: string): string[];
-  requiredReviewers(repo: string, branch: string): RequiredReviewer[];
-  // What branch's rules require of a pull request into it; on GitHub, its checks by its rulesets and classic branch protection both.
-  pullRequestRules(repo: string, branch: string): PullRequestRules;
+  // The rules branch enforces on the authenticated identity; on GitHub, by its rulesets and classic branch protection both.
+  branchRules(repo: string, branch: string): BranchRules;
   // The tag of repo's newest release, null where it has none.
   latestRelease(repo: string): string | null;
   // The tip of branch, which must exist, and its head, null where the branch does not exist.
@@ -379,19 +434,14 @@ const BOARD_EVENTS: readonly TriggerEvent[] = [...FORGE_EVENTS, 'issue.status-ch
 // The matrix rows of an issue provider beside its operations and events (docs/providers/matrix.md), each by its description.
 export const ISSUE_FEATURES = {
   selfHosted: 'A self-hosted instance, through the host variable',
-  doctorLogin: "cedarloom doctor checks the issue provider's login",
 } as const;
 export type IssueRow = keyof IssueProvider | TriggerEvent | keyof typeof ISSUE_FEATURES;
 
-const ANSWER = { level: 'unbuilt', note: 'cedarloom answer reads questions through the GitHub issue provider alone; the host has comments and label history', issue: 2525 } as const;
-const LOGIN = { level: 'unbuilt', note: "the issue contract has no login operation; cedarloom doctor checks the repository provider's", issue: 2525 } as const;
 const NO_STATUS = { level: 'host', note: 'issues have no workflow status' } as const;
-const GITEA_ISSUE_SUPPORT = (api: string): Partial<Record<IssueRow, Support>> => ({
+const GITEA_ISSUE_SUPPORT: Partial<Record<IssueRow, Support>> = {
   'issue.status-changed': NO_STATUS,
   close: { level: 'emulated', note: 'a duplicate gets the duplicate label and is closed' },
-  questionRead: { ...ANSWER, source: api },
-  doctorLogin: LOGIN,
-});
+};
 
 // The issue providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), the variables of its
 // CLI, the trigger events it reports and the matrix rows it does not support natively.
@@ -400,25 +450,16 @@ export const ISSUE_PROVIDERS: Record<string, HostedProvider<IssueRow>> = {
     'issue.status-changed': { ...NO_STATUS, source: 'https://docs.github.com/en/rest/issues/issues' },
   } },
   linear: { experimental: true, guarded: true, env: LINEAR_ENV, supportedEvents: BOARD_EVENTS, support: {
-    questionRead: { ...ANSWER, source: 'https://linear.app/developers/graphql' },
-    doctorLogin: { ...LOGIN, source: 'https://linear.app/developers/graphql' },
     selfHosted: { level: 'host', note: 'Linear is a cloud service; LINEAR_HOST only moves the API host' },
   } },
   jira: { experimental: true, guarded: true, env: JIRA_ENV, supportedEvents: BOARD_EVENTS, support: {
     createLabel: { level: 'emulated', note: 'a label exists once an issue carries it' },
-    questionRead: { ...ANSWER, source: 'https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-comments/' },
-    doctorLogin: { ...LOGIN, source: 'https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-myself/' },
   } },
-  gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: BOARD_EVENTS, support: {
-    questionRead: { ...ANSWER, source: 'https://docs.gitlab.com/api/notes/' },
-    doctorLogin: LOGIN,
-  } },
-  gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: FORGE_EVENTS, support: GITEA_ISSUE_SUPPORT(GITEA_API) },
-  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: FORGE_EVENTS, support: GITEA_ISSUE_SUPPORT(FORGEJO_API) },
+  gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: BOARD_EVENTS, support: {} },
+  gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: FORGE_EVENTS, support: GITEA_ISSUE_SUPPORT },
+  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: FORGE_EVENTS, support: GITEA_ISSUE_SUPPORT },
   azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: BOARD_EVENTS, support: {
     createLabel: { level: 'emulated', note: 'a tag exists once a work item carries it' },
-    questionRead: { ...ANSWER, source: 'https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/comments/get-comments?view=azure-devops-rest-7.1-preview' },
-    doctorLogin: LOGIN,
   } },
 };
 
@@ -531,12 +572,17 @@ export type IssueProvider = {
   // The names of repo's labels; null where the tracker keeps no list of them.
   labelNames(repo: string): string[] | null;
 
+  // The authenticated account's login (repo: the repository it is asked for, where the host takes one: Azure DevOps names the
+  // organization in it), and its permission (ADMIN, MAINTAIN, WRITE, TRIAGE, READ) on repo, '' where the tracker names none.
+  login(repo?: string): string;
+  viewerPermission(repo: string): string;
   // The comments of an issue or pull request, oldest first; a comment on an issue, returning its link.
   comments(repo: string, n: number, cached: boolean): IssuePost[];
   comment(repo: string, n: number, body: string): string;
   // An issue or pull request as cedarloom answer reads it again before it posts the owner's choice (core/question.mts): repo the
   // repository that holds it now, label with its last addition and removal as needsHuman, its newest 100 comments and label events, older
-  // pages too while it is open, carries label and the viewer can push. Only GitHub's provider reads one; the others refuse it.
+  // pages too while it is open, carries label and the viewer can push. The other providers build it from their own operations
+  // (question-read.mts), which names no author for a post that anyone but the viewer edited.
   questionRead(repo: string, n: number, label: string): QuestionRead;
   // The trigger events of repo (core/trigger-events.mts EventReader), for each event supportedEvents names.
   triggerEvents: EventReader;

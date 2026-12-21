@@ -700,6 +700,42 @@ test('flow runner checks gate: the gate pushes the run\'s head to its branch, op
   assert.match(hidden.reason, new RegExp(id));
 });
 
+test('flow runner hidden file: a review step whose run worktree holds a file that differs from the head, hidden from git by the index, fails before its worker starts and names the file', async () => {
+  const git = (tree, ...args) => execFileSync(gitProgram(), ['-C', tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  // A run of reviewed whose build commits b.js (with text) and a.js, then hides (hide) edits of b.js; gives the run's state and whether a review worker started.
+  const reviewed = async (hide, text = 'b\n') => {
+    const runId = startFlowRun(start('reviewed'));
+    await advanceFlowRun(runId);
+    poll();
+    const tree = flowWorktree(runId);
+    writeFileSync(join(tree, 'a.js'), 'a\n');
+    writeFileSync(join(tree, 'b.js'), text);
+    git(tree, 'add', '.');
+    git(tree, 'commit', '-q', '-m', 'build');
+    hide?.(tree);
+    status(jobs().find((j) => j.flow.run === runId && j.flow.step === 'build').job, { status: 'done', result: { summary: 'built', reason: null } });
+    poll();
+    await advanceFlowRun(runId);
+    poll();
+    return { state: stateOf(runId), started: jobs().some((j) => j.flow?.run === runId && j.flow.step === 'review') };
+  };
+  const clean = await reviewed();
+  assert.equal(clean.started, true);
+  for (const flag of ['--assume-unchanged', '--skip-worktree']) {
+    const { state, started } = await reviewed((tree) => { git(tree, 'update-index', flag, 'b.js'); writeFileSync(join(tree, 'b.js'), 'hidden\n'); });
+    const review = state.steps.find((x) => x.step === 'review');
+    assert.deepEqual([review.transition, started], ['fail', false], flag);
+    assert.match(review.reason, /its worker did not start: the worktree's files differ from its head: b\.js$/, flag);
+  }
+  // An attribute the worker left in the worktree (ident) makes git read other bytes as the head's: the head's own attributes decide.
+  const { state, started } = await reviewed((tree) => {
+    writeFileSync(join(tree, '.gitattributes'), 'b.js ident\n');
+    git(tree, 'update-index', '--assume-unchanged', 'b.js');
+    writeFileSync(join(tree, 'b.js'), '$Id: hidden$\n');
+  }, '$Id$\n');
+  assert.deepEqual([state.steps.find((x) => x.step === 'review').transition, started], ['fail', false]);
+});
+
 test('flow runner merged gate: the gate opens the run\'s pull request and waits on it, approved once it merged and rejected once it closed unmerged', async () => {
   const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
   // A run whose worktree gained a commit, then whose pull request reads as state; gives the run's state.
@@ -815,7 +851,7 @@ test('flow runner pull request body: the build step\'s worker gives the title an
   assert.equal(refused.outcome, 'failed');
   assert.match(refused.steps.at(-1).reason, /its pull request fields fail the template check/);
   // A repository without a template gets the pr kind, whose fields take lists.
-  const kind = await shipped({ summary: 'Builds it.', changes: [{ before: 'It did not build.', after: 'It builds.' }], how: ['A change in one file.'], why: ['The smallest change.'], closes: ['o/r#1'], done: [{ status: 'met', item: 'It builds', evidence: '`true` passes' }], checks: ['true: passed'], tests: 'None: the build is the test.', risk: 'Low: one file, a revert undoes it.', merge: risk }, undefined, true);
+  const kind = await shipped({ summary: 'Builds it.', changes: [{ before: 'It did not build.', after: 'It builds.' }], closes: ['o/r#1'], done: [{ status: 'met', item: 'It builds', evidence: '`true` passes' }], risk: 'Low: one file, a revert undoes it.', merge: risk }, undefined, true);
   assert.deepEqual([kind.status, kind.pr], ['open', 7]);
   assert.match(readFileSync(join(root, 'pr-body.md'), 'utf8'), /^\| It did not build\. \| It builds\. \|$/m);
 });

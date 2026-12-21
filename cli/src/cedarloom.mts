@@ -9,9 +9,10 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
+import { changeOf, type ConfigChange, record } from './actions.mts';
 import { run, runLine } from './process.mts';
 import { AGENTS, type Command, type Doc, edit, isObject, keyOf, parse, REPO, same, Usage, USAGE } from './command.mts';
-import { agentIn, agentLine, allowMismatch, agySkillsInstall, below, claudeExtraMarketplaceFile, claudeHasKnownMarketplace, claudeLoadErrors, claudeMarketplaceLocation, claudeUserMarketplaceRef, configIn, configsOf, host, hostEach, installedList, installOf, type Labels, labelsFor, labelsOf, loaderPath, MARKETPLACE, onPath, PACKAGE, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, pluginFolder, pluginInstall, readSkillsPin, REPO_SOURCE, repoConfigOf, type Resolved, resolved, type SkillsPin, stateFolder, userFile, VERSION, versionOf, watcher, watcherAsync, pluginScript, configuredHosts } from './plugin.mts';
+import { agentIn, agentLine, allowMismatch, agySkillsInstall, below, claudeExtraMarketplaceFile, claudeHasKnownMarketplace, claudeLoadErrors, claudeMarketplaceLocation, claudeUserMarketplaceRef, configIn, configsOf, host, hostEach, installedList, installOf, type Labels, labelsFor, labelsOf, loaderPath, MARKETPLACE, onPath, PACKAGE, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, pluginFolder, pluginInstall, readSkillsPin, REPO_SOURCE, repoConfigOf, type Resolved, resolved, resolving, type SkillsPin, stateFolder, userFile, VERSION, versionOf, watcher, watcherAsync, pluginScript, configuredHosts } from './plugin.mts';
 import { allGreen, cedarloomFile, cedarloomFiles, GOOD, labelled, type Listed, mergeSteps, type Note, openSteps, ownerRepositories, type PrCheck, printable, PUSH, readPolledPulls, releasedTag, todo, warn, watched, watchedRepos, watcherNotes } from './todo.mts';
 import { agySkillsInstalled, codexSkillsInstalled, compare, copilotSkillsInstalled, doctor, extensionFindings, gib, LIMITS, readJson, real } from './doctor.mts';
 function claudeSkillsInstalled(pin: SkillsPin): boolean {
@@ -22,6 +23,7 @@ function claudeSkillsInstalled(pin: SkillsPin): boolean {
 // watcher's own loader accepted the result, through a temporary file and a rename, config set and setup keeping the file it replaces
 // as <file>.bak, and wakes a running watcher so it reads it.
 // planned: for setup, the user config's bytes its plan was made from, null for none.
+let configChange: ConfigChange | undefined;
 function write(c: Command | Command[], planned?: Buffer | null, quiet = false) {
   const one = Array.isArray(c) ? undefined : c;
   const scope = one?.name === 'config set' ? one.scope : 'user';
@@ -58,6 +60,8 @@ function write(c: Command | Command[], planned?: Buffer | null, quiet = false) {
   // The local scope writes the repository's repos section, the owner scope its owner's owners section, each found ignoring case.
   const sectionOf = (name: 'repos' | 'owners', key: string) => [name, keyOf(isObject(doc[name]) ? doc[name] : {}, key)];
   const section = repo && scope === 'local' ? sectionOf('repos', repo) : repo && scope === 'owner' ? sectionOf('owners', repo.split('/')[0]!) : [];
+  // edit changes doc in place.
+  const before = structuredClone(doc);
   let edited: Doc;
   try { edited = edit(doc, one?.name === 'config set' && section.length ? { ...one, key: [...section, ...one.key] } : c); } catch (e) { throw new Error(`${file}: ${(e as Error).message}`); }
   const next = `${JSON.stringify(edited, null, 2)}\n`;
@@ -91,6 +95,7 @@ function write(c: Command | Command[], planned?: Buffer | null, quiet = false) {
   const backup = (!one || one.name === 'config set') && old ? `${target}.bak` : undefined;
   if (backup && old) replaceFile(`${backup}.tmp`, backup, old.bytes, scope === 'project', old.mode);
   replaceFile(`${target}.tmp`, target, next, scope === 'project', old?.mode ?? (scope === 'project' ? undefined : 0o600));
+  configChange = changeOf(scope, c, before, edited, section, repo);
   if (!quiet) {
     console.log(`written: ${file}`);
     if (backup) console.log(`backup: ${backup}`);
@@ -335,9 +340,8 @@ function startOrder(): StartRow[] {
 // An entry of ready.json, which the watcher writes on each read of a repository's ready issues (pollIssues in the plugin's
 // watcher/issues.mts): priority, the cl:p label; size, the body's Size line; labels, its label names; risk, the risk class its body
 // names; assignees, the logins it is assigned to; goal, the body's Goal line; done, the first line of each Done when item; blockers, the open issues that block it (`#12`, or
-// `owner/repo#12` in another repository), null where that read read none. A file a watcher wrote before it wrote labels, risk, goal
-// and done lacks them until its next read.
-type ReadyIssue = { number: number; title: string; priority: string | null; size: string | null; labels?: string[]; assignees?: string[]; risk?: string; goal?: string | null; done?: string[]; blockers: string[] | null };
+// `owner/repo#12` in another repository), null where that read read none.
+type ReadyIssue = { number: number; title: string; priority: string | null; size: string | null; labels: string[]; assignees: string[]; risk: string; goal: string | null; done: string[]; blockers: string[] | null };
 function readyBoard(): { repo: string; read: string; issues: ReadyIssue[] }[] {
   const file = join(stateFolder(), 'ready.json');
   let board: unknown = {};
@@ -347,8 +351,8 @@ function readyBoard(): { repo: string; read: string; issues: ReadyIssue[] }[] {
   const texts = (v: unknown) => Array.isArray(v) && v.every(text);
   const isIssue = (i: unknown) => isObject(i) && Number.isInteger(i['number']) && (i['number'] as number) > 0 && text(i['title']) && textOrNull(i['priority']) && textOrNull(i['size'])
     && (i['blockers'] === null || texts(i['blockers']))
-    && (i['labels'] === undefined || texts(i['labels'])) && (i['assignees'] === undefined || texts(i['assignees'])) && (i['risk'] === undefined || ['routine', 'elevated', 'critical'].includes(i['risk'] as string))
-    && (i['goal'] === undefined || textOrNull(i['goal'])) && (i['done'] === undefined || texts(i['done']));
+    && texts(i['labels']) && texts(i['assignees']) && ['routine', 'elevated', 'critical'].includes(i['risk'] as string)
+    && textOrNull(i['goal']) && texts(i['done']);
   const entries = isObject(board) ? Object.values(board) : null;
   if (!entries?.every((e) => isObject(e) && text(e['repo']) && REPO.test(e['repo']) && text(e['read']) && Array.isArray(e['issues']) && e['issues'].every(isIssue))) {
     throw new Error(`${file}: not the ready issues by repository; the watcher writes it again on its next read`);
@@ -661,10 +665,14 @@ async function hold(issue: string, on: boolean) {
 // question script, posts the letter (and optional text) as the host login with no agent marker, and wakes the watcher.
 async function answer(c: Extract<Command, { name: 'answer' }>) {
   const script = pluginScript('core', 'question.mts');
-  const [target = '', n = ''] = c.target.split('#');
-  const { needsHuman } = await labelsFor(target);
+  // An outside tracker's issue goes by KEY-n, its key a providers.issueMap key; its labels are those of the repository the map names.
+  const key = c.target.includes('#') ? null : /^(.+)-(\d+)$/.exec(c.target);
+  const [target = '', n = ''] = key ? [key[1], key[2]] : c.target.split('#');
+  const mapped = key ? Object.entries((await resolving()).issueMap ?? {}).find(([k]) => k.toLowerCase() === target.toLowerCase())?.[1].repo : target;
+  if (!mapped) throw new Error(`${c.target}: ${target} is not in providers.issueMap`);
+  const { needsHuman } = await labelsFor(mapped);
   const { repo, ...read } = await host<{ repo: string; kind: 'Issue' | 'PullRequest' }>('issues', 'questionRead', target, target, Number(n), needsHuman);
-  if (!REPO.test(repo)) throw new Error(`${c.target}: unexpected repository name from the host: ${printable(repo)}`);
+  if (!REPO.test(repo) && !(key && repo.toLowerCase() === target.toLowerCase())) throw new Error(`${c.target}: unexpected repository name from the host: ${printable(repo)}`);
   const payload = { ...read, letter: c.letter, ...(c.text === undefined ? {} : { text: c.text }), ...(c.question === undefined ? {} : { question: c.question }) };
   const checked = run(process.execPath, [script, 'answer'], { input: JSON.stringify(payload) });
   if (checked.status !== 0) throw new Error(`${repo}#${n}: not answered: ${printable(checked.stderr) || `exit status ${checked.status}`}`);
@@ -1283,15 +1291,15 @@ async function overview(since: number) {
   const held = holds.filter((l) => !over(l)).map((l) => ({ at: l.key, time: l.at, reason: current.get(l.key.toLowerCase()) ?? l.text }));
   // Once it was read, an issue no longer open is no longer ready; blocks, the open issues it blocks: null while not read.
   const blocking = new Map(readyItems.map((i, k) => [`${i.repo}#${i.number}`.toLowerCase(), value(blockRead[k])]));
-  // blocking, those issues as blockers are written (`#12`, or `owner/repo#12` in another repository); labels, assignees, risk, goal and
-  // done null where ready.json lacks them; hold, whether it has its repository's deferred label, null where its labels or that name are not read.
+  // blocking, those issues as blockers are written (`#12`, or `owner/repo#12` in another repository); hold, whether it has its
+  // repository's deferred label, null where that name is not read.
   const ready = board.map((b) => ({ repo: b.repo, read: b.read, issues: b.issues.flatMap((i) => {
     const own = [...names].find(([r]) => same(r, b.repo))?.[1];
     const found = lookup(b.repo, i.number);
     if (found !== undefined && found.state !== 'OPEN') return [];
     const open = blocking.get(`${b.repo}#${i.number}`.toLowerCase())?.filter((x) => x.state === 'OPEN');
     const refOf = (x: { repo: string; number: number }) => `${x.repo.toLowerCase() === b.repo.toLowerCase() ? '' : x.repo}#${x.number}`;
-    return [{ ...i, labels: i.labels ?? null, assignees: i.assignees ?? null, hold: i.labels === undefined || own === undefined || own instanceof Error ? null : i.labels.some((l) => same(l, own.deferred)), risk: i.risk ?? null, goal: i.goal ?? null, done: i.done ?? null, blocks: open?.length ?? null, blocking: open?.map(refOf) ?? null }];
+    return [{ ...i, hold: own === undefined || own instanceof Error ? null : i.labels.some((l) => same(l, own.deferred)), blocks: open?.length ?? null, blocking: open?.map(refOf) ?? null }];
   }) }));
   return { since: from, health, limits: (s['scopes'] as Scope[] | undefined) ?? [], waits, actions, inProgress: inProgressJobs, pullRequests, merged, held, ready, next: order.slice(0, 10) };
 }
@@ -1381,18 +1389,18 @@ function attention({ verb, ids, json }: Extract<Command, { name: 'attention' }>)
 
 // The owner's model overrides (the plugin's watcher/overrides.mts): set and clear go through the watcher's model command, which checks
 // them against the issue's risk class and writes overrides.json under its lock, then wake the watcher.
-type Overrides = { overrides: Record<string, { from: 'cli' | 'app'; at: string; texts: string[] }>; grades: Record<string, unknown> };
-function model({ verb, issue, texts, app, json, expect }: Extract<Command, { name: 'model' }>) {
+type Overrides = { overrides: Record<string, { from: 'cli' | 'app'; at: string; until?: string; texts: string[] }>; grades: Record<string, unknown> };
+function model({ verb, issue, texts, app, json, expect, until }: Extract<Command, { name: 'model' }>) {
   if (verb === 'choices') {
     const choices = watcher<{ risk: string; choices: string[]; steps: string[]; grades: unknown; efforts: unknown }>('model', 'choices', issue);
     return console.log(json ? JSON.stringify(choices, null, 2) : `${issue} (${choices.risk}): ${choices.choices.join(' ') || 'none'}`);
   }
   const guard = expect === undefined ? [] : ['--expect', expect];
-  const { overrides, grades } = watcher<Overrides>('model', ...(verb === 'list' ? ['list'] : verb === 'set' ? ['set', issue, app ? 'app' : 'cli', ...texts, ...guard] : ['clear', issue, ...guard]));
+  const { overrides, grades } = watcher<Overrides>('model', ...(verb === 'list' ? ['list'] : verb === 'set' ? ['set', issue, app ? 'app' : 'cli', ...texts, ...guard, ...(until === undefined ? [] : ['--until', until])] : ['clear', issue, ...guard]));
   if (json) console.log(JSON.stringify({ overrides, grades }, null, 2));
   else if (verb !== 'list') console.log(verb === 'set' ? `model override of ${issue}: ${texts.join(' ')}` : `model override of ${issue}: cleared`);
   else if (!Object.keys(overrides).length) console.log('no model overrides');
-  else console.log(table(['ISSUE', 'OVERRIDE', 'FROM', 'SET'], Object.entries(overrides).map(([k, o]) => [k, o.texts.join(' '), o.from, o.at]), 0));
+  else console.log(table(['ISSUE', 'OVERRIDE', 'FROM', 'SET', 'UNTIL'], Object.entries(overrides).map(([k, o]) => [k, o.texts.join(' '), o.from, o.at, o.until ?? '']), 0));
   if (verb !== 'list') wake(json ? console.error : console.log);
 }
 
@@ -1456,6 +1464,11 @@ async function main(c: Command) {
     case 'mishaps': {
       const out = run(process.execPath, [pluginScript('monitor', 'mishap.mts'), 'list', ...(c.json ? ['--json'] : [])], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the mishap list failed');
+      return process.stdout.write(out.stdout);
+    }
+    case 'health': {
+      const out = run(process.execPath, [pluginScript('monitor', 'health.mts'), ...(c.json ? ['--json'] : [])], { maxBuffer: 2 ** 30 });
+      if (out.status !== 0) throw new Error(out.stderr || 'the health check failed');
       return process.stdout.write(out.stdout);
     }
     case 'todo': return todo(c);
@@ -1543,7 +1556,7 @@ async function main(c: Command) {
       else console.log(`${c.trigger}: removed from the ${c.scope} config`);
       return;
     }
-    case 'tasks': case 'choices': {
+    case 'tasks': case 'choices': case 'history': {
       const out = run(process.execPath, [pluginScript('watcher', `${c.name}.mts`), ...c.args], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || `the watcher's ${c.name} failed`);
       return process.stdout.write(out.stdout);
@@ -1612,10 +1625,15 @@ async function main(c: Command) {
 // Compared as real paths: npm links the command to this file.
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain()) {
+  let command: Command | undefined, refusal: string | undefined;
   try {
-    await main(parse(process.argv.slice(2)));
+    command = parse(process.argv.slice(2));
+    await main(command);
+    if (process.exitCode) refusal = `exit status ${process.exitCode}`;
   } catch (e) {
     console.error(e instanceof Usage ? `${e.message}\n\n${USAGE}` : (e as Error).message);
     process.exitCode = e instanceof Usage ? 2 : 1;
+    refusal = (e as Error).message;
   }
+  if (command) record(command, refusal, configChange);
 }

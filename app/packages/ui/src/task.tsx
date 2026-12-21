@@ -1,5 +1,5 @@
 import { Anchor, Box, Button, Group, Stack, Tabs, Text, Title } from '@mantine/core';
-import type { ReactNode } from 'react';
+import { type ReactNode, useRef } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { AddToBench } from './bench-add.tsx';
@@ -331,29 +331,43 @@ const TaskHeader = ({
   );
 };
 
+// The issue as the watcher keys it where it is the one start of the task's issue, else null.
+const startRef = (starts: readonly { issue?: string | null }[], task: Task, issue: number): string | null => {
+  const own = `${task.repo}#${String(issue)}`.toLowerCase();
+  const matched = starts.filter((start) => start.issue?.toLowerCase() === own);
+  return (matched.length === 1 ? matched[0]?.issue : null) ?? null;
+};
+
 // The Model control of a task's issue, as the watcher keys it: the owner/repo#n of its one start in the start order. A
 // task that waits for no such start has none: its override is set in the queue or with `cedarloom model set`.
 const TaskModel = ({ task, issue, client }: { task: Task; issue: number; client: Api }): ReactNode => {
   const { answered } = useAnswer(['queue'], () => client.GET('/api/queue'), RUNS_MS);
+  // A failed refresh keeps the last read, so the form's unsent picks stay mounted.
+  const read = dataOf(answered)?.starts;
+  const last = useRef(read);
+  const starts = read ?? last.current;
+  last.current = starts;
   const failure = failureOf(answered);
-  if (failure !== null) return <Failed message={failure} focus={false} />;
-  const starts = dataOf(answered)?.starts;
+  if (failure !== null && starts === undefined) return <Failed message={failure} focus={false} />;
   if (starts === undefined)
     return (
       <Text size="sm" c="dimmed">
         {text('ui.model.reading')}
       </Text>
     );
-  const own = `${task.repo}#${String(issue)}`.toLowerCase();
-  const matched = starts.filter((start) => start.issue?.toLowerCase() === own);
-  const ref = matched.length === 1 ? matched[0]?.issue : undefined;
-  if (ref === undefined || ref === null)
+  const ref = startRef(starts, task, issue);
+  if (ref === null)
     return (
       <Text size="sm" c="dimmed">
         {text('ui.model.not-waiting')}
       </Text>
     );
-  return <ModelOverride client={client} issue={ref} />;
+  return (
+    <>
+      {failure !== null && <Failed message={failure} focus={false} />}
+      <ModelOverride client={client} issue={ref} />
+    </>
+  );
 };
 
 // The board's data and its card of this task, by its issue or its pull request; null while the board loads, card

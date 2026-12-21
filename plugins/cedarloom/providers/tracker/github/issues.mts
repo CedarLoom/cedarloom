@@ -364,6 +364,8 @@ export const githubIssues = (run: Run): IssueProvider => {
     removeLabel: (repo, n, name) => { gh('api', '-X', 'DELETE', `repos/${repo}/issues/${n}/labels/${encodeURIComponent(name)}`); },
     createLabel: (repo, { name, description, color }, force = false) => { gh('label', 'create', name, '-R', repo, ...(force ? ['--force'] : []), ...(color === undefined ? [] : ['--color', color]), '--description', description); },
 
+    login: () => gh('api', 'user', '--jq', '.login').trim(),
+    viewerPermission: (repo) => gh('repo', 'view', repo, '--json', 'viewerPermission', '--jq', '.viewerPermission').trim(),
     comments: (repo, n, cached) => read(repo, n, 'comments', `.[] | ${POST}`, cached),
     comment: (repo, n, body) => run(['issue', 'comment', String(n), '-R', repo, '--body-file', '-'], body).trim(),
     questionRead: (repo, n, label) => questionRead(gh, repo, n, label),

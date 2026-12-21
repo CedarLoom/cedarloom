@@ -19,18 +19,20 @@ export const GIT_ALIAS = 'a git alias the guard cannot read: from an environment
 export const REMOVAL = "a removal of an issue without the owner's consent (a close as not planned or as a duplicate, or a delete)";
 export const BODY = 'an issue body edit that may drop Done when items';
 export const LABEL = "a change that sets an owner's label";
+// READY: an addition of the ready label, which actions.ready passes at the class of the issue (core/config.mts hookSettings ready).
+export const READY = 'an addition of the ready label, which starts work on an issue';
 // LABEL as the guard names it while it could not read the owner's labels (no config loaded, or the user config left out): every label counts.
 export const LABEL_UNREAD = 'a label change while the CedarLoom config could not be read';
 export const CLI_MERGE = "cedarloom merge, the owner's merge of the pull requests they confirm";
 export const CLI_MODEL = "cedarloom model, the owner's model override of a task, which may raise its spend";
 // A write of the cedarloom command's host call script (providers/call.mts), whose merge, labels and texts come on stdin.
 export const CALL_WRITE = "a write through the cedarloom command's providers/call.mts, which merges, labels or files what the guard cannot read";
-export const CLI_EXT_APPROVE = "cedarloom ext approve or ext grant, the owner's approval of outside extension code or of running one of its actions from the app without asking";
+export const CLI_EXT_APPROVE = "cedarloom ext approve, ext grant or ext run --confirm, the owner's approval of outside extension code or of running one of its actions without asking";
 // The owner's settings (core/config.mts OWNER_SETTINGS) and files (core/state.mts ownerFiles and ownerFolders): a session changes neither.
 export const CLI_SETTINGS = "a change of the owner's settings (cedarloom config set of an owner setting, merge on, watch add, resume, cap, or flow save or delete of a user template)";
 // Any other setting a session writes in the user or local config: actions.configEdits passes it.
 export const CONFIG_EDIT = 'a change of a user or local config setting (cedarloom config set, or triggers enable, disable or remove, outside the project scope)';
-export const OWNER_FILE = "a write of a file only the owner writes (the user config, the watcher's overrides.json, or a file of the user's flow templates)";
+export const OWNER_FILE = "a write of a file only the owner writes (the user config, the watcher's overrides.json, a file of the user's flow templates, or a file of the extension store, whose approvals and grants the owner writes)";
 // GitLab's (gitlab.mts): no consent path, so a removal or description edit needs actions.removals to pass it. GL_UNREAD: a text GitLab may run quick
 // actions from (a description or note) or a request body that may set labels, which the guard cannot read.
 export const GL_ADMIN = 'a GitLab admin operation';
@@ -79,11 +81,12 @@ export const NEXT: Record<string, string> = {
   [REMOVAL]: `Ask the owner: they close it on GitHub, or add their consent label (the removalOk label of the CedarLoom config) to the issue; then \`gh issue close <n> -R <owner/repo> --reason "not planned"\` (or \`--duplicate-of <m>\`) alone passes. A duplicate passes once its canonical issue holds each of its Done when items, else its body, else its title.`,
   [BODY]: `Edit an issue body only as \`gh issue edit <n> -R <owner/repo> --body-file <absolute path>\` alone: it passes while the new body keeps as many Done when items, or the issue carries the owner's consent label (removalOk).`,
   [LABEL_UNREAD]: "Until the config loads, every label change the guard reads is refused, whichever label it names, though a new issue's labels in an --input file go unread; an owner's label stays refused after that. Fix the config error `cedarloom doctor` names, or update the CedarLoom plugin where the config holds keys it does not know.",
-  [LABEL]: "Only the owner sets the removalOk, planAccepted and uncapped labels of the CedarLoom config and the labels of its model and effort prefixes, and lowers a task's risk label: a session may add the risk prefix's critical label and remove none.",
+  [LABEL]: "Only the owner sets the removalOk, planAccepted and uncapped labels of the CedarLoom config and the labels of its model, effort and vendor prefixes, and lowers a task's risk label: a session may add the risk prefix's critical label and remove none.",
+  [READY]: "Ask the owner: they add the ready label, or set actions.ready to notify or allow in the user config for the issue's risk class (its risk label, critical without one), its repository and its labels; a new issue counts as critical.",
   [CLI_MERGE]: 'The owner runs `cedarloom merge` in a terminal: tell them which pull requests wait for it.',
   [CLI_MODEL]: 'The owner sets a model override with `cedarloom model set` or in the app: tell them which task needs which model and why.',
   [CALL_WRITE]: "Make the call with the host's own CLI, which the guard reads, or leave it to the owner.",
-  [CLI_EXT_APPROVE]: 'The owner runs `cedarloom ext approve <id>` or `cedarloom ext grant <id> <action>` themselves after reviewing the extension.',
+  [CLI_EXT_APPROVE]: 'The owner runs `cedarloom ext approve <id>`, `cedarloom ext grant <id> <action>` or `cedarloom ext run <id> <action> --confirm` themselves after reviewing the extension.',
   [CLI_SETTINGS]: 'Ask the owner: they change it in a terminal or the app. A project config change (`--scope project`) goes in a pull request.',
   [CONFIG_EDIT]: 'Give the owner the `cedarloom config set` command to run, or put a project setting in a pull request (`--scope project`); the owner sets actions.configEdits to notify or allow in the user config to let sessions write it.',
   [RELEASE]: 'Ask the owner: they release or tag themselves, or set actions.release to notify or allow in the user config.',

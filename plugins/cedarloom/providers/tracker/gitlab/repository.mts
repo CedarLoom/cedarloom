@@ -6,13 +6,15 @@ import { executable } from '../../../core/git.mts';
 import { validLogin } from '../../../core/precheck.mts';
 import { AGENT_LINE } from '../../../core/thread.mts';
 import type { AlertKind, Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from '../contract.mts';
-import { mayBeNamed } from '../contract.mts';
+import { mayBeNamed, noRules } from '../contract.mts';
 import { PER_POLL, type PullEventItem, type PullEventKind, repositoryEvents } from '../repository-events.mts';
 import { httpError } from '../http.mts';
 
 type User = { id: number; username: string; bot?: boolean };
 type Member = { username: string; state: string; access_level: number };
-type Project = { path_with_namespace: string; default_branch: string | null; archived: boolean; forked_from_project?: unknown; namespace: { id: number; kind: string; full_path: string }; permissions?: { project_access: { access_level: number } | null; group_access: { access_level: number } | null }; only_allow_merge_if_pipeline_succeeds?: boolean; only_allow_merge_if_all_discussions_are_resolved?: boolean; merge_trains_enabled?: boolean };
+type Project = { path_with_namespace: string; default_branch: string | null; archived: boolean; forked_from_project?: unknown; namespace: { id: number; kind: string; full_path: string }; permissions?: { project_access: { access_level: number } | null; group_access: { access_level: number } | null }; only_allow_merge_if_pipeline_succeeds?: boolean; only_allow_merge_if_all_discussions_are_resolved?: boolean; merge_trains_enabled?: boolean; merge_method?: string };
+// A project's push rule (Premium, https://docs.gitlab.com/api/project_push_rules/), the parts branchRules reads.
+type PushRule = { reject_unsigned_commits?: boolean; commit_message_regex?: string | null; commit_message_negative_regex?: string | null; branch_name_regex?: string | null };
 type MergeRequest = {
   iid: number; state: string; title: string; description: string | null; web_url: string; author: User | null; source_branch: string; target_branch: string; source_project_id: number | null; target_project_id: number;
   labels: string[]; draft: boolean; sha: string | null; has_conflicts: boolean; detailed_merge_status: string; auto_merge?: boolean; merge_when_pipeline_succeeds?: boolean; created_at: string; updated_at: string; closed_at: string | null; merged_at: string | null;
@@ -31,6 +33,24 @@ type Finding = { id: number | null; report_type: string; severity: string; state
 // A group/project path as GitLab names them: letters, digits, _, - and ., neither part starting with - or ., nor ending in .git or .atom.
 const PROJECT_NAME = /^(?!.*\.(git|atom)(\/|$))[A-Za-z0-9_][A-Za-z0-9_.-]*\/[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
 const MR_NUMBER = /^[1-9]\d*$/;
+const CODEOWNERS_FILES = ['CODEOWNERS', 'docs/CODEOWNERS', '.gitlab/CODEOWNERS'];
+// The entries of a CODEOWNERS file that need approval: a path pattern as fnmatch patterns and the @owners of its line, else of its section's
+// header; an optional section (^[Name]) needs none. The last line that matches a file owns it in GitLab and a line that leaves paths out (!)
+// is not read: here every matching line counts, so a reviewer may be asked for a file a later line gives to others.
+const codeOwnerEntries = (text: string): { patterns: string[]; owners: string[] }[] => {
+  let section = { optional: false, owners: [] as string[] };
+  return text.split(/\r?\n/).map((l) => l.replace(/(^|\s)#.*$/, '').trim()).filter(Boolean).flatMap((line) => {
+    const header = /^(\^?)\[[^\]]+\](?:\[\d+\])?(.*)$/.exec(line);
+    if (header) { section = { optional: header[1] === '^', owners: ownersIn(header[2]!) }; return []; }
+    if (section.optional || line.startsWith('!')) return [];
+    const [pattern = '', ...rest] = line.split(/\s+/);
+    const own = ownersIn(rest.join(' '));
+    // A leading slash anchors the path at the root, else it matches at any depth; a name also owns what it holds.
+    const p = `${pattern.startsWith('/') ? '' : '**/'}${pattern.replace(/^\//, '')}`;
+    return [{ patterns: p.endsWith('/') ? [`${p}**`] : [p, `${p}/**`], owners: own.length ? own : section.owners }];
+  });
+};
+const ownersIn = (text: string) => [...text.matchAll(/(?:^|\s)@([\w./-]+)/g)].map((m) => m[1]!);
 // A system note's event of a merge request: "marked this merge request as **ready**", "requested review from @a and @b" (which may go on
 // "and removed review request for @c"), "approved this merge request" and "requested changes".
 const noteEvents = (mr: MergeRequest, n: Note, event: PullEventKind): PullEventItem[] => {
@@ -125,8 +145,8 @@ export const gitlabLinks: RepositoryLinks = {
 const OWNER = 50;
 const MAINTAINER = 40;
 const DEVELOPER = 30;
-const level = (p: Project) => Math.max(p.permissions?.project_access?.access_level ?? 0, p.permissions?.group_access?.access_level ?? 0);
-const permissionOf = (n: number) => (n >= OWNER ? 'ADMIN' : n >= MAINTAINER ? 'MAINTAIN' : n >= DEVELOPER ? 'WRITE' : n >= 20 ? 'TRIAGE' : n >= 10 ? 'READ' : null);
+export const level = (p: Project) => Math.max(p.permissions?.project_access?.access_level ?? 0, p.permissions?.group_access?.access_level ?? 0);
+export const permissionOf = (n: number) => (n >= OWNER ? 'ADMIN' : n >= MAINTAINER ? 'MAINTAIN' : n >= DEVELOPER ? 'WRITE' : n >= 20 ? 'TRIAGE' : n >= 10 ? 'READ' : null);
 
 // A job's or commit status' state as a check's: one that waits for a manual start is skipped where it may, else it needs an action.
 const ended = (status: string, allowFailure: boolean): string | null => {
@@ -222,7 +242,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
   // Every entry of a commit's tree.
   const treeOf = (repo: string, sha: string) => all<{ id: string; path: string; type: string; mode: string }>(`${at(repo)}/repository/tree?recursive=true&pagination=keyset&ref=${encodeURIComponent(sha)}`);
   const fileText = (repo: string, name: string, ref: string) => glab(`${at(repo)}/repository/files/${encodeURIComponent(name)}/raw?ref=${encodeURIComponent(ref)}`);
-  const protectedBranches = (repo: string) => all<{ name: string; push_access_levels: { access_level: number | null }[]; allow_force_push: boolean }>(`${at(repo)}/protected_branches`);
+  const protectedBranches = (repo: string) => all<{ name: string; push_access_levels: { access_level: number | null }[]; allow_force_push: boolean; code_owner_approval_required?: boolean }>(`${at(repo)}/protected_branches`);
   // The rules a protected branch keeps, by GitHub's names: no push, so a merge request only; no force push; no deletion.
   const rulesOf = (b: ReturnType<typeof protectedBranches>[number]) => [...(b.push_access_levels.every((l) => l.access_level === 0) ? ['pull_request'] : []), ...(b.allow_force_push ? [] : ['non_fast_forward']), 'deletion'];
 
@@ -322,16 +342,36 @@ export const gitlab = (run: Run): RepositoryProvider => {
       ...protectedBranches(repo).map((b): Ruleset => ({ target: 'branch', active: true, bypassed: false, include: [`refs/heads/${b.name}`], exclude: [], rules: rulesOf(b) })),
       ...all<{ name: string; create_access_levels: { access_level: number | null }[] }>(`${at(repo)}/protected_tags`).map((t): Ruleset => ({ target: 'tag', active: true, bypassed: false, include: [`refs/tags/${t.name}`], exclude: [], rules: ['update', 'deletion', ...(t.create_access_levels.every((l) => l.access_level === 0) ? ['creation'] : [])] })),
     ],
-    ruleTypes: (repo, branch) => [...new Set([...protectedBranches(repo).filter((b) => covers(b.name, branch)).flatMap(rulesOf), ...(project(repo).only_allow_merge_if_pipeline_succeeds ? ['required_status_checks'] : [])])],
-    // GitLab requires approvals by rule, not by the files changed: an unmet rule holds the merge as not_approved.
-    requiredReviewers: () => [],
-    // The most approvals one approval rule requires (a tier without approval rules answers 403 or 404: none), whether every discussion
-    // must be resolved; a pipeline GitLab requires is one, not a named check, and shows in the merge state.
-    pullRequestRules: (repo) => ({
-      approvals: Math.max(0, ...unless([403, 404], [], () => all<{ approvals_required: number }>(`${at(repo)}/approval_rules`)).map((r) => r.approvals_required)),
-      threadResolution: project(repo).only_allow_merge_if_all_discussions_are_resolved === true,
-      checks: [],
-    }),
+    // The protected branches that cover branch, the project's merge settings, its approval rules (a tier without them answers 403 or
+    // 404: none) and its push rule (Premium). Approvals are required by rule, not by the files changed, so no
+    // reviewer is required by file pattern, but for the CODEOWNERS groups of a branch that requires code owner approval; a required pipeline is one, not a named check, and shows in the merge state.
+    branchRules: (repo, branch) => {
+      const r = noRules();
+      const p = project(repo);
+      for (const b of protectedBranches(repo).filter((b) => covers(b.name, branch))) {
+        r.noDeletion = true;
+        r.noForcePush ||= !b.allow_force_push;
+        r.codeOwners ||= b.code_owner_approval_required === true;
+      }
+      // A branch that requires code owner approval (Premium) asks the groups its CODEOWNERS sections name, for the paths each entry names.
+      if (r.codeOwners) {
+        const owners = CODEOWNERS_FILES.reduce<string | null>((found, f) => found ?? unless([404], null, () => fileText(repo, f, branch)), null);
+        const groups = new Map<string, number | null>();
+        const groupId = (path: string) => groups.has(path) ? groups.get(path)! : groups.set(path, unless([403, 404], null, () => get<{ id: number }>(`groups/${encodeURIComponent(path)}`)?.id ?? null)).get(path)!;
+        r.requiredReviewers = codeOwnerEntries(owners ?? '').flatMap((e) => e.owners.flatMap((o) => { const team = groupId(o); return team === null ? [] : [{ patterns: e.patterns, team }]; }));
+      }
+      r.linearHistory = p.merge_method === 'ff';
+      r.resolvedThreads = p.only_allow_merge_if_all_discussions_are_resolved === true;
+      r.approvals = Math.max(0, ...unless([403, 404], [], () => all<{ approvals_required: number }>(`${at(repo)}/approval_rules`)).map((a) => a.approvals_required));
+      // A push rule needs the Maintainer role to read: a 403 is named unread, a 404 (a tier without push rules) reads as none.
+      const push = unless([404], null, () => unless([403], undefined, () => get<PushRule | null>(`${at(repo)}/push_rule`)));
+      if (push === undefined) r.unread.push('push rule');
+      r.signedCommits = push?.reject_unsigned_commits === true;
+      if (push?.commit_message_regex) r.commitPattern.push({ operator: 'regex', pattern: push.commit_message_regex, negate: false });
+      if (push?.commit_message_negative_regex) r.commitPattern.push({ operator: 'regex', pattern: push.commit_message_negative_regex, negate: true });
+      if (push?.branch_name_regex) r.branchPattern.push({ operator: 'regex', pattern: push.branch_name_regex, negate: false });
+      return r;
+    },
     latestRelease: (repo) => all<{ tag_name: string }>(`${at(repo)}/releases?order_by=released_at&sort=desc`, 1)[0]?.tag_name ?? null,
     branchTip: (repo, branch) => get<{ commit: { id: string } }>(`${at(repo)}/repository/branches/${encodeURIComponent(branch)}`).commit.id,
     branchHead: (repo, branch) => unless([404], null, () => get<{ commit: { id: string } }>(`${at(repo)}/repository/branches/${encodeURIComponent(branch)}`).commit.id),
@@ -473,8 +513,8 @@ export const gitlab = (run: Run): RepositoryProvider => {
       return notes.flatMap((d) => d.notes.filter((c) => c.type !== 'DiffNote' && !c.system).map((c) => ({ author: c.author?.username ?? null, association: of(c.author?.username), body: c.body, at: c.created_at, url: `${url}#note_${c.id}` })))
         .sort((a, b) => a.at.localeCompare(b.at));
     },
-    pullRequestLabelEvents: (repo, n) => all<{ created_at: string; action: string; label?: { name: string } | null }>(`${mrAt(repo, n)}/resource_label_events`)
-      .flatMap((e) => (e.label?.name && (e.action === 'add' || e.action === 'remove') ? [{ event: e.action === 'add' ? 'labeled' as const : 'unlabeled' as const, label: e.label.name, at: e.created_at }] : []))
+    pullRequestLabelEvents: (repo, n) => all<{ created_at: string; action: string; label?: { name: string } | null; user?: { username?: string } | null }>(`${mrAt(repo, n)}/resource_label_events`)
+      .flatMap((e) => (e.label?.name && (e.action === 'add' || e.action === 'remove') ? [{ event: e.action === 'add' ? 'labeled' as const : 'unlabeled' as const, label: e.label.name, at: e.created_at, by: e.user?.username ?? null }] : []))
       .sort((a, b) => a.at.localeCompare(b.at)),
     unresolvedThreads: (repo, n) => {
       const open = discussions(repo, n).filter((d) => d.notes.some((c) => c.resolvable && !c.resolved));

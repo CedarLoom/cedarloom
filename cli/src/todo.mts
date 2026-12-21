@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { gate, started } from './process.mts';
 import { type Command, HOUR, isObject, LOGIN, REPO, same, Usage } from './command.mts';
-import { below, configIn, scriptIn, configsOf, enabledOf, entryNames, host, hostEach, type Labels, labelsFor, labelsOf, MARKETPLACE, PLUGIN, pluginInstall, REPO_SOURCE, repoConfigOf, type Resolved, resolving, stateFolder, versionOf, watcherAsync, configuredHosts, installOf, onPath, PLUGIN_AGENTS, type PluginAgent, VERSION } from './plugin.mts';
+import { below, otherIssueHosts, configIn, scriptIn, configsOf, enabledOf, entryNames, host, hostEach, type Labels, labelsFor, labelsOf, MARKETPLACE, PLUGIN, pluginInstall, REPO_SOURCE, repoConfigOf, type Resolved, resolving, stateFolder, versionOf, watcherAsync, configuredHosts, installOf, onPath, PLUGIN_AGENTS, type PluginAgent, VERSION } from './plugin.mts';
 
 // A repository an owner owns, as the repository provider lists it.
 export type Listed = { nameWithOwner: string; isArchived: boolean; isFork: boolean; viewerPermission: string | null };
@@ -397,20 +397,19 @@ async function unverified(repo: string, n: number) {
 // What blocks a pull request the host reports BLOCKED: the unmet rules of its base branch, with its unresolved review threads. A
 // review the host's review decision misses counts, whichever rule asks for it; names from the host are made printable.
 async function blocker(repo: string, n: number, pr: Pr): Promise<string> {
-  const [threads, rules, types] = await Promise.all([
+  const [threads, rules] = await Promise.all([
     host<unknown[]>('repository', 'unresolvedThreads', repo, repo, n).then((t) => t.length),
-    host<{ approvals: number; threadResolution: boolean; checks: string[] }>('repository', 'pullRequestRules', repo, repo, pr.baseRefName),
-    host<string[]>('repository', 'ruleTypes', repo, repo, pr.baseRefName),
+    host<{ approvals: number; resolvedThreads: boolean; requiredChecks: string[]; signedCommits: boolean; unread: string[] }>('repository', 'branchRules', repo, repo, pr.baseRefName),
   ]);
-  const notGreen = rules.checks.filter((name) => !allGreen(pr.checks.filter((c) => c.name === name)));
-  const unsigned = types.includes('required_signatures') && await unverified(repo, n);
+  const notGreen = rules.requiredChecks.filter((name) => !allGreen(pr.checks.filter((c) => c.name === name)));
+  const unsigned = rules.signedCommits && await unverified(repo, n);
   const unmet = [
-    ...(threads && rules.threadResolution ? [`${threads} unresolved review thread(s); the rules require thread resolution`] : []),
+    ...(threads && rules.resolvedThreads ? [`${threads} unresolved review thread(s); the rules require thread resolution`] : []),
     ...(['REVIEW_REQUIRED', 'CHANGES_REQUESTED'].includes(pr.reviewDecision) ? [`${pr.reviewDecision === 'CHANGES_REQUESTED' ? 'changes requested' : 'a required review missing'}${rules.approvals ? `; the rules require ${rules.approvals} approving review(s)` : ''}`] : []),
     ...(notGreen.length ? [`${notGreen.join(', ')} not green; the rules require these checks`] : []),
     ...(unsigned ? ['a commit without a verified signature; the rules require signed commits'] : []),
   ];
-  return printable(`blocked: ${unmet.length ? unmet.join('; ') : `none of the ${pr.baseRefName} rules todo reads (thread resolution, reviews and signed commits by its rulesets, checks by its rulesets and classic branch protection), ${threads} unresolved review thread(s)`}`);
+  return printable(`blocked: ${unmet.length ? unmet.join('; ') : `none of the ${pr.baseRefName} rules todo reads (thread resolution, reviews, signed commits and checks), ${threads} unresolved review thread(s)`}${rules.unread.length ? `; not read: ${rules.unread.join(', ')}` : ''}`);
 }
 // A read that fails (a plan without rulesets, say) keeps the step, with what was not read.
 async function blocked(repo: string, n: number, pr: Pr): Promise<string> {
@@ -430,6 +429,12 @@ const TODO_KINDS: Kind[] = [
     // The repository host's login, as doctor checks it; the user logs in with the host's own CLI, as the page of the providers says.
     id: 'login', targets: async () => [''],
     open: async () => { try { await host<string>('repository', 'login', null); return null; } catch (e) { return printable((e as Error).message); } },
+    page: async () => 'https://github.com/CedarLoom/cedarloom/blob/main/docs/providers/index.md#support',
+  },
+  {
+    // The login of each issue provider whose host is not the repository provider's, by its providers.issueMap key where it has one; doctor checks it too.
+    id: 'issue-login', targets: async () => (otherIssueHosts(await resolving())).map(({ name, key }) => key ?? name),
+    open: async (t) => { try { await host<string>('issues', 'login', (await resolving()).issueMap?.[t] ? t : null); return null; } catch (e) { return printable((e as Error).message); } },
     page: async () => 'https://github.com/CedarLoom/cedarloom/blob/main/docs/providers/index.md#support',
   },
   {
@@ -468,7 +473,7 @@ const TODO_KINDS: Kind[] = [
     command: async (t) => { const [repo, , pr] = await prOf(t); return labelled(pr, (await labelsFor(repo)).needsHuman) ? null : ['cedarloom', 'merge']; },
     page: async (t) => { const [repo, , pr] = await prOf(t); return labelled(pr, (await labelsFor(repo)).needsHuman) ? pr.url : null; },
     createdAt: async (t) => { const [, , pr] = await prOf(t); return typeof pr.createdAt === 'string' && pr.createdAt ? pr.createdAt : null; },
-    question: async (t) => { const [repo, , pr] = await prOf(t); return labelled(pr, (await labelsFor(repo)).needsHuman) ? readOpenQuestion(t) : null; },
+    question: async (t) => { const [repo, , pr] = await prOf(t); return labelled(pr, (await labelsFor(repo)).needsHuman) && (await resolving()).providers?.['issues'] === 'github' ? readOpenQuestion(t) : null; },
   },
   {
     id: 'needs-human', targets: openPrs,

@@ -7,6 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { runsOf, supervise } from '../watcher/supervisor.mts';
+import { stopAfter } from './leftovers.mjs';
 
 const WATCHER = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
 const until = async (done) => { for (const end = Date.now() + 30_000; !done() && Date.now() < end;) await sleep(20); };
@@ -50,8 +51,9 @@ test('supervisor: after 5 restarts within an hour it gives up with one line nami
   ]);
 });
 
-test('watcher: start makes the state and clones folders their owner\'s only and runs the watcher under a supervisor that logs a SIGKILL, and stop during the wait restarts nothing', async () => {
+test('watcher: start makes the state and clones folders their owner\'s only and runs the watcher under a supervisor that logs a SIGKILL, and stop during the wait restarts nothing', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'supervised-'));
+  stopAfter(t, root);
   const bin = join(root, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n');
@@ -69,20 +71,16 @@ test('watcher: start makes the state and clones folders their owner\'s only and 
   chmodSync(join(dir, '..'), 0o755);
   chmodSync(clones, 0o755);
   const { pid } = run('start');
-  try {
-    assert.deepEqual([join(dir, '..'), clones].map((folder) => statSync(folder).mode & 0o777), [0o700, 0o700]);
-    // Its signal handlers are set before it logs its start.
-    await until(() => log().includes(' started\n'));
-    assert.equal(record().supervisor.pid, pid);
-    process.kill(record().pid, 'SIGKILL');
-    await until(() => log().includes('watcher ended: '));
-    assert.match(log(), /Z error watcher ended: signal SIGKILL after \d+ s, 0 workers alive, restart in 10 s\n/);
-    assert.deepEqual(run('stop'), { watcher: 'stopped', workers: [], notStopped: [], kept: [] });
-    assert.equal(run('status').running, false);
-    assert.equal(log().match(/ started\n/g).length, 1);
-  } finally {
-    try { process.kill(pid, 'SIGTERM'); } catch { /* ended */ }
-  }
+  assert.deepEqual([join(dir, '..'), clones].map((folder) => statSync(folder).mode & 0o777), [0o700, 0o700]);
+  // Its signal handlers are set before it logs its start.
+  await until(() => log().includes(' started\n'));
+  assert.equal(record().supervisor.pid, pid);
+  process.kill(record().pid, 'SIGKILL');
+  await until(() => log().includes('watcher ended: '));
+  assert.match(log(), /Z error watcher ended: signal SIGKILL after \d+ s, 0 workers alive, restart in 10 s\n/);
+  assert.deepEqual(run('stop'), { watcher: 'stopped', workers: [], notStopped: [], kept: [] });
+  assert.equal(run('status').running, false);
+  assert.equal(log().match(/ started\n/g).length, 1);
 });
 
 test('watcher: service start and stop: start writes and loads the launchd agent, else the systemd user unit of a lingering user, and stop unloads and removes it', () => {
@@ -192,8 +190,9 @@ WantedBy=default.target
   }
 });
 
-test('watcher: start drops the session tag: a watcher started with ORCA_PROVIDER_TREE set runs, and runs its programs, without it', async () => {
+test('watcher: start drops the session tag: a watcher started with ORCA_PROVIDER_TREE set runs, and runs its programs, without it', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'supervised-tag-'));
+  stopAfter(t, root);
   const bin = join(root, 'bin');
   const seen = join(root, 'seen');
   mkdirSync(bin);
@@ -204,19 +203,15 @@ test('watcher: start drops the session tag: a watcher started with ORCA_PROVIDER
   for (const name of ['launchctl', 'systemctl']) writeFileSync(join(bin, name), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   const env = { ...process.env, ORCA_PROVIDER_TREE: 'session-1', HOME: root, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:/usr/bin:/bin` };
   const run = (command) => JSON.parse(spawnSync(process.execPath, [WATCHER, command], { env, encoding: 'utf8' }).stdout);
-  const { pid } = run('start');
-  try {
-    // The shell creates the file before it writes the line: wait for a whole line.
-    await until(() => existsSync(seen) && readFileSync(seen, 'utf8').includes('\n'));
-    assert.deepEqual([...new Set(readFileSync(seen, 'utf8').split('\n').filter(Boolean))], ['unset']);
-  } finally {
-    run('stop');
-    try { process.kill(pid, 'SIGTERM'); } catch { /* ended */ }
-  }
+  run('start');
+  // The shell creates the file before it writes the line: wait for a whole line.
+  await until(() => existsSync(seen) && readFileSync(seen, 'utf8').includes('\n'));
+  assert.deepEqual([...new Set(readFileSync(seen, 'utf8').split('\n').filter(Boolean))], ['unset']);
 });
 
-test('watcher: a watcher ended by a signal and its supervisor each leave their end line at error level, with the start line the only lines at that log level', async () => {
+test('watcher: a watcher ended by a signal and its supervisor each leave their end line at error level, with the start line the only lines at that log level', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'supervised-error-'));
+  stopAfter(t, root);
   const bin = join(root, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n');
@@ -230,26 +225,23 @@ test('watcher: a watcher ended by a signal and its supervisor each leave their e
   const dir = join(root, 'state', 'cedarloom', 'watcher');
   const log = () => (existsSync(join(dir, 'watcher.log')) ? readFileSync(join(dir, 'watcher.log'), 'utf8') : '');
   const record = () => JSON.parse(readFileSync(join(dir, 'watcher.json'), 'utf8'));
-  const { pid } = run('start');
-  try {
-    // The watcher writes its own process into watcher.json once its signal handlers are set.
-    await until(() => record().pid !== undefined);
-    process.kill(record().pid, 'SIGTERM');
-    await until(() => log().includes('restart in'));
-    assert.deepEqual(run('stop'), { watcher: 'stopped', workers: [], notStopped: [], kept: [] });
-    const lines = log().split('\n').filter((l) => /^\S+Z \w+ /.test(l));
-    assert.equal(lines.length, 4, log());
-    assert.match(lines[0], /^\S+Z error started$/);
-    assert.match(lines[1], /^\S+Z error ended: signal SIGTERM after \d+ s, 0 workers alive$/);
-    assert.match(lines[2], /^\S+Z error watcher ended: exit code 0 after \d+ s, 0 workers alive, restart in 10 s$/);
-    assert.match(lines[3], /^\S+Z error supervisor ended: signal SIGTERM after \d+ s, 0 workers alive$/);
-  } finally {
-    try { process.kill(pid, 'SIGTERM'); } catch { /* ended */ }
-  }
+  run('start');
+  // The watcher writes its own process into watcher.json once its signal handlers are set.
+  await until(() => record().pid !== undefined);
+  process.kill(record().pid, 'SIGTERM');
+  await until(() => log().includes('restart in'));
+  assert.deepEqual(run('stop'), { watcher: 'stopped', workers: [], notStopped: [], kept: [] });
+  const lines = log().split('\n').filter((l) => /^\S+Z \w+ /.test(l));
+  assert.equal(lines.length, 4, log());
+  assert.match(lines[0], /^\S+Z error started$/);
+  assert.match(lines[1], /^\S+Z error ended: signal SIGTERM after \d+ s, 0 workers alive$/);
+  assert.match(lines[2], /^\S+Z error watcher ended: exit code 0 after \d+ s, 0 workers alive, restart in 10 s$/);
+  assert.match(lines[3], /^\S+Z error supervisor ended: signal SIGTERM after \d+ s, 0 workers alive$/);
 });
 
-test('watcher: a run without a level, alone or under supervise, runs at watch.logLevel, and run verbose exits 2 with the usage line', async () => {
+test('watcher: a run without a level, alone or under supervise, runs at watch.logLevel, and run verbose exits 2 with the usage line', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'supervised-level-'));
+  stopAfter(t, root);
   const bin = join(root, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n');
@@ -291,7 +283,7 @@ test('status runs: each run of the last 7 days from its start line to its first 
     '2026-12-17T11:00:10.000Z error started',
     '2026-12-17T12:00:00.000Z error ended: uncaught exception: x after 5 s failed after 60 min, 0 workers alive',
     '2026-12-17T12:00:00.100Z error watcher ended: exit code 7 after 60 min, 0 workers alive, restart in 20 s',
-    '2026-12-17T12:00:20.000Z started',
+    '2026-12-17T12:00:20.000Z error started',
   ].join('\n');
   assert.deepEqual(runsOf(log, Date.parse('2026-12-18T12:00:00.000Z'), true), [
     { start: '2026-12-17T10:00:00.000Z', end: '2026-12-17T11:00:00.000Z', cause: 'signal SIGKILL', planned: false },
@@ -375,8 +367,9 @@ test('runsOf: classifies planned stops (stop, update, restart, handover, shutdow
   ]);
 });
 
-test('watcher: planned stops (stop, update, restart, handover, shutdown) record their reason before exiting, while unknown signals and stale intents record unplanned', async () => {
+test('watcher: planned stops (stop, update, restart, handover, shutdown) record their reason before exiting, while unknown signals and stale intents record unplanned', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'supervised-reasons-'));
+  stopAfter(t, root);
   const bin = join(root, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n', { mode: 0o755 });
@@ -394,10 +387,9 @@ test('watcher: planned stops (stop, update, restart, handover, shutdown) record 
     return JSON.parse(out.stdout);
   };
   const starts = () => log().match(/ started\n/g)?.length ?? 0;
-  let supPid;
   try {
     // 1. stop -> planned (stop)
-    supPid = runCmd({}, 'start').pid;
+    runCmd({}, 'start');
     await until(() => starts() === 1 && record().pid !== undefined);
     assert.equal(runCmd({}, 'stop').watcher, 'stopped');
     let runs = runCmd({}, 'status').runs;
@@ -405,7 +397,7 @@ test('watcher: planned stops (stop, update, restart, handover, shutdown) record 
     assert.equal(runs.at(-1)?.planned, true);
 
     // 2. end with CEDARLOOM_END_REASON=update -> planned (update)
-    supPid = runCmd({}, 'start').pid;
+    runCmd({}, 'start');
     await until(() => starts() === 2 && record().pid !== undefined);
     assert.equal(runCmd({ CEDARLOOM_END_REASON: 'update' }, 'end').watcher, 'stopped');
     runs = runCmd({}, 'status').runs;
@@ -413,7 +405,7 @@ test('watcher: planned stops (stop, update, restart, handover, shutdown) record 
     assert.equal(runs.at(-1)?.planned, true);
 
     // 3. end (default) -> planned (restart)
-    supPid = runCmd({}, 'start').pid;
+    runCmd({}, 'start');
     await until(() => starts() === 3 && record().pid !== undefined);
     assert.equal(runCmd({}, 'end').watcher, 'stopped');
     runs = runCmd({}, 'status').runs;
@@ -421,7 +413,7 @@ test('watcher: planned stops (stop, update, restart, handover, shutdown) record 
     assert.equal(runs.at(-1)?.planned, true);
 
     // 4. supervise handover: kill supervisor with SIGKILL, start a new supervisor while orphan watcher runs -> planned (handover)
-    supPid = runCmd({}, 'start').pid;
+    const supPid = runCmd({}, 'start').pid;
     await until(() => starts() === 4 && record().pid !== undefined);
     const orphanPid = record().pid;
     process.kill(supPid, 'SIGKILL');
@@ -432,7 +424,6 @@ test('watcher: planned stops (stop, update, restart, handover, shutdown) record 
     });
     let handoverEnded = false;
     const exited = new Promise((resolve) => handoverSup.once('exit', () => { handoverEnded = true; resolve(); }));
-    supPid = handoverSup.pid;
     const chunks = [];
     handoverSup.stdout.on('data', (c) => { chunks.push(c); });
     handoverSup.stderr.on('data', (c) => { chunks.push(c); });
@@ -462,7 +453,7 @@ test('watcher: planned stops (stop, update, restart, handover, shutdown) record 
     // 5. Unknown signals (SIGTERM with stale reused-PID intent, SIGINT, SIGHUP) -> unplanned
     for (const [index, sig] of ['SIGTERM', 'SIGINT', 'SIGHUP'].entries()) {
       const expectedStarts = 5 + index;
-      supPid = runCmd({}, 'start').pid;
+      runCmd({}, 'start');
       await until(() => starts() === expectedStarts && record().pid !== undefined);
       if (sig === 'SIGTERM') {
         // A stale stop intent with matching PID but a different start time must not classify an unknown SIGTERM as planned.
@@ -481,13 +472,12 @@ test('watcher: planned stops (stop, update, restart, handover, shutdown) record 
     const priorStart = new Date(Date.now() - 60_000).toISOString();
     writeFileSync(logFile, `${priorStart} error started\n`);
     writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { logLevel: 'off' } }));
-    supPid = runCmd({}, 'start').pid;
+    runCmd({}, 'start');
     await until(() => record().pid !== undefined && record().level === 'off');
     runs = runCmd({}, 'status').runs;
     assert.deepEqual(runs, [{ start: priorStart, end: null, cause: null, planned: false }]);
     assert.equal(runCmd({}, 'stop').watcher, 'stopped');
   } finally {
     try { runCmd({}, 'stop'); } catch { /* already stopped */ }
-    if (supPid) try { process.kill(supPid, 'SIGTERM'); } catch { /* ended */ }
   }
 });

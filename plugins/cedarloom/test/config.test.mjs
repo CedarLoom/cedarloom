@@ -103,7 +103,7 @@ test('config: the monitor roles take a grade or a candidate list from the user o
 test('config: a grade names its row on each agent of the user config\'s agents in their order, the user config replacing rows, and the verifier reads it', () => {
   const at = setup({ user: { agents: ['codex', 'claude'], grades: { codex: { frontier: { model: 'gpt-y', effort: 'xhigh' } }, claude: { frontier: { model: 'fable', effort: 'high' } } } } });
   const { models, verifier } = resolveConfig(at);
-  assert.deepEqual(models.build, { grade: 'standard', candidates: [candidate('codex', 'gpt-6.1-terra', 'medium'), candidate('claude', 'sonnet', 'medium')], layer: 'default' });
+  assert.deepEqual(models.build, { grade: 'standard', effort: { low: 'medium', high: 'high' }, candidates: [candidate('codex', 'gpt-6.1-terra', 'medium'), candidate('claude', 'sonnet', 'medium')], layer: 'default' });
   assert.deepEqual(models.improve, { grade: 'frontier', candidates: [candidate('codex', 'gpt-y', 'xhigh'), candidate('claude', 'fable', 'high')], layer: 'default' });
   assert.deepEqual(models.review[0].candidates[0].run, ['codex', 'exec', '--json', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', 'gpt-y', '-c', 'model_reasoning_effort="xhigh"', '-']);
   assert.deepEqual(models.review[0].candidates[1].run, claudeRun('fable', 'high'));
@@ -728,7 +728,7 @@ test('config: the command prints each role with its layer, and exits 1 on a refu
   const printed = run(at.project);
   assert.equal(printed.status, 0);
   assert.match(printed.stdout, /^light: claude haiku medium \(user\)$/m);
-  assert.match(printed.stdout, /^build: standard: claude sonnet medium \(default\)$/m);
+  assert.match(printed.stdout, /^build: standard medium to high: claude sonnet medium \(default\)$/m);
   const refused = setup({ project: { models: { light: pair('sonnet', 'low') } } });
   const failed = run(refused.project);
   assert.equal(failed.status, 1);
@@ -893,16 +893,20 @@ test('config: answers: a built-in level asks from its class up and notifies belo
   const scopes = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).scopes;
   const pkg = (...names) => names.map((name) => ({ package: name }));
   const deps = scopes({ actions: { dependencies: { allow: pkg('@types/*', 'left-pad'), block: pkg('evil-*') } }, watch: { owners: { owner: { actions: { dependencies: { allow: pkg('lodash') } }, repos: { 'owner/repo': { actions: { dependencies: { block: pkg('lodash-es') } } } } } } } }, { actions: { dependencies: { block: pkg('event-stream') } } }).dependencies;
-  assert.deepEqual(deps, { allow: [['lodash']], block: ['evil-*', 'lodash-es', 'event-stream'] });
+  assert.deepEqual(deps, { allow: [pkg('lodash')], block: pkg('evil-*', 'lodash-es', 'event-stream') });
   // A thing the allow list leaves out, or a block entry matches, is out of scope; block wins; an unnamed thing passes only without lists.
   assert.deepEqual(['lodash', 'left-pad', 'event-stream', undefined].map((n) => inScope(deps, n)), [true, false, false, false]);
-  assert.equal(inScope({ allow: [['a*']], block: ['ab'] }, 'ab'), false);
+  assert.equal(inScope({ allow: [pkg('a*')], block: pkg('ab') }, 'ab'), false);
   assert.equal(inScope({ allow: [], block: [] }, undefined), true);
   // The guard's actions take every context's lists, as it cannot tell the repository a call reaches.
   const runs = scopes({ actions: { dispatch: { allow: [{ workflow: 'docs*.yml' }] } }, watch: { repos: { 'o/x': { actions: { dispatch: { allow: [{ workflow: '*.yml' }], block: [{ workflow: 'release.yml' }] } } } } } }).dispatch;
-  assert.deepEqual(runs, { allow: [['docs*.yml'], ['docs*.yml'], ['*.yml']], block: ['release.yml'] });
+  assert.deepEqual(runs, { allow: [[{ workflow: 'docs*.yml' }], [{ workflow: 'docs*.yml' }], [{ workflow: '*.yml' }]], block: [{ workflow: 'release.yml' }] });
+  // release: its entries name a tag, a glob matched in the tag's case; a row without a class answer asks, as release is opt-in.
+  const tags = scopes({ actions: { release: { allow: [{ tag: 'v*' }], block: [{ tag: 'v2.*' }] } } }).release;
+  assert.deepEqual(['v1.0.0', 'v2.0.0', 'V1.0.0', 'rc-1', undefined].map((n) => inScope(tags, n)), [true, false, false, false, false]);
+  assert.throws(() => resolveConfig({ ...setup({ user: { actions: { release: { block: [{ workflow: 'x' }] } } } }), repo: 'owner/repo' }), /actions\.release\.block: must be a list of objects \{ "tag": "<glob>" \}/);
   // A config key is matched with the keys above it, and blocked where a block glob may match a key below it.
-  const keys = { allow: [['models']], block: ['models.build.*'] };
+  const keys = { allow: [[{ key: 'models' }]], block: [{ key: 'models.build.*' }] };
   assert.deepEqual(['models.light', 'models', 'models.build', 'models.build.agent', 'notify'].map((k) => inScope(keys, k, true)), [true, false, false, false, false]);
   for (const [files, message] of [
     [{ project: { actions: { dependencies: { allow: pkg('x') } } } }, /actions\.dependencies\.allow: a project config may only add to the block list/],
@@ -911,6 +915,19 @@ test('config: answers: a built-in level asks from its class up and notifies belo
     [{ user: { actions: { configEdits: { allow: [{ key: '' }] } } } }, /actions\.configEdits\.allow: must be a list of objects \{ "key": "<glob>" \}/],
     [{ user: { actions: { dispatch: { allow: [{ workflow: 'Deploy.yml' }] } } } }, /actions\.dispatch\.allow: must be a list of objects \{ "workflow": "<glob>" \}, each glob in lower case/],
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+  // ready: its row follows the level like any action; its entries name repo and label, each a glob, and match a thing that matches every field they name.
+  assert.deepEqual(['always', 'elevated', 'critical', 'never'].map((needsHuman) => Object.values((needsHuman === 'never' ? answers({ needsHuman }) : answers({ watch: { repos: { 'owner/repo': { needsHuman } } } })).ready)), [['ask', 'ask', 'ask'], ['notify', 'ask', 'ask'], ['notify', 'notify', 'ask'], ['notify', 'notify', 'notify']]);
+  const ready = scopes({ actions: { ready: { block: [{ repo: 'o/secret-*' }, { label: 'security', repo: 'o/*' }], allow: [{ repo: 'o/*' }] } } }).ready;
+  assert.deepEqual(ready.block, [{ repo: 'o/secret-*' }, { label: 'security', repo: 'o/*' }]);
+  const thing = (repo, ...label) => ({ repo, label });
+  assert.deepEqual([thing('o/a', 'bug'), thing('O/A', 'bug'), thing('o/secret-x', 'bug'), thing('o/a', 'bug', 'Security'), thing('p/a', 'bug'), { repo: null, label: ['bug'] }, { repo: 'o/a', label: null }].map((t) => inScope(ready, t)), [true, true, false, false, false, false, false]);
+  assert.equal(inScope({ allow: [], block: [{ label: 'security' }] }, { repo: 'o/a', label: null }), false);
+  assert.equal(inScope({ allow: [], block: [] }, { repo: null, label: null }), true);
+  assert.throws(() => resolveConfig({ ...setup({ user: { actions: { ready: { block: [{ branch: 'x' }] } } } }), repo: 'owner/repo' }), /actions\.ready\.block: must be a list of objects \{ "repo": "<glob>", "label": "<glob>" \} of one or more of these fields/);
+  assert.throws(() => resolveConfig({ ...setup({ user: { actions: { ready: { allow: [{}] } } } }), repo: 'owner/repo' }), /actions\.ready\.allow: must be a list of objects/);
+  // The guard's answer for the ready label is the strictest of every context at the issue's class.
+  const readyAt = (user) => resolveConfig({ ...setup({ user }), repo: 'owner/repo' }).readyAt;
+  assert.deepEqual(readyAt({ needsHuman: 'never', watch: { repos: { 'o/x': { actions: { ready: { elevated: 'ask', critical: 'ask' } } } } } }), { routine: 'notify', elevated: 'ask', critical: 'ask' });
   // The brief says removals are on only where the guard passes them: no watch entry asks, whatever this repository answers.
   const brief = (user) => configFacts(resolveConfig({ ...setup({ user }), repo: 'owner/repo' }), 'claude', { state: 'off', why: 'not read in this test' }).split('\n').find((l) => l.startsWith('- actions.removals: '));
   assert.match(brief({ needsHuman: 'never', watch: { repos: { 'owner/repo': {} } } }), /^- actions\.removals: on: /);

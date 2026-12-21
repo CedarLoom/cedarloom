@@ -110,8 +110,7 @@ export function gateDecision(runId: string, head: string): GateDecision | null {
 // A job's outcome as its step's.
 const stepOutcome = (outcome: Ended['outcome']): StepOutcome => (outcome === null || outcome === 'closed' || outcome === 'question' ? 'ok' : outcome === 'stopped' ? 'stopped' : 'failed');
 
-// Ends job's run with event, its ended event, and folds that into tasks.jsonl; a job started before this version gets its run here, and
-// a run a failed fold left ended is folded again. A later end of an ended run with another outcome replaces its end in tasks.jsonl (a
+// Ends job's run with event, its ended event, and folds that into tasks.jsonl; a run a failed fold left ended is folded again. A later end of an ended run with another outcome replaces its end in tasks.jsonl (a
 // failed continue after a usage limit, a stop of a job set aside): the run takes no event after its end, so that row goes to tasks.jsonl
 // itself. Any failure writes event to tasks.jsonl itself instead, unless a fold that failed late already wrote it, so the row is never
 // lost: strict throws when that write fails too. True once the row is written.
@@ -126,8 +125,7 @@ export function runEnded(job: Job, event: Ended, strict: boolean, say: Say = log
       foldRunToIndexes(job.job);
     } else if (state.status !== 'ended') {
       const step = event.kind;
-      if (!events.length) start(job, step, []);
-      if (!events.length || state.steps.some((s) => s.step === step && s.status === 'running')) {
+      if (state.steps.some((s) => s.step === step && s.status === 'running')) {
         appendEvent(job.job, { event: 'step.ended', step, outcome: stepOutcome(event.outcome), ...(event.reason ? { reason: event.reason.text } : {}), durationMs: Math.max(0, Date.parse(event.exitAt ?? event.at) - Date.parse(job.started)) });
       }
       // A retry after a failed end records the worker's files once.

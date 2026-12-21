@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { forgejoLinks, forgejoRepository, giteaLinks, giteaRepository } from '../providers/tracker/gitea/repository.mts';
+// A branch without rules, as branchRules reads it.
+const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [] };
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/gitea', import.meta.url));
 const load = (name) => {
@@ -170,9 +172,8 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
       { target: 'branch', active: true, bypassed: false, include: ['refs/heads/main'], exclude: [], rules: ['pull_request', 'required_status_checks', 'required_signatures', 'non_fast_forward', 'deletion'] },
       { target: 'branch', active: true, bypassed: false, include: ['refs/heads/release/*'], exclude: [], rules: ['non_fast_forward', 'deletion'] },
     ]],
-    ['ruleTypes', ['acme/app', 'release/v1'], ['non_fast_forward', 'deletion']],
-    ['requiredReviewers', ['acme/app', 'main'], []],
-    ['pullRequestRules', ['acme/app', 'main'], { approvals: 1, threadResolution: false, checks: ['ci'] }],
+    ['branchRules', ['acme/app', 'release/v1'], { ...NO_RULES, noDeletion: true, noForcePush: true }],
+    ['branchRules', ['acme/app', 'main'], { ...NO_RULES, signedCommits: true, approvals: 1, requiredChecks: ['ci'], noDeletion: true, noForcePush: true }],
     ['latestRelease', ['acme/app'], 'v1.2.0'],
     ['branchTip', ['acme/app', 'main'], BASE_SHA],
     ['branchHead', ['acme/app', 'main'], BASE_SHA],
@@ -203,7 +204,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
       { author: 'alice', association: 'NONE', body: 'Fixed', at: '2026-12-15T10:06:00Z', url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-202', thread: '202', bot: false, path: 'src/old.ts', line: 4, commit: 'bbbb2222bbbb2222bbbb2222bbbb2222bbbb2222' },
     ]],
     ['pullRequestComments', ['acme/app', 12, false], [{ author: 'developer_joe', association: 'NONE', body: 'Reproduced on main.', at: '2026-06-05T12:00:00Z', url: 'https://code.example.org/octocat/Hello-World/issues/42#issuecomment-900' }]],
-    ['pullRequestLabelEvents', ['acme/app', 12, false], [{ event: 'labeled', label: 'cl:ready', at: '2026-06-05T09:00:00Z' }, { event: 'unlabeled', label: 'kind/bug', at: '2026-06-05T10:00:00Z' }]],
+    ['pullRequestLabelEvents', ['acme/app', 12, false], [{ event: 'labeled', label: 'cl:ready', at: '2026-06-05T09:00:00Z', by: 'octocat' }, { event: 'unlabeled', label: 'kind/bug', at: '2026-06-05T10:00:00Z', by: 'octocat' }]],
     ['unresolvedThreads', ['acme/app', 12], [{ id: 'gitea:acme/app#201', comment: '201', bot: false, author: 'bob', path: 'src/app.ts', line: 10, outdated: false, url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-201', body: 'Check nil', answeredBy: null }]],
     ['runHeadRepository', ['acme/app', 50], 'acme/app'],
     ['activeWorkflows', ['acme/app'], [9]],

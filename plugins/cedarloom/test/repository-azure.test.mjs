@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { hosted } from '../core/registry.mts';
 import { azureLinks, azureRepository } from '../providers/tracker/azure/repository.mts';
 import { ownChecks } from '../core/merge.mts';
+// A branch without rules, as branchRules reads it.
+const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [] };
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/azure/', import.meta.url));
 const THREADS_SCRIPT = fileURLToPath(new URL('../skills/workflow/scripts/threads.mts', import.meta.url));
@@ -166,6 +168,7 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     if (req.method === 'GET' && path.endsWith('/build/builds/501')) return respond(fixture('repo-build.json'));
     if (req.method === 'GET' && path.endsWith('/build/builds')) return respond(fixture('repo-builds.json'));
     if (req.method === 'GET' && path.endsWith('/build/definitions')) return respond(fixture('repo-build-definitions.json'));
+    if (req.url.includes('/_apis/alert/')) return JSON.stringify({ status: 404, headers: {}, body: '{}' });
     throw new Error(`Unexpected request: ${req.method} ${req.url}`);
   });
 
@@ -199,10 +202,8 @@ test('azure repository: exercises all RepositoryProvider operations against offi
 
     // Repo, rules, git objects (15)
     assert.deepEqual(call('repository', repo), { admin: true, defaultBranch: 'main' });
-    assert.equal(call('rulesets', repo).length, 2);
-    assert.deepEqual(call('ruleTypes', repo, 'main').sort(), ['pull_request', 'required_status_checks']);
-    assert.deepEqual(call('requiredReviewers', repo, 'main'), []);
-    assert.deepEqual(call('pullRequestRules', repo, 'main'), { approvals: 1, threadResolution: false, checks: ['CI Build'] });
+    assert.equal(call('rulesets', repo).length, 3);
+    assert.deepEqual(call('branchRules', repo, 'main'), { ...NO_RULES, approvals: 1, lastPushApproval: true, requiredChecks: ['CI Build'], mergeMethods: ['squash', 'rebase'], linearHistory: true });
     assert.equal(call('latestRelease', repo), null);
     assert.equal(call('branchTip', repo, 'main'), BASE_SHA);
     assert.equal(call('branchHead', repo, 'main'), BASE_SHA);
@@ -655,5 +656,48 @@ test('azure repository: merge-gate fail-closed checks, pagination, PR triggerInf
   withEnv({ AZURE_DEVOPS_ORG_URL: 'https://tfs.example.com/My%20Collection' }, () => {
     assert.equal(azureLinks.cloneUrl('web/app'), 'https://tfs.example.com/My%20Collection/web/_git/app');
     assert.equal(azureLinks.parseRepository('https://tfs.example.com/My%20Collection/web/_git/app'), 'web/app');
+  });
+});
+
+test('azure repository: required reviewers come from the blocking reviewers policy by path filter, and Advanced Security alerts from its own host, none without it', () => {
+  const REPO_ID = 'repo-guid-1111-2222-3333-444444444444';
+  const scope = [{ refName: 'refs/heads/main', matchKind: 'Exact', repositoryId: REPO_ID }];
+  const reviewers = (id, isBlocking, settings) => ({ id, isEnabled: true, isBlocking, isDeleted: false, type: { id: 'fd2167ab-b0be-447a-8ec8-39368250530e' }, settings: { scope, ...settings } });
+  const ok = (body) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(body) });
+  let alerts = ok([
+    { alertId: 3, severity: 'high', title: 'lodash', logicalLocations: [{ fullyQualifiedName: 'app', kind: 'rootDependency' }, { fullyQualifiedName: 'lodash@4.17.0', kind: 'vulnerableDependency' }], physicalLocations: [{ filePath: '/package.json' }] },
+    { alertId: 4, severity: 'note', title: 'minor' },
+  ]);
+  const { run, calls } = makeFakeRun((req) => {
+    if (req.url.includes('/_apis/policy/configurations')) {
+      return ok({ value: [
+        reviewers(1, true, { requiredReviewerIds: ['g-sec'], filenamePatterns: ['/src/auth/', '*.pem', '/src/*.cs', '!/src/auth/docs/'] }),
+        reviewers(2, true, { requiredReviewerIds: ['g-all', 'u-lead'] }),
+        reviewers(3, false, { requiredReviewerIds: ['g-optional'] }),
+        reviewers(4, true, { requiredReviewerIds: ['g-none'], filenamePatterns: ['!/vendor/'] }),
+      ] });
+    }
+    if (req.url.includes('/alerts?')) return alerts;
+    if (req.url.includes('/_apis/git/repositories/app')) return respond(fixture('repo-repo.json'));
+    throw new Error(`no recorded answer for ${req.url}`);
+  });
+  withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'pat' }, () => {
+    const on = azureRepository(run);
+    assert.deepEqual(on.branchRules('acme/web/app', 'main').requiredReviewers, [
+      { patterns: ['src/auth/**', '**.pem', '**.pem/**', 'src/**.cs', 'src/**.cs/**'], team: 'g-sec' },
+      { patterns: ['**'], team: 'g-all' },
+      { patterns: ['**'], team: 'u-lead' },
+    ]);
+    assert.deepEqual(on.branchRules('acme/web/app', 'dev').requiredReviewers, []);
+    assert.deepEqual(on.alerts('acme/web/app', 'dependabot'), [
+      { number: 3, severity: 'high', ecosystem: null, package: 'lodash@4.17.0', manifest: '/package.json', patched: null },
+      { number: 4, severity: null, ecosystem: null, package: 'minor', manifest: null, patched: null },
+    ]);
+    const asked = new URL(calls.find((c) => c.url.includes('/alerts?')).url);
+    assert.deepEqual([asked.host, asked.pathname, asked.searchParams.get('criteria.alertType'), asked.searchParams.get('criteria.states')], ['advsec.dev.azure.com', '/acme/web/_apis/alert/repositories/app/alerts', 'dependency', 'active']);
+    alerts = ok({ value: [{ alertId: 9, severity: 'critical' }] });
+    assert.deepEqual(on.alerts('acme/web/app', 'code-scanning').map((a) => [a.number, a.severity]), [[9, 'critical']]);
+    alerts = JSON.stringify({ status: 403, headers: {}, body: '{}' });
+    assert.deepEqual(on.alerts('acme/web/app', 'code-scanning'), []);
   });
 });

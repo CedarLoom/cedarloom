@@ -7,7 +7,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import { fileURLToPath } from 'node:url';
 import { run, started, startedLine } from './process.mts';
 import { type Doc, HOUR, isObject, same } from './command.mts';
-import { AGY_INSTALL, agyPlugin, agyPlugins, agySkillsInstall, below, claudeInstall, claudeLoadErrors, codexCache, codexHome, configsOf, enabledOf, copilotHome, entries, entryNames, GITHUB_REPO, host, hostEach, type Install, installedList, installOf, loaderOf, loaderPath, MARKETPLACE, newest, onPath, PLUGIN, PLUGIN_AGENTS, pluginAgent, readSkillsPin, REPO_SOURCE, type Resolved, type SkillsPin, SOURCE, stateFolder, userFile, VERSION, versionOf, watcherAsync, scriptIn, configuredHosts, type PluginAgent } from './plugin.mts';
+import { AGY_INSTALL, otherIssueHosts, agyPlugin, agyPlugins, agySkillsInstall, below, claudeInstall, claudeLoadErrors, codexCache, codexHome, configsOf, enabledOf, copilotHome, entries, entryNames, GITHUB_REPO, host, hostEach, type Install, installedList, installOf, loaderOf, loaderPath, MARKETPLACE, newest, onPath, PLUGIN, PLUGIN_AGENTS, pluginAgent, readSkillsPin, REPO_SOURCE, type Resolved, type SkillsPin, SOURCE, stateFolder, userFile, VERSION, versionOf, watcherAsync, scriptIn, configuredHosts, type PluginAgent } from './plugin.mts';
 import { printable, quoted, releasedTag } from './todo.mts';
 
 export function codexSkillsInstalled(pin: SkillsPin, tables?: Map<string, Record<string, string>>): boolean {
@@ -87,6 +87,12 @@ export async function doctor(json: boolean) {
   const login = async () => {
     try { return [line('login', true, `logged in to the repository host as ${await host<string>('repository', 'login', null)}`)]; } catch (e) { return [line('login', false, (e as Error).message)]; }
   };
+  // The login of each issue provider whose host is not the repository provider's: the user config's, and those of providers.issueMap.
+  const issueLogin = async () => {
+    return Promise.all(otherIssueHosts(await resolving).map(async ({ name, key }) => {
+      try { return line(`login:${name}`, true, `logged in to the ${name} issue host as ${await host<string>('issues', 'login', key)}`); } catch (e) { return line(`login:${name}`, false, `${name} issue host: ${(e as Error).message}`); }
+    }));
+  };
   const accounts = async () => {
     if (usageOff) return [line('cswap', null, 'usage check off: usage.enabled is false in host.json')];
     if (!own) return [line('cswap', null, 'plugin is not installed')];
@@ -164,7 +170,6 @@ export async function doctor(json: boolean) {
   // experimental where it is: no failure, as the owner chose it.
   const providerChecks = async (resolved: Resolved, local: string[]): Promise<Check[]> => {
     const shown = (r: Resolved) => Object.entries(r.providers ?? {}).map(([c, name]) => `${c} ${name}${r.experimental?.includes(c) ? ' (experimental)' : ''}`).join(', ');
-    if (!isObject(resolved.providers)) return [line('providers', false, `providers not read: the installed plugin's loader prints none; update it to ${VERSION}: cedarloom update`)];
     // The user and local layers alone: providers is a key no project config sets.
     let each: Map<string, Resolved | Error>;
     try { each = local.length ? await configsOf(new Map(local.map((repo) => [repo, null]))) : new Map(); } catch (e) { each = new Map(local.map((repo) => [repo, e as Error])); }
@@ -172,16 +177,13 @@ export async function doctor(json: boolean) {
   };
   const usageLines = async (plugin: Install, resolved: Resolved): Promise<Check[]> => {
     if (usageOff) return [line('usage-lines', null, 'usage lines unused: usage.enabled is false in host.json')];
-    // A plugin older than this command prints no usage lines.
-    if (!isObject(resolved.usage?.lines)) return [line('usage-lines', false, `usage lines not read: the installed plugin's loader prints none; update it to ${VERSION}: cedarloom update`)];
     return Promise.all(Object.entries(resolved.usage.lines).map(async ([agent, l]) => (agent === 'claude' && resolved.accounts?.[agent]?.provider === 'cswap' ? usageLinesOfAccounts(plugin, line)
       : line(`usage-lines:${agent}`, true, `${agent} usage lines (5-hour/weekly) from ${l.layer === 'user' ? 'the user config' : 'the default'}: ${l.fiveHour}/${l.weekly}%`))));
   };
   // A worker agent signed in here (an active account read ok by the plugin's accounts reader) but not in the user config's agents,
   // where no graded role runs.
   const unlistedAgents = async (plugin: Install, resolved: Resolved): Promise<Check[]> => {
-    // A plugin older than this command prints no agents; the plugin check names the update.
-    if (usageOff || !Array.isArray(resolved.agents)) return [];
+    if (usageOff) return [];
     const missing = WORKER_AGENTS.filter((a) => !resolved.agents.includes(a));
     if (!missing.length) return [];
     const flags = missing.flatMap((a) => (resolved.accounts?.[a]?.provider ? ['--provider', `${a}=${resolved.accounts[a].provider}`] : []));
@@ -248,7 +250,7 @@ export async function doctor(json: boolean) {
     return extensionFindings(own.folder, resolvedCfg.extensions);
   };
 
-  const parts = await Promise.all([login(), accounts(), Promise.resolve(disk()), own ? installed(own) : Promise.resolve([]), hooks(), usage(), directoryFindings(), requestedExtensions()]);
+  const parts = await Promise.all([login(), issueLogin(), accounts(), Promise.resolve(disk()), own ? installed(own) : Promise.resolve([]), hooks(), usage(), directoryFindings(), requestedExtensions()]);
   const checks = [...first, ...parts.flat()];
   if (json) console.log(JSON.stringify({ checks }, null, 2));
   else for (const check of checks) console.log(`${{ pass: 'ok  ', fail: 'FAIL', skipped: 'skip', advice: 'note' }[check.status]} ${check.text}`);
@@ -907,6 +909,9 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
     const pair = (r: Resolved, v: Doc) => {
       const graded = typeof v['grade'] === 'string' ? r.grades[own]?.[v['grade']] : undefined;
       if (Array.isArray(graded)) return graded.map(model).join(', ');
+      // A role's own effort, or the low end of its range, replaces the row's on an agent that takes one.
+      const low = (v['effort'] as Doc | undefined)?.['low'];
+      if (graded && typeof low === 'string' && graded['effort'] !== undefined) return model({ ...graded, effort: low });
       return model(graded ?? (v['candidates'] as Doc[]).find((c) => c['agent'] === own));
     };
     // Each reviewer as its grade and row on the agent, its candidate list in order, or a command by its text.

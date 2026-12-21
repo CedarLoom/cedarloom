@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/history.schema.json",
+  "title": "cedarloom history --json",
+  "$comment": "Kept by hand: no reader of the app parses it yet.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "properties": {
+      "at": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "kind": {
+        "type": "string",
+        "enum": [
+          "action",
+          "task",
+          "choice"
+        ]
+      },
+      "actor": {
+        "type": "string",
+        "enum": [
+          "cli",
+          "app",
+          "watcher"
+        ]
+      },
+      "repo": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "command": {
+        "type": "string"
+      },
+      "target": {
+        "type": "string"
+      },
+      "outcome": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "reason": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "config": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "type": "string"
+              },
+              "key": {
+                "type": "string"
+              },
+              "before": {},
+              "after": {},
+              "redacted": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "scope",
+              "key",
+              "before",
+              "after",
+              "redacted"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "at",
+      "kind",
+      "actor",
+      "repo",
+      "command",
+      "target",
+      "outcome",
+      "reason",
+      "config"
+    ]
+  }
+}

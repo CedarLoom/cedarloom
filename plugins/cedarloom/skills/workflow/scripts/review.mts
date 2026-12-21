@@ -45,7 +45,7 @@ import { agent as providerOf, AGENTS, type Agent } from '../../../providers/agen
 import { RISKS, type Gate, type PointStep, type Risk } from '../../../core/flow.mts';
 import { appendTo, fileList, gitOut, keptOut, runStep, writePoint, type StepVerdict } from '../../../core/point-step.mts';
 import { readAccounts } from '../../../providers/accounts/run.mts';
-import { accountsMap, commandLabel, defaultModel, described, gitEnv, GRADES, listedModels, pickReviewer, Refused, resolveConfig, rowsOn, SANDBOXED_REVIEW, type Reviewer } from '../../../core/config.mts';
+import { accountsMap, commandLabel, defaultModel, described, gitEnv, GRADES, listedModels, pickReviewer, Refused, resolveConfig, rowsOn, SANDBOXED_REVIEW, type Reviewer, withEffort } from '../../../core/config.mts';
 import { openRoutes } from '../../../providers/model/run.mts';
 import { help } from '../../../core/help.mts';
 import { REVIEWER, ruleHashOf, total, verdictOf, VERDICTS, type Findings } from '../../../core/verdict.mts';
@@ -64,12 +64,13 @@ function verdict(base: string, risk: Risk, reviewer: string, round: number, find
   const gate = config.flow.gates[risk];
   const headSha = gitOut(git, ['rev-parse', '--verify', 'HEAD^{commit}']);
   // A repository without reviewSpecs has not opted in, and a taken Blocking or Important finding stays a fail the fix round works on.
+  const baseSha = gitOut(git, ['merge-base', base, headSha]);
   if (surface.length && config.reviewSpecs && verdictOf(findings) !== 'fail') {
-    const links = linkedSpecs(git, config.reviewSpecs, gitOut(git, ['merge-base', base, headSha]), surface);
+    const links = linkedSpecs(git, config.reviewSpecs, baseSha, surface);
     const missing = surface.find((path) => !links.get(path)?.length);
     if (missing !== undefined) reason = `No spec for new public surface in ${shown(missing).slice(0, 150)}`;
   }
-  const line = { at: new Date().toISOString(), reviewer, round, verdict: reason ? 'needs-human' : verdictOf(findings), ...(reason ? { reason } : {}), headSha, treeSha: gitOut(git, ['rev-parse', '--verify', `${headSha}^{tree}`]), baseSha: gitOut(git, ['merge-base', base, headSha]), ruleHash: ruleHashOf(risk, gate), ...(!reason && findings ? { findings } : {}), ...(!reason && raised ? { raised } : {}) };
+  const line = { at: new Date().toISOString(), reviewer, round, verdict: reason ? 'needs-human' : verdictOf(findings), ...(reason ? { reason } : {}), headSha, treeSha: gitOut(git, ['rev-parse', '--verify', `${headSha}^{tree}`]), baseSha, ruleHash: ruleHashOf(risk, gate), ...(!reason && findings ? { findings } : {}), ...(!reason && raised ? { raised } : {}) };
   keptOut(git, top, VERDICTS, VERDICTS);
   appendTo(join(top, VERDICTS), `${JSON.stringify(line)}\n`);
   console.log(JSON.stringify(line));
@@ -168,10 +169,10 @@ function before(base: string, brief: string, risk: Risk, round: number, blocking
   } catch (e) {
     throw new Refused(`git diff ${base}...HEAD failed: ${String((e as { stderr?: unknown }).stderr || (e as Error).message).trim()}`);
   }
-  const ran = runPoint(git, top, 'review.before', steps, { risk, round, base: gitOut(git, ['merge-base', base, head]), head, ...fileList(names) }, round, () => ({}));
+  const mergeBase = gitOut(git, ['merge-base', base, head]);
+  const ran = runPoint(git, top, 'review.before', steps, { risk, round, base: mergeBase, head, ...fileList(names) }, round, () => ({}));
   const failed = ran.filter((v) => v.verdict !== 'pass').length;
   if (failed && risk === 'critical') throw new Refused(`review.before: ${failed} of ${ran.length} steps did not pass, which stops a critical change's review: no review ran`);
-  const mergeBase = gitOut(git, ['merge-base', base, head]);
   const links = linkedSpecs(git, config.reviewSpecs, mergeBase, names);
   // A spec over the cap is named, not read: a blob past git's output buffer would stop every review of the change.
   const specs = [...new Set([...links.values()].flat())].map((path) => ({ path, text: Number(gitOut(git, ['cat-file', '-s', `${mergeBase}:${path}`])) > SPEC_BYTES ? `(not loaded: over ${SPEC_BYTES} bytes)` : gitOut(git, ['cat-file', 'blob', `${mergeBase}:${path}`]) }));
@@ -202,7 +203,7 @@ type Pick = Parameters<typeof pickReviewer>;
 
 // A reviewer's effective grade rows on agent, where it is a grade and agent has any (an unlisted session agent, Antigravity's list, or a routed OpenCode model).
 const gradeRows = (r: Reviewer, agent: Agent, grades: Pick[2], routes: NonNullable<Pick[5]>) =>
-  'candidates' in r && r.grade !== undefined ? rowsOn(grades, agent, r.grade, routes) : [];
+  'candidates' in r && r.grade !== undefined ? rowsOn(grades, agent, r.grade, routes).map((c) => (r.effort ? withEffort(c, r.effort.low) : c)) : [];
 
 // A reviewer as a run, or as the name of a review agent the session runs as a subagent, past the skipped agents and candidates.
 function plan(r: Reviewer, agent: Agent, grades: Pick[2], skip: string[], read: Pick[3], routes: NonNullable<Pick[5]>): Run | string {

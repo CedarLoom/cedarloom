@@ -1,7 +1,7 @@
 import './flows.css';
 import { Box, Button, Group, Stack } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { Choice } from './choice.tsx';
@@ -56,6 +56,7 @@ const CLOSED_MODAL: ModalState = {
 
 const CloneSelect = ({ watched, clone }: { watched: WatchedRepos; clone: string | undefined }): ReactNode => {
   const navigate = useNavigate();
+  const search = useSearch({ from: '/flows' });
   const names = (dataOf(watched.answered)?.repos ?? []).filter((r) => r.clone !== null).map((r) => r.repo);
   const current = names.find((r) => r.toLowerCase() === clone?.toLowerCase()) ?? clone ?? '';
   const options = ['', ...(current === '' || names.includes(current) ? names : [current, ...names])];
@@ -69,7 +70,7 @@ const CloneSelect = ({ watched, clone }: { watched: WatchedRepos; clone: string 
         choose={(repo) =>
           void navigate({
             to: '/flows',
-            search: (prev: FlowsSearch) => ({ ...prev, clone: repo || undefined, id: undefined, step: undefined }),
+            search: { ...search, clone: repo || undefined, id: undefined, step: undefined },
           })
         }
       />
@@ -501,10 +502,11 @@ const FlowsBody = (props: BodyProps): ReactNode => {
 // Changes the search of the page in place; picking a step leaves the page where it is scrolled to.
 const useFlowsUpdate = (): ((patch: Partial<FlowsSearch>) => void) => {
   const navigate = useNavigate();
+  const search = useSearch({ from: '/flows' });
   return (patch) =>
     void navigate({
       to: '/flows',
-      search: (prev: FlowsSearch) => ({ ...prev, ...patch }),
+      search: { ...search, ...patch },
       replace: true,
       resetScroll: !('step' in patch),
     });

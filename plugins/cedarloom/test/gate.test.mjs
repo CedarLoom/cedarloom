@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -159,4 +159,45 @@ test('red tests none changed: a branch without an added or changed test file run
   const { status, stdout } = gate(repo, ['--changed', 'main', '--red-tests', '--', 'node', '-e', "require('fs').appendFileSync('runs', 'x')"]);
   assert.equal(status, 0, stdout);
   assert.equal(readFileSync(join(repo, 'runs'), 'utf8'), 'x');
+});
+
+test('gate stop own run: --stop ends the gate of its own checkout and no other', async () => {
+  const start = (repo) => {
+    const child = spawn(process.execPath, [script, '--risk', 'routine', '--', 'node', '-e', "const fs = require('fs'); const t = setInterval(() => { if (fs.existsSync('go')) { fs.writeFileSync('finished', 'x'); clearInterval(t); } }, 50)"], { cwd: repo, env, stdio: 'ignore' });
+    return new Promise((resolve) => child.on('close', (code) => resolve(code)));
+  };
+  const waitFor = async (file) => { for (let i = 0; i < 200 && !existsSync(file); i++) await new Promise((r) => setTimeout(r, 50)); assert.ok(existsSync(file), file); };
+  const [a, b] = [0, 1].map(() => { const repo = mkdtempSync(join(tmpdir(), 'gate-repo-')); initRepo(repo); return repo; });
+  const [doneA, doneB] = [start(a), start(b)];
+  await Promise.all([a, b].map((repo) => waitFor(join(repo, '.cedarloom', 'gate.run'))));
+  const stopped = spawnSync(process.execPath, [script, '--stop'], { cwd: a, encoding: 'utf8', env });
+  assert.equal(stopped.status, 0, stopped.stdout + stopped.stderr);
+  assert.notEqual(await doneA, 0);
+  assert.equal(existsSync(join(a, '.cedarloom', 'gate.run')), false);
+  writeFileSync(join(b, 'go'), '');
+  assert.equal(await doneB, 0);
+  assert.equal(existsSync(join(b, 'finished')), true);
+  assert.equal(String(gitAt(a)('status', '--porcelain', '--untracked-files=all')), '');
+});
+
+test('gate stop own run: --stop in a checkout with no running gate changes nothing', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'gate-repo-'));
+  initRepo(repo);
+  assert.equal(spawnSync(process.execPath, [script, '--stop'], { cwd: repo, encoding: 'utf8', env }).status, 0);
+  assert.equal(existsSync(join(repo, '.cedarloom', 'gate.run')), false);
+});
+
+test('gate stop own run: a SIGTERM to gate.mts ends its gate command and removes the record', async () => {
+  const repo = mkdtempSync(join(tmpdir(), 'gate-repo-'));
+  initRepo(repo);
+  const child = spawn(process.execPath, [script, '--risk', 'routine', '--', 'node', '-e', "require('fs').writeFileSync('pid', String(process.pid)); setInterval(() => {}, 1000)"], { cwd: repo, env, stdio: 'ignore' });
+  const closed = new Promise((resolve) => child.on('close', resolve));
+  for (let i = 0; i < 200 && !existsSync(join(repo, 'pid')); i++) await new Promise((r) => setTimeout(r, 50));
+  const pid = Number(readFileSync(join(repo, 'pid'), 'utf8'));
+  child.kill('SIGTERM');
+  await closed;
+  assert.equal(existsSync(join(repo, '.cedarloom', 'gate.run')), false);
+  let alive = true;
+  for (let i = 0; i < 100 && alive; i++) { try { process.kill(pid, 0); await new Promise((r) => setTimeout(r, 50)); } catch { alive = false; } }
+  assert.equal(alive, false);
 });

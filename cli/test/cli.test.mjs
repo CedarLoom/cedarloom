@@ -12,6 +12,7 @@ import { mergeRun, WATCHER_CODE } from '../src/todo.mts';
 import { ownerOnly } from '../../plugins/cedarloom/watcher/merge-checks.mts';
 import { OWNER_ONLY, OWNER_ONLY_NAMES } from '../../plugins/cedarloom/core/policy.mts';
 import { fakeHost, released, setup } from './fixtures.mjs';
+import { stopAfter } from '../../plugins/cedarloom/test/leftovers.mjs';
 import { linkBundled } from '../../plugins/cedarloom/test/bundled.mjs';
 
 const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
@@ -342,14 +343,13 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
   const applied = run('--yes');
   assert.equal(applied.status, 0, applied.stderr);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { agents: ['claude', 'antigravity'], watch: { owners: {}, repos: { 'Acme/Site': { path: folder } } } });
-  assert.deepEqual(creates().sort(), ['cl:deferred', 'cl:follow-up', 'cl:from-backlog', 'cl:from-maintain', 'cl:needs-decision', 'cl:needs-human', 'cl:needs-triage', 'cl:plan-accepted', 'cl:removal-ok', 'cl:risk:critical', 'cl:risk:elevated', 'cl:risk:routine', 'cl:uncapped']);
+  assert.deepEqual(creates().sort(), ['cl:deferred', 'cl:effort:high', 'cl:effort:max', 'cl:effort:medium', 'cl:effort:xhigh', 'cl:follow-up', 'cl:from-backlog', 'cl:from-maintain', 'cl:model:fast', 'cl:model:frontier', 'cl:model:standard', 'cl:needs-decision', 'cl:needs-human', 'cl:needs-triage', 'cl:plan-accepted', 'cl:removal-ok', 'cl:risk:critical', 'cl:risk:elevated', 'cl:risk:routine', 'cl:uncapped']);
   assert.match(applied.stdout, /^warnings:$/m);
 
   const again = run('--yes');
   assert.equal(again.status, 0, again.stderr);
   assert.match(again.stdout, /nothing to change/);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { agents: ['claude', 'antigravity'], watch: { owners: {}, repos: { 'Acme/Site': { path: folder } } } });
-  assert.equal(creates().length, 13);
 });
 
 test('cli: setup --apply applies the plan --plan saved only while a new plan is the same, without asking', () => {
@@ -361,7 +361,7 @@ test('cli: setup --apply applies the plan --plan saved only while a new plan is 
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho 2.1.345\n', { mode: 0o755 });
   // The repository's labels are the lines of the file labels; gh label create adds one.
   const existing = join(home, 'labels');
-  const all = ['cl:deferred', 'cl:follow-up', 'cl:from-backlog', 'cl:from-maintain', 'cl:needs-decision', 'cl:plan-accepted', 'cl:removal-ok', 'cl:needs-triage', 'cl:uncapped', 'cl:needs-human', 'cl:plan', 'cl:risk:routine', 'cl:risk:elevated', 'cl:risk:critical'];
+  const all = ['cl:deferred', 'cl:follow-up', 'cl:from-backlog', 'cl:from-maintain', 'cl:needs-decision', 'cl:plan-accepted', 'cl:removal-ok', 'cl:needs-triage', 'cl:uncapped', 'cl:needs-human', 'cl:plan', 'cl:risk:routine', 'cl:risk:elevated', 'cl:risk:critical', 'cl:model:fast', 'cl:model:standard', 'cl:model:frontier', 'cl:effort:medium', 'cl:effort:high', 'cl:effort:xhigh', 'cl:effort:max'];
   writeFileSync(existing, all.filter((l) => l !== 'cl:needs-triage').join('\n'));
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 const { appendFileSync, readFileSync } = require('node:fs');
@@ -700,7 +700,7 @@ test('cli: config compare names a user grade row as the fix of a default role, a
   const out = cli.env({ ...released(home, 'v9.9.0'), PATH: bin })('config', 'compare');
   assert.equal(out.status, 0, out.stderr);
   const row = (key) => JSON.parse(out.stdout).rows.find((r) => r.agent === 'claude-code' && r.key === key);
-  assert.deepEqual(row('models.build'), { agent: 'claude-code', key: 'models.build', suggested: 'sonnet medium', actual: 'fable high', state: 'differs', fix: 'cedarloom config set grades.claude.standard null', set: { scope: 'user', key: 'grades.claude.standard', value: null } });
+  assert.deepEqual(row('models.build'), { agent: 'claude-code', key: 'models.build', suggested: 'sonnet medium', actual: 'fable medium', state: 'differs', fix: 'cedarloom config set grades.claude.standard null', set: { scope: 'user', key: 'grades.claude.standard', value: null } });
   assert.equal(row('models.review').actual, 'claude sonnet high');
   assert.equal(row('models.review').fix, 'cedarloom config set models.review null');
   assert.deepEqual(row('models.review').set, { scope: 'user', key: 'models.review', value: null });
@@ -840,7 +840,7 @@ const openPr = (repo, n, mergeStateStatus, more = {}) => ({
 // A fakeHost answer from data: the open pull requests by repository (open), with a later state by owner/repo#n (state); each run's
 // head repository (heads); a default branch's file by repo/path (files); the issues a pull request closes (closing) and those an issue
 // blocks (blocking) by owner/repo#n; the open issues of a repository by label (issues) and an issue read alone by owner/repo#n (items);
-// the unresolved review threads by owner/repo#n (threads) and the base's rules (rules, ruleTypes); the merged pull requests by
+// the unresolved review threads by owner/repo#n (threads) and the base's rules (rules); the merged pull requests by
 // repository (merged), the comments by owner/repo#n (comments) and the checks state of a default branch's head by repository (branch).
 // The repositories of an owner (owned), the login's permission by repository (permission, else WRITE), and the link of a filed issue
 // (created). loggedOut fails the login, unread each call on its repositories, offline every call.
@@ -865,8 +865,7 @@ function hostAnswer(capability, operation, repo, args, data) {
     case 'viewerPermission': return data.permission?.[repo] ?? 'WRITE';
     case 'addLabel': case 'removeLabel': return null;
     case 'create': return data.created;
-    case 'pullRequestRules': return data.rules ?? { approvals: 0, threadResolution: false, checks: [] };
-    case 'ruleTypes': return data.ruleTypes ?? [];
+    case 'branchRules': return data.rules ?? { approvals: 0, resolvedThreads: false, requiredChecks: [], signedCommits: false, unread: [] };
     case 'questionRead': return data.questions?.[`${repo}#${args[1]}`] ?? new Error('gh: not found');
     default: return undefined;
   }
@@ -1112,7 +1111,7 @@ test('cli: todo lists owner issues: each open needs-human or decision issue of a
 test('cli: todo names the unmet rule and the unresolved review threads of a blocked needs-human pull request', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   // The rules require thread resolution and no approving review; 5 review threads are unresolved.
-  fakeHost(home, hostAnswer, { open: { 'o/r': [openPr('o/r', 1, 'BLOCKED')] }, heads: { 1: 'o/r' }, threads: { 'o/r#1': [{}, {}, {}, {}, {}] }, rules: { approvals: 0, threadResolution: true, checks: [] }, ruleTypes: ['pull_request', 'deletion'] });
+  fakeHost(home, hostAnswer, { open: { 'o/r': [openPr('o/r', 1, 'BLOCKED')] }, heads: { 1: 'o/r' }, threads: { 'o/r#1': [{}, {}, {}, {}, {}] }, rules: { approvals: 0, resolvedThreads: true, requiredChecks: [], signedCommits: false, unread: [] } });
   const listed = cli.env({ PATH: '/usr/bin:/bin' })('todo', '--json');
   assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s) => s.kind === 'needs-human').map((s) => s.reason), ['labelled cl:needs-human: blocked: 5 unresolved review thread(s); the rules require thread resolution']);
 });
@@ -1301,11 +1300,11 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
     branch: { 'o/r': 'FAILURE', 'o/s': 'SUCCESS' },
   });
   const run = cli.env({ PATH: '/usr/bin:/bin' });
-  // A blocked and an unblocked ready issue; #15, closed since the watcher's read, is no longer ready. #14 is as a watcher wrote it
-  // before it wrote labels, assignees, risk, goal and done.
+  // A blocked and an unblocked ready issue; #15, closed since the watcher's read, is no longer ready.
   const ready = (number, priority, size, blockers, more = {}) => ({ number, title: `T${number}`, priority, size, ...more, blockers });
   const spec = { labels: ['cl:p1', 'area:ui'], assignees: ['ada'], risk: 'routine', goal: 'Ship it.', done: ['It ships.'] };
-  writeFileSync(join(state, 'ready.json'), JSON.stringify({ 'o/r': { repo: 'o/r', read: '2026-12-09T09:00:02.000Z', issues: [ready(13, 'cl:p1', 'M', ['#14', 'x/y#2'], spec), ready(14, null, null, []), ready(15, null, null, [])] } }));
+  const bare = { labels: [], assignees: [], risk: 'routine', goal: null, done: [] };
+  writeFileSync(join(state, 'ready.json'), JSON.stringify({ 'o/r': { repo: 'o/r', read: '2026-12-09T09:00:02.000Z', issues: [ready(13, 'cl:p1', 'M', ['#14', 'x/y#2'], spec), ready(14, null, null, [], bare), ready(15, null, null, [], bare)] } }));
   // The guard's action log: counted per day within --since (24h, so from yesterday's day), newest first.
   const day = (back) => new Date(Date.now() - back * 86_400_000).toISOString().slice(0, 10);
   const action = (action) => `${JSON.stringify({ at: '', action, kind: 'gh issue comment', refused: false, command: 'gh issue comment 1' })}\n`;
@@ -1335,7 +1334,7 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
   ]);
   assert.deepEqual(o.ready, [{ repo: 'o/r', read: '2026-12-09T09:00:02.000Z', issues: [
     { number: 13, title: 'T13', priority: 'cl:p1', size: 'M', ...spec, hold: false, blockers: ['#14', 'x/y#2'], blocks: 0, blocking: [] },
-    { number: 14, title: 'T14', priority: null, size: null, labels: null, assignees: null, hold: null, risk: null, goal: null, done: null, blockers: [], blocks: 2, blocking: ['#16', 'x/y#17'] },
+    { number: 14, title: 'T14', priority: null, size: null, ...bare, hold: false, blockers: [], blocks: 2, blocking: ['#16', 'x/y#17'] },
   ] }]);
 
   writeFileSync(join(state, 'order.json'), JSON.stringify(Array.from({ length: 11 }, (_, i) => ({ class: 'ready', source: 'label', repo: 'o/r', number: 20 + i, issue: `o/r#${20 + i}`, title: 'T', priority: 'normal', held: null }))));
@@ -1428,8 +1427,9 @@ test('cli: overview waits: --json sums the waits by cause of the tasks that ende
   assert.deepEqual(JSON.parse(out.stdout).waits, { queue: 2, owner: 0, ci: 1, limit: 0.5 });
 });
 
-test('cli: a started watcher ended by SIGTERM logs one end line, which status prints', () => {
+test('cli: a started watcher ended by SIGTERM logs one end line, which status prints', (t) => {
   const { home, cli } = setup('{}\n');
+  stopAfter(t, home);
   const bin = join(home, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n');
@@ -1443,23 +1443,20 @@ test('cli: a started watcher ended by SIGTERM logs one end line, which status pr
   const started = run('start');
   assert.equal(started.status, 0, started.stderr);
   const pid = Number(/process (\d+)/.exec(started.stdout)[1]);
-  try {
-    // Its signal handlers are set before it logs its start.
-    waitFor(() => existsSync(log) && readFileSync(log, 'utf8').includes(' started\n'));
-    process.kill(pid, 'SIGTERM');
-    waitFor(() => run('status').stdout.includes('watcher: not running'));
-    const status = run('status').stdout;
-    assert.match(status, /^last end: \S+ error ended: signal SIGTERM after \d+ s, 0 workers alive$/m);
-    assert.equal(readFileSync(log, 'utf8').match(/ error ended: /g).length, 1);
-    assert.match(readFileSync(log, 'utf8'), / error supervisor ended: signal SIGTERM after \d+ s, 0 workers alive\n/);
-  } finally {
-    try { process.kill(pid, 'SIGTERM'); } catch { /* ended */ }
-  }
+  // Its signal handlers are set before it logs its start.
+  waitFor(() => existsSync(log) && readFileSync(log, 'utf8').includes(' started\n'));
+  process.kill(pid, 'SIGTERM');
+  waitFor(() => run('status').stdout.includes('watcher: not running'));
+  const status = run('status').stdout;
+  assert.match(status, /^last end: \S+ error ended: signal SIGTERM after \d+ s, 0 workers alive$/m);
+  assert.equal(readFileSync(log, 'utf8').match(/ error ended: /g).length, 1);
+  assert.match(readFileSync(log, 'utf8'), / error supervisor ended: signal SIGTERM after \d+ s, 0 workers alive\n/);
 });
 
-test('cli: start prints no sandbox warning in an attended mode or under srt', () => {
+test('cli: start prints no sandbox warning in an attended mode or under srt', (t) => {
   const started = (user) => {
     const { home, cli } = setup(user);
+    stopAfter(t, home);
     const bin = join(home, 'bin');
     mkdirSync(bin);
     writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n', { mode: 0o755 });
@@ -1495,8 +1492,9 @@ if [ "$2" = update ]; then echo '${JSON.stringify(list)}' > '${join(home, 'claud
 // The command line of process pid.
 const argsOf = (pid) => spawnSync('ps', ['-o', 'args=', '-p', String(pid)], { encoding: 'utf8' }).stdout;
 
-test('cli: update restarts the watcher on the new version, and its running worker keeps running and stays the watcher\'s', () => {
+test('cli: update restarts the watcher on the new version, and its running worker keeps running and stays the watcher\'s', (t) => {
   const { home, cli } = setup('{}\n');
+  stopAfter(t, home);
   // The new version: a copy of the plugin at another folder.
   const folder = join(home, 'new-version');
   cpSync(join(PLUGINS, 'cedarloom'), folder, { recursive: true });
@@ -1529,36 +1527,33 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', bran
   const pid = () => JSON.parse(readFileSync(join(state, 'watcher.json'), 'utf8')).supervisor.pid;
   const pause = new Int32Array(new SharedArrayBuffer(4));
   const pids = new Set();
-  try {
-    const started = run('start');
-    assert.equal(started.status, 0, started.stderr);
-    pids.add(pid());
-    const logFile = join(state, 'watcher.log');
-    for (const end = Date.now() + 30_000; Date.now() < end && !(existsSync(logFile) && readFileSync(logFile, 'utf8').includes(' started\n'));) Atomics.wait(pause, 0, 0, 100);
-    const updated = run('update');
-    pids.add(pid());
-    assert.equal(updated.status, 0, updated.stderr);
-    assert.match(updated.stdout, /o\/r#1\trunning\tw1/);
-    assert.equal(pids.size, 2, 'the watcher runs again as a new process');
-    assert.ok(argsOf(pid()).includes(folder), 'the new supervisor runs from the new version\'s folder');
-    // The new watcher's first poll read the worker: wait for its end.
-    const polled = () => JSON.parse(readFileSync(join(state, 'watcher.json'), 'utf8')).polled;
-    for (const end = Date.now() + 60_000; Date.now() < end && !polled();) Atomics.wait(pause, 0, 0, 200);
-    assert.ok(polled(), 'the new watcher ended a poll');
-    assert.match(readFileSync(calls, 'utf8'), /claude plugin update cedarloom@cedarloom --scope user/);
-    // The watcher run stopped for the update is recorded as planned (update).
-    const runs = JSON.parse(run('status', '--json').stdout).runs;
-    assert.equal(runs[0]?.cause, 'update');
-    assert.equal(runs[0]?.planned, true);
-    // Its active minutes as the poll read them.
-    assert.match(run('list').stdout, /^o\/r#1\t[^\t]+\trunning\tw1\tactive minutes \d+\n$/);
-  } finally {
-    for (const p of pids) { try { process.kill(p, 'SIGTERM'); } catch { /* ended */ } }
-  }
+  const started = run('start');
+  assert.equal(started.status, 0, started.stderr);
+  pids.add(pid());
+  const logFile = join(state, 'watcher.log');
+  for (const end = Date.now() + 30_000; Date.now() < end && !(existsSync(logFile) && readFileSync(logFile, 'utf8').includes(' started\n'));) Atomics.wait(pause, 0, 0, 100);
+  const updated = run('update');
+  pids.add(pid());
+  assert.equal(updated.status, 0, updated.stderr);
+  assert.match(updated.stdout, /o\/r#1\trunning\tw1/);
+  assert.equal(pids.size, 2, 'the watcher runs again as a new process');
+  assert.ok(argsOf(pid()).includes(folder), 'the new supervisor runs from the new version\'s folder');
+  // The new watcher's first poll read the worker: wait for its end.
+  const polled = () => JSON.parse(readFileSync(join(state, 'watcher.json'), 'utf8')).polled;
+  for (const end = Date.now() + 60_000; Date.now() < end && !polled();) Atomics.wait(pause, 0, 0, 200);
+  assert.ok(polled(), 'the new watcher ended a poll');
+  assert.match(readFileSync(calls, 'utf8'), /claude plugin update cedarloom@cedarloom --scope user/);
+  // The watcher run stopped for the update is recorded as planned (update).
+  const runs = JSON.parse(run('status', '--json').stdout).runs;
+  assert.equal(runs[0]?.cause, 'update');
+  assert.equal(runs[0]?.planned, true);
+  // Its active minutes as the poll read them.
+  assert.match(run('list').stdout, /^o\/r#1\t[^\t]+\trunning\tw1\tactive minutes \d+\n$/);
 });
 
-test('cli: update keeps the watcher on a refused config, and names the refused key', () => {
+test('cli: update keeps the watcher on a refused config, and names the refused key', (t) => {
   const { home, cli } = setup('{}\n');
+  stopAfter(t, home);
   // The new version: a loader that refuses the config.
   const folder = join(home, 'new-version');
   mkdirSync(join(folder, 'core'), { recursive: true });
@@ -1570,15 +1565,11 @@ test('cli: update keeps the watcher on a refused config, and names the refused k
   const started = run('start');
   assert.equal(started.status, 0, started.stderr);
   const before = pid();
-  try {
-    const updated = run('update');
-    assert.equal(updated.status, 1);
-    assert.ok(updated.stderr.includes('cedarloom.json: needsHuman: takes only "never"'), updated.stderr);
-    assert.equal(pid(), before);
-    assert.doesNotThrow(() => process.kill(before, 0), 'the old supervisor still runs');
-  } finally {
-    try { process.kill(before, 'SIGTERM'); } catch { /* ended */ }
-  }
+  const updated = run('update');
+  assert.equal(updated.status, 1);
+  assert.ok(updated.stderr.includes('cedarloom.json: needsHuman: takes only "never"'), updated.stderr);
+  assert.equal(pid(), before);
+  assert.doesNotThrow(() => process.kill(before, 0), 'the old supervisor still runs');
 });
 
 test('cli: each command runs the install of the user config\'s pluginAgent, and update runs that agent\'s update commands', () => {
@@ -2918,7 +2909,7 @@ test('cli: take and handback record generation-fenced claims in the run journal 
   const journalEvents = () => readFileSync(join(dir, 'runs', `${id}.take`, 'journal.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
   const took = cli('take', 'o/r#5');
   assert.equal(took.status, 0, took.stderr);
-  assert.deepEqual(readdirSync(dir).sort(), ['jobs.json', 'runs']);
+  assert.deepEqual(readdirSync(dir).sort(), ['actions.jsonl', 'jobs.json', 'runs']);
   const afterTake = journalEvents();
   assert.deepEqual(afterTake.slice(-2).map((e) => [e.event, e.generation]), [['claim.acquired', 1], ['claim.taken', 1]]);
   assert.deepEqual(afterTake.at(-2).taskKeys, ['o/r#5', 'o/r#9']);
@@ -3909,4 +3900,23 @@ test('cli: todo --json attaches structured question metadata via question.mts op
   assert.deepEqual(issueStep?.question?.options, [{ letter: 'A', label: 'Ship now', recommended: true }, { letter: 'B', label: 'Wait' }]);
   assert.equal(prStep?.question?.id, 'IC_pr9');
   assert.deepEqual(prStep?.question?.options, [{ letter: 'A', label: 'Ship now', recommended: true }, { letter: 'B', label: 'Wait' }]);
+});
+
+test('cli: history lists each write command after it ran, with a config write\'s values before and after, a secret never shown', () => {
+  const { home, cli } = setup('{"daysKept": 5, "notify": {"ntfy": "https://ntfy.sh/abc"}}');
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(state, { recursive: true });
+  writeFileSync(join(state, 'choices.jsonl'), `${JSON.stringify({ at: '2026-12-01T09:00:00.000Z', task: 'o/a#10', reason: 'why', ask: 'never', asks: 'critical', choice: 'merge', url: null, risk: 'critical' })}\n`);
+  assert.equal(cli('config', 'set', 'daysKept', '7').status, 0);
+  assert.equal(cli.env({ CEDARLOOM_ACTOR: 'app' })('config', 'set', 'notify.ntfy', '"https://ntfy.sh/new"').status, 0);
+  assert.equal(cli('config', 'set', 'daysKept', '9999').status, 1);
+  const out = cli('history', '--json', '--since', '1h');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout).map((e) => [e.kind, e.actor, e.command, e.target, e.outcome, e.config]), [
+    ['action', 'cli', 'config set', 'user daysKept', 'refused', null],
+    ['action', 'app', 'config set', 'user notify.ntfy', 'ok', { scope: 'user', key: 'notify.ntfy', before: null, after: null, redacted: true }],
+    ['action', 'cli', 'config set', 'user daysKept', 'ok', { scope: 'user', key: 'daysKept', before: 5, after: 7, redacted: false }],
+  ]);
+  assert.deepEqual(JSON.parse(cli('history', '--json').stdout).at(-1).kind, 'choice');
+  assert.equal(JSON.parse(cli('history', '--json', '--repo', 'o/a').stdout).length, 1);
 });

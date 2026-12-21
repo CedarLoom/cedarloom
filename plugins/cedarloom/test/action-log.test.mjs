@@ -86,3 +86,12 @@ test('action log: the watcher deletes the files of days before watch.logDays and
   retain(dir, join(dir, '..'), '2026-06-01T12:00:00.000Z');
   assert.deepEqual(readdirSync(dir), ['actions-2026-06-01.jsonl']);
 });
+
+test('history: the watcher deletes the recorded actions before watch.logDays and keeps the others', () => {
+  const dir = watcherDir(stateHome());
+  mkdirSync(dir, { recursive: true });
+  const line = (at) => `${JSON.stringify({ at, actor: 'cli', command: 'cap', target: 'o/r#1', outcome: 'ok' })}\n`;
+  writeFileSync(join(dir, 'actions.jsonl'), `${line('2026-05-31T09:00:00.000Z')}${line('2026-06-02T09:00:00.000Z')}`);
+  assert.deepEqual(retain(dir, join(dir, '..'), '2026-06-01T12:00:00.000Z'), ['1 recorded actions']);
+  assert.equal(readFileSync(join(dir, 'actions.jsonl'), 'utf8'), line('2026-06-02T09:00:00.000Z'));
+});

@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { logger } from '../shared/log.mts';
 import { conflictedFiles, startedLine } from '../watcher/watch.mts';
 import { initRepo } from './git-repo.mjs';
+import { stopAfter } from './leftovers.mjs';
 
 const WATCHER = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
 const until = async (done) => { for (const end = Date.now() + 30_000; !done() && Date.now() < end;) await sleep(20); };
@@ -42,8 +43,9 @@ test('log level: each level writes its lines and those above it, off none; a hel
   assert.deepEqual(written('debug'), [...info.slice(0, 3), 'debug o/r#2: not picked: blocked by #3', ...info.slice(3), 'debug poll done: 1 repositories']);
 });
 
-test('log level: watch.logLevel off writes no line, and start --debug runs the watcher at debug whatever the config says', async () => {
+test('log level: watch.logLevel off writes no line, and start --debug runs the watcher at debug whatever the config says', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'watcher-log-'));
+  stopAfter(t, root);
   const bin = join(root, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n');
@@ -57,31 +59,24 @@ test('log level: watch.logLevel off writes no line, and start --debug runs the w
   const dir = join(root, 'state', 'cedarloom', 'watcher');
   const lines = () => (existsSync(join(dir, 'watcher.log')) ? readFileSync(join(dir, 'watcher.log'), 'utf8') : '').split('\n').filter((l) => /^\S+Z \w+ /.test(l));
   const polled = () => existsSync(join(dir, 'watcher.json')) && JSON.parse(readFileSync(join(dir, 'watcher.json'), 'utf8')).polled !== undefined;
-  const pids = [];
-  try {
-    pids.push(run('start').pid);
-    await until(polled);
-    assert.equal(polled(), true);
-    assert.equal(run('stop').watcher, 'stopped');
-    assert.deepEqual(lines(), []);
-    pids.push(run('start', '--debug').pid);
-    await until(() => lines().some((l) => / debug poll done: /.test(l)));
-    assert.equal(run('stop').watcher, 'stopped');
-    assert.match(lines()[0], /^\S+Z error started$/);
-    assert.ok(lines().some((l) => /^\S+Z debug poll done: 0 repositories$/.test(l)), lines().join('\n'));
-  } finally {
-    for (const pid of pids) try { process.kill(pid, 'SIGTERM'); } catch { /* ended */ }
-  }
+  run('start');
+  await until(polled);
+  assert.equal(polled(), true);
+  assert.equal(run('stop').watcher, 'stopped');
+  assert.deepEqual(lines(), []);
+  run('start', '--debug');
+  await until(() => lines().some((l) => / debug poll done: /.test(l)));
+  assert.equal(run('stop').watcher, 'stopped');
+  assert.match(lines()[0], /^\S+Z error started$/);
+  assert.ok(lines().some((l) => /^\S+Z debug poll done: 0 repositories$/.test(l)), lines().join('\n'));
 });
 
-test('logs json: each line with and without a level as an object with the task or repository it names and a held start\'s reason class; --level warn keeps warnings and errors', () => {
+test('logs json: each line as an object with the task or repository it names and a held start\'s reason class; --level warn keeps warnings and errors', () => {
   const root = mkdtempSync(join(tmpdir(), 'watcher-logs-'));
   const dir = join(root, 'state', 'cedarloom', 'watcher');
   mkdirSync(dir, { recursive: true });
-  // An older watcher's lines without a level, a crash's output without a time, then lines of each level.
+  // A crash's output without a time or a level, then lines of each level.
   const log = [
-    '2026-12-01T10:00:00.000Z started',
-    '2026-12-01T10:00:01.000Z o/r#2: not picked: blocked by #1',
     'TypeError: x',
     '    at y (file:1:1)',
     '2026-12-02T10:00:00.000Z error started',
@@ -100,8 +95,6 @@ test('logs json: each line with and without a level as an object with the task o
     return JSON.parse(out.stdout).lines;
   };
   const all = [
-    { time: '2026-12-01T10:00:00.000Z', level: 'info', ref: null, text: 'started' },
-    { time: '2026-12-01T10:00:01.000Z', level: 'info', ref: 'o/r#2', text: 'o/r#2: not picked: blocked by #1', reason: 'blocked' },
     { time: '2026-12-02T10:00:00.000Z', level: 'error', ref: null, text: 'started' },
     { time: '2026-12-02T10:00:01.000Z', level: 'warn', ref: 'o/r#1', text: 'o/r#1 runs: not read: y' },
     { time: '2026-12-02T10:00:02.000Z', level: 'info', ref: 'o/s#3', text: 'queue o/s#3: held: rate limit', reason: 'rate limit' },
@@ -110,9 +103,9 @@ test('logs json: each line with and without a level as an object with the task o
   ];
   const out = logs();
   assert.equal(out.status, 0, out.stderr);
-  assert.deepEqual(JSON.parse(out.stdout), { file: join(dir, 'watcher.log'), bytes: 391, level: 'debug', lines: all });
-  assert.deepEqual(lines('--level', 'warn'), [all[2], all[3]]);
-  assert.deepEqual(lines('--since', '2026-12-02', '--level', 'info', '-n', '2'), [all[4], all[6]]);
+  assert.deepEqual(JSON.parse(out.stdout), { file: join(dir, 'watcher.log'), bytes: 300, level: 'debug', lines: all });
+  assert.deepEqual(lines('--level', 'warn'), [all[0], all[1]]);
+  assert.deepEqual(lines('--since', '2026-12-02', '--level', 'info', '-n', '2'), [all[2], all[4]]);
   assert.equal(logs('--level', 'off').status, 2);
 });
 

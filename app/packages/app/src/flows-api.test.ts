@@ -103,7 +103,7 @@ const start = async (
       return handle(args, folder, input);
     };
   const clock = { now: () => new Date(0), newChangeId: () => 'r1' };
-  const project = { tree: null, storeDir: () => '', clock, node: '26.14.0', required: '>=26', cwd: '' };
+  const project = { tree: null, storeDir: () => '', clock, cwd: '' };
   const app = await buildServer({ session, log: () => {}, project, machine: machineOf(makeExec), ui: '' });
   onTestFinished(() => app.close());
   await app.inject({ method: 'POST', url: '/api/session', headers: { host: HOST }, payload: { token: 's-0' } });

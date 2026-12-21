@@ -1,9 +1,9 @@
 // The Azure DevOps Boards issue provider (../contract.mts), for Azure DevOps Services and Server (_apis/wit).
 // A repository is "org/project/repo" (or "org/project" / "project" when AZURE_DEVOPS_ORG_URL names the organization or collection).
-import type { Run } from '../contract.mts';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from '../contract.mts';
 import { issueMatch, trackerEvents } from '../issue-events.mts';
-import { UNKNOWN_EDITOR, type Editor } from '../contract.mts';
+import { azureViewer } from './viewer.mts';
+import { UNKNOWN_EDITOR, type Editor, type Run } from '../contract.mts';
 import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, parseSearch } from '../http.mts';
 
 type AzureIdentity = { displayName?: string; uniqueName?: string; id?: string } | null;
@@ -312,9 +312,9 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
 
   const readUpdates = (repo: string, n: number, cached: boolean): IssueEvent[] => {
     const { base, project } = targetOf(repo);
-    const closed = closedSetFor(base, project).lower;
-    const data = getJson<{ value: AzureUpdate[] }>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/updates?api-version=${API_VERSION}`, cached);
-    return updatesToEvents(data.value ?? [], closed);
+    const all: AzureUpdate[] = []; let page: AzureUpdate[];
+    do { page = getJson<{ value?: AzureUpdate[] }>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/updates?$top=200&$skip=${all.length}&api-version=${API_VERSION}`, cached).value ?? []; all.push(...page); } while (page.length === 200 && all.length < 10_000);
+    return updatesToEvents(all, closedSetFor(base, project).lower);
   };
 
   // The work items linked to n by rel, each with its state.
@@ -760,7 +760,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
       return data.url ?? `${base}/${encodeURIComponent(project)}/_workitems/edit/${n}`;
     },
 
-    questionRead: () => { throw new Error('questionRead is unsupported on Azure DevOps: cedarloom answer reads questions on GitHub'); },
+    ...azureViewer(getJson, targetOf, identityLogin, () => issues),
     triggerEvents: (...ask) => trackerEvents(() => issues, 'Azure DevOps', (repo, query) => { // a query that closes the parenthesis reaches past the project and its open items: the read is filtered
       if (/\border\s+by\b/i.test(query)) throw new Error(`issue.matched: leave ORDER BY out of the WIQL: ${query}`);
       const { base, project } = targetOf(repo), closed = closedSetFor(base, project);
