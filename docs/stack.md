@@ -28,7 +28,7 @@ A further agent is added only when all three hold:
 
 Each path with what it holds and how it reaches a session.
 
-- [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json): the marketplace, read by Claude Code and Codex.
+- [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json): the marketplace of the source tree; the build writes the generated ref's, one per host ([Host bundles](development.md#host-bundles)).
   - Linked as `$HOME/.claude/plugins/`, `$HOME/.codex/plugins/`.
 - [plugins/cedarloom/skills/setup/assets/project.md](../plugins/cedarloom/skills/setup/assets/project.md): lines that point at the sections of a project's `AGENTS.md`.
   - Offered by `setup` for the project's `AGENTS.md`, each line alone; no hook loads it.

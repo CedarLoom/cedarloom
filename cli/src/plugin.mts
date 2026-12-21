@@ -18,8 +18,8 @@ export const SKILLS_VERSION_DEFAULT = '0.7.0';
 export const SKILLS_NAMES = ['audit', 'backlog', 'kaizen', 'maintain', 'refine', 'research', 'scout', 'shape', 'spec'] as const;
 // The marketplace source the README installs from, as owner/repo#branch.
 export const SOURCE = `${REPO_SOURCE}#stable`;
-// Antigravity installs the plugin folder of a git ref; the same command again replaces the installed copy.
-const agyInstall = (ref: string) => `agy plugin install https://github.com/${REPO_SOURCE}/tree/${ref}/plugins/${PLUGIN}`;
+// Antigravity installs its plugin folder of the generated ref (plugins/antigravity); the same command again replaces the installed copy.
+const agyInstall = (ref: string) => `agy plugin install https://github.com/${REPO_SOURCE}/tree/${ref}/plugins/antigravity`;
 export const agySkillsInstall = (ref: string, repo = SKILLS_REPO) => `agy plugin install https://github.com/${repo}/tree/${ref}`;
 export const AGY_INSTALL = agyInstall('stable');
 // The agents whose plugin install this command runs, by the user config's pluginAgent: each one's name, CLI program, install
@@ -42,7 +42,7 @@ export const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string;
   },
   antigravity: {
     name: 'Antigravity', program: 'agy', install: `${AGY_INSTALL} && ${agySkillsInstall(`v${SKILLS_VERSION_DEFAULT}`)}`,
-    update: (tag) => [{ cmd: ['agy', 'plugin', 'install', `https://github.com/${REPO_SOURCE}/tree/${tag}/plugins/${PLUGIN}`] }],
+    update: (tag) => [{ cmd: ['agy', 'plugin', 'install', `https://github.com/${REPO_SOURCE}/tree/${tag}/plugins/antigravity`] }],
     inPlace: true,
   },
 };

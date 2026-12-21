@@ -2,16 +2,12 @@
 // root package.json is bundled with esbuild into <out>/<package>/index.cjs, or, for the files of the package that the root
 // package.json's bundledEntries names, into <out>/<package>/<file>.cjs each, which the plugin imports by that path. Each has the
 // license text of each package it bundles (the package itself and its dependencies), and the folder has one manifest, bundle.json, naming package, version and integrity as pnpm-lock.yaml
-// pins them. The release workflow puts <out> at plugins/cedarloom/node_modules on its own generated ref; the plugin's sources, which
-// import the package by name, are the same on that ref as on the release tag, and main never holds the bundle.
-// Usage: node .github/scripts/plugin-bundle.mjs --out <empty or missing folder> [--root <repository>]
+// pins them. The plugin build (build.mjs) copies <out> into each host's plugin as node_modules; main never holds it.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join, resolve } from 'node:path';
-import { parseArgs } from 'node:util';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
-import { isMain } from './main.mjs';
 
 const PACKAGE_NAME = /^(?:@[a-z0-9~][a-z0-9._~-]*\/)?[a-z0-9~][a-z0-9._~-]*$/;
 const LICENSE_FILE = /^(?:licen[cs]e|copying|notice)(?:[.-][a-z0-9.-]+)?$/i;
@@ -122,12 +118,4 @@ export async function sameExports({ root, out }) {
       if (keys(source) !== keys(built)) throw new Error(`${specifier}: the bundle exports ${keys(built)}, the package ${keys(source)}`);
     }
   }
-}
-
-if (isMain(import.meta.url)) {
-  const { values } = parseArgs({ options: { out: { type: 'string' }, root: { type: 'string' } } });
-  if (values.out === undefined) throw new Error('usage: plugin-bundle.mjs --out <folder> [--root <repository>]');
-  const root = resolve(values.root ?? join(dirname(fileURLToPath(import.meta.url)), '../..'));
-  const manifest = await bundle({ root, out: resolve(values.out) });
-  for (const p of manifest.packages) console.log(`${p.name}@${p.version} ${p.integrity}`);
 }

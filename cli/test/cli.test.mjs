@@ -1609,7 +1609,7 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
       'claude plugin marketplace add CedarLoom/skills#v0.7.0',
       'claude plugin update cedarloom@cedarloom --scope user',
       'claude plugin update cedarloom-skills@cedarloom-skills --scope user',
-      'agy plugin install https://github.com/CedarLoom/cedarloom/tree/plugin-v9.11.0/plugins/cedarloom',
+      'agy plugin install https://github.com/CedarLoom/cedarloom/tree/plugin-v9.11.0/plugins/antigravity',
       'agy plugin install https://github.com/CedarLoom/skills/tree/v0.7.0',
       '',
     ].join('\n'));
@@ -1639,7 +1639,7 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
     'codex plugin marketplace remove cedarloom-skills',
     'codex plugin marketplace add CedarLoom/skills@v0.7.0',
     'codex plugin add cedarloom-skills@cedarloom-skills',
-    'agy plugin install https://github.com/CedarLoom/cedarloom/tree/plugin-v9.11.0/plugins/cedarloom',
+    'agy plugin install https://github.com/CedarLoom/cedarloom/tree/plugin-v9.11.0/plugins/antigravity',
     'agy plugin install https://github.com/CedarLoom/skills/tree/v0.7.0',
     // Claude Code, which the user config's agents name by default, has no install: it takes one.
     'claude plugin marketplace add CedarLoom/cedarloom#plugin-v9.11.0',
@@ -1657,7 +1657,7 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
     'codex plugin marketplace remove cedarloom-skills',
     'codex plugin marketplace add CedarLoom/skills@v0.7.0',
     'codex plugin add cedarloom-skills@cedarloom-skills',
-    'agy plugin install https://github.com/CedarLoom/cedarloom/tree/plugin-v9.11.0/plugins/cedarloom',
+    'agy plugin install https://github.com/CedarLoom/cedarloom/tree/plugin-v9.11.0/plugins/antigravity',
     'agy plugin install https://github.com/CedarLoom/skills/tree/v0.7.0',
     // Claude Code, which the user config's agents name by default, has no install: it takes one.
     'claude plugin marketplace add CedarLoom/cedarloom#plugin-v9.11.0',
