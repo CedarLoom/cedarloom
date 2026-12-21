@@ -29,7 +29,7 @@ import { readyHold } from './start-points.mts';
 import { listRuns, MAX_CHAIN_DEPTH, readJournal, reduceRun, type RunState } from '../core/journal.mts';
 import { alertsOf, CANCELLED, isFlowRun, issueHome, openFlowRuns, pickAt, pickTemplate, redOf, runDrafts, runFilesOf, startFlowRun } from './flow-runner.mts';
 import { FlowNotFoundError } from '../core/flows.mts';
-import { holdsHuman } from '../core/verdict.mts';
+import { holdsHuman, ownerCleared } from '../core/verdict.mts';
 import { filedPlan } from './runs.mts';
 import { redRunEnded } from './red.mts';
 
@@ -678,6 +678,13 @@ export function flowEnded(state: RunState, again = false) {
 // ended done or merged, short of MAX_CHAIN_DEPTH.
 const chainGoesOn = (state: RunState) => state.next.length > 0 && state.issue !== null && state.tracker === null && state.chainDepth < MAX_CHAIN_DEPTH && CHAIN_GO_ON.includes(state.outcome as TerminalOutcome);
 
+// Whether a needs-human verdict still holds the pull request: the owner removing the label answers it (ownerCleared).
+function needsHumanHolds(repo: string, pr: number, verdicts: RunState['verdicts'], label: string) {
+  if (!holdsHuman(verdicts)) return false;
+  const last = labelTimes(repo, pr);
+  return holdsHuman(ownerCleared(verdicts, last('labeled', label), last('unlabeled', label)));
+}
+
 // The next flow of each chain whose run of repo ended and goes on (chainGoesOn), as unsettled.json holds it: one run of it per issue the
 // run's last step says it filed (step.ended filed), else of the run's own issue, once, one deeper in the chain, with the flows after it.
 // A named issue must be the run's own, or an open issue of repo created since that last step started; it is read again, its body's author
@@ -790,7 +797,7 @@ function linkHold(repo: string, n: number, item: Item, cfg: Config, deferred: st
 // follows up the head the run last pushed (poll.mts), and a head you push goes on.
 function leavePullRequest(state: RunState) {
   const { repo, pr } = state;
-  if (repo === null || pr === null || !(state.outcome === 'escalated' || (state.outcome === 'failed' && (state.verdicts.at(-1)?.verdict === 'fail' || holdsHuman(state.verdicts.filter((v) => v.headSha === state.prHead)))))) return;
+  if (repo === null || pr === null || !(state.outcome === 'escalated' || (state.outcome === 'failed' && (state.verdicts.at(-1)?.verdict === 'fail' || needsHumanHolds(repo, pr, state.verdicts.filter((v) => v.headSha === state.prHead), labelsOf(repo).needsHuman))))) return;
   if (askOf(repo, 'questions') !== 'never') { addLabel(repo, pr, 'pull request', labelsOf(repo).needsHuman); return; }
   const heading = `${TOOK} leaving it open instead of asking: flow run ${state.runId}`;
   if (repositoryOf(repo).pullRequestComments(repo, pr, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${heading} ended`))) return;

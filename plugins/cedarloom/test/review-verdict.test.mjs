@@ -82,3 +82,15 @@ test('standing: a needs-human verdict holds the pull request whatever the passes
   assert.equal(holdsHuman(held), true);
   assert.equal(holdsHuman([...held, v('b', 'pass', 3)]), false);
 });
+
+test('ownerCleared: a needs-human verdict the label removal followed counts as a pass, one recorded after the removal stays', async () => {
+  const { ownerCleared, holdsHuman } = await import('../core/verdict.mts');
+  const v = (verdict, recordedAt) => ({ reviewer: 'a', verdict, recordedAt, ...(verdict === 'needs-human' ? { reason: 'x' } : {}) });
+  const held = [v('needs-human', '2026-01-01T00:00:01Z')];
+  const cleared = ownerCleared(held, '2026-01-01T00:00:02Z', '2026-01-01T00:00:05Z');
+  assert.deepEqual([cleared[0].verdict, 'reason' in cleared[0]], ['pass', false]);
+  assert.equal(holdsHuman(ownerCleared(held, '2026-01-01T00:00:02Z', null)), true);
+  assert.equal(holdsHuman(ownerCleared(held, '2026-01-01T00:00:00Z', '2026-01-01T00:00:05Z')), false);
+  assert.equal(holdsHuman(ownerCleared(held, '2026-01-01T00:00:00Z', '2026-01-01T00:00:01Z')), true);
+  assert.equal(holdsHuman(ownerCleared(held, 'garbage', '2026-01-01T00:00:05Z')), true);
+});
