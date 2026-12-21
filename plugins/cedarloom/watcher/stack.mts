@@ -69,14 +69,20 @@ export function isAncestor(git: Git, a: string, b: string): boolean {
   }
 }
 
+// Whether commit a is an ancestor of b; false for a commit this clone does not hold (an old head of a part, rewritten since).
+const isKnownAncestor = (git: Git, a: string, b: string) => { try { return isAncestor(git, a, b); } catch { return false; } };
+
 // What a part (head) needs to be rebased onto, or null for nothing. lower: the part below it as the provider reads it now (its state, and
-// its head: the last one a merged part had); tip: the default branch's tip. An open lower part's tip must be in the part's history. A
-// merged one was squashed, so the part still holds its original commits: they leave, the part goes onto the default branch's tip
-// (`git rebase --onto <tip> <the merged part's last head>`). A lower part closed unmerged leaves the stack broken: throws.
-export function restackOnto(git: Git, head: string, lower: { number: number; state: string; head: string }, tip: string): { onto: string; from?: string } | null {
-  if (lower.state === 'OPEN') return isAncestor(git, lower.head, head) ? null : { onto: lower.head };
+// its head: the last one a merged part had); tip: the default branch's tip; seen: the heads the part below it had before, newest first,
+// since the part below is rebased itself when the one under it merges. An open lower part's tip must be in the part's history, else the
+// part goes onto it, leaving the commits of the lower head it was built on (`git rebase --onto <lower tip> <that head>`: the newest of seen
+// the part holds). A merged lower part was squashed, so the part still holds its original commits: they leave, the part goes onto the
+// default branch's tip the same way. A lower part closed unmerged leaves the stack broken: throws.
+export function restackOnto(git: Git, head: string, lower: { number: number; state: string; head: string }, tip: string, seen: string[] = []): { onto: string; from?: string } | null {
+  const from = [lower.head, ...seen].find((h) => isKnownAncestor(git, h, head));
+  if (lower.state === 'OPEN') return isAncestor(git, lower.head, head) ? null : { onto: lower.head, ...(from === undefined ? {} : { from }) };
   // A merge commit or a fast-forward left the part's lower commits on the default branch: nothing to take out.
-  if (lower.state === 'MERGED') return !isAncestor(git, lower.head, tip) && isAncestor(git, lower.head, head) ? { onto: tip, from: lower.head } : null;
+  if (lower.state === 'MERGED') return !isAncestor(git, lower.head, tip) && from !== undefined ? { onto: tip, from } : null;
   throw new Error(`the part below it, #${lower.number}, closed without merging`);
 }
 
@@ -113,12 +119,12 @@ export function restack(clone: string, { branch, head, onto, from, sign }: { bra
 // merged) or, merged, the default branch (def): restack, once restackOnto finds something to do. Null where nothing is due; the pushed
 // commit; the conflicted files where the rebase conflicts, which changes and pushes nothing. A lower part closed unmerged throws. sign: read
 // only once a rebase is due.
-export function restackTo(clone: string, { branch, head, def, lower, sign }: { branch: string; head: string; def: string; lower: { number: number; state: string; head: string }; sign: () => boolean }, fence: () => void, git: Git = hookFreeGit(clone)): string | string[] | null {
-  if (!BRANCH.test(def) || !BRANCH.test(branch) || ![head, lower.head].every((c) => COMMIT.test(c))) throw new Error('a branch has no plain name, or a commit no full id');
+export function restackTo(clone: string, { branch, head, def, lower, seen, sign }: { branch: string; head: string; def: string; lower: { number: number; state: string; head: string }; seen: string[]; sign: () => boolean }, fence: () => void, git: Git = hookFreeGit(clone)): string | string[] | null {
+  if (!BRANCH.test(def) || !BRANCH.test(branch) || ![head, lower.head, ...seen].every((c) => COMMIT.test(c))) throw new Error('a branch has no plain name, or a commit no full id');
   // The pull request refs stay after a part's branch is deleted, so the merged part's last head can be fetched.
   git('fetch', '--quiet', 'origin', `+refs/heads/${def}:refs/remotes/origin/${def}`, `+refs/heads/${branch}:refs/remotes/origin/${branch}`, `refs/pull/${lower.number}/head`);
   const tip = git('rev-parse', '--verify', `refs/remotes/origin/${def}^{commit}`).trim();
   if (git('rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`).trim() !== head) throw new Error(`branch ${branch} is not at ${head}`);
-  const onto = restackOnto(git, head, lower, tip);
+  const onto = restackOnto(git, head, lower, tip, seen);
   return onto ? restack(clone, { branch, head, ...onto, sign: sign() }, fence, git) : null;
 }

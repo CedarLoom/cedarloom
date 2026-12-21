@@ -164,7 +164,7 @@ void test('a part whose lower part squash-merged is restacked onto the default b
   git(clone, 'push', '--quiet', 'origin', 'lower', 'upper');
   // The pull request ref of a merged part stays on the remote though its branch goes.
   git(origin, 'update-ref', 'refs/pull/1/head', lowerHead);
-  const args = (state: string) => ({ branch: 'upper', head: own, def: 'main', lower: { number: 1, state, head: lowerHead }, sign: () => false });
+  const args = (state: string) => ({ branch: 'upper', head: own, def: 'main', lower: { number: 1, state, head: lowerHead }, seen: [] as string[], sign: () => false });
   assert.equal(restackTo(clone, args('OPEN'), () => {}), null);
   // Merged by a merge commit: the lower commits are on main and in the part already.
   git(clone, 'checkout', '--quiet', 'main');
@@ -189,5 +189,32 @@ void test('a branch name or commit that is no plain one reaches no git command',
   const sha = 'a'.repeat(40);
   assert.throws(() => restack(clone, { branch: 'main:other', head: sha, onto: sha, sign: false }, () => {}), /no plain name/);
   assert.throws(() => restack(clone, { branch: 'upper', head: '--upload-pack=x', onto: sha, sign: false }, () => {}), /no full id/);
-  assert.throws(() => restackTo(clone, { branch: 'upper', head: sha, def: 'main', lower: { number: 1, state: 'OPEN', head: '-x' }, sign: () => false }, () => {}), /no full id/);
+  assert.throws(() => restackTo(clone, { branch: 'upper', head: sha, def: 'main', lower: { number: 1, state: 'OPEN', head: '-x' }, seen: [], sign: () => false }, () => {}), /no full id/);
+});
+
+void test('in a stack of three, the top part leaves the commits the middle part had before it was rebased onto the default branch', (t) => {
+  const { git, clone, origin, commit } = fixture(t);
+  git(clone, 'checkout', '--quiet', '-b', 'a');
+  commit('a.txt', '1\n', 'a1');
+  const aHead = commit('a.txt', '1\n2\n', 'a2');
+  git(clone, 'checkout', '--quiet', '-b', 'b');
+  const bOld = commit('b.txt', 'b\n', 'b');
+  git(clone, 'checkout', '--quiet', '-b', 'c');
+  const cOld = commit('c.txt', 'c\n', 'c');
+  git(clone, 'push', '--quiet', 'origin', 'a', 'b', 'c');
+  git(origin, 'update-ref', 'refs/pull/1/head', aHead);
+  // The bottom part squash-merges, which gives main one commit with its net change.
+  git(clone, 'checkout', '--quiet', 'main');
+  writeFileSync(join(clone, 'a.txt'), '1\n2\n');
+  git(clone, 'add', 'a.txt');
+  git(clone, 'commit', '--quiet', '-m', 'a (#1)');
+  git(clone, 'push', '--quiet', 'origin', 'main');
+  const bNew = String(restackTo(clone, { branch: 'b', head: bOld, def: 'main', lower: { number: 1, state: 'MERGED', head: aHead }, seen: [], sign: () => false }, () => {}));
+  git(origin, 'update-ref', 'refs/pull/2/head', bNew);
+  const open = { number: 2, state: 'OPEN', head: bNew };
+  // Without the head the middle part had, the top part replays the bottom part's commits and conflicts; with it, it keeps its own commit.
+  assert.deepEqual(restackTo(clone, { branch: 'c', head: cOld, def: 'main', lower: open, seen: [], sign: () => false }, () => {}), ['a.txt']);
+  const cNew = restackTo(clone, { branch: 'c', head: cOld, def: 'main', lower: open, seen: [bOld], sign: () => false }, () => {});
+  assert.equal(git(origin, 'rev-parse', 'c'), cNew);
+  assert.equal(git(origin, 'log', '--format=%s', 'c'), ['c', 'b', 'a (#1)', 'base'].join('\n'));
 });

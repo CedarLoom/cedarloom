@@ -1193,7 +1193,9 @@ function restackPush(runId: string, state: RunState, push: Pushed, lower: number
   const own = hookFreeGit(clone);
   const sign = () => read(`the rules of ${landing}`, () => provider.branchRules(repo, landing).signedCommits) || read('git config', () => gitSigns(own));
   let done: string | string[] | null;
-  try { done = restackTo(clone, { branch, head: push.headSha, def: landing, lower: { number: lower, state: part.state, head: part.headRefOid }, sign }, () => {}, own); } catch (e) {
+  // The heads the part below it had, which this part may still hold: that part is rebased itself when the one under it merges.
+  const seen = listRuns({ only: isFlowRun }).runs.filter((r) => r.repo?.toLowerCase() === repo.toLowerCase() && r.pr === lower).flatMap((r) => readJournal(r.runId).events.filter((e): e is Pushed => e.event === 'pr.pushed').map((e) => e.headSha)).toReversed();
+  try { done = restackTo(clone, { branch, head: push.headSha, def: landing, lower: { number: lower, state: part.state, head: part.headRefOid }, seen, sign }, () => {}, own); } catch (e) {
     if (part.state === 'CLOSED') throw e;
     throw new Unread(`pull request #${push.pr} not restacked: ${message(e)}`);
   }
