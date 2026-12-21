@@ -18,7 +18,7 @@ import { checkStates } from './merge.mts';
 import { BRANCH, keep, RATE_LIMIT } from './policy.mts';
 import { authorLogin, writers } from './precheck.mts';
 import { agentPost } from './thread.mts';
-import { inScope, levelAt, levelFor, type Action, type LabelRole } from '../core/config.mts';
+import { levelAt, levelFor, type Action, type LabelRole } from '../core/config.mts';
 import { blockedPaths, OWNER_KIND_NAMES, type OwnerKind } from './owner-paths.mts';
 import { alertTask, issueText, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type OpenPr } from './alerts.mts';
 import { type Taken } from './choices.mts';
@@ -1186,10 +1186,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           const manifests = typeof landed === 'string' || typeof files === 'string' ? { changes: [], added: [] } : manifestHolds(repo, landed.files, tip, landed.merge);
           // The level of the merge row: a high-grade merge and merge.before holds are judged at critical.
           const mergeAt = levelFor(cfg.answers, 'merge');
-          // A dependency actions.dependencies' lists leave out, or one no plain registry name gives, is asked at every level.
-          const outside = manifests.added.some(({ names, plain }) => names.some((name) => !inScope(cfg.scopes.dependencies, plain.includes(name) ? name : undefined)));
-          const added = manifests.added.map(({ path, names }) => `${path} ${names.join(', ')}`);
-          const hold = mergeHold(files, typeof links === 'string' ? [] : links, manifests.changes, cfg.sensitivePaths, { sensitive: levelFor(cfg.answers, 'sensitivePaths'), owned: ownerListsOf(cfg), merge: mergeAt, dependencies: outside ? 'always' : levelFor(cfg.answers, 'dependencies') }, d.pass === true, added, isRelease(pr) && releases);
+          const hold = mergeHold(files, typeof links === 'string' ? [] : links, manifests.changes, cfg.sensitivePaths, { sensitive: levelFor(cfg.answers, 'sensitivePaths'), owned: ownerListsOf(cfg), merge: mergeAt, dependencies: levelFor(cfg.answers, 'dependencies'), dependencyScope: cfg.scopes.dependencies }, d.pass === true, manifests.added, isRelease(pr) && releases);
           // No grade holds the default branch red for its own fix; a fix the owner must merge is named as the fix, and its notice says so at once.
           // A bot's pull request, maybe the App's, waits for its login: graded without it, the App's would read as another author's;
           // so does a red fix branch's, which may be the App's own fix.

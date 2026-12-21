@@ -956,7 +956,7 @@ export type Answer = (typeof ANSWERS)[number];
 type AnswerRow = Record<Risk, Answer>;
 export type Answers = Record<Action, AnswerRow>;
 // The match field of each action whose row scopes it by allow and block lists: a list entry is an object of that one field, a glob.
-export const MATCH_FIELDS = { dependencies: 'package', configEdits: 'key', dispatch: 'workflow' } as const;
+const MATCH_FIELDS = { dependencies: 'package', configEdits: 'key', dispatch: 'workflow' } as const;
 export type Scoped = keyof typeof MATCH_FIELDS;
 const SCOPED = Object.keys(MATCH_FIELDS) as Scoped[];
 type Lists = { allow?: Record<string, string>[]; block?: Record<string, string>[] };
@@ -1063,8 +1063,9 @@ export const levelFor = (answers: Answers, action: Action): NeedsHuman => {
 export const levelAt = (level: NeedsHuman, risk: Risk): NeedsHuman => (rankOf(level) <= RISKS.indexOf(risk) ? 'always' : level);
 
 // The errors of a list of action a at path: objects of its one match field, each a glob.
-const listErrors = (value: unknown, path: string, a: Scoped): string[] => (Array.isArray(value) && value.every((e) => isObject(e) && Object.keys(e).length === 1 && typeof e[MATCH_FIELDS[a]] === 'string' && e[MATCH_FIELDS[a]] !== '')
-  ? [] : [`${path}: must be a list of objects { "${MATCH_FIELDS[a]}": "<glob>" }`]);
+// A workflow glob is lower case, as the guard reads only lower-case workflow file names.
+const listErrors = (value: unknown, path: string, a: Scoped): string[] => (Array.isArray(value) && value.every((e) => isObject(e) && Object.keys(e).length === 1 && typeof e[MATCH_FIELDS[a]] === 'string' && e[MATCH_FIELDS[a]] !== '' && (a !== 'dispatch' || e[MATCH_FIELDS[a]] === (e[MATCH_FIELDS[a]] as string).toLowerCase()))
+  ? [] : [`${path}: must be a list of objects { "${MATCH_FIELDS[a]}": "<glob>" }${a === 'dispatch' ? ', each glob in lower case' : ''}`]);
 // The errors of action a's row at path: one answer, or an object of risk classes to answers in which no class answers looser than one
 // below it, with the allow and block lists of a scoped action (MATCH_FIELDS); a project config (project) sets block lists only.
 function rowErrors(value: unknown, path: string, a: string, project = false): string[] {
@@ -2346,10 +2347,12 @@ export function hookSettings(project = '.', env: Env = process.env): { features:
     const { result: { features, monitor, mode, dispatchWorkflows }, warnings } = leftOut(project, env);
     const user = warnings.some((w) => w.layer === 'user');
     let read: Pick<Resolved, 'passes' | 'scopes'> | undefined;
-    // thing: the workflow or key a call names, undefined where it names none; null reads the action's row alone.
+    // thing: the workflow or key a call names, undefined where it names none; null reads the action's row alone. A key is matched as
+    // its setting's path, below a repos.<owner/repo> or owners.<login> section; a key that names a whole section names no setting.
     const passes = (action: Guarded, thing?: string | null) => {
       read ??= passesIn(project, env);
-      return read.passes[action] && (thing === null || !(action in MATCH_FIELDS) || inScope(read.scopes[action as Scoped], thing, action === 'configEdits'));
+      const named = action === 'configEdits' && typeof thing === 'string' ? settingPath(thing.split('.')).join('.') || undefined : thing;
+      return read.passes[action] && (named === null || !(action in MATCH_FIELDS) || inScope(read.scopes[action as Scoped], named, action === 'configEdits'));
     };
     return { features, monitor, mode, dispatchWorkflows, passes: (action, thing) => !user && passes(action, thing), owners: user ? null : ownersOf(env) };
   } catch (error) {
@@ -2678,14 +2681,17 @@ export function configSchema(): Schema {
   const limits = { maxWorkers: whole([1, MAX_WORKERS], 'The most workers the watcher runs at once there.'), maxOpenPullRequests: whole([1, MAX_OPEN], 'The most open pull requests there at which the watcher still starts a build.') };
   const sessionSchema: Schema = { anyOf: [{ enum: [...PROVIDERS] }, pattern(EXTENSION_PROVIDER, 'A session provider of an approved extension, <extension id>/<provider>.')], description: 'Where the watcher runs a worker\'s session.' };
   const answer: Schema = { enum: [...ANSWERS] };
-  const match: Schema = { type: 'array', items: { type: 'object', minProperties: 1, maxProperties: 1, propertyNames: { enum: [...new Set(Object.values(MATCH_FIELDS))] }, additionalProperties: { type: 'string', minLength: 1 } } };
-  const lists = {
-    allow: { ...match, description: `The things the action may take without the owner, each { ${Object.values(MATCH_FIELDS).map((f) => `"${f}": "<glob>"`).join(' | ')} } of its own field (${Object.entries(MATCH_FIELDS).map(([a, f]) => `${a} ${f}`).join(', ')}); any other is asked. The nearest layer's list replaces the others'; a project config may not set it.` },
-    block: { ...match, description: 'The things of the action that are always asked, of its own field as allow; block wins over allow. The lists add up over the layers, a project config\'s too.' },
-  };
-  const row: Schema = { anyOf: [answer, fields({ ...Object.fromEntries(RISKS.map((r) => [r, { ...answer, description: `The answer for ${r} work.` }])), ...lists }, `Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope ${SCOPED.join(', ')} only.`)] };
-  // One field per map, keyed by action: a Settings view edits it whole, also below a repository name with dots.
-  const actions = (description: string): Schema => ({ type: 'object', propertyNames: { enum: [...ACTIONS] }, additionalProperties: row, description });
+  const risks = Object.fromEntries(RISKS.map((r) => [r, { ...answer, description: `The answer for ${r} work.` }]));
+  const ROW = 'Answers by risk class; a higher class may not answer looser than a lower one.';
+  const match = (field: string): Schema => ({ type: 'array', items: { type: 'object', additionalProperties: false, required: [field], properties: { [field]: { type: 'string', minLength: 1, ...(field === 'workflow' ? { pattern: '^[^A-Z]*$' } : {}), description: `A glob of the ${field}.` } } } });
+  const scopedRow = (a: Scoped): Schema => ({ anyOf: [answer, fields({ ...risks,
+    allow: { ...match(MATCH_FIELDS[a]), description: `The ${MATCH_FIELDS[a]}s ${a} may take without the owner; any other is asked. The nearest layer's list replaces the others'; a project config may not set it.` },
+    block: { ...match(MATCH_FIELDS[a]), description: `The ${MATCH_FIELDS[a]}s of ${a} that are always asked; block wins over allow. The lists add up over the layers, a project config's too.` },
+  }, `${ROW} allow and block scope it by ${MATCH_FIELDS[a]}.`)] });
+  const row: Schema = { anyOf: [answer, fields(risks, ROW)] };
+  // One field per map, keyed by action: a Settings view edits it whole, also below a repository name with dots. allOf gives each
+  // action its own row, which a validator reads and the Settings view does not.
+  const actions = (description: string): Schema => ({ type: 'object', propertyNames: { enum: [...ACTIONS] }, additionalProperties: { anyOf: [row, ...SCOPED.map(scopedRow)] }, allOf: [{ type: 'object', properties: Object.fromEntries(ACTIONS.map((a) => [a, a in MATCH_FIELDS ? scopedRow(a as Scoped) : row])) }], description });
   const entry = { priority: { enum: [...PRIORITY], description: 'Its priority in the watcher\'s start order.' }, needsHuman: { anyOf: [{ enum: [...REPO_LEVELS] }, { type: 'string', description: 'A name of levels.' }], description: `How much the watcher asks the owner there: ${REPO_LEVELS.join(', ')} or a level of levels.` }, actions: actions('Rows over its level\'s, per action; the repository\'s entry\'s over its owner\'s.'), enabled: bool('false switches it off.'), session: sessionSchema, ...limits };
   const repoEntry = fields({ path: pattern(ABSOLUTE, 'The absolute path of the repository\'s clone.'), ...entry, areas: { type: 'object', description: 'Areas of the repository, each a list of path globs or { paths, maxWorkers, maxOpenPullRequests }.' } }, 'A watched repository.');
   const riskMap = (entry: Schema): Schema => fields(Object.fromEntries(RISKS.map((r) => [r, entry])), 'One entry per risk level (routine, elevated, critical).');

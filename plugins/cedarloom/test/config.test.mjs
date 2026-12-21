@@ -906,6 +906,7 @@ test('config: answers: a built-in level asks from its class up and notifies belo
     [{ user: { actions: { merge: { allow: pkg('x') } } } }, /actions\.merge\.allow: unknown key/],
     [{ user: { actions: { dispatch: { block: pkg('x') } } } }, /actions\.dispatch\.block: must be a list of objects \{ "workflow": "<glob>" \}/],
     [{ user: { actions: { configEdits: { allow: [{ key: '' }] } } } }, /actions\.configEdits\.allow: must be a list of objects \{ "key": "<glob>" \}/],
+    [{ user: { actions: { dispatch: { allow: [{ workflow: 'Deploy.yml' }] } } } }, /actions\.dispatch\.allow: must be a list of objects \{ "workflow": "<glob>" \}, each glob in lower case/],
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
   // The brief says removals are on only where the guard passes them: no watch entry asks, whatever this repository answers.
   const brief = (user) => configFacts(resolveConfig({ ...setup({ user }), repo: 'owner/repo' }), 'claude', { state: 'off', why: 'not read in this test' }).split('\n').find((l) => l.startsWith('- actions.removals: '));

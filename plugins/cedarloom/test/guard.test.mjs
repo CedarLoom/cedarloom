@@ -1071,6 +1071,10 @@ test('guard: a release, a run and a config edit pass only where every layer answ
   for (const command of ['gh workflow run docs.yml --ref main', 'cedarloom config set models.light standard']) assert.equal(await listed(command), null, command);
   for (const command of ['gh workflow run ci.yml --ref main', 'gh workflow run docs-release.yml', 'gh workflow run --ref docs.yml docs-release.yml', 'gh workflow run Docs', 'glab ci run']) assert.match(await listed(command) ?? '', /refused a workflow or pipeline run/, command);
   assert.match(await listed('cedarloom config set mode here') ?? '', /refused a change of a user or local config setting/);
+  // A key below a repository's or an owner's section is matched as its setting's path; a whole section names none.
+  const keys = removalGuard({}, { needsHuman: 'never', actions: { configEdits: { block: [{ key: 'models.build' }] } } });
+  for (const command of ['cedarloom config set models.build.agent claude', 'cedarloom config set repos.acme/app.models.build.agent claude', 'cedarloom config set owners.acme.models.build.agent claude']) assert.match(await keys(command) ?? '', /refused a change of a user or local config setting/, command);
+  for (const command of ['cedarloom config set models.light standard', 'cedarloom config set repos.acme/app.models.light standard']) assert.equal(await keys(command), null, command);
   for (const command of [`cedarloom config set actions.dispatch.allow '[]'`, `cedarloom config set actions.configEdits '{"block":[]}'`]) assert.match(await listed(command) ?? '', /refused a change of the owner's settings/, command);
   const watched = removalGuard({}, { needsHuman: 'never', actions: { dispatch: { allow: [{ workflow: '*.yml' }] } }, watch: { repos: { 'o/x': { actions: { dispatch: { block: [{ workflow: 'ci.yml' }] } } } } } }, 'o/r');
   assert.match(await watched('gh workflow run ci.yml --ref main') ?? '', /refused a workflow or pipeline run/);
