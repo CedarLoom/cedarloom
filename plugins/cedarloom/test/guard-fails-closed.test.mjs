@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { DIR } from '../watcher/common.mts';
+import { guardFailures } from '../watcher/cedarloom.mts';
 
 const PLUGIN = fileURLToPath(new URL('..', import.meta.url));
 const BROKEN = {
@@ -38,6 +40,13 @@ for (const how of Object.keys(BROKEN)) {
       assert.ok(out.stderr.startsWith('cedarloom: '));
     });
   }
+  test(`guard ${how}: the failure is kept for the watcher's log and doctor`, () => {
+    const state = mkdtempSync(join(tmpdir(), 'guard-closed-state-'));
+    const out = spawnSync(process.execPath, [join(broken(how), 'hooks/guard/guard.mts'), '--agent', 'codex'], { input: JSON.stringify(input), encoding: 'utf8', env: { ...process.env, XDG_STATE_HOME: state } });
+    assert.equal(JSON.parse(out.stdout).hookSpecificOutput.permissionDecision, 'deny');
+    const kept = JSON.parse(readFileSync(join(state, 'cedarloom', 'watcher', 'guard-failure.json'), 'utf8'));
+    assert.deepEqual({ agent: kept.agent, cause: kept.cause }, { agent: 'codex', cause: FIRST[how] });
+  });
   test(`guard ${how}: antigravity gets a deny in its format`, () => {
     const call = { hookEventName: 'PreToolUse', cwd: tmpdir(), toolCall: { name: 'run_command', args: { CommandLine: 'echo hi' } } };
     const out = run(join(broken(how), 'hooks/antigravity.mts'), ['hooks/guard/guard.mts', '--agent', 'antigravity'], call);
@@ -67,4 +76,26 @@ for (const how of Object.keys(BROKEN)) {
 }
 test('opencode: a core module that fails to load refuses the guarded call and keeps the hook registered', async () => {
   await assert.rejects(opencodeCall(broken('throws at import', { 'core/git.mts': "throw new Error('no git module');" })), /no git module/);
+});
+
+test('guard failure: the watcher notices a kept failure once per cause a day', () => {
+  mkdirSync(DIR, { recursive: true });
+  const keep = (at, cause) => writeFileSync(join(DIR, 'guard-failure.json'), JSON.stringify({ at, agent: 'codex', cause }));
+  const now = Date.parse('2026-12-21T05:00:00.000Z'), day = 24 * 3_600_000;
+  keep('2026-12-21T04:00:00.000Z', 'no import');
+  assert.equal(guardFailures(now).length, 1);
+  assert.equal(guardFailures(now).length, 0);
+  keep('2026-12-21T04:30:00.000Z', 'no import');
+  assert.equal(guardFailures(now).length, 0);
+  keep('2026-12-21T04:40:00.000Z', 'no decision');
+  assert.equal(guardFailures(now).length, 1);
+  keep('2026-12-22T06:00:00.000Z', 'no decision');
+  assert.equal(guardFailures(now + day + 1).length, 1);
+});
+
+test('guard probe: a guard hook that does not start or cannot decide is a problem, a working one none', async () => {
+  const probe = async (root) => (await import(pathToFileURL(join(root, 'hooks/guard/probe.mts')).href)).guardProblem();
+  assert.equal(await probe(PLUGIN), null);
+  assert.notEqual(await probe(broken('throws at import')), null);
+  assert.notEqual(await probe(broken('throws at import', { 'hooks/guard/guard.mts': 'not javascript (' })), null);
 });

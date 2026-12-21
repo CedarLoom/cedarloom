@@ -493,6 +493,20 @@ test('cli: doctor heartbeat: notes a missing notify.heartbeat, and shows the tim
   assert.equal(row(set, { at: '2026-12-15T10:03:00.000Z', sent: false })[0], 'fail');
 });
 
+test('cli: doctor guard: a guard failure of the last 7 days fails the check, an older one or none passes', () => {
+  const row = (failure) => {
+    const { home, cli } = setup('{}');
+    const state = join(home, 'state', 'cedarloom', 'watcher');
+    mkdirSync(state, { recursive: true });
+    if (failure) writeFileSync(join(state, 'guard-failure.json'), JSON.stringify(failure));
+    return JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.find((x) => x.id === 'guard').status;
+  };
+  const ago = (days) => new Date(Date.now() - days * 24 * 3_600_000).toISOString();
+  assert.equal(row(null), 'pass');
+  assert.equal(row({ at: ago(1), agent: 'codex', cause: 'no import' }), 'fail');
+  assert.equal(row({ at: ago(8), agent: 'codex', cause: 'no import' }), 'pass');
+});
+
 test('cli: doctor marks workers.antigravityToken experimental when set and omits the check when unset', () => {
   const check = (config) => {
     const { home, cli } = setup(config);

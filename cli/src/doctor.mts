@@ -124,6 +124,7 @@ export async function doctor(json: boolean) {
         : !have ? line('claude-code', false, cc.status === 127 ? cc.stderr : `claude --version printed no version (exit status ${cc.status})`)
           : line('claude-code', !below(have, min), `Claude Code ${have.join('.')}${below(have, min) ? `, below the minimum ${min.join('.')}: claude update` : ''}`),
       line('config', cfg.status === 0, cfg.status === 0 ? `user config ${userFile()}` : `user config: ${cfg.stderr}`),
+      guardRan(),
     ];
     if (cfg.status === 0) {
       // The repositories the user config names that the watcher polls: a watch entry, or a section of a watched owner's repository;
@@ -141,6 +142,15 @@ export async function doctor(json: boolean) {
       checks.push(...hosts, ...sandbox, ...usage, ...unlisted, ...rulesets);
     }
     return [...checks, watching];
+  };
+  // The guard's newest failure to run, from guard-failure.json in the watcher's state folder (hooks/guard/guard.mts writes it): a
+  // failure of the last 7 days fails, as each refused a call the session then could not make.
+  const guardRan = (): Check => {
+    let failure: unknown;
+    try { failure = JSON.parse(readFileSync(join(stateFolder(), 'guard-failure.json'), 'utf8')); } catch { /* none kept */ }
+    const at = isObject(failure) && typeof failure['at'] === 'string' ? Date.parse(failure['at']) : Number.NaN;
+    if (!isObject(failure) || Number.isNaN(at) || Date.now() - at > 7 * 24 * 3_600_000) return line('guard', true, 'no guard failure kept on this host in the last 7 days');
+    return line('guard', false, printable(`the guard could not run on ${String(failure['agent'])} at ${String(failure['at'])} (${String(failure['cause']).slice(0, 200)}) and refused the call: cedarloom update repairs an install; this check passes 7 days after the last failure`));
   };
   // notify.heartbeat of the user config, and the watcher's last ping, from heartbeat.json in its state folder.
   const heartbeat = (set: boolean): Check => {
