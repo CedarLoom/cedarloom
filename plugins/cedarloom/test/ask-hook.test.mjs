@@ -291,6 +291,25 @@ test('ask hook: off typed under an agent that starts its own sessions, as a chat
   assert.equal(await decision(data, {}, { CLAUDE_PID: '4343' }), 'none');
 });
 
+test('ask hook: on Codex a prompt that starts with $cedarloom:away sets the state, and each other prompt carries the away line while away', async () => {
+  const data = scratch();
+  const codex = async (text, argv = ['--agent', 'codex']) => {
+    const r = await runAsk(JSON.stringify({ ...prompt, prompt: text }), { argv, env: cleanEnv(data) });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout === '' ? null : JSON.parse(r.stdout).hookSpecificOutput;
+  };
+  assert.equal(await codex('hi'), null);
+  // Claude Code's prompt submit leaves the away command to its expansion hook.
+  assert.equal(await codex('$cedarloom:away 2h', []), null);
+  assert.equal(existsSync(machine(data)), false);
+  const set = await codex('$cedarloom:away 2h');
+  assert.equal(set.hookEventName, 'UserPromptSubmit');
+  assert.match(set.additionalContext, /^Away until \d/);
+  assert.match((await codex('hi')).additionalContext, /^Away until \d/);
+  assert.match((await codex('$cedarloom:away off')).additionalContext, /^Here:/);
+  assert.equal(await codex('hi'), null);
+});
+
 test('ask hook: on another agent the start line follows the mode and the machine-wide away, with no file per process and no entrypoint', async () => {
   const agent = (data, env) => {
     const r = spawnSync(process.execPath, [HOOK, '--agent', 'codex'], { input: JSON.stringify(start('startup')), env: { ...ENV, CLAUDE_CODE_ENTRYPOINT: '', CLAUDE_PLUGIN_DATA: data, CLAUDE_PID: '4242', ...env }, encoding: 'utf8' });

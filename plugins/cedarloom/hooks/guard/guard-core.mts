@@ -960,21 +960,30 @@ const GIT_READS = new Set(['diff', 'log', 'show', 'status', 'blame', 'grep', 'ls
 const reads = (words: string[]) => READERS.has(program(words[0] ?? '')) || (program(words[0] ?? '') === 'git' && GIT_READS.has(words.slice(1).find((w) => !w.startsWith('-')) ?? '') && !words.some((w) => w.startsWith('--output')));
 const QUIET_REDIRECT = /\d*>&\d+|\d*>\s*\/dev\/null\b/g;
 const WRITE_REDIRECT = />/;
-// Whether a file-write tool's target (Claude Code's Write, Edit, MultiEdit and NotebookEdit) is an owner's file, by its path from the
-// session's folder and by its folder's real path, so a link does not hide it.
+// The files a file-write tool names: Claude Code's file_path or notebook_path (Antigravity's Path, which its adapter maps to file_path),
+// OpenCode's path, and each file of a patch: Codex's apply_patch command or OpenCode's patchText. A patch names a file on an Add, Delete
+// or Update header and a rename's target on Move to; both hosts trim the line before they read it.
+const PATCH_FILE = /^\s*\*\*\* (?:Add File|Delete File|Update File|Move to): (.+?)\s*$/gm;
+function writeTargets(toolName: unknown, input: Record<string, unknown>): string[] {
+  const patch = toolName === 'apply_patch' ? input['command'] : input['patchText'];
+  const paths = [input['file_path'], input['notebook_path'], input['path']].filter((p): p is string => typeof p === 'string');
+  return typeof patch === 'string' ? [...paths, ...[...patch.matchAll(PATCH_FILE)].map((m) => m[1]!)] : paths;
+}
+// Whether a file-write tool's target is an owner's file, by its path from the session's folder and by its folder's real path, so a
+// link does not hide it.
 const same = (a: string, b: string) => (process.platform === 'linux' ? a === b : a.toLowerCase() === b.toLowerCase());
 const real = (path: string) => { try { return resolve(realpathSync(dirname(path)), basename(path)); } catch { return path; } };
 // The real path of a file, a link resolved too, else of its folder; and the path a link names, as a command would spell it.
 const whole = (path: string) => { try { return realpathSync(path); } catch { return real(path); } };
 const target = (path: string) => { try { return resolve(dirname(path), readlinkSync(path)); } catch { return null; } };
-function writesOwnerFile(input: Record<string, unknown>, cwd: string, env: NodeJS.ProcessEnv) {
-  const target = [input['file_path'], input['notebook_path']].find((p): p is string => typeof p === 'string');
-  if (target === undefined) return false;
-  const path = resolve(cwd, target.replace(/^~(?=\/|$)/, home(env)));
+function writesOwnerFile(targets: string[], cwd: string, env: NodeJS.ProcessEnv) {
   // As same, case-blind but on Linux.
   const fold = (p: string) => (process.platform === 'linux' ? p : p.toLowerCase());
   const inside = (p: string, folder: string) => { const rel = relative(fold(folder), fold(p)); return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel)); };
-  return ownerFiles(env).some((file) => same(path, file) || same(whole(path), whole(file))) || ownerFolders(env).some((folder) => inside(path, folder) || inside(whole(path), whole(folder)));
+  return targets.some((t) => {
+    const path = resolve(cwd, t.replace(/^~(?=\/|$)/, home(env)));
+    return ownerFiles(env).some((file) => same(path, file) || same(whole(path), whole(file))) || ownerFolders(env).some((folder) => inside(path, folder) || inside(whole(path), whole(folder)));
+  });
 }
 
 export type GuardLoaded = Awaited<ReturnType<typeof hookConfig>>;
@@ -994,7 +1003,8 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
   let line: string | null = null;
   try {
     const input = JSON.parse(typeof rawInput === 'function' ? await rawInput() : rawInput);
-    const command = input?.tool_input?.command;
+    // Codex's apply_patch carries its patch in command, which is no shell command.
+    const command = input?.tool_name === 'apply_patch' ? undefined : input?.tool_input?.command;
     if (typeof command === 'string') line = command;
     const folders = [input?.cwd, input?.tool_input?.workdir, input?.tool_input?.cwd];
     const folder = typeof input?.cwd === 'string' ? input.cwd : options.cwd ?? '.';
@@ -1011,7 +1021,7 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
       for (const call of found.removals) logRemoval(...removalTarget(call, origin), call, options.env);
     } else if (typeof command === 'string') calls.push(command.trim().split(/ +/));
     const tool = input?.tool_input;
-    if (typeof command !== 'string' && tool !== null && typeof tool === 'object' && writesOwnerFile(tool, typeof input?.cwd === 'string' ? input.cwd : options.cwd ?? '.', env)) {
+    if (typeof command !== 'string' && tool !== null && typeof tool === 'object' && writesOwnerFile(writeTargets(input?.tool_name, tool), folder, env)) {
       reason = `CedarLoom guard refused ${OWNER_FILE}. ${NEXT[OWNER_FILE]}`;
     }
   } catch (error) {

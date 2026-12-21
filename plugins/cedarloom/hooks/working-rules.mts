@@ -2,7 +2,7 @@
 // SessionStart hook: adds the working rules (instructions/global.md) to the context of a session, then the organization's rules file
 // (rules.extra of the user config) and the repository's local rules file (rules.extra of its repos section), unless the feature rules is off. Their section Write for the reader (instructions/style.md) loads as the plugin's
 // rules/writing.md in Antigravity, and in Claude Code as the output style cedarloom:CedarLoom where the settings select it; elsewhere
-// the hook adds it after the rules. At SubagentStart (Claude Code alone) it adds the SUBAGENT_SECTIONS of the rules to each subagent but the plugin's own, which
+// the hook adds it after the rules. At SubagentStart (Claude Code and Codex) it adds the SUBAGENT_SECTIONS of the rules to each subagent but the plugin's own, which
 // carry their own lines; a subagent's brief carries the rest.
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -14,7 +14,8 @@ const { hook_event_name: event, agent_type: agent, cwd } = JSON.parse(readFileSy
 const subagent = event === 'SubagentStart';
 const { argv } = process;
 const agentName = argv.includes('--agent') ? argv[argv.indexOf('--agent') + 1] : 'claude';
-if (subagent && String(agent).startsWith('cedarloom:')) process.exit(0);
+// The plugin's own agents: cedarloom:<agent> in Claude Code, cedarloom-<agent> in Codex.
+if (subagent && /^cedarloom[:-]/.test(String(agent))) process.exit(0);
 // The sections of the rules a subagent gets, by heading, in the rules' order: those no request loosens.
 const SUBAGENT_SECTIONS = ['Safe by default', 'Claims carry evidence'];
 

@@ -1,7 +1,8 @@
 // Usage, as a hook command: node ask.mts [--agent claude|codex|antigravity|opencode]
 // The question tool's switch for four hooks: SessionStart starts the session in the mode setting and says the state while away or alone, and here on a resume, compaction or fork,
 // UserPromptExpansion sets it for the away command, PreToolUse refuses while away or where nobody answers, and UserPromptSubmit starts
-// the return once after an away span ended.
+// the return once after an away span ended. On Codex, UserPromptSubmit sets it for a typed away command and says the away line
+// at each other prompt while away.
 // On an agent other than Claude Code, the state is the mode and the machine-wide file of Claude Code's marketplace install: no file per
 // process, and no entrypoint that tells an unattended run apart.
 import { type Dirent, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -118,6 +119,9 @@ export async function runAsk(rawInput: string | (() => Promise<string>), options
     // Exit 2 refuses the question tool; onFailure "block" also refuses it when the hook cannot start.
     return { stdout: '', stderr: 'CedarLoom ask hook: the hook input is no JSON object.\n', status: 2 };
   }
+  // Codex has no prompt-expansion event, so its prompt submit reads a typed away command as Claude Code's expansion gives it.
+  const typed = event === 'UserPromptSubmit' && agent === 'codex' && typeof input.prompt === 'string' ? /^\$(?:cedarloom:)?away\b(.*)$/s.exec(input.prompt.trim()) : null;
+  if (typed) input = { ...input, command_name: 'cedarloom:away', command_args: typed[1]!.trim() };
   if (event === 'PreToolUse') {
     const reason = refusal(input, now);
     if (reason) say(event, { permissionDecision: 'deny', permissionDecisionReason: reason });
@@ -149,7 +153,7 @@ export async function runAsk(rawInput: string | (() => Promise<string>), options
     // A resumed, compacted or forked conversation may still hold an earlier away line, so here says so there.
     const line = awayLine(now) ?? (why && alone(why)) ?? (['resume', 'compact', 'fork'].includes(input.source ?? '') ? HERE : null);
     if (line) say(event, { additionalContext: line });
-  } else if (event === 'UserPromptExpansion' && input.command_name === 'cedarloom:away') {
+  } else if ((event === 'UserPromptExpansion' || (event === 'UserPromptSubmit' && typed)) && input.command_name === 'cedarloom:away') {
     const args = String(input.command_args ?? '');
     const end = awayUntil(args, now);
     if (end === undefined) {
@@ -188,6 +192,10 @@ export async function runAsk(rawInput: string | (() => Promise<string>), options
         say(event, { additionalContext: `${HERE}\n${returnLine(since)}` });
       }
     }
+  } else if (event === 'UserPromptSubmit' && agent === 'codex') {
+    // Codex runs no question switch, so each prompt carries the away line while away: an away set during the session reaches it.
+    const line = awayLine(now);
+    if (line) say(event, { additionalContext: line });
   } else if (event === 'UserPromptSubmit' && agent === 'claude' && machineText('process', env) === processId(env) && !unattended(input) && awayLine(now) === null
     && !(typeof input.prompt === 'string' && /^\/(cedarloom:)?away\b/.test(input.prompt.trim()))) {
     // After a span ended, the next prompt of the session that set it starts the return, once: workers, loops in other sessions and

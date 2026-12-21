@@ -64,6 +64,7 @@ test('working rules hook: gives a subagent Safe by default and Claims carry evid
   assert.ok(out.additionalContext.startsWith('## Safe by default\n'));
   assert.deepEqual(out.additionalContext.match(/^#+ .*/gm), ['## Safe by default', '## Claims carry evidence']);
   assert.equal(run(subagent('cedarloom:review')), null);
+  assert.equal(run(subagent('cedarloom-review')), null);
   assert.equal(run(subagent('Explore'), { env: config({ rules: false }) }), null);
 });
 
