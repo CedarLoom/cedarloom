@@ -31,6 +31,7 @@ import { fileList, GATE_LOG, runStep, stepsHash, writeKept, writePoint } from '.
 import { TEST_FILE } from '../../../core/test-files.mts';
 import { MAX_ARTIFACT_BYTES } from '../../../core/journal.mts';
 import { help } from '../../../core/help.mts';
+import { blockedPaths } from '../../../watcher/owner-paths.mts';
 
 const USAGE = 'usage: node gate.mts --risk routine|elevated|critical [--changed <base>] [--red-tests] -- <gate command>';
 // A line naming an error or a failure, a node:test cross among them; a passed test's line is none, whatever its name.
@@ -133,7 +134,7 @@ function main(): number {
   const touched = changedFiles(git, base, [], true).map((f) => f.replace(/^\.\//, ''));
   const cfg = resolveConfig({ project: '.' });
   if (risk !== 'critical') {
-    const sensitive = cfg.sensitivePaths.map((p) => p.replace(/\/$/, ''));
+    const sensitive = [...cfg.sensitivePaths, ...blockedPaths(cfg.ownerPaths)].map((p) => p.replace(/\/$/, ''));
     const floor = touched.filter((f) => sensitive.some((p) => f === p || f.startsWith(`${p}/`)));
     if (floor.length) {
       console.log(`gate: risk ${risk} is below the floor critical: the branch changes sensitivePaths ${floor.map(shown).join(', ')}; run the critical flow`);
