@@ -85,11 +85,11 @@ export default {
       if (!skills || !external) return;
       const pin = skills.skillsVersion();
       if ('error' in external) {
-        warn(`cedarloom: portable skills (${pin.skills.join(', ')}) were not registered: ${external.error}`);
+        warn(`cedarloom: portable skills were not registered: ${external.error}`);
         return;
       }
       if (!external.root) {
-        warn(`cedarloom: ${pin.package}@${pin.version} is not installed; portable skills (${pin.skills.join(', ')}) were not registered.`);
+        warn(`cedarloom: ${pin.package}@${pin.version} is not installed; portable skills were not registered.`);
         return;
       }
       for (const skill of external.skills) {

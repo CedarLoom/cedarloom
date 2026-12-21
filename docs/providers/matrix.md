@@ -17,10 +17,10 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 102 | 86 | 80 | 80 | 78 |
+| native | 102 | 91 | 86 | 85 | 83 |
 | emulated | 2 | 4 | 0 | 0 | 3 |
 | host lacks | 0 | 2 | 10 | 13 | 10 |
-| not built | 1 | 13 | 15 | 12 | 14 |
+| not built | 1 | 8 | 9 | 7 | 9 |
 | n/a | 0 | 0 | 0 | 0 | 0 |
 
 ### Repository operations
@@ -127,26 +127,21 @@ Each cell says how the provider supports the row:
 | Trigger event | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
 | `pr.opened` | native | native | native | native | native |
-| `pr.ready` | native | not built ([#2521](https://github.com/CedarLoom/cedarloom/issues/2521)) | not built ([#2521](https://github.com/CedarLoom/cedarloom/issues/2521)) | not built ([#2521](https://github.com/CedarLoom/cedarloom/issues/2521)) | not built ([#2521](https://github.com/CedarLoom/cedarloom/issues/2521)) |
-| `pr.review-requested` | native | not built ([#2521](https://github.com/CedarLoom/cedarloom/issues/2521)) | not built ([#2521](https://github.com/CedarLoom/cedarloom/issues/2521)) | not built ([#2521](https://github.com/CedarLoom/cedarloom/issues/2521)) | not built ([#2521](https://github.com/CedarLoom/cedarloom/issues/2521)) |
-| `pr.reviewed` | native | not built ([#2521](https://github.com/CedarLoom/cedarloom/issues/2521)) | not built ([#2521](https://github.com/CedarLoom/cedarloom/issues/2521)) | not built ([#2521](https://github.com/CedarLoom/cedarloom/issues/2521)) | not built ([#2521](https://github.com/CedarLoom/cedarloom/issues/2521)) |
-| `pr.checks-failed` | native | not built ([#2521](https://github.com/CedarLoom/cedarloom/issues/2521)) | not built ([#2521](https://github.com/CedarLoom/cedarloom/issues/2521)) | not built ([#2521](https://github.com/CedarLoom/cedarloom/issues/2521)) | not built ([#2521](https://github.com/CedarLoom/cedarloom/issues/2521)) |
-| `pr.checks-passed` | native | not built ([#2521](https://github.com/CedarLoom/cedarloom/issues/2521)) | not built ([#2521](https://github.com/CedarLoom/cedarloom/issues/2521)) | not built ([#2521](https://github.com/CedarLoom/cedarloom/issues/2521)) | not built ([#2521](https://github.com/CedarLoom/cedarloom/issues/2521)) |
+| `pr.ready` | native | native | native | native | native |
+| `pr.review-requested` | native | native | native | native | native |
+| `pr.reviewed` | native | native | native | native | native |
+| `pr.checks-failed` | native | native | native | native | native |
+| `pr.checks-passed` | native | native | native | native | native |
 | `pr.conflicted` | native | native | not built ([#2521](https://github.com/CedarLoom/cedarloom/issues/2521)) | not built ([#2521](https://github.com/CedarLoom/cedarloom/issues/2521)) | native |
 | `pr.merged` | native | native | native | native | native |
 | `pr.closed` | native | native | native | native | native |
 | `release.published` | native | native | native | native | host lacks |
-| `workflow.completed` | native | native | not built ([#2521](https://github.com/CedarLoom/cedarloom/issues/2521)) | not built ([#2521](https://github.com/CedarLoom/cedarloom/issues/2521)) | native |
+| `workflow.completed` | native | native | native | not built ([#2521](https://github.com/CedarLoom/cedarloom/issues/2521)) | native |
 | `branch.pushed` | native | native | native | native | native |
 
-- `pr.ready` on GitLab ([docs](https://docs.gitlab.com/api/merge_requests/)), Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps ([docs](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-requests/get-pull-requests?view=azure-devops-rest-7.1)): not built, the host has it; the provider reads one list per kind, and this event takes a read per pull request, [#2521](https://github.com/CedarLoom/cedarloom/issues/2521).
-- `pr.review-requested` on GitLab ([docs](https://docs.gitlab.com/api/merge_request_approvals/)), Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps ([docs](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-reviewers/list?view=azure-devops-rest-7.1)): not built, the host has it; the provider reads one list per kind, and this event takes a read per pull request, [#2521](https://github.com/CedarLoom/cedarloom/issues/2521).
-- `pr.reviewed` on GitLab ([docs](https://docs.gitlab.com/api/merge_request_approvals/)), Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps ([docs](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-reviewers/list?view=azure-devops-rest-7.1)): not built, the host has it; the provider reads one list per kind, and this event takes a read per pull request, [#2521](https://github.com/CedarLoom/cedarloom/issues/2521).
-- `pr.checks-failed` on GitLab ([docs](https://docs.gitlab.com/api/pipelines/)), Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps ([docs](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-statuses/list?view=azure-devops-rest-7.1)): not built, the host has it; the provider reads one list per kind, and this event takes a read per pull request, [#2521](https://github.com/CedarLoom/cedarloom/issues/2521).
-- `pr.checks-passed` on GitLab ([docs](https://docs.gitlab.com/api/pipelines/)), Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps ([docs](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-statuses/list?view=azure-devops-rest-7.1)): not built, the host has it; the provider reads one list per kind, and this event takes a read per pull request, [#2521](https://github.com/CedarLoom/cedarloom/issues/2521).
-- `pr.conflicted` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): not built, the list's mergeable is false for a draft or a pending check too; a read per pull request tells them apart, [#2521](https://github.com/CedarLoom/cedarloom/issues/2521).
+- `pr.conflicted` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): not built, the list's mergeable is false for a draft and while the host tests the merge too, so it tells no conflict, [#2521](https://github.com/CedarLoom/cedarloom/issues/2521).
 - `release.published` on Azure DevOps: host lacks, Azure Repos has no releases.
-- `workflow.completed` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): not built, the host lists Actions runs (/actions/runs), which headRuns already reads, [#2521](https://github.com/CedarLoom/cedarloom/issues/2521).
+- `workflow.completed` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)): not built, the host lists Actions runs (/actions/runs) with fields of its own (updated, title, is_fork_pull_request), which the Gitea reader does not map, [#2521](https://github.com/CedarLoom/cedarloom/issues/2521).
 
 ### Repository features
 
@@ -215,10 +210,10 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | Linear | Jira | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| native | 41 | 39 | 39 | 37 | 36 | 36 | 38 |
+| native | 41 | 39 | 39 | 40 | 38 | 38 | 39 |
 | emulated | 0 | 0 | 1 | 0 | 1 | 1 | 1 |
 | host lacks | 1 | 1 | 0 | 0 | 1 | 1 | 0 |
-| not built | 0 | 2 | 2 | 5 | 4 | 4 | 3 |
+| not built | 0 | 2 | 2 | 2 | 2 | 2 | 2 |
 | n/a | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
 ### Issue operations
@@ -268,20 +263,14 @@ Each cell says how the provider supports the row:
 | `issue.opened` | native | native | native | native | native | native | native |
 | `issue.labeled` | native | native | native | native | native | native | native |
 | `issue.unlabeled` | native | native | native | native | native | native | native |
-| `issue.assigned` | native | native | native | not built ([#2527](https://github.com/CedarLoom/cedarloom/issues/2527)) | not built ([#2527](https://github.com/CedarLoom/cedarloom/issues/2527)) | not built ([#2527](https://github.com/CedarLoom/cedarloom/issues/2527)) | native |
+| `issue.assigned` | native | native | native | native | native | native | native |
 | `issue.commented` | native | native | native | native | native | native | native |
 | `issue.closed` | native | native | native | native | native | native | native |
 | `issue.reopened` | native | native | native | native | native | native | native |
-| `issue.status-changed` | host lacks | native | native | not built ([#2527](https://github.com/CedarLoom/cedarloom/issues/2527)) | host lacks | host lacks | native |
-| `issue.matched` | native | native | native | not built ([#2527](https://github.com/CedarLoom/cedarloom/issues/2527)) | not built ([#2527](https://github.com/CedarLoom/cedarloom/issues/2527)) | not built ([#2527](https://github.com/CedarLoom/cedarloom/issues/2527)) | not built ([#2527](https://github.com/CedarLoom/cedarloom/issues/2527)) |
+| `issue.status-changed` | host lacks | native | native | native | host lacks | host lacks | native |
+| `issue.matched` | native | native | native | native | native | native | native |
 
-- `issue.assigned` on GitLab ([docs](https://docs.gitlab.com/api/notes/)): not built, issues have assignees, and system notes record a change, [#2527](https://github.com/CedarLoom/cedarloom/issues/2527).
-- `issue.assigned` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): not built, the issue timeline records assignee changes, [#2527](https://github.com/CedarLoom/cedarloom/issues/2527).
 - `issue.status-changed` on GitHub ([docs](https://docs.github.com/en/rest/issues/issues)), Gitea, Forgejo: host lacks, issues have no workflow status.
-- `issue.status-changed` on GitLab ([docs](https://docs.gitlab.com/user/work_items/status/)): not built, work item statuses (Premium), [#2527](https://github.com/CedarLoom/cedarloom/issues/2527).
-- `issue.matched` on GitLab ([docs](https://docs.gitlab.com/api/issues/)): not built, the issue list takes search, label, assignee and milestone filters, [#2527](https://github.com/CedarLoom/cedarloom/issues/2527).
-- `issue.matched` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): not built, the issue search takes a query (q), [#2527](https://github.com/CedarLoom/cedarloom/issues/2527).
-- `issue.matched` on Azure DevOps ([docs](https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/wiql/query-by-wiql?view=azure-devops-rest-7.1)): not built, WIQL queries work items, [#2527](https://github.com/CedarLoom/cedarloom/issues/2527).
 
 ### Issue features
 

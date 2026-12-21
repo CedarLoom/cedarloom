@@ -14,9 +14,18 @@ export type ReleaseItem = { id: string | number; title: string; url: string; at:
 // A completed CI run: conclusion in the catalog's words (core/trigger-events.mts CONCLUSIONS), null for none; at its last update; fork,
 // whether it ran a fork's code (a fork's pull request).
 export type RunItem = { id: string | number; attempt: number; workflow: string; branch: string | null; conclusion: string | null; at: string; url: string; number: number; fork: boolean };
+// One event of a pull request that has none of its own in a list: key, its dedup key; at, when it happened; reviewer, whom a review
+// was requested of; state, a review's state in the catalog's words (core/trigger-events.mts), each null where the event has none.
+export type PullEventItem = { key: string; number: number; title: string; url: string; base: string; labels: string[]; at: string; reviewer: string | null; state: string | null };
+// The pull requests a poll reads one history each of (the events of a pull request, the checks of an open one): the newest updated,
+// so a poll's call count is bounded, not the number of open pull requests.
+// shortcut: the 10 newest updated pull requests a poll; page on once a repository updates more between two polls.
+export const PER_POLL = 10;
 // The lists a provider reads, those it has: each newest first, of what changed after since where the provider's API narrows by time.
+// pullEvents reads one event kind's items from the histories of at most PER_POLL pull requests.
 type List<T> = (repo: string, since: string) => T[];
-export type RepositoryLists = { pulls?: List<PullItem>; open?: (repo: string) => OpenItem[]; releases?: List<ReleaseItem>; runs?: List<RunItem> };
+export type PullEventKind = 'pr.ready' | 'pr.review-requested' | 'pr.reviewed';
+export type RepositoryLists = { pulls?: List<PullItem>; open?: (repo: string, since: string, checks: boolean) => OpenItem[]; releases?: List<ReleaseItem>; runs?: List<RunItem>; pullEvents?: (repo: string, since: string, event: PullEventKind) => PullEventItem[] };
 
 export const pr = (number: number, title: string, url: string): EventSubject => ({ kind: 'pull-request', number, title, url });
 export const branchOf = (filter: EventFilter, base: string) => filter.branches === undefined || filter.branches.includes(base);
@@ -49,6 +58,12 @@ function headState(list: OpenItem[], holds: (p: OpenItem) => boolean, filter: Ev
     .map((p) => ({ key: `pr:${p.number}:${p.head}`, at: p.updated, subject: pr(p.number, p.title, p.url) }));
 }
 
+function pullEvents(items: PullEventItem[], filter: EventFilter, since: string): EventMatch[] {
+  return items
+    .filter((e) => after(e.at, since) && branchOf(filter, e.base) && anyOf(filter.labels, e.labels) && anyOf(filter.reviewers, [e.reviewer]) && anyOf(filter.states, [e.state]))
+    .map((e) => ({ key: e.key, at: e.at, subject: pr(e.number, e.title, e.url) }));
+}
+
 function released(releases: ReleaseItem[], since: string): EventMatch[] {
   return releases.flatMap((r) => (r.at !== null && after(r.at, since) ? [{ key: `release:${r.id}`, at: r.at, subject: { kind: 'release' as const, number: null, title: r.title, url: r.url } }] : []));
 }
@@ -69,7 +84,7 @@ function pushed(provider: RepositoryProvider, repo: string, filter: EventFilter)
   });
 }
 
-const need = <T,>(list: ((repo: string, since: string) => T[]) | undefined, event: TriggerEvent, host: string) => {
+const need = <F,>(list: F | undefined, event: TriggerEvent, host: string) => {
   if (list === undefined) throw new Error(`${event}: not a repository event the ${host} provider reports`);
   return list;
 };
@@ -77,11 +92,14 @@ const need = <T,>(list: ((repo: string, since: string) => T[]) | undefined, even
 // The reader of a repository provider over its lists and its branch heads; host names it in the refusal of an event whose list it lacks.
 export const repositoryEvents = (provider: () => RepositoryProvider, lists: RepositoryLists, host: string): EventReader => (repo, event, filter, since) => {
   const holds = HEAD_STATES[event];
-  if (holds !== undefined) return headState(need(lists.open, event, host)(repo, since), holds, filter);
+  if (holds !== undefined) return headState(need(lists.open, event, host)(repo, since, event !== 'pr.conflicted'), holds, filter);
   switch (event) {
     case 'pr.opened': return opened(need(lists.pulls, event, host)(repo, since), filter, since);
     case 'pr.merged': return ended(need(lists.pulls, event, host)(repo, since), true, filter, since);
     case 'pr.closed': return ended(need(lists.pulls, event, host)(repo, since), false, filter, since);
+    case 'pr.ready':
+    case 'pr.review-requested':
+    case 'pr.reviewed': return pullEvents(need(lists.pullEvents, event, host)(repo, since, event), filter, since);
     case 'release.published': return released(need(lists.releases, event, host)(repo, since), since);
     case 'workflow.completed': return completed(need(lists.runs, event, host)(repo, since), filter, since);
     case 'branch.pushed': return pushed(provider(), repo, filter);

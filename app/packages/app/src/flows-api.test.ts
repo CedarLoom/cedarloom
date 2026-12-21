@@ -3,7 +3,7 @@ import type { Exec, Executed } from '@cedarloom/use-cases';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Machine } from './watcher-api.ts';
+import type { Machine } from './route-context.ts';
 import { buildServer } from './server.ts';
 import { Session } from './session.ts';
 

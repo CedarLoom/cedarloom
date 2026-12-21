@@ -1,0 +1,94 @@
+import {
+  type CliCompat,
+  cliCompat,
+  type NeedsHumanNever,
+  type CliFix,
+  ChoiceQuery,
+  ChoicesDocument,
+  ChoicesMade,
+  ConfigNever,
+  LogDocument,
+  type LogQuery,
+  type LogRead,
+  MishapLog,
+  Resources,
+  ResourcesPast,
+  SetupChecks,
+  UsageReport,
+  AccountsReport,
+} from '@cedarloom/core';
+import { type Exec } from './command-runner.ts';
+import type { Opened } from './store.ts';
+import { printed, document, whole, capabilities } from './command-output.ts';
+
+/** The mishap log by cause with the date and repository of each Seen line, from `cedarloom mishaps --json`. */
+export const mishapLog = (exec: Exec): Promise<Opened<MishapLog>> =>
+  whole(exec, 'cedarloom', ['mishaps', '--json'], MishapLog);
+
+/** The checks of `cedarloom doctor --json`, which exits 1 with all of them when one fails. */
+export const setupChecks = async (exec: Exec): Promise<Opened<SetupChecks>> => {
+  const read = await document(exec, 'cedarloom', ['doctor', '--json'], SetupChecks);
+  return read.ok ? { ok: true, value: read.value.data } : read;
+};
+
+/** Each agent's accounts with their 5-hour and 7-day use and usage lines, from `cedarloom usage --json`, which reads only local files. */
+export const usageReport = (exec: Exec): Promise<Opened<UsageReport>> =>
+  whole(exec, 'cedarloom', ['usage', '--json'], UsageReport);
+
+/** `cedarloom accounts --json`: each agent's accounts as its accounts provider reads them now. */
+export const accountsReport = (exec: Exec): Promise<Opened<AccountsReport>> =>
+  whole(exec, 'cedarloom', ['accounts', '--json'], AccountsReport);
+
+/** What CedarLoom uses on the machine, in total and by component, from `cedarloom resources --json`. */
+export const resources = (exec: Exec): Promise<Opened<Resources>> =>
+  whole(exec, 'cedarloom', ['resources', '--json'], Resources);
+
+/** What CedarLoom uses now and the watcher's readings of the last 24 hours, from `cedarloom resources --json --since 24h`. */
+export const resourcesPast = (exec: Exec): Promise<Opened<ResourcesPast>> =>
+  whole(exec, 'cedarloom', ['resources', '--json', '--since', '24h'], ResourcesPast);
+
+// The most lines a read of the log answers: a day of the watcher's info lines runs to several thousand.
+const LOG_LINES = 5000;
+
+/**
+ * The newest lines of the watcher's log of a window and least level from `cedarloom logs --json`, oldest first, and
+ * whether older lines of the window were left out.
+ */
+export const logLines = async (exec: Exec, { since, level }: LogQuery): Promise<Opened<LogRead>> => {
+  const args = ['logs', '--json', '--since', since, '--level', level, '-n', String(LOG_LINES + 1)];
+  const read = await whole(exec, 'cedarloom', args, LogDocument);
+  if (!read.ok) return read;
+  const { lines } = read.value;
+  return { ok: true, value: { lines: lines.slice(-LOG_LINES), cut: lines.length > LOG_LINES } };
+};
+
+/** The defaults CedarLoom took in place of asking the owner in a window, newest first, from `cedarloom choices --json`. */
+export const choicesMade = async (exec: Exec, { since }: ChoiceQuery): Promise<Opened<ChoicesMade>> => {
+  const read = await whole(exec, 'cedarloom', ['choices', '--json', '--since', since], ChoicesDocument);
+  return read.ok ? { ok: true, value: { choices: read.value } } : read;
+};
+
+/** Whether `cedarloom config show --json` gives needsHuman never. */
+export const needsHumanNever = (exec: Exec): Promise<Opened<NeedsHumanNever>> =>
+  whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigNever);
+
+/** Compares the version of the installed `cedarloom` with this app's. */
+export const cliCompatibility = async (exec: Exec, app: string): Promise<CliCompat> => {
+  return cliCompat(await capabilities(exec), app);
+};
+
+/** Runs `cedarloom update`, updating the plugin and CLI and restarting a running watcher. */
+export const cliUpdate = (exec: Exec): Promise<Opened<string>> => printed(exec, 'cedarloom', ['update']);
+
+const cliFixArgs = (fix: CliFix): readonly string[] => {
+  if (fix.kind === 'watcher-start') return ['start'];
+  if (fix.kind === 'watcher-stop') return ['stop'];
+  if (fix.kind === 'watcher-poll') return ['poll'];
+  if (fix.kind === 'config-set') return ['config', 'set', fix.key, fix.value];
+  if (fix.kind === 'repo-resume') return ['resume', fix.repo];
+  return ['cap', fix.task, 'x2'];
+};
+
+/** Runs an allowlisted `cedarloom` CLI fix action and returns what the command printed. */
+export const runCliFix = (exec: Exec, fix: CliFix): Promise<Opened<string>> =>
+  printed(exec, 'cedarloom', cliFixArgs(fix));

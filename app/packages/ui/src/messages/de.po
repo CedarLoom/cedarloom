@@ -3282,7 +3282,7 @@ msgstr "Suche"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.query-hint"
-msgstr "Eine Abfrage in der Sprache des Issue-Trackers: die Suchsyntax von GitHub (is:open label:bug), JQL von Jira oder ein IssueFilter von Linear als JSON."
+msgstr "Eine Abfrage in der Sprache des Issue-Trackers: die Suchsyntax von GitHub (is:open label:bug), ein GitLab-Filter als JSON, der Suchtext von Gitea, WIQL von Azure Boards, JQL von Jira oder ein IssueFilter von Linear als JSON."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.preview.title"

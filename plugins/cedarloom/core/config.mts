@@ -96,7 +96,7 @@ export type LabelRole = keyof typeof LABELS;
 export type Labels = Record<LabelRole, string>;
 const LABEL_ROLES = Object.keys(LABELS) as LabelRole[];
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
-const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'generated', 'ownerPaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'labels', 'flow'];
+const REPO_SETTINGS = ['features', 'mode', 'merge', 'reviewSpecs', 'sensitivePaths', 'generated', 'ownerPaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'labels', 'flow'];
 // workerPermissionMode, workers, session, sandbox, sandboxDomains, sandboxNetwork and terminalCommand are user-only: a project config must
 // not raise what a worker may do, take it out of its sandbox, open its network or name a command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
@@ -285,6 +285,7 @@ type Resolved = {
   kaizen: { unusedFenceDays: number };
   mode: string;
   merge: boolean;
+  reviewSpecs: string;
   sensitivePaths: string[];
   // The built-in owner-only list's allow and block paths by kind, added up over the layers (core/owner-paths.mts).
   ownerPaths: OwnerPaths;
@@ -791,6 +792,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   }
   if (section['mode'] !== undefined && !MODES.includes(section['mode'] as string)) found.push(`${prefix}mode: must be one of ${MODES.join(', ')}`);
   if (section['merge'] !== undefined && typeof section['merge'] !== 'boolean') found.push(`${prefix}merge: must be true or false`);
+  if (section['reviewSpecs'] !== undefined && (typeof section['reviewSpecs'] !== 'string' || !PATH.test(section['reviewSpecs']))) found.push(`${prefix}reviewSpecs: expected a repository-relative folder`);
   if (section['sensitivePaths'] !== undefined && !isPaths(section['sensitivePaths'])) found.push(`${prefix}sensitivePaths: ${PATHS}`);
   const owned = section['ownerPaths'];
   if (owned !== undefined) {
@@ -1625,7 +1627,7 @@ function layers({ project, repository: given, text, repo, env, skipUser, skipPro
   const errors = found.flatMap(({ layer, path, at, models }) => (layer === 'project' ? [] : modelErrors(models, at).map((e) => `${path}: ${e}`)));
   if (errors.length) throw new Refused(errors.join('\n'));
   // Only the user and local config name another agent, so a model an agent does not list is that file's error. The
-  // hooks that read only the features skip it (listAgents unset): they run on every tool call.
+  // Reads skip it (listAgents unset), as the watcher and the hooks read the loader on every poll and tool call.
   if (!listAgents) return found;
   const unlisted: string[] = [];
   for (const { path, at, models } of found) {
@@ -2095,6 +2097,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     kaizen,
     mode,
     merge,
+    reviewSpecs: lastOf(found, ['reviewSpecs'], ''),
     sensitivePaths,
     ownerPaths,
     generated,
@@ -2291,12 +2294,12 @@ const ignoredLine = (result: Resolved) => `CedarLoom config: ${result.files.proj
 
 // The config of project for a hook: a refused user config or project config does not fail a session, it is left out with a
 // warning and the other layers apply.
-function leftOut(project: string, env: Env = process.env, listAgents = false): { result: Resolved; warnings: Warning[] } {
+function leftOut(project: string, env: Env = process.env): { result: Resolved; warnings: Warning[] } {
   const skip = { skipUser: false, skipProject: false };
   const warnings: Warning[] = [];
   for (;;) {
     try {
-      return { result: resolveConfig({ project, env, listAgents, ...skip }), warnings };
+      return { result: resolveConfig({ project, env, ...skip }), warnings };
     } catch (error) {
       const key = error instanceof Refused && error.file ? (error.file === 'user' ? 'skipUser' : 'skipProject') : undefined;
       if (!key || skip[key]) throw error;
@@ -2409,19 +2412,17 @@ function printedOf(result: Resolved, repo: string | undefined, lists?: Map<Agent
 }
 
 // --repos: the config of each repository stdin names, with the cedarloom.json text of its default branch (null without one), as
-// --repository - --repo <owner/repo> --json gives it one at a time, or { error } with the refusal. Each agent's model list is read
-// once for all of them.
+// --repository - --repo <owner/repo> --json gives it one at a time, or { error } with the refusal.
 function printRepos(usage: string, alone: boolean) {
   if (!alone) throw new Refused(`--repos: takes no other argument\n${usage}`);
   let input: unknown;
   try { input = JSON.parse(readFileSync(0, 'utf8')); } catch (error) { throw new Refused(`--repos: stdin is no JSON: ${(error as Error).message}\n${usage}`); }
   if (!isObject(input) || !Object.entries(input).every(([name, text]) => REPO_NAME.test(name) && (text === null || typeof text === 'string'))) throw new Refused(`--repos: stdin must be an object of owner/repo keys, each the text of its cedarloom.json or null\n${usage}`);
-  const lists = new Map<Agent, string[] | undefined>();
   const printed = Object.fromEntries(Object.entries(input).map(([repo, text]) => {
     try {
-      const result = resolveConfig({ project: null, repo, ...(text === null ? {} : { repository: '-', text: text as string }), listAgents: true, lists });
+      const result = resolveConfig({ project: null, repo, ...(text === null ? {} : { repository: '-', text: text as string }) });
       for (const e of result.errors) console.error(`error: ${repo}: ${e}`);
-      return [repo, printedOf(result, repo, lists)];
+      return [repo, printedOf(result, repo)];
     } catch (error) {
       if (!(error instanceof Refused)) throw error;
       return [repo, { error: error.message }];
@@ -2433,16 +2434,16 @@ function printRepos(usage: string, alone: boolean) {
 function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { repository: { type: 'string' }, repo: { type: 'string' }, repos: { type: 'boolean' }, schema: { type: 'boolean' }, capabilities: { type: 'boolean' }, json: { type: 'boolean' }, get: { type: 'string' }, hook: { type: 'boolean' }, agent: { type: 'string', default: 'claude' } },
+    options: { repository: { type: 'string' }, repo: { type: 'string' }, repos: { type: 'boolean' }, schema: { type: 'boolean' }, capabilities: { type: 'boolean' }, json: { type: 'boolean' }, get: { type: 'string' }, hook: { type: 'boolean' }, models: { type: 'boolean' }, agent: { type: 'string', default: 'claude' } },
   });
-  const { repository, repo, repos, schema, capabilities, json, get, hook, agent: name } = values;
-  const usage = 'usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>] | node config.mts --repos | node config.mts --schema | node config.mts [<project path>] --capabilities | node config.mts [<project path>] --hook [--agent claude|codex|antigravity|opencode]\n<key>: a dotted path into the --json object, such as trustedAuthors or labels.ready\n--repos: stdin holds { "<owner/repo>": <its cedarloom.json text or null> }';
+  const { repository, repo, repos, schema, capabilities, json, get, hook, models, agent: name } = values;
+  const usage = 'usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--models] [--json | --get <key>] | node config.mts --repos | node config.mts --schema | node config.mts [<project path>] --capabilities | node config.mts [<project path>] --hook [--agent claude|codex|antigravity|opencode]\n<key>: a dotted path into the --json object, such as trustedAuthors or labels.ready\n--models: ask the CLI of each other agent for its model list and refuse a model it does not list (slow; config show and doctor pass it)\n--repos: stdin holds { "<owner/repo>": <its cedarloom.json text or null> }';
   if (schema) {
     if (process.argv.length > 3) throw new Refused(`--schema: takes no other argument\n${usage}`);
     return console.log(JSON.stringify(configSchema(), null, 2));
   }
-  if (repos) return printRepos(usage, !positionals.length && repository === undefined && repo === undefined && !capabilities && !json && get === undefined && !hook && name === 'claude');
-  if (positionals.length > 1 || ((repository !== undefined || repo !== undefined) && positionals.length) || (json && get !== undefined) || (hook && (repository !== undefined || repo !== undefined || capabilities || json || get !== undefined)) || (capabilities && (repository !== undefined || repo !== undefined || json || get !== undefined)) || !AGENTS.includes(name as Agent) || (!hook && name !== 'claude')) throw new Refused(usage);
+  if (repos) return printRepos(usage, !positionals.length && repository === undefined && repo === undefined && !capabilities && !json && get === undefined && !hook && !models && name === 'claude');
+  if (positionals.length > 1 || ((repository !== undefined || repo !== undefined) && positionals.length) || (json && get !== undefined) || (hook && (repository !== undefined || repo !== undefined || capabilities || json || get !== undefined || models)) || (capabilities && (repository !== undefined || repo !== undefined || json || get !== undefined || models)) || !AGENTS.includes(name as Agent) || (!hook && name !== 'claude')) throw new Refused(usage);
   if (repo !== undefined && !REPO_NAME.test(repo)) throw new Refused(`--repo: must name a repository as owner/repo\n${usage}`);
   const project = positionals[0] ?? null;
   if (capabilities) {
@@ -2453,7 +2454,7 @@ function main() {
   // The repository: --repo, else the project folder's origin, so needsHuman and limits show for the folder config show runs in.
   const lookup = { project, repository, repo: repo ?? (project && !hook ? originRepo(project) : undefined) };
   const lists = new Map<Agent, string[] | undefined>();
-  const { result, warnings, defaultSession } = hook ? { ...leftOut(lookup.project ?? '.', process.env, true), defaultSession: 'plain' } : { ...resolveFull({ ...lookup, listAgents: true, lists }), warnings: [] };
+  const { result, warnings, defaultSession } = hook ? { ...leftOut(lookup.project ?? '.', process.env), defaultSession: 'plain' } : { ...resolveFull({ ...lookup, listAgents: models === true, lists }), warnings: [] };
   if (hook) {
     // Claude Code shows systemMessage to the user as a warning, not as a hook failure.
     const envWarning = name === 'claude' ? writeClaudeEnv(process.env) : undefined;
@@ -2614,6 +2615,7 @@ const EFFECTS: Record<string, Effect[]> = {
   merge: ['merging'],
   needsHuman: ['security', 'merging'],
   resumeOnReply: ['merging'],
+  reviewSpecs: ['merging'],
   sensitivePaths: ['merging'],
   ownerPaths: ['security', 'merging'],
   generated: ['merging'],
@@ -2720,6 +2722,7 @@ export function configSchema(): Schema {
     }])), 'The hooks and features, each on or off.'),
     mode: { enum: [...MODES], default: d.mode, description: 'How a session starts: here (you answer its questions) or away.' },
     merge: bool('true lets the watcher merge where no layer turns it off.', d.merge),
+    reviewSpecs: pattern(PATH, 'Folder of intended behavior specs for review.'),
     sensitivePaths: { type: 'array', items: pattern(PATH, 'A path from the repository root.'), default: d.sensitivePaths, description: 'Paths the watcher never merges a change to, besides its built-in list; they add up over the layers.' },
     ownerPaths: fields(Object.fromEntries(OWNER_KIND_NAMES.map((kind) => [kind, fields({
       allow: { type: 'array', items: pattern(PATH, 'A path from the repository root.'), default: d.ownerPaths[kind].allow, description: `Built-in ${kind} entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it.` },

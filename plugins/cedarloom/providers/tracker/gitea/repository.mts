@@ -3,10 +3,11 @@
 // codeberg.org, FORGEJO_TOKEN). Experimental: tested against documented Gitea/Forgejo REST API v1 responses in test/fixtures/gitea/.
 import { gitProgram, hookFreeGit } from '../../../core/git.mts';
 import { AGENT_LINE } from '../../../core/thread.mts';
+import { after } from '../../../core/trigger-events.mts';
 import { httpError, httpRunner, isNotFound, json, nextLink, text as httpText } from '../http.mts';
 import type { AlertKind, Check, CheckState, CiRun, ComparedFile, DefaultBranch, ListedPullRequest, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run, RunJob, Thread } from '../contract.mts';
 import { mayBeNamed, noRules } from '../contract.mts';
-import { repositoryEvents } from '../repository-events.mts';
+import { PER_POLL, type PullEventItem, repositoryEvents } from '../repository-events.mts';
 
 type Flavor = 'gitea' | 'forgejo';
 type GtUser = { id?: number; login: string; is_admin?: boolean } | null;
@@ -39,13 +40,13 @@ type GtReviewComment = {
 const threadKey = (c: GtReviewComment) => `${c.path ?? ''}\0${c.original_position ?? c.position ?? 0}\0${c.diff_hunk ?? ''}`;
 type GtActionRun = {
   id: number; name?: string; display_title?: string; path?: string; workflow_id?: string | number; event?: string; status?: string; conclusion?: string | null;
-  run_attempt?: number; head_sha?: string; head_branch?: string; created_at?: string; updated_at?: string; html_url?: string;
+  run_attempt?: number; run_number?: number; head_sha?: string; head_branch?: string; created_at?: string; updated_at?: string; html_url?: string;
   repository?: { full_name?: string } | null; head_repository?: { full_name?: string } | null;
 };
 type GtActionJob = { id: number; name: string; status?: string; conclusion?: string | null; started_at?: string | null; completed_at?: string | null; html_url?: string; steps?: { name: string; conclusion?: string | null; started_at?: string | null; completed_at?: string | null }[] };
 type GtWorkflow = { id: number; state?: string };
 type GtTeam = { id: number; name: string };
-type GtTimeline = { type?: string; ref_action?: string; ref_issue?: { number?: number; pull_request?: unknown; repository?: { full_name?: string } | null } | null };
+type GtTimeline = { id?: number; type?: string; body?: string; removed_assignee?: boolean; created_at?: string; old_title?: string; new_title?: string; assignee?: GtUser | null; assignee_team?: { name?: string } | null; ref_action?: string; ref_issue?: { number?: number; pull_request?: unknown; repository?: { full_name?: string } | null } | null };
 
 const REPO_PART = /^(?!\.\.?$)[A-Za-z0-9._-]+$/;
 const POSITIVE_INT = /^[1-9]\d*$/;
@@ -420,12 +421,17 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
     };
   };
 
-  const listRuns = (repo: string, query: string, limit = Infinity): CiRun[] => unlessUnsupported([], () => {
+  const rawRuns = (repo: string, query: string, limit = Infinity): GtActionRun[] => unlessUnsupported([], () => {
     const { api, headers } = apiConfig();
     const res = json<{ workflow_runs?: GtActionRun[] } | GtActionRun[]>(run, 'GET', `${api}/repos/${repoPath(repo)}/actions/runs${query}`, { headers });
-    const items = Array.isArray(res.data) ? res.data : (res.data?.workflow_runs ?? []);
-    return items.slice(0, limit).map((r) => toRun(repo, r));
+    return (Array.isArray(res.data) ? res.data : (res.data?.workflow_runs ?? [])).slice(0, limit);
   });
+  const listRuns = (repo: string, query: string, limit = Infinity): CiRun[] => rawRuns(repo, query, limit).map((r) => toRun(repo, r));
+
+  // The pull requests updated since the cursor, newest first, at most PER_POLL.
+  const updatedPulls = (repo: string, since: string) => all<GtPr>(`/repos/${repoPath(repo)}/pulls?state=all&sort=recentupdate`, 50).filter((pr) => after(pr.updated_at, since)).slice(0, PER_POLL);
+  // A title that marks a pull request a draft: Gitea's default work-in-progress prefixes, WIP: and [WIP].
+  const drafted = (title: string | undefined) => /^\s*(?:\[wip\]|wip:)/i.test(title ?? '');
 
   const resolveRepo = (repo: string | null | undefined): string => repo ?? originFromCwd(links);
 
@@ -535,9 +541,36 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
         number: pr.number, title: pr.title, url: pr.html_url, base: pr.base?.ref ?? '', author: pr.user?.login ?? null, labels: (pr.labels ?? []).map((l) => l.name),
         created: pr.created_at, closed: pr.closed_at ?? null, merged: pr.merged ? pr.merged_at ?? pr.closed_at ?? null : null,
       })),
+      // The open pull requests, newest first, with the checks of the PER_POLL newest updated. The list gives no conflict: its mergeable is
+      // false for a draft and while Gitea tests the merge too, so pr.conflicted is not reported.
+      open: (repo) => all<GtPr>(`/repos/${repoPath(repo)}/pulls?state=open&sort=recentupdate`, 100).map((pr, i) => ({
+        number: pr.number, title: pr.title, url: pr.html_url, base: pr.base?.ref ?? '', labels: (pr.labels ?? []).map((l) => l.name), head: pr.head?.sha ?? '', updated: pr.updated_at,
+        conflicted: false, checks: pr.head?.sha && i < PER_POLL ? commitChecks(repo, pr.head.sha) : null,
+      })),
+      // Each recently updated pull request's timeline (a draft's title made ready, a review request) and reviews.
+      pullEvents: (repo, since, event) => updatedPulls(repo, since).flatMap((pr): PullEventItem[] => {
+        const item = { number: pr.number, title: pr.title, url: pr.html_url, base: pr.base?.ref ?? '', labels: (pr.labels ?? []).map((l) => l.name) };
+        if (event === 'pr.reviewed') {
+          return getReviews(repo, pr.number).flatMap((r) => {
+            const state = reviewStateOf(r);
+            return r.submitted_at && ['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED'].includes(state) ? [{ ...item, key: `review:${r.id}`, at: r.submitted_at, url: r.html_url || pr.html_url, reviewer: null, state: state.toLowerCase().replace('_', '-') }] : [];
+          });
+        }
+        return unlessNotFound<GtTimeline[], GtTimeline[]>([], () => all<GtTimeline>(`/repos/${repoPath(repo)}/issues/${pr.number}/timeline?since=${encodeURIComponent(since)}`, 50)).flatMap((e): PullEventItem[] => {
+          const at = e.created_at ?? '';
+          if (event === 'pr.ready') return e.type === 'change_title' && drafted(e.old_title) && !drafted(e.new_title) ? [{ ...item, key: `ready:${e.id}`, at, reviewer: null, state: null }] : [];
+          const reviewer = e.assignee?.login ?? e.assignee_team?.name;
+          return e.type === 'review_request' && !e.removed_assignee && reviewer ? [{ ...item, key: `review-requested:${e.id}`, at, reviewer, state: null }] : [];
+        });
+      }),
       releases: (repo) => all<{ id: number; tag_name: string; name?: string | null; html_url: string; draft?: boolean; published_at?: string | null }>(`/repos/${repoPath(repo)}/releases?draft=false`, 100).map((r) => ({
         id: r.id, title: r.name || r.tag_name, url: r.html_url, at: r.draft ? null : r.published_at ?? null,
       })),
+      ...(flavor === 'forgejo' ? {} : { runs: (repo: string) => rawRuns(repo, '?status=completed', 100).map((r) => ({
+        id: r.id, attempt: r.run_attempt ?? 1, workflow: r.name || r.display_title || 'workflow', branch: r.head_branch ?? null,
+        conclusion: runConclusionOf(r.status, r.conclusion)?.replaceAll('_', '-') ?? null, at: r.updated_at ?? r.created_at ?? '', url: r.html_url || links.webUrl(repo, { kind: 'run', number: r.id }),
+        number: r.run_number ?? r.id, fork: (r.head_repository?.full_name ?? repo) !== (r.repository?.full_name ?? repo),
+      })) }),
     }, flavor === 'forgejo' ? 'Forgejo' : 'Gitea')(...ask),
     pullRequests: (repo, { state, head, author, limit = 30 }) => {
       let targetAuthor = author;
