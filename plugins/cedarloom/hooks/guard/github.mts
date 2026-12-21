@@ -6,7 +6,7 @@ import { isAbsolute, resolve } from 'node:path';
 import { ownerOnlyLabel, removalOkFor, riskLabel, type OwnerLabels } from '../../core/config.mts';
 import { issueRisk, RISKS } from '../../core/flow.mts';
 import { gitProgram, program as onPath } from '../../core/git.mts';
-import { ADMIN, BODY, DISPATCH, FILLED, filledWrite, headerMethods, LABEL, withOverride, MERGE, PATH_UNREAD, RELEASE, REMOVAL, TOKEN, UNREAD, held } from './categories.mts';
+import { ADMIN, BODY, DISPATCH, FILLED, filledWrite, headerMethods, LABEL, withOverride, MERGE, PATH_UNREAD, READY, RELEASE, REMOVAL, TOKEN, UNREAD, held } from './categories.mts';
 
 // The mutation fields of a GraphQL text: a name counts anywhere in a text that also holds the word mutation, so no comma, comment
 // or fragment before its arguments hides it. Each test scans the text once.
@@ -67,7 +67,7 @@ export type ApiRequest = { method: string; endpoint: string; fields: string[]; i
 
 // The request of a gh api call: a query field the guard cannot read is --input, a query a command substitution fills in, or a typed
 // query field from a file or with a placeholder gh fills in. Its own text is the call's words, so quotes that split a name hide nothing.
-function ghRequest(args: string[]): ApiRequest {
+export function ghRequest(args: string[]): ApiRequest {
   let method = '';
   let body = false;
   let unread = false;
@@ -101,14 +101,21 @@ function ghRequest(args: string[]): ApiRequest {
 // or reopened, of its body or from input are refused too; and a write of labels that names an owner's label (ownerLabel) or sends
 // them from input.
 export function apiCategory(request: ApiRequest, command: string, allow: boolean) {
-  return routeCategory(request, command, allow) ?? (filledWrite(request.method, request.endpoint) ? PATH_UNREAD : null);
+  const found = routeCategory(request, command, allow);
+  // READY passes in some configs, so a route the shell fills in goes first.
+  return found === READY || found === null ? (filledWrite(request.method, request.endpoint) ? PATH_UNREAD : found) : found;
+}
+// The parts of an endpoint as GitHub reads its path: no host, query or fragment, each decoded and in lower case, repositories/<id>/ as repos/<owner>/<repo>/ with both blank.
+export function pathParts(endpoint: string) {
+  const parts = endpoint.replaceAll(FILLED, '').toLowerCase().replace(/^https?:\/\/[^/]+/, '').split(/[?#]/)[0]?.split('/').filter(Boolean).map(decoded) ?? [];
+  if (parts[0] === 'api' && (parts[1] === 'v3' || parts[1] === 'uploads')) parts.splice(0, 2);
+  if (parts[0] === 'repositories' && parts.length > 1) parts.splice(0, 2, 'repos', '', '');
+  return parts;
 }
 function routeCategory({ method, endpoint, fields, input, unread, own: text }: ApiRequest, command: string, allow: boolean) {
   // No #fragment is sent; GitHub Enterprise Server serves REST at /api/v3, GraphQL at /api/graphql and uploads at /api/uploads.
   // Each part decoded as GitHub reads it, so %36 is 6; repositories/<id>/ serves what repos/<owner>/<repo>/ does.
-  const parts = endpoint.replaceAll(FILLED, '').toLowerCase().replace(/^https?:\/\/[^/]+/, '').split(/[?#]/)[0]?.split('/').filter(Boolean).map(decoded) ?? [];
-  if (parts[0] === 'api' && (parts[1] === 'v3' || parts[1] === 'uploads')) parts.splice(0, 2);
-  if (parts[0] === 'repositories' && parts.length > 1) parts.splice(0, 2, 'repos', '', '');
+  const parts = pathParts(endpoint);
   // An issue's part: any but a word, as GitHub reads 6x, +6 and 6.json as issue 6, and one the shell fills in.
   const item = (part: string | undefined) => part !== undefined && (!/^[a-z_-]+$/.test(part) || endpoint.includes(FILLED));
   if (parts[0] === 'api' && parts[1] === 'graphql') parts.splice(0, 1);
@@ -142,6 +149,7 @@ function routeCategory({ method, endpoint, fields, input, unread, own: text }: A
     // A new issue's labels from --input go unread: closing an issue a session just filed removes nothing of the owner's, and a plan
     // filed already accepted is not run (plan.mts acceptPlan).
     if ((parts.length === 4 || issue || parts[5] === 'labels') && ((input && parts.length > 4) || ownerLabel(sent.map((f) => f.value)))) return LABEL;
+    if ((parts.length === 4 || issue || parts[5] === 'labels') && readyLabel(sent.map((f) => f.value))) return READY;
   }
   if (parts[0] === 'user') return ADMIN;
   if (parts[0] === 'orgs') return parts.length === 2 || parts.some((p) => ORG_PARTS.has(p)) ? ADMIN : null;
@@ -149,6 +157,7 @@ function routeCategory({ method, endpoint, fields, input, unread, own: text }: A
   const [first, second, third] = parts.slice(3);
   // A label renamed to an owner's label puts it on every issue and pull request that carries the label.
   if (first === 'labels' && second !== undefined && (input || ownerLabel(fields.filter((f) => f.startsWith('new_name=')).map((f) => f.slice('new_name='.length))))) return LABEL;
+  if (first === 'labels' && second !== undefined && readyLabel(fields.filter((f) => f.startsWith('new_name=')).map((f) => f.slice('new_name='.length)))) return READY;
   if ((first === 'pulls' && third === 'merge') || first === 'merges' || (first === 'pulls' && parts.includes('dismissals'))) return MERGE;
   if ((first === 'releases' && second !== 'generate-notes') && held(RELEASE)) return RELEASE;
   if ((first === 'dispatches' || (first === 'actions' && second === 'workflows' && parts.at(-1) === 'dispatches')) && held(DISPATCH)) return DISPATCH;
@@ -185,16 +194,25 @@ export const token = (flag: string) => flag === '--show-token' || (/^-[a-z]+$/.t
 
 // The values a gh or glab call gives an option, by its short and long name: -x v, -x=v, -xv, --name v and --name=v, also after
 // switches bundled before it (bools, the command's one-letter switches: -yx v, -yxv).
+// A word after a value option that starts with - is read as that option's value and as an option too, and words after -- are read: another
+// option of the call (-t) may take it as its value, which the guard does not know.
 export function optionValues(args: string[], short: string, long: string, bools = ''): string[] {
   const out: string[] = [];
   const bundled = short ? new RegExp(`^-[${bools}]*${short}`) : null;
+  const take = (i: number) => {
+    const next = args[i + 1] ?? '';
+    out.push(next);
+    return next.startsWith('-') ? i : i + 1;
+  };
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? '';
-    if (a === '--') break;
     const at = a.startsWith('--') ? null : bundled?.exec(a);
-    if (a === `--${long}`) out.push(args[++i] ?? '');
+    if (a === `--${long}`) i = take(i);
     else if (a.startsWith(`--${long}=`)) out.push(a.slice(long.length + 3));
-    else if (at) out.push(at[0].length === a.length ? (args[++i] ?? '') : a.slice(at[0].length).replace(/^=/, ''));
+    else if (at) {
+      if (at[0].length === a.length) i = take(i);
+      else out.push(a.slice(at[0].length).replace(/^=/, ''));
+    }
   }
   return out;
 }
@@ -211,6 +229,9 @@ export const ownerLabel = (values: string[]) => values.some((v) => v.replaceAll(
   // A name the shell fills in may be any label.
   return /[$`]/.test(n) || (owners === null ? n !== '' : ownerOnlyLabel(owners, n));
 }));
+// Whether label values (each a comma-separated list) name the ready label, which a session adds only where actions.ready passes it. The
+// owner's labels are read here: while they are not, every label counts as one (ownerLabel) and the call is refused before.
+export const readyLabel = (values: string[]) => owners !== null && values.some((v) => v.toLowerCase().split(',').some((name) => owners!.ready.includes(name.trim())));
 // Whether label values name a risk label, which a session may not remove, or a name the shell fills in ($, a backtick or FILLED).
 export const riskLabelIn = (values: string[]) => values.some((v) => v.toLowerCase().split(',').some((name) => {
   const n = name.trim();
@@ -227,11 +248,20 @@ export const holdsOwnerLabel = (text: string) => {
 // Whether a gh issue or pr call adds an owner's label (edit --add-label, create -l/--label) or removes a risk label (edit --remove-label).
 const addsOwnerLabel = (sub: string | undefined, rest: string[]) => (sub === 'edit' && (ownerLabel(optionValues(rest, '', 'add-label')) || riskLabelIn(optionValues(rest, '', 'remove-label')))) || (sub === 'create' && ownerLabel(optionValues(rest, 'l', 'label')));
 
+// The labels a gh issue call adds: edit --add-label, create -l/--label.
+const addedLabels = (sub: string | undefined, rest: string[]) => (sub === 'edit' ? optionValues(rest, '', 'add-label') : sub === 'create' ? optionValues(rest, 'l', 'label') : []);
+
 // The category of a gh issue call, or null: an owner's label added (ownerLabel); unless allow (actions.removals) holds, also a close with
-// a reason other than completed or as a duplicate, a delete and a body edit.
+// a reason other than completed or as a duplicate, a delete and a body edit; then the ready label added (readyLabel).
 function issueCategory(sub: string | undefined, rest: string[], allow: boolean) {
   if (addsOwnerLabel(sub, rest)) return LABEL;
-  if (allow) return null;
+  if (!allow) {
+    const removal = removalCategory(sub, rest);
+    if (removal) return removal;
+  }
+  return readyLabel(addedLabels(sub, rest)) ? READY : null;
+}
+function removalCategory(sub: string | undefined, rest: string[]) {
   if (sub === 'close' && (optionValues(rest, 'r', 'reason').some((r) => r.toLowerCase().replace(/[_-]/g, ' ') !== 'completed') || optionValues(rest, '', 'duplicate-of').length)) return REMOVAL;
   if (sub === 'delete') return REMOVAL;
   if (sub === 'edit' && (optionValues(rest, 'b', 'body').length || optionValues(rest, 'F', 'body-file').length)) return BODY;
@@ -243,13 +273,14 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, command: s
   const [group, sub, third] = words;
   // shortcut: -h is --hostname in gh auth and --homepage in gh repo edit as of gh 2.106.1; recheck when gh gives -h to another command.
   if (help.has('--help') || (help.has('-h') && group !== 'auth' && !(group === 'repo' && sub === 'edit'))) return null;
-  if (group === 'api') return withOverride([ghRequest(rest)], headerMethods(rest)).reduce<string | null>((found, request) => found ?? apiCategory(request, command, allow), null);
+  if (group === 'api') return firstRefused(withOverride([ghRequest(rest)], headerMethods(rest)).map((request) => apiCategory(request, command, allow)));
   if (group === 'issue') return issueCategory(sub, rest, allow);
   if (group === 'pr' && sub === 'merge') return MERGE;
   if (group === 'pr' && addsOwnerLabel(sub, rest)) return LABEL;
   if (group === 'label' && sub === 'edit' && ownerLabel(optionValues(rest, 'n', 'name'))) return LABEL;
   // A risk label deleted or renamed leaves every issue and pull request that carries it.
   if (group === 'label' && ['edit', 'delete'].includes(sub ?? '') && riskLabelIn([third ?? FILLED])) return LABEL;
+  if (group === 'label' && sub === 'edit' && readyLabel(optionValues(rest, 'n', 'name'))) return READY;
   if ((group === 'release' && ['create', 'new', 'edit', 'delete', 'upload', 'delete-asset'].includes(sub ?? '')) && held(RELEASE)) return RELEASE;
   if ((group === 'workflow' && sub === 'run') && held(DISPATCH, WORKFLOW_NAME.test(third ?? '') ? third : undefined)) return DISPATCH;
   if (group === 'repo' && (['edit', 'delete', 'archive', 'unarchive', 'rename'].includes(sub ?? '') || (sub === 'deploy-key' && ['add', 'delete'].includes(third ?? '')))) return ADMIN;
@@ -262,8 +293,10 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, command: s
 // The category of one gh call (its words after gh), or null. It refuses what either reading refuses: one that skips only the
 // -R/--repo value, and one that reads the call as gh finds the subcommand, so no option value before it hides it.
 export function ghCategory(args: string[], command: string, allow: boolean) {
-  return judge(positionals(args, false), command, allow) ?? judge(positionals(args, true), command, allow);
+  return firstRefused([judge(positionals(args, false), command, allow), judge(positionals(args, true), command, allow)]);
 }
+// The first refused category of several readings of one call, READY last: it passes in some configs, so no other refusal hides behind it.
+export const firstRefused = (found: (string | null)[]) => found.find((c) => c !== null && c !== READY) ?? found.find((c) => c === READY) ?? null;
 
 // The one dispatch that passes, as a whole tool command: nothing before gh, no other option and no character a shell expands, so the
 // shell changes no word of it and gh runs it in the hook's folder.
