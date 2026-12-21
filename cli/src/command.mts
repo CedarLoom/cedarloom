@@ -123,7 +123,7 @@ export const USAGE = `usage: cedarloom <command>
                                    grade one task's jobs with the rubric scorers; --dry-run: its jobs, scorers and estimated tokens, no judge call
   improvements [--json] [--since <t>]
                                    the kaizen skill's ranked causes (--since: 7d), each with its issue and state, and their counts
-  kaizen improve <read|group|rank|file|report> [args...]
+  kaizen improve <read|group|rank|file> [args...]
                                    run the kaizen improvement backend (improve.mts) and forward its arguments and exit code
   overview [--json] [--since <t>]  the watcher's health, its limits' use, work in progress, open pull requests, merges within --since (24h; m, h or d), ready issues with their blockers, held and next starts
   queue [--json]                   what starts next, in the watcher's order, then the queued issues its last poll did not reach
@@ -691,10 +691,10 @@ function proposalsArgs(args: string[]): Command {
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
   const [sub, ...rest] = args, plain = { value: 'plain' } as const;
   if (sub === 'list') {
-    const usage = 'proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json]';
+    const usage = 'proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen] [--json]';
     const s = scan(rest, { status: plain, repo: plain, origin: plain, json: {} }, usage);
     const status = s.one('status'), repo = s.one('repo'), origin = s.one('origin');
-    if ((status !== undefined && !['open', 'filed', 'dismissed', 'all'].includes(status)) || (origin !== undefined && !['backlog', 'kaizen', 'maintain'].includes(origin))) throw new Usage(usage);
+    if ((status !== undefined && !['open', 'filed', 'dismissed', 'all'].includes(status)) || (origin !== undefined && !['backlog', 'kaizen'].includes(origin))) throw new Usage(usage);
     return { name: 'proposals', args: ['list', ...(status === undefined ? [] : ['--status', status]), ...(repo === undefined ? [] : ['--repo', repoArg(repo)]), ...(origin === undefined ? [] : ['--origin', origin]), ...(s.has('json') ? ['--json'] : [])] };
   }
   if (sub === 'file' || sub === 'restore') {
@@ -709,7 +709,7 @@ function proposalsArgs(args: string[]): Command {
     if (id === undefined || (type !== undefined && !['wontfix', 'fixed', 'wrong'].includes(type))) throw new Usage(usage);
     return { name: 'proposals', args: ['dismiss', id, ...(type === undefined ? [] : ['--type', type]), ...(reason === undefined ? [] : ['--reason', reason]), ...(s.has('json') ? ['--json'] : [])] };
   }
-  throw new Usage('proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json], proposals file <id> [--json], proposals dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json] or proposals restore <id> [--json]');
+  throw new Usage('proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen] [--json], proposals file <id> [--json], proposals dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json] or proposals restore <id> [--json]');
 }
 const FLOW_USAGE = 'flow list|catalog [--json], flow show|resolve <id> [--json], flow validate|preview <file|-> [--scope user|project] [--json], flow save <file|-> --expect <planHash|none> [--scope user|project] [--json] or flow delete <id> --expect <planHash> [--scope user|project] [--json]';
 // A flow template id, as the plugin's core/flow.mts checks it: a builtin/ one is refused there, as read-only.
@@ -788,13 +788,13 @@ function readyCheckArgs(args: string[]): Command {
   const redFirst = s.has('red-first');
   return { name: 'ready-check', file: resolve(file), redFirst };
 }
-// kaizen improve <read|group|rank|file|report> [args...]: forwarded to the plugin's monitor/improve.mts.
+// kaizen improve <read|group|rank|file> [args...]: forwarded to the plugin's monitor/improve.mts.
 function kaizenArgs(args: string[]): Command {
   const [sub, action, ...rest] = args;
   if ((sub === '--help' || sub === '-h') && !action) return { name: 'help' };
-  if (sub !== 'improve' || !action) throw new Usage('kaizen improve <read|group|rank|file|report> [args...]');
+  if (sub !== 'improve' || !action) throw new Usage('kaizen improve <read|group|rank|file> [args...]');
   if ((action === '--help' || action === '-h') && !rest.length) return { name: 'kaizen improve', args: ['--help'] };
-  if (!['read', 'group', 'rank', 'file', 'report'].includes(action)) throw new Usage('kaizen improve <read|group|rank|file|report> [args...]');
+  if (!['read', 'group', 'rank', 'file'].includes(action)) throw new Usage('kaizen improve <read|group|rank|file> [args...]');
   return { name: 'kaizen improve', args: [action, ...rest] };
 }
 // config set's arguments: [--scope <scope>] <key> <value>.

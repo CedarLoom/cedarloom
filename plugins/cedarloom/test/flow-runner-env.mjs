@@ -102,13 +102,13 @@ template('check-approve', 'ready', [
   { id: 'approve', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'owner', transitions: { approved: 'done', rejected: 'stopped' } },
   end('done', 'done'), end('stopped', 'stopped'), end('failed', 'failed'),
 ]);
-// A ready check without a transition for rejected, which the check gives; a git-bisect, a workspace script.
+// A ready check without a transition for rejected, which the check gives; a backlog-fetch, a workspace script.
 template('no-rejected', 'ready', [
   { id: 'ready', kind: 'script', writeAccess: 'read-only', script: 'ready-check', transitions: { ok: 'done', fail: 'failed' } },
   end('done', 'done'), end('failed', 'failed'),
 ]);
-template('bisect', 'find', [
-  { id: 'find', kind: 'script', writeAccess: 'workspace', script: 'git-bisect', args: ['--good', 'main', '--bad', 'main'], transitions: { ok: 'found', fail: 'failed' } },
+template('fetch', 'find', [
+  { id: 'find', kind: 'script', writeAccess: 'workspace', script: 'backlog-fetch', transitions: { ok: 'found', fail: 'failed' } },
   end('found', 'escalated'), end('failed', 'failed'),
 ]);
 // Two ready checks side by side, a parallel step.

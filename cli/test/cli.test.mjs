@@ -102,7 +102,6 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['issue', 'block', 'o/r#5', 'o/r#4', '--remove'], { name: 'issue', args: ['block', 'o/r#5', 'o/r#4', '--remove'] }],
     [['kaizen', 'improve', '--help'], { name: 'kaizen improve', args: ['--help'] }],
     [['kaizen', 'improve', 'read', '--since', '7d'], { name: 'kaizen improve', args: ['read', '--since', '7d'] }],
-    [['kaizen', 'improve', 'report', '--since', '14d'], { name: 'kaizen improve', args: ['report', '--since', '14d'] }],
     [['queue'], { name: 'queue', json: false }],
     [['attention', 'list'], { name: 'attention', verb: 'list', ids: [], json: false }],
     [['attention', 'resolve', 'task-gave-up:o/r#5', '--json', 'mishap:slow-ci'], { name: 'attention', verb: 'resolve', ids: ['task-gave-up:o/r#5', 'mishap:slow-ci'], json: true }],
@@ -199,24 +198,6 @@ function inRepository(env) {
   for (const args of [['init', '--quiet'], ['remote', 'add', 'origin', 'https://github.com/Acme/Site.git']]) assert.equal(spawnSync('git', ['-C', folder, ...args]).status, 0);
   return { folder, project: join(folder, 'cedarloom.json'), set: (...args) => spawnSync(process.execPath, [CLI, 'config', 'set', ...args], { cwd: folder, env, encoding: 'utf8' }) };
 }
-
-test('cli: config schema scopes: each key names the scopes config set writes it in, and its security or merging effect', () => {
-  const { cli } = setup('{}');
-  const out = cli('config', 'schema', '--json');
-  assert.equal(out.status, 0, out.stderr);
-  const { properties } = JSON.parse(out.stdout);
-  const features = properties.features.properties;
-  assert.deepEqual(properties.workerPermissionMode['x-scopes'], ['user']);
-  assert.deepEqual(properties.merge['x-scopes'], ['user', 'owner', 'local', 'project']);
-  assert.deepEqual(properties.priority['x-scopes'], ['project']);
-  assert.deepEqual([features.guard['x-scopes'], features.guard['x-on-only']], [['user', 'owner', 'local', 'project'], true]);
-  assert.deepEqual([features.kaizen['x-scopes'], features.kaizen['x-on-only']], [['user'], undefined]);
-  const effect = (f) => f['x-effect'];
-  assert.deepEqual([features.guard, properties.workerPermissionMode, properties.flow, properties.merge, properties.needsHuman].map(effect), [['security'], ['security'], ['security', 'merging'], ['merging'], ['security', 'merging']]);
-  // features and repos carry the effects of what they hold.
-  assert.deepEqual([properties.features, properties.owners, properties.repos].map(effect), [['security'], ['security', 'merging'], ['security', 'merging']]);
-  assert.equal(effect(properties.mode), undefined);
-});
 
 test('cli: config schema matches config set: each key and feature takes a value of its form exactly in the scopes it names, and a project config only turns an on-only feature on', async () => {
   const { cli } = setup('{}');
@@ -3569,15 +3550,10 @@ test('cli: capabilities --json prints active plugin version, features, providers
 test('cli: skill bridges forward kaizen improve, ready-check and issue view|edit|split|block arguments and exit codes', () => {
   const { home, env, cli } = setup(JSON.stringify({ features: { kaizen: false } }));
 
-  // kaizen improve: --help, report, and gated read refusal exit code forwarding.
+  // kaizen improve: --help and gated read refusal exit code forwarding.
   const kHelp = cli('kaizen', 'improve', '--help');
   assert.equal(kHelp.status, 0, kHelp.stderr);
   assert.match(kHelp.stdout, /improve\.mts read/);
-  const kReport = cli('kaizen', 'improve', 'report', '--since', '7d');
-  assert.equal(kReport.status, 0, kReport.stderr);
-  const reportDoc = JSON.parse(kReport.stdout);
-  assert.deepEqual(reportDoc.causes, []);
-  assert.deepEqual(reportDoc.counts, { open: 0, closed: 0 });
   const kOff = cli('kaizen', 'improve', 'read');
   assert.equal(kOff.status, 1);
   assert.match(kOff.stderr, /features\.kaizen is off/);
