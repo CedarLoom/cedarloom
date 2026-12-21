@@ -26,7 +26,7 @@ import { CONTAINER_SANDBOXES, SANDBOXES } from '../providers/sandbox/contract.mt
 import { HOST_NAME } from '../providers/sandbox/srt.mts';
 import { host as githubHost } from '../providers/tracker/github/repository.mts';
 import { HOSTED, names, originRepository, refusal, REPO_NAME, status, TRACKER_KEY, type Hosted } from './registry.mts';
-import { DEFAULT_TRIGGERS, defaultTriggerErrors, defaultTriggers, mergeTriggers, PROGRAM, TRIGGERS_SCHEMA, triggerShapeErrors, type TriggerLayer, type TriggerSpec } from './triggers.mts';
+import { DEFAULT_TRIGGERS, defaultTriggerErrors, defaultTriggers, mergeTriggers, TRIGGERS_SCHEMA, triggerShapeErrors, type TriggerLayer, type TriggerSpec } from './triggers.mts';
 import { RULES, styleBody, withSharedRiskClasses } from './hook-config.mts';
 import { roomOf, urgencyOf, type Usage } from '../shared/account-usage.mts';
 import { onlyInLowerLevel } from '../shared/model-pick.mts';
@@ -42,7 +42,7 @@ import { LEVELS, type LogLevel } from '../shared/log.mts';
 import { HOURS, MERGE_HOURS } from './grade.mts';
 import { actionsOf, HOST_OPEN, limitsOf, NEEDS_HUMAN, needsHumanOf, PRIORITY, rankOf, REPO_LEVELS, sessionOf, SHARED, type Limits, type NeedsHuman, type Level, type Priority, type Watch as Watched } from '../shared/order.mts';
 import { mergeSelectRules, SELECT_SCHEMA, type LayeredRule, type SelectLayer } from './flow-select.mts';
-import { AT_NEVER, FLOW, FLOW_RANGES, GATE_FIELDS, looser, MAX_STEPS, MODEL_ROLES, MONITOR_ROLES, POINT_NAMES, POINTS, RECHECKS, RISKS, POINT_STEP_KINDS, BUILTIN_TEMPLATES, type Conflict, type Flow, type MergeStep, type ModelFloor, type PointLayer, type PointStep, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
+import { AT_NEVER, FLOW, FLOW_RANGES, GATE_FIELDS, looser, MAX_STEPS, MODEL_ROLES, MONITOR_ROLES, POINT_NAMES, POINTS, PROGRAM, RECHECKS, RISKS, POINT_STEP_KINDS, BUILTIN_TEMPLATES, type Conflict, type Flow, type MergeStep, type ModelFloor, type PointLayer, type PointStep, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
 import { configHome, userFolder } from './state.mts';
 
 // A role's grade, weakest first: the grade table maps each to a model and effort per agent.

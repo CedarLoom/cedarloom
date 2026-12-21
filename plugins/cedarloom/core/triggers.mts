@@ -6,7 +6,7 @@
 // The layers merge in order (user, owner, local, project) by mergeTriggers: the owner's own layers (user, owner, local) each switch a
 // trigger on or off over the ones before them, and the project config, which comes with the repository, only narrows and switches off. validateTrigger checks a merged trigger against the providers that report
 // its event.
-import { STEP_ID, TEMPLATE_ID } from './flow.mts';
+import { PROGRAM, STEP_ID, TEMPLATE_ID } from './flow.mts';
 import { TRIGGER_NAME } from './journal.mts';
 import { supportsEvent } from './registry.mts';
 import { FILTER_KEYS, type FilterField, type FilterKey, TRIGGER_EVENTS, TRIGGER_KINDS, type TriggerKind } from './trigger-events.mts';
@@ -42,8 +42,6 @@ const REQUIRED = ['enabled', 'trigger', 'flow'] as const;
 // U+1F468 U+200D U+1F4BB), no space at either end.
 const FILTER_NAME = /^[^\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}](?:(?:[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]|\u200d){0,253}[^\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}])?$/u;
 const MAX_FILTER = 50;
-// A program's name, which git.mts looks up on PATH (no folder, no leading - or .): a precheck's and a flow point run step's (core/config.mts).
-export const PROGRAM = /^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$/;
 const RANGE = { runs: [1, 100], minutes: [1, 10_080] } as const;
 // The merges a merges trigger counts before it fires: no more than the newest 100 commits of the default branch, which the provider
 // reads, can show.

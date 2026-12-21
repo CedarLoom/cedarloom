@@ -75,7 +75,7 @@ if (args[0] === 'start') {
   console.log(JSON.stringify({ removed: true }));
 } else {
   if (args[0] === 'stop') appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
-  console.log(JSON.stringify(args[0] === 'capabilities' ? { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: false, link: false, account: false, worktree: true }
+  console.log(JSON.stringify(args[0] === 'capabilities' ? { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: false, link: false, account: false, worktree: true, read: true }
   : args[0] === 'status' ? { job: args[1], ...status(args[1]) } : { job: args[1], stopped: true }));
 }
 `);

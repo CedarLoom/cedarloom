@@ -163,7 +163,8 @@
     "scriptStep": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "kind", "writeAccess", "script", "transitions"],
+      "required": ["id", "kind", "writeAccess", "transitions"],
+      "oneOf": [{ "required": ["script"], "not": { "anyOf": [{ "required": ["run"] }, { "required": ["exits"] }] } }, { "required": ["run"], "not": { "anyOf": [{ "required": ["script"] }, { "required": ["args"] }] } }],
       "properties": {
         "id": { "$ref": "#/$defs/stepId" },
         "kind": { "const": "script" },
@@ -179,6 +180,22 @@
             "type": "string",
             "pattern": "^[^\\u0000]*$"
           }
+        },
+        "run": {
+          "description": "The owner's own command, in a builtin or user template only: a program on PATH, then its arguments, which no shell splits.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "prefixItems": [{ "type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$" }],
+          "items": { "type": "string", "maxLength": 4096, "pattern": "^[^\\u0000]*$" }
+        },
+        "exits": {
+          "description": "The transition of each exit code of run; by default 0 is ok, and any code not named fails the step.",
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 16,
+          "propertyNames": { "pattern": "^(?:0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])$" },
+          "additionalProperties": { "enum": ["ok", "fail", "findings", "approved", "rejected", "escalated", "retry"] }
         },
         "transitions": { "$ref": "#/$defs/transitions" }
       }

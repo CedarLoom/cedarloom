@@ -1,4 +1,4 @@
-// Usage: node save.mts <file|-> --expect <planHash|none> [--scope user|project]
+// Usage: node save.mts <file|-> --expect <planHash|none> [--scope project|user]
 //        node save.mts --select <file|-> [--scope user|owner|local|project]
 // Saves a flow template, the file (or stdin for -), with `cedarloom flow save` only while the saved one still has the planHash the
 // approved `cedarloom flow preview` read (--expect, its previousPlanHash, none for a new flow), so a flow changed since is not
@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { help } from '../../../core/help.mts';
 
-const USAGE = 'usage: node save.mts <file|-> --expect <planHash|none> [--scope user|project] | node save.mts --select <file|-> [--scope user|owner|local|project]';
+const USAGE = 'usage: node save.mts <file|-> --expect <planHash|none> [--scope project|user] | node save.mts --select <file|-> [--scope user|owner|local|project]';
 
 type Result = { status: number; stdout: string; stderr: string };
 function cedarloom(args: string[], input?: string): Result {
@@ -53,7 +53,8 @@ function main(): number {
     console.error(`${source === '-' ? 'stdin' : source}: ${e instanceof SyntaxError ? 'not JSON' : (e as Error).message}`);
     return 2;
   }
-  return expect === undefined ? select(value, parsed.values.scope ?? 'user') : template(text, expect, parsed.values.scope ?? 'user');
+  // A template saves to the project unless the user scope is named, which only the owner saves: a user template may run a command.
+  return expect === undefined ? select(value, parsed.values.scope ?? 'user') : template(text, expect, parsed.values.scope ?? 'project');
 }
 
 if (!help(import.meta.url, process.argv.slice(2))) process.exitCode = main();
