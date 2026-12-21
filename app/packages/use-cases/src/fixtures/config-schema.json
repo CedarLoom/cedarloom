@@ -522,7 +522,7 @@
             },
             "fix": {
               "$ref": "#/$defs/project/$defs/off",
-              "default": true,
+              "default": false,
               "description": "false keeps the watcher from starting a fix flow run for a fixable alert here, which spends usage: it opens an owner issue for it instead, as for the other alerts."
             }
           },
@@ -2680,7 +2680,7 @@
                 },
                 "fix": {
                   "type": "boolean",
-                  "default": true,
+                  "default": false,
                   "description": "true lets the watcher start a fix flow run by itself for each fixable alert, which spends usage; false opens an owner issue for it instead, as for the other alerts."
                 }
               },
@@ -3796,7 +3796,7 @@
         },
         "fix": {
           "type": "boolean",
-          "default": true,
+          "default": false,
           "description": "true lets the watcher start a fix flow run by itself for each fixable alert, which spends usage; false opens an owner issue for it instead, as for the other alerts."
         }
       },
