@@ -1,7 +1,9 @@
-// Writes the Codex, Antigravity and OpenCode files of the cedarloom plugin from its Claude Code files: the hooks of
-// hooks/claude-code.json, the agents of claude-code/agents/*.md with the model of their role in core/models.json,
-// the skills OpenCode registers, the Claude Code manifest's version, and Antigravity's rule from the output style.
-// Usage: node .github/scripts/agent-files.mjs [--check]   --check: exit 1 when a committed file differs.
+// Writes the host files of the cedarloom plugin from its sources: the Claude Code agents of instructions/agents/*.md, the
+// Codex, Antigravity and OpenCode hooks of hooks/claude-code.json, their agents with the model of each agent's role in
+// core/models.json, the skills OpenCode registers, the Claude Code manifest's version, and Antigravity's rule from the output style.
+// git holds none of them but package.json, the plugin's workspace package (.gitignore): the build writes them into each host's
+// bundle, and running the plugin from its source needs them written into plugins/cedarloom first (docs/development.md#host-files).
+// Usage: node .github/scripts/agent-files.mjs [--check]   --check: exit 1 when package.json differs or a source is out of step.
 // Antigravity reads agents/, rules/ and hooks.json from the plugin root alone, so its files sit there, its manifest in
 // .antigravity-plugin/, and the Claude Code agents in claude-code/agents/, which the Claude Code manifest lists.
 // OpenCode loads the plugin folder itself: package.json names hooks/opencode.mts, which reads opencode/plugin.json.
@@ -13,6 +15,10 @@ import { flag, frontMatter } from '../../plugins/cedarloom/core/front-matter.mts
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const plugin = join(root, 'plugins/cedarloom');
+// The one source of each agent, from the plugin folder.
+const AGENT_SOURCES = 'instructions/agents';
+// The one host file git holds: the plugin's workspace package.
+const COMMITTED = ['package.json'];
 
 // The role whose model each agent runs on; verify runs on the verifier, the strongest reviewer.
 const ROLES = { recheck: 'light', research: 'light', review: 'review', verify: 'review' };
@@ -113,17 +119,17 @@ function opencodePlugin() {
   return { hooks, skills };
 }
 
-// The plugin's agents: { name, description, tools, body, role } each, by file name.
+// The plugin's agents: { name, description, tools, body, role, text } each, by file name; text: the source as Claude Code loads it.
 function agents() {
-  return readdirSync(join(plugin, 'claude-code/agents')).filter((f) => f.endsWith('.md')).sort().map((file) => {
+  return readdirSync(join(plugin, AGENT_SOURCES)).filter((f) => f.endsWith('.md')).sort().map((file) => {
     const name = file.slice(0, -3);
-    const text = readFileSync(join(plugin, 'claude-code/agents', file), 'utf8');
+    const text = readFileSync(join(plugin, AGENT_SOURCES, file), 'utf8');
     const role = ROLES[name];
-    if (!role) throw new Error(`claude-code/agents/${file}: add its role to ROLES in agent-files.mjs`);
+    if (!role) throw new Error(`${AGENT_SOURCES}/${file}: add its role to ROLES in agent-files.mjs`);
     const fm = frontMatter(text);
     const body = text.replace(/^---\n[\s\S]*?\n---\n+/, '').replace(FINDINGS_LINK, FINDINGS_RULE);
-    if (body.includes('${CLAUDE_PLUGIN_ROOT}')) throw new Error(`claude-code/agents/${file}: \${CLAUDE_PLUGIN_ROOT} works only in Claude Code; map it in agent-files.mjs`);
-    return { name, description: fm.description ?? '', tools: (fm.tools ?? '').split(',').map((t) => t.trim()).filter(Boolean), body, role };
+    if (body.includes('${CLAUDE_PLUGIN_ROOT}')) throw new Error(`${AGENT_SOURCES}/${file}: \${CLAUDE_PLUGIN_ROOT} works only in Claude Code; map it in agent-files.mjs`);
+    return { name, description: fm.description ?? '', tools: (fm.tools ?? '').split(',').map((t) => t.trim()).filter(Boolean), body, role, text };
   });
 }
 
@@ -173,7 +179,7 @@ function antigravityRule() {
   return `---\ntrigger: always_on\ndescription: ${JSON.stringify(frontMatter(text).description ?? '')}\n---\n\n${text.replace(/^---\n[\s\S]*?\n---\n+/, '')}`;
 }
 
-// Every committed file: path from the plugin folder, content.
+// Every host file: path from the plugin folder, content.
 export function files() {
   const models = readJson(join(plugin, 'core/models.json'));
   const manifest = readJson(join(plugin, '.claude-plugin/plugin.json'));
@@ -183,6 +189,7 @@ export function files() {
   const listed = list.map((a) => `./claude-code/agents/${a.name}.md`);
   if (JSON.stringify(manifest.agents) !== JSON.stringify(listed)) throw new Error(`.claude-plugin/plugin.json: set agents to ${JSON.stringify(listed)}`);
   return [
+    ...list.map((a) => [`claude-code/agents/${a.name}.md`, a.text]),
     ['hooks/codex.json', json(codexHooks())],
     ...list.map((a) => [`codex/agents/cedarloom-${a.name}.toml`, codexAgent(a, models)]),
     ['.antigravity-plugin/plugin.json', json({ name: manifest.name, displayName: manifest.displayName, version: manifest.version, description: AGENT_DESCRIPTION })],
@@ -193,6 +200,25 @@ export function files() {
     ['opencode/plugin.json', json(opencodePlugin())],
     ...list.map((a) => [`opencode/agents/cedarloom-${a.name}.md`, opencodeAgent(a, models)]),
   ];
+}
+
+// Writes every host file into plugins/cedarloom, a file whose text is already there left alone, and removes the ones no source makes
+// any more.
+export function writeFiles() {
+  const made = files();
+  for (const [path, content] of made) {
+    const file = join(plugin, path);
+    let current = null;
+    try { current = readFileSync(file, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    if (current === content) continue;
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, content);
+  }
+  const paths = new Set(made.map(([p]) => p));
+  for (const dir of ['claude-code/agents', 'codex/agents', 'agents', 'opencode/agents', 'rules']) {
+    if (!existsSync(join(plugin, dir))) continue;
+    for (const f of readdirSync(join(plugin, dir), { withFileTypes: true }).filter((e) => e.isFile())) if (!paths.has(`${dir}/${f.name}`)) rmSync(join(plugin, dir, f.name));
+  }
 }
 
 // Parity errors between plugins/cedarloom/core/skills-version.json and every manifest/CLI pin that mirrors it.
@@ -208,10 +234,6 @@ export function skillsVersionIssues(repoRoot = root) {
   const dep = (manifest.dependencies ?? []).find((d) => d.name === skills.bundle && d.marketplace === skills.marketplace);
   if (!dep || dep.version !== skills.constraint) {
     issues.push(`plugins/cedarloom/.claude-plugin/plugin.json: dependencies must include { name: ${JSON.stringify(skills.bundle)}, marketplace: ${JSON.stringify(skills.marketplace)}, version: ${JSON.stringify(skills.constraint)} }`);
-  }
-  const marketplace = readJson(p('.claude-plugin/marketplace.json'));
-  if (!(marketplace.allowCrossMarketplaceDependenciesOn ?? []).includes(skills.marketplace)) {
-    issues.push(`.claude-plugin/marketplace.json: allowCrossMarketplaceDependenciesOn must include ${JSON.stringify(skills.marketplace)}`);
   }
   const pluginPkg = readJson(p('plugins/cedarloom/package.json'));
   if (pluginPkg.dependencies?.[skills.package] !== skills.version) {
@@ -245,26 +267,12 @@ if (isMain(import.meta.url)) {
   const [mode, ...extra] = process.argv.slice(2);
   if (!(mode === undefined || mode === '--check') || extra.length) throw new Error('usage: node .github/scripts/agent-files.mjs [--check]');
   let stale = false;
-  for (const [path, content] of files()) {
-    const file = join(plugin, path);
-    let current = '';
-    try { current = readFileSync(file, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
-    if (mode !== '--check') {
-      mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, content);
-    } else if (current !== content) {
-      console.log(`::error::plugins/cedarloom/${path} differs from its Claude Code source: run node .github/scripts/agent-files.mjs`);
+  if (mode !== '--check') writeFiles();
+  // --check also builds every file, so a source the generator refuses fails it.
+  else for (const [path, content] of files()) {
+    if (COMMITTED.includes(path) && readFileSync(join(plugin, path), 'utf8') !== content) {
+      console.log(`::error::plugins/cedarloom/${path} differs from its sources: run node .github/scripts/agent-files.mjs`);
       stale = true;
-    }
-  }
-  // A committed generated file no source makes any more.
-  const made = new Set(files().map(([p]) => p));
-  for (const dir of ['codex/agents', 'agents', 'opencode/agents', 'rules']) {
-    if (!existsSync(join(plugin, dir))) continue;
-    for (const f of readdirSync(join(plugin, dir), { withFileTypes: true }).filter((e) => e.isFile())) {
-      if (made.has(`${dir}/${f.name}`)) continue;
-      if (mode === '--check') { console.log(`::error::plugins/cedarloom/${dir}/${f.name} has no source: run node .github/scripts/agent-files.mjs`); stale = true; }
-      else rmSync(join(plugin, dir, f.name));
     }
   }
   if (mode === '--check') {

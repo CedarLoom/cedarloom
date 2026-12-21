@@ -23,7 +23,7 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, closeSync, existsSync, constants, fstatSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
@@ -554,20 +554,35 @@ function cloneAt(repo: string, sha: string, dir: string): string {
   return clone;
 }
 
-// The CedarLoom plugin folder of version, checked out of source into a new folder under dir, and its commit: a tag, a branch or a
-// commit id as it is, pull/<n> as the head of that pull request. Throws why when the version does not resolve or holds no plugin.
+// The CedarLoom plugin folder of version, checked out of source into a new folder under dir, and its commit. A release v<x.y.z> is its
+// Claude Code bundle on the generated tag plugin-v<x.y.z>. A branch, another tag, a commit id, or pull/<n> (the head of that pull
+// request) is its source, with the host files git does not hold written by its own agent-files.mjs: Node.js alone, no install, so
+// nothing runs that the version's plugin would not run anyway. Throws why when the version does not resolve or holds no plugin.
 function pluginAt(source: string, version: string, dir: string): { folder: string; commit: string } {
   const checkout = mkdtempSync(join(dir, 'version-'));
   git(checkout, 'init', '-q');
-  const ref = /^pull\/\d+$/.test(version) ? `refs/${version}/head` : version;
+  const release = /^v\d+\.\d+\.\d+$/.test(version);
+  const ref = release ? `refs/tags/plugin-${version}` : /^pull\/\d+$/.test(version) ? `refs/${version}/head` : version;
   try {
     git(checkout, 'fetch', '-q', '--depth', '1', '--no-tags', '--end-of-options', source, ref);
   } catch (e) {
-    throw new Error(`${version} does not resolve at ${source}: ${said(e)}`);
+    throw new Error(`${version} does not resolve at ${source}${release ? ` as plugin-${version}, its generated tag` : ''}: ${said(e)}`);
   }
   git(checkout, 'checkout', '-q', '--detach', 'FETCH_HEAD');
-  const plugin = join(checkout, 'plugins', 'cedarloom');
-  try { readFileSync(join(plugin, '.claude-plugin', 'plugin.json')); } catch { throw new Error(`${version} holds no CedarLoom plugin at plugins/cedarloom`); }
+  const plugin = join(checkout, 'plugins', release ? 'claude-code' : 'cedarloom');
+  try { readFileSync(join(plugin, '.claude-plugin', 'plugin.json')); } catch { throw new Error(`${version} holds no CedarLoom plugin at ${relative(checkout, plugin)}`); }
+  if (!release) {
+    const writer = join(checkout, '.github', 'scripts', 'agent-files.mjs');
+    if (!existsSync(writer)) throw new Error(`${version} has no .github/scripts/agent-files.mjs to write its host files`);
+    // It reads front matter with yaml, which the checkout has not installed: it gets the folder this plugin loads yaml from.
+    const yaml = fileURLToPath(import.meta.resolve('yaml'));
+    symlinkSync(yaml.slice(0, yaml.lastIndexOf(`${sep}node_modules${sep}`) + `${sep}node_modules`.length), join(checkout, 'node_modules'));
+    try {
+      execFileSync(process.execPath, [writer], { cwd: checkout, env: { PATH: process.env['PATH'] ?? '' }, stdio: ['ignore', 'ignore', 'pipe'], timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true });
+    } catch (e) {
+      throw new Error(`${version}: its .github/scripts/agent-files.mjs did not write its host files: ${said(e)}`);
+    }
+  }
   return { folder: plugin, commit: git(checkout, 'rev-parse', 'HEAD') };
 }
 
@@ -614,7 +629,7 @@ function loadRefusal(plugin: string, env: Env, dir: string): string | undefined 
   }
   const path = realpathSync(plugin);
   const found = Array.isArray(listed) ? listed.find((p) => isObject(p) && p['id'] === INLINE && typeof p['installPath'] === 'string' && realpathSync(p['installPath']) === path) : undefined;
-  if (found === undefined) return `Claude Code does not load it as ${INLINE} (claude plugin validate on its plugins/cedarloom folder names why)`;
+  if (found === undefined) return `Claude Code does not load it as ${INLINE} (claude plugin validate on its plugin folder names why)`;
   if (found['enabled'] !== true) return `Claude Code keeps ${INLINE} off, which a managed setting can do`;
   return undefined;
 }
@@ -627,7 +642,7 @@ const said = (e: unknown) => {
 };
 
 // A plugin folder's config loader, as its own hooks/claude-code.json starts it on SessionStart (node <script> . --hook), so a folder
-// of any version names its own; undefined when the file names none in the plugin folder.
+// of any version names its own, config.mts in a source and config.mjs in a release bundle; undefined when the file names none in the plugin folder.
 const loaderOf = (plugin: string) => {
   const ROOT = '${CLAUDE_PLUGIN_ROOT}/';
   let groups: unknown;
@@ -635,7 +650,7 @@ const loaderOf = (plugin: string) => {
   for (const group of Array.isArray(groups) ? (groups as { hooks?: unknown }[]) : []) {
     for (const hook of Array.isArray(group?.hooks) ? (group.hooks as { command?: unknown; args?: unknown }[]) : []) {
       const [script, ...rest] = Array.isArray(hook?.args) ? (hook.args as unknown[]) : [];
-      if (hook?.command !== 'node' || typeof script !== 'string' || !script.startsWith(ROOT) || !/\/config\.mts$/.test(script) || !rest.includes('--hook')) continue;
+      if (hook?.command !== 'node' || typeof script !== 'string' || !script.startsWith(ROOT) || !/\/config\.m[jt]s$/.test(script) || !rest.includes('--hook')) continue;
       const path = script.slice(ROOT.length);
       if (path.split('/').every((part) => part !== '' && part !== '.' && part !== '..')) return join(plugin, path);
     }

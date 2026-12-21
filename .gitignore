@@ -4,3 +4,13 @@ node_modules/
 cli/dist/
 # The host bundles pnpm build writes; the release builds its own.
 /dist/
+# The plugin's host files, which .github/scripts/agent-files.mjs writes from their sources; the build writes them into each bundle.
+/plugins/cedarloom/.antigravity-plugin/
+/plugins/cedarloom/agents/
+/plugins/cedarloom/claude-code/
+/plugins/cedarloom/codex/
+/plugins/cedarloom/hooks.json
+/plugins/cedarloom/hooks/codex.json
+/plugins/cedarloom/opencode/agents/
+/plugins/cedarloom/opencode/plugin.json
+/plugins/cedarloom/rules/

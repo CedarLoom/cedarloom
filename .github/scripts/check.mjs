@@ -43,7 +43,7 @@ const GROUPS = {
     // One minimum Claude Code version, stated in the README's Requirements: any other 2.1.x version fails. Changelogs, tests, package manifests and lockfiles, workflows (action pin comments), the CI pin and the release tags of the app's sample project are exempt.
     ['Claude Code version', [noMatch('(?<![\\d.])2\\.1\\.(?!345(?!\\d))\\d+', [':!*CHANGELOG.md', ':!.github/claude-code', ':!*.test.*', ':!*/test/*', ':!.github/workflows', ':!*pnpm-lock.yaml', ':!*package.json', ':!*pnpm-workspace.yaml', ':!app/packages/ui/e2e/showcase-data.ts'])]],
     // The rules, skills, agents and hook lines every agent loads hold on every agent: an agent's command prefix, tool or built-in command (NAMES in agent-text.mjs) belongs in its notes, plugins/*/providers/agent/<agent>-notes.md. The agent hook files are exempt; the generated agent folders lie outside the scope.
-    ['Agent-neutral text', [noMatch(Object.values(AGENT_NAMES).flat().join('|'), [':!plugins/*/hooks/claude-code.json', ':!plugins/*/hooks/codex.json', ':!plugins/*/hooks/antigravity.mts', ':!plugins/*/hooks/opencode.mts'], [':(glob)plugins/*/instructions/**', ':(glob)plugins/*/skills/**', ':(glob)plugins/*/claude-code/agents/**', ':(glob)plugins/*/hooks/**'])]],
+    ['Agent-neutral text', [noMatch(Object.values(AGENT_NAMES).flat().join('|'), [':!plugins/*/hooks/claude-code.json', ':!plugins/*/hooks/antigravity.mts', ':!plugins/*/hooks/opencode.mts'], [':(glob)plugins/*/instructions/**', ':(glob)plugins/*/skills/**', ':(glob)plugins/*/claude-code/agents/**', ':(glob)plugins/*/hooks/**'])]],
     // The text each agent loads names no other agent's tools or commands (agent-text.mjs).
     ['Agent text', [node('--test', '.github/scripts/agent-text.test.mjs'), node('.github/scripts/agent-text.mjs')]],
     // CI and the dev container install the pnpm that .github/tools/package-lock.json pins by hash; packageManager in package.json, which Dependabot reads, names the same one.
@@ -68,7 +68,7 @@ const GROUPS = {
     ['Skills page', [node('--test', '.github/scripts/skills-doc.test.mjs'), node('.github/scripts/skills-doc.mjs', '--check')]],
     // The docs/providers/matrix.md tables are generated from the repository and issue provider declarations.
     ['Provider matrix', [node('.github/scripts/provider-matrix.mjs', '--check')]],
-    // The Codex, Antigravity and OpenCode files of the plugin are generated from its Claude Code hooks, agents, skills and manifest.
+    // The plugin's host files are generated from its hooks, agent sources, skills and manifest; git holds only package.json of them.
     ['Agent files', [node('--test', '.github/scripts/agent-files.test.mjs'), node('.github/scripts/agent-files.mjs', '--check')]],
     // The skills range of the plugin's manifest takes the latest skills release, so a skills marketplace at it still loads the plugin.
     ['Skills release', [node('--test', '.github/scripts/skills-release.test.mjs', '.github/scripts/skills-pin.test.mjs'), node('.github/scripts/skills-release.mjs')]],

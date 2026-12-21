@@ -236,7 +236,7 @@ const classes = [
   ['plugins/cedarloom/skills/workflow/SKILL.md', 'workflow entry skill file', 450, 900],
   ['plugins/cedarloom/skills/workflow/references/critical.md', 'workflow entry skill file', 450, 900],
   ['plugins/cedarloom/skills/workflow/references/x.md', 'workflow entry skill file', 450, 900],
-  ['plugins/p/claude-code/agents/a.md', 'subagent prompt', 400, 600],
+  ['plugins/p/instructions/agents/a.md', 'subagent prompt', 400, 600],
   ['plugins/p/instructions/r.md', 'rules file', 450, 600],
 ];
 test('an instruction file over its hard word cap fails; at the cap it passes', () => {
@@ -256,7 +256,7 @@ test('an AT_SIZE entry that names no instruction file fails', () => {
   assert.deepEqual(orphanAtSize(['plugins/p/instructions/r.md'], atSize), ['plugins/p/instructions/gone.md: AT_SIZE names no instruction file: remove the entry']);
 });
 test('front matter words do not count', () =>
-  assert.deepEqual(wordBudget('plugins/p/claude-code/agents/a.md', `---\nname: a\ndescription: "${words(50)}"\n---\n${words(400)}`, {}), { errors: [], warnings: [] }));
+  assert.deepEqual(wordBudget('plugins/p/instructions/agents/a.md', `---\nname: a\ndescription: "${words(50)}"\n---\n${words(400)}`, {}), { errors: [], warnings: [] }));
 test('an AT_SIZE entry is the file\'s exact size: growth fails, and a cut lowers or removes the entry', () => {
   const path = 'plugins/p/skills/s/SKILL.md';
   const errors = (count) => wordBudget(path, words(count), { [path]: 3005 }).errors;

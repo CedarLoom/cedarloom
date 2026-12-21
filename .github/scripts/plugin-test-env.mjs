@@ -8,6 +8,13 @@ for (const v of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE',
 // A developer's GH_HOST would move every link the repository provider builds and accepts off github.com, the host of the fixtures.
 delete process.env.GH_HOST;
 
+// The plugin's host files, which git does not hold (agent-files.mjs): the first process of a run writes them, before any test starts.
+if (!process.env.CL_HOST_FILES) {
+  const { writeFiles } = await import('./agent-files.mjs');
+  writeFiles();
+  process.env.CL_HOST_FILES = '1';
+}
+
 // Node.js 22 keeps no stripped TypeScript in its compile cache (ts-strip-cache.mjs): the test process and every child it starts read it
 // from one cache, a private folder the first test process of a run makes and removes on exit.
 if (process.versions.node.startsWith('22.')) {

@@ -27,11 +27,11 @@ const PLUGIN = fileURLToPath(new URL('..', import.meta.url));
 // Where the plan of the proposals goes (plan.mts), labelled where it came from and needsHuman. Labels on a new issue need triage
 // access there: the step is for the repository's maintainers.
 const REPO = 'CedarLoom/cedarloom';
-// The folders of the plugin a cause may name: its instruction surfaces, Markdown files only. claude-code/agents/ is the source of the
+// The folders of the plugin a cause may name: its instruction surfaces, Markdown files only. instructions/agents/ is the source of the
 // agents.
-const SURFACES = ['skills/', 'instructions/', 'claude-code/agents/', 'providers/agent/'];
+const SURFACES = ['skills/', 'instructions/', 'providers/agent/'];
 // The review agent's definition, the surface the owner's replies to its reviews give feedback on.
-const REVIEW_AGENT = 'claude-code/agents/review.md';
+const REVIEW_AGENT = 'instructions/agents/review.md';
 // The severity of a failure by its source: a failed job lost its work, an owner's reply to a review corrected it, a rubric score below
 // passing flagged it. A cause takes the highest severity of its failures.
 const SEVERITY = { job: 3, review: 2, score: 1 } as const;
