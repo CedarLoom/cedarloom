@@ -34,8 +34,9 @@ case "$*" in
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}}}}' ;;
   *"files(first: 100)"*) echo '{"data":{"repository":{}}}' ;;
+  *'issue(number: $n)'*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
-  "issue list -R o/a --label cl:ready-for-agent "*) printf '%s\\n' '[{"number":2,"title":"Issue 2","labels":[],"createdAt":"2026-11-01T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)}},{"number":4,"title":"Issue 4","labels":[],"createdAt":"2026-11-02T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)}}]' ;;
+  "issue list -R o/a --label cl:ready-for-agent "*) printf '%s\\n' '[{"number":2,"title":"Issue 2","labels":[{"name":"cl:batch:x"}],"createdAt":"2026-11-01T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)}},{"number":4,"title":"Issue 4","labels":[{"name":"cl:batch:x"}],"createdAt":"2026-11-02T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)}}]' ;;
   "issue list -R o/a"*) echo '[]' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
   *timeline*) echo '{"event":"labeled","label":"cl:ready-for-agent","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
@@ -58,9 +59,10 @@ const { cycle } = await import('../watcher/cedarloom.mts');
 const { logAt } = await import('../watcher/common.mts');
 const { openFlowRuns, stopFlowRun } = await import('../watcher/flow-runner.mts');
 const { gitProgram } = await import('../core/git.mts');
-const { appendEvent, readArtifact } = await import('../core/journal.mts');
+const { appendEvent, readArtifact, recordArtifact } = await import('../core/journal.mts');
 const { resolveConfig } = await import('../core/config.mts');
 const { startFlowRun } = await import('../watcher/flow-runner.mts');
+const { batchCommand } = await import('../watcher/batch-command.mts');
 const { flowEnded } = await import('../watcher/issues.mts');
 const { reduceRun, readJournal } = await import('../core/journal.mts');
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
@@ -91,7 +93,7 @@ const withOrigin = (fn) => {
 };
 
 // The user config: o/a watched in its clone, on the provider above, with the build trigger on unless build is false, recheckShare 0.4 and the limits given.
-const configure = (limits, build = true) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...limits.host, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone, ...limits.repo } } }, flow: { triggers: { build: { enabled: build } }, recheckShare: 0.4 } }));
+const configure = (limits, build = true, flow = {}) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...limits.host, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone, ...limits.repo } } }, flow: { triggers: { build: { enabled: build } }, recheckShare: 0.4, ...flow } }));
 // The issues of the open flow runs.
 const runIssues = () => openFlowRuns().map((r) => r.issue).sort();
 const stopAll = () => { for (const r of openFlowRuns()) stopFlowRun(r.runId); };
@@ -109,12 +111,67 @@ test('ready issue starts plain: a ready issue that flow.select leaves to flow.de
   stopAll();
 }));
 
+test('batch run: with flow.batch on, ready issues of one cl:batch label start one flow run of the batch flow, which claims each, and with it off each starts alone', () => withOrigin(() => {
+  configure({ host: { maxWorkers: 2 }, repo: {} }, true, { batch: { enabled: true, flow: 'builtin/shape' } });
+  writeFileSync(calls, '');
+  assert.deepEqual(run().started, [2]);
+  const [batch] = openFlowRuns();
+  assert.deepEqual([openFlowRuns().length, batch.issue, batch.template, batch.batch, batch.taskKeys, batch.risk], [1, 2, 'builtin/shape', { issues: [4], hardFiles: 100 }, ['o/a#2', 'o/a#4'], 'elevated']);
+  const sent = readFileSync(calls, 'utf8').split('\n');
+  assert.ok(sent.includes('api -X POST repos/o/a/issues/2/labels -f labels[]=cl:session') && sent.includes('api -X POST repos/o/a/issues/4/labels -f labels[]=cl:session'));
+  assert.deepEqual(JSON.parse(readArtifact(batch.runId, batch.artifacts.find((a) => a.name === 'batch-issues.json').id).toString('utf8')).map((i) => i.number), [4]);
+  stopAll();
+  configure({ host: { maxWorkers: 2 }, repo: {} });
+  assert.deepEqual(run().started, [2, 4]);
+  assert.deepEqual(openFlowRuns().map((r) => r.batch), [null, null]);
+  stopAll();
+}));
+
+test('batch hand: a group started by hand needs flow.batch on, shows with what the last read planned until the next read finds none, ends when its batch starts, and drops by its issue', () => withOrigin(() => {
+  configure({ host: { maxWorkers: 2 }, repo: {} });
+  assert.throws(() => batchCommand(['start', 'o/a#2', 'o/a#4']), /flow\.batch\.enabled is off/);
+  configure({ host: { maxWorkers: 2 }, repo: {} }, true, { batch: { enabled: true } });
+  assert.deepEqual(batchCommand(['start', 'o/a#2', 'o/a#4']).hand, [['o/a#2', 'o/a#4']]);
+  assert.throws(() => batchCommand(['start', 'o/a#4', 'o/a#9']), /o\/a#4 is in a group started by hand already/);
+  assert.throws(() => batchCommand(['start', 'o/a#1', 'o/b#2']), /one repository/);
+  assert.deepEqual(batchCommand(['drop', 'o/a#4']).hand, []);
+  assert.throws(() => batchCommand(['drop', 'o/a#4']), /in no group started by hand/);
+  batchCommand(['start', 'o/a#2', 'o/a#4']);
+  assert.deepEqual(run().started, [2]);
+  const { planned, hand } = batchCommand(['list']);
+  assert.deepEqual(planned.map((p) => [p.repo, p.batches.map((b) => [b.issues, b.by.split(' ')[0]])]), [['o/a', [[[2, 4], 'hand']]]]);
+  assert.deepEqual([hand, openFlowRuns().map((r) => r.batch?.issues)], [[], [[4]]]);
+  run();
+  assert.deepEqual(batchCommand(['list']).planned, []);
+  stopAll();
+}));
+
+test('batch end: a batch run that ends failed gives each of its issues to the owner and drops each claim, a done one only the claims', () => {
+  const ended = (outcome) => {
+    const runId = `flow-${Date.now()}-${(++shaped).toString(16).padStart(8, '0')}`;
+    appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/build', risk: 'elevated', issue: 2, pr: null, branch: 'feat/2-issue-2', taskKeys: ['o/a#2', 'o/a#4'], batch: { issues: [4], hardFiles: 100 } });
+    appendEvent(runId, { event: 'run.ended', outcome });
+    writeFileSync(calls, '');
+    flowEnded(reduceRun(runId, readJournal(runId).events));
+    return readFileSync(calls, 'utf8').split('\n');
+  };
+  const failed = ended('failed');
+  for (const n of [2, 4]) for (const call of [`api -X DELETE repos/o/a/issues/${n}/labels/cl%3Asession`, `api -X POST repos/o/a/issues/${n}/labels -f labels[]=cl:needs-human`]) assert.ok(failed.includes(call), call);
+  const done = ended('done');
+  for (const n of [2, 4]) assert.ok(done.includes(`api -X DELETE repos/o/a/issues/${n}/labels/cl%3Asession`) && !done.includes(`api -X POST repos/o/a/issues/${n}/labels -f labels[]=cl:needs-human`));
+});
+
 // The Shape run of builtin/full on issue n of o/a that ended done, its file step naming filed where given and an earlier step naming
 // earlier, settled by the watcher's end of a flow run (issues.mts flowEnded).
 let shaped = 0;
-const shapeEnded = (n, filed, earlier) => {
+const shapeEnded = (n, filed, earlier, batch) => {
   const runId = `flow-${Date.now()}-${(++shaped).toString(16).padStart(8, '0')}`;
-  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/shape', risk: 'routine', issue: n, pr: null, branch: `shape/${n}`, taskKeys: [`o/a#${n}`], chainOf: 'builtin/full', next: ['builtin/build'] });
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/shape', risk: 'routine', issue: n, pr: null, branch: `shape/${n}`, taskKeys: [`o/a#${n}`, ...(batch ? batch.issues.map((m) => `o/a#${m}`) : [])], ...(batch ? { batch } : {}), chainOf: 'builtin/full', next: ['builtin/build'] });
+  if (batch) {
+    const file = join(root, `batch-${shaped}.json`);
+    writeFileSync(file, JSON.stringify(batch.issues.map((number) => ({ number, title: `Issue ${number}`, body: `Body ${number}` }))));
+    recordArtifact(runId, { sourcePath: file, name: 'batch-issues.json', kind: 'batch-issues' });
+  }
   if (earlier) {
     appendEvent(runId, { event: 'step.started', step: 'split', kind: 'skill' });
     appendEvent(runId, { event: 'step.ended', step: 'split', outcome: 'ok', transition: 'ok', filed: earlier });
@@ -145,6 +202,22 @@ test('chain full runs shape then build: a start of builtin/full starts its Shape
   // Started once: the next poll starts no second.
   run();
   assert.equal(followers(parent).length, 1);
+  stopAll();
+}));
+
+test('batch chain: a done link of a chain goes on with its batch where its first issue does, and a batch issue no next run took goes to the owner', () => withOrigin(() => {
+  configure({ host: { maxWorkers: 3 }, repo: {} }, false);
+  const batch = { issues: [4], hardFiles: 100 };
+  const parent = shapeEnded(2, undefined, undefined, batch);
+  run();
+  assert.deepEqual(openFlowRuns().filter((r) => r.parentRunId === parent).map((r) => [r.issue, r.batch, r.taskKeys]), [[2, batch, ['o/a#2', 'o/a#4']]]);
+  stopAll();
+  writeFileSync(calls, '');
+  shapeEnded(2, [6], undefined, batch);
+  run();
+  const sent = readFileSync(calls, 'utf8').split('\n');
+  assert.ok(sent.includes('api -X POST repos/o/a/issues/4/labels -f labels[]=cl:needs-human'), 'the batch issue the split left goes to the owner');
+  assert.deepEqual(openFlowRuns().map((r) => [r.issue, r.batch]), [[6, null]]);
   stopAll();
 }));
 

@@ -407,6 +407,6 @@ function pullStart(pr: PullRequest, repo: string, n: number, base: string, poll:
 // request's head: an issue by its home, a pull request and a branch by the code repository.
 const same = (a: string | null | undefined, b: string) => (a ?? '').toLowerCase() === b.toLowerCase();
 const held = (repo: string, n: number, branch: string | null, poll: Pick<Poll, 'jobs'>, outside = false) =>
-  openFlowRuns().some((r) => (same(issueHome(r), repo) && r.issue === n) || (!outside && same(r.repo, repo) && (r.pr === n || (branch !== null && r.branch === branch))))
+  openFlowRuns().some((r) => (same(issueHome(r), repo) && (r.issue === n || r.batch?.issues.includes(n) === true)) || (!outside && same(r.repo, repo) && (r.pr === n || (branch !== null && r.branch === branch))))
   || poll.jobs.some((j) => !j.handled && ((same(homeOf(j), repo) && j.issue === n) || (!outside && same(j.repo, repo) && (j.pr === n || (branch !== null && j.branch === branch)))));
 

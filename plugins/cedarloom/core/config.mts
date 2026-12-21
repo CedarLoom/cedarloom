@@ -40,7 +40,7 @@ import { HOURS, MERGE_HOURS } from './grade.mts';
 import { actionsOf, HOST_OPEN, limitsOf, NEEDS_HUMAN, needsHumanOf, PRIORITY, rankOf, REPO_LEVELS, sessionOf, SHARED, type Limits, type NeedsHuman, type Level, type Priority, type Watch as Watched } from '../shared/order.mts';
 import { mergeSelectRules, SELECT_SCHEMA, type LayeredRule, type SelectLayer } from './flow-select.mts';
 import { globMatcher } from './glob.mts';
-import { AT_NEVER, FLOW, FLOW_RANGES, GATE_FIELDS, looser, MAX_STEPS, MODEL_ROLES, MONITOR_ROLES, POINT_NAMES, POINTS, PROGRAM, RECHECKS, RISKS, POINT_STEP_KINDS, BUILTIN_TEMPLATES, type Conflict, type Flow, type MergeStep, type ModelFloor, type PointLayer, type PointStep, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
+import { AT_NEVER, FLOW, FLOW_RANGES, GATE_FIELDS, looser, MAX_STEPS, MODEL_ROLES, MONITOR_ROLES, POINT_NAMES, POINTS, PROGRAM, RECHECKS, RISKS, POINT_STEP_KINDS, BATCH_RISKS, BUILTIN_TEMPLATES, TEMPLATE_ID, type Batch, type Conflict, type Flow, type MergeStep, type ModelFloor, type PointLayer, type PointStep, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
 import { configHome, userFolder } from './state.mts';
 
 // A role's grade, weakest first: the grade table maps each to a model and effort per agent.
@@ -162,7 +162,7 @@ const PROJECT_KEYS = ['$schema', 'priority', 'needsHuman', 'actions', 'extension
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
   ...REPO_SETTINGS.filter((k) => !['features', 'alerts', 'bench', 'providers', 'labels', 'reviewBots', 'flow'].includes(k)),
-  'flow.followUps', 'flow.recheckShare', 'flow.default', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
+  'flow.followUps', 'flow.recheckShare', 'flow.default', 'flow.batch.enabled', 'flow.batch.flow', 'flow.batch.issues', 'flow.batch.softFiles', 'flow.batch.hardFiles', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
   'providers.repository', 'providers.issues', 'providers.issueMap', ...Object.keys(LABELS).map((r) => `labels.${r}`), 'reviewBots.logins', ...RISKS.map((r) => `reviewBots.fix.${r}`),
   'bench.suites', 'bench.k', 'bench.maxTokens', 'bench.auto', 'bench.retainTrials', 'scoring.auto', 'alerts.enabled', 'alerts.fix',
   ...USER_ONLY, 'priority', ...Object.keys(MONITOR).map((k) => `monitor.${k}`),
@@ -703,7 +703,7 @@ const ownerOnly = (value: unknown, path: string, inProject: boolean) => (inProje
 // The errors of flow at path; ignored takes the project config's unknown keys (unknownKeys). Whether a project config's value is
 // tighter is checked against the layers before it on resolving.
 function flowErrors(flow: unknown, path: string, layer: PointLayer, ignored?: string[]): string[] {
-  const bad = unknownKeys(flow, path, ['gates', 'followUps', 'recheckShare', 'points', 'default', 'select', 'triggers'], ignored);
+  const bad = unknownKeys(flow, path, ['gates', 'followUps', 'recheckShare', 'points', 'default', 'select', 'triggers', 'batch'], ignored);
   if (bad.length || !isObject(flow)) return bad;
   const found = flow['followUps'] === undefined || isWhole(flow['followUps'], RANGE.followUps) ? [] : [`${path}.followUps: ${wholeRule(RANGE.followUps)}`];
   const share = flow['recheckShare'];
@@ -712,6 +712,7 @@ function flowErrors(flow: unknown, path: string, layer: PointLayer, ignored?: st
   const template = flow['default'];
   if (layer === 'project') found.push(...ownerOnly(template, `${path}.default`, true));
   else if (template !== undefined && (typeof template !== 'string' || !BUILTIN_TEMPLATES.includes(template))) found.push(`${path}.default: must be a shipped flow template: ${BUILTIN_TEMPLATES.join(', ')}`);
+  found.push(...batchErrors(flow['batch'], `${path}.batch`, layer, ignored));
   if (flow['points'] !== undefined) found.push(...pointsErrors(flow['points'], `${path}.points`, layer, ignored));
   // A project's rules pick among the templates a flow run follows; selectTemplate holds them to the owner's pick.
   found.push(...mergeSelectRules([], flow['select'], layer, (v, at, allowed) => unknownKeys(v, at, allowed, ignored), `${path}.select`).errors);
@@ -729,6 +730,27 @@ function flowErrors(flow: unknown, path: string, layer: PointLayer, ignored?: st
     for (const key of ['spec', 'securityReview'] as const) if (gate[key] !== undefined && typeof gate[key] !== 'boolean') found.push(`${at}.${key}: must be true or false`);
     found.push(...oneOf(gate['recheck'], RECHECKS, `${at}.recheck`));
   }
+  return found;
+}
+
+// The errors of flow.batch at path: the owner's settings, which a cloned repository must not set, as it would choose what its own
+// issues build together. flow is one template or chain id, or one per class that batches.
+function batchErrors(batch: unknown, path: string, layer: PointLayer, ignored?: string[]): string[] {
+  if (batch === undefined) return [];
+  if (layer === 'project') return ownerOnly(batch, path, true);
+  const bad = unknownKeys(batch, path, ['enabled', 'flow', 'issues', 'softFiles', 'hardFiles'], ignored);
+  if (bad.length || !isObject(batch)) return bad;
+  const found: string[] = [];
+  if (batch['enabled'] !== undefined && typeof batch['enabled'] !== 'boolean') found.push(`${path}.enabled: must be true or false`);
+  if (batch['issues'] !== undefined && !isWhole(batch['issues'], RANGE.batchIssues)) found.push(`${path}.issues: ${wholeRule(RANGE.batchIssues)}`);
+  for (const key of ['softFiles', 'hardFiles'] as const) if (batch[key] !== undefined && !isWhole(batch[key], RANGE.batchFiles)) found.push(`${path}.${key}: ${wholeRule(RANGE.batchFiles)}`);
+  if (isWhole(batch['softFiles'], RANGE.batchFiles) && isWhole(batch['hardFiles'], RANGE.batchFiles) && (batch['softFiles'] as number) > (batch['hardFiles'] as number)) found.push(`${path}.softFiles: must not be more than hardFiles`);
+  const id = (v: unknown) => typeof v === 'string' && TEMPLATE_ID.test(v);
+  const flow = batch['flow'];
+  if (isObject(flow)) {
+    found.push(...unknownKeys(flow, `${path}.flow`, [...BATCH_RISKS], ignored));
+    for (const r of BATCH_RISKS) if (flow[r] !== undefined && !id(flow[r])) found.push(`${path}.flow.${r}: must be a flow id, as builtin/build`);
+  } else if (flow !== undefined && !id(flow)) found.push(`${path}.flow: must be a flow id, as builtin/build, or an object with one for routine and elevated`);
   return found;
 }
 
@@ -2033,6 +2055,15 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const shared = sharedLabels(labels);
   if (shared.length) throw new Refused(shared.map((pair) => `labels: ${pair} share a name over the layers: each role needs its own`).join('\n'), 'user');
   const defaultFlow = lastOf(owners, ['flow', 'default'], FLOW.default);
+  // flow.batch from the owner layers, each field the last layer's; flow gives one id to every class or one per class, the last layer's
+  // own class first, else flow.default; softFiles never passes hardFiles.
+  const batchOf = (): Batch => {
+    const own = <K extends 'enabled' | 'issues' | 'softFiles' | 'hardFiles'>(key: K) => lastOf<Batch[K]>(owners, ['flow', 'batch', key], FLOW.batch[key]);
+    const flows = valuesIn(owners, ['flow', 'batch', 'flow']);
+    const flowOf = (risk: (typeof BATCH_RISKS)[number]) => flows.map((f) => (typeof f === 'string' ? f : isObject(f) ? f[risk] : undefined)).findLast((f): f is string => typeof f === 'string') ?? defaultFlow;
+    const hardFiles = own('hardFiles');
+    return { enabled: own('enabled'), flow: { routine: flowOf('routine'), elevated: flowOf('elevated') }, issues: own('issues'), softFiles: Math.min(own('softFiles'), hardFiles), hardFiles };
+  };
   const mergedTriggers: Record<string, TriggerSpec> = defaultTriggers(labels, defaultFlow);
   const triggerLayer = new Map<string, TriggerLayer>();
   const triggerPath = new Map<string, string>();
@@ -2077,6 +2108,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     default: defaultFlow,
     select: found.filter(({ layer }) => layer !== 'default').reduce<LayeredRule[]>((rules, { layer, settings }) => mergeSelectRules(rules, valueAt(settings, ['flow', 'select']), layer as SelectLayer, (v, at, allowed) => unknownKeys(v, at, allowed, layer === 'project' ? [] : undefined)).rules, structuredClone(FLOW.select)),
     triggers: mergedTriggers,
+    batch: batchOf(),
   };
   const given = (user['watch'] as Partial<Watch> | undefined) ?? {};
   const watch: Watch = {
@@ -2680,6 +2712,8 @@ function main() {
   const layerOf = (key: string) => result.sources[`flow.${key}`];
   console.log(`flow: followUps ${result.flow.followUps} (${layerOf('followUps')}), recheckShare ${result.flow.recheckShare} (${layerOf('recheckShare')})`);
   console.log(`flow.default: ${result.flow.default} (${layerOf('default')})`);
+  const batch = result.flow.batch;
+  console.log(`flow.batch: ${batch.enabled ? 'on' : 'off'} (${layerOf('batch.enabled')}), flow routine ${batch.flow.routine}, elevated ${batch.flow.elevated} (${layerOf('batch.flow')}), at most ${batch.issues} issues (${layerOf('batch.issues')}), soft ${batch.softFiles} (${layerOf('batch.softFiles')}) and hard ${batch.hardFiles} files (${layerOf('batch.hardFiles')})`);
   for (const [i, r] of result.flow.select.entries()) {
     const when = Object.entries(r.when).map(([k, v]) => `${k} ${(v as string[]).map(shown).join(', ')}`).join('; ') || 'any run';
     console.log(`flow.select[${i}] (${r.layer}): ${when} -> ${r.template}${r.step !== undefined ? ` at ${r.step}` : ''}`);
@@ -2917,6 +2951,13 @@ export function configSchema(): Schema {
       followUps: whole(RANGE.followUps, 'The follow-ups a pull request gets before the watcher hands it to you.', d.flow.followUps),
       recheckShare: { type: 'number', minimum: 0, maximum: 1, default: d.flow.recheckShare, description: 'The most of a pull request\'s changed lines, lockfiles left out, a new head may move and still get a recheck of the moved files in place of a full review.' },
       default: { enum: [...BUILTIN_TEMPLATES], description: 'The flow template a run follows when no rule picks another; the user and local configs set it.', default: d.flow.default },
+      batch: fields({
+        enabled: bool('true: the watcher builds related ready issues as one flow run and one pull request that closes each; a critical issue keeps its own run. Issues group by a cl:batch:<name> label or milestone first, else by the area their text names.', d.flow.batch.enabled),
+        flow: { oneOf: [pattern(TEMPLATE_ID, 'The flow template or chain id every batch follows, as builtin/build.'), fields(Object.fromEntries(BATCH_RISKS.map((r) => [r, pattern(TEMPLATE_ID, `The flow template or chain id a batch of ${r} issues follows.`)])), 'A flow id per class of the batch, its highest; a critical issue never batches.')], default: d.flow.batch.flow, description: 'The flow template or chain id a batch follows, one for every class or one per class (routine, elevated); a class that names none follows flow.default.' },
+        issues: whole(RANGE.batchIssues, 'The most issues in one batch.', d.flow.batch.issues),
+        softFiles: whole(RANGE.batchFiles, 'The files the issues of a batch name together before it takes no more issues.', d.flow.batch.softFiles),
+        hardFiles: whole(RANGE.batchFiles, 'The most files a batch may change: a run past it opens no pull request and gives its issues back.', d.flow.batch.hardFiles),
+      }, 'Batches of related ready issues; the user, owner and local configs set it.'),
       select: SELECT_SCHEMA,
       triggers: TRIGGERS_SCHEMA,
       points: fields({

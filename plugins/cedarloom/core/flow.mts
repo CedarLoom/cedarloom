@@ -39,7 +39,16 @@ export function issueRisk(body: string): Risk {
 // default: the flow template a run follows when no selection rule picks another (core/flow-plan.mts compiles it); select: those
 // rules, the later layer's first (core/flow-select.mts). recheckShare: the most of a pull request's changed lines, lockfiles left out, a
 // new head may move and still get a recheck of the moved files in place of a review (core/verdict.mts freshness).
-export type Flow = { followUps: number; recheckShare: number; gates: Record<Risk, Gate>; points: Points; default: string; select: LayeredRule[]; triggers: Record<string, TriggerSpec> };
+// batch: the watcher's grouping of related ready issues into one flow run and one pull request (watcher/batch.mts). enabled: whether it
+// groups; flow: the template or chain id each batch's run follows, per class of the batch (its highest, never critical: a critical issue
+// keeps its own run); issues: the most issues in a batch; softFiles: where a batch stops taking issues, by the files its issues name; hardFiles:
+// the most files a batch's diff may change before its run stops with no pull request. A label cl:batch:<name> (BATCH_LABEL) names a batch.
+export const BATCH_LABEL = 'cl:batch';
+export const BATCH_RISKS = ['routine', 'elevated'] as const;
+export type Batch = { enabled: boolean; flow: Record<(typeof BATCH_RISKS)[number], string>; issues: number; softFiles: number; hardFiles: number };
+export type Flow = { followUps: number; recheckShare: number; gates: Record<Risk, Gate>; points: Points; default: string; select: LayeredRule[]; triggers: Record<string, TriggerSpec>; batch: Batch };
+// The template flow.default names, and a batch's flow until a layer names one.
+const DEFAULT_TEMPLATE = 'builtin/plain';
 export const FLOW: Flow & { conflictFollowUps: number } = {
   followUps: 2,
   recheckShare: 0.25,
@@ -50,10 +59,11 @@ export const FLOW: Flow & { conflictFollowUps: number } = {
     critical: { review: 1, fixRounds: 2, recheck: 'always', spec: true, securityReview: true },
   },
   points: { ready: { before: [] }, gate: { before: [] }, followUp: { conflict: null, redCi: [] }, merge: { before: [] }, review: { before: [], findings: [] }, pr: { before: [] } },
-  default: 'builtin/plain',
+  default: DEFAULT_TEMPLATE,
   // The shipped rule, last: critical work starts on the full flow, whatever flow.default says. A run's second pick, after a step that writes, leaves it out.
   select: [{ when: { risk: ['critical'] }, template: 'builtin/build', layer: 'default' }],
   triggers: {},
+  batch: { enabled: false, flow: { routine: DEFAULT_TEMPLATE, elevated: DEFAULT_TEMPLATE }, issues: 5, softFiles: 80, hardFiles: 100 },
 };
 export const GATE_FIELDS = Object.keys(FLOW.gates.routine) as (keyof Gate)[];
 
@@ -61,6 +71,8 @@ export const FLOW_RANGES = {
   review: [0, 1] as const,
   fixRounds: [0, 5] as const,
   followUps: [0, 10] as const,
+  batchIssues: [2, 20] as const,
+  batchFiles: [1, 1000] as const,
 };
 
 // Why who's value of a gate field of risk is refused against before, the value found where from says, as the text after the value, or

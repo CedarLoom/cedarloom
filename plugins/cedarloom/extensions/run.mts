@@ -218,9 +218,11 @@ function buildScrubbedEnv(sourceEnv: NodeJS.ProcessEnv, extra: Record<string, st
 // The process group of each extension process that runs, killed when this process exits, as a watcher that a signal ends mid-poll
 // does: the group was started detached, so it would outlive its timeout.
 const live = new Set<number>();
-process.on('exit', () => {
+// Kills the process group of each extension process that runs: each run then ends with its signal, after its own clean-up.
+export function stopExtensionRuns() {
   for (const group of live) { try { process.kill(-group, 'SIGKILL'); } catch { /* the group already ended */ } }
-});
+}
+process.on('exit', stopExtensionRuns);
 
 // Kills a long-running action's group once the process that started it is gone: SIGKILL runs no exit handler. It ends when the group does.
 // shortcut: it polls each second, so a group ends within about 2 seconds of the kill, and a reused parent pid keeps it alive until the group ends.
@@ -612,6 +614,10 @@ function providerSchema(capability: ProviderCapability, subcommand: string, part
   return isObject(schema) ? schema : undefined;
 }
 
+// The capabilities whose subcommand gets its JSON argument as the path of a file holding it (mode 0600, in a folder of mode 0700 that
+// the run removes after): a batch's prompts can pass the size an argument may have.
+const INPUT_IN_FILE: readonly ProviderCapability[] = ['batch'];
+
 // Verifies approval, folder integrity, provider capability and settings, then runs one declared provider with subcommandArgs in the
 // ext run environment and validates its JSON output against core's schema of the capability's subcommand.
 export async function runExtensionProvider(
@@ -658,7 +664,17 @@ export async function runExtensionProvider(
   const realProgram = verifyExecutableInFolder(verified.realFolder, verified.commit, verified.localGit, argv[0]!);
   const settings = readExtensionSettings(verified.realStore, id, verified.manifest);
   const label = `extension ${id} provider ${providerName}`;
-  const res = await spawnExtensionProcess(label, verified.realFolder, realProgram, [...argv.slice(1), ...subcommandArgs], settings, { timeoutMs, maxOutputBytes, env });
+  const dir = inputSchema && INPUT_IN_FILE.includes(capability) ? mkdtempSync(join(tmpdir(), 'cedarloom-provider-')) : undefined;
+  let res: RawProcessResult;
+  try {
+    let args = subcommandArgs;
+    if (dir) {
+      const inputFile = resolve(dir, 'input.json');
+      writeFileSync(inputFile, subcommandArgs[1]!, { flag: 'wx', mode: 0o600 });
+      args = [subcommand, inputFile];
+    }
+    res = await spawnExtensionProcess(label, verified.realFolder, realProgram, [...argv.slice(1), ...args], settings, { timeoutMs, maxOutputBytes, env });
+  } finally { if (dir) rmSync(dir, { recursive: true, force: true }); }
 
   if (res.signal === null && res.code === 3 && capability === 'session' && (subcommand === 'start' || subcommand === 'continue')) {
     const clean = res.stderr ? escapeLines(res.stderr) : 'refused start';
