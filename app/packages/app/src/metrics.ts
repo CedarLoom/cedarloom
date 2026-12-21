@@ -1,4 +1,13 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname } from 'node:path';
 import { z } from 'zod';
 
@@ -51,15 +60,20 @@ export const metricsFile = (file: string, now: () => Date, fail: (error: unknown
     if (!failed) fail(error);
     failed = true;
   };
-  // shortcut: a line another app process appends between this read and the rename is lost; lock the file once two apps share one.
+  // shortcut: a line another app process appends between the size check and the rename is lost; lock the file once two apps share one.
   const trim = (): void => {
     appended = 0;
-    writeFileSync(`${file}.tmp`, `${newest(readFileSync(file, 'utf8')).join('\n')}\n`);
-    renameSync(`${file}.tmp`, file);
+    const text = readFileSync(file, 'utf8');
+    // Its own temporary file, so two apps that trim at once do not write one; private, as the metrics file is.
+    const temp = `${file}.${String(process.pid)}.tmp`;
+    writeFileSync(temp, `${newest(text).join('\n')}\n`, { mode: 0o600 });
+    // Another app process that appended since the read leaves its line to the next trim, not to this rename.
+    if (statSync(file).size !== Buffer.byteLength(text)) return rmSync(temp);
+    renameSync(temp, file);
   };
   // Cut back at the start too, so an app that restarts before it appends TRIM_EVERY lines does not let the file grow.
   try {
-    mkdirSync(dirname(file), { recursive: true });
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
     if (existsSync(file)) trim();
   } catch (error) {
     failing(error);
@@ -67,7 +81,7 @@ export const metricsFile = (file: string, now: () => Date, fail: (error: unknown
   return {
     record: (measure) => {
       try {
-        appendFileSync(file, `${JSON.stringify({ at: now().toISOString(), ...measure })}\n`);
+        appendFileSync(file, `${JSON.stringify({ at: now().toISOString(), ...measure })}\n`, { mode: 0o600 });
         if (++appended < TRIM_EVERY) return;
         trim();
         failed = false;

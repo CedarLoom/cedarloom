@@ -6,7 +6,8 @@ import { ERRORS } from './api.ts';
 import type { Metrics } from './metrics.ts';
 
 // A stream stays open until its client leaves, so its time says nothing of the server; the report of a measure is no route to time.
-const UNTIMED = new Set(['/api/events', '/api/live/runs/:runId/log', '/api/metrics']);
+const untimed = (route: string, method: string): boolean =>
+  route === '/api/events' || route === '/api/live/runs/:runId/log' || (route === '/api/metrics' && method === 'POST');
 
 /** Records each API route's latency by its route pattern, never its path, so the values in a path stay out of the file. */
 export const timeRoutes = (app: FastifyInstance, metrics: Metrics): void => {
@@ -14,7 +15,7 @@ export const timeRoutes = (app: FastifyInstance, metrics: Metrics): void => {
   app.addHook('onListen', async () => metrics.record({ kind: 'startup', ms: Math.round(performance.now()) }));
   app.addHook('onResponse', async (req, reply) => {
     const route = req.routeOptions.url;
-    if (route?.startsWith('/api/') !== true || UNTIMED.has(route)) return;
+    if (route?.startsWith('/api/') !== true || untimed(route, req.method)) return;
     metrics.record({ kind: 'route', route, status: reply.statusCode, ms: Math.round(reply.elapsedTime) });
   });
 };
