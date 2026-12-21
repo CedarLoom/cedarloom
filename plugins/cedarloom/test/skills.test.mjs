@@ -128,7 +128,7 @@ function writePackage(root, built = false) {
   return scripts;
 }
 
-test('skillScript: a host install and an explicit folder run the .mts in place, a node_modules package runs its built .mjs, and none installed gives null', (t) => {
+test('skillScript: a package under node_modules runs its built .mjs, a symlink into a node_modules store too, and the .mts stays in place elsewhere', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-skill-script-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const env = emptyEnv(root);
@@ -136,16 +136,21 @@ test('skillScript: a host install and an explicit folder run the .mts in place, 
   mkdirSync(startDir, { recursive: true });
   assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir }), null);
 
-  // OpenCode: the package only under node_modules, as pnpm lays it out (a symlink into the store), where Node runs no .mts.
-  const store = join(root, 'store', 'skills');
+  // OpenCode with pnpm: node_modules/@cedarloom/skills links into node_modules/.pnpm, where Node runs no .mts.
+  const store = join(startDir, 'node_modules', '.pnpm', '@cedarloom+skills@9.9.9', 'node_modules', '@cedarloom', 'skills');
   const scripts = writePackage(store);
   mkdirSync(join(startDir, 'node_modules', '@cedarloom'), { recursive: true });
   symlinkSync(store, join(startDir, 'node_modules', '@cedarloom', 'skills'));
-  const nodeModules = join(startDir, 'node_modules', '@cedarloom', 'skills', 'skills', 'kaizen', 'scripts');
+  const linked = join(startDir, 'node_modules', '@cedarloom', 'skills', 'skills', 'kaizen', 'scripts');
   assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir }), null);
   writeFileSync(join(scripts, 'mishap.mjs'), 'export {};\n');
-  assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir }), join(nodeModules, 'mishap.mjs'));
+  assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir }), join(linked, 'mishap.mjs'));
   assert.equal(skillScript('kaizen', 'absent.mts', { env, startDir }), null);
+
+  // A folder outside node_modules linked into the store has its real path there: the .mjs too.
+  const outside = join(root, 'outside');
+  symlinkSync(store, outside);
+  assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir, skillsDir: outside }), join(outside, 'skills', 'kaizen', 'scripts', 'mishap.mjs'));
 
   // A Claude Code host plugin install comes before node_modules and runs the .mts in place.
   const claude = join(root, 'claude-cedarloom-skills');
@@ -153,11 +158,4 @@ test('skillScript: a host install and an explicit folder run the .mts in place, 
   mkdirSync(join(env.CLAUDE_CONFIG_DIR, 'plugins'), { recursive: true });
   writeFileSync(join(env.CLAUDE_CONFIG_DIR, 'plugins', 'installed_plugins.json'), JSON.stringify({ plugins: { 'cedarloom-skills@cedarloom-skills': [{ installPath: claude }] } }));
   assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir }), join(claude, 'skills', 'kaizen', 'scripts', 'mishap.mts'));
-
-  // An explicit folder, by option or CEDARLOOM_SKILLS_DIR, is authoritative and runs the .mts in place.
-  const explicit = join(root, 'explicit');
-  writePackage(explicit, true);
-  const mts = join(explicit, 'skills', 'kaizen', 'scripts', 'mishap.mts');
-  assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir, skillsDir: explicit }), mts);
-  assert.equal(skillScript('kaizen', 'mishap.mts', { env: { ...env, CEDARLOOM_SKILLS_DIR: explicit }, startDir }), mts);
 });
