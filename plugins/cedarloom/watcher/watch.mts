@@ -856,7 +856,8 @@ const listed = (files: string[], tree: [string, () => string][], paths: string[]
 export function ownerFiles(owned: OwnerLists, files: string[], tree: [string, () => string][]): [OwnerKind, string[]][] {
   return OWNER_KIND_NAMES.map((kind): [OwnerKind, string[]] => {
     const { paths, names, containers } = OWNER_KINDS[kind];
-    const allowed = listed(files, tree, owned[kind].allow);
+    // An allow entry names the files at or under it and follows no link: a link would let it release files it does not name.
+    const allowed = listed(files, [], owned[kind].allow);
     return [kind, [...new Set([...listed(files, tree, paths, names, containers).filter((f) => !allowed.includes(f)), ...listed(files, tree, owned[kind].block)])]];
   }).filter(([, held]) => held.length);
 }

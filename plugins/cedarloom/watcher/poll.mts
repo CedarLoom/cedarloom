@@ -19,7 +19,7 @@ import { BRANCH, keep, RATE_LIMIT } from './policy.mts';
 import { authorLogin, writers } from './precheck.mts';
 import { agentPost } from './thread.mts';
 import { levelAt, levelFor, type Action, type LabelRole } from '../core/config.mts';
-import { OWNER_KIND_NAMES, type OwnerKind } from './owner-paths.mts';
+import { blockedPaths, OWNER_KIND_NAMES, type OwnerKind } from './owner-paths.mts';
 import { alertTask, issueText, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type OpenPr } from './alerts.mts';
 import { type Taken } from './choices.mts';
 import { limitsOf, sessionOf } from './order.mts';
@@ -311,7 +311,7 @@ function reviewGate(repo: string, clone: () => string, pr: Pr, cfg: Config, poll
   const at = { headSha: head, baseSha: git('merge-base', head, base).trim() };
   let links: [string, () => string][] | string | undefined;
   // Without the base's links every moved file counts as sensitive.
-  const sensitive = (files: string[]) => { links ??= baseLinks(repo, base); return typeof links === 'string' ? files : sensitiveFiles(files, cfg.sensitivePaths, links); };
+  const sensitive = (files: string[]) => { links ??= baseLinks(repo, base); return typeof links === 'string' ? files : sensitiveFiles(files, [...cfg.sensitivePaths, ...blockedPaths(cfg.ownerPaths)], links); };
   const found = standing(verdicts, { treeSha: git('rev-parse', `${head}^{tree}`).trim(), baseSha: at.baseSha }, gate.review, (v) => freshness(git, v, at, { recheckShare: cfg.flow.recheckShare, sensitive }));
   const ancestor = (commit: string) => { try { git('merge-base', '--is-ancestor', commit, head); return true; } catch { return false; } };
   return { standing: !found.valid && found.recheck && !ancestor(found.recheck.since) ? { ...found, recheck: null } : found, fixRounds: gate.fixRounds };
@@ -799,7 +799,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   const redHeads = (branch: string, head: string) => {
     const left = redOpen.filter((r) => r.branch === branch).flatMap((r) => mergeHead(r) ?? []);
     if (!left.length || left.includes(head) || defaultHead === null) return left;
-    try { return ownSince(hookFreeGit(clone()), repo, branch, head, left, defaultHead.oid, cfg.sensitivePaths) ? [...left, head] : left; } catch (e) {
+    try { return ownSince(hookFreeGit(clone()), repo, branch, head, left, defaultHead.oid, [...cfg.sensitivePaths, ...blockedPaths(cfg.ownerPaths)]) ? [...left, head] : left; } catch (e) {
       note(poll, `${repo} ${branch}`, `head ${head.slice(0, 7)} not compared with the heads its red fix left: ${message(e)}`, 'warn');
       return left;
     }
@@ -1244,7 +1244,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
               // row, any other by the merge row.
               if (taken !== null) {
                 line += `; ${cfg.needsHuman === 'never' ? 'needsHuman never' : 'actions'} took the merge past ${taken}`;
-                mergedAtNever({ repo, n: pr.number, kind: taken === hold.taken && hold.took.every((a) => a === 'sensitivePaths') ? 'sensitive merge' : taken === hold.taken && hold.took.every(isOwnerKind) ? 'owner-path merge' : taken === hold.taken && hold.took.every((a) => a === 'dependencies') ? 'dependency merge' : 'merge', ask: 'never', reason: taken, ...(taken === hold.taken && hold.took.every(isOwnerKind) ? { action: hold.took.find((a) => cfg.answers[a].critical === 'notify') ?? hold.took[0] } : {}) }, `${TOOK} the merge instead of asking: ${taken}. Review it yourself.`, (e) => note(poll, `${at} needsHuman never comment`, `not posted: ${message(e)}`, 'warn'));
+                mergedAtNever({ repo, n: pr.number, kind: taken === hold.taken && hold.took.every((a) => a === 'sensitivePaths') ? 'sensitive merge' : taken === hold.taken && hold.took.every(isOwnerKind) ? 'owner-path merge' : taken === hold.taken && hold.took.every((a) => a === 'dependencies') ? 'dependency merge' : 'merge', ask: 'never', reason: taken, ...(taken === hold.taken && hold.took.some(isOwnerKind) ? { action: hold.took.find((a) => cfg.answers[a].critical === 'notify') ?? hold.took[0] } : {}) }, `${TOOK} the merge instead of asking: ${taken}. Review it yourself.`, (e) => note(poll, `${at} needsHuman never comment`, `not posted: ${message(e)}`, 'warn'));
               }
               // A release pull request merges by the release row alone, which notify lists among the choices.
               if (isRelease(pr)) {

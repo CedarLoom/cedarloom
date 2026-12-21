@@ -888,7 +888,6 @@ test('guard: a session changes no owner setting: config set of one outside the p
   for (const command of [
     'cedarloom config set needsHuman never',
     'cedarloom config set actions.removals allow',
-    'cedarloom config set actions.ciPaths allow',
     `cedarloom config set ownerPaths.ciPaths.allow '[".github/workflows"]'`,
     `cedarloom config set levels '{"mine":{"merge":"allow"}}'`,
     'cedarloom config set --scope local merge true',

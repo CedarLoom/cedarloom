@@ -25,7 +25,7 @@ process.env.PATH = `${bin}${delimiter}${process.env.PATH}`;
 
 const { mergedAtNever } = await import('../watcher/poll.mts');
 const { defaulted } = await import('../watcher/ends.mts');
-const { readChoices } = await import('../watcher/choices.mts');
+const { readChoices, rowOfTaken } = await import('../watcher/choices.mts');
 
 // The lines choices.jsonl holds, each without its time.
 const lines = () => readChoices(file).map(({ at, ...line }) => {
@@ -65,4 +65,10 @@ test('choices record: a defaulted sensitive-path pull request writes a line with
     { task: 'o/a#20', reason: 'sensitive paths b.txt', ask: 'never', asks: 'critical', choice: 'merge', url: 'https://github.com/o/a/pull/20#issuecomment-6', risk: 'critical' },
     { task: 'o/a#21', reason: 'sensitive paths b.txt', ask: 'never', asks: 'critical', choice: 'merge', url: null, risk: 'critical' },
   ]);
+});
+
+test('choices record: a merge past an owner-only kind is read at that kind\'s row, also among other reasons', () => {
+  assert.deepEqual(rowOfTaken({ kind: 'owner-path merge', ask: 'never', action: 'trustPaths' }), ['trustPaths', 'critical']);
+  assert.deepEqual(rowOfTaken({ kind: 'merge', ask: 'never', action: 'ciPaths' }), ['ciPaths', 'critical']);
+  assert.deepEqual(rowOfTaken({ kind: 'merge', ask: 'never' }), ['merge', 'critical']);
 });

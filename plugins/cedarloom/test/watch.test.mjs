@@ -365,6 +365,11 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   assert.equal(mergeHold([...flow, ...billing.slice(0, 1)], [], [], ['src/billing'], held(lists('never'), 'critical')).owner, 'sensitive paths .github/workflows/ci.yml, src/billing/pay.ts');
   assert.equal(mergeHold([...flow, ...billing.slice(0, 1)], [], [], ['src/billing'], held(lists('critical'), 'never')).owner, 'sensitive paths .github/workflows/ci.yml, src/billing/pay.ts');
   assert.equal(mergeHold([file("src/it's.ts")], [], [], [], held(lists('never'), 'never')).owner, "sensitive paths src/it's.ts");
+  // An allow entry follows no link of the base: a link under it to the root or a folder of another file releases nothing.
+  const upLink = [['docs/up', () => '..']];
+  const docsOpen = lists('always', { ciPaths: { allow: ['docs'] } });
+  assert.equal(mergeHold([file('.github/workflows/release.yml')], upLink, [], [], held(docsOpen)).owner, 'sensitive paths .github/workflows/release.yml');
+  assert.equal(mergeHold([file('.gitlab/CODEOWNERS')], [], [], [], held(lists('always', { ciPaths: { level: 'never' } }))).owner, 'sensitive paths .gitlab/CODEOWNERS');
   // The CLI's list of held files follows the same rows.
   assert.deepEqual(heldFiles(['.github/workflows/ci.yml', 'plugins/cedarloom/watcher/merge.mts', 'src/billing/pay.ts', 'src/a.ts'], ['src/billing'], lists('always', { ciPaths: { level: 'never' } }), []), ['plugins/cedarloom/watcher/merge.mts', 'src/billing/pay.ts']);
   // Each row its own: the sensitive paths taken past at never, the weakened tests still the owner's where the merge row asks.

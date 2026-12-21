@@ -104,7 +104,7 @@ export function readPolledPulls(): PolledPulls | null {
     const bucket: PolledBucket = { repo, polled: entry['polled'], prs: [] };
     if (typeof entry['merge'] === 'boolean') bucket.merge = entry['merge'];
     if (Array.isArray(entry['sensitivePaths']) && entry['sensitivePaths'].every((s) => typeof s === 'string')) bucket.sensitivePaths = entry['sensitivePaths'];
-    if (isObject(entry['ownerPaths'])) bucket.ownerPaths = entry['ownerPaths'] as Record<string, OwnerList>;
+    if (isObject(entry['ownerPaths']) && Object.values(entry['ownerPaths']).every((l) => isObject(l) && typeof l['level'] === 'string' && Array.isArray(l['allow']) && Array.isArray(l['block']))) bucket.ownerPaths = entry['ownerPaths'] as Record<string, OwnerList>;
     if (Array.isArray(entry['reviewBots']) && entry['reviewBots'].every((s) => typeof s === 'string')) bucket.reviewBots = entry['reviewBots'];
     fresh.set(repo.toLowerCase(), bucket);
   }
@@ -363,7 +363,7 @@ function repoConfig(repo: string): Promise<Resolved> {
 }
 const mergeOn = async (repo: string) => (await repoConfig(repo)).merge;
 // The changed files that bring a removed needs-human label back: the watcher's merge gate labels a pull request again while it changes one
-// (sensitiveFiles in the plugin's watcher/watch.mts, through its script). null where it never does: no label, from a fork or
+// (heldFiles in the plugin's watcher/watch.mts, through its script). null where it never does: no label, from a fork or
 // release-please, or merge off.
 // shortcut: the changed files by path, and no links of the base followed; read them as the watcher does (the comparison and the base's
 // tree) once a missed hold shows.

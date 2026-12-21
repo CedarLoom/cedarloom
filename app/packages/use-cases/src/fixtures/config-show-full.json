@@ -275,6 +275,14 @@
   "mode": "here",
   "merge": true,
   "sensitivePaths": [],
+  "ownerPaths": {
+    "ciPaths": { "allow": [], "block": [] },
+    "hookPaths": { "allow": [], "block": [] },
+    "gatePaths": { "allow": [], "block": [] },
+    "trustPaths": { "allow": [], "block": [] },
+    "providerPaths": { "allow": [], "block": [] },
+    "supplyChainPaths": { "allow": [], "block": [] }
+  },
   "hotFiles": [],
   "trustedAuthors": ["coderabbitai[bot]", "dependabot[bot]"],
   "dispatchWorkflows": [],

@@ -17,6 +17,7 @@ import { resolveConfig } from '../../../core/config.mts';
 import { branchDiffs, hookFreeGit } from '../../../core/git.mts';
 import { help } from '../../../core/help.mts';
 import { ownerOnly, unsafe } from '../../../watcher/merge-checks.mts';
+import { blockedPaths } from '../../../watcher/owner-paths.mts';
 import { escaped, OWNER_ONLY, OWNER_ONLY_NAMES } from '../../../watcher/policy.mts';
 
 const PROSE = new Set(['.md', '.markdown', '.rst', '.adoc']);
@@ -110,7 +111,8 @@ function main(args: string[]): number {
   }
   if (!why.size) { console.log('no change'); return 1; }
 
-  const { sensitivePaths } = resolveConfig({ project: top });
+  const resolved = resolveConfig({ project: top });
+  const sensitivePaths = [...resolved.sensitivePaths, ...blockedPaths(resolved.ownerPaths)];
   // The checkout's links, read only when a lookup passes one.
   const tree: Tree = git('ls-files', '-s', '-z').split('\0').filter((e) => e.startsWith('120000 ')).map((e) => {
     const [meta = '', path = ''] = e.split('\t');
