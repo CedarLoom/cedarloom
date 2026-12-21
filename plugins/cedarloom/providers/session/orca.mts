@@ -8,7 +8,7 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { agent, workerOf, type Agent, type Worker } from '../agent/contract.mts';
 import { MAX_RESET_MS } from '../agent/usage.mts';
-import { capabilitiesAgent, checkReads, continuedBrief, git, inside, otherHolder, realOr, mergeArg, mergeInto, NUDGE, quoted, stateDir, workerEnv, workerSettings } from './plain.mts';
+import { capabilitiesAgent, checkReads, continuedBrief, git, inside, otherHolder, realOr, mergeArg, mergeInto, NUDGE, quoted, refuseUnloaded, stateDir, workerEnv, workerSettings } from './plain.mts';
 import { clearRun, FLOW_DRAFT, PR_FIELDS, readBrief, readResult, RESULT, type Result } from './worker-files.mts';
 import { createdSince, jobContainers, removeContainers } from './containers.mts';
 import { JOB_ID } from './process.mts';
@@ -194,7 +194,7 @@ function excludeFiles(repo: string) {
 const worktreeName = (repo: string, branch: string, job: string) =>
   [basename(repo).toLowerCase().replace(/[^a-z0-9_-]/g, '').replace(/^[-_]+/, ''), /(?:^|\/)(\d+)(?=-|\/|$)/.exec(branch)?.[1], job.slice(0, 8)].filter(Boolean).join('-');
 
-// Writes a Claude Code worker's settings to SETTINGS in the worktree, replacing the job's earlier copy. The worktree is the branch's: a tracked file there, or a link at .claude, is refused.
+// Writes a Claude Code worker's settings to SETTINGS in the worktree, replacing the job's earlier copy, and refuses a start that would not load CedarLoom with them. The worktree is the branch's: a tracked file there, or a link at .claude, is refused.
 function writeSettings(worktree: string, reads: string[] = []) {
   if (git(worktree, 'ls-files', '--', SETTINGS)) throw new Error(`the branch tracks ${SETTINGS}, where the worker settings go`);
   const settings = `${JSON.stringify(workerSettings(worktree, [], undefined, undefined, reads), null, 2)}\n`;
@@ -203,6 +203,7 @@ function writeSettings(worktree: string, reads: string[] = []) {
   if (!lstatSync(folder).isDirectory()) throw new Error('.claude in the worktree is no folder');
   rmSync(join(worktree, SETTINGS), { force: true });
   writeFileSync(join(worktree, SETTINGS), settings, { flag: 'wx' });
+  refuseUnloaded(worktree, null, []);
 }
 
 // Removes the worker settings from a worktree its caller keeps: only a file in a real .claude folder, so a link there sends no removal
@@ -229,7 +230,8 @@ function launch(job: Job, worker: Worker, brief: string) {
 function workerFrom(values: { agent?: string | undefined; 'permission-mode'?: string | undefined; model?: string | undefined; effort?: string | undefined }) {
   const worker = workerOf(values);
   refuseOpenCode(worker.agent);
-  agent(worker.agent).refuseUntrustedHooks?.();
+  const { refuseUntrustedHooks, refuseHooksOff } = agent(worker.agent);
+  (refuseUntrustedHooks ?? refuseHooksOff)?.();
   if (worker.mode !== undefined) console.error(`--permission-mode ${worker.mode} is ignored: Orca's agent permission setting applies`);
   return worker;
 }
