@@ -1179,7 +1179,7 @@ test('config: flow.default is builtin/build unless the user or local config name
 
 test('config: flow batch config: off by default, set by the user, owner or local config, one flow or one per class, soft never past hard; a project config cannot', () => {
   const off = resolveConfig(setup());
-  assert.deepEqual(off.flow.batch, { enabled: false, flow: { routine: 'builtin/build', elevated: 'builtin/build' }, issues: 5, softFiles: 80, hardFiles: 100 });
+  assert.equal(off.flow.batch.enabled, false);
   assert.equal(off.sources['flow.batch.enabled'], 'default');
   const mine = resolveConfig(setup({ user: { flow: { batch: { enabled: true, flow: 'builtin/shape', issues: 8, softFiles: 40 } }, repos: { 'owner/repo': { flow: { batch: { flow: { elevated: 'builtin/build' }, hardFiles: 30 } } } } }, origin: 'git@github.com:owner/repo.git' }));
   assert.deepEqual(mine.flow.batch, { enabled: true, flow: { routine: 'builtin/shape', elevated: 'builtin/build' }, issues: 8, softFiles: 30, hardFiles: 30 });

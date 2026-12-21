@@ -49,6 +49,7 @@ import { outsideTrust, threadText, workerRules } from './ready.mts';
 import type { Status } from '../providers/session/contract.mts';
 import { refOf } from './queue.mts';
 import { doneItems, size } from '../skills/workflow/scripts/text.mts';
+import { sizeOfAll } from './batch.mts';
 import { checkStates } from '../core/merge.mts';
 import { ownerOnly, unsafe } from './merge-checks.mts';
 import { CHECK_DEFINITION_NAMES, CHECK_DEFINITIONS, escaped } from '../core/policy.mts';
@@ -173,8 +174,8 @@ const bodyOf = (state: RunState) => {
   const art = state.artifacts.find((a) => a.kind === ISSUE_BODY);
   return art ? readArtifact(state.runId, art.id).toString('utf8') : '';
 };
-// The size the run's issue body names (text.mts size), null where it names none.
-const issueSize = (state: RunState) => size(bodyOf(state));
+// The size the run's issue body names (text.mts size), for a batch the largest of its issues' (batch.mts sizeOfAll), null where it names none.
+const issueSize = (state: RunState) => sizeOfAll([bodyOf(state), ...batchIssuesOf(state).map((i) => i.body)].map(size));
 // Where the run's issue lives: its outside tracker, else the run's repository.
 export const issueHome = (state: Pick<RunState, 'repo' | 'tracker'>) => state.tracker ?? state.repo ?? '';
 // The issues a run builds: its issue first, then the others of its batch; none for a run of no issue.
@@ -580,7 +581,7 @@ function contextArgs(runId: string, state: RunState, context: string | null): { 
     const art = state.artifacts.find((a) => a.kind === ISSUE_BODY);
     if (!art) throw new Error('the run recorded no issue body');
     const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-flow-'));
-    writeFileSync(join(tmp, 'issue.md'), readArtifact(runId, art.id));
+    writeFileSync(join(tmp, 'issue.md'), checkBodyOf(state, readArtifact(runId, art.id).toString('utf8')));
     return { args: [join(tmp, 'issue.md')], tmp };
   }
   return { args: [], tmp: null };
@@ -1598,7 +1599,7 @@ function briefOf({ state, step, place, occurrence, tree }: AgentStep, thread: st
       : hand ? `- Commit your work in the worktree, then push it: \`git push origin HEAD:refs/heads/${hand}\`, a fast-forward, never a force push. The run takes its work from there. Push no other branch and open no pull request: the flow's later steps do.`
       : "- Commit your work in the worktree. Push nothing and open no pull request: the flow's later steps do.",
     ...(handsOn ? [`- Build alone: take no review, fix or pull request step, which the run's later steps take. Last, run the project's changed-files check${skill === null ? '' : " as the skill's pull request step does"}, \`node ${join(PLUGIN, 'skills', 'workflow', 'scripts', 'gate.mts')} --risk ${state.risk} --changed origin/${baseBranch} -- <check command>\`, and fix what fails; a gate that still fails ends the step with that reason.`] : []),
-    ...(authors(state, step, tree) ? [`- ${step.role === 'build' ? 'Write' : 'Where your fix changes what it says, write anew, with every field,'} the pull request's text the run opens its pull request with: \`${PR_FIELDS}\` in the worktree, \`{"title": "<its title, by the project's commit convention>", "fields": {<the fields \`node ${TEXT} pr\` prints for the repository's template, each section's heading with its text>}}\`, filled ${skill === null ? '' : "as the skill's pull request step fills them, "}with ${state.repo !== null && state.issue !== null ? `${issuesOf(state).map((n) => `\`${closingOf(state, n)}\``).join(', ')} each as a line of its own, each Done when item of ${state.batch === null ? 'the issue' : 'each issue, in the order the Batch line names them, one row per item,'} met or not met with its evidence,` : 'the task\'s own lines'} and the Merge risk lines; \`node ${TEXT} pr <fields file> <out file>${state.issue === null ? '' : ' --issue <issue body file>'}\` checks them. The watcher fills the template from them in its own clone; fields it refuses fail the step.`] : []),
+    ...(authors(state, step, tree) ? [`- ${step.role === 'build' ? 'Write' : 'Where your fix changes what it says, write anew, with every field,'} the pull request's text the run opens its pull request with: \`${PR_FIELDS}\` in the worktree, \`{"title": "<its title, by the project's commit convention>", "fields": {<the fields \`node ${TEXT} pr\` prints for the repository's template, each section's heading with its text>}}\`, filled ${skill === null ? '' : "as the skill's pull request step fills them, "}with ${state.repo !== null && state.issue !== null ? `${issuesOf(state).map((n) => `\`${closingOf(state, n)}\``).join(', ')} each as a line of its own, each Done when item of ${state.batch === null ? 'the issue' : 'each issue, in the order the Batch line names them, one row per item,'} met or not met with its evidence,` : 'the task\'s own lines'} and the Merge risk lines; \`node ${TEXT} pr <fields file> <out file>${state.issue === null || state.batch !== null ? '' : ' --issue <issue body file>'}\` checks them${state.batch === null ? '' : ' without the issue, since the watcher checks the rows against the Done when items of every issue of the batch'}. The watcher fills the template from them in its own clone; fields it refuses fail the step.`] : []),
     "- Leave the worktree's git folder as it is: its config, hooks and info files. A change there ends the run.",
     ...(REVIEWS.has(step.role ?? '') ? [`- Record each reviewer's verdict on the worktree's head as the workflow skill's review step does (\`review.mts verdict\`, into \`${VERDICTS}\`): the run goes on by the standing of its verdicts with yours, as the watcher's review gate judges a pull request, and a void one fails the step.`] : []),
     `- Last, write \`.cedarloom/result.json\` in the worktree: \`{"summary": "<one line: what you did>"${step.kind === 'merge' && step.strategy === 'pick' ? ', "selectedIndex": <the index you pick>' : ''}, "reason": null}\`, with the summary and any other field the step's text above asks for, or a reason and no summary when you could not do the step, which fails it.`,

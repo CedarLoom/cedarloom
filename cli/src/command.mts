@@ -495,10 +495,10 @@ export function parse(argv: string[]): Command {
       count(3);
       return { name: 'merge', on: second === 'on', repo: repoArg(third) };
     case 'batch': {
-      if (second === undefined || (second === '--json' && argv.length === 2) || (second === 'list' && argv.length === 2)) return { name: 'batch', json: second === '--json' };
+      if (second === undefined || (second === '--json' && argv.length === 2)) return { name: 'batch', json: second === '--json' };
       if (second === 'drop' && third !== undefined) { count(3); if (!ISSUE.test(third)) throw new Usage(`not an issue as owner/repo#number: ${third}`); return { name: 'batch drop', issue: third }; }
       const issues = argv.slice(2);
-      if (second !== 'start' || issues.length < 2 || !issues.every((i) => ISSUE.test(i))) throw new Usage('batch [list] [--json] | batch start <owner/repo#n> <owner/repo#n>... | batch drop <owner/repo#n>');
+      if (second !== 'start' || issues.length < 2 || !issues.every((i) => ISSUE.test(i))) throw new Usage('batch [--json] | batch start <owner/repo#n> <owner/repo#n>... | batch drop <owner/repo#n>');
       return { name: 'batch start', issues };
     }
     case 'queue': {

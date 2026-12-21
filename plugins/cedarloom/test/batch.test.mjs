@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FLOW } from '../core/flow.mts';
-import { groupBatches } from '../watcher/batch.mts';
+import { groupBatches, sizeOfAll } from '../watcher/batch.mts';
 
 const batch = { ...FLOW.batch, enabled: true };
 const issue = (number, files, extra = {}) => ({ number, labels: [], milestone: null, files, risk: 'routine', blockers: [], ...extra });
@@ -44,4 +44,11 @@ test('batch group: an issue joins only after its blockers are in the batch; one 
   ];
   assert.deepEqual(plan(issues), [[2, 5, 1]]);
   assert.deepEqual(plan([issue(1, ['a/1.ts'], { blockers: ['#2'] }), issue(2, ['b/2.ts']), issue(3, ['a/3.ts'])]), []);
+});
+
+test('batch group: a batch builds at the largest size of its issues', () => {
+  assert.equal(sizeOfAll(['S', 'S']), 'S');
+  assert.equal(sizeOfAll(['S', 'M']), 'M');
+  assert.equal(sizeOfAll(['S', null]), null);
+  assert.equal(sizeOfAll(['M', 'L']), null);
 });

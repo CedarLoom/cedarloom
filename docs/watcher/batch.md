@@ -26,13 +26,13 @@ An issue joins a batch only while the batch holds fewer than `issues` issues and
 
 A batch starts as its first issue does: it takes that issue's turn in the start order and one worker slot, and the files of all its issues count in the area limits. Its other issues wait with it, with the reason `batched with #<first>`.
 
-At its start the watcher reads each issue again. One no longer open, ready, unclaimed, written by a trusted author, or now critical stays out and starts alone later; the others run as a batch where two or more remain.
+At its start the watcher reads each issue again. One no longer open, ready, unclaimed, written by a trusted author, now critical or held by the owner's `ready.before` steps stays out and starts alone later, and so does each issue that waits for it as a blocker; the others run as a batch where two or more remain. A batch's first issue held for a reason of its own (a `ready.before` step, a size with no runnable candidate, a missing flow template) starts alone from then on, and the other issues group without it.
 
 ## The run
 
-The run's brief names every issue and holds each issue's trusted thread. The pull request's text is checked against the Done when items of all issues together, one row each. A diff of more than `hardFiles` files opens no pull request: the step fails, and the run ends failed.
+The run's brief names every issue and holds each issue's trusted thread. The build runs at the largest Size of its issues (`S` only where all name `S`). A script step with the `issue-body` context gets the Done when items of all issues; one with the `issue` context reads the first issue only. The pull request's text is checked against the Done when items of all issues together, one row each. A diff of more than `hardFiles` files opens no pull request: the step fails, and the run ends failed.
 
-A flow that is a chain (`builtin/full`: shape, then build) carries the batch to its next run: the run that follows the first issue's shape builds the batch's other issues too. A batch issue that no next run takes (the shape split the first issue into other issues, say) goes to you with `cl:needs-human`.
+A flow that is a chain (`builtin/full`: shape, then build) carries the batch to its next run: the run that follows the first issue's shape builds the batch's other issues too, each read again first; one closed, taken, held or critical by then stays out. A batch issue that no next run takes (the shape split the first issue into other issues, say) goes to you with `cl:needs-human`.
 
 A run that ends other than done or merged gives every issue of the batch to you, with `cl:needs-human` and a comment naming the run, as it does a single issue ([Flow runs](index.md#flow-runs)). A batch run takes no retry.
 
@@ -52,4 +52,4 @@ A run that ends other than done or merged gives every issue of the batch to you,
 
 - `cedarloom batch [--json]` lists the batches planned at the last ready read of each repository, with their issues, class, flow, why they group and the files they name, and the groups you started by hand.
 - `cedarloom batch start <issue> <issue>...` groups two or more issues of one repository for the watcher to build as one batch, whatever their areas, milestones or the `issues` and `softFiles` limits. The issues must be ready, and `flow.batch.enabled` on for the repository. It wakes the watcher.
-- `cedarloom batch drop <issue>` ends the group started by hand that holds the issue. A group ends when its run starts.
+- `cedarloom batch drop <issue>` ends the group started by hand that holds the issue. A run that starts takes its issues out of the group; a group with fewer than two issues left ends. A group builds as soon as two of its issues are ready.

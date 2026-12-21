@@ -127,7 +127,7 @@ test('batch run: with flow.batch on, ready issues of one cl:batch label start on
   stopAll();
 }));
 
-test('batch hand: a group started by hand needs flow.batch on, shows with what the last read planned, ends when its batch starts, and drops by its issue', () => withOrigin(() => {
+test('batch hand: a group started by hand needs flow.batch on, shows with what the last read planned until the next read finds none, ends when its batch starts, and drops by its issue', () => withOrigin(() => {
   configure({ host: { maxWorkers: 2 }, repo: {} });
   assert.throws(() => batchCommand(['start', 'o/a#2', 'o/a#4']), /flow\.batch\.enabled is off/);
   configure({ host: { maxWorkers: 2 }, repo: {} }, true, { batch: { enabled: true } });
@@ -141,6 +141,8 @@ test('batch hand: a group started by hand needs flow.batch on, shows with what t
   const { planned, hand } = batchCommand(['list']);
   assert.deepEqual(planned.map((p) => [p.repo, p.batches.map((b) => [b.issues, b.by.split(' ')[0]])]), [['o/a', [[[2, 4], 'hand']]]]);
   assert.deepEqual([hand, openFlowRuns().map((r) => r.batch?.issues)], [[], [[4]]]);
+  run();
+  assert.deepEqual(batchCommand(['list']).planned, []);
   stopAll();
 }));
 

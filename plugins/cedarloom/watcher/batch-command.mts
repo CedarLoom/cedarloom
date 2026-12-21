@@ -1,5 +1,5 @@
 // The cedarloom command's batches (docs/watcher/batch.md): the batches the watcher's last read of each repository planned (batches.json),
-// and the groups the owner started by hand (batch-hand.json), which the watcher builds as one batch each once their issues are ready.
+// and the groups the owner started by hand (batch-hand.json), which the watcher builds as one batch each, with the issues of a group that are ready.
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Planned } from './batch.mts';
@@ -19,13 +19,13 @@ export const handGroups = (repo: string): number[][] => readJson<string[][]>(HAN
   return entries.every((e) => e !== null && !e.key && e.tracker.toLowerCase() === repo.toLowerCase()) ? [entries.map((e) => e!.n)] : [];
 });
 
-// Ends each group started by hand that holds an issue of repo from numbers, which a run claimed.
+// Takes each issue of repo in numbers, which a run claimed, out of the groups started by hand; a group with fewer than two issues left ends.
 export function settleHand(repo: string, numbers: number[]) {
   edited(HAND, () => {
     const groups = readJson<string[][]>(HAND, []);
     const taken = new Set(numbers.map((n) => refOf(repo, n, false).toLowerCase()));
-    const kept = groups.filter((g) => !g.some((r) => taken.has(r.toLowerCase())));
-    if (kept.length !== groups.length) writeJson(HAND, kept);
+    const kept = groups.flatMap((g) => { const rest = g.filter((r) => !taken.has(r.toLowerCase())); return rest.length === g.length ? [g] : rest.length > 1 ? [rest] : []; });
+    if (JSON.stringify(kept) !== JSON.stringify(groups)) writeJson(HAND, kept);
   });
 }
 
