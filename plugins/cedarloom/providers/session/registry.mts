@@ -19,6 +19,6 @@ const HOSTS: Record<string, WorkerHost> = {
   terminal: unknown,
   orca: unknown,
 };
-export const workerHost = (provider: string): WorkerHost => HOSTS[provider] ?? unknown;
+export const workerHost = (provider: string): WorkerHost => (Object.hasOwn(HOSTS, provider) ? HOSTS[provider] : undefined) ?? unknown;
 
 export const workerTools: WorkerTools = { jobContainers, stopContainers, removeContainers, engine, operations, hiddenFiles, clearRun, excludeIn, sandboxOrigin, result: RESULT, pullRequestFields: PR_FIELDS, excluded: EXCLUDED };
