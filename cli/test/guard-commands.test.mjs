@@ -68,8 +68,8 @@ test('cli: each subcommand is listed here as the owner\'s, which the guard refus
 test('cli: each subcommand of the watcher script is listed here too', async () => {
   const { stderr } = spawnSync(process.execPath, [WATCHER, 'no-such-command'], { encoding: 'utf8' });
   const usage = /^usage: cedarloom\.mts (.*)$/m.exec(stderr)?.[1] ?? '';
-  // Between two commands stands " | "; within the arguments of one, | has no blanks or stands in brackets.
-  const first = new Set(usage.replace(/\[[^\]]*\]|<[^>]*>/g, '').split(' | ').map((part) => part.trim().split(/[ |]/)[0]).filter(Boolean));
+  // Between two commands stands " | "; within the arguments of one, | has no blanks or stands before an option.
+  const first = new Set([...usage.matchAll(/(?:^| \| )([a-z][a-z-]*)/g)].map((m) => m[1]));
   const known = new Set([...Object.keys(OWNER), ...SESSION].map((name) => name.split(' ')[0]));
   assert.deepEqual([...first].filter((name) => !known.has(name)).toSorted((a, b) => a.localeCompare(b)), SCRIPT);
   for (const call of ['gate approve o/r#1', 'gate reject o/r#1']) assert.match(await guardCommand(`node ${WATCHER} ${call}`) ?? '', /refused cedarloom merge or a cedarloom gate decision/, call);
