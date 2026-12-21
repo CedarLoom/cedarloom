@@ -63,6 +63,7 @@ A task is one change to build in the repository `bench run` runs in.
 | `title` | yes | A text that is not empty. `bench add` writes the issue as `owner/repo#n`. |
 | `heading` | no | A text that is not empty: the issue's title. `bench add` writes it; each run's line in `bench.jsonl` keeps it beside the `title`, and the app's matrix shows it. |
 | `prompt` | yes | The task, a text that is not empty. The worker gets it after a fixed preamble. |
+| `install` | no | Shell commands to prepare dependencies in each clone before the worker or checks, for example `["pnpm install --frozen-lockfile"]`. Read these and the checks before running a suite. |
 | `successCriteria` | yes | A list of at least one shell command: the task's checks. A run solves the task when each exits 0. Before the first run, the bench refuses the suite when a task's checks all pass at its start, as a run would measure nothing. |
 | `startingRepoRefs` | yes | A list of one commit of the repository: each run starts there. |
 | `mergeRef` | no | The commit that solved the task. The task's checks must pass there. |

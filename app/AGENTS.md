@@ -5,7 +5,7 @@
 The app's packages are part of the repository's pnpm workspace: Node.js 26, pnpm and uv. Run commands from the repository root, or from `app/` with `pnpm run <name>`. The repository's rules in [AGENTS.md](../AGENTS.md) hold here too.
 
 - `node .github/scripts/check.mjs --changed origin/main` from the root runs every gate of the app ([scripts/check.sh](scripts/check.sh)) when the change reaches it, beside the repository's own checks; run it after your last edit, before every push.
-- Single gates (`pnpm run <name>` in `app/`): `typecheck`, `lint`, `format:check` (`format` writes), `test`, `knip`, `jscpd`, `licenses`. Keep `run`: `pnpm licenses` is built in.
+- Single gates (`pnpm run <name>` in `app/`): `typecheck`, `lint`, `format:check` (`format` writes), `test`, `jscpd`, `licenses`. Keep `run`: `pnpm licenses` is built in.
 - After changing server routes or schemas, run `pnpm run api` and commit [packages/app/openapi.json](packages/app/openapi.json) and [packages/ui/src/openapi.d.ts](packages/ui/src/openapi.d.ts); the check fails if stale.
 - After changing a reader of a `cedarloom --json` document, run `pnpm run contract` and commit the schemas it writes in [cli/contract](../cli/contract); the check fails if stale ([JSON contract](../cli/README.md#json-contract)).
 

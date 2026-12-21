@@ -20,7 +20,7 @@ const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const bare = (version) => String(version).replace(/\(.*$/, '');
 
 /** The package a path under a node_modules folder belongs to: its name and folder, null for a path outside any. */
-export function packageOf(path) {
+function packageOf(path) {
   const at = path.lastIndexOf('node_modules/');
   if (at < 0) return null;
   const parts = path.slice(at + 'node_modules/'.length).split('/');

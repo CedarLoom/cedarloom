@@ -19,8 +19,8 @@ const configure = (triggers, user = {}) => {
   writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...user, flow: { ...user.flow, triggers } }));
   return resolveConfig({ project: null, repo: 'o/r' });
 };
-// Times in minutes from 31 minutes ago, so the end endedRun records for a run, at the real time, lies after every event the tests read.
-const BASE = Date.now() - 31 * 60_000;
+// Times in minutes from a fixed time: the tests run at the poll's simulated time, never the real clock.
+const BASE = Date.parse('2026-12-01T10:00:00Z');
 const T = (minutes) => new Date(BASE + minutes * 60_000);
 const issueEvent = (n, minutes, key = `o/r#${n}@${minutes}`) => ({ key, at: T(minutes).toISOString(), subject: { kind: 'issue', number: n, title: null, url: `https://github.com/o/r/issues/${n}` } });
 const pullEvent = (n, minutes) => ({ key: `o/r!${n}@${minutes}`, at: T(minutes).toISOString(), subject: { kind: 'pull-request', number: n, title: null, url: `https://github.com/o/r/pull/${n}` } });

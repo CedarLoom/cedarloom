@@ -3,7 +3,7 @@ import { appServer } from './app-server.ts';
 import {
   target,
   accessible,
-  changesWith,
+  viewWith,
   machine,
   overview,
   dashboards,
@@ -50,7 +50,7 @@ test('the home view states what needs you, shows the watcher and keeps it while 
   let asked = 0;
   const again = Promise.withResolvers<void>();
   const stopped = { ...overview, health: { ...overview.health, running: false, pid: null } };
-  await changesWith(
+  await viewWith(
     page,
     {
       ...machine,
@@ -98,7 +98,7 @@ test('Home drawer, factory map and board matrix group repositories by collapsibl
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await changesWith(page, { ...machine, ...dashboards }, '/');
+  await viewWith(page, { ...machine, ...dashboards }, '/');
   const factory = page.locator('section[aria-labelledby="factory-heading"]');
   await expect(factory.getByRole('link', { name: 'acme on GitHub' })).toHaveAttribute(
     'href',
@@ -157,7 +157,7 @@ test('fix buttons run CLI fixes, open GitHub for owner steps, guide hooks warnin
       { id: 'disk', status: 'fail', text: 'free disk 12 GiB' },
     ],
   };
-  await changesWith(
+  await viewWith(
     page,
     {
       ...dashboards,
@@ -194,7 +194,7 @@ test('the home factory map filters tasks, fades other repositories and opens tas
   page,
 }) => {
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
-  await changesWith(page, { ...machine, ...dashboards, 'GET /api/tasks': () => [200, { tasks: homeTasks }] }, '/');
+  await viewWith(page, { ...machine, ...dashboards, 'GET /api/tasks': () => [200, { tasks: homeTasks }] }, '/');
   const factory = page.locator('section[aria-labelledby="factory-heading"]');
   await expect(factory).toContainText('6 tasks across 2 repositories');
   const square = factory.getByRole('button', { name: /acme\/app#20, In review/ });
@@ -231,7 +231,7 @@ test('the home view pauses in a hidden tab and asks again once it shows', async 
       document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
     }, value);
   };
-  await changesWith(
+  await viewWith(
     page,
     {
       ...machine,

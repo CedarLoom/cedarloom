@@ -12,7 +12,7 @@ import { requireProgram } from '../core/lock.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { initRepo } from './git-repo.mjs';
 
-// The container sandbox against a real engine, Podman here and Docker Engine in CI's devcontainer.yml: the shared image of a pinned config, the pinned tools downloaded into the engine's
+// The container sandbox against a real engine, Podman here and Docker Engine in the devcontainer job of CI's ci.yml: the shared image of a pinned config, the pinned tools downloaded into the engine's
 // tools volume, the CLI run in the job's container, and its stop and removal. It downloads the pinned Claude Code, Codex, gh and Node.js the
 // first time, starts a container of its own and removes it; the tools volume and the shared image stay for the next run. It runs only when asked.
 const ENGINE = process.env.CEDARLOOM_ENGINE_TEST;
@@ -49,7 +49,7 @@ function jobIn(root) {
 
   const checked = box.check([root]);
   assert.ok('program' in checked, JSON.stringify(checked));
-  const job = { dir, worktree, repo: clone, plugin: PLUGIN, scripts: PLUGIN, plugins: [], read: [], configHome, domains: [], program: checked.program, git: { gh: requireProgram('gh'), name: 'Owner', email: 'owner@example.com' } };
+  const job = { dir, worktree, repo: clone, plugin: PLUGIN, scripts: PLUGIN, plugins: [], read: [], configHome, domains: [], program: checked.program, git: { gh: requireProgram('gh'), name: 'Owner', email: 'owner@example.com', provider: 'github', origin: 'https://github.com' } };
   return { box, job, program: checked.program };
 }
 

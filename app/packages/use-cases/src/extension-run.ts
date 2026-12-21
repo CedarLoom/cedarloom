@@ -2,7 +2,7 @@ import type { ExtensionRunState, JsonValue } from '@cedarloom/core';
 import { z } from 'zod';
 import { failed } from './command-output.ts';
 import type { Spawn, Spawned } from './command-runner.ts';
-import type { Opened } from './store.ts';
+import type { Opened } from './opened.ts';
 
 // The runs kept: past it, the oldest ended run goes, and while this many still run a start is refused.
 const KEPT = 20;

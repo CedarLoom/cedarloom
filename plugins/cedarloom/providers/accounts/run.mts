@@ -1,11 +1,12 @@
 // The command of the accounts providers (contract.mts): reads account usage and login health per worker agent through the
-// configured accounts provider (cswap or signed-in).
+// configured accounts provider (cswap, signed-in or an extension's).
 // Usage: node run.mts read [--provider <agent>=<name>]... <claude | codex | antigravity>...
 //        node run.mts check [--provider <agent>=<name>]... <claude | codex | antigravity>
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { help } from '../../core/help.mts';
 import { AGENTS, type AgentUsage, type Agent } from '../agent/contract.mts';
 import { accountsProvider, AGENT_ACCOUNTS_PROVIDERS, pickAccountsProvider, type AccountLoginCheck, type AccountProviderName, type AccountsConfig } from './contract.mts';
@@ -35,33 +36,29 @@ export function readAccounts(agents: Agent[], configured?: AccountsConfig): Agen
     const read = JSON.parse(execFileSync(process.execPath, [SELF, 'read', ...flags, ...agents], { encoding: 'utf8', cwd: homedir(), env: process.env, stdio: ['ignore', 'pipe', 'ignore'], timeout: READ_MS, killSignal: 'SIGKILL', maxBuffer: 16 << 20, windowsHide: true }));
     if (Array.isArray(read) && read.length === agents.length) return read as AgentUsage[];
   } catch { /* each agent reads unknown below */ }
-  return agents.map((a) => ({ agent: a, reader: 'providers/accounts/run.mts', state: 'unknown', why: 'the accounts readers failed' }));
+  // An agent on an extension's accounts provider holds its starts, as a failed read of that provider does (extension.mts).
+  return agents.map((a) => ({ agent: a, reader: 'providers/accounts/run.mts', state: 'unknown', why: 'the accounts readers failed', ...(configured?.[a]?.includes('/') ? { hold: true as const } : {}) }));
 }
 
 function parseCli(argv: string[]): { command: 'read' | 'check'; configured: AccountsConfig; agents: Agent[] } | null {
   const [command, ...rest] = argv;
   if (command !== 'read' && command !== 'check') return null;
+  let parsed;
+  try { parsed = parseArgs({ args: rest, allowPositionals: true, options: { provider: { type: 'string', multiple: true } } }); } catch { return null; }
   const configured: AccountsConfig = {};
-  const agents: Agent[] = [];
-  for (let i = 0; i < rest.length; i++) {
-    const arg = rest[i] ?? '';
-    if (arg === '--provider') {
-      const value = rest[++i] ?? '';
-      const eq = value.indexOf('=');
-      if (eq <= 0) return null;
-      const a = value.slice(0, eq) as Agent;
-      const p = value.slice(eq + 1) as AccountProviderName;
-      if (!(AGENTS as readonly string[]).includes(a)) return null;
-      if (!AGENT_ACCOUNTS_PROVIDERS[a].includes(p)) return null;
-      if (Object.hasOwn(configured, a)) return null;
-      configured[a] = p;
-    } else if (arg.startsWith('-')) {
-      return null;
-    } else {
-      if (!(AGENTS as readonly string[]).includes(arg)) return null;
-      agents.push(arg as Agent);
-    }
+  for (const value of parsed.values.provider ?? []) {
+    const eq = value.indexOf('=');
+    if (eq <= 0) return null;
+    const a = value.slice(0, eq) as Agent;
+    const p = value.slice(eq + 1) as AccountProviderName;
+    if (!(AGENTS as readonly string[]).includes(a)) return null;
+    // An extension's <extension id>/<provider>, which extensions/accounts.mts checks, or a built-in one the agent supports.
+    if (!p.includes('/') && !(AGENT_ACCOUNTS_PROVIDERS[a] as readonly string[]).includes(p)) return null;
+    if (Object.hasOwn(configured, a)) return null;
+    configured[a] = p;
   }
+  if (!parsed.positionals.every((a) => (AGENTS as readonly string[]).includes(a))) return null;
+  const agents = parsed.positionals as Agent[];
   if (!agents.length) return null;
   if (command === 'check' && agents.length !== 1) return null;
   return { command, configured, agents };

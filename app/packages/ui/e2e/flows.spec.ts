@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
-import { target, accessible, HASH, type Reply, type Answers, changesWith } from './fixtures.ts';
+import { target, accessible, HASH, type Reply, type Answers, viewWith } from './fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -109,7 +109,7 @@ test('flows canvas: a built-in flow lists its steps top to bottom, groups its si
   page,
 }) => {
   await page.setViewportSize(FLOW_VIEWPORT);
-  await changesWith(page, flowAnswers, '/flows?id=builtin/build');
+  await viewWith(page, flowAnswers, '/flows?id=builtin/build');
   const canvas = page.getByRole('application', { name: 'Flow diagram for Build' });
   await expect(canvas.getByRole('group', { name: /^Step ready \(script\)/ })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -145,7 +145,7 @@ test('flows canvas: the wheel scrolls the page, the outline follows it and jumps
 }) => {
   await page.setViewportSize({ width: 1280, height: 400 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await changesWith(page, flowAnswers, '/flows?id=builtin/build');
+  await viewWith(page, flowAnswers, '/flows?id=builtin/build');
   const viewport = page.locator('.react-flow__viewport');
   const outline = page.getByRole('navigation', { name: 'Steps in order' });
   // The flow shrinks to the width of the page view.
@@ -180,7 +180,7 @@ test('flows canvas: Full screen keeps the step panel in reach, so a step is rena
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await changesWith(page, flowAnswers, '/flows?id=quick');
+  await viewWith(page, flowAnswers, '/flows?id=quick');
   await page.getByRole('button', { name: 'Full screen', exact: true }).click();
   await flowCard(page, 'build').dblclick();
   await expect(page.locator('#flows-step-id')).toBeFocused();
@@ -192,7 +192,7 @@ test('flows canvas: an editable flow connects a new outcome by drag, removes it 
   page,
 }) => {
   await page.setViewportSize(FLOW_VIEWPORT);
-  await changesWith(page, flowAnswers, '/flows?id=quick');
+  await viewWith(page, flowAnswers, '/flows?id=quick');
   const build = flowCard(page, 'build');
   await dragBetween(
     page,
@@ -219,7 +219,7 @@ test('flows canvas: each new draft opens at its own layout, whatever was moved i
   page,
 }) => {
   await page.setViewportSize(FLOW_VIEWPORT);
-  await changesWith(page, flowAnswers, '/flows?id=quick');
+  await viewWith(page, flowAnswers, '/flows?id=quick');
   const duplicate = page.getByRole('button', { name: 'Duplicate', exact: true });
   await duplicate.click();
   const { placeOf, placed } = await moveGate(page);
@@ -231,7 +231,7 @@ test('flows canvas: at 1280px the templates sit in a row above the flow and the 
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await changesWith(page, flowAnswers, '/flows?id=builtin/build');
+  await viewWith(page, flowAnswers, '/flows?id=builtin/build');
   const canvas = page.locator('.flows-canvas');
   await expect(canvas).toBeVisible();
   // Beside the step panel and the sidebar the flow still has room for a column of steps.
@@ -250,7 +250,7 @@ test('flows panel: a built-in shows the selected step to read, and Duplicate to 
   page,
 }) => {
   await page.setViewportSize(FLOW_VIEWPORT);
-  await changesWith(page, flowAnswers, '/flows?id=builtin/build&step=build');
+  await viewWith(page, flowAnswers, '/flows?id=builtin/build&step=build');
   const panel = flowPanel(page);
   await expect(panel.locator('input, select, textarea')).toHaveCount(0);
   await panel.getByRole('button', { name: 'gate', exact: true }).click();
@@ -269,7 +269,7 @@ test('flows edit: the palette adds a step, undo and redo step through it, Delete
   page,
 }) => {
   await page.setViewportSize(FLOW_VIEWPORT);
-  await changesWith(page, flowAnswers, '/flows?id=quick');
+  await viewWith(page, flowAnswers, '/flows?id=quick');
   await page.getByRole('button', { name: /^Add step Gate/ }).press('Enter');
   const added = flowCard(page, 'gate-1');
   await expect(added).toHaveCount(1);
@@ -401,7 +401,7 @@ test('flow step kinds: with the keyboard, a person adds Command, Skill and File 
 }) => {
   await page.setViewportSize(FLOW_VIEWPORT);
   const saved: { body?: unknown } = {};
-  await changesWith(page, stepKindAnswers(saved), '/flows?id=quick');
+  await viewWith(page, stepKindAnswers(saved), '/flows?id=quick');
   await addCommandStep(page);
   await page.getByRole('button', { name: /^Add step Skill/ }).press('Enter');
   await expect(page).toHaveURL(/step=skill-1/);
@@ -448,7 +448,7 @@ test('flows accessible: the step kind forms, a command with its argument and exi
   page,
 }) => {
   await page.setViewportSize(FLOW_VIEWPORT);
-  await changesWith(page, stepKindAnswers({}), '/flows?id=quick');
+  await viewWith(page, stepKindAnswers({}), '/flows?id=quick');
   await commandForm(page);
   await page.getByRole('button', { name: 'Add an argument' }).press('Enter');
   await page.getByRole('button', { name: 'Add an exit code' }).press('Enter');
@@ -465,7 +465,7 @@ test('flows accessible: the step kind forms, a command with its argument and exi
 
 test('flow exit codes: a code typed into a row stays in that row when it sorts after another row', async ({ page }) => {
   await page.setViewportSize(FLOW_VIEWPORT);
-  await changesWith(page, stepKindAnswers({}), '/flows?id=quick');
+  await viewWith(page, stepKindAnswers({}), '/flows?id=quick');
   await commandForm(page);
   await page.getByRole('button', { name: 'Add an exit code' }).press('Enter');
   await page.getByRole('button', { name: 'Add an exit code' }).press('Enter');
@@ -496,7 +496,7 @@ test('flow chain: the flows list shows Full with the flows it runs in order, eac
     ],
   };
   await page.setViewportSize(FLOW_VIEWPORT);
-  await changesWith(page, chained, '/flows?id=quick');
+  await viewWith(page, chained, '/flows?id=quick');
   const links = page
     .getByRole('list', { name: 'Flow chains' })
     .getByRole('group', { name: 'Flows Full runs, in order' });
@@ -517,7 +517,7 @@ test('flows validate: a changed draft is checked after a pause, and the error ma
     ],
   };
   await page.setViewportSize(FLOW_VIEWPORT);
-  await changesWith(page, invalid, '/flows?id=quick');
+  await viewWith(page, invalid, '/flows?id=quick');
   const status = page.locator('.flows-check');
   await expect(status).toHaveAttribute('data-state', 'idle');
   const width = (await status.boundingBox())?.width;

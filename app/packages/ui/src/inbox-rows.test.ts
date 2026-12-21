@@ -6,6 +6,7 @@ import { byOwner, inboxRows } from './inbox-rows.ts';
 const EMPTY_READS: AttentionReads = {
   overview: null,
   setup: null,
+  health: null,
   tasks: null,
   steps: null,
   thresholds: null,

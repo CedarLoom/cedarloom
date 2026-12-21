@@ -13,6 +13,7 @@ import {
 } from '@cedarloom/core';
 import {
   attentionThresholds,
+  healthReport,
   modelChoices,
   modelOverrides,
   setModel,
@@ -54,7 +55,8 @@ export const choiceRoutes = (app: FastifyInstance, { exec, version }: Machine): 
 };
 
 // GET /api/usage: each account's use against its usage lines, with the readings of the last 24 hours this server took.
-// GET /api/watcher/runs: whether the watcher runs, since when, and its runs of the last 7 days. Both read only local files.
+// GET /api/watcher/runs: whether the watcher runs, since when, and its runs of the last 7 days. GET /api/health: each
+// check of cedarloom health. All three read only local files.
 // GET /api/resources: what CedarLoom uses on the machine, in total and by component, from the process table; with /past,
 // also the watcher's readings of the last 24 hours.
 export const usageRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
@@ -71,6 +73,7 @@ export const usageRoutes = (app: FastifyInstance, { exec, version }: Machine): v
     return { ...done.value, past };
   });
   routes.get('/api/accounts', read(BODIES.accounts), async (_req, reply) => answer(reply, await accountsReport(exec)));
+  routes.get('/api/health', read(BODIES.health), async (_req, reply) => answer(reply, await healthReport(exec)));
   routes.get('/api/watcher/runs', read(BODIES.runs), async (_req, reply) => answer(reply, await watcherRuns(exec)));
   routes.get('/api/resources', read(BODIES.resources), async (_req, reply) => {
     const done = await resources(exec);

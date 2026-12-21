@@ -9,7 +9,7 @@ const flags = ({ mode, model, effort = model === undefined ? undefined : 'high' 
 
 // The answer of Claude Code's get_usage control request: the signed-in account's plan rate limits, the windows the status line
 // shows as rate_limits. A weekly_scoped limit is the 7-day window of its model.
-export function parseClaudeUsage(answer: unknown): Account {
+function parseClaudeUsage(answer: unknown): Account {
   const limits = isObject(answer) && answer['rate_limits_available'] === true ? answer['rate_limits'] : undefined;
   if (!isObject(limits)) throw new Error('claude has no plan rate limits for the signed-in account');
   const window = (w: unknown, key: string): Window | null => {
