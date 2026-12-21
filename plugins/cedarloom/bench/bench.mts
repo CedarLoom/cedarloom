@@ -33,7 +33,7 @@ import { accountHash } from '../monitor/account.mts';
 import { CHILD_ARGS, judgeOf, runChild, type Candidate, type Judge } from '../monitor/score.mts';
 import { agent, runs, AGENTS, workerOf, type Worker, type Agent } from '../providers/agent/contract.mts';
 import { approvedAgentPlugins } from '../extensions/plugins.mts';
-import { CEDARLOOM, composeProject, git, refuseFallback, workerEnv, workerSettings } from '../providers/session/plain.mts';
+import { CEDARLOOM, composeProject, git, INLINE, refuseFallback, unloaded, workerEnv, workerSettings } from '../providers/session/plain.mts';
 import { hosted, REPO_NAME, runner } from '../core/registry.mts';
 import type { SolvedIssue } from '../providers/tracker/contract.mts';
 import { hookFreeGit } from '../core/git.mts';
@@ -638,26 +638,17 @@ function claudeVersion(env: Env): string | null {
   } catch { return null; }
 }
 
-// The id Claude Code gives a plugin loaded with --plugin-dir.
-const INLINE = 'cedarloom@inline';
-
-// Why Claude Code would not run a pinned plugin folder in a worker, undefined when it would: claude plugin list, started as the worker
-// is with --plugin-dir and settings that turn INLINE on, lists no INLINE plugin at that folder (its manifest is malformed), or lists it
-// off (a managed setting outranks --settings). It runs in dir, with env.
+// Why Claude Code would not run a pinned plugin folder in a worker, undefined when it would (unloaded): it lists no INLINE plugin at that
+// folder (its manifest is malformed), or lists it off or with an error. It runs in dir, with env and a worker's own settings.
 function loadRefusal(plugin: string, env: Env, dir: string): string | undefined {
   const settings = join(dir, 'inline.json');
-  writeFileSync(settings, `${JSON.stringify({ enabledPlugins: { [INLINE]: true } })}\n`);
-  let listed: unknown;
   try {
-    listed = JSON.parse(execFileSync(requireProgram('claude'), ['--plugin-dir', plugin, '--settings', settings, 'plugin', 'list', '--json'], { cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true }));
+    writeFileSync(settings, `${JSON.stringify(workerSettings(dir, [INLINE]))}\n`);
+    const why = unloaded(INLINE, dir, ['--plugin-dir', plugin, '--settings', settings], undefined, undefined, env);
+    return why === undefined ? undefined : `Claude Code does not load it as ${INLINE}: ${why}`;
   } catch (e) {
     return `claude plugin list fails on it: ${said(e)}`;
   }
-  const path = realpathSync(plugin);
-  const found = Array.isArray(listed) ? listed.find((p) => isObject(p) && p['id'] === INLINE && typeof p['installPath'] === 'string' && realpathSync(p['installPath']) === path) : undefined;
-  if (found === undefined) return `Claude Code does not load it as ${INLINE} (claude plugin validate on its plugin folder names why)`;
-  if (found['enabled'] !== true) return `Claude Code keeps ${INLINE} off, which a managed setting can do`;
-  return undefined;
 }
 
 // What a failed child process wrote to stderr, escaped for the terminal: the message line of an uncaught Node.js error, else its last
@@ -746,7 +737,7 @@ const SIGNED_OUT = /\b(?:Not logged in|Invalid API key|OAuth token has expired|P
 async function work(argv: string[], clone: string, env: Env, cap: number, timeoutMs: number, onStop: (stop: () => void) => void, keep: boolean) {
   const { child, kill, ended } = runGroup(requireProgram('claude'), argv, { cwd: clone, env, stdio: ['ignore', 'pipe', 'ignore'], timeoutMs });
   const messages = new Map<string, Tokens>();
-  let session: string | null = null, result: Doc | null = null, capped = false, timedOut = false, stopped = false, calls = '', transcript = '';
+  let session: string | null = null, missing: string | null = null, result: Doc | null = null, capped = false, timedOut = false, stopped = false, calls = '', transcript = '';
   const tokens = (): Tokens => [...messages.values()].reduce(sumOf, usageOf({}));
   onStop(() => { stopped = true; kill(); });
   for await (const line of createInterface({ input: child.stdout! })) {
@@ -755,6 +746,12 @@ async function work(argv: string[], clone: string, env: Env, cap: number, timeou
     try { event = JSON.parse(line) as Doc; } catch { continue; }
     const message = isObject(event['message']) ? event['message'] : {};
     if (event['type'] === 'system' && typeof event['session_id'] === 'string') session ??= event['session_id'];
+    // The session's own list of what it loaded: a run without CedarLoom measures nothing of it, so it ends here.
+    if (event['type'] === 'system' && event['subtype'] === 'init' && !(Array.isArray(event['plugins']) && event['plugins'].some((p) => isObject(p) && p['name'] === 'cedarloom'))) {
+      const errors = Array.isArray(event['plugin_errors']) ? event['plugin_errors'].filter(isObject).filter((p) => String(p['plugin']).startsWith('cedarloom@')) : [];
+      missing = `Claude Code ran without CedarLoom: ${escaped(errors.map((p) => String(p['message'])).join('; ') || 'its init event does not name the plugin')}`;
+      kill();
+    }
     if (event['type'] === 'assistant' && typeof message['id'] === 'string' && isObject(message['usage'])) messages.set(message['id'], usageOf(message['usage']));
     if (event['type'] === 'result') result = event;
     if (event['type'] === 'assistant' && Array.isArray(message['content'])) for (const b of message['content']) if (isObject(b) && b['type'] === 'tool_use') calls += `${toolText(b['name'], b['input'])}\n`;
@@ -764,7 +761,7 @@ async function work(argv: string[], clone: string, env: Env, cap: number, timeou
   timedOut = exit.timedOut;
   const end = exit.error?.message ?? exit.signal ?? `exit ${exit.code}`;
   const said = result !== null && result['is_error'] === true ? String(result['result'] ?? '') : '';
-  const error = capped || timedOut ? null : stopped ? 'interrupted' : result === null ? `claude printed no result (${end})` : result['is_error'] === true ? `claude ended with an error: ${escaped(said.split('\n')[0] ?? '')}` : null;
+  const error = missing !== null && !stopped ? missing : capped || timedOut ? null : stopped ? 'interrupted' : result === null ? `claude printed no result (${end})` : result['is_error'] === true ? `claude ended with an error: ${escaped(said.split('\n')[0] ?? '')}` : null;
   const halt = error === null || stopped ? false : agent('claude').limitOf(JSON.stringify(result), Date.now()) !== null || SIGNED_OUT.test(said);
   // The stream's usage is partial (the output of a message at its start), so a run that ended counts the result's own: modelUsage, which
   // holds every model of the session, its subagents' too.
