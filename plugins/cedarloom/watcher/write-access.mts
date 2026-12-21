@@ -145,7 +145,7 @@ function excludeLines(file: string, box: string | null): string[] | string {
 // The tracked paths of the worktree whose files differ from HEAD's: git compares each against an index read from HEAD anew, which holds
 // no assume-unchanged or skip-worktree flag, no sparse-checkout bit and no stat data, so none a worker wrote to the real index hides a file
 // (git status and diff trust them). Its conversions (ident, eol, working-tree-encoding) come from HEAD's own attributes, not from a
-// .gitattributes file the worker left in the worktree. Untracked files and gitlinks are no content of HEAD's tree.
+// .gitattributes file the worker left in the worktree (info/attributes and core.autocrlf, in the git folder, gitFolderState guards). Untracked files and gitlinks are no content of HEAD's tree.
 // shortcut: git hashes every tracked file, within 10 minutes; a repository too big for it fails the step, as it would a checkout.
 export function filesOffHead(worktree: string): string[] {
   const dir = mkdtempSync(join(tmpdir(), 'cedarloom-index-'));
