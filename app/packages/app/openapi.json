@@ -6141,27 +6141,49 @@
             "additionalProperties": {
               "type": "object",
               "properties": {
+                "key": {
+                  "anyOf": [
+                    { "type": "string", "pattern": "^[a-z][A-Za-z0-9-]{0,31}(?:\\.[a-z][A-Za-z0-9-]{0,31}){1,3}$" },
+                    { "type": "null" }
+                  ]
+                },
                 "on": { "type": "boolean" },
                 "default": { "type": "boolean" },
                 "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "model": { "type": "boolean" },
+                "scopes": {
+                  "type": "array",
+                  "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
+                },
+                "project": { "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }] },
                 "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
                 "parts": {
                   "type": "array",
                   "items": {
                     "type": "object",
                     "properties": {
-                      "key": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}\\.[a-z][A-Za-z]{0,31}$" },
+                      "key": {
+                        "type": "string",
+                        "pattern": "^[a-z][A-Za-z0-9-]{0,31}(?:\\.[a-z][A-Za-z0-9-]{0,31}){1,3}$"
+                      },
                       "on": { "type": "boolean" },
                       "default": { "type": "boolean" },
-                      "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] }
+                      "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                      "model": { "type": "boolean" },
+                      "scopes": {
+                        "type": "array",
+                        "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
+                      },
+                      "project": {
+                        "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }]
+                      }
                     },
-                    "required": ["key", "on", "default", "layer"],
+                    "required": ["key", "on", "default", "layer", "model", "scopes", "project"],
                     "additionalProperties": false
                   }
                 }
               },
-              "required": ["on", "default", "layer", "model", "effects", "parts"],
+              "required": ["key", "on", "default", "layer", "model", "scopes", "project", "effects", "parts"],
               "additionalProperties": false
             }
           }
@@ -6234,7 +6256,7 @@
         "type": "object",
         "properties": {
           "feature": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}$" },
-          "part": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}\\.[a-z][A-Za-z]{0,31}$" },
+          "part": { "type": "string", "pattern": "^[a-z][A-Za-z0-9-]{0,31}(?:\\.[a-z][A-Za-z0-9-]{0,31}){1,3}$" },
           "scope": { "type": "string", "enum": ["user", "owner", "local", "project"] },
           "on": { "type": "boolean" }
         },
@@ -6252,27 +6274,49 @@
             "additionalProperties": {
               "type": "object",
               "properties": {
+                "key": {
+                  "anyOf": [
+                    { "type": "string", "pattern": "^[a-z][A-Za-z0-9-]{0,31}(?:\\.[a-z][A-Za-z0-9-]{0,31}){1,3}$" },
+                    { "type": "null" }
+                  ]
+                },
                 "on": { "type": "boolean" },
                 "default": { "type": "boolean" },
                 "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "model": { "type": "boolean" },
+                "scopes": {
+                  "type": "array",
+                  "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
+                },
+                "project": { "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }] },
                 "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
                 "parts": {
                   "type": "array",
                   "items": {
                     "type": "object",
                     "properties": {
-                      "key": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}\\.[a-z][A-Za-z]{0,31}$" },
+                      "key": {
+                        "type": "string",
+                        "pattern": "^[a-z][A-Za-z0-9-]{0,31}(?:\\.[a-z][A-Za-z0-9-]{0,31}){1,3}$"
+                      },
                       "on": { "type": "boolean" },
                       "default": { "type": "boolean" },
-                      "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] }
+                      "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                      "model": { "type": "boolean" },
+                      "scopes": {
+                        "type": "array",
+                        "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
+                      },
+                      "project": {
+                        "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }]
+                      }
                     },
-                    "required": ["key", "on", "default", "layer"],
+                    "required": ["key", "on", "default", "layer", "model", "scopes", "project"],
                     "additionalProperties": false
                   }
                 }
               },
-              "required": ["on", "default", "layer", "model", "effects", "parts"],
+              "required": ["key", "on", "default", "layer", "model", "scopes", "project", "effects", "parts"],
               "additionalProperties": false
             }
           },
@@ -15364,27 +15408,49 @@
             "additionalProperties": {
               "type": "object",
               "properties": {
+                "key": {
+                  "anyOf": [
+                    { "type": "string", "pattern": "^[a-z][A-Za-z0-9-]{0,31}(?:\\.[a-z][A-Za-z0-9-]{0,31}){1,3}$" },
+                    { "type": "null" }
+                  ]
+                },
                 "on": { "type": "boolean" },
                 "default": { "type": "boolean" },
                 "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "model": { "type": "boolean" },
+                "scopes": {
+                  "type": "array",
+                  "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
+                },
+                "project": { "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }] },
                 "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
                 "parts": {
                   "type": "array",
                   "items": {
                     "type": "object",
                     "properties": {
-                      "key": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}\\.[a-z][A-Za-z]{0,31}$" },
+                      "key": {
+                        "type": "string",
+                        "pattern": "^[a-z][A-Za-z0-9-]{0,31}(?:\\.[a-z][A-Za-z0-9-]{0,31}){1,3}$"
+                      },
                       "on": { "type": "boolean" },
                       "default": { "type": "boolean" },
-                      "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] }
+                      "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                      "model": { "type": "boolean" },
+                      "scopes": {
+                        "type": "array",
+                        "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
+                      },
+                      "project": {
+                        "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }]
+                      }
                     },
-                    "required": ["key", "on", "default", "layer"],
+                    "required": ["key", "on", "default", "layer", "model", "scopes", "project"],
                     "additionalProperties": false
                   }
                 }
               },
-              "required": ["on", "default", "layer", "model", "effects", "parts"],
+              "required": ["key", "on", "default", "layer", "model", "scopes", "project", "effects", "parts"],
               "additionalProperties": false
             }
           }
@@ -15473,7 +15539,7 @@
         "type": "object",
         "properties": {
           "feature": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}$" },
-          "part": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}\\.[a-z][A-Za-z]{0,31}$" },
+          "part": { "type": "string", "pattern": "^[a-z][A-Za-z0-9-]{0,31}(?:\\.[a-z][A-Za-z0-9-]{0,31}){1,3}$" },
           "scope": { "type": "string", "enum": ["user", "owner", "local", "project"] },
           "on": { "type": "boolean" }
         },
@@ -15491,27 +15557,49 @@
             "additionalProperties": {
               "type": "object",
               "properties": {
+                "key": {
+                  "anyOf": [
+                    { "type": "string", "pattern": "^[a-z][A-Za-z0-9-]{0,31}(?:\\.[a-z][A-Za-z0-9-]{0,31}){1,3}$" },
+                    { "type": "null" }
+                  ]
+                },
                 "on": { "type": "boolean" },
                 "default": { "type": "boolean" },
                 "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "model": { "type": "boolean" },
+                "scopes": {
+                  "type": "array",
+                  "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
+                },
+                "project": { "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }] },
                 "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
                 "parts": {
                   "type": "array",
                   "items": {
                     "type": "object",
                     "properties": {
-                      "key": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}\\.[a-z][A-Za-z]{0,31}$" },
+                      "key": {
+                        "type": "string",
+                        "pattern": "^[a-z][A-Za-z0-9-]{0,31}(?:\\.[a-z][A-Za-z0-9-]{0,31}){1,3}$"
+                      },
                       "on": { "type": "boolean" },
                       "default": { "type": "boolean" },
-                      "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] }
+                      "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                      "model": { "type": "boolean" },
+                      "scopes": {
+                        "type": "array",
+                        "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
+                      },
+                      "project": {
+                        "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }]
+                      }
                     },
-                    "required": ["key", "on", "default", "layer"],
+                    "required": ["key", "on", "default", "layer", "model", "scopes", "project"],
                     "additionalProperties": false
                   }
                 }
               },
-              "required": ["on", "default", "layer", "model", "effects", "parts"],
+              "required": ["key", "on", "default", "layer", "model", "scopes", "project", "effects", "parts"],
               "additionalProperties": false
             }
           },

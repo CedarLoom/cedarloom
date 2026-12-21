@@ -56,26 +56,41 @@ const FeatureName = z.string().regex(/^[a-z][A-Za-z]{0,31}$/);
 export const SettingEffect = z.enum(['security', 'merging']);
 export type SettingEffect = z.infer<typeof SettingEffect>;
 
-/** A feature's part: the config key of a sub switch, such as `bench.auto`, of what the watcher starts by itself. */
-const PartKey = z.string().regex(/^[a-z][A-Za-z]{0,31}\.[a-z][A-Za-z]{0,31}$/);
+/** A feature or part's config key, such as `features.bench`, `alerts.fix` or `flow.triggers.maintain.enabled`. */
+const PartKey = z.string().regex(/^[a-z][A-Za-z0-9-]{0,31}(?:\.[a-z][A-Za-z0-9-]{0,31}){1,3}$/);
 
-// A feature's part: whether it is on, its default and the config layer that set it.
-const FeaturePart = z.strictObject({ key: PartKey, on: z.boolean(), default: z.boolean(), layer: ConfigLayer });
+/** The direction a project config (`cedarloom.json`) may move a switch, or null when it may not set it. */
+const ProjectRule = z.enum(['on-only', 'off-only']).nullable();
 
-// A feature: whether it is on, its default, the config layer that set it, whether it calls a model, spending usage, what
-// a change of it affects, and its parts.
-const FeatureStateSchema = z.strictObject({
+// A feature's part: whether it is on, its default, the config layer that set it, whether it calls a model, the scopes it
+// accepts and any project-layer direction rule.
+const FeaturePart = z.strictObject({
+  key: PartKey,
   on: z.boolean(),
   default: z.boolean(),
   layer: ConfigLayer,
   model: z.boolean(),
+  scopes: z.array(ConfigScope),
+  project: ProjectRule,
+});
+
+// A feature: its config key (null when only its parts switch), whether it is on, its default, the config layer that set it,
+// whether it calls a model, spending usage, the scopes it accepts, any project-layer rule, what a change of it affects, and its parts.
+const FeatureStateSchema = z.strictObject({
+  key: PartKey.nullable(),
+  on: z.boolean(),
+  default: z.boolean(),
+  layer: ConfigLayer,
+  model: z.boolean(),
+  scopes: z.array(ConfigScope),
+  project: ProjectRule,
   effects: z.array(SettingEffect),
   parts: z.array(FeaturePart),
 });
 
 /**
  * Each feature switch cedarloom knows, with its state, the path of the user config and the watched repository whose clone
- * the read ran in, whose local and project configs `--scope local` and `--scope project` write (null without one).
+ * the read ran in, whose owner, local and project configs `--scope` writes (null without one).
  */
 export const FeatureStates = z.strictObject({
   user: z.string(),
@@ -83,18 +98,16 @@ export const FeatureStates = z.strictObject({
   features: z.record(FeatureName, FeatureStateSchema),
 });
 export type FeatureStates = z.infer<typeof FeatureStates>;
-type FeatureState = z.infer<typeof FeatureStateSchema>;
+type SwitchMeta = Pick<z.infer<typeof FeaturePart>, 'layer' | 'model' | 'scopes' | 'project'>;
 
 /** A feature a view shows a notice for while it is off. */
 export const ShownFeature = z.enum(['bench']);
 export type ShownFeature = z.infer<typeof ShownFeature>;
 
-// The features cedarloom's loader takes from the user config alone: kaizen files issues from this machine's usage.
-const USER_ONLY_FEATURES: ReadonlySet<string> = new Set(['kaizen']);
-
 /**
- * The features of `cedarloom config show --json`, whose featureDetails gives each feature's
- * value, default, the layer that set it, whether it calls a model and its parts, and the repository of the local layer.
+ * The features of `cedarloom config show --json`, whose featureDetails gives each feature's config key,
+ * value, default, the layer that set it, whether it calls a model, its allowed scopes, any project direction rule and its parts,
+ * and the repository of the local layer.
  */
 export const ConfigFeatures = z
   .object({
@@ -102,11 +115,24 @@ export const ConfigFeatures = z
     featureDetails: z.record(
       FeatureName,
       z.object({
+        key: PartKey.nullable(),
         value: z.boolean(),
         default: z.boolean(),
         layer: ConfigLayer,
         model: z.boolean(),
-        parts: z.array(z.object({ key: PartKey, value: z.boolean(), default: z.boolean(), layer: ConfigLayer })),
+        scopes: z.array(ConfigScope),
+        project: ProjectRule,
+        parts: z.array(
+          z.object({
+            key: PartKey,
+            value: z.boolean(),
+            default: z.boolean(),
+            layer: ConfigLayer,
+            model: z.boolean(),
+            scopes: z.array(ConfigScope),
+            project: ProjectRule,
+          }),
+        ),
       }),
     ),
     repo: z.string().nullable(),
@@ -131,18 +157,34 @@ export const FeatureSwitch = z.strictObject({
 });
 export type FeatureSwitch = z.infer<typeof FeatureSwitch>;
 
-// The reason the loader refuses a feature, its state `state`, changed to `on` in a scope, else null.
-const loaderReason = (feature: string, { model }: FeatureState, scope: ConfigScope, on: boolean): string | null => {
-  if (scope !== 'user' && USER_ONLY_FEATURES.has(feature)) return 'user_only';
-  if (scope === 'project' && model) return 'spends';
-  if (scope === 'project' && !on) return 'on_only';
-  return null;
+// Whether a project config's direction rule refuses switching to `on`, else null.
+const projectDirectionReason = (project: 'on-only' | 'off-only' | null, on: boolean): string | null => {
+  if (project === 'on-only' && !on) return 'on_only';
+  return project === 'off-only' && on ? 'off_only' : null;
 };
 
+// Whether a scope itself allows changing a switch to `on`, by its allowed scopes and project-layer direction rule.
+const scopeAllowedReason = (
+  { model, scopes, project }: Pick<SwitchMeta, 'model' | 'scopes' | 'project'>,
+  scope: ConfigScope,
+  on: boolean,
+): string | null => {
+  if (!scopes.includes(scope)) {
+    if (scopes.length === 1 && scopes[0] === 'user') return 'user_only';
+    return scope === 'project' && model ? 'spends' : 'schema';
+  }
+  return scope === 'project' ? projectDirectionReason(project, on) : null;
+};
+
+// The reason the loader refuses changing a switch to `on` in `scope`, else null.
+const switchScopeReason = (meta: SwitchMeta, repo: string | null, scope: ConfigScope, on: boolean): string | null =>
+  scopeAllowedReason(meta, scope, on) ??
+  (ConfigLayer.options.indexOf(meta.layer) > ConfigLayer.options.indexOf(scope) ? 'overridden' : null) ??
+  (scope !== 'user' && repo === null ? 'no_repo' : null);
+
 /**
- * Why a feature may not change to `on` in a scope, or null, as cedarloom's loader rules: a project config, which a merged pull
- * request can change, only turns a feature on and never sets one that calls a model; kaizen only in the user config; a layer
- * over the scope sets it; a local or project config needs a repository.
+ * Why a feature may not change to `on` in a scope, or null, as cedarloom's loader rules: its allowed scopes, any project-layer
+ * direction rule, a layer over the scope that sets it, and an owner, local or project config needing a repository.
  */
 export const scopeRefusal = (
   { repo, features }: FeatureStates,
@@ -153,29 +195,29 @@ export const scopeRefusal = (
   // An own key only: a name such as constructor is no feature.
   const state = Object.hasOwn(features, feature) ? features[feature] : undefined;
   if (state === undefined) return { code: 'config.feature', params: { key: `features.${feature}` } };
-  const { layer } = state;
-  const reason =
-    loaderReason(feature, state, scope, on) ??
-    (ConfigLayer.options.indexOf(layer) > ConfigLayer.options.indexOf(scope) ? 'overridden' : null) ??
-    (scope !== 'user' && repo === null ? 'no_repo' : null);
+  if (state.key === null) return { code: 'config.feature', params: { key: feature } };
+  const reason = switchScopeReason(state, repo, scope, on);
   return reason === null
     ? null
-    : { code: 'config.scope', params: { key: `features.${feature}`, scope, reason, layer } };
+    : { code: 'config.scope', params: { key: state.key, scope, reason, layer: state.layer } };
 };
 
-/** Why a feature's part may not change in a scope, or null: the watcher reads a part from the user config alone. */
+/**
+ * Why a feature's part may not change to `on` in a scope, or null, by the part's allowed scopes, project-layer direction rule,
+ * overriding layer and repository requirement.
+ */
 export const partRefusal = (
-  states: FeatureStates,
-  feature: string,
-  part: string,
-  scope: ConfigScope,
+  { repo, features }: FeatureStates,
+  { feature, part, scope, on }: { feature: string; part: string; scope: ConfigScope; on: boolean },
 ): Refusal | null => {
-  const state = Object.hasOwn(states.features, feature) ? states.features[feature] : undefined;
+  const state = Object.hasOwn(features, feature) ? features[feature] : undefined;
   if (state === undefined) return { code: 'config.feature', params: { key: `features.${feature}` } };
-  if (!state.parts.some(({ key }) => key === part)) return { code: 'config.feature', params: { key: part } };
-  return scope === 'user'
+  const entry = state.parts.find(({ key }) => key === part);
+  if (entry === undefined) return { code: 'config.feature', params: { key: part } };
+  const reason = switchScopeReason(entry, repo, scope, on);
+  return reason === null
     ? null
-    : { code: 'config.scope', params: { key: part, scope, reason: 'user_only', layer: null } };
+    : { code: 'config.scope', params: { key: entry.key, scope, reason, layer: entry.layer } };
 };
 
 /** The features after a change switched one, with a warning when the watcher was not woken to read it. */

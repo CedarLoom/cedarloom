@@ -9528,11 +9528,14 @@ export interface components {
       repo: string | null;
       features: {
         [key: string]: {
+          key: string | null;
           on: boolean;
           default: boolean;
           /** @enum {string} */
           layer: 'default' | 'user' | 'owner' | 'local' | 'project';
           model: boolean;
+          scopes: ('user' | 'owner' | 'local' | 'project')[];
+          project: ('on-only' | 'off-only') | null;
           effects: ('security' | 'merging')[];
           parts: {
             key: string;
@@ -9540,6 +9543,9 @@ export interface components {
             default: boolean;
             /** @enum {string} */
             layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+            model: boolean;
+            scopes: ('user' | 'owner' | 'local' | 'project')[];
+            project: ('on-only' | 'off-only') | null;
           }[];
         };
       };
@@ -9584,11 +9590,14 @@ export interface components {
       repo: string | null;
       features: {
         [key: string]: {
+          key: string | null;
           on: boolean;
           default: boolean;
           /** @enum {string} */
           layer: 'default' | 'user' | 'owner' | 'local' | 'project';
           model: boolean;
+          scopes: ('user' | 'owner' | 'local' | 'project')[];
+          project: ('on-only' | 'off-only') | null;
           effects: ('security' | 'merging')[];
           parts: {
             key: string;
@@ -9596,6 +9605,9 @@ export interface components {
             default: boolean;
             /** @enum {string} */
             layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+            model: boolean;
+            scopes: ('user' | 'owner' | 'local' | 'project')[];
+            project: ('on-only' | 'off-only') | null;
           }[];
         };
       };
@@ -14536,11 +14548,14 @@ export interface components {
       repo: string | null;
       features: {
         [key: string]: {
+          key: string | null;
           on: boolean;
           default: boolean;
           /** @enum {string} */
           layer: 'default' | 'user' | 'owner' | 'local' | 'project';
           model: boolean;
+          scopes: ('user' | 'owner' | 'local' | 'project')[];
+          project: ('on-only' | 'off-only') | null;
           effects: ('security' | 'merging')[];
           parts: {
             key: string;
@@ -14548,6 +14563,9 @@ export interface components {
             default: boolean;
             /** @enum {string} */
             layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+            model: boolean;
+            scopes: ('user' | 'owner' | 'local' | 'project')[];
+            project: ('on-only' | 'off-only') | null;
           }[];
         };
       };
@@ -14600,11 +14618,14 @@ export interface components {
       repo: string | null;
       features: {
         [key: string]: {
+          key: string | null;
           on: boolean;
           default: boolean;
           /** @enum {string} */
           layer: 'default' | 'user' | 'owner' | 'local' | 'project';
           model: boolean;
+          scopes: ('user' | 'owner' | 'local' | 'project')[];
+          project: ('on-only' | 'off-only') | null;
           effects: ('security' | 'merging')[];
           parts: {
             key: string;
@@ -14612,6 +14633,9 @@ export interface components {
             default: boolean;
             /** @enum {string} */
             layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+            model: boolean;
+            scopes: ('user' | 'owner' | 'local' | 'project')[];
+            project: ('on-only' | 'off-only') | null;
           }[];
         };
       };

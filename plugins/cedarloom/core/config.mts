@@ -1781,8 +1781,8 @@ const sameReviewer = (a: Reviewer, b: Reviewer, agents: Agent[], grades: Grades)
 // and a repo layer adds reviewers, each once, never removing one. verifier, the Claude candidate of the verifier and the critical
 // recheck, is the strongest Claude candidate of the reviewers, the default's counting too while only the project config names one,
 // so that file can raise it, never lower it. For the same reason merge is on only where the
-// user or local layer turns it on and no layer turns it off; sensitivePaths and generated add up over the layers, alerts.enabled, alerts.fix and
-// resumeOnReply are on only while no layer turns them off, and a project limit only lowers. trustedAuthors adds up over
+// user or local layer turns it on and no layer turns it off; sensitivePaths and generated add up over the layers, alerts.enabled and
+// resumeOnReply are on only while no layer turns them off, alerts.fix is on only where the user, owner or local layer turns it on and no layer turns it off, and a project limit only lowers. trustedAuthors adds up over
 // the layers too, so a repo layer adds logins and never drops the user config's; so does dispatchWorkflows, which only the user and
 // local config set. Each feature, mode, daysKept and each field of scoring and bench come from the last
 // layer that sets them; monitor comes from the user config alone. priority: the project config's, which only lowers the watch entry's (order.mts priorityOf), else null. needsHuman: never where the user config sets it, else the level of the repository repo names, its watch entry's
@@ -2057,7 +2057,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     fix: Object.fromEntries(RISKS.map((r) => [r, found.every(({ settings }) => (settings['reviewBots'] as { fix?: Partial<Record<Risk, boolean>> } | undefined)?.fix?.[r] !== false)])) as Record<Risk, boolean>,
   };
   const dispatchWorkflows = [...new Set(found.flatMap(({ settings }) => (settings['dispatchWorkflows'] as string[] | undefined) ?? []))];
-  const alerts = { enabled: switched(['alerts', 'enabled'], true), fix: switched(['alerts', 'fix'], true) };
+  const alerts = { enabled: switched(['alerts', 'enabled'], true), fix: switched(['alerts', 'fix'], false) };
   const resumeOnReply = found.every(({ settings }) => settings['resumeOnReply'] !== false);
   // The layer that decides each key, as it resolves: a switch any layer turns off names the first layer turning it off, merge the
   // last user or local layer turning it on, a list the last layer adding to it, any other key the last layer that sets it (an object
@@ -2436,10 +2436,68 @@ function agentModelsOf(defaults: Grades, lists?: Map<Agent, string[] | undefined
 // The --json object of a resolved config.
 function printedOf(result: Resolved, repo: string | undefined, lists?: Map<Agent, string[] | undefined>) {
   const instructions = instructionLayers(result.features, process.env, repo);
-  // featureDetails: each feature's value, default, the layer that set it, whether it calls a model, and its parts (FEATURES), each
-  // with its key, value, default and layer.
-  const partOf = (key: string) => ({ key, value: key.split('.').reduce<unknown>((o, k) => (isObject(o) ? o[k] : undefined), result) === true, default: false, layer: result.sources[key] });
-  const featureDetails = Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => [key, { value: result.features[key as keyof Features], default: f.default, layer: result.sources[`features.${key}`], model: f.model, parts: ('parts' in f ? f.parts : []).map(partOf) }]));
+  // featureDetails: each feature's config key (null when only its parts switch), value, default, the layer that set it, whether it
+  // calls a model, the scopes it may be set in, any project-layer direction rule, and its parts (the automatic runs under it).
+  type Scope = Exclude<Layer, 'default'>;
+  type ProjectRule = 'on-only' | 'off-only' | null;
+  const USER_SCOPE: Scope[] = ['user'];
+  const OWNER_SCOPES: Scope[] = ['user', 'owner', 'local'];
+  const ALL_SCOPES: Scope[] = ['user', 'owner', 'local', 'project'];
+  const partOf = (key: string, scopes: Scope[], project: ProjectRule) => ({
+    key,
+    value: key.split('.').reduce<unknown>((o, k) => (isObject(o) ? o[k] : undefined), result) === true,
+    default: false,
+    layer: result.sources[key] ?? 'default',
+    model: true,
+    scopes,
+    project,
+  });
+  const scheduleParts = (['maintain', 'backlog', 'maintain-merges', 'backlog-merges'] as const).map((name) => ({
+    key: `flow.triggers.${name}.enabled`,
+    value: result.flow.triggers[name]?.enabled === true,
+    default: false,
+    layer: result.sources[`flow.triggers.${name}`] ?? 'default',
+    model: true,
+    scopes: ALL_SCOPES,
+    project: 'off-only' as ProjectRule,
+  }));
+  const featureDetails = {
+    ...Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => {
+      const scopes = 'userOnly' in f ? USER_SCOPE : f.model ? OWNER_SCOPES : ALL_SCOPES;
+      const project: ProjectRule = f.model || 'userOnly' in f ? null : 'on-only';
+      return [key, { key: `features.${key}`, value: result.features[key as keyof Features], default: f.default, layer: result.sources[`features.${key}`], model: f.model, scopes, project, parts: ('parts' in f ? f.parts : []).map((p) => partOf(p, USER_SCOPE, null)) }];
+    })),
+    alerts: {
+      key: 'alerts.enabled',
+      value: result.alerts.enabled,
+      default: true,
+      layer: result.sources['alerts.enabled'],
+      model: false,
+      scopes: ALL_SCOPES,
+      project: 'off-only' as ProjectRule,
+      parts: [partOf('alerts.fix', ALL_SCOPES, 'off-only')],
+    },
+    monitor: {
+      key: 'monitor.scripts',
+      value: result.monitor.scripts,
+      default: true,
+      layer: result.sources['monitor.scripts'],
+      model: false,
+      scopes: USER_SCOPE,
+      project: null as ProjectRule,
+      parts: [partOf('monitor.analyze', USER_SCOPE, null)],
+    },
+    schedules: {
+      key: null,
+      value: scheduleParts.some((p) => p.value),
+      default: false,
+      layer: 'default' as Layer,
+      model: false,
+      scopes: [] as Scope[],
+      project: null as ProjectRule,
+      parts: scheduleParts,
+    },
+  };
   // A credential's command shows its program alone: its arguments stay out, as in the text.
   const shownSecret = (source: Secret | null) => (source && 'command' in source ? { command: source.command[0] ?? '' } : source);
   const shownSource = (source: TokenSource | null) => (source && 'app' in source ? { app: { client: source.app.client, key: shownSecret(source.app.key) } } : shownSecret(source));

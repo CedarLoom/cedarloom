@@ -1669,7 +1669,7 @@ export interface MessagePlaceholders {
   'ui.settings.model': never;
   'ui.settings.no-matches': never;
   'ui.settings.none': never;
-  'ui.settings.part-description': 'feature';
+  'ui.settings.part-description': 'part';
   'ui.settings.remove': never;
   'ui.settings.resolved': 'value';
   'ui.settings.role-grade': 'key';

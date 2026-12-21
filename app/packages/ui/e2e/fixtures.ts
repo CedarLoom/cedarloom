@@ -515,30 +515,92 @@ export const held = Array.from({ length: 11 }, (_, index) => ({
 export const USER_CONFIG = '/home/me/.config/cedarloom/cedarloom.json';
 // The features as GET /api/features answers them: bench on or off in a layer, the guard and rules on by default and
 // affecting security, scores off by the local config, and judge on by the user.
+const ALL_SCOPES = ['user', 'owner', 'local', 'project'] as const;
+const OWNER_SCOPES = ['user', 'owner', 'local'] as const;
+const USER_SCOPE = ['user'] as const;
+type Scopes = readonly ('user' | 'owner' | 'local' | 'project')[];
+type Rule = 'on-only' | 'off-only' | null;
+const autoPart = (key: string, scopes: Scopes, project: Rule) => ({
+  key,
+  on: false,
+  default: false,
+  layer: 'default',
+  model: true,
+  scopes: [...scopes],
+  project,
+});
+type FeatOpts = {
+  on?: boolean;
+  default?: boolean;
+  layer?: string;
+  model?: boolean;
+  scopes?: Scopes;
+  project?: Rule;
+  effects?: string[];
+  parts?: ReturnType<typeof autoPart>[];
+};
+const feat = (key: string | null, opts: FeatOpts = {}) => ({
+  key,
+  on: opts.on ?? true,
+  default: opts.default ?? true,
+  layer: opts.layer ?? 'default',
+  model: opts.model ?? false,
+  scopes: [...(opts.scopes ?? ALL_SCOPES)],
+  project: opts.project === undefined ? 'on-only' : opts.project,
+  effects: opts.effects ?? [],
+  parts: opts.parts ?? [],
+});
+const STATIC_FEATURES = {
+  guard: feat('features.guard', { effects: ['security'] }),
+  rules: feat('features.rules', { effects: ['security'] }),
+  alerts: feat('alerts.enabled', { project: 'off-only', parts: [autoPart('alerts.fix', ALL_SCOPES, 'off-only')] }),
+  scores: feat('features.scores', { on: false, layer: 'local' }),
+  judge: feat('features.judge', {
+    default: false,
+    layer: 'user',
+    model: true,
+    scopes: OWNER_SCOPES,
+    project: null,
+    parts: [autoPart('scoring.auto', USER_SCOPE, null)],
+  }),
+  kaizen: feat('features.kaizen', {
+    on: false,
+    default: false,
+    model: true,
+    scopes: USER_SCOPE,
+    project: null,
+    effects: ['security'],
+  }),
+  monitor: feat('monitor.scripts', {
+    scopes: USER_SCOPE,
+    project: null,
+    effects: ['security'],
+    parts: [autoPart('monitor.analyze', USER_SCOPE, null)],
+  }),
+  schedules: feat(null, {
+    on: false,
+    default: false,
+    scopes: [],
+    project: null,
+    parts: ['maintain', 'backlog', 'maintain-merges', 'backlog-merges'].map((n) =>
+      autoPart(`flow.triggers.${n}.enabled`, ALL_SCOPES, 'off-only'),
+    ),
+  }),
+};
 export const featuresOf = (on: boolean, layer: string) => ({
   repo: 'acme/app',
   user: USER_CONFIG,
   features: {
-    guard: { on: true, default: true, layer: 'default', model: false, effects: ['security'], parts: [] },
-    rules: { on: true, default: true, layer: 'default', model: false, effects: ['security'], parts: [] },
-    scores: { on: false, default: true, layer: 'local', model: false, effects: [], parts: [] },
-    judge: {
-      on: true,
-      default: false,
-      layer: 'user',
-      model: true,
-      effects: [],
-      parts: [{ key: 'scoring.auto', on: false, default: false, layer: 'default' }],
-    },
-    bench: {
+    ...STATIC_FEATURES,
+    bench: feat('features.bench', {
       on,
       default: false,
       layer,
       model: true,
-      effects: [],
-      parts: [{ key: 'bench.auto', on: false, default: false, layer: 'default' }],
-    },
-    kaizen: { on: false, default: false, layer: 'default', model: true, effects: ['security'], parts: [] },
+      scopes: OWNER_SCOPES,
+      project: null,
+      parts: [autoPart('bench.auto', USER_SCOPE, null)],
+    }),
   },
 });
 

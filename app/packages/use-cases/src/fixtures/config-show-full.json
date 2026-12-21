@@ -218,53 +218,181 @@
   },
   "featureDetails": {
     "rules": {
+      "key": "features.rules",
       "value": true,
       "default": true,
       "layer": "user",
       "model": false,
+      "scopes": ["user", "owner", "local", "project"],
+      "project": "on-only",
       "parts": []
     },
     "guard": {
+      "key": "features.guard",
       "value": true,
       "default": true,
       "layer": "project",
       "model": false,
+      "scopes": ["user", "owner", "local", "project"],
+      "project": "on-only",
       "parts": []
     },
     "away": {
+      "key": "features.away",
       "value": true,
       "default": true,
-      "layer": "default",
+      "layer": "owner",
       "model": false,
+      "scopes": ["user", "owner", "local", "project"],
+      "project": "on-only",
       "parts": []
     },
     "scores": {
+      "key": "features.scores",
       "value": true,
       "default": true,
       "layer": "user",
       "model": false,
+      "scopes": ["user", "owner", "local", "project"],
+      "project": "on-only",
       "parts": []
     },
     "judge": {
+      "key": "features.judge",
       "value": true,
       "default": true,
       "layer": "project",
       "model": true,
-      "parts": [{ "key": "scoring.auto", "value": false, "default": false, "layer": "default" }]
+      "scopes": ["user", "owner", "local"],
+      "project": null,
+      "parts": [
+        {
+          "key": "scoring.auto",
+          "value": true,
+          "default": false,
+          "layer": "user",
+          "model": true,
+          "scopes": ["user"],
+          "project": null
+        }
+      ]
     },
     "bench": {
+      "key": "features.bench",
       "value": false,
       "default": false,
       "layer": "local",
       "model": false,
-      "parts": [{ "key": "bench.auto", "value": false, "default": false, "layer": "default" }]
+      "scopes": ["user", "owner", "local"],
+      "project": null,
+      "parts": [
+        {
+          "key": "bench.auto",
+          "value": true,
+          "default": false,
+          "layer": "user",
+          "model": true,
+          "scopes": ["user"],
+          "project": null
+        }
+      ]
     },
     "improve": {
+      "key": "features.improve",
       "value": true,
       "default": true,
       "layer": "default",
       "model": false,
+      "scopes": ["user"],
+      "project": null,
       "parts": []
+    },
+    "alerts": {
+      "key": "alerts.enabled",
+      "value": false,
+      "default": true,
+      "layer": "owner",
+      "model": false,
+      "scopes": ["user", "owner", "local", "project"],
+      "project": "off-only",
+      "parts": [
+        {
+          "key": "alerts.fix",
+          "value": true,
+          "default": false,
+          "layer": "owner",
+          "model": true,
+          "scopes": ["user", "owner", "local", "project"],
+          "project": "off-only"
+        }
+      ]
+    },
+    "monitor": {
+      "key": "monitor.scripts",
+      "value": true,
+      "default": true,
+      "layer": "user",
+      "model": false,
+      "scopes": ["user"],
+      "project": null,
+      "parts": [
+        {
+          "key": "monitor.analyze",
+          "value": true,
+          "default": false,
+          "layer": "user",
+          "model": true,
+          "scopes": ["user"],
+          "project": null
+        }
+      ]
+    },
+    "schedules": {
+      "key": null,
+      "value": true,
+      "default": false,
+      "layer": "default",
+      "model": false,
+      "scopes": [],
+      "project": null,
+      "parts": [
+        {
+          "key": "flow.triggers.maintain.enabled",
+          "value": true,
+          "default": false,
+          "layer": "owner",
+          "model": true,
+          "scopes": ["user", "owner", "local", "project"],
+          "project": "off-only"
+        },
+        {
+          "key": "flow.triggers.backlog.enabled",
+          "value": true,
+          "default": false,
+          "layer": "local",
+          "model": true,
+          "scopes": ["user", "owner", "local", "project"],
+          "project": "off-only"
+        },
+        {
+          "key": "flow.triggers.maintain-merges.enabled",
+          "value": false,
+          "default": false,
+          "layer": "project",
+          "model": true,
+          "scopes": ["user", "owner", "local", "project"],
+          "project": "off-only"
+        },
+        {
+          "key": "flow.triggers.backlog-merges.enabled",
+          "value": true,
+          "default": false,
+          "layer": "user",
+          "model": true,
+          "scopes": ["user", "owner", "local", "project"],
+          "project": "off-only"
+        }
+      ]
     }
   },
   "monitor": {

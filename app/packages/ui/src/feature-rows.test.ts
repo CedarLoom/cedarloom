@@ -4,21 +4,163 @@ import { featureGroups, featureSource, needsSecurityConfirm } from './feature-ro
 
 type Features = FeatureStates['features'];
 
+const ALL = ['user', 'owner', 'local', 'project'] as const;
+const OWNER = ['user', 'owner', 'local'] as const;
+const USER = ['user'] as const;
+
 const sample = {
-  rules: { on: true, default: true, layer: 'default', model: false, effects: ['security'], parts: [] },
-  guard: { on: true, default: true, layer: 'default', model: false, effects: ['security'], parts: [] },
-  away: { on: true, default: true, layer: 'default', model: false, effects: [], parts: [] },
-  scores: { on: false, default: true, layer: 'project', model: false, effects: [], parts: [] },
-  judge: { on: true, default: false, layer: 'user', model: true, effects: [], parts: [] },
+  rules: {
+    key: 'features.rules',
+    on: true,
+    default: true,
+    layer: 'default',
+    model: false,
+    scopes: [...ALL],
+    project: 'on-only',
+    effects: ['security'],
+    parts: [],
+  },
+  guard: {
+    key: 'features.guard',
+    on: true,
+    default: true,
+    layer: 'default',
+    model: false,
+    scopes: [...ALL],
+    project: 'on-only',
+    effects: ['security'],
+    parts: [],
+  },
+  away: {
+    key: 'features.away',
+    on: true,
+    default: true,
+    layer: 'default',
+    model: false,
+    scopes: [...ALL],
+    project: 'on-only',
+    effects: [],
+    parts: [],
+  },
+  alerts: {
+    key: 'alerts.enabled',
+    on: true,
+    default: true,
+    layer: 'default',
+    model: false,
+    scopes: [...ALL],
+    project: 'off-only',
+    effects: [],
+    parts: [
+      {
+        key: 'alerts.fix',
+        on: false,
+        default: false,
+        layer: 'owner',
+        model: true,
+        scopes: [...ALL],
+        project: 'off-only',
+      },
+    ],
+  },
+  scores: {
+    key: 'features.scores',
+    on: false,
+    default: true,
+    layer: 'project',
+    model: false,
+    scopes: [...ALL],
+    project: 'on-only',
+    effects: [],
+    parts: [],
+  },
+  judge: {
+    key: 'features.judge',
+    on: true,
+    default: false,
+    layer: 'user',
+    model: true,
+    scopes: [...OWNER],
+    project: null,
+    effects: [],
+    parts: [
+      {
+        key: 'scoring.auto',
+        on: false,
+        default: false,
+        layer: 'default',
+        model: true,
+        scopes: [...USER],
+        project: null,
+      },
+    ],
+  },
   bench: {
+    key: 'features.bench',
     on: false,
     default: false,
     layer: 'default',
     model: true,
+    scopes: [...OWNER],
+    project: null,
     effects: [],
-    parts: [{ key: 'bench.auto', on: false, default: false, layer: 'user' }],
+    parts: [
+      { key: 'bench.auto', on: false, default: false, layer: 'user', model: true, scopes: [...USER], project: null },
+    ],
   },
-  kaizen: { on: false, default: false, layer: 'default', model: true, effects: ['security'], parts: [] },
+  kaizen: {
+    key: 'features.kaizen',
+    on: false,
+    default: false,
+    layer: 'default',
+    model: true,
+    scopes: [...USER],
+    project: null,
+    effects: ['security'],
+    parts: [],
+  },
+  monitor: {
+    key: 'monitor.scripts',
+    on: true,
+    default: true,
+    layer: 'default',
+    model: false,
+    scopes: [...USER],
+    project: null,
+    effects: ['security'],
+    parts: [
+      {
+        key: 'monitor.analyze',
+        on: false,
+        default: false,
+        layer: 'default',
+        model: true,
+        scopes: [...USER],
+        project: null,
+      },
+    ],
+  },
+  schedules: {
+    key: null,
+    on: true,
+    default: false,
+    layer: 'default',
+    model: false,
+    scopes: [],
+    project: null,
+    effects: [],
+    parts: [
+      {
+        key: 'flow.triggers.maintain.enabled',
+        on: true,
+        default: false,
+        layer: 'owner',
+        model: true,
+        scopes: [...ALL],
+        project: 'off-only',
+      },
+    ],
+  },
 } satisfies Features;
 
 // The rows of sample, by area.
@@ -28,6 +170,7 @@ const grouped = [
     rows: [
       {
         feature: 'rules',
+        key: 'features.rules',
         on: true,
         source: null,
         model: false,
@@ -37,6 +180,7 @@ const grouped = [
       },
       {
         feature: 'guard',
+        key: 'features.guard',
         on: true,
         source: null,
         model: false,
@@ -44,14 +188,51 @@ const grouped = [
         confirmOff: true,
         parts: [],
       },
-      { feature: 'away', on: true, source: null, model: false, effects: [], confirmOff: false, parts: [] },
+      {
+        feature: 'away',
+        key: 'features.away',
+        on: true,
+        source: null,
+        model: false,
+        effects: [],
+        confirmOff: false,
+        parts: [],
+      },
+      {
+        feature: 'alerts',
+        key: 'alerts.enabled',
+        on: true,
+        source: null,
+        model: false,
+        effects: [],
+        confirmOff: false,
+        parts: [{ key: 'alerts.fix', on: false, source: 'owner', model: true }],
+      },
     ],
   },
   {
     area: 'scoring',
     rows: [
-      { feature: 'scores', on: false, source: 'project', model: false, effects: [], confirmOff: false, parts: [] },
-      { feature: 'judge', on: true, source: 'user', model: true, effects: [], confirmOff: false, parts: [] },
+      {
+        feature: 'scores',
+        key: 'features.scores',
+        on: false,
+        source: 'project',
+        model: false,
+        effects: [],
+        confirmOff: false,
+        parts: [],
+      },
+      {
+        feature: 'judge',
+        key: 'features.judge',
+        on: true,
+        source: 'user',
+        model: true,
+        effects: [],
+        confirmOff: false,
+        parts: [{ key: 'scoring.auto', on: false, source: null, model: true }],
+      },
     ],
   },
   {
@@ -59,20 +240,90 @@ const grouped = [
     rows: [
       {
         feature: 'bench',
+        key: 'features.bench',
         on: false,
         source: null,
         model: true,
         effects: [],
         confirmOff: false,
-        parts: [{ key: 'bench.auto', on: false, source: 'user' }],
+        parts: [{ key: 'bench.auto', on: false, source: 'user', model: true }],
       },
       {
         feature: 'kaizen',
+        key: 'features.kaizen',
         on: false,
         source: null,
         model: true,
         effects: ['security'],
         confirmOff: true,
+        parts: [],
+      },
+      {
+        feature: 'monitor',
+        key: 'monitor.scripts',
+        on: true,
+        source: null,
+        model: false,
+        effects: ['security'],
+        confirmOff: true,
+        parts: [{ key: 'monitor.analyze', on: false, source: null, model: true }],
+      },
+      {
+        feature: 'schedules',
+        key: null,
+        on: true,
+        source: null,
+        model: false,
+        effects: [],
+        confirmOff: false,
+        parts: [{ key: 'flow.triggers.maintain.enabled', on: true, source: 'owner', model: true }],
+      },
+    ],
+  },
+];
+
+const withUnknown: Features = {
+  guard: sample.guard,
+  nightly: {
+    key: 'features.nightly',
+    on: true,
+    default: false,
+    layer: 'project',
+    model: false,
+    scopes: [...ALL],
+    project: 'on-only',
+    effects: [],
+    parts: [],
+  },
+};
+
+const groupedUnknown = [
+  {
+    area: 'sessions',
+    rows: [
+      {
+        feature: 'guard',
+        key: 'features.guard',
+        on: true,
+        source: null,
+        model: false,
+        effects: ['security'],
+        confirmOff: true,
+        parts: [],
+      },
+    ],
+  },
+  {
+    area: 'other',
+    rows: [
+      {
+        feature: 'nightly',
+        key: 'features.nightly',
+        on: true,
+        source: 'project',
+        model: false,
+        effects: [],
+        confirmOff: false,
         parts: [],
       },
     ],
@@ -85,32 +336,7 @@ describe('features rows', () => {
   });
 
   it('places features of no known area in other', () => {
-    const withUnknown: Features = {
-      guard: sample.guard,
-      nightly: { on: true, default: false, layer: 'project', model: false, effects: [], parts: [] },
-    };
-    expect(featureGroups(withUnknown)).toEqual([
-      {
-        area: 'sessions',
-        rows: [
-          {
-            feature: 'guard',
-            on: true,
-            source: null,
-            model: false,
-            effects: ['security'],
-            confirmOff: true,
-            parts: [],
-          },
-        ],
-      },
-      {
-        area: 'other',
-        rows: [
-          { feature: 'nightly', on: true, source: 'project', model: false, effects: [], confirmOff: false, parts: [] },
-        ],
-      },
-    ]);
+    expect(featureGroups(withUnknown)).toEqual(groupedUnknown);
   });
 });
 
@@ -118,6 +344,7 @@ describe('features source', () => {
   it('names the config layer only when a config sets the feature, never for default', () => {
     expect(featureSource('default')).toBeNull();
     expect(featureSource('user')).toBe('user');
+    expect(featureSource('owner')).toBe('owner');
     expect(featureSource('local')).toBe('local');
     expect(featureSource('project')).toBe('project');
 
@@ -130,10 +357,13 @@ describe('features source', () => {
       rules: null,
       guard: null,
       away: null,
+      alerts: null,
       scores: 'project',
       judge: 'user',
       bench: null,
       kaizen: null,
+      monitor: null,
+      schedules: null,
     });
   });
 });

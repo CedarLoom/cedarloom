@@ -223,9 +223,12 @@
         {
           "spends": ["a project config may not set it, as it spends this machine's usage"],
           "on_only": ["a project config only turns a feature on, never off"],
+          "off_only": ["a project config only turns it off, never on"],
           "user_only": ["only the user config sets it"],
           "overridden": ["your ", ["layer"], " config sets it and overrides that one"],
-          "no_repo": ["the local and project configs belong to a watched repository, and none with a clone is picked"],
+          "no_repo": [
+            "the organization, local and project configs belong to a watched repository, and none with a clone is picked"
+          ],
           "schema": ["cedarloom's config schema does not allow it there"],
           "other": [["reason"]]
         }
