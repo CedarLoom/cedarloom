@@ -250,7 +250,7 @@ export const DEFAULT_TRIGGERS = [...LABEL_TRIGGERS, 'maintain', 'backlog', 'main
 const LABEL_FIELDS = ['enabled', 'activeHours'];
 const RUN_FIELDS = ['enabled', 'activeHours', 'timezone', 'maxRunsPerWindow', 'models', 'precheck'];
 const BOUND: Record<string, string> = { trigger: 'is its own', filter: 'comes from labels.ready or labels.shape', flow: 'is its own, or flow.default for build', step: 'is the flow\'s entry', maxRunsPerWindow: 'is the worker cap and limits\'' };
-// Each starts on: resolveConfig switches off the ones no layer switches (defaultsOff), so this layer's on is no off vote under mergeTriggers.
+// Each starts on: resolveConfig switches off the ones no layer switches, build aside (defaultsOff), so this layer's on is no off vote under mergeTriggers.
 export function defaultTriggers(labels: { ready: string; shape: string }, flow: string): Record<string, TriggerSpec> {
   const runs = Object.entries(RUN_TRIGGERS).flatMap(([name, template]) => [
     [name, { enabled: true, trigger: 'schedule', at: RUN_TIMES[name as keyof typeof RUN_TIMES], flow: template }],
@@ -349,5 +349,5 @@ export const TRIGGERS_SCHEMA = {
       },
     },
   },
-  description: 'Named declarative flow triggers merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch, and the project config only narrows and switches off.',
+  description: 'Named declarative flow triggers, the default trigger build on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch, and the project config only narrows and switches off.',
 } as const;
