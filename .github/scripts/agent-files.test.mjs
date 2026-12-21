@@ -21,9 +21,6 @@ function fixture(overrides = {}) {
     'plugins/cedarloom/.claude-plugin/plugin.json': JSON.stringify({
       dependencies: [{ name: 'cedarloom-skills', marketplace: 'cedarloom-skills', version: '~0.1.0' }],
     }),
-    '.claude-plugin/marketplace.json': JSON.stringify({
-      allowCrossMarketplaceDependenciesOn: ['cedarloom-skills'],
-    }),
     'plugins/cedarloom/package.json': JSON.stringify({
       dependencies: { '@cedarloom/skills': '0.1.0' },
     }),
@@ -57,12 +54,11 @@ test('skillsVersionIssues passes when every manifest and CLI pin agrees with ski
   }
 });
 
-test('skillsVersionIssues reports drift in plugin.json, marketplace.json, package.json, and CLI pin', () => {
+test('skillsVersionIssues reports drift in plugin.json, package.json, and CLI pin', () => {
   const dir = fixture({
     'plugins/cedarloom/.claude-plugin/plugin.json': JSON.stringify({
       dependencies: [{ name: 'cedarloom-skills', marketplace: 'cedarloom-skills', version: '~0.2.0' }],
     }),
-    '.claude-plugin/marketplace.json': JSON.stringify({}),
     'plugins/cedarloom/package.json': JSON.stringify({
       dependencies: { '@cedarloom/skills': '0.2.0' },
     }),
@@ -80,9 +76,8 @@ test('skillsVersionIssues reports drift in plugin.json, marketplace.json, packag
   });
   try {
     const issues = skillsVersionIssues(dir);
-    assert.equal(issues.length, 7);
+    assert.equal(issues.length, 6);
     assert.ok(issues.some((i) => i.includes('plugin.json')));
-    assert.ok(issues.some((i) => i.includes('marketplace.json')));
     assert.ok(issues.some((i) => i.includes('plugins/cedarloom/package.json')));
     assert.ok(issues.some((i) => i.startsWith('package.json:')));
     assert.ok(issues.some((i) => i.includes('SKILLS_REPO')));
