@@ -19,6 +19,7 @@ on:
       - 'plugins/cedarloom/test/container-engine.test.mjs'
       - 'plugins/cedarloom/test/git-repo.mjs'
       - 'plugins/cedarloom/core/git.mts'
+      - 'plugins/cedarloom/core/lock.mts'
       - '.github/workflows/devcontainer.yml'
       - '.github/tools/**'
   pull_request:
@@ -35,6 +36,7 @@ on:
       - 'plugins/cedarloom/test/container-engine.test.mjs'
       - 'plugins/cedarloom/test/git-repo.mjs'
       - 'plugins/cedarloom/core/git.mts'
+      - 'plugins/cedarloom/core/lock.mts'
       - '.github/workflows/devcontainer.yml'
       - '.github/tools/**'
 

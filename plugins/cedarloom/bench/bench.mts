@@ -32,7 +32,6 @@ import { CHILD_ARGS, judgeOf, runChild, type Candidate, type Judge } from '../mo
 import { agent, runs, AGENTS, workerOf, type Worker, type Agent } from '../providers/agent/contract.mts';
 import { approvedAgentPlugins } from '../extensions/plugins.mts';
 import { CEDARLOOM, composeProject, git, refuseFallback, workerEnv, workerSettings } from '../providers/session/plain.mts';
-import { program } from '../providers/session/process.mts';
 import { hosted, REPO_NAME, runner } from '../core/registry.mts';
 import type { SolvedIssue } from '../providers/tracker/contract.mts';
 import { hookFreeGit } from '../core/git.mts';
@@ -49,7 +48,7 @@ import { readResult } from '../providers/session/worker-files.mts';
 import type { Status } from '../providers/session/contract.mts';
 import { stateFolder } from '../core/state.mts';
 import { benchLines, clears, flowRefusal, isObject, labelOf, MARGIN, modelLabel, report, reportByRisk, reviewerOf, SCORERS, SIGN_TASKS, spent, text, VARIANTS, VERSION, type Configuration, type Reviewer, type Run, type Scorer, type Tokens, type Variant } from './lines.mts';
-import { withLockAsync } from '../core/lock.mts';
+import { requireProgram, withLockAsync } from '../core/lock.mts';
 import { doneItems, size } from '../skills/workflow/scripts/text.mts';
 import { CHECK } from '../skills/workflow/scripts/text-kinds.mts';
 
@@ -584,7 +583,7 @@ function versionAt(plugin: string): string | null {
 function installedVersion(env: Env, dir: string): string | null {
   let listed: unknown;
   try {
-    listed = JSON.parse(execFileSync(program('claude'), ['plugin', 'list', '--json'], { cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true }));
+    listed = JSON.parse(execFileSync(requireProgram('claude'), ['plugin', 'list', '--json'], { cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true }));
   } catch { return null; }
   const found = Array.isArray(listed) ? listed.find((p) => isObject(p) && p['id'] === CEDARLOOM && typeof p['installPath'] === 'string') : undefined;
   return found === undefined ? null : versionAt(found['installPath']);
@@ -593,7 +592,7 @@ function installedVersion(env: Env, dir: string): string | null {
 // The version claude --version prints, with env; null when unread.
 function claudeVersion(env: Env): string | null {
   try {
-    return /\d+(?:\.\d+)+/.exec(execFileSync(program('claude'), ['--version'], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 20_000, killSignal: 'SIGKILL', windowsHide: true }))?.[0] ?? null;
+    return /\d+(?:\.\d+)+/.exec(execFileSync(requireProgram('claude'), ['--version'], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 20_000, killSignal: 'SIGKILL', windowsHide: true }))?.[0] ?? null;
   } catch { return null; }
 }
 
@@ -608,7 +607,7 @@ function loadRefusal(plugin: string, env: Env, dir: string): string | undefined 
   writeFileSync(settings, `${JSON.stringify({ enabledPlugins: { [INLINE]: true } })}\n`);
   let listed: unknown;
   try {
-    listed = JSON.parse(execFileSync(program('claude'), ['--plugin-dir', plugin, '--settings', settings, 'plugin', 'list', '--json'], { cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true }));
+    listed = JSON.parse(execFileSync(requireProgram('claude'), ['--plugin-dir', plugin, '--settings', settings, 'plugin', 'list', '--json'], { cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true }));
   } catch (e) {
     return `claude plugin list fails on it: ${said(e)}`;
   }
@@ -703,7 +702,7 @@ const SIGNED_OUT = /\b(?:Not logged in|Invalid API key|OAuth token has expired|P
 // Past cap, after timeoutMs, or when stop is called, its process group is killed. error: the text of an error result, or why there
 // was no result.
 async function work(argv: string[], clone: string, env: Env, cap: number, timeoutMs: number, onStop: (stop: () => void) => void, keep: boolean) {
-  const child = spawn(program('claude'), argv, { cwd: clone, env, detached: true, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+  const child = spawn(requireProgram('claude'), argv, { cwd: clone, env, detached: true, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
   const messages = new Map<string, Tokens>();
   let session: string | null = null, result: Doc | null = null, capped = false, timedOut = false, stopped = false, calls = '', transcript = '';
   const tokens = (): Tokens => [...messages.values()].reduce(sumOf, usageOf({}));
@@ -754,7 +753,7 @@ async function scanned(a: Agent, clone: string, since: string, env: Env): Promis
 // killed. error: its usage limit, an exit other than 0, or tokens the scan could not read.
 async function workOn(w: Worker, prompt: string, clone: string, env: Env, cap: number, timeoutMs: number, onStop: (stop: () => void) => void) {
   const since = new Date().toISOString();
-  const child = spawn(program(agent(w.agent).program), agent(w.agent).args(w, 'print', prompt), { cwd: clone, env, detached: true, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+  const child = spawn(requireProgram(agent(w.agent).program), agent(w.agent).args(w, 'print', prompt), { cwd: clone, env, detached: true, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
   // The end of its output, where its last events name a usage limit.
   let output = '', capped = false, timedOut = false, stopped = false, busy = false;
   let read: Awaited<ReturnType<typeof scanned>> = 'the usage scan found no session of the run';
@@ -836,7 +835,7 @@ function preflight(suite: Suite, repo: string, origin: string | null, config: Re
     const w = workerOf({ agent: m.agent, 'permission-mode': config.workerPermissionMode, model: m.model, effort: m.effort });
     if (m.agent !== 'claude' && !config.monitor.scripts) throw new Error(`${labelOf(c)}: its tokens come from the usage scan, which monitor.scripts turns off`);
     agent(m.agent).refuseHooksOff?.();
-    refuseFallback(program(agent(m.agent).program), w, repo);
+    refuseFallback(requireProgram(agent(m.agent).program), w, repo);
     if (c.variant === 'no-plugins' && !extPlugins.length) throw new Error(`${labelOf(c)}: no approved extension declares an agent plugin to switch off`);
   }
   return suite.tasks.map((t) => {

@@ -13,7 +13,7 @@ import { OVERRIDE, SCRIPT as DEVCONTAINER } from '../sandbox/devcontainer.mts';
 import { git, regenerateSpec, workerEnv } from './plain.mts';
 import { RESULT } from './worker-files.mts';
 import { jobContainers, stopContainers } from './containers.mts';
-import { program } from './process.mts';
+import { requireProgram } from '../../core/lock.mts';
 
 // Each command, the dev container's start and the gate stop after this long.
 const STEP = POINTS['followUp.conflict'].timeout * 1000;
@@ -70,7 +70,7 @@ function regenerate(dir: string, branch: string, worktree: string, g: Git, head:
   const engine = spec.engine === null ? [] : ['--docker-path', spec.engine];
   const shared = ['--workspace-folder', worktree, '--config', config, ...engine];
   let devcontainer: string;
-  try { devcontainer = program('devcontainer'); } catch (e) { return fail(`no dev container: ${(e as Error).message}`); }
+  try { devcontainer = requireProgram('devcontainer'); } catch (e) { return fail(`no dev container: ${(e as Error).message}`); }
   const read = spawnSync(devcontainer, ['read-configuration', ...shared], { cwd: worktree, env: engineEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], timeout: STEP, maxBuffer: 64 << 20, windowsHide: true });
   if (read.error || read.status !== 0) fail(`no dev container: devcontainer read-configuration ${read.error ? read.error.message : `exit ${read.status}`}`);
   const { configuration } = JSON.parse(read.stdout) as { configuration?: Record<string, unknown> };
