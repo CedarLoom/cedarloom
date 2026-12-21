@@ -386,3 +386,25 @@ test('gitlab pull request texts: merge request 7\'s notes and label events are r
   assert.ok(read.includes('projects/o%2Fr/merge_requests/7/discussions') && read.includes('projects/o%2Fr/merge_requests/7/resource_label_events'), read.join('\n'));
   assert.ok(!read.some((c) => c.includes('/issues/')), read.join('\n'));
 });
+
+test('gitlab required reviewers: the code owner groups of a branch that requires code owner approval, by the paths of each CODEOWNERS entry; none below Premium', () => {
+  const protectedBranch = 'projects/:id/protected_branches';
+  const CODEOWNERS = [
+    '# owners', '* @acme/devs', '[Security] @acme/sec @alice', '/src/auth/ @acme/sec', 'docs/ @alice', '^[Optional] @acme/opt', 'tmp/ @acme/opt',
+    '[Ops][2] @acme/ops', 'infra/main.tf', '!infra/old/',
+  ].join('\n');
+  const changes = (required = true) => ({
+    [protectedBranch]: [{ name: 'ma*', push_access_levels: [], allow_force_push: false, code_owner_approval_required: required }],
+    'projects/:id/repository/files/CODEOWNERS/raw': CODEOWNERS,
+    'groups/acme%2Fdevs': { id: 11 }, 'groups/acme%2Fsec': { id: 12 }, 'groups/acme%2Fops': { id: 13 }, 'groups/alice': failed(404),
+  });
+  assert.deepEqual(provider(changes()).on.requiredReviewers('o/r', 'main'), [
+    { patterns: ['**/*', '**/*/**'], team: 11 },
+    { patterns: ['src/auth/**'], team: 12 },
+    { patterns: ['**/infra/main.tf', '**/infra/main.tf/**'], team: 13 },
+  ]);
+  assert.deepEqual(provider(changes(false)).on.requiredReviewers('o/r', 'main'), []);
+  assert.deepEqual(provider({ [protectedBranch]: failed(403) }).on.requiredReviewers('o/r', 'main'), []);
+  assert.deepEqual(provider({ [protectedBranch]: failed(404) }).on.requiredReviewers('o/r', 'main'), []);
+  assert.throws(() => provider({ [protectedBranch]: failed(500) }).on.requiredReviewers('o/r', 'main'), /glab failed/);
+});

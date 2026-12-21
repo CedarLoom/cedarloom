@@ -650,6 +650,13 @@ function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | und
       for (const [name, who] of asks) try { ask(who); asked.push(name); } catch (e) { refused.push(`${name} (${message(e)})`); }
     }
     note(poll, `${at} reviews`, `at ${pr.headRefOid.slice(0, 7)}${asked.length ? ` review requested from ${asked.join(', ')}` : ''}${refused.length ? `; refused: ${refused.join(', ')}` : ''}`);
+    // Every request refused (GitLab asks no group): the code owners' users, else the repository's owner or admins, are asked instead.
+    if (!asked.length && refused.length) {
+      const instead = reviewers(pr, { owners: { logins: coded.logins, teams: [] }, fallback, requested, reviewed }).users.filter((u) => !r.users.includes(u));
+      if (instead.length) {
+        try { ask({ users: instead, teams: [] }); note(poll, `${at} reviews`, `review requested from ${instead.join(', ')} instead`); } catch (e) { note(poll, `${at} reviews`, `refused: ${message(e)}`, 'warn'); }
+      }
+    }
   } else if (r.none) {
     note(poll, `${at} reviews`, `no review requested at ${pr.headRefOid.slice(0, 7)}: nobody but the author to ask`);
   }

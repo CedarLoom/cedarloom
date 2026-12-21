@@ -31,6 +31,24 @@ type Finding = { id: number | null; report_type: string; severity: string; state
 // A group/project path as GitLab names them: letters, digits, _, - and ., neither part starting with - or ., nor ending in .git or .atom.
 const PROJECT_NAME = /^(?!.*\.(git|atom)(\/|$))[A-Za-z0-9_][A-Za-z0-9_.-]*\/[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
 const MR_NUMBER = /^[1-9]\d*$/;
+const CODEOWNERS_FILES = ['CODEOWNERS', 'docs/CODEOWNERS', '.gitlab/CODEOWNERS'];
+// The entries of a CODEOWNERS file that need approval: a path pattern as fnmatch patterns and the @owners of its line, else of its section's
+// header; an optional section (^[Name]) needs none. The last line that matches a file owns it in GitLab and a line that leaves paths out (!)
+// is not read: here every matching line counts, so a reviewer may be asked for a file a later line gives to others.
+const codeOwnerEntries = (text: string): { patterns: string[]; owners: string[] }[] => {
+  let section = { optional: false, owners: [] as string[] };
+  return text.split(/\r?\n/).map((l) => l.replace(/(^|\s)#.*$/, '').trim()).filter(Boolean).flatMap((line) => {
+    const header = /^(\^?)\[[^\]]+\](?:\[\d+\])?(.*)$/.exec(line);
+    if (header) { section = { optional: header[1] === '^', owners: ownersIn(header[2]!) }; return []; }
+    if (section.optional || line.startsWith('!')) return [];
+    const [pattern = '', ...rest] = line.split(/\s+/);
+    const own = ownersIn(rest.join(' '));
+    // A leading slash anchors the path at the root, else it matches at any depth; a name also owns what it holds.
+    const p = `${pattern.startsWith('/') ? '' : '**/'}${pattern.replace(/^\//, '')}`;
+    return [{ patterns: p.endsWith('/') ? [`${p}**`] : [p, `${p}/**`], owners: own.length ? own : section.owners }];
+  });
+};
+const ownersIn = (text: string) => [...text.matchAll(/(?:^|\s)@([\w./-]+)/g)].map((m) => m[1]!);
 // A system note's event of a merge request: "marked this merge request as **ready**", "requested review from @a and @b" (which may go on
 // "and removed review request for @c"), "approved this merge request" and "requested changes".
 const noteEvents = (mr: MergeRequest, n: Note, event: PullEventKind): PullEventItem[] => {
@@ -222,7 +240,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
   // Every entry of a commit's tree.
   const treeOf = (repo: string, sha: string) => all<{ id: string; path: string; type: string; mode: string }>(`${at(repo)}/repository/tree?recursive=true&pagination=keyset&ref=${encodeURIComponent(sha)}`);
   const fileText = (repo: string, name: string, ref: string) => glab(`${at(repo)}/repository/files/${encodeURIComponent(name)}/raw?ref=${encodeURIComponent(ref)}`);
-  const protectedBranches = (repo: string) => all<{ name: string; push_access_levels: { access_level: number | null }[]; allow_force_push: boolean }>(`${at(repo)}/protected_branches`);
+  const protectedBranches = (repo: string) => all<{ name: string; push_access_levels: { access_level: number | null }[]; allow_force_push: boolean; code_owner_approval_required?: boolean }>(`${at(repo)}/protected_branches`);
   // The rules a protected branch keeps, by GitHub's names: no push, so a merge request only; no force push; no deletion.
   const rulesOf = (b: ReturnType<typeof protectedBranches>[number]) => [...(b.push_access_levels.every((l) => l.access_level === 0) ? ['pull_request'] : []), ...(b.allow_force_push ? [] : ['non_fast_forward']), 'deletion'];
 
@@ -323,8 +341,14 @@ export const gitlab = (run: Run): RepositoryProvider => {
       ...all<{ name: string; create_access_levels: { access_level: number | null }[] }>(`${at(repo)}/protected_tags`).map((t): Ruleset => ({ target: 'tag', active: true, bypassed: false, include: [`refs/tags/${t.name}`], exclude: [], rules: ['update', 'deletion', ...(t.create_access_levels.every((l) => l.access_level === 0) ? ['creation'] : [])] })),
     ],
     ruleTypes: (repo, branch) => [...new Set([...protectedBranches(repo).filter((b) => covers(b.name, branch)).flatMap(rulesOf), ...(project(repo).only_allow_merge_if_pipeline_succeeds ? ['required_status_checks'] : [])])],
-    // GitLab requires approvals by rule, not by the files changed: an unmet rule holds the merge as not_approved.
-    requiredReviewers: () => [],
+    // The groups of the CODEOWNERS sections of a branch that requires code owner approval (Premium), for the paths each entry names.
+    requiredReviewers: (repo, branch) => {
+      if (!unless([403, 404], [], () => protectedBranches(repo)).some((b) => b.code_owner_approval_required && covers(b.name, branch))) return [];
+      const owners = CODEOWNERS_FILES.reduce<string | null>((found, f) => found ?? unless([404], null, () => fileText(repo, f, branch)), null);
+      const groups = new Map<string, number | null>();
+      const groupId = (path: string) => groups.has(path) ? groups.get(path)! : groups.set(path, unless([403, 404], null, () => get<{ id: number }>(`groups/${encodeURIComponent(path)}`)?.id ?? null)).get(path)!;
+      return codeOwnerEntries(owners ?? '').flatMap((e) => e.owners.flatMap((o) => { const team = groupId(o); return team === null ? [] : [{ patterns: e.patterns, team }]; }));
+    },
     // The most approvals one approval rule requires (a tier without approval rules answers 403 or 404: none), whether every discussion
     // must be resolved; a pipeline GitLab requires is one, not a named check, and shows in the merge state.
     pullRequestRules: (repo) => ({
@@ -364,7 +388,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
       pulls: (repo, since) => all<MergeRequest>(`${at(repo)}/merge_requests?state=all&order_by=updated_at&sort=desc&updated_after=${encodeURIComponent(since)}`, 100).map((mr) => ({
         number: mr.iid, title: mr.title, url: mr.web_url, base: mr.target_branch, author: mr.author?.username ?? null, labels: mr.labels, created: mr.created_at, closed: mr.closed_at, merged: mr.merged_at,
       })),
-      // The open merge requests, newest first, with whether each conflicts and, for the newest PER_POLL updated since, the checks of the head pipeline of the PER_POLL newest updated.
+      // The open merge requests, newest first, with whether each conflicts and, where checked is set, the checks of the head pipeline of the PER_POLL newest updated.
       open: (repo, _since, checked) => all<MergeRequest>(`${at(repo)}/merge_requests?state=opened&order_by=updated_at&sort=desc`, 100).map((mr, i) => ({
         number: mr.iid, title: mr.title, url: mr.web_url, base: mr.target_branch, labels: mr.labels, head: mr.sha ?? '', updated: mr.updated_at, conflicted: mr.has_conflicts,
         checks: checked && mr.sha && i < PER_POLL ? commitChecks(repo, mr.sha) : null,
