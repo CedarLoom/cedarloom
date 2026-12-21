@@ -135,8 +135,9 @@ const BENCH_DEFAULTS = { suites: ['default'], k: 3, retainTrials: 100 };
 export const SUITE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 // The monitor's switches in the user config, with their defaults: scripts runs the usage scan, the task tokens, the session's
 // repository line and the watcher's daily mishap detectors; mishaps adds the mishap line to each session; analyze runs the watcher's
-// weekly analysis, which spends this machine's usage and files issues from its logs.
-const MONITOR = { scripts: true, mishaps: false, analyze: false };
+// weekly analysis, which spends this machine's usage and files issues from its logs; context adds to the usage scan what fills each
+// session's context (the startup prompt, cache rewrites by cause, the largest tool results).
+const MONITOR = { scripts: true, mishaps: false, analyze: false, context: true };
 // The days a flow point step runs without a hold before kaizen.mts --propose proposes its removal (kaizen.unusedFenceDays).
 const UNUSED_FENCE_DAYS = 30;
 // How a session starts: here (the user answers its questions) or away.
@@ -348,6 +349,9 @@ type Resolved = {
   // The things each scoped action may take without the owner (inScope): a thing out of scope is asked. The guard's actions take every
   // context's lists of the user config, dependencies the repository's.
   scopes: Record<Scoped, ActionScope>;
+  // The strictest answer of the ready action per risk class over the resolved row and every context of the user config, as the guard
+  // cannot tell which repository a call reaches.
+  readyAt: Record<Risk, Answer>;
   // The repository's watcher limits, null where no repository is named.
   limits: Limits | null;
   // The project config's requested extensions (catalog ids or git URLs); CedarLoom only reports missing or unapproved ones and never installs them.
@@ -963,9 +967,9 @@ export type OwnerPaths = Record<OwnerKind, { allow: string[]; block: string[] }>
 // gatePaths, trustPaths, providerPaths and supplyChainPaths, core/owner-paths.mts: critical, asked at every built-in level), closes (as completed on passing
 // checks, critical), removals (the guard, critical), cappedStop (routine without a red check, critical with one), release (the guard's
 // releases and tags and the watcher's merge of a release pull request, critical, asked at every built-in level), dispatch (the guard's workflow and pipeline runs outside dispatchWorkflows, critical), dependencies (a
-// merge that adds a package.json dependency, critical) and configEdits (the guard's cedarloom config set of a key that is no owner
-// setting, outside the project scope, critical). Owner labels and owner settings are no action: they stay the owner's at every level.
-export const ACTIONS = ['questions', 'merge', 'sensitivePaths', ...OWNER_KIND_NAMES, 'closes', 'removals', 'cappedStop', 'release', 'dispatch', 'dependencies', 'configEdits'] as const;
+// merge that adds a package.json dependency, critical), configEdits (the guard's cedarloom config set of a key that is no owner
+// setting, outside the project scope, critical) and ready (the guard's addition of the ready label, at the issue's class). Owner labels and owner settings are no action: they stay the owner's at every level.
+export const ACTIONS = ['questions', 'merge', 'sensitivePaths', ...OWNER_KIND_NAMES, 'closes', 'removals', 'cappedStop', 'release', 'dispatch', 'dependencies', 'configEdits', 'ready'] as const;
 export type Action = (typeof ACTIONS)[number];
 // The actions the guard decides for a session, which cannot tell the repository a call reaches: each passes only where every context of
 // the user config passes it (passesEverywhere).
@@ -977,16 +981,18 @@ export const ANSWERS = ['allow', 'notify', 'ask'] as const;
 export type Answer = (typeof ANSWERS)[number];
 type AnswerRow = Record<Risk, Answer>;
 export type Answers = Record<Action, AnswerRow>;
-// The match field of each action whose row scopes it by allow and block lists: a list entry is an object of that one field, a glob.
-const MATCH_FIELDS = { dependencies: 'package', configEdits: 'key', dispatch: 'workflow' } as const;
+// The match fields of each action whose row scopes it by allow and block lists: a list entry is an object of one or more of them, each a
+// glob; it matches a thing that matches every field it names.
+const MATCH_FIELDS = { dependencies: ['package'], configEdits: ['key'], dispatch: ['workflow'], ready: ['repo', 'label'] } as const;
 export type Scoped = keyof typeof MATCH_FIELDS;
 const SCOPED = Object.keys(MATCH_FIELDS) as Scoped[];
-type Lists = { allow?: Record<string, string>[]; block?: Record<string, string>[] };
+type Match = Record<string, string>;
+type Lists = { allow?: Match[]; block?: Match[] };
 // A row as the config writes it: one answer for every class, or some classes' answers over the row below it, with the action's allow
 // and block lists where it has a match field.
 type RowSet = Answer | (Partial<AnswerRow> & Lists);
-// The globs a thing of an action must match: one of each allow list, and no block glob.
-export type ActionScope = { allow: string[][]; block: string[] };
+// The entries a thing of an action must match: one of each allow list, and none of block.
+export type ActionScope = { allow: Match[][]; block: Match[] };
 const BUILT_IN: readonly string[] = NEEDS_HUMAN;
 const OPT_IN: readonly Action[] = ['release', ...OWNER_KIND_NAMES];
 // A built-in level's row: ask from the class it names up, notify below; never notifies at every class.
@@ -1031,33 +1037,50 @@ function rowOrderErrors(doc: Record<string, unknown>): string[] {
   }
   return [...found];
 }
+const same = (a: Match, b: Match) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([field, glob]) => b[field] === glob);
 // The scope of action a in one context's layers, the most specific last: their block lists add up, the nearest allow list replaces.
 function scopeOf(a: Scoped, layers: (Overrides | undefined)[]): ActionScope {
   const rows = layers.map((l) => l?.[a]).filter((r): r is Partial<AnswerRow> & Lists => isObject(r));
-  const globs = (list: Record<string, string>[]) => list.map((entry) => entry[MATCH_FIELDS[a]]!);
   const allow = rows.findLast((r) => r.allow !== undefined)?.allow;
-  return { allow: allow === undefined ? [] : [globs(allow)], block: [...new Set(rows.flatMap((r) => globs(r.block ?? [])))] };
+  const block = rows.flatMap((r) => r.block ?? []);
+  return { allow: allow === undefined ? [] : [allow], block: block.filter((e, i) => block.findIndex((o) => same(o, e)) === i) };
 }
 // The scope a thing must pass in every context of the user config doc and in the resolved one (current), as the guard cannot tell which
 // repository a call reaches.
 const everywhere = (doc: Record<string, unknown>, a: Scoped, current: ActionScope): ActionScope => {
   const scopes = [current, ...contextsOf(doc).map(([level, layers]) => scopeOf(a, [((doc['levels'] ?? {}) as Record<string, Overrides>)[level], ...layers.map(([, l]) => l)]))];
-  return { allow: scopes.flatMap((s) => s.allow), block: [...new Set(scopes.flatMap((s) => s.block))] };
+  const block = scopes.flatMap((s) => s.block);
+  return { allow: scopes.flatMap((s) => s.allow), block: block.filter((e, i) => block.findIndex((o) => same(o, e)) === i) };
 };
+// A thing of a multi-field action by field: a value or several (an issue's labels), null where the call names the field and the guard
+// cannot read it, absent where the thing has no such field. repo and label match case-blind, as GitHub reads them.
+export type Thing = Record<string, string | string[] | null>;
+const CASE_BLIND = ['repo', 'label'];
+const hit = (field: string, glob: string, value: string) => (CASE_BLIND.includes(field) ? globMatcher(glob.toLowerCase())(value.toLowerCase()) : globMatcher(glob)(value));
+// Whether an entry matches a thing: each field it names is there, and one of its values matches the glob; an unread field (null)
+// matches where unread is set, which a block entry counts so that it refuses what it may match.
+const matches = (entry: Match, thing: Thing, unread: boolean) => Object.entries(entry).every(([field, glob]) => {
+  const value = thing[field];
+  return value === undefined ? false : value === null ? unread : [value].flat().some((v) => hit(field, glob, v));
+});
 // Whether value, a thing of a scoped action, is in scope: no block glob matches it and each allow list has a glob that does. A thing
 // the caller cannot name (undefined) is in scope only where no list is set. A dotted config key (nested) is also matched by each key
 // above it, as a write of models sets models.build too, and is blocked where a block glob may match a key below it, which the write
 // sets whole: by the glob's text up to its first wildcard.
-export function inScope(scope: ActionScope, value: string | undefined, nested = false): boolean {
+// A thing of several fields (Thing) is in scope where no block entry matches it, an unread field counted a match, and each allow list has an entry that does.
+export function inScope(scope: ActionScope, value: string | Thing | undefined, nested = false): boolean {
   if (value === undefined) return !scope.allow.length && !scope.block.length;
+  if (typeof value === 'object') return !scope.block.some((e) => matches(e, value, true)) && scope.allow.every((list) => list.some((e) => matches(e, value, false)));
+  const glob = (e: Match) => Object.values(e)[0]!;
   const parts = value.split('.');
   const keys = nested ? parts.map((_, i) => parts.slice(0, i + 1).join('.')) : [value];
-  const hits = (g: string) => keys.some((k) => globMatcher(g)(k));
-  const below = (g: string) => {
+  const hits = (e: Match) => keys.some((k) => globMatcher(glob(e))(k));
+  const below = (e: Match) => {
+    const g = glob(e);
     const head = g.split(/[*?]/)[0]!;
     return nested && (head.startsWith(`${value}.`) || (head !== g && `${value}.`.startsWith(head)));
   };
-  return !scope.block.some((g) => hits(g) || below(g)) && scope.allow.every((list) => list.some(hits));
+  return !scope.block.some((e) => hits(e) || below(e)) && scope.allow.every((list) => list.some(hits));
 }
 // Whether no context of the user config doc asks for action at critical: the guard cannot tell which repository a call reaches.
 const passesEverywhere = (doc: Record<string, unknown>, action: Guarded) =>
@@ -1076,18 +1099,21 @@ export function answersOf(level: string, levels: Record<string, Overrides>, over
 }
 // The built-in level an action's row reaches: always where routine asks, else elevated where elevated asks, else critical where
 // critical asks, else never. The watcher's checks compare this level as they compare needsHuman.
-export const levelFor = (answers: Answers, action: Action): NeedsHuman => {
-  const from = RISKS.findIndex((r) => answers[action][r] === 'ask');
+export const rowLevel = (row: AnswerRow): NeedsHuman => {
+  const from = RISKS.findIndex((r) => row[r] === 'ask');
   return NEEDS_HUMAN[from < 0 ? RISKS.length : from]!;
 };
+export const levelFor = (answers: Answers, action: Action): NeedsHuman => rowLevel(answers[action]);
 // The level a check below critical compares for a task of class risk: always where the action's row (level, levelFor) asks at that
 // class, so the check asks, as it reads its row at the higher of its own class and the task's; else level.
 export const levelAt = (level: NeedsHuman, risk: Risk): NeedsHuman => (rankOf(level) <= RISKS.indexOf(risk) ? 'always' : level);
 
-// The errors of a list of action a at path: objects of its one match field, each a glob.
+// The shape of an entry of action a as an error names it.
+const shapeOf = (a: Scoped) => `{ ${MATCH_FIELDS[a].map((f) => `"${f}": "<glob>"`).join(', ')} }${MATCH_FIELDS[a].length > 1 ? ' of one or more of these fields' : ''}`;
+// The errors of a list of action a at path: objects of one or more of its match fields, each a glob.
 // A workflow glob is lower case, as the guard reads only lower-case workflow file names.
-const listErrors = (value: unknown, path: string, a: Scoped): string[] => (Array.isArray(value) && value.every((e) => isObject(e) && Object.keys(e).length === 1 && typeof e[MATCH_FIELDS[a]] === 'string' && e[MATCH_FIELDS[a]] !== '' && (a !== 'dispatch' || e[MATCH_FIELDS[a]] === (e[MATCH_FIELDS[a]] as string).toLowerCase()))
-  ? [] : [`${path}: must be a list of objects { "${MATCH_FIELDS[a]}": "<glob>" }${a === 'dispatch' ? ', each glob in lower case' : ''}`]);
+const listErrors = (value: unknown, path: string, a: Scoped): string[] => (Array.isArray(value) && value.every((e) => isObject(e) && Object.keys(e).length > 0 && Object.entries(e).every(([field, glob]) => (MATCH_FIELDS[a] as readonly string[]).includes(field) && typeof glob === 'string' && glob !== '' && (a !== 'dispatch' || glob === glob.toLowerCase())))
+  ? [] : [`${path}: must be a list of objects ${shapeOf(a)}${a === 'dispatch' ? ', each glob in lower case' : ''}`]);
 // The errors of action a's row at path: one answer, or an object of risk classes to answers in which no class answers looser than one
 // below it, with the allow and block lists of a scoped action (MATCH_FIELDS); a project config (project) sets block lists only.
 function rowErrors(value: unknown, path: string, a: string, project = false): string[] {
@@ -2176,6 +2202,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     answers,
     passes: Object.fromEntries(GUARDED.map((a) => [a, answers[a].critical !== 'ask' && passesEverywhere(user, a)])) as Record<Guarded, boolean>,
     scopes,
+    readyAt: Object.fromEntries(RISKS.map((r) => [r, [answers.ready[r], ...contextsOf(user).map(([level, layers]) => mergedRow(level, (user['levels'] ?? {}) as Record<string, Overrides>, layers.map(([, l]) => l), 'ready')[r])].reduce(stricter)])) as Record<Risk, Answer>,
     extensions: (repoFile?.settings['extensions'] as string[] | undefined) ?? [],
     scoring,
     bench,
@@ -2347,9 +2374,15 @@ function leftOut(project: string, env: Env = process.env): { result: Resolved; w
 // role, so a session cannot add one in any repository whatever folder it runs in.
 // model, effort and vendor hold prefixes: any label <prefix>:<value> is the owner's (overrideLabel). risk holds prefixes too: a label
 // <prefix>:<class> sets a task's risk class (riskLabel), so a session may add only <prefix>:critical, which lowers nothing, and remove none.
-export type OwnerLabels = Record<'removalOk' | 'planAccepted' | 'uncapped' | 'model' | 'effort' | 'vendor' | 'risk', string[]>;
+// ready holds the ready label, which a session adds only where actions.ready passes it (not an owner's label).
+export type OwnerLabels = Record<'removalOk' | 'planAccepted' | 'uncapped' | 'ready' | 'model' | 'effort' | 'vendor' | 'risk', string[]>;
 export const overrideLabel = (o: Pick<OwnerLabels, 'model' | 'effort' | 'vendor'>, name: string) => [...o.model, ...o.effort, ...o.vendor].some((prefix) => name.toLowerCase().startsWith(`${prefix}:`));
 export const riskLabel = (o: OwnerLabels, name: string) => o.risk.some((prefix) => name.toLowerCase().startsWith(`${prefix}:`));
+// The class an issue's labels give it: the highest risk label (<prefix>:<class>), critical without one or where the owner's labels are unread.
+export const labelClass = (o: OwnerLabels | null, labels: string[]): Risk => {
+  const found = labels.flatMap((l) => (o?.risk ?? []).map((p) => (l.toLowerCase().startsWith(`${p}:`) ? RISKS.indexOf(l.toLowerCase().slice(p.length + 1) as Risk) : -1))).filter((i) => i >= 0);
+  return found.length ? RISKS[Math.max(...found)]! : 'critical';
+};
 // Whether a session may not add a label, its name in lower case.
 export const ownerOnlyLabel = (o: OwnerLabels, name: string) =>
   [...o.removalOk, ...o.planAccepted, ...o.uncapped].includes(name) || overrideLabel(o, name) || (riskLabel(o, name) && !o.risk.some((prefix) => name === `${prefix}:critical`));
@@ -2359,7 +2392,7 @@ function ownersOf(env: Env): OwnerLabels {
   const sections = [doc.labels, ...[...Object.values(doc.owners ?? {}), ...Object.values(doc.repos ?? {})].map((entry) => entry?.labels)];
   const names = (role: keyof OwnerLabels) => [...new Set([LABELS[role], ...sections.map((l) => l?.[role])].filter((n) => typeof n === 'string').map((n) => n.toLowerCase()))];
   // The hook reads the user file only, so it guards the yielded vendor name too, whichever layer makes the vendor role yield.
-  return { removalOk: names('removalOk'), planAccepted: names('planAccepted'), uncapped: names('uncapped'), model: names('model'), effort: names('effort'), vendor: [...names('vendor'), VENDOR_YIELDS], risk: names('risk') };
+  return { removalOk: names('removalOk'), planAccepted: names('planAccepted'), uncapped: names('uncapped'), ready: names('ready'), model: names('model'), effort: names('effort'), vendor: [...names('vendor'), VENDOR_YIELDS], risk: names('risk') };
 }
 
 // The removalOk label name for repo alone (user and local layers, never project config), in lower case, or null if the user config is refused.
@@ -2375,11 +2408,11 @@ export function removalOkFor(repo: string, env: Env = process.env): string | nul
 // in project reads before anything else. A refused file is left out, as for the SessionStart hook, which warns of it; a config that
 // cannot be resolved at all gives the defaults, no workflow, no passed action and the error. owners is null where the user config is
 // left out or not read, as its names are then unknown: the guard counts every label as the owner's.
-export function hookSettings(project = '.', env: Env = process.env): { features: Features; monitor: Monitor; mode: string; dispatchWorkflows: string[]; passes: (action: Guarded, thing?: string | null) => boolean; owners: OwnerLabels | null; error?: string } {
+export function hookSettings(project = '.', env: Env = process.env): { features: Features; monitor: Monitor; mode: string; dispatchWorkflows: string[]; passes: (action: Guarded, thing?: string | null) => boolean; ready: (thing: Thing, risk: Risk) => { answer: Answer; level: NeedsHuman }; owners: OwnerLabels | null; error?: string } {
   try {
     const { result: { features, monitor, mode, dispatchWorkflows }, warnings } = leftOut(project, env);
     const user = warnings.some((w) => w.layer === 'user');
-    let read: Pick<Resolved, 'passes' | 'scopes'> | undefined;
+    let read: Pick<Resolved, 'passes' | 'scopes' | 'readyAt'> | undefined;
     // thing: the workflow or key a call names, undefined where it names none; null reads the action's row alone. A key is matched as
     // its setting's path, below a repos.<owner/repo> or owners.<login> section; a key that names a whole section names no setting.
     const passes = (action: Guarded, thing?: string | null) => {
@@ -2387,9 +2420,14 @@ export function hookSettings(project = '.', env: Env = process.env): { features:
       const named = action === 'configEdits' && typeof thing === 'string' ? settingPath(thing.split('.')).join('.') || undefined : thing;
       return read.passes[action] && (named === null || !(action in MATCH_FIELDS) || inScope(read.scopes[action as Scoped], named, action === 'configEdits'));
     };
-    return { features, monitor, mode, dispatchWorkflows, passes: (action, thing) => !user && passes(action, thing), owners: user ? null : ownersOf(env) };
+    // The ready label's answer for an issue's repository and labels at its class; the user config left out asks.
+    const ready = (thing: Thing, risk: Risk) => {
+      read ??= passesIn(project, env);
+      return { answer: user || !inScope(read.scopes.ready, thing) ? 'ask' : read.readyAt[risk], level: rowLevel(read.readyAt) };
+    };
+    return { features, monitor, mode, dispatchWorkflows, passes: (action, thing) => !user && passes(action, thing), ready, owners: user ? null : ownersOf(env) };
   } catch (error) {
-    return { features: featureDefaults(), monitor: { ...MONITOR }, mode: 'here', dispatchWorkflows: [], passes: () => false, owners: null, error: error instanceof Error ? error.message : String(error) };
+    return { features: featureDefaults(), monitor: { ...MONITOR }, mode: 'here', dispatchWorkflows: [], passes: () => false, ready: () => ({ answer: 'ask', level: 'always' }), owners: null, error: error instanceof Error ? error.message : String(error) };
   }
 }
 // Which guarded actions a session in project may take without the owner (GUARDED). The guard cannot tell which repository a call
@@ -2397,12 +2435,12 @@ export function hookSettings(project = '.', env: Env = process.env): { features:
 // watch entry (owners and repositories) answer other than ask at critical, each with project's project config, which only tightens, and
 // a scoped action's thing only where every context's lists pass it (Resolved.scopes). A target repository's own committed config is not
 // read. A config that cannot be read asks.
-function passesIn(project: string, env: Env): Pick<Resolved, 'passes' | 'scopes'> {
+function passesIn(project: string, env: Env): Pick<Resolved, 'passes' | 'scopes' | 'readyAt'> {
   try {
-    const { passes, scopes } = resolveConfig({ project, env });
-    return { passes, scopes };
+    const { passes, scopes, readyAt } = resolveConfig({ project, env });
+    return { passes, scopes, readyAt };
   } catch {
-    return { passes: Object.fromEntries(GUARDED.map((a) => [a, false])) as Record<Guarded, boolean>, scopes: Object.fromEntries(SCOPED.map((a): [Scoped, ActionScope] => [a, { allow: [], block: [] }])) as Record<Scoped, ActionScope> };
+    return { passes: Object.fromEntries(GUARDED.map((a) => [a, false])) as Record<Guarded, boolean>, readyAt: Object.fromEntries(RISKS.map((r) => [r, 'ask'])) as Record<Risk, Answer>, scopes: Object.fromEntries(SCOPED.map((a): [Scoped, ActionScope] => [a, { allow: [], block: [] }])) as Record<Scoped, ActionScope> };
   }
 }
 
@@ -2599,7 +2637,8 @@ function main() {
   console.log(`labels: ${LABEL_ROLES.map((r) => `${r} ${shown(result.labels[r])}`).join(', ')}`);
   console.log(`priority, the project config's: ${result.priority ?? 'none'}`);
   if (result.needsHuman) console.log(`needsHuman: ${result.needsHuman}`);
-  const scoped = (a: Action) => (a in MATCH_FIELDS ? `; allow ${result.scopes[a as Scoped].allow.map((l) => list(l)).join(' and ') || 'any'}; block ${list(result.scopes[a as Scoped].block)}` : '');
+  const matchText = (e: Match) => (Object.keys(e).length === 1 ? Object.values(e)[0]! : Object.entries(e).map(([k, v]) => `${k}=${v}`).join(' '));
+  const scoped = (a: Action) => (a in MATCH_FIELDS ? `; allow ${result.scopes[a as Scoped].allow.map((l) => list(l.map(matchText))).join(' and ') || 'any'}; block ${list(result.scopes[a as Scoped].block.map(matchText))}` : '');
   for (const a of ACTIONS) console.log(`actions.${a}: ${RISKS.map((r) => `${r} ${result.answers[a][r]}`).join(', ')}${scoped(a)}`);
   console.log(`scoring: sample ${result.scoring.sample}%, scorers ${result.scoring.scorers ? list(result.scoring.scorers) : 'all'}, auto ${on(result.scoring.auto)}`);
   console.log(`bench: suites ${list(result.bench.suites)}, k ${result.bench.k}, maxTokens ${result.bench.maxTokens ?? 'none'}, auto ${on(result.bench.auto)}, retainTrials ${result.bench.retainTrials}`);
@@ -2717,11 +2756,11 @@ export function configSchema(): Schema {
   const answer: Schema = { enum: [...ANSWERS] };
   const risks = Object.fromEntries(RISKS.map((r) => [r, { ...answer, description: `The answer for ${r} work.` }]));
   const ROW = 'Answers by risk class; a higher class may not answer looser than a lower one.';
-  const match = (field: string): Schema => ({ type: 'array', items: { type: 'object', additionalProperties: false, required: [field], properties: { [field]: { type: 'string', minLength: 1, ...(field === 'workflow' ? { pattern: '^[^A-Z]*$' } : {}), description: `A glob of the ${field}.` } } } });
+  const match = (names: readonly string[]): Schema => ({ type: 'array', items: { type: 'object', additionalProperties: false, minProperties: 1, properties: Object.fromEntries(names.map((field) => [field, { type: 'string', minLength: 1, ...(field === 'workflow' ? { pattern: '^[^A-Z]*$' } : {}), description: `A glob of the ${field}.` }])) } });
   const scopedRow = (a: Scoped): Schema => ({ anyOf: [answer, fields({ ...risks,
-    allow: { ...match(MATCH_FIELDS[a]), description: `The ${MATCH_FIELDS[a]}s ${a} may take without the owner; any other is asked. The nearest layer's list replaces the others'; a project config may not set it.` },
-    block: { ...match(MATCH_FIELDS[a]), description: `The ${MATCH_FIELDS[a]}s of ${a} that are always asked; block wins over allow. The lists add up over the layers, a project config's too.` },
-  }, `${ROW} allow and block scope it by ${MATCH_FIELDS[a]}.`)] });
+    allow: { ...match(MATCH_FIELDS[a]), description: `The ${MATCH_FIELDS[a].join(' and ')} ${a} may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it.` },
+    block: { ...match(MATCH_FIELDS[a]), description: `The ${MATCH_FIELDS[a].join(' and ')} of ${a} that are always asked; block wins over allow. The lists add up over the layers, a project config's too.` },
+  }, `${ROW} allow and block scope it by ${MATCH_FIELDS[a].join(' and ')}.`)] });
   const row: Schema = { anyOf: [answer, fields(risks, ROW)] };
   // One field per map, keyed by action: a Settings view edits it whole, also below a repository name with dots. allOf gives each
   // action its own row, which a validator reads and the Settings view does not.

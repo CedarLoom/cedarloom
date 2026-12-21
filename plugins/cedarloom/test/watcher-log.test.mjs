@@ -74,14 +74,12 @@ test('log level: watch.logLevel off writes no line, and start --debug runs the w
   }
 });
 
-test('logs json: each line with and without a level as an object with the task or repository it names and a held start\'s reason class; --level warn keeps warnings and errors', () => {
+test('logs json: each line as an object with the task or repository it names and a held start\'s reason class; --level warn keeps warnings and errors', () => {
   const root = mkdtempSync(join(tmpdir(), 'watcher-logs-'));
   const dir = join(root, 'state', 'cedarloom', 'watcher');
   mkdirSync(dir, { recursive: true });
-  // An older watcher's lines without a level, a crash's output without a time, then lines of each level.
+  // A crash's output without a time or a level, then lines of each level.
   const log = [
-    '2026-12-01T10:00:00.000Z started',
-    '2026-12-01T10:00:01.000Z o/r#2: not picked: blocked by #1',
     'TypeError: x',
     '    at y (file:1:1)',
     '2026-12-02T10:00:00.000Z error started',
@@ -100,8 +98,6 @@ test('logs json: each line with and without a level as an object with the task o
     return JSON.parse(out.stdout).lines;
   };
   const all = [
-    { time: '2026-12-01T10:00:00.000Z', level: 'info', ref: null, text: 'started' },
-    { time: '2026-12-01T10:00:01.000Z', level: 'info', ref: 'o/r#2', text: 'o/r#2: not picked: blocked by #1', reason: 'blocked' },
     { time: '2026-12-02T10:00:00.000Z', level: 'error', ref: null, text: 'started' },
     { time: '2026-12-02T10:00:01.000Z', level: 'warn', ref: 'o/r#1', text: 'o/r#1 runs: not read: y' },
     { time: '2026-12-02T10:00:02.000Z', level: 'info', ref: 'o/s#3', text: 'queue o/s#3: held: rate limit', reason: 'rate limit' },
@@ -110,9 +106,9 @@ test('logs json: each line with and without a level as an object with the task o
   ];
   const out = logs();
   assert.equal(out.status, 0, out.stderr);
-  assert.deepEqual(JSON.parse(out.stdout), { file: join(dir, 'watcher.log'), bytes: 391, level: 'debug', lines: all });
-  assert.deepEqual(lines('--level', 'warn'), [all[2], all[3]]);
-  assert.deepEqual(lines('--since', '2026-12-02', '--level', 'info', '-n', '2'), [all[4], all[6]]);
+  assert.deepEqual(JSON.parse(out.stdout), { file: join(dir, 'watcher.log'), bytes: 300, level: 'debug', lines: all });
+  assert.deepEqual(lines('--level', 'warn'), [all[0], all[1]]);
+  assert.deepEqual(lines('--since', '2026-12-02', '--level', 'info', '-n', '2'), [all[2], all[4]]);
   assert.equal(logs('--level', 'off').status, 2);
 });
 

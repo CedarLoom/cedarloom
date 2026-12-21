@@ -115,6 +115,9 @@ export const USAGE = `usage: cedarloom <command>
   tasks [--json] [--since <t>]     the watcher's task records, from queue or claim to merge: each phase's time, rounds and tokens, score and phase shares (--since: m, h, d or a date)
   choices [--since <t>] [--json]   the defaults the watcher took in place of asking you, newest first: when, the task, why, the level that
                                    took it and the loosest that still asks, the choice, its comment and risk class (--since: m, h, d or a date)
+  history [--json] [--since <t>] [--repo <owner/repo>]
+                                   what was done and what happened, newest first: your write commands (actor cli, or app) with a config write's
+                                   key and values before and after, the watcher's task events and the defaults it took (--since: m, h, d or a date)
   ${MEASURES_USAGE}
                                    the kaizen skill's measures of the watcher's tasks (--since: 7d), per day or week, or one row per job
   scores [--json] [--since <t>] [--repo <owner/repo>]... [--owner <owner>]...
@@ -278,7 +281,7 @@ export type Command =
   | { name: 'clean'; dryRun: boolean; json: boolean }
   | { name: 'todo'; json: boolean; refresh: boolean; script?: string; check?: { kind: string; target: string } }
   | { name: 'overview'; json: boolean; since: number }
-  | { name: 'tasks' | 'choices'; args: string[] }
+  | { name: 'tasks' | 'choices' | 'history'; args: string[] }
   | { name: 'scores' | 'improvements'; json: boolean; args: string[] }
   | { name: 'score'; target: string; dryRun: boolean; json: boolean }
   | { name: 'measures'; json: boolean; args: string[] }
@@ -479,6 +482,10 @@ export function parse(argv: string[]): Command {
       // The plugin's watcher/tasks.mts and watcher/choices.mts check the --since value.
       const many = { multiple: true } as const;
       return { name: first, args: scan(argv.slice(1), { json: many, since: { value: 'text', ...many } }, `${first} [--json] [--since <number>m|h|d or a date]`).forwarded() };
+    }
+    case 'history': {
+      // The plugin's watcher/history.mts checks the --since and --repo values.
+      return { name: 'history', args: scan(argv.slice(1), { json: {}, since: { value: 'text' }, repo: { value: 'text' } }, 'history [--json] [--since <number>m|h|d or a date] [--repo <owner/repo>]').forwarded() };
     }
     case 'lint': {
       const flags = scan(argv.slice(1), { json: {} }, 'lint [<path>] [--json]', { max: 1 }), [path] = flags.positionals;
