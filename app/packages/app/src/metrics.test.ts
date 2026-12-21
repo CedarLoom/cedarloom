@@ -43,7 +43,9 @@ describe('metrics file', () => {
     ]).toEqual([2001, 1, 2000]);
     expect([kept[1]?.ms, kept.at(-1)?.ms]).toEqual([999, 2998]);
   });
+});
 
+describe('metrics file on open and on failure', () => {
   it('cuts back a file an earlier run left, as it opens', () => {
     const file = join(base, 'left.jsonl');
     writeFileSync(file, `${Array.from({ length: 2500 }, (_, i) => `{"kind":"route","ms":${i}}`).join('\n')}\n`);
