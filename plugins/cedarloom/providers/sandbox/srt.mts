@@ -37,7 +37,7 @@ const SECRET_PATHS = LINUX ? ['/run/docker.sock', '/var/run/docker.sock', '/run/
 // The names srt 0.0.83 denies writes to in the worker's checkout, on both platforms (DANGEROUS_FILES and getDangerousDirectories() of
 // its dist/sandbox/sandbox-utils.js). On Linux it puts a placeholder at each missing one, which a SIGKILL leaves on the host.
 const PROTECTED = ['.gitconfig', '.gitmodules', '.bashrc', '.bash_profile', '.zshrc', '.zprofile', '.profile', '.ripgreprc', '.mcp.json', '.vscode', '.idea', '.claude/commands', '.claude/agents'];
-// The brief the worker reads and must not change, in its checkout (plain.mts BRIEF).
+// The brief the worker reads and must not change, in its checkout (worker-files.mts BRIEF).
 const BRIEF = '.cedarloom/brief.md';
 // A path in the private home and in the temp folder that no one makes. Denied for writing, it pins its folder on macOS: srt then denies
 // unlinking or moving each folder above a denied path, and creating the path itself, so the worker cannot swap either folder for a link.
