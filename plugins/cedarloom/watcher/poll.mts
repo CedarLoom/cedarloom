@@ -38,7 +38,7 @@ import { type AnyCandidate } from './colab-routing.mts';
 import { admitted, ended, endWaits, kindOf, markStopped, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
 import { recordRedCi, redCiContext } from './start-points.mts';
 import { chose, closeOutside, defaulted, issueState, isTaken, labelEvents, labelTimes, ownerAnswer, ownerIssue, prOf, texts, withBot } from './ends.mts';
-import { closeRed, failedLogs, failedRuns, fixRed, holdsRed, markRed, newestRuns, pollWorkflows, type RedFix, redLine, redRun, rerunAll, rerunLogs, withLogs } from './red.mts';
+import { failedLogs, failedRuns, fixRed, holdsRed, markRed, newestRuns, pollWorkflows, type RedFix, redLine, redRun, rerunAll, rerunLogs, withLogs } from './red.mts';
 import { factsOf, flowHooks, followChains, ownerAdded, pollIssues, pollShape, releaseStaleClaims } from './issues.mts';
 import { labelRisk } from './ready.mts';
 import { fireTriggers } from './trigger-runner.mts';
