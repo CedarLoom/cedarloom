@@ -5,10 +5,11 @@
 //   merge_group   the same for app and devcontainer; cli and srt always, since the queue is the full test of what reaches main
 //   schedule      every job, on unchanged code
 import { spawnSync } from 'node:child_process';
-import { readFileSync, realpathSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { importGraph } from './e2e-affected.mjs';
+import { isMain } from './main.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const GIT = '/usr/bin/git';
@@ -80,7 +81,7 @@ export function decide(event, changed) {
   }));
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+if (isMain(import.meta.url)) {
   const [event, base] = process.argv.slice(2);
   if (!['pull_request', 'merge_group', 'schedule'].includes(event) || (event !== 'schedule' && (!base || base.startsWith('-')))) {
     console.error('Usage: changes.mjs pull_request|merge_group <base> | changes.mjs schedule');
