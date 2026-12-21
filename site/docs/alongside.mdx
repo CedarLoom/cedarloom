@@ -17,7 +17,7 @@ Here is an example. You want nobody to push straight to `main`. You set that up 
 | Protecting the default branch | A ruleset: no deletion, no force push, changes through pull requests | Workers push their own branches and open pull requests. The watcher merges only a pull request GitHub calls `CLEAN`, never with `--admin` ([Principles](/principles#enforced-by-code-or-by-instructions)). |
 | Required checks | The ruleset's required status checks | The watcher waits for them to stay green before it merges. A failed check on its pull request starts a follow-up worker that fixes it ([Follow-ups](/reference/watcher/follow-ups)). |
 | Required reviews and code owners | The ruleset's pull request rule, `CODEOWNERS` | CedarLoom reviews each change before its pull request. That review adds to yours: an approval your ruleset asks for stays a person's. |
-| Signed commits, linear history, merge methods | Ruleset rules and repository settings | Unsigned commits on a pull request start a follow-up that signs them. Most other rules still show up only at merge time; reading every rule early is planned in [CedarLoom/cedarloom#2575](https://github.com/CedarLoom/cedarloom/issues/2575). |
+| Signed commits, linear history, merge methods | Ruleset rules and repository settings | Unsigned commits on a pull request start a follow-up that signs them. Other rules show up at merge time ([CedarLoom/cedarloom#2575](https://github.com/CedarLoom/cedarloom/issues/2575)). |
 | Secrets and environments | Environments with their branches and reviewers | The guard refuses a session's writes to secrets, variables and environments ([Guard](/reference/plugins/github#guard)). |
 | Release and deploy approvals | Environments, release-please, tag rulesets | Releases and tags stay with you ([Owner-only decisions](/principles#owner-only-decisions)). |
 | Dependency updates | Dependabot or Renovate | With `alerts.fix` on, the watcher fixes a vulnerable dependency the alert names; scheduled updates stay with your update bot ([Scheduled work](/reference/watcher/scheduled)). |
@@ -40,10 +40,10 @@ Both plugins reach beyond CedarLoom's own runs. Once installed, they shape every
 
 - **Working rules.** At session start, after `/clear` and after compaction, a hook adds the working rules ([`global.md`](../../plugins/cedarloom/instructions/global.md)): think first, classify the risk, decide or ask, simplicity, surgical changes, verify in proportion, safe by default, claims carry evidence. In Claude Code, each subagent also gets Safe by default and Claims carry evidence ([Working rules](/reference/working-rules)).
 - **Write for the reader.** The writing style ([`style.md`](../../plugins/cedarloom/instructions/style.md)): short, direct, result first.
-- **The model line and agent notes.** One line naming the model of each role, and notes on how your agent runs commands, questions and reviews. They come with the plugin and have no switch.
+- **The model line and agent notes.** One line naming the model of each role, and notes on how your agent runs commands, questions and reviews. They come with the plugin on all four agents and have no switch.
 - **The guard.** Before each shell command, a hook refuses `gh` merges, releases, settings changes and token commands, in every session of Claude Code, Codex, Antigravity and OpenCode ([Guard](/reference/plugins/github#guard)).
 - **Away mode.** While you are away, a hook refuses the question tool ([Terminal questions](/reference/plugins/questions#terminal-questions)).
-- **Usage line.** With `monitor.scripts` on, as it is by default, a hook notes each session and its repository for the usage report ([Usage report](/reference/plugins/rules#mishap-log)).
+- **Session log.** With `monitor.scripts` on, as it is by default, a hook writes each session's id and repository to a local file for the usage report, on all four agents; it adds nothing to the session ([Usage report](../../docs/monitor.md#usage-report)).
 
 Codex runs a plugin's hooks only once you trust them in `/hooks`, so on Codex each of these waits for that trust, the ones of `@cedarloom/skills` too.
 
@@ -68,10 +68,10 @@ It adds general skills you can use without the watcher: `audit`, `backlog`, `kai
 | To turn off | Do this |
 |---|---|
 | The working rules | `cedarloom config set features.rules false` |
-| Write for the reader | turn `features.rules` off, and in Claude Code also remove `outputStyle` from your settings; on Antigravity it stays while the plugin is installed |
+| Write for the reader | turn `features.rules` off, which turns off the working rules too, and in Claude Code also remove `outputStyle` from your settings; on Antigravity it stays while the plugin is installed |
 | The guard | `cedarloom config set features.guard false` |
 | Away mode and the question switch | `cedarloom config set features.away false` |
-| The usage line | `cedarloom config set monitor.scripts false` |
+| The session log | `cedarloom config set monitor.scripts false` |
 | The mishap line | `cedarloom config set monitor.mishaps false`; without the `cedarloom` command, set `"monitor": { "mishaps": false }` in `~/.config/cedarloom/cedarloom.json`, or `CEDARLOOM_MISHAPS=0` in the environment |
 | Every part | uninstall the plugin ([Uninstall](/reference#uninstall)) |
 
