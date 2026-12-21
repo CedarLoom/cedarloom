@@ -30,8 +30,8 @@ const out = (v) => console.log(typeof v === 'string' ? v : JSON.stringify(v));
 const answer = (ctl.answers ?? []).find(([part]) => args.join(' ').includes(part));
 if (answer) out(answer[1]);
 else if (args[0] === 'api' && args[1] === 'user') out('me');
-else if (args[0] === 'api' && args[1] === 'repos/o/r/issues/1') out({ author: 'me', association: 'OWNER', body: 'Goal: build it.', at: '2026-12-01T00:00:00Z', url: 'https://github.com/o/r/issues/1', number: 1, title: 'x', state: 'OPEN', labels: [], repo: 'o/r', pullRequest: false, ...ctl.issue });
-else if (args[0] === 'api' && args[1] === 'repos/o/r/issues/1/comments') { for (const c of ctl.comments ?? []) out(c); }
+else if (args[0] === 'api' && ['repos/o/r/issues/1', 'repos/o/r/issues/2'].includes(args[1])) out({ author: 'me', association: 'OWNER', body: 'Goal: build it.', at: '2026-12-01T00:00:00Z', url: 'https://github.com/o/r/issues/' + args[1].at(-1), number: Number(args[1].at(-1)), title: 'x', state: 'OPEN', labels: [], repo: 'o/r', pullRequest: false, ...ctl.issue });
+else if (args[0] === 'api' && ['repos/o/r/issues/1/comments', 'repos/o/r/issues/2/comments'].includes(args[1])) { for (const c of ctl.comments ?? []) out(c); }
 else if (args[0] === 'api' && args[1].startsWith('repos/o/r/collaborators/')) out({ permission: 'read' });
 else if (args[1] === 'graphql' && args.join(' ').includes('defaultBranchRef')) out({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: 'a'.repeat(40), statusCheckRollup: { state: 'SUCCESS' }, history: { nodes: [] } } }, f0: ctl.needsHuman ? { text: JSON.stringify({ needsHuman: ctl.needsHuman }), isTruncated: false } : null } } });
 else if (ctl.origin && args[0] === 'api' && args[1].includes('/git/matching-refs/heads/')) { const b = args[1].split('/git/matching-refs/heads/')[1], h = head(b); out(h ? [{ ref: 'refs/heads/' + b, object: { sha: h } }] : []); }

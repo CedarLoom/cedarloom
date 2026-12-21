@@ -7,6 +7,7 @@ The reference pages state every rule, default and failure case:
 - [Start order and limits](start-order.md): the order of each poll's starts, the worker cap, the limits per scope, your queue, ready issues, and the usage limit, stall and usage cap of a worker.
 - [Follow-ups and merges](follow-ups.md): which pull requests it handles, follow-ups, review threads, questions, review requests, the merge, a red default branch, trusted text and sensitive paths.
 - [Scheduled work](scheduled.md): maintain and backlog runs, leftover runs, security alerts, the daily cleanup and the machine checks.
+- [Batches](batch.md): related ready issues built as one flow run and one pull request, how they group, and `flow.batch`.
 - [Config](config.md): every watcher key, which repositories it watches, pause, and its GitHub API cost.
 
 ## How it works

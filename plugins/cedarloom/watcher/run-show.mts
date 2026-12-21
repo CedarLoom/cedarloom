@@ -121,6 +121,7 @@ function summary(s: RunState): string[] {
   return [
     `run ${s.runId}: ${s.status}${s.outcome === null ? '' : `, ${s.outcome}`}${s.reason === null ? '' : `: ${s.reason}`}`,
     `template ${s.template ?? 'none'}, risk ${s.risk ?? 'unknown'}${ref(s) ? `, ${ref(s)}` : ''}`,
+    ...(s.batch === null ? [] : [`batch: with ${s.batch.issues.map((n) => `#${n}`).join(', ')}, at most ${s.batch.hardFiles} changed files`]),
     `started ${s.startedAt ?? 'never'}${s.endedAt === null ? '' : `, ended ${s.endedAt}`}`,
     `steps: ${s.steps.map((t) => `${t.step} ${t.status}${minutes(t.durationMs ?? null)}`).join(', ') || 'none'}`,
     `claim: ${s.claim.active ? `held by ${s.claim.holder}, generation ${s.claim.generation}` : 'none'}`,

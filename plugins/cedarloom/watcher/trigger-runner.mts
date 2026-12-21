@@ -407,6 +407,6 @@ function pullStart(pr: PullRequest, repo: string, n: number, base: string, poll:
 // Whether an open flow run, or a worker of jobs.json that has not ended, holds issue or pull request n of repo, or branch, the pull
 // request's head: an issue by its home, a pull request and a branch by the code repository.
 const held = (repo: string, n: number, branch: string | null, poll: Pick<Poll, 'jobs'>, outside = false) =>
-  openFlowRuns().some((r) => (sameRepo(issueHome(r), repo) && r.issue === n) || (!outside && sameRepo(r.repo, repo) && (r.pr === n || (branch !== null && r.branch === branch))))
+  openFlowRuns().some((r) => (sameRepo(issueHome(r), repo) && (r.issue === n || r.batch?.issues.includes(n) === true)) || (!outside && sameRepo(r.repo, repo) && (r.pr === n || (branch !== null && r.branch === branch))))
   || poll.jobs.some((j) => !j.handled && ((sameRepo(homeOf(j), repo) && j.issue === n) || (!outside && sameRepo(j.repo, repo) && (j.pr === n || (branch !== null && j.branch === branch)))));
 

@@ -130,6 +130,9 @@ export const USAGE = `usage: cedarloom <command>
   kaizen improve <read|group|rank|file> [args...]
                                    run the kaizen improvement backend (improve.mts) and forward its arguments and exit code
   overview [--json] [--since <t>]  the watcher's health, its limits' use, work in progress, open pull requests, merges within --since (24h; m, h or d), ready issues with their blockers, held and next starts
+  batch [--json]                   the batches the watcher planned from the ready issues at its last read, and the groups you started by hand
+  batch start <issue> <issue>...   build these ready issues of one repository as one batch, one pull request closing each; needs flow.batch.enabled
+  batch drop <issue>               end the group started by hand that holds the issue
   queue [--json]                   what starts next, in the watcher's order, then the queued issues its last poll did not reach
   queue add <issue> [<pos>]        add an issue (owner/repo#n, or KEY-n of a tracker providers.issueMap maps) to the queue, at position pos (1 is the top) or last
   queue move <issue> <pos>         move a queued issue to position pos
@@ -308,6 +311,7 @@ export type Command =
   | { name: 'run'; args: string[] }
   | { name: 'model'; verb: 'list' | 'choices' | 'set' | 'clear'; issue: string; texts: string[]; app: boolean; json: boolean; expect?: string; until?: string }
   | { name: 'attention'; verb: 'list' | 'seen' | 'resolve' | 'restore'; ids: string[]; json: boolean }
+  | { name: 'batch'; json: boolean } | { name: 'batch start'; issues: string[] } | { name: 'batch drop'; issue: string }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 export class Usage extends Error {}
 // What a command takes: a flag alone, or a value, once unless multiple. A value is plain (not empty, not starting with -), text (not
@@ -508,6 +512,13 @@ export function parse(argv: string[]): Command {
       if (second !== 'on' && second !== 'off') throw new Usage('merge | merge on | off <owner/repo>');
       count(3);
       return { name: 'merge', on: second === 'on', repo: repoArg(third) };
+    case 'batch': {
+      if (second === undefined || (second === '--json' && argv.length === 2)) return { name: 'batch', json: second === '--json' };
+      if (second === 'drop' && third !== undefined) { count(3); if (!ISSUE.test(third)) throw new Usage(`not an issue as owner/repo#number: ${third}`); return { name: 'batch drop', issue: third }; }
+      const issues = argv.slice(2);
+      if (second !== 'start' || issues.length < 2 || !issues.every((i) => ISSUE.test(i))) throw new Usage('batch [--json] | batch start <owner/repo#n> <owner/repo#n>... | batch drop <owner/repo#n>');
+      return { name: 'batch start', issues };
+    }
     case 'queue': {
       if (second === undefined || (second === '--json' && argv.length === 2)) return { name: 'queue', json: second === '--json' };
       if (second !== 'add' && second !== 'move' && second !== 'remove') throw new Usage('queue [--json] | queue add | move | remove <owner/repo#n | KEY-n> [<position>]');

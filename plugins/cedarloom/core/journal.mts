@@ -99,6 +99,9 @@ export type JournalEventPayload =
       queued?: true | undefined;
       // The issue's start is the watcher's one retry of it (its retry comment), which builds on the first candidate.
       retry?: true | undefined;
+      // The run builds a batch: issue leads it and issues lists the others, all of the same tracker, one pull request closing each;
+      // hardFiles: the most files the run may change (flow.batch.hardFiles).
+      batch?: { issues: number[]; hardFiles: number } | undefined;
       jobId?: string | undefined;
       agent?: string | undefined;
       model?: string | undefined;
@@ -489,6 +492,8 @@ export type RunState = {
   queued: boolean;
   // The run is the watcher's one retry of its issue.
   retry: boolean;
+  // The other issues of the batch the run builds with its issue, and the most files it may change, null for a run of one issue.
+  batch: { issues: number[]; hardFiles: number } | null;
   jobId: string | null;
   agent: string | null;
   model: string | null;
@@ -928,6 +933,9 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       if (raw['key'] !== undefined && (raw['key'] !== true || raw['tracker'] === undefined)) throw new Error('run.started.key must be true, with a tracker');
       if (raw['queued'] !== undefined && (raw['queued'] !== true || raw['issue'] === undefined || raw['issue'] === null)) throw new Error('run.started.queued must be true, with an issue');
       if (raw['retry'] !== undefined && (raw['retry'] !== true || raw['issue'] === undefined || raw['issue'] === null)) throw new Error('run.started.retry must be true, with an issue');
+      const group = raw['batch'];
+      const others = isObject(group) ? group['issues'] : undefined;
+      if (group !== undefined && !(isObject(group) && isPosInt(group['hardFiles']) && isPosInt(raw['issue']) && Array.isArray(others) && others.length >= 1 && others.every(isPosInt) && new Set([...others, raw['issue']]).size === others.length + 1)) throw new Error('run.started.batch must list issues other than the run\'s issue, with a hardFiles of a positive integer');
       if (raw['trigger'] !== undefined && (typeof raw['trigger'] !== 'string' || !TRIGGER_NAME.test(raw['trigger']))) throw new Error('run.started.trigger must be a trigger name');
       if (raw['dedupKey'] !== undefined && (typeof raw['dedupKey'] !== 'string' || !DEDUP_KEY.test(raw['dedupKey']))) throw new Error('run.started.dedupKey must be 1 to 256 printable ASCII characters without a space');
       if ((raw['trigger'] === undefined) !== (raw['dedupKey'] === undefined)) throw new Error('run.started.trigger and run.started.dedupKey go together');
@@ -1173,6 +1181,7 @@ function initialRunState(runId: string): RunState {
     key: false,
     queued: false,
     retry: false,
+    batch: null,
     jobId: null,
     agent: null,
     model: null,
@@ -1229,6 +1238,7 @@ function applyEvent(state: RunState, event: JournalEvent): RunState {
       key: event.key === true,
       queued: event.queued === true,
       retry: event.retry === true,
+      batch: event.batch ?? null,
       jobId: event.jobId ?? null,
       agent: event.agent ?? null,
       model: event.model ?? null,
