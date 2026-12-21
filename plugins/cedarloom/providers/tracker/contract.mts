@@ -187,26 +187,6 @@ export const noRules = (): BranchRules => ({
   noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [], bound: [],
 });
 
-// A commit message or branch name rule: the name must (or, negate, must not) match pattern by operator.
-type RulePattern = { operator: 'starts_with' | 'ends_with' | 'contains' | 'regex'; pattern: string; negate: boolean };
-// The rules a branch enforces on the identity that reads them, in provider-neutral form. mergeMethods: null allows every method.
-// pathLimits: the restricted file paths (globs) and extensions, the longest path and largest file in bytes. Every rule counts, as a
-// merge without a bypass meets them all, but for a rule source the identity is exempt from; bypassed names those it may always bypass; other names rule types with no field here, unread what the
-// identity may not read (on GitHub, classic branch protection without Administration read), so a gap never reads as no rule.
-export type BranchRules = {
-  signedCommits: boolean; linearHistory: boolean; mergeMethods: ('merge' | 'squash' | 'rebase')[] | null;
-  requiredChecks: string[]; approvals: number; codeOwners: boolean; lastPushApproval: boolean; resolvedThreads: boolean;
-  requiredReviewers: RequiredReviewer[]; commitPattern: RulePattern[]; branchPattern: RulePattern[];
-  pathLimits: { paths: string[]; extensions: string[]; maxPathLength: number | null; maxFileSize: number | null };
-  noDeletion: boolean; noForcePush: boolean; bypassed: string[]; other: string[]; unread: string[];
-};
-// A branch without rules, which each provider's read fills in.
-export const noRules = (): BranchRules => ({
-  signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false,
-  resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null },
-  noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [],
-});
-
 // Whether treeBlobs lists path for name: its last segment is name in any case, or holds a character outside ASCII, which a checkout that
 // folds names may open as name.
 export const mayBeNamed = (path: string, name: string): boolean => {
