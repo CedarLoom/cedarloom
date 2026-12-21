@@ -11,7 +11,7 @@ import { isMain } from './main.mjs';
 import { hosted, names } from '../../plugins/cedarloom/core/registry.mts';
 import { TRIGGER_EVENTS } from '../../plugins/cedarloom/core/trigger-events.mts';
 import { ISSUE_FEATURES, ISSUE_PROVIDERS } from '../../plugins/cedarloom/providers/tracker/contract.mts';
-import { REPOSITORY_FEATURES, REPOSITORY_PROVIDERS } from '../../plugins/cedarloom/providers/tracker/contract.mts';
+import { BRANCH_RULES, REPOSITORY_FEATURES, REPOSITORY_PROVIDERS } from '../../plugins/cedarloom/providers/tracker/contract.mts';
 import { githubLinks } from '../../plugins/cedarloom/providers/tracker/github/repository.mts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -22,8 +22,8 @@ const ISSUES = 'https://github.com/CedarLoom/cedarloom/issues/';
 const TITLES = { github: 'GitHub', linear: 'Linear', jira: 'Jira', gitlab: 'GitLab', gitea: 'Gitea', forgejo: 'Forgejo', azure: 'Azure DevOps' };
 const LEVELS = { native: 'native', emulated: 'emulated', host: 'host lacks', unbuilt: 'not built', none: 'n/a' };
 const CAPABILITIES = {
-  repository: { title: 'Repository providers', declared: REPOSITORY_PROVIDERS, features: REPOSITORY_FEATURES, skip: Object.keys(githubLinks) },
-  issues: { title: 'Issue providers', declared: ISSUE_PROVIDERS, features: ISSUE_FEATURES, skip: [] },
+  repository: { title: 'Repository providers', declared: REPOSITORY_PROVIDERS, features: REPOSITORY_FEATURES, rules: BRANCH_RULES, skip: Object.keys(githubLinks) },
+  issues: { title: 'Issue providers', declared: ISSUE_PROVIDERS, features: ISSUE_FEATURES, rules: {}, skip: [] },
 };
 const GUARD = 'The guard refuses its owner steps, so the watcher starts workers on it';
 
@@ -36,7 +36,7 @@ function operations(capability, name) {
 
 // The matrix of a capability: its providers, its row groups, each row's cell per provider; and the errors of its declarations.
 export function matrix(capability) {
-  const { declared, features } = CAPABILITIES[capability];
+  const { declared, features, rules } = CAPABILITIES[capability];
   const providers = names(capability);
   const errors = [];
   const ops = operations(capability, providers[0]);
@@ -46,7 +46,8 @@ export function matrix(capability) {
     { title: 'Operations', rows: ops.map((k) => ({ key: k, label: `\`${k}\`` })) },
     { title: 'Trigger events', rows: events.map((k) => ({ key: k, label: `\`${k}\`` })) },
     { title: 'Features', rows: [{ key: 'guard', label: GUARD }, ...Object.entries(features).map(([k, label]) => ({ key: k, label }))] },
-  ];
+    { title: 'Branch rules', rows: Object.entries(rules).map(([k, label]) => ({ key: k, label })) },
+  ].filter((g) => g.rows.length);
   const keys = new Set(groups.flatMap((g) => g.rows.map((r) => r.key)));
   const cell = (p, key) => {
     const d = declared[p];

@@ -397,20 +397,19 @@ async function unverified(repo: string, n: number) {
 // What blocks a pull request the host reports BLOCKED: the unmet rules of its base branch, with its unresolved review threads. A
 // review the host's review decision misses counts, whichever rule asks for it; names from the host are made printable.
 async function blocker(repo: string, n: number, pr: Pr): Promise<string> {
-  const [threads, rules, types] = await Promise.all([
+  const [threads, rules] = await Promise.all([
     host<unknown[]>('repository', 'unresolvedThreads', repo, repo, n).then((t) => t.length),
-    host<{ approvals: number; threadResolution: boolean; checks: string[] }>('repository', 'pullRequestRules', repo, repo, pr.baseRefName),
-    host<string[]>('repository', 'ruleTypes', repo, repo, pr.baseRefName),
+    host<{ approvals: number; resolvedThreads: boolean; requiredChecks: string[]; signedCommits: boolean; unread: string[] }>('repository', 'branchRules', repo, repo, pr.baseRefName),
   ]);
-  const notGreen = rules.checks.filter((name) => !allGreen(pr.checks.filter((c) => c.name === name)));
-  const unsigned = types.includes('required_signatures') && await unverified(repo, n);
+  const notGreen = rules.requiredChecks.filter((name) => !allGreen(pr.checks.filter((c) => c.name === name)));
+  const unsigned = rules.signedCommits && await unverified(repo, n);
   const unmet = [
-    ...(threads && rules.threadResolution ? [`${threads} unresolved review thread(s); the rules require thread resolution`] : []),
+    ...(threads && rules.resolvedThreads ? [`${threads} unresolved review thread(s); the rules require thread resolution`] : []),
     ...(['REVIEW_REQUIRED', 'CHANGES_REQUESTED'].includes(pr.reviewDecision) ? [`${pr.reviewDecision === 'CHANGES_REQUESTED' ? 'changes requested' : 'a required review missing'}${rules.approvals ? `; the rules require ${rules.approvals} approving review(s)` : ''}`] : []),
     ...(notGreen.length ? [`${notGreen.join(', ')} not green; the rules require these checks`] : []),
     ...(unsigned ? ['a commit without a verified signature; the rules require signed commits'] : []),
   ];
-  return printable(`blocked: ${unmet.length ? unmet.join('; ') : `none of the ${pr.baseRefName} rules todo reads (thread resolution, reviews and signed commits by its rulesets, checks by its rulesets and classic branch protection), ${threads} unresolved review thread(s)`}`);
+  return printable(`blocked: ${unmet.length ? unmet.join('; ') : `none of the ${pr.baseRefName} rules todo reads (thread resolution, reviews, signed commits and checks), ${threads} unresolved review thread(s)`}${rules.unread.length ? `; not read: ${rules.unread.join(', ')}` : ''}`);
 }
 // A read that fails (a plan without rulesets, say) keeps the step, with what was not read.
 async function blocked(repo: string, n: number, pr: Pr): Promise<string> {
