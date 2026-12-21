@@ -592,6 +592,8 @@ export function cycle(memory: Memory) {
           s = { status: 'failed', result: null, reason: GONE };
         } else unread = e;
       }
+      // A limit-stopped interactive worker whose session limitEnd closed reports stopped; when continue later failed (stuck), it ends as failed.
+      if (job.stuck && s?.status === 'stopped') s = { ...s, status: 'failed' };
       if (s?.result && typeof s.result === 'object' && s.result.question !== undefined && s.result.question !== null) {
         try { s = { ...s, result: { ...s.result, question: parseQuestion(s.result.question) } }; } catch (e) {
           s = { status: 'failed', ...(s.worktree === undefined ? {} : { worktree: s.worktree }), ...(s.temp === undefined ? {} : { temp: s.temp }), ...(s.session === undefined ? {} : { session: s.session }), result: null, reason: `${RESULT}: ${message(e)}` };

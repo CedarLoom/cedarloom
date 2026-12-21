@@ -4,19 +4,7 @@ import { Hash, PlanPreview } from './plan.ts';
 import { ChangeId, ChangeSummary } from './change.ts';
 import { RepoName } from './watcher-control.ts';
 
-/** The checks of this installation; the findings carry the details of each failed check. */
-export const DoctorReport = z.strictObject({
-  checks: z.array(
-    z.strictObject({
-      id: z.enum(['node']),
-      status: z.enum(['pass', 'warn', 'fail']),
-    }),
-  ),
-});
-export type DoctorReport = z.infer<typeof DoctorReport>;
-
 // The bodies of the local server's routes.
-export const DoctorResult = DoctorReport.extend({ findings: z.array(Finding) });
 /** The changes of a watched repository's clone, and that repository. */
 export const ChangeList = z.strictObject({ changes: z.array(ChangeSummary), repo: RepoName });
 

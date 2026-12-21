@@ -1,17 +1,12 @@
 import { expect, it } from 'vitest';
 import { mergeResourceHistory, type ResourceReading } from './resources-history.ts';
 
-const sample = (
-  at: string,
-  usedBytes: number,
-  compressedBytes: number | null,
-  freeBytes?: number,
-): ResourceReading => ({
+const sample = (at: string, usedBytes: number, compressedBytes: number | null, freeBytes: number): ResourceReading => ({
   at,
   machine: {
     usedBytes,
     compressedBytes,
-    ...(freeBytes === undefined ? {} : { freeBytes }),
+    freeBytes,
     pressure: 'normal',
   },
   components: { sandbox: { rssBytes: 100, cpuPercent: 5 } },
