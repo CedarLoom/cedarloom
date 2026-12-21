@@ -221,6 +221,10 @@
       "description": "false keeps the watcher from merging pull requests here. true alone turns nothing on: the watcher merges only where your user config turns merge on and no layer turns it off. Set false in a repository whose pull requests you merge yourself.",
       "examples": [false]
     },
+    "reviewSpecs": {
+      "$ref": "#/$defs/paths/items",
+      "description": "Folder of intended behavior specs for review. Each Markdown file mirrors a repository file or directory path with .md appended."
+    },
     "sensitivePaths": {
       "$ref": "#/$defs/paths",
       "description": "Files or folders from the repository root, each covering everything below it, that the watcher never merges a change to, besides its built-in list. Entries add up over the config layers; no wildcards. Add the paths whose changes you review yourself, such as deploy configuration or a script a secret-holding workflow runs.",
