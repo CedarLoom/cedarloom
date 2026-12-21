@@ -1,6 +1,6 @@
 # Scorer files
 
-This page of [the plugin](index.md) defines the scorer file: one rubric that a judge model grades finished jobs by ([Rubric scores](../monitor.md#rubric-scores)). `cedarloom lint` and `score.mts` check each scorer file by these rules, in `scorerOf` of `plugins/cedarloom/lint.mts`.
+This page of [the plugin](index.md) defines the scorer file: one rubric that a judge model grades finished jobs by ([Rubric scores](../monitor.md#rubric-scores)). `score.mts` checks each scorer file by these rules, in `scorerOf` of `plugins/cedarloom/monitor/scorer-file.mts`.
 
 ## File
 

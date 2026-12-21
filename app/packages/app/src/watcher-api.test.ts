@@ -6,7 +6,7 @@ import type { Exec, ExecBytes, Executed } from '@cedarloom/use-cases';
 import { afterAll, describe, expect, it, onTestFinished } from 'vitest';
 import { buildServer } from './server.ts';
 import { Session } from './session.ts';
-import type { Machine } from './route-schema.ts';
+import type { Machine } from './route-context.ts';
 
 const HOST = '127.0.0.1:0';
 const BENCH = '/state/cedarloom/bench.jsonl';

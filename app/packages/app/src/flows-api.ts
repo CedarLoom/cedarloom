@@ -14,7 +14,8 @@ import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { CloneQuery, ERRORS } from './api.ts';
 import { replies } from './replies.ts';
-import { type Machine, BODIES, watchLists, type Listed, cloneRoot } from './route-schema.ts';
+import { type Machine, watchLists, type Listed, cloneRoot } from './route-context.ts';
+import { BODIES } from './route-schema.ts';
 import { cloneRead, cloneWrite } from './settings-api.ts';
 
 // The commands of a flow route: in the clone `clone` names (from memory for reads, fresh for writes), else in the home

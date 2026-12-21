@@ -38,7 +38,8 @@ import { z } from 'zod';
 import { ERRORS } from './api.ts';
 import { replies } from './replies.ts';
 import { lastAnswer, type Remembered } from './last-answer.ts';
-import { type Machine, BODIES, read } from './route-schema.ts';
+import { type Machine } from './route-context.ts';
+import { BODIES, read } from './route-schema.ts';
 
 // GET /api/choices: the defaults CedarLoom took in place of asking the owner in a window of the fixed list, newest first.
 // GET /api/needs-human-never: whether needsHuman is never, under which the watcher asks the owner nothing.
