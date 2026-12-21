@@ -4,8 +4,9 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { ownerOnlyLabel, removalOkFor, riskLabel, type OwnerLabels } from '../../core/config.mts';
+import { issueRisk, RISKS } from '../../core/flow.mts';
 import { gitProgram, program as onPath } from '../../core/git.mts';
-import { ADMIN, BODY, DISPATCH, FILLED, filledWrite, LABEL, MERGE, PATH_UNREAD, RELEASE, REMOVAL, TOKEN, UNREAD, held } from './categories.mts';
+import { ADMIN, BODY, DISPATCH, FILLED, filledWrite, headerMethods, LABEL, withOverride, MERGE, PATH_UNREAD, RELEASE, REMOVAL, TOKEN, UNREAD, held } from './categories.mts';
 
 // The mutation fields of a GraphQL text: a name counts anywhere in a text that also holds the word mutation, so no comma, comment
 // or fragment before its arguments hides it. Each test scans the text once.
@@ -240,7 +241,7 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, command: s
   const [group, sub, third] = words;
   // shortcut: -h is --hostname in gh auth and --homepage in gh repo edit as of gh 2.106.1; recheck when gh gives -h to another command.
   if (help.has('--help') || (help.has('-h') && group !== 'auth' && !(group === 'repo' && sub === 'edit'))) return null;
-  if (group === 'api') return apiCategory(ghRequest(rest), command, allow);
+  if (group === 'api') return withOverride([ghRequest(rest)], headerMethods(rest)).reduce<string | null>((found, request) => found ?? apiCategory(request, command, allow), null);
   if (group === 'issue') return issueCategory(sub, rest, allow);
   if (group === 'pr' && sub === 'merge') return MERGE;
   if (group === 'pr' && addsOwnerLabel(sub, rest)) return LABEL;
@@ -248,7 +249,7 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, command: s
   // A risk label deleted or renamed leaves every issue and pull request that carries it.
   if (group === 'label' && ['edit', 'delete'].includes(sub ?? '') && riskLabelIn([third ?? FILLED])) return LABEL;
   if ((group === 'release' && ['create', 'new', 'edit', 'delete', 'upload', 'delete-asset'].includes(sub ?? '')) && held(RELEASE)) return RELEASE;
-  if ((group === 'workflow' && sub === 'run') && held(DISPATCH)) return DISPATCH;
+  if ((group === 'workflow' && sub === 'run') && held(DISPATCH, WORKFLOW_NAME.test(third ?? '') ? third : undefined)) return DISPATCH;
   if (group === 'repo' && (['edit', 'delete', 'archive', 'unarchive', 'rename'].includes(sub ?? '') || (sub === 'deploy-key' && ['add', 'delete'].includes(third ?? '')))) return ADMIN;
   if ((group === 'ssh-key' || group === 'gpg-key') && ['add', 'delete'].includes(sub ?? '')) return ADMIN;
   if ((group === 'secret' || group === 'variable') && ['set', 'delete', 'remove'].includes(sub ?? '')) return ADMIN;
@@ -264,6 +265,9 @@ export function ghCategory(args: string[], command: string, allow: boolean) {
 
 // The one dispatch that passes, as a whole tool command: nothing before gh, no other option and no character a shell expands, so the
 // shell changes no word of it and gh runs it in the hook's folder.
+// A workflow file name gh workflow run may name, matched against actions.dispatch's lists; a name, an id or one with capitals is not
+// read, so it passes only where no list is set.
+const WORKFLOW_NAME = /^[a-z0-9._-]+\.ya?ml$/;
 const LISTED_RUN = /^gh +workflow +run +([A-Za-z0-9_][A-Za-z0-9._-]*) +--ref(?: +|=)([A-Za-z0-9_][A-Za-z0-9._/-]*)$/;
 // Variables that point gh or git at another repository than the hook's folder.
 const ELSEWHERE = ['GH_REPO', 'GH_HOST', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS'];
@@ -318,7 +322,7 @@ const flat = (text: string) => text.replace(/\s+/g, ' ').trim();
 // Whether the owner consented to the removal command makes: the command is one plain gh issue close or edit of one issue with -R, and
 // gh shows that issue with the removalOk label; a close as a duplicate whose canonical issue (--duplicate-of, of the same repository)
 // holds each Done when item of the issue, else its whole body, else its title; or an edit by --body-file of an absolute path whose body
-// has at least as many Done when items as the issue's. gh: runs gh and gives its output. A lookup that fails, such as of an issue gh
+// has at least as many Done when items as the issue's and names no lower risk class (issueRisk). gh: runs gh and gives its output. A lookup that fails, such as of an issue gh
 // cannot read or a file that does not exist, shows no consent.
 export async function consented(command: string, calls: string[][], gh: (args: string[]) => string) {
   try {
@@ -359,7 +363,9 @@ async function consentShown(command: string, calls: string[][], gh: (args: strin
     return (needed.length ? needed : [flat(issue.body) || flat(issue.title)]).every((item) => item !== '' && target.includes(item));
   }
   const file = given['file'] ?? '';
-  return isAbsolute(file) && items(readFileSync(file, 'utf8')).length >= items(issue.body).length;
+  if (!isAbsolute(file)) return false;
+  const body = readFileSync(file, 'utf8');
+  return items(body).length >= items(issue.body).length && RISKS.indexOf(issueRisk(body)) >= RISKS.indexOf(issueRisk(issue.body));
 }
 
 // gh's output for args, run as the session's gh would be; a failure or a missing gh throws.

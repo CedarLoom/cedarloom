@@ -143,7 +143,7 @@ function table(name: string, args: string[]): [string, string[]] | null {
   if (name === 'sendmail') return ['unclassified', []];
   if (name === 'mail' || name === 'mailx') return args.some((w) => !w.startsWith('-')) ? ['unclassified', []] : null;
   if (CLIENTS[name]) {
-    const writes = CLIENTS[name](args).filter((r) => !['GET', 'HEAD', 'OPTIONS'].includes(r.method));
+    const writes = CLIENTS[name](args).requests.filter((r) => !['GET', 'HEAD', 'OPTIONS'].includes(r.method));
     return writes.length ? [writes.map((r) => endpointAction(r.url)).find((a) => a !== 'unclassified') ?? 'unclassified', []] : null;
   }
   return null;
