@@ -115,6 +115,9 @@ export const USAGE = `usage: cedarloom <command>
   tasks [--json] [--since <t>]     the watcher's task records, from queue or claim to merge: each phase's time, rounds and tokens, score and phase shares (--since: m, h, d or a date)
   choices [--since <t>] [--json]   the defaults the watcher took in place of asking you, newest first: when, the task, why, the level that
                                    took it and the loosest that still asks, the choice, its comment and risk class (--since: m, h, d or a date)
+  history [--json] [--since <t>] [--repo <owner/repo>]
+                                   what was done and what happened, newest first: your write commands (actor cli, or app) with a config write's
+                                   key and values before and after, the watcher's task events and the defaults it took (--since: m, h, d or a date)
   ${MEASURES_USAGE}
                                    the kaizen skill's measures of the watcher's tasks (--since: 7d), per day or week, or one row per job
   scores [--json] [--since <t>] [--repo <owner/repo>]... [--owner <owner>]...
@@ -123,7 +126,7 @@ export const USAGE = `usage: cedarloom <command>
                                    grade one task's jobs with the rubric scorers; --dry-run: its jobs, scorers and estimated tokens, no judge call
   improvements [--json] [--since <t>]
                                    the kaizen skill's ranked causes (--since: 7d), each with its issue and state, and their counts
-  kaizen improve <read|group|rank|file|report> [args...]
+  kaizen improve <read|group|rank|file> [args...]
                                    run the kaizen improvement backend (improve.mts) and forward its arguments and exit code
   overview [--json] [--since <t>]  the watcher's health, its limits' use, work in progress, open pull requests, merges within --since (24h; m, h or d), ready issues with their blockers, held and next starts
   queue [--json]                   what starts next, in the watcher's order, then the queued issues its last poll did not reach
@@ -275,7 +278,7 @@ export type Command =
   | { name: 'clean'; dryRun: boolean; json: boolean }
   | { name: 'todo'; json: boolean; refresh: boolean; script?: string; check?: { kind: string; target: string } }
   | { name: 'overview'; json: boolean; since: number }
-  | { name: 'tasks' | 'choices'; args: string[] }
+  | { name: 'tasks' | 'choices' | 'history'; args: string[] }
   | { name: 'scores' | 'improvements'; json: boolean; args: string[] }
   | { name: 'score'; target: string; dryRun: boolean; json: boolean }
   | { name: 'measures'; json: boolean; args: string[] }
@@ -475,6 +478,10 @@ export function parse(argv: string[]): Command {
       // The plugin's watcher/tasks.mts and watcher/choices.mts check the --since value.
       const many = { multiple: true } as const;
       return { name: first, args: scan(argv.slice(1), { json: many, since: { value: 'text', ...many } }, `${first} [--json] [--since <number>m|h|d or a date]`).forwarded() };
+    }
+    case 'history': {
+      // The plugin's watcher/history.mts checks the --since and --repo values.
+      return { name: 'history', args: scan(argv.slice(1), { json: {}, since: { value: 'text' }, repo: { value: 'text' } }, 'history [--json] [--since <number>m|h|d or a date] [--repo <owner/repo>]').forwarded() };
     }
     case 'lint': {
       const flags = scan(argv.slice(1), { json: {} }, 'lint [<path>] [--json]', { max: 1 }), [path] = flags.positionals;
@@ -686,10 +693,10 @@ function proposalsArgs(args: string[]): Command {
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
   const [sub, ...rest] = args, plain = { value: 'plain' } as const;
   if (sub === 'list') {
-    const usage = 'proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json]';
+    const usage = 'proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen] [--json]';
     const s = scan(rest, { status: plain, repo: plain, origin: plain, json: {} }, usage);
     const status = s.one('status'), repo = s.one('repo'), origin = s.one('origin');
-    if ((status !== undefined && !['open', 'filed', 'dismissed', 'all'].includes(status)) || (origin !== undefined && !['backlog', 'kaizen', 'maintain'].includes(origin))) throw new Usage(usage);
+    if ((status !== undefined && !['open', 'filed', 'dismissed', 'all'].includes(status)) || (origin !== undefined && !['backlog', 'kaizen'].includes(origin))) throw new Usage(usage);
     return { name: 'proposals', args: ['list', ...(status === undefined ? [] : ['--status', status]), ...(repo === undefined ? [] : ['--repo', repoArg(repo)]), ...(origin === undefined ? [] : ['--origin', origin]), ...(s.has('json') ? ['--json'] : [])] };
   }
   if (sub === 'file' || sub === 'restore') {
@@ -704,7 +711,7 @@ function proposalsArgs(args: string[]): Command {
     if (id === undefined || (type !== undefined && !['wontfix', 'fixed', 'wrong'].includes(type))) throw new Usage(usage);
     return { name: 'proposals', args: ['dismiss', id, ...(type === undefined ? [] : ['--type', type]), ...(reason === undefined ? [] : ['--reason', reason]), ...(s.has('json') ? ['--json'] : [])] };
   }
-  throw new Usage('proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json], proposals file <id> [--json], proposals dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json] or proposals restore <id> [--json]');
+  throw new Usage('proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen] [--json], proposals file <id> [--json], proposals dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json] or proposals restore <id> [--json]');
 }
 const FLOW_USAGE = 'flow list|catalog [--json], flow show|resolve <id> [--json], flow validate|preview <file|-> [--scope user|project] [--json], flow save <file|-> --expect <planHash|none> [--scope user|project] [--json] or flow delete <id> --expect <planHash> [--scope user|project] [--json]';
 // A flow template id, as the plugin's core/flow.mts checks it: a builtin/ one is refused there, as read-only.
@@ -783,13 +790,13 @@ function readyCheckArgs(args: string[]): Command {
   const redFirst = s.has('red-first');
   return { name: 'ready-check', file: resolve(file), redFirst };
 }
-// kaizen improve <read|group|rank|file|report> [args...]: forwarded to the plugin's monitor/improve.mts.
+// kaizen improve <read|group|rank|file> [args...]: forwarded to the plugin's monitor/improve.mts.
 function kaizenArgs(args: string[]): Command {
   const [sub, action, ...rest] = args;
   if ((sub === '--help' || sub === '-h') && !action) return { name: 'help' };
-  if (sub !== 'improve' || !action) throw new Usage('kaizen improve <read|group|rank|file|report> [args...]');
+  if (sub !== 'improve' || !action) throw new Usage('kaizen improve <read|group|rank|file> [args...]');
   if ((action === '--help' || action === '-h') && !rest.length) return { name: 'kaizen improve', args: ['--help'] };
-  if (!['read', 'group', 'rank', 'file', 'report'].includes(action)) throw new Usage('kaizen improve <read|group|rank|file|report> [args...]');
+  if (!['read', 'group', 'rank', 'file'].includes(action)) throw new Usage('kaizen improve <read|group|rank|file> [args...]');
   return { name: 'kaizen improve', args: [action, ...rest] };
 }
 // config set's arguments: [--scope <scope>] <key> <value>.

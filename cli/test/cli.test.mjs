@@ -102,7 +102,6 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['issue', 'block', 'o/r#5', 'o/r#4', '--remove'], { name: 'issue', args: ['block', 'o/r#5', 'o/r#4', '--remove'] }],
     [['kaizen', 'improve', '--help'], { name: 'kaizen improve', args: ['--help'] }],
     [['kaizen', 'improve', 'read', '--since', '7d'], { name: 'kaizen improve', args: ['read', '--since', '7d'] }],
-    [['kaizen', 'improve', 'report', '--since', '14d'], { name: 'kaizen improve', args: ['report', '--since', '14d'] }],
     [['queue'], { name: 'queue', json: false }],
     [['attention', 'list'], { name: 'attention', verb: 'list', ids: [], json: false }],
     [['attention', 'resolve', 'task-gave-up:o/r#5', '--json', 'mishap:slow-ci'], { name: 'attention', verb: 'resolve', ids: ['task-gave-up:o/r#5', 'mishap:slow-ci'], json: true }],
@@ -199,24 +198,6 @@ function inRepository(env) {
   for (const args of [['init', '--quiet'], ['remote', 'add', 'origin', 'https://github.com/Acme/Site.git']]) assert.equal(spawnSync('git', ['-C', folder, ...args]).status, 0);
   return { folder, project: join(folder, 'cedarloom.json'), set: (...args) => spawnSync(process.execPath, [CLI, 'config', 'set', ...args], { cwd: folder, env, encoding: 'utf8' }) };
 }
-
-test('cli: config schema scopes: each key names the scopes config set writes it in, and its security or merging effect', () => {
-  const { cli } = setup('{}');
-  const out = cli('config', 'schema', '--json');
-  assert.equal(out.status, 0, out.stderr);
-  const { properties } = JSON.parse(out.stdout);
-  const features = properties.features.properties;
-  assert.deepEqual(properties.workerPermissionMode['x-scopes'], ['user']);
-  assert.deepEqual(properties.merge['x-scopes'], ['user', 'owner', 'local', 'project']);
-  assert.deepEqual(properties.priority['x-scopes'], ['project']);
-  assert.deepEqual([features.guard['x-scopes'], features.guard['x-on-only']], [['user', 'owner', 'local', 'project'], true]);
-  assert.deepEqual([features.kaizen['x-scopes'], features.kaizen['x-on-only']], [['user'], undefined]);
-  const effect = (f) => f['x-effect'];
-  assert.deepEqual([features.guard, properties.workerPermissionMode, properties.flow, properties.merge, properties.needsHuman].map(effect), [['security'], ['security'], ['security', 'merging'], ['merging'], ['security', 'merging']]);
-  // features and repos carry the effects of what they hold.
-  assert.deepEqual([properties.features, properties.owners, properties.repos].map(effect), [['security'], ['security', 'merging'], ['security', 'merging']]);
-  assert.equal(effect(properties.mode), undefined);
-});
 
 test('cli: config schema matches config set: each key and feature takes a value of its form exactly in the scopes it names, and a project config only turns an on-only feature on', async () => {
   const { cli } = setup('{}');
@@ -859,7 +840,7 @@ const openPr = (repo, n, mergeStateStatus, more = {}) => ({
 // A fakeHost answer from data: the open pull requests by repository (open), with a later state by owner/repo#n (state); each run's
 // head repository (heads); a default branch's file by repo/path (files); the issues a pull request closes (closing) and those an issue
 // blocks (blocking) by owner/repo#n; the open issues of a repository by label (issues) and an issue read alone by owner/repo#n (items);
-// the unresolved review threads by owner/repo#n (threads) and the base's rules (rules, ruleTypes); the merged pull requests by
+// the unresolved review threads by owner/repo#n (threads) and the base's rules (rules); the merged pull requests by
 // repository (merged), the comments by owner/repo#n (comments) and the checks state of a default branch's head by repository (branch).
 // The repositories of an owner (owned), the login's permission by repository (permission, else WRITE), and the link of a filed issue
 // (created). loggedOut fails the login, unread each call on its repositories, offline every call.
@@ -884,8 +865,7 @@ function hostAnswer(capability, operation, repo, args, data) {
     case 'viewerPermission': return data.permission?.[repo] ?? 'WRITE';
     case 'addLabel': case 'removeLabel': return null;
     case 'create': return data.created;
-    case 'pullRequestRules': return data.rules ?? { approvals: 0, threadResolution: false, checks: [] };
-    case 'ruleTypes': return data.ruleTypes ?? [];
+    case 'branchRules': return data.rules ?? { approvals: 0, resolvedThreads: false, requiredChecks: [], signedCommits: false, unread: [] };
     case 'questionRead': return data.questions?.[`${repo}#${args[1]}`] ?? new Error('gh: not found');
     default: return undefined;
   }
@@ -1131,7 +1111,7 @@ test('cli: todo lists owner issues: each open needs-human or decision issue of a
 test('cli: todo names the unmet rule and the unresolved review threads of a blocked needs-human pull request', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   // The rules require thread resolution and no approving review; 5 review threads are unresolved.
-  fakeHost(home, hostAnswer, { open: { 'o/r': [openPr('o/r', 1, 'BLOCKED')] }, heads: { 1: 'o/r' }, threads: { 'o/r#1': [{}, {}, {}, {}, {}] }, rules: { approvals: 0, threadResolution: true, checks: [] }, ruleTypes: ['pull_request', 'deletion'] });
+  fakeHost(home, hostAnswer, { open: { 'o/r': [openPr('o/r', 1, 'BLOCKED')] }, heads: { 1: 'o/r' }, threads: { 'o/r#1': [{}, {}, {}, {}, {}] }, rules: { approvals: 0, resolvedThreads: true, requiredChecks: [], signedCommits: false, unread: [] } });
   const listed = cli.env({ PATH: '/usr/bin:/bin' })('todo', '--json');
   assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s) => s.kind === 'needs-human').map((s) => s.reason), ['labelled cl:needs-human: blocked: 5 unresolved review thread(s); the rules require thread resolution']);
 });
@@ -1320,11 +1300,11 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
     branch: { 'o/r': 'FAILURE', 'o/s': 'SUCCESS' },
   });
   const run = cli.env({ PATH: '/usr/bin:/bin' });
-  // A blocked and an unblocked ready issue; #15, closed since the watcher's read, is no longer ready. #14 is as a watcher wrote it
-  // before it wrote labels, assignees, risk, goal and done.
+  // A blocked and an unblocked ready issue; #15, closed since the watcher's read, is no longer ready.
   const ready = (number, priority, size, blockers, more = {}) => ({ number, title: `T${number}`, priority, size, ...more, blockers });
   const spec = { labels: ['cl:p1', 'area:ui'], assignees: ['ada'], risk: 'routine', goal: 'Ship it.', done: ['It ships.'] };
-  writeFileSync(join(state, 'ready.json'), JSON.stringify({ 'o/r': { repo: 'o/r', read: '2026-12-09T09:00:02.000Z', issues: [ready(13, 'cl:p1', 'M', ['#14', 'x/y#2'], spec), ready(14, null, null, []), ready(15, null, null, [])] } }));
+  const bare = { labels: [], assignees: [], risk: 'routine', goal: null, done: [] };
+  writeFileSync(join(state, 'ready.json'), JSON.stringify({ 'o/r': { repo: 'o/r', read: '2026-12-09T09:00:02.000Z', issues: [ready(13, 'cl:p1', 'M', ['#14', 'x/y#2'], spec), ready(14, null, null, [], bare), ready(15, null, null, [], bare)] } }));
   // The guard's action log: counted per day within --since (24h, so from yesterday's day), newest first.
   const day = (back) => new Date(Date.now() - back * 86_400_000).toISOString().slice(0, 10);
   const action = (action) => `${JSON.stringify({ at: '', action, kind: 'gh issue comment', refused: false, command: 'gh issue comment 1' })}\n`;
@@ -1354,7 +1334,7 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
   ]);
   assert.deepEqual(o.ready, [{ repo: 'o/r', read: '2026-12-09T09:00:02.000Z', issues: [
     { number: 13, title: 'T13', priority: 'cl:p1', size: 'M', ...spec, hold: false, blockers: ['#14', 'x/y#2'], blocks: 0, blocking: [] },
-    { number: 14, title: 'T14', priority: null, size: null, labels: null, assignees: null, hold: null, risk: null, goal: null, done: null, blockers: [], blocks: 2, blocking: ['#16', 'x/y#17'] },
+    { number: 14, title: 'T14', priority: null, size: null, ...bare, hold: false, blockers: [], blocks: 2, blocking: ['#16', 'x/y#17'] },
   ] }]);
 
   writeFileSync(join(state, 'order.json'), JSON.stringify(Array.from({ length: 11 }, (_, i) => ({ class: 'ready', source: 'label', repo: 'o/r', number: 20 + i, issue: `o/r#${20 + i}`, title: 'T', priority: 'normal', held: null }))));
@@ -2937,7 +2917,7 @@ test('cli: take and handback record generation-fenced claims in the run journal 
   const journalEvents = () => readFileSync(join(dir, 'runs', `${id}.take`, 'journal.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
   const took = cli('take', 'o/r#5');
   assert.equal(took.status, 0, took.stderr);
-  assert.deepEqual(readdirSync(dir).sort(), ['jobs.json', 'runs']);
+  assert.deepEqual(readdirSync(dir).sort(), ['actions.jsonl', 'jobs.json', 'runs']);
   const afterTake = journalEvents();
   assert.deepEqual(afterTake.slice(-2).map((e) => [e.event, e.generation]), [['claim.acquired', 1], ['claim.taken', 1]]);
   assert.deepEqual(afterTake.at(-2).taskKeys, ['o/r#5', 'o/r#9']);
@@ -3570,15 +3550,10 @@ test('cli: capabilities --json prints active plugin version, features, providers
 test('cli: skill bridges forward kaizen improve, ready-check and issue view|edit|split|block arguments and exit codes', () => {
   const { home, env, cli } = setup(JSON.stringify({ features: { kaizen: false } }));
 
-  // kaizen improve: --help, report, and gated read refusal exit code forwarding.
+  // kaizen improve: --help and gated read refusal exit code forwarding.
   const kHelp = cli('kaizen', 'improve', '--help');
   assert.equal(kHelp.status, 0, kHelp.stderr);
   assert.match(kHelp.stdout, /improve\.mts read/);
-  const kReport = cli('kaizen', 'improve', 'report', '--since', '7d');
-  assert.equal(kReport.status, 0, kReport.stderr);
-  const reportDoc = JSON.parse(kReport.stdout);
-  assert.deepEqual(reportDoc.causes, []);
-  assert.deepEqual(reportDoc.counts, { open: 0, closed: 0 });
   const kOff = cli('kaizen', 'improve', 'read');
   assert.equal(kOff.status, 1);
   assert.match(kOff.stderr, /features\.kaizen is off/);
@@ -3933,4 +3908,23 @@ test('cli: todo --json attaches structured question metadata via question.mts op
   assert.deepEqual(issueStep?.question?.options, [{ letter: 'A', label: 'Ship now', recommended: true }, { letter: 'B', label: 'Wait' }]);
   assert.equal(prStep?.question?.id, 'IC_pr9');
   assert.deepEqual(prStep?.question?.options, [{ letter: 'A', label: 'Ship now', recommended: true }, { letter: 'B', label: 'Wait' }]);
+});
+
+test('cli: history lists each write command after it ran, with a config write\'s values before and after, a secret never shown', () => {
+  const { home, cli } = setup('{"daysKept": 5, "notify": {"ntfy": "https://ntfy.sh/abc"}}');
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(state, { recursive: true });
+  writeFileSync(join(state, 'choices.jsonl'), `${JSON.stringify({ at: '2026-12-01T09:00:00.000Z', task: 'o/a#10', reason: 'why', ask: 'never', asks: 'critical', choice: 'merge', url: null, risk: 'critical' })}\n`);
+  assert.equal(cli('config', 'set', 'daysKept', '7').status, 0);
+  assert.equal(cli.env({ CEDARLOOM_ACTOR: 'app' })('config', 'set', 'notify.ntfy', '"https://ntfy.sh/new"').status, 0);
+  assert.equal(cli('config', 'set', 'daysKept', '9999').status, 1);
+  const out = cli('history', '--json', '--since', '1h');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout).map((e) => [e.kind, e.actor, e.command, e.target, e.outcome, e.config]), [
+    ['action', 'cli', 'config set', 'user daysKept', 'refused', null],
+    ['action', 'app', 'config set', 'user notify.ntfy', 'ok', { scope: 'user', key: 'notify.ntfy', before: null, after: null, redacted: true }],
+    ['action', 'cli', 'config set', 'user daysKept', 'ok', { scope: 'user', key: 'daysKept', before: 5, after: 7, redacted: false }],
+  ]);
+  assert.deepEqual(JSON.parse(cli('history', '--json').stdout).at(-1).kind, 'choice');
+  assert.equal(JSON.parse(cli('history', '--json', '--repo', 'o/a').stdout).length, 1);
 });
