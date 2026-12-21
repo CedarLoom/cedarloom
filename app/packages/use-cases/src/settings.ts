@@ -30,7 +30,7 @@ import {
 } from '@cedarloom/core';
 import { type Exec, stoppedEarly } from './command-runner.ts';
 import type { ConfigFileRead } from './config-file.ts';
-import type { Opened } from './store.ts';
+import type { Opened } from './opened.ts';
 import { failed, printed, whole } from './command-output.ts';
 
 /** Each agent's config against CedarLoom's suggestions, from `cedarloom config compare`. */

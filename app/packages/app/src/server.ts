@@ -4,7 +4,7 @@ import { inspect } from 'node:util';
 import helmet from '@fastify/helmet';
 import swagger from '@fastify/swagger';
 import { type Code, type Params, printableLines } from '@cedarloom/core';
-import { StepFailed, watchedRepos } from '@cedarloom/use-cases';
+import { watchedRepos } from '@cedarloom/use-cases';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import {
   jsonSchemaTransform,
@@ -17,6 +17,7 @@ import { z } from 'zod';
 import { apiRoutes, ERRORS, type Project } from './api.ts';
 import { artifactRoutes } from './artifact-route.ts';
 import { eventRoutes } from './events-route.ts';
+import { historyRoutes } from './history-route.ts';
 import { lastAnswer } from './last-answer.ts';
 import { cookieName, cookieValues, frameworkErrors, guard, portOf, type Session } from './session.ts';
 import { uiRoutes } from './ui-files.ts';
@@ -50,18 +51,17 @@ const requestError = (error: unknown): error is FastifyError & { statusCode: num
   return typeof code === 'string' && code.startsWith('FST_ERR_') && typeof statusCode === 'number' && statusCode < 500;
 };
 
-// depth null: the default hides a finding's params, such as the path of a recovery.skipped in StepFailed.
+// depth null: the default hides the params of a refusal or finding an error holds.
 const printed = (error: unknown): string => `${printableLines(inspect(error, { depth: null }))}\n`;
 
-// Anything else is internal, a thrown non-Error too; a failed step's 500 names its change, whose earlier steps may have written.
+// Anything else is internal, a thrown non-Error too.
 const errors = (app: FastifyInstance, log: (text: string) => void): void => {
   app.setErrorHandler((error: FastifyError, req, reply) => {
     if (requestError(error)) return reply.code(error.statusCode).send(badRequest(error));
     // The request stream's own error (a client gone mid-body), which Fastify's body reader passes on.
     if (error instanceof Error && error === req.raw.errored) return reply.code(400).send(refusal('api.bad-request'));
     log(printed(error));
-    const change = error instanceof StepFailed ? { change: error.change } : {};
-    return reply.code(500).send({ ...refusal('api.internal'), ...change });
+    return reply.code(500).send(refusal('api.internal'));
   });
   app.setNotFoundHandler((_req, reply) => reply.code(404).send(refusal('api.not-found')));
 };
@@ -193,12 +193,13 @@ export const buildServer = async ({ session, log, project, machine, ui }: Server
   });
   errors(app, log);
   sessionRoutes(app, session);
-  // One watch list in memory: Changes finds a watched clone in the one the watcher routes show.
+  // One watch list in memory, which the watcher routes show.
   const repos = lastAnswer(() => watchedRepos(machine.exec), machine.now);
-  apiRoutes(app, project, machine, repos);
+  apiRoutes(app, project);
   watcherRoutes(app, machine, repos, (error) => log(printed(error)));
   eventRoutes(app, machine.watcher, (error) => log(printed(error)));
   artifactRoutes(app, machine);
+  historyRoutes(app, machine);
   uiRoutes(app, ui);
   return app;
 };

@@ -6,7 +6,7 @@ import {
   viewLink,
   filterButton,
   filterOptions,
-  changesWith,
+  viewWith,
   machine,
   dashboards,
   tasks,
@@ -22,7 +22,7 @@ test.beforeAll(() => {
 test('the repository filter narrows each view, stays in the address from view to view and clears at once', async ({
   page,
 }) => {
-  await changesWith(page, { ...machine, ...dashboards }, '/');
+  await viewWith(page, { ...machine, ...dashboards }, '/');
   const panel = page.getByRole('main');
   // The organization with its repositories, each with its items on the view.
   await expect(filterButton(page)).toHaveText('All repositories');
@@ -73,7 +73,7 @@ test('the repository filter narrows each view, stays in the address from view to
 test('the filter panel opens on its search, picks by keyboard and gives the focus back to its button', async ({
   page,
 }) => {
-  await changesWith(page, { ...machine, ...dashboards }, '/');
+  await viewWith(page, { ...machine, ...dashboards }, '/');
   await filterButton(page).click();
   await expect(page.getByLabel('Search repositories')).toBeFocused();
   // The search narrows the list, the arrows move to an option and Enter picks it.
@@ -103,7 +103,7 @@ test('the filter panel opens on its search, picks by keyboard and gives the focu
 test('the filter on Home offers and keeps the repositories of the tasks its tiles count', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
   const failed = { ...endedTask('failed', '2026-11-17T06:00:00.000Z'), repo: 'beta/api' };
-  await changesWith(
+  await viewWith(
     page,
     { ...machine, ...dashboards, 'GET /api/tasks': () => [200, { tasks: [...homeTasks, failed] }] },
     '/?repo=beta/api',
@@ -142,7 +142,7 @@ test('the watched repositories from the server memory, older than five minutes, 
   page,
 }) => {
   let repo = 'zeta/watched';
-  await changesWith(
+  await viewWith(
     page,
     {
       ...machine,
@@ -168,7 +168,7 @@ test('the filter keeps the watched repositories when a view switches while its r
 }) => {
   const held = new Promise<[number, unknown]>(() => undefined);
   const watched = ['acme/app', 'acme/site', 'beta/api'].map((repo) => ({ repo, paused: false }));
-  await changesWith(
+  await viewWith(
     page,
     {
       'GET /api/tasks': () => [200, { tasks }],

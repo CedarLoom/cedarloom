@@ -30,11 +30,11 @@ describe('timeoutFor', () => {
 });
 
 describe('envFor', () => {
-  it('drops ORCA_PROVIDER_TREE only for cedarloom update when it is set', () => {
+  it('marks a cedarloom command as the app, but not start and update, and drops ORCA_PROVIDER_TREE only for update', () => {
     const base = { PATH: '/usr/bin', ORCA_PROVIDER_TREE: 'tree-123' };
     expect(envFor('cedarloom', ['update'], base)).toEqual({ PATH: '/usr/bin' });
-    expect(envFor('cedarloom', ['update'], { PATH: '/usr/bin' })).toBeUndefined();
-    expect(envFor('cedarloom', ['status'], base)).toBeUndefined();
+    expect(envFor('cedarloom', ['start'], { ...base, CEDARLOOM_ACTOR: 'app' })).toEqual(base);
+    expect(envFor('cedarloom', ['status'], base)).toEqual({ ...base, CEDARLOOM_ACTOR: 'app' });
     expect(envFor('gh', ['update'], base)).toBeUndefined();
   });
 });

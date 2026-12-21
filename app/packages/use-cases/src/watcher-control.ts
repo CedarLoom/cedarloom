@@ -25,7 +25,7 @@ import {
 } from '@cedarloom/core';
 import { z } from 'zod';
 import { type Exec, stoppedEarly } from './command-runner.ts';
-import type { Opened } from './store.ts';
+import type { Opened } from './opened.ts';
 import { printed, document, whole, partial } from './command-output.ts';
 
 /** The steps only the owner can take, from `cedarloom todo --json`; a warning when it could not read them all. */

@@ -24,8 +24,7 @@ const FIXED = {
 const withSession = async (machine: Machine, log: (text: string) => void) => {
   let count = 0;
   const session = new Session({ now: () => 0, nonce: () => `secret-${count++}` });
-  const clock = { now: () => new Date(0), newChangeId: () => 'r1' };
-  const project = { tree: null, storeDir: () => '', clock, node: '26.13.0', required: '>=26', cwd: '' };
+  const project = { node: '26.13.0', required: '>=26' };
   const app = await buildServer({ session, log, project, machine, ui: '' });
   onTestFinished(() => app.close());
   await app.inject({ method: 'POST', url: '/api/session', headers: { host: HOST }, payload: { token: 'secret-0' } });

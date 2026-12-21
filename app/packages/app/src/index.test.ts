@@ -1,16 +1,16 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { closeOnSignal, installedVersion, probe, respawner, run } from './index.ts';
 import type { AppIo } from './start.ts';
 
 // The io run passes to start; start itself answers nothing, so no server listens.
-const given = vi.hoisted(() => ({ stateDir: (_root: string) => '', storeDir: (_root: string) => '' }));
+const given = vi.hoisted(() => ({ stateDir: '' }));
 vi.mock('./start.ts', async (original) => ({
   ...(await original<typeof import('./start.ts')>()),
   start: (io: AppIo) => {
-    Object.assign(given, { stateDir: io.stateDir, storeDir: io.storeDir });
+    given.stateDir = io.stateDir;
     return new Promise(() => {});
   },
 }));
@@ -36,12 +36,10 @@ describe('closeOnSignal', () => {
 });
 
 describe('run', () => {
-  it('places the page of a relative CEDARLOOM_STATE_DIR under the home folder and the store of a clone under its root', () => {
-    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'cedarloom-app-')));
-    folders.push(root);
+  it('places the page of a relative CEDARLOOM_STATE_DIR under the home folder', () => {
     vi.stubEnv('CEDARLOOM_STATE_DIR', 'state');
     run({ version: '0.0.0', engines: { node: '>=26' } });
-    expect([given.stateDir, dirname(given.storeDir(root))]).toEqual([join(homedir(), 'state'), join(root, 'state')]);
+    expect(given.stateDir).toBe(join(homedir(), 'state'));
   });
 });
 

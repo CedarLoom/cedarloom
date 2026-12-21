@@ -616,33 +616,6 @@
       ]
     ],
     "ui.cap.tokens": ["Tokens-Limit"],
-    "ui.change.empty": ["Diese Änderung hat keine Operationen."],
-    "ui.change.status": [
-      [
-        "status",
-        "select",
-        {
-          "running": ["Läuft"],
-          "done": ["Fertig"],
-          "failed": ["Fehlgeschlagen"],
-          "interrupted": ["Unterbrochen"],
-          "other": [["status"]]
-        }
-      ]
-    ],
-    "ui.changes.back": ["Alle Änderungen"],
-    "ui.changes.clones": ["Beobachtete Klone"],
-    "ui.changes.docs": ["Änderungen in der Doku der Web-Oberfläche"],
-    "ui.changes.empty": [
-      "Noch keine Änderungen. Eine Änderung ist eine aufgezeichnete Bearbeitung, die CedarLoom an Dateien unter .claude/ oder .cedarloom/workflows/ dieses Projekts vorgenommen hat und die Sie hier rückgängig machen können; die Arbeit des Watchers an Issues und Pull Requests ist keine. CedarLoom zeichnet eine auf, wenn es einen Workflow hinzufügt, bearbeitet, erzeugt, aus- oder einschaltet oder seinen Bot installiert, sichert oder wiederherstellt."
-    ],
-    "ui.changes.intro": [
-      "Jeder beobachtete Klon mit der neuesten Änderung, die CedarLoom darin aufgezeichnet hat, die neueste zuerst. Öffnen Sie ein Repository für alle seine Änderungen und deren Rückgängigmachen."
-    ],
-    "ui.changes.no-clones": [
-      "Noch kein beobachtetes Repository hat einen Klon. Beobachten Sie eines mit cedarloom watch add owner/repo, gefolgt vom Pfad seines Klons, dem obersten Ordner eines Git-Arbeitsverzeichnisses; cedarloom watch list nennt jeden Klon."
-    ],
-    "ui.changes.refresh": ["Aktualisieren"],
     "ui.chart.week": ["Woche ab ", ["week"]],
     "ui.checks": [
       [
@@ -706,12 +679,8 @@
           "check": ["Prüfung"],
           "status": ["Status"],
           "run": ["Lauf"],
-          "change": ["Änderung"],
           "action": ["Aktion"],
-          "subject": ["Gegenstand"],
           "started": ["Gestartet"],
-          "operation": ["Operation"],
-          "path": ["Pfad"],
           "setting": ["Einstellung"],
           "suggested": ["Vorschlag"],
           "actual": ["Aktuell"],
@@ -842,8 +811,7 @@
           "bot": ["Review-Bot"],
           "threads": ["Threads"],
           "addressed": ["Umgesetzt"],
-          "latest": ["Letzte Änderung"],
-          "changes": ["Änderungen"],
+          "actor": ["Akteur"],
           "pick": ["Auswahl"],
           "template": ["Vorlage"],
           "failure_rate": ["Fehlerquote"],
@@ -1077,20 +1045,6 @@
           "sessions": ["Sitzungen"],
           "repeats": ["Wiederholungen"],
           "other": [["tile"]]
-        }
-      ]
-    ],
-    "ui.diff": ["Diff"],
-    "ui.diff.withheld": [
-      [
-        "reason",
-        "select",
-        {
-          "credentials": ["Diese Datei enthält Zugangsdaten: Ihr Text wird nie angezeigt."],
-          "unwritten": ["Dieser Schritt hat nichts geschrieben."],
-          "missing": ["Weder das Projekt noch der Änderungsspeicher enthält die Texte dieses Schritts noch."],
-          "oversized": ["Dieser Diff ist zu groß, um ihn anzuzeigen."],
-          "other": [["reason"]]
         }
       ]
     ],
@@ -1726,6 +1680,55 @@
         { "overview": ["Übersicht"], "resources": ["Ressourcen"], "logs": ["Logs"], "other": [["tab"]] }
       ]
     ],
+    "ui.history.actor": [
+      [
+        "actor",
+        "select",
+        { "all": ["Alle Akteure"], "cli": ["Terminal"], "app": ["App"], "watcher": ["Watcher"], "other": [["actor"]] }
+      ]
+    ],
+    "ui.history.details": ["Details"],
+    "ui.history.filter": [["filter", "select", { "since": ["Zeitraum"], "actor": ["Akteur"], "other": ["Art"] }]],
+    "ui.history.kind": [
+      [
+        "kind",
+        "select",
+        {
+          "all": ["Alle Arten"],
+          "action": ["Aktion"],
+          "task": ["Task-Ereignis"],
+          "choice": ["Übernommener Standard"],
+          "other": [["kind"]]
+        }
+      ]
+    ],
+    "ui.history.no-details": ["Dieser Eintrag hat keine Details."],
+    "ui.history.none": ["In diesem Zeitraum wurde nichts erfasst, was Akteur, Art und Filter behalten."],
+    "ui.history.outcome": [
+      [
+        "outcome",
+        "select",
+        {
+          "ok": ["Erledigt"],
+          "refused": ["Abgelehnt"],
+          "merged": ["Gemergt"],
+          "closed": ["Geschlossen"],
+          "failed": ["Fehlgeschlagen"],
+          "done": ["Erledigt"],
+          "question": ["Frage"],
+          "stopped": ["Gestoppt"],
+          "timed_out": ["Zeitüberschreitung"],
+          "stalled": ["Festgefahren"],
+          "capped": ["Begrenzt"],
+          "limit": ["Am Nutzungslimit"],
+          "taken": ["Übernommen"],
+          "other": [["outcome"]]
+        }
+      ]
+    ],
+    "ui.history.redacted": ["Der Wert ist ein Geheimnis und wird nicht angezeigt."],
+    "ui.history.revert": ["Diese Änderung zurücknehmen"],
+    "ui.history.reverted": ["Zurückgenommen. Die Konfiguration hat wieder den früheren Wert."],
     "ui.hold.action": [["action", "select", { "hold": ["Anhalten"], "other": ["Freigeben"] }]],
     "ui.hold.action-task": [
       [
@@ -2160,23 +2163,6 @@
     "ui.never.detail": [
       "needsHuman ist never: Der Watcher fragt Sie nichts und nimmt bei jedem Halt eine Vorgabe, die Sie danach prüfen. Zum Ändern entfernen Sie needsHuman aus Ihrer Benutzerkonfiguration mit cedarloom config set needsHuman null oder unter Befehle; ein watch-Eintrag setzt die Stufe eines Repositorys. Öffnet die für Sie getroffenen Entscheidungen."
     ],
-    "ui.operation.kind": [
-      ["kind", "select", { "create": ["Anlegen"], "replace": ["Ersetzen"], "delete": ["Löschen"], "other": [["kind"]] }]
-    ],
-    "ui.operation.status": [
-      [
-        "status",
-        "select",
-        {
-          "pending": ["Ausstehend"],
-          "done": ["Fertig"],
-          "failed": ["Fehlgeschlagen"],
-          "settled": ["Bereinigt"],
-          "untouched": ["Unverändert"],
-          "other": [["status"]]
-        }
-      ]
-    ],
     "ui.overview.health": [
       [
         "item",
@@ -2434,7 +2420,7 @@
       [
         "view",
         "select",
-        { "changes": ["Änderungen"], "board": ["Board"], "settings": ["Einstellungen"], "other": [["view"]] }
+        { "history": ["Verlauf"], "board": ["Board"], "settings": ["Einstellungen"], "other": [["view"]] }
       ],
       " von ",
       ["repo"]
@@ -3373,21 +3359,6 @@
       ")."
     ],
     "ui.triggers.unsupported": ["Nicht unterstützt"],
-    "ui.undo": ["Rückgängig machen"],
-    "ui.undo.apply": ["Diese Änderung rückgängig machen"],
-    "ui.undo.done": ["Durch Änderung ", ["change"], " rückgängig gemacht."],
-    "ui.undo.nothing": [
-      "Jede Datei ist bereits so wie vor der Änderung. Das Rückgängigmachen ändert keine Datei und vermerkt die Änderung als rückgängig gemacht."
-    ],
-    "ui.undo.recorded": [
-      "Das Rückgängigmachen wurde als Änderung ",
-      ["change"],
-      " gespeichert, und seine Schritte vor dem Abbruch haben möglicherweise Dateien geändert."
-    ],
-    "ui.undo.settle": ["Bereinigen"],
-    "ui.undo.settled": [
-      "Die unterbrochenen Änderungen sind so weit wie möglich bereinigt, und das Rückgängigmachen unten wird neu geplant."
-    ],
     "ui.unreachable": [
       "Die CedarLoom-App antwortet nicht. Starten Sie cedarloom-app neu und öffnen Sie den ausgegebenen Link."
     ],
@@ -3519,7 +3490,7 @@
         "select",
         {
           "accounts": ["Konten"],
-          "changes": ["Änderungen"],
+          "history": ["Verlauf"],
           "projects": ["Projekte"],
           "steps": ["Ihre Schritte"],
           "board": ["Board"],

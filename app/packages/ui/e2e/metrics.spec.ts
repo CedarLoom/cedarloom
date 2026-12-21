@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
-import { target, changesWith, accessibleInBoth, inBothSchemes, expectTips, flow } from './fixtures.ts';
+import { target, viewWith, accessibleInBoth, inBothSchemes, expectTips, flow } from './fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -18,7 +18,7 @@ test('the Metrics view shows the flow tiles and charts of a window, and the refu
     if (sent.pathname === '/api/metrics') asked.push(sent.searchParams.get('since'));
   });
   let answered = 0;
-  await changesWith(page, { 'GET /api/metrics': () => (answered++ === 0 ? [200, flow] : [502, failed]) }, '/metrics');
+  await viewWith(page, { 'GET /api/metrics': () => (answered++ === 0 ? [200, flow] : [502, failed]) }, '/metrics');
   const panel = page.getByRole('main');
   const tiles = [
     'Median claim to pull request1.5 h',
@@ -60,7 +60,7 @@ test('the Metrics view shows the flow tiles and charts of a window, and the refu
 });
 
 test('the Metrics view shows the revert rate per day, none on a day without a merged change', async ({ page }) => {
-  await changesWith(page, { 'GET /api/metrics': () => [200, flow] }, '/metrics');
+  await viewWith(page, { 'GET /api/metrics': () => [200, flow] }, '/metrics');
   await expectTips(page, page.getByRole('main').getByRole('img', { name: 'Revert rate per day' }), [
     '2026-11-30Revertednone',
     '2026-12-01Reverted0%',
@@ -87,7 +87,7 @@ test('the Metrics view shows where task time went when waits are present', async
       ],
     },
   };
-  await changesWith(page, { 'GET /api/metrics': () => [200, waitedFlow] }, '/metrics');
+  await viewWith(page, { 'GET /api/metrics': () => [200, waitedFlow] }, '/metrics');
   const panel = page.getByRole('main');
   const summary = '34 h total: 26.3 h active, 1.5 h queued, 5 h on owner, 0.8 h in CI, 0.5 h on usage limit.';
   await expect(panel.getByRole('heading', { name: 'Where the time went' })).toBeVisible();

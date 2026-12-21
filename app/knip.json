@@ -7,13 +7,12 @@
     "app/packages/core/src/node-range.d.ts": ["exports"],
     "app/packages/ui/src/openapi.d.ts": ["types"]
   },
-  "ignoreBinaries": ["icacls", "schemathesis"],
+  "ignoreBinaries": ["schemathesis"],
   "workspaces": {
     "app/packages/ui": {
       "ignoreDependencies": ["@cedarloom/brand"]
     },
     "app/packages/app": {
-      "ignoreDependencies": ["diff"],
       "entry": ["scripts/schemathesis.ts"]
     }
   },

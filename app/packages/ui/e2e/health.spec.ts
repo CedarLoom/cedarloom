@@ -6,7 +6,7 @@ import {
   target,
   viewLink,
   type Answers,
-  changesWith,
+  viewWith,
   overview,
   setup,
   usage,
@@ -118,7 +118,7 @@ test('the health view lists the failing checks first, meters each scope against 
     'GET /api/overview': () => [200, healthOverview],
     'GET /api/usage': () => [200, nearUsage],
   };
-  await changesWith(page, { ...dashboards, ...answers }, '/health');
+  await viewWith(page, { ...dashboards, ...answers }, '/health');
   const panel = page.getByRole('main');
   const table = (index: number) => panel.getByRole('table').nth(index);
   await expect(panel).toContainText('Running, process 4242');
@@ -159,13 +159,13 @@ test('the health tiles show the age of a kept overview and the failed read after
   page,
 }) => {
   const failure = encodeURIComponent(JSON.stringify({ code: 'ui.unreachable', params: {} }));
-  await changesWith(page, overviewWith(), '/health');
+  await viewWith(page, overviewWith(), '/health');
   const list = page.getByRole('list', { name: 'Key numbers' }).first();
   await expect(list).toContainText('Running, process 4242');
   await expect(list).not.toContainText('From the last read');
-  await changesWith(page, overviewWith({ age: '120' }), '/health');
+  await viewWith(page, overviewWith({ age: '120' }), '/health');
   await expect(list).toContainText('From the last read, 2 minutes ago.');
-  await changesWith(page, overviewWith({ age: '120', 'cedarloom-failure': failure }), '/health');
+  await viewWith(page, overviewWith({ age: '120', 'cedarloom-failure': failure }), '/health');
   await expect(list).toContainText('The newest read failed');
 });
 
@@ -183,7 +183,7 @@ test('health shows planned watcher stops in neutral style with their reason and 
     ],
     findings: [],
   };
-  await changesWith(page, { ...dashboards, 'GET /api/watcher/runs': () => [200, plannedRuns] }, '/health');
+  await viewWith(page, { ...dashboards, 'GET /api/watcher/runs': () => [200, plannedRuns] }, '/health');
   const panel = page.getByRole('main');
   await expect(panel).toContainText('Time down1 h');
   await expect(panel).toContainText('Restarts1');
@@ -199,7 +199,7 @@ test('health shows planned watcher stops in neutral style with their reason and 
 test('health takes over checks: /doctor and /setup land on Health, which lists the app checks beside the CLI checks', async ({
   page,
 }) => {
-  await changesWith(page, dashboards, '/doctor?repo=acme/app');
+  await viewWith(page, dashboards, '/doctor?repo=acme/app');
   await expect(page).toHaveURL(/\/health\?repo=acme(%2F|\/)app$/);
   await expect(viewLink(page, 'Health')).toHaveAttribute('aria-current', 'page');
   const panel = page.getByRole('main');
@@ -253,7 +253,7 @@ test('the resources tab gives the CedarLoom total, where the machine memory goes
   page,
 }) => {
   await page.clock.install({ time: new Date('2026-12-15T19:45:00.000Z') });
-  await changesWith(
+  await viewWith(
     page,
     {
       ...dashboards,
@@ -293,7 +293,7 @@ test('resources charts with one latest reading shade the prior 24 hours as a gap
 }) => {
   const parsed = ResourcesPast.parse(resourcesPast);
   const lone = { ...parsed, past: parsed.past.slice(-1) };
-  await changesWith(
+  await viewWith(
     page,
     {
       ...dashboards,
@@ -321,7 +321,7 @@ test('a failed read asks again on Try again, says what it reads while it is slow
   await page.clock.install({ time: new Date('2026-12-10T12:00:00.000Z') });
   let asked = 0;
   const again = Promise.withResolvers<void>();
-  await changesWith(
+  await viewWith(
     page,
     {
       ...dashboards,

@@ -1,0 +1,210 @@
+import { HistoryQuery } from '@cedarloom/core';
+import { Box, Button, Code, Group, Modal, Stack, Text, Title } from '@mantine/core';
+import { useNavigate, useSearch } from '@tanstack/react-router';
+import { diffLines } from 'diff';
+import { type ReactNode, useState } from 'react';
+import { SentAnswer, useSent } from './action.tsx';
+import type { Api } from './api.ts';
+import { StatusBadge } from './badge.tsx';
+import { Choice } from './choice.tsx';
+import { entriesOf, type HistoryEntry, revertable } from './history-kept.ts';
+import { Listing } from './listing.tsx';
+import { Shown, useAnswer } from './load.tsx';
+import { text } from './message.ts';
+import type { ScopeSearch } from './repo-filter.ts';
+import { Scoped } from './repo-scope.tsx';
+import type { HistorySearch } from './view-search.ts';
+import { When } from './when.tsx';
+
+const sinceLabel = (window: HistoryQuery['since']): string => text('ui.choices.since', { since: window });
+const WINDOWS = HistoryQuery.shape.since.options;
+const ALL = 'all';
+const ACTORS = ['cli', 'app', 'watcher'] as const;
+const KINDS = ['action', 'task', 'choice'] as const;
+
+// The watcher writes while the view shows; a minute keeps it current.
+const REFRESH_MS = 60_000;
+
+// A value as the config file holds it, one key to a line, so a change shows line by line.
+const shown = (value: unknown): string => `${JSON.stringify(value, null, 2) ?? 'null'}\n`;
+
+type Part = { added?: boolean; removed?: boolean };
+const signOf = ({ added, removed }: Part): string => {
+  if (added) return '+';
+  return removed ? '-' : ' ';
+};
+const tint = ({ added, removed }: Part): { c?: string } => {
+  if (added) return { c: 'green' };
+  return removed ? { c: 'red' } : {};
+};
+
+// The lines a config write changed: removed ones with a minus, added ones with a plus, the others as they are.
+const Changed = ({ before, after }: { before: unknown; after: unknown }): ReactNode => (
+  <Code block tabIndex={0} style={{ whiteSpace: 'pre-wrap' }}>
+    {diffLines(shown(before), shown(after)).flatMap((part, at) =>
+      part.value
+        .split('\n')
+        .slice(0, -1)
+        .map((line, index) => (
+          <Box component="span" display="block" key={`${String(at)}.${String(index)}`} {...tint(part)}>
+            {`${signOf(part)} ${line}`}
+          </Box>
+        )),
+    )}
+  </Code>
+);
+
+// A config write's key, its scope and what it changed, a secret as not shown, and a button that reverts it where it may.
+const Config = ({ client, entry, done }: { client: Api; entry: HistoryEntry; done: () => void }): ReactNode => {
+  const { sent, send } = useSent();
+  const { config } = entry;
+  if (config === null) return null;
+  return (
+    <Stack gap="xs" align="flex-start">
+      <Title order={4}>{`${config.scope} ${config.key}`}</Title>
+      {config.redacted ? (
+        <Text>{text('ui.history.redacted')}</Text>
+      ) : (
+        <Changed before={config.before} after={config.after} />
+      )}
+      {revertable(entry) && (
+        <Button
+          variant="default"
+          loading={sent === 'sending'}
+          onClick={() =>
+            void send(
+              () => client.POST('/api/history/revert', { body: { at: entry.at, target: entry.target } }),
+              () => text('ui.history.reverted'),
+            ).then((answered) => {
+              if (answered) done();
+            })
+          }
+        >
+          {text('ui.history.revert')}
+        </Button>
+      )}
+      <SentAnswer sent={sent} />
+    </Stack>
+  );
+};
+
+// An entry's reason and, for a config write, what it changed, in a dialog.
+const Details = ({ client, entry, again }: { client: Api; entry: HistoryEntry; again: () => void }): ReactNode => {
+  const [open, setOpen] = useState(false);
+  const title = `${entry.command} ${entry.target}`;
+  return (
+    <>
+      <Button
+        size="compact-sm"
+        variant="default"
+        aria-label={`${text('ui.history.details')} ${title} ${entry.at}`}
+        onClick={() => setOpen(true)}
+      >
+        {text('ui.history.details')}
+      </Button>
+      <Modal opened={open} onClose={() => setOpen(false)} title={title} size="lg">
+        <Stack>
+          {entry.reason !== null && <Text>{entry.reason}</Text>}
+          <Config client={client} entry={entry} done={again} />
+          {entry.reason === null && entry.config === null && <Text>{text('ui.history.no-details')}</Text>}
+        </Stack>
+      </Modal>
+    </>
+  );
+};
+
+// An entry as a row: its time, actor, kind, command and target, outcome and details.
+const rowOf = (client: Api, again: () => void, entry: HistoryEntry) => {
+  const { at, actor, kind, command, target, outcome } = entry;
+  return [
+    `${at} ${command} ${target}`,
+    <Box component="span" style={{ whiteSpace: 'nowrap' }}>
+      <When time={at} />
+    </Box>,
+    text('ui.history.actor', { actor }),
+    text('ui.history.kind', { kind }),
+    `${command} ${target}`,
+    outcome === null ? null : (
+      <StatusBadge kind="history" status={outcome}>
+        {text('ui.history.outcome', { outcome: outcome.replace(' ', '_') })}
+      </StatusBadge>
+    ),
+    <Details client={client} entry={entry} again={again} />,
+  ] as const;
+};
+
+// The window, actor and kind the view keeps, each changed in the address.
+const Filters = ({
+  since,
+  actor,
+  kind,
+  choose,
+}: {
+  since: HistoryQuery['since'];
+  actor: HistoryEntry['actor'] | undefined;
+  kind: HistoryEntry['kind'] | undefined;
+  choose: (next: HistorySearch) => void;
+}): ReactNode => (
+  <Group align="flex-end">
+    <Choice
+      name={text('ui.history.filter', { filter: 'since' })}
+      value={since}
+      values={WINDOWS}
+      label={sinceLabel}
+      choose={(next) => choose({ since: next })}
+    />
+    <Choice
+      name={text('ui.history.filter', { filter: 'actor' })}
+      value={actor ?? ALL}
+      values={[ALL, ...ACTORS]}
+      label={(value) => text('ui.history.actor', { actor: value })}
+      choose={(value) => choose({ actor: value === ALL ? undefined : value })}
+    />
+    <Choice
+      name={text('ui.history.filter', { filter: 'kind' })}
+      value={kind ?? ALL}
+      values={[ALL, ...KINDS]}
+      label={(value) => text('ui.history.kind', { kind: value })}
+      choose={(value) => choose({ kind: value === ALL ? undefined : value })}
+    />
+  </Group>
+);
+
+/**
+ * What was done through the cedarloom command and the app and what the watcher did, from `cedarloom history --json`,
+ * newest first: the entries of the window, actor and kind the address names and of the repositories the filter keeps. A
+ * config write opens to its key and the values before and after, which Revert puts back.
+ */
+export const History = ({ client }: { client: Api }): ReactNode => {
+  const { since = '7d', actor, kind } = useSearch({ from: '/history' });
+  const navigate = useNavigate();
+  const choose = (next: HistorySearch): void =>
+    void navigate({
+      to: '/history',
+      search: (prev: ScopeSearch & HistorySearch) => ({ ...prev, ...next }),
+      replace: true,
+    });
+  const asked = useAnswer(
+    ['history', { since }],
+    () => client.GET('/api/history', { params: { query: { since } } }),
+    REFRESH_MS,
+  );
+  return (
+    <Stack gap="xl">
+      <Filters since={since} actor={actor} kind={kind} choose={choose} />
+      <Shown {...asked}>
+        {({ entries }) => (
+          <Scoped refs={entries.map(({ repo }) => repo)}>
+            {(keep) => (
+              <Listing
+                columns={['time', 'actor', 'kind', 'target', 'outcome', 'detail']}
+                empty={text('ui.history.none')}
+                rows={entriesOf(entries, { actor, kind }, keep).map((entry) => rowOf(client, asked.again, entry))}
+              />
+            )}
+          </Scoped>
+        )}
+      </Shown>
+    </Stack>
+  );
+};
