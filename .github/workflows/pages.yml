@@ -2,7 +2,9 @@ name: Pages
 
 # Deploys two builds of the site in site/ to GitHub Pages from GitHub Actions: the newest published release at the root and main
 # under /next/. It deploys after a run of the Release workflow that published a release (the newest release's tag is that run's
-# commit), on a push to main that changes the site (changes.mjs) and by hand. A Release created with GITHUB_TOKEN starts no
+# commit and was published after that run started), on a push to main that changes the site (changes.mjs) and by hand. The merge
+# of a release pull request changes plugins/, so it deploys twice: on its push, with the previous release at the root, then after
+# its Release run, with the new one; the concurrency group runs them in order. A Release created with GITHUB_TOKEN starts no
 # `release` run, and a run started from a tag may not deploy to the github-pages environment. The job `site` of ci.yml checks the
 # site on pull requests and in the merge queue.
 on:
@@ -23,10 +25,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Whether this run deploys: a manual run always; a push when its change reaches the site; a Release run when the newest
-  # published release's tag is that run's commit, so the run that published it.
+  # Whether this run deploys: a manual run from main always; a push when its change reaches the site; a Release run when the
+  # newest published release's tag is that run's commit and was published after the run started, so only the run that published it.
   due:
-    if: github.repository == 'CedarLoom/cedarloom'
+    if: github.repository == 'CedarLoom/cedarloom' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -44,6 +46,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
           RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_STARTED: ${{ github.event.workflow_run.run_started_at }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
@@ -51,10 +54,15 @@ jobs:
             workflow_dispatch) deploy=true ;;
             push) deploy=$(node .github/scripts/changes.mjs push "$BEFORE" | sed -n 's/^site=//p') ;;
             workflow_run)
-              tag=$(gh release list --repo "$REPO" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName,publishedAt \
-                --jq 'sort_by(.publishedAt) | last | .tagName // empty')
+              newest=$(gh release list --repo "$REPO" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName,publishedAt \
+                --jq 'sort_by(.publishedAt) | last | [.tagName, .publishedAt] | @tsv')
               deploy=false
-              [ -n "$tag" ] && [ "$(gh api "repos/$REPO/commits/$tag" --jq .sha)" = "$RUN_SHA" ] && deploy=true ;;
+              if [ -n "$newest" ]; then
+                IFS=$'\t' read -r tag published <<< "$newest"
+                tagged=$(gh api "repos/$REPO/commits/$tag" --jq .sha)
+                # ISO 8601 UTC times compare as strings.
+                if [ "$tagged" = "$RUN_SHA" ] && [[ ! "$published" < "$RUN_STARTED" ]]; then deploy=true; fi
+              fi ;;
           esac
           [ "$deploy" = true ] || [ "$deploy" = false ] || { echo "::error::no deploy decision for $EVENT"; exit 1; }
           echo "deploy=$deploy" >> "$GITHUB_OUTPUT"

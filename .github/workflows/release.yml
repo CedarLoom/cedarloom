@@ -326,8 +326,9 @@ jobs:
           create-storage-record: false
 
   # The published plugin as a user installs it: the README's commands in an empty Claude Code config, the skills marketplace at the
-  # release's pin and this repository at stable, which plugin-ref just moved. The plugin installs with its skills dependency, both
-  # enabled, at the release's version. It publishes nothing: a failure holds no other job and names a broken release.
+  # release's pin and this repository at stable, which plugin-ref just moved. The plugin installs with its skills dependency at the
+  # pinned version, both enabled, at the release's version, or at a later one where a newer release already moved stable (a run that
+  # finishes an earlier tag's release). It publishes nothing: a failure holds no other job and names a broken release.
   stable-install:
     needs: [release, plugin-ref]
     if: ${{ github.repository == 'CedarLoom/cedarloom' && needs.release.outputs.version != '' }}
@@ -358,7 +359,9 @@ jobs:
         env:
           VERSION: ${{ needs.release.outputs.version }}
         run: |
-          skills=$(jq -er '.repo + "#v" + .version' release/plugins/cedarloom/core/skills-version.json)
+          pin=release/plugins/cedarloom/core/skills-version.json
+          skills=$(jq -er '.repo + "#v" + .version' "$pin")
+          skills_version=$(jq -er .version "$pin")
           home=$(mktemp -d)
           cd "$home"
           export HOME="$home" CLAUDE_CONFIG_DIR="$home/.claude" DISABLE_AUTOUPDATER=1
@@ -367,11 +370,13 @@ jobs:
           claude plugin install cedarloom@cedarloom
           # The array starts on its own line; a notice a fresh config prints first stays out of the parse.
           claude plugin list --json | sed -n '/^\[/,$p' > list.json
-          jq -e --arg v "$VERSION" 'any(.[]; .id == "cedarloom@cedarloom" and .version == $v and .enabled)' list.json >/dev/null ||
-            { echo "::error::cedarloom@cedarloom $VERSION is not installed and enabled from stable"; cat list.json; exit 1; }
-          jq -e 'any(.[]; (.id | endswith("@cedarloom-skills")) and .enabled)' list.json >/dev/null ||
-            { echo "::error::the skills dependency is not installed and enabled"; cat list.json; exit 1; }
-          echo "cedarloom@cedarloom $VERSION installs from stable with its skills dependency."
+          installed=$(jq -r 'first(.[] | select(.id == "cedarloom@cedarloom" and .enabled == true) | .version) // empty' list.json)
+          # sort -V puts the older version first: stable holds this release or a later one.
+          [ -n "$installed" ] && [ "$(printf '%s\n%s\n' "$VERSION" "$installed" | sort -V | head -n1)" = "$VERSION" ] ||
+            { echo "::error::cedarloom@cedarloom $VERSION is not installed and enabled from stable (found '$installed')"; cat list.json; exit 1; }
+          jq -e --arg v "$skills_version" 'any(.[]; .id == "cedarloom-skills@cedarloom-skills" and .version == $v and .enabled == true)' list.json >/dev/null ||
+            { echo "::error::cedarloom-skills $skills_version is not installed and enabled"; cat list.json; exit 1; }
+          echo "cedarloom@cedarloom $installed installs from stable with cedarloom-skills $skills_version."
 
   # The cedarloom command (cli/) of the release, packed without the publish token: the pack runs the CLI's build and the
   # dependencies of the lockfile, so it gets no id-token. Its digest goes to the job npm, which publishes this tarball and no other.
