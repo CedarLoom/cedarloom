@@ -48,19 +48,16 @@ export type ScoreTask = z.infer<typeof ScoreTask>;
 export const ScoreTasks = z.strictObject({ tasks: z.array(IssueRef).min(1).max(50) });
 export type ScoreTasks = z.infer<typeof ScoreTasks>;
 
+// A job due for grading, with its due scorers and estimated input tokens.
+const ScoreJob = z.object({ job: z.string().nullable(), scorers: z.array(z.string()), tokens: z.int().nonnegative() });
+
 /**
  * `cedarloom score <owner/repo#n> --dry-run --json`: the jobs of the task due for grading, each with its due scorers
  * and estimated input tokens, and their total estimated tokens; makes no judge call.
  */
 export const ScoreEstimate = z.object({
   task: IssueRef,
-  jobs: z.array(
-    z.object({
-      job: z.string().nullable(),
-      scorers: z.array(z.string()),
-      tokens: z.int().nonnegative(),
-    }),
-  ),
+  jobs: z.array(ScoreJob),
   tokens: z.int().nonnegative(),
 });
 export type ScoreEstimate = z.infer<typeof ScoreEstimate>;
@@ -73,9 +70,7 @@ export const ScoreUnscored = z.object({
   tasks: z.array(
     z.object({
       task: IssueRef,
-      jobs: z
-        .array(z.object({ job: z.string().nullable(), scorers: z.array(z.string()), tokens: z.int().nonnegative() }))
-        .optional(),
+      jobs: z.array(ScoreJob).optional(),
       tokens: z.int().nonnegative().optional(),
       error: z.string().optional(),
     }),
