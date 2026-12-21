@@ -53,7 +53,7 @@ const GROUPS = {
     // noUncheckedIndexedAccess, noImplicitOverride and noFallthroughCasesInSwitch (tsconfig-check.mjs).
     ['TypeScript check', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node('node_modules/typescript/bin/tsc', '-p', '.'), ['pnpm', 'exec', 'oxlint', 'plugins', 'cli', 'extensions', '.github/scripts'], node('.github/scripts/typescript-sources.mjs'), node('--test', '.github/scripts/tsconfig-check.test.mjs'), node('.github/scripts/tsconfig-check.mjs')]],
     // The release's bundle of the plugin's pinned packages builds from the lockfile (plugin-bundle.mjs), and so does each host's plugin (build.mjs); both need the install above and the esbuild of .github/tools. No source branch holds them.
-    ['Plugin bundle', [node('--test', '.github/scripts/plugin-bundle.test.mjs'), node('--test', '.github/scripts/host-bundles.test.mjs'), noMatch('.', [], [':(glob)plugins/*/node_modules/**'])]],
+    ['Plugin bundle', [node('--test', '.github/scripts/plugin-bundle.test.mjs'), node('--test', '.github/scripts/host-bundles.test.mjs'), noMatch('.', [], [':(glob)plugins/*/node_modules/**', ':(glob)dist/**'])]],
     // Own skills: front matter, name, quoted description, size, link targets, Codex policy; then the instruction lint every
     // repository gets (plugins/cedarloom/lint.mts), which fails on an error and prints its warnings.
     ['Skill lint', [node('--test', '.github/scripts/skill-lint.test.mjs'), node('.github/scripts/skill-lint.mjs'), node('plugins/cedarloom/lint.mts')]],

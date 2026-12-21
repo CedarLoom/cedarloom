@@ -42,16 +42,18 @@ const WRAPPERS = new Map(Object.entries({
 }));
 // Programs that run a package's command or a script file named after them: cedarloom's, as cedarloom merge (CLI_FILES), or ext.mts (EXT_FILES).
 const RUNNERS = new Set(['node', 'tsx', 'npx', 'bunx', 'pnpm', 'npm', 'yarn', 'bun', 'deno']);
-const CLI_FILES = new Set(['cedarloom', 'cedarloom.mts', 'cedarloom.mjs', 'cedarloom.js']);
+// Each extension a script of the source tree, a plugin bundle or the npm package ends in (SCRIPT_EXTENSIONS).
+const SCRIPT_EXTENSIONS = ['.mts', '.mjs', '.js'];
+const CLI_FILES = new Set(['cedarloom', ...SCRIPT_EXTENSIONS.map((e) => `cedarloom${e}`)]);
 // The flows skill's script that saves a template, by the end of its path: a copy elsewhere is any script, which the guard cannot read.
-const FLOW_SAVE_FILE = /(?:^|\/)skills\/flows\/scripts\/save\.mts$/;
+const FLOW_SAVE_FILE = /(?:^|\/)skills\/flows\/scripts\/save\.m[jt]s$/;
 // The cedarloom command's host call script, which a runner runs by its path (callCategory).
 const CALL_FILE = 'call.mts';
-const EXT_FILES = new Set(['ext.mts', 'ext.mjs', 'ext.js']);
+const EXT_FILES = new Set(SCRIPT_EXTENSIONS.map((e) => `ext${e}`));
 // The skill scripts that write a flow trigger (triggers set.mts) or flow.select (flows save.mts --select) through cedarloom config set,
 // a child process no hook sees: a runner of one is judged as that write (scriptCategory). The guard cannot tell which folder a cd
 // reaches, so a set.mts or save.mts by any path counts.
-const CONFIG_SCRIPT = /(?:^|[/\\])(set|save)\.mts$/i;
+const CONFIG_SCRIPT = /(?:^|[/\\])(set|save)\.m[jt]s$/i;
 const SCRIPT_CALL = 'cedarloom skill config write';
 // npm/npx boolean flags that take no following value word when npm strips its own options before --.
 const NPM_BOOL = new Set(['-y', '--yes', '--no', '-s', '--silent', '-q', '--quiet', '--verbose', '--offline', '--prefer-offline', '--prefer-online', '--ws', '--workspaces', '--include-workspace-root']);
@@ -649,7 +651,7 @@ function scoped(rest: string[]): [string | undefined, string | undefined] {
 // The category of a skill script that writes the config (CONFIG_SCRIPT), or null: a write outside the project scope is a config edit;
 // flows save.mts writes the config only with --select.
 function scriptCategory([file = '', ...rest]: string[]) {
-  if (/save\.mts$/i.test(file) && !rest.some((a) => a === '--select' || a.startsWith('--select='))) return null;
+  if (/save\.m[jt]s$/i.test(file) && !rest.some((a) => a === '--select' || a.startsWith('--select='))) return null;
   const [scope] = scoped(rest);
   if (scope?.includes(FILLED)) return CLI_SETTINGS;
   return scope !== 'project' && held(CONFIG_EDIT) ? CONFIG_EDIT : null;

@@ -37,7 +37,7 @@ const name = (value: unknown) => (typeof value === 'string' && NAME.test(value) 
 const folderOf = (path: string) => path.replace(/[^a-zA-Z0-9]/g, '-');
 // A command that watches CI: the workflow's wait-checks.mts, gh run watch and gh pr checks --watch, after variable assignments or
 // timeout <duration>.
-const CI_WATCH = /^(?:\w+=\S*\s+|timeout\s+\S+\s+)*(?:node\s.*\bwait-checks\.mts\b|gh\s+run\s+watch\b|gh\s+pr\s+checks\b.*\s--watch\b)/;
+const CI_WATCH = /^(?:\w+=\S*\s+|timeout\s+\S+\s+)*(?:node\s.*\bwait-checks\.m[jt]s\b|gh\s+run\s+watch\b|gh\s+pr\s+checks\b.*\s--watch\b)/;
 // Whether a shell call watches CI in the foreground: one of its commands, split at ; && || | & and newlines outside quotes, watches
 // CI, and no lone & after its pipeline sends it to the background. Quoted text, such as an echo's, runs nothing.
 function watchesCi(command: string): boolean {

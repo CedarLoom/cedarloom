@@ -4,7 +4,8 @@
 // (HOST_FILES), the host files agent-files.mjs generates, the npm packages the plugin imports (plugin-bundle.mjs) with their
 // license texts, LICENSE and THIRD_PARTY_LICENSES.md. Source maps go to <out>/sourcemaps/<host>/, outside every bundle, so no
 // agent loads them. Script paths in skill texts, hook maps and code name the .mjs files.
-// Usage: node .github/scripts/build.mjs [--out <empty or missing folder, default dist/plugins>]
+// Usage: node .github/scripts/build.mjs [--out <empty or missing folder>]; without --out it replaces dist/plugins.
+import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, posix, relative, resolve } from 'node:path';
@@ -16,6 +17,8 @@ import { bundle } from './plugin-bundle.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const SOURCE = 'plugins/cedarloom';
+// The default output, which each build replaces.
+const DIST = join(root, 'dist/plugins');
 
 // The files only one host loads, by path from the plugin folder: a folder ends in /. Every other file is shared.
 export const HOST_FILES = {
@@ -33,8 +36,19 @@ const under = (path, list) => list.some((p) => (p.endsWith('/') ? path.startsWit
 /** The host whose own file path is, or null for a shared file. */
 export const ownerOf = (path) => HOSTS.find((host) => under(path, HOST_FILES[host])) ?? null;
 
-// A path's .mts script names as the bundle has them. Only a name that ends a path or a word does: `x.mts` in text and code alike.
-export const toMjs = (text) => text.replace(/(?<=[\w-])\.mts\b/g, '.mjs');
+// A script name of the plugin, as `x.mts`, `../a/x.mts` or `${name}.mts` in code and text. A path from the repository root
+// (plugins/..., cli/...) names a file of the user's checkout and keeps its name, and so does an escaped `\.mts` in a pattern, which
+// matches source files; a pattern that must match a bundle too says `\.m[jt]s`.
+const SCRIPT = /(?<![\\\w./${}-])(\/?(?:[\w.${}-]+\/)*[\w${}-]*[\w}-])\.mts\b/g;
+const REPOSITORY_PATH = /^(?:\.\/)?(?:plugins|cli)\//;
+/** text with each script name of the plugin as the bundle names it, .mjs. */
+export const toMjs = (text) => text.replace(SCRIPT, (name, path) => (REPOSITORY_PATH.test(path) ? name : `${path}.mjs`));
+// The .mts names toMjs leaves: each must be a repository path.
+const leftovers = (text) => (text.match(/[^\s`'"()<>\\]*[\w}-]\.mts\b/g) ?? []).filter((name) => !REPOSITORY_PATH.test(name));
+
+// The plugin's tracked files, by path from its folder, without what no bundle holds.
+const tracked = () => execFileSync('git', ['-C', root, 'ls-files', '-z', '--', SOURCE], { encoding: 'utf8' }).split('\0')
+  .filter(Boolean).map((p) => p.slice(SOURCE.length + 1)).filter((p) => !under(p, LEFT_OUT));
 
 function walk(folder, base = '') {
   return readdirSync(join(folder, base), { withFileTypes: true }).flatMap((e) => {
@@ -51,14 +65,15 @@ function esbuildOf() {
 }
 
 /** Builds every host's bundle into out; returns, per host, the files it wrote. */
-export async function build({ out = join(root, 'dist/plugins'), from = root } = {}) {
+export async function build({ out = DIST } = {}) {
+  if (out === DIST) rmSync(DIST, { recursive: true, force: true });
   if (existsSync(out) && readdirSync(out).length) throw new Error(`${out} is not empty`);
   const { build: esbuild } = esbuildOf();
-  const plugin = join(from, SOURCE);
-  const sources = walk(plugin);
+  const plugin = join(root, SOURCE);
+  const sources = tracked();
   const generated = new Map(generatedFiles());
   const vendored = join(out, '.vendored');
-  await bundle({ root: from, out: vendored });
+  await bundle({ root, out: vendored });
   const written = {};
   for (const host of HOSTS) {
     const dir = join(out, host);
@@ -85,7 +100,7 @@ export async function build({ out = join(root, 'dist/plugins'), from = root } = 
       else writeFileSync(target, toMjs(text));
     }
     copyVendored(vendored, join(dir, 'node_modules'));
-    copyFileSync(join(from, 'LICENSE'), join(dir, 'LICENSE'));
+    copyFileSync(join(root, 'LICENSE'), join(dir, 'LICENSE'));
     writeFileSync(join(dir, 'THIRD_PARTY_LICENSES.md'), thirdParty(vendored));
     written[host] = walk(dir);
     const problems = bundleProblems(dir, host);
@@ -129,6 +144,7 @@ export function bundleProblems(dir, host) {
     if (path.endsWith('.mts') || path.endsWith('.map')) problems.push(`${path}: no bundle holds .mts sources or source maps`);
     if (!/\.(?:mjs|md|json|toml)$/.test(path)) continue;
     const text = readFileSync(join(dir, path), 'utf8');
+    for (const name of new Set(leftovers(text))) problems.push(`${path}: names ${name}, a source script no bundle holds`);
     const missing = (target) => !existsSync(target) || !statSync(target).isFile();
     if (path.endsWith('.mjs')) {
       for (const [, , ref] of text.matchAll(RELATIVE)) if (missing(join(dir, posix.dirname(path), ref))) problems.push(`${path}: names ${ref}, which the bundle lacks`);
@@ -148,6 +164,6 @@ const toMtsName = (path) => path.replace(/\.mjs$/, '.mts');
 
 if (isMain(import.meta.url)) {
   const { values } = parseArgs({ options: { out: { type: 'string' } } });
-  const written = await build({ out: resolve(values.out ?? join(root, 'dist/plugins')) });
+  const written = await build({ out: values.out === undefined ? DIST : resolve(values.out) });
   for (const [host, list] of Object.entries(written)) console.log(`${host}: ${list.length} files`);
 }

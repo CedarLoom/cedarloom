@@ -44,7 +44,7 @@ test('a bundle with another host\'s hooks or agents, a source file or a path it 
   ]);
 });
 
-test('a bundle runs its hooks and its packages from its own folder', () => {
+test('a bundle runs its hooks, its session provider and its packages from its own folder', () => {
   const home = mkdtempSync(join(tmpdir(), 'host-bundles-home-'));
   try {
     const env = { PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: join(home, '.config'), XDG_STATE_HOME: join(home, '.state') };
@@ -52,6 +52,12 @@ test('a bundle runs its hooks and its packages from its own folder', () => {
     for (const host of Object.keys(written)) {
       const run = spawnSync(process.execPath, [join(out, 'plugins', host, 'hooks/guard/guard.mjs')], { input, env, cwd: home, encoding: 'utf8' });
       assert.equal(run.status, 0, `${host}: ${run.stderr}`);
+      const save = join(out, 'plugins', host, 'skills/flows/scripts/save.mjs');
+      const command = JSON.stringify({ ...JSON.parse(input), tool_name: 'Bash', tool_input: { command: `node ${save} x --scope user` } });
+      const guard = spawnSync(process.execPath, [join(out, 'plugins', host, 'hooks/guard/guard.mjs')], { input: command, env, cwd: home, encoding: 'utf8' });
+      assert.match(guard.stdout, /"permissionDecision":"deny"/, `${host}: ${guard.stderr}`);
+      const session = spawnSync(process.execPath, [join(out, 'plugins', host, 'providers/session/run.mjs'), 'plain', 'capabilities', '--agent', 'claude'], { env, cwd: home, encoding: 'utf8' });
+      assert.equal(JSON.parse(session.stdout).worktree, true, `${host}: ${session.stderr}`);
     }
     const yaml = spawnSync(process.execPath, ['--input-type=module', '-e', "import { parse } from 'yaml'; console.log(parse('a: 1').a);"], { cwd: join(out, 'plugins/codex/core'), env, encoding: 'utf8' });
     assert.equal(yaml.stdout.trim(), '1', yaml.stderr);
