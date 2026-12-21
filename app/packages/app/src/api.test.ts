@@ -16,8 +16,14 @@ import { type Exec, type Executed, openStore } from '@cedarloom/use-cases';
 import { describe, expect, it, onTestFinished, test } from 'vitest';
 import { recordChange } from '../scripts/recorded-change.ts';
 import { buildServer } from './server.ts';
+
+const unmeasured = { record: () => undefined };
+const built = (session: Session, project: Project, machine: Machine, ui: string) =>
+  buildServer({ session, log: () => undefined, metrics: unmeasured, project, machine, ui });
 import { Session } from './session.ts';
 import { idleMachine } from './idle-machine.ts';
+import type { Project } from './api.ts';
+import type { Machine } from './route-context.ts';
 
 const HOST = '127.0.0.1:0';
 const NOTES = 'ab5aa97074c454a0632057e704220d9a6678fbf773a0a5806fc09b8173b07309';
@@ -70,14 +76,7 @@ const served = async (begun: (notes: string) => void = () => undefined) => {
   const clock = { now: () => new Date('2026-11-19T07:00:00.000Z'), newChangeId };
   const project = { storeDir: () => storeDir, clock, node: '26.13.0', required: '>=26' };
   const machine = { ...idleMachine, exec };
-  const app = await buildServer({
-    session,
-    log: () => undefined,
-    project,
-    machine,
-    ui: join(root, 'ui'),
-    metrics: { record: () => undefined },
-  });
+  const app = await built(session, project, machine, join(root, 'ui'));
   onTestFinished(() => app.close());
   await app.inject({ method: 'POST', url: '/api/session', headers: { host: HOST }, payload: { token: 'secret-0' } });
   return { app, notes, root, storeDir };
@@ -405,14 +404,7 @@ const outside = async (lists: (clone: string) => (Executed | null)[]) => {
   const clock = { now: () => new Date('2026-11-19T07:00:00.000Z'), newChangeId: () => 'u1' };
   const project = { storeDir, clock, node: '26.13.0', required: '>=26' };
   const machine = { ...idleMachine, exec };
-  const app = await buildServer({
-    session,
-    log: () => undefined,
-    project,
-    machine,
-    ui: join(base, 'ui'),
-    metrics: { record: () => undefined },
-  });
+  const app = await built(session, project, machine, join(base, 'ui'));
   onTestFinished(() => app.close());
   await app.inject({ method: 'POST', url: '/api/session', headers: { host: HOST }, payload: { token: 'secret-0' } });
   // Every file of the state folder and the clone's .claude folder with its bytes.

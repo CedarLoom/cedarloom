@@ -7,21 +7,44 @@ import type { components } from './openapi.d.ts';
  * the page throws. The view is its route's pattern, so no value of a path leaves the page. A failed report is dropped: it
  * must not raise the errors it reports.
  */
+// Server limits of a report, which a longer value would fail with a 400.
+const VIEW = 100;
+const MESSAGE = 1000;
+const MAX_MS = 3_600_000;
+// The errors of one page load that are sent: a loop that throws on every frame fills no file.
+const ERRORS = 10;
+
+// From the start of the page until the first view resolves, then from each navigation; kept across a renewed session.
+let began = 0;
+let first = true;
+
 export const reportMetrics = (client: Api, router: AnyRouter): (() => void) => {
-  let began = performance.now();
+  const sent = new Set<string>();
   const send = (body: components['schemas']['ClientMeasureInput']): void =>
     void client.POST('/api/metrics', { body }).catch(() => undefined);
+  const render = (): void => {
+    const view = (router.state.matches.at(-1)?.routeId ?? '').slice(0, VIEW);
+    requestAnimationFrame(() =>
+      send({ kind: 'render', view, ms: Math.min(MAX_MS, Math.round(performance.now() - began)) }),
+    );
+  };
+  const error = (text: string): void => {
+    const message = text.slice(0, MESSAGE);
+    if (sent.size >= ERRORS || sent.has(message)) return;
+    sent.add(message);
+    send({ kind: 'error', message });
+  };
   const stops = [
     router.subscribe('onBeforeNavigate', () => {
       began = performance.now();
     }),
-    router.subscribe('onResolved', () => {
-      const view = router.state.matches.at(-1)?.routeId ?? '';
-      requestAnimationFrame(() => send({ kind: 'render', view, ms: Math.round(performance.now() - began) }));
-    }),
+    router.subscribe('onResolved', render),
   ];
-  const onError = (event: ErrorEvent): void => send({ kind: 'error', message: event.message });
-  const onRejection = (event: PromiseRejectionEvent): void => send({ kind: 'error', message: String(event.reason) });
+  // The first view resolved before the session opened and this started.
+  if (first && router.state.status === 'idle') render();
+  first = false;
+  const onError = (event: ErrorEvent): void => error(event.message);
+  const onRejection = (event: PromiseRejectionEvent): void => error(String(event.reason));
   addEventListener('error', onError);
   addEventListener('unhandledrejection', onRejection);
   return () => {

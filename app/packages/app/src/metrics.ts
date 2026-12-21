@@ -1,5 +1,6 @@
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { z } from 'zod';
 
 /** What the app measures of itself: its startup, each route's latency and, from the page, each view's render time and each
  *  client error. Nothing leaves the machine; `cedarloom health` reads the file. */
@@ -13,24 +14,60 @@ export interface Metrics {
   record: (measure: Measure) => void;
 }
 
-// The file keeps its newest KEPT lines; it is cut back once it holds twice that, so a write seldom rewrites it.
-const KEPT = 2000;
+// The newest lines kept per kind, so the many routes never push out the rare startup or error.
+const KEPT: Readonly<Record<Measure['kind'], number>> = { startup: 20, route: 2000, render: 500, error: 200 };
+// The file is cut back after this many appends, so it holds at most the kept lines and this many more.
+const TRIM_EVERY = 1000;
+
+const Line = z.looseObject({ kind: z.enum(['startup', 'route', 'render', 'error']) });
+const kindOf = (line: string): Measure['kind'] | undefined => {
+  try {
+    return Line.parse(JSON.parse(line)).kind;
+  } catch {
+    return undefined;
+  }
+};
+
+// The newest KEPT lines of each kind, in order; a line of no known kind goes.
+const newest = (text: string): string[] => {
+  const left: Record<string, number> = { ...KEPT };
+  const kept: string[] = [];
+  for (const line of text.split('\n').toReversed()) {
+    const kind = kindOf(line);
+    if (kind !== undefined && (left[kind] ?? 0) > 0) {
+      left[kind] = (left[kind] ?? 0) - 1;
+      kept.push(line);
+    }
+  }
+  return kept.toReversed();
+};
 
 /** Appends one JSON line per measure to `file`, which keeps a bounded number of lines. A write that fails is no reason to
- *  fail the request or the start that measured it. */
+ *  fail the request or the start that measured it: the first failure goes to `fail`, the rest are dropped. */
 export const metricsFile = (file: string, now: () => Date, fail: (error: unknown) => void): Metrics => {
-  mkdirSync(dirname(file), { recursive: true });
-  let lines = readFileSync(file, { encoding: 'utf8', flag: 'a+' }).split('\n').length - 1;
+  let failed = false;
+  let appended = 0;
+  const failing = (error: unknown): void => {
+    if (!failed) fail(error);
+    failed = true;
+  };
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+  } catch (error) {
+    failing(error);
+  }
   return {
     record: (measure) => {
       try {
         appendFileSync(file, `${JSON.stringify({ at: now().toISOString(), ...measure })}\n`);
-        if (++lines <= 2 * KEPT) return;
-        const kept = readFileSync(file, 'utf8').split('\n').filter(Boolean).slice(-KEPT);
-        writeFileSync(file, `${kept.join('\n')}\n`);
-        lines = kept.length;
+        if (++appended < TRIM_EVERY) return;
+        appended = 0;
+        // shortcut: a line another app process appends between this read and the rename is lost; lock the file once two apps share one.
+        writeFileSync(`${file}.tmp`, `${newest(readFileSync(file, 'utf8')).join('\n')}\n`);
+        renameSync(`${file}.tmp`, file);
+        failed = false;
       } catch (error) {
-        fail(error);
+        failing(error);
       }
     },
   };

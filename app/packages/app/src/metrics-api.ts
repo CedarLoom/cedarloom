@@ -10,8 +10,8 @@ const UNTIMED = new Set(['/api/events', '/api/metrics']);
 
 /** Records each API route's latency by its route pattern, never its path, so the values in a path stay out of the file. */
 export const timeRoutes = (app: FastifyInstance, metrics: Metrics): void => {
-  // Ready once the server listens, so the time since the process started is its startup.
-  app.addHook('onReady', async () => metrics.record({ kind: 'startup', ms: Math.round(performance.now()) }));
+  // The time since the process started, once the server listens, is its startup.
+  app.addHook('onListen', async () => metrics.record({ kind: 'startup', ms: Math.round(performance.now()) }));
   app.addHook('onResponse', async (req, reply) => {
     const route = req.routeOptions.url;
     if (route?.startsWith('/api/') !== true || UNTIMED.has(route)) return;
@@ -37,7 +37,7 @@ export const metricsRoutes = (app: FastifyInstance, metrics: Metrics): void => {
     .withTypeProvider<ZodTypeProvider>()
     .post('/api/metrics', { schema: { body: Reported, response: { 200: Recorded, ...ERRORS } } }, async ({ body }) => {
       metrics.record(
-        body.kind === 'error' ? { kind: 'error', message: printable(body.message).slice(0, MESSAGE) } : body,
+        body.kind === 'error' ? { kind: 'error', message: printable(body.message.slice(0, MESSAGE)) } : body,
       );
       return {};
     });

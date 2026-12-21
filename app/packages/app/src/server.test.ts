@@ -636,11 +636,17 @@ describe('metrics', () => {
   it('records each API route by its pattern, with its status', async () => {
     const { app, measures } = await open();
     await app.inject({ method: 'GET', url: '/api/session', headers: withCookie });
-    expect(measures.map((m) => m.kind)).toContain('startup');
     expect(measures.flatMap((m) => (m.kind === 'route' ? [[m.route, m.status]] : []))).toEqual([
       ['/api/session', 200],
       ['/api/session', 200],
     ]);
+  });
+
+  it('records its startup once it listens', async () => {
+    const { app, measures } = await open();
+    await app.listen({ host: '127.0.0.1', port: 0 });
+    onTestFinished(() => app.close());
+    expect(measures.filter((m) => m.kind === 'startup')).toHaveLength(1);
   });
 
   it('records a view render and an error the page reports, the error cut to 200 characters', async () => {

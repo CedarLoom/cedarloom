@@ -25,7 +25,7 @@ const DAY = 24 * HOUR;
 // Past these, a check warns, then fails.
 const LIMITS = {
   pollAgeMin: [15, 60], pollSeconds: [120, 600], readyToMergeHours: [24, 72], followUpRounds: [2, 4], failedShare: [0.25, 0.5],
-  startupSeconds: [5, 15], renderMs: [2000, 10_000], routeMs: [1000, 5000], clientErrors: [0, 10], readyWaitHours: [6, 24], staleClaimHours: [24, 72], releaseHours: [12, 48], freeMiB: [256, 64], logErrors: [5, 50], repeatedFailures: [3, 6], tokenRatio: [3, 6],
+  startupMs: [5000, 15_000], renderMs: [2000, 10_000], routeMs: [1000, 5000], clientErrors: [0, 10], readyWaitHours: [6, 24], staleClaimHours: [24, 72], releaseHours: [12, 48], freeMiB: [256, 64], logErrors: [5, 50], repeatedFailures: [3, 6], tokenRatio: [3, 6],
 } as const;
 
 // A value past the warn limit warns, past the fail limit fails; null is unknown.
@@ -174,15 +174,16 @@ export function health(src: Sources = defaults()): Health {
   });
 
   guard('app', ['app-startup', 'app-render-p95', 'app-route-p95', 'app-client-errors'], () => {
-    // The lines the app wrote of the last 24 hours; none where it has not run, which reads unknown.
+    // The app's lines, those of the last 24 hours for all but its last startup; none where it has not run, which reads unknown.
     let text: string;
     try { text = readFileSync(join(dirname(folder), 'app-metrics.jsonl'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') text = ''; else throw e; }
-    const lines = text.split('\n').flatMap((l) => { try { const m = JSON.parse(l) as { at?: string; kind?: string; ms?: number }; return m.at && now - Date.parse(m.at) <= DAY ? [m] : []; } catch { return []; } });
+    const all = text.split('\n').flatMap((l) => { try { return [JSON.parse(l) as { at?: string; kind?: string; ms?: number }]; } catch { return []; } });
+    const lines = all.filter((m) => m.at !== undefined && now - Date.parse(m.at) <= DAY);
     const p95 = (kind: string) => { const ms = lines.filter((m) => m.kind === kind).map((m) => m.ms ?? 0).toSorted((a, b) => a - b); return ms.length ? ms[Math.ceil(ms.length * 0.95) - 1] ?? null : null; };
-    const startup = lines.findLast((m) => m.kind === 'startup')?.ms ?? null;
+    const startup = all.findLast((m) => m.kind === 'startup')?.ms ?? null;
     const errors = lines.length ? lines.filter((m) => m.kind === 'error').length : null;
     return [
-      one('app-startup', 'app', over(startup === null ? null : startup / 1000, LIMITS.startupSeconds), startup, `${LIMITS.startupSeconds[0]} seconds`, 'cedarloom doctor'),
+      one('app-startup', 'app', over(startup, LIMITS.startupMs), startup, `${LIMITS.startupMs[0]} ms`, 'cedarloom doctor'),
       one('app-render-p95', 'app', over(p95('render'), LIMITS.renderMs), p95('render'), `${LIMITS.renderMs[0]} ms`, 'cedarloom doctor'),
       one('app-route-p95', 'app', over(p95('route'), LIMITS.routeMs), p95('route'), `${LIMITS.routeMs[0]} ms`, 'cedarloom doctor'),
       one('app-client-errors', 'app', over(errors, LIMITS.clientErrors), errors, `${LIMITS.clientErrors[0]} in 24 hours`, 'cedarloom doctor'),
