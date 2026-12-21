@@ -4,6 +4,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { isMain } from './main.mjs';
 import { flag, frontMatter } from '../../plugins/cedarloom/core/front-matter.mts';
 
@@ -82,13 +83,14 @@ if (isMain(import.meta.url)) {
     ['docs/skills.md', 'the skill front matter', (page) => update(page, sources())],
     ['site/static/schema/cedarloom.json', 'plugins/cedarloom/core/cedarloom.schema.json', () => readFileSync(`${root}/plugins/cedarloom/core/cedarloom.schema.json`, 'utf8')],
   ];
+  const { values } = parseArgs({ options: { check: { type: 'boolean' } } });
   for (const [name, source, expected] of files) {
     const file = `${root}/${name}`;
     // A missing copy reads as empty: --check then fails and the write creates it.
     let page = '';
     try { page = readFileSync(file, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
     const next = expected(page);
-    if (process.argv[2] !== '--check') {
+    if (!values.check) {
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, next);
     } else if (next !== page) {

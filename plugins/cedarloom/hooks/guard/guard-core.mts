@@ -8,6 +8,7 @@
 import { readlinkSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
 import { hookConfig } from '../../core/hook-config.mts';
 import { type Guarded, ownerSetting } from '../../core/config.mts';
 import { ownerFiles, ownerFolders } from '../../core/state.mts';
@@ -961,7 +962,8 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
   const stderr = 'warning' in loaded ? `${loaded.warning}\n` : '';
   // The agents whose hook input names the folder the shell command runs in; the others (--agent codex, antigravity) dispatch nothing.
   const argv = options.argv ?? [];
-  const unseen = !['claude', 'opencode'].includes(argv.includes('--agent') ? (argv[argv.indexOf('--agent') + 1] ?? '') : 'claude');
+  const { values: { agent } } = parseArgs({ args: argv, options: { agent: { type: 'string' } }, strict: false });
+  const unseen = !['claude', 'opencode'].includes(typeof agent === 'string' ? agent : agent === undefined ? 'claude' : '');
   if (!('warning' in loaded || loaded.settings.features.guard)) return { stdout: '', stderr };
   let reason = null;
   const env = options.env ?? process.env;

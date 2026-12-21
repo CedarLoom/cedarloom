@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
+import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 import { gitProgram, hookFreeGit } from '../core/git.mts';
 import { POINTS, type PointName } from '../core/flow.mts';
 import { help } from '../core/help.mts';
@@ -95,6 +96,18 @@ class CliError extends Error {
 
 function usage(message: string): never { throw new CliError(message, 2); }
 function fail(message: string): never { throw new CliError(message, 1); }
+
+// The flags and positionals of an ext command line; whatever parseArgs refuses is a usage error. A value that starts with - is
+// given as --flag=value.
+function parseFlags<const O extends ParseArgsOptionsConfig>(args: string[], options: O, form: string) {
+  try { return parseArgs({ args, options, allowPositionals: true }); } catch { return usage(form); }
+}
+// The lowercase full commit of a --commit value, if given.
+function commitOption(value: string | undefined, command: string): string | undefined {
+  if (value === undefined) return undefined;
+  if (!COMMIT.test(value)) usage(`${command}: --commit must be a full 40- or 64-character hex commit id`);
+  return value.toLowerCase();
+}
 
 const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);
 const storeDir = (env: NodeJS.ProcessEnv) => join(stateFolder(env), 'extensions');
@@ -333,23 +346,10 @@ function fetchAndValidate(
 }
 
 function parseAddArgs(args: string[], catalogFile: string): { url: string; scheme: Scheme; commit?: string; expectedId?: string } {
-  let rawTarget: string | undefined;
-  let commit: string | undefined;
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i] ?? '';
-    if (arg === '--commit') {
-      const value = args[++i];
-      if (commit !== undefined || !value || !COMMIT.test(value)) usage('ext add: --commit must be a full 40- or 64-character hex commit id');
-      commit = value.toLowerCase();
-    } else if (arg.startsWith('-')) {
-      usage(USAGE);
-    } else if (rawTarget === undefined) {
-      rawTarget = arg;
-    } else {
-      usage(USAGE);
-    }
-  }
-  if (rawTarget === undefined) usage(USAGE);
+  const { values, positionals } = parseFlags(args, { commit: { type: 'string' } }, USAGE);
+  const [rawTarget] = positionals;
+  if (rawTarget === undefined || positionals.length > 1) usage(USAGE);
+  const commit = commitOption(values.commit, 'ext add');
   if (ID.test(rawTarget)) {
     const catalog = loadCatalogOrFail(catalogFile);
     const entry = catalog.find((e) => e.id === rawTarget);
@@ -458,26 +458,11 @@ async function readPromptLine(prompt: string, input: NodeJS.ReadableStream, writ
 }
 
 function parseApproveArgs(args: string[]): { id: string; yes: boolean; confirm?: string } {
-  let id: string | undefined;
-  let yes = false;
-  let confirm: string | undefined;
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i] ?? '';
-    if (arg === '--yes') {
-      if (yes || confirm !== undefined) usage('ext approve <id> [--yes | --confirm <id>]');
-      yes = true;
-    } else if (arg === '--confirm') {
-      const value = args[++i];
-      if (yes || confirm !== undefined || !value || value.startsWith('-')) usage('ext approve <id> [--yes | --confirm <id>]');
-      confirm = value;
-    } else if (arg.startsWith('-')) {
-      usage('ext approve <id> [--yes | --confirm <id>]');
-    } else if (id === undefined) {
-      id = arg;
-    } else {
-      usage('ext approve <id> [--yes | --confirm <id>]');
-    }
-  }
+  const form = 'ext approve <id> [--yes | --confirm <id>]';
+  const { values, positionals } = parseFlags(args, { yes: { type: 'boolean' }, confirm: { type: 'string' } }, form);
+  const [id] = positionals;
+  const yes = values.yes ?? false, confirm = values.confirm;
+  if (positionals.length > 1 || (yes && confirm !== undefined) || confirm === '') usage(form);
   if (id === undefined || !ID.test(id)) usage(`ext approve: invalid extension id: ${escaped(id ?? '')}`);
   return confirm === undefined ? { id, yes } : { id, yes, confirm };
 }
@@ -581,22 +566,11 @@ async function approveExtension(args: string[], rt: Runtime): Promise<void> {
 }
 
 function parseUpdateArgs(args: string[]): { id: string; commit?: string } {
-  let id: string | undefined;
-  let commit: string | undefined;
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i] ?? '';
-    if (arg === '--commit') {
-      const value = args[++i];
-      if (commit !== undefined || !value || !COMMIT.test(value)) usage('ext update: --commit must be a full 40- or 64-character hex commit id');
-      commit = value.toLowerCase();
-    } else if (arg.startsWith('-')) {
-      usage('ext update <id> [--commit <sha>]');
-    } else if (id === undefined) {
-      id = arg;
-    } else {
-      usage('ext update <id> [--commit <sha>]');
-    }
-  }
+  const form = 'ext update <id> [--commit <sha>]';
+  const { values, positionals } = parseFlags(args, { commit: { type: 'string' } }, form);
+  const [id] = positionals;
+  if (positionals.length > 1) usage(form);
+  const commit = commitOption(values.commit, 'ext update');
   if (id === undefined || !ID.test(id)) usage(`ext update: invalid extension id: ${escaped(id ?? '')}`);
   return commit === undefined ? { id } : { id, commit };
 }
@@ -681,13 +655,10 @@ function updateExtension(args: string[], rt: Runtime): void {
 }
 
 function listExtensions(args: string[], rt: Runtime): void {
-  let json = false;
-  let showCatalog = false;
-  for (const arg of args) {
-    if (arg === '--json' && !json) json = true;
-    else if (arg === '--catalog' && !showCatalog) showCatalog = true;
-    else usage('ext list [--json] [--catalog]');
-  }
+  const form = 'ext list [--json] [--catalog]';
+  const { values, positionals } = parseFlags(args, { json: { type: 'boolean' }, catalog: { type: 'boolean' } }, form);
+  if (positionals.length) usage(form);
+  const json = values.json ?? false, showCatalog = values.catalog ?? false;
   const catalog = loadCatalogOrFail(rt.catalogFile);
   if (showCatalog) {
     if (json) {
@@ -934,17 +905,16 @@ function realStoreOf(rt: Runtime, id: string): string {
 }
 
 // The full commit a --commit option names.
-function commitArg(value: string | undefined, usageText: string): string {
-  if (value === undefined || !FULL_SHA.test(value)) usage(usageText);
+function commitArg(value: string, usageText: string): string {
+  if (!FULL_SHA.test(value)) usage(usageText);
   return value;
 }
 
 function parseGrantArgs(verb: 'grant' | 'revoke', args: string[]): { id: string; action: string; commit?: string } {
   const usageText = verb === 'grant' ? 'ext grant <id> <action> [--commit <sha>]' : 'ext revoke <id> <action>';
-  const flag = verb === 'grant' ? args.indexOf('--commit') : -1;
-  const commit = flag < 0 ? undefined : commitArg(args[flag + 1], usageText);
-  const rest = flag < 0 ? args : args.filter((_, k) => k !== flag && k !== flag + 1);
-  if (rest.length !== 2) usage(usageText);
+  const { values, positionals: rest } = parseFlags(args, { commit: { type: 'string' } }, usageText);
+  const commit = values.commit === undefined ? undefined : commitArg(values.commit, usageText);
+  if (rest.length !== 2 || (verb === 'revoke' && commit !== undefined)) usage(usageText);
   const [id, action] = rest as [string, string];
   if (!ID.test(id)) usage(`ext ${verb}: invalid extension id: ${escaped(id)}`);
   if (!NAME.test(action)) usage(`ext ${verb}: invalid action name: ${escaped(action)}`);
@@ -1000,34 +970,11 @@ function revokeAction(args: string[], rt: Runtime): void {
 const RUN_USAGE = 'ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> (JSON on stdin)';
 
 async function parseRunArgs(args: string[], stdin: NodeJS.ReadableStream): Promise<{ id: string; command: string; hasInput: boolean; input?: unknown; row?: string | number; point?: string; commit?: string }> {
-  let id: string | undefined;
-  let command: string | undefined;
-  let json = false;
-  let rawInput: string | undefined;
-  let rawRow: string | undefined;
-  let point: string | undefined;
-  let commit: string | undefined;
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i]!;
-    if (arg === '--json' && !json) json = true;
-    else if (arg === '--commit' && commit === undefined) commit = commitArg(args[++i], RUN_USAGE);
-    else if (arg === '--row' && rawRow === undefined) {
-      const value = args[i + 1];
-      if (value === undefined) usage(RUN_USAGE);
-      rawRow = value;
-      i++;
-    } else if (arg === '--input' && rawInput === undefined) {
-      const value = args[i + 1];
-      if (value === undefined) usage(RUN_USAGE);
-      rawInput = value;
-      i++;
-    } else if (arg === '--point' && point === undefined && args[i + 1] !== undefined) {
-      point = args[++i];
-    } else if (arg.startsWith('-')) usage(RUN_USAGE);
-    else if (id === undefined) id = arg;
-    else if (command === undefined) command = arg;
-    else usage(RUN_USAGE);
-  }
+  const { values, positionals } = parseFlags(args, { json: { type: 'boolean' }, commit: { type: 'string' }, row: { type: 'string' }, input: { type: 'string' }, point: { type: 'string' } }, RUN_USAGE);
+  const [id, command] = positionals;
+  if (positionals.length !== 2 || id === undefined || command === undefined) usage(RUN_USAGE);
+  const commit = values.commit === undefined ? undefined : commitArg(values.commit, RUN_USAGE), point = values.point, rawRow = values.row;
+  let rawInput = values.input;
   if (id === undefined || command === undefined) usage(RUN_USAGE);
   if (!ID.test(id)) usage(`ext run: invalid extension id: ${escaped(id)}`);
   if (!NAME.test(command)) usage(`ext run: invalid command name: ${escaped(command)}`);

@@ -6,6 +6,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { isMain } from './main.mjs';
 import { hosted, names } from '../../plugins/cedarloom/core/registry.mts';
 import { TRIGGER_EVENTS } from '../../plugins/cedarloom/core/trigger-events.mts';
@@ -117,9 +118,10 @@ export function errors() {
 }
 
 if (isMain(import.meta.url)) {
+  const { values } = parseArgs({ options: { summary: { type: 'boolean' }, check: { type: 'boolean' } } });
   const found = errors();
   if (found.length) { console.error(found.join('\n')); process.exit(1); }
-  if (process.argv.includes('--summary')) {
+  if (values.summary) {
     for (const c of Object.keys(CAPABILITIES)) for (const [p, n] of counts(matrix(c))) console.log(`${c} ${p}: ${Object.entries(n).map(([k, v]) => `${LEVELS[k]} ${v}`).join(', ')}`);
     process.exit(0);
   }
@@ -129,7 +131,7 @@ if (isMain(import.meta.url)) {
   const b = page.indexOf(END);
   if (a < 0 || b < a) throw new Error(`${PAGE} needs ${START} and ${END}`);
   const next = `${page.slice(0, a + START.length)}\n${render()}\n${page.slice(b)}`;
-  if (process.argv.includes('--check')) {
+  if (values.check) {
     if (next !== page) { console.error(`${PAGE} is stale: node .github/scripts/provider-matrix.mjs`); process.exit(1); }
   } else writeFileSync(path, next);
 }

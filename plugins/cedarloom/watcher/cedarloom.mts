@@ -2297,10 +2297,11 @@ function classOf(task: string, entry: NonNullable<ReturnType<typeof entryOf>>) {
 // caller built it from an override another session has changed since. Returns the overrides after it, and the grades of each
 // task's repository, which name a grade's models (gradesOf).
 function modelCommand(args: string[]) {
-  const at = args.indexOf('--expect');
-  const expect = at < 0 ? undefined : args[at + 1];
-  const rest = at < 0 ? args : args.filter((_, i) => i !== at && i !== at + 1);
-  if (at >= 0 && (expect === undefined || !rest.length)) throw new Error(`usage: cedarloom.mts ${MODEL_USAGE}`);
+  const usage = new Error(`usage: cedarloom.mts ${MODEL_USAGE}`);
+  let parsed;
+  try { parsed = parseArgs({ args, allowPositionals: true, options: { expect: { type: 'string' } } }); } catch { throw usage; }
+  const { positionals: rest, values: { expect } } = parsed;
+  if (expect !== undefined && !rest.length) throw usage;
   const [verb = '', task = '', ...more] = rest;
   if (verb === 'list' && rest.length === 1) return withGrades(readOverrides());
   const entry = entryOf(task);

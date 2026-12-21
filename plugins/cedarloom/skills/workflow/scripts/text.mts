@@ -19,6 +19,7 @@ import { closeSync, constants, fstatSync, mkdtempSync, openSync, readdirSync, re
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { resolveProviders } from '../../../core/config.mts';
 import { hookFreeGit, program } from '../../../core/git.mts';
 import { ATTRIBUTION, EM_DASH, EMOJI, EMOTICON, prose, uncommented, words } from '../../../core/question.mts';
@@ -464,15 +465,12 @@ const write = (to: string, text: string) => {
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
-  const args = process.argv.slice(2);
-  const at = args.indexOf('--issue');
-  const issueFile = at === -1 ? undefined : args.splice(at, 2)[1];
-  const red = args.indexOf('--red-first');
-  if (red !== -1) args.splice(red, 1);
-  const [kind, from, to, extra] = args;
   try {
-    if (at !== -1 && (issueFile === undefined || (kind !== 'pr' && kind !== 'check'))) throw new Error('usage: --issue <issue body file> goes with a pr fill or check');
-    if (red !== -1 && kind !== 'ready') throw new Error('usage: --red-first goes with ready');
+    const { values, positionals: args } = parseArgs({ args: process.argv.slice(2), allowPositionals: true, options: { issue: { type: 'string' }, 'red-first': { type: 'boolean' } } });
+    const [kind, from, to, extra] = args;
+    const issueFile = values.issue, red = values['red-first'] ?? false;
+    if (issueFile !== undefined && kind !== 'pr' && kind !== 'check') throw new Error('usage: --issue <issue body file> goes with a pr fill or check');
+    if (red && kind !== 'ready') throw new Error('usage: --red-first goes with ready');
     const issue = issueFile === undefined ? undefined : readFileSync(issueFile, 'utf8');
     if (kind === 'template' && from === 'issue' && to !== undefined && /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(to) && extra !== undefined && args.length === 4) {
       const found = template(from, to);
@@ -490,7 +488,7 @@ if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
     } else if (kind === 'ready' && from !== undefined && to === undefined) {
       const body = readFileSync(from, 'utf8');
       const rules = ready(body);
-      const problems = rules.length || red === -1 ? rules : await redFirst(body);
+      const problems = rules.length || !red ? rules : await redFirst(body);
       for (const line of problems) console.error(line);
       process.exitCode = problems.length ? 1 : 0;
     } else if (kind === 'pr' && from === undefined && issue === undefined) {

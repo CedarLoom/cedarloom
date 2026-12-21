@@ -5,6 +5,7 @@ import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { text } from 'node:stream/consumers';
+import { parseArgs } from 'node:util';
 
 // Read before the guard loads, so a failed load never leaves the agent's input unread; its own failure surfaces in the guard's read.
 const input = text(process.stdin);
@@ -26,10 +27,10 @@ try {
   try {
     const set = process.env['XDG_STATE_HOME'];
     const folder = join(set && isAbsolute(set) ? set : join(process.env['HOME'] || homedir(), '.local', 'state'), 'cedarloom', 'watcher');
-    const agent = process.argv[process.argv.indexOf('--agent') + 1];
+    const { values: { agent } } = parseArgs({ args: process.argv.slice(2), options: { agent: { type: 'string' } }, strict: false });
     mkdirSync(folder, { recursive: true, mode: 0o700 });
     const file = join(folder, 'guard-failure.json'), fresh = `${file}.${process.pid}.tmp`;
-    writeFileSync(fresh, `${JSON.stringify({ at: new Date().toISOString(), agent: process.argv.includes('--agent') && agent ? agent : 'claude', cause })}\n`, { flag: 'wx', mode: 0o600 });
+    writeFileSync(fresh, `${JSON.stringify({ at: new Date().toISOString(), agent: typeof agent === 'string' && agent ? agent : 'claude', cause })}\n`, { flag: 'wx', mode: 0o600 });
     renameSync(fresh, file);
   } catch { /* the refusal above stands */ }
 }

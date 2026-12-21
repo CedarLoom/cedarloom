@@ -12,6 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { isMain } from './main.mjs';
 import { latestRelease, takes } from './skills-release.mjs';
 
@@ -131,8 +132,8 @@ function describe(version, constraint) {
 }
 
 async function planCommand(args) {
-  const version = args.includes('--version') ? args[args.indexOf('--version') + 1] : null;
-  const out = args.includes('--out') ? args[args.indexOf('--out') + 1] : null;
+  const { values } = parseArgs({ args, options: { version: { type: 'string' }, out: { type: 'string' }, 'dry-run': { type: 'boolean' } } });
+  const version = values.version ?? null, out = values.out ?? null;
   const pin = pinOf(readFileSync(join(root, PIN), 'utf8'));
   let target = version;
   if (target === null) {
@@ -151,7 +152,7 @@ async function planCommand(args) {
     return 3;
   }
   const changes = plan((path) => readFileSync(join(root, path), 'utf8'), pin, target, release);
-  if (args.includes('--dry-run')) {
+  if (values['dry-run']) {
     console.log(`Move the pin ${pin.version} (${pin.constraint}) to ${target} (${constraintOf(target)}) in:`);
     for (const path of Object.keys(changes)) console.log(`  ${path}`);
   } else {

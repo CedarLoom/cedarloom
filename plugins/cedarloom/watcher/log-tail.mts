@@ -8,6 +8,7 @@
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { escaped, printableJson } from '../core/policy.mts';
 import { readJobs } from './common.mts';
 import { help } from '../core/help.mts';
@@ -73,16 +74,13 @@ function outputOf(runId: string, step: string | undefined): { step: string; file
 }
 
 function runCli(argv: string[], out: (text: string) => void): number {
-  let runId: string | undefined, step: string | undefined, from = 0, json = false;
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!;
-    if (a === '--json') json = true;
-    else if (a === '--step' && step === undefined && argv[i + 1] !== undefined && !argv[i + 1]!.startsWith('-')) step = argv[++i];
-    else if (a === '--from' && argv[i + 1]?.match(/^\d{1,15}$/)) from = Number(argv[++i]);
-    else if (!a.startsWith('-') && runId === undefined) runId = a;
-    else throw new BadInput(USAGE);
-  }
-  if (runId === undefined) throw new BadInput(USAGE);
+  let parsed;
+  try { parsed = parseArgs({ args: argv, allowPositionals: true, options: { json: { type: 'boolean' }, step: { type: 'string' }, from: { type: 'string' } } }); } catch { throw new BadInput(USAGE); }
+  const { values, positionals } = parsed;
+  const [runId] = positionals;
+  const from = values.from === undefined ? 0 : Number(values.from);
+  if (runId === undefined || positionals.length !== 1 || (values.from !== undefined && !/^\d{1,15}$/.test(values.from))) throw new BadInput(USAGE);
+  const step = values.step, json = values.json ?? false;
   try { validateRunId(runId); } catch (e) { throw new BadInput((e as Error).message); }
   const found = outputOf(runId, step);
   let read: ReturnType<typeof tail>;

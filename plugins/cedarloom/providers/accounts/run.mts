@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { help } from '../../core/help.mts';
 import { AGENTS, type AgentUsage, type Agent } from '../agent/contract.mts';
 import { accountsProvider, AGENT_ACCOUNTS_PROVIDERS, pickAccountsProvider, type AccountLoginCheck, type AccountProviderName, type AccountsConfig } from './contract.mts';
@@ -41,27 +42,21 @@ export function readAccounts(agents: Agent[], configured?: AccountsConfig): Agen
 function parseCli(argv: string[]): { command: 'read' | 'check'; configured: AccountsConfig; agents: Agent[] } | null {
   const [command, ...rest] = argv;
   if (command !== 'read' && command !== 'check') return null;
+  let parsed;
+  try { parsed = parseArgs({ args: rest, allowPositionals: true, options: { provider: { type: 'string', multiple: true } } }); } catch { return null; }
   const configured: AccountsConfig = {};
-  const agents: Agent[] = [];
-  for (let i = 0; i < rest.length; i++) {
-    const arg = rest[i] ?? '';
-    if (arg === '--provider') {
-      const value = rest[++i] ?? '';
-      const eq = value.indexOf('=');
-      if (eq <= 0) return null;
-      const a = value.slice(0, eq) as Agent;
-      const p = value.slice(eq + 1) as AccountProviderName;
-      if (!(AGENTS as readonly string[]).includes(a)) return null;
-      if (!AGENT_ACCOUNTS_PROVIDERS[a].includes(p)) return null;
-      if (Object.hasOwn(configured, a)) return null;
-      configured[a] = p;
-    } else if (arg.startsWith('-')) {
-      return null;
-    } else {
-      if (!(AGENTS as readonly string[]).includes(arg)) return null;
-      agents.push(arg as Agent);
-    }
+  for (const value of parsed.values.provider ?? []) {
+    const eq = value.indexOf('=');
+    if (eq <= 0) return null;
+    const a = value.slice(0, eq) as Agent;
+    const p = value.slice(eq + 1) as AccountProviderName;
+    if (!(AGENTS as readonly string[]).includes(a)) return null;
+    if (!AGENT_ACCOUNTS_PROVIDERS[a].includes(p)) return null;
+    if (Object.hasOwn(configured, a)) return null;
+    configured[a] = p;
   }
+  if (!parsed.positionals.every((a) => (AGENTS as readonly string[]).includes(a))) return null;
+  const agents = parsed.positionals as Agent[];
   if (!agents.length) return null;
   if (command === 'check' && agents.length !== 1) return null;
   return { command, configured, agents };

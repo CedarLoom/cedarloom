@@ -8,6 +8,7 @@
 // input or an artifact refused (ArtifactRefused).
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { hookFreeGit } from '../core/git.mts';
 import { help } from '../core/help.mts';
 import { ArtifactRefused, listRuns, readArtifact, readJournal, reduceRun, validateRunId, type RunState, type VerdictState } from '../core/journal.mts';
@@ -161,11 +162,9 @@ const listed = (s: RunState, current: ReturnType<typeof currents>, headSha: (run
   gates: Object.fromEntries(Object.entries(s.gates).map(([k, g]) => [k, { ...g, openedAt: utc(g.openedAt), resolvedAt: utcOpt(g.resolvedAt) }])),
 });
 
-function list(args: string[], out: (line: string) => void): number {
-  const json = args.at(-1) === '--json', flags = json ? args.slice(0, -1) : args;
-  if (flags.length && (flags.length !== 2 || flags[0] !== '--since')) throw new BadInput(USAGE);
+function list(sinceText: string | undefined, json: boolean, out: (line: string) => void): number {
   let from = NaN;
-  try { if (flags.length) from = Date.parse(since(flags[1] ?? '')); } catch (e) { throw new BadInput((e as Error).message); }
+  try { if (sinceText !== undefined) from = Date.parse(since(sinceText)); } catch (e) { throw new BadInput((e as Error).message); }
   const { runs, unreadable } = listRuns();
   // A run folder without run.started is one being made, or one whose start was never written.
   // Text output names no verdict, so it reads no head.
@@ -191,11 +190,13 @@ function artifact(runId: string, id: string, write: (bytes: Buffer) => void): nu
 }
 
 function runCli(argv: string[], out: (line: string) => void): number {
-  const [sub, id, ...rest] = argv;
-  if (sub === 'list') return list(argv.slice(1), out);
-  if (sub === 'artifact' && id !== undefined && rest.length === 1) return artifact(id, rest[0] ?? '', (b) => process.stdout.write(b));
-  const json = rest.length === 1 && rest[0] === '--json';
-  if (sub !== 'show' || id === undefined || (rest.length && !json)) throw new BadInput(USAGE);
+  let parsed;
+  try { parsed = parseArgs({ args: argv, allowPositionals: true, options: { json: { type: 'boolean' }, since: { type: 'string' } } }); } catch { throw new BadInput(USAGE); }
+  const { values: { json = false, since: sinceText }, positionals } = parsed;
+  const [sub, id, artifactId] = positionals;
+  if (sub === 'list' && positionals.length === 1) return list(sinceText, json, out);
+  if (sub === 'artifact' && id !== undefined && artifactId !== undefined && positionals.length === 3 && !json && sinceText === undefined) return artifact(id, artifactId, (b) => process.stdout.write(b));
+  if (sub !== 'show' || id === undefined || positionals.length !== 2 || sinceText !== undefined) throw new BadInput(USAGE);
   try { validateRunId(id); } catch (e) { throw new BadInput((e as Error).message); }
   const { events, recoveredTail } = readJournal(id);
   if (!events.length) throw new Error(recoveredTail ? `run ${id}: no complete events, only a torn line` : `run ${id}: not found`);
