@@ -222,8 +222,11 @@
       "examples": [false]
     },
     "reviewSpecs": {
-      "$ref": "#/$defs/paths/items",
-      "description": "Folder of intended behavior specs for review. Each Markdown file mirrors a repository file or directory path with .md appended."
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!.*//)[^*?\\\\]+$",
+      "description": "Folder of intended behavior specs for review. Each Markdown file mirrors a repository file or directory path with .md appended.",
+      "examples": ["specs"]
     },
     "sensitivePaths": {
       "$ref": "#/$defs/paths",
