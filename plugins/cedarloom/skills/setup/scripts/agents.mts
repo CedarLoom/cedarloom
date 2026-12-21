@@ -147,7 +147,7 @@ function main() {
     return { mode, models, doc: { ...(withAgents ? { agents } : {}), ...(Object.keys(written).length ? { models: written } : {}) } };
   });
 
-  const shown = (v: Value) => (isGrade(v) ? [`${gradeName(v)}${typeof v === 'string' ? '' : ` at ${[v.effort].flat().join(' to ')}`}: ${agents.flatMap((h) => (h === 'opencode' ? [`opencode, the first of its ${gradeName(v)} open models a route takes`] : rows(h, gradeName(v), grades).map(described))).join(', ')}`] : v.map((c, i) => `${i + 1} ${described(c)}`));
+  const shown = (v: Value) => (isGrade(v) ? [`${gradeName(v)}${typeof v === 'string' ? '' : ` at ${[v.effort].flat().join(' to ')}`}: ${agents.flatMap((h) => (h === 'opencode' ? [`opencode, the first of its ${gradeName(v)} open models a route takes`] : rows(h, gradeName(v), grades).map((c) => described(c.effort !== undefined ? { ...c, effort: startEffort(v) ?? c.effort } : c)))).join(', ')}`] : v.map((c, i) => `${i + 1} ${described(c)}`));
   for (const { mode, models, doc } of modes) {
     lines.push('', mode === 'balanced' ? `Proposed roles, balanced: each role a grade, its rows on each agent; a run goes to the agent whose room resets soonest, ties in this order: ${agents.join(', ')}` : 'Proposed roles, strict: each role a candidate list, first with room wins');
     const role = (name: string, v: Value) => shown(v).forEach((line, i) => lines.push(` ${(i ? '' : name).padEnd(10)}${line}`));

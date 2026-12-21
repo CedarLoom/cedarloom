@@ -303,7 +303,7 @@ Takes an issue out of the queue and wakes the watcher.
 
 Prints the model overrides you set on this machine, from `overrides.json` in the watcher's state folder: each issue's override, whether you set it here or in the app, and when.
 
-- `--json` prints `{ "overrides": { "<issue>": { "from", "at", "texts" } }, "grades": { "<issue>": { "<agent>": { "<grade>": ["<model>"] } } } }`, the grades being those of the issue's repository, which name a grade's models, a document of the [JSON contract](#json-contract).
+- `--json` prints `{ "overrides": { "<issue>": { "from", "at", "until", "texts" } }, "grades": { "<issue>": { "<agent>": { "<grade>": ["<model>"] } } } }`, the grades being those of the issue's repository, which name a grade's models, a document of the [JSON contract](#json-contract).
 
 ### `cedarloom model set <entry> <text>... [--app] [--expect <time|none>] [--until <time>] [--json]`
 

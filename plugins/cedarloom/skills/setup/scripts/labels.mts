@@ -29,8 +29,8 @@ const LABELS: [LabelRole, string, string?][] = [
   ['risk', "Sets the task's risk class to routine; below its own class it counts only from the owner.", 'routine'],
   ['risk', "Sets the task's risk class to elevated; below its own class it counts only from the owner.", 'elevated'],
   ['risk', "Raises the task's risk class to critical.", 'critical'],
-  ...GRADES.map((grade): [LabelRole, string, string] => ['model', `Runs the task's steps on the ${grade} grade, never below its risk class. A writer adds it.`, grade]),
-  ...EFFORTS.map((effort): [LabelRole, string, string] => ['effort', `Runs the task's steps at ${effort} effort, never below its risk class. A writer adds it.`, effort]),
+  ...GRADES.map((grade): [LabelRole, string, string] => ['model', `Runs the task's steps on the ${grade} grade, within its risk class's floor. A writer adds it.`, grade]),
+  ...EFFORTS.map((effort): [LabelRole, string, string] => ['effort', `Runs the task's steps at ${effort} effort, within its risk class's floor. A writer adds it.`, effort]),
 ];
 
 // GitHub matches label names without regard to case.

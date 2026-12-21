@@ -359,13 +359,15 @@ function gateArgs(argv: string[]): Command {
   const s = scan(flags, { head: { value: 'text' }, reason: { value: 'text' }, json: {} }, usage);
   return { name: 'gate', args: [verb, task, ...s.forwarded(['json'])], ...(s.has('json') ? { json: true as const } : {}) };
 }
+// An ISO date or time, as --until takes it.
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/;
 // model's arguments: [--json], choices <issue>, set <issue> <text>... or clear <issue>, each with --json once, set also with --app
 // once, the app's own call.
 function modelArgs(argv: string[]): Command {
   const usage = 'model [--json] | model choices <owner/repo#n | KEY-n> [--json] | model set <owner/repo#n | KEY-n> <model:[<step>:]<target> | effort:[<step>:]<effort> | vendor:[<step>:]<agent>>... [--app] [--expect <time | none>] [--until <time>] [--json] | model clear <owner/repo#n | KEY-n> [--expect <time | none>] [--json]';
   const at = argv.indexOf('--expect'), expect = at < 0 ? undefined : argv[at + 1];
   const upto = argv.indexOf('--until'), until = upto < 0 ? undefined : argv[upto + 1];
-  if ((at >= 0 && (expect === undefined || expect.startsWith('--'))) || (upto >= 0 && (until === undefined || until.startsWith('--') || !Number.isFinite(Date.parse(until)) || Date.parse(until) <= Date.now()))) throw new Usage(usage);
+  if ((at >= 0 && (expect === undefined || expect.startsWith('--'))) || (upto >= 0 && (until === undefined || until.startsWith('--') || !ISO_TIME.test(until) || Date.parse(until) <= Date.now()))) throw new Usage(usage);
   const plain = argv.filter((_, i) => !(at >= 0 && (i === at || i === at + 1)) && !(upto >= 0 && (i === upto || i === upto + 1)));
   const json = plain.includes('--json'), app = plain.includes('--app'), words = plain.filter((a) => a !== '--json' && a !== '--app');
   if (plain.length - words.length !== Number(json) + Number(app)) throw new Usage(usage);

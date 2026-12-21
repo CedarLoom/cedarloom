@@ -1544,7 +1544,8 @@ function candidatesOf(p: AgentStep, cfg: Resolved, risk: Risk, colab: boolean, f
   // A role with an effort range starts at its low end and moves one effort up where raisedWhy names a reason.
   const ranged = role === 'build' || role === 'verify' ? [models.levels[role][risk]] : role === 'review' ? models.levels.review[risk].flatMap((r) => ('command' in r ? [] : [r])) : [models[role]];
   const why = ranged.some((r) => r.effort && r.effort.low !== r.effort.high) ? raisedWhy(p) : null;
-  const sizedStart = own !== null && (colab ? own : nonColabCandidates(own)).length > 0;
+  // buildFor gives the role's own candidates where none is sized for the issue, which then go through the role's effort range.
+  const sizedStart = own !== null && own !== models.levels.build[risk].candidates && (colab ? own : nonColabCandidates(own)).length > 0;
   const found = sizedStart ? own : ranged.flatMap((r) => candidatesAt(r, why !== null));
   if (!found.length) throw new Error(`model role ${role} names no candidate that runs a worker`);
   const efforts = [...new Set(found.flatMap((c) => (c.effort === undefined ? [] : [c.effort])))].join(' or ');

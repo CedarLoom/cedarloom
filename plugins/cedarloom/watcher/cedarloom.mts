@@ -2302,7 +2302,7 @@ function modelCommand(args: string[]) {
   const until = upto < 0 ? undefined : args[upto + 1];
   const taken = (i: number) => (at >= 0 && (i === at || i === at + 1)) || (upto >= 0 && (i === upto || i === upto + 1));
   const rest = args.filter((_, i) => !taken(i));
-  if ((at >= 0 && (expect === undefined || !rest.length)) || (upto >= 0 && (until === undefined || args[0] !== 'set' || !Number.isFinite(Date.parse(until)) || Date.parse(until) <= Date.now()))) throw new Error(`usage: cedarloom.mts ${MODEL_USAGE}; --until is a future time`);
+  if ((at >= 0 && (expect === undefined || !rest.length)) || (upto >= 0 && (until === undefined || args[0] !== 'set' || !/^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/.test(until) || Date.parse(until) <= Date.now()))) throw new Error(`usage: cedarloom.mts ${MODEL_USAGE}; --until is a future time`);
   const [verb = '', task = '', ...more] = rest;
   if (verb === 'list' && rest.length === 1) return withGrades(Object.fromEntries(Object.entries(readOverrides()).filter(([, o]) => !expired(o, Date.now()))));
   const entry = entryOf(task);
@@ -2333,7 +2333,7 @@ function modelCommand(args: string[]) {
   mkdirSync(DIR, { recursive: true, mode: 0o700 });
   chmodSync(join(DIR, '..'), 0o700);
   return edited(OVERRIDES, () => {
-    const stored = readOverrides();
+    const stored = Object.fromEntries(Object.entries(readOverrides()).filter(([, o]) => !expired(o, Date.now())));
     const was = storedOf(stored, task)?.at ?? 'none';
     if (expect !== undefined && expect !== was) throw new Error(`${task}: its override changed since you read it (${was === 'none' ? 'now none' : `now set at ${was}`}, not ${expect}): read it again`);
     const file = Object.fromEntries(Object.entries(stored).filter(([k]) => k.toLowerCase() !== task.toLowerCase()));

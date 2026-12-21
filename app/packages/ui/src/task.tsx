@@ -357,7 +357,12 @@ const TaskModel = ({ task, issue, client }: { task: Task; issue: number; client:
         {text('ui.model.not-waiting')}
       </Text>
     );
-  return <ModelOverride client={client} issue={ref} />;
+  return (
+    <>
+      {failure !== null && <Failed message={failure} focus={false} />}
+      <ModelOverride client={client} issue={ref} />
+    </>
+  );
 };
 
 // The board's data and its card of this task, by its issue or its pull request; null while the board loads, card

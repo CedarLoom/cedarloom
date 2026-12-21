@@ -2216,7 +2216,7 @@ export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 
   const routed: Routes = () => (found ??= routes([...new Set(GRADES.flatMap((g) => (result.grades.opencode?.[g] ?? []).map((r) => r.model)))]));
   // A role's model on agent, without reading usage: a grade's first row there (rowsOn), else a list's first candidate there.
   const onAgent = (r: Role) => {
-    const [c] = r.grade === undefined ? r.candidates.filter((c) => c.agent === agent) : rowsOn(result.grades, agent, r.grade, routed);
+    const [c] = r.grade === undefined ? r.candidates.filter((c) => c.agent === agent) : rowsOn(result.grades, agent, r.grade, routed).map((c) => (r.effort ? withEffort(c, r.effort.low) : c));
     return c ? modelOf(c) : fallback;
   };
   const readings = new Map<string, AgentUsage>();

@@ -25,7 +25,7 @@ export const storedOf = (overrides: Record<string, Stored>, task: string) => Obj
 export const expired = (o: Stored, now: number) => o.until !== undefined && Date.parse(o.until) <= now;
 // Drops the expired overrides from the file, under its lock, and returns their tasks; none without the file.
 export function clearExpired(now = Date.now()): string[] {
-  if (!existsSync(OVERRIDES)) return [];
+  if (!existsSync(OVERRIDES) || !Object.values(readOverrides()).some((o) => expired(o, now))) return [];
   return edited(OVERRIDES, () => {
     const all = readOverrides();
     const gone = Object.keys(all).filter((k) => expired(all[k] as Stored, now));
