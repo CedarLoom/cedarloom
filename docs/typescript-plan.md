@@ -34,7 +34,7 @@ Measured on `main` at 51f03cb:
 - Node ignores `tsconfig.json` and only strips types, so every source must be JavaScript plus erasable types: `erasableSyntaxOnly` refuses enums, namespaces and parameter properties, and `verbatimModuleSyntax` requires `import type` for a type-only import, which stripping removes whole.
 - Stripping replaces types with whitespace, so line and column numbers in a stack trace match the source; no source maps.
 - The toolchain stays a private root `package.json` with exact `devDependencies` and its `pnpm-lock.yaml`, for development and CI only. It sits outside every plugin folder, so Claude Code's dependency install, which runs only for a `package.json` with a lockfile at a plugin's root ([Plugin loading](https://code.claude.com/docs/en/plugins/loading#node-js-package-dependencies)), stays off.
-- One `tsconfig.json` and one `.oxlintrc.json` at the repository root: a plugin installs as its folder alone and the plugin boundary check refuses a `../` path in any plugin file, so a per-plugin config could not extend a shared base. One program is safe because the boundary check already refuses imports across plugin folders.
+- One `tsconfig.json` and one `oxlint.config.mts` at the repository root: a plugin installs as its folder alone and the plugin boundary check refuses a `../` path in any plugin file, so a per-plugin config could not extend a shared base. One program is safe because the boundary check already refuses imports across plugin folders.
 
 ## Runtime floor
 
@@ -112,9 +112,9 @@ Measured on macOS (Apple silicon), 30 runs each, a 1,083-line hook script with t
 - `target` and `lib` `es2024`: Node.js 22 runs ES2024, and no script on `main` uses a newer library API (census below).
 - `noPropertyAccessFromIndexSignature` turns `process.env.NAME` into `process.env['NAME']` (17 lines on `main`).
 
-`.oxlintrc.json` at the repository root, with `oxlint` 1.96.0 and `oxlint-tsgolint` 7.0.2009 as exact `devDependencies`, holds the lint config: the `typescript`, `unicorn`, `oxc`, `import` and `node` plugins, the `correctness`, `suspicious` and `perf` categories as errors, type-aware with warnings denied, and the size and style rules of this plan (complexity 10, depth 3, 50 lines per function, 4 parameters). A rule the current `.mts` sources break is off there, its limits kept, with a one-line reason.
+`oxlint.config.mts` at the repository root, with `oxlint` 1.98.0 and `oxlint-tsgolint` 7.0.2009 as exact `devDependencies`, holds the lint config: the `typescript`, `unicorn`, `oxc`, `import` and `node` plugins, the `correctness`, `suspicious` and `perf` categories as errors, type-aware with warnings denied, and the size and style rules of this plan (complexity 10, depth 3, 50 lines per function, 4 parameters). A rule the current `.mts` sources break is off there, its limits kept, with a one-line reason.
 
-- No suppression file and no per-file override: a finding is fixed in the code, or its rule is off for the whole lint in `.oxlintrc.json` with a one-line reason. `ignorePatterns` leaves out the plugin files that are not TypeScript yet; a plugin file enters the lint when it becomes `.mts`. The `.github/scripts/` `.mjs` files are linted as they are.
+- No suppression file, and per-file overrides only for the layer rules ([Architecture](architecture.md)): a finding is fixed in the code, or its rule is off for the whole lint in `oxlint.config.mts` with a one-line reason. `ignorePatterns` leaves out the plugin files that are not TypeScript yet; a plugin file enters the lint when it becomes `.mts`. The `.github/scripts/` `.mjs` files are linted as they are.
 
 ## Checks
 
@@ -154,5 +154,5 @@ Census: every script renamed to `.mts` with no types added gives 2,376 errors wi
 ## Later series
 
 After the plugin tests, the same strict rules cover the TypeScript outside the plugins:
-- `.github/scripts/`: the 17 `.mjs` files become `.mts` under the root `tsconfig.json` and `.oxlintrc.json`, with `include` and the lint path widened to them, and the workflows that start them name the `.mts` files.
+- `.github/scripts/`: the 17 `.mjs` files become `.mts` under the root `tsconfig.json` and `oxlint.config.mts`, with `include` and the lint path widened to them, and the workflows that start them name the `.mts` files.
 - `site/`: keeps its own `tsconfig.json` and package, since it builds with its own toolchain and needs `dom`, and takes the same compiler flags and lint rules.

@@ -49,7 +49,7 @@ const GROUPS = {
     // CI and the dev container install the pnpm that .github/tools/package-lock.json pins by hash; packageManager in package.json, which Dependabot reads, names the same one.
     ['pnpm version', [node('-e', "const r = p => require('./' + p); if (r('package.json').packageManager !== 'pnpm@' + r('.github/tools/package.json').dependencies.pnpm) { console.error('packageManager in package.json and pnpm in .github/tools/package.json differ'); process.exit(1); }")]],
     // tsc type-checks the .mts sources Node runs as they are (noEmit), Oxlint lints the plugin's .mts sources, the CLI and these
-    // scripts by .oxlintrc.json; every plugin script is a .mts; every tsconfig is strict, with
+    // scripts by oxlint.config.mts; every plugin script is a .mts; every tsconfig is strict, with
     // noUncheckedIndexedAccess, noImplicitOverride and noFallthroughCasesInSwitch (tsconfig-check.mjs).
     ['TypeScript check', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node('node_modules/typescript/bin/tsc', '-p', '.'), ['pnpm', 'exec', 'oxlint', 'plugins', 'cli', 'extensions', '.github/scripts'], node('.github/scripts/typescript-sources.mjs'), node('--test', '.github/scripts/tsconfig-check.test.mjs'), node('.github/scripts/tsconfig-check.mjs')]],
     // The release's bundle of the plugin's pinned packages builds from the lockfile (plugin-bundle.mjs), and so does each host's plugin (build.mjs); both need the install above and the esbuild of .github/tools. No source branch holds them.
