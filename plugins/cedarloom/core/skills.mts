@@ -1,8 +1,9 @@
 // Locates the pinned @cedarloom/skills package or host-installed skill plugins and reads their SKILL.md and shared references.
-import { readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stateFolder } from './state.mts';
 
 export type SkillsPin = {
   package: string;
@@ -180,11 +181,31 @@ export function resolveSkillFile(skillName: string, opts: ResolveOptions = {}): 
 }
 
 // A script of an installed skill (skills/<skill>/scripts/<script>), or null when the skills are not installed or hold no such script.
-// Node runs none of the .mts files under node_modules, so only a host plugin install or CEDARLOOM_SKILLS_DIR (tests point it at a copy) runs.
+// Node runs none of the .mts files under node_modules, where OpenCode has the package: the skill's scripts folder runs from a copy
+// in the state folder, made once per package version.
 export function skillScript(skill: string, script: string, opts: ResolveOptions = {}): string | null {
   const file = resolveSkillFile(skill, opts);
-  if (file === null || file.split(sep).includes('node_modules')) return null;
-  const path = join(dirname(file), 'scripts', script);
+  if (file === null) return null;
+  let scripts = join(dirname(file), 'scripts');
+  if (file.split(sep).includes('node_modules')) {
+    const version = (JSON.parse(readFileSync(join(dirname(file), '..', '..', 'package.json'), 'utf8')) as { version: string }).version;
+    const copy = join(stateFolder(opts.env), 'skills', version, skill, 'scripts');
+    if (!statSync(copy, { throwIfNoEntry: false })?.isDirectory()) {
+      const temp = `${copy}.${process.pid}.tmp`;
+      mkdirSync(dirname(copy), { recursive: true, mode: 0o700 });
+      try {
+        cpSync(scripts, temp, { recursive: true, dereference: true });
+        renameSync(temp, copy);
+      } catch (error) {
+        // A run that copied first wins the rename.
+        if (!['ENOENT', 'EEXIST', 'ENOTEMPTY'].includes((error as NodeJS.ErrnoException).code ?? '') || !statSync(copy, { throwIfNoEntry: false })) throw error;
+      } finally {
+        rmSync(temp, { recursive: true, force: true });
+      }
+    }
+    scripts = copy;
+  }
+  const path = join(scripts, script);
   return statSync(path, { throwIfNoEntry: false })?.isFile() ? path : null;
 }
 
