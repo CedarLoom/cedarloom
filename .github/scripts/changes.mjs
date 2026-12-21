@@ -5,9 +5,9 @@
 //   merge_group   the same for app and devcontainer; cli and srt always, since the queue is the full test of what reaches main
 //   schedule      every job, on unchanged code
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { importGraph } from './e2e-affected.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -16,7 +16,7 @@ const TEST_ENV = ['.github/scripts/plugin-test-env.mjs', '.github/scripts/ts-str
 // A change to how CI picks its jobs runs them all.
 const SELF = ['.github/workflows/ci.yml', '.github/scripts/changes.mjs', '.github/scripts/e2e-affected.mjs'];
 // What every Node.js job installs: pnpm from .github/tools, then the workspace's packages.
-const INSTALL = ['.github/tools/', 'package.json', 'pnpm-lock.yaml'];
+const INSTALL = ['.github/tools/', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml'];
 
 // The area of each test group of check.mjs, as path prefixes; its core group always runs.
 export const AREAS = {
@@ -50,19 +50,22 @@ function git(...args) {
 let srt;
 function srtFiles() {
   const files = () => git('ls-files', '-z', '--', 'plugins/cedarloom').filter((f) => /\.m[jt]s$/.test(f));
-  return (srt ??= reach(importGraph(files(), (f) => readFileSync(join(root, f), 'utf8')), SRT_TESTS));
+  if (srt) return srt;
+  const graph = importGraph(files(), (f) => readFileSync(join(root, f), 'utf8'));
+  for (const t of SRT_TESTS) if (!graph.has(t)) throw new Error(`${t} is gone: name the live srt tests in SRT_TESTS`);
+  return (srt = reach(graph, SRT_TESTS));
 }
 
 /** The path prefixes of each path-scoped job of ci.yml. */
 export const JOBS = {
-  app: () => [...AREAS.app, '.github/actions/app-setup/', ...SELF],
+  app: () => [...AREAS.app, '.github/actions/app-setup/', '.github/actions/playwright-browser/', ...SELF],
   cli: () => [...AREAS.cli, ...INSTALL, '.github/scripts/check.mjs', ...SELF],
   srt: () => [...srtFiles(), ...TEST_ENV, ...INSTALL, '.github/srt/', '.github/claude-code/', ...SELF],
   // The dev container and container sandbox engine tests and the code they build, start and clean up.
   devcontainer: () => [
     ...['sandbox/devcontainer.mts', 'sandbox/container.mts', 'sandbox/contract.mts', 'sandbox/srt.mts', 'session/plain.mts', 'session/containers.mts', 'session/process.mts', 'session/worker-files.mts'].map((f) => `plugins/cedarloom/providers/${f}`),
     ...['test/devcontainer-engine.test.mjs', 'test/container-engine.test.mjs', 'test/git-repo.mjs', 'core/git.mts', 'core/lock.mts'].map((f) => `plugins/cedarloom/${f}`),
-    '.github/scripts/agent-files.mjs', '.github/tools/', ...SELF,
+    '.github/scripts/agent-files.mjs', ...INSTALL, ...SELF,
   ],
 };
 // The jobs the merge queue runs whatever the change.
@@ -77,7 +80,7 @@ export function decide(event, changed) {
   }));
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const [event, base] = process.argv.slice(2);
   if (!['pull_request', 'merge_group', 'schedule'].includes(event) || (event !== 'schedule' && (!base || base.startsWith('-')))) {
     console.error('Usage: changes.mjs pull_request|merge_group <base> | changes.mjs schedule');

@@ -10,7 +10,7 @@ on:
   pull_request:
     types: [opened, reopened, synchronize]
   merge_group:
-  # Monday 05:37: every job on unchanged code, the app's dependency audit included.
+  # Monday 05:37: every job but the release pull request's on unchanged code, the app's dependency audit included.
   schedule:
     - cron: '37 5 * * 1'
       timezone: Europe/Berlin
@@ -85,6 +85,18 @@ jobs:
       # check.mjs, the plugin and the build load yaml, which the release bundles: no install scripts.
       - name: Install
         run: pnpm install --frozen-lockfile --ignore-scripts
+      # The estimated token change of the files agents load, base against head, in the job summary. It never fails here: the core
+      # checks bind the budget. It runs before any step writes generated files into the checkout, and the base sits outside the
+      # checkout, where its files would count as untracked files of the head.
+      - if: ${{ github.event_name == 'pull_request' }}
+        name: Token budget change
+        continue-on-error: true
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
+          node .github/scripts/token-budget.mjs measure --json --root "$RUNNER_TEMP/base" > "$RUNNER_TEMP/base.json"
+          # An overrun exits non-zero; the summary still gets the report.
+          node .github/scripts/token-budget.mjs check --root . --against "$RUNNER_TEMP/base.json" --budget-only > "$RUNNER_TEMP/report.md" || true
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
       # The steps that need no container: forbidden characters, Claude Code version, TypeScript and the .github/scripts checks.
       - name: Core checks
         run: node .github/scripts/check.mjs --only core
@@ -139,17 +151,6 @@ jobs:
         run: |
           title=$(gh api "repos/$REPO/pulls/$NUMBER" --jq .title)
           node .github/scripts/contract-bump.mjs HEAD^1 "--title=$title"
-      # The estimated token change of the files agents load, base against head, in the job summary. It never fails here: the core
-      # checks bind the budget. The base sits outside the checkout, where its files would count as untracked files of the head.
-      - if: ${{ github.event_name == 'pull_request' }}
-        name: Token budget change
-        continue-on-error: true
-        run: |
-          git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
-          node .github/scripts/token-budget.mjs measure --json --root "$RUNNER_TEMP/base" > "$RUNNER_TEMP/base.json"
-          # An overrun exits non-zero; the summary still gets the report.
-          node .github/scripts/token-budget.mjs check --root . --against "$RUNNER_TEMP/base.json" --budget-only > "$RUNNER_TEMP/report.md" || true
-          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
 
   # The plugins' scripts and hooks under Node.js with the packages the release bundles (yaml): no app. A pull request runs Node.js 26
   # alone; the merge queue and the weekly run add 22.18.0, so a break on it holds the merge.
