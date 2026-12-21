@@ -41,7 +41,7 @@ test('flow runner step advance: a script step runs once, a gate waits across pol
   assert.match(outside.reason, /worker w ran without a sandbox/);
   assert.throws(() => startFlowRun(start('check-approve', { step: 'nowhere' })), /no step nowhere/);
   // A template with a workspace script or a script step missing a transition its script gives is refused before a run starts.
-  assert.throws(() => startFlowRun(start('bisect')), /script git-bisect, which writes the workspace/);
+  assert.throws(() => startFlowRun(start('fetch')), /script backlog-fetch, which writes the workspace/);
   assert.throws(() => startFlowRun(start('no-rejected')), /step ready has no transition for rejected/);
 });
 
