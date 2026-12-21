@@ -275,7 +275,7 @@ export function resolveRoomBeforeStart(poll: Poll, room: ReturnType<typeof hostR
   }
   const { server } = room.serverPlan;
   const pool = poll.serverPools[server]!;
-  const provisioned = provisionRoutine({ plan: room.serverPlan, pool, ensure: (model) => ensureServer(pool, server, poll.cfg.modelServers, model) });
+  const provisioned = provisionRoutine({ plan: room.serverPlan, pool, ensure: (model) => ensureServer(pool, server, model) });
   if (provisioned.ok === 'wait') {
     pool.waiting += 1;
     return { fits: false, line: `waits: ${provisioned.reason}`, candidate: null, role };
@@ -284,7 +284,8 @@ export function resolveRoomBeforeStart(poll: Poll, room: ReturnType<typeof hostR
     return { fits: true, line: `${server} model server ready`, candidate: provisioned.candidate, modelServer: server, role };
   }
   log(`${server}: model server unavailable, falling back to the next routine model: ${provisioned.reason}`, 'warn');
-  return admitted(poll, { ...role, noModelServer: true });
+  // The failed server cools down, so the next plan takes another free server, else a model on none.
+  return resolveRoomBeforeStart(poll, admitted(poll, role), role);
 }
 // Capabilities per session provider and agent, read once per watcher run; a provider that does not answer fails its starts.
 const capabilities = new Map<string, Capabilities>();

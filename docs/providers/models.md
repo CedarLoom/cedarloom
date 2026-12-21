@@ -69,7 +69,7 @@ An OpenCode worker of a graded build runs the grade's first open model a route t
 A model server serves one open model on a GPU machine while routine jobs use it, for an OpenCode provider id whose models a local OpenCode worker runs. The built-in one is the [Colab model server](colab.md), as `colab`; an approved extension may provide others ([Extension model servers](#extension-model-servers)). A routine job runs on one where `models.build.routine` lists its model, `{ "agent": "opencode", "model": "<provider id>/<model>" }`, before the models that take a job while it cannot.
 
 - A routine job planned for a server takes the first listed server that is free. It starts the server where it is down and waits while it starts, and only where this machine has room for one more worker under its worker cap, memory and disk. It then runs as a local OpenCode worker through your `session` provider, in a worktree on this machine, and commits and pushes as any worker does.
-- A start that fails sends routine jobs to the level's models on no server for 30 minutes.
+- A start that fails sends routine jobs to the level's other models, another free server first, for 30 minutes.
 - One routine job uses a server at a time; another meanwhile takes the level's next model. A server stops on the first poll with no routine job running on it or waiting for it, and at `cedarloom stop`.
 - Elevated and critical work, fixes of a red default branch, retries, judges and continued workers never run on a model server.
 
@@ -85,11 +85,11 @@ The extension's provider declares the `model` capability and keeps core's schema
 
 | Subcommand | Gets | Prints |
 |---|---|---|
-| `up` | `{ "model": "<model>" }`, the candidate's model after its provider id | `{ "started": true }` once the start runs, which goes on detached, or `{ "started": false, "reason" }` |
+| `up` | `{ "model": "<model>" }`, the candidate's model after its provider id | `{ "started": true }` once the start runs, which goes on detached and serves the model also where the server is up with another one, or `{ "started": false, "reason" }` |
 | `status` | nothing | `{ "state": "up", "model" }`, `{ "state": "starting" }` or `{ "state": "down" }` |
 | `down` | nothing | `{ "stopped": true }` or `{ "stopped": false, "reason" }`, ending a start still running |
 
-`up` and `status` end within the extension time limit, 30 seconds, and `down` within 90 seconds. The watcher reads `status` on each poll while the server starts: `up` with the model takes the job, `down` or 60 minutes of `starting` fails the start. The watcher cannot know whether a server an earlier watcher started still runs, so its first idle poll calls `down` on each server it names. Your OpenCode config holds the provider id with the server's endpoint ([Enable a provider](#enable-a-provider)).
+`up` and `status` end within the extension time limit, 30 seconds, and `down` within 90 seconds. The watcher reads `status` on each poll while the server starts: `up` with the model takes the job, `down` or 60 minutes of `starting` fails the start, and a start it did not ask for is waited for the same way. It records each server it asks to start until its `down` answers, so a watcher restart, a server taken out of `modelServers` or pointed elsewhere, and `cedarloom stop` still stop it; after a `down` that fails, the next comes 5 minutes later. Your OpenCode config holds the provider id with the server's endpoint ([Enable a provider](#enable-a-provider)).
 
 ## Sources
 

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { installSessionProvider } from './ext-provider.mjs';
-import { emptyPool, planRoutine, provisionRoutine, reapIdle, syncPools } from '../watcher/model-servers.mts';
+import { emptyPool, noPools, planRoutine, provisionRoutine, reapIdle, syncPools } from '../watcher/model-servers.mts';
 
 const COLAB_MODEL = { agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' };
 const GPU_MODEL = { agent: 'opencode', model: 'gpu/Qwen/Qwen3.8-27B-FP8' };
@@ -13,7 +13,7 @@ const SONNET = { agent: 'claude', model: 'sonnet', effort: 'medium' };
 const SERVERS = { gpu: 'gpu-ext/vllm' };
 const NOW = Date.parse('2026-12-18T12:00:00Z');
 
-const pools = () => ({ colab: emptyPool(), gpu: emptyPool() });
+const pools = () => Object.assign(noPools(), { colab: emptyPool(), gpu: emptyPool('gpu-ext/vllm') });
 const plan = (p, more = {}) => planRoutine({ risk: 'routine', candidates: [GPU_MODEL, COLAB_MODEL, HOSTED, SONNET], servers: SERVERS, pools: p, busy: new Set(), now: NOW, ...more });
 
 test('model-server routing: a routine job plans for the first free server, and other work never runs on one', () => {
@@ -25,6 +25,10 @@ test('model-server routing: a routine job plans for the first free server, and o
   assert.deepEqual(plan(pools(), { servers: {} }), { eligible: true, candidate: COLAB_MODEL, server: 'colab', fallbackCandidates: [GPU_MODEL, HOSTED, SONNET] });
   assert.deepEqual(plan(pools(), { candidates: [HOSTED, SONNET] }), { eligible: false, fallbackCandidates: [HOSTED, SONNET], reason: 'routine level lists no model server\'s model' });
   assert.deepEqual(plan(pools(), { busy: new Set(['gpu', 'colab']) }), { eligible: false, fallbackCandidates: [HOSTED, SONNET], reason: 'the colab model server is busy with another routine job' });
+  // A job held this poll for a starting server sends the next one to the next server.
+  const held = pools();
+  held.gpu.waiting = 1;
+  assert.equal(plan(held).server, 'colab');
 });
 
 test('model-server routing: a starting server holds the job, a failed start falls back for 30 minutes, and a ready one takes the job', () => {
@@ -42,25 +46,36 @@ test('model-server routing: a starting server holds the job, a failed start fall
   assert.deepEqual(asked, ['Qwen/Qwen3.8-27B-FP8', 'Qwen/Qwen3.8-27B-FP8', 'Qwen/Qwen3.8-27B-FP8']);
 });
 
-test('model-server routing: each server stops on the first poll with no routine job on it or waiting, and an extension\'s server is stopped once after a restart', () => {
-  const p = {};
-  syncPools(p, SERVERS, [{ job: 'job-1', modelServer: 'colab' }], () => true, true);
-  assert.deepEqual([p.colab.up, p.colab.activeJob, p.gpu.up, p.gpu.activeJob], [true, 'job-1', true, null]);
+test('model-server routing: each server stops on the first poll with no routine job on it or waiting, a failed down waits 5 minutes, and a server left out of the config or re-pointed stops too', () => {
+  const p = noPools();
+  syncPools(p, SERVERS, [{ job: 'job-1', modelServer: 'colab' }], () => true, true, [{ id: 'gpu', ref: 'gpu-ext/vllm' }, { id: 'old', ref: 'old-ext/vllm' }]);
+  assert.deepEqual(Object.keys(p).sort(), ['colab', 'gpu', 'old@old-ext/vllm']);
+  assert.deepEqual([p.colab.up, p.colab.activeJob, p.gpu.up, p.gpu.ref, p['old@old-ext/vllm'].up], [true, 'job-1', true, 'gpu-ext/vllm', true]);
   const stops = [];
-  const stop = (id) => () => { stops.push(id); return { ok: true }; };
+  const stop = (id, ok = true) => () => { stops.push(id); return ok ? { ok: true } : { ok: false, reason: 'no answer' }; };
   assert.deepEqual(reapIdle({ pool: p.colab, running: 1, stop: stop('colab') }), { action: 'kept', reason: 'a routine job runs on it' });
-  assert.deepEqual(reapIdle({ pool: p.gpu, running: 0, stop: stop('gpu') }), { action: 'stopped' });
-  syncPools(p, SERVERS, [{ job: 'job-1', modelServer: 'colab', handled: true }], () => true, true);
+  assert.deepEqual(reapIdle({ pool: p.gpu, running: 0, stop: stop('gpu', false), now: NOW }), { action: 'stop-failed', reason: 'no answer' });
+  assert.deepEqual(reapIdle({ pool: p.gpu, running: 0, stop: stop('gpu'), now: NOW + 4 * 60_000 }), { action: 'none' });
+  assert.deepEqual(reapIdle({ pool: p.gpu, running: 0, stop: stop('gpu'), now: NOW + 5 * 60_000 }), { action: 'stopped' });
+  syncPools(p, SERVERS, [{ job: 'job-1', modelServer: 'colab', handled: true }], () => true, true, []);
   assert.equal(p.colab.activeJob, null);
   p.colab.waiting = 1;
   assert.deepEqual(reapIdle({ pool: p.colab, running: 0, stop: stop('colab') }), { action: 'kept', reason: 'a routine job waits for it' });
   p.colab.waiting = 0;
   assert.deepEqual(reapIdle({ pool: p.colab, running: 0, stop: stop('colab') }), { action: 'stopped' });
   assert.deepEqual(reapIdle({ pool: p.gpu, running: 0, stop: stop('gpu') }), { action: 'none' });
-  assert.deepEqual(stops, ['gpu', 'colab']);
-  syncPools(p, {}, [], () => true, false);
-  assert.deepEqual(Object.keys(p), ['colab']);
+  assert.deepEqual(stops, ['gpu', 'gpu', 'colab']);
+  // A server re-pointed while up keeps its pool, by id and its old ref, until it stops; the id's new server gets a pool of its own.
+  p.gpu.up = true;
+  syncPools(p, { gpu: 'new-ext/vllm' }, [], () => true, false, []);
+  assert.deepEqual(Object.keys(p).sort(), ['colab', 'gpu', 'gpu@gpu-ext/vllm', 'old@old-ext/vllm']);
+  assert.deepEqual([p.gpu.ref, p.gpu.up, p['gpu@gpu-ext/vllm'].ref], ['new-ext/vllm', false, 'gpu-ext/vllm']);
+  // A provider id that is one of Object's own keys is a server like any other.
+  syncPools(p, { constructor: 'ctor-ext/vllm' }, [], () => true, false, []);
+  assert.deepEqual([p.constructor.ref, serverOfPlan(p)], ['ctor-ext/vllm', 'constructor']);
 });
+
+const serverOfPlan = (p) => planRoutine({ risk: 'routine', candidates: [{ agent: 'opencode', model: 'constructor/Qwen/Qwen3.8-27B-FP8' }], servers: { constructor: 'ctor-ext/vllm' }, pools: p, busy: new Set(), now: NOW }).server;
 
 // A model server that keeps its state in a file: up answers at once and leaves it starting, as a detached start would.
 const server = (state) => `import { readFileSync, writeFileSync } from 'node:fs';
@@ -84,24 +99,34 @@ test('an extension\'s model server starts through up, holds the job while status
   const state = join(root, 'server.json');
   writeFileSync(state, JSON.stringify({ state: 'down' }));
   installSessionProvider(server(state), { id: 'gpu-ext', provider: 'vllm', capability: 'model', env: { ...process.env } });
-  const { ensureServer, stopServer } = await import('../watcher/model-servers.mts');
+  const { ensureServer, serversUp, stopServer } = await import('../watcher/model-servers.mts');
 
-  const pool = emptyPool();
-  assert.deepEqual(ensureServer(pool, 'gpu', SERVERS, 'Qwen/Qwen3.8-27B-FP8'), { ok: 'wait', reason: 'the gpu model server is starting' });
+  const ensure = (pool, model = 'Qwen/Qwen3.8-27B-FP8') => ensureServer(pool, 'gpu', model);
+  const pool = emptyPool('gpu-ext/vllm');
+  assert.deepEqual(ensure(pool), { ok: 'wait', reason: 'the gpu model server is starting' });
   assert.deepEqual(JSON.parse(readFileSync(state, 'utf8')), { state: 'starting', model: 'Qwen/Qwen3.8-27B-FP8' });
   assert.equal(pool.up, true);
-  assert.deepEqual(ensureServer(pool, 'gpu', SERVERS, 'Qwen/Qwen3.8-27B-FP8'), { ok: 'wait', reason: 'the gpu model server is starting' });
+  assert.deepEqual(serversUp(), [{ id: 'gpu', ref: 'gpu-ext/vllm' }]);
+  assert.deepEqual(ensure(pool), { ok: 'wait', reason: 'the gpu model server is starting' });
+  // A watcher that restarts while the server starts adopts the start rather than asking for another.
+  const restarted = emptyPool('gpu-ext/vllm', true);
+  assert.deepEqual(ensure(restarted), { ok: 'wait', reason: 'the gpu model server is starting' });
+  assert.notEqual(restarted.starting, null);
   writeFileSync(state, JSON.stringify({ state: 'up', model: 'Qwen/Qwen3.8-27B-FP8' }));
-  assert.deepEqual(ensureServer(pool, 'gpu', SERVERS, 'Qwen/Qwen3.8-27B-FP8'), { ok: true });
+  assert.deepEqual(ensure(pool), { ok: true });
   assert.equal(pool.starting, null);
-  assert.deepEqual(stopServer('gpu', SERVERS), { ok: true });
+  assert.deepEqual(stopServer('gpu', 'gpu-ext/vllm'), { ok: true });
   assert.deepEqual(JSON.parse(readFileSync(state, 'utf8')), { state: 'down' });
+  assert.deepEqual(serversUp(), []);
 
   // A start that ends without a server, an up that refuses, and a status past core's schema are failures.
-  assert.deepEqual(ensureServer(pool, 'gpu', SERVERS, 'Qwen/Qwen3.8-27B-FP8'), { ok: 'wait', reason: 'the gpu model server is starting' });
+  assert.deepEqual(ensure(pool), { ok: 'wait', reason: 'the gpu model server is starting' });
   writeFileSync(state, JSON.stringify({ state: 'down' }));
-  assert.deepEqual(ensureServer(pool, 'gpu', SERVERS, 'Qwen/Qwen3.8-27B-FP8'), { ok: false, reason: 'the gpu model server did not start: its start ended' });
-  assert.deepEqual(ensureServer(pool, 'gpu', SERVERS, 'no/gpu'), { ok: false, reason: 'the gpu model server did not start: no GPU free' });
+  assert.deepEqual(ensure(pool), { ok: false, reason: 'the gpu model server did not start: its start ended' });
+  // An up that refuses still leaves the server for the first idle poll to stop.
+  pool.up = false;
+  assert.deepEqual(ensure(pool, 'no/gpu'), { ok: false, reason: 'the gpu model server did not start: no GPU free' });
+  assert.deepEqual([pool.up, serversUp()], [true, [{ id: 'gpu', ref: 'gpu-ext/vllm' }]]);
   writeFileSync(state, JSON.stringify({ state: 'bad' }));
-  assert.match(ensureServer(pool, 'gpu', SERVERS, 'Qwen/Qwen3.8-27B-FP8').reason, /^the gpu model server's status not read: .*output failed schema/);
+  assert.match(ensure(pool).reason, /^the gpu model server's status not read: .*output failed schema/);
 });

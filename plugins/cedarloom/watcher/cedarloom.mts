@@ -51,7 +51,7 @@ import { capabilitiesOf, ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, 
 import { agentPost } from '../core/thread.mts';
 import { closeDone, continueLimited, defaulted, isTaken, labelTimes, late, limitEnd, setAside, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
 import { markRed } from './red.mts';
-import { reapIdle, stopServer, syncPools } from './model-servers.mts';
+import { noPools, reapIdle, serversUp, stopServer, syncPools } from './model-servers.mts';
 import { colabFolder } from '../providers/model/registry.mts';
 import { flowHooks, holdRunSlots, openBlockers, resolveClass, settleFlowRuns, taskRisk } from './issues.mts';
 import { gradeModels, storedSources } from '../core/model-override.mts';
@@ -1051,9 +1051,9 @@ export function cycle(memory: Memory) {
   readHeads(listedRepos, memory);
   const queueDue = asked || Date.now() - (memory.issuesRead.get(QUEUE_READ) ?? 0) >= ALERT_POLL;
   if (queueDue) memory.issuesRead.set(QUEUE_READ, Date.now());
-  memory.serverPools ??= {};
+  memory.serverPools ??= noPools();
   const pools = memory.serverPools;
-  syncPools(pools, cfg.modelServers, jobs, (j) => running.has(live(j as Job)), existsSync(join(colabFolder(process.env), 'server.json')));
+  syncPools(pools, cfg.modelServers, jobs, (j) => running.has(live(j as Job)), existsSync(join(colabFolder(process.env), 'server.json')), serversUp());
   // When a model server's job finishes cleanly leaving the server up, clear issuesRead so waiting routine issues are picked on this poll.
   if ([...ends.entries()].some(([j, s]) => j.handled && j.modelServer && s.status === 'done' && pools[j.modelServer]?.up)) {
     for (const [repo] of listedRepos) memory.issuesRead.delete(repo.toLowerCase());
@@ -1121,10 +1121,12 @@ export function cycle(memory: Memory) {
   startAll(poll);
   if (poll.lastReady) memory.lastReady = poll.lastReady;
   try { pollLeftover(poll, repos); } catch (e) { note(poll, 'leftover run', message(e), 'error'); }
-  for (const [id, pool] of Object.entries(pools)) {
-    const reaped = reapIdle({ pool, running: jobs.filter((j) => j.modelServer === id && !j.handled && running.has(live(j))).length, stop: () => stopServer(id, cfg.modelServers) });
-    if (reaped.action === 'stopped') log(`${id}: stopped the idle model server`);
-    else if (reaped.action === 'stop-failed') log(`${id}: could not stop the idle model server: ${reaped.reason}`, 'warn');
+  for (const [key, pool] of Object.entries(pools)) {
+    const id = key.split('@')[0]!;
+    const reaped = reapIdle({ pool, running: jobs.filter((j) => j.modelServer === id && !j.handled && running.has(live(j))).length, stop: () => stopServer(id, pool.ref) });
+    if (reaped.action === 'stopped') log(`${key}: stopped the idle model server`);
+    else if (reaped.action === 'stop-failed') log(`${key}: could not stop the idle model server: ${reaped.reason}`, 'warn');
+    if (reaped.action === 'stopped' && key !== id) delete pools[key];
   }
   writeJobs(jobs);
   writePulls(cfg, repos, poll.pulls, memory.discovered);
@@ -1821,10 +1823,12 @@ function stop() {
   if (active.length) writeJobs(jobs);
   // Stop every model server, and a start of one still running, so `cedarloom stop` never leaves a GPU machine burning units.
   let servers: Record<string, string> = {};
-  try { servers = loader([]).modelServers; } catch (e) { notStopped.push({ job: 'model servers', repo: 'extensions', message: `the user config was not read, so no extension's model server was stopped: ${message(e)}` }); }
-  for (const id of ['colab', ...Object.keys(servers)]) {
-    const res = stopServer(id, servers);
-    if (!res.ok) notStopped.push({ job: `${id} model server`, repo: id, message: res.reason });
+  try { servers = loader([]).modelServers; } catch (e) { notStopped.push({ job: 'model servers', repo: 'extensions', message: `the user config was not read, so only the model servers this watcher started were stopped: ${message(e)}` }); }
+  const known = [{ id: 'colab', ref: null }, ...Object.entries(servers).map(([id, ref]) => ({ id, ref })), ...serversUp()];
+  for (const [i, { id, ref }] of known.entries()) {
+    if (known.findIndex((k) => k.id === id && k.ref === ref) !== i) continue;
+    const res = stopServer(id, ref);
+    if (!res.ok) notStopped.push({ job: `${id} model server`, repo: ref ?? id, message: res.reason });
   }
   if (notStopped.length) process.exitCode = 1;
   const leftover = stopLeftover('cedarloom stop');
