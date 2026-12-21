@@ -1260,18 +1260,16 @@ test('guard: a push reads tags past a cd or GIT_DIR, a tag only the remote has, 
   assert.equal(await here('cd "$(git rev-parse --show-toplevel)" && git push origin main'), null);
   // A folder the guard cannot place is refused as the push may name a tag there; a folder without the name is a branch push.
   for (const command of ['cd "$WHERE" && git push origin main', 'cd - && git push origin main', 'cd ~someone && git push origin main', 'GIT_DIR=$X git push origin main']) assert.match(await here(command) ?? '', REFUSED, command);
-  // A folder that is not there may be made by the command: a push after it is unread. A cd in a message is no cd.
-  for (const command of ['cd /nonexistent/x && git push origin main', 'git -C /nonexistent push origin main', 'cd a && cd b && git push origin main']) assert.match(await here(command) ?? '', REFUSED, command);
+  // A folder that is not there may be made by the command: a push after it is unread, a cd of a commit message included (the commit runs in a call of its own).
+  for (const command of ['cd /nonexistent/x && git push origin main', 'git -C /nonexistent push origin main', 'cd a && cd b && git push origin main', 'git commit -m "cd foo" && git push origin main', `bash -cm "cd ${other.folder} && git push origin v9.0.0"`, `echo ' -m "'; cd ${other.folder} && git push origin v9.0.0`]) assert.match(await here(command) ?? '', REFUSED, command);
   mkdirSync(join(here.folder, 'my dir'));
-  for (const command of ['git commit -m "cd foo" && git push origin main', 'cd "my dir" && git push origin main']) assert.equal(await here(command), null, command);
-  // A cd of a message that substitutes a command is one.
-  assert.match(await here(`git commit -m "$(cd ${other.folder} && git push origin v9.0.0)"`) ?? '', REFUSED);
+  assert.equal(await here('cd "my dir" && git push origin main'), null);
   // A second operand or a redirect in place of the folder, behind builtin, command, if or !, and an env -C bundled or shortened.
   for (const command of [`builtin cd ${other.folder} x && git push origin v9.0.0`, `if cd ${other.folder} x; then git push origin v9.0.0; fi`, `cd 2>&1 ${other.folder} && git push origin v9.0.0`, `cd ${other.folder} <x y && git push origin v9.0.0`, `env --ch=${other.folder} git push origin v9.0.0`, `G"IT_DIR"=${other.folder}/.git git push origin v9.0.0`]) assert.match(await here(command) ?? '', REFUSED, command);
   // env -C and env --chdir run git in a folder, and a path too long to follow is not followed.
   for (const command of [`env -C ${other.folder} git push origin v9.0.0`, `env --chdir=${other.folder} git push origin v9.0.0`, `cd ${'a/'.repeat(5000)} && git push origin main`]) assert.match(await here(command) ?? '', REFUSED, command.slice(0, 80));
   // Common commands before a branch push read as no tag, and a cd's second operand, a quoted git or a bundle read as what they are.
-  for (const command of ['git fetch --quiet origin && git push origin main', 'git pull --autostash && git push origin main', 'git fetch --no-tags origin && git push origin main', 'git pull origin my-feature && git push origin my-feature', 'git commit -m "fix cd" && git push origin main', 'git commit -m "fix cd to a folder" && git push origin main', `cd "${join(other.folder, '..')}" 2>&1 && git push origin main`]) assert.equal(await here(command), null, command);
+  for (const command of ['git fetch --quiet origin && git push origin main', 'git pull --autostash && git push origin main', 'git fetch --no-tags origin && git push origin main', 'git pull origin my-feature && git push origin my-feature', 'git commit -m "fix cd" && git push origin main', `cd "${join(other.folder, '..')}" 2>&1 && git push origin main`]) assert.equal(await here(command), null, command);
   for (const command of ['cd "$(git rev-parse --show-toplevel)" /elsewhere && git push origin main', `g'i't -c user.name="a b" tag v2.0.0 && git push origin v2.0.0`, `git -c user.name="a b" 'tag' v2.0.0 && git push origin v2.0.0`, 'git bundle unbundle x.bundle && git push origin v2.0.0', 'git symbolic-ref refs/tags/v2.0.0 refs/heads/main && git push origin v2.0.0']) assert.match(await here(command) ?? '', REFUSED, command);
   // Many git directories name no more folders than the product of their count, so a long list is read at once.
   assert.match(await here(`git ${Array.from({ length: 18 }, (_, i) => `--git-dir=d${i}`).join(' ')} push origin main`) ?? '', REFUSED);

@@ -84,13 +84,9 @@ const GIT_ENV = /\bGIT_(?:DIR|WORK_TREE|COMMON_DIR)=((?:"[^"]*"|'[^']*'|[^\s"';&
 const TARGET = /^\s*(?:(?:-[A-Za-z@]+|--)\s+)*((?:"[^"]*"|'[^']*'|[^\s"'])*)/;
 const MOST = 64;
 const TOP = /(?<=^|[\s;&|(])"?\$\(git rev-parse --show-toplevel\)"?(?=[\s;&|)]|$)/g;
-// The text of a commit or pull request message (-m, --message, --title, --body) the text before a cd word is inside of: no command, so
-// no cd, unless it substitutes one ($( or a backtick).
-const MESSAGE = /(?:^|\s)(?:-[a-zA-Z]*m|--(?:message|title|body|notes|subject))(?:=|\s*)(["'])((?:(?!\1)[\s\S])*)$/;
-const isMessage = (before: string) => { const m = MESSAGE.exec(before); return m !== null && !/\$\(|`/.test(m[2]!); };
 // All the redirects of a cd's words ( 2>, <file ) are no operand.
 const REDIRECT = /\s*[0-9]*[<>]+\S*/g;
-// The words of cd, pushd and chdir the guard reads, over every cd of the command together: more than this are not read.
+// The words of cd, pushd and chdir, GIT_DIR and env -C the guard reads, over the whole command: more than this are not read.
 const MOST_TEXT = 4096;
 export function lookupFolders(command: string): { dirs: string[]; envs: string[] } | null {
   // CDPATH makes a relative cd lead elsewhere.
@@ -110,18 +106,18 @@ export function lookupFolders(command: string): { dirs: string[]; envs: string[]
   // The text without its quotes too, where that shows a word the quotes hid (c"d", GIT_D"IR"=); a quoted folder name alone does not.
   for (const text of count(stripped) > count(top) ? [top, stripped] : [top]) {
     for (const found of text.matchAll(CD)) {
-      if (isMessage(text.slice(0, found.index))) continue;
       const words = (found[1] ?? '').replace(REDIRECT, ' ');
       const operand = TARGET.exec(words);
       const target = operand?.[1] ?? '';
       // A second operand (zsh swaps it into the working folder's name) or an empty one that is no redirect is not placed.
-      const after = words.slice(operand?.[0].length ?? 0).trim();
+      const after = words.slice(operand?.[0].length ?? 0).replace(/["']/g, '').trim();
       read += words.length;
       if ((target === '' && /[^\s"']/.test(words)) || (after !== '' && !after.startsWith('#')) || /[$`\\]/.test(words) || read > MOST_TEXT || !add(target)) return null;
     }
     for (const [, value = ''] of [...text.matchAll(GIT_ENV), ...text.matchAll(ENV_CD)]) {
       envs.push(value);
-      if (!add(value)) return null;
+      read += value.length;
+      if (read > MOST_TEXT || !add(value)) return null;
     }
   }
   return { dirs, envs };
