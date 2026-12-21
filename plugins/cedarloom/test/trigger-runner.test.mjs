@@ -26,14 +26,15 @@ const issueEvent = (n, minutes, key = `o/r#${n}@${minutes}`) => ({ key, at: T(mi
 const pullEvent = (n, minutes) => ({ key: `o/r!${n}@${minutes}`, at: T(minutes).toISOString(), subject: { kind: 'pull-request', number: n, title: null, url: `https://github.com/o/r/pull/${n}` } });
 // The I/O of the triggers: the provider gives events whatever the cursor, as a replay would, or with strict those after it, as GitHub's do; the issues and pull requests read as
 // given; start records the run's run.started as startFlowRun does, and each start.
-const io = (events, { issue = {}, pull = {}, head = null, start = null, strict = false, history = () => null, room = { fits: true, line: '', room: null }, precheck = () => ({ status: 0, error: null }), startAt = null, changed = () => false } = {}) => {
+const io = (events, { issue = {}, pull = {}, trackers = [], head = null, start = null, strict = false, history = () => null, room = { fits: true, line: '', room: null }, precheck = () => ({ status: 0, error: null }), startAt = null, changed = () => false } = {}) => {
   const starts = [];
   return {
     starts,
     io: {
-      events: (capability, repo, event, filter, since) => (strict ? events.filter((e) => Date.parse(e.at) > Date.parse(since)) : events),
+      events: (capability, repo, event, filter, since) => { const list = typeof events === 'function' ? events(repo) : events; return strict ? list.filter((e) => Date.parse(e.at) > Date.parse(since)) : list; },
       issue: (repo, n) => ({ number: n, repo, state: 'OPEN', pullRequest: false, author: 'writer', association: 'MEMBER', body: 'Fix the thing.\n', title: `Issue ${n}`, labels: [{ name: 'bug' }], ...issue }),
       pull: (repo, n) => ({ number: n, state: 'OPEN', author: { login: 'watcher' }, body: 'A change.\n', headRefName: `feat/${n}-x`, baseRefName: 'main', isCrossRepository: false, labels: [], ...pull }),
+      trackers: () => trackers,
       head: () => head,
       history: () => history(),
       room: () => room,
@@ -43,7 +44,7 @@ const io = (events, { issue = {}, pull = {}, head = null, start = null, strict =
       start: (s) => {
         if (start) start(s);
         starts.push(s);
-        appendEvent(s.runId, { event: 'run.started', repo: s.repo, template: s.template, risk: s.risk, issue: s.issue, pr: null, branch: s.branch, taskKeys: s.taskKeys, trigger: s.trigger.name, dedupKey: s.trigger.dedupKey, ...(s.chain ? { parentRunId: s.chain.parentRunId, chainDepth: s.chain.depth } : {}) }, startAt ? { at: startAt() } : {});
+        appendEvent(s.runId, { event: 'run.started', repo: s.repo, template: s.template, risk: s.risk, issue: s.issue, pr: null, branch: s.branch, taskKeys: s.taskKeys, ...(s.tracker ? { tracker: s.tracker, ...(s.key ? { key: true } : {}) } : {}), trigger: s.trigger.name, dedupKey: s.trigger.dedupKey, ...(s.chain ? { parentRunId: s.chain.parentRunId, chainDepth: s.chain.depth } : {}) }, startAt ? { at: startAt() } : {});
       },
     },
   };
@@ -499,4 +500,44 @@ test('precheck runs: its exit status in the clone, and no process it started out
   runPrecheck(['sh', '-c', 'sleep 60 & echo $! > pid; exit 2'], dir);
   const pid = Number(readFileSync(join(dir, 'pid'), 'utf8'));
   assert.throws(() => process.kill(pid, 0));
+});
+
+// An issue event of the outside tracker home, whose number is n there.
+const trackerEvent = (home, n, minutes) => ({ key: `${home}#${n}@${minutes}`, at: T(minutes).toISOString(), subject: { kind: 'issue', number: n, title: null, url: `https://tracker.example/${home}/${n}` } });
+
+test('trigger runner outside tracker: its issue event starts one flow run in the mapped repository, a replay none, and its cursor moves apart from the repository\'s', () => {
+  const cfg = configure({ tracked: { enabled: true, trigger: 'issue.opened', flow: 'builtin/build' } }, { trustedAuthors: ['writer'] });
+  const trackers = [['o/tracker', { issues: 'github', repo: 'o/r' }], ['PROJ', { issues: 'jira', repo: 'o/r' }]];
+  const events = (home) => ({ 'o/r': [issueEvent(71, 3)], 'o/tracker': [trackerEvent('o/tracker', 72, 5)], PROJ: [trackerEvent('PROJ', 73, 6)] })[home];
+  const p = poll();
+  const { starts, io: given } = io(events, { trackers, issue: { editors: [] } });
+  fire(cfg, p, T(0), given);
+  assert.equal(starts.length, 0);
+  fire(cfg, p, T(10), given);
+  assert.deepEqual(starts.map((s) => [s.repo, s.issue, s.tracker, s.key, s.branch, s.taskKeys, s.trigger.dedupKey]), [
+    ['o/r', 71, undefined, undefined, 'cedarloom/tracked-71', ['o/r#71'], 'o/r#71@3'],
+    ['o/r', 72, 'o/tracker', undefined, 'cedarloom/tracked-o-tracker-72', ['o/tracker#72'], 'o/tracker#72@5'],
+    ['o/r', 73, 'PROJ', true, 'cedarloom/tracked-proj-73', ['proj#73'], 'PROJ#73@6'],
+  ]);
+  assert.deepEqual(['o/r', 'o/tracker', 'PROJ'].map((home) => triggerCursor(home, 'tracked', 'issue.opened')), [T(3), T(5), T(6)].map((t) => t.toISOString()));
+  fire(cfg, p, T(20), given);
+  assert.equal(starts.length, 3);
+  // A tracker's text counts by trustedAuthors alone: write access to the repository, an author outside the list or an editor outside it starts nothing, and its cursor passes the event.
+  for (const [minutes, user, issue] of [[11, { trustedAuthors: [] }, {}], [12, { trustedAuthors: ['writer'] }, { author: 'stranger' }], [13, { trustedAuthors: ['writer'] }, { editors: [{ author: 'stranger', association: 'NONE' }] }], [14, { trustedAuthors: ['writer'] }, { labels: [{ name: 'cl:session' }] }]]) {
+    const given = io((home) => (home === 'o/tracker' ? [trackerEvent('o/tracker', 20 + minutes, minutes)] : []), { trackers: [trackers[0]], issue: { editors: [], ...issue } });
+    fire(configure({ tracked: { enabled: true, trigger: 'issue.opened', flow: 'builtin/build' } }, user), p, T(30), given.io);
+    assert.equal(given.starts.length, 0, JSON.stringify([user, issue]));
+    assert.equal(triggerCursor('o/tracker', 'tracked', 'issue.opened'), T(minutes).toISOString());
+  }
+});
+
+test('trigger runner outside tracker holds: a trigger whose event the mapped tracker\'s provider does not report starts no run there, and the reason is logged once', () => {
+  const cfg = configure({ assigned: { enabled: true, trigger: 'issue.assigned', flow: 'builtin/build' } }, { trustedAuthors: ['writer'] });
+  const p = poll();
+  const { starts, io: given } = io((home) => (home === 'o/r' ? [issueEvent(74, 5)] : [trackerEvent('o/tracker', 75, 5)]), { trackers: [['o/tracker', { issues: 'gitlab', repo: 'o/r' }]], issue: { editors: [] } });
+  const said = [...fire(cfg, p, T(0), given), ...fire(cfg, p, T(10), given), ...fire(cfg, p, T(20), given)].filter((l) => l.includes('o/tracker trigger assigned'));
+  assert.deepEqual(starts.map((s) => [s.issue, s.tracker]), [[74, undefined]]);
+  assert.equal(said.length, 1);
+  assert.match(said[0], /held: the issues provider gitlab does not report issue\.assigned/);
+  assert.equal(triggerCursor('o/tracker', 'assigned', 'issue.assigned'), null);
 });
