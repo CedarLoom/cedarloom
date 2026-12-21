@@ -80,8 +80,9 @@
           "required": ["grade", "effort"],
           "additionalProperties": false,
           "properties": {
-            "grade": { "enum": ["fast", "standard", "frontier"] },
+            "grade": { "enum": ["fast", "standard", "frontier"], "description": "The grade, as a grade alone names it." },
             "effort": {
+              "description": "One effort, or a range [low, high], the lower first, of which a step starts at the low end.",
               "anyOf": [
                 { "enum": ["medium", "high", "xhigh", "max"] },
                 { "type": "array", "minItems": 2, "maxItems": 2, "items": { "enum": ["medium", "high", "xhigh", "max"] } }
