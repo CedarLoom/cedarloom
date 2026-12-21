@@ -2,7 +2,7 @@
 // existing file (a link or a file another process planted at a guessed name), then a rename puts it in place, so a reader sees the old
 // file or the whole new one. The temporary file is removed when anything fails. Node built-ins only.
 import { randomUUID } from 'node:crypto';
-import { closeSync, constants, fchmodSync, fstatSync, openSync, renameSync, rmSync, type Stats, writeFileSync } from 'node:fs';
+import { closeSync, constants, fchmodSync, fstatSync, fsyncSync, openSync, renameSync, rmSync, type Stats, writeFileSync } from 'node:fs';
 
 // mode is the new file's permissions (private by default). beforeRename gets the temporary file's stat after the write and runs
 // before the rename: it throws to refuse, and the target stays as it was.
@@ -19,6 +19,7 @@ export function writeFileAtomic(file: string, data: string | Uint8Array, { mode 
       // The umask filters the mode given to open, so set it on the descriptor.
       fchmodSync(fd, mode);
       writeFileSync(fd, data);
+      fsyncSync(fd);
     } finally { closeSync(fd); }
     beforeRename?.(stat);
     renameSync(tmp, file);

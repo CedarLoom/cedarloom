@@ -10,7 +10,7 @@
 //   status  prints the server's record and whether it answers now
 import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, openSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -47,7 +47,7 @@ const paths = (env: NodeJS.ProcessEnv) => {
 const readServer = (env: NodeJS.ProcessEnv): Server | null => {
   try { return JSON.parse(readFileSync(paths(env).server, 'utf8')) as Server; } catch { return null; }
 };
-const writeServer = (env: NodeJS.ProcessEnv, server: Server) => writeFileSync(paths(env).server, JSON.stringify(server, null, 2), { mode: 0o600 });
+const writeServer = (env: NodeJS.ProcessEnv, server: Server) => writeFileAtomic(paths(env).server, JSON.stringify(server, null, 2));
 // Replace the key file atomically with mode 600 so OpenCode's {file:...} reference never sees a missing or half-written file.
 function writeKey(p: ReturnType<typeof paths>, value: string) {
   mkdirSync(p.dir, { recursive: true, mode: 0o700 });
@@ -123,7 +123,7 @@ type Options = { gpus?: string[]; context?: number; signal?: AbortSignal };
 export async function up(model: string = DEFAULT_MODEL, env: NodeJS.ProcessEnv = process.env, options: Options = {}) {
   const p = paths(env), started = startTime(process.pid);
   mkdirSync(p.dir, { recursive: true, mode: 0o700 });
-  if (started) writeFileSync(p.up, JSON.stringify({ pid: process.pid, started }), { mode: 0o600 });
+  if (started) writeFileAtomic(p.up, JSON.stringify({ pid: process.pid, started }));
   try { return await start(model, env, options); } finally { rmSync(p.up, { force: true }); }
 }
 

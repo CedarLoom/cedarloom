@@ -312,7 +312,8 @@ function status(args: string[]) {
     if (!now) throw new Refused(`${file}: has no Status line`);
     const [line, was = '', date] = now;
     if (to === 'done' && !(['accepted', 'done'].includes(was.trim()) && date)) throw new Refused(`${slug} is ${was.trim()}: done takes an accepted cause, and keeps its accepted date`);
-    writeFileAtomic(file, `${text.slice(0, now.index)}- Status: ${to} ${to === 'done' ? date : today()}${text.slice(now.index + line.length)}`);
+    // The cause file keeps its mode: the folder may be shared with others.
+    writeFileAtomic(file, `${text.slice(0, now.index)}- Status: ${to} ${to === 'done' ? date : today()}${text.slice(now.index + line.length)}`, { mode: statSync(file).mode & 0o777 });
   });
   console.log(`${slug}: ${to}`);
 }

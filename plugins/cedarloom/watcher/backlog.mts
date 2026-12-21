@@ -353,7 +353,7 @@ function ledgerDir(root: string): string {
   }
   const hit = trackedAt(root, BASE);
   if (hit) throw new Refused(`${hit} is tracked`);
-  const allIgnored = () => ['inventory.json', 'inventory.partial.json', 'ledger.json', 'plan.json', 'proposals.json', 'applied.json', `inventory.json.${process.pid}.tmp`, `inventory.partial.json.${process.pid}.tmp`, `applied.json.${process.pid}.tmp`].every((name) => ignored(root, `${BASE}/${name}`));
+  const allIgnored = () => ['inventory.json', 'inventory.partial.json', 'ledger.json', 'plan.json', 'proposals.json', 'applied.json'].every((name) => ignored(root, `${BASE}/${name}`));
   if (!allIgnored()) {
     const exclude = resolve(root, git(root, 'rev-parse', '--git-path', 'info/exclude'));
     mkdirSync(dirname(exclude), { recursive: true });

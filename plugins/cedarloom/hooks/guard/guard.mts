@@ -22,7 +22,8 @@ try {
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }));
   // The newest failure, for the watcher's log and `cedarloom doctor` (core/state.mts stateFolder, which this file cannot import):
   // the owner learns of it without reading the agent's output. The call is refused whether or not it is written. A new file renamed
-  // over it, so the watcher never reads half of one and a link or pipe at its path is replaced, not followed.
+  // over it, so the watcher never reads half of one and a link or pipe at its path is replaced, not followed. It loads the shared helper only
+  // here: a guard whose module tree is broken still refuses, and then writes no record.
   try {
     const set = process.env['XDG_STATE_HOME'];
     const folder = join(set && isAbsolute(set) ? set : join(process.env['HOME'] || homedir(), '.local', 'state'), 'cedarloom', 'watcher');
