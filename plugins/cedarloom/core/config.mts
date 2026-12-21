@@ -40,7 +40,7 @@ import { HOURS, MERGE_HOURS } from './grade.mts';
 import { actionsOf, HOST_OPEN, limitsOf, NEEDS_HUMAN, needsHumanOf, PRIORITY, rankOf, REPO_LEVELS, sessionOf, SHARED, type Limits, type NeedsHuman, type Level, type Priority, type Watch as Watched } from '../shared/order.mts';
 import { mergeSelectRules, SELECT_SCHEMA, type LayeredRule, type SelectLayer } from './flow-select.mts';
 import { globMatcher } from './glob.mts';
-import { AT_NEVER, FLOW, FLOW_RANGES, GATE_FIELDS, looser, MAX_STEPS, MODEL_ROLES, MONITOR_ROLES, POINT_NAMES, POINTS, PROGRAM, RECHECKS, RISKS, POINT_STEP_KINDS, BATCH_RISKS, BUILTIN_TEMPLATES, TEMPLATE_ID, type Batch, type Conflict, type Flow, type MergeStep, type ModelFloor, type PointLayer, type PointStep, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
+import { AT_NEVER, FLOW, FLOW_RANGES, GATE_FIELDS, issueRisk, looser, MAX_STEPS, MODEL_ROLES, MONITOR_ROLES, POINT_NAMES, POINTS, PROGRAM, RECHECKS, RISKS, POINT_STEP_KINDS, BATCH_RISKS, BUILTIN_TEMPLATES, TEMPLATE_ID, type Batch, type Conflict, type Flow, type MergeStep, type ModelFloor, type PointLayer, type PointStep, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
 import { configHome, userFolder } from './state.mts';
 import { sameRepo } from '../shared/repository.mts';
 
@@ -2454,10 +2454,14 @@ function leftOut(project: string, env: Env = process.env): { result: Resolved; w
 export type OwnerLabels = Record<'removalOk' | 'planAccepted' | 'uncapped' | 'ready' | 'model' | 'effort' | 'vendor' | 'risk', string[]>;
 export const overrideLabel = (o: Pick<OwnerLabels, 'model' | 'effort' | 'vendor'>, name: string) => [...o.model, ...o.effort, ...o.vendor].some((prefix) => name.toLowerCase().startsWith(`${prefix}:`));
 export const riskLabel = (o: OwnerLabels, name: string) => o.risk.some((prefix) => name.toLowerCase().startsWith(`${prefix}:`));
-// The class an issue's labels give it: the highest risk label (<prefix>:<class>), critical without one or where the owner's labels are unread.
-export const labelClass = (o: OwnerLabels | null, labels: string[]): Risk => {
-  const found = labels.flatMap((l) => (o?.risk ?? []).map((p) => (l.toLowerCase().startsWith(`${p}:`) ? RISKS.indexOf(l.toLowerCase().slice(p.length + 1) as Risk) : -1))).filter((i) => i >= 0);
-  return found.length ? RISKS[Math.max(...found)]! : 'critical';
+// The classes an issue's risk labels (<prefix>:<class>) name, as indexes of RISKS.
+const riskIndexes = (o: OwnerLabels | null, labels: string[]) => labels.flatMap((l) => (o?.risk ?? []).map((p) => (l.toLowerCase().startsWith(`${p}:`) ? RISKS.indexOf(l.toLowerCase().slice(p.length + 1) as Risk) : -1))).filter((i) => i >= 0);
+// The class the guard judges a ready label at: the highest risk label, raised to the class the issue's Risk line names where a label gives less, critical without a risk label or where the owner's labels are unread. The
+// watcher's class is the Risk line's (elevated without one) over which a risk label counts, a lower one only where the watcher's login
+// added it, as the guard cannot see who did: so the guard never judges an issue lower than the watcher runs it.
+export const readyClass = (o: OwnerLabels | null, labels: string[], body: string): Risk => {
+  const found = riskIndexes(o, labels);
+  return found.length ? RISKS[Math.max(...found, RISKS.indexOf(issueRisk(body)))]! : 'critical';
 };
 // Whether a session may not add a label, its name in lower case.
 export const ownerOnlyLabel = (o: OwnerLabels, name: string) =>
