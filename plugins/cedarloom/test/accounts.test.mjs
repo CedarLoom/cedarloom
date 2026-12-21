@@ -175,6 +175,11 @@ test('accounts config picks the provider', async (t) => {
   // 3. Invalid accounts provider, project config, and local config are refused.
   const cfgBad = userCfg(join(root, 'bad-provider'), { accounts: { codex: 'cswap' } });
   assert.throws(() => resolveConfig({ project: null, skipProject: true, env: { XDG_CONFIG_HOME: cfgBad, PATH: bin } }), Refused);
+  // An extension's accounts provider is taken for any agent; a value of another form is not.
+  const cfgExt = userCfg(join(root, 'ext-provider'), { accounts: { codex: 'pool/acc' } });
+  assert.equal(resolveConfig({ project: null, skipProject: true, env: { XDG_CONFIG_HOME: cfgExt, PATH: bin } }).accounts.codex.provider, 'pool/acc');
+  const cfgExtBad = userCfg(join(root, 'ext-bad'), { accounts: { codex: 'Pool/acc/x' } });
+  assert.throws(() => resolveConfig({ project: null, skipProject: true, env: { XDG_CONFIG_HOME: cfgExtBad, PATH: bin } }), Refused);
   const cfgLocal = userCfg(join(root, 'local-bad'), { repos: { 'acme/app': { accounts: { claude: 'signed-in' } } } });
   assert.throws(() => resolveConfig({ project: null, repo: 'acme/app', skipProject: true, env: { XDG_CONFIG_HOME: cfgLocal, PATH: bin } }), Refused);
   const proj = join(root, 'proj');
@@ -229,18 +234,18 @@ test('worker runs on its own account', async (t) => {
     acct(7, { age: 3600, p5: 0, p7: 0, r7: NOW + 2 * H }),
     acct(8, { lines: null, p5: 0, p7: 0, r7: NOW + 2 * H }),
   );
-  assert.deepEqual(pickAccount('claude', pool, { claude: 'cswap' }, { model: 'opus', now: NOW }), { id: '2', active: false });
+  assert.deepEqual(pickAccount('claude', pool, { claude: 'cswap' }, { model: 'opus', now: NOW }), { id: '2', active: false, provider: 'cswap' });
   // Spreading concurrent starts: with 1 worker on slot 2 (4.5/2 = 2.25), slot 4 (3.0/1 = 3.0) wins.
-  assert.deepEqual(pickAccount('claude', pool, { claude: 'cswap' }, { model: 'opus', now: NOW, running: { 2: 1 } }), { id: '4', active: false });
+  assert.deepEqual(pickAccount('claude', pool, { claude: 'cswap' }, { model: 'opus', now: NOW, running: { 2: 1 } }), { id: '4', active: false, provider: 'cswap' });
   // With 1 worker on both slot 2 and slot 4, slot 2 (2.25) beats slot 4 (1.5).
-  assert.deepEqual(pickAccount('claude', pool, { claude: 'cswap' }, { model: 'opus', now: NOW, running: { 2: 1, 4: 1 } }), { id: '2', active: false });
+  assert.deepEqual(pickAccount('claude', pool, { claude: 'cswap' }, { model: 'opus', now: NOW, running: { 2: 1, 4: 1 } }), { id: '2', active: false, provider: 'cswap' });
   // Model-scoped weekly window at/over line disqualifies slot 2 for opus, but not for sonnet.
   const modelPool = usage(
     acct(1, { active: true, p7: 60, r7: NOW + 48 * H }),
     acct(2, { p7: 20, r7: NOW + 10 * H, models: { opus: { five: null, seven: { pct: 95, resetsAt: NOW + 10 * H } } } }),
   );
-  assert.deepEqual(pickAccount('claude', modelPool, { claude: 'cswap' }, { model: 'opus', now: NOW }), { id: '1', active: true });
-  assert.deepEqual(pickAccount('claude', modelPool, { claude: 'cswap' }, { model: 'sonnet', now: NOW }), { id: '2', active: false });
+  assert.deepEqual(pickAccount('claude', modelPool, { claude: 'cswap' }, { model: 'opus', now: NOW }), { id: '1', active: true, provider: 'cswap' });
+  assert.deepEqual(pickAccount('claude', modelPool, { claude: 'cswap' }, { model: 'sonnet', now: NOW }), { id: '2', active: false, provider: 'cswap' });
   // No look-ahead fallback past a 5-hour line: when active slot 1 is over its weekly line and slot 2 is past its 5h line (even resetting within 2h), pick returns null.
   const lookAheadPool = usage(
     acct(1, { active: true, p5: 10, p7: 98, r7: NOW + 48 * H }),
@@ -318,7 +323,7 @@ esac
   writeFileSync(brief, 'nudge-me\n');
 
   // plain.mts start with --account 2: runs plugin list, initial turn AND nudge resume through cswap run 2 --require-session -- with --settings and --plugin-dir, strips CLAUDE_CONFIG_DIR, disables profile cedarloom@cedarloom, and formats status.session.open.
-  const started = JSON.parse(execFileSync(process.execPath, [PLAIN, 'start', '--repo', clone, '--branch', 'feat/acc-2', '--base', 'main', '--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto', '--model', 'opus', '--account', '2', '--sandbox', 'none'], { env, encoding: 'utf8' }));
+  const started = JSON.parse(execFileSync(process.execPath, [PLAIN, 'start', '--repo', clone, '--branch', 'feat/acc-2', '--base', 'main', '--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto', '--model', 'opus', '--account', '2', '--accounts-provider', 'cswap', '--sandbox', 'none'], { env, encoding: 'utf8' }));
   let st = null;
   for (let i = 0; i < 60; i++) {
     st = JSON.parse(execFileSync(process.execPath, [PLAIN, 'status', started.job], { env, encoding: 'utf8' }));
@@ -351,7 +356,7 @@ esac
   // plain.mts continue with --account 4 runs through cswap run 4 --require-session --.
   const brief2 = join(root, 'brief2.md');
   writeFileSync(brief2, 'continued-work\n');
-  const cont = JSON.parse(execFileSync(process.execPath, [PLAIN, 'continue', started.job, '--agent', 'claude', '--permission-mode', 'auto', '--model', 'opus', '--account', '4', '--sandbox', 'none', '--brief-file', brief2], { env, encoding: 'utf8' }));
+  const cont = JSON.parse(execFileSync(process.execPath, [PLAIN, 'continue', started.job, '--agent', 'claude', '--permission-mode', 'auto', '--model', 'opus', '--account', '4', '--accounts-provider', 'cswap', '--sandbox', 'none', '--brief-file', brief2], { env, encoding: 'utf8' }));
   for (let i = 0; i < 60; i++) {
     st = JSON.parse(execFileSync(process.execPath, [PLAIN, 'status', cont.job], { env, encoding: 'utf8' }));
     if (st.status !== 'running') break;
@@ -364,25 +369,35 @@ esac
   execFileSync(process.execPath, [PLAIN, 'stop', cont.job], { env, encoding: 'utf8' });
 
   // Active slot refusal via workerSettings redacts cswap stderr (never leaks email).
-  const activeFail = spawnSync(process.execPath, [PLAIN, 'start', '--repo', clone, '--branch', 'feat/acc-1', '--base', 'main', '--brief-file', brief2, '--agent', 'claude', '--permission-mode', 'auto', '--account', '1', '--sandbox', 'none'], { env, encoding: 'utf8' });
+  const activeFail = spawnSync(process.execPath, [PLAIN, 'start', '--repo', clone, '--branch', 'feat/acc-1', '--base', 'main', '--brief-file', brief2, '--agent', 'claude', '--permission-mode', 'auto', '--account', '1', '--accounts-provider', 'cswap', '--sandbox', 'none'], { env, encoding: 'utf8' });
   assert.equal(activeFail.status, 2);
-  assert.match(activeFail.stderr, /cswap run 1 --require-session failed with exit status 1/);
+  assert.match(activeFail.stderr, /plugin list on account 1 of cswap failed with exit status 1/);
   assert.ok(!activeFail.stderr.includes('secret-active@example.com'), activeFail.stderr);
 
   // --account validation refusals (invalid slot, leading-dash flag injection, non-claude, sandbox srt before credentials).
   for (const [extra, pattern] of [
-    [['--agent', 'claude', '--account', '0', '--sandbox', 'none'], /usage: --account must be a positive account number/],
-    [['--agent', 'claude', '--account=-2', '--sandbox', 'none'], /usage: --account must be a positive account number/],
-    [['--agent', 'claude', '--account=--help', '--sandbox', 'none'], /usage: --account must be a positive account number/],
-    [['--agent', 'codex', '--account', '2', '--sandbox', 'none'], /usage: --account is for claude only/],
-    [['--agent', 'antigravity', '--account', '2', '--sandbox', 'none'], /usage: --account is for claude only/],
-    [['--agent', 'claude', '--account', '2', '--sandbox', 'srt'], /usage: --account requires --sandbox none, not srt/],
+    [['--agent', 'claude', '--account=-2', '--accounts-provider', 'cswap', '--sandbox', 'none'], /usage: --account must be an account id/],
+    [['--agent', 'claude', '--account=--help', '--accounts-provider', 'cswap', '--sandbox', 'none'], /usage: --account must be an account id/],
+    [['--agent', 'claude', '--account', '2', '--sandbox', 'none'], /usage: --account and --accounts-provider go together/],
+    [['--agent', 'claude', '--account', '2', '--accounts-provider', 'signed-in', '--sandbox', 'none'], /usage: accounts provider signed-in wraps no command/],
+    [['--agent', 'codex', '--account', '2', '--accounts-provider', 'cswap', '--sandbox', 'none'], /usage: --account is for claude only/],
+    [['--agent', 'antigravity', '--account', '2', '--accounts-provider', 'cswap', '--sandbox', 'none'], /usage: --account is for claude only/],
+    [['--agent', 'claude', '--account', '2', '--accounts-provider', 'cswap', '--sandbox', 'srt'], /usage: --account requires --sandbox none, not srt/],
   ]) {
     const r = spawnSync(process.execPath, [PLAIN, 'start', '--repo', clone, '--branch', 'feat/bad', '--base', 'main', '--brief-file', brief2, '--permission-mode', 'auto', ...extra], { env, encoding: 'utf8' });
     assert.equal(r.status, 2, `${extra.join(' ')}: ${r.stderr}`);
     assert.match(r.stderr, pattern, extra.join(' '));
   }
-  const contSrt = spawnSync(process.execPath, [PLAIN, 'continue', cont.job, '--agent', 'claude', '--permission-mode', 'auto', '--account', '2', '--sandbox', 'srt'], { env, encoding: 'utf8' });
+  // A slot cswap does not take refuses the start at its wrap.
+  const badSlot = spawnSync(process.execPath, [PLAIN, 'start', '--repo', clone, '--branch', 'feat/bad', '--base', 'main', '--brief-file', brief2, '--permission-mode', 'auto', '--agent', 'claude', '--account', '0', '--accounts-provider', 'cswap', '--sandbox', 'none'], { env, encoding: 'utf8' });
+  assert.equal(badSlot.status, 3, badSlot.stderr);
+  assert.match(badSlot.stderr, /refused start: accounts provider cswap wrap failed/);
+  // An extension's wrap that breaks core's schema refuses the start and names the provider.
+  installSessionProvider('console.log(JSON.stringify({ file: "relative", args: [] }));\n', { id: 'pool', provider: 'acc', capability: 'accounts', env });
+  const badWrap = spawnSync(process.execPath, [PLAIN, 'start', '--repo', clone, '--branch', 'feat/bad', '--base', 'main', '--brief-file', brief2, '--permission-mode', 'auto', '--agent', 'claude', '--account', 'a1', '--accounts-provider', 'pool/acc', '--sandbox', 'none'], { env, encoding: 'utf8' });
+  assert.equal(badWrap.status, 3, badWrap.stderr);
+  assert.match(badWrap.stderr, /refused start: accounts provider pool\/acc wrap failed: .*output failed schema/);
+  const contSrt = spawnSync(process.execPath, [PLAIN, 'continue', cont.job, '--agent', 'claude', '--permission-mode', 'auto', '--account', '2', '--accounts-provider', 'cswap', '--sandbox', 'srt'], { env, encoding: 'utf8' });
   assert.equal(contSrt.status, 2, contSrt.stderr);
   assert.match(contSrt.stderr, /usage: --account requires --sandbox none, not srt/);
 
@@ -391,7 +406,7 @@ esac
   const termScriptOut = join(root, 'term-script.path');
   writeFileSync(termLauncher, `#!/bin/sh\necho "$1" > ${JSON.stringify(termScriptOut)}\n/bin/sh "$1" &\n`, { mode: 0o755 });
   chmodSync(termLauncher, 0o755);
-  const termStarted = JSON.parse(execFileSync(process.execPath, [TERMINAL, 'start', '--repo', clone, '--branch', 'feat/term-2', '--base', 'main', '--brief-file', brief2, '--agent', 'claude', '--permission-mode', 'auto', '--model', 'opus', '--account', '2', '--terminal-command', JSON.stringify([termLauncher])], { env, encoding: 'utf8' }));
+  const termStarted = JSON.parse(execFileSync(process.execPath, [TERMINAL, 'start', '--repo', clone, '--branch', 'feat/term-2', '--base', 'main', '--brief-file', brief2, '--agent', 'claude', '--permission-mode', 'auto', '--model', 'opus', '--account', '2', '--accounts-provider', 'cswap', '--terminal-command', JSON.stringify([termLauncher])], { env, encoding: 'utf8' }));
   const runSh = readFileSync(readFileSync(termScriptOut, 'utf8').trim(), 'utf8');
   assert.ok(runSh.includes('unset CLAUDE_CONFIG_DIR'), runSh);
   assert.ok(runSh.includes(`exec '${join(bin, 'cswap')}' 'run' '2' '--require-session' '--'`), runSh);
@@ -500,6 +515,7 @@ console.log(JSON.stringify({ job: args[1], status: 'running', result: null }));
   assert.equal(spreadStarts.length, 2);
   assert.equal(spreadStarts[0][spreadStarts[0].indexOf('--account') + 1], '2');
   assert.equal(spreadStarts[1][spreadStarts[1].indexOf('--account') + 1], '4');
+  assert.equal(spreadStarts[0][spreadStarts[0].indexOf('--accounts-provider') + 1], 'cswap');
   assert.deepEqual(spread.jobs.map((j) => j.account), ['2', '4']);
 
   // Active slot 1 has highest pace (85/10 = 8.5/h vs slot 2 20/100 = 0.2/h): watcher omits --account so plain claude runs directly, while recording account '1'.
@@ -574,13 +590,13 @@ test('pick skips an account past its own line', () => {
     acct(2, { p5: 60, r5: NOW + 30 * 60_000, p7: 5, r7: NOW + 10 * H, lines: { fiveHour: 60, weekly: 95 } }),
     acct(3, { p5: 59, r5: NOW + 4 * H, p7: 40, r7: NOW + 24 * H, lines: { fiveHour: 60, weekly: 95 } }),
   );
-  assert.deepEqual(pickAccount('claude', withEligible, { claude: 'cswap' }, { model: 'opus', now: NOW }), { id: '3', active: false });
+  assert.deepEqual(pickAccount('claude', withEligible, { claude: 'cswap' }, { model: 'opus', now: NOW }), { id: '3', active: false, provider: 'cswap' });
 
   // Once account 2's 5-hour window has already reset (resetsAt <= now), effective 5-hour usage is 0% and it becomes eligible.
   const afterReset = usage(
     acct(2, { p5: 85, r5: NOW, lines: { fiveHour: 60, weekly: 95 } }),
   );
-  assert.deepEqual(pickAccount('claude', afterReset, { claude: 'cswap' }, { model: 'opus', now: NOW }), { id: '2', active: false });
+  assert.deepEqual(pickAccount('claude', afterReset, { claude: 'cswap' }, { model: 'opus', now: NOW }), { id: '2', active: false, provider: 'cswap' });
 });
 
 test('accounts: a cswap api-key account parses to kind api-key without windows, and a subscription account carries none', () => {

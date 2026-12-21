@@ -353,7 +353,8 @@ function runningByAccount(poll: Poll, agent: Agent): Record<string, number> {
   for (const j of held.values()) if (j.agent === agent && j.account) counts[j.account] = (counts[j.account] ?? 0) + 1;
   return counts;
 }
-// Picks the cswap account for a start or continue when the session provider supports --account and sandbox is none.
+// Picks the account for a start or continue through the agent's accounts provider when the session provider supports --account and
+// sandbox is none.
 export function pickedAccountOf(poll: Poll, candidate: Candidate, usage: Usage | undefined, caps: Capabilities): PickedAccount | null {
   if (!caps.account || poll.cfg.sandbox !== 'none' || usage?.state !== 'on') return null;
   const reading = usage.agents.find((h) => h.agent === candidate.agent);
@@ -364,9 +365,10 @@ export function pickedAccountOf(poll: Poll, candidate: Candidate, usage: Usage |
     running: runningByAccount(poll, candidate.agent),
   });
 }
-// Passes --account <n> only for a non-active picked account: cswap run <active> --require-session refuses by design, so an active
-// picked account runs plain claude directly while still recording its account id on the job for concurrent spreading.
-export const accountArgs = (picked: PickedAccount | null) => (picked && !picked.active ? ['--account', picked.id] : []);
+// Passes --account <id> and the accounts provider that picked it only for a non-active picked account: cswap run <active>
+// --require-session refuses by design, so an active picked account runs plain claude directly while still recording its account id
+// on the job for concurrent spreading.
+export const accountArgs = (picked: PickedAccount | null) => (picked && !picked.active ? ['--account', picked.id, '--accounts-provider', picked.provider] : []);
 // The section a brief gets, before its limits, when its run continues in the worktree of capped (cappedRun), or a flow run's step
 // continues its asked worker (queueFlowSteps). Its start head is the
 // capped run's, so its recheck also reads the commits that run pushed before its own review. merge: the base commit a conflict's new
