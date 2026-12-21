@@ -1269,15 +1269,32 @@ describe('the kaizen routes', () => {
       [grade]: 'acme-site-7-1: efficiency efficient (1, passed): Clean.\n',
     });
     expect(await send('GET', '/api/score/estimate?task=--help%2Fx%231')).toEqual(refused('task'));
-    expect(await send('POST', '/api/score', { task: '--help/x#1' })).toEqual(refused('task'));
+    expect(await send('POST', '/api/score', { tasks: ['--help/x#1'] })).toEqual(refused('tasks.0'));
     expect(ran).toEqual([]);
     expect(await send('GET', '/api/score/estimate?task=acme%2Fsite%237')).toEqual([200, estimate]);
     expect(ran).toEqual([dryRun]);
-    expect(await send('POST', '/api/score', { task: 'acme/site#7' })).toEqual([
+    expect(await send('POST', '/api/score', { tasks: ['acme/site#7'] })).toEqual([
       200,
       { output: 'acme-site-7-1: efficiency efficient (1, passed): Clean.\n' },
     ]);
     expect(ran).toEqual([dryRun, grade]);
+  });
+});
+
+describe('the score many routes', () => {
+  it('score many: lists the unscored tasks without grading, and grades several tasks in one command', async () => {
+    const unscored = { tasks: [{ task: 'acme/site#7', jobs: [], tokens: 0 }], tokens: 0 };
+    const { send, ran } = await served({
+      'cedarloom score --unscored --dry-run --json': JSON.stringify(unscored),
+      'cedarloom score acme/site#7 acme/site#9': 'acme/site#7: a: x efficient (1, passed): Clean.\n',
+    });
+    expect(await send('GET', '/api/score/unscored')).toEqual([200, unscored]);
+    expect(await send('POST', '/api/score', { tasks: [] })).toEqual(refused('tasks'));
+    expect(await send('POST', '/api/score', { tasks: ['acme/site#7', 'acme/site#9'] })).toEqual([
+      200,
+      { output: 'acme/site#7: a: x efficient (1, passed): Clean.\n' },
+    ]);
+    expect(ran).toEqual(['cedarloom score --unscored --dry-run --json', 'cedarloom score acme/site#7 acme/site#9']);
   });
 });
 

@@ -1909,7 +1909,7 @@ msgstr "Key numbers"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.section"
-msgstr "{section, select, tokens {Tune and scorer tokens} rates {Pass rate per day by scorer} failed {Failed runs} causes {Ranked causes} mishaps {Causes by Seen lines} proposals {Proposals} other {{section}}}"
+msgstr "{section, select, tokens {Tune and scorer tokens} rates {Pass rate per day by scorer} failed {Failed runs} causes {Ranked causes} mishaps {Causes by Seen lines} proposals {Proposals} unscored {Unscored tasks} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.chart"
@@ -1954,6 +1954,30 @@ msgstr "{input} input, {output} output, {cacheWrite} cache write"
 #. js-lingui-explicit-id
 msgid "ui.kaizen.tokens-unread"
 msgstr "{parts} ({unread, plural, one {# run unread} other {# runs unread}})"
+
+#. js-lingui-explicit-id
+msgid "ui.score.many.all"
+msgstr "Score all {count} shown (about {tokens} input tokens)"
+
+#. js-lingui-explicit-id
+msgid "ui.score.many.intro"
+msgstr "{count, plural, one {# finished task has no score.} other {# finished tasks have no score.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.score.many.none"
+msgstr "Every finished task in this filter has a score."
+
+#. js-lingui-explicit-id
+msgid "ui.score.many.pick"
+msgstr "Pick {task}"
+
+#. js-lingui-explicit-id
+msgid "ui.score.many.picked"
+msgstr "Score picked ({count}, about {tokens} input tokens)"
+
+#. js-lingui-explicit-id
+msgid "ui.score.many.state"
+msgstr "{state, select, scoring {Scoring…} scored {Scored} failed {Not graded} other {{state}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.score.open"

@@ -1909,7 +1909,7 @@ msgstr "Kennzahlen"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.section"
-msgstr "{section, select, tokens {Tokens für Tuning und Bewertung} rates {Bestehensquote je Tag nach Bewerter} failed {Nicht bestandene Läufe} causes {Gereihte Ursachen} mishaps {Ursachen nach Seen-Zeilen} proposals {Vorschläge} other {{section}}}"
+msgstr "{section, select, tokens {Tokens für Tuning und Bewertung} rates {Bestehensquote je Tag nach Bewerter} failed {Nicht bestandene Läufe} causes {Gereihte Ursachen} mishaps {Ursachen nach Seen-Zeilen} proposals {Vorschläge} unscored {Unbewertete Aufgaben} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.chart"
@@ -1954,6 +1954,30 @@ msgstr "{input} Eingabe, {output} Ausgabe, {cacheWrite} Cache-Schreibvorgänge"
 #. js-lingui-explicit-id
 msgid "ui.kaizen.tokens-unread"
 msgstr "{parts} ({unread, plural, one {# Lauf unlesbar} other {# Läufe unlesbar}})"
+
+#. js-lingui-explicit-id
+msgid "ui.score.many.all"
+msgstr "Alle {count} angezeigten bewerten (etwa {tokens} Eingabe-Tokens)"
+
+#. js-lingui-explicit-id
+msgid "ui.score.many.intro"
+msgstr "{count, plural, one {# abgeschlossene Aufgabe hat keine Bewertung.} other {# abgeschlossene Aufgaben haben keine Bewertung.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.score.many.none"
+msgstr "Jede abgeschlossene Aufgabe in diesem Filter hat eine Bewertung."
+
+#. js-lingui-explicit-id
+msgid "ui.score.many.pick"
+msgstr "{task} auswählen"
+
+#. js-lingui-explicit-id
+msgid "ui.score.many.picked"
+msgstr "Ausgewählte bewerten ({count}, etwa {tokens} Eingabe-Tokens)"
+
+#. js-lingui-explicit-id
+msgid "ui.score.many.state"
+msgstr "{state, select, scoring {Wird bewertet…} scored {Bewertet} failed {Nicht bewertet} other {{state}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.score.open"

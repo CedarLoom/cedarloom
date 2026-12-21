@@ -1,5 +1,5 @@
 // The improvement step of the kaizen skill, with features.kaizen on (docs/monitor.md#improvements). group runs the improve role's
-// first candidate as a child process to group the failures read prints by cause and records its tokens; rank decides which causes
+// first candidate as a child process to group by cause the failures read prints, except those of a mechanical cause, and records its tokens; rank decides which causes
 // qualify and ranks them; file files the proposals as one plan issue for the owner (plan.mts): it changes no file and opens no pull
 // request. report prints the ranked causes with their plans, whatever the switch.
 // Usage: node improve.mts read [--since <n>m|h|d | <date>] [--until <n>m|h|d | <date>]   (default: the last 7 days)
@@ -110,6 +110,11 @@ function failures(from: string, until: string, run: Run): Failure[] {
   ];
 }
 
+// The failure reasons of a cause no instruction controls (a gone folder, a GitHub outage, a stop, a cap): group sets such job failures
+// aside itself, as the model would leave them out, and calls no model when nothing else is left.
+const MECHANICAL = ['job folder gone', 'github 5xx', 'stopped', 'cap'];
+const mechanical = (f: Failure) => f.source === 'job' && MECHANICAL.includes(String((f['reason'] as { class?: unknown } | undefined)?.class));
+
 const isString = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
 
 // Every Markdown file under SURFACES in the plugin folder, sorted by path.
@@ -202,21 +207,22 @@ function withTranscripts(found: Failure[], env: Record<string, string | undefine
   });
 }
 
-// Groups the failures on the improve role's first candidate on a child agent (claude or codex), records the run's tokens as a group
+// Groups the failures other than mechanical ones on the improve role's first candidate on a child agent (claude or codex), records the run's tokens as a group
 // row in improvements.jsonl, and returns the checked causes that rank reads.
 export function group(
   found: { window?: unknown; failures: Failure[] },
   { env = process.env, cwd = process.cwd(), repo, run = runChild, now = () => new Date() }: { env?: Record<string, string | undefined>; cwd?: string; repo?: string; run?: (c: Candidate, prompt: string) => { text: string; tokens: Tokens | null }; now?: () => Date } = {},
 ): Cause[] {
-  if (!found.failures.length) return [];
+  const failures = found.failures.filter((f) => !mechanical(f));
+  if (!failures.length) return [];
   const role = resolveConfig({ project: cwd, skipProject: true, ...(repo === undefined ? {} : { repo }), env }).models.improve;
   const candidate = role.candidates.find((c) => Object.hasOwn(CHILD_ARGS, c.agent));
   if (!candidate) throw new Error(`models.improve names no candidate on ${Object.keys(CHILD_ARGS).join(' or ')}, the agents improve.mts group runs on`);
-  const { text, tokens } = run(candidate, groupPrompt(withTranscripts(found.failures, env), surfaceFiles()));
+  const { text, tokens } = run(candidate, groupPrompt(withTranscripts(failures, env), surfaceFiles()));
   mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
   // Each row after a line break, as scores.jsonl: a write a crash cut off stays a line of its own.
   appendFileSync(join(stateFolder(env), 'improvements.jsonl'), `\n${JSON.stringify({ at: now().toISOString(), kind: 'group', window: found.window ?? null, improve: candidate, tokens })}`);
-  return causesOf(parseCauses(text), new Set(found.failures.map((f) => f.run)));
+  return causesOf(parseCauses(text), new Set(failures.map((f) => f.run)));
 }
 
 // The causes of the model, checked against the failures they group: each names a surface of the plugin that exists, the runs of the

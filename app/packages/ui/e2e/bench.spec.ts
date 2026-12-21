@@ -299,7 +299,7 @@ test('Score action shows the estimated tokens and starts nothing until confirmed
   await panel.getByRole('button', { name: 'Run score', exact: true }).click();
   await expect(panel.getByText('acme-site-7-1: efficiency efficient (1, passed): Clean.')).toBeVisible();
   expect(estimated).toEqual(['task=acme%2Fsite%237', 'task=acme%2Fsite%237']);
-  expect(posted).toEqual([{ task: 'acme/site#7' }]);
+  expect(posted).toEqual([{ tasks: ['acme/site#7'] }]);
   await score.click();
   await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(score).toBeFocused();

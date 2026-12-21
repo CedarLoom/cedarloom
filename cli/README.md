@@ -531,13 +531,13 @@ Runs the plugin's `score.mts report` and prints the [rubric scores](https://gith
 - It reads `scores.jsonl` and `improvements.jsonl`.
 - A refusal of the script is printed and exits 1.
 
-### `cedarloom score <owner/repo#n> [--dry-run] [--json]`
+### `cedarloom score <owner/repo#n>... [--dry-run] [--json]` and `cedarloom score --unscored [--since <time>] [--repo <owner/repo>] [--dry-run] [--json]`
 
-Runs the plugin's `score.mts --task` and grades the jobs of one task, the issue or pull request, with the [rubric scorers](https://github.com/CedarLoom/cedarloom/blob/main/docs/monitor.md#rubric-scores): each ended Claude Code worker job of it in `tasks.jsonl`, at any age and without the sample, by each scorer not yet graded for it, appending its rows to `scores.jsonl`.
+Runs the plugin's `score.mts --task` and grades the jobs of each task named, the issue or pull request (up to 50), with the [rubric scorers](https://github.com/CedarLoom/cedarloom/blob/main/docs/monitor.md#rubric-scores): each ended Claude Code worker job of it in `tasks.jsonl`, at any age and without the sample, by each scorer not yet graded for it, appending its rows to `scores.jsonl`. `--unscored` takes in place of the list each finished task none of whose jobs has a row in `scores.jsonl`, since `--since` (`<number>` and `m`, `h` or `d`, or a date; 7 days back by default) and of `--repo` only where given.
 
-- It refuses while `features.judge` is off for the repository.
-- `--dry-run` calls no judge and prints each job with its scorers and the estimated input tokens, the prompt's characters over 4, and their sum.
-- `--json` prints the script's JSON: `task` with `jobs` (`job`, `scorers`, `tokens`) and `tokens` for a dry run, else `task` with `rows`, the rows it wrote.
+- A task refused while `features.judge` is off for its repository is reported as refused, and the others are graded.
+- `--dry-run` calls no judge and prints each task's jobs with their scorers and the estimated input tokens, the prompt's characters over 4, and their sum.
+- `--json` prints the script's JSON. For one task: `task` with `jobs` (`job`, `scorers`, `tokens`) and `tokens` for a dry run, else `task` with `rows`, the rows it wrote. For several tasks or `--unscored`: `tasks`, each of those objects or `task` with `error`, the refusal, and for a dry run `tokens`, the sum.
 
 ### `cedarloom improvements [--json] [--since <time>]`
 

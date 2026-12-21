@@ -695,6 +695,12 @@ export const MESSAGE_IDS = [
   'ui.score.empty',
   'ui.score.estimate',
   'ui.score.job',
+  'ui.score.many.all',
+  'ui.score.many.intro',
+  'ui.score.many.none',
+  'ui.score.many.pick',
+  'ui.score.many.picked',
+  'ui.score.many.state',
   'ui.score.open',
   'ui.score.session',
   'ui.settings.all',
@@ -1644,6 +1650,12 @@ export interface MessagePlaceholders {
   'ui.score.empty': 'task';
   'ui.score.estimate': 'task' | 'tokens';
   'ui.score.job': 'job' | 'scorers' | 'tokens';
+  'ui.score.many.all': 'count' | 'tokens';
+  'ui.score.many.intro': 'count';
+  'ui.score.many.none': never;
+  'ui.score.many.pick': 'task';
+  'ui.score.many.picked': 'count' | 'tokens';
+  'ui.score.many.state': 'state';
   'ui.score.open': never;
   'ui.score.session': never;
   'ui.settings.all': never;

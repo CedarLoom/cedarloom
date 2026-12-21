@@ -3688,6 +3688,59 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/score/unscored': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ScoreUnscored'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/score': {
     parameters: {
       query?: never;
@@ -3706,7 +3759,7 @@ export interface paths {
       };
       requestBody: {
         content: {
-          'application/json': components['schemas']['ScoreTaskInput'];
+          'application/json': components['schemas']['ScoreTasksInput'];
         };
       };
       responses: {
@@ -8561,8 +8614,21 @@ export interface components {
         pr: number | null;
       }[];
     };
-    ScoreTaskInput: {
-      task: string;
+    ScoreTasksInput: {
+      tasks: string[];
+    };
+    ScoreUnscoredInput: {
+      tasks: {
+        task: string;
+        jobs?: {
+          job: string | null;
+          scorers: string[];
+          tokens: number;
+        }[];
+        tokens?: number;
+        error?: string;
+      }[];
+      tokens: number;
     };
     ScoreEstimateInput: {
       task: string;
@@ -13571,8 +13637,21 @@ export interface components {
         pr: number | null;
       }[];
     };
-    ScoreTask: {
-      task: string;
+    ScoreTasks: {
+      tasks: string[];
+    };
+    ScoreUnscored: {
+      tasks: {
+        task: string;
+        jobs?: {
+          job: string | null;
+          scorers: string[];
+          tokens: number;
+        }[];
+        tokens?: number;
+        error?: string;
+      }[];
+      tokens: number;
     };
     ScoreEstimate: {
       task: string;

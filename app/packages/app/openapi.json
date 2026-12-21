@@ -4387,16 +4387,55 @@
         },
         "required": ["window", "tokens", "scorers", "failed"]
       },
-      "ScoreTaskInput": {
+      "ScoreTasksInput": {
         "type": "object",
         "properties": {
-          "task": {
-            "type": "string",
-            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+          "tasks": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+            }
           }
         },
-        "required": ["task"],
+        "required": ["tasks"],
         "additionalProperties": false
+      },
+      "ScoreUnscoredInput": {
+        "type": "object",
+        "properties": {
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "task": {
+                  "type": "string",
+                  "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+                },
+                "jobs": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "job": { "type": ["string", "null"] },
+                      "scorers": { "type": "array", "items": { "type": "string" } },
+                      "tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                    },
+                    "required": ["job", "scorers", "tokens"]
+                  }
+                },
+                "tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "error": { "type": "string" }
+              },
+              "required": ["task"]
+            }
+          },
+          "tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        "required": ["tasks", "tokens"]
       },
       "ScoreEstimateInput": {
         "type": "object",
@@ -13554,15 +13593,57 @@
         "required": ["window", "tokens", "scorers", "failed"],
         "additionalProperties": false
       },
-      "ScoreTask": {
+      "ScoreTasks": {
         "type": "object",
         "properties": {
-          "task": {
-            "type": "string",
-            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+          "tasks": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+            }
           }
         },
-        "required": ["task"],
+        "required": ["tasks"],
+        "additionalProperties": false
+      },
+      "ScoreUnscored": {
+        "type": "object",
+        "properties": {
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "task": {
+                  "type": "string",
+                  "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+                },
+                "jobs": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "job": { "type": ["string", "null"] },
+                      "scorers": { "type": "array", "items": { "type": "string" } },
+                      "tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                    },
+                    "required": ["job", "scorers", "tokens"],
+                    "additionalProperties": false
+                  }
+                },
+                "tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "error": { "type": "string" }
+              },
+              "required": ["task"],
+              "additionalProperties": false
+            }
+          },
+          "tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        "required": ["tasks", "tokens"],
         "additionalProperties": false
       },
       "ScoreEstimate": {
@@ -20249,11 +20330,29 @@
         }
       }
     },
+    "/api/score/unscored": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ScoreUnscored" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
     "/api/score": {
       "post": {
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ScoreTaskInput" } } }
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ScoreTasksInput" } } }
         },
         "responses": {
           "200": {
