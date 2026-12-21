@@ -12,7 +12,7 @@ import { hookFreeGit } from '../core/git.mts';
 import { help } from '../core/help.mts';
 import { ArtifactRefused, listRuns, readArtifact, readJournal, reduceRun, validateRunId, type RunState, type VerdictState } from '../core/journal.mts';
 import { freshness } from '../core/verdict.mts';
-import { cloneOf, loader, PULLS, watchEntries } from './common.mts';
+import { cloneOf, loader, NOTES, PULLS, watchEntries } from './common.mts';
 import { since } from './tasks.mts';
 import { escaped, printableJson } from './policy.mts';
 import { refOf } from './queue.mts';
@@ -24,6 +24,24 @@ class BadInput extends Error {}
 type Pulls = Record<string, { headRefOid?: unknown; baseRefName?: unknown }>;
 const readPulls = (): Pulls => {
   try { return (JSON.parse(readFileSync(PULLS, 'utf8')) as { pulls?: Pulls }).pulls ?? {}; } catch { return {}; /* none read: every head unknown */ }
+};
+// The watcher's newest line of each flow run (notes.json, keyed `<repo> flow run <runId>`): its text and time, by that key in lower
+// case; none where the file cannot be read.
+const readHolds = (): Map<string, { at: string; text: string }> => {
+  try { return new Map((JSON.parse(readFileSync(NOTES, 'utf8')) as { key: string; at: string; text: string }[]).map((n) => [n.key.toLowerCase(), { at: n.at, text: n.text }])); } catch { return new Map(); /* no line read: no hold known */ }
+};
+// What an open run waits for, null while one of its steps runs, for an ended run and for one with nothing known: its open gate (at
+// the head its pull request has, where the watcher saw one), else its unanswered question, else the watcher's line of it since its
+// last step ended, which names the hold of its next step.
+const waitingOf = (s: RunState, head: string | null, holds: Map<string, { at: string; text: string }>): { kind: 'gate' | 'question' | 'hold'; reason: string } | null => {
+  if (s.status !== 'open' || s.steps.some((t) => t.status === 'running')) return null;
+  const gate = Object.values(s.gates).filter((g) => g.status === 'open' && (head === null || g.headSha === head)).at(-1);
+  if (gate) return { kind: 'gate', reason: gate.reason ?? gate.summary ?? `${gate.kind} gate at ${gate.headSha}` };
+  const question = Object.values(s.questions).find((q) => q.status === 'open');
+  if (question) return { kind: 'question', reason: question.prompt };
+  const hold = holds.get(`${s.repo ?? ''} flow run ${s.runId}`.toLowerCase());
+  const since = s.steps.reduce((at, t) => Math.max(at, Date.parse(t.endedAt ?? '') || 0), Date.parse(s.startedAt ?? '') || 0);
+  return hold && Date.parse(hold.at) >= since ? { kind: 'hold', reason: hold.text } : null;
 };
 // The head commit of a run's pull request as the watcher last saw it (pulls.json), null for a run without a pull request or one not seen.
 const headShaOf = (pulls: Pulls) => (run: Pick<RunState, 'repo' | 'pr'>): string | null => {
@@ -100,9 +118,9 @@ const utcOpt = (at: string | null) => (at === null ? null : utc(at));
 
 // A run as list gives it: its reduced state's ID, task (its repository, outside tracker, issue and pull request), flow, current step
 // (the newest running one of an open run, else null), status, outcome, start and end, trigger, the run it follows and the flow chain it
-// is a link of with the flows still to run after it, agent, head commit, steps, claim, verdicts and gates, with timestamps normalized to UTC Z for the
-// JSON contract.
-const listed = (s: RunState, current: ReturnType<typeof currents>, headSha: (run: RunState) => string | null) => ({
+// is a link of with the flows still to run after it, agent, head commit, what it waits for (waitingOf), steps, claim, verdicts and gates, with
+// timestamps normalized to UTC Z for the JSON contract.
+const listed = (s: RunState, current: ReturnType<typeof currents>, headSha: (run: RunState) => string | null, holds: Map<string, { at: string; text: string }>) => ({
   runId: s.runId,
   repo: s.repo,
   tracker: s.tracker,
@@ -121,6 +139,7 @@ const listed = (s: RunState, current: ReturnType<typeof currents>, headSha: (run
   next: s.next,
   agent: s.agent,
   headSha: headSha(s),
+  waiting: waitingOf(s, headSha(s), holds),
   steps: s.steps.map((t) => ({ step: t.step, status: t.status, startedAt: utc(t.startedAt), endedAt: utcOpt(t.endedAt) })),
   claim: { ...s.claim, acquiredAt: utcOpt(s.claim.acquiredAt), releasedAt: utcOpt(s.claim.releasedAt) },
   verdicts: judged(s, current).map((v) => ({ ...v, recordedAt: utc(v.recordedAt) })),
@@ -138,7 +157,8 @@ function list(args: string[], out: (line: string) => void): number {
   const pulls = json ? readPulls() : {};
   const current = json ? currents(pulls) : () => () => null;
   const picked = runs.filter((r) => r.startedAt !== null && (r.status === 'open' || Date.parse(r.endedAt ?? '') >= from));
-  const shown = picked.map((r) => listed(r, current, headShaOf(pulls)));
+  const holds = json ? readHolds() : new Map<string, { at: string; text: string }>();
+  const shown = picked.map((r) => listed(r, current, headShaOf(pulls), holds));
   if (json) out(printableJson({ runs: shown, unreadable }));
   else {
     for (const [i, r] of shown.entries()) out(escaped(`${r.runId} ${r.status}: ${[ref({ ...picked[i]!, branch: null }), r.step === null ? null : `step ${r.step}`].filter((x) => x).join(', ')}`));

@@ -90,7 +90,7 @@ test('cli run list json: prints the reduced state of each open run, and with --s
   assert.deepEqual(JSON.parse(open.stdout), {
     runs: [{
       runId: 'j1', repo: 'o/r', tracker: null, issue: 5, pr: 9, template: 'builtin/build', risk: 'elevated', step: 'build', status: 'open',
-      outcome: null, startedAt: old, endedAt: null, trigger: null, parentRunId: null, chainOf: null, next: [], agent: null, headSha: null, steps: [{ step: 'build', status: 'running', startedAt: old, endedAt: null }],
+      outcome: null, startedAt: old, endedAt: null, trigger: null, parentRunId: null, chainOf: null, next: [], agent: null, headSha: null, waiting: null, steps: [{ step: 'build', status: 'running', startedAt: old, endedAt: null }],
       claim: { active: true, holder: 'owner', generation: 1, acquiredAt: old, releasedAt: null, state: 'taking', stage: null, taskKeys: [] },
       verdicts: [{ step: 'review', reviewer: 'claude opus high', verdict: 'pass', treeSha: 'b'.repeat(40), baseSha: 'c'.repeat(40), headSha: head, ruleHash: 'r1', recordedAt: old, current: null }],
       gates: { [`owner-${head}`]: { gateId: `owner-${head}`, kind: 'owner', status: 'open', headSha: head, openedAt: old, resolvedAt: null } },
@@ -101,6 +101,32 @@ test('cli run list json: prints the reduced state of each open run, and with --s
   assert.equal(since.status, 0, since.stderr);
   assert.deepEqual(JSON.parse(since.stdout).runs.map((r) => [r.runId, r.status, r.step]), [['j1', 'open', 'build'], ['j3', 'ended', null]]);
   assert.equal(cli('run', 'list', '--since', 'soon').status, 2);
+});
+
+test('cli run list waiting: an open run lists its open gate, its unanswered question or the watcher\'s hold of its next step, and null while a step runs', () => {
+  const head = 'a'.repeat(40);
+  const started = (jobId) => ({ at, event: 'run.started', repo: 'o/r', template: 'builtin/build', risk: 'elevated', issue: 5, pr: 9, branch: 'feat/5-x', taskKeys: ['o/r#5'], jobId });
+  const ran = [{ at, event: 'step.started', step: 'build', kind: 'skill' }, { at, event: 'step.ended', step: 'build', outcome: 'ok' }];
+  const { home, cli } = runs({
+    gate: [started('gate'), ...ran, { at, event: 'gate.opened', gateId: `owner-${head}`, kind: 'owner', headSha: head }],
+    question: [started('question'), ...ran, { at, event: 'question.asked', questionId: 'q1', prompt: 'Which base?' }],
+    held: [started('held'), ...ran],
+    stale: [started('stale'), ...ran],
+    running: [started('running'), { at, event: 'step.started', step: 'build', kind: 'skill' }, { at, event: 'question.asked', questionId: 'q1', prompt: 'Which base?' }],
+  });
+  writeFileSync(join(home, 'state', 'cedarloom', 'watcher', 'notes.json'), JSON.stringify([
+    { at: '2026-12-16T10:05:00.000Z', key: 'o/r flow run held', text: 'step review held: no slot free', hold: 'start' },
+    { at: '2026-12-16T09:00:00.000Z', key: 'o/r flow run stale', text: 'step build held: no slot free', hold: 'start' },
+  ]));
+  const out = cli('run', 'list', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(Object.fromEntries(JSON.parse(out.stdout).runs.map((r) => [r.runId, r.waiting])), {
+    gate: { kind: 'gate', reason: `owner gate at ${head}` },
+    question: { kind: 'question', reason: 'Which base?' },
+    held: { kind: 'hold', reason: 'step review held: no slot free' },
+    stale: null,
+    running: null,
+  });
 });
 
 test('cli run json: normalizes numeric-offset journal timestamps to UTC Z in reduced state', () => {
