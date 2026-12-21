@@ -44,10 +44,9 @@ jobs:
     concurrency:
       group: ${{ github.workflow }}-release-please
       cancel-in-progress: false
+    # The writes go through the App token; the job's own token only checks out.
     permissions:
-      contents: write
-      pull-requests: write
-      issues: write
+      contents: read
     steps:
       - id: app-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
