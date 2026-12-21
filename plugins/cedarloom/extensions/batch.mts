@@ -40,6 +40,9 @@ if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
     console.error(USAGE);
     process.exit(2);
   }
+  // An interrupt or the caller's timeout ends the extension's run, whose end removes its input file, which holds the judge's
+  // transcripts: this process waits for that end rather than leave the file.
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => { process.exitCode = 1; });
   try {
     console.log(JSON.stringify(await runBatch(name, await text(process.stdin))));
   } catch (e) {
