@@ -1147,6 +1147,8 @@ test('guard: a session writes neither the user config nor overrides.json, by she
     ['patch', { patchText: patch('Add File', ` ${config}`) }],
     ['patch', { patchText: `*** Begin Patch\n*** Update File:\t${config}  \n*** End Patch\n` }],
     ['apply_patch', { command: `*** Begin Patch\n\u0085*** Update File: ${config}\u0085\n*** End Patch\n` }],
+    // A header without a path does not swallow the next one.
+    ['patch', { patchText: `*** Begin Patch\n*** Add File: \r\n*** Update File: ${config}\r\n*** End Patch\n` }],
   ]) assert.match(await tool(name, input) ?? '', /refused a write of a file only the owner writes/, `${name} ${JSON.stringify(input)}`);
   // A patch is no shell command, so one of another file passes.
   assert.equal(await tool('apply_patch', { command: patch('Update File', 'notes.md') }), null);
