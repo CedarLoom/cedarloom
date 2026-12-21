@@ -1,7 +1,7 @@
 ---
 slug: /recommended-setup
 title: A recommended setup
-description: One forge setup that works well with CedarLoom, as an example: settings as code, a default branch ruleset, CI, CodeQL, dependency updates and releases.
+description: One forge setup that works well with CedarLoom, as an example: settings as code, a default branch ruleset with a merge queue, CI, CodeQL, dependency updates and releases.
 ---
 
 # A recommended setup
@@ -40,6 +40,7 @@ One ruleset on the default branch does most of the work:
 | Code scanning results (CodeQL) | a new security alert blocks the merge |
 | Linear history, squash merge only | one commit per pull request, easy to read and to revert |
 | Signed commits | every commit shows who made it |
+| Merge queue | ready pull requests are tested together on top of the latest default branch and merge in order, so nobody updates branches one by one |
 
 As ruleset JSON, the body of `POST /repos/{owner}/{repo}/rulesets`:
 
@@ -56,16 +57,20 @@ As ruleset JSON, the body of `POST /repos/{owner}/{repo}/rulesets`:
     { "type": "required_signatures" },
     { "type": "pull_request", "parameters": { "allowed_merge_methods": ["squash"], "required_approving_review_count": 0, "required_review_thread_resolution": true, "dismiss_stale_reviews_on_push": true, "require_code_owner_review": false, "require_last_push_approval": false } },
     { "type": "required_status_checks", "parameters": { "required_status_checks": [{ "context": "check" }], "strict_required_status_checks_policy": false } },
-    { "type": "code_scanning", "parameters": { "code_scanning_tools": [{ "tool": "CodeQL", "alerts_threshold": "errors_and_warnings", "security_alerts_threshold": "all" }] } }
+    { "type": "code_scanning", "parameters": { "code_scanning_tools": [{ "tool": "CodeQL", "alerts_threshold": "errors_and_warnings", "security_alerts_threshold": "all" }] } },
+    { "type": "merge_queue", "parameters": { "merge_method": "SQUASH", "grouping_strategy": "ALLGREEN", "max_entries_to_build": 5, "max_entries_to_merge": 5, "min_entries_to_merge": 1, "min_entries_to_merge_wait_minutes": 5, "check_response_timeout_minutes": 60 } }
   ]
 }
 ```
 
 The `code_scanning` rule needs CodeQL to run on the repository: leave it out where CodeQL covers none of its languages, or on a private repository without GitHub Code Security. A team with more than one maintainer sets `required_approving_review_count` to 1 or more, and `require_code_owner_review` where a `CODEOWNERS` file names owners. A second ruleset on all tags (`~ALL`) blocks moving or deleting a released tag.
 
+The merge queue is open to public repositories an organization owns, and to private ones on GitHub Enterprise Cloud; elsewhere, leave the `merge_queue` rule out. With the queue on, the CedarLoom watcher adds a green pull request to the queue instead of merging it ([Follow-ups](/reference/watcher/follow-ups)). Why the handbook uses one: [LandinHaus/handbook decisions](https://github.com/LandinHaus/handbook/tree/main/docs/decisions).
+
 ## Gate pull requests with CI
 
 - **One required job.** A job named `check` that needs every other job, runs with `if: always()` and fails when any of them failed or was cancelled, so the ruleset names one check that never goes stale. Without `if: always()` it would be skipped after a failure, and a skipped job counts as passed.
+- **Runs on `pull_request` and `merge_group`.** The merge queue tests each group of pull requests with the `merge_group` event, so a required workflow without it leaves the queue waiting.
 - **No path filter on the required workflow.** A skipped workflow leaves its check pending and blocks the merge; skip jobs inside it instead.
 - **Least privilege.** Each workflow starts with `permissions: {}`, each job asks for what it needs, and the default workflow token is read only.
 - **Pinned actions.** Every `uses:` names a full commit SHA, with the version as a comment, so a moved tag cannot change your build.
@@ -98,6 +103,7 @@ Most of this setup has a counterpart on the other forges. What CedarLoom itself 
 | Reviews, resolved threads | approval rules, "All threads must be resolved" | required approvals | minimum reviewers, comment resolution policy |
 | Signed commits | push rule "Reject unsigned commits" (Premium) | "Require signed commits" in branch protection | none |
 | Squash only | merge method and squash settings | allowed merge styles | merge type policy |
+| Merge queue | merge trains | none | none |
 | Code scanning | SAST templates in `.gitlab-ci.yml` | none built in | GitHub Advanced Security for Azure DevOps |
 | Dependency updates | Renovate | Renovate | Renovate, or Dependabot in a pipeline |
 | Protected releases | protected environments and tags | protected tags | environments with approvals and checks |

@@ -14,7 +14,7 @@ Here is an example. You want nobody to push straight to `main`. You set that up 
 
 | Your forge or team owns | Where it lives on GitHub | How CedarLoom works with it |
 |---|---|---|
-| Protecting the default branch | A ruleset: no deletion, no force push, changes through pull requests | Workers push their own branches and open pull requests. The watcher merges only a pull request GitHub calls `CLEAN`, never with `--admin` ([Principles](/principles#enforced-by-code-or-by-instructions)). |
+| Protecting the default branch | A ruleset: no deletion, no force push, changes through pull requests | Workers push their own branches and open pull requests. The watcher merges only a pull request GitHub calls `CLEAN`, never with `--admin`, and where your branch requires a merge queue it adds the pull request to the queue instead ([Principles](/principles#enforced-by-code-or-by-instructions)). |
 | Required checks | The ruleset's required status checks | The watcher waits for them to stay green before it merges. A failed check on its pull request starts a follow-up worker that fixes it ([Follow-ups](/reference/watcher/follow-ups)). |
 | Required reviews and code owners | The ruleset's pull request rule, `CODEOWNERS` | CedarLoom reviews each change before its pull request. That review adds to yours: an approval your ruleset asks for stays a person's. |
 | Signed commits, linear history, merge methods | Ruleset rules and repository settings | Unsigned commits on a pull request start a follow-up that signs them. Other rules show up at merge time ([CedarLoom/cedarloom#2575](https://github.com/CedarLoom/cedarloom/issues/2575)). |
