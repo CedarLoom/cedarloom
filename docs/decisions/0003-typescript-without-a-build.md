@@ -1,5 +1,7 @@
 # 0003: TypeScript that Node.js runs without a build
 
+Shipping the sources unbuilt is superseded by [0022](0022-one-built-plugin-per-host.md): users install one built plugin per host; the sources stay `.mts` that Node.js runs in development and the tests.
+
 ## Context
 
 The plugin's scripts run from an agent's plugin cache: hooks before tool calls and at session start, the watcher, the providers and the skill scripts. An agent installs a plugin as its folder and runs `node` on these files. Users should need nothing beyond Node.js.

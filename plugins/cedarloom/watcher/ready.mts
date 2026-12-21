@@ -1,11 +1,11 @@
 // The watcher's ready issues (docs/watcher/start-order.md#ready-issues), without I/O: which issues start a build worker, and the brief each
 // worker gets, with only the issue text whose author trusted(item) accepts.
 import { RISKS, type Risk } from '../core/flow.mts';
-import { UNKNOWN_EDITOR, type Editor, type Post } from '../providers/issues/contract.mts';
-import { SCRIPT } from '../providers/sandbox/devcontainer.mts';
-import { byAgent } from './thread.mts';
+import { UNKNOWN_EDITOR, type Editor, type Post } from '../providers/tracker/contract.mts';
+import { DEVCONTAINER_SCRIPT as SCRIPT } from '../providers/sandbox/registry.mts';
+import { byAgent } from '../core/thread.mts';
 import { ready, startsAfter } from '../skills/workflow/scripts/text.mts';
-import { SHARED, sourceOf, type Area } from './order.mts';
+import { SHARED, sourceOf, type Area } from '../shared/order.mts';
 import type { Labels } from '../core/config.mts';
 import { fnmatch } from './watch.mts';
 

@@ -1,11 +1,11 @@
 // A red default branch: its failed runs and their logs, the owner issue that names it, the flow run that repairs it and that run's
 // end, and its close once the branch is green again; and the owner issues of failed scheduled and deploy runs (pollWorkflows).
 import { runs } from '../providers/agent/contract.mts';
-import { type CiRun } from '../providers/repository/contract.mts';
+import { type CiRun } from '../providers/tracker/contract.mts';
 import { quote } from '../core/question.mts';
 import { budget } from '../core/registry.mts';
-import { authorLogin } from './precheck.mts';
-import { agentPost, byAgent } from './thread.mts';
+import { authorLogin } from '../core/precheck.mts';
+import { agentPost, byAgent } from '../core/thread.mts';
 import { adoptRed, failedStep, fenced, infraReruns, isRed, PAUSED, redTask, NOT_PASSED, stepLog, type DefaultHead, type Pr, type StepLog, type WorkflowRun } from './watch.mts';
 import { branchKey, COMMIT, type Config, key, labelsOf, log, type Memory, message, namesOf, note, noteHeld, type Poll, repositoryOf, own, trackerOf } from './common.mts';
 import { type RunState, readJournal, reduceRun } from '../core/journal.mts';

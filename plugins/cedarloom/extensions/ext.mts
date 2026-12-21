@@ -18,7 +18,7 @@ import { POINTS, type PointName } from '../core/flow.mts';
 import { help } from '../core/help.mts';
 import { withLock } from '../core/lock.mts';
 import { stateFolder } from '../core/state.mts';
-import { escaped, sh } from '../watcher/policy.mts';
+import { escaped, sh } from '../core/policy.mts';
 import { catalogStatus, DEFAULT_CATALOG, loadCatalog } from './catalog.mts';
 import { contributions, FULL_SHA, ID, isObject, manifestErrors, NAME, parseUrl, type Scheme } from './manifest.mts';
 import { escapeLines, runExtensionCommand, safeJson } from './run.mts';

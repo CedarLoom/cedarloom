@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { agent } from '../providers/agent/contract.mts';
-import { heldBy, resetOf, routed, snapshotOf, unpaused } from '../watcher/account-usage.mts';
+import { heldBy, resetOf, routed, snapshotOf, unpaused } from '../shared/account-usage.mts';
 import { accountsReport } from '../watcher/accounts-report.mts';
 import { codexHome } from './codex-home.mjs';
 import { initRepo } from './git-repo.mjs';

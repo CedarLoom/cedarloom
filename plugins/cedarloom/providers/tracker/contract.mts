@@ -1,0 +1,626 @@
+// The tracker contract (docs/decisions/0009-providers-by-capability.md): what a forge's repository and issue providers do. Each forge
+// folder beside this file holds the forge's repository.mts and issues.mts; REPOSITORY_PROVIDERS and ISSUE_PROVIDERS list them for the registry.
+//
+// The repository providers: branches, commits, pull requests, reviews and review threads, checks and CI runs, alerts, collaborators
+// and permissions, the authenticated user and the rate limits. A repository is a path the provider names and parses (parseRepository):
+// the caller keeps it as it is. Each operation throws the runner's error, with gh's stderr, on a failed call.
+//
+// The issue providers: issues, their labels and comments, their events and timelines,
+// and the issues that block one. ISSUE_PROVIDERS lists every implementation for the registry (github, plus experimental linear, jira,
+// gitlab, gitea, forgejo and azure). A repository is the provider's repository or tracker path (owner/repo, team key, project key, or
+// org/project/repo). A pull request's labels and comments are the repository provider's. With cached, supported REST reads use conditional ETag requests. Each operation throws on a failed call, with "HTTP 404" in the error on
+// missing labels or resources. A state is OPEN or CLOSED.
+import type { AnswerInput } from '../../core/question.mts';
+import type { HostedProvider, ProviderEnv, Support } from '../../core/registry.mts';
+import type { EventReader, TriggerEvent } from '../../core/trigger-events.mts';
+
+// One call of the provider's command line tool by its arguments and stdin: its stdout; a failed call throws with the tool's status,
+// stdout and stderr. GitHub's is gh. of: the runner of another provider's tool by its program name, under the same environment, limits
+// and stderr; a runner without it, as a test's, runs every tool.
+export type Run = ((args: string[], input?: string) => string) & { of?: (tool: string) => Run };
+
+// gh's variables, which GitHub's repository and issue providers share: it reads its token from GH_ENTERPRISE_TOKEN for a GitHub
+// Enterprise Server host, from GH_TOKEN for github.com and *.ghe.com (https://cli.github.com/manual/gh_help_environment).
+export const GH_ENV: ProviderEnv = {
+  token: (host) => (!host || /^(github\.com|[^:]+\.ghe\.com)(:\d+)?$/i.test(host) ? 'GH_TOKEN' : 'GH_ENTERPRISE_TOKEN'),
+  host: 'GH_HOST',
+  config: ['GH_CONFIG_DIR'],
+  repo: ['GH_REPO'],
+};
+
+// glab's variables, which GitLab's repository and issue providers share: one token for any host, plus GITLAB_SUBFOLDER for subpath instances (https://docs.gitlab.com/cli/).
+export const GL_ENV: ProviderEnv = { token: () => 'GITLAB_TOKEN', host: 'GITLAB_HOST', extra: ['GITLAB_SUBFOLDER'], config: ['GLAB_CONFIG_DIR'], repo: ['GITLAB_REPO'] };
+export const GITEA_ENV: ProviderEnv = { token: () => 'GITEA_TOKEN', host: 'GITEA_HOST', config: [], repo: [] };
+export const FORGEJO_ENV: ProviderEnv = { token: () => 'FORGEJO_TOKEN', host: 'FORGEJO_HOST', config: [], repo: [] };
+export const AZURE_ENV: ProviderEnv = { token: () => 'AZURE_DEVOPS_EXT_PAT', host: 'AZURE_DEVOPS_ORG_URL', config: ['AZURE_CONFIG_DIR'], repo: [] };
+
+// The trigger events each repository provider reports, which its triggerEvents reads.
+const GITHUB_REPOSITORY_EVENTS: readonly TriggerEvent[] = [
+  'pr.opened', 'pr.ready', 'pr.review-requested', 'pr.reviewed', 'pr.checks-failed', 'pr.checks-passed', 'pr.conflicted', 'pr.merged', 'pr.closed',
+  'release.published', 'workflow.completed', 'branch.pushed',
+];
+// Without pr.ready, pr.review-requested, pr.reviewed and the check events, which take a read per pull request there; pr.conflicted
+// where the open pull request list says it (Gitea's mergeable is false for a draft or a pending check too).
+const PULL_EVENTS: readonly TriggerEvent[] = ['pr.opened', 'pr.merged', 'pr.closed', 'branch.pushed'];
+const GITLAB_EVENTS: readonly TriggerEvent[] = [...PULL_EVENTS, 'pr.conflicted', 'release.published', 'workflow.completed'];
+const GITEA_EVENTS: readonly TriggerEvent[] = [...PULL_EVENTS, 'release.published'];
+const AZURE_EVENTS: readonly TriggerEvent[] = [...PULL_EVENTS, 'pr.conflicted', 'workflow.completed'];
+
+// The matrix rows of a repository provider beside its operations and events (docs/providers/matrix.md), each by its description.
+export const REPOSITORY_FEATURES = {
+  selfHosted: 'A self-hosted instance, through the host variable',
+  stacks: 'Stacked pull requests merge in order',
+  reviewBots: "A review bot's threads and comments are told apart",
+  sandboxPush: 'A worker in the srt sandbox pushes its branch',
+} as const;
+// The matrix rows of the rules branchRules reads, each by its description.
+export const BRANCH_RULES = {
+  signedCommits: 'Signed commits',
+  linearHistory: 'Linear history',
+  mergeMethods: 'Allowed merge methods',
+  requiredChecks: 'Required checks by name',
+  approvals: 'Required approving reviews',
+  codeOwners: 'Code owner review',
+  lastPushApproval: 'Approval after the last push',
+  resolvedThreads: 'Resolved review threads',
+  requiredReviewers: 'Required reviewers by file pattern',
+  commitPattern: 'Commit message pattern',
+  branchPattern: 'Branch name pattern',
+  pathLimits: 'File path, extension and size limits',
+  noDeletion: 'No branch deletion',
+  noForcePush: 'No force push',
+  bypass: 'Rules the acting identity bypasses are left out',
+} as const satisfies Record<Exclude<keyof BranchRules, 'bypassed' | 'other' | 'unread'> | 'bypass', string>;
+export type RepositoryRow = Exclude<keyof RepositoryProvider, keyof RepositoryLinks> | TriggerEvent | keyof typeof REPOSITORY_FEATURES | keyof typeof BRANCH_RULES;
+
+const GITLAB_DOCS = 'https://docs.gitlab.com/api/';
+const GITEA_API = 'https://gitea.com/swagger.v1.json';
+const FORGEJO_API = 'https://codeberg.org/swagger.v1.json';
+const AZURE_GIT = 'https://learn.microsoft.com/en-us/rest/api/azure/devops/git/';
+const PER_PULL = 'the host has it; the provider reads one list per kind, and this event takes a read per pull request';
+const STACKS = { level: 'unbuilt', note: 'no stack is recognized or merged in order', issue: 2519 } as const;
+const RULES_LATER = (note: string) => ({ level: 'unbuilt', note, issue: 2575 }) as const;
+const SANDBOX_PUSH = { level: 'unbuilt', note: "the srt sandbox sets git's credential helper for GitHub alone", issue: 2524 } as const;
+// The per-pull-request events each other host has, by the API page that shows it.
+const perPull = (pages: { ready: string; reviews: string; checks: string }): Partial<Record<RepositoryRow, Support>> => ({
+  'pr.ready': { level: 'unbuilt', note: PER_PULL, source: pages.ready, issue: 2521 },
+  'pr.review-requested': { level: 'unbuilt', note: PER_PULL, source: pages.reviews, issue: 2521 },
+  'pr.reviewed': { level: 'unbuilt', note: PER_PULL, source: pages.reviews, issue: 2521 },
+  'pr.checks-failed': { level: 'unbuilt', note: PER_PULL, source: pages.checks, issue: 2521 },
+  'pr.checks-passed': { level: 'unbuilt', note: PER_PULL, source: pages.checks, issue: 2521 },
+});
+const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Support>> => ({
+  ...perPull({ ready: api, reviews: api, checks: api }),
+  'pr.conflicted': { level: 'unbuilt', note: "the list's mergeable is false for a draft or a pending check too; a read per pull request tells them apart", source: api, issue: 2521 },
+  'workflow.completed': { level: 'unbuilt', note: 'the host lists Actions runs (/actions/runs), which headRuns already reads', source: api, issue: 2521 },
+  requiredReviewers: { level: 'host', note: 'CODEOWNERS requests reviews and requires none', source: 'https://docs.gitea.com/usage/code-owners' },
+  codeOwners: { level: 'host', note: 'CODEOWNERS requests reviews and requires none', source: 'https://docs.gitea.com/usage/code-owners' },
+  linearHistory: { level: 'host', note: 'no linear history rule (unverified)', source: api },
+  mergeMethods: RULES_LATER("the repository's allowed merge styles"),
+  lastPushApproval: { level: 'host', note: 'stale approvals can be dismissed on a push, which is no approval after the last push (unverified)', source: api },
+  resolvedThreads: { level: 'host', note: 'no rule requires resolved review threads (unverified)', source: api },
+  commitPattern: { level: 'host', note: 'no commit message rule (unverified)', source: api },
+  branchPattern: { level: 'host', note: 'no branch name rule (unverified)', source: api },
+  pathLimits: RULES_LATER('protected file patterns'),
+  bypass: RULES_LATER('the push and merge allowlists'),
+  testMerge: { level: 'host', note: 'no test merge commit of an open pull request (unverified)' },
+  rateLimits: { level: 'host', note: 'no rate limit endpoint; a 429 answer holds the calls' },
+  alerts: { level: 'host', note: 'no security alert API', source: api },
+  stacks: STACKS,
+  sandboxPush: SANDBOX_PUSH,
+});
+
+// The repository providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), the variables
+// of its CLI, the trigger events it reports and the matrix rows it does not support natively.
+export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>> = {
+  github: { experimental: false, guarded: true, env: GH_ENV, supportedEvents: GITHUB_REPOSITORY_EVENTS, support: {
+    stacks: { ...STACKS, source: 'https://docs.github.com/en/pull-requests/get-started/about-stacked-prs' },
+  } },
+  gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: GITLAB_EVENTS, support: {
+    ...perPull({ ready: `${GITLAB_DOCS}merge_requests/`, reviews: `${GITLAB_DOCS}merge_request_approvals/`, checks: `${GITLAB_DOCS}pipelines/` }),
+    mergeQueue: { level: 'emulated', note: 'reads whether the project has merge trains; one that has them gets no merge from the watcher' },
+    enqueuePullRequest: { level: 'unbuilt', note: 'merge trains (Premium) take a merge request by API', source: `${GITLAB_DOCS}merge_trains/`, issue: 2519 },
+    dequeuePullRequest: { level: 'unbuilt', note: 'merge trains (Premium) drop a merge request by API', source: `${GITLAB_DOCS}merge_trains/`, issue: 2519 },
+    requiredReviewers: { level: 'unbuilt', note: 'Code Owners approval on a protected branch (Premium)', source: 'https://docs.gitlab.com/user/project/codeowners/', issue: 2522 },
+    requiredChecks: { level: 'emulated', note: 'a required pipeline shows in the merge state, not as named checks' },
+    linearHistory: { level: 'emulated', note: "the project's fast-forward merge method" },
+    mergeMethods: RULES_LATER("the project's merge method and squash option"),
+    lastPushApproval: RULES_LATER('the approval setting that removes approvals on a push'),
+    pathLimits: RULES_LATER("the push rule's file name pattern and largest file"),
+    bypass: { level: 'host', note: 'protected branches name who may push and merge; no rule has a bypass list' },
+    rateLimits: { level: 'host', note: 'limits come in response headers alone; a 429 answer holds the calls' },
+    activeWorkflows: { level: 'emulated', note: "a project's pipeline counts as its one workflow" },
+    stacks: { ...STACKS, source: 'https://docs.gitlab.com/user/project/merge_requests/reviews/stacked_merge_requests/' },
+    sandboxPush: SANDBOX_PUSH,
+  } },
+  gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: GITEA_EVENTS, support: {
+    ...GITEA_REPOSITORY_SUPPORT(GITEA_API),
+    enqueuePullRequest: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
+    dequeuePullRequest: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
+    mergeQueue: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
+  } },
+  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: GITEA_EVENTS, support: {
+    ...GITEA_REPOSITORY_SUPPORT(FORGEJO_API),
+    mergeQueue: { level: 'host', note: 'no merge queue', source: FORGEJO_API },
+    enqueuePullRequest: { level: 'host', note: 'no merge queue', source: FORGEJO_API },
+    dequeuePullRequest: { level: 'host', note: 'no merge queue', source: FORGEJO_API },
+  } },
+  azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: AZURE_EVENTS, support: {
+    ...perPull({ ready: `${AZURE_GIT}pull-requests/get-pull-requests?view=azure-devops-rest-7.1`, reviews: `${AZURE_GIT}pull-request-reviewers/list?view=azure-devops-rest-7.1`, checks: `${AZURE_GIT}pull-request-statuses/list?view=azure-devops-rest-7.1` }),
+    'release.published': { level: 'host', note: 'Azure Repos has no releases' },
+    latestRelease: { level: 'host', note: 'Azure Repos has no releases' },
+    mergeQueue: { level: 'host', note: 'no merge queue' },
+    enqueuePullRequest: { level: 'host', note: 'no merge queue' },
+    dequeuePullRequest: { level: 'host', note: 'no merge queue' },
+    requiredReviewers: { level: 'unbuilt', note: 'the automatically included reviewers policy takes path filters', source: 'https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops', issue: 2522 },
+    codeOwners: { level: 'unbuilt', note: 'the automatically included reviewers policy takes path filters', source: 'https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops', issue: 2522 },
+    signedCommits: { level: 'host', note: 'no commit signature verification (unverified)' },
+    linearHistory: { level: 'emulated', note: 'a merge type policy without basic merge or semi-linear merge' },
+    commitPattern: { level: 'host', note: 'no commit message policy (unverified)' },
+    branchPattern: { level: 'host', note: 'no branch name policy (unverified)' },
+    pathLimits: RULES_LATER('the repository policies for file size and path length'),
+    noDeletion: RULES_LATER('branch security permissions'),
+    noForcePush: RULES_LATER('branch security permissions'),
+    bypass: RULES_LATER('the bypass policies permission'),
+    commitVerifications: { level: 'host', note: 'no commit signature verification; each commit reads unverified (unverified)' },
+    pullRequestLabelEvents: { level: 'host', note: 'a pull request label keeps no history, as far as the labels API shows (names alone; unverified), so a cap stop is not lifted by its label and a reply resumes no question', source: `${AZURE_GIT}pull-request-labels/list?view=azure-devops-rest-7.1` },
+    alerts: { level: 'unbuilt', note: 'Advanced Security (an add-on) lists alerts', source: 'https://learn.microsoft.com/en-us/rest/api/azure/devops/advancedsecurity/alerts/list?view=azure-devops-rest-7.2', issue: 2523 },
+    rateLimits: { level: 'emulated', note: 'from the rate limit headers of earlier answers' },
+    teamSlug: { level: 'emulated', note: "a team's id stands for its slug" },
+    stacks: STACKS,
+    sandboxPush: SANDBOX_PUSH,
+  } },
+};
+
+// A web page of a repository: an issue, a pull request, a CI run, a commit, the checks of a commit, or a security alert by its kind
+// (dependabot, code-scanning, secret-scanning) and number.
+export type Page = { kind: 'issue' | 'pullRequest' | 'run'; number: number } | { kind: 'commit' | 'checks'; sha: string } | { kind: 'alert'; alert: string; number: number };
+
+// A ruleset: its target (branch, tag, push), whether it is enforced (active), whether the authenticated user can always bypass it or
+// is exempt from it (bypassed), the refs it covers and leaves out by the provider's patterns, and its rule types.
+export type Ruleset = { target: string; active: boolean; bypassed: boolean; include: string[]; exclude: string[]; rules: string[] };
+
+// A team a branch's pull request rule requires as reviewer, by its id, for the files that match one of patterns.
+export type RequiredReviewer = { patterns: string[]; team: number };
+
+// A commit message or branch name rule: the name must (or, negate, must not) match pattern by operator.
+export type RulePattern = { operator: 'starts_with' | 'ends_with' | 'contains' | 'regex'; pattern: string; negate: boolean };
+// The rules a branch enforces on the identity that reads them, in provider-neutral form. mergeMethods: null allows every method.
+// pathLimits: the restricted file paths (globs) and extensions, the longest path and largest file in bytes. A rule of a ruleset the
+// identity always bypasses is left out, the ruleset named in bypassed; other names rule types with no field here, unread what the
+// identity may not read (on GitHub, classic branch protection without Administration read), so a gap never reads as no rule.
+export type BranchRules = {
+  signedCommits: boolean; linearHistory: boolean; mergeMethods: ('merge' | 'squash' | 'rebase')[] | null;
+  requiredChecks: string[]; approvals: number; codeOwners: boolean; lastPushApproval: boolean; resolvedThreads: boolean;
+  requiredReviewers: RequiredReviewer[]; commitPattern: RulePattern[]; branchPattern: RulePattern[];
+  pathLimits: { paths: string[]; extensions: string[]; maxPathLength: number | null; maxFileSize: number | null };
+  noDeletion: boolean; noForcePush: boolean; bypassed: string[]; other: string[]; unread: string[];
+};
+// A branch without rules, which each provider's read fills in.
+export const noRules = (): BranchRules => ({
+  signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false,
+  resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null },
+  noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [],
+});
+
+// Whether treeBlobs lists path for name: its last segment is name in any case, or holds a character outside ASCII, which a checkout that
+// folds names may open as name.
+export const mayBeNamed = (path: string, name: string): boolean => {
+  const segment = path.split('/').at(-1) ?? '';
+  return segment.toLowerCase() === name.toLowerCase() || /[^\x00-\x7f]/.test(segment);
+};
+
+// A file of a comparison: its path, and the path it was renamed or copied from (else null); its status (added, removed, modified,
+// renamed, copied, changed); its added lines; its diff, null where the provider shows none (a binary file, say).
+export type ComparedFile = { path: string; previousPath: string | null; status: string; additions: number; patch: string | null };
+
+// An unresolved review thread by its opening comment: comment its id, null where unreadable; bot whether a bot wrote it; author a
+// login (a bot's as <slug>[bot]); path and line where it sits, left where that line is on the base's side of the diff (a removed line); outdated once the code moved; answeredBy the login of its last reply
+// where that reply carries the agent line, else null.
+// A review comment with its thread (the id of the thread's opening comment); bot whether a bot wrote it; path, line and commit the file,
+// line and commit it was written on, each null where the forge names none.
+export type ReviewComment = Post & { thread: string; bot: boolean; path: string | null; line: number | null; commit: string | null };
+export type Thread = { id: string; comment: string | null; bot: boolean; author: string | null; path: string; line: number | null; left?: true; outdated: boolean; url: string; body: string; answeredBy: string | null };
+// A label added to (labeled) or removed from (unlabeled) a pull request, by the label's name, and when.
+export type LabelEvent = { event: 'labeled' | 'unlabeled'; label: string; at: string };
+
+// A CI run: its workflow (pipeline) by name, file path and id; what started it (push, pull_request, schedule, ...); its status (queued,
+// in_progress, completed) and once completed its conclusion (success, failure, cancelled, skipped, timed_out, startup_failure, ...);
+// its attempt, from 1; the commit and repository it ran for (headRepository null where that was deleted); its creation and last
+// update, and its page.
+export type CiRun = { id: number; name: string; path: string; workflowId: number; event: string; status: string; conclusion: string | null; attempt: number; headSha: string; headRepository: string | null; createdAt: string; updatedAt: string; url: string };
+// A job of a run and its steps, each with its conclusion and times, null before they are set.
+export type RunStep = { name: string; conclusion: string | null; startedAt: string | null; completedAt: string | null };
+export type RunJob = { id: number; name: string; conclusion: string | null; startedAt: string | null; completedAt: string | null; steps: RunStep[] };
+
+// The kinds of security alert, and an open alert of a kind: severity (low, medium, high, critical; null for none, as a code quality
+// finding or a secret has); for a dependency alert the package, its ecosystem, the manifest that names it and the first patched
+// version, else null. Each value is the provider's text, unchecked.
+export const ALERT_KINDS = ['dependabot', 'code-scanning', 'secret-scanning'] as const;
+export type AlertKind = (typeof ALERT_KINDS)[number];
+export type SecurityAlert = { number: number; severity: string | null; ecosystem: string | null; package: string | null; manifest: string | null; patched: string | null };
+
+// A check of a commit: its name and the workflow (pipeline) whose run reports it, '' for a check outside one and null for a commit
+// status, which the name alone tells apart; its state, pending or completed, and once completed its conclusion: SUCCESS, SKIPPED,
+// NEUTRAL, FAILURE, TIMED_OUT, STARTUP_FAILURE, ERROR, CANCELLED, ACTION_REQUIRED or STALE, null while pending. runId: the CI run
+// that reports it, null for none; startedAt and completedAt: ISO times, '' where the provider gives none; url: the check's page; by:
+// who wrote it, an account's login or app/<slug> for an app, null where the read does not say.
+export type Check = { name: string; workflow: string | null; state: 'pending' | 'completed'; conclusion: string | null; runId: number | null; startedAt: string; completedAt: string; url: string; by: string | null };
+// The combined state of a commit's checks: SUCCESS, FAILURE, ERROR, PENDING or EXPECTED; null for a commit without checks.
+export type CheckState = string | null;
+
+// An open pull request, as the watcher reads it. author: an app's login is app/<slug>, null for a deleted account. mergeable:
+// MERGEABLE, CONFLICTING or UNKNOWN; mergeStateStatus: the provider's merge state (CLEAN, BLOCKED, BEHIND, DIRTY, ...);
+// reviewDecision: APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED, or '' when no review is required. checks: the first 100 checks of
+// its head.
+export type OpenPullRequest = {
+  number: number; url: string; title: string; headRefName: string; headRefOid: string; baseRefName: string; isDraft: boolean; isCrossRepository: boolean;
+  labels: { name: string }[]; mergeable: string; mergeStateStatus: string; checks: Check[]; createdAt: string; updatedAt: string;
+  reviewDecision: string; author: { login: string } | null;
+};
+
+// An open pull request with the paths of its first 100 files and its count of changed files.
+export type ListedPullRequest = OpenPullRequest & { files: { path: string }[]; changedFiles: number };
+// A pull request found by its state, head or author: url its page; closedAt null while open.
+export type PullRequestRef = { number: number; title: string; url: string; headRefName: string; headRefOid: string; isCrossRepository: boolean; labels: { name: string }[]; createdAt: string; closedAt: string | null };
+
+// One pull request: url its page; state OPEN, CLOSED or MERGED; author, reviewDecision as OpenPullRequest's; autoMerge: whether auto-merge is on;
+// closedAt, mergedAt (ISO times) and mergeCommit (its sha) null until then.
+export type PullRequest = {
+  number: number; url: string; state: string; author: { login: string } | null; body: string; headRefName: string; headRefOid: string; baseRefName: string; isDraft: boolean; isCrossRepository: boolean;
+  labels: { name: string }[]; mergeStateStatus: string; reviewDecision: string; autoMerge: boolean; createdAt: string; closedAt: string | null; mergedAt: string | null; mergeCommit: string | null;
+};
+
+// A repository an owner owns: its owner/repo name, whether it is archived or a fork, and the authenticated user's permission on it
+// (ADMIN, MAINTAIN, WRITE, TRIAGE, READ), null where it has none.
+export type OwnedRepository = { nameWithOwner: string; isArchived: boolean; isFork: boolean; viewerPermission: string | null };
+
+// A repository's default branch: its name; its newest commit with the combined state of its checks and its newest 100 commits, newest
+// first, each with whether an app authored it (bot); and the text of each file asked at its head: null for a missing file, false
+// for one that is there but cannot be read as text (binary or too large).
+export type DefaultBranch = { name: string; head: { oid: string; state: CheckState; history: { oid: string; bot: boolean }[] } | null; files: (string | null | false)[] };
+
+// A repository's open pull requests read with its default branch: their count (null where the answer gives none), the newest list
+// of them (null where none was asked or given), and the default branch's newest commit with the combined state of its checks, null
+// for a repository with no commits.
+export type OpenPullRequests = { count: number | null; prs: OpenPullRequest[] | null; head: { oid: string; state: CheckState } | null };
+
+// The provider's links, which need no call: they read the provider's host from the environment at each call.
+export type RepositoryLinks = {
+  // The link of a page of repo, and the URL git clones repo from.
+  webUrl(repo: string, page: Page): string;
+  cloneUrl(repo: string): string;
+  // The line in a pull request body that closes issue n of repo on merge (GitHub: `Closes owner/repo#n`).
+  closingLine(repo: string, n: number): string;
+  // The repository an origin URL names on the provider's host; undefined for another host, a local path or a URL that names none.
+  parseRepository(url: string): string | undefined;
+  // The repository and the issue, pull request or CI run a link on the provider's host names, as the provider returns one (a run's
+  // link may go on to one of its pages); undefined for any other link.
+  parseWebUrl(url: string): { repo: string; kind: 'issue' | 'pullRequest' | 'run'; number: number } | undefined;
+};
+
+export type RepositoryProvider = RepositoryLinks & {
+  // The authenticated user: its login, and the permission (ADMIN, MAINTAIN, WRITE, TRIAGE, READ) it has on repo.
+  login(): string;
+  viewerPermission(repo: string): string;
+  // A login's permission on repo, as the REST API's legacy one: admin, write (maintain reads as write), read or none.
+  permission(repo: string, login: string): string;
+  // The logins of repo's admins, of a team's members, and a team's slug by its id in the organization of that id.
+  admins(repo: string): string[];
+  teamMembers(org: string, team: string): string[];
+  teamSlug(orgId: number, team: number): string;
+  // The type (User or Organization) and id of repo's owner.
+  ownerAccount(repo: string): { type: string; id: number };
+  // The core and GraphQL rate limits; GitHub does not count this read.
+  rateLimits(): Record<'core' | 'graphql', { limit: number; remaining: number; reset: number }>;
+
+  // Whether the authenticated user is an admin of repo, and its default branch; and its rulesets, without one deleted while they are read.
+  repository(repo: string): { admin: boolean; defaultBranch: string };
+  rulesets(repo: string): Ruleset[];
+  // The rules branch enforces on the authenticated identity; on GitHub, by its rulesets and classic branch protection both.
+  branchRules(repo: string, branch: string): BranchRules;
+  // The tag of repo's newest release, null where it has none.
+  latestRelease(repo: string): string | null;
+  // The tip of branch, which must exist, and its head, null where the branch does not exist.
+  branchTip(repo: string, branch: string): string;
+  branchHead(repo: string, branch: string): string | null;
+  // A commit's message and committer date (null where the provider names none), its committer date and its parents.
+  commit(repo: string, sha: string): { message: string; date: string | null };
+  commitDate(repo: string, sha: string): string;
+  commitParents(repo: string, sha: string): string[];
+  // How head compares with base (ahead, behind, identical, diverged), onePage: listing one commit of it; and the files of that
+  // comparison, null where GitHub gives none.
+  compareStatus(repo: string, base: string, head: string, onePage: boolean): string;
+  comparedFiles(repo: string, base: string, head: string): ComparedFile[] | null;
+  // The paths of the files of ref's tree, and the symbolic links of a commit's tree with whether GitHub truncated it.
+  treeFiles(repo: string, ref: string): string[];
+  treeLinks(repo: string, sha: string): { truncated: boolean; links: [path: string, sha: string][] };
+  // The regular files of a commit's tree that mayBeNamed name, with whether GitHub truncated it.
+  treeBlobs(repo: string, sha: string, name: string): { truncated: boolean; blobs: [path: string, sha: string][] };
+  // A blob's text.
+  blobText(repo: string, sha: string): string;
+  // The names of a folder's files, and a file's raw text, by path in repo.
+  folderFiles(repo: string, path: string): string[];
+  rawFile(repo: string, path: string): string;
+
+  // The trigger events of repo (core/trigger-events.mts EventReader), for each event supportedEvents names.
+  triggerEvents: EventReader;
+  // The pull requests of repo in state, newest first; head and author filter them (author as app/<slug> filters by a GitHub App), limit
+  // caps them. And the newest limit open ones in full.
+  pullRequests(repo: string, filter: { state: 'open' | 'merged' | 'all'; head?: string; author?: string; limit?: number }): PullRequestRef[];
+  openPullRequestList(repo: string, limit: number): ListedPullRequest[];
+  // One pull request, its commits' shas, oldest first, and the issues it closes on merge, each by its repository and number.
+  pullRequest(repo: string, n: number): PullRequest;
+  pullRequestCommits(repo: string, n: number): string[];
+  closingIssues(repo: string, n: number): { repo: string; number: number }[];
+  // A pull request's state (open, closed) and whether it merged.
+  pullRequestState(repo: string, n: number | string): { state: string; merged: boolean };
+  // Its head and its test merge commit, '' while GitHub has none.
+  testMerge(repo: string, n: number): { head: string; merge: string };
+  // The paths its files have and had (a rename gives both), and whether each of its commits has a verified signature (true, false).
+  pullRequestFiles(repo: string, n: number): string[];
+  commitVerifications(repo: string, n: number): string[];
+  // Opens a pull request of head and returns gh's output, its link; edits one's body; merges one by squash, pinned to head; turns
+  // auto-merge off.
+  createPullRequest(repo: string, head: string, title: string, body: string): string;
+  editPullRequestBody(repo: string, n: number, body: string): void;
+  mergePullRequest(repo: string, n: number, head: string): void;
+  disableAutoMerge(repo: string, n: number): void;
+  // Adds a label to pull request n, which repo gets where it has none of that name; removes one, and throws an HTTP 404 where it has
+  // none; comments on it and returns the comment's link. A pull request's own number, which on GitLab and Azure DevOps is no issue's.
+  addPullRequestLabel(repo: string, n: number, name: string): void;
+  removePullRequestLabel(repo: string, n: number, name: string): void;
+  commentPullRequest(repo: string, n: number, body: string): string;
+  // Whether pull request n's base requires a merge queue, whether n is in it and how many entries that queue holds; enqueues it, pinned to head, and returns the pull
+  // request's head after the enqueue, or null for no queue entry (the queue then merges it by its own merge method); takes it out of
+  // the queue.
+  mergeQueue(repo: string, n: number): { required: boolean; queued: boolean; entries: number };
+  enqueuePullRequest(repo: string, n: number, head: string): string | null;
+  dequeuePullRequest(repo: string, n: number): void;
+  // The checks of pull request n's head in repo, else in the current folder's repository; [] while none is reported. Its workflow
+  // is '' for a commit status too, which this read does not tell apart.
+  pullRequestChecks(n: string, repo?: string): Check[];
+
+  // The reviewers a pull request has requested, the logins whose approval or change request of head stands, and a review request
+  // of users by login and teams by slug.
+  requestedReviewers(repo: string, n: number): { users: string[]; teams: string[] };
+  reviewersAt(repo: string, n: number, head: string): string[];
+  requestReviewers(repo: string, n: number, who: { users: string[]; teams: string[] }): void;
+  // Its reviews, each with its state (APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED, PENDING) and at when it was submitted, and its
+  // review comments, each with its thread: the id of the thread's opening comment, as Thread names it (ReviewComment); cached: by a
+  // conditional request, which a 304 answer, uncounted by GitHub, serves.
+  reviews(repo: string, n: number, cached: boolean): (Post & { state: string })[];
+  reviewComments(repo: string, n: number, cached: boolean): ReviewComment[];
+  // Its comments apart from its reviews and review comments, and its label events, each oldest first and cached as reviews are. A
+  // pull request's own number, which on GitLab and Azure DevOps is no issue's.
+  pullRequestComments(repo: string, n: number, cached: boolean): Post[];
+  pullRequestLabelEvents(repo: string, n: number, cached: boolean): LabelEvent[];
+  // Its unresolved review threads, each by its opening comment; a reply in a comment's thread, returning the reply's link; and a
+  // thread's resolve. repo null: the current folder's repository.
+  unresolvedThreads(repo: string | null, n: number | string): Thread[];
+  replyInThread(repo: string | null, n: number | string, comment: number | string, body: string): string;
+  resolveThread(id: string): void;
+
+  // The head repository of a run, '' where it was deleted.
+  runHeadRepository(repo: string, id: number): string;
+  // The runs of a head commit, every run of a branch, the newest 100 completed runs of a branch (cached), the ids of the active
+  // workflows (cached), a run's jobs, a job's log, and a rerun of a run's failed jobs.
+  headRuns(repo: string, head: string): CiRun[];
+  branchRuns(repo: string, branch: string): CiRun[];
+  completedRuns(repo: string, branch: string): CiRun[];
+  activeWorkflows(repo: string): number[];
+  runJobs(repo: string, id: number): RunJob[];
+  jobLog(repo: string, id: number): string;
+  rerunFailed(repo: string, id: number): void;
+  // The open alerts of a kind in repo (cached).
+  alerts(repo: string, kind: AlertKind): SecurityAlert[];
+
+  // The repositories owner owns, without those of others it collaborates on.
+  ownerRepositories(owner: string): OwnedRepository[];
+  // repo's default branch with the files at paths of its head, null for a repository with no commits; and the newest commit of the
+  // default branch alone, null likewise.
+  defaultBranch(repo: string, paths: string[]): DefaultBranch | null;
+  defaultBranchHead(repo: string): string | null;
+  // In one read, for each of asks: the open pull requests of repo, listing the newest list of them where list is above 0, and its
+  // default branch's head; null for a repository the answer lacks. The read fails as a whole.
+  openPullRequests(asks: { repo: string; list: number }[]): (OpenPullRequests | null)[];
+  // The checks of commit sha in repo, all pages.
+  commitChecks(repo: string, sha: string): Check[];
+  // The checks on the heads of repo's 20 most recently updated open or merged pull requests, the first 100 of each.
+  recentPullRequestChecks(repo: string): Check[];
+  // In one read, the head and the paths of the first 100 files of each of pull requests numbers; one the answer lacks is left out.
+  headFiles(repo: string, numbers: number[]): { number: number; head: string; files: string[] }[];
+  // An opaque digest of pull requests numbers of repo that changes when one's head, state, draft, merge conflict, reviews, last update
+  // or the count of its checks in each state changes. Only a comparison with an earlier digest of the same numbers means anything.
+  pullRequestDigest(repo: string, numbers: number[]): string;
+};
+
+export const LINEAR_ENV: ProviderEnv = { token: () => 'LINEAR_API_KEY', host: 'LINEAR_HOST', config: [], repo: [] };
+export const JIRA_ENV: ProviderEnv = { token: () => 'JIRA_API_TOKEN', host: 'JIRA_URL', extra: ['JIRA_EMAIL'], config: [], repo: [] };
+
+// The trigger events each issue provider reports, which its triggerEvents reads.
+const GITHUB_ISSUE_EVENTS: readonly TriggerEvent[] = ['issue.opened', 'issue.labeled', 'issue.unlabeled', 'issue.assigned', 'issue.commented', 'issue.closed', 'issue.reopened', 'issue.matched'];
+// The trackers with a workflow give status and assignee changes; Jira and Linear take a query in their own language.
+const FORGE_EVENTS: readonly TriggerEvent[] = ['issue.opened', 'issue.labeled', 'issue.unlabeled', 'issue.commented', 'issue.closed', 'issue.reopened'];
+const BOARD_EVENTS: readonly TriggerEvent[] = [...FORGE_EVENTS, 'issue.assigned', 'issue.status-changed'];
+
+// The matrix rows of an issue provider beside its operations and events (docs/providers/matrix.md), each by its description.
+export const ISSUE_FEATURES = {
+  selfHosted: 'A self-hosted instance, through the host variable',
+  doctorLogin: "cedarloom doctor checks the issue provider's login",
+} as const;
+export type IssueRow = keyof IssueProvider | TriggerEvent | keyof typeof ISSUE_FEATURES;
+
+const ANSWER = { level: 'unbuilt', note: 'cedarloom answer reads questions through the GitHub issue provider alone; the host has comments and label history', issue: 2525 } as const;
+const LOGIN = { level: 'unbuilt', note: "the issue contract has no login operation; cedarloom doctor checks the repository provider's", issue: 2525 } as const;
+const NO_STATUS = { level: 'host', note: 'issues have no workflow status' } as const;
+const GITEA_ISSUE_SUPPORT = (api: string): Partial<Record<IssueRow, Support>> => ({
+  'issue.assigned': { level: 'unbuilt', note: 'the issue timeline records assignee changes', source: api, issue: 2527 },
+  'issue.matched': { level: 'unbuilt', note: 'the issue search takes a query (q)', source: api, issue: 2527 },
+  'issue.status-changed': NO_STATUS,
+  close: { level: 'emulated', note: 'a duplicate gets the duplicate label and is closed' },
+  questionRead: { ...ANSWER, source: api },
+  doctorLogin: LOGIN,
+});
+
+// The issue providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), the variables of its
+// CLI, the trigger events it reports and the matrix rows it does not support natively.
+export const ISSUE_PROVIDERS: Record<string, HostedProvider<IssueRow>> = {
+  github: { experimental: false, guarded: true, env: GH_ENV, supportedEvents: GITHUB_ISSUE_EVENTS, support: {
+    'issue.status-changed': { ...NO_STATUS, source: 'https://docs.github.com/en/rest/issues/issues' },
+  } },
+  linear: { experimental: true, guarded: true, env: LINEAR_ENV, supportedEvents: [...BOARD_EVENTS, 'issue.matched'], support: {
+    questionRead: { ...ANSWER, source: 'https://linear.app/developers/graphql' },
+    doctorLogin: { ...LOGIN, source: 'https://linear.app/developers/graphql' },
+    selfHosted: { level: 'host', note: 'Linear is a cloud service; LINEAR_HOST only moves the API host' },
+  } },
+  jira: { experimental: true, guarded: true, env: JIRA_ENV, supportedEvents: [...BOARD_EVENTS, 'issue.matched'], support: {
+    createLabel: { level: 'emulated', note: 'a label exists once an issue carries it' },
+    questionRead: { ...ANSWER, source: 'https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-comments/' },
+    doctorLogin: { ...LOGIN, source: 'https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-myself/' },
+  } },
+  gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: FORGE_EVENTS, support: {
+    'issue.assigned': { level: 'unbuilt', note: 'issues have assignees, and system notes record a change', source: 'https://docs.gitlab.com/api/notes/', issue: 2527 },
+    'issue.matched': { level: 'unbuilt', note: 'the issue list takes search, label, assignee and milestone filters', source: 'https://docs.gitlab.com/api/issues/', issue: 2527 },
+    'issue.status-changed': { level: 'unbuilt', note: 'work item statuses (Premium)', source: 'https://docs.gitlab.com/user/work_items/status/', issue: 2527 },
+    questionRead: { ...ANSWER, source: 'https://docs.gitlab.com/api/notes/' },
+    doctorLogin: LOGIN,
+  } },
+  gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: FORGE_EVENTS, support: GITEA_ISSUE_SUPPORT(GITEA_API) },
+  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: FORGE_EVENTS, support: GITEA_ISSUE_SUPPORT(FORGEJO_API) },
+  azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: BOARD_EVENTS, support: {
+    'issue.matched': { level: 'unbuilt', note: 'WIQL queries work items', source: 'https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/wiql/query-by-wiql?view=azure-devops-rest-7.1', issue: 2527 },
+    createLabel: { level: 'emulated', note: 'a tag exists once a work item carries it' },
+    questionRead: { ...ANSWER, source: 'https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/comments/get-comments?view=azure-devops-rest-7.1-preview' },
+    doctorLogin: LOGIN,
+  } },
+};
+
+// A text someone wrote: an issue's or pull request's body, or a comment. author: a login, null for a deleted account; association: the
+// author's tie to the repository (OWNER, MEMBER, COLLABORATOR, CONTRIBUTOR, NONE, ...); body: '' for none; at: when it was written, an
+// ISO time; url: its page.
+export type Post = { author: string | null; association: string; body: string; at: string; url: string };
+// An account that changed a text after its author wrote it; UNKNOWN_EDITOR stands for an edit the provider cannot attribute, which no policy trusts.
+export type Editor = { author: string | null; association: string };
+export const UNKNOWN_EDITOR: Editor = { author: null, association: 'NONE' };
+// A post of an issue tracker: editors are the accounts that edited its text, as far as the provider can name them (empty: unedited).
+export type IssuePost = Post & { editors: Editor[] };
+
+// An issue or pull request as updatedSince gives it.
+export type UpdatedIssue = { number: number; url: string; title: string; user: { login: string | null }; labels: string[]; createdAt: string; pullRequest: boolean };
+
+// An issue as a list gives it; closedAt null while open; assignees: the logins it is assigned to, where the provider gives them.
+export type ListedIssue = { number: number; title: string; state: string; body: string; url: string; labels: { name: string }[]; assignees?: string[]; createdAt: string; updatedAt: string; closedAt: string | null };
+
+// One issue: stateReason (COMPLETED, NOT_PLANNED, DUPLICATE, REOPENED) and milestone (its title) null for none.
+export type Issue = { state: string; stateReason: string | null; title: string; body: string; labels: { name: string }[]; milestone: string | null; createdAt: string; updatedAt: string };
+
+// An issue or pull request with its body as a post: repo is the repository that holds it now, which a transferred issue changes.
+export type Item = IssuePost & { number: number; title: string; state: string; labels: { name: string }[]; repo: string; pullRequest: boolean };
+
+// An event of an issue or pull request: event names it (labeled, unlabeled, closed, ...); label: the label of a labeled or unlabeled
+// event, else null; actor: a login, null for none or a deleted account; to: where a tracker with a workflow gives them, the status a
+// moved event moves to, or the assignee an assigned event names.
+export type IssueEvent = { event: string; label: string | null; actor: string | null; at: string; to?: string };
+
+// An issue that blocks another, in its repository.
+export type Blocker = { repo: string; number: number; state: string };
+
+// A pull request that closes an issue: its state is OPEN, CLOSED or MERGED; a fork's is cross-repository.
+export type ClosingPullRequest = { number: number; state: string; headRefName: string; headRefOid: string; isCrossRepository: boolean };
+
+// An issue's or pull request's label names and its newest 50 label additions, oldest first, each with the label as it is now
+// (labelUpdatedAt: the label's last change, or '9999-12-31T23:59:59.000Z' when the provider cannot verify label renames so
+// cap-unlock checks fail closed), when it was added and by whom (null: a deleted account).
+export type LabelHistory = { labels: string[]; added: { label: string; labelUpdatedAt: string; at: string; actor: string | null }[] };
+
+// Every issue of a repository in a state for a backlog inventory: viewerPermission (ADMIN, MAINTAIN, WRITE, TRIAGE, READ; null
+// where unknown), complete (false when a page failed or hit a rate limit), the issues read before that, and any per-page or
+// per-issue failures (such as a truncated comment list).
+export type IssueInventory = {
+  viewerPermission: string | null;
+  complete: boolean;
+  issues: Record<string, unknown>[];
+  failures: { at: string; error: string }[];
+};
+
+// A pull request that closes an issue, with the commits and files a bench task needs: mergeCommit (its sha) and baseRepository
+// (owner/repo) null where the provider gives none; files: the first 100 files changed, each with whether it was deleted.
+export type SolvedPullRequest = {
+  title: string; merged: boolean; mergedAt: string | null; baseRefOid: string; mergeCommit: string | null; baseRepository: string | null;
+  changedFiles: number; files: { path: string; deleted: boolean }[];
+};
+
+// An issue with the pull requests that close it, for bench tasks.
+export type SolvedIssue = { title: string; body: string; closedBy: SolvedPullRequest[] };
+
+// An issue or pull request with its question posts: the answer input (core/question.mts) without the owner's choice, and its repository.
+export type QuestionRead = Omit<AnswerInput, 'letter' | 'text' | 'question'> & { repo: string };
+
+export type IssueProvider = {
+  // The issues of repo in state, newest first; label and search (GitHub's search syntax) filter them, limit caps them.
+  list(repo: string, filter: { state: 'open' | 'closed' | 'all'; label?: string; search?: string; limit: number }): ListedIssue[];
+  // Every issue of repo in state, paged, with its comments and closing pull requests, and the caller's permission on repo.
+  inventory(repo: string, state: 'open' | 'closed' | 'all'): IssueInventory;
+  // The issues of repo by number that exist (deleted, transferred or non-issue numbers left out), and repo's canonical name as the
+  // provider writes it, each with the pull requests that close it and their commits and files.
+  solved(repo: string, numbers: number[]): { repo: string; issues: Map<number, SolvedIssue> };
+  // The issues and pull requests of repo updated after since (an ISO time), newest update first, at most limit of them: each one's
+  // number, page, title, author, label names, creation time and whether it is a pull request.
+  updatedSince(repo: string, since: string, limit: number): UpdatedIssue[];
+  // One issue, and one issue or pull request with its body as a post.
+  view(repo: string, n: number): Issue;
+  // editors: whether to read who edited the body, a call of its own on GitHub; without it a GitHub item lists UNKNOWN_EDITOR, the other
+  // providers always list them.
+  read(repo: string, n: number, editors?: boolean): Item;
+  // Its state, OPEN or CLOSED, its label names and the pull requests that close it, closed ones too; null for an issue that is deleted,
+  // moved or no issue.
+  closing(repo: string, n: number): { state: string; labels: string[]; closedBy: ClosingPullRequest[] } | null;
+  // Its state, title, body, creation and last update (ISO times), label names and the first 50 pull requests that close it, without
+  // closed ones, each with its state and whether it comes from a fork, and the logins it is assigned to where the provider gives them;
+  // null for an issue that is deleted, moved or no issue.
+  issue(repo: string, n: number): { state: string; title: string; body: string; createdAt: string; updatedAt: string; labels: string[]; assignees?: string[]; closedBy: { state: string; isCrossRepository: boolean }[] } | null;
+  // In one read, the label history of each of items; null for an item the answer lacks, as one deleted. The read fails as a whole
+  // only where it gives no answer.
+  labelled(items: { repo: string; number: number }[]): (LabelHistory | null)[];
+  // Its REST id, which the dependency calls take, and the body of its last comment, '' with none.
+  id(repo: string, n: number): string;
+  lastComment(repo: string, n: number): string;
+
+  // Files an issue with labels and returns its link.
+  create(repo: string, title: string, labels: string[], body: string): string;
+  // Changes an issue's title, body, labels or milestone (null: none).
+  edit(repo: string, n: number, change: { title?: string; body?: string; addLabels?: string[]; removeLabels?: string[]; milestone?: string | null }): void;
+  // Closes an issue with a reason or as a duplicate of another, comment posted with the close; reopens one. canCloseAsDuplicate: whether
+  // the close takes duplicateOf.
+  close(repo: string, n: number, how: { reason?: string; duplicateOf?: number; comment?: string }): void;
+  reopen(repo: string, n: number): void;
+  canCloseAsDuplicate(): boolean;
+
+  // Adds a label to an issue; repo gets the label where it has none of that name. Removes one, and throws an HTTP 404
+  // where it has none. Creates a label in repo; force updates one of that name.
+  addLabel(repo: string, n: number, name: string): void;
+  removeLabel(repo: string, n: number, name: string): void;
+  createLabel(repo: string, label: { name: string; description: string; color?: string }, force?: boolean): void;
+  // The names of repo's labels; null where the tracker keeps no list of them.
+  labelNames(repo: string): string[] | null;
+
+  // The comments of an issue or pull request, oldest first; a comment on an issue, returning its link.
+  comments(repo: string, n: number, cached: boolean): IssuePost[];
+  comment(repo: string, n: number, body: string): string;
+  // An issue or pull request as cedarloom answer reads it again before it posts the owner's choice (core/question.mts): repo the
+  // repository that holds it now, label with its last addition and removal as needsHuman, its newest 100 comments and label events, older
+  // pages too while it is open, carries label and the viewer can push. Only GitHub's provider reads one; the others refuse it.
+  questionRead(repo: string, n: number, label: string): QuestionRead;
+  // The trigger events of repo (core/trigger-events.mts EventReader), for each event supportedEvents names.
+  triggerEvents: EventReader;
+  // The events and the timeline events of an issue or pull request, oldest first.
+  events(repo: string, n: number, cached: boolean): IssueEvent[];
+  timeline(repo: string, n: number): IssueEvent[];
+
+  // The issues that block an issue, and those it blocks; a blocker added or removed by its REST id (id above).
+  blockers(repo: string, n: number, cached: boolean): Blocker[];
+  blocking(repo: string, n: number): Blocker[];
+  addBlocker(repo: string, n: number, id: string): void;
+  removeBlocker(repo: string, n: number, id: string): void;
+};

@@ -31,11 +31,12 @@ import { accountHash } from '../monitor/account.mts';
 import { CHILD_ARGS, judgeOf, runChild, type Candidate, type Judge } from '../monitor/score.mts';
 import { agent, runs, AGENTS, workerOf, type Worker, type Agent } from '../providers/agent/contract.mts';
 import { approvedAgentPlugins } from '../extensions/plugins.mts';
-import { CEDARLOOM, composeProject, git, program, refuseFallback, workerEnv, workerSettings } from '../providers/session/plain.mts';
+import { CEDARLOOM, composeProject, git, refuseFallback, workerEnv, workerSettings } from '../providers/session/plain.mts';
+import { program } from '../providers/session/process.mts';
 import { hosted, REPO_NAME, runner } from '../core/registry.mts';
-import type { SolvedIssue } from '../providers/issues/contract.mts';
+import type { SolvedIssue } from '../providers/tracker/contract.mts';
 import { hookFreeGit } from '../core/git.mts';
-import { escaped } from '../watcher/policy.mts';
+import { escaped } from '../core/policy.mts';
 import { ENTRY } from '../watcher/queue.mts';
 import { riskClass } from '../watcher/watch.mts';
 import { firstTry, fold, median, medians, read, score, since as sinceOf, tasksFile } from '../watcher/tasks.mts';
@@ -44,8 +45,8 @@ import { openRoutes } from '../providers/model/run.mts';
 import { redact } from '../core/redact.mts';
 import { RISKS, type Risk } from '../core/flow.mts';
 import { advanceFlowRun, flowWorktree, type FlowHooks, localSteps, startFlowRun } from '../watcher/flow-runner.mts';
-import { readResult } from '../providers/session/plain.mts';
-import type { Status } from '../watcher/common.mts';
+import { readResult } from '../providers/session/worker-files.mts';
+import type { Status } from '../providers/session/contract.mts';
 import { stateFolder } from '../core/state.mts';
 import { benchLines, clears, flowRefusal, isObject, labelOf, MARGIN, modelLabel, report, reportByRisk, reviewerOf, SCORERS, SIGN_TASKS, spent, text, VARIANTS, VERSION, type Configuration, type Reviewer, type Run, type Scorer, type Tokens, type Variant } from './lines.mts';
 import { withLockAsync } from '../core/lock.mts';
@@ -634,7 +635,7 @@ const loaderOf = (plugin: string) => {
   for (const group of Array.isArray(groups) ? (groups as { hooks?: unknown }[]) : []) {
     for (const hook of Array.isArray(group?.hooks) ? (group.hooks as { command?: unknown; args?: unknown }[]) : []) {
       const [script, ...rest] = Array.isArray(hook?.args) ? (hook.args as unknown[]) : [];
-      if (hook?.command !== 'node' || typeof script !== 'string' || !script.startsWith(ROOT) || !script.endsWith('/config.mts') || !rest.includes('--hook')) continue;
+      if (hook?.command !== 'node' || typeof script !== 'string' || !script.startsWith(ROOT) || !/\/config\.mts$/.test(script) || !rest.includes('--hook')) continue;
       const path = script.slice(ROOT.length);
       if (path.split('/').every((part) => part !== '' && part !== '.' && part !== '..')) return join(plugin, path);
     }

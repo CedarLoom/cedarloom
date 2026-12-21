@@ -5,10 +5,10 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { jobContainers, removeContainers } from '../providers/session/plain.mts';
+import { jobContainers, removeContainers } from '../providers/session/containers.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, jobsAt, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepSessions } from '../watcher/cleanup.mts';
-import { readLog, rotate } from '../watcher/log.mts';
+import { readLog, rotate } from '../shared/log.mts';
 import { decide, salvage } from '../providers/session/salvage.mts';
 import { clonedRepo, gitAt, initRepo, plainJob } from './git-repo.mjs';
 

@@ -4,7 +4,8 @@ import { readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, writ
 import { isAbsolute, sep } from 'node:path';
 import { DEFAULTS, machineOf, PRESSURE, psRows, readHost, readings, system, type Readings } from './capacity.mts';
 import { executable } from '../core/git.mts';
-import { engine, jobContainers } from '../providers/session/plain.mts';
+import { workerTools } from '../providers/session/registry.mts';
+const { engine, jobContainers } = workerTools;
 
 // A process of `ps -A -o pid=,ppid=,rss=,%cpu=,command=` (rss in KiB).
 type Row = { pid: number; ppid: number; bytes: number; cpu: number; command: string };

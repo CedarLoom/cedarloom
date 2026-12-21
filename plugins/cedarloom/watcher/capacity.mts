@@ -4,11 +4,12 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { availableParallelism, cpus, freemem, homedir, loadavg, totalmem } from 'node:os';
 import { isAbsolute, join } from 'node:path';
-import { jobContainers, stopContainers } from '../providers/session/plain.mts';
-import { burn, nextUsageSamples, parseUsageSamples, snapshotOf, usageNumbers, usageTerms, type Burn, type Candidate, type Usage, type UsageSamples, type UsageTerm } from './account-usage.mts';
+import { workerTools } from '../providers/session/registry.mts';
+import { burn, nextUsageSamples, parseUsageSamples, snapshotOf, usageNumbers, usageTerms, type Burn, type Candidate, type Usage, type UsageSamples, type UsageTerm } from '../shared/account-usage.mts';
 import type { AccountsConfig } from '../providers/accounts/contract.mts';
 import { readAccounts } from '../providers/accounts/run.mts';
 import type { AgentUsage, Lines, Agent } from '../providers/agent/contract.mts';
+const { jobContainers, stopContainers } = workerTools;
 
 // The most workers host.json's maxWorkers may allow, and the clamp of "auto".
 export const HARD_MAX = 64;

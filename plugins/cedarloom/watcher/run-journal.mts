@@ -14,8 +14,8 @@ import { GATE_LOG, POINT_FILES, stepName, stepsHash } from '../core/point-step.m
 import { parseVerdict, ruleHashOf, type Verdict } from '../core/verdict.mts';
 import { keysOf } from './caps.mts';
 import { type Job, log, message, outsideSandbox, readJson, repositoryOf, type TakesSnapshot, task, TASKS, UNSANDBOXED } from './common.mts';
-import { riskSection } from './grade.mts';
-import { type Level } from './log.mts';
+import { riskSection } from '../core/grade.mts';
+import { type Level } from '../shared/log.mts';
 import { type Event } from './tasks.mts';
 
 // Where a line of the end goes: the watcher's log, or the stderr of `cedarloom cancel`.

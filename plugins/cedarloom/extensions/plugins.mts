@@ -5,7 +5,7 @@ import { lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { program } from '../core/git.mts';
 import { stateFolder } from '../core/state.mts';
-import { escaped } from '../watcher/policy.mts';
+import { escaped } from '../core/policy.mts';
 import { FULL_SHA, ID, inFolder, isObject, manifestErrors, parseUrl } from './manifest.mts';
 import { gitStderr, readRegularJsonFile, verifyApprovedFolder, verifyStoreDir } from './verify.mts';
 

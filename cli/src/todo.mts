@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { gate, started } from './process.mts';
 import { type Command, HOUR, isObject, LOGIN, REPO, same, Usage } from './command.mts';
-import { below, configIn, configsOf, enabledOf, entryNames, host, hostEach, type Labels, labelsFor, labelsOf, MARKETPLACE, PLUGIN, pluginInstall, REPO_SOURCE, repoConfigOf, type Resolved, resolving, stateFolder, versionOf, watcherAsync } from './plugin.mts';
+import { below, configIn, scriptIn, configsOf, enabledOf, entryNames, host, hostEach, type Labels, labelsFor, labelsOf, MARKETPLACE, PLUGIN, pluginInstall, REPO_SOURCE, repoConfigOf, type Resolved, resolving, stateFolder, versionOf, watcherAsync, configuredHosts, installOf, onPath, PLUGIN_AGENTS, type PluginAgent, VERSION } from './plugin.mts';
 
 // A repository an owner owns, as the repository provider lists it.
 export type Listed = { nameWithOwner: string; isArchived: boolean; isFork: boolean; viewerPermission: string | null };
@@ -266,7 +266,7 @@ function keepHeads(heads: Map<number, RunHead>) {
   writeFileSync(own, JSON.stringify(Object.fromEntries(heads)));
   renameSync(own, file);
 }
-// The checks that repo's own CI runs report, as the watcher reads them (ownChecks in the plugin's watcher/merge.mts): a fork pull
+// The checks that repo's own CI runs report, as the watcher reads them (ownChecks in the plugin's core/merge.mts): a fork pull
 // request's runs at the same commit are left out; a run whose head repository cannot be read counts as pending, and a check that
 // names no run stays as reported. The head comes from run-heads.json, else from the host's run; a new one goes into run-heads.json, so
 // todo --check reads none again.
@@ -318,7 +318,7 @@ async function readPr(target: string): Promise<[string, number, Pr]> {
   return [repo, n, pr];
 }
 export const labelled = (item: Pick<Pr, 'labels'>, name: string) => item.labels.some((l) => l.name.toLowerCase() === name.toLowerCase());
-// Green as the watcher reads checks (checkStates in the plugin's watcher/merge.mts): only the newest run of each check counts, a commit
+// Green as the watcher reads checks (checkStates in the plugin's core/merge.mts): only the newest run of each check counts, a commit
 // status by its name and any other check by its name and workflow, and of runs that started in the same second one that is not green.
 export const GOOD = ['SUCCESS', 'SKIPPED', 'NEUTRAL'];
 export function allGreen(checks: PrCheck[]) {
@@ -443,6 +443,14 @@ const TODO_KINDS: Kind[] = [
     },
   },
   {
+    // A host the user config's agents name, with its CLI, whose install is missing or at another version: its workers load it.
+    id: 'host-plugin', targets: async () => configuredHosts().filter((h) => onPath(PLUGIN_AGENTS[h].program)), command: async () => ['cedarloom', 'update'],
+    open: async (h) => {
+      if (!Object.hasOwn(PLUGIN_AGENTS, h)) throw new Usage(`no host ${printable(h)}: one of ${Object.keys(PLUGIN_AGENTS).join(', ')}`);
+      const at = installOf(h as PluginAgent)?.version; return at === VERSION ? null : `${PLUGIN} ${VERSION} is not installed in ${PLUGIN_AGENTS[h as PluginAgent].name}${at ? ` (${at} is)` : ''}, which the agents of your config name`;
+    },
+  },
+  {
     id: 'watcher', targets: async () => (pluginInstall() ? [''] : []), command: async () => ['cedarloom', 'start'],
     open: async () => ((await watcherAsync('status'))['running'] === true ? null : 'the watcher is not running'),
   },
@@ -505,7 +513,7 @@ async function readOpenQuestion(target: string): Promise<OpenQuestion | null> {
     const repo = m[1], n = Number(m[2]);
     const { needsHuman } = await labelsFor(repo);
     const read = await host<Record<string, unknown>>('issues', 'questionRead', repo, repo, n, needsHuman);
-    const out = await scriptGate(() => started(process.execPath, [join(folder, 'core', 'question.mts'), 'open'], { input: JSON.stringify(read) }));
+    const out = await scriptGate(() => started(process.execPath, [scriptIn(folder, 'core', 'question.mts'), 'open'], { input: JSON.stringify(read) }));
     if (out.status !== 0 || !out.stdout.trim()) return null;
     const parsed = JSON.parse(out.stdout) as OpenQuestion | null;
     return isObject(parsed) && typeof parsed['id'] === 'string' && Array.isArray(parsed['options']) ? parsed : null;
@@ -681,9 +689,9 @@ export type MergeStep = { target: string; head: string; base: string; watcher: b
 // A merge step read again: its head and base, why it is still the owner's merge step (null: no longer one), and whether the host still
 // computes its merge state (UNKNOWN), which a merge to its base leaves for a while.
 export type Reread = { head: string; base: string; why: string | null; unknown: boolean };
-// The watcher's own code: its folder and the folders it loads, the core owner-only and the providers in part (plugins/cedarloom/watcher/owner-paths.mts,
+// The watcher's own code: its folder and the folders it loads, the core owner-only and the providers in part (plugins/cedarloom/core/owner-paths.mts,
 // which the CLI does not import: a test holds the two together).
-export const WATCHER_CODE = ['plugins/cedarloom/watcher/', 'plugins/cedarloom/core/', 'plugins/cedarloom/providers/'];
+export const WATCHER_CODE = ['plugins/cedarloom/watcher/', 'plugins/cedarloom/shared/', 'plugins/cedarloom/core/', 'plugins/cedarloom/providers/'];
 // A merge of the watcher's own code restarts the watcher, so those merge after the others.
 const watcherLast = <T extends MergeStep>(steps: T[]): T[] => [...steps.filter((s) => !s.watcher), ...steps.filter((s) => s.watcher)];
 // Waits for the host's merge state: at most this many reads again, each after a pause.

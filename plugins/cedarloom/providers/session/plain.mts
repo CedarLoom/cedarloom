@@ -1,7 +1,7 @@
 // The plain session provider (docs/providers/session.md#the-plain-provider): runs one headless worker per job (`claude -p`, `codex exec` or `agy -p`) in a
 // detached git worktree, with no app of its own.
-// The other providers share its result file parser; the terminal provider (terminal.mts) also shares its worktree setup, brief and
-// cleanup, exported here.
+// The terminal provider (terminal.mts) shares its worktree setup and cleanup, exported here; the worker's files, processes and
+// containers every provider shares are in worker-files.mts, process.mts and containers.mts.
 // Usage: node plain.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] [--worktree <path>] --brief-file <path> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--account <n>] --sandbox none|srt|podman|docker [--worktrees-beside-clone] [--read <folder>]... | regenerate --repo <path> --branch <name> --merge <commit> --spec-file <path> [--worktrees-beside-clone] | status <job> | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>]
 // | continue <job> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--account <n>] --sandbox none|srt|podman|docker [--brief-file <path>]
 // (run <output file> <cli> <worker> <sandbox> <sandbox job> [<account>]: the job's own process, which start launches)
@@ -15,25 +15,25 @@ import { parseArgs } from 'node:util';
 import { executable, hookFreeGit } from '../../core/git.mts';
 import { startTime } from '../../core/lock.mts';
 import { claudeDependencyPluginDirs } from '../../core/skills.mts';
-import { parseQuestion, type Question } from '../../core/question.mts';
-import { checkFiled } from '../../core/journal.mts';
 import { stateFolder, userFolder } from '../../core/state.mts';
-import { PROVIDER_ENV } from '../../watcher/policy.mts';
+import { PROVIDER_ENV } from '../../core/policy.mts';
 import { links, originMatch } from '../../core/registry.mts';
 import { configHome, containerLine, resolveConfig } from '../../core/config.mts';
 import { MAX_STEPS } from '../../core/flow.mts';
 import { accountsProvider } from '../accounts/contract.mts';
 import { CSWAP_ACCOUNT, cswapAccount } from '../accounts/cswap.mts';
 import { agent, workerOf, type Worker, type Agent, type WorkerProvider } from '../agent/contract.mts';
+import { hostPlugin } from '../agent/installs.mts';
 import { DEV_CONFIGS, ENGINE_VARS } from '../sandbox/container.mts';
 import { CONTAINER_SANDBOXES, sandbox, type SandboxJob, type SandboxProvider, type Tokens } from '../sandbox/contract.mts';
 import { proxyThread, startProxy } from '../sandbox/proxy.mts';
 import { removeAppToken, writeAppToken } from '../sandbox/srt.mts';
-import { apiBase, appSync, mintInChild, normalizeHost } from '../repository/github-app.mts';
+import { apiBase, appSync, mintInChild, normalizeHost } from '../tracker/github/app.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
-import type { Capabilities, SessionLink } from './run.mts';
-import { VERDICTS } from '../../core/verdict.mts';
-import { GATE_LOG, POINT_FILES } from '../../core/point-step.mts';
+import type { Capabilities, RegenerateSpec, SessionLink, Status } from './contract.mts';
+import { groupAlive, JOB_ID, othersInGroup, program, readJob, running, signalGroup, writeJob } from './process.mts';
+import { createdSince, engine, firstLine, jobContainers, removeContainers, stopContainers } from './containers.mts';
+import { BRIEF, clearRun, EXCLUDED, PROMPT, readBrief, readResult, RESULT, writeBrief, type Result } from './worker-files.mts';
 
 // A worker's job names its agent, the sandbox it runs in and the cswap account slot when isolated; a regenerate job runs regenerate.mts and no agent (script).
 // app: the owner/repo a GitHub App's token was minted for at the start, which a continue mints for alone.
@@ -41,15 +41,6 @@ import { GATE_LOG, POINT_FILES } from '../../core/point-step.mts';
 // started there are those created since.
 // reads: the folders of earlier flow steps' outputs its worker reads (start --read), which continue gives it again.
 type Job = { job: string; pid: number; started: string; repo: string; worktree: string; gitDir: string; branch: string; given?: string } & ({ agent: Agent; sandbox: string; account?: string; app?: string; reads?: string[] } | { script: true });
-// rerun: why a red fix's build worker found no cause in the code, asking the watcher to rerun the failed runs; drafts: the watcher's weekly
-// analysis's issue drafts (watcher/analyze.mts checks each) or the plan items of a scheduled maintain run or a builtin/maintain flow
-// run's step (schedules.mts fileRunPlan), only where the file holds them.
-export type Result = { pr: string | null; summary: string | null; followUps: string[]; question: Question | null; default: string | null; done: string | null; reason: string | null; rerun: string | null; drafts?: unknown[]; selectedIndex?: number; filed?: number[] };
-
-export const RESULT = '.cedarloom/result.json';
-// The title and fields of a flow run's pull request, which its build or fix step's worker writes (watcher/flow-runner.mts).
-export const PR_FIELDS = '.cedarloom/pull-request.json';
-const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // An OpenCode session id as a shell word may hold it.
 const OPENCODE_SESSION = /^ses_[A-Za-z0-9]{1,64}$/;
 const STATE = stateFolder();
@@ -58,21 +49,6 @@ export const stateDir = (name: string) => join(STATE, name);
 const jobsDir = () => stateDir('session/plain');
 // A job's temporary folder, the worker's TMPDIR: the usage scan finds the sessions of the external reviewers it starts there.
 const tempOf = (id: string) => join(jobsDir(), id, 'tmp');
-
-// A program from an absolute folder of PATH, never by its bare name (docs/agents/git-and-processes.md, Program lookup).
-export const program = (name: string) => {
-  const found = executable(name);
-  if (!found) throw new Error(`${name} is in no absolute folder of PATH`);
-  return found;
-};
-
-// The repository name every shared dev container image (devcontainer.mts) starts with, after the engine's localhost/ (Podman).
-export const IMAGE_PREFIX = 'cedarloom-';
-// The package cache volume of a shared image repository (devcontainer.mts imageRepository), or the one its container sandbox's jobs
-// share apart from it (SANDBOX_PACKAGES).
-const PACKAGES_SUFFIX = '-packages';
-const SANDBOX_PACKAGES = '-sandbox';
-export const packagesVolume = (repository: string, sandbox = false) => `${repository}${sandbox ? SANDBOX_PACKAGES : ''}${PACKAGES_SUFFIX}`;
 
 // The caller's GIT_* variables would point the worker at another repository; inside a git hook its -c settings go too.
 const REPO_VARS = /^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX)$/;
@@ -107,135 +83,6 @@ export function mergeInto(worktree: string, commit: string) {
     throw e;
   }
   if (!merging()) throw new Error(`merging ${commit} left no merge in progress: the head already holds it`);
-}
-
-const psBin = () => { try { return program('ps'); } catch (e) { if (existsSync('/bin/ps')) return '/bin/ps'; throw e; } };
-export { startTime };
-// A leader that exited is no longer running while it waits to be reaped, which nothing does in a container without an init.
-export const running = (job: { pid: number; started: string }) => startTime(job.pid, { excludeExited: true }) === job.started;
-// The worker leads its own process group (detached), so the group id is its pid. False when the group is gone: macOS answers EPERM for a
-// group of zombies only.
-export const signalGroup = (pid: number, signal: NodeJS.Signals | 0) => {
-  try {
-    process.kill(-pid, signal);
-    return true;
-  } catch (e) {
-    const code = (e as NodeJS.ErrnoException).code;
-    if (code === 'ESRCH' || (code === 'EPERM' && !othersInGroup(pid))) return false;
-    throw e;
-  }
-};
-export const groupAlive = (pid: number) => signalGroup(pid, 0);
-// Whether a live process other than this one is in process group pgid; a zombie counts as gone. Linux: /proc, which a container
-// image without ps has. Elsewhere: ps.
-const othersInGroup = (pgid: number) => {
-  if (process.platform === 'linux') {
-    return readdirSync('/proc').some((pid) => {
-      if (!/^\d+$/.test(pid) || Number(pid) === process.pid) return false;
-      let fields: string[] | undefined;
-      try { fields = readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1)?.split(' '); } catch { return false; /* ended since the listing */ }
-      return fields?.[2] === String(pgid) && fields[0] !== 'Z' && fields[0] !== 'X';
-    });
-  }
-  // ps runs in this group too: its own line is left out.
-  const ps = spawnSync(psBin(), ['-A', '-o', 'pid=', '-o', 'pgid=', '-o', 'state='], { env: { LC_ALL: 'C' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
-  if (ps.error) throw ps.error;
-  if (ps.status !== 0) throw new Error(`ps exited with ${ps.signal ?? ps.status}`);
-  return ps.stdout.split('\n').some((line) => {
-    const [pid, group, state] = line.trim().split(/\s+/);
-    return Number(pid) !== process.pid && Number(pid) !== ps.pid && group === String(pgid) && !state?.startsWith('Z');
-  });
-};
-
-// The job record in root/<job>/job.json.
-export const readJob = <T,>(root: string, id: string): T => {
-  if (!JOB_ID.test(id)) throw new Error('usage: the job id is no job id start printed');
-  return JSON.parse(readFileSync(join(root, id, 'job.json'), 'utf8')) as T;
-};
-export const writeJob = <T extends { job: string },>(root: string, record: T) => {
-  writeFileSync(join(root, record.job, 'job.json.tmp'), `${JSON.stringify(record, null, 2)}\n`);
-  renameSync(join(root, record.job, 'job.json.tmp'), join(root, record.job, 'job.json'));
-};
-
-// The URL of a pull request of the repository origin names, from its number or its URL; a URL of another repository or path is refused.
-// shortcut: origin is read at status time and a worker can rewrite it, so this holds for an honest worker only; record the
-// repository at start once result.pr drives an action.
-function prOf(pr: unknown, origin: () => string): string {
-  let matched: ReturnType<typeof originMatch>;
-  try {
-    matched = originMatch(origin().trim());
-  } catch (e) {
-    throw new Error(`${RESULT}: pr not checked: ${(e as Error).message}`);
-  }
-  if (matched === undefined) throw new Error(`${RESULT}: pr not checked: origin's URL names no repository on a configured host`);
-  const { repo, links } = matched;
-  const link = typeof pr === 'string' ? links.parseWebUrl(pr) : undefined;
-  const n = Number.isSafeInteger(pr) && (pr as number) > 0 ? pr as number : link?.kind === 'pullRequest' && link.repo.toLowerCase() === repo.toLowerCase() ? link.number : undefined;
-  if (n === undefined) throw new Error(`${RESULT}: pr is no pull request URL or number of ${repo}`);
-  return links.webUrl(repo, { kind: 'pullRequest', number: n });
-}
-
-// The worker writes the result file: a link or a FIFO in its place must not make this read follow it or wait. origin reads the
-// URL of the job's origin, only for a pr.
-export function readResult(worktree: string, origin: () => string): Result | null {
-  let fd: number;
-  try {
-    fd = openSync(join(worktree, RESULT), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
-    throw new Error(`${RESULT} unreadable: ${(e as Error).message}`);
-  }
-  try {
-    if (!fstatSync(fd).isFile()) throw new Error(`${RESULT} is no regular file`);
-    const raw: unknown = JSON.parse(readFileSync(fd, 'utf8'));
-    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error(`${RESULT} is no JSON object`);
-    const r = raw as Record<string, unknown>;
-    const text = (key: string) => {
-      const v = r[key] ?? null;
-      if (v !== null && typeof v !== 'string') throw new Error(`${RESULT}: ${key} is no string`);
-      return v;
-    };
-    const followUps = r['followUps'] ?? [];
-    if (!Array.isArray(followUps) || followUps.some((f) => typeof f !== 'string')) throw new Error(`${RESULT}: followUps is no list of strings`);
-    const drafts = r['drafts'];
-    if (drafts !== undefined && !Array.isArray(drafts)) throw new Error(`${RESULT}: drafts is no list`);
-    const pr = r['pr'] ?? null;
-    const selectedIndex = r['selectedIndex'] ?? null;
-    if (selectedIndex !== null && !(Number.isSafeInteger(selectedIndex) && (selectedIndex as number) >= 0)) throw new Error(`${RESULT}: selectedIndex is no whole number from 0`);
-    // The issues a flow step's worker filed, which a chain's next run starts on once the watcher checked each.
-    const filed = r['filed'];
-    if (filed !== undefined) try { checkFiled(filed); } catch (e) { throw new Error(`${RESULT}: ${(e as Error).message}`); }
-    const rawQuestion = r['question'];
-    let question: Question | null = null;
-    if (rawQuestion !== undefined && rawQuestion !== null) {
-      try { question = parseQuestion(rawQuestion); } catch (e) { throw new Error(`${RESULT}: ${(e as Error).message}`); }
-    }
-    return { pr: pr === null ? null : prOf(pr, origin), summary: text('summary'), followUps: followUps as string[], question, default: text('default'), done: text('done'), reason: text('reason'), rerun: text('rerun'), ...(drafts === undefined ? {} : { drafts }), ...(selectedIndex === null ? {} : { selectedIndex: selectedIndex as number }), ...(filed === undefined ? {} : { filed: filed as number[] }) };
-  } finally {
-    closeSync(fd);
-  }
-}
-
-// The brief every worker reads from its worktree, where each agent reads without asking; its prompt names it.
-export const BRIEF = '.cedarloom/brief.md';
-export const PROMPT = `Read ${BRIEF} in this folder and do what it says.`;
-// The worktree files of a job, which each start puts in the git folder's info/exclude, so commits and cleanup's count leave them out;
-// with the local folders the maintain and backlog skills keep, which they then add no line for.
-export const EXCLUDED = [RESULT, BRIEF, VERDICTS, POINT_FILES, GATE_LOG, PR_FIELDS, '.cedarloom/knowledge/', '.cedarloom/backlog/'];
-// The text of the brief file at path; a blank one starts no worker, which would idle on it. Every provider reads its brief here.
-export function readBrief(path: string) {
-  const text = readFileSync(path, 'utf8');
-  if (!text.trim()) throw new Error(`brief-empty: the brief file ${path} holds no text`);
-  return text;
-}
-
-// Writes the brief's text to BRIEF in the worktree. The worktree is the repository's: a tracked link at .cedarloom or at the brief
-// must not send this write elsewhere.
-export function writeBrief(worktree: string, brief: string) {
-  const folder = join(worktree, '.cedarloom');
-  mkdirSync(folder, { recursive: true });
-  if (!lstatSync(folder).isDirectory()) throw new Error('.cedarloom in the worktree is no folder');
-  writeFileSync(join(worktree, BRIEF), brief, { flag: 'wx' });
 }
 
 // The plugin folder paths of a --plugins value, a JSON list of absolute folder paths; none when it is not given.
@@ -304,7 +151,16 @@ export function accountOf(worker: Worker, value: string | undefined, boxName = '
   if (boxName !== 'none') throw new Error(`usage: --account requires --sandbox none, not ${boxName}`);
   const id = cswapAccount(value);
   program('cswap');
+  workerPlugin('claude');
   return id;
+}
+
+// The plugin folder a worker of agent loads where the provider passes one (a sandbox, or a Claude Code account): its host's bundle,
+// refused when that host has no install of the plugin.
+export function workerPlugin(agent: Agent): string {
+  const folder = hostPlugin(agent);
+  if (!folder) throw refusal(`refused start: the plugin is not installed for ${agent} at this version: cedarloom setup installs it`);
+  return folder;
 }
 
 // A Claude Code worker's settings, passed with --settings, which outranks the user's, project's and local settings key by key: DENY,
@@ -542,14 +398,6 @@ export function excludeIn(worktree: string, excluded: string[]) {
   }
 }
 
-// The brief and result files an earlier job left in worktree, which writeBrief would refuse and status would read as the next job's: they
-// go only inside a real .cedarloom folder, so a link there sends no removal elsewhere.
-export function clearRun(worktree: string) {
-  let folder = false;
-  try { folder = lstatSync(join(worktree, '.cedarloom')).isDirectory(); } catch { /* none: writeBrief makes it */ }
-  if (folder) for (const file of [BRIEF, RESULT]) rmSync(join(worktree, file), { force: true });
-}
-
 // A job in worktree, a worktree its caller made (start --worktree), which the job never removes: no fetch, no slot and no git work but
 // the exclude lines and, under a sandbox, the origin URL. worktree must be the top folder of a git worktree, no link, outside the
 // session providers' own folders (every built-in provider's job folders and slots, and the slots beside the clone, whose git folders a
@@ -635,7 +483,7 @@ function refuseHooksOff(worker: Worker) {
 }
 
 // This plugin's folder, which a sandboxed or cswap-isolated worker's CLI loads with --plugin-dir.
-export const PLUGIN = fileURLToPath(new URL('../../', import.meta.url));
+const PLUGIN = fileURLToPath(new URL('../../', import.meta.url));
 
 // A sandboxed worker's credentials: its tokens and signing key, held in memory only, and gh with the owner's git identity. Read with
 // them from the user config: the hosts its sandboxDomains adds, the network its sandboxNetwork names, and the real folders a worker
@@ -947,11 +795,13 @@ const scrubbed = (text: string, tokens: string[]) => tokens.reduce((t, token) =>
 // sandbox each agent with a token of its own; either on the credentials the user config names (credentialsOf), as it reaches no other,
 // each plugin needs its install folder, and the sandbox must pass its check here, out of every worker's reach. The none sandbox refuses
 // nothing and reads no credential.
-export function sandboxOf(worker: Worker, name: string | undefined, plugins: string[], repo: string, bound?: string): { box: SandboxProvider; dirs: string[]; credentials: Credentials | null; program?: string } {
+export function sandboxOf(worker: Worker, name: string | undefined, plugins: string[], repo: string, bound?: string): { box: SandboxProvider; plugin: string; dirs: string[]; credentials: Credentials | null; program?: string } {
   if (name === undefined) throw new Error('usage: --sandbox is required');
   const box = sandbox(name);
-  if (box.name === 'none') return { box, dirs: worker.agent === 'claude' ? pluginDirs(plugins) : [], credentials: null };
+  // Under none, a Claude Code worker on an account loads its plugin by --plugin-dir; other workers load their host's install themselves.
+  if (box.name === 'none') return { box, plugin: worker.agent === 'claude' ? workerPlugin('claude') : PLUGIN, dirs: worker.agent === 'claude' ? pluginDirs(plugins) : [], credentials: null };
   if (!box.engine && worker.agent !== 'claude') throw refusal(`refused start: ${box.name}: runs Claude Code workers only, and ${worker.agent === 'opencode' ? 'an OpenCode worker is untested inside it' : `${worker.agent} starts a sandbox of its own, which ${box.name} cannot nest`}`);
+  const plugin = workerPlugin(worker.agent);
   const dirs = worker.agent === 'claude' ? [...new Set([...pluginDirs(plugins, box.name), ...claudeDependencyPluginDirs()])] : [];
   const cli = executable(agent(worker.agent).program);
   // A container runs the pinned CLI the host's names.
@@ -959,10 +809,10 @@ export function sandboxOf(worker: Worker, name: string | undefined, plugins: str
   // An agent without a token of its own runs in no sandbox but none, refused before any credential is read.
   const own = agent(worker.agent).token;
   if (!own) throw refusal(`refused start: ${box.name}: runs no ${worker.agent} worker`);
-  const credentials = credentialsOf(box, own, repo, cli ? [cli] : [], dirs, bound);
+  const credentials = credentialsOf(box, own, repo, cli ? [cli] : [], [plugin, ...dirs], bound);
   const checked = box.check(credentials.writable);
   if ('refused' in checked) throw refusal(`refused start: ${box.name}: ${checked.refused}`);
-  return { box, dirs, credentials, ...(checked.program ? { program: checked.program } : {}) };
+  return { box, plugin, dirs, credentials, ...(checked.program ? { program: checked.program } : {}) };
 }
 
 // The signing key, written once before run starts to signing/key in the job folder: outside the folders the sandbox writes, read-only,
@@ -1028,14 +878,14 @@ const RUN_VARS = /^(PATH|HOME|USER|LOGNAME|LANG|LC_[A-Z_]+|TERM|TMPDIR|COMPOSE_P
 const PROVIDER_HOSTS = new Set(Object.values(PROVIDER_ENV).flatMap((env) => [env.host, ...(env.extra ?? [])]));
 export const runEnv = (k: string) => RUN_VARS.test(k) || ENGINE_VARS.has(k) || PROVIDER_HOSTS.has(k);
 
-// A Claude Code below the plugin's engines.claude-code stalls subagents, and its -p stops before resuming a session of another
+// A Claude Code below the plugin's Claude Code minimum (core/release.json claudeCode, as engines.claude-code of its Claude Code manifest) stalls subagents, and its -p stops before resuming a session of another
 // account, as the one resume of run may be after an account switch. An unreadable version refuses too.
 function refuseOldClaude(cli: string, worker: Worker, dir: string, ms = 20_000) {
   if (worker.agent !== 'claude') return;
   const version = (text: string) => /(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1).map(Number);
-  const manifest = JSON.parse(readFileSync(new URL('../../.claude-plugin/plugin.json', import.meta.url), 'utf8')) as { engines?: { 'claude-code'?: unknown } };
-  const min = version(String(manifest.engines?.['claude-code'] ?? ''));
-  if (!min) throw new Error('the plugin\'s .claude-plugin/plugin.json names no Claude Code minimum in engines.claude-code');
+  const release = JSON.parse(readFileSync(new URL('../../core/release.json', import.meta.url), 'utf8')) as { claudeCode?: unknown };
+  const min = version(String(release.claudeCode ?? ''));
+  if (!min) throw new Error('the plugin\'s core/release.json names no Claude Code minimum in claudeCode');
   const probe = spawnSync(cli, ['--version'], { cwd: dir, env: workerEnv(), encoding: 'utf8', timeout: ms, killSignal: 'SIGKILL', windowsHide: true });
   if (probe.error) throw probe.error;
   const have = probe.status === 0 ? version(probe.stdout) : undefined;
@@ -1224,19 +1074,19 @@ async function endLingering(dir: string, hidden: string[]) {
 }
 
 // The sandbox job of a job in folder dir, its worktree and clone (repo), with what sandboxOf gave for it. It holds no token.
-export const boxJobOf = (dir: string, worktree: string, repo: string, { dirs, credentials, program: boxProgram }: Pick<ReturnType<typeof sandboxOf>, 'dirs' | 'credentials' | 'program'>, reads: string[] = []): SandboxJob =>
-  ({ dir, worktree, repo, plugin: PLUGIN, plugins: dirs, read: [process.execPath], ...(reads.length ? { outputs: reads } : {}), configHome: configHome(process.env), domains: credentials?.domains ?? [], ...(credentials?.network ? { network: credentials.network } : {}), ...(boxProgram ? { program: boxProgram } : {}), ...(credentials ? { git: credentials.git } : {}) });
+export const boxJobOf = (dir: string, worktree: string, repo: string, { plugin, dirs, credentials, program: boxProgram }: Pick<ReturnType<typeof sandboxOf>, 'plugin' | 'dirs' | 'credentials' | 'program'>, reads: string[] = []): SandboxJob =>
+  ({ dir, worktree, repo, plugin, scripts: PLUGIN, plugins: dirs, read: [process.execPath], ...(reads.length ? { outputs: reads } : {}), configHome: configHome(process.env), domains: credentials?.domains ?? [], ...(credentials?.network ? { network: credentials.network } : {}), ...(boxProgram ? { program: boxProgram } : {}), ...(credentials ? { git: credentials.git } : {}) });
 
 // Runs the worker's CLI for job in worktree under a detached run of its own, with TMPDIR in the job's folder, a Claude Code worker
 // with workerSettings in the job's settings.json, inside box (sandboxOf) with its credentials, and writes job.json. The signing key is
 // staged first. A sandboxed run starts in the job folder with the variables runEnv takes and no Node.js options, and gets the tokens,
 // and a GitHub App's renewal input, on its stdin, never in its argv or env. A sandbox that does not start for this job (probe) refuses
 // the start.
-function launch(job: string, dir: string, worktree: string, gitDir: string, repo: string, branch: string, worker: Worker, { box, dirs, credentials, program: boxProgram }: ReturnType<typeof sandboxOf>, account: string | undefined, given: string | undefined, reads: string[]) {
+function launch(job: string, dir: string, worktree: string, gitDir: string, repo: string, branch: string, worker: Worker, { box, plugin, dirs, credentials, program: boxProgram }: ReturnType<typeof sandboxOf>, account: string | undefined, given: string | undefined, reads: string[]) {
   const cli = program(agent(worker.agent).program);
   if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(worktree, [], credentials ? PLUGINS_MS : undefined, account, reads), null, 2)}\n`);
   if (credentials) stageKey(dir, credentials.key);
-  const boxJob = boxJobOf(dir, worktree, repo, { dirs, credentials, ...(boxProgram ? { program: boxProgram } : {}) }, reads);
+  const boxJob = boxJobOf(dir, worktree, repo, { plugin, dirs, credentials, ...(boxProgram ? { program: boxProgram } : {}) }, reads);
   mkdirSync(tempOf(job), { recursive: true, mode: 0o700 });
   const env = { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: tempOf(job) };
   const boxEnv = Object.fromEntries(Object.entries(env).filter(([k]) => runEnv(k)));
@@ -1296,10 +1146,6 @@ function start(argv: string[]) {
   });
 }
 
-// The job a regenerate job's spec file describes: the conflicting generated files it takes from the base, the commands that regenerate
-// them and the gate (the project config's flow.points.followUp.conflict), the base's branch name, the head the watcher checked, the dev container config
-// the base holds, and the container engine for --docker-path, null for the dev container CLI's default.
-export type RegenerateSpec = { files: string[]; commands: string[]; gate: string; base: string; head: string; config: string; engine: string | null };
 const PATH = /^(?!-)[^\0\n]{1,4096}$/;
 const REGENERATE = fileURLToPath(new URL('regenerate.mts', import.meta.url));
 
@@ -1478,14 +1324,14 @@ function sessionOf(id: string, job: Job): SessionLink | null {
 }
 
 // A worker job's status names its session link, its sandbox and the repository it started from.
-function status(id: string) {
+function status(id: string): Status {
   const job = readJob<Job>(jobsDir(), id);
   const out = statusOf(id, job);
   const session = sessionOf(id, job);
   return 'script' in job ? { ...out, session: null } : { ...out, session, sandbox: job.sandbox, repo: job.repo };
 }
 
-function statusOf(id: string, job: Job) {
+function statusOf(id: string, job: Job): Status {
   // A run that only waits for the processes its CLI left (endLingering) reports the result; cleanup and continue still refuse it.
   if (running(job) && !existsSync(join(jobsDir(), id, GRACE))) return { job: id, status: 'running', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null };
   // A worker that ended without a result (a crash, a stop, a restart) failed. A script job's result is in its job folder, out of reach
@@ -1574,186 +1420,6 @@ function resume(id: string) {
   const job = readJob<Job>(jobsDir(), id);
   if (!running(job) || !signalGroup(job.pid, 'SIGCONT')) return { job: id, resumed: false, reason: 'the worker is not running' };
   return { job: id, resumed: true, ...pauseContainers(job, 'unpause') };
-}
-
-// The folder each tool labels a container with: the dev container CLI's workspace folder, Compose's project folder.
-const FOLDER_LABELS = ['devcontainer.local_folder', 'com.docker.compose.project.working_dir'];
-type Inspected = { Id: string; Name: string; Created?: string; State?: { Running?: boolean; Paused?: boolean; Restarting?: boolean; FinishedAt?: string }; Config?: { Labels?: Record<string, string> | null } };
-// containers: those a cleanup removes, each with its label folder that matched, whether it runs (running, paused or restarting), when
-// it was created or last stopped, whichever is later (ms, NaN when unread), and which image repositories were built for it; kept: a
-// line for each engine it cannot list and each container a later step keeps.
-export type Containers = { containers: { engine: string; id: string; name: string; folder: string; running: boolean; created: number; ended: number; built: (repository: string) => boolean }[]; kept: string[] };
-// The containers of found created at or after since (an ISO time): those the worker of a job in a worktree its caller made (given)
-// started there, and none of the caller's.
-export const createdSince = (found: Containers, since: string): Containers => ({ ...found, containers: found.containers.filter((c) => c.created >= Date.parse(since)) });
-// 10 seconds a call, so a hung engine leaves the cleanup inside the watcher's 2 minutes.
-export const engine = (file: string, args: string[]) => execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
-const firstLine = (e: unknown) => String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0] ?? '';
-// Stops a running container: 5 seconds, then SIGKILL.
-const stopOne = (c: Containers['containers'][number]) => engine(c.engine, ['stop', '-t', '5', c.id]);
-
-// The containers of engines (Podman and Docker by default) a worker started from one of folders: those whose label folder is such a folder or inside it, by its
-// path and, while it exists, its real path, running ones included; read before the worktree goes. An engine whose listing fails holds
-// nothing back: one installed with its service off runs no container. A docker that is Podman's shim lists the same containers once.
-// jobOf: the id of the job whose worktree holds a label folder, where known, for the images built for its containers (builtFor).
-export function jobContainers(folders: string[], engines: string[] = ['podman', 'docker'], jobOf: (folder: string) => string | undefined = () => undefined): Containers {
-  const found: Containers = { containers: [], kept: [] };
-  const real = (path: string) => { try { return [resolve(path), realpathSync(path)]; } catch { return [resolve(path)]; } };
-  const dirs = folders.filter((folder) => isAbsolute(folder) && resolve(folder) !== sep).flatMap(real);
-  if (!dirs.length) return found;
-  // A label is the folder's path as the tool saw it: compared after .. and links are resolved.
-  const ours = (folder: string | undefined) => folder !== undefined && isAbsolute(folder) && real(folder).some((f) => dirs.some((dir) => f === dir || f.startsWith(dir + sep)));
-  const seen = new Set<string>();
-  for (const name of engines) {
-    let file: string;
-    try { file = program(name); } catch { continue; }
-    try {
-      // Only labelled containers: fewer to inspect, and none another tool removes in between can fail the read.
-      const ids = [...new Set(FOLDER_LABELS.flatMap((label) => engine(file, ['ps', '-a', '-q', '--no-trunc', '--filter', `label=${label}`]).split('\n').filter(Boolean)))];
-      if (!ids.length) continue;
-      let listed: string;
-      // A container removed since ps fails inspect with exit 1, which still prints the others.
-      try { listed = engine(file, ['inspect', '--type', 'container', ...ids]); } catch (e) { listed = (e as { stdout?: string }).stdout ?? ''; if (!listed.trim()) throw e; }
-      for (const c of JSON.parse(listed) as Inspected[]) {
-        const labels = c.Config?.Labels ?? {};
-        const folder = FOLDER_LABELS.map((label) => labels[label]).find(ours);
-        if (seen.has(c.Id) || folder === undefined) continue;
-        seen.add(c.Id);
-        found.containers.push({ engine: file, id: c.Id, name: `${name} ${c.Name.replace(/^\//, '')}`, folder, running: !!(c.State?.Running || c.State?.Paused || c.State?.Restarting), created: Date.parse(c.Created ?? ''), ended: Math.max(Date.parse(c.Created ?? ''), Date.parse(c.State?.FinishedAt ?? '')), built: builtFor(labels, ours, jobOf(folder)) });
-      }
-    } catch (e) { found.kept.push(`${name} containers not read: ${firstLine(e)}`); }
-  }
-  return found;
-}
-
-// The image repositories built for a container, by its labels: Compose names its build <project>_<service> (podman-compose) or
-// <project>-<service> (Docker Compose), the dev container CLI vsc-<folder name>-<sha256 of the folder>, with -features and -uid builds on top.
-// Only the labels whose folder ours accepts count. A Compose project counts only when it ends with the first 8 characters of id, the
-// job whose worktree holds the label folder that matched, as composeProject names it (the dev container CLI drops - and _ for an older
-// Compose): without COMPOSE_PROJECT_NAME, the project is the compose file's name, which the repository's own clone shares.
-const builtFor = (labels: Record<string, string>, ours: (folder: string | undefined) => boolean, id: string | undefined) => {
-  const project = labels['com.docker.compose.project'], service = labels['com.docker.compose.service'], folder = labels['devcontainer.local_folder'];
-  const job = id?.slice(0, 8);
-  const compose = project && service && job && project.replace(/[-_]/g, '').endsWith(job) ? [`${project}_${service}`, `${project}-${service}`] : [];
-  const vsc = folder !== undefined && ours(folder) ? new RegExp(`^vsc-[^/]*-${createHash('sha256').update(folder).digest('hex')}(-features)?(-uid)?$`) : null;
-  return (repository: string) => compose.includes(repository) || !!vsc?.test(repository);
-};
-
-// The ID and layer chain (RootFS.Layers) of each image of refs, in their order; an image removed since is left out.
-type Layered = { id: string; layers: string[] };
-const layersOf = (file: string, refs: string[]): Layered[] => {
-  let out: string;
-  // An image removed since fails inspect with exit 1, which still prints the others.
-  try { out = engine(file, ['image', 'inspect', '--format', '{{.Id}} {{json .RootFS.Layers}}', ...refs]); } catch (e) { out = (e as { stdout?: string }).stdout ?? ''; if (!out.trim()) throw e; }
-  // An image without layers prints null.
-  return out.split('\n').filter(Boolean).map((line) => ({ id: line.slice(0, line.indexOf(' ')), layers: (JSON.parse(line.slice(line.indexOf(' ') + 1)) as string[] | null) ?? [] }));
-};
-// The layer chains of the images of the engine's containers, running or not.
-const containerLayers = (file: string) => {
-  const ids = engine(file, ['ps', '-a', '-q', '--no-trunc']).split('\n').filter(Boolean);
-  if (!ids.length) return [];
-  let out: string;
-  try { out = engine(file, ['inspect', '--type', 'container', '--format', '{{.Image}}', ...ids]); } catch (e) { out = (e as { stdout?: string }).stdout ?? ''; if (!out.trim()) throw e; }
-  const images = [...new Set(out.split('\n').filter(Boolean))];
-  return images.length ? layersOf(file, images) : [];
-};
-// Whether a container's image is the image of layers or builds on it: its chain starts with that image's. Docker's ps --filter
-// ancestor= follows only the parent link the classic builder records, so it misses an image BuildKit built FROM it, such as the dev
-// container CLI's -uid image (https://docs.docker.com/reference/cli/docker/container/ls/#ancestor). An image of the same layers and
-// another config counts as used too. An image without layers, which every chain starts with, is used only as a container's image itself.
-const usedBy = (used: Layered[], image: Layered) => used.some((c) => (image.layers.length ? image.layers.every((layer, i) => c.layers[i] === layer) : c.id === image.id));
-
-// Removes the containers jobContainers found, a running one stopped first (5 seconds, then SIGKILL), with their anonymous volumes, each
-// followed by the images built for it, so no container goes without its images tried: once it is gone, nothing links them to a job. A
-// container whose engine cannot list its images stays, named as kept; the watcher's daily cleanup retries it only inside a job folder.
-// Without --force the engine refuses a container found stopped that started since and an image a container uses, and of an image with
-// more names it removes only the one named. A cleanup's output names each stopped, each removed and each kept. No container starts
-// after 20 seconds; each engine call takes at most 10. shortcut: a container with many images can run the cleanup past the watcher's
-// 120-second provider timeout after a slow discovery; bound the image removals when an engine shows it. shared: the watcher's daily
-// cleanup, with the image repositories of the clones it watches (devcontainer.mts imageRepository) and the engines its config names.
-// only: the shared image repositories it may touch, every one when not given (a test of a real engine, which must leave the others).
-export function removeContainers(found: Containers, shared?: { watched: Set<string>; engines: string[] }, only?: Set<string>) {
-  const stopped: string[] = [], removed: string[] = [], images: string[] = [], volumes: string[] = [], kept = [...found.kept];
-  const end = Date.now() + 20_000;
-  // Each engine's image names, read before its first removal until a read succeeds, without those removed since.
-  const listed = new Map<string, string[]>();
-  for (const c of found.containers) {
-    if (Date.now() > end) { kept.push(`${c.name} not removed: no time left`); continue; }
-    const name = basename(c.engine);
-    let refs = listed.get(c.engine);
-    if (!refs) {
-      try { refs = engine(c.engine, ['images', '--format', '{{.Repository}}:{{.Tag}}']).split('\n').filter(Boolean); } catch (e) { kept.push(`${c.name} not removed: ${name} images not read: ${firstLine(e)}`); continue; }
-      listed.set(c.engine, refs);
-    }
-    if (c.running) {
-      try { stopOne(c); stopped.push(c.name); } catch (e) { kept.push(`${c.name} not stopped: ${firstLine(e)}`); continue; }
-    }
-    try { engine(c.engine, ['rm', '--volumes', c.id]); removed.push(c.name); } catch (e) { kept.push(`${c.name} not removed: ${firstLine(e)}`); continue; }
-    // Podman names a local image localhost/<repository>; a child image (a longer name) goes before its parent.
-    for (const ref of refs.filter((ref) => c.built(ref.replace(/^localhost\//, '').replace(/:[^:/]*$/, ''))).sort((a, b) => b.length - a.length)) {
-      try { engine(c.engine, ['rmi', ref]); images.push(`${name} ${ref}`); refs.splice(refs.indexOf(ref), 1); } catch (e) { kept.push(`${name} image ${ref} not removed: ${firstLine(e)}`); }
-    }
-  }
-  // Then, on each engine whose images it read and each engine of shared.engines that is installed, the shared dev container images
-  // (devcontainer.mts) and package cache volumes: an image goes once a newer one of its repository, of another key, replaced it, or
-  // with shared, once shared.watched does not name its repository; a volume, a sandbox's one too, goes once no shared image of its repository is left, or
-  // with shared, once shared.watched does not name it. No image goes that a container's image is or builds on (usedBy), and no volume
-  // that a container uses, which the engine refuses too. The images of the newest key of a watched repository stay for the next
-  // worker. The engines list images newest first.
-  const engines = new Set(listed.keys());
-  for (const name of shared?.engines ?? []) { try { engines.add(program(name)); } catch { /* not installed: it holds none */ } }
-  const unwatched = (repository: string) => shared !== undefined && !shared.watched.has(repository);
-  for (const file of engines) {
-    // newest: the key of each repository's newest image; remaining: the repository of each shared image not removed.
-    const name = basename(file), newest = new Map<string, string>(), remaining: string[] = [];
-    let names: string[], refs: string[], used: Layered[];
-    // The images read after the volumes: devcontainer.mts creates a volume after its image, so a volume listed has its image listed.
-    // Then the layers of the containers' images.
-    try {
-      names = engine(file, ['volume', 'ls', '--format', '{{.Name}}']).split('\n');
-      refs = engine(file, ['images', '--format', '{{.Repository}}:{{.Tag}}']).split('\n');
-      used = containerLayers(file);
-    } catch (e) { kept.push(`${name} shared images and volumes not read: ${firstLine(e)}`); continue; }
-    for (const ref of refs.filter((ref) => ref.replace(/^localhost\//, '').startsWith(IMAGE_PREFIX))) {
-      // <repository>:<key>, or <repository>/<service>:<key> for a Compose config: the newest image of a repository names the key whose
-      // images stay, one per service of a Compose config.
-      const image = ref.replace(/^localhost\//, ''), repository = image.split(/[/:]/)[0] as string, key = image.slice(image.lastIndexOf(':') + 1);
-      if (only && !only.has(repository)) continue;
-      remaining.push(repository);
-      if (!newest.has(repository) && !unwatched(repository)) newest.set(repository, key);
-      if (newest.get(repository) === key) continue;
-      if (Date.now() > end) { kept.push(`${name} image ${ref} not removed: no time left`); continue; }
-      try {
-        const image = layersOf(file, [ref])[0];
-        if (!image || usedBy(used, image)) continue;
-        engine(file, ['rmi', ref]);
-        images.push(`${name} ${ref}`);
-        remaining.pop();
-      } catch (e) { kept.push(`${name} image ${ref} not removed: ${firstLine(e)}`); }
-    }
-    for (const volume of names.filter((v) => v.startsWith(IMAGE_PREFIX) && v.endsWith(PACKAGES_SUFFIX))) {
-      // A repository name ends in its hash, never in SANDBOX_PACKAGES.
-      const repository = volume.slice(0, -PACKAGES_SUFFIX.length).replace(new RegExp(`${SANDBOX_PACKAGES}$`), '');
-      if ((only && !only.has(repository)) || (remaining.includes(repository) && !unwatched(repository))) continue;
-      if (Date.now() > end) { kept.push(`${name} volume ${volume} not removed: no time left`); continue; }
-      try {
-        if (engine(file, ['ps', '-a', '-q', '--filter', `volume=${volume}`]).trim()) continue;
-        engine(file, ['volume', 'rm', volume]);
-        volumes.push(`${name} ${volume}`);
-      } catch (e) { kept.push(`${name} volume ${volume} not removed: ${firstLine(e)}`); }
-    }
-  }
-  return { stopped, removed, images, volumes, kept };
-}
-
-// Stops the running containers jobContainers found and keeps them all, for a later cleanup to remove. Its output names each stopped
-// and each kept.
-export function stopContainers(found: Containers) {
-  const stopped: string[] = [], kept = [...found.kept];
-  for (const c of found.containers.filter((c) => c.running)) {
-    try { stopOne(c); stopped.push(c.name); } catch (e) { kept.push(`${c.name} not stopped: ${firstLine(e)}`); }
-  }
-  return { stopped, kept };
 }
 
 // Another job folder under root whose job.json names worktree, by its path or its real path; one whose job.json is unreadable names none.

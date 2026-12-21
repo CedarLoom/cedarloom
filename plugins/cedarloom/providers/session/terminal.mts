@@ -16,13 +16,16 @@ import { claudeDependencyPluginDirs } from '../../core/skills.mts';
 import { accountsProvider } from '../accounts/contract.mts';
 import { agent } from '../agent/contract.mts';
 import { configDir } from '../agent/opencode.mts';
-import { accountOf, boxJobOf, capabilitiesAgent, composeProject, credentialsInput, EXCLUDED, git, PLUGIN, pluginDirs, PLUGINS_MS, pluginsOf, probe, program, PROMPT, quoted, readJob, readResult, refusal, removeJob, renewal, runEnv, sandboxOf, groupAlive, signalGroup, stageKey, startJob, startTime, stateDir, tokensOf, workerEnv, workerSettings, writeBrief, writeJob, type Result } from './plain.mts';
+import { accountOf, boxJobOf, capabilitiesAgent, composeProject, credentialsInput, git, pluginDirs, PLUGINS_MS, pluginsOf, probe, quoted, refusal, removeJob, renewal, runEnv, sandboxOf, stageKey, startJob, stateDir, tokensOf, workerEnv, workerPlugin, workerSettings } from './plain.mts';
+import { EXCLUDED, PROMPT, readResult, writeBrief, type Result } from './worker-files.mts';
+import { program, readJob, groupAlive, signalGroup, writeJob } from './process.mts';
 import { sandbox, type Command, type SandboxJob } from '../sandbox/contract.mts';
 import { startProxy } from '../sandbox/proxy.mts';
 import { removeAppToken, writeAppToken } from '../sandbox/srt.mts';
 import type { Worker } from '../agent/contract.mts';
-import type { Capabilities } from './run.mts';
+import type { Capabilities, Status } from './contract.mts';
 import { cleanupMode, readSmall, type Mode } from './salvage.mts';
+import { startTime } from '../../core/lock.mts';
 
 // pid and started: the worker's process, which the launch script records before start returns. A sandboxed job's (sandbox, box): its
 // sandbox, the worker, the sandbox job and the command its runner wraps, none of it a secret; its pid is the runner's, which leads the
@@ -30,7 +33,6 @@ import { cleanupMode, readSmall, type Mode } from './salvage.mts';
 type Boxed = { worker: Worker; job: SandboxJob; run: Command };
 // given: the worktree is its caller's (start --worktree), which cleanup keeps: when the job took it (ISO).
 type Job = { job: string; repo: string; worktree: string; gitDir: string; branch: string; given?: string; pid?: number; started?: string; sandbox?: string; box?: Boxed };
-type Status = 'running' | 'needs-you' | 'done' | 'failed' | 'stopped';
 
 const SELF = fileURLToPath(import.meta.url);
 // The time a window gets to record its worker before start fails.
@@ -64,7 +66,7 @@ function prefix(given: string | undefined): string[] {
 // The status from what the job left: the result file wins, even while the session stays open, since an interactive session does not
 // end on its own. alive: the recorded worker runs; state: what the hooks last wrote; error: why the result file was refused; writing:
 // it is no JSON yet.
-export function terminalStatus({ alive, state, result, error, writing }: { alive: boolean; state: string | null; result: Result | null; error: string | null; writing: boolean }): { status: Status; result: Result | null; reason?: string } {
+export function terminalStatus({ alive, state, result, error, writing }: { alive: boolean; state: string | null; result: Result | null; error: string | null; writing: boolean }): { status: Status['status']; result: Result | null; reason?: string } {
   if (result) return { status: result.reason === null ? 'done' : 'failed', result };
   // A worker that still runs may be writing the file: it counts once it parses.
   if (error && !(alive && writing)) return { status: 'failed', result: null, reason: error };
@@ -107,7 +109,7 @@ function start(argv: string[]) {
     // With the deny rules and plugin allowlist of a plain worker; extension agent plugins (and CedarLoom under cswap --account)
     // load via --plugin-dir after --settings, and under srt its wrap passes them.
     if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify({ ...workerSettings(worktree, [], boxed ? PLUGINS_MS : undefined, account, reads), ...settings }, null, 2)}\n`);
-    const extra = worker.agent === 'claude' ? ['--settings', join(dir, 'settings.json'), ...(boxed ? [] : (account ? [...new Set([PLUGIN, ...claudeDependencyPluginDirs(), ...dirs])] : dirs).flatMap((d) => ['--plugin-dir', d]))] : [];
+    const extra = worker.agent === 'claude' ? ['--settings', join(dir, 'settings.json'), ...(boxed ? [] : (account ? [...new Set([workerPlugin('claude'), ...claudeDependencyPluginDirs(), ...dirs])] : dirs).flatMap((d) => ['--plugin-dir', d]))] : [];
     const cliArgs = agent(worker.agent).args(worker, 'session', PROMPT, extra);
     const execArgv = account ? (() => { const w = accountsProvider('cswap').wrap!(account, cliArgs); return [w.file, ...w.args]; })() : [cli, ...cliArgs];
     // From the probe on, a failed start ends a runner that took no tokens, and what srt made for the job goes with the rollback.
@@ -304,7 +306,7 @@ function record(folder: string, pidText: string) {
   return { job: job.job, pid };
 }
 
-function status(id: string) {
+function status(id: string): Status {
   const job = readJob<Job>(jobsDir(), id);
   const dir = join(jobsDir(), id);
   let result: Result | null = null;

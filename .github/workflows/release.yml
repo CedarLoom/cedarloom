@@ -5,7 +5,8 @@ name: Release
 # pull request open from the Conventional Commits on main (release-please-config.json: one version for all plugins under
 # plugins/, set in each plugin.json, for the CLI and for the app's packages, one CHANGELOG.md). It creates no tag or Release: after the merge the job `release`
 # creates the one Release on the tag v<x.y.z>, which the job finish names "cedarloom v<x.y.z>" with one flat list of
-# notes. The jobs plugin-bundle and plugin-ref then put the plugin's pinned npm packages on top of that commit as one
+# notes. The jobs plugin-bundle and plugin-ref then put the plugin built for each host (one folder per host under plugins/ with
+# its pinned npm packages, and the marketplace files that name them) in place of the plugin's source on top of that commit as one
 # generated commit, the branch stable (the ref users add the marketplace at) and the tag plugin-v<x.y.z>. The job
 # release-please refreshes the release pull request once a day and on a manual run, not on a push, so a busy main does
 # not rewrite it after every merge; it runs after the job release, so it finds the newest tag first.
@@ -179,8 +180,10 @@ jobs:
           gh label create 'autorelease: tagged' --repo "$REPO" --color ededed --description 'release-please: release created' --force
           gh pr edit "$PR" --repo "$REPO" --remove-label 'autorelease: pending' --add-label 'autorelease: tagged'
 
-  # The plugin's pinned npm packages of the release, bundled by CI alone from pnpm-lock.yaml (docs/releasing.md#plugin-bundle),
-  # in a job with no write token: it attests the bundle, and the job plugin-ref refuses a bundle that fails the attestation.
+  # The release commit's plugin built for each host by its own build (pnpm build: docs/development.md#host-bundles), with the pinned
+  # npm packages of its pnpm-lock.yaml (docs/releasing.md#plugin-bundle), by CI alone: the build runs the repository's code, so the job
+  # gets no id-token and no write token. Its digest goes to the job plugin-ref, which commits this bundle and no other. The source
+  # maps go to an artifact of their own.
   plugin-bundle:
     needs: release
     if: ${{ github.repository == 'CedarLoom/cedarloom' && needs.release.outputs.version != '' }}
@@ -188,14 +191,11 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      id-token: write
-      attestations: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     steps:
-      # The build tools are this workflow's commit; the packages are the lockfile of the release commit, which is the same commit
-      # unless the run finishes the release of an earlier tag.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      # The build, its tools and the packages are the release commit's, which is this workflow's commit unless the run finishes the
+      # release of an earlier tag.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.release.outputs.revision }}
@@ -205,31 +205,35 @@ jobs:
         with:
           node-version: 26.13.0
           package-manager-cache: false
-      # pnpm and esbuild by the hashes in .github/tools/package-lock.json.
+      # pnpm and esbuild by the hashes in the release commit's .github/tools/package-lock.json.
       - name: Install pnpm and esbuild
-        run: npm ci --prefix .github/tools --no-audit --no-fund && echo "$PWD/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
+        run: npm ci --prefix release/.github/tools --no-audit --no-fund && echo "$PWD/release/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
       # One tar with sorted names, fixed owner and times, so the same bundle has the same digest.
-      - name: Bundle the packages
+      - id: build
+        name: Build the host plugins
         run: |
-          pnpm install --frozen-lockfile --ignore-scripts
           pnpm --dir release install --frozen-lockfile --ignore-scripts
-          node .github/scripts/plugin-bundle.mjs --root release --out "$RUNNER_TEMP/bundle/node_modules"
+          node release/.github/scripts/build.mjs --out "$RUNNER_TEMP/bundle"
+          mv "$RUNNER_TEMP/bundle/sourcemaps" "$RUNNER_TEMP/sourcemaps"
           mkdir "$RUNNER_TEMP/bundle-archive"
-          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$RUNNER_TEMP/bundle" -cf "$RUNNER_TEMP/bundle-archive/plugin-bundle.tar" node_modules
-      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: ${{ runner.temp }}/bundle-archive/plugin-bundle.tar
-          create-storage-record: false
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$RUNNER_TEMP/bundle" -cf "$RUNNER_TEMP/bundle-archive/plugin-bundle.tar" plugins .claude-plugin .agents
+          echo "digest=$(sha256sum "$RUNNER_TEMP/bundle-archive/plugin-bundle.tar" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: plugin-bundle
           path: ${{ runner.temp }}/bundle-archive/plugin-bundle.tar
           if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plugin-sourcemaps
+          path: ${{ runner.temp }}/sourcemaps
+          if-no-files-found: error
 
-  # The generated ref: the release commit's tree with the bundle at plugins/cedarloom/node_modules, as one commit whose first parent is
+  # The generated ref: the release commit's tree with the bundle's plugins/ and marketplace files in place of plugins/cedarloom and the
+  # source marketplace file, as one commit whose first parent is
   # the release commit and whose second is the previous stable, so stable only moves forward. The job pushes with the release App's
   # token, the one identity the rulesets of the release refs let create them (docs/releasing.md#plugin-bundle). It publishes nothing
-  # until the bundle passes its attestation and the commit holds that bundle and nothing else new. A rerun finds the tag in place.
+  # until the bundle matches the digest of plugin-bundle and the commit holds that bundle and nothing else new. A rerun finds the tag in place.
   plugin-ref:
     needs: [release, plugin-bundle]
     if: ${{ github.repository == 'CedarLoom/cedarloom' && needs.release.outputs.version != '' }}
@@ -249,9 +253,6 @@ jobs:
       id-token: write
       attestations: write
     env:
-      GH_TOKEN: ${{ github.token }}
-      REPO: ${{ github.repository }}
-      SHA: ${{ github.sha }}
       RELEASE_SHA: ${{ needs.release.outputs.revision }}
       TAG: plugin-v${{ needs.release.outputs.version }}
     steps:
@@ -269,11 +270,12 @@ jobs:
         with:
           name: plugin-bundle
           path: ${{ runner.temp }}/bundle-archive
-      # The bundle must come from this workflow's job plugin-bundle at this commit: gh checks the signature, the workflow file and the commit.
-      - name: Check the bundle's attestation
+      # The bundle is the one the job plugin-bundle built in this run.
+      - name: Check the bundle's digest
+        env:
+          DIGEST: ${{ needs.plugin-bundle.outputs.digest }}
         run: |
-          gh attestation verify "$RUNNER_TEMP/bundle-archive/plugin-bundle.tar" --repo "$REPO" \
-            --signer-workflow "$REPO/.github/workflows/release.yml" --source-digest "$SHA" --source-ref refs/heads/main --deny-self-hosted-runners
+          [ "$(sha256sum "$RUNNER_TEMP/bundle-archive/plugin-bundle.tar" | cut -d' ' -f1)" = "$DIGEST" ] || { echo "::error::the bundle does not match the digest of plugin-bundle"; exit 1; }
       - id: ref
         name: Make the generated commit
         run: |
@@ -281,32 +283,34 @@ jobs:
             git fetch --no-tags origin "refs/tags/$TAG:refs/tags/$TAG"
             commit=$(git rev-parse "$TAG^{commit}")
           else
-            # The index holds the release commit's tree, whatever commit this run checked out.
+            # The index holds the release commit's tree, whatever commit this run checked out; below plugins/, .claude-plugin/ and
+            # .agents/ it then holds the bundle's files alone, the plugin's source gone.
             git read-tree "$RELEASE_SHA"
-            mkdir -p plugins/cedarloom
-            tar -xf "$RUNNER_TEMP/bundle-archive/plugin-bundle.tar" -C plugins/cedarloom
-            git add -f plugins/cedarloom/node_modules
+            mkdir "$RUNNER_TEMP/ref"
+            tar -xf "$RUNNER_TEMP/bundle-archive/plugin-bundle.tar" -C "$RUNNER_TEMP/ref"
+            git --work-tree="$RUNNER_TEMP/ref" add -f -A -- plugins .claude-plugin .agents
             tree=$(git write-tree)
             # Stable already holding this release commit, or a later one, stays: this tag then has no second parent.
             parents="-p $RELEASE_SHA"
             git merge-base --is-ancestor "$RELEASE_SHA" origin/stable || parents="$parents -p origin/stable"
             # shellcheck disable=SC2086
             commit=$(GIT_AUTHOR_NAME=cedarloom-release GIT_AUTHOR_EMAIL=noreply@github.com GIT_COMMITTER_NAME=cedarloom-release GIT_COMMITTER_EMAIL=noreply@github.com \
-              git commit-tree "$tree" $parents -m "chore: bundle the pinned packages into $TAG")
+              git commit-tree "$tree" $parents -m "chore: build the host plugins into $TAG")
           fi
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
-      # The commit, new or found in place, differs from the release commit by the bundle alone, and holds the attested bundle byte for byte.
+      # The commit, new or found in place, differs from the release commit below plugins/, .claude-plugin/ and .agents/ alone, and holds
+      # there the checked bundle byte for byte and nothing else.
       - name: Check the generated commit
         env:
           COMMIT: ${{ steps.ref.outputs.commit }}
         run: |
           [ "$(git rev-parse "$COMMIT^1")" = "$RELEASE_SHA" ] || { echo "::error::$COMMIT does not descend from $RELEASE_SHA"; exit 1; }
-          outside=$(git diff --name-only "$RELEASE_SHA" "$COMMIT" | grep -v '^plugins/cedarloom/node_modules/' || true)
+          outside=$(git diff --name-only "$RELEASE_SHA" "$COMMIT" | grep -Ev '^(plugins|\.claude-plugin|\.agents)/' || true)
           [ -z "$outside" ] || { echo "::error::$COMMIT changes more than the bundle: $outside"; exit 1; }
-          mkdir "$RUNNER_TEMP/committed" "$RUNNER_TEMP/attested"
-          git archive "$COMMIT" plugins/cedarloom/node_modules | tar -x -C "$RUNNER_TEMP/committed"
-          tar -xf "$RUNNER_TEMP/bundle-archive/plugin-bundle.tar" -C "$RUNNER_TEMP/attested"
-          diff -r "$RUNNER_TEMP/committed/plugins/cedarloom/node_modules" "$RUNNER_TEMP/attested/node_modules"
+          mkdir "$RUNNER_TEMP/committed" "$RUNNER_TEMP/built"
+          git archive "$COMMIT" plugins .claude-plugin .agents | tar -x -C "$RUNNER_TEMP/committed"
+          tar -xf "$RUNNER_TEMP/bundle-archive/plugin-bundle.tar" -C "$RUNNER_TEMP/built"
+          diff -r "$RUNNER_TEMP/committed" "$RUNNER_TEMP/built"
       - name: Push the tag and move stable
         env:
           COMMIT: ${{ steps.ref.outputs.commit }}

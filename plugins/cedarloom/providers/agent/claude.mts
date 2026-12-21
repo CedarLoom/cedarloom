@@ -1,16 +1,8 @@
-// The agent provider of Claude Code (contract.mts): its models, efforts and permission modes, its worker's command line, its
+// The agent provider of Claude Code (contract.mts, which holds its models, efforts and permission modes): its worker's command line, its
 // usage-limit end and its signed-in usage reader through Claude Code's get_usage control request.
 import { program } from '../../core/git.mts';
 import type { Account, AgentUsage, Window, Windows, Worker, WorkerProvider } from './contract.mts';
 import { converse, iso, isObject, lastJson, nextClock, percent, reading, text, unknown } from './usage.mts';
-
-// Rank for "never lower": the model first, then the effort. An effort below medium is refused on every agent.
-export const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
-export const EFFORTS = ['medium', 'high', 'xhigh', 'max'];
-export const rank = (c: { model: string; effort?: string | undefined }) => MODELS.indexOf(c.model) * EFFORTS.length + EFFORTS.indexOf(c.effort ?? '');
-// Claude Code's permission modes (https://code.claude.com/docs/en/permission-modes) without plan, which does no work headless; the
-// session providers accept the same list.
-export const WORKER_MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'];
 
 const flags = ({ mode, model, effort }: Worker) => [...(mode === undefined ? [] : ['--permission-mode', mode]), ...(model === undefined ? [] : ['--model', model]), ...(effort === undefined ? [] : ['--effort', effort])];
 

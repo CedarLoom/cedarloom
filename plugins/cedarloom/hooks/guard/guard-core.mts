@@ -8,11 +8,11 @@
 import { readlinkSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
-import { hookConfig } from '../hook-config.mts';
+import { hookConfig } from '../../core/hook-config.mts';
 import { type Guarded, ownerSetting } from '../../core/config.mts';
 import { ownerFiles, ownerFolders } from '../../core/state.mts';
 import { logRemoval } from '../../core/removal-log.mts';
-import { actionOf, type ActionEntry, logActions } from '../../core/action-log.mts';
+import { actionOf, type ActionEntry, logActions } from './action-log.mts';
 import { OPERATIONS } from '../../providers/call.mts';
 import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, CLI_SETTINGS, CONFIG_EDIT, OWNER_FILE, FILLED, GIT_ALIAS, LABEL, LABEL_UNREAD, NEXT, RELAXED, REMOVAL, REMOVALS, BODY, SHELL_UNREAD, SPLIT, TOKEN, held, passingFor, shown } from './categories.mts';
 import { consented, dispatchAllowed, ghCategory, optionValues, ownerLabel, ownerLabels, ownersRead, riskLabelIn, runGh } from './github.mts';
@@ -88,16 +88,18 @@ function dashC(name: string, word: string, next: string | undefined) {
 }
 // Programs that run a package's command or a script file named after them: cedarloom's, as cedarloom merge (CLI_FILES), or ext.mts (EXT_FILES).
 const RUNNERS = new Set(['node', 'tsx', 'npx', 'bunx', 'pnpm', 'npm', 'yarn', 'bun', 'deno']);
-const CLI_FILES = new Set(['cedarloom', 'cedarloom.mts', 'cedarloom.mjs', 'cedarloom.js']);
+// Each extension a script of the source tree, a plugin bundle or the npm package ends in (SCRIPT_EXTENSIONS).
+const SCRIPT_EXTENSIONS = ['.mts', '.mjs', '.js'];
+const CLI_FILES = new Set(['cedarloom', ...SCRIPT_EXTENSIONS.map((e) => `cedarloom${e}`)]);
 // The flows skill's script that saves a template, by the end of its path: a copy elsewhere is any script, which the guard cannot read.
-const FLOW_SAVE_FILE = /(?:^|\/)skills\/flows\/scripts\/save\.mts$/;
+const FLOW_SAVE_FILE = /(?:^|\/)skills\/flows\/scripts\/save\.m[jt]s$/;
 // The cedarloom command's host call script, which a runner runs by its path (callCategory).
-const CALL_FILE = 'call.mts';
-const EXT_FILES = new Set(['ext.mts', 'ext.mjs', 'ext.js']);
+const CALL_FILES = SCRIPT_EXTENSIONS.map((e) => `call${e}`);
+const EXT_FILES = new Set(SCRIPT_EXTENSIONS.map((e) => `ext${e}`));
 // The skill scripts that write a flow trigger (triggers set.mts) or flow.select (flows save.mts --select) through cedarloom config set,
 // a child process no hook sees: a runner of one is judged as that write (scriptCategory). The guard cannot tell which folder a cd
 // reaches, so a set.mts or save.mts by any path counts.
-const CONFIG_SCRIPT = /(?:^|[/\\])(set|save)\.mts$/i;
+const CONFIG_SCRIPT = /(?:^|[/\\])(set|save)\.m[jt]s$/i;
 const SCRIPT_CALL = 'cedarloom skill config write';
 // npm/npx boolean flags that take no following value word when npm strips its own options before --.
 const NPM_BOOL = new Set(['-y', '--yes', '--no', '-s', '--silent', '-q', '--quiet', '--verbose', '--offline', '--prefer-offline', '--prefer-online', '--ws', '--workspaces', '--include-workspace-root']);
@@ -629,9 +631,9 @@ function guarded(words: string[], depth: number): string[][] {
     }
     for (let k = 1; k < rest.length; k++) {
       const w = rest[k]!;
-      // A word that names call.mts hides neither the script the runner runs nor a cedarloom command (node --title call.mts <call.mts>
+      // A word that names a call script (CALL_FILES) hides neither the script the runner runs nor a cedarloom command (node --title call.mts <call.mts>
       // ..., node --import <call.mts> cedarloom.mts merge): each reading is judged.
-      if (program(w) === CALL_FILE) out.push(rest.slice(k));
+      if (CALL_FILES.includes(program(w))) out.push(rest.slice(k));
       if (CONFIG_SCRIPT.test(shown(w))) out.push([SCRIPT_CALL, w, ...rest.slice(k + 1)]);
       // A package given by -p or --package names no command: the command is the later word that names cedarloom or ext.mts.
       // A package given as the command, as in npx @cedarloom/cli merge, runs with the words after it.
@@ -786,7 +788,7 @@ function scoped(rest: string[]): [string | undefined, string | undefined] {
 // The category of a skill script that writes the config (CONFIG_SCRIPT), or null: a write outside the project scope is a config edit;
 // flows save.mts writes the config only with --select.
 function scriptCategory([file = '', ...rest]: string[]) {
-  if (/save\.mts$/i.test(file) && !rest.some((a) => a === '--select' || a.startsWith('--select='))) return null;
+  if (/save\.m[jt]s$/i.test(file) && !rest.some((a) => a === '--select' || a.startsWith('--select='))) return null;
   const [scope] = scoped(rest);
   if (scope?.includes(FILLED)) return CLI_SETTINGS;
   return scope !== 'project' && held(CONFIG_EDIT) ? CONFIG_EDIT : null;
@@ -848,12 +850,12 @@ const JUDGES: Record<string, Judge> = {
   acli: acliCategory,
   git: gitCategory,
   cedarloom: cliCategory,
-  [CALL_FILE]: callCategory,
+  ...Object.fromEntries(CALL_FILES.map((name): [string, Judge] => [name, callCategory])),
   [SCRIPT_CALL]: (args) => scriptCategory(args),
   ...Object.fromEntries(Object.keys(CLIENTS).map((name): [string, Judge] => [name, (args, command, allow) => httpCategory(name, args, command, allow)])),
 };
 // The judge of a program the shell fills in, which may be any program: the first category of any program's judge.
-const PROGRAMS = Object.entries(JUDGES).filter(([name]) => name !== CALL_FILE && name !== SCRIPT_CALL).map(([, judge]) => judge);
+const PROGRAMS = Object.entries(JUDGES).filter(([name]) => !CALL_FILES.includes(name) && name !== SCRIPT_CALL).map(([, judge]) => judge);
 const anyJudge: Judge = (args, command, allow) => PROGRAMS.reduce<string | null>((found, judge) => found ?? judge(args, command, allow), null);
 
 // The words of a call as the watcher log may hold them: the value of a header, user, auth or cookie option, where a curl or HTTPie
@@ -861,7 +863,7 @@ const anyJudge: Judge = (args, command, allow) => PROGRAMS.reduce<string | null>
 const SECRET_OPTION = /^(?:-[HuabU]|--(?:header|user|auth|cookie|proxy-user|proxy-header|oauth2-bearer))$/;
 const logged = (words: string[]) => shown(words.map((w, i) => (SECRET_OPTION.test(words[i - 1] ?? '') ? '[redacted]' : w.replace(/^(-[HuabU]|--(?:header|user|auth|cookie|proxy-user|proxy-header|oauth2-bearer)=).+/s, '$1[redacted]'))).join(' '));
 
-// The action log's entries of a command's calls (core/action-log.mts), once each: every shell reading gives the calls again.
+// The action log's entries of a command's calls (hooks/guard/action-log.mts), once each: every shell reading gives the calls again.
 function actions(calls: string[][], command: string, refused: boolean): ActionEntry[] {
   const seen = new Set<string>();
   const entries: ActionEntry[] = [];
