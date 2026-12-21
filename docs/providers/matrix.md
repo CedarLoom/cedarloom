@@ -179,7 +179,7 @@ Each cell says how the provider supports the row:
 | File path, extension and size limits | native | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) |
 | No branch deletion | native | native | native | native | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) |
 | No force push | native | native | native | native | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) |
-| The rule sources the acting identity may bypass are named | emulated | host lacks | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) |
+| A rule source the acting identity is exempt from drops out; one it may bypass is named | emulated | host lacks | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) |
 
 - Signed commits on Azure DevOps: host lacks, no commit signature verification (unverified).
 - Linear history on GitLab: emulated, the project's fast-forward merge method.
@@ -206,10 +206,10 @@ Each cell says how the provider supports the row:
 - File path, extension and size limits on Azure DevOps: not built, the repository policies for file size and path length, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
 - No branch deletion on Azure DevOps: not built, branch security permissions, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
 - No force push on Azure DevOps: not built, branch security permissions, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
-- The rule sources the acting identity may bypass are named on GitHub: emulated, a ruleset's bypass list; classic branch protection's admin exemption is not named.
-- The rule sources the acting identity may bypass are named on GitLab: host lacks, protected branches name who may push and merge; no rule has a bypass list.
-- The rule sources the acting identity may bypass are named on Gitea, Forgejo: not built, the push and merge allowlists, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
-- The rule sources the acting identity may bypass are named on Azure DevOps: not built, the bypass policies permission, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
+- A rule source the acting identity is exempt from drops out; one it may bypass is named on GitHub: emulated, a ruleset's bypass list; classic branch protection's admin exemption is not named.
+- A rule source the acting identity is exempt from drops out; one it may bypass is named on GitLab: host lacks, protected branches name who may push and merge; no rule has a bypass list.
+- A rule source the acting identity is exempt from drops out; one it may bypass is named on Gitea, Forgejo: not built, the push and merge allowlists, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
+- A rule source the acting identity is exempt from drops out; one it may bypass is named on Azure DevOps: not built, the bypass policies permission, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
 
 ## Issue providers
 

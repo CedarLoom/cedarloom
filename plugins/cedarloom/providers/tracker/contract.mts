@@ -69,7 +69,7 @@ export const BRANCH_RULES = {
   pathLimits: 'File path, extension and size limits',
   noDeletion: 'No branch deletion',
   noForcePush: 'No force push',
-  bypass: 'The rule sources the acting identity may bypass are named',
+  bypass: 'A rule source the acting identity is exempt from drops out; one it may bypass is named',
 } as const satisfies Record<Exclude<keyof BranchRules, 'bypassed' | 'other' | 'unread'> | 'bypass', string>;
 export type RepositoryRow = Exclude<keyof RepositoryProvider, keyof RepositoryLinks> | TriggerEvent | keyof typeof REPOSITORY_FEATURES | keyof typeof BRANCH_RULES;
 
