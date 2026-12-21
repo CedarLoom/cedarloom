@@ -7,7 +7,7 @@ import { resolveConfig } from '../core/config.mts';
 import { parseAgyUsage } from '../providers/agent/antigravity.mts';
 import { parseCswap, parseCswapConfig } from '../providers/accounts/cswap.mts';
 import { bucketKeyOf, isFableFull, pickModel } from '../watcher/model-pick.mts';
-import { issueRisk } from '../watcher/ready.mts';
+import { issueRisk } from '../core/flow.mts';
 
 const H = 3_600_000, NOW = Date.parse('2026-12-16T12:00:00Z');
 const LINES = { claude: { fiveHour: 90, weekly: 95 }, codex: { fiveHour: 90, weekly: 95 }, antigravity: { fiveHour: 90, weekly: 95 } };
