@@ -730,7 +730,7 @@ const projects = [
       url: 'https://github.com/acme/app/pull/41',
     },
     unreleased: 6,
-    clone: { branch: 'main', behind: 2, ahead: 1, dirty: true },
+    clone: { branch: 'fix/queue', behind: 2, ahead: 1, dirty: true },
   },
   {
     repo: 'acme/site',
