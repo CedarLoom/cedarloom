@@ -67,7 +67,7 @@ export type ApiRequest = { method: string; endpoint: string; fields: string[]; i
 
 // The request of a gh api call: a query field the guard cannot read is --input, a query a command substitution fills in, or a typed
 // query field from a file or with a placeholder gh fills in. Its own text is the call's words, so quotes that split a name hide nothing.
-function ghRequest(args: string[]): ApiRequest {
+export function ghRequest(args: string[]): ApiRequest {
   let method = '';
   let body = false;
   let unread = false;
@@ -101,10 +101,12 @@ function ghRequest(args: string[]): ApiRequest {
 // or reopened, of its body or from input are refused too; and a write of labels that names an owner's label (ownerLabel) or sends
 // them from input.
 export function apiCategory(request: ApiRequest, command: string, allow: boolean) {
-  return routeCategory(request, command, allow) ?? (filledWrite(request.method, request.endpoint) ? PATH_UNREAD : null);
+  const found = routeCategory(request, command, allow);
+  // READY passes in some configs, so a route the shell fills in goes first.
+  return found === READY || found === null ? (filledWrite(request.method, request.endpoint) ? PATH_UNREAD : found) : found;
 }
 // The parts of an endpoint as GitHub reads its path: no host, query or fragment, each decoded and in lower case, repositories/<id>/ as repos/<owner>/<repo>/ with both blank.
-function pathParts(endpoint: string) {
+export function pathParts(endpoint: string) {
   const parts = endpoint.replaceAll(FILLED, '').toLowerCase().replace(/^https?:\/\/[^/]+/, '').split(/[?#]/)[0]?.split('/').filter(Boolean).map(decoded) ?? [];
   if (parts[0] === 'api' && (parts[1] === 'v3' || parts[1] === 'uploads')) parts.splice(0, 2);
   if (parts[0] === 'repositories' && parts.length > 1) parts.splice(0, 2, 'repos', '', '');
@@ -221,8 +223,6 @@ export const ownerLabel = (values: string[]) => values.some((v) => v.replaceAll(
 // Whether label values (each a comma-separated list) name the ready label, which a session adds only where actions.ready passes it. The
 // owner's labels are read here: while they are not, every label counts as one (ownerLabel) and the call is refused before.
 export const readyLabel = (values: string[]) => owners !== null && values.some((v) => v.toLowerCase().split(',').some((name) => owners!.ready.includes(name.trim())));
-// The ready label's names in lower case.
-export const readyNames = () => owners?.ready ?? [];
 // Whether label values name a risk label, which a session may not remove, or a name the shell fills in ($, a backtick or FILLED).
 export const riskLabelIn = (values: string[]) => values.some((v) => v.toLowerCase().split(',').some((name) => {
   const n = name.trim();
@@ -264,14 +264,14 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, command: s
   const [group, sub, third] = words;
   // shortcut: -h is --hostname in gh auth and --homepage in gh repo edit as of gh 2.106.1; recheck when gh gives -h to another command.
   if (help.has('--help') || (help.has('-h') && group !== 'auth' && !(group === 'repo' && sub === 'edit'))) return null;
-  if (group === 'api') return withOverride([ghRequest(rest)], headerMethods(rest)).reduce<string | null>((found, request) => found ?? apiCategory(request, command, allow), null);
+  if (group === 'api') return firstRefused(withOverride([ghRequest(rest)], headerMethods(rest)).map((request) => apiCategory(request, command, allow)));
   if (group === 'issue') return issueCategory(sub, rest, allow);
   if (group === 'pr' && sub === 'merge') return MERGE;
   if (group === 'pr' && addsOwnerLabel(sub, rest)) return LABEL;
   if (group === 'label' && sub === 'edit' && ownerLabel(optionValues(rest, 'n', 'name'))) return LABEL;
-  if (group === 'label' && sub === 'edit' && readyLabel(optionValues(rest, 'n', 'name'))) return READY;
   // A risk label deleted or renamed leaves every issue and pull request that carries it.
   if (group === 'label' && ['edit', 'delete'].includes(sub ?? '') && riskLabelIn([third ?? FILLED])) return LABEL;
+  if (group === 'label' && sub === 'edit' && readyLabel(optionValues(rest, 'n', 'name'))) return READY;
   if ((group === 'release' && ['create', 'new', 'edit', 'delete', 'upload', 'delete-asset'].includes(sub ?? '')) && held(RELEASE)) return RELEASE;
   if ((group === 'workflow' && sub === 'run') && held(DISPATCH, WORKFLOW_NAME.test(third ?? '') ? third : undefined)) return DISPATCH;
   if (group === 'repo' && (['edit', 'delete', 'archive', 'unarchive', 'rename'].includes(sub ?? '') || (sub === 'deploy-key' && ['add', 'delete'].includes(third ?? '')))) return ADMIN;
@@ -284,37 +284,10 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, command: s
 // The category of one gh call (its words after gh), or null. It refuses what either reading refuses: one that skips only the
 // -R/--repo value, and one that reads the call as gh finds the subcommand, so no option value before it hides it.
 export function ghCategory(args: string[], command: string, allow: boolean) {
-  return judge(positionals(args, false), command, allow) ?? judge(positionals(args, true), command, allow);
+  return firstRefused([judge(positionals(args, false), command, allow), judge(positionals(args, true), command, allow)]);
 }
-
-// An issue as gh reads its argument: a number, #number or an issue URL (with its repository).
-const issueRef = (text: string): { repo: string | null; n: string } | null => {
-  const [, n] = /^#?([1-9]\d*)$/.exec(text) ?? [];
-  if (n) return { repo: null, n };
-  const [, repo, number] = /^https?:\/\/[^/]+\/([\w.-]+\/[\w.-]+)\/issues\/([1-9]\d*)\/?$/.exec(text) ?? [];
-  return repo && number ? { repo: repo.toLowerCase(), n: number } : null;
-};
-// The issues a gh call that adds the ready label names, and the labels it adds: gh issue edit's and create's by -R/--repo and the
-// numbers and URLs it names (each reading of the words, so an option's value read as a number only adds an issue to check), gh api's by
-// its endpoint. A repository (else the checkout's origin, for gh issue) or number the call does not show is null; created: a new issue.
-export function ghReadyCall(args: string[], origin: string | undefined): { refs: { repo: string | null; n: string | null; created: boolean }[]; added: string[] } {
-  const readings = [positionals(args, false), positionals(args, true)];
-  const { words: [group, sub], rest } = readings[0]!;
-  const names = (values: string[]) => values.flatMap((v) => v.replaceAll(FILLED, '').split(',')).map((n) => n.trim()).filter(Boolean);
-  if (group === 'api') {
-    const { endpoint, fields } = ghRequest(rest);
-    const parts = pathParts(endpoint);
-    const repo = parts[0] === 'repos' && parts[1] && parts[2] ? `${parts[1]}/${parts[2]}` : null;
-    const labels = fields.filter((f) => /^labels(\[\])?=/.test(f)).map((f) => f.slice(f.indexOf('=') + 1));
-    const created = parts.length === 4;
-    return { refs: [{ repo, n: /^[1-9]\d*$/.test(parts[4] ?? '') ? parts[4]! : null, created }], added: names(labels.length ? labels : fields.map((f) => f.slice(f.indexOf('=') + 1))) };
-  }
-  const repo = readings.flatMap((r) => optionValues(r.rest, 'R', 'repo'))[0]?.toLowerCase() ?? origin?.toLowerCase() ?? null;
-  const issues = readings.flatMap((r) => r.words.slice(2).flatMap((w) => issueRef(w) ?? []));
-  const created = sub === 'create';
-  const refs = created || !issues.length ? [{ repo, n: null, created }] : issues.map((i) => ({ repo: i.repo ?? repo, n: i.n, created }));
-  return { refs: refs.filter((r, i) => refs.findIndex((o) => o.repo === r.repo && o.n === r.n) === i), added: names(addedLabels(sub, rest)) };
-}
+// The first refused category of several readings of one call, READY last: it passes in some configs, so no other refusal hides behind it.
+export const firstRefused = (found: (string | null)[]) => found.find((c) => c !== null && c !== READY) ?? found.find((c) => c === READY) ?? null;
 
 // The one dispatch that passes, as a whole tool command: nothing before gh, no other option and no character a shell expands, so the
 // shell changes no word of it and gh runs it in the hook's folder.

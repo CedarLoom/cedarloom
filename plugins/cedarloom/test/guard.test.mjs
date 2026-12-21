@@ -1044,60 +1044,74 @@ test('guard: the ready label passes only where every layer answers other than as
   const READY = /refused an addition of the ready label/;
   const issues = { 5: { labels: ['bug', 'cl:risk:routine'] }, 6: { labels: ['cl:risk:elevated', 'security'] }, 7: { labels: ['cl:risk:critical'] }, 8: { labels: ['bug'] } };
   const add = (n) => `gh issue edit ${n} -R o/r --add-label cl:ready-for-agent`;
-  // Every level asks until the owner sets it: the ready label is no longer passed always.
+  // Every level asks until the owner sets it: the ready label no longer passes always.
   const strict = removalGuard(issues, {});
   assert.match(await strict(add(5)) ?? '', READY);
   // The user config's top level counts as a layer: a repository's level alone does not pass it, as the guard cannot tell the repository.
   assert.match(await removalGuard(issues, { watch: { repos: { 'o/r': { needsHuman: 'critical' } } } })(add(5)) ?? '', READY);
-  // Routine and elevated issues notify, critical ones, and an issue without a risk label or one it cannot read, ask.
+  // Routine and elevated issues notify; critical ones, one without a risk label, a new issue and one the guard cannot read ask.
   const critical = removalGuard(issues, { needsHuman: 'never', actions: { ready: { critical: 'ask' } } });
   assert.equal(await critical(add(5)), null);
   assert.equal(await critical(add(6)), null);
-  assert.match(await critical(add(7)) ?? '', READY);
-  assert.match(await critical(add(8)) ?? '', READY);
-  assert.match(await critical(add(99)) ?? '', READY);
-  assert.match(await critical('gh issue create -R o/r -t x -l cl:ready-for-agent') ?? '', READY);
-  assert.deepEqual(critical.choices().map(({ task, ask, asks, risk, choice, url }) => ({ task, ask, asks, risk, choice, url })), [
-    { task: 'o/r#5', ask: 'critical', asks: 'elevated', risk: 'routine', choice: 'the ready label added', url: null },
-    { task: 'o/r#6', ask: 'critical', asks: 'elevated', risk: 'elevated', choice: 'the ready label added', url: null },
+  for (const command of [add(7), add(8), add(99), 'gh issue create -R o/r -t x -l cl:ready-for-agent']) assert.match(await critical(command) ?? '', READY, command);
+  assert.deepEqual(critical.choices().map(({ task, ask, asks, risk, url }) => ({ task, ask, asks, risk, url })), [
+    { task: 'o/r#5', ask: 'critical', asks: 'elevated', risk: 'routine', url: null },
+    { task: 'o/r#6', ask: 'critical', asks: 'elevated', risk: 'elevated', url: null },
   ]);
   assert.equal(critical.log(), '');
-  // The labels API, the other label forms, and cedarloom's own commands count too.
-  for (const command of ['gh api repos/o/r/issues/5/labels -f "labels[]=cl:ready-for-agent"', 'gh api repos/o/r/issues/5 -X PATCH -f "labels[]=cl:ready-for-agent"', 'gh issue edit 5 -R o/r --add-label "bug,cl:ready-for-agent"', 'cedarloom ready o/r#5', 'cedarloom issue edit o/r#5 --add-label cl:ready-for-agent', 'curl -X POST -d \'{"labels":["cl:ready-for-agent"]}\' https://api.github.com/repos/o/r/issues/5/labels']) {
-    assert.match(await strict(command) ?? '', /refused (an addition of the ready label|a change that sets|a call)/, command);
-  }
-  assert.equal(await critical('gh api repos/o/r/issues/5/labels -f "labels[]=cl:ready-for-agent"'), null);
+  // The labels API, the other label forms and cedarloom's own commands count too.
+  const forms = ['gh api repos/o/r/issues/5/labels -f "labels[]=cl:ready-for-agent"', 'gh issue edit 5 -R o/r --add-label "bug,cl:ready-for-agent"', 'gh issue edit 5 -R o/r --add-label=CL:Ready-For-Agent', 'cedarloom ready o/r#5', 'cedarloom issue edit o/r#5 --add-label cl:ready-for-agent', `curl -X POST -d '{"labels":["cl:ready-for-agent"]}' https://api.github.com/repos/o/r/issues/5/labels`];
+  for (const command of forms) assert.match(await strict(command) ?? '', /refused (an addition of the ready label|a call)/, command);
+  assert.equal(await critical(forms[0]), null);
   assert.equal(await critical('cedarloom ready o/r#5'), null);
-  assert.match(await critical('cedarloom ready o/r#7') ?? '', READY);
-  assert.match(await critical('cedarloom ready 5') ?? '', READY);
-  assert.match(await critical('cedarloom issue split o/r#5 a.md --label cl:ready-for-agent') ?? '', READY);
-  // At never every class notifies, including a new issue; allow logs the pass in watcher.log and lists nothing in the choices.
+  for (const command of ['cedarloom ready o/r#7', 'cedarloom ready 5', 'cedarloom issue split o/r#5 a.md --label cl:ready-for-agent', 'cedarloom ready o/r#5 --now']) assert.match(await critical(command) ?? '', READY, command);
+  assert.equal(await critical('cedarloom ready --help'), null);
+  // The hook records the pass of a command it lets through once; cedarloom issue edit and split record their own after their checks.
+  const once = removalGuard(issues, { needsHuman: 'never' });
+  assert.equal(await once(forms[0]), null);
+  assert.equal(await once('cedarloom issue edit o/r#5 --add-label cl:ready-for-agent'), null);
+  assert.equal(once.choices().length, 1);
+  // At never every class notifies, a new issue too; allow records the pass in watcher.log and lists nothing in the choices.
   const never = removalGuard(issues, { needsHuman: 'never' });
   for (const command of [add(7), add(8), 'gh issue create -R o/r -t x -l cl:ready-for-agent']) assert.equal(await never(command), null, command);
   assert.equal(never.choices().length, 3);
   const allow = removalGuard(issues, { needsHuman: 'never', actions: { ready: 'allow' } });
   assert.equal(await allow(add(7)), null);
   assert.deepEqual(allow.choices(), []);
-  assert.match(allow.log(), /o\/r#7: ready label passed by actions\.ready allow: gh issue edit 7 -R o\/r --add-label cl:ready-for-agent/);
-  // One layer's ask refuses it for that class in every repository, and an issue the guard cannot read is critical.
+  assert.match(allow.log(), /o\/r#7: .*gh issue edit 7 -R o\/r --add-label cl:ready-for-agent/);
+  // One layer's ask refuses its class in every repository.
   const oneRepo = removalGuard(issues, { needsHuman: 'never', watch: { repos: { 'o/x': { actions: { ready: { critical: 'ask' } } } } } });
   assert.equal(await oneRepo(add(5)), null);
   assert.match(await oneRepo(add(7)) ?? '', READY);
-  // The row's repo and label lists: a block entry or an allow list that leaves the issue out refuses it; block wins.
+  // The row's repo and label lists: a block entry, or an allow list that leaves the issue out, refuses it; block wins.
   const listed = removalGuard(issues, { needsHuman: 'never', actions: { ready: { allow: [{ repo: 'o/*' }], block: [{ label: 'security' }, { repo: 'o/private', label: 'bug' }] } } });
   assert.equal(await listed(add(5)), null);
-  assert.match(await listed(add(6)) ?? '', READY);
-  assert.match(await listed('gh issue edit 5 -R p/r --add-label cl:ready-for-agent') ?? '', READY);
-  assert.match(await listed('gh issue edit 5 -R o/private --add-label cl:ready-for-agent') ?? '', READY);
-  // A call that adds more than the ready label, or an unreadable name, is judged by the rest as before.
+  for (const command of [add(6), 'gh issue edit 5 -R p/r --add-label cl:ready-for-agent', 'gh issue edit 5 -R o/private --add-label cl:ready-for-agent']) assert.match(await listed(command) ?? '', READY, command);
+  // A label the call adds scopes nothing: only the labels the issue has.
+  assert.equal(await listed('gh issue edit 5 -R o/r --add-label "cl:ready-for-agent,security"'), null);
+  // The issue is read from the call, or it is unread and critical: a repeated or no -R, a word that is no plain number, and a label
+  // rename, which puts the label on every issue that carries the old one.
+  for (const command of ['gh issue edit 5 -R o/r -R o/x --add-label cl:ready-for-agent', 'gh issue edit 5 --add-label cl:ready-for-agent', 'gh issue edit 5 007 -R o/r --add-label cl:ready-for-agent', 'gh issue edit https://github.com/o/r/issues/5?x=1 -R o/r --add-label cl:ready-for-agent', 'gh issue edit 5 -R github.com/o/r --add-label cl:ready-for-agent', 'gh issue edit 5 -R o/r --unknown --add-label cl:ready-for-agent', 'gh issue edit 5 7 -R o/r --add-label cl:ready-for-agent', 'gh label edit foo --name cl:ready-for-agent --description 5', 'gh api -X PATCH repos/o/r/labels/foo -f new_name=cl:ready-for-agent']) {
+    assert.match(await critical(command) ?? '', READY, command);
+  }
+  assert.equal(await critical('gh issue edit https://github.com/o/r/issues/5 --add-label cl:ready-for-agent'), null);
+  assert.equal(await critical('gh issue edit 5 6 -R o/r --add-label cl:ready-for-agent'), null);
+  // READY hides no other refusal of the call: another reading's removal, a risk label's rename and an owner's label still refuse.
+  const removalsAsk = removalGuard(issues, { needsHuman: 'never', actions: { removals: 'ask' } });
+  assert.match(await removalsAsk('gh issue -c edit close 5 -c --add-label=cl:ready-for-agent -r "not planned"') ?? '', REMOVED);
+  assert.match(await never('gh label edit cl:risk:critical --name cl:ready-for-agent') ?? '', /an owner's label/);
   assert.match(await never('gh issue edit 5 -R o/r --add-label "cl:ready-for-agent,cl:uncapped"') ?? '', /an owner's label/);
   assert.match(await never('gh issue edit 5 -R o/r --add-label "$X"') ?? '', /an owner's label/);
-  assert.match(await removalGuard(issues, { needsHuman: 'never', actions: { removals: 'ask' } })('gh issue edit 5 -R o/r --add-label cl:ready-for-agent --body-file /x') ?? '', /refused an issue body edit/);
-  // With the user config left out every label is refused, the ready label too, and the refusal says so.
+  assert.match(await removalsAsk('gh issue edit 5 -R o/r --add-label cl:ready-for-agent --body-file /x') ?? '', /refused an issue body edit/);
+  // A removal that passes beside the ready label is still logged.
+  const both = removalGuard(issues, { needsHuman: 'never' });
+  assert.equal(await both('gh issue edit 5 -R o/r --add-label cl:ready-for-agent --body-file /dev/null'), null);
+  assert.match(both.log(), /removal or body edit passed by actions\.removals/);
+  // With the user config left out every label is refused, the ready label too, and the refusal names the config.
   const home = mkdtempSync(join(tmpdir(), 'guard-ready-config-'));
   mkdirSync(join(home, 'cedarloom'));
   writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ typo: 1 }));
-  assert.match(await decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: add(5) } }), { env: { XDG_CONFIG_HOME: home } }) ?? '', /refused a label change while the CedarLoom config could not be read/);
+  for (const command of [add(5), 'cedarloom ready o/r#5']) assert.match(await decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }), { env: { XDG_CONFIG_HOME: home } }) ?? '', /refused a label change while the CedarLoom config could not be read/, command);
 });
 
 test('guard: a release, a run and a config edit pass only where every layer answers other than ask; owner labels and settings never', async () => {

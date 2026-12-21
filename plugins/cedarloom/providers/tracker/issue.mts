@@ -157,14 +157,14 @@ function readInputFile(path: string): string {
 }
 
 // The ready label passes where actions.ready answers other than ask for the issue at its class (a new issue, number null, counts as
-// critical); each pass is recorded before the command runs.
-function checkReady(labels: string[], at: { repo: string; number: number | null }, issues: IssueProvider, policy: GuardPolicy, command: string, env: NodeJS.ProcessEnv) {
+// critical): the passes to record, which the caller records once its other checks pass, as the call runs.
+function checkReady(labels: string[], at: { repo: string; number: number | null }, issues: IssueProvider, policy: GuardPolicy, command: string) {
   const { owners } = policy;
-  if (!policy.guard || owners === null || !labels.some((l) => owners.ready.includes(l.toLowerCase()))) return;
+  if (!policy.guard || owners === null || !labels.some((l) => owners.ready.includes(l.toLowerCase()))) return [];
   const existing = at.number === null ? [] : issues.view(at.repo, at.number).labels.map((l) => l.name);
-  const { refused, passes } = readyDecision([{ repo: at.repo.toLowerCase(), n: at.number === null ? null : String(at.number), labels: existing }], labels, command, (l) => labelClass(owners, l), policy.ready ?? (() => ({ answer: 'ask', level: 'always' })));
+  const { refused, passes } = readyDecision([{ repo: at.repo.toLowerCase(), n: at.number === null ? null : String(at.number), labels: existing }], command, (l) => labelClass(owners, l), policy.ready ?? (() => ({ answer: 'ask', level: 'always' })));
   if (refused) throw new BadInput('refused by guard: the ready label needs actions.ready to pass it for this issue in the user config');
-  for (const pass of passes) logReady(pass, env);
+  return passes;
 }
 
 function checkGitLabBody(body: string, policy: GuardPolicy) {
@@ -285,8 +285,9 @@ function editCommand(rest: string[], getProvider: (repo: string) => LoadedProvid
   if (!Object.keys(change).length) throw new BadInput(`edit requires at least one change; ${usage}`);
 
   const { name, issues } = getProvider(target.repo);
-  checkReady(addLabels, target, issues, policy, 'cedarloom issue edit --add-label', env);
+  const readied = checkReady(addLabels, target, issues, policy, 'cedarloom issue edit --add-label');
   if (body !== undefined) checkBodyEdit(name, issues, target, body, policy);
+  for (const pass of readied) logReady(pass, env);
   issues.edit(target.repo, target.number, change);
   const ref = formatRef(target.repo, target.number, target.keyForm);
   if (values.json) {
@@ -324,7 +325,7 @@ function splitCommand(rest: string[], getProvider: (repo: string) => LoadedProvi
   const drafts = files.map((file) => parseIssueFile(readInputFile(file), file));
 
   const { name, issues } = getProvider(parent.repo);
-  checkReady(labels, { repo: parent.repo, number: null }, issues, policy, 'cedarloom issue split --label', env);
+  const readied = checkReady(labels, { repo: parent.repo, number: null }, issues, policy, 'cedarloom issue split --label');
   if (name === 'gitlab') {
     for (const draft of drafts) {
       checkGitLabBody(draft.body, policy);
@@ -334,6 +335,7 @@ function splitCommand(rest: string[], getProvider: (repo: string) => LoadedProvi
   // Confirm the parent issue exists before creating child issues so a typo leaves no orphan issues behind.
   const parentId = issues.id(parent.repo, parent.number).trim();
   if (!parentId) throw new Error(`no issue id for ${parentRef}`);
+  for (const pass of readied) logReady(pass, env);
 
   const created: { repo: string; number: number | null; ref: string | null; title: string; url: string }[] = [];
   for (const draft of drafts) {

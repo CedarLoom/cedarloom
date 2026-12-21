@@ -16,7 +16,8 @@ import { logRemoval } from '../../core/removal-log.mts';
 import { actionOf, type ActionEntry, logActions } from './action-log.mts';
 import { OPERATIONS } from '../../providers/call.mts';
 import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, CLI_SETTINGS, CONFIG_EDIT, OWNER_FILE, FILLED, GIT_ALIAS, LABEL, LABEL_UNREAD, NEXT, READY, RELAXED, REMOVAL, REMOVALS, BODY, SHELL_UNREAD, SPLIT, TOKEN, held, passingFor, shown } from './categories.mts';
-import { consented, dispatchAllowed, ghCategory, ghReadyCall, optionValues, ownerLabel, ownerLabels, ownersRead, readyLabel, readyNames, riskLabelIn, runGh } from './github.mts';
+import { consented, dispatchAllowed, firstRefused, ghCategory, optionValues, ownerLabel, ownerLabels, ownersRead, readyLabel, riskLabelIn, runGh } from './github.mts';
+import { cedarloomReadyRefs, ghReadyRefs, UNREAD, type ReadyRef } from './ready.mts';
 import { azCategory } from './azure.mts';
 import { fjCategory, gtCategory, teaCategory } from './gitea.mts';
 import { acliCategory } from './jira.mts';
@@ -771,7 +772,7 @@ function cliCategory(args: string[]) {
   if (args[0] === 'model' && !['choices', 'list'].includes(args.slice(1).find((a) => a !== '--json') ?? 'list')) return CLI_MODEL;
   if (args[0] === 'ext' && (args[1] === 'approve' || args[1] === 'grant')) return CLI_EXT_APPROVE;
   // cedarloom ready adds the ready label, as issue edit --add-label and issue split --label may.
-  if (args[0] === 'ready') return READY;
+  if (args[0] === 'ready' && !['--help', '-h'].includes(args[1] ?? '')) return READY;
   if (args[0] === 'issue' && (args[1] === 'edit' || args[1] === 'split')) {
     const flag = args[1] === 'edit' ? 'add-label' : 'label';
     const labels = optionValues(args.slice(2), '', flag).flatMap((v) => v.split(/[;,]/));
@@ -781,26 +782,20 @@ function cliCategory(args: string[]) {
   }
   return null;
 }
-// The issue ref of cedarloom's commands: <owner>/<repo>#<n>.
-const HASH_REF = /^([\w.-]+\/[\w.-]+)#([1-9]\d*)$/;
-// The issues and added labels of a call that adds the ready label, as the judge read it: gh's (ghReadyCall), cedarloom ready's and
-// cedarloom issue edit's and split's; a call of any other program (an HTTP client's) shows no issue.
-function readyCall(words: string[], origin: string | undefined) {
+// The targets of a call that adds the ready label, as the judge read it (ready.mts); record: whether the guard records the pass,
+// which cedarloom issue edit and split do themselves once their own checks pass (providers/tracker/issue.mts checkReady).
+function readyCall(words: string[]): { refs: ReadyRef[]; record: boolean } {
   const [name = '', ...args] = words;
-  const none = { refs: [{ repo: null, n: null, created: false }], added: [] as string[] };
-  if (program(name) === 'gh') return ghReadyCall(args, origin);
-  if (program(name) !== 'cedarloom') return none;
-  const [group, sub] = args;
-  const [, repo = null, n = null] = HASH_REF.exec(args[group === 'issue' ? 2 : 1] ?? '') ?? [];
-  if (group === 'ready') return { refs: [{ repo, n, created: false }], added: readyNames() };
-  const labels = optionValues(args.slice(2), '', sub === 'split' ? 'label' : 'add-label').flatMap((v) => v.split(/[;,]/)).map((l) => l.trim()).filter(Boolean);
-  return group === 'issue' ? { refs: [{ repo, n: sub === 'split' ? null : n, created: sub === 'split' }], added: labels } : none;
+  if (program(name) === 'gh') return { refs: ghReadyRefs(args), record: true };
+  if (program(name) === 'cedarloom') return { refs: cedarloomReadyRefs(args), record: args[0] !== 'issue' };
+  return { refs: [UNREAD], record: true };
 }
-// The issues of a ready call with their labels, as gh shows them: a new issue has none, an issue gh cannot show has none read.
-function readyTargets(refs: ReturnType<typeof readyCall>['refs']): ReadyTarget[] {
-  return refs.map(({ repo, n, created }) => {
-    if (created) return { repo, n: null, labels: [] };
-    if (n === null || repo === null) return { repo, n, labels: null };
+// The refs as targets with the labels each issue has, read once with gh: a new issue has none, one gh cannot show has none read.
+function readyTargets(refs: ReadyRef[]): ReadyTarget[] {
+  const seen = new Set<string>();
+  return refs.filter((r) => !seen.has(JSON.stringify(r)) && seen.add(JSON.stringify(r))).map(({ repo, n, created, unread }) => {
+    if (created) return { repo, n: null, labels: unread ? null : [] };
+    if (n === null || repo === null || unread) return { repo, n, labels: null };
     try {
       return { repo, n, labels: (JSON.parse(runGh(['issue', 'view', n, '-R', repo, '--json', 'labels'])) as { labels: { name: string }[] }).labels.map((l) => l.name) };
     } catch {
@@ -887,7 +882,7 @@ const JUDGES: Record<string, Judge> = {
 };
 // The judge of a program the shell fills in, which may be any program: the first category of any program's judge.
 const PROGRAMS = Object.entries(JUDGES).filter(([name]) => !CALL_FILES.includes(name) && name !== SCRIPT_CALL).map(([, judge]) => judge);
-const anyJudge: Judge = (args, command, allow) => PROGRAMS.reduce<string | null>((found, judge) => found ?? judge(args, command, allow), null);
+const anyJudge: Judge = (args, command, allow) => firstRefused(PROGRAMS.map((judge) => judge(args, command, allow)));
 
 // The words of a call as the watcher log may hold them: the value of a header, user, auth or cookie option, where a curl or HTTPie
 // call to a tracker carries its token, left out, as a word after the option, attached to a short one (-uuser:pass) or after = on a long one.
@@ -951,14 +946,15 @@ async function refusal(command: string, allow: (action: Guarded, thing?: string 
     const found = again ? rejudge(allowed) : strict;
     if ((found === REMOVAL || found === BODY) && (await consent(calls))) continue;
     // The ready label passes where actions.ready answers other than ask for each issue the call names, at its class.
+    let passed = false;
     if (found === READY) {
       const text = logged(words);
       const decided = readied.get(text) ?? ready(words);
       readied.set(text, decided);
-      if (!decided.refused) continue;
+      passed = !decided.refused;
     }
     // A label refused because no owner's label was read names the unread config, not an owner's label.
-    const named = found === LABEL && !ownersRead() ? LABEL_UNREAD : found;
+    const named = passed ? null : (found === LABEL || found === READY) && !ownersRead() ? LABEL_UNREAD : found;
     if (named) return { reason: `CedarLoom guard refused ${named}: \`${shown(words.join(' ')).slice(0, 120)}\`. ${NEXT[named] ?? 'The owner does this themselves.'}`, removals: [], readied: [] };
     // A removal it passed, logged: the one the strict reading found, or one a passed release or run stood before.
     if (allowed && (REMOVALS.has(strict ?? '') || REMOVALS.has(rejudge(false) ?? ''))) removals.add(logged(words));
@@ -1046,9 +1042,10 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
     let consent: Promise<boolean> | undefined;
     if (typeof command === 'string' && ('warning' in loaded || unseen || !dispatchAllowed(command, folders, loaded.settings.dispatchWorkflows, loaded.config.runGit, options.cwd ?? '.', env))) {
       const ready = (words: string[]) => {
-        const call = readyCall(words, origin());
+        const call = readyCall(words);
         const owners = 'warning' in loaded ? null : loaded.settings.owners;
-        return readyDecision(readyTargets(call.refs), call.added, logged(words), (labels) => labelClass(owners, labels), (thing, risk) => ('warning' in loaded ? { answer: 'ask', level: 'always' } : loaded.settings.ready(thing, risk)));
+        const decided = readyDecision(readyTargets(call.refs), logged(words), (labels) => labelClass(owners, labels), (thing, risk) => ('warning' in loaded ? { answer: 'ask', level: 'always' } : loaded.settings.ready(thing, risk)));
+        return call.record ? decided : { ...decided, passes: [] };
       };
       const found = await refusal(command, allow, (read) => (consent ??= consented(command, read, runGh)), ready, calls, env, folder);
       reason = found.reason;

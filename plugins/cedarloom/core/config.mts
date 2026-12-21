@@ -961,7 +961,7 @@ export type Answers = Record<Action, AnswerRow>;
 const MATCH_FIELDS = { dependencies: ['package'], configEdits: ['key'], dispatch: ['workflow'], ready: ['repo', 'label'] } as const;
 export type Scoped = keyof typeof MATCH_FIELDS;
 const SCOPED = Object.keys(MATCH_FIELDS) as Scoped[];
-export type Match = Record<string, string>;
+type Match = Record<string, string>;
 type Lists = { allow?: Match[]; block?: Match[] };
 // A row as the config writes it: one answer for every class, or some classes' answers over the row below it, with the action's allow
 // and block lists where it has a match field.
