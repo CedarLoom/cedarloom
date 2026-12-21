@@ -117,19 +117,28 @@ test('cli run list waiting: an open run lists its running step\'s open gate, its
     owner: [started('owner', 10), step('merge', 'gate'), { at, event: 'gate.opened', gateId: `owner-${head}`, kind: 'owner', headSha: head }],
     // An owner gate between steps on a head the watcher has not seen: no pull request head to match it to.
     between: [started('between'), step('build', 'skill'), { at, event: 'step.ended', step: 'build', outcome: 'ok' }, { at, event: 'gate.opened', gateId: `owner-${head}`, kind: 'owner', headSha: head }],
+    // A parallel step ended after the other's start was held: the hold stands.
+    sibling: [started('sibling'), step('a', 'skill'), { at: '2026-12-16T10:10:00.000Z', event: 'step.ended', step: 'a', outcome: 'ok' }],
+    // The worker's answer was taken, and its continue is held since.
+    answered: [started('answered'), step('build', 'skill')],
   });
   const state = join(home, 'state', 'cedarloom', 'watcher');
   writeFileSync(join(state, 'pulls.json'), JSON.stringify({ pulls: { 'o/r#10': { headRefOid: head } } }));
-  writeFileSync(join(state, 'jobs.json'), JSON.stringify([{ job: 'w1', sessionProvider: 'plain', repo: 'o/r', asked: true, flow: { run: 'question' } }]));
+  writeFileSync(join(state, 'jobs.json'), JSON.stringify([
+    { job: 'w1', sessionProvider: 'plain', repo: 'o/r', asked: true, flow: { run: 'question' } },
+    { job: 'w2', sessionProvider: 'plain', repo: 'o/r', asked: true, waited: [{ cause: 'answer', from: '2026-12-16T10:01:00.000Z' }], flow: { run: 'answered' } },
+  ]));
   writeFileSync(join(state, 'notes.json'), JSON.stringify([
     { at: '2026-12-16T10:05:00.000Z', key: 'o/r flow run held', text: 'held: no slot free', hold: 'start' },
     { at: '2026-12-16T09:00:00.000Z', key: 'o/r flow run stale', text: 'held: no slot free', hold: 'start' },
     { at: '2026-12-16T10:05:00.000Z', key: 'o/r flow run working', text: 'its steps were not read, tried again next poll', hold: null },
+    { at: '2026-12-16T10:05:00.000Z', key: 'o/r flow run sibling', text: 'step b waits for its worker: skip: taken', hold: 'start' },
+    { at: '2026-12-16T10:05:00.000Z', key: 'o/r flow run answered', text: 'step build waits for its worker: o/r is not watched, or has no clone', hold: 'start' },
   ]));
   const out = cli('run', 'list', '--json');
   assert.equal(out.status, 0, out.stderr);
   const waiting = Object.fromEntries(JSON.parse(out.stdout).runs.map((r) => [r.runId, r.waiting]));
-  assert.deepEqual(Object.fromEntries(Object.entries(waiting).map(([id, w]) => [id, w?.kind ?? null])), { gate: 'gate', question: 'question', held: 'hold', stale: null, working: null, owner: 'gate', between: null });
+  assert.deepEqual(Object.fromEntries(Object.entries(waiting).map(([id, w]) => [id, w === null ? null : w.kind])), { gate: 'gate', question: 'question', held: 'hold', stale: null, working: null, owner: 'gate', between: null, sibling: 'hold', answered: 'hold' });
   assert.equal(waiting.held.reason, 'held: no slot free');
 });
 

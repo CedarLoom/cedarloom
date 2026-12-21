@@ -1814,7 +1814,10 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
     const held = poll.jobs.find((j) => j.flow?.run === runId && (j.worktree === tree || (tree === flowWorktree(runId) && j.flow.handOff !== undefined)) && j !== asked);
     if (held) {
       if (Date.now() - lastEnd(state) < LINGER_MS) { noteHeld(poll, at, `${what} waits for its worker: worker ${held.job} of the run is not cleaned up yet`); continue; }
-      failStep(p, `its worker did not start: worker ${held.job} of the run was not cleaned up in ${LINGER_MS / 60_000} minutes`);
+      const why = `its worker did not start: worker ${held.job} of the run was not cleaned up in ${LINGER_MS / 60_000} minutes`;
+      failStep(p, why);
+      // The line replaces the held one, which would else stand for the run.
+      note(poll, at, `${what} failed: ${why}`, 'warn');
       continue;
     }
     const watched = repos.find(([r]) => r.toLowerCase() === repo.toLowerCase());
