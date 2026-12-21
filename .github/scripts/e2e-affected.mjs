@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const UI = 'app/packages/ui';
@@ -113,14 +114,15 @@ function load() {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const [command, flag, base] = process.argv.slice(2);
+  const { values, positionals: [command, ...more] } = parseArgs({ allowPositionals: true, options: { all: { type: 'boolean' }, base: { type: 'string' } } });
+  const base = values.base;
   const { graph, map, specFiles } = load();
   if (command === 'check') {
     const problems = mapProblems(map, graph, specFiles, (n) => read(`${E2E}${n}`));
     problems.forEach((p) => console.error(`e2e map: ${p}`));
     process.exitCode = problems.length ? 1 : 0;
-  } else if (command === 'affected' && flag === '--all') console.log('all');
-  else if (command === 'affected' && flag === '--base' && base && !base.startsWith('-')) {
+  } else if (command === 'affected' && values.all && !more.length && base === undefined) console.log('all');
+  else if (command === 'affected' && base && !base.startsWith('-') && !values.all && !more.length) {
     const diff = spawnSync('git', ['diff', '-z', '--name-only', '--no-renames', base, 'HEAD'], { cwd: root, encoding: 'utf8' });
     if (diff.status !== 0) throw new Error(`git diff failed: ${diff.stderr}`);
     const result = affected(diff.stdout.split('\0').filter(Boolean), map, graph, specFiles);

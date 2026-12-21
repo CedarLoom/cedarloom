@@ -2121,18 +2121,14 @@ export function gateCommand(args: string[]) {
   const [verb = '', target = '', ...rest] = args;
   const [, repo = '', n = ''] = ENTRY.exec(target) ?? [];
   if (!repo || (verb !== 'approve' && verb !== 'reject')) throw usage;
-  const options = new Map<string, string>();
-  for (let i = 0; i < rest.length; i += 2) {
-    const [k = '', v] = [rest[i], rest[i + 1]];
-    if (!['--head', '--reason'].includes(k) || v === undefined || options.has(k)) throw usage;
-    options.set(k, v);
-  }
-  const asked = options.get('--head')?.toLowerCase();
+  let parsed;
+  try { parsed = parseArgs({ args: rest, options: { head: { type: 'string' }, reason: { type: 'string' } } }); } catch { throw usage; }
+  const { head, reason } = parsed.values;
+  const asked = head?.toLowerCase();
   if (asked !== undefined && !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(asked)) throw new Error(`${target}: --head takes a full commit hash, not ${escaped(asked)}`);
   const key = `${repo}#${n}`.toLowerCase();
   const jobs = readJobs().jobs;
   const decision = verb === 'approve' ? 'approved' : 'rejected';
-  const reason = options.get('--reason');
   const openGates = (r: RunState) => Object.values(r.gates).filter((g) => g.status === 'open');
   const headed = (r: RunState) => asked !== undefined && openGates(r).some((g) => g.headSha === asked);
   const runs = openFlowRuns();
@@ -2303,12 +2299,11 @@ function classOf(task: string, entry: NonNullable<ReturnType<typeof entryOf>>) {
 // caller built it from an override another session has changed since. Returns the overrides after it, and the grades of each
 // task's repository, which name a grade's models (gradesOf).
 function modelCommand(args: string[]) {
-  const at = args.indexOf('--expect'), upto = args.indexOf('--until');
-  const expect = at < 0 ? undefined : args[at + 1];
-  const until = upto < 0 ? undefined : args[upto + 1];
-  const taken = (i: number) => (at >= 0 && (i === at || i === at + 1)) || (upto >= 0 && (i === upto || i === upto + 1));
-  const rest = args.filter((_, i) => !taken(i));
-  if ((at >= 0 && (expect === undefined || !rest.length)) || (upto >= 0 && (until === undefined || args[0] !== 'set' || !/^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/.test(until) || !(Date.parse(until) > Date.now())))) throw new Error(`usage: cedarloom.mts ${MODEL_USAGE}; --until is a future time`);
+  const usage = new Error(`usage: cedarloom.mts ${MODEL_USAGE}; --until is a future time`);
+  let parsed;
+  try { parsed = parseArgs({ args, allowPositionals: true, options: { expect: { type: 'string' }, until: { type: 'string' } } }); } catch { throw usage; }
+  const { positionals: rest, values: { expect, until } } = parsed;
+  if ((expect !== undefined && !rest.length) || (until !== undefined && (args[0] !== 'set' || !/^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/.test(until) || !(Date.parse(until) > Date.now())))) throw usage;
   const [verb = '', task = '', ...more] = rest;
   if (verb === 'list' && rest.length === 1) return withGrades(Object.fromEntries(Object.entries(readOverrides()).filter(([, o]) => !expired(o, Date.now()))));
   const entry = entryOf(task);

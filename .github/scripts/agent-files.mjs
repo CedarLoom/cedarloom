@@ -11,6 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { isMain } from './main.mjs';
 import { flag, frontMatter, readFrontMatter } from '../../plugins/cedarloom/core/front-matter.mts';
 
@@ -309,10 +310,11 @@ export function skillsVersionIssues(repoRoot = root) {
 }
 
 if (isMain(import.meta.url)) {
-  const [mode, ...extra] = process.argv.slice(2);
-  if (!(mode === undefined || mode === '--check') || extra.length) throw new Error('usage: node .github/scripts/agent-files.mjs [--check]');
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { check: { type: 'boolean' } } });
+  if (positionals.length) throw new Error('usage: node .github/scripts/agent-files.mjs [--check]');
+  const check = values.check ?? false;
   let stale = false;
-  if (mode !== '--check') {
+  if (!check) {
     writeFiles();
     writeFileSync(HOOKS_DOC, hooksDoc());
   }
@@ -323,7 +325,7 @@ if (isMain(import.meta.url)) {
       stale = true;
     }
   }
-  if (mode === '--check') {
+  if (check) {
     if (readFileSync(HOOKS_DOC, 'utf8') !== hooksDoc()) {
       console.log('::error::docs/plugins/index.md: its hook table differs from the hook map: run node .github/scripts/agent-files.mjs');
       stale = true;

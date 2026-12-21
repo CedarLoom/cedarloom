@@ -338,7 +338,11 @@ function scan(argv: string[], spec: Spec, usage: string, { max = 0, literal = fa
   if (positionals.length > max) throw new Usage(usage);
   const all = (name: string) => given.filter(([n]) => n === name).map(([, v]) => v ?? '');
   // The flags with their values as the command line spells them, in the order given.
-  const forwarded = (skip: string[] = []) => given.filter(([n]) => !skip.includes(n)).flatMap(([n, v]) => [(spec[n]?.short ? '-' : '--') + n, ...(v === undefined ? [] : [v])]);
+  // inline: each value joined to its flag as --flag=value, so that a value starting with - is no flag.
+  const forwarded = (skip: string[] = [], inline = false) => given.filter(([n]) => !skip.includes(n)).flatMap(([n, v]) => {
+    const flag = (spec[n]?.short ? '-' : '--') + n;
+    return v === undefined ? [flag] : inline ? [`${flag}=${v}`] : [flag, v];
+  });
   return { positionals, has: (name: string) => given.some(([n]) => n === name), one: (name: string) => all(name).at(-1), all, forwarded };
 }
 // The config files config set writes, named as the loader names its layers.
@@ -361,7 +365,7 @@ function gateArgs(argv: string[]): Command {
   const [verb = '', task = '', ...flags] = argv, usage = 'gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>] [--json]';
   if (!['approve', 'reject'].includes(verb) || !ISSUE.test(task)) throw new Usage(usage);
   const s = scan(flags, { head: { value: 'text' }, reason: { value: 'text' }, json: {} }, usage);
-  return { name: 'gate', args: [verb, task, ...s.forwarded(['json'])], ...(s.has('json') ? { json: true as const } : {}) };
+  return { name: 'gate', args: [verb, task, ...s.forwarded(['json'], true)], ...(s.has('json') ? { json: true as const } : {}) };
 }
 // An ISO date or time, as --until takes it.
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/;
@@ -369,12 +373,9 @@ const ISO_TIME = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/;
 // once, the app's own call.
 function modelArgs(argv: string[]): Command {
   const usage = 'model [--json] | model choices <owner/repo#n | KEY-n> [--json] | model set <owner/repo#n | KEY-n> <model:[<step>:]<target> | effort:[<step>:]<effort> | vendor:[<step>:]<agent>>... [--app] [--expect <time | none>] [--until <time>] [--json] | model clear <owner/repo#n | KEY-n> [--expect <time | none>] [--json]';
-  const at = argv.indexOf('--expect'), expect = at < 0 ? undefined : argv[at + 1];
-  const upto = argv.indexOf('--until'), until = upto < 0 ? undefined : argv[upto + 1];
-  if ((at >= 0 && (expect === undefined || expect.startsWith('--'))) || (upto >= 0 && (until === undefined || until.startsWith('--') || !ISO_TIME.test(until) || !(Date.parse(until) > Date.now())))) throw new Usage(usage);
-  const plain = argv.filter((_, i) => !(at >= 0 && (i === at || i === at + 1)) && !(upto >= 0 && (i === upto || i === upto + 1)));
-  const json = plain.includes('--json'), app = plain.includes('--app'), words = plain.filter((a) => a !== '--json' && a !== '--app');
-  if (plain.length - words.length !== Number(json) + Number(app)) throw new Usage(usage);
+  const s = scan(argv, { expect: { value: 'text' }, until: { value: 'text' }, app: {}, json: {} }, usage, { max: Infinity });
+  const words = s.positionals, json = s.has('json'), app = s.has('app'), expect = s.one('expect'), until = s.one('until');
+  if (until !== undefined && (!ISO_TIME.test(until) || !(Date.parse(until) > Date.now()))) throw new Usage(usage);
   const [verb, issue = '', ...texts] = words;
   if (verb === undefined && !app) return { name: 'model', verb: 'list', issue, texts, app, json };
   if (!(verb === 'set' ? texts.length > 0 : (verb === 'clear' || verb === 'choices') && !texts.length && !app)) throw new Usage(usage);
@@ -386,8 +387,7 @@ function modelArgs(argv: string[]): Command {
 // attention's arguments: list [--json], or seen, resolve or restore, then one or more entry ids and --json once.
 function attentionArgs([verb = '', ...rest]: string[]): Command {
   const usage = 'attention list [--json] | attention seen|resolve|restore <id>... [--json]';
-  const json = rest.includes('--json'), ids = rest.filter((a) => a !== '--json');
-  if (rest.length - ids.length > 1) throw new Usage(usage);
+  const s = scan(rest, { json: {} }, usage, { max: Infinity }), json = s.has('json'), ids = s.positionals;
   if (verb === 'list' && !ids.length) return { name: 'attention', verb, ids, json };
   if (!(verb === 'seen' || verb === 'resolve' || verb === 'restore') || !ids.length) throw new Usage(usage);
   const bad = ids.find((id) => !ENTRY_ID.test(id));
@@ -664,7 +664,13 @@ function ext(args: string[]): Command {
     }
     return { name: 'ext', args };
   }
-  if (sub === 'run') return form('ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json]', { json: {}, confirm: {}, input: text, row: text, commit: text }, 2);
+  if (sub === 'run') {
+    const usage = 'ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json]';
+    const s = scan(rest, { json: {}, confirm: {}, input: text, row: text, commit: text }, usage, { max: 2 });
+    if (s.positionals.length !== 2) throw new Usage(usage);
+    // A JSON value may start with - (-5), which ext.mts reads only as --flag=value.
+    return { name: 'ext', args: ['run', ...s.positionals, ...s.forwarded([], true)] };
+  }
   if (sub === 'grant') return form('ext grant <id> <action> [--commit <sha>]', { commit: plain }, 2);
   if (sub === 'revoke') return form('ext revoke <id> <action>', {}, 2);
   if (sub === 'view') return form('ext view <id> <view> [--json]', { json: {} }, 2);

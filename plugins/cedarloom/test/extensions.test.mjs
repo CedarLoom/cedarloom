@@ -2133,7 +2133,7 @@ test('ext run validates --row and --input identically for slot actions', async (
     ['accounts.row input action failing schema', ['run', 'slot-run-ext', 'set-limit', '--confirm', '--row', '"2"', '--input', '150'], /input failed schema/],
     ['accounts.header action with --row', ['run', 'slot-run-ext', 'apply-limits', '--confirm', '--row', '"2"'], /acts on no row/],
     ['accounts.header input action with --row', ['run', 'slot-run-ext', 'set-global', '--confirm', '--row', '"2"', '--input', '80'], /acts on no row/],
-    ['accounts.header input action failing schema', ['run', 'slot-run-ext', 'set-global', '--confirm', '--input', '-1'], /input failed schema/],
+    ['accounts.header input action failing schema', ['run', 'slot-run-ext', 'set-global', '--confirm', '--input=-1'], /input failed schema/],
   ]) {
     const res = await invokeExt(args, { env });
     assert.equal(res.status, 1, label);

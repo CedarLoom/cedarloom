@@ -7,13 +7,14 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { hookConfig, RULES, STYLE, styleBody, withSharedRiskClasses } from '../core/hook-config.mts';
 
 const { hook_event_name: event, agent_type: agent, cwd } = JSON.parse(readFileSync(0, 'utf8'));
 const subagent = event === 'SubagentStart';
-const { argv } = process;
-const agentName = argv.includes('--agent') ? argv[argv.indexOf('--agent') + 1] : 'claude';
+const { values: { agent: named } } = parseArgs({ args: process.argv.slice(2), options: { agent: { type: 'string' } }, strict: false });
+const agentName = typeof named === 'string' ? named : 'claude';
 // The plugin's own agents: cedarloom:<agent> in Claude Code, cedarloom-<agent> in Codex.
 if (subagent && String(agent).startsWith(agentName === 'codex' ? 'cedarloom-' : 'cedarloom:')) process.exit(0);
 // The sections of the rules a subagent gets, by heading, in the rules' order: those no request loosens.

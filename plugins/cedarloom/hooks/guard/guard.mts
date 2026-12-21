@@ -5,6 +5,7 @@ import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { text } from 'node:stream/consumers';
+import { parseArgs } from 'node:util';
 
 // Read before the guard loads, so a failed load never leaves the agent's input unread; its own failure surfaces in the guard's read.
 const input = text(process.stdin);
@@ -27,9 +28,9 @@ try {
   try {
     const set = process.env['XDG_STATE_HOME'];
     const folder = join(set && isAbsolute(set) ? set : join(process.env['HOME'] || homedir(), '.local', 'state'), 'cedarloom', 'watcher');
-    const agent = process.argv[process.argv.indexOf('--agent') + 1];
+    const { values: { agent } } = parseArgs({ args: process.argv.slice(2), options: { agent: { type: 'string' } }, strict: false });
     mkdirSync(folder, { recursive: true, mode: 0o700 });
     const { writeFileAtomic } = await import('../../shared/atomic-write.mts');
-    writeFileAtomic(join(folder, 'guard-failure.json'), `${JSON.stringify({ at: new Date().toISOString(), agent: process.argv.includes('--agent') && agent ? agent : 'claude', cause })}\n`);
+    writeFileAtomic(join(folder, 'guard-failure.json'), `${JSON.stringify({ at: new Date().toISOString(), agent: typeof agent === 'string' && agent ? agent : 'claude', cause })}\n`);
   } catch { /* the refusal above stands */ }
 }
