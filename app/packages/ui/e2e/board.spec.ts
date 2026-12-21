@@ -278,13 +278,11 @@ const pickBuild = async (build: Locator): Promise<void> => {
     await build.getByRole('option', { name: option }).click();
   };
   await pick('Vendor', 'Codex');
+  await pick('Model', 'Frontier (Codex GPT 6.2 Sol)');
   // Max is valid with Claude only: with Codex picked, the effort list does not offer it.
   await build.getByRole('combobox', { name: 'Effort of Build for acme/app#14' }).click();
-  await expect(build.getByRole('option', { name: 'Extra high' })).toBeVisible();
   await expect(build.getByRole('option', { name: 'Max' })).toHaveCount(0);
-  await build.getByRole('combobox', { name: 'Effort of Build for acme/app#14' }).press('Escape');
-  await pick('Model', 'Frontier (Codex GPT 6.2 Sol)');
-  await pick('Effort', 'Extra high');
+  await build.getByRole('option', { name: 'Extra high' }).click();
 };
 
 // The Model control of a queue row: each step of the flow takes a vendor, a model and an effort of its own, set and cleared on its own.
