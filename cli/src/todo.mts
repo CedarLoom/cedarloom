@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { gate, started } from './process.mts';
 import { type Command, HOUR, isObject, LOGIN, REPO, same, Usage } from './command.mts';
-import { below, configIn, scriptIn, configsOf, enabledOf, entryNames, host, hostEach, type Labels, labelsFor, labelsOf, MARKETPLACE, PLUGIN, pluginInstall, REPO_SOURCE, repoConfigOf, type Resolved, resolving, stateFolder, versionOf, watcherAsync, configuredHosts, installOf, onPath, PLUGIN_AGENTS, type PluginAgent, VERSION } from './plugin.mts';
+import { below, otherIssueHosts, configIn, scriptIn, configsOf, enabledOf, entryNames, host, hostEach, type Labels, labelsFor, labelsOf, MARKETPLACE, PLUGIN, pluginInstall, REPO_SOURCE, repoConfigOf, type Resolved, resolving, stateFolder, versionOf, watcherAsync, configuredHosts, installOf, onPath, PLUGIN_AGENTS, type PluginAgent, VERSION } from './plugin.mts';
 
 // A repository an owner owns, as the repository provider lists it.
 export type Listed = { nameWithOwner: string; isArchived: boolean; isFork: boolean; viewerPermission: string | null };
@@ -433,9 +433,9 @@ const TODO_KINDS: Kind[] = [
     page: async () => 'https://github.com/CedarLoom/cedarloom/blob/main/docs/providers/index.md#support',
   },
   {
-    // The issue provider's login, where its host is not the repository provider's; doctor checks it too.
-    id: 'issue-login', targets: async () => { const names = (await resolving()).providers; return names?.['issues'] === names?.['repository'] ? [] : ['']; },
-    open: async () => { try { await host<string>('issues', 'login', null); return null; } catch (e) { return printable((e as Error).message); } },
+    // The login of each issue provider whose host is not the repository provider's, by its providers.issueMap key where it has one; doctor checks it too.
+    id: 'issue-login', targets: async () => (otherIssueHosts(await resolving())).map(({ name, key }) => key ?? name),
+    open: async (t) => { try { await host<string>('issues', 'login', (await resolving()).issueMap?.[t] ? t : null); return null; } catch (e) { return printable((e as Error).message); } },
     page: async () => 'https://github.com/CedarLoom/cedarloom/blob/main/docs/providers/index.md#support',
   },
   {
@@ -474,7 +474,7 @@ const TODO_KINDS: Kind[] = [
     command: async (t) => { const [repo, , pr] = await prOf(t); return labelled(pr, (await labelsFor(repo)).needsHuman) ? null : ['cedarloom', 'merge']; },
     page: async (t) => { const [repo, , pr] = await prOf(t); return labelled(pr, (await labelsFor(repo)).needsHuman) ? pr.url : null; },
     createdAt: async (t) => { const [, , pr] = await prOf(t); return typeof pr.createdAt === 'string' && pr.createdAt ? pr.createdAt : null; },
-    question: async (t) => { const [repo, , pr] = await prOf(t); return labelled(pr, (await labelsFor(repo)).needsHuman) ? readOpenQuestion(t) : null; },
+    question: async (t) => { const [repo, , pr] = await prOf(t); return labelled(pr, (await labelsFor(repo)).needsHuman) && (await resolving()).providers?.['issues'] === 'github' ? readOpenQuestion(t) : null; },
   },
   {
     id: 'needs-human', targets: openPrs,

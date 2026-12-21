@@ -3,7 +3,7 @@
 import type { Run } from '../contract.mts';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from '../contract.mts';
 import { issueMatch, trackerEvents } from '../issue-events.mts';
-import { questionReadOf } from '../question-read.mts';
+import { named, questionReadOf } from '../question-read.mts';
 import { UNKNOWN_EDITOR, type Editor } from '../contract.mts';
 import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, parseSearch } from '../http.mts';
 
@@ -739,7 +739,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
       return `${base}/browse/${key}?focusedCommentId=${data.id}`;
     },
 
-    login: () => userLogin(getJson<JiraUser>('/myself')) ?? '',
+    login: () => named(userLogin(getJson<JiraUser>('/myself')), 'Jira'),
     // The project permissions of the account: administer, edit issues, comment, browse.
     viewerPermission: (repo) => {
       const { permissions } = getJson<{ permissions?: Record<string, { havePermission?: boolean }> }>(`/mypermissions?projectKey=${encodeURIComponent(repo)}&permissions=ADMINISTER_PROJECTS,EDIT_ISSUES,ADD_COMMENTS,BROWSE_PROJECTS`);

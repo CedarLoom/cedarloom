@@ -21,7 +21,7 @@ The [provider matrix](matrix.md) shows what each of them supports, operation by 
 
 The watcher starts and continues no worker in a repository whose repository or issue provider the guard does not cover ([guard](../plugins/github.md#guard)).
 
-Log in with the host's own CLI or token as its section says; on GitHub, `gh auth login`. `cedarloom doctor` checks the repository provider's login, and the issue provider's where its host is another one; `cedarloom todo` lists each as a step while it fails. The `cedarloom` command makes its host calls through the installed plugin's `providers/call.mts`, on the providers each repository's config names. `cedarloom answer` reads a question through any issue provider: GitHub in one GraphQL call, the others from the issue, its comments and its label events, and a post that anyone but the login edited is no question there.
+Log in with the host's own CLI or token as its section says; on GitHub, `gh auth login`. `cedarloom doctor` checks the repository provider's login, and that of each issue provider on another host, those of `providers.issueMap` too; `cedarloom todo` lists each as a step while it fails. The `cedarloom` command makes its host calls through the installed plugin's `providers/call.mts`, on the providers each repository's config names. `cedarloom answer` reads a question through any issue provider: GitHub in one GraphQL call, the others from the issue, its comments and its label events, and an edited post is no question there. On a host other than GitHub the number names an issue, never a pull request, and a tracker of `providers.issueMap` goes by its `KEY-n`.
 
 The other capabilities:
 

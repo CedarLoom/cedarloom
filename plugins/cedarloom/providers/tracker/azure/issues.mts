@@ -312,9 +312,9 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
 
   const readUpdates = (repo: string, n: number, cached: boolean): IssueEvent[] => {
     const { base, project } = targetOf(repo);
-    const closed = closedSetFor(base, project).lower;
-    const data = getJson<{ value: AzureUpdate[] }>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/updates?api-version=${API_VERSION}`, cached);
-    return updatesToEvents(data.value ?? [], closed);
+    const all: AzureUpdate[] = []; let page: AzureUpdate[];
+    do { page = getJson<{ value?: AzureUpdate[] }>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/updates?$top=200&$skip=${all.length}&api-version=${API_VERSION}`, cached).value ?? []; all.push(...page); } while (page.length === 200);
+    return updatesToEvents(all, closedSetFor(base, project).lower);
   };
 
   // The work items linked to n by rel, each with its state.

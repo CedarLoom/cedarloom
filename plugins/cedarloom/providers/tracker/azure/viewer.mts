@@ -1,5 +1,5 @@
 import type { IssueProvider } from '../contract.mts';
-import { questionReadOf } from '../question-read.mts';
+import { named, questionReadOf } from '../question-read.mts';
 // The authenticated account of the Azure DevOps issue provider and its permission on a project, over the organization's REST API.
 type Identity = { displayName?: string; uniqueName?: string; id?: string } | null;
 type Get = <T>(url: string) => T;
@@ -8,12 +8,13 @@ type Target = { base: string; project: string };
 
 // The login, viewerPermission and questionRead of the issue provider; get reads a URL as JSON, targetOf names the organization and project of a repo.
 export const azureViewer = (get: Get, targetOf: (repo: string) => Target, identityLogin: (id?: Identity) => string | null, issues: () => IssueProvider) => {
-  const login = (repo?: string) => azureLogin(get, repo === undefined ? undefined : targetOf(repo).base);
+  const login = (repo?: string) => azureLogin(get, repo !== undefined ? targetOf(repo).base : process.env['AZURE_DEVOPS_ORG_URL'] ? targetOf('').base : undefined);
   return { login, viewerPermission: (repo: string) => azureViewerPermission(get, targetOf(repo), login(repo), identityLogin), questionRead: ((repo, n, label) => questionReadOf(issues())(repo, n, label)) satisfies IssueProvider['questionRead'] };
 };
 
 // The account's sign-in name: the connection data of an organization names the authenticated user, else the profile does.
-function azureLogin(get: Get, base: string | undefined): string {
+const azureLogin = (get: Get, base: string | undefined): string => named(azureAccount(get, base), 'Azure DevOps');
+function azureAccount(get: Get, base: string | undefined): string {
   if (base === undefined) {
     const p = get<{ emailAddress?: string; publicAlias?: string; id?: string }>('https://app.vssps.visualstudio.com/_apis/profile/profiles/me?api-version=7.1');
     return p.emailAddress || p.publicAlias || p.id || '';
