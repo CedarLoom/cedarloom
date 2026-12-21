@@ -331,9 +331,9 @@ const closingOf = (state: RunState, issue: number) => (state.tracker === null ? 
 const run = promisify(execFile);
 
 export const isFlowRun = (runId: string) => runId.startsWith('flow-');
-// Whether the run follows a builtin or user template that runs no review at any class (noReviews): the review gate and the review follow-up skip its pull request.
+// Whether the run follows a builtin or user template that runs no review at any class (noReviews): the review gate and the review follow-up skip its pull request. A template that does not load keeps the gate.
 export const runsNoReviews = (state: RunState): boolean => {
-  try { return loadFlowById(state.template ?? '', { project: null, owner: true }).template.noReviews === true; } catch (e) { if (e instanceof FlowNotFoundError) return false; throw e; }
+  try { return loadFlowById(state.template ?? '', { project: null, owner: true }).template.noReviews === true; } catch { return false; }
 };
 // The run's worktree, beside the runs folder, so a worker in it never reaches the run's journal.
 export const flowWorktree = (runId: string) => join(dirname(runsRoot()), 'flow-worktrees', runId);
