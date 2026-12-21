@@ -1627,7 +1627,7 @@ case "$*" in
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${tipHead}}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${tipHead.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
   "pr list -R o/r --state open --limit"*) printf '%s\\n' '${JSON.stringify(open)}' ;;
-  *isMergeQueueEnabled*) echo false; echo false; echo 0 ;;
+  *isMergeQueueEnabled*) echo false; echo false; echo null ;;
   "pr view 7 -R o/r --json closingIssuesReferences "*) echo '[]' ;;
   "pr view 7 -R o/r --json number,"*) state=OPEN; grep -q '^pr merge 7 -R o/r --squash' '${ghCalls}' && state=MERGED; printf '%s\\n' '${view}' ;;
   *"-f name=r -f oid="*) echo '{"name":"checks","status":"COMPLETED","conclusion":"${conclusion}","checkSuite":null}' ;;
