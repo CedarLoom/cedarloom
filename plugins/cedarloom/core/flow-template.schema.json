@@ -70,8 +70,7 @@
         "review-prep",
         "backlog-fetch",
         "backlog-propose",
-        "proposals-list",
-        "git-bisect"
+        "proposals-list"
       ]
     },
     "partialGate": {

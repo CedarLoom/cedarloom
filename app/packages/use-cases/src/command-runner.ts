@@ -14,7 +14,7 @@ export interface Executed {
 
 /** Runs one of the commands the app reads; null when it is not installed. Optional `input` is written to stdin and closed. */
 export type Exec = (
-  command: 'cedarloom' | 'gh' | 'git',
+  command: 'cedarloom' | 'gh',
   args: readonly string[],
   input?: string,
 ) => Promise<Executed | null>;
