@@ -92,7 +92,7 @@ export async function doctor(json: boolean) {
     if (!own) return [line('cswap', null, 'plugin is not installed')];
     const resolved = await resolving;
     const claudeAccount = resolved?.accounts?.['claude'];
-    if (claudeAccount?.layer === 'user' && claudeAccount.provider === 'signed-in') return [line('cswap', null, 'accounts.claude is signed-in')];
+    if (claudeAccount?.layer === 'user' && claudeAccount.provider !== 'cswap') return [line('cswap', null, `accounts.claude is ${printable(String(claudeAccount.provider))}`)];
     const out = await started(process.execPath, [scriptIn(own.folder, 'providers', 'accounts', 'run.mts'), 'check', '--provider', 'claude=cswap', 'claude'], { timeout: 15_000, killSignal: 'SIGKILL' });
     let checked: Doc | undefined;
     try { checked = JSON.parse(out.stdout); } catch { /* reported below */ }

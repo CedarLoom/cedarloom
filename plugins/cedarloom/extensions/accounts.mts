@@ -1,0 +1,59 @@
+// The accounts providers of approved extensions (docs/providers/accounts.md#extension-providers), run as a command of their own so
+// providers/accounts/extension.mts reaches them as a child process, never by import: runs one subcommand of <extension id>/<provider>
+// with its one JSON argument through runExtensionProvider, which checks the answer against core's schema
+// (providers/accounts/extension.schema.json), then checks it against the input and prints it with core's reader or provider added.
+// A failure prints its reason on stderr and exits 1.
+// Usage: node accounts.mts <read | check | pick | wrap> <extension id>/<provider> <JSON>
+import { realpathSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { help } from '../core/help.mts';
+import { stateFolder } from '../core/state.mts';
+import { parseExtensionProvider } from './manifest.mts';
+import { escapeLines, runExtensionProvider } from './run.mts';
+
+const USAGE = 'usage: node accounts.mts <read | check | pick | wrap> <extension id>/<provider> <JSON>';
+const SUBCOMMANDS = ['read', 'check', 'pick', 'wrap'];
+// A read or check ends within the 20 seconds of the whole accounts reading (providers/accounts/run.mts); pick and wrap take the
+// extension runner's default.
+const READ_MS = 15_000;
+
+type Ids = { id: string }[];
+
+// The answer of name's subcommand to input (a JSON text the schema's <sub>.input holds), as core uses it.
+export async function runAccounts(sub: string, name: string, input: string): Promise<Record<string, unknown>> {
+  const ref = parseExtensionProvider(name);
+  if (!ref) throw new Error(`${name} is no <extension id>/<provider>`);
+  const res = await runExtensionProvider(join(stateFolder(process.env), 'extensions'), ref.id, ref.provider, 'accounts', [sub, input], sub === 'read' || sub === 'check' ? { timeoutMs: READ_MS } : {});
+  // Only a session provider's start and continue refuse with exit 3.
+  if (!('output' in res)) throw new Error(`${name} ${sub} refused`);
+  const out = res.output;
+  // runExtensionProvider checked input against the schema, so it parses.
+  const asked = JSON.parse(input) as { agent?: string; usage?: { accounts?: Ids } };
+  if (sub === 'read') {
+    if (out['agent'] !== asked.agent || (out['state'] === 'read' && (out['accounts'] as { agent: string }[]).some((a) => a.agent !== asked.agent))) throw new Error(`${name} read ${asked.agent} answered for another agent`);
+    return { ...out, reader: name };
+  }
+  if (sub === 'check') return { provider: name, ...out };
+  if (sub === 'pick') {
+    const picked = out['account'] as { id: string } | null;
+    if (picked && !(asked.usage?.accounts ?? []).some((a) => a.id === picked.id)) throw new Error(`${name} picked account ${picked.id}, which its reading does not hold`);
+  }
+  return out;
+}
+
+const SELF = fileURLToPath(import.meta.url);
+const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
+if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+  const [sub, name, input, ...rest] = process.argv.slice(2);
+  if (!SUBCOMMANDS.includes(sub ?? '') || name === undefined || input === undefined || rest.length) {
+    console.error(USAGE);
+    process.exit(2);
+  }
+  try {
+    console.log(JSON.stringify(await runAccounts(sub!, name, input)));
+  } catch (e) {
+    console.error(escapeLines((e as Error).message).replaceAll('\n', '; '));
+    process.exit(1);
+  }
+}

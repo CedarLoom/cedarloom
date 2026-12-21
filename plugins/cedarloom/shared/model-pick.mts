@@ -5,7 +5,7 @@
 import type { Risk } from '../core/flow.mts';
 import { RISKS } from '../core/flow.mts';
 import type { Account, Agent, Lines, Window } from '../providers/agent/contract.mts';
-import type { PickedAccount } from '../providers/accounts/contract.mts';
+import type { Pick } from '../providers/accounts/contract.mts';
 import { counted, LOOK_AHEAD_MS, type Candidate, type Usage } from './account-usage.mts';
 
 const WEEK_HOURS = 7 * 24;
@@ -19,7 +19,7 @@ export type PickedCandidate<C extends Candidate> = {
   candidate: C;
   pace: number | null;
   fiveRoom: number;
-  account: PickedAccount | null;
+  account: Pick | null;
   bucketKey: string;
 };
 

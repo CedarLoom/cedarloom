@@ -1,5 +1,5 @@
 // The command of the accounts providers (contract.mts): reads account usage and login health per worker agent through the
-// configured accounts provider (cswap or signed-in).
+// configured accounts provider (cswap, signed-in or an extension's).
 // Usage: node run.mts read [--provider <agent>=<name>]... <claude | codex | antigravity>...
 //        node run.mts check [--provider <agent>=<name>]... <claude | codex | antigravity>
 import { execFileSync } from 'node:child_process';
@@ -52,7 +52,8 @@ function parseCli(argv: string[]): { command: 'read' | 'check'; configured: Acco
       const a = value.slice(0, eq) as Agent;
       const p = value.slice(eq + 1) as AccountProviderName;
       if (!(AGENTS as readonly string[]).includes(a)) return null;
-      if (!AGENT_ACCOUNTS_PROVIDERS[a].includes(p)) return null;
+      // An extension's <extension id>/<provider>, which extensions/accounts.mts checks, or a built-in one the agent supports.
+      if (!p.includes('/') && !(AGENT_ACCOUNTS_PROVIDERS[a] as readonly string[]).includes(p)) return null;
       if (Object.hasOwn(configured, a)) return null;
       configured[a] = p;
     } else if (arg.startsWith('-')) {

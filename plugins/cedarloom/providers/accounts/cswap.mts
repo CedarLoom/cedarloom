@@ -7,7 +7,7 @@ import { program } from '../../core/git.mts';
 import { counted } from '../../shared/account-usage.mts';
 import type { Account, AgentUsage, Window, Windows, Agent } from '../agent/contract.mts';
 import { call, env, failed, iso, isObject, json, line, percent, unknown } from '../agent/usage.mts';
-import type { AccountLoginCheck, AccountsProvider, PickedAccount, PickOptions, WrappedCommand } from './contract.mts';
+import type { AccountLoginCheck, AccountsProvider, Pick, PickOptions, WrappedCommand } from './contract.mts';
 
 const CHECK_MS = 5_000;
 const WEEK_HOURS = 7 * 24;
@@ -123,7 +123,7 @@ async function check(agentName: Agent): Promise<AccountLoginCheck> {
 // Picks the eligible cswap account with the highest weekly pace: weekly room below its weekly line divided by hours to its reset
 // (at least 1h, or 168h when already reset or unknown), divided by one plus the workers already running on that account. Never
 // picks an account at or past its own 5-hour line, even when its 5-hour window resets soon; returns null so the caller waits.
-function pick(usage: AgentUsage, options?: PickOptions): PickedAccount | null {
+function pick(usage: AgentUsage, options?: PickOptions): Pick | null {
   if (usage.state !== 'read' || usage.agent !== 'claude' || usage.reader !== 'cswap') return null;
   const now = options?.now ?? Date.now();
   const modelKey = options?.model?.toLowerCase();

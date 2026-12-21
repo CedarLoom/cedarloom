@@ -11,6 +11,21 @@ An accounts provider reads account usage windows and login health for a worker a
 
 Each account carries a `"kind"`: `"api-key"` for one that pays per use and has no usage windows (cswap's `api_key` status, OpenCode's keys), else `"subscription"`. `cedarloom accounts --json` prints it for every account.
 
+## Extension providers
+
+An approved extension may provide an accounts provider: its manifest declares it with `"capability": "accounts"`, and `accounts.<agent>` names it as `<extension id>/<provider>` for any agent ([Extensions](../../site/docs/extensions.mdx)). Each call runs the provider with one subcommand and one JSON argument, in the extension's run environment, and checks what it prints against core's schema, `providers/accounts/extension.schema.json`, published as `cli/contract/providers/accounts.schema.json`:
+
+| Subcommand | Argument | Prints |
+|---|---|---|
+| `read` | `{"agent", "now"}` | the agent's reading: `{"agent", "state": "read", "accounts"}` or `{"agent", "state": "unknown", "why"}`, with an optional `"hold": true` |
+| `check` | `{"agent"}` | `{"state": "read", "accounts": [{"id", "status"}]}` or `{"state": "skipped" or "failed", "text"}` |
+| `pick` | `{"usage", "options"}`: its own reading and the watcher's `model`, `lines`, `now` and live workers per account (`running`) | `{"account": {"id", "active"}}`, or `{"account": null}` when no account has room |
+| `wrap` | `{"account", "args"}`: the picked account and the Claude Code arguments | `{"file", "args"}`: the absolute path of the program that runs them on that account, and its arguments |
+
+Core adds `reader` and `provider`, the `<extension id>/<provider>`. It refuses a reading of another agent than the one asked for, and a picked account that the reading does not hold. A `read` or `check` stops after 15 seconds; a failed one reads as `unknown` or `failed` and names the provider. A failed `pick` fails the start, and a failed `wrap` refuses it with exit 3 ([Session providers](session.md#command)). The watcher passes a picked account's provider to the session provider beside the account (`--accounts-provider`), and only the plain and terminal providers wrap through it.
+
+The providers layer reaches extension code only as a child process: `providers/accounts/extension.mts` runs `extensions/accounts.mts`, which verifies the extension's approval and folder before each call.
+
 ## Configuration
 
 The user config's `accounts` key selects the accounts provider per worker agent (`accounts.<agent>`). Project and local configs cannot set it.
@@ -28,13 +43,13 @@ When `accounts.<agent>` is unset:
 - `claude` defaults to `cswap` while `cswap` is on `PATH` (and usage reading is enabled in `host.json`), else `signed-in`.
 - `codex`, `antigravity` and `opencode` default to `signed-in`. OpenCode's reader reads one account of unknown room, as an API key has no usage windows.
 
-Setting `accounts.claude` to `"signed-in"` reads Claude Code's signed-in account directly even when `cswap` is on `PATH`, uses `usage.lines.claude` instead of cswap thresholds, and skips `cedarloom doctor`'s `cswap` check.
+Setting `accounts.claude` to `"signed-in"` reads Claude Code's signed-in account directly even when `cswap` is on `PATH`, uses `usage.lines.claude` instead of cswap thresholds, and skips `cedarloom doctor`'s `cswap` check, as an extension's provider does.
 
 ## Contract
 
 The capability lives in `plugins/cedarloom/providers/accounts/`:
 
-- `contract.mts`: provider list (`ACCOUNTS_PROVIDERS`), allowed providers per agent (`AGENT_ACCOUNTS_PROVIDERS`), provider lookup (`accountsProvider`), default resolution (`pickAccountsProvider`) and worker account selection (`pickAccount`).
+- `contract.mts`: provider list (`ACCOUNTS_PROVIDERS`), allowed built-in providers per agent (`AGENT_ACCOUNTS_PROVIDERS`), provider lookup (`accountsProvider`, which serves an extension's `<extension id>/<provider>` through `extension.mts`), default resolution (`pickAccountsProvider`) and worker account selection (`pickAccount`, which names the provider that picked).
 - `cswap.mts`: the `cswap` provider (`read`, `check`, `pick` and `wrap`), plus `CSWAP_ACCOUNT`, `cswapAccount`, `parseCswapConfig`, `parseCswap` and `cswapRoom`. `pick` chooses the eligible account with the highest weekly room divided by hours to reset (among accounts under their 5-hour line, falling back to accounts resetting within the 2-hour look-ahead when none qualifies now, and dividing by one plus live workers already assigned to that account). `wrap` prefixes Claude Code arguments with `cswap run <n> --require-session --` for non-active slots; an active picked slot runs `claude` directly because `cswap run --require-session` refuses the active default login.
 - `signed-in.mts`: the `signed-in` provider, delegating to each agent provider's `readUsage`.
 - `run.mts`: the subprocess entry point (`read [--provider <agent>=<name>]... <agent>...` and `check [--provider <agent>=<name>]... <agent>`) used by the watcher, config reviewer routing, `cedarloom doctor` and `cedarloom accounts`.

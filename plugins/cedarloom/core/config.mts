@@ -1183,7 +1183,7 @@ function userErrors(doc: unknown): string[] {
     found.push(...badAgents);
     for (const [agent, provider] of badAgents.length ? [] : entries(accounts as Record<string, unknown>)) {
       const allowed = AGENT_ACCOUNTS_PROVIDERS[agent as Agent];
-      if (typeof provider !== 'string' || !allowed.includes(provider as AccountProviderName)) found.push(`accounts.${agent}: must be one of ${allowed.join(', ')}`);
+      if (typeof provider !== 'string' || !((allowed as readonly string[]).includes(provider) || EXTENSION_PROVIDER.test(provider))) found.push(`accounts.${agent}: must be one of ${allowed.join(', ')}, or an accounts provider of an approved extension, <extension id>/<provider>`);
     }
   }
   const usage = doc['usage'];
@@ -2833,7 +2833,7 @@ export function configSchema(): Schema {
         ? fields(Object.fromEntries(GRADES.map((g) => [g, { type: 'array', minItems: 1, items: { type: 'object', required: ['model'], additionalProperties: false, properties: { model: { type: 'string' } } } }])), 'The antigravity models of each grade, each scored against its own quota group.')
         : fields(Object.fromEntries(GRADES.map((g) => [g, { type: 'object', required: ['model'], properties: { model: { type: 'string' }, effort: { type: 'string' } } }])), `The ${agent} model and effort of each grade.`)])), 'The model and effort of each grade per agent, over the defaults; Antigravity\'s models and OpenCode\'s open models.'),
     pluginAgent: { enum: [...PLUGIN_AGENTS], default: d.pluginAgent, description: 'The agent whose plugin install the cedarloom command runs.' },
-    accounts: fields(Object.fromEntries(AGENTS.map((agent) => [agent, { enum: [...AGENT_ACCOUNTS_PROVIDERS[agent]], description: `The accounts provider that reads ${agent} account usage.` }])), 'The accounts provider per worker agent.'),
+    accounts: fields(Object.fromEntries(AGENTS.map((agent) => [agent, { anyOf: [{ enum: [...AGENT_ACCOUNTS_PROVIDERS[agent]] }, pattern(EXTENSION_PROVIDER, 'An accounts provider of an approved extension, <extension id>/<provider>.')], description: `The accounts provider that reads ${agent} account usage.` }])), 'The accounts provider per worker agent.'),
     usage: fields({ lines: fields(Object.fromEntries(AGENTS.map((agent) => [agent, fields(Object.fromEntries(Object.entries(USAGE_LINES).map(([w, pct]) => [w, { type: 'number', minimum: RANGE.usageLine[0], maximum: RANGE.usageLine[1], default: pct, description: `The used percent of the ${w} window at which the watcher starts no more workers.` }])), `The ${agent} account's lines.`)])), 'The usage lines per agent.') }, 'The usage of this machine\'s accounts.'),
     caps: fields({
       ...Object.fromEntries(METRICS.map((m) => [m, bool(`true stops a job at its ${m} cap.`, d.caps[m])])),
