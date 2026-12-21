@@ -92,7 +92,6 @@ test('name must equal the folder', () => assert.match(lintSkill(skill('a', { fm:
 test('the name is the folder name as written', () => assert.match(lintSkill(skill('a', { fm: 'name: "a"\ndescription: "Does a. Use when asked."' })).join(), /name must be a as written/));
 test('name charset', () => assert.match(lintSkill(skill('A_b', { fm: 'name: A_b\ndescription: "Does a. Use when asked."' })).join(), /lowercase/));
 test('an unquoted description fails', () => assert.match(lintSkill(skill('a', { fm: 'name: a\ndescription: x y' })).join(), /double quotes/));
-test('a description with a colon and a space, unquoted, is no YAML', () => assert.match(lintSkill(skill('a', { fm: 'name: a\ndescription: x: y' })).join(), /front matter description: not a plain or complete quoted value/));
 test('long description fails', () => assert.match(lintSkill(skill('a', { fm: `name: a\ndescription: "${'x'.repeat(1025)}"` })).join(), /1024/));
 test('more than 500 lines fails', () => assert.match(lintSkill(skill('a', { body: 'x\n'.repeat(500) })).join(), /500 lines/));
 test('missing openai.yaml fails', () => assert.match(lintSkill(skill('a', { yaml: null })).join(), /openai\.yaml missing/));

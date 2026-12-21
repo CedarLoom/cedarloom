@@ -56,7 +56,7 @@ const lineCount = (text: unknown) => (typeof text === 'string' && text ? text.sp
 const blocksOf = (content: unknown): Block[] => (Array.isArray(content) ? content.filter((b): b is Block => typeof b === 'object' && b !== null) : []);
 const textOf = (content: unknown): string => (typeof content === 'string' ? content : blocksOf(content).flatMap((b) => (b.type === 'text' && typeof b.text === 'string' ? [b.text] : [])).join('\n'));
 
-// The scorers of folder, none when it does not exist, each checked as cedarloom lint checks it; a file with an error, or a name given
+// The scorers of folder, none when it does not exist, each checked by scorerOf; a file with an error, or a name given
 // twice, refuses them all. A repository's folder (inRepo) refuses a link in it too: a cloned repository could point it outside itself.
 function readScorers(folder: string, inRepo: boolean): Scorer[] {
   let entries;

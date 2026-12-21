@@ -6,8 +6,9 @@ import { skillScript } from './skills.mts';
 const [skill = '', script = '', ...args] = process.argv.slice(2);
 const file = skillScript(skill, script);
 if (file === null) {
-  console.error(`skill-run: the ${skill} skill is not installed: install the cedarloom-skills plugin, or set CEDARLOOM_SKILLS_DIR`);
+  console.error(`skill-run: no ${script} of the ${skill} skill: install the cedarloom-skills plugin, or set CEDARLOOM_SKILLS_DIR`);
   process.exitCode = 2;
 } else {
-  process.exitCode = spawnSync(process.execPath, [file, ...args], { stdio: 'inherit', windowsHide: true }).status ?? 1;
+  // A child that did not run to an exit is a usage-class failure (2), not the script's own status 1.
+  process.exitCode = spawnSync(process.execPath, [file, ...args], { stdio: 'inherit', windowsHide: true }).status ?? 2;
 }
