@@ -17,7 +17,7 @@ import { actionOf, type ActionEntry, logActions } from './action-log.mts';
 import { OPERATIONS } from '../../providers/call.mts';
 import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, CLI_SETTINGS, CONFIG_EDIT, OWNER_FILE, FILLED, GIT_ALIAS, LABEL, LABEL_UNREAD, NEXT, READY, RELAXED, RELEASE, REMOVAL, REMOVALS, BODY, SHELL_UNREAD, SPLIT, TOKEN, held, passingFor, shown } from './categories.mts';
 import { consented, dispatchAllowed, firstRefused, ghCategory, optionValues, ownerLabel, ownerLabels, ownersRead, readyLabel, riskLabelIn, runGh } from './github.mts';
-import { folder, pushedTags, repositoryOptions } from './git-push.mts';
+import { folder, pushedTags, repositoryFolder } from './git-push.mts';
 import { cedarloomReadyRefs, ghReadyRefs, UNREAD_REF, type ReadyRef } from './ready.mts';
 import { azCategory } from './azure.mts';
 import { fjCategory, gtCategory, teaCategory } from './gitea.mts';
@@ -712,7 +712,7 @@ function guardLine(line: string, depth: number, skip: boolean): string[][] {
 
 // The category of one git call (its words after git), or null: git credential fill and a credential helper's get print the stored
 // credentials, the gh token among them where gh is the helper.
-function gitCategory(args: string[]) {
+function gitCategory(args: string[], command: string) {
   let i = 0;
   // Aliases --config-env sets from an environment variable, whose value the guard cannot see.
   const unread = new Set<string>();
@@ -727,8 +727,11 @@ function gitCategory(args: string[]) {
   // A -c value the shell fills in may set an alias.
   if (args.slice(0, i).some((a, k) => args[k - 1] === '-c' && filled(a))) return GIT_ALIAS;
   if (sub.startsWith('credential') && (rest.includes(sub === 'credential' ? 'fill' : 'get') || rest.some(filled))) return TOKEN;
-  // A push of a tag is a release, as gh release create is; a tag the call does not name as one tag is judged without one.
-  const pushed = sub === 'push' ? pushedTags(rest, repositoryOptions(args.slice(0, i))) : null;
+  // A push of a tag is a release, as gh release create is; a tag the call does not name as one tag is judged without one. A -c setting
+  // that makes every push follow tags or sets a remote's refspecs names none either.
+  const options = args.slice(0, i);
+  const configured = options.some((a, k) => options[k - 1] === '-c' && /^(push\.followtags|remote\..*\.push)=/i.test(a));
+  const pushed = sub === 'push' ? pushedTags(rest, repositoryFolder(options), /\bgit\b[^;&|\n]*?\s(?:tag|fetch|pull|clone)(?:\s|$)/.test(command)) ?? (configured ? { tags: [], unread: true } : null) : null;
   return pushed && [...pushed.tags, ...(pushed.unread ? [undefined] : [])].some((tag) => held(RELEASE, tag)) ? RELEASE : null;
 }
 
