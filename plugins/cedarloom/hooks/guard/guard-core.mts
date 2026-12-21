@@ -49,12 +49,20 @@ const WRAPPERS = new Map(Object.entries({
 }));
 // A word the shell or a wrapper fills in at run time: xargs' and parallel's arguments, find's {}.
 const RUN_FILL = `$${SPLIT}`;
+// GNU xargs' long options that take no value; it reads each long option by any unambiguous prefix too.
+const XARGS_SWITCHES = new Set(['--null', '--no-run-if-empty', '--verbose', '--interactive', '--open-tty', '--exit', '--show-limits', '--help', '--version']);
 // The words one xargs option takes (1, or 2 with its value) and the replace string it sets, read as GNU and BSD xargs read short
 // options: bundled letters, a value attached or in the next word; -i, -e and -l take only an attached one.
 function xargsOption(word: string, next: string | undefined): { take: number; replace?: string } {
-  const long = /^--replace(?:=(.*))?$/.exec(word);
-  if (long) return { take: 1, replace: long[1] || '{}' };
-  if (word.startsWith('--')) return { take: WRAPPERS.get('xargs')!.has(word) ? 2 : 1 };
+  if (word.startsWith('--')) {
+    const [written = '', value] = word.split(/=(.*)/s);
+    const named = (names: ReadonlySet<string>) => [...names].filter((n) => n.startsWith(written));
+    const values = named(WRAPPERS.get('xargs') as Set<string>);
+    const switches = named(XARGS_SWITCHES);
+    // A prefix of --replace; an ambiguous one GNU xargs refuses, so it runs nothing.
+    if ('--replace'.startsWith(written) && written.length > 3 && !values.length && !switches.length) return { take: 1, replace: value || '{}' };
+    return { take: values.length && value === undefined ? 2 : 1 };
+  }
   for (let k = 1; k < word.length; k++) {
     const letter = word[k]!;
     const rest = word.slice(k + 1);
@@ -67,7 +75,7 @@ function xargsOption(word: string, next: string | undefined): { take: number; re
 }
 // The shell line a flock or script -c option (also bundled, -qc) gives, or null.
 const dashC = (word: string, next: string | undefined) => {
-  const m = /^(?:-[A-Za-z]*c(.*)|--command(?:=(.*))?)$/s.exec(word);
+  const m = /^(?:-[A-Za-z]*?c(.*)|--command(?:=(.*))?)$/s.exec(word);
   return m ? (m[1] || m[2] || next) ?? '' : null;
 };
 // Programs that run a package's command or a script file named after them: cedarloom's, as cedarloom merge (CLI_FILES), or ext.mts (EXT_FILES).
@@ -779,21 +787,21 @@ const COMMAND_WORDS: Record<string, number> = { gh: 2, glab: 2, gt: 2, fj: 2, te
 const OPTION_VALUES: Record<string, Set<string>> = { gh: new Set(['-R', '--repo']), glab: new Set(['-R', '--repo']), gt: new Set(['-R', '--repo', '--host', '--remote', '--cwd']), tea: new Set(['-r', '--repo', '-l', '--login', '-R', '--remote']), git: GIT_VALUES };
 // The command words of the calls that only read, whatever options they get.
 const READS = new Set(['view', 'list', 'ls', 'status', 'diff', 'checks', 'show', 'search', 'watch']);
-// A word an unquoted expansion starts, which the shell may split into several words, options among them.
-const spreads = (word: string) => word.includes(SPLIT) && /^[$`]/.test(word);
+
 // SHELL_UNREAD for a call the shell builds in a form no judge reads, else null:
-// - a program name an unquoted expansion fills in, which may hold a whole command line (a fill only in its folder names the program);
+// - a program an unquoted expansion fills in, which may hold a whole command line;
 // - before a host CLI's last command word, a word the shell may split, or a command word it fills in (an option the guard does not know
 //   to take a value takes none, so a filled word after it is a command word);
-// - in a host CLI call that writes, or an HTTP client's, a word an unquoted expansion or a wrapper's argument starts.
+// - in a host CLI call that writes, or an HTTP client's, a word an unquoted expansion or a wrapper's argument fills in: the shell
+//   splits it wherever the expansion stands (6$(printf '/merge -X PUT')), so it may hold options.
 // git's option values may be split: its judge reads only credential and alias calls. words: a call's words with the SPLIT marks.
 // shortcut: a quoted "$value" stays one word and passes, though it may be one option (--add-label=x); refuse it too if sessions build options so.
 function shellCategory(words: string[]) {
   const [first = '', ...args] = words;
-  if (first.includes(SPLIT) && /[$`)}'"\s]/.test(shown(first).split('/').pop() ?? '')) return SHELL_UNREAD;
+  if (first.includes(SPLIT)) return SHELL_UNREAD;
   const name = program(first);
   const depth = COMMAND_WORDS[name];
-  if (depth === undefined) return name in CLIENTS && args.some(spreads) ? SHELL_UNREAD : null;
+  if (depth === undefined) return name in CLIENTS && args.some((w) => w.includes(SPLIT)) ? SHELL_UNREAD : null;
   const command: string[] = [];
   let k = 0;
   while (k < args.length && command.length < depth) {
@@ -811,7 +819,7 @@ function shellCategory(words: string[]) {
   }
   if (command.some(filled)) return SHELL_UNREAD;
   if (name === 'git' || command.some((w) => READS.has(w))) return null;
-  return args.slice(k).some(spreads) ? SHELL_UNREAD : null;
+  return args.slice(k).some((w) => w.includes(SPLIT)) ? SHELL_UNREAD : null;
 }
 
 // The judge of each program the guard reads, by its name: the category of a call's words after the program, or null. command: the

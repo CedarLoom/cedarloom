@@ -72,13 +72,13 @@ const CURL_UNREAD_DATA = new Set(['data-urlencode', 'form', 'form-string']);
 // <option> from variables (--variable): its value counts as written, a body from it as unread.
 // A method override header (methodOverride) adds a reading with its method; one from a file (-H @file) a method the shell fills in. -K or
 // --config reads options from a file (config).
-const NEW_SET = () => ({ method: '', override: '', urls: [] as string[], data: [] as Value[], files: [] as string[], query: [] as string[], unreadQuery: false, target: '', head: false, get: false });
+const NEW_SET = () => ({ method: '', overrides: [] as string[], urls: [] as string[], data: [] as Value[], files: [] as string[], query: [] as string[], unreadQuery: false, target: '', head: false, get: false });
 function curl(args: string[]): Parsed {
   const out: Request[] = [];
   let config = false;
   let set = NEW_SET();
   const finish = () => {
-    const { method, override, urls, data, files, query, unreadQuery, target, head, get } = set;
+    const { method, overrides, urls, data, files, query, unreadQuery, target, head, get } = set;
     const verb = method || (files.length ? 'PUT' : head ? 'HEAD' : get ? 'GET' : data.length ? 'POST' : 'GET');
     const read = get && !method ? body([]) : files.length ? { ...body(data), input: true } : body(data);
     // A query value from a file leaves the request unread, whatever its method.
@@ -87,15 +87,15 @@ function curl(args: string[]): Parsed {
       const origin = /^(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/)?[^/?#]*/.exec(url)?.[0] ?? '';
       const named = url.endsWith('/') ? files.filter((f) => f !== '-').map((f) => url + (f.split('/').pop() ?? '')) : [];
       // --request-target is sent as written, without the --url-query parameters.
-      for (const each of [url, ...named]) out.push(...withOverride([{ method: verb, url: withQuery(each, query), ...sent }], override));
-      if (target) out.push(...withOverride([{ method: verb, url: origin + (target.startsWith('/') ? target : `/${target}`), ...read }], override));
+      for (const each of [url, ...named]) out.push(...withOverride([{ method: verb, url: withQuery(each, query), ...sent }], overrides));
+      if (target) out.push(...withOverride([{ method: verb, url: origin + (target.startsWith('/') ? target : `/${target}`), ...read }], overrides));
     }
     set = NEW_SET();
   };
   const take = (name: string, value: string, expanded = false) => {
     if (name === 'request') set.method = value.toUpperCase();
     else if (name === 'config') config = true;
-    else if (name === 'header') set.override = value.startsWith('@') ? '$' : methodOverride(value) ?? set.override;
+    else if (name === 'header') set.overrides.push(...(value.startsWith('@') ? ['$'] : [methodOverride(value) ?? []].flat()));
     else if (name === 'url') set.urls.push(value);
     else if (name === 'request-target') set.target = value;
     else if (name === 'upload-file') set.files.push(value);
@@ -158,14 +158,14 @@ const wgetName = (name: string) => WGET_LONG.has(name) ? name : REQUEST_OPTIONS.
 // override header's method too. --config reads options from a file (config).
 function wget(args: string[]): Parsed {
   let method = '';
-  let override = '';
+  const overrides: string[] = [];
   let config = false;
   const urls: string[] = [];
   const data: Value[] = [];
   const take = (name: string, value: string) => {
     if (name === 'method') method = value.toUpperCase();
     else if (name === 'config') config = true;
-    else if (name === 'header') override = methodOverride(value) ?? override;
+    else if (name === 'header') overrides.push(...[methodOverride(value) ?? []].flat());
     else if (name === 'post-data' || name === 'body-data') data.push({ text: value, unread: false });
     else if (name === 'post-file' || name === 'body-file') data.push({ text: value, unread: true });
     // -e runs a wgetrc command, whose names (method, post_data) drop or keep their _ and -.
@@ -195,7 +195,7 @@ function wget(args: string[]): Parsed {
     } else urls.push(a);
   }
   const verb = method || (data.length ? 'POST' : 'GET');
-  return { requests: withOverride(urls.map((url) => ({ method: verb, url, ...body(data) })), override), config };
+  return { requests: withOverride(urls.map((url) => ({ method: verb, url, ...body(data) })), overrides), config };
 }
 
 // HTTPie's options that take a value; it takes --name=value too.
@@ -239,12 +239,12 @@ function httpie(args: string[]): Parsed {
   let data = raw.length > 0;
   let input = false;
   let unreadQuery = false;
-  let override = '';
+  const overrides: string[] = [];
   for (const item of items) {
     const at = Math.min(...[':', '=', '@', ';'].map((c) => item.indexOf(c)).filter((n) => n >= 0));
     const separator = SEPARATORS.find((s) => item.startsWith(s, at));
     // A header item (Name:value) may override the method.
-    if (separator === ':') override = methodOverride(item) ?? override;
+    if (separator === ':') overrides.push(...[methodOverride(item) ?? []].flat());
     if (!Number.isFinite(at) || !separator || [':', ';'].includes(separator)) continue;
     const key = item.slice(0, at);
     const value = item.slice(at + separator.length);
@@ -274,7 +274,7 @@ function httpie(args: string[]): Parsed {
   const method = named ? words[0]!.toUpperCase() : data || stdin ? 'POST' : 'GET';
   const sent = raw.length ? body(raw) : { fields, input: input || stdin, query, raw: sentItems };
   const added = params.toString();
-  return { requests: withOverride([{ method, url: withQuery(url, added ? [added] : []), ...sent, input: sent.input || unreadQuery }], override), config: false };
+  return { requests: withOverride([{ method, url: withQuery(url, added ? [added] : []), ...sent, input: sent.input || unreadQuery }], overrides), config: false };
 }
 
 // The request of an az rest call (its words after rest): --method (GET by default, POST with a body), --url or --uri, --body (@file
@@ -295,10 +295,10 @@ function azRest(args: string[]): Request[] {
     }
     return [h.replace('=', ': ')];
   });
-  const override = headers.map(methodOverride).filter((m) => m !== null).at(-1);
+  const overrides = headers.map(methodOverride).filter((m) => m !== null);
   const method = (last('method', 'm') ?? (text === undefined ? 'GET' : 'POST')).toUpperCase();
   const params = [...azOption(args, 'uri-parameters'), ...azOption(args, 'url-parameters')].flat();
-  return withOverride([{ method, url: withQuery(url, params), ...body(text === undefined ? [] : [{ text, unread: text.startsWith('@') }]) }], override);
+  return withOverride([{ method, url: withQuery(url, params), ...body(text === undefined ? [] : [{ text, unread: text.startsWith('@') }]) }], overrides);
 }
 
 // A client call's requests, and whether it reads options from a config file, which may hold any URL, method or body.
@@ -307,7 +307,7 @@ type Parsed = { requests: Request[]; config: boolean };
 export const CLIENTS: Record<string, (args: string[]) => Parsed> = { curl, wget, http: httpie, https: httpie };
 // The variables that point a client at another config file: CURL_HOME's .curlrc, WGETRC.
 // and HOME or XDG_CONFIG_HOME set in the command, where curl and wget look for theirs.
-const CONFIG_VARIABLES: Record<string, RegExp> = { curl: /\bCURL_HOME\b|\b(?:XDG_CONFIG_HOME|HOME)=/, wget: /\bWGETRC\b|\bHOME=/ };
+const CONFIG_VARIABLES: Record<string, RegExp> = { curl: /\bCURL_HOME\b|(?:^|[\s;&|(])(?:export\s+)?(?:XDG_CONFIG_HOME|HOME)\+?=/, wget: /\bWGETRC\b|(?:^|[\s;&|(])(?:export\s+)?HOME\+?=/ };
 
 // A URL's host in lower case without a trailing dot, its path with dot segments resolved and repeated slashes squeezed, as the servers
 // read it, its percent escapes left for each API's endpoint to decode, and its query string (?... or ''); a URL without a scheme reads

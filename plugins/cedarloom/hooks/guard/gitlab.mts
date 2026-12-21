@@ -1,7 +1,7 @@
 // The guard's judge of GitLab (guard.mts): of glab calls, and of requests to GitLab's REST and GraphQL API, from glab api or an HTTP
 // client (http.mts). GitLab runs quick actions from issue, merge request and epic descriptions and from notes and commit comments, so a
 // text sent there is read for the quick actions that merge, release, remove or set labels, and one the guard cannot read is refused.
-import { DISPATCH, FILLED, filledWrite, GL_ADMIN, headerMethod, withOverride, GL_BODY, GL_REMOVAL, GL_TOKEN, GL_UNREAD, LABEL, MERGE, PATH_UNREAD, RELEASE, UNREAD, held } from './categories.mts';
+import { DISPATCH, FILLED, filledWrite, GL_ADMIN, headerMethods, withOverride, GL_BODY, GL_REMOVAL, GL_TOKEN, GL_UNREAD, LABEL, MERGE, PATH_UNREAD, RELEASE, UNREAD, held } from './categories.mts';
 import { optionValues, ownerLabel, positionals, riskLabelIn, token, type ApiRequest } from './github.mts';
 
 // GraphQL mutation names by category (GitLab's app/graphql/mutations), counted where the text also holds the word mutation.
@@ -271,7 +271,7 @@ function glabRequests(args: string[]): ApiRequest[] | null {
     else if (!a.startsWith('-')) endpoints.push(a);
   }
   const verb = method || (fields.length || input ? 'POST' : 'GET');
-  return withOverride(endpoints.map((endpoint) => ({ method: verb, endpoint, fields, input, unread, own: args.join(' ') })), headerMethod(args));
+  return withOverride(endpoints.map((endpoint) => ({ method: verb, endpoint, fields, input, unread, own: args.join(' ') })), headerMethods(args));
 }
 
 // glab's own aliases of a group and of each group's commands (internal/commands, Aliases).

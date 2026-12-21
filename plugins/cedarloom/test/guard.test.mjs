@@ -97,9 +97,16 @@ test('guard: a call whose program, command, route, method or options the shell h
     ["gh api -X PUT -H 'X-HTTP-Method-Override: GET' repos/o/r/pulls/6/merge", "gh api -H 'X-HTTP-Method-Override: GET' repos/o/r/pulls/6/merge", /refused a merge/],
     // Reads with filled words pass.
     ['gh search issues $Q', 'gh search issues bug', null],
-    ['gh api repos/o/r/pulls/$N/comments', 'gh api repos/o/r/pulls/6/comments', null],
+    ['gh api "repos/o/r/pulls/$N/comments"', 'gh api repos/o/r/pulls/6/comments', null],
     ['git diff --name-only | xargs', 'git diff --name-only', null],
-    ['$HOME/bin/tool --version', 'tool --version', null],
+    ['"$HOME"/bin/tool --version', 'tool --version', null],
+    // An unquoted expansion inside a word splits there too.
+    ["gh api repos/o/r/pulls/6$(printf '/merge -X PUT')", 'gh api repos/o/r/pulls/6', UNREAD],
+    ["gh issue edit 6$(printf ' --remove-label cl:risk:critical')", 'gh issue edit 6 --title t', UNREAD],
+    ['$HOME/bin/tool --version', '"$HOME"/bin/tool --version', UNREAD],
+    ["script -qc'curl -X PUT https://api.github.com/repos/o/r/pulls/6/merge' /dev/null", "script -qc'curl https://api.github.com/repos/o/r/pulls/6' /dev/null", /refused a merge/],
+    ['echo merge 5 | xargs --max-ar 2 gh pr', 'echo 5 | xargs --max-ar 1 gh pr view', UNREAD],
+    ["gh api -X POST -H 'X-HTTP-Method-Override: DELETE' -H 'X-HTTP-Method-Override: GET' repos/o/r/issues/6/labels/cl:risk:critical", "gh api -X POST -H 'X-HTTP-Method-Override: GET' repos/o/r/issues/6/labels/cl:risk:critical", /refused a change that sets an owner's label/],
     ['X=$(dirname $(dirname $(dirname $(pwd))))', 'X=1', null],
     // Option values and xargs forms that hide a command word.
     ['git --no-pager $SUB fill', 'git --no-pager log', UNREAD],
