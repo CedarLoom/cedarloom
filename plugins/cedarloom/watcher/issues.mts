@@ -18,7 +18,7 @@ import { classModels, labelSources, resolveRunModels, shownIgnored, storedSource
 import { clearExpired, expired, readOverrides, storedOf, type Stored } from './overrides.mts';
 import { doneLines, goal, size } from '../skills/workflow/scripts/text.mts';
 import { areasOf, scopeRoom, sessionOf } from '../shared/order.mts';
-import { isColabCandidate, planColabRoutine, type AnyCandidate } from './colab-routing.mts';
+import { planRoutine, serverOf, type AnyCandidate } from './model-servers.mts';
 import { refOf } from './queue.mts';
 import { branchOf, branchStem, filesOf, labelRisk, paths, pick, outsideTrust, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
 import { claimOf, staleClaim, staleComment } from '../core/claim.mts';
@@ -115,14 +115,15 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
   const { byRisk: _byRisk, ...flatBuild } = build;
   const repoSession = sessionOf(cfg.watch, repo, cfg.session);
   const routineCandidates = cfg.models.levels?.build.routine.candidates ?? build.candidates;
-  const colabFree = planColabRoutine({
+  const serverFree = planRoutine({
     risk: 'routine',
     candidates: routineCandidates,
-    pool: poll.colabPool,
-    hasRunningColabJob: poll.jobs.some((j) => j.colabSession && !j.handled && poll.running.has(live(j))),
+    servers: cfg.modelServers,
+    pools: poll.serverPools,
+    busy: new Set(poll.jobs.flatMap((j) => (j.modelServer && !j.handled && poll.running.has(live(j)) ? [j.modelServer] : []))),
   }).eligible;
   const cap = admitted(poll, { build: { ...flatBuild, candidates: allCandidates }, session: repoSession });
-  const room = Math.max(cap.limit - poll.running.size, colabFree ? 1 : 0);
+  const room = Math.max(cap.limit - poll.running.size, serverFree ? 1 : 0);
   if (room < 1) {
     poll.issuesRead.delete(repo.toLowerCase());
     if (queued.length) poll.issuesRead.delete(QUEUE_READ);
@@ -252,7 +253,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       const retry = retried(issue);
       const levelBuild = cfg.models.levels?.build[risk] ?? build;
       const own = risky || retry ? levelBuild : buildFor(levelBuild, sized);
-      if (own !== levelBuild && !own.candidates.some((c) => (risk === 'routine' && isColabCandidate(c)) || (!isColabCandidate(c) && runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent)))) {
+      if (own !== levelBuild && !own.candidates.some((c) => (risk === 'routine' && serverOf(c, poll.cfg.modelServers) !== null) || (serverOf(c, poll.cfg.modelServers) === null && runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent)))) {
         poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
         if (group) unbatched.add(ref(n));
         return hold(`not picked: models.build names no size ${sized} candidate whose agent runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode} and has no refusal that holds`);

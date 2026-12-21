@@ -1,7 +1,6 @@
 // Starting workers: which candidate a start takes and whether the host has room for it (admitted), the start queue and its scopes,
 // the worker's start through its session provider (startWorker), and the reads of a job's status, end and waits.
-import { spawn } from 'node:child_process';
-import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { pickAccount, type PickedAccount } from '../providers/accounts/contract.mts';
@@ -14,15 +13,13 @@ import { budget, provider as registered } from '../core/registry.mts';
 import { RISKS, type Risk } from '../core/flow.mts';
 import { claudeProjects } from '../core/state.mts';
 import { heldBy, roomOf, routed, unpaused, type Usage } from '../shared/account-usage.mts';
-import { nonColabCandidates, planColabRoutine, provisionColabRoutine, type AnyCandidate, type ColabPoolState, type EnsureSessionResult } from './colab-routing.mts';
+import { ensureServer, hostedCandidates, planRoutine, provisionRoutine, type AnyCandidate } from './model-servers.mts';
 import { bucketKeyOf, pickModel } from '../shared/model-pick.mts';
 import { capacity, measure, readings as hostReadings, reserved, type Measured } from './capacity.mts';
-import { escaped, watcherEnv } from '../core/policy.mts';
+import { escaped } from '../core/policy.mts';
 import { type Level } from '../shared/log.mts';
 import { accountsMap, described, hookSettings, rowsOn, sandboxSessionWhy, type Grade } from '../core/config.mts';
 import { openRoutes } from '../providers/model/run.mts';
-import { COLAB_SERVER, colabFolder, COLAB_SESSION } from '../providers/model/registry.mts';
-import { running as alive, startTime } from '../core/lock.mts';
 import { areasOf, limitsOf, priorityOf, sessionOf, scopeRoom, sourceOf, startInOrder, type Scope } from '../shared/order.mts';
 import { inAreas } from './ready.mts';
 import { applied, capOf, keysOf, overrides, parse as parseCaps, type Cap, type Caps } from './caps.mts';
@@ -188,32 +185,33 @@ function withOpen(build: Build, cfg: Config): Candidate[] {
   return [...build.candidates.slice(0, at), { agent: 'opencode', model: row.model }, ...build.candidates.slice(at)];
 }
 export function hostRoom(poll: Poll, role: Role) {
-  const { build, risk = role.critical ? 'critical' : 'elevated', disallowColab = false, claude = false, fix = false, critical = false, retry = false, judge = false, override = false } = role;
+  const { build, risk = role.critical ? 'critical' : 'elevated', noModelServer = false, claude = false, fix = false, critical = false, retry = false, judge = false, override = false } = role;
   const alone = critical || retry;
   if (poll.machine.incident) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: 'machine incident', candidate: null, room: null, role };
   const { cfg, running } = poll;
   if (poll.redWaits.size && !fix) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: `the fix of red ${[...poll.redWaits].join(', ')} goes first`, candidate: null, room: null, role };
-  // Pure eligibility check (no VM started here): routine jobs prefer Colab while available; elevated and critical jobs never run
-  // on Colab. The model server starts right before startWorker, in resolveRoomBeforeStart().
-  const hasRunningColab = poll.jobs.some((j) => j.colabSession && !j.handled && running.has(live(j)));
-  const colabPlan = planColabRoutine({
+  // Pure eligibility check (no server started here): routine jobs prefer a model server while one is free; elevated and critical jobs
+  // never run on one. The model server starts right before startWorker, in resolveRoomBeforeStart().
+  const servers = cfg.modelServers;
+  const serverPlan = planRoutine({
     risk,
     candidates: build.candidates,
-    pool: poll.colabPool,
-    hasRunningColabJob: hasRunningColab,
-    disallowColab: Boolean(disallowColab || claude || fix || critical || retry || judge),
+    servers,
+    pools: poll.serverPools,
+    busy: new Set(poll.jobs.flatMap((j) => (j.modelServer && !j.handled && running.has(live(j)) ? [j.modelServer] : []))),
+    noModelServer: Boolean(noModelServer || claude || fix || critical || retry || judge),
   });
-  if (colabPlan.eligible) {
+  if (serverPlan.eligible) {
     // The worker runs on this machine: its worker cap, memory, load and disk hold it as any other; the model server spends no usage.
     const host = local(poll, measure(DIR, [], () => hostReadings(accountsMap(cfg.accounts))), []);
     if (!host.fits) return { ...host, room: null, role };
-    return { limit: 1, fits: true, limitedBy: null, line: 'colab routine candidate eligible', candidate: colabPlan.candidate, colabPlan, room: null, role };
+    return { limit: 1, fits: true, limitedBy: null, line: `${serverPlan.server} model server candidate eligible`, candidate: serverPlan.candidate, serverPlan, room: null, role };
   }
-  const hostedCandidates = nonColabCandidates(build.candidates);
+  const hosted = hostedCandidates(build.candidates, servers);
   // An agent that refused a worker's start or work gets none while its refusal holds (expireRefusals).
   // Per-risk build lists spread across every listed model of that risk level; a flat list keeps critical on the first candidate or
   // one within MARGIN of it (withinMargin), and a retry keeps the first alone.
-  const pool = claude || (!judge && !runs('opencode', cfg.workerPermissionMode)) ? hostedCandidates : withOpen({ ...build, candidates: hostedCandidates }, cfg);
+  const pool = claude || (!judge && !runs('opencode', cfg.workerPermissionMode)) ? hosted : withOpen({ ...build, candidates: hosted }, cfg);
   const usable = pool.filter((c) => (claude ? c.agent === 'claude' : judge || runs(c.agent, cfg.workerPermissionMode)));
   const candidates = (retry ? usable.slice(0, 1) : critical && !build.byRisk ? criticalCandidates(usable) : usable).filter((c) => !poll.refused.has(c.agent));
   const refused = poll.refused.size ? `, as ${[...poll.refused].map(([agent, { why }]) => `${agent} (${why})`).join(', ')} refused a worker (a refused start holds an hour, refused work until the watcher restarts)` : '';
@@ -237,7 +235,7 @@ export function hostRoom(poll: Poll, role: Role) {
   // An override goes by its models' own quota buckets too, so a model at its limit holds it (pickModel).
   if (build.byRisk || hasFable || override) {
     const allowed = candidates.filter((c) => quiet(c.agent) <= now);
-    const levelsMap = Object.fromEntries(RISKS.map((r) => [r, r === risk ? allowed : nonColabCandidates(cfg.models.levels?.build[r]?.candidates ?? [])])) as Record<Risk, Candidate[]>;
+    const levelsMap = Object.fromEntries(RISKS.map((r) => [r, r === risk ? allowed : hostedCandidates(cfg.models.levels?.build[r]?.candidates ?? [], servers)])) as Record<Risk, Candidate[]>;
     const runningMap: Partial<Record<Agent, Record<string, number>>> = {};
     for (const a of agentsToMeasure) runningMap[a] = runningByAccount(poll, a);
     const picked = pickModel({ risk, levels: levelsMap, usage: measured.usage, lines: cfg.usage.lines, paused, fableFallback: fallback ?? 'wait', started: poll.started as Record<string, number>, runningByAccount: runningMap, now });
@@ -268,49 +266,26 @@ function local<C extends Candidate>(poll: Poll, measured: Measured, order: C[]) 
   const jobs = poll.jobs.filter((j) => !j.handled && !j.limited).map((j) => j.job);
   return capacity({ folder: DIR, working: running.size, byAgent, lines: cfg.usage.lines, diskFloor: DISK_FLOOR, candidates: order, jobs }, { ...measured, config });
 }
-// The Colab model server for model (the model registry's COLAB_SERVER): ok where it answers with that model; else its start, run detached so the
-// poll goes on, holds the job until it answers, and a start that ended without a server is a failure.
-function colabServer(pool: ColabPoolState, model: string): EnsureSessionResult {
-  let status: { up?: boolean; model?: string } = {};
-  try { status = JSON.parse(exec(process.execPath, [COLAB_SERVER, 'status'])); } catch (e) { return { ok: false, reason: `colab model server status not read: ${message(e)}` }; }
-  if (status.up && status.model === model) { pool.starting = null; return { ok: true, session: COLAB_SESSION, reused: true }; }
-  if (pool.starting && alive(pool.starting)) return { ok: 'wait', reason: 'the Colab model server is starting' };
-  const log = join(colabFolder(process.env), 'up.log');
-  if (pool.starting) {
-    pool.starting = null;
-    let last = '';
-    try { last = readFileSync(log, 'utf8').trim().split('\n').at(-1) ?? ''; } catch { /* no log */ }
-    return { ok: false, reason: `the Colab model server did not start: ${escaped(last) || 'see its log'}` };
+// Called right before startWorker (after scope, label, trust, regenerate and fresh risk checks pass): a routine job planned for a model
+// server takes it where it answers, holds while it starts, and goes to the routine level's models on no server where it failed.
+export function resolveRoomBeforeStart(poll: Poll, room: ReturnType<typeof hostRoom>, role: Role): { fits: boolean; line: string; candidate: AnyCandidate | null; role: Role; usage?: Usage; modelServer?: string } {
+  if (!('serverPlan' in room) || !room.serverPlan) return room;
+  if (role.risk !== 'routine' || role.noModelServer) {
+    return admitted(poll, { ...role, noModelServer: true });
   }
-  mkdirSync(colabFolder(process.env), { recursive: true, mode: 0o700 });
-  const out = openSync(log, 'w', 0o600);
-  const child = spawn(process.execPath, [COLAB_SERVER, 'up', '--model', model], { env: watcherEnv(), detached: true, stdio: ['ignore', out, out], windowsHide: true });
-  closeSync(out);
-  child.unref();
-  const started = child.pid ? startTime(child.pid) : null;
-  if (!child.pid || !started) return { ok: false, reason: 'the Colab model server start did not run' };
-  pool.starting = { pid: child.pid, started };
-  // Named before up's own write, so a `cedarloom stop` from here on finds the start and ends it.
-  writeFileSync(join(colabFolder(process.env), 'up.json'), JSON.stringify(pool.starting), { mode: 0o600 });
-  return { ok: 'wait', reason: 'the Colab model server is starting' };
-}
-// Called right before startWorker (after scope, label, trust, regenerate and fresh risk checks pass): a routine job planned for Colab
-// takes the model server where it answers, holds while it starts, and goes to the routine level's next non-Colab model where it failed.
-export function resolveRoomBeforeStart(poll: Poll, room: ReturnType<typeof hostRoom>, role: Role): { fits: boolean; line: string; candidate: AnyCandidate | null; role: Role; usage?: Usage; colabSession?: string } {
-  if (!('colabPlan' in room) || !room.colabPlan) return room;
-  if (role.risk !== 'routine' || role.disallowColab) {
-    return admitted(poll, { ...role, disallowColab: true });
-  }
-  const provisioned = provisionColabRoutine({ plan: room.colabPlan, pool: poll.colabPool, ensureSession: (model) => colabServer(poll.colabPool, model) });
+  const { server } = room.serverPlan;
+  const pool = poll.serverPools[server]!;
+  const provisioned = provisionRoutine({ plan: room.serverPlan, pool, ensure: (model) => ensureServer(pool, server, model) });
   if (provisioned.ok === 'wait') {
-    poll.colabPool.waiting += 1;
+    pool.waiting += 1;
     return { fits: false, line: `waits: ${provisioned.reason}`, candidate: null, role };
   }
   if (provisioned.ok) {
-    return { fits: true, line: 'colab model server ready', candidate: provisioned.candidate, colabSession: provisioned.session, role };
+    return { fits: true, line: `${server} model server ready`, candidate: provisioned.candidate, modelServer: server, role };
   }
-  log(`colab: model server unavailable, falling back to the next routine model: ${provisioned.reason}`, 'warn');
-  return admitted(poll, { ...role, disallowColab: true });
+  log(`${server}: model server unavailable, falling back to the next routine model: ${provisioned.reason}`, 'warn');
+  // The failed server cools down, so the next plan takes another free server, else a model on none.
+  return resolveRoomBeforeStart(poll, admitted(poll, role), role);
 }
 // Capabilities per session provider and agent, read once per watcher run; a provider that does not answer fails its starts.
 const capabilities = new Map<string, Capabilities>();
@@ -386,7 +361,7 @@ const experimentalSandboxLogged = new Set<string>();
 // (--worktree), on a provider with the worktree capability, else it throws; a hand-off step (job.flow.handOff) starts on its branch on
 // origin instead, in a worktree its provider makes. reads: the folders of earlier flow steps' outputs the worker reads (--read), on a
 // provider with the read capability, else it throws.
-export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'sessionProvider'>, base: string | undefined, { candidate, role, usage, colabSession, reads = [] }: { candidate: AnyCandidate | null; role: Role; usage?: Usage; colabSession?: string; reads?: string[] }, poll: Poll, capped: Job | null = null, merge?: { base: string; commit: string }): Job {
+export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'sessionProvider'>, base: string | undefined, { candidate, role, usage, modelServer, reads = [] }: { candidate: AnyCandidate | null; role: Role; usage?: Usage; modelServer?: string; reads?: string[] }, poll: Poll, capped: Job | null = null, merge?: { base: string; commit: string }): Job {
   if (!candidate) throw new Error('no build candidate has room');
   mkdirSync(join(DIR, 'briefs'), { recursive: true, mode: 0o700 });
   const file = join(DIR, 'briefs', `${job.repo.replace('/', '-')}-${job.branch.replaceAll('/', '-')}.md`);
@@ -412,7 +387,7 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
     // A take of its task that landed since the poll read the takes holds the start: checked right before each provider call, after the
     // reads that prepare it.
     const fence = () => { if (takeMoved(poll.takes, keysOf(job, poll.jobs))) throw new Error('skip: taken'); };
-    if (capped && !colabSession) {
+    if (capped && !modelServer) {
       const at = `${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}`, was = capped.waitedOut ? 'set-aside' : capped.flow ? 'asked' : 'capped';
       let cappedCaps: Capabilities | null = null;
       try {
@@ -459,7 +434,7 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
       const marked = `${poll.cfg.sandbox}: ${candidate.agent} workers in a container sandbox are experimental, untested live to a commit`;
       if (!experimentalSandboxLogged.has(marked)) { log(marked, 'warn'); experimentalSandboxLogged.add(marked); }
     }
-    const record: Job = { ...job, job: started.job, sessionProvider, sandbox: sandboxOf(sessionProvider, poll.cfg.sandbox), ...(colabSession ? { colabSession } : {}), agent: candidate.agent, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), ...(picked ? { account: picked.id } : {}), role, started: new Date().toISOString(), version: VERSION, ...(Object.keys(caps).length ? { caps } : {}), ...(stall === undefined ? {} : { stall }), ...(overrides(owner, on) ? { overridden: true as const } : {}), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}), ...(started.head === undefined ? {} : { head: started.head }) };
+    const record: Job = { ...job, job: started.job, sessionProvider, sandbox: sandboxOf(sessionProvider, poll.cfg.sandbox), ...(modelServer ? { modelServer } : {}), agent: candidate.agent, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), ...(picked ? { account: picked.id } : {}), role, started: new Date().toISOString(), version: VERSION, ...(Object.keys(caps).length ? { caps } : {}), ...(stall === undefined ? {} : { stall }), ...(overrides(owner, on) ? { overridden: true as const } : {}), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}), ...(started.head === undefined ? {} : { head: started.head }) };
     if (capped?.waitedOut) {
       if (!commitWaitedOutContinuation(poll.jobs, capped, record, () => { capped.handled = true; endWaits(capped, Date.now()); })) {
         delete capped.continued;
@@ -476,7 +451,7 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
       poll.jobs.push(record);
       writeJobs(poll.jobs);
     }
-    if (colabSession) poll.colabPool.activeJob = record.job;
+    if (modelServer) poll.serverPools[modelServer]!.activeJob = record.job;
     poll.started[candidate.agent] = (poll.started[candidate.agent] ?? 0) + 1;
     const bucket = bucketKeyOf(usage ?? { state: 'off', why: '' }, candidate);
     if (bucket !== candidate.agent) poll.started[bucket] = (poll.started[bucket] ?? 0) + 1;
@@ -485,7 +460,7 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
     return record;
   } catch (e) {
     // Exit 3: the agent refused the worker's mode for its account, its CLI's version or a start without the CedarLoom hooks, or the sandbox cannot run it. The next start takes the next candidate; no attempt was counted.
-    if ((e as { status?: unknown }).status === 3 && !colabSession) poll.refused.set(candidate.agent, { why: message(e), at: Date.now() });
+    if ((e as { status?: unknown }).status === 3 && !modelServer) poll.refused.set(candidate.agent, { why: message(e), at: Date.now() });
     throw e;
   } finally {
     rmSync(file, { force: true });

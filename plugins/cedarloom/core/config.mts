@@ -20,7 +20,7 @@ import { parseArgs } from 'node:util';
 import { gitProgram, hookFreeGit, program } from './git.mts';
 import { escaped } from './policy.mts';
 import { OWNER_KIND_NAMES, OWNER_KINDS, type OwnerKind } from './owner-paths.mts';
-import { EXTENSION_PROVIDER, ID, parseUrl } from '../extensions/manifest.mts';
+import { EXTENSION_PROVIDER, ID, isExtensionProvider, parseUrl } from '../extensions/manifest.mts';
 import { PROVIDERS } from '../providers/session/contract.mts';
 import { CONTAINER_SANDBOXES, NETWORK, SANDBOXES } from '../providers/sandbox/contract.mts';
 import { HOST_NAME } from '../providers/sandbox/srt.mts';
@@ -104,7 +104,7 @@ const REPO_SETTINGS = ['features', 'mode', 'merge', 'reviewSpecs', 'decisions', 
 // agents and grades are user-only for the same reason: only the owner names an agent other than Claude. pluginAgent names the agent whose
 // plugin install the cedarloom command runs on this machine. usage sets the accounts this machine's workers use up, and caps the usage
 // metrics that stop them. levels names the owner's own needsHuman levels, tables of what CedarLoom does without the owner.
-const USER_ONLY = ['agents', 'accounts', 'grades', 'pluginAgent', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'maxNeedsOwner', 'mergeHours', 'workerPermissionMode', 'workers', 'session', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'worktreesBesideClone', 'levels', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine', 'app'];
+const USER_ONLY = ['agents', 'accounts', 'grades', 'pluginAgent', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'maxNeedsOwner', 'mergeHours', 'workerPermissionMode', 'workers', 'session', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'worktreesBesideClone', 'levels', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine', 'modelServers', 'app'];
 // daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the
 // guard lets a session dispatch: a project config, which any merged pull request can change, may set none of them. Of scoring, it
 // sets only scorers: sample decides how much of this machine's usage the judge spends. bench sets what a bench run spends, as
@@ -340,6 +340,8 @@ type Resolved = {
   sandboxNetwork: string | null;
   terminalCommand: string[] | null;
   containerEngine: string | null;
+  // The model servers of approved extensions, <extension id>/<provider>, by the OpenCode provider id whose candidates run on them.
+  modelServers: Record<string, string>;
   worktreesBesideClone: boolean;
   scheduleHours: number;
   sessionHours: number;
@@ -413,6 +415,8 @@ export function plainFile(file: string): string | null {
 
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 // Comment keys start with //, as in cedarloom.json.
+// An OpenCode provider id that modelServers maps to an extension's model server; colab names the built-in Colab model server.
+export const MODEL_SERVER_ID = /^(?!colab$)[a-z0-9][a-z0-9_-]{0,63}$/;
 const entries = (o: Record<string, unknown>) => Object.entries(o).filter(([k]) => !k.startsWith('//'));
 // A key from a file on its way to the terminal: a control or format character becomes a ?.
 const shown = (key: string) => key.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
@@ -1318,6 +1322,14 @@ function userErrors(doc: unknown): string[] {
     else for (const key of APP_KEYS) if (app[key] !== undefined && !isWhole(app[key], RANGE.positive)) found.push(`app.${key}: must be a whole number of 1 or more`);
   }
   if (doc['containerEngine'] !== undefined && !CONTAINER_SANDBOXES.includes(doc['containerEngine'] as string)) found.push(`containerEngine: must be ${CONTAINER_SANDBOXES.map((e) => `"${e}"`).join(' or ')}, the engines the machine checks know`);
+  const servers = doc['modelServers'];
+  if (servers !== undefined) {
+    if (!isObject(servers)) found.push('modelServers: must map an OpenCode provider id to a model server of an approved extension, <extension id>/<provider>');
+    else for (const [id, ref] of entries(servers)) {
+      if (!MODEL_SERVER_ID.test(id)) found.push(`modelServers: ${escaped(id.slice(0, 80))} is no OpenCode provider id, or names colab, whose server is built in`);
+      else if (!isExtensionProvider(ref)) found.push(`modelServers.${id}: must be a model server of an approved extension, <extension id>/<provider>`);
+    }
+  }
   const notify = doc['notify'];
   if (notify !== undefined) {
     const bad = unknownKeys(notify, 'notify', ['ntfy', 'heartbeat', 'command', 'providers']);
@@ -2244,6 +2256,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     sandboxNetwork: (user['sandboxNetwork'] as string | undefined) ?? null,
     terminalCommand: (user['terminalCommand'] as string[] | undefined) ?? null,
     containerEngine: (user['containerEngine'] as string | undefined) ?? null,
+    modelServers: Object.fromEntries(entries((user['modelServers'] as Record<string, string> | undefined) ?? {})) as Record<string, string>,
     worktreesBesideClone: user['worktreesBesideClone'] === true,
     scheduleHours: (user['scheduleHours'] as number | undefined) ?? SCHEDULE_HOURS,
     sessionHours: (user['sessionHours'] as number | undefined) ?? SESSION_HOURS,
@@ -2745,6 +2758,8 @@ function main() {
   console.log(`sandboxNetwork: ${result.sandboxNetwork ?? 'the engine\'s own'}`);
   console.log(`terminalCommand: ${result.terminalCommand ? result.terminalCommand.map(shown).join(' ') : 'the platform default'}`);
   console.log(`containerEngine: ${result.containerEngine ?? 'none'}`);
+  const servers = Object.entries(result.modelServers);
+  console.log(`modelServers: ${servers.length ? servers.map(([id, ref]) => `${id} ${ref}`).join(', ') : 'none'}`);
   console.log(`worktreesBesideClone: ${result.worktreesBesideClone ? 'on' : 'off'}`);
   console.log(`scheduleHours: ${result.scheduleHours}`);
   console.log(`sessionHours: ${result.sessionHours}`);
@@ -3028,6 +3043,7 @@ export function configSchema(): Schema {
     }, 'What the watcher polls and how it logs.'),
     notify: fields({ ntfy: pattern(/^https:\/\//, 'The https URL of an ntfy topic.'), heartbeat: pattern(/^https:\/\//, 'The https ping URL of a heartbeat check.'), command: { type: 'array', minItems: 1, prefixItems: [pattern(ABSOLUTE, 'The absolute path of the program.')], items: strings, description: 'A program and its arguments, run with no shell, that gets each notification as one JSON line on stdin.' }, providers: { type: 'array', uniqueItems: true, items: pattern(EXTENSION_PROVIDER, 'A notify provider of an approved extension, as <extension id>/<provider>.'), description: 'Notify providers of approved extensions, each of which gets every notification.' } }, 'Where the watcher sends notifications.'),
     containerEngine: { enum: [...CONTAINER_SANDBOXES], description: 'The container engine whose failure holds the watcher\'s starts.' },
+    modelServers: keyed(MODEL_SERVER_ID, pattern(EXTENSION_PROVIDER, 'A model server of an approved extension, <extension id>/<provider>.'), 'The model servers of approved extensions by the OpenCode provider id whose candidates run on them: a routine job\'s candidate <provider id>/<model> starts its server.'),
     app: fields({
       stalePollMinutes: whole(RANGE.positive, 'The minutes after which Home marks the watcher\'s last poll red.', d.app.stalePollMinutes),
       failedTaskHours: whole(RANGE.positive, 'The hours within which Home marks a task that gave up red.', d.app.failedTaskHours),

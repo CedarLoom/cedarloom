@@ -21,7 +21,7 @@ import { capOf, keysOf, parse as parseCaps, type Cap, type Caps } from './caps.m
 import { read as readTasks, type Event, type WaitCause } from './tasks.mts';
 import { TOOK, capStopped, type Text } from './watch.mts';
 import { addLabel, append, CAPS, CHOICES, QUEUE, type Config, DIR, dropLabel, edited, HOUR, type Job, label, labelsOf, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
-import { nonColabCandidates, type AnyCandidate } from './colab-routing.mts';
+import { hostedCandidates, type AnyCandidate } from './model-servers.mts';
 import { runStarted, takeMoved } from './run-journal.mts';
 import { accountArgs, activeOf, admitted, capabilitiesOf, ended, endWaits, hoursOf, kindOf, leftOf, pickedAccountOf, pluginArgs, provider, quietOf, sandboxArgs, sandboxOf, workerArgs } from './starts.mts';
 import type { Limit } from '../providers/session/contract.mts';
@@ -351,10 +351,10 @@ export function continueLimited(poll: Poll) {
     try {
       // Every candidate's agent refused: it waits while a refused start's hour runs (expireRefusals); where each refused the work, no agent
       // is left before a restart, and it ends as failed, as a continue that fails.
-      const nonColab = nonColabCandidates(role.build.candidates);
-      if (nonColab.every((x) => poll.refused.has(x.agent))) {
-        if (nonColab.some((x) => poll.refused.get(x.agent)?.at !== null)) { note(poll, at, `worker ${job.job} waits to continue: every candidate's agent refused a worker, a start of the last hour among them`); continue; }
-        throw new Error(`every candidate's agent refused a worker's work, until the watcher restarts: ${[...new Set(nonColab.map((x) => x.agent))].join(', ')}`);
+      const hosted = hostedCandidates(role.build.candidates, poll.cfg.modelServers);
+      if (hosted.every((x) => poll.refused.has(x.agent))) {
+        if (hosted.some((x) => poll.refused.get(x.agent)?.at !== null)) { note(poll, at, `worker ${job.job} waits to continue: every candidate's agent refused a worker, a start of the last hour among them`); continue; }
+        throw new Error(`every candidate's agent refused a worker's work, until the watcher restarts: ${[...new Set(hosted.map((x) => x.agent))].join(', ')}`);
       }
       // A provider the guard does not cover runs no worker, a continued one neither; the job waits until it is guarded. A repository
       // whose config this poll did not read gets its providers from the user and local config, the only layers that set them.
@@ -369,8 +369,8 @@ export function continueLimited(poll: Poll) {
       if (open !== null) { note(poll, at, `worker ${job.job} waits to continue after ${job.stage === 'build' ? 'its handback' : 'its usage limit'}: ${open}`); continue; }
       // A set-aside conflict follow-up held its repository's turn no more: it waits for a conflict follow-up that runs there.
       if (job.waitedOut && job.conflict && poll.merging.has(job.repo.toLowerCase())) { note(poll, at, `worker ${job.job} waits to continue after ${job.stage === 'build' ? 'its handback' : 'its usage limit'}: a conflict follow-up runs in ${job.repo}`); continue; }
-      // A continued worker keeps off the Colab model server, as every role but a routine start does.
-      const room = admitted(poll, { ...role, disallowColab: true });
+      // A continued worker keeps off every model server, as every role but a routine start does.
+      const room = admitted(poll, { ...role, noModelServer: true });
       if (!room.fits || !room.candidate) { note(poll, at, `worker ${job.job} waits to continue after ${job.stage === 'build' ? 'its handback' : 'its usage limit'}: ${room.line}`); continue; }
       if (syncCancelled(job)) continue;
       c = room.candidate;

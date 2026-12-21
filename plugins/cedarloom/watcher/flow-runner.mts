@@ -60,7 +60,7 @@ import { sensitiveFiles } from './watch.mts';
 import { agentPost } from '../core/thread.mts';
 import { admitted, capabilitiesOf, endWaits, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker, workerFailure } from './starts.mts';
 import { sessionOf } from '../shared/order.mts';
-import { nonColabCandidates } from './colab-routing.mts';
+import { hostedCandidates } from './model-servers.mts';
 import { filesOffHead, gitFolderState, snapshotWorktree, verifyWriteAccess, type WorktreeSnapshot } from './write-access.mts';
 import { sameRepo } from '../shared/repository.mts';
 const { excludeIn, sandboxOrigin, clearRun, excluded: EXCLUDED, pullRequestFields: PR_FIELDS, flowDraft: FLOW_DRAFT } = workerTools;
@@ -2050,9 +2050,9 @@ export function raisedWhy(p: AgentStep, plan: () => FlowPlan = () => runPlan(p.s
 // of the build role; at the run's risk class, from the config of the repository's clone, which no worker of the run writes. A reviewer
 // that runs a command is no worker's candidate. A build step on the build role starts as a build worker of the run's issue does
 // (issues.mts): on the candidates of the issue's size (buildFor), except for critical work and a retry, which take the class's, as does
-// a size whose candidates all are Colab's where the start takes no Colab (colab false: it continues an asked worker). override: the
+// a size whose candidates all run on model servers where the start takes none (onServer false: it continues an asked worker). override: the
 // candidates are the run's override, which must still meet its floor at the run's current risk (overrideBelow) where floored.
-function candidatesOf(p: AgentStep, cfg: Resolved, risk: Risk, colab: boolean, floored = true): { candidates: Candidate[]; override: boolean; effort?: string } {
+function candidatesOf(p: AgentStep, cfg: Resolved, risk: Risk, onServer: boolean, floored = true): { candidates: Candidate[]; override: boolean; effort?: string } {
   const { state, step, place } = p;
   if (step.kind === 'fanOut') {
     const t = step.targets[place.target ?? -1]!;
@@ -2075,7 +2075,7 @@ function candidatesOf(p: AgentStep, cfg: Resolved, risk: Risk, colab: boolean, f
   const ranged = role === 'build' || role === 'verify' ? [models.levels[role][risk]] : role === 'review' ? models.levels.review[risk].flatMap((r) => ('command' in r ? [] : [r])) : [models[role]];
   const why = ranged.some((r) => r.effort && r.effort.low !== r.effort.high) ? raisedWhy(p) : null;
   // buildFor gives the role's own candidates where none is sized for the issue, which then go through the role's effort range.
-  const sizedStart = own !== null && own !== models.levels.build[risk].candidates && (colab ? own : nonColabCandidates(own)).length > 0;
+  const sizedStart = own !== null && own !== models.levels.build[risk].candidates && (onServer ? own : hostedCandidates(own, cfg.modelServers)).length > 0;
   const found = sizedStart ? own : ranged.flatMap((r) => candidatesAt(r, why !== null));
   if (!found.length) throw new Error(`model role ${role} names no candidate that runs a worker`);
   const efforts = [...new Set(found.flatMap((c) => (c.effort === undefined ? [] : [c.effort])))].join(' or ');
@@ -2441,9 +2441,9 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
       // The asked worker's own slot is the one its continue takes, as the run's is its step's while no other step of it runs.
       if (asked) poll.running.delete(live(asked));
       if (own && !poll.jobs.some((j) => j.flow?.run === runId && !j.handled && j !== asked && poll.running.has(live(j)))) poll.running.delete(own);
-      // A routine step may run on Colab's model server, as a build worker of a ready issue may (resolveRoomBeforeStart), unless it
-      // continues an asked worker, whose continue Colab does not take.
-      const role: Role = { build: { candidates }, risk, ...(asked ? { disallowColab: true as const } : {}), ...(risk === 'critical' ? { critical: true as const } : {}), ...(state.retry && retried(p) ? { retry: true as const } : {}), ...(override ? { override: true as const } : {}) };
+      // A routine step may run on a model server, as a build worker of a ready issue may (resolveRoomBeforeStart), unless it
+      // continues an asked worker, whose continue no model server takes.
+      const role: Role = { build: { candidates }, risk, ...(asked ? { noModelServer: true as const } : {}), ...(risk === 'critical' ? { critical: true as const } : {}), ...(state.retry && retried(p) ? { retry: true as const } : {}), ...(override ? { override: true as const } : {}) };
       const admittedRoom = admitted(poll, role);
       if (!admittedRoom.fits) return hold(`held: ${admittedRoom.line}`);
       const limit = scopeHeld(poll, repo, false);
