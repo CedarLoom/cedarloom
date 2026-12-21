@@ -384,7 +384,7 @@
         },
         "fix": {
           "$ref": "#/$defs/off",
-          "default": true,
+          "default": false,
           "description": "false keeps the watcher from starting a fix flow run for a fixable alert here, which spends usage: it opens an owner issue for it instead, as for the other alerts."
         }
       },

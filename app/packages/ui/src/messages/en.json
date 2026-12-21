@@ -2513,6 +2513,9 @@
     "ui.runs.freshness": [
       ["current", "select", { "true": ["Verified @ ", ["tree"]], "false": ["Stale"], "other": ["Head not read"] }]
     ],
+    "ui.runs.live-log-label": ["Live output of step ", ["step"]],
+    "ui.runs.live-log-title": ["Live output: ", ["step"]],
+    "ui.runs.live-log-waiting": ["Waiting for output."],
     "ui.runs.progress": ["Progress of the step ", ["step"]],
     "ui.runs.running": ["Running: ", ["step"]],
     "ui.runs.step-status": [
@@ -2621,6 +2624,9 @@
           "rules": ["Adds CedarLoom's working rules to each session at start and after compaction."],
           "guard": ["Refuses owner-only gh commands such as releases, admin settings and unmanaged merges."],
           "away": ["Enables /away and refuses question prompts and plan mode while away."],
+          "alerts": [
+            "Reads Dependabot, code scanning and secret scanning alerts and opens owner issues. Automatic fixes need alerts.fix."
+          ],
           "scores": ["Counts failed and repeated tool calls in each task's efficiency score."],
           "judge": [
             "Grades a sample of finished watcher jobs with rubric scorers when you run cedarloom score. Automatic batches need scoring.auto."
@@ -2629,6 +2635,12 @@
             "Runs the benchmark suites you start, to compare models and settings by solve rate, tokens and time. Automatic runs need bench.auto."
           ],
           "kaizen": ["Ranks recurring mishap causes and files proposal issues for them."],
+          "monitor": [
+            "Runs the usage scan, task tokens and daily mishap detectors. Automatic weekly analysis needs monitor.analyze."
+          ],
+          "schedules": [
+            "Recurring maintain and backlog audits started by the watcher on a schedule or after merges. Switch each trigger on or off below."
+          ],
           "other": ["Feature switch in CedarLoom config."]
         }
       ]
@@ -2658,14 +2670,32 @@
     "ui.settings.none": ["Not set"],
     "ui.settings.part-description": [
       [
-        "feature",
+        "part",
         "select",
         {
-          "judge": [
+          "scoring_auto": [
             "Lets the watcher start scoring batches by itself, on usage room the next 7-day reset would discard. Off by default; needs judge on; only your user config sets it."
           ],
-          "bench": [
+          "bench_auto": [
             "Lets the watcher start bench runs by itself, on usage room the next 7-day reset would discard and once for each new Claude model. Off by default; needs bench on; only your user config sets it."
+          ],
+          "monitor_analyze": [
+            "Lets the watcher run the weekly mishap analysis on CedarLoom/cedarloom and file draft plan issues. Off by default; only your user config sets it."
+          ],
+          "alerts_fix": [
+            "Lets the watcher start a fix flow run by itself for each fixable Dependabot alert instead of opening an owner issue. Off by default; needs alerts on."
+          ],
+          "flow_triggers_maintain_enabled": [
+            "Starts a weekly maintain audit (builtin/maintain, Mon 04:00) when the default branch has new merges. Off by default."
+          ],
+          "flow_triggers_backlog_enabled": [
+            "Starts a weekly backlog audit (builtin/backlog, Thu 04:00) when the repository has new changes. Off by default."
+          ],
+          "flow_triggers_maintain_merges_enabled": [
+            "Starts a maintain audit (builtin/maintain) after 25 merges to the default branch. Off by default."
+          ],
+          "flow_triggers_backlog_merges_enabled": [
+            "Starts a backlog audit (builtin/backlog) after 25 merges to the default branch. Off by default."
           ],
           "other": ["Lets the watcher start this feature's runs by itself."]
         }
@@ -2697,7 +2727,7 @@
           "user": ["Writes to ", ["file"], "."],
           "owner": ["Writes to the entry for the owner of ", ["repo"], " in ", ["file"], "."],
           "local": ["Writes to the entry for ", ["repo"], " in ", ["file"], "."],
-          "other": ["Writes to the repository's cedarloom.json (turn on only)."]
+          "other": ["Writes to the repository's cedarloom.json."]
         }
       ]
     ],
