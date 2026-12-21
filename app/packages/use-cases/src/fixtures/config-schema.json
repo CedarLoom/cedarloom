@@ -464,6 +464,27 @@
           "description": "Folder of intended behavior specs for review. Each Markdown file mirrors a repository file or directory path with .md appended.",
           "examples": ["specs"]
         },
+        "decisions": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^//": {}
+          },
+          "description": "Opt-in numbered decision records under docs/decisions/ for spec steps, critical runs and issue groups.",
+          "properties": {
+            "target": {
+              "type": "string",
+              "enum": ["off", "repo"],
+              "default": "off",
+              "description": "Where flow runs write numbered decision records: \"off\" (default) or \"repo\" (docs/decisions/)."
+            }
+          },
+          "examples": [
+            {
+              "target": "repo"
+            }
+          ]
+        },
         "sensitivePaths": {
           "$ref": "#/$defs/project/$defs/paths",
           "description": "Files or folders from the repository root, each covering everything below it, that the watcher never merges a change to, besides its built-in list. Entries add up over the config layers; no wildcards. Add the paths whose changes you review yourself, such as deploy configuration or a script a secret-holding workflow runs.",
@@ -3129,6 +3150,11 @@
           "type": "boolean",
           "default": true,
           "description": "The monitor's context switch."
+        },
+        "issues": {
+          "type": "boolean",
+          "default": false,
+          "description": "The monitor's issues switch."
         }
       },
       "description": "The monitor's switches and the mishap log's folder.",
@@ -4441,6 +4467,21 @@
               "pattern": "^(?!\\/)(?!(?:.*\\/)?\\.{1,2}(?:\\/|$))(?!.*\\/\\/)[^*?\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$",
               "description": "Folder of intended behavior specs for review."
             },
+            "decisions": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^//": {}
+              },
+              "properties": {
+                "target": {
+                  "enum": ["off", "repo"],
+                  "default": "off",
+                  "description": "Where flow runs write numbered decision records: \"off\" (default) or \"repo\" (docs/decisions/)."
+                }
+              },
+              "description": "Opt-in decision records for spec steps, critical runs and issue groups."
+            },
             "sensitivePaths": {
               "type": "array",
               "items": {
@@ -4556,7 +4597,7 @@
                       "description": "Paths held as gatePaths besides the built-in ones; they add up over the layers, a project config's too."
                     }
                   },
-                  "description": "The built-in owner-only list of the gatePaths kind (30 paths, 0 names): the row actions.gatePaths decides it."
+                  "description": "The built-in owner-only list of the gatePaths kind (33 paths, 0 names): the row actions.gatePaths decides it."
                 },
                 "trustPaths": {
                   "type": "object",
@@ -7284,6 +7325,21 @@
               "pattern": "^(?!\\/)(?!(?:.*\\/)?\\.{1,2}(?:\\/|$))(?!.*\\/\\/)[^*?\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$",
               "description": "Folder of intended behavior specs for review."
             },
+            "decisions": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^//": {}
+              },
+              "properties": {
+                "target": {
+                  "enum": ["off", "repo"],
+                  "default": "off",
+                  "description": "Where flow runs write numbered decision records: \"off\" (default) or \"repo\" (docs/decisions/)."
+                }
+              },
+              "description": "Opt-in decision records for spec steps, critical runs and issue groups."
+            },
             "sensitivePaths": {
               "type": "array",
               "items": {
@@ -7399,7 +7455,7 @@
                       "description": "Paths held as gatePaths besides the built-in ones; they add up over the layers, a project config's too."
                     }
                   },
-                  "description": "The built-in owner-only list of the gatePaths kind (30 paths, 0 names): the row actions.gatePaths decides it."
+                  "description": "The built-in owner-only list of the gatePaths kind (33 paths, 0 names): the row actions.gatePaths decides it."
                 },
                 "trustPaths": {
                   "type": "object",
@@ -10203,6 +10259,25 @@
         "$ref": "#/$defs/project/properties/reviewSpecs"
       }
     },
+    "decisions": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^//": {}
+      },
+      "properties": {
+        "target": {
+          "enum": ["off", "repo"],
+          "default": "off",
+          "description": "Where flow runs write numbered decision records: \"off\" (default) or \"repo\" (docs/decisions/)."
+        }
+      },
+      "description": "Opt-in decision records for spec steps, critical runs and issue groups.",
+      "x-scopes": ["user", "owner", "local", "project"],
+      "x-project": {
+        "$ref": "#/$defs/project/properties/decisions"
+      }
+    },
     "sensitivePaths": {
       "type": "array",
       "items": {
@@ -10328,7 +10403,7 @@
               "description": "Paths held as gatePaths besides the built-in ones; they add up over the layers, a project config's too."
             }
           },
-          "description": "The built-in owner-only list of the gatePaths kind (30 paths, 0 names): the row actions.gatePaths decides it."
+          "description": "The built-in owner-only list of the gatePaths kind (33 paths, 0 names): the row actions.gatePaths decides it."
         },
         "trustPaths": {
           "type": "object",
@@ -11790,19 +11865,55 @@
       },
       "properties": {
         "claude": {
-          "enum": ["cswap", "signed-in"],
+          "anyOf": [
+            {
+              "enum": ["cswap", "signed-in"]
+            },
+            {
+              "type": "string",
+              "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])\\/)[a-z][a-z0-9-]{0,62}[a-z0-9]\\/(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$",
+              "description": "An accounts provider of an approved extension, <extension id>/<provider>."
+            }
+          ],
           "description": "The accounts provider that reads claude account usage."
         },
         "codex": {
-          "enum": ["signed-in"],
+          "anyOf": [
+            {
+              "enum": ["signed-in"]
+            },
+            {
+              "type": "string",
+              "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])\\/)[a-z][a-z0-9-]{0,62}[a-z0-9]\\/(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$",
+              "description": "An accounts provider of an approved extension, <extension id>/<provider>."
+            }
+          ],
           "description": "The accounts provider that reads codex account usage."
         },
         "antigravity": {
-          "enum": ["signed-in"],
+          "anyOf": [
+            {
+              "enum": ["signed-in"]
+            },
+            {
+              "type": "string",
+              "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])\\/)[a-z][a-z0-9-]{0,62}[a-z0-9]\\/(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$",
+              "description": "An accounts provider of an approved extension, <extension id>/<provider>."
+            }
+          ],
           "description": "The accounts provider that reads antigravity account usage."
         },
         "opencode": {
-          "enum": ["signed-in"],
+          "anyOf": [
+            {
+              "enum": ["signed-in"]
+            },
+            {
+              "type": "string",
+              "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])\\/)[a-z][a-z0-9-]{0,62}[a-z0-9]\\/(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$",
+              "description": "An accounts provider of an approved extension, <extension id>/<provider>."
+            }
+          ],
           "description": "The accounts provider that reads opencode account usage."
         }
       },
@@ -18148,6 +18259,20 @@
     "containerEngine": {
       "enum": ["podman", "docker"],
       "description": "The container engine whose failure holds the watcher's starts.",
+      "x-scopes": ["user"]
+    },
+    "modelServers": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^//": {},
+        "^(?!colab$)[a-z0-9][a-z0-9_-]{0,63}$": {
+          "type": "string",
+          "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])\\/)[a-z][a-z0-9-]{0,62}[a-z0-9]\\/(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$",
+          "description": "A model server of an approved extension, <extension id>/<provider>."
+        }
+      },
+      "description": "The model servers of approved extensions by the OpenCode provider id whose candidates run on them: a routine job's candidate <provider id>/<model> starts its server.",
       "x-scopes": ["user"]
     },
     "app": {
