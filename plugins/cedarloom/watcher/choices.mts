@@ -17,7 +17,7 @@ export type Choice = { at: string; task: string; reason: string; ask: Exclude<Ne
 
 // Each default the watcher takes, by kind: the loosest level that still asks, its risk class and the choice taken. The defaults of
 // elevated (usage cap, retry) are routine; a safety stop at never elevated; outside text, sensitive paths, weakened tests
-// and an issue closed in place of the owner critical. A sensitive merge is a merge taken past sensitive paths alone, a dependency merge
+// and an issue closed in place of the owner critical. A sensitive merge is a merge taken past sensitive paths alone, an owner-path merge one past built-in owner-only paths alone, a dependency merge
 // one past new dependencies alone.
 const KINDS = {
   'usage cap': ['always', 'routine', 'go on by the usual rules without the needs-human label'],
@@ -29,6 +29,7 @@ const KINDS = {
   'outside threads': ['critical', 'critical', 'leave the pull request open without the needs-human label'],
   merge: ['critical', 'critical', 'merge'],
   'sensitive merge': ['critical', 'critical', 'merge'],
+  'owner-path merge': ['critical', 'critical', 'merge'],
   'dependency merge': ['critical', 'critical', 'merge'],
   'release merge': ['critical', 'critical', 'merge'],
   close: ['critical', 'critical', 'close the issue as completed'],
@@ -51,16 +52,19 @@ const ROWS: Record<keyof typeof KINDS, readonly [Action, Risk]> = {
   'outside threads': ['questions', 'critical'],
   merge: ['merge', 'critical'],
   'sensitive merge': ['sensitivePaths', 'critical'],
+  // Its action is the owner-only kind the merge was taken past (Taken.action); the row here stands for kinds not named.
+  'owner-path merge': ['gatePaths', 'critical'],
   'dependency merge': ['dependencies', 'critical'],
   'release merge': ['release', 'critical'],
   close: ['closes', 'critical'],
 };
 // The row, read at the higher of the kind's class and its task's (risk), where the task's is known.
-export const rowOfTaken = (c: Pick<Taken, 'kind' | 'ask' | 'risk'>): readonly [Action, Risk] => {
-  const [action, own] = c.kind === 'worker' ? (['questions', WORKER[c.ask]] as const) : ROWS[c.kind];
+export const rowOfTaken = (c: Pick<Taken, 'kind' | 'ask' | 'risk' | 'action'>): readonly [Action, Risk] => {
+  const [row, own] = c.kind === 'worker' ? (['questions', WORKER[c.ask]] as const) : ROWS[c.kind];
+  const action = c.action ?? row;
   return [action, RISKS[Math.max(RISKS.indexOf(own), RISKS.indexOf(c.risk ?? 'routine'))]!];
 };
-export type Taken = { repo: string; n: number; kind: Kind; ask: Choice['ask']; reason: string; choice?: string; risk?: Risk };
+export type Taken = { repo: string; n: number; kind: Kind; ask: Choice['ask']; reason: string; choice?: string; risk?: Risk; action?: Action };
 
 // The line of a default taken: choice, a worker's default text, in place of its kind's.
 export function choiceOf(c: Taken, url: string | null, at = new Date().toISOString()): Choice {
