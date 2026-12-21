@@ -896,6 +896,24 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
     }
   };
 
+  // The comments of pull request n's threads, apart from system ones: those of threads on a file (onFile), else of general threads.
+  const threadPosts = (repo: string, n: number, cached: boolean, onFile: boolean): ReviewComment[] => {
+    const t = targetOf(repo);
+    const id = validateId(n, 'pull request');
+    const res = reqCachedJson<{ value?: AzureThread[] }>(`${t.gitApi}/pullrequests/${id}/threads?api-version=${API_VERSION}`, cached);
+    const posts: ReviewComment[] = [];
+    for (const th of res.value ?? []) {
+      if (th.isDeleted || Boolean(th.threadContext?.filePath) !== onFile) continue;
+      const url = `${t.repoWeb}/pullrequest/${id}?_a=overview&discussionId=${th.id}`;
+      for (const c of th.comments ?? []) {
+        if (c.isDeleted || isSystemComment(c)) continue;
+        // A thread names no commit, so its comments count for no thread outcome.
+        const author = identityLogin(c.author);
+        posts.push({ author, association: 'NONE', body: c.content ?? '', at: c.publishedDate ?? th.publishedDate ?? '', url, thread: String(th.id), bot: Boolean(c.author?.isContainer) || (author !== null && /\[bot\]$/i.test(author)), path: th.threadContext?.filePath?.replace(/^\/+/, '') ?? null, line: th.threadContext?.rightFileEnd?.line ?? th.threadContext?.rightFileStart?.line ?? th.threadContext?.leftFileStart?.line ?? null, commit: null });
+      }
+    }
+    return posts.sort((a, b) => a.at.localeCompare(b.at));
+  };
   const provider: RepositoryProvider = {
     ...azureLinks,
 
@@ -1436,23 +1454,11 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       });
     },
 
-    reviewComments: (repo, n, cached) => {
-      const t = targetOf(repo);
-      const id = validateId(n, 'pull request');
-      const res = reqCachedJson<{ value?: AzureThread[] }>(`${t.gitApi}/pullrequests/${id}/threads?api-version=${API_VERSION}`, cached);
-      const posts: ReviewComment[] = [];
-      for (const th of res.value ?? []) {
-        if (th.isDeleted) continue;
-        const url = `${t.repoWeb}/pullrequest/${id}?_a=overview&discussionId=${th.id}`;
-        for (const c of th.comments ?? []) {
-          if (c.isDeleted || isSystemComment(c)) continue;
-          // A thread names no commit, so its comments count for no thread outcome.
-          const author = identityLogin(c.author);
-          posts.push({ author, association: 'NONE', body: c.content ?? '', at: c.publishedDate ?? th.publishedDate ?? '', url, thread: String(th.id), bot: Boolean(c.author?.isContainer) || (author !== null && /\[bot\]$/i.test(author)), path: th.threadContext?.filePath?.replace(/^\/+/, '') ?? null, line: th.threadContext?.rightFileEnd?.line ?? th.threadContext?.rightFileStart?.line ?? th.threadContext?.leftFileStart?.line ?? null, commit: null });
-        }
-      }
-      return posts.sort((a, b) => a.at.localeCompare(b.at));
-    },
+    reviewComments: (repo, n, cached) => threadPosts(repo, n, cached, true),
+    // A general thread, on no file, holds the pull request's comments.
+    pullRequestComments: (repo, n, cached) => threadPosts(repo, n, cached, false).map(({ author, association, body, at, url }) => ({ author, association, body, at, url })),
+    // A pull request label keeps no history.
+    pullRequestLabelEvents: () => [],
 
     unresolvedThreads: (repo, n) => {
       const resolved = repo ?? originFromCwd();

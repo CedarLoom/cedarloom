@@ -165,6 +165,8 @@ const answered = (error: unknown, ...statuses: number[]) => statuses.some((s) =>
 const covers = (pattern: string, name: string) => new RegExp(`^${pattern.split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`).test(name);
 
 // The provider over run, a runner of glab.
+// How long a merge request's texts reuse its discussions and the members' associations: the length of one texts read.
+const TEXT_MS = 10_000;
 export const gitlab = (run: Run): RepositoryProvider => {
   // A call below the host's API. :fullpath is the project of the current folder, whose host glab then reads from the clone.
   const glab = (endpoint: string, args: string[] = [], input?: string) => {
@@ -260,6 +262,21 @@ export const gitlab = (run: Run): RepositoryProvider => {
     return (login: string | undefined) => { const n = levels.get(login ?? '') ?? 0; return n >= OWNER ? 'OWNER' : n >= 10 ? 'MEMBER' : 'NONE'; };
   };
   const discussions = (repo: string | null, n: number | string) => all<Discussion>(`${mrAt(repo, n)}/discussions`);
+  // A merge request's discussions and the members' associations as a cached texts read takes them: comments, then review comments, in a row.
+  // shortcut: kept TEXT_MS without a conditional request, as glab sends none; read them with an ETag once GitLab's reads count toward a budget.
+  const kept = new Map<string, { at: number; value: unknown }>();
+  const recent = <T,>(key: string, read: () => T): T => {
+    const now = Date.now();
+    for (const [k, v] of kept) if (now - v.at >= TEXT_MS) kept.delete(k);
+    const hit = kept.get(key);
+    if (hit) return hit.value as T;
+    const value = read();
+    kept.set(key, { at: now, value });
+    return value;
+  };
+  const textsOf = (repo: string, n: number, cached: boolean) => (cached
+    ? { notes: recent(`${mrAt(repo, n)} discussions`, () => discussions(repo, n)), of: recent(`${repo} members`, () => associations(repo)) }
+    : { notes: discussions(repo, n), of: associations(repo) });
 
   const provider: RepositoryProvider = {
     ...gitlabLinks,
@@ -427,11 +444,21 @@ export const gitlab = (run: Run): RepositoryProvider => {
         ...get<Reviewer[]>(`${mrAt(repo, n)}/reviewers`).filter((r) => r.state === 'requested_changes').map((r) => post(r.user, r.created_at, 'CHANGES_REQUESTED')),
       ];
     },
-    reviewComments: (repo, n) => {
-      const of = associations(repo);
+    reviewComments: (repo, n, cached) => {
+      const { notes, of } = textsOf(repo, n, cached);
       const url = gitlabLinks.webUrl(repo, { kind: 'pullRequest', number: n });
-      return discussions(repo, n).flatMap((d) => d.notes.filter((c) => c.type === 'DiffNote' && !c.system).map((c) => ({ author: c.author?.username ?? null, association: of(c.author?.username), body: c.body, at: c.created_at, url: `${url}#note_${c.id}`, thread: String(d.notes[0]!.id), bot: isBot(c.author), path: c.position?.new_path ?? c.position?.old_path ?? null, line: c.position?.new_line ?? c.position?.old_line ?? null, commit: c.position?.head_sha ?? null })));
+      return notes.flatMap((d) => d.notes.filter((c) => c.type === 'DiffNote' && !c.system).map((c) => ({ author: c.author?.username ?? null, association: of(c.author?.username), body: c.body, at: c.created_at, url: `${url}#note_${c.id}`, thread: String(d.notes[0]!.id), bot: isBot(c.author), path: c.position?.new_path ?? c.position?.old_path ?? null, line: c.position?.new_line ?? c.position?.old_line ?? null, commit: c.position?.head_sha ?? null })));
     },
+    // Its notes outside a diff, which GitLab keeps beside the issues' under the merge request's own iid.
+    pullRequestComments: (repo, n, cached) => {
+      const { notes, of } = textsOf(repo, n, cached);
+      const url = gitlabLinks.webUrl(repo, { kind: 'pullRequest', number: n });
+      return notes.flatMap((d) => d.notes.filter((c) => c.type !== 'DiffNote' && !c.system).map((c) => ({ author: c.author?.username ?? null, association: of(c.author?.username), body: c.body, at: c.created_at, url: `${url}#note_${c.id}` })))
+        .sort((a, b) => a.at.localeCompare(b.at));
+    },
+    pullRequestLabelEvents: (repo, n) => all<{ created_at: string; action: string; label?: { name: string } | null }>(`${mrAt(repo, n)}/resource_label_events`)
+      .flatMap((e) => (e.label?.name && (e.action === 'add' || e.action === 'remove') ? [{ event: e.action === 'add' ? 'labeled' as const : 'unlabeled' as const, label: e.label.name, at: e.created_at }] : []))
+      .sort((a, b) => a.at.localeCompare(b.at)),
     unresolvedThreads: (repo, n) => {
       const open = discussions(repo, n).filter((d) => d.notes.some((c) => c.resolvable && !c.resolved));
       if (!open.length) return [];

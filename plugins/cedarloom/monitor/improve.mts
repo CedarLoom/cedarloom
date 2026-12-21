@@ -73,9 +73,9 @@ export function feedback(texts: Text[], self: string): { review: string; reply: 
 
 // The texts of pull request n, as the watcher reads them (watcher/ends.mts texts).
 function texts(run: Run, repo: string, n: number): Text[] {
-  const { repository, issues } = hosted(resolveConfig({ project: null, repo }).providers, run);
+  const { repository } = hosted(resolveConfig({ project: null, repo }).providers, run);
   return [
-    ...issues.comments(repo, n, false).map((t) => ({ ...t, kind: 'comment' as const })),
+    ...repository.pullRequestComments(repo, n, false).map((t) => ({ ...t, kind: 'comment' as const })),
     ...repository.reviews(repo, n, false).map((t) => ({ ...t, kind: 'review' as const })),
     ...repository.reviewComments(repo, n, false).map((t) => ({ ...t, kind: 'review comment' as const })),
   ];

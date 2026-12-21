@@ -17,9 +17,9 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 89 | 76 | 74 | 74 | 73 |
+| native | 91 | 78 | 76 | 76 | 74 |
 | emulated | 0 | 3 | 0 | 0 | 2 |
-| host lacks | 0 | 1 | 4 | 7 | 6 |
+| host lacks | 0 | 1 | 4 | 7 | 7 |
 | not built | 1 | 10 | 12 | 9 | 9 |
 | n/a | 0 | 0 | 0 | 0 | 0 |
 
@@ -67,9 +67,11 @@ Each cell says how the provider supports the row:
 | `permission` | native | native | native | native | native |
 | `pullRequest` | native | native | native | native | native |
 | `pullRequestChecks` | native | native | native | native | native |
+| `pullRequestComments` | native | native | native | native | native |
 | `pullRequestCommits` | native | native | native | native | native |
 | `pullRequestDigest` | native | native | native | native | native |
 | `pullRequestFiles` | native | native | native | native | native |
+| `pullRequestLabelEvents` | native | native | native | native | host lacks |
 | `pullRequestRules` | native | emulated | native | native | native |
 | `pullRequestState` | native | native | native | native | native |
 | `pullRequests` | native | native | native | native | native |
@@ -115,6 +117,7 @@ Each cell says how the provider supports the row:
 - `mergeQueue` on GitLab: emulated, reads whether the project has merge trains; one that has them gets no merge from the watcher.
 - `mergeQueue` on Gitea ([docs](https://gitea.com/swagger.v1.json)): not built, Gitea 29.0 (unreleased) adds a merge queue API, [#2519](https://github.com/CedarLoom/cedarloom/issues/2519).
 - `mergeQueue` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps: host lacks, no merge queue.
+- `pullRequestLabelEvents` on Azure DevOps ([docs](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-labels/list?view=azure-devops-rest-7.1)): host lacks, a pull request label keeps no history, as far as the labels API shows (names alone; unverified), so a cap stop is not lifted by its label and a reply resumes no question.
 - `pullRequestRules` on GitLab: emulated, a required pipeline shows in the merge state, not as named checks.
 - `rateLimits` on GitLab: host lacks, limits come in response headers alone; a 429 answer holds the calls.
 - `rateLimits` on Gitea, Forgejo: host lacks, no rate limit endpoint; a 429 answer holds the calls.
