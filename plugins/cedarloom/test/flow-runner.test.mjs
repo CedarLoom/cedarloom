@@ -807,6 +807,9 @@ test('flow runner stacked part: once the part below it squash-merged, its gate r
   // pull request 5 merged by a squash that gave main lower.txt with other text; gives the run's state after its gate read that.
   const stacked = async (conflict) => {
     const c = clone(), origin = join(root, `origin-${n}`);
+    // The restack commits as whoever the clone's config names.
+    git(c, 'config', 'user.name', 't');
+    git(c, 'config', 'user.email', 't@t');
     git(origin, 'checkout', '-q', '-b', 'lower');
     writeFileSync(join(origin, 'lower.txt'), 'one\n');
     git(origin, 'add', '.');

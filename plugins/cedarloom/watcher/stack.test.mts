@@ -82,6 +82,10 @@ function fixture(t: { after: (f: () => void) => void }) {
   git(origin, 'init', '--quiet', '--bare', '--initial-branch=main');
   execFileSync('git', ['clone', '--quiet', origin, clone], { env });
   git(clone, 'checkout', '--quiet', '-b', 'main');
+  // The rebase of restack commits as whoever the clone's config names.
+  git(clone, 'config', 'user.name', 'a');
+  git(clone, 'config', 'user.email', 'a@example.invalid');
+  git(clone, 'config', 'commit.gpgsign', 'false');
   // Writes file with text in the clone, commits it as message and returns the commit.
   const commit = (file: string, text: string, message: string) => { writeFileSync(join(clone, file), text); git(clone, 'add', file); git(clone, 'commit', '--quiet', '-m', message); return git(clone, 'rev-parse', 'HEAD'); };
   commit('base.txt', 'base\n', 'base');
