@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { RepoName, IssueRef } from './watcher.ts';
+import { RepoName, IssueRef } from './watcher-control.ts';
 
 const Window = z.object({ since: z.iso.datetime(), until: z.iso.datetime() });
 
