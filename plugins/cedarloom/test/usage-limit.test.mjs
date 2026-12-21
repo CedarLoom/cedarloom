@@ -6,7 +6,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { agent } from '../providers/agent/contract.mts';
+import { agent, workerOf } from '../providers/agent/contract.mts';
 import { heldBy, resetOf, routed, snapshotOf, unpaused } from '../shared/account-usage.mts';
 import { accountsReport } from '../watcher/accounts-report.mts';
 import { codexHome } from './codex-home.mjs';
@@ -65,6 +65,10 @@ test('usage limit: each agent\'s limit output gives its reset, and no other end 
   assert.equal(agent('claude').limitInText('const msg = "You\'ve hit your session limit \u00b7 resets 2pm";', at), null);
   assert.deepEqual(agent('antigravity').limitInText('Individual quota reached. Resets in 9999999999999h.', at), { resetsAt: null });
   assert.deepEqual(agent('codex').limitInText('You\u2019ve hit your usage limit. Try again at Dec 31st, 9999 11:59 PM.', at), { resetsAt: null });
+});
+
+test('claude start: a model named without an effort, as by a flow step or bench configuration, gets effort high', () => {
+  assert.equal(workerOf({ agent: 'claude', model: 'sonnet' }).effort, 'high');
 });
 
 test('usage limit: a Claude result naming the usage limit and a reset at 14:00 pauses claude until 14:00 and continues on an antigravity candidate', () => {

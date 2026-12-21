@@ -68,8 +68,9 @@ export function positionals(args: string[], values: boolean) {
 // One request to GitHub's API: its method in upper case ('' for the client's default), its endpoint (a path, or a URL whose host
 // is GitHub's), the key=value words of the fields it sends, whether it sends a body the guard cannot read as fields (input), whether
 // its GraphQL query is unreadable, and the text its GraphQL query is read from (own), judged beside the whole tool command.
-// query: an HTTP client's GraphQL query as it reads it, null for none; undefined for a CLI's request.
-export type ApiRequest = { method: string; endpoint: string; fields: string[]; input: boolean; unread: boolean; own: string; query?: string | null };
+// query: an HTTP client's GraphQL query as it reads it, null for none; undefined for a CLI's request. labelsUnread: whether the labels it
+// sends may be in a body the guard cannot read (a gh api --input or a labels field from a file); undefined where input says so.
+export type ApiRequest = { method: string; endpoint: string; fields: string[]; input: boolean; unread: boolean; own: string; query?: string | null; labelsUnread?: boolean };
 
 // The request of a gh api call: a query field the guard cannot read is --input, a query a command substitution fills in, or a typed
 // query field from a file or with a placeholder gh fills in. Its own text is the call's words, so quotes that split a name hide nothing.
@@ -78,6 +79,7 @@ export function ghRequest(args: string[]): ApiRequest {
   let body = false;
   let unread = false;
   let input = false;
+  let labelsUnread = false;
   let endpoint = '';
   const fields: string[] = [];
   for (let i = 0; i < args.length; i++) {
@@ -89,16 +91,23 @@ export function ghRequest(args: string[]): ApiRequest {
     else if (field) {
       body = true;
       const value = field[2] ?? args[++i] ?? '';
-      if (field[1] === '--input') input = true;
+      if (field[1] === '--input') input = labelsUnread = true;
       else fields.push(value);
       // -F key=@file reads the value from a file or stdin, which the guard does not read.
-      if ((field[1] === '-F' || field[1] === '--field') && /^[^=]*=@/.test(value)) input = true;
+      // A field with no key, where the shell filled the key in, may read a file too.
+      if ((field[1] === '-F' || field[1] === '--field') && (/^[^=]*=@/.test(value) || !value.includes('=') || /[$`\0]/.test(value.slice(0, value.indexOf('='))))) {
+        input = true;
+        // A key the shell fills in may be labels.
+        if (/^labels(\[|=)/.test(value) || !value.includes('=') || /[$`\0]/.test(value.slice(0, value.indexOf('=')))) labelsUnread = true;
+      }
+      // A labels field the shell fills in may read a file too (labels[]=$FILE where FILE is @labels.txt).
+      if (/^labels(\[|=)/.test(value) && /[$`\0]/.test(value.slice(value.indexOf('=') + 1))) labelsUnread = true;
       // A query= value the shell fills in reads as an empty word or carries the mark FILLED.
       if (field[1] === '--input' || value === 'query=' || (value.startsWith('query=') && value.includes(FILLED)) || ((field[1] === '-F' || field[1] === '--field') && /^query=(@|[\s\S]*(:(owner|repo|branch)\b|\{(owner|repo|branch)\}))/.test(value))) unread = true;
     } else if (API_VALUES.has(a)) i++;
     else if (!a.startsWith('-') && !endpoint) endpoint = a;
   }
-  return { method: method || (body ? 'POST' : 'GET'), endpoint, fields, input, unread, own: args.join(' ') };
+  return { method: method || (body ? 'POST' : 'GET'), endpoint, fields, input, unread, own: args.join(' '), labelsUnread };
 }
 
 // The words of args that are no option and no option's value, or null where an option is none of values (which take a value) or bools:
@@ -164,7 +173,7 @@ export function pathParts(endpoint: string, fold = true) {
   if (parts[0] === 'repositories' && parts.length > 1) parts.splice(0, 2, 'repos', '', '');
   return parts;
 }
-function routeCategory({ method, endpoint, fields, input, unread, own: text }: ApiRequest, command: string, allow: boolean) {
+function routeCategory({ method, endpoint, fields, input, unread, own: text, labelsUnread = input }: ApiRequest, command: string, allow: boolean) {
   // No #fragment is sent; GitHub Enterprise Server serves REST at /api/v3, GraphQL at /api/graphql and uploads at /api/uploads.
   // Each part decoded as GitHub reads it, so %36 is 6; repositories/<id>/ serves what repos/<owner>/<repo>/ does.
   const parts = pathParts(endpoint);
@@ -199,9 +208,9 @@ function routeCategory({ method, endpoint, fields, input, unread, own: text }: A
     const issue = parts.length === 5 && item(parts[4]);
     if (!allow && issue && sent.some((f) => f.key === 'state_reason' && !['completed', 'reopened'].includes(f.value))) return REMOVAL;
     if (!allow && issue && (input || sent.some((f) => f.key === 'body'))) return BODY;
-    // A new issue's labels from --input go unread: closing an issue a session just filed removes nothing of the owner's, and a plan
-    // filed already accepted is not run (plan.mts acceptPlan).
-    if ((parts.length === 4 || issue || parts[5] === 'labels') && ((input && parts.length > 4) || ownerLabel(sent.map((f) => f.value)))) return LABEL;
+    // A new issue's labels may be in a body the guard cannot read, which may name an owner's label or the ready label: refused as an owner's
+    // label is. Closing an issue a session just filed removes nothing of the owner's, so the removals above still pass for it.
+    if ((parts.length === 4 || issue || parts[5] === 'labels') && ((input && parts.length > 4) || (parts.length === 4 && !['GET', 'HEAD'].includes(method) && labelsUnread) || ownerLabel(sent.map((f) => f.value)))) return LABEL;
     if ((parts.length === 4 || issue || parts[5] === 'labels') && readyLabel(sent.map((f) => f.value))) return READY;
   }
   if (parts[0] === 'user') return ADMIN;
@@ -303,8 +312,8 @@ export const holdsOwnerLabel = (text: string) => {
   return [...owners.removalOk, ...owners.planAccepted, ...owners.uncapped, ...[...owners.model, ...owners.effort, ...owners.vendor].map((p) => `${p}:`)].some((name) => lower.includes(name)) ||
     owners.risk.some((p) => lower.split(`${p}:`).slice(1).some((after) => !after.startsWith('critical')));
 };
-// Whether a gh issue or pr call adds an owner's label (edit --add-label, create -l/--label) or removes a risk label (edit --remove-label).
-const addsOwnerLabel = (sub: string | undefined, rest: string[]) => (sub === 'edit' && (ownerLabel(optionValues(rest, '', 'add-label')) || riskLabelIn(optionValues(rest, '', 'remove-label')))) || (sub === 'create' && ownerLabel(optionValues(rest, 'l', 'label')));
+// Whether a gh issue or pr call adds an owner's label (edit --add-label, create -l/--label, or --recover, whose file may hold labels) or removes a risk label (edit --remove-label).
+const addsOwnerLabel = (sub: string | undefined, rest: string[]) => (sub === 'edit' && (ownerLabel(optionValues(rest, '', 'add-label')) || riskLabelIn(optionValues(rest, '', 'remove-label')))) || (sub === 'create' && (rest.some((a) => /^--recover(=|$)/.test(a)) || ownerLabel(optionValues(rest, 'l', 'label'))));
 
 // The labels a gh issue call adds: edit --add-label, create -l/--label.
 const addedLabels = (sub: string | undefined, rest: string[]) => (sub === 'edit' ? optionValues(rest, '', 'add-label') : sub === 'create' ? optionValues(rest, 'l', 'label') : []);
