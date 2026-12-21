@@ -195,7 +195,7 @@ export function health(src: Sources = defaults()): Health {
   guard('app', ['app-startup', 'app-render-p95', 'app-route-p95', 'app-client-errors'], () => {
     // The app's lines, those of the last 24 hours for all but its last startup; none where it has not run, which reads unknown.
     let text: string;
-    try { text = readFileSync(join(dirname(folder), 'app-metrics.jsonl'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') text = ''; else throw e; }
+    try { text = readFileSync(join(process.env['CEDARLOOM_STATE_DIR'] ?? dirname(folder), 'app-metrics.jsonl'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') text = ''; else throw e; }
     const all = text.split('\n').flatMap((l) => { try { return [JSON.parse(l) as { at?: string; kind?: string; ms?: number }]; } catch { return []; } });
     const lines = all.filter((m) => m.at !== undefined && now - Date.parse(m.at) <= DAY);
     const p95 = (kind: string) => { const ms = lines.filter((m) => m.kind === kind).map((m) => m.ms ?? 0).toSorted((a, b) => a - b); return ms.length ? ms[Math.ceil(ms.length * 0.95) - 1] ?? null : null; };
