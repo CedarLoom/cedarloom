@@ -42,9 +42,13 @@ if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
   }
   // An interrupt or the caller's timeout stops the extension's run, which runs in a process group of its own, and this process waits
   // for that run to end, which removes its input file with the judge's transcripts, rather than exit and leave the file.
-  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => { process.exitCode = 1; stopExtensionRuns(); });
+  // One that comes before the run starts stops it from starting: from the input read on, the run's start is synchronous.
+  let stopped = false;
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => { stopped = true; process.exitCode = 1; stopExtensionRuns(); });
   try {
-    console.log(JSON.stringify(await runBatch(name, await text(process.stdin))));
+    const input = await text(process.stdin);
+    if (stopped) throw new Error(`${name} run stopped before it started`);
+    console.log(JSON.stringify(await runBatch(name, input)));
   } catch (e) {
     console.error(escapeLines((e as Error).message).replaceAll('\n', '; '));
     process.exit(1);
