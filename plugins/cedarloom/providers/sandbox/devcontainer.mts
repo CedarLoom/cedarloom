@@ -54,7 +54,7 @@ const matches = (re: RegExp, path: string) => path.split('/').some((_, i, parts)
 // what the Dockerfile's own <Dockerfile>.dockerignore, else the context's .dockerignore, excludes, and every .git, which differs per
 // worktree. Sources outside the context, URLs and heredocs take none. A Dockerfile that cannot be read takes none; an inline one
 // (dockerfile undefined, Compose's dockerfile_inline) is not read and takes the whole context.
-export function contextFiles(dockerfile: string | undefined, context: string) {
+function contextFiles(dockerfile: string | undefined, context: string) {
   let text: string;
   try { text = dockerfile === undefined ? 'COPY . /' : readFileSync(dockerfile, 'utf8'); } catch { return []; }
   const sources: string[] = [];

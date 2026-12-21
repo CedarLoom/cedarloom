@@ -167,7 +167,7 @@ function hooksOn(codexHome: string, systemConfig: string): Trust | { folder: str
 
 // What to do before Codex runs the CedarLoom hooks in a worker started with --dangerously-bypass-hook-trust, which needs no stored
 // trust: empty when hooksOn holds.
-export function codexHooksOff(codexHome: string, systemConfig = '/etc/codex/config.toml'): string {
+function codexHooksOff(codexHome: string, systemConfig = '/etc/codex/config.toml'): string {
   const on = hooksOn(codexHome, systemConfig);
   return 'fix' in on ? on.fix : '';
 }

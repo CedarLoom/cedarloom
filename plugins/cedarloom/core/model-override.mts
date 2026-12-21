@@ -38,7 +38,7 @@ export function overrideSteps(plan: { steps: readonly FlowStep[] }): OverrideSte
 // What an override asks of one scope: a target (an agent, a model with or without its agent, or a grade), an effort, a vendor, or any of them.
 type Pick = { agent?: Agent; model?: string; grade?: Grade; effort?: string; vendor?: Agent };
 // The kinds of override text, each a label prefix (labels.model, labels.effort, labels.vendor) and a stored text's start.
-export const KINDS = ['model', 'effort', 'vendor'] as const;
+const KINDS = ['model', 'effort', 'vendor'] as const;
 export type Kind = (typeof KINDS)[number];
 type Asked = Partial<Record<Scope, Pick>>;
 // Where an override comes from: a tracker label, the owner's `cedarloom model set` on this machine, from the CLI or the app, or the

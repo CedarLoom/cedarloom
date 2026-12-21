@@ -86,6 +86,7 @@ const ENTRIES: Partial<Record<Finding['code'], EntryOf>> = {
   'attention.task-gave-up': (params, { tasks }) => [text(params['task']), taskEnd(text(params['task']), tasks)],
   'attention.check-failed': byParam('check'),
   'attention.check-warned': byParam('check'),
+  'attention.health': (params) => [text(params['check']), text(params['since'])],
   'attention.pull-needs-owner': byParam('pull'),
   'attention.owner-step': byParam('step'),
   'attention.job-capped': byParam('job'),

@@ -323,7 +323,7 @@ test('improve run cannot open a pull request: improve.mts names no pull request 
 });
 
 test('improve: owner feedback is the owner\'s replies to the reviewer, each on the review agent', async () => {
-  const { feedback } = await import(IMPROVE);
+  const { feedback } = await import('../monitor/improve.mts');
   const at = (m) => `2026-11-01T10:${m}:00Z`;
   const review = '1. **Important: the test computes its expected value.**\n\n<!-- cedarloom: agent -->';
   const text = (author, body, m, kind = 'comment') => ({ kind, author, association: 'OWNER', body, at: at(m) });

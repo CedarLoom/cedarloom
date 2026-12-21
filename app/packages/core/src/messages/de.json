@@ -6,37 +6,6 @@
       "In CedarLoom ist etwas schiefgegangen. Die Details stehen im Terminal, in dem cedarloom-app läuft."
     ],
     "api.not-found": ["Nicht gefunden."],
-    "apply.backup-failed": [
-      "Die Sicherung von ",
-      ["path"],
-      " ist fehlgeschlagen (",
-      [
-        "cause",
-        "select",
-        { "mismatch": ["die Sicherung passte beim erneuten Lesen nicht zur Datei"], "other": [["cause"]] }
-      ],
-      "), daher wurde Änderung ",
-      ["change"],
-      " angehalten und die Datei nicht geändert."
-    ],
-    "apply.no-hard-links": [
-      ["path"],
-      " liegt auf einem Volume ohne Hardlinks, etwa exFAT, FAT oder manche Netzwerkfreigaben. CedarLoom braucht sie, um eine Datei zu ersetzen oder wiederherzustellen, ohne sie halb geschrieben zu hinterlassen. Verschieben Sie das Projekt auf ein Volume mit Hardlinks, etwa APFS, NTFS oder ext4."
-    ],
-    "apply.recovered": [["path"], " war von der unterbrochenen Änderung ", ["change"], " übrig und wurde bereinigt."],
-    "apply.unsettled": [
-      "Die unterbrochene Änderung ",
-      ["change"],
-      " ist bei ",
-      ["path"],
-      " noch nicht bereinigt, daher wurde nichts geändert. Prüfen Sie, ob CedarLoom die Dateien dort ändern darf und kein Link im Weg ist, und versuchen Sie es dann erneut."
-    ],
-    "apply.write-mismatch": [
-      ["path"],
-      " passt nach dem Schreiben nicht zum Plan. Änderung ",
-      ["change"],
-      " wurde angehalten; die Ansicht Änderungen von cedarloom-app zeigt, welche Schritte geschrieben wurden."
-    ],
     "artifact.unknown": ["Der Lauf ", ["run"], " hat kein Artefakt ", ["id"], " gespeichert."],
     "attention.check-failed": ["Die Prüfung ", ["check"], " ist fehlgeschlagen: ", ["detail"]],
     "attention.check-warned": ["Die Prüfung ", ["check"], " warnt: ", ["detail"]],
@@ -60,6 +29,7 @@
       " am letzten Tag für Sie getroffen."
     ],
     "attention.clear": ["Alles in Ordnung"],
+    "attention.health": ["Die Gesundheitsprüfung ", ["check"], " zeigt ", ["value"], ", gegen ", ["threshold"], "."],
     "attention.job-capped": ["Der Job ", ["job"], " für ", ["at"], " wurde an seiner Nutzungsgrenze gestoppt."],
     "attention.job-set-aside": [
       "Der Job ",
@@ -151,14 +121,6 @@
       ["path"],
       " ist kein Bench-Lauf, den diese App lesen kann. Aktualisieren Sie cedarloom-app und laden Sie diese Seite dann neu."
     ],
-    "change.already-undone": [
-      "Änderung ",
-      ["change"],
-      " wurde bereits durch Änderung ",
-      ["by"],
-      " rückgängig gemacht."
-    ],
-    "change.not-found": ["Keine Änderung mit der ID ", ["change"], "."],
     "cli.bad-value": [["value"], " ist kein gültiger Wert für ", ["flag"], "."],
     "cli.flag-conflict": ["Diese Optionen können nicht zusammen verwendet werden: ", ["flags"], "."],
     "cli.internal": [
@@ -443,6 +405,12 @@
     "flow.invalid": ["Flow-Vorlage ist ungültig: ", ["reason"]],
     "flow.size": ["Flow-Vorlage überschreitet das Limit von ", ["max"], " Byte."],
     "flow.unknown": ["Flow-Vorlage ", ["id"], " wurde nicht gefunden."],
+    "history.not-found": ["Im Verlauf steht keine Aktion für ", ["target"], " um ", ["at"], "."],
+    "history.not-revertable": [
+      "Die Änderung an ",
+      ["target"],
+      " lässt sich hier nicht zurücknehmen: nur die Bearbeitung der Benutzerkonfiguration, und keine, deren Wert ein Geheimnis war oder vorher nicht gesetzt."
+    ],
     "journal.unreadable": [
       [
         "count",
@@ -458,76 +426,9 @@
       "."
     ],
     "node.version-unsupported": ["Node.js ", ["found"], " läuft; CedarLoom braucht Node.js ", ["required"], "."],
-    "plan.file-changed": [
-      ["path"],
-      " wurde geändert, nachdem CedarLoom die Datei gelesen hat, daher hat CedarLoom sie nicht überschrieben. Prüfen Sie die Datei und führen Sie den Befehl dann erneut aus."
-    ],
-    "plan.folder-denied": [
-      "Die Berechtigungen von ",
-      ["denied"],
-      " hindern CedarLoom daran, ",
-      ["path"],
-      " zu lesen oder zu schreiben, daher lässt es ",
-      ["path"],
-      " unverändert. Prüfen Sie diese Berechtigungen und versuchen Sie es dann erneut."
-    ],
-    "plan.name-not-portable": [
-      ["path"],
-      " enthält einen Namen, den Windows nicht wie geschrieben behält (einen mit < > \" | ? * oder einem Steuerzeichen, einem Punkt oder Leerzeichen am Ende, oder einen Gerätenamen wie NUL), daher kann der Plan nicht angewendet werden."
-    ],
-    "plan.name-too-long": [
-      "Der Pfad von ",
-      ["path"],
-      " lässt keinen Platz für die temporären Namen, die CedarLoom daneben schreibt, daher kann der Plan nicht angewendet werden. Verwenden Sie kürzere Namen oder einen Projektordner mit einem kürzeren Pfad."
-    ],
-    "plan.not-text": [
-      ["path"],
-      " ist keine UTF-8-Textdatei von höchstens 16 MiB, oder CedarLoom darf sie nicht lesen. CedarLoom schreibt nur Textdateien, die es lesen kann."
-    ],
-    "plan.path-nested": [
-      ["path"],
-      " und ein anderer Pfad des Plans verwenden einen Namen zugleich als Datei und als Ordner, daher kann der Plan nicht angewendet werden."
-    ],
-    "plan.path-outside-roots": [
-      ["path"],
-      " liegt außerhalb der Ordner, in die CedarLoom schreibt (.claude/ und .cedarloom/workflows/)."
-    ],
-    "plan.path-through-file": [
-      "Ein Ordner auf dem Weg zu ",
-      ["path"],
-      " ist eine Datei, daher kann CedarLoom ",
-      ["path"],
-      " nicht schreiben."
-    ],
-    "plan.spelling-clash": [
-      ["path"],
-      " und ",
-      ["other"],
-      " unterscheiden sich nur in Groß- und Kleinschreibung oder in der Unicode-Form, und dieses Volume speichert sie als zwei Dateien. CedarLoom behandelt sie als einen Pfad, daher kann der Plan nicht angewendet werden."
-    ],
-    "plan.stale": [
-      "Der Plan hat sich geändert, seit er angezeigt wurde. Prüfen Sie den neuen Plan, bevor Sie ihn anwenden."
-    ],
-    "plan.symlink": [["path"], " ist ein symbolischer Link. CedarLoom schreibt nicht durch Links hindurch."],
-    "plan.text-mismatch": [
-      "Der neue Text von ",
-      ["path"],
-      " passt nicht zum Hash des Plans, daher kann der Plan nicht angewendet werden. Erstellen Sie den Plan neu."
-    ],
     "project.clone-unknown": [
       ["clone"],
       " ist kein beobachtetes Repository, in dessen Klon der Watcher arbeitet, im obersten Ordner eines Git-Arbeitsverzeichnisses. Prüfen Sie cedarloom watch list."
-    ],
-    "project.path-unresolvable": [
-      "Der echte Pfad von ",
-      ["path"],
-      " lässt sich nicht auflösen, daher kann CedarLoom nicht erkennen, welcher Zustandsspeicher zu diesem Projekt gehört. Nichts wurde geändert."
-    ],
-    "recovery.skipped": [
-      ["path"],
-      " war von der unterbrochenen Änderung ",
-      ["change"],
-      " übrig und ließ sich nicht bereinigen: Das Dateisystem hat dort eine Änderung verweigert, oder ein Link ist im Weg. Bis zur Bereinigung wird nichts geändert."
     ],
     "run.streams-busy": ["Es können höchstens ", ["limit"], " Live-Log-Streams gleichzeitig geöffnet sein."],
     "run.unknown": ["Kein Flow-Lauf ", ["run"], " gefunden."],
@@ -578,56 +479,7 @@
       ["key"],
       " ist keine Einstellung, die die Einstellungsansicht in dieser Konfiguration ändern kann: cedarlooms Konfigurationsschema nennt sie dort nicht, oder sie nennt einen Eintrag, den diese Konfiguration nicht hat"
     ],
-    "store.locked": [
-      "Der CedarLoom-Zustandsspeicher ",
-      ["path"],
-      " wird von einem anderen CedarLoom-Prozess verwendet, zum Beispiel von einer laufenden cedarloom-app. Beenden Sie ihn, oder nehmen Sie die Änderung in der UI vor."
-    ],
-    "store.unreadable": ["Der CedarLoom-Zustandsspeicher ", ["path"], " lässt sich nicht lesen oder schreiben."],
-    "store.version-unsupported": [
-      "Der CedarLoom-Zustandsspeicher hat die Version ",
-      ["found"],
-      ", und diese Version von CedarLoom liest nur Version ",
-      ["supported"],
-      "."
-    ],
     "trigger.refused": ["cedarloom triggers wurde für ", ["name"], " nicht ausgeführt: ", ["reason"]],
-    "trigger.unknown": ["Kein Flow-Auslöser mit dem Namen ", ["name"], " ist konfiguriert."],
-    "undo.backup-changed": [
-      "Die Sicherung von ",
-      ["path"],
-      " passt nicht mehr zu ihrem gespeicherten Hash, daher kann die Änderung nicht rückgängig gemacht werden."
-    ],
-    "undo.backup-missing": [
-      "Die Sicherung von ",
-      ["path"],
-      " fehlt, daher kann die Änderung nicht rückgängig gemacht werden."
-    ],
-    "undo.file-changed": [
-      ["path"],
-      " wurde nach der Änderung bearbeitet, daher würde das Rückgängigmachen diese Bearbeitung verlieren. Nichts wurde wiederhergestellt."
-    ],
-    "undo.replaced": [
-      "Änderung ",
-      ["change"],
-      " wurde später durch Änderung ",
-      ["by"],
-      " erneut rückgängig gemacht, daher lässt sich ein älteres Rückgängigmachen davon nicht mehr zurückholen."
-    ],
-    "undo.result-kept": [
-      ["path"],
-      " ist noch so, wie Änderung ",
-      ["change"],
-      " die Datei hinterlassen hat, und dieses Rückgängigmachen würde Änderung ",
-      ["change"],
-      " als rückgängig gemacht zählen. Nichts wurde wiederhergestellt."
-    ],
-    "undo.unsettled": [
-      "Änderung ",
-      ["unsettled"],
-      " läuft noch, oder sie wurde unterbrochen und ist noch nicht bereinigt, daher wird kein Rückgängigmachen von Änderung ",
-      ["change"],
-      " geplant. Warten Sie, bis sie endet, oder wählen Sie Bereinigen, um eine unterbrochene Änderung zu bereinigen und das Rückgängigmachen neu zu planen."
-    ]
+    "trigger.unknown": ["Kein Flow-Auslöser mit dem Namen ", ["name"], " ist konfiguriert."]
   }
 }

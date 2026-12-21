@@ -111,7 +111,7 @@ export function pick(issues: ReadyIssue[], { trusted, room, waits, now, pull, la
   return { picked, skipped };
 }
 
-export type Entry = { kind: 'body' | 'comment'; author: string | null; at: string; url: string; agent: boolean; text: string };
+type Entry = { kind: 'body' | 'comment'; author: string | null; at: string; url: string; agent: boolean; text: string };
 
 // Text in lower-case letters, digits and hyphens.
 const slugOf = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');

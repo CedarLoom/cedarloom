@@ -10,9 +10,11 @@ import {
   RubricScores,
   ScoreEstimate,
   type ScoreTask,
+  type ScoreTasks,
+  ScoreUnscored,
 } from '@cedarloom/core';
 import { type Exec } from './command-runner.ts';
-import type { Opened } from './store.ts';
+import type { Opened } from './opened.ts';
 import { printed, type RepoScope, scopeFlags, whole } from './command-output.ts';
 
 /** Each rubric scorer's graded and passed runs per UTC day of the window for the scope, its run tokens and the failed runs, from `cedarloom scores --json`. */
@@ -23,9 +25,13 @@ export const rubricScores = (exec: Exec, since: MeasureWindow, scope: RepoScope)
 export const scoreEstimate = (exec: Exec, { task }: ScoreTask): Promise<Opened<ScoreEstimate>> =>
   whole(exec, 'cedarloom', ['score', task, '--dry-run', '--json'], ScoreEstimate);
 
-/** Grades one task's due jobs with `cedarloom score <owner/repo#n>`, which calls the judge and spends usage. */
-export const scoreTask = (exec: Exec, { task }: ScoreTask): Promise<Opened<string>> =>
-  printed(exec, 'cedarloom', ['score', task]);
+/** What `cedarloom score --unscored --dry-run` would grade: each finished task without a score row, without calling the judge. */
+export const scoreUnscored = (exec: Exec): Promise<Opened<ScoreUnscored>> =>
+  whole(exec, 'cedarloom', ['score', '--unscored', '--dry-run', '--json'], ScoreUnscored);
+
+/** Grades the due jobs of the tasks with `cedarloom score <owner/repo#n>...`, which calls the judge and spends usage. */
+export const scoreTasks = (exec: Exec, { tasks }: ScoreTasks): Promise<Opened<string>> =>
+  printed(exec, 'cedarloom', ['score', ...tasks]);
 
 /** The kaizen skill's ranked causes of the window with their issues and the issues by state, from `cedarloom improvements --json`. */
 export const improvements = (exec: Exec, since: MeasureWindow): Promise<Opened<Improvements>> =>

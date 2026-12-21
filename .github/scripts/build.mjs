@@ -22,20 +22,20 @@ const SOURCE = 'plugins/cedarloom';
 const DIST = join(root, 'dist');
 
 // The files only one host loads, by path from the plugin folder: a folder ends in /. Every other file is shared.
-export const HOST_FILES = {
+const HOST_FILES = {
   'claude-code': ['.claude-plugin/', 'claude-code/', 'hooks/claude-code.json'],
   codex: ['.codex-plugin/', 'codex/', 'hooks/codex.json'],
   antigravity: ['.antigravity-plugin/', 'agents/', 'rules/', 'hooks.json', 'hooks/antigravity.mts'],
   opencode: ['opencode/', 'package.json', 'hooks/opencode.mts'],
 };
-export const HOSTS = Object.keys(HOST_FILES);
+const HOSTS = Object.keys(HOST_FILES);
 // What no bundle holds: the tests and installed packages.
 const LEFT_OUT = ['test/', 'node_modules/'];
 const TEXT = /\.(?:md|json|toml|ya?ml|txt)$/;
 
 const under = (path, list) => list.some((p) => (p.endsWith('/') ? path.startsWith(p) : path === p));
 /** The host whose own file path is, or null for a shared file. */
-export const ownerOf = (path) => HOSTS.find((host) => under(path, HOST_FILES[host])) ?? null;
+const ownerOf = (path) => HOSTS.find((host) => under(path, HOST_FILES[host])) ?? null;
 
 // A script name of the plugin, as `x.mts`, `../a/x.mts` or `${name}.mts` in code and text. A path from the repository root
 // (plugins/..., cli/...) names a file of the user's checkout and keeps its name, and so does an escaped `\.mts` in a pattern, which
@@ -43,7 +43,7 @@ export const ownerOf = (path) => HOSTS.find((host) => under(path, HOST_FILES[hos
 const SCRIPT = /(?<![\\\w./${}-])(\/?(?:[\w.${}-]+\/)*[\w${}-]*[\w}-])\.mts\b/g;
 const REPOSITORY_PATH = /^(?:\.\/)?(?:plugins|cli)\//;
 /** text with each script name of the plugin as the bundle names it, .mjs. */
-export const toMjs = (text) => text.replace(SCRIPT, (name, path) => (REPOSITORY_PATH.test(path) ? name : `${path}.mjs`));
+const toMjs = (text) => text.replace(SCRIPT, (name, path) => (REPOSITORY_PATH.test(path) ? name : `${path}.mjs`));
 // The .mts names toMjs leaves: each must be a repository path.
 const leftovers = (text) => (text.match(/[^\s`'"()<>\\]*[\w}-]\.mts\b/g) ?? []).filter((name) => !REPOSITORY_PATH.test(name));
 

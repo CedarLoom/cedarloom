@@ -4,6 +4,7 @@ import { ready } from '../skills/workflow/scripts/text.mts';
 import { nextDue } from '../core/schedule-time.mts';
 import { names, publicProblem } from './plan.mts';
 import { fenced } from './watch.mts';
+import { sameRepo } from '../shared/repository.mts';
 
 // The repository it runs in and files its issues in (labelled watch.mts PLAN), its time (machine time) and its cap of drafts.
 export const ANALYZE_REPO = 'CedarLoom/cedarloom';
@@ -18,7 +19,7 @@ const MAX_TITLE = 200;
 
 // Whether the analysis is switched on for repo, one the watcher polls and so a watched one: monitor.analyze on and repo the analysis
 // repository.
-export const analyzes = (on: boolean, repo: string) => on && repo.toLowerCase() === ANALYZE_REPO.toLowerCase();
+export const analyzes = (on: boolean, repo: string) => on && sameRepo(repo, ANALYZE_REPO);
 
 // Whether the analysis starts now: switched on for repo (analyzes) and its time (core/schedule-time.mts nextDue) come since its last
 // start; undefined: never seen on, and it waits.
@@ -51,7 +52,7 @@ function withoutBots(measures: string): string {
 
 // The run's brief. list: mishap.mts list --json, with the skipped causes left out; files: each cause file of list; measures and rows:
 // kaizen.mts of the last 7 days, without and with --rows. Each goes in as fenced data.
-export function analyzeBrief({ list, files, measures, rows }: { list: string; files: { slug: string; text: string }[]; measures: string; rows: string }): string {
+export function analyzeBrief({ list, files, measures, rows, health }: { list: string; files: { slug: string; text: string }[]; measures: string; rows: string; health: string }): string {
   return [
     `# CedarLoom weekly analysis on ${ANALYZE_REPO}`,
     '',
@@ -81,6 +82,10 @@ export function analyzeBrief({ list, files, measures, rows }: { list: string; fi
     '## Jobs of the last 7 days (`kaizen.mts --rows`)',
     '',
     fenced(cut(rows)),
+    '',
+    '## Health checks of this machine (`health.mts --json`)',
+    '',
+    fenced(cut(health)),
   ].join('\n');
 }
 

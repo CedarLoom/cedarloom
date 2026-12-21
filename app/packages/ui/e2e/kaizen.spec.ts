@@ -6,7 +6,7 @@ import {
   viewLink,
   type Reply,
   type Answers,
-  changesWith,
+  viewWith,
   accessibleInBoth,
   inBothSchemes,
   marksStore,
@@ -50,7 +50,7 @@ const proposalsOn = async (page: Page, answers: Answers = {}) => {
       const status = done.get(proposal.id);
       return status === undefined ? proposal : Object.assign(structuredClone(proposal), { status, updatedAt: now });
     });
-  await changesWith(
+  await viewWith(
     page,
     { 'GET /api/proposals': () => [200, { proposals: all() }], ...Object.fromEntries(recorded) },
     '/kaizen?tab=proposals',
@@ -147,7 +147,7 @@ test('attention: Choices made for you approves a choice, keeps it in its slot, a
 }) => {
   await page.clock.install({ time: new Date('2026-12-14T15:10:00.000Z') });
   const store = marksStore('2026-12-14T15:10:00.000Z');
-  await changesWith(
+  await viewWith(
     page,
     { ...store.answers, 'GET /api/choices': () => [200, { choices: choicesMade }] },
     '/kaizen?tab=choices',
@@ -265,7 +265,7 @@ test('kaizen: the view plots each scorer pass rate per day and lists the failed 
     const sent = new URL(request.url());
     if (sent.pathname === '/api/scores') asked.push([sent.searchParams.get('since'), sent.searchParams.getAll('repo')]);
   });
-  await changesWith(page, kaizenAnswers, '/kaizen?repo=acme/app');
+  await viewWith(page, kaizenAnswers, '/kaizen?repo=acme/app');
   await expect(page).toHaveURL(/\/kaizen\?repo=acme(%2F|\/)app$/);
   await expect(viewLink(page, 'Kaizen')).toHaveAttribute('aria-current', 'page');
   const panel = page.getByRole('main');
@@ -283,7 +283,7 @@ test('mishaps: the Mishaps tab of Kaizen ranks the causes by their Seen lines an
   page,
 }) => {
   await page.clock.install({ time: new Date('2026-12-14T12:00:00.000Z') });
-  await changesWith(page, kaizenAnswers, '/kaizen?tab=mishaps');
+  await viewWith(page, kaizenAnswers, '/kaizen?tab=mishaps');
   await expect(page).toHaveURL(new URL('/kaizen?tab=mishaps', target.url).href);
   const panel = page.getByRole('main');
   await expect(panel.getByRole('tab', { name: 'Mishaps' })).toHaveAttribute('aria-selected', 'true');
@@ -328,7 +328,7 @@ test('choices view: newest first with level and risk, kept by risk and level, an
   page,
 }) => {
   await page.clock.install({ time: new Date('2026-12-14T15:10:00.000Z') });
-  await changesWith(
+  await viewWith(
     page,
     {
       'GET /api/choices': () => [200, { choices: choicesMade }],
