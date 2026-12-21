@@ -1,0 +1,237 @@
+import {
+  type AgentRoleEdit,
+  agentScopeRefusal,
+  type AgentSetup,
+  agentSetupOf,
+  ConfigCompare,
+  ConfigFeatures,
+  ConfigFiles,
+  type ConfigScope,
+  ConfigShow,
+  ConfigThresholds,
+  type AttentionThresholds,
+  type FeatureStates,
+  type FeatureSwitch,
+  type FeatureSwitched,
+  featureEffects,
+  type Finding,
+  formatCandidates,
+  type JsonValue,
+  roleAllowedInProject,
+  SchemaNode,
+  type SettingSet,
+  type SettingsRead,
+  type SettingValues,
+  settingRefusal,
+  valueRefusal,
+  partRefusal,
+  scopeRefusal,
+  withoutSecrets,
+} from '@cedarloom/core';
+import { type Exec, stoppedEarly } from './command-runner.ts';
+import type { ConfigFileRead } from './config-file.ts';
+import type { Opened } from './store.ts';
+import { failed, printed, whole } from './command-output.ts';
+
+/** Each agent's config against CedarLoom's suggestions, from `cedarloom config compare`. */
+export const configCompare = (exec: Exec): Promise<Opened<ConfigCompare>> =>
+  whole(exec, 'cedarloom', ['config', 'compare'], ConfigCompare);
+
+/** Each model role, from `cedarloom config show --json`. */
+export const agentSetup = async (exec: Exec): Promise<Opened<AgentSetup>> => {
+  const read = await whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigShow);
+  return read.ok ? { ok: true, value: agentSetupOf(read.value) } : read;
+};
+
+/**
+ * Sets a model role's ordered candidates in a config scope through `cedarloom config set`, keeping other reviewers of
+ * `models.review` intact, and answers with the updated agent setup.
+ */
+export const agentRoleSet = async (exec: Exec, edit: AgentRoleEdit): Promise<Opened<AgentSetup>> => {
+  const shown = await whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigShow);
+  if (!shown.ok) return shown;
+  const key = `models.${edit.role}`;
+  const refusal = agentScopeRefusal(shown.value.repo, edit.scope, key, roleAllowedInProject(edit.role));
+  if (refusal !== null) return { ok: false, refusal };
+  let value: string;
+  if (edit.role === 'review') {
+    const index = edit.reviewer ?? 0;
+    const target = shown.value.models.review[index];
+    if (target === undefined || 'command' in target)
+      return { ok: false, refusal: { code: 'setting.unknown', params: { key } } };
+    const nextReview = shown.value.models.review.map((entry, at) => {
+      if (at === index) return formatCandidates(edit.candidates);
+      return 'command' in entry
+        ? { command: entry.command }
+        : formatCandidates(
+            entry.candidates.map(({ agent, model, effort }) => ({ agent, model, effort: effort ?? null })),
+          );
+    });
+    value = JSON.stringify(nextReview);
+  } else {
+    if (edit.reviewer !== undefined && edit.reviewer !== null)
+      return { ok: false, refusal: { code: 'setting.unknown', params: { key } } };
+    value = JSON.stringify(formatCandidates(edit.candidates));
+  }
+  const set = await configSet(exec, edit.scope, key, value);
+  return set.ok ? agentSetup(exec) : set;
+};
+
+/**
+ * Each feature switch with its state, default, the layer that set it, its model use and what a change of it affects, the user
+ * config and the repository whose folder `exec` runs in, from `cedarloom config show --json` and `cedarloom config schema --json`.
+ */
+export const featureStates = async (exec: Exec): Promise<Opened<FeatureStates>> => {
+  const shown = await whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigFeatures);
+  if (!shown.ok) return shown;
+  const schema = await whole(exec, 'cedarloom', ['config', 'schema', '--json'], SchemaNode);
+  if (!schema.ok) return schema;
+  const features = Object.entries(shown.value.features).map(([name, state]) => [
+    name,
+    { ...state, effects: featureEffects(schema.value, name) },
+  ]);
+  return { ok: true, value: { ...shown.value, features: Object.fromEntries(features) } };
+};
+
+// Sets a key in a config scope with `cedarloom config set`, which writes only a result its loader accepts, keeps the file
+// before as .bak and wakes the watcher; the reason it printed for a refusal, which it exits 1 with.
+export const configSet = async (exec: Exec, scope: ConfigScope, key: string, value: string): Promise<Opened<null>> => {
+  const args = ['config', 'set', '--scope', scope, key, value];
+  const done = await exec('cedarloom', args);
+  if (done === null) return { ok: false, refusal: { code: 'command.missing', params: { command: 'cedarloom' } } };
+  if (done.exitCode === 1) {
+    const reason = `${done.stderr}${done.stdout}`.trim();
+    return { ok: false, refusal: { code: 'config.refused', params: { key, reason } } };
+  }
+  return done.exitCode === 0 ? { ok: true, value: null } : failed('cedarloom', args, done);
+};
+
+/**
+ * Turns a feature, or one of its parts, on or off in a config scope with `cedarloom config set`, then wakes the watcher; the
+ * features after it, with a warning when the wake failed. By the features before it, it refuses a feature cedarloom does not
+ * list, a part the feature does not list and a scope the change may not use.
+ */
+export const featureSwitch = async (
+  exec: Exec,
+  { feature, part, scope, on }: FeatureSwitch,
+): Promise<Opened<FeatureSwitched>> => {
+  const before = await featureStates(exec);
+  if (!before.ok) return before;
+  const refusal =
+    part === undefined
+      ? scopeRefusal(before.value, feature, scope, on)
+      : partRefusal(before.value, feature, part, scope);
+  if (refusal !== null) return { ok: false, refusal };
+  const set = await configSet(exec, scope, part ?? `features.${feature}`, String(on));
+  if (!set.ok) return set;
+  // The change is written, so a wake that did not end is a warning as well.
+  const polled = await printed(exec, 'cedarloom', ['poll']).catch((error: unknown): Opened<string> => {
+    if (!stoppedEarly(error)) throw error;
+    return { ok: false, refusal: { code: 'command.stopped', params: { command: 'cedarloom poll' } } };
+  });
+  const findings: Finding[] = polled.ok ? [] : [{ ...polled.refusal, severity: 'warning' }];
+  const states = await featureStates(exec);
+  return states.ok ? { ok: true, value: { ...states.value, findings } } : states;
+};
+
+/** Reads a cedarloom.json that `cedarloom config show` names; null when it does not exist. */
+export type ConfigRead = (path: string, read: ConfigFileRead) => Promise<Opened<SettingValues | null>>;
+
+export const isEntry = (value: JsonValue | undefined): value is SettingValues =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+// The settings of a config file config show names, none where it names none or the file does not exist.
+export const settingsAt = async (
+  config: ConfigRead,
+  path: string | undefined,
+  link: boolean,
+): Promise<Opened<SettingValues>> => {
+  if (path === undefined) return { ok: true, value: {} };
+  const read = await config(path, { link });
+  return read.ok ? { ok: true, value: read.value ?? {} } : read;
+};
+
+// The entry of a section keyed by name, matched ignoring case as cedarloom does; none without one.
+const entryOf = (section: JsonValue | undefined, name: string | undefined): SettingValues => {
+  const found =
+    isEntry(section) && name !== undefined
+      ? Object.entries(section).find(([key]) => key.toLowerCase() === name.toLowerCase())
+      : undefined;
+  return isEntry(found?.[1]) ? found[1] : {};
+};
+
+// The user config without owners and repos, and its entries of the repository's owner and of the repository.
+const userScopes = ({ owners, repos, ...user }: SettingValues, repo: string | null) => ({
+  user,
+  owner: entryOf(owners, repo?.split('/')[0]),
+  local: entryOf(repos, repo ?? undefined),
+});
+
+/**
+ * The Settings view's read: cedarloom's config schema, and each scope's settings from the files `cedarloom config show` names,
+ * read only, with their secrets left out. The user scope is the user config without owners and repos, the owner and local
+ * scopes its entries of the owner and of the repository whose folder `exec` runs in, the project scope that folder's cedarloom.json, never through a link.
+ */
+export const settingsRead = async (exec: Exec, config: ConfigRead): Promise<Opened<SettingsRead>> => {
+  const schema = await whole(exec, 'cedarloom', ['config', 'schema', '--json'], SchemaNode);
+  if (!schema.ok) return schema;
+  const shown = await whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigFiles);
+  if (!shown.ok) return shown;
+  const { files, repo, sources, answers } = shown.value;
+  const userFile = await settingsAt(config, files.user, true);
+  if (!userFile.ok) return userFile;
+  const projectFile = await settingsAt(config, files.project, false);
+  if (!projectFile.ok) return projectFile;
+  const { user, owner, local } = userScopes(userFile.value, repo);
+  const [shownUser, shownOwner, shownLocal, shownProject] = [
+    withoutSecrets(user),
+    withoutSecrets(owner),
+    withoutSecrets(local),
+    withoutSecrets(projectFile.value),
+  ];
+  return {
+    ok: true,
+    value: {
+      schema: schema.value,
+      values: {
+        user: shownUser.values,
+        owner: shownOwner.values,
+        local: shownLocal.values,
+        project: shownProject.values,
+      },
+      hidden: {
+        user: shownUser.hidden,
+        owner: shownOwner.hidden,
+        local: shownLocal.hidden,
+        project: shownProject.hidden,
+      },
+      sources,
+      resolved: { actions: answers },
+      repo,
+    },
+  };
+};
+
+/**
+ * Sets a setting in a config scope, or removes it with null, through `cedarloom config set` with the value as JSON; the
+ * settings after it. It refuses a value longer than a setting takes; by the settings before it, a key the schema does not name as a field of the scope, an entry
+ * the scope does not hold and a scope the schema does not allow it in.
+ */
+export const settingSet = async (
+  exec: Exec,
+  config: ConfigRead,
+  { path, scope, value }: SettingSet,
+): Promise<Opened<SettingsRead>> => {
+  const tooLong = valueRefusal({ path, value });
+  if (tooLong !== null) return { ok: false, refusal: tooLong };
+  const before = await settingsRead(exec, config);
+  if (!before.ok) return before;
+  const refusal = settingRefusal(before.value, { path, scope, value });
+  if (refusal !== null) return { ok: false, refusal };
+  const set = await configSet(exec, scope, path.join('.'), JSON.stringify(value));
+  return set.ok ? settingsRead(exec, config) : set;
+};
+
+/** Home's thresholds as `cedarloom config show --json` prints them under `app`. */
+export const attentionThresholds = (exec: Exec): Promise<Opened<AttentionThresholds>> =>
+  whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigThresholds);

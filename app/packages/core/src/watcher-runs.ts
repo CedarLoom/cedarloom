@@ -1,4 +1,4 @@
-import type { WatcherRuns } from './cedarloom.ts';
+import type { WatcherRuns } from './watcher.ts';
 
 const HOUR = 60 * 60 * 1000;
 const WEEK = 7 * 24 * HOUR;
