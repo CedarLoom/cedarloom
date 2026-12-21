@@ -45,7 +45,7 @@ import { cachedThreshold, FOOTPRINT_REASON, footprintBetween } from './footprint
 import { authorLogin, trusts, writers } from '../core/precheck.mts';
 import { byAgent } from '../core/thread.mts';
 import { questionComment, replies, type Text, withoutBots } from './watch.mts';
-import { QUESTION, QUESTION_SHAPE } from '../core/question.mts';
+import { choiceIn, QUESTION, QUESTION_SHAPE, quote } from '../core/question.mts';
 import { outsideTrust, threadText, workerRules } from './ready.mts';
 import type { Status } from '../providers/session/contract.mts';
 import { refOf } from './queue.mts';
@@ -588,21 +588,43 @@ function ensureDecisionRecord(runId: string, state: RunState, tree: string, step
   record(path, content);
 }
 
-// Polls the run's issue for a trusted owner reply to an open decision-change question and records question.answered in the journal.
+const postDecisionQuestion = (runId: string, repo: string, issue: number, prompt: string, recordPath: string) => {
+  ownerLabel(repo, issue, 'issue', `flow run ${runId} asked to change ${recordPath}`);
+  trackerOf(repo).comment(repo, issue, agentPost(questionComment({
+    text: prompt,
+    options: { A: { label: 'Approve decision change' }, B: { label: 'Keep existing decision' } },
+    recommended: 'B',
+    why: 'Changing a settled group decision needs your confirmation.',
+  })));
+};
+
+// Polls the run's issue for a trusted owner reply to this open decision-change question and records question.answered in the journal.
+// If the question comment was not yet posted (e.g. a transient failure when asked), posts it once on poll so the run never stalls silently.
 function pollDecisionAnswer(runId: string, state: RunState): boolean {
   const repo = state.repo ?? '';
-  if (!repo || state.issue === null || state.tracker !== null) return false;
+  const open = state.questions[DECISION_CHANGE_QUESTION];
+  if (!repo || state.issue === null || state.tracker !== null || open?.status !== 'open') return false;
   try {
     const self = authorLogin(ownRepository().login());
     const posts: Text[] = trackerOf(repo).comments(repo, state.issue, false).map((c) => ({ ...c, kind: 'comment', body: c.body ?? '' }));
-    const question = posts.filter((t) => authorLogin(t.author) === self && byAgent(t.body) && t.body.startsWith(QUESTION)).at(-1);
-    if (!question) return false;
+    const askedAt = Date.parse(open.askedAt);
+    const quoted = quote(open.prompt);
+    const question = posts.filter((t) => authorLogin(t.author) === self && byAgent(t.body) && t.body.startsWith(QUESTION) && t.body.includes(quoted) && (Number.isNaN(askedAt) || Date.parse(t.at) >= askedAt - 60_000)).at(-1);
+    if (!question) {
+      const dec = decisionStateOf(state);
+      if (dec?.existing) {
+        try { postDecisionQuestion(runId, repo, state.issue, open.prompt, dec.existing.path); } catch (e) { log(`${repo}#${state.issue}: decision-change question not posted: ${message(e)}`, 'warn'); }
+      }
+      return false;
+    }
     const trustedAuthors = resolveConfig({ project: null, repo, skipProject: true }).trustedAuthors;
     const answered = replies(posts, { writes: writers((login) => repositoryOf(repo).permission(repo, login)), trustedAuthors, reviewBots: [] }, question);
     const reply = answered.at(-1);
     if (!reply) return false;
-    const answer = escaped(reply.body.trim().split('\n')[0] ?? '').trim().slice(0, 200) || 'rejected';
-    appendEvent(runId, { event: 'question.answered', questionId: DECISION_CHANGE_QUESTION, answer, ...(reply.author ? { actor: reply.author } : {}), text: escaped(reply.body).slice(0, 1000) });
+    const picked = choiceIn(question.body, reply.body);
+    const fallback = escaped(reply.body.trim().split('\n')[0] ?? '', ' ').trim().slice(0, 200);
+    const answer = picked ? picked.label : fallback || 'rejected';
+    appendEvent(runId, { event: 'question.answered', questionId: DECISION_CHANGE_QUESTION, answer, ...(reply.author ? { actor: reply.author } : {}), text: escaped(reply.body, ' ').trim().slice(0, 1000) });
     try { ownerLift(repo, state.issue, 'issue'); } catch (e) { log(`${repo}#${state.issue}: ${labelsOf(repo).needsHuman} not removed after decision answer: ${message(e)}`, 'warn'); }
     return true;
   } catch { return false; }
@@ -620,11 +642,12 @@ function checkDecisionChange(runId: string, state: RunState, tree: string, stepI
     if (why) throw new FlowValidationError(`decision change: ${why}, so its decision would not be the owner's alone`);
     return isApprovedDecisionAnswer(asked.answer) ? 'ok' : 'rejected';
   }
-  const cleanNote = typeof changeNote === 'string' ? escaped(changeNote).trim().slice(0, 500) : '';
+  const rawNote = typeof changeNote === 'string' ? changeNote.trim() : '';
+  const cleanNote = rawNote ? escaped(rawNote, ' ').trim().slice(0, 500) : '';
   let changed = cleanNote.length > 0;
   if (!changed) {
-    const { base } = runStart(state);
-    if (base !== null) {
+    const { base, baseTree } = runStart(state);
+    if (base !== null && baseTree !== null) {
       const head = hookFreeGit(tree)('rev-parse', '--verify', 'HEAD^{commit}').trim();
       const { files } = changesOf(tree, state, head);
       changed = changedDecisionRecord(files, dec.existing.path);
@@ -641,15 +664,7 @@ function checkDecisionChange(runId: string, state: RunState, tree: string, stepI
     step: stepId,
   });
   if (state.repo !== null && state.issue !== null && state.tracker === null) {
-    try {
-      ownerLabel(state.repo, state.issue, 'issue', `flow run ${runId} asked to change ${dec.existing.path}`);
-      trackerOf(state.repo).comment(state.repo, state.issue, agentPost(questionComment({
-        text: prompt,
-        options: { A: { label: 'Approve decision change' }, B: { label: 'Keep existing decision' } },
-        recommended: 'B',
-        why: 'Changing a settled group decision needs your confirmation.',
-      })));
-    } catch (e) { log(`${state.repo}#${state.issue}: decision-change question not posted: ${message(e)}`, 'warn'); }
+    try { postDecisionQuestion(runId, state.repo, state.issue, prompt, dec.existing.path); } catch (e) { log(`${state.repo}#${state.issue}: decision-change question not posted: ${message(e)}`, 'warn'); }
   }
   return 'pending';
 }
