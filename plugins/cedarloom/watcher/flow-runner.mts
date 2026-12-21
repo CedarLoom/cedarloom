@@ -58,7 +58,7 @@ import { agentPost } from '../core/thread.mts';
 import { admitted, capabilitiesOf, endWaits, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker, workerFailure } from './starts.mts';
 import { sessionOf } from '../shared/order.mts';
 import { nonColabCandidates } from './colab-routing.mts';
-import { gitFolderState, snapshotWorktree, verifyWriteAccess, type WorktreeSnapshot } from './write-access.mts';
+import { filesOffHead, gitFolderState, snapshotWorktree, verifyWriteAccess, type WorktreeSnapshot } from './write-access.mts';
 const { excludeIn, sandboxOrigin, clearRun, excluded: EXCLUDED, pullRequestFields: PR_FIELDS } = workerTools;
 
 // The plugin's folder, which a static script's path is relative to.
@@ -1098,11 +1098,11 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
       return { all, checks: checkStates(withoutBots(all, () => repoConfig(repo)?.cfg.reviewBots.logins ?? [], () => all).checks) };
     });
     const reported = all.map((c) => c.name);
-    const rules = read(`the rules of ${baseBranch}`, () => provider.pullRequestRules(repo, baseBranch ?? '')), bound = rules.bound ?? [];
+    const rules = read(`the rules of ${baseBranch}`, () => provider.branchRules(repo, baseBranch ?? '')), bound = rules.boundChecks ?? [];
     // A check the base branch binds to an app is met by that app's check run alone, which each binding judges apart from a newer run of the
     // same name from another source; a commit status of its name cannot meet it but, as at GitHub, still blocks while it is red (checks).
     // shortcut: a commit status written by the bound app counts at GitHub and not here (a status holds no app id); read its creator's slug once such an app reports by status.
-    const missing = [...rules.checks.filter((name) => !reported.includes(name) && !bound.some((b) => b.check === name)), ...bound.filter((b) => !all.some((c) => c.name === b.check && c.appId === b.app)).map((b) => `${b.check} from app ${b.app}`)];
+    const missing = [...rules.requiredChecks.filter((name) => !reported.includes(name) && !bound.some((b) => b.check === name)), ...bound.filter((b) => !all.some((c) => c.name === b.check && c.appId === b.app)).map((b) => `${b.check} from app ${b.app}`)];
     const judged = [...checks, ...bound.flatMap((b) => checkStates(all.filter((c) => c.name === b.check && c.appId === b.app)))];
     if (!reported.length || missing.length) {
       if (Date.now() - Date.parse(push.at) < FIRST_CHECK_MS) return STEP_PENDING;
@@ -1749,11 +1749,14 @@ function verdictBytes(tree: string): number {
 }
 
 // Records the StartState of p's occurrence once, before its worker's first start: a start tried again keeps the first. A read-only
-// branch's side worktree is first put at the run worktree's head; a target's was put there at its fanOut (createWorkspace).
+// branch's side worktree is first put at the run worktree's head; a target's was put there at its fanOut (createWorkspace). A review's worktree must hold the head's files (filesOffHead), else it throws.
 function recordStart({ state, step, place, occurrence, tree }: AgentStep) {
   const name = startName(step.id, place, occurrence);
   if (reduceRun(state.runId, readJournal(state.runId).events).artifacts.some((a) => a.name === name)) return;
   if (place.target === undefined && tree !== flowWorktree(state.runId)) placeSide(state, tree);
+  // A review reads the files of the worktree: they must be the head's, which the push carries.
+  const off = REVIEWS.has(step.role ?? '') ? filesOffHead(tree) : [];
+  if (off.length) throw new Error(`the worktree's files differ from its head: ${off.slice(0, 10).map((f) => escaped(f)).join(', ')}${off.length > 10 ? `, and ${off.length - 10} more` : ''}`);
   const start: StartState = { worktree: step.writeAccess === 'read-only' ? snapshotWorktree(tree) : null, git: gitFolderState(tree, runSandbox(state)), verdicts: REVIEWS.has(step.role ?? '') ? verdictBytes(tree) : 0 };
   recordJson(state.runId, name, 'step-start', step.id, start);
 }

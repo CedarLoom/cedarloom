@@ -154,35 +154,79 @@ test('github issues: a listed issue and a read one give the logins they are assi
   assert.deepEqual(read.issue('o/r', 4).assignees, ['ada']);
 });
 
-test('github pull request rules: the most approving reviews, thread resolution and the checks of all pull request and check rules of a branch', () => {
-  // GitHub's documented rule shapes (https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch), one per line as --jq '.[]' prints them.
-  const rules = [
-    { type: 'pull_request', parameters: { required_approving_review_count: 1, required_review_thread_resolution: false } },
-    { type: 'pull_request', parameters: { required_approving_review_count: 2, required_review_thread_resolution: true } },
-    { type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'ci' }, { context: 'lint' }] } },
-    { type: 'deletion' },
-  ];
-  const run = (args) => {
-    if (args[1] === 'repos/o/r/branches/release%2F1') return '{}';
-    assert.deepEqual(args, ['api', '--paginate', 'repos/o/r/rules/branches/release%2F1', '--jq', '.[]']);
-    return rules.map((r) => JSON.stringify(r)).join('\n');
-  };
-  assert.deepEqual(github(run).pullRequestRules('o/r', 'release/1'), { approvals: 2, threadResolution: true, checks: ['ci', 'lint'], bound: [] });
+// A conditional read's answer as gh api -i prints it, without an ETag: its status line, then the page length and one JSON line per item.
+const answer = (items, length = items.length) => `HTTP/2.0 200 OK\n\n${length}\n${items.map((i) => JSON.stringify(i)).join('\n')}`;
+const refused = (text) => Object.assign(new Error(text), { stderr: `gh: ${text}` });
+// A github provider whose gh answers each REST path from paths: a value is the jq output (a list of items, or one object), an Error is thrown.
+const rulesHost = (paths) => github((args) => {
+  const url = args.find((a) => a.startsWith('repos/')).replace(/[?&]per_page=100$/, '');
+  const at = paths[url];
+  if (at === undefined) throw new Error(`unexpected ${url}`);
+  if (at instanceof Error) throw at;
+  return Array.isArray(at) ? answer(at) : answer([at], Object.keys(at).length);
 });
 
-test('github pullRequestRules classic protection: the checks classic branch protection requires join the ruleset ones, each name once, unless its enforcement is off', () => {
-  const rules = `${JSON.stringify({ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'ci' }, { context: 'lint' }] } })}\n`;
-  // GitHub's branch read (https://docs.github.com/en/rest/branches/branches#get-a-branch), its protection.required_status_checks as --jq prints it.
-  const read = (classic) => github((args) => {
-    if (args[1] === 'repos/o/r/branches/main') {
-      assert.deepEqual(args, ['api', 'repos/o/r/branches/main', '--jq', '.protection.required_status_checks // {}']);
-      return JSON.stringify(classic);
-    }
-    return rules;
-  }).pullRequestRules('o/r', 'main').checks;
-  assert.deepEqual(read({ enforcement_level: 'non_admins', contexts: ['lint', 'build (ubuntu-latest)'], checks: [] }), ['ci', 'lint', 'build (ubuntu-latest)']);
-  assert.deepEqual(read({ enforcement_level: 'off', contexts: ['build (ubuntu-latest)'] }), ['ci', 'lint']);
-  assert.deepEqual(read({}), ['ci', 'lint']);
+test('github branchRules: maps each ruleset rule, counts the rules of a ruleset the identity may bypass and names it, leaves out one it is exempt from, and counts one it may not read', () => {
+  // GitHub's documented rule shapes (https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch).
+  const rules = [
+    { type: 'pull_request', ruleset_id: 1, parameters: { required_approving_review_count: 1, required_review_thread_resolution: false, allowed_merge_methods: ['squash', 'merge'], required_reviewers: [{ file_patterns: ['docs/**'], reviewer: { id: 9, type: 'Team' } }] } },
+    { type: 'pull_request', ruleset_id: 1, parameters: { required_approving_review_count: 2, required_review_thread_resolution: true, require_code_owner_review: true, require_last_push_approval: true, allowed_merge_methods: ['squash'] } },
+    { type: 'required_status_checks', ruleset_id: 1, parameters: { required_status_checks: [{ context: 'ci' }, { context: 'lint' }] } },
+    { type: 'deletion', ruleset_id: 1 },
+    { type: 'non_fast_forward', ruleset_id: 1 },
+    { type: 'required_linear_history', ruleset_id: 1 },
+    { type: 'commit_message_pattern', ruleset_id: 1, parameters: { name: 'cc', operator: 'regex', pattern: '^(feat|fix)', negate: false } },
+    { type: 'branch_name_pattern', ruleset_id: 1, parameters: { operator: 'starts_with', pattern: 'tmp/', negate: true } },
+    { type: 'file_extension_restriction', ruleset_id: 1, parameters: { restricted_file_extensions: ['.exe'] } },
+    { type: 'max_file_size', ruleset_id: 1, parameters: { max_file_size: 2 } },
+    { type: 'code_scanning', ruleset_id: 1, parameters: {} },
+    { type: 'required_signatures', ruleset_id: 7 },
+    { type: 'required_status_checks', ruleset_id: 7, parameters: { required_status_checks: [{ context: 'sign' }] } },
+    { type: 'pull_request', ruleset_id: 7, parameters: { required_approving_review_count: 5, required_reviewers: [{ file_patterns: ['*.key'], reviewer: { id: 3, type: 'Team' } }] } },
+    { type: 'file_path_restriction', ruleset_id: 8, parameters: { restricted_file_paths: ['secrets/**'] } },
+    { type: 'max_file_path_length', ruleset_id: 9, parameters: { max_file_path_length: 40 } },
+  ];
+  const rulesOf = rulesHost({
+    'repos/o/r/rules/branches/release%2F1': rules,
+    'repos/o/r/rulesets/1': { name: 'main', bypass: 'never' },
+    'repos/o/r/rulesets/7': { name: 'signing', bypass: 'always' },
+    'repos/o/r/rulesets/9': { name: 'paths', bypass: 'exempt' },
+    'repos/o/r/rulesets/8': refused('Resource not accessible by integration (HTTP 403)'),
+    'repos/o/r/branches/release%2F1': { protected: false, checks: {} },
+  }).branchRules('o/r', 'release/1');
+  assert.deepEqual(rulesOf, {
+    signedCommits: true, linearHistory: true, mergeMethods: ['squash'], requiredChecks: ['ci', 'lint', 'sign'], approvals: 5, codeOwners: true, lastPushApproval: true,
+    resolvedThreads: true, requiredReviewers: [{ patterns: ['docs/**'], team: 9 }, { patterns: ['*.key'], team: 3 }], commitPattern: [{ operator: 'regex', pattern: '^(feat|fix)', negate: false }],
+    branchPattern: [{ operator: 'starts_with', pattern: 'tmp/', negate: true }], pathLimits: { paths: ['secrets/**'], extensions: ['.exe'], maxPathLength: null, maxFileSize: 2097152 },
+    noDeletion: true, noForcePush: true, bypassed: ['signing'], other: ['code_scanning'], unread: [], boundChecks: [],
+  });
+});
+
+test('github branchRules classic protection: its rules join the rulesets, its checks count unless enforcement is off, and a protection the identity may not read is named unread', () => {
+  const ruleset = [{ type: 'required_status_checks', ruleset_id: 1, parameters: { required_status_checks: [{ context: 'ci' }, { context: 'lint' }] } }];
+  // GitHub's branch protection (https://docs.github.com/en/rest/branches/branch-protection#get-branch-protection).
+  const protection = { required_signatures: { enabled: true }, allow_force_pushes: { enabled: false }, allow_deletions: { enabled: true }, required_pull_request_reviews: { required_approving_review_count: 1 }, required_conversation_resolution: { enabled: true } };
+  const read = (checks, classic) => rulesHost({
+    'repos/o/r/rules/branches/main': ruleset,
+    'repos/o/r/rulesets/1': { name: 'main', bypass: 'never' },
+    'repos/o/r/branches/main': { protected: true, checks },
+    'repos/o/r/branches/main/protection': classic,
+  }).branchRules('o/r', 'main');
+  const both = read({ enforcement_level: 'non_admins', contexts: ['lint', 'build (ubuntu-latest)'] }, protection);
+  assert.deepEqual([both.requiredChecks, both.signedCommits, both.noForcePush, both.noDeletion, both.approvals, both.resolvedThreads, both.unread], [['ci', 'lint', 'build (ubuntu-latest)'], true, true, false, 1, true, []]);
+  assert.deepEqual(read({ enforcement_level: 'off', contexts: ['build (ubuntu-latest)'] }, protection).requiredChecks, ['ci', 'lint']);
+  const hidden = read({ contexts: ['build'] }, refused('Resource not accessible by integration (HTTP 403)'));
+  assert.deepEqual([hidden.requiredChecks, hidden.signedCommits, hidden.unread], [['ci', 'lint', 'build'], false, ['classic branch protection']]);
+  // An app id binds a required check, from a ruleset's integration_id and classic protection's app_id (https://docs.github.com/en/rest/branches/branch-protection); -1 and null bind none, and enforcement off none.
+  const bound = (checks) => rulesHost({
+    'repos/o/r/rules/branches/main': [{ type: 'required_status_checks', ruleset_id: 1, parameters: { required_status_checks: [{ context: 'ci', integration_id: 15368 }, { context: 'lint' }] } }],
+    'repos/o/r/rulesets/1': { name: 'main', bypass: 'never' },
+    'repos/o/r/branches/main': { protected: false, checks },
+  }).branchRules('o/r', 'main').boundChecks;
+  assert.deepEqual(bound({ enforcement_level: 'everyone', contexts: ['ci', 'x', 'y'], checks: [{ context: 'ci', app_id: 15368 }, { context: 'x', app_id: 7 }, { context: 'y', app_id: -1 }] }), [{ check: 'ci', app: 15368 }, { check: 'x', app: 7 }]);
+  assert.deepEqual(bound({ enforcement_level: 'off', contexts: ['x'], checks: [{ context: 'x', app_id: 7 }] }), [{ check: 'ci', app: 15368 }]);
+  assert.deepEqual(read({}, refused('Branch not protected (HTTP 404)')).unread, []);
+  assert.throws(() => read({}, refused('Server Error (HTTP 500)')), /HTTP 500/);
 });
 
 test('github permission: URL-encodes valid logins, maps missing-user 404 to none, rethrows other errors, and rejects unsafe logins without calling gh', () => {

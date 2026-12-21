@@ -7,7 +7,8 @@ import { escaped, keep, RATE_LIMIT, watcherEnv } from '../../../core/policy.mts'
 import { validLogin } from '../../../core/precheck.mts';
 import { AGENT_LINE } from '../../../core/thread.mts';
 import { githubRepositoryEvents } from './repository-events.mts';
-import type { AlertKind, Check, DefaultBranch, ListedPullRequest, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from '../contract.mts';
+import { noRules } from '../contract.mts';
+import type { AlertKind, BranchRules, Check, DefaultBranch, ListedPullRequest, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from '../contract.mts';
 type RunOptions = { tool?: string; program?: string; env?: () => NodeJS.ProcessEnv; cwd?: string; timeout?: number; maxBuffer?: number; stderr?: 'pipe' | 'inherit' | 'echo' };
 // gh as an executable file in an absolute folder of PATH, undefined where none is: Windows looks for a bare name in the working folder first.
 export const ghProgram = () => executable('gh');
@@ -132,6 +133,98 @@ export function conditional<T>(run: Run, path: string, jq: string, newest = fals
   if (etag) keep(answers, key, { etag, out: body });
   else answers.delete(key);
   return parsed<T>(body);
+}
+
+// A rule of GitHub's branch rules read (https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch), with the ruleset it comes from.
+type GhRule = { type: string; ruleset_id?: number; parameters?: Record<string, unknown> };
+// Classic branch protection (https://docs.github.com/en/rest/branches/branch-protection#get-branch-protection), the parts read.
+type Classic = {
+  required_signatures?: { enabled?: boolean }; required_linear_history?: { enabled?: boolean }; allow_force_pushes?: { enabled?: boolean };
+  allow_deletions?: { enabled?: boolean }; required_conversation_resolution?: { enabled?: boolean };
+  required_pull_request_reviews?: { required_approving_review_count?: number; require_code_owner_reviews?: boolean; require_last_push_approval?: boolean };
+};
+const status = (e: unknown) => String((e as { stderr?: unknown }).stderr ?? (e as Error).message ?? '');
+const MB = 1024 * 1024;
+// The rules branch enforces on the authenticated identity, by its rulesets and classic branch protection, each read by a conditional
+// request. A ruleset the identity is exempt from adds no rule, as GitHub does not evaluate it for that identity. A ruleset it may
+// always bypass adds its rules, as a merge without a bypass (the watcher's) must meet them, and is named in bypassed. A ruleset
+// deleted while read, or one the identity may not read, adds its rules. Classic
+// protection needs Administration read: without it the read names the gap in unread and keeps the required checks the branch read shows.
+function githubBranchRules(read: <T>(path: string, jq: string) => T[], repo: string, branch: string): BranchRules {
+  const at = `repos/${repo}/branches/${encodeURIComponent(branch)}`;
+  const r = noRules();
+  const all = read<GhRule>(`repos/${repo}/rules/branches/${encodeURIComponent(branch)}`, '.[]');
+  const exempt = new Set<number>();
+  for (const id of new Set(all.flatMap((x) => x.ruleset_id ?? []))) {
+    let set: { name: string; bypass: string | null } | undefined;
+    try { [set] = read(`repos/${repo}/rulesets/${id}`, '{name, bypass: .current_user_can_bypass}'); } catch (e) {
+      if (!/HTTP 40[34]/.test(status(e)) || RATE_LIMIT.test(status(e))) throw e;
+    }
+    if (set?.bypass === 'exempt') exempt.add(id);
+    if (set?.bypass === 'always') r.bypassed.push(set.name);
+  }
+  const methods = (list: string[]) => { r.mergeMethods = (r.mergeMethods ?? ['merge', 'squash', 'rebase']).filter((m) => list.includes(m)); };
+  const reviews = (approvals = 0, codeOwners = false, lastPush = false, threads = false) => {
+    r.approvals = Math.max(r.approvals, approvals);
+    r.codeOwners ||= codeOwners; r.lastPushApproval ||= lastPush; r.resolvedThreads ||= threads;
+  };
+  const least = (a: number | null, b: number) => (a === null ? b : Math.min(a, b));
+  // An app id above 0 binds a required check to that app; null and -1 (classic protection's "any source") bind none.
+  const bound: NonNullable<BranchRules['boundChecks']> = [];
+  const bind = (check: string, app: number | null | undefined) => { if (app != null && app > 0 && !bound.some((b) => b.check === check && b.app === app)) bound.push({ check, app }); };
+  for (const { type, ruleset_id, parameters: p = {} } of all) {
+    if (ruleset_id !== undefined && exempt.has(ruleset_id)) continue;
+    const pattern = () => ({ operator: p['operator'] as BranchRules['commitPattern'][number]['operator'], pattern: String(p['pattern']), negate: p['negate'] === true });
+    switch (type) {
+      case 'required_signatures': r.signedCommits = true; break;
+      case 'required_linear_history': r.linearHistory = true; break;
+      case 'non_fast_forward': r.noForcePush = true; break;
+      case 'deletion': r.noDeletion = true; break;
+      case 'required_status_checks':
+        for (const c of (p['required_status_checks'] ?? []) as { context: string; integration_id?: number | null }[]) { r.requiredChecks.push(c.context); bind(c.context, c.integration_id); }
+        break;
+      case 'commit_message_pattern': r.commitPattern.push(pattern()); break;
+      case 'branch_name_pattern': r.branchPattern.push(pattern()); break;
+      case 'file_path_restriction': r.pathLimits.paths.push(...(p['restricted_file_paths'] as string[] ?? [])); break;
+      case 'file_extension_restriction': r.pathLimits.extensions.push(...(p['restricted_file_extensions'] as string[] ?? [])); break;
+      case 'max_file_path_length': r.pathLimits.maxPathLength = least(r.pathLimits.maxPathLength, Number(p['max_file_path_length'])); break;
+      case 'max_file_size': r.pathLimits.maxFileSize = least(r.pathLimits.maxFileSize, Number(p['max_file_size']) * MB); break;
+      case 'pull_request': {
+        for (const x of (p['required_reviewers'] ?? []) as { file_patterns: string[]; reviewer: { id: number; type: string } }[]) if (x.reviewer.type === 'Team') r.requiredReviewers.push({ patterns: x.file_patterns, team: x.reviewer.id });
+        reviews(Number(p['required_approving_review_count'] ?? 0), p['require_code_owner_review'] === true, p['require_last_push_approval'] === true, p['required_review_thread_resolution'] === true);
+        if (Array.isArray(p['allowed_merge_methods'])) methods(p['allowed_merge_methods'] as string[]);
+        break;
+      }
+      default: r.other.push(type);
+    }
+  }
+  // The branch read shows classic protection's required checks to anyone who reads the repository; enforcement off requires none.
+  const [branchRead] = read<{ protected: boolean; checks: { enforcement_level?: string; contexts?: string[]; checks?: { context: string; app_id?: number | null }[] } }>(at, '{protected, checks: (.protection.required_status_checks // {})}');
+  const { protected: guarded = false, checks = {} } = branchRead ?? {};
+  if (checks.enforcement_level !== 'off') {
+    r.requiredChecks.push(...checks.contexts ?? []);
+    for (const c of checks.checks ?? []) bind(c.context, c.app_id);
+  }
+  if (guarded) {
+    let c: Classic | undefined;
+    // 404 "Branch not protected": rulesets alone protect it.
+    try { [c] = read<Classic>(`${at}/protection`, '.'); } catch (e) {
+      if (/HTTP 403|HTTP 404/.test(status(e)) && !/Branch not protected/.test(status(e)) && !RATE_LIMIT.test(status(e))) r.unread.push('classic branch protection');
+      else if (!/Branch not protected/.test(status(e))) throw e;
+    }
+    if (c) {
+      r.signedCommits ||= c.required_signatures?.enabled === true;
+      r.linearHistory ||= c.required_linear_history?.enabled === true;
+      r.noForcePush ||= c.allow_force_pushes?.enabled === false;
+      r.noDeletion ||= c.allow_deletions?.enabled === false;
+      const v = c.required_pull_request_reviews;
+      reviews(v?.required_approving_review_count ?? 0, v?.require_code_owner_reviews === true, v?.require_last_push_approval === true, c.required_conversation_resolution?.enabled === true);
+    }
+  }
+  r.requiredChecks = [...new Set(r.requiredChecks)];
+  r.boundChecks = bound;
+  r.other = [...new Set(r.other)];
+  return r;
 }
 
 const THREADS = 'query($owner: String!, $name: String!, $n: Int!, $endCursor: String) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { reviewThreads(first: 100, after: $endCursor) { nodes { id isResolved isOutdated path line diffSide comments(first: 1) { nodes { fullDatabaseId author { __typename login } url body } } newest: comments(last: 1) { totalCount nodes { author { __typename login } body } } } pageInfo { hasNextPage endCursor } } } } }';
@@ -298,26 +391,7 @@ export const github = (run: Run): RepositoryProvider => {
         throw error;
       }
     }),
-    ruleTypes: (repo, branch) => gh('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`, '--jq', '.[].type').split('\n'),
-    pullRequestRules: (repo, branch) => {
-      type Rule = { type: string; parameters?: { required_approving_review_count?: number; required_review_thread_resolution?: boolean; required_status_checks?: { context: string; integration_id?: number | null }[] } };
-      const rules = parsed<Rule>(gh('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`, '--jq', '.[]'));
-      const reviews = rules.filter((r) => r.type === 'pull_request').map((r) => r.parameters ?? {});
-      // Classic branch protection's required checks, which the rules read leaves out; enforcement off requires none.
-      const classic = JSON.parse(gh('api', `repos/${repo}/branches/${encodeURIComponent(branch)}`, '--jq', '.protection.required_status_checks // {}')) as { enforcement_level?: string; contexts?: string[]; checks?: { context: string; app_id?: number | null }[] };
-      const required = rules.flatMap((r) => (r.type === 'required_status_checks' ? r.parameters?.required_status_checks ?? [] : []).map((c) => ({ context: c.context, app: c.integration_id ?? null })));
-      const classics = classic.enforcement_level === 'off' ? [] : classic.checks ?? [];
-      return {
-        approvals: Math.max(0, ...reviews.map((p) => p.required_approving_review_count ?? 0)),
-        threadResolution: reviews.some((p) => p.required_review_thread_resolution === true),
-        checks: [...new Set([
-          ...required.map((c) => c.context),
-          ...(classic.enforcement_level === 'off' ? [] : classic.contexts ?? []),
-        ])],
-        // An app id above 0 binds the check to that app; null and -1 (classic protection's "any source") bind none.
-        bound: [...new Map([...required, ...classics.map((c) => ({ context: c.context, app: c.app_id ?? null }))].flatMap((c) => (c.app !== null && c.app > 0 ? [[`${c.app}\n${c.context}`, { check: c.context, app: c.app }] as const] : [])))].map(([, b]) => b),
-      };
-    },
+    branchRules: (repo, branch) => githubBranchRules((path, jq) => conditional(run, path, jq), repo, branch),
     // GitHub answers 404 for a repository without a release.
     latestRelease: (repo) => {
       try { return gh('api', `repos/${repo}/releases/latest`, '--jq', '.tag_name').trim() || null; } catch (error) {
@@ -325,7 +399,6 @@ export const github = (run: Run): RepositoryProvider => {
         throw error;
       }
     },
-    requiredReviewers: (repo, branch) => parsed(gh('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`, '--jq', '.[] | select(.type == "pull_request") | .parameters.required_reviewers[]? | select(.reviewer.type == "Team") | {patterns: .file_patterns, team: .reviewer.id}')),
     branchTip: (repo, branch) => gh('api', `repos/${repo}/git/ref/heads/${branch.split('/').map(encodeURIComponent).join('/')}`, '--jq', '.object.sha').trim(),
     branchHead: (repo, branch) => (JSON.parse(gh('api', `repos/${repo}/git/matching-refs/heads/${branch}`)) as { ref: string; object: { sha: string } }[]).find((r) => r.ref === `refs/heads/${branch}`)?.object.sha ?? null,
     commit: (repo, sha) => JSON.parse(gh('api', `repos/${repo}/commits/${sha}`, '--jq', '{message: .commit.message, date: (.commit.committer.date // null)}')),

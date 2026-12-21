@@ -702,7 +702,10 @@ test('flow runner checks gate: the gate pushes the run\'s head to its branch, op
 
 test('flow runner checks gate app: a check its base branch binds to an app passes from that app\'s check run, not from a commit status of its name', async () => {
   const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
-  const required = (parameters) => ['repos/o/r/rules/branches/main', JSON.stringify({ type: 'required_status_checks', parameters })];
+  // The answers of gh api -i for the rules of main and its branch read: the page's length, then one JSON line per item.
+  const page = (items, length = items.length) => `HTTP/2.0 200 OK\n\n${length}\n${items.map((i) => JSON.stringify(i)).join('\n')}`;
+  const rulesOf = (...contexts) => ['repos/o/r/rules/branches/main', page(contexts.map((required_status_checks) => ({ type: 'required_status_checks', parameters: { required_status_checks } })))];
+  const branchOf = (checks = {}) => ['repos/o/r/branches/main', page([{ protected: false, checks }], 2)];
   const run = async (answers, checks) => {
     const s = start('checks');
     const origin = join(root, `origin-${n}`);
@@ -715,7 +718,7 @@ test('flow runner checks gate app: a check its base branch binds to an app passe
   };
   const status = { context: 'build', state: 'SUCCESS' };
   const fromApp = (id) => ({ name: 'build', status: 'COMPLETED', conclusion: 'SUCCESS', checkSuite: { app: { slug: 'some-app', databaseId: id }, workflowRun: null } });
-  const bound = [required({ required_status_checks: [{ context: 'build', integration_id: 15368 }] }), ['repos/o/r/branches/main', '{}']];
+  const bound = [rulesOf([{ context: 'build', integration_id: 15368 }]), branchOf()];
   const waiting = await run(bound, [status]);
   assert.deepEqual([waiting.outcome, waiting.steps.at(-1).status], [null, 'running']);
   const other = await run(bound, [status, fromApp(1)]);
@@ -726,15 +729,51 @@ test('flow runner checks gate app: a check its base branch binds to an app passe
   const hidden = await run(bound, [failedRun, newer]);
   assert.deepEqual([hidden.outcome, hidden.steps.at(-1).status], [null, 'running']);
   // Two bindings of one name are judged each: the newer green run of one app does not hide the other's failed run.
-  const twice = [['repos/o/r/rules/branches/main', [15368, 1].map((id) => JSON.stringify({ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'build', integration_id: id }] } })).join('\n')], ['repos/o/r/branches/main', '{}']];
+  const twice = [rulesOf([{ context: 'build', integration_id: 15368 }], [{ context: 'build', integration_id: 1 }]), branchOf()];
   const split = await run(twice, [failedRun, newer]);
   assert.deepEqual([split.outcome, split.steps.at(-1).status], [null, 'running']);
   const passed = await run(bound, [status, fromApp(15368)]);
   assert.deepEqual([passed.outcome, passed.steps.at(-1).transition], ['done', 'approved']);
   // Classic protection binds by app_id; -1 and null take any source.
-  const classic = (app_id) => [required({ required_status_checks: [] }), ['repos/o/r/branches/main', JSON.stringify({ enforcement_level: 'everyone', contexts: ['build'], checks: [{ context: 'build', app_id }] })]];
+  const classic = (app_id) => [rulesOf([]), branchOf({ enforcement_level: 'everyone', contexts: ['build'], checks: [{ context: 'build', app_id }] })];
   assert.equal((await run(classic(15368), [status])).steps.at(-1).status, 'running');
   assert.equal((await run(classic(-1), [status])).steps.at(-1).transition, 'approved');
+});
+
+test('flow runner hidden file: a review step whose run worktree holds a file that differs from the head, hidden from git by the index, fails before its worker starts and names the file', async () => {
+  const git = (tree, ...args) => execFileSync(gitProgram(), ['-C', tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  // A run of reviewed whose build commits b.js (with text) and a.js, then hides (hide) edits of b.js; gives the run's state and whether a review worker started.
+  const reviewed = async (hide, text = 'b\n') => {
+    const runId = startFlowRun(start('reviewed'));
+    await advanceFlowRun(runId);
+    poll();
+    const tree = flowWorktree(runId);
+    writeFileSync(join(tree, 'a.js'), 'a\n');
+    writeFileSync(join(tree, 'b.js'), text);
+    git(tree, 'add', '.');
+    git(tree, 'commit', '-q', '-m', 'build');
+    hide?.(tree);
+    status(jobs().find((j) => j.flow.run === runId && j.flow.step === 'build').job, { status: 'done', result: { summary: 'built', reason: null } });
+    poll();
+    await advanceFlowRun(runId);
+    poll();
+    return { state: stateOf(runId), started: jobs().some((j) => j.flow?.run === runId && j.flow.step === 'review') };
+  };
+  const clean = await reviewed();
+  assert.equal(clean.started, true);
+  for (const flag of ['--assume-unchanged', '--skip-worktree']) {
+    const { state, started } = await reviewed((tree) => { git(tree, 'update-index', flag, 'b.js'); writeFileSync(join(tree, 'b.js'), 'hidden\n'); });
+    const review = state.steps.find((x) => x.step === 'review');
+    assert.deepEqual([review.transition, started], ['fail', false], flag);
+    assert.match(review.reason, /its worker did not start: the worktree's files differ from its head: b\.js$/, flag);
+  }
+  // An attribute the worker left in the worktree (ident) makes git read other bytes as the head's: the head's own attributes decide.
+  const { state, started } = await reviewed((tree) => {
+    writeFileSync(join(tree, '.gitattributes'), 'b.js ident\n');
+    git(tree, 'update-index', '--assume-unchanged', 'b.js');
+    writeFileSync(join(tree, 'b.js'), '$Id: hidden$\n');
+  }, '$Id$\n');
+  assert.deepEqual([state.steps.find((x) => x.step === 'review').transition, started], ['fail', false]);
 });
 
 test('flow runner merged gate: the gate opens the run\'s pull request and waits on it, approved once it merged and rejected once it closed unmerged', async () => {
