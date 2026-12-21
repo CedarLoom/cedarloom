@@ -10,7 +10,8 @@ import { POINTS } from '../../core/flow.mts';
 import { hookFreeGit } from '../../core/git.mts';
 import { engineEnv as engineVars } from '../sandbox/container.mts';
 import { OVERRIDE, SCRIPT as DEVCONTAINER } from '../sandbox/devcontainer.mts';
-import { git, jobContainers, regenerateSpec, RESULT, stopContainers, workerEnv } from './plain.mts';
+import { git, regenerateSpec, RESULT, workerEnv } from './plain.mts';
+import { jobContainers, stopContainers } from './containers.mts';
 import { program } from './process.mts';
 
 // Each command, the dev container's start and the gate stop after this long.
