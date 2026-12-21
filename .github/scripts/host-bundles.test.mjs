@@ -20,6 +20,7 @@ test('each host bundle holds its own manifest, hooks and agents and none of anot
     assert.equal(files.includes('hooks/codex.json'), host === 'codex', host);
     assert.equal(files.includes('hooks.json'), host === 'antigravity', host);
     assert.equal(files.includes('hooks/opencode.mjs'), host === 'opencode', host);
+    assert.equal(files.some((f) => f.startsWith('claude-code/agents/')), host === 'claude-code', host);
     assert.equal(files.some((f) => f.startsWith('codex/agents/')), host === 'codex', host);
     assert.equal(files.some((f) => f.startsWith('opencode/agents/')), host === 'opencode', host);
     assert.ok(!files.some((f) => f.endsWith('.mts') || f.endsWith('.map') || f.startsWith('test/')), host);
