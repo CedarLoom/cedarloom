@@ -1271,6 +1271,11 @@ test('guard: a push reads tags past a cd or GIT_DIR, a tag only the remote has, 
   git(pushed.folder, 'tag', '-d', 'v7.0.0');
   for (const command of [`git push ${remote} --delete v7.0.0`, `git push ${remote} -d v7.0.0`, `git push ${remote} :v7.0.0`, `git push ${remote} +HEAD:v7.0.0`, `git push --force ${remote} HEAD:v7.0.0`, `git push -f ${remote} HEAD:v7.0.0`]) assert.match(await pushed(command) ?? '', REFUSED, command);
   for (const command of [`git push ${remote} --delete topic`, `git push ${remote} :topic`, `git push ${remote} HEAD:topic`, `git push ${remote} --delete other`, `git push ${remote} HEAD:v7.0.0`, 'git push origin HEAD:newbranch']) assert.equal(await pushed(command), null, command);
+  // Every form that deletes a release tag of the remote named origin is refused; a branch's deletion and a prune of branches pass.
+  const named = repo('v1.0.0');
+  git(named.folder, 'config', 'remote.origin.url', remote);
+  for (const command of ['git push origin :v7.0.0', 'git push origin --delete v7.0.0', 'git push origin -d v7.0.0', 'git push --delete origin refs/tags/v7.0.0', 'git push --mirror origin', "git push --prune origin 'refs/tags/*:refs/tags/*'"]) assert.match(await named(command) ?? '', REFUSED, command);
+  for (const command of ['git push origin :topic', 'git push origin --delete topic', "git push --prune origin 'refs/heads/*:refs/heads/*'"]) assert.equal(await named(command), null, command);
   // A push that names no remote goes where the settings say, which the session can write.
   const fork = repo('v1.0.0');
   git(fork.folder, 'remote', 'add', 'fork', remote);
