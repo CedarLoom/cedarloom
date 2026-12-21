@@ -38,7 +38,7 @@ export function healthIssues({ checks, issues, hidden }: { checks: Check[]; issu
     const mine = issues.filter((i) => i.title === title && byAgent(i.body));
     const open = mine.find((i) => i.closedAt === null);
     if (open) { if (open.body.split('\n')[0] !== body.split('\n')[0]) out.edit.push({ number: open.number, body }); continue; }
-    if (!mine.some((i) => i.closedAt !== null && i.closedAt >= c.since)) out.create.push({ title, body });
+    if (!mine.some((i) => i.closedAt !== null && Date.parse(i.closedAt) >= Date.parse(c.since))) out.create.push({ title, body });
   }
   return out;
 }

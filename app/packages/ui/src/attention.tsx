@@ -269,10 +269,13 @@ export const useAttention = (client: Api, lists: boolean): Attention => {
   const items = attentionItems(reads, now);
   const keyOf = (item: Finding): string => itemEntry(item, reads)?.id ?? item.code;
   const { held, mark } = useHeld(client, keyOf, (item) => idsOf(item, reads, now));
-  // A held choices row counting a choice its mark did not send is new again.
+  const eventOf = (item: Finding): string | null => itemEntry(item, reads)?.event ?? null;
+  // A held choices row counting a choice its mark did not send is new again, as is a held item whose event is a later one.
   const stateOf = (item: Finding): EntryState => {
     const hold = held.get(keyOf(item));
-    return hold !== undefined && idsOf(item, reads, now).every((id) => hold.ids.includes(id))
+    return hold !== undefined &&
+      idsOf(item, reads, now).every((id) => hold.ids.includes(id)) &&
+      eventOf(hold.item) === eventOf(item)
       ? hold.state
       : markedState(item, reads);
   };
