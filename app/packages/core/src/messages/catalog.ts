@@ -20,6 +20,7 @@ export const MESSAGE_IDS = [
   'attention.choices-critical',
   'attention.choices-made',
   'attention.clear',
+  'attention.health',
   'attention.job-capped',
   'attention.job-set-aside',
   'attention.owner-step',
@@ -139,6 +140,7 @@ export interface MessagePlaceholders {
   'attention.choices-critical': 'count';
   'attention.choices-made': 'count';
   'attention.clear': never;
+  'attention.health': 'check' | 'threshold' | 'value';
   'attention.job-capped': 'at' | 'job';
   'attention.job-set-aside': 'job' | 'task';
   'attention.owner-step': 'reason' | 'step';

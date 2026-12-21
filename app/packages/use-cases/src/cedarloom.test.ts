@@ -1286,6 +1286,7 @@ describe('the mishap log', () => {
 const unread: AttentionReads = {
   overview: null,
   setup: null,
+  health: null,
   tasks: null,
   steps: null,
   thresholds: { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 },

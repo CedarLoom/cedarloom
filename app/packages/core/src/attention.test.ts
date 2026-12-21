@@ -65,10 +65,35 @@ const usageOf = (fiveHour: number, sevenDay: number) => ({
   agents: [{ agent: 'claude', readAt: ago(5), accounts: [account(fiveHour, sevenDay)] }],
 });
 
+// A check of cedarloom health, whose status last changed at 12:00 on the 20th.
+const checkOf = (id: string, status: 'ok' | 'warn' | 'fail', value: number, threshold: number) => ({
+  id,
+  area: 'queue',
+  status,
+  value,
+  threshold,
+  command: 'cedarloom status',
+  since: '2026-12-20T12:00:00.000Z',
+  fix: null,
+});
+
+const SINCE = '2026-12-20T12:00:00.000Z';
+
+// cedarloom health with these checks.
+const healthOf = (...checks: ReturnType<typeof checkOf>[]) => ({ schema_version: 1 as const, at: ago(1), checks });
+
+// The row of a health check that is failed or warned.
+const healthRow = (severity: 'error' | 'warning', check: string, value: string, threshold: string) => ({
+  code: 'attention.health',
+  severity,
+  params: { check, value, threshold, since: SINCE },
+});
+
 // Every read answered, with nothing that needs the owner.
 const calm: AttentionReads = {
   overview: { health, pullRequests: [pull], inProgress: [job] },
   setup: { checks: [{ id: 'gh', status: 'pass', text: 'gh: logged in' }] },
+  health: healthOf(checkOf('queue-depth', 'ok', 2, 30)),
   tasks: [{ ...task, outcome: 'merged' }],
   steps: { steps: [] },
   thresholds,
@@ -94,6 +119,12 @@ const troubled: AttentionReads = {
       { id: 'ruleset:acme/app', status: 'fail', text: 'no ruleset on main' },
     ],
   },
+  health: healthOf(
+    checkOf('watcher-alive', 'fail', 0, 1),
+    checkOf('leftover-containers', 'fail', 3, 0),
+    checkOf('queue-depth', 'warn', 40, 30),
+    checkOf('merges-per-day', 'ok', 4, 1),
+  ),
   tasks: [
     { ...task, issue: null, pr: 30, outcome: 'timed out' },
     { ...task, outcome: 'merged' },
@@ -140,6 +171,7 @@ describe('attention items', () => {
         severity: 'error',
         params: { check: 'ruleset:acme/app', detail: 'no ruleset on main' },
       },
+      healthRow('error', 'leftover-containers', '3', '0'),
       {
         code: 'attention.pull-needs-owner',
         severity: 'warning',
@@ -152,14 +184,17 @@ describe('attention items', () => {
       },
       { code: 'attention.owner-step', severity: 'warning', params: { step: 'login', reason: 'gh is logged out' } },
       { code: 'attention.check-warned', severity: 'warning', params: { check: 'disk', detail: 'free disk 30 GiB' } },
+      healthRow('warning', 'queue-depth', '40', '30'),
       { code: 'attention.job-capped', severity: 'warning', params: { job: 'job-2', at: 'acme/app #15 #16' } },
     ]);
     expect(attentionVerdict(troubled, items, false)).toEqual({
       code: 'attention.verdict',
-      params: { problems: 3, waiting: 5, complete: true },
+      params: { problems: 4, waiting: 6, complete: true },
     });
   });
+});
 
+describe('attention verdicts', () => {
   it('gives All clear for reads without a problem, and no verdict of all clear while a read is missing', () => {
     expect(attentionItems(calm, NOW)).toEqual([]);
     expect(attentionVerdict(calm, [], false)).toEqual({ code: 'attention.clear', params: {} });
@@ -178,7 +213,7 @@ describe('attention items', () => {
     const partial = { ...troubled, thresholds: null };
     expect(attentionVerdict(partial, attentionItems(partial, NOW), false)).toEqual({
       code: 'attention.verdict',
-      params: { problems: 2, waiting: 5, complete: false },
+      params: { problems: 3, waiting: 6, complete: false },
     });
   });
 });
@@ -343,5 +378,17 @@ describe('the choices rows', () => {
     expect(attentionItems({ ...reads, marks: seen }, NOW)).toEqual([
       { code: 'attention.choices-critical', severity: 'error', params: { count: 1 } },
     ]);
+  });
+});
+
+const seen = (at: string) => [{ id: 'health:leftover-containers', state: 'seen' as const, at }];
+
+describe('health entries', () => {
+  it('makes a failed check an entry that a mark covers until its status changes', () => {
+    const [item] = attentionItems({ ...calm, health: healthOf(checkOf('leftover-containers', 'fail', 3, 0)) }, NOW);
+    const entry = entryOf(item, { overview: null, tasks: null, runs: null });
+    expect(entry).toEqual({ id: 'health:leftover-containers', event: SINCE });
+    expect(entryState(entry, seen('2026-12-20T13:00:00.000Z'))).toBe('seen');
+    expect(entryState(entry, seen('2026-12-20T11:00:00.000Z'))).toBe('new');
   });
 });

@@ -30,6 +30,7 @@ export {
   resources,
   resourcesPast,
   runCliFix,
+  healthReport,
   setupChecks,
   usageReport,
   accountsReport,

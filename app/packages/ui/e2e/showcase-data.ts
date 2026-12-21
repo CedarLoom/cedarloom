@@ -21,6 +21,7 @@ import {
   RubricScores,
   RunListResult,
   SettingsRead,
+  HealthReport,
   SetupChecks,
   WatchedRepos,
   StartQueueResult,
@@ -212,6 +213,22 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/overview': WatcherOverviewResult.parse(overview),
   'GET /api/queue': StartQueueResult.parse(queue),
   'GET /api/todo': OwnerStepsResult.parse(todo),
+  'GET /api/health': HealthReport.parse({
+    schema_version: 1,
+    at: '2026-12-20T10:00:00.000Z',
+    checks: [
+      {
+        id: 'watcher-alive',
+        area: 'watcher',
+        status: 'ok',
+        value: 'running',
+        threshold: 'running',
+        command: 'cedarloom status',
+        since: '2026-12-20T08:00:00.000Z',
+        fix: null,
+      },
+    ],
+  }),
   'GET /api/setup': SetupChecks.parse({
     checks: [
       { id: 'plugin', status: 'pass', text: 'cedarloom plugin installed' },

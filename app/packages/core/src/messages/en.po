@@ -396,6 +396,10 @@ msgid "attention.check-warned"
 msgstr "The check {check} warns: {detail}"
 
 #. js-lingui-explicit-id
+msgid "attention.health"
+msgstr "The health check {check} reads {value}, against {threshold}."
+
+#. js-lingui-explicit-id
 msgid "attention.job-capped"
 msgstr "The job {job} on {at} stopped at its usage cap."
 
