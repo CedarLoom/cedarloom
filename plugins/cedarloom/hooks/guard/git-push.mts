@@ -18,9 +18,14 @@ export function folder(path: string) {
   session = path;
   known.clear();
 }
-// The folder git works in for the options before the subcommand: each -C moves it, as git does.
+// The folder git works in for the options before the subcommand: each -C, --git-dir and --work-tree moves the lookup there, as git
+// reads the repository from it.
 export function repositoryFolder(options: string[]) {
-  return options.reduce((dir, a, i) => (options[i - 1] === '-C' ? resolve(dir, a) : dir), session);
+  return options.reduce((dir, a, i) => {
+    if (/^(-C|--git-dir|--work-tree)$/.test(options[i - 1] ?? '')) return resolve(dir, a);
+    const [, value] = /^--(?:git-dir|work-tree)=(.*)$/.exec(a) ?? [];
+    return value === undefined ? dir : resolve(dir, value);
+  }, session);
 }
 // Whether the repository in dir has a local tag of that name; false where it cannot tell (no repository, no git, a word the shell fills in).
 function isTag(name: string, dir: string) {

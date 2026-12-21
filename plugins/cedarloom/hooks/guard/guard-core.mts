@@ -743,10 +743,11 @@ function gitCategory(args: string[], command: string) {
   if (args.slice(0, i).some((a, k) => args[k - 1] === '-c' && filled(a))) return GIT_ALIAS;
   if (sub.startsWith('credential') && (rest.includes(sub === 'credential' ? 'fill' : 'get') || rest.some(filled))) return TOKEN;
   // A push of a tag is a release, as gh release create is; a tag the call does not name as one tag is judged without one. A -c setting
-  // that makes every push follow tags or sets a remote's refspecs names none either.
+  // that makes every push follow tags or sets a remote's refspecs or mirror names none either. fresh: the command makes tags first.
   const options = args.slice(0, i);
-  const configured = options.some((a, k) => options[k - 1] === '-c' && /^(push\.followtags|remote\..*\.push)=/i.test(a));
-  const pushed = sub === 'push' ? pushedTags(rest, repositoryFolder(options), /\bgit\b[^;&|\n]*?\s(?:tag|fetch|pull|clone)(?:\s|$)/.test(command)) ?? (configured ? { tags: [], unread: true } : null) : null;
+  const configured = options.some((a, k) => /^(push\.followtags|remote\..*\.(push|mirror))(=|$)/i.test(a) && options[k - 1] === '-c') || options.some((a, k) => /^(push\.followtags|remote\..*\.(push|mirror))=/i.test(options[k - 1] === '--config-env' ? a : a.startsWith('--config-env=') ? a.slice(13) : ''));
+  const fresh = /\bgit(?:\s+(?:-[Cc]\s+\S+|--[\w-]+(?:=\S*)?))*\s+(?:(?:tag|clone)(?:\s|$)|(?:fetch|pull)\s[^;&|\n]*(?:--tags?|-t)(?:\s|$))/.test(command);
+  const pushed = sub === 'push' ? pushedTags(rest, repositoryFolder(options), fresh) ?? (configured ? { tags: [], unread: true } : null) : null;
   return pushed && [...pushed.tags, ...(pushed.unread ? [undefined] : [])].some((tag) => held(RELEASE, tag)) ? RELEASE : null;
 }
 
