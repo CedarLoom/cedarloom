@@ -5,6 +5,7 @@ import { closeSync, openSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { running as workerRuns, startTime } from '../core/lock.mts';
+import { signalGroup } from '../core/process-group.mts';
 import { AGENTS, type Agent } from '../providers/agent/contract.mts';
 import { budget } from '../core/registry.mts';
 import { burn, parseUsageSamples } from '../shared/account-usage.mts';
@@ -145,7 +146,7 @@ const EXIT = /^leftover run exit (-?\d+)$/;
 export function stopLeftover(why: string): string | null {
   const run = readJson<{ run?: LeftoverRun }>(LEFTOVER, {}).run;
   if (!run || !workerRuns(run)) return null;
-  try { process.kill(-run.pid, 'SIGTERM'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e; }
+  signalGroup(run.pid, 'SIGTERM');
   return `the ${run.kind} run ${run.pid} stopped: ${why}`;
 }
 // The leftover runs (leftover.mts): once no start of this poll waits for the host limit (hostWaits), one bench run of the user's

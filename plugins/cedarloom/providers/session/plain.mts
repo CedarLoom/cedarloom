@@ -1,7 +1,7 @@
 // The plain session provider (docs/providers/session.md#the-plain-provider): runs one headless worker per job (`claude -p`, `codex exec` or `agy -p`) in a
 // detached git worktree, with no app of its own.
 // The terminal provider (terminal.mts) shares its worktree setup and cleanup, exported here; the worker's files, processes and
-// containers every provider shares are in worker-files.mts, process.mts and containers.mts.
+// containers every provider shares are in worker-files.mts, process.mts (job records), core/process-group.mts and containers.mts.
 // Usage: node plain.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] [--worktree <path>] --brief-file <path> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--account <n>] --sandbox none|srt|podman|docker [--worktrees-beside-clone] [--read <folder>]... | regenerate --repo <path> --branch <name> --merge <commit> --spec-file <path> [--worktrees-beside-clone] | status <job> | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>]
 // | continue <job> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--account <n>] --sandbox none|srt|podman|docker [--brief-file <path>]
 // (run <output file> <cli> <worker> <sandbox> <sandbox job> [<account>]: the job's own process, which start launches)
@@ -31,7 +31,8 @@ import { removeAppToken, writeAppToken } from '../sandbox/srt.mts';
 import { apiBase, appSync, mintInChild, normalizeHost } from '../tracker/github/app.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 import type { Capabilities, RegenerateSpec, SessionLink, Status } from './contract.mts';
-import { groupAlive, JOB_ID, othersInGroup, readJob, signalGroup, writeJob } from './process.mts';
+import { groupAlive, othersInGroup, signalGroup } from '../../core/process-group.mts';
+import { JOB_ID, readJob, writeJob } from './process.mts';
 import { createdSince, engine, firstLine, jobContainers, removeContainers, stopContainers } from './containers.mts';
 import { BRIEF, clearRun, EXCLUDED, PROMPT, readBrief, readResult, RESULT, writeBrief, type Result } from './worker-files.mts';
 

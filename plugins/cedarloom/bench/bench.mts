@@ -19,7 +19,7 @@
 //        node bench.mts screen [<suite name or file>]
 //        node bench.mts promote [<suite name or file>] [--json]
 //        node bench.mts report [<suite>] [--since <n>m|h|d | <date>] [--latest]
-import { execFile, execFileSync, spawn } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { writeFileAtomic } from '../shared/atomic-write.mts';
 import { appendFileSync, closeSync, existsSync, constants, fstatSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -28,6 +28,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
+import { runGroup } from '../core/process-group.mts';
 import { accountHash } from '../monitor/account.mts';
 import { CHILD_ARGS, judgeOf, runChild, type Candidate, type Judge } from '../monitor/score.mts';
 import { agent, runs, AGENTS, workerOf, type Worker, type Agent } from '../providers/agent/contract.mts';
@@ -742,18 +743,15 @@ const sumOf = (s: Tokens, t: Tokens): Tokens => ({ input_tokens: s.input_tokens 
 const SIGNED_OUT = /\b(?:Not logged in|Invalid API key|OAuth token has expired|Please run \/login)\b/i;
 
 // Runs claude in clone and counts its tokens as its output streams them for the cap, and by the result's usage once it ends: its assistant messages, each once by its id, subagents' too.
-// Past cap, after timeoutMs, or when stop is called, its process group is killed. error: the text of an error result, or why there
+// Past cap, after timeoutMs, when stop is called, or once it ends, its process group is killed. error: the text of an error result, or why there
 // was no result.
 async function work(argv: string[], clone: string, env: Env, cap: number, timeoutMs: number, onStop: (stop: () => void) => void, keep: boolean) {
-  const child = spawn(requireProgram('claude'), argv, { cwd: clone, env, detached: true, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+  const { child, kill, ended } = runGroup(requireProgram('claude'), argv, { cwd: clone, env, stdio: ['ignore', 'pipe', 'ignore'], timeoutMs });
   const messages = new Map<string, Tokens>();
   let session: string | null = null, result: Doc | null = null, capped = false, timedOut = false, stopped = false, calls = '', transcript = '';
   const tokens = (): Tokens => [...messages.values()].reduce(sumOf, usageOf({}));
-  const kill = () => { try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* it ended */ } };
   onStop(() => { stopped = true; kill(); });
-  const timer = setTimeout(() => { timedOut = true; kill(); }, timeoutMs);
-  const closed = new Promise<string>((done) => { child.on('close', (code, signal) => done(signal ?? `exit ${code}`)); child.on('error', (e) => done(e.message)); });
-  for await (const line of createInterface({ input: child.stdout })) {
+  for await (const line of createInterface({ input: child.stdout! })) {
     if (keep) transcript = (transcript + line + '\n').slice(-TRANSCRIPT_MAX);
     let event: Doc;
     try { event = JSON.parse(line) as Doc; } catch { continue; }
@@ -764,8 +762,9 @@ async function work(argv: string[], clone: string, env: Env, cap: number, timeou
     if (event['type'] === 'assistant' && Array.isArray(message['content'])) for (const b of message['content']) if (isObject(b) && b['type'] === 'tool_use') calls += `${toolText(b['name'], b['input'])}\n`;
     if (!capped && spent(tokens()) > cap) { capped = true; kill(); }
   }
-  const end = await closed;
-  clearTimeout(timer);
+  const exit = await ended;
+  timedOut = exit.timedOut;
+  const end = exit.error?.message ?? exit.signal ?? `exit ${exit.code}`;
   const said = result !== null && result['is_error'] === true ? String(result['result'] ?? '') : '';
   const error = capped || timedOut ? null : stopped ? 'interrupted' : result === null ? `claude printed no result (${end})` : result['is_error'] === true ? `claude ended with an error: ${escaped(said.split('\n')[0] ?? '')}` : null;
   const halt = error === null || stopped ? false : agent('claude').limitOf(JSON.stringify(result), Date.now()) !== null || SIGNED_OUT.test(said);
@@ -792,20 +791,17 @@ async function scanned(a: Agent, clone: string, since: string, env: Env): Promis
 }
 
 // Runs a Codex or Antigravity worker w on prompt in clone, with the print arguments the plain provider gives it, and reads its tokens
-// with the usage scan every SCAN_MS and once at its end. Past cap, after timeoutMs, or when stop is called, its process group is
+// with the usage scan every SCAN_MS and once at its end. Past cap, after timeoutMs, when stop is called, or once it ends, its process group is
 // killed. error: its usage limit, an exit other than 0, or tokens the scan could not read.
 async function workOn(w: Worker, prompt: string, clone: string, env: Env, cap: number, timeoutMs: number, onStop: (stop: () => void) => void) {
   const since = new Date().toISOString();
-  const child = spawn(requireProgram(agent(w.agent).program), agent(w.agent).args(w, 'print', prompt), { cwd: clone, env, detached: true, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+  const { child, kill, ended } = runGroup(requireProgram(agent(w.agent).program), agent(w.agent).args(w, 'print', prompt), { cwd: clone, env, stdio: ['ignore', 'pipe', 'ignore'], timeoutMs });
   // The end of its output, where its last events name a usage limit.
   let output = '', capped = false, timedOut = false, stopped = false, busy = false;
   let read: Awaited<ReturnType<typeof scanned>> = 'the usage scan found no session of the run';
-  child.stdout.setEncoding('utf8');
-  child.stdout.on('data', (chunk: string) => { output = (output + chunk).slice(-(1 << 20)); });
-  const kill = () => { try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* it ended */ } };
+  child.stdout!.setEncoding('utf8');
+  child.stdout!.on('data', (chunk: string) => { output = (output + chunk).slice(-(1 << 20)); });
   onStop(() => { stopped = true; kill(); });
-  const timer = setTimeout(() => { timedOut = true; kill(); }, timeoutMs);
-  const closed = new Promise<string>((done) => { child.on('close', (code, signal) => done(signal ?? `exit ${code}`)); child.on('error', (e) => done(e.message)); });
   const poll = setInterval(() => {
     if (busy) return;
     busy = true;
@@ -816,8 +812,9 @@ async function workOn(w: Worker, prompt: string, clone: string, env: Env, cap: n
       if (!capped && spent(r) > cap) { capped = true; kill(); }
     });
   }, SCAN_MS);
-  const end = await closed;
-  clearTimeout(timer);
+  const result = await ended;
+  timedOut = result.timedOut;
+  const end = result.error?.message ?? result.signal ?? `exit ${result.code}`;
   clearInterval(poll);
   // An interrupted run records nothing, so it reads no more.
   const last = stopped ? read : await scanned(w.agent, clone, since, env);
@@ -839,25 +836,17 @@ async function workOn(w: Worker, prompt: string, clone: string, env: Env, cap: n
 const CHECK_LINES = 200;
 type Checked = { code: number | null; tail: string };
 function check(command: string, clone: string, env: Env, onStop: (stop: () => void) => void): Promise<Checked> {
-  return new Promise((done) => {
-    const folder = mkdtempSync(join(tmpdir(), 'cedarloom-check-'));
-    const file = join(folder, 'output');
-    const out = openSync(file, 'w', 0o600);
-    const child = spawn('/bin/sh', ['-c', command], { cwd: clone, env, detached: true, stdio: ['ignore', out, out], windowsHide: true });
-    closeSync(out);
-    const kill = () => { try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* it ended */ } };
-    onStop(kill);
-    const timer = setTimeout(kill, CHECK_MS);
-    const end = (code: number | null) => {
-      clearTimeout(timer);
-      kill();
-      let tail = '';
-      try { tail = readFileSync(file, 'utf8').split('\n').slice(-CHECK_LINES).join('\n'); } catch { /* none read */ }
-      rmSync(folder, { recursive: true, force: true });
-      done({ code, tail });
-    };
-    child.on('close', end);
-    child.on('error', () => end(null));
+  const folder = mkdtempSync(join(tmpdir(), 'cedarloom-check-'));
+  const file = join(folder, 'output');
+  const out = openSync(file, 'w', 0o600);
+  const { kill, ended } = runGroup('/bin/sh', ['-c', command], { cwd: clone, env, stdio: ['ignore', out, out], timeoutMs: CHECK_MS });
+  closeSync(out);
+  onStop(kill);
+  return ended.then(({ code, error }) => {
+    let tail = '';
+    try { tail = readFileSync(file, 'utf8').split('\n').slice(-CHECK_LINES).join('\n'); } catch { /* none read */ }
+    rmSync(folder, { recursive: true, force: true });
+    return { code: error ? null : code, tail };
   });
 }
 
