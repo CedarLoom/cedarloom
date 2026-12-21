@@ -70,7 +70,7 @@ export function isAncestor(git: Git, a: string, b: string): boolean {
 }
 
 // Whether commit a is an ancestor of b; false for a commit this clone does not hold (an old head of a part, rewritten since).
-const isKnownAncestor = (git: Git, a: string, b: string) => { try { return isAncestor(git, a, b); } catch { return false; } };
+const isKnownAncestor = (git: Git, a: string, b: string) => { try { return isAncestor(git, a, b); } catch (e) { if ((e as { status?: number }).status === 128) return false; throw e; } };
 
 // What a part (head) needs to be rebased onto, or null for nothing. lower: the part below it as the provider reads it now (its state, and
 // its head: the last one a merged part had); tip: the default branch's tip; seen: the heads the part below it had before, newest first,
@@ -78,7 +78,7 @@ const isKnownAncestor = (git: Git, a: string, b: string) => { try { return isAnc
 // part goes onto it, leaving the commits of the lower head it was built on (`git rebase --onto <lower tip> <that head>`: the newest of seen
 // the part holds). A merged lower part was squashed, so the part still holds its original commits: they leave, the part goes onto the
 // default branch's tip the same way. A lower part closed unmerged leaves the stack broken: throws.
-export function restackOnto(git: Git, head: string, lower: { number: number; state: string; head: string }, tip: string, seen: string[] = []): { onto: string; from?: string } | null {
+export function restackOnto(git: Git, head: string, lower: { number: number; state: string; head: string }, tip: string, seen: string[]): { onto: string; from?: string } | null {
   const from = [lower.head, ...seen].find((h) => isKnownAncestor(git, h, head));
   if (lower.state === 'OPEN') return isAncestor(git, lower.head, head) ? null : { onto: lower.head, ...(from === undefined ? {} : { from }) };
   // A merge commit or a fast-forward left the part's lower commits on the default branch: nothing to take out.

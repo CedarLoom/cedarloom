@@ -101,7 +101,7 @@ void test('a part is rebased onto the lower part that moved, keeping only its ow
   const fixed = commit('lower.txt', '1\n2\n', 'lower fix');
   git(clone, 'push', '--quiet', 'origin', 'lower');
   const git2 = hookFreeGit(clone);
-  const target = restackOnto(git2, own, { number: 1, state: 'OPEN', head: fixed }, 'unused');
+  const target = restackOnto(git2, own, { number: 1, state: 'OPEN', head: fixed }, 'unused', []);
   assert.deepEqual(target, { onto: fixed });
   const pushed = restack(clone, { branch: 'upper', head: own, onto: fixed, sign: false }, () => {});
   assert.equal(typeof pushed, 'string');
@@ -109,7 +109,7 @@ void test('a part is rebased onto the lower part that moved, keeping only its ow
   assert.equal(git(origin, 'rev-parse', `${String(pushed)}^`), fixed);
   assert.equal(git(origin, 'log', '--format=%s', `${fixed}..upper`), 'upper 1');
   // Rebased, it holds the lower tip: nothing more to do.
-  assert.equal(restackOnto(git2, String(pushed), { number: 1, state: 'OPEN', head: fixed }, 'unused'), null);
+  assert.equal(restackOnto(git2, String(pushed), { number: 1, state: 'OPEN', head: fixed }, 'unused', []), null);
 });
 
 void test('after the lower part squash-merged, the part leaves its original commits and goes onto the default branch', (t) => {
@@ -127,7 +127,7 @@ void test('after the lower part squash-merged, the part leaves its original comm
   git(clone, 'commit', '--quiet', '-m', 'lower (#1)');
   git(clone, 'push', '--quiet', 'origin', 'main');
   const tip = git(clone, 'rev-parse', 'main');
-  const target = restackOnto(hookFreeGit(clone), own, { number: 1, state: 'MERGED', head: lowerHead }, tip);
+  const target = restackOnto(hookFreeGit(clone), own, { number: 1, state: 'MERGED', head: lowerHead }, tip, []);
   assert.deepEqual(target, { onto: tip, from: lowerHead });
   const pushed = restack(clone, { branch: 'upper', head: own, ...target, sign: false }, () => {});
   assert.equal(git(origin, 'log', '--format=%s', 'upper'), ['upper 1', 'lower (#1)', 'base'].join('\n'));
@@ -135,7 +135,7 @@ void test('after the lower part squash-merged, the part leaves its original comm
 });
 
 void test('a lower part closed without merging breaks the stack', () => {
-  assert.throws(() => restackOnto(() => '', 'a'.repeat(40), { number: 4, state: 'CLOSED', head: 'b'.repeat(40) }, 'c'.repeat(40)), /#4, closed without merging/);
+  assert.throws(() => restackOnto(() => '', 'a'.repeat(40), { number: 4, state: 'CLOSED', head: 'b'.repeat(40) }, 'c'.repeat(40), []), /#4, closed without merging/);
 });
 
 void test('a rebase that conflicts pushes nothing, leaves the branch as it was and names the files', (t) => {
