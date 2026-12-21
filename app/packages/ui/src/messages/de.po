@@ -2544,6 +2544,30 @@ msgid "ui.projects.tree"
 msgstr "{tree, select, clean {Sauber} other {Nicht committet}}"
 
 #. js-lingui-explicit-id
+msgid "ui.projects.sync"
+msgstr "{sync, select, synced {Abgeglichen} behind {{behind} zurück} ahead {{ahead} voraus} diverged {{behind} zurück, {ahead} voraus} detached {Losgelöster HEAD} other {Kein Upstream}}"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.fetched"
+msgstr "Zurück und voraus zählen nach dem letzten Fetch des Clones"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.clone-branch"
+msgstr "Branch des Clones"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.default-branch"
+msgstr "Standardbranch"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.unreleased"
+msgstr "{count, plural, one {# unveröffentlichter Commit} other {# unveröffentlichte Commits}}"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.tree"
+msgstr "{tree, select, clean {Sauber} other {Nicht committet}}"
+
+#. js-lingui-explicit-id
 msgid "ui.projects.empty"
 msgstr "Der Watcher beobachtet noch kein Repository."
 
