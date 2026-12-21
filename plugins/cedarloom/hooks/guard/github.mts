@@ -6,7 +6,7 @@ import { isAbsolute, resolve } from 'node:path';
 import { ownerOnlyLabel, removalOkFor, riskLabel, type OwnerLabels } from '../../core/config.mts';
 import { issueRisk, RISKS } from '../../core/flow.mts';
 import { gitProgram, program as onPath } from '../../core/git.mts';
-import { ADMIN, BODY, DISPATCH, FILLED, filledWrite, headerMethods, LABEL, withOverride, MERGE, PATH_UNREAD, RELEASE, REMOVAL, TOKEN, UNREAD, held } from './categories.mts';
+import { ADMIN, BODY, DISPATCH, FILLED, filledWrite, headerMethods, LABEL, withOverride, MERGE, PATH_UNREAD, READY, RELEASE, REMOVAL, TOKEN, UNREAD, held } from './categories.mts';
 
 // The mutation fields of a GraphQL text: a name counts anywhere in a text that also holds the word mutation, so no comma, comment
 // or fragment before its arguments hides it. Each test scans the text once.
@@ -103,12 +103,17 @@ function ghRequest(args: string[]): ApiRequest {
 export function apiCategory(request: ApiRequest, command: string, allow: boolean) {
   return routeCategory(request, command, allow) ?? (filledWrite(request.method, request.endpoint) ? PATH_UNREAD : null);
 }
-function routeCategory({ method, endpoint, fields, input, unread, own: text }: ApiRequest, command: string, allow: boolean) {
-  // No #fragment is sent; GitHub Enterprise Server serves REST at /api/v3, GraphQL at /api/graphql and uploads at /api/uploads.
-  // Each part decoded as GitHub reads it, so %36 is 6; repositories/<id>/ serves what repos/<owner>/<repo>/ does.
+// The parts of an endpoint as GitHub reads its path: no host, query or fragment, each decoded and in lower case, repositories/<id>/ as repos/<owner>/<repo>/ with both blank.
+function pathParts(endpoint: string) {
   const parts = endpoint.replaceAll(FILLED, '').toLowerCase().replace(/^https?:\/\/[^/]+/, '').split(/[?#]/)[0]?.split('/').filter(Boolean).map(decoded) ?? [];
   if (parts[0] === 'api' && (parts[1] === 'v3' || parts[1] === 'uploads')) parts.splice(0, 2);
   if (parts[0] === 'repositories' && parts.length > 1) parts.splice(0, 2, 'repos', '', '');
+  return parts;
+}
+function routeCategory({ method, endpoint, fields, input, unread, own: text }: ApiRequest, command: string, allow: boolean) {
+  // No #fragment is sent; GitHub Enterprise Server serves REST at /api/v3, GraphQL at /api/graphql and uploads at /api/uploads.
+  // Each part decoded as GitHub reads it, so %36 is 6; repositories/<id>/ serves what repos/<owner>/<repo>/ does.
+  const parts = pathParts(endpoint);
   // An issue's part: any but a word, as GitHub reads 6x, +6 and 6.json as issue 6, and one the shell fills in.
   const item = (part: string | undefined) => part !== undefined && (!/^[a-z_-]+$/.test(part) || endpoint.includes(FILLED));
   if (parts[0] === 'api' && parts[1] === 'graphql') parts.splice(0, 1);
@@ -142,6 +147,7 @@ function routeCategory({ method, endpoint, fields, input, unread, own: text }: A
     // A new issue's labels from --input go unread: closing an issue a session just filed removes nothing of the owner's, and a plan
     // filed already accepted is not run (plan.mts acceptPlan).
     if ((parts.length === 4 || issue || parts[5] === 'labels') && ((input && parts.length > 4) || ownerLabel(sent.map((f) => f.value)))) return LABEL;
+    if ((parts.length === 4 || issue || parts[5] === 'labels') && readyLabel(sent.map((f) => f.value))) return READY;
   }
   if (parts[0] === 'user') return ADMIN;
   if (parts[0] === 'orgs') return parts.length === 2 || parts.some((p) => ORG_PARTS.has(p)) ? ADMIN : null;
@@ -149,6 +155,7 @@ function routeCategory({ method, endpoint, fields, input, unread, own: text }: A
   const [first, second, third] = parts.slice(3);
   // A label renamed to an owner's label puts it on every issue and pull request that carries the label.
   if (first === 'labels' && second !== undefined && (input || ownerLabel(fields.filter((f) => f.startsWith('new_name=')).map((f) => f.slice('new_name='.length))))) return LABEL;
+  if (first === 'labels' && second !== undefined && readyLabel(fields.filter((f) => f.startsWith('new_name=')).map((f) => f.slice('new_name='.length)))) return READY;
   if ((first === 'pulls' && third === 'merge') || first === 'merges' || (first === 'pulls' && parts.includes('dismissals'))) return MERGE;
   if ((first === 'releases' && second !== 'generate-notes') && held(RELEASE)) return RELEASE;
   if ((first === 'dispatches' || (first === 'actions' && second === 'workflows' && parts.at(-1) === 'dispatches')) && held(DISPATCH)) return DISPATCH;
@@ -211,6 +218,11 @@ export const ownerLabel = (values: string[]) => values.some((v) => v.replaceAll(
   // A name the shell fills in may be any label.
   return /[$`]/.test(n) || (owners === null ? n !== '' : ownerOnlyLabel(owners, n));
 }));
+// Whether label values (each a comma-separated list) name the ready label, which a session adds only where actions.ready passes it. The
+// owner's labels are read here: while they are not, every label counts as one (ownerLabel) and the call is refused before.
+export const readyLabel = (values: string[]) => owners !== null && values.some((v) => v.toLowerCase().split(',').some((name) => owners!.ready.includes(name.trim())));
+// The ready label's names in lower case.
+export const readyNames = () => owners?.ready ?? [];
 // Whether label values name a risk label, which a session may not remove, or a name the shell fills in ($, a backtick or FILLED).
 export const riskLabelIn = (values: string[]) => values.some((v) => v.toLowerCase().split(',').some((name) => {
   const n = name.trim();
@@ -227,11 +239,20 @@ export const holdsOwnerLabel = (text: string) => {
 // Whether a gh issue or pr call adds an owner's label (edit --add-label, create -l/--label) or removes a risk label (edit --remove-label).
 const addsOwnerLabel = (sub: string | undefined, rest: string[]) => (sub === 'edit' && (ownerLabel(optionValues(rest, '', 'add-label')) || riskLabelIn(optionValues(rest, '', 'remove-label')))) || (sub === 'create' && ownerLabel(optionValues(rest, 'l', 'label')));
 
+// The labels a gh issue call adds: edit --add-label, create -l/--label.
+const addedLabels = (sub: string | undefined, rest: string[]) => (sub === 'edit' ? optionValues(rest, '', 'add-label') : sub === 'create' ? optionValues(rest, 'l', 'label') : []);
+
 // The category of a gh issue call, or null: an owner's label added (ownerLabel); unless allow (actions.removals) holds, also a close with
-// a reason other than completed or as a duplicate, a delete and a body edit.
+// a reason other than completed or as a duplicate, a delete and a body edit; then the ready label added (readyLabel).
 function issueCategory(sub: string | undefined, rest: string[], allow: boolean) {
   if (addsOwnerLabel(sub, rest)) return LABEL;
-  if (allow) return null;
+  if (!allow) {
+    const removal = removalCategory(sub, rest);
+    if (removal) return removal;
+  }
+  return readyLabel(addedLabels(sub, rest)) ? READY : null;
+}
+function removalCategory(sub: string | undefined, rest: string[]) {
   if (sub === 'close' && (optionValues(rest, 'r', 'reason').some((r) => r.toLowerCase().replace(/[_-]/g, ' ') !== 'completed') || optionValues(rest, '', 'duplicate-of').length)) return REMOVAL;
   if (sub === 'delete') return REMOVAL;
   if (sub === 'edit' && (optionValues(rest, 'b', 'body').length || optionValues(rest, 'F', 'body-file').length)) return BODY;
@@ -248,6 +269,7 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, command: s
   if (group === 'pr' && sub === 'merge') return MERGE;
   if (group === 'pr' && addsOwnerLabel(sub, rest)) return LABEL;
   if (group === 'label' && sub === 'edit' && ownerLabel(optionValues(rest, 'n', 'name'))) return LABEL;
+  if (group === 'label' && sub === 'edit' && readyLabel(optionValues(rest, 'n', 'name'))) return READY;
   // A risk label deleted or renamed leaves every issue and pull request that carries it.
   if (group === 'label' && ['edit', 'delete'].includes(sub ?? '') && riskLabelIn([third ?? FILLED])) return LABEL;
   if ((group === 'release' && ['create', 'new', 'edit', 'delete', 'upload', 'delete-asset'].includes(sub ?? '')) && held(RELEASE)) return RELEASE;
@@ -263,6 +285,35 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, command: s
 // -R/--repo value, and one that reads the call as gh finds the subcommand, so no option value before it hides it.
 export function ghCategory(args: string[], command: string, allow: boolean) {
   return judge(positionals(args, false), command, allow) ?? judge(positionals(args, true), command, allow);
+}
+
+// An issue as gh reads its argument: a number, #number or an issue URL (with its repository).
+const issueRef = (text: string): { repo: string | null; n: string } | null => {
+  const [, n] = /^#?([1-9]\d*)$/.exec(text) ?? [];
+  if (n) return { repo: null, n };
+  const [, repo, number] = /^https?:\/\/[^/]+\/([\w.-]+\/[\w.-]+)\/issues\/([1-9]\d*)\/?$/.exec(text) ?? [];
+  return repo && number ? { repo: repo.toLowerCase(), n: number } : null;
+};
+// The issues a gh call that adds the ready label names, and the labels it adds: gh issue edit's and create's by -R/--repo and the
+// numbers and URLs it names (each reading of the words, so an option's value read as a number only adds an issue to check), gh api's by
+// its endpoint. A repository (else the checkout's origin, for gh issue) or number the call does not show is null; created: a new issue.
+export function ghReadyCall(args: string[], origin: string | undefined): { refs: { repo: string | null; n: string | null; created: boolean }[]; added: string[] } {
+  const readings = [positionals(args, false), positionals(args, true)];
+  const { words: [group, sub], rest } = readings[0]!;
+  const names = (values: string[]) => values.flatMap((v) => v.replaceAll(FILLED, '').split(',')).map((n) => n.trim()).filter(Boolean);
+  if (group === 'api') {
+    const { endpoint, fields } = ghRequest(rest);
+    const parts = pathParts(endpoint);
+    const repo = parts[0] === 'repos' && parts[1] && parts[2] ? `${parts[1]}/${parts[2]}` : null;
+    const labels = fields.filter((f) => /^labels(\[\])?=/.test(f)).map((f) => f.slice(f.indexOf('=') + 1));
+    const created = parts.length === 4;
+    return { refs: [{ repo, n: /^[1-9]\d*$/.test(parts[4] ?? '') ? parts[4]! : null, created }], added: names(labels.length ? labels : fields.map((f) => f.slice(f.indexOf('=') + 1))) };
+  }
+  const repo = readings.flatMap((r) => optionValues(r.rest, 'R', 'repo'))[0]?.toLowerCase() ?? origin?.toLowerCase() ?? null;
+  const issues = readings.flatMap((r) => r.words.slice(2).flatMap((w) => issueRef(w) ?? []));
+  const created = sub === 'create';
+  const refs = created || !issues.length ? [{ repo, n: null, created }] : issues.map((i) => ({ repo: i.repo ?? repo, n: i.n, created }));
+  return { refs: refs.filter((r, i) => refs.findIndex((o) => o.repo === r.repo && o.n === r.n) === i), added: names(addedLabels(sub, rest)) };
 }
 
 // The one dispatch that passes, as a whole tool command: nothing before gh, no other option and no character a shell expands, so the

@@ -115,6 +115,30 @@ test('issue cli: runIssue enforces guard rules, owner labels, split parent check
   }
 });
 
+test('issue cli: the ready label passes where actions.ready answers other than ask at the issue\'s class', () => {
+  const issues = { 5: ['cl:risk:routine'], 6: ['cl:risk:critical'] };
+  const provider = () => ({ name: 'github', issues: { view: (repo, n) => ({ state: 'OPEN', stateReason: null, title: 'T', body: '', labels: (issues[n] ?? []).map((name) => ({ name })), milestone: null, createdAt: '', updatedAt: '' }), edit: () => {}, create: () => 'https://github.com/o/r/issues/9', id: () => 'id' } });
+  const owners = { removalOk: [], planAccepted: [], uncapped: [], ready: ['cl:ready-for-agent'], model: [], effort: [], vendor: [], risk: ['cl:risk'] };
+  const seen = [];
+  const policy = { guard: true, passes: () => false, owners, ready: (thing, risk) => { seen.push([thing, risk]); return { answer: risk === 'critical' ? 'ask' : 'notify', level: 'critical' }; } };
+  const state = mkdtempSync(join(tmpdir(), 'issue-cli-ready-'));
+  const env = { ...process.env, XDG_STATE_HOME: state };
+  try {
+    assert.equal(runIssue(['edit', 'o/r#5', '--add-label', 'cl:ready-for-agent'], { provider, guardPolicy: policy, env, print: () => {} }), 0);
+    assert.deepEqual(seen, [[{ repo: 'o/r', label: ['cl:risk:routine', 'cl:ready-for-agent'] }, 'routine']]);
+    assert.throws(() => runIssue(['edit', 'o/r#6', '--add-label', 'cl:ready-for-agent'], { provider, guardPolicy: policy, env }), /refused by guard: the ready label needs actions\.ready/);
+    assert.throws(() => runIssue(['edit', 'o/r#7', '--add-label', 'cl:ready-for-agent'], { provider, guardPolicy: policy, env }), /refused by guard/);
+    const file = join(state, 'a.md');
+    writeFileSync(file, '# Part\n\nBody\n');
+    assert.throws(() => runIssue(['split', 'o/r#5', file, '--label', 'cl:ready-for-agent'], { provider, guardPolicy: policy, env }), /refused by guard/);
+    // Without a ready policy the label asks.
+    assert.throws(() => runIssue(['edit', 'o/r#5', '--add-label', 'cl:ready-for-agent'], { provider, guardPolicy: { ...policy, ready: undefined }, env }), /refused by guard/);
+    assert.equal(runIssue(['edit', 'o/r#5', '--add-label', 'bug'], { provider, guardPolicy: { ...policy, ready: undefined }, env, print: () => {} }), 0);
+  } finally {
+    rmSync(state, { recursive: true, force: true });
+  }
+});
+
 test('guard: PreToolUse refuses owner-only labels on cedarloom issue edit and split', () => {
   const runGuard = (command) => {
     const out = spawnSync(process.execPath, [GUARD], {
