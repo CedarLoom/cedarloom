@@ -409,7 +409,7 @@
     "history.not-revertable": [
       "Die Änderung an ",
       ["target"],
-      " lässt sich hier nicht zurücknehmen: nur die Bearbeitung der Benutzerkonfiguration, und keine, deren Wert ein Geheimnis war oder vorher nicht gesetzt."
+      " lässt sich hier nicht zurücknehmen: nur die Bearbeitung der Benutzerkonfiguration, und keine, deren Wert ein Geheimnis war, vorher nicht gesetzt war oder später erneut geändert wurde."
     ],
     "journal.unreadable": [
       [
