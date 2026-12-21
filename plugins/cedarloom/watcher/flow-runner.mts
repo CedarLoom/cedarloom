@@ -722,7 +722,7 @@ function ensureDecisionRecord(runId: string, state: RunState, tree: string, step
     const plan = dec!.group?.plan ?? parsed.plan;
     recordJson(runId, 'decision-record.json', DECISION_RECORD_KIND, stepId, { path, content, issues, ...(plan === undefined ? {} : { plan }) });
   };
-  if (state.tracker !== null && added.length === 1 && last !== null && last.path === added[0] && last.content === readDecisionBlobAt(git, 'HEAD', added[0]!)) return;
+  if (state.tracker !== null && added.length === 1 && last !== null && last.path === added[0] && last.content === readDecisionBlobAt(git, 'HEAD', added[0])) return;
   if (state.tracker === null && added.length) {
     const content = readDecisionBlobAt(git, 'HEAD', added[0]!);
     if (content === null) throw new Error(`${added[0]} is not a valid decision record (symlink or over size limit)`);
