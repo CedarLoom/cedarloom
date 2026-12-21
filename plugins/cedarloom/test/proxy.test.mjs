@@ -186,7 +186,7 @@ case "$*" in *--resume*) mkdir -p .cedarloom && printf '{"pr":null,"summary":"re
 *) echo '{"type":"result","session_id":"596beaa6-1d50-456c-aa11-aa29e85e6bcc"}' ;; esac
 `, { mode: 0o755 });
   symlinkSync(cli, join(root, 'bin', 'gh'));
-  const job = { dir, worktree, plugin: PLUGIN, plugins: [], read: [process.execPath], configHome: join(root, 'config'), domains: [], program: join(pkg, 'dist', 'cli.js'), git: { gh: cli, name: 't', email: 't@example.com' } };
+  const job = { dir, worktree, plugin: PLUGIN, scripts: PLUGIN, plugins: [], read: [process.execPath], configHome: join(root, 'config'), domains: [], program: join(pkg, 'dist', 'cli.js'), git: { gh: cli, name: 't', email: 't@example.com' } };
   const output = openSync(join(dir, 'output.jsonl'), 'a');
   const runner = spawn(process.execPath, [PLAIN, 'run', join(dir, 'output.jsonl'), cli, JSON.stringify({ agent: 'claude', mode: 'auto' }), 'srt', JSON.stringify(job)], { cwd: dir, env: { PATH: '/usr/bin:/bin', HOME: join(root, 'home') }, stdio: ['pipe', output, 'pipe'] });
   closeSync(output);

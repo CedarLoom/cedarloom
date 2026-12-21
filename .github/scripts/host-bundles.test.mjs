@@ -85,6 +85,8 @@ test('a bundle finds the plugin of another host\'s worker in that host\'s instal
     const codex = join(home, '.codex/plugins/cache/cedarloom/cedarloom/1.2.3');
     cpSync(join(out, 'plugins/codex'), codex, { recursive: true });
     assert.equal(hostPlugin('codex', env), codex);
+    writeFileSync(join(codex, 'core/release.json'), JSON.stringify({ version: '1.2.3' }));
+    assert.equal(hostPlugin('codex', env), null);
     mkdirSync(env.OPENCODE_CONFIG_DIR);
     const config = (folder) => writeFileSync(join(env.OPENCODE_CONFIG_DIR, 'opencode.json'), JSON.stringify({ plugins: [folder] }));
     config(join(out, 'plugins/claude-code'));

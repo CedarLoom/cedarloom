@@ -31,7 +31,10 @@ function codexInstall(env: NodeJS.ProcessEnv): string | undefined {
   const cache = join(env['CODEX_HOME'] || join(env['HOME'] || homedir(), '.codex'), 'plugins', 'cache', 'cedarloom', 'cedarloom');
   let versions: string[];
   try { versions = readdirSync(cache); } catch { return undefined; }
-  const newest = versions.filter((v) => /^\d+\.\d+\.\d+/.test(v)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).at(-1);
+  // As the cedarloom command's newest orders them: by the first x.y.z in the name.
+  const numbers = (v: string) => /(\d+)\.(\d+)\.(\d+)/.exec(v)?.slice(1).map(Number) ?? [];
+  const below = (a: number[], b: number[]) => { const i = a.findIndex((n, k) => n !== b[k]); return i >= 0 && (a[i] ?? 0) < (b[i] ?? 0); };
+  const newest = versions.filter((v) => numbers(v).length).sort((a, b) => (below(numbers(a), numbers(b)) ? -1 : 1)).at(-1);
   return newest && join(cache, newest);
 }
 
@@ -45,10 +48,14 @@ function agyInstall(env: NodeJS.ProcessEnv): string | undefined {
   } catch { return undefined; }
 }
 
-/** The plugin folder a worker of agent loads: this one where it serves that host, else that host's install of the plugin, else null.
+// A plugin folder's version (core/release.json), or undefined.
+const versionIn = (folder: string) => { try { return (JSON.parse(readFileSync(join(folder, 'core', 'release.json'), 'utf8')) as { version?: unknown }).version; } catch { return undefined; } };
+
+/** The plugin folder a worker of agent loads: this one where it serves that host, else that host's install of the plugin at this
+ * plugin's version, as the watcher writes the worker's settings and reads its result by this version, else null.
  * OpenCode loads the folder its own config names (opencode.mts hooksOff). */
 export function hostPlugin(agent: Agent, env: NodeJS.ProcessEnv = process.env): string | null {
   if (servesHost(PLUGIN, agent)) return PLUGIN;
   const install = agent === 'claude' ? claudeInstall(env) : agent === 'codex' ? codexInstall(env) : agent === 'antigravity' ? agyInstall(env) : undefined;
-  return install && servesHost(install, agent) ? install : null;
+  return install && servesHost(install, agent) && versionIn(install) === versionIn(PLUGIN) ? install : null;
 }
