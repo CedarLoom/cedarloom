@@ -75,11 +75,12 @@ export type WatchedRepos = z.infer<typeof WatchedRepos>;
 export const CheckState = z.enum(['SUCCESS', 'FAILURE', 'ERROR', 'PENDING', 'EXPECTED']);
 
 /**
- * What GitHub tells of each watched repository that the watcher does not record: its open issues, its latest release, the
- * checks of its default branch's last commit, the default branch's name, the latest merged pull request and the commits of
- * the default branch since the latest release's tag, null where it has none; and from the clone, its commits behind and
- * ahead of its upstream, null without one, the checked-out branch, null when detached, and whether it holds uncommitted changes, the whole null without a clone or
- * Git; a warning when GitHub, or the watch list, answered only in part.
+ * What GitHub tells of each watched repository that the watcher does not record: its open issues, its latest release,
+ * the checks of its default branch's last commit, the default branch's name, the latest merged pull request and the
+ * commits of the default branch since the latest release's tag, null where it has none; and from the clone, the
+ * checked-out branch, null when detached, its commits behind and ahead of its upstream, null without one, and whether
+ * it holds uncommitted changes, the whole null without a clone or Git; a warning when GitHub, or the watch list,
+ * answered only in part.
  */
 export const ProjectStates = z.strictObject({
   projects: z.array(

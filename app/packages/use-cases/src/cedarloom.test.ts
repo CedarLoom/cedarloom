@@ -518,6 +518,8 @@ describe('the projects read', () => {
   });
 });
 
+const filtered: Exec = async (command, args) =>
+  args.includes('config') ? printed('filter.x.clean cmd\n') : dirtyClone(command, args);
 const withoutUpstream = cloneOn('', printed('', 128));
 
 describe('the clone state of a project', () => {
@@ -528,6 +530,10 @@ describe('the clone state of a project', () => {
     const done = await read(clone);
     return done.ok ? done.value.projects[0]?.clone : undefined;
   };
+
+  it('shows no clone whose configuration runs a clean filter', async () => {
+    expect(await cloneOf(filtered)).toBeNull();
+  });
 
   it('shows no clone where git was stopped at its limit', async () => {
     expect(
