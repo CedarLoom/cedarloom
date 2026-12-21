@@ -582,11 +582,14 @@ describe('the event stream', () => {
     const open = await listening(watcher);
     const response = await open();
     expect([response.statusCode, response.headers['content-type']]).toEqual([200, 'text/event-stream']);
-    const sent = until(response, 'event: run.changed\ndata: {"runId":"run-1"}\n\n');
-    // Again every 100 ms until it is sent: macOS starts the watch a moment after the stream opens.
+    const sent = until(response, 'event: run.changed\ndata: {"runId":"run-');
+    // A new run every 100 ms until one is sent: macOS starts the watch a moment after the stream opens, and a folder made
+    // before it is not reported again.
+    let made = 0;
     const write = setInterval(() => {
-      mkdirSync(join(watcher, 'runs', 'run-1'), { recursive: true });
-      appendFileSync(join(watcher, 'runs', 'run-1', 'journal.jsonl'), '{"seq":1}\n');
+      const run = join(watcher, 'runs', `run-${String((made += 1))}`);
+      mkdirSync(run, { recursive: true });
+      appendFileSync(join(run, 'journal.jsonl'), '{"seq":1}\n');
     }, 100);
     onTestFinished(() => clearInterval(write));
     await expect(sent).resolves.toContain('event: run.changed');
