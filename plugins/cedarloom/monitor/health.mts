@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { type Check, type Status } from '../core/health-check.mts';
 import { activeClaims } from '../core/journal.mts';
-import { startTime } from '../core/lock.mts';
+import { startTime, withLock } from '../core/lock.mts';
 import { checkStates } from '../core/merge.mts';
 import { stateFolder } from '../core/state.mts';
 import { parsed, readLog } from '../shared/log.mts';
@@ -50,10 +50,16 @@ const defaults = (): Sources => {
     // shortcut: containers count only while no worker of jobs.json runs, so a job's own never counts; narrow by label once an idle job's containers are listable.
     containers: () => {
       if (liveJobs(folder).length) return [];
+      // Every engine that answers counts: an empty Podman service does not hide the containers of Docker, and a Docker that is a Podman shim lists the same names.
+      const names = new Set<string>();
+      let answered = false;
       for (const engine of ['podman', 'docker']) {
-        try { return execFileSync(engine, ['ps', '--format', '{{.Names}}'], { encoding: 'utf8', timeout: 10_000, stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter(Boolean); } catch { /* the next engine */ }
+        try {
+          for (const name of execFileSync(engine, ['ps', '--format', '{{.Names}}'], { encoding: 'utf8', timeout: 10_000, stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter(Boolean)) names.add(name);
+          answered = true;
+        } catch { /* the next engine */ }
       }
-      return null;
+      return answered ? [...names] : null;
     },
     // shortcut: a CedarLoom process outside the watcher, its workers and the app counts, as resources.mts attributes it.
     orphans: () => {
@@ -118,8 +124,9 @@ export function health(src: Sources = defaults()): Health {
   });
 
   guard('queue', ['oldest-ready-wait', 'stale-claims'], () => {
-    const waiting = (week ?? []).filter((t) => t.phases.queued && !t.phases.claimed && t.outcome === null).map((t) => (now - Date.parse(t.phases.queued!.start)) / HOUR);
-    const oldest = week === null ? null : waiting.length ? Math.max(...waiting) : 0;
+    // Every task that still waits, however long ago it queued: an issue left over a week is the one that matters most.
+    const waiting = (tasks ?? []).filter((t) => t.phases.queued && !t.phases.claimed && t.outcome === null).map((t) => (now - Date.parse(t.phases.queued!.start)) / HOUR);
+    const oldest = tasks === null ? null : waiting.length ? Math.max(...waiting) : 0;
     const claims = Object.values(activeClaims({ env: { ...process.env, XDG_STATE_HOME: dirname(dirname(folder)) } }).claims).filter((c) => now - Date.parse(c.at) > LIMITS.staleClaimHours[0] * HOUR);
     return [
       one('oldest-ready-wait', 'queue', over(oldest, LIMITS.readyWaitHours), oldest === null ? null : round(oldest), `${LIMITS.readyWaitHours[0]} hours`, 'cedarloom queue'),
@@ -172,7 +179,8 @@ export function health(src: Sources = defaults()): Health {
     const repeated = [...failures].toSorted((a, b) => b[1].length - a[1].length)[0];
     return [
       one('log-errors', 'bugs', over(worst ? worst[1].length : 0, LIMITS.logErrors), worst ? worst[1].length : 0, `${LIMITS.logErrors[0]} of one pattern in 24 hours`, 'cedarloom logs --level error --since 24h'),
-      one('repeated-job-failures', 'bugs', over(repeated ? repeated[1].length : 0, LIMITS.repeatedFailures), repeated ? `${repeated[0]}: ${repeated[1].length}` : 0, `${LIMITS.repeatedFailures[0]} of one reason in 7 days`, 'cedarloom tasks --since 7d'),
+      // Without the task history no failure is known, which is no zero.
+      one('repeated-job-failures', 'bugs', week === null ? 'unknown' : over(repeated ? repeated[1].length : 0, LIMITS.repeatedFailures), week === null ? null : repeated ? `${repeated[0]}: ${repeated[1].length}` : 0, `${LIMITS.repeatedFailures[0]} of one reason in 7 days`, 'cedarloom tasks --since 7d'),
     ];
   });
 
@@ -218,8 +226,9 @@ const line = (c: Check) => `${c.status.padEnd(7)} ${c.id.padEnd(28)} ${String(c.
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const { values } = parseArgs({ options: { json: { type: 'boolean' } }, strict: true });
-  const h = health();
+  // One run at a time reads the baseline and writes the next, so overlapping runs agree on each check's since; a state folder that cannot be written costs the next report its since times, not this one.
+  const state = join(stateFolder(), 'watcher');
+  let h: Health;
+  try { mkdirSync(state, { recursive: true, mode: 0o700 }); h = withLock(join(state, 'health.lock'), () => { const r = health(); record(r); return r; }, 30_000); } catch (error) { console.error(`health.json not written: ${(error as Error).message}`); h = health(); }
   console.log(values.json ? JSON.stringify(h, null, 2) : h.checks.map(line).join('\n'));
-  // The report is out: a state folder that cannot be written costs the next report its since times, not this one.
-  try { record(h); } catch (error) { console.error(`health.json not written: ${(error as Error).message}`); }
 }

@@ -1588,8 +1588,13 @@ async function run(level: LogLevel) {
   let pollBegan = Date.now();
   const pollEnded = (failed = false) => {
     pollDone = true;
-    const before = readJson<{ red?: Record<string, { oid: string; since: string }> } | null>(POLL_STATE, null);
-    try { writeJson(POLL_STATE, { at: new Date().toISOString(), ms: Date.now() - pollBegan, red: failed ? before?.red ?? {} : Object.fromEntries([...memory.red].flatMap(([repo, r]) => (r.since === undefined ? [] : [[repo, { oid: r.oid, since: before?.red?.[repo]?.oid === r.oid ? before.red[repo].since : new Date(r.since).toISOString() }]]))) }); } catch (e) { log(`poll.json not written: ${message(e)}`, 'error'); }
+    // A failed poll observed no branch, so it leaves the last record and its time, and health reads the branches as stale in time; a record that cannot be read is logged.
+    try {
+      if (!failed) {
+        const before = readJson<{ red?: Record<string, { oid: string; since: string }> } | null>(POLL_STATE, null);
+        writeJson(POLL_STATE, { at: new Date().toISOString(), ms: Date.now() - pollBegan, red: Object.fromEntries([...memory.red].flatMap(([repo, r]) => (r.since === undefined ? [] : [[repo, { oid: r.oid, since: before?.red?.[repo]?.oid === r.oid ? before.red[repo].since : new Date(r.since).toISOString() }]]))) });
+      }
+    } catch (e) { log(`poll.json not written: ${message(e)}`, 'error'); }
     self.polled = new Date().toISOString();
     try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
     writeNotes();

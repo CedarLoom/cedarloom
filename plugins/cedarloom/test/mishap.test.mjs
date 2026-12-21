@@ -218,10 +218,13 @@ test('health mishap once: a failing health check records one mishap a day howeve
     return r.stdout;
   };
   // No watcher runs in this state, so its watcher-alive check fails.
+  const day = () => new Date().toISOString().slice(0, 10);
+  const first = day();
   for (let i = 0; i < 3; i++) run('detect');
   // The mark of the first run would hide none of it: a run without the mark reads every check again.
   rmSync(join(root, 'state', 'cedarloom', 'watcher', 'mishaps-detected'));
   run('detect');
   const cause = JSON.parse(run('list', '--json')).causes.find((c) => c.slug === 'health-watcher-alive');
-  assert.deepEqual([cause.kind, cause.status, cause.seen], ['failure', 'new', [new Date().toISOString().slice(0, 10)]]);
+  // One line per day: two days only if the runs crossed UTC midnight.
+  assert.deepEqual([cause.kind, cause.status, cause.seen], ['failure', 'new', [...new Set([first, day()])]]);
 });
