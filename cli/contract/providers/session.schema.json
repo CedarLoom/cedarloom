@@ -24,7 +24,7 @@
     "start.output": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["job", "worktree", "branch"],
+      "required": ["job"],
       "properties": {
         "job": { "type": "string", "minLength": 1 },
         "worktree": { "type": "string" },
@@ -34,7 +34,7 @@
     "status.output": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["job", "status", "result"],
+      "required": ["job", "status"],
       "properties": {
         "job": { "type": "string", "minLength": 1 },
         "status": { "enum": ["running", "needs-you", "done", "failed", "stopped"] },
@@ -86,7 +86,7 @@
     "continue.output": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["job", "worktree", "branch"],
+      "required": ["job"],
       "properties": {
         "job": { "type": "string", "minLength": 1 },
         "worktree": { "type": "string" },
