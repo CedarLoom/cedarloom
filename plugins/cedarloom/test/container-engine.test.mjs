@@ -47,7 +47,7 @@ function jobIn(root) {
 
   const checked = box.check([root]);
   assert.ok('program' in checked, JSON.stringify(checked));
-  const job = { dir, worktree, repo: clone, plugin: PLUGIN, plugins: [], read: [], configHome, domains: [], program: checked.program, git: { gh: program('gh'), name: 'Owner', email: 'owner@example.com' } };
+  const job = { dir, worktree, repo: clone, plugin: PLUGIN, plugins: [], read: [], configHome, domains: [], program: checked.program, git: { gh: program('gh'), name: 'Owner', email: 'owner@example.com', provider: 'github', origin: 'https://github.com' } };
   return { box, job, program: checked.program };
 }
 

@@ -310,6 +310,7 @@ export const azureLinks: RepositoryLinks = {
   },
 
   cloneUrl: (repo) => targetOf(repo).repoWeb,
+  origin: () => envConfig().origin,
 
   closingLine: (_repo, n) => `Fixes #${validateId(n, 'work item')}`,
 

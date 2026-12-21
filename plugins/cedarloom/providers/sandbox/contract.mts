@@ -14,10 +14,10 @@ export type Command = { file: string; args: string[]; env: NodeJS.ProcessEnv };
 // (core/config.mts configHome). domains: the user config's sandboxDomains. port: that of the proxy the runner hosts for the job's open
 // network (proxy.mts), when proxied. network: the user config's sandboxNetwork, the engine network a container joins instead of the
 // engine's own. program: the real file of the sandbox's own program, which check found. git: what a sandboxed
-// worker commits and pushes with, none of it a secret: gh, git's credential helper, and the owner's git identity; none under none. It
+// worker commits and pushes with, none of it a secret: gh, git's credential helper on GitHub, the owner's git identity, and the repository provider with the scheme and host of its clone URLs (origin), the one host the worker pushes to; none under none. It
 // holds no token: its JSON is in the argv of plain.mts run. outputs: the folders of earlier flow steps' outputs the worker reads, and
 // never writes (a flow step's {{steps.<id>.output}}).
-export type SandboxJob = { dir: string; worktree: string; repo: string; plugin: string; plugins: string[]; read: string[]; configHome: string; outputs?: string[]; domains: string[]; port?: number; network?: string; program?: string; git?: { gh: string; name: string; email: string } };
+export type SandboxJob = { dir: string; worktree: string; repo: string; plugin: string; plugins: string[]; read: string[]; configHome: string; outputs?: string[]; domains: string[]; port?: number; network?: string; program?: string; git?: { gh: string; name: string; email: string; provider: string; origin: string } };
 // A sandboxed worker's tokens, which reach wrap only: agent, its agent's token from the user config key the agent names
 // (workers.claudeToken, workers.codexToken) with the variable its CLI reads it from; providers, the token of each repository and issue
 // provider of its repository from workers.tokens, by provider name; app, set where the github one is a GitHub App's, which the runner

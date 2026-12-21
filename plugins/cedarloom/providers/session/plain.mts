@@ -640,7 +640,7 @@ export const PLUGIN = fileURLToPath(new URL('../../', import.meta.url));
 // A sandboxed worker's credentials: its tokens and signing key, held in memory only, and gh with the owner's git identity. Read with
 // them from the user config: the hosts its sandboxDomains adds, the network its sandboxNetwork names, and the real folders a worker
 // writes (workerFolders). app: what run renews a GitHub App's token with, for a workers.tokens.github of the app form.
-type Credentials = { tokens: Tokens; key: Buffer; git: NonNullable<SandboxJob['git']>; domains: string[]; network: string | null; writable: string[]; provider: string; app?: App };
+type Credentials = { tokens: Tokens; key: Buffer; git: NonNullable<SandboxJob['git']>; domains: string[]; network: string | null; writable: string[]; app?: App };
 // A GitHub App's client ID and private key (PEM), the REST API base it mints at, the owner/repo its tokens are limited to, when the
 // current token expires (ms since the epoch), and the proxy variables of start, which run's own environment (runEnv) leaves out and its
 // renewal mints with. Only start's and run's memory holds it: run gets it on its stdin.
@@ -828,7 +828,7 @@ function readCredentials(box: SandboxProvider, own: AgentToken, repo: string, pr
   const [name, email] = [config('user.name'), config('user.email')];
   if (!name || !email) throw refuse(`git config user.name and user.email must be set for ${repo}: a sandboxed worker commits as that identity`);
   known = [tokens.agent.value, ...Object.values(tokens.providers)];
-  return { tokens, key, git: { gh, name, email }, domains: resolved.sandboxDomains, network: resolved.sandboxNetwork, writable, provider: resolved.providers.repository, ...(app ? { app } : {}) };
+  return { tokens, key, git: { gh, name, email, provider: resolved.providers.repository, origin: links(resolved.providers.repository).origin() }, domains: resolved.sandboxDomains, network: resolved.sandboxNetwork, writable, ...(app ? { app } : {}) };
 }
 
 type SshDestination = { dest: string; user: string; port?: string; path: string };
@@ -1292,7 +1292,7 @@ function start(argv: string[]) {
     boxed = sandboxOf(worker, values['sandbox'], plugins, values['repo'] as string);
     // The sandbox's own leftovers stay out of the worker's commits and the salvage, as the result and brief do.
     excluded.push(...(boxed.box.excluded ?? []));
-    return cloned({ sandbox: boxed.box.name }) ? { clone: true, provider: boxed.credentials!.provider } : false;
+    return cloned({ sandbox: boxed.box.name }) ? { clone: true, provider: boxed.credentials!.git.provider } : false;
   });
 }
 

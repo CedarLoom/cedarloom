@@ -54,7 +54,6 @@ const FORGEJO_API = 'https://codeberg.org/swagger.v1.json';
 const AZURE_GIT = 'https://learn.microsoft.com/en-us/rest/api/azure/devops/git/';
 const PER_PULL = 'the host has it; the provider reads one list per kind, and this event takes a read per pull request';
 const STACKS = { level: 'unbuilt', note: 'no stack is recognized or merged in order', issue: 2519 } as const;
-const SANDBOX_PUSH = { level: 'unbuilt', note: "the srt sandbox sets git's credential helper for GitHub alone", issue: 2524 } as const;
 // The per-pull-request events each other host has, by the API page that shows it.
 const perPull = (pages: { ready: string; reviews: string; checks: string }): Partial<Record<RepositoryRow, Support>> => ({
   'pr.ready': { level: 'unbuilt', note: PER_PULL, source: pages.ready, issue: 2521 },
@@ -72,7 +71,6 @@ const GITEA_SUPPORT = (api: string): Partial<Record<RepositoryRow, Support>> => 
   rateLimits: { level: 'host', note: 'no rate limit endpoint; a 429 answer holds the calls' },
   alerts: { level: 'host', note: 'no security alert API', source: api },
   stacks: STACKS,
-  sandboxPush: SANDBOX_PUSH,
 });
 
 // The repository providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), the variables
@@ -91,7 +89,6 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     rateLimits: { level: 'host', note: 'limits come in response headers alone; a 429 answer holds the calls' },
     activeWorkflows: { level: 'emulated', note: "a project's pipeline counts as its one workflow" },
     stacks: { ...STACKS, source: 'https://docs.gitlab.com/user/project/merge_requests/reviews/stacked_merge_requests/' },
-    sandboxPush: SANDBOX_PUSH,
   } },
   gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: GITEA_EVENTS, support: {
     ...GITEA_SUPPORT(GITEA_API),
@@ -119,7 +116,6 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     rateLimits: { level: 'emulated', note: 'from the rate limit headers of earlier answers' },
     teamSlug: { level: 'emulated', note: "a team's id stands for its slug" },
     stacks: STACKS,
-    sandboxPush: SANDBOX_PUSH,
   } },
 };
 
@@ -225,6 +221,8 @@ export type RepositoryLinks = {
   // The link of a page of repo, and the URL git clones repo from.
   webUrl(repo: string, page: Page): string;
   cloneUrl(repo: string): string;
+  // The scheme and host its clone URLs name, as the provider's variables give them (https://gitlab.example.com:8443).
+  origin(): string;
   // The line in a pull request body that closes issue n of repo on merge (GitHub: `Closes owner/repo#n`).
   closingLine(repo: string, n: number): string;
   // The repository an origin URL names on the provider's host; undefined for another host, a local path or a URL that names none.
