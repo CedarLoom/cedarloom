@@ -954,8 +954,9 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       // What it is to actions.release: not a release pull request, one the owner merges, or one the row passes at critical and its lists let
       // through; only a provider the default branch has the config of passes. Read again at the merge with the labels and title it then has.
       const releaseKind = releaseOf(pr);
-      const trustedLogin = (login: string) => writes(login) || mergers.some((m) => authorLogin(m) === authorLogin(login));
-      const releaseFor = (now: Pick<Pr, 'headRefName' | 'title' | 'labels'>): Release => releaseKind && { provider: releaseKind, passes: releasePasses({ provider: releaseKind, configured: providers, never: levelFor(cfg.answers, 'release') === 'never', scope: cfg.scopes.release, pr: now, trusted: () => labelsAddedBy(trackerOf(repo).labelled([{ repo, number: pr.number }])[0] ?? null, trustedLogin) }) };
+      // Not the code owners: one of a team may have triage only. The label history is the issue provider's, the pull request's only on GitHub, whose pull requests share the issues' numbers; a failed read holds the pull request.
+      const trustedLogin = (login: string) => writes(login) || [poll.self ?? '', ...(repoBot ? [repoBot] : []), ...cfg.trustedAuthors].some((m) => authorLogin(m) === authorLogin(login));
+      const releaseFor = (now: Pick<Pr, 'headRefName' | 'title' | 'labels'>): Release => releaseKind && { provider: releaseKind, passes: releasePasses({ provider: releaseKind, configured: providers, never: levelFor(cfg.answers, 'release') === 'never', scope: cfg.scopes.release, pr: now, trusted: () => { try { return namesOf(repo).issues === 'github' ? labelsAddedBy(trackerOf(repo).labelled([{ repo, number: pr.number }])[0] ?? null, trustedLogin) : []; } catch { return []; } } }) };
       const release = releaseFor(pr);
       // A cl:session its session left behind: the comment first, so a failed removal posts it again only once the pull request is quiet again.
       const seen = seenAt(pr);

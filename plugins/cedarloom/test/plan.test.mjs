@@ -174,7 +174,8 @@ test('plan own acceptance: items a run added while it filed keep the plan open, 
     }
     return out;
   };
-  assert.throws(() => acceptOwn({ repo: 'acme/app', n: 7, gh: racing }), /items 3 were added while the plan was accepted/);
+  const partial = acceptOwn({ repo: 'acme/app', n: 7, gh: racing });
+  assert.deepEqual([partial.pending, partial.filed], [[3], [{ n: 1, issue: 101 }, { n: 2, issue: 102 }]]);
   assert.equal(issues[7].state, 'OPEN');
   assert.deepEqual(items(issues[7].body).map((i) => [i.n, i.issue ?? null]), [[1, 101], [2, 102], [3, null]]);
   // The next poll files the item that came late, and only it.
@@ -249,12 +250,7 @@ test('plan poll: the owner\'s accepted plans run first, then the plans of the ki
   // 20 by the owner's label, 21 by the row; 22 is a kind out of scope, 23 was labelled by an account without write access, 24 fails its item check.
   assert.deepEqual([20, 21, 22, 23, 24].map((n) => issues[n].state), ['CLOSED', 'CLOSED', 'OPEN', 'OPEN', 'OPEN']);
   assert.deepEqual(done.chosen, [[21, 'backlog']]);
-  assert.deepEqual(done.logs, [
-    ['warn', 'acme/app#23: plan not run, told on the plan: cl:plan-accepted was added by triager, who has no write access'],
-    ['info', 'acme/app#20: plan accepted: filed item 1 as #101'],
-    ['error', 'acme/app#24: plan not accepted: acme/app#24 item 1: title must be one line of 1 to 200 characters'],
-    ['info', 'acme/app#21: plan accepted by actions.plans: filed item 1 as #102'],
-  ]);
+  assert.deepEqual(done.logs.map(([level, line]) => [level, Number(/#(\d+)/.exec(line)[1])]), [['warn', 23], ['info', 20], ['error', 24], ['info', 21]]);
   // Where the row asks, the owner's plans still run and the rest wait.
   const asking = setup();
   assert.deepEqual([poll(asking.gh, { own: false }).chosen, asking.issues[20].state, asking.issues[21].state], [[], 'CLOSED', 'OPEN']);

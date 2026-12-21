@@ -297,7 +297,7 @@ function fileItems({ repo, n, hosts, names, list, accepted, readyOn, trusted, ow
   if (own) {
     record();
     const late = list.filter((i) => !mine.has(i));
-    if (late.length) throw new Error(`${repo}#${n}: items ${late.map((i) => i.n).join(', ')} were added while the plan was accepted: it stays open for them`);
+    if (late.length) return { plan: n, filed: accepted.map((i) => ({ n: i.n, issue: i.issue! })), dropped: [], pending: late.map((i) => i.n) };
   }
   const dropped = list.filter((i) => !accepted.includes(i));
   const said = [
@@ -369,7 +369,8 @@ export function pollPlans({ repo, gh, ready: readyOn, trustedAuthors, ownTrusted
     try {
       const r = acceptOwn({ repo, n, gh, trustedAuthors: ownTrusted });
       if (!r) continue;
-      log(`${repo}#${n}: plan accepted by actions.plans: filed ${r.filed.map((f) => `item ${f.n} as #${f.issue}`).join(', ')}`);
+      log(`${repo}#${n}: plan accepted by actions.plans: filed ${r.filed.map((f) => `item ${f.n} as #${f.issue}`).join(', ')}${'pending' in r ? `; items ${r.pending.join(', ')} were added meanwhile and wait for the next poll` : ''}`);
+      // Named by a run that leaves the plan open too, so a plan the owner takes over before the next poll still lists what was filed.
       chose(n, kind);
     } catch (e) { log(`${repo}#${n}: plan not accepted: ${message(e)}`, 'error'); }
   }
