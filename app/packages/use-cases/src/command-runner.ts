@@ -191,8 +191,9 @@ const run = (
         ...(env === undefined ? {} : { env }),
       },
       (error, stdout, stderr) => {
-        // taskkill makes the command exit with a code, where a kill by signal would reject as one stopped early.
-        if (ended && error !== null) reject(Object.assign(error, { signal: 'SIGTERM' }));
+        // taskkill makes the command exit with a code, where a kill by signal would reject as one stopped early; a command
+        // that exited by itself as the tree ended also counts as stopped.
+        if (ended) reject(Object.assign(error ?? new Error('The command was stopped'), { signal: 'SIGTERM' }));
         else if (error === null) resolve({ exitCode: 0, stdout, stderr });
         else if (error.code === 'ENOENT') resolve(null);
         else if (typeof error.code === 'number') resolve({ exitCode: error.code, stdout, stderr });
