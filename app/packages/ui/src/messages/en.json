@@ -2284,6 +2284,7 @@
     "ui.priority": [
       ["priority", "select", { "high": ["High"], "normal": ["Normal"], "low": ["Low"], "other": [["priority"]] }]
     ],
+    "ui.projects.clone-branch": ["the clone's branch"],
     "ui.projects.default-branch": ["default branch"],
     "ui.projects.empty": ["The watcher watches no repository yet."],
     "ui.projects.fetched": ["Commits behind and ahead are counted as of the clone's last fetch"],

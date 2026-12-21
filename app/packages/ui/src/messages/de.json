@@ -2431,6 +2431,7 @@
     "ui.priority": [
       ["priority", "select", { "high": ["Hoch"], "normal": ["Normal"], "low": ["Niedrig"], "other": [["priority"]] }]
     ],
+    "ui.projects.clone-branch": ["Branch des Clones"],
     "ui.projects.default-branch": ["Standardbranch"],
     "ui.projects.empty": ["Der Watcher beobachtet noch kein Repository."],
     "ui.projects.fetched": ["Zurück und voraus zählen nach dem letzten Fetch des Clones"],

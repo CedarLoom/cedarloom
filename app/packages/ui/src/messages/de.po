@@ -2584,6 +2584,10 @@ msgid "ui.projects.fetched"
 msgstr "Zurück und voraus zählen nach dem letzten Fetch des Clones"
 
 #. js-lingui-explicit-id
+msgid "ui.projects.clone-branch"
+msgstr "Branch des Clones"
+
+#. js-lingui-explicit-id
 msgid "ui.projects.default-branch"
 msgstr "Standardbranch"
 

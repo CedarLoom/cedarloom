@@ -174,9 +174,11 @@ const cloneCell = (clone: State['clone'], defaultBranch: string | null): ReactNo
   ) : (
     <Stack gap={4} align="flex-start" title={text('ui.projects.fetched')}>
       <CloneSync clone={clone} />
+      <VisuallyHidden>{text('ui.projects.fetched')}</VisuallyHidden>
       <Uncommitted clone={clone} />
       {clone.branch !== null && clone.branch !== defaultBranch && (
-        <Text span size="xs" c="dimmed" ff="monospace">
+        <Text span size="xs" c="dimmed" ff="monospace" maw="7rem" truncate="end" title={clone.branch}>
+          <VisuallyHidden>{`${text('ui.projects.clone-branch')} `}</VisuallyHidden>
           {clone.branch}
         </Text>
       )}
@@ -195,7 +197,10 @@ const issuesOf = (
     : { open: state.openIssues, ready: overview.ready.find((one) => one.repo === repo)?.issues.length ?? 0 };
 
 // The end of a long clone path, which tells clones apart; the whole path is its title.
-const shortPath = (path: string): string => (path.length > 18 ? `…${path.slice(-17)}` : path);
+const shortPath = (path: string): string => {
+  const letters = Array.from(path);
+  return letters.length > 18 ? `…${letters.slice(-17).join('')}` : path;
+};
 
 // A project's row: what the watch list, the overview, GitHub's read and the cost report say of it, a dash until read.
 const rowOf = (project: Watched, { overview, states, cost }: Reads): readonly [string, ...ReactNode[]] => {

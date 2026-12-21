@@ -27,17 +27,19 @@ test('projects: each watched repository under its organization shows what the wa
     '2',
     /^#41 fix: keep the queue order\s*ada · /,
     /\w/,
-    /^v1\.4\.0/,
+    /^v1\.4\.0.*6/s,
     '1.5M',
-    /\w/,
+    /2.*1.*fix\/queue/s,
     /\w/,
   ]);
   await expect(app.getByRole('link', { name: /^#41 / })).toHaveAttribute('href', 'https://github.com/acme/app/pull/41');
   // The columns still fit the 1280 px viewport without a scroll bar.
   expect(
     await acme.getByRole('table').evaluate((table) => {
-      const box = table.parentElement;
-      return box === null || box.scrollWidth <= box.clientWidth;
+      for (let box = table.parentElement; box !== null; box = box.parentElement) {
+        if (box.scrollWidth > box.clientWidth) return false;
+      }
+      return true;
     }),
   ).toBe(true);
   await expect(app.getByRole('link', { name: 'v1.4.0' })).toHaveAttribute('href', projectRelease.url);

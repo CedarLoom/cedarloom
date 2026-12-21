@@ -2584,6 +2584,10 @@ msgid "ui.projects.fetched"
 msgstr "Commits behind and ahead are counted as of the clone's last fetch"
 
 #. js-lingui-explicit-id
+msgid "ui.projects.clone-branch"
+msgstr "the clone's branch"
+
+#. js-lingui-explicit-id
 msgid "ui.projects.default-branch"
 msgstr "default branch"
 
