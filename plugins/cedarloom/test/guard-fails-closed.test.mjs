@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DIR } from '../watcher/common.mts';
-import { guardFailure } from '../watcher/cedarloom.mts';
+import { guardFailures } from '../watcher/cedarloom.mts';
 
 const PLUGIN = fileURLToPath(new URL('..', import.meta.url));
 const BROKEN = {
@@ -83,14 +83,14 @@ test('guard failure: the watcher notices a kept failure once per cause a day', (
   const keep = (at, cause) => writeFileSync(join(DIR, 'guard-failure.json'), JSON.stringify({ at, agent: 'codex', cause }));
   const now = Date.parse('2026-12-21T05:00:00.000Z'), day = 24 * 3_600_000;
   keep('2026-12-21T04:00:00.000Z', 'no import');
-  assert.notEqual(guardFailure(now), null);
-  assert.equal(guardFailure(now), null);
+  assert.equal(guardFailures(now).length, 1);
+  assert.equal(guardFailures(now).length, 0);
   keep('2026-12-21T04:30:00.000Z', 'no import');
-  assert.equal(guardFailure(now), null);
+  assert.equal(guardFailures(now).length, 0);
   keep('2026-12-21T04:40:00.000Z', 'no decision');
-  assert.notEqual(guardFailure(now), null);
+  assert.equal(guardFailures(now).length, 1);
   keep('2026-12-22T06:00:00.000Z', 'no decision');
-  assert.notEqual(guardFailure(now + day + 1), null);
+  assert.equal(guardFailures(now + day + 1).length, 1);
 });
 
 test('guard probe: a guard hook that does not start or cannot decide is a problem, a working one none', async () => {

@@ -1167,28 +1167,36 @@ export async function checkMachine(machine: { incident: Incident | null }) {
   if (notification) await notify(notification, cfg.files.user, log);
 }
 
-// The guard's newest failure to run on this host, which hooks/guard/guard.mts keeps in guard-failure.json, and at the watcher's start
-// and hourly after, a guard hook that does not run (hooks/guard/probe.mts): logged as an error and returned as the owner's notice,
-// once per cause a day, as guard-noticed.json keeps; null where there is nothing new. A file that cannot be read throws.
+// The guard's newest failure to run on this host, which hooks/guard/guard.mts keeps in guard-failure.json, and, at the watcher's start
+// and hourly after, a guard hook of the watcher's own plugin copy that does not run (hooks/guard/probe.mts): each logged as an error
+// and returned as the owner's notice, once per cause a day, which guard-noticed.json keeps for each. A file that holds no failure throws.
 let probed = 0;
-export function guardFailure(now = Date.now()): string | null {
-  let failure: unknown = null;
+type Noticed = { at: string; cause: string; sent: number };
+export function guardFailures(now = Date.now()): string[] {
+  const noticed = readJson<{ kept?: Noticed; probe?: Noticed }>(join(DIR, 'guard-noticed.json'), {});
+  const found: { source: 'kept' | 'probe'; at: string; agent: unknown; cause: unknown }[] = [];
   if (now - probed >= HOUR) {
     probed = now;
     const problem = guardProblem();
-    if (problem) failure = { at: new Date(now).toISOString(), agent: 'every agent', cause: `its hook does not run: ${problem}` };
+    if (problem) found.push({ source: 'probe', at: new Date(now).toISOString(), agent: 'the watcher\'s plugin copy', cause: `its hook does not run: ${problem}` });
   }
-  if (!failure) try { failure = JSON.parse(readFileSync(join(DIR, 'guard-failure.json'), 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; }
-  if (typeof failure !== 'object' || failure === null || typeof (failure as Record<string, unknown>)['at'] !== 'string') throw new Error('guard-failure.json holds no failure');
-  const kept = failure as { at: string; agent?: unknown; cause?: unknown };
-  const noticed = readJson<{ at?: string; cause?: unknown; sent?: number }>(join(DIR, 'guard-noticed.json'), {});
-  const cause = escaped(String(kept.cause).slice(0, 200));
-  if (noticed.at !== undefined && !(Date.parse(kept.at) > Date.parse(noticed.at))) return null;
-  if (cause === noticed.cause && now - (noticed.sent ?? 0) < 24 * HOUR) return null;
-  const line = `the guard could not run on ${escaped(String(kept.agent).slice(0, 40))} at ${escaped(kept.at.slice(0, 40))} (${cause}), so it refused the calls: run cedarloom update, then cedarloom doctor`;
-  log(`guard: ${line}`, 'error');
-  writeJson(join(DIR, 'guard-noticed.json'), { at: kept.at, cause, sent: now });
-  return `CedarLoom: ${line}.`;
+  const kept = readJson<unknown>(join(DIR, 'guard-failure.json'), null);
+  if (kept !== null) {
+    if (typeof kept !== 'object' || typeof (kept as Record<string, unknown>)['at'] !== 'string') throw new Error('guard-failure.json holds no failure');
+    const { at, agent, cause } = kept as { at: string; agent?: unknown; cause?: unknown };
+    if (!(Date.parse(at) <= Date.parse(noticed.kept?.at ?? ''))) found.push({ source: 'kept', at, agent, cause });
+  }
+  const notices: string[] = [];
+  for (const f of found) {
+    const cause = escaped(String(f.cause).slice(0, 200)), last = noticed[f.source];
+    if (cause === last?.cause && now - last.sent < 24 * HOUR) continue;
+    const line = `the guard could not run on ${escaped(String(f.agent).slice(0, 40))} at ${escaped(f.at.slice(0, 40))} (${cause}): run cedarloom update, then cedarloom doctor`;
+    log(`guard: ${line}`, 'error');
+    notices.push(`CedarLoom: ${line}.`);
+    noticed[f.source] = { at: f.at, cause, sent: now };
+  }
+  if (notices.length) writeJson(join(DIR, 'guard-noticed.json'), noticed);
+  return notices;
 }
 
 // With notify.heartbeat in the user config, one GET to that URL after a finished poll, to `<url>/fail` while a machine incident is
@@ -1605,7 +1613,7 @@ async function run(level: LogLevel) {
       }
       try { rotate(DIR); } catch (e) { log(`watcher.log not rotated: ${message(e)}`, 'warn'); }
       try { pending.push(...actionNotices()); } catch (e) { log(`action log: new kinds not noticed: ${message(e)}`, 'warn'); }
-      try { const failed = guardFailure(); if (failed) pending.push(failed); } catch (e) { log(`guard-failure.json not read: ${message(e)}`, 'warn'); }
+      try { pending.push(...guardFailures()); } catch (e) { log(`guard check: ${message(e)}`, 'warn'); }
       await sendNotices(cfg.files.user);
       await heartbeat(cfg.files.user, memory.machine.incident !== null);
       // A minute for the views due, so a slow extension delays the poll only so long; the rest run at the next poll.

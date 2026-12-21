@@ -15,18 +15,19 @@ const PROVIDERS = fileURLToPath(new URL('../providers/session/', import.meta.url
 const HOOKS = '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"true"},{"type":"command","command":"true"}]},{"hooks":[{"type":"command","command":"true"}]}],"PreToolUse":[{"matcher":"^Bash$","hooks":[{"type":"command","command":"true"}]}]}}';
 const MANIFEST = '{"name":"cedarloom","version":"9.9.0","hooks":"./hooks/codex.json"}';
 const PLUGIN = '[plugins."cedarloom@cedarloom"]\nenabled = true\n';
-const CONTENT = 'trusted_content_hash = "sha256:3007a0d8931423e3bd780e43821df3e0d8ef453d017fd6dc194e3fcd679a715b"';
+const CONTENT = 'trusted_content_hash = "sha256:44b75fe30a8bde8b6dee46811e4cb1b39951fc71c7e30613b842672ea9663069"';
 const hook = (key, declaration) => `[hooks.state."cedarloom@cedarloom:hooks/codex.json:${key}"]\ntrusted_hash = "sha256:${declaration}"\n${CONTENT}\n`;
 const START = '696abd07fc74736ff2d809abef82925e1ea697cd2e547d73317c677b0d407441';
 const TRUST = [hook('pre_tool_use:0:0', 'ab998b7464c9549681c8da38d5709ee0c1ece52458a7770bbe7e58b1ac1d162e'), hook('session_start:0:0', START), hook('session_start:0:1', START), hook('session_start:1:0', START)];
 
-// A Codex home with the plugin in its cache and config as its config.toml.
+// A Codex home with the plugin in its cache, a guard hook that runs, and config as its config.toml.
 function codexHome(config) {
   const home = mkdtempSync(join(tmpdir(), 'codex-home-'));
   const plugin = join(home, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.9.0');
-  mkdirSync(join(plugin, 'hooks'), { recursive: true });
+  mkdirSync(join(plugin, 'hooks', 'guard'), { recursive: true });
   mkdirSync(join(plugin, '.codex-plugin'));
   writeFileSync(join(plugin, 'hooks', 'codex.json'), HOOKS);
+  writeFileSync(join(plugin, 'hooks', 'guard', 'guard.mts'), '');
   writeFileSync(join(plugin, '.codex-plugin', 'plugin.json'), MANIFEST);
   writeFileSync(join(home, 'config.toml'), config);
   return { home, plugin };

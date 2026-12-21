@@ -209,9 +209,11 @@ const prompt = (text: string) => `${text}\n\nIf the sandbox refuses a git comman
 // The entries of a checkout's .codex that can name hooks for Codex or turn its hooks off.
 const CODEX_HOOK_FILES = ['hooks.json', 'hooks', 'config.toml'];
 
-// Codex runs the call of a hook that cannot start, so a worker whose guard hook would not run is refused.
+// Codex runs the call of a hook that cannot start, so a worker whose guard hook, in Codex's own plugin copy, would not run is refused;
+// refuseHooksOff and refuseUntrustedHooks refuse a Codex without the plugin before this runs.
 function refuseGuardDown() {
-  const problem = guardProblem();
+  const folder = pluginFolder(process.env['CODEX_HOME'] || join(homedir(), '.codex'));
+  const problem = folder === undefined ? null : guardProblem(folder, ['--agent', 'codex']);
   if (problem) throw new Error(`a Codex worker would run its calls unguarded, as its guard hook does not run: ${problem}; cedarloom update repairs the install, cedarloom doctor shows it under hooks:codex`);
 }
 
