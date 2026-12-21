@@ -43,7 +43,10 @@ const healthChecks = ({ checks }: Schemas['HealthReport']): Check[] =>
   }));
 
 // The checks of cedarloom doctor and cedarloom health, of the reads that answered; null while none did.
-const checksOf = (cli: Schemas['SetupChecks'] | null, health: Schemas['HealthReport'] | null): CheckList<Check> | null =>
+const checksOf = (
+  cli: Schemas['SetupChecks'] | null,
+  health: Schemas['HealthReport'] | null,
+): CheckList<Check> | null =>
   cli === null && health === null
     ? null
     : checkList([...(cli === null ? [] : cliChecks(cli)), ...(health === null ? [] : healthChecks(health))]);

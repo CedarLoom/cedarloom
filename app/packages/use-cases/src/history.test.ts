@@ -54,6 +54,6 @@ describe('history', () => {
     const { exec, ran } = fake(JSON.stringify([later, ...entries]));
     const done = await historyRevert(exec, { at: '2026-12-14T15:10:00.000Z', target: 'user daysKept' });
     expect([done.ok, !done.ok && done.refusal.code]).toEqual([false, 'history.not-revertable']);
-    expect(ran).toEqual(["cedarloom history --json --since 2026-12-14T15:10:00.000Z"]);
+    expect(ran).toEqual(['cedarloom history --json --since 2026-12-14T15:10:00.000Z']);
   });
 });

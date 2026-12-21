@@ -26,7 +26,14 @@ export const historyRevert = async (exec: Exec, { at, target }: HistoryRevert): 
   const { config } = entry;
   // A later ok write of the same key would be replaced by the old value; the edit that follows it is the one to revert.
   const superseded = read.value.some((e) => e.kind === 'action' && e.at > at && sets(e, 'ok', config?.key));
-  if (config === null || !sets(entry, 'ok', config.key) || config.scope !== 'user' || config.redacted || config.before == null || superseded)
+  if (
+    config === null ||
+    !sets(entry, 'ok', config.key) ||
+    config.scope !== 'user' ||
+    config.redacted ||
+    config.before == null ||
+    superseded
+  )
     return { ok: false, refusal: { code: 'history.not-revertable', params: { target } } };
   return printed(exec, 'cedarloom', ['config', 'set', config.key, JSON.stringify(config.before)]);
 };

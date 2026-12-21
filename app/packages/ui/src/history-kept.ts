@@ -8,7 +8,9 @@ export const entriesOf = (
   { actor, kind }: { actor: HistoryEntry['actor'] | undefined; kind: HistoryEntry['kind'] | undefined },
   keep: (repo: string | null) => boolean,
 ): HistoryEntry[] =>
-  entries.filter((e) => keep(e.repo) && (actor === undefined || e.actor === actor) && (kind === undefined || e.kind === kind));
+  entries.filter(
+    (e) => keep(e.repo) && (actor === undefined || e.actor === actor) && (kind === undefined || e.kind === kind),
+  );
 
 /** Whether the server reverts an entry: an ok write of the user config whose old value was set and not a secret. */
 export const revertable = ({ kind, command, outcome, config }: HistoryEntry): boolean =>

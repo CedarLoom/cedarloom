@@ -44,12 +44,7 @@ const Changed = ({ before, after }: { before: unknown; after: unknown }): ReactN
         .split('\n')
         .slice(0, -1)
         .map((line, index) => (
-          <Box
-            component="span"
-            display="block"
-            key={`${String(at)}.${String(index)}`}
-            {...tint(part)}
-          >
+          <Box component="span" display="block" key={`${String(at)}.${String(index)}`} {...tint(part)}>
             {`${signOf(part)} ${line}`}
           </Box>
         )),
@@ -97,7 +92,12 @@ const Details = ({ client, entry, again }: { client: Api; entry: HistoryEntry; a
   const title = `${entry.command} ${entry.target}`;
   return (
     <>
-      <Button size="compact-sm" variant="default" aria-label={`${text('ui.history.details')} ${title} ${entry.at}`} onClick={() => setOpen(true)}>
+      <Button
+        size="compact-sm"
+        variant="default"
+        aria-label={`${text('ui.history.details')} ${title} ${entry.at}`}
+        onClick={() => setOpen(true)}
+      >
         {text('ui.history.details')}
       </Button>
       <Modal opened={open} onClose={() => setOpen(false)} title={title} size="lg">
@@ -183,7 +183,11 @@ export const History = ({ client }: { client: Api }): ReactNode => {
       search: ({ org, repo }) => ({ org, repo, since: current.since, actor, kind, ...next }),
       replace: true,
     });
-  const asked = useAnswer(['history', { since }], () => client.GET('/api/history', { params: { query: { since } } }), REFRESH_MS);
+  const asked = useAnswer(
+    ['history', { since }],
+    () => client.GET('/api/history', { params: { query: { since } } }),
+    REFRESH_MS,
+  );
   return (
     <Stack gap="xl">
       <Filters since={since} actor={actor} kind={kind} choose={choose} />

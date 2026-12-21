@@ -7,7 +7,8 @@ test.beforeAll(() => {
   target.url = served();
 });
 
-const at = (minutes: number): string => new Date(Date.parse('2026-12-11T14:20:00.000Z') - minutes * 60_000).toISOString();
+const at = (minutes: number): string =>
+  new Date(Date.parse('2026-12-11T14:20:00.000Z') - minutes * 60_000).toISOString();
 const action = (minutes: number, extra: object) => ({
   at: at(minutes),
   kind: 'action',
@@ -25,7 +26,13 @@ const secret = { scope: 'user', key: 'notify.ntfy', before: null, after: null, r
 const entries = [
   action(5, { actor: 'app', config: edit }),
   action(30, { target: 'user notify.ntfy', config: secret }),
-  action(60, { command: 'cap', target: 'acme/app#5', repo: 'acme/app', outcome: 'refused', reason: 'no job is running' }),
+  action(60, {
+    command: 'cap',
+    target: 'acme/app#5',
+    repo: 'acme/app',
+    outcome: 'refused',
+    reason: 'no job is running',
+  }),
   {
     at: at(90),
     kind: 'task',
@@ -68,7 +75,10 @@ test('history: a config write shows its values before and after, and revert send
     },
     '/history',
   );
-  await page.getByRole('button', { name: /^Details config set user daysKept/ }).first().click();
+  await page
+    .getByRole('button', { name: /^Details config set user daysKept/ })
+    .first()
+    .click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('- 14');
   await expect(dialog).toContainText('+ 7');

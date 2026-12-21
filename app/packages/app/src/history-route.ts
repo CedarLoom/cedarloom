@@ -18,7 +18,5 @@ export const historyRoutes = (app: FastifyInstance, { exec, version }: Machine):
   const revert = {
     schema: { body: HistoryRevert.meta({ id: 'HistoryRevert' }), response: { 200: CommandOutput, ...ERRORS } },
   };
-  routes.post('/api/history/revert', revert, async ({ body }, reply) =>
-    output(reply, await historyRevert(exec, body)),
-  );
+  routes.post('/api/history/revert', revert, async ({ body }, reply) => output(reply, await historyRevert(exec, body)));
 };

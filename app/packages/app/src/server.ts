@@ -162,13 +162,7 @@ const SERVER = {
 } as const;
 
 /** The local server: session security on every request, Refusal bodies for every error, the API and the UI's files. */
-export const buildServer = async ({
-  session,
-  log,
-  machine,
-  ui,
-  metrics,
-}: ServerOptions): Promise<FastifyInstance> => {
+export const buildServer = async ({ session, log, machine, ui, metrics }: ServerOptions): Promise<FastifyInstance> => {
   const app = Fastify(SERVER);
   app.server.on('request', (req, res) => track(req.socket, res));
   // Zod schemas validate requests and responses and make the OpenAPI document; swagger collects the routes added after it.
