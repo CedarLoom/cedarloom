@@ -1733,7 +1733,7 @@ function instructionOf(state: RunState, file: string): string {
 // default branch holds it (stepSkill), as a worker of the run can write the worktree's; a skill of the repository's own comes with its
 // text, which a worker in a sandbox could not read in the clone. hand: the run's hand-off branch (handOffBranch) where the worker starts
 // on it, in a worktree of its provider's, and pushes its commits there.
-function briefOf({ state, step, place, occurrence, tree }: AgentStep, thread: string | null, facts: string, questions: boolean, hand: string | null = null, outputs: string | null = null): string {
+function briefOf({ state, step, place, occurrence, tree }: AgentStep, thread: string | null, facts: string, questions: boolean, hand: string | null = null, outputs: string | null = null, canRead = true): string {
   // An instruction step follows its text alone; any other worker step its skill, else the default skill, and its text.
   const skill = step.kind === 'instruction' ? null : stepSkill(step.skill, runStart(state));
   const where = step.kind === 'fanOut' ? `as target ${place.target} of ${step.targets.length}, each in a worktree of its own at the run's head` : place.branchPath.length ? `in parallel branch ${place.branchPath.at(-1)}, beside the step's other branches` : hand ? `in a worktree of its own on branch \`${hand}\`, which holds the run's head` : "in the run's worktree";
@@ -1746,8 +1746,12 @@ function briefOf({ state, step, place, occurrence, tree }: AgentStep, thread: st
   const handsOn = isAgentStep(step) && step.role === 'build' && step.writeAccess === 'workspace' && runPlan(state).steps.some((s) => REVIEWS.has(s.role ?? ''));
   if (handsOn && baseBranch === null) throw new Error('the run recorded no base branch');
   const currentDraft = runDraft(state);
+  const draftInlineOnly = hand !== null && currentDraft !== null && !canRead;
+  if (draftInlineOnly && Buffer.byteLength(JSON.stringify(currentDraft, null, 2), 'utf8') > DRAFT_BRIEF_MAX) {
+    throw new Error(`its session provider lacks the read capability for a shared draft over ${DRAFT_BRIEF_MAX} bytes`);
+  }
   let draftReadPath = FLOW_DRAFT;
-  if (hand !== null && currentDraft !== null && outputs !== null) {
+  if (hand !== null && currentDraft !== null && outputs !== null && canRead) {
     mkdirSync(outputs, { recursive: true, mode: 0o700 });
     draftReadPath = join(outputs, 'draft.json');
     writeFileSync(draftReadPath, `${JSON.stringify(currentDraft, null, 2)}\n`, { mode: 0o600 });
@@ -1780,8 +1784,8 @@ function briefOf({ state, step, place, occurrence, tree }: AgentStep, thread: st
     "- Leave the worktree's git folder as it is: its config, hooks and info files. A change there ends the run.",
     ...(REVIEWS.has(step.role ?? '') ? [`- Record each reviewer's verdict on the worktree's head as the workflow skill's review step does (\`review.mts verdict\`, into \`${VERDICTS}\`): the run goes on by the standing of its verdicts with yours, as the watcher's review gate judges a pull request, and a void one fails the step.`] : []),
     writesDraft(place)
-      ? `- Shared run draft: ${hand !== null && currentDraft !== null ? `read the current draft at \`${draftReadPath}\` and write updates to \`${FLOW_DRAFT}\`` : `\`${FLOW_DRAFT}\` in the worktree holds the run's shared draft`} (\`{"ticket": {"title", "body"}, "parts": [{"id", "title", "body", "blockedBy"}], "decisions": ["..."]}\`). Read it for earlier steps' output and update it to pass ticket text, split parts or decisions to later steps; a failed step leaves the previous draft unchanged.`
-      : `- Shared run draft: \`${FLOW_DRAFT}\` in the worktree holds the run's shared draft as read-only input; parallel branches and fanOut targets do not commit draft updates.`,
+      ? `- Shared run draft: ${draftInlineOnly ? `read the current draft in the block above and write updates to \`${FLOW_DRAFT}\`` : hand !== null && currentDraft !== null ? `read the current draft at \`${draftReadPath}\` and write updates to \`${FLOW_DRAFT}\`` : `\`${FLOW_DRAFT}\` in the worktree holds the run's shared draft`} (\`{"ticket": {"title", "body"}, "parts": [{"id", "title", "body", "blockedBy"}], "decisions": ["..."]}\`). Read it for earlier steps' output and update it to pass ticket text, split parts or decisions to later steps; a failed step leaves the previous draft unchanged.`
+      : `- Shared run draft: ${draftInlineOnly ? 'the block above' : `\`${draftReadPath}\``} holds the run's shared draft as read-only input; parallel branches and fanOut targets do not commit draft updates.`,
     `- Last, write \`.cedarloom/result.json\` in the worktree: \`{"summary": "<one line: what you did>"${step.kind === 'merge' && step.strategy === 'pick' ? ', "selectedIndex": <the index you pick>' : ''}, "reason": null}\`, with the summary and any other field the step's text above asks for, or a reason and no summary when you could not do the step, which fails it.`,
     ...(asks ? [`- A question only the owner can answer goes in the result file as \`"question"\`: ${QUESTION_SHAPE}; then end. ${questions ? "The run waits at this step, and the owner's reply continues you here with the answer." : 'The run then ends, and its issue goes to the owner with your question.'}`] : []),
     ...(asks ? ["- A question the `needsHuman` line of the config facts lets you decide: decide it by the safest reversible option, write your answer as `\"default\"` in the result file, and finish the step."] : []),
@@ -2069,8 +2073,12 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
       if (!room.fits || !room.candidate) return hold(`held: ${room.line}`);
       // A session provider that takes no worktree of its caller's for the step's agent starts its worker on the run's hand-off branch
       // (handOff), in the run's own worktree alone; a worker continued keeps its asked one's.
-      let hands: boolean;
-      try { hands = asked ? asked.flow?.handOff !== undefined : !capabilitiesOf(sessionOf(poll.cfg.watch, repo, poll.cfg.session), room.candidate.agent).worktree; } catch (e) { return fail(message(e)); }
+      let hands: boolean, canRead: boolean;
+      try {
+        const caps = capabilitiesOf(sessionOf(poll.cfg.watch, repo, poll.cfg.session), room.candidate.agent);
+        hands = asked ? asked.flow?.handOff !== undefined : !caps.worktree;
+        canRead = caps.read === true;
+      } catch (e) { return fail(message(e)); }
       if (hands && tree !== flowWorktree(runId)) return fail(`its session provider takes no worktree its caller made for ${room.candidate.agent}, which ${place.target === undefined ? 'a parallel branch' : 'a fanOut target'} needs`);
       // A top-level step asks its owner where a reply continues it (resumeOnReply, as answered reads it); the cycle takes its question
       // as one only then (flow.asks). An outside tracker's issue takes none, as its comments by the watcher's own account there are not
@@ -2081,7 +2089,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         asks = topLevel(p) && cfg.resumeOnReply && state.tracker === null;
         // The step's own outputs folder, made anew: only the outputs its text names are copied in (valueOf).
         rmSync(outputs, { recursive: true, force: true });
-        text = briefOf(p, read.thread, 'usage' in room && room.usage ? configFacts(cfg, room.candidate.agent, room.usage) : '', asks, hands ? handOffBranch(runId) : null, outputs);
+        text = briefOf(p, read.thread, 'usage' in room && room.usage ? configFacts(cfg, room.candidate.agent, room.usage) : '', asks, hands ? handOffBranch(runId) : null, outputs, canRead);
       } catch (e) { return fail(message(e)); }
       let pushed = false;
       try {
