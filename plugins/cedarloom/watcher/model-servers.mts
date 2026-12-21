@@ -21,12 +21,12 @@ import type { Agent } from '../providers/agent/contract.mts';
 import { COLAB_SERVER, colabFolder } from '../providers/model/registry.mts';
 import { exec, message } from './common.mts';
 
-export const COLAB = 'colab';
-export const SERVER_COOLDOWN_MS = 30 * 60_000;
+const COLAB = 'colab';
+const SERVER_COOLDOWN_MS = 30 * 60_000;
 // An extension's server that still answers starting this long after its up gives up the start, as the Colab server's own start does.
-export const START_MS = 60 * 60_000;
+const START_MS = 60 * 60_000;
 // After a down that failed, the next is tried this much later, so a broken extension does not hold every poll for its time limit.
-export const STOP_RETRY_MS = 5 * 60_000;
+const STOP_RETRY_MS = 5 * 60_000;
 const BRIDGE = fileURLToPath(new URL('../extensions/model.mts', import.meta.url));
 
 export type AnyCandidate = { agent: Agent; model: string; effort?: string };
