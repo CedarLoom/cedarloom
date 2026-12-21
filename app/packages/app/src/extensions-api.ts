@@ -25,7 +25,8 @@ import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { ERRORS } from './api.ts';
 import { replies } from './replies.ts';
-import { type Machine, BODIES, read } from './route-schema.ts';
+import { type Machine } from './route-context.ts';
+import { BODIES, read } from './route-schema.ts';
 
 type Serialize = <T>(run: () => Promise<T>) => Promise<T>;
 
