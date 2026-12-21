@@ -22,13 +22,15 @@ const ADMIN_MUTATIONS = /\b((create|update|delete)BranchProtectionRule|(create|u
 // Label mutations name labels by id, which the guard cannot resolve to a name: any that adds, sets (labelIds) or renames one may set an
 // owner's label, and any that removes, clears or deletes one may take a risk label away.
 const LABEL_MUTATIONS = /\b(addLabelsToLabelable|updateLabel|labelIds|removeLabelsFromLabelable|clearLabelsFromLabelable|deleteLabel)\b/;
-// A ref written by createRef, updateRef or deleteRef is a tag unless the text names a branch only: refs/heads/ and no refs/tags/.
-const REF_MUTATIONS = /\b(createRef|updateRef|deleteRef)\b/;
+// A ref written by createRef, updateRef(s) or deleteRef is a tag unless the text names a branch only: refs/heads/ and no refs/tags/; an
+// update or delete names its ref by id, so any counts.
+const REF_MUTATIONS = /\b(create|update|delete)Refs?\b/;
+const REF_BY_ID = /\b(update|delete)Refs?\b/;
 type Mutations = { mutation: boolean; merge: boolean; admin: boolean; label: boolean; removal: boolean; body: boolean; release: boolean };
 const mutations = (text: string): Mutations => ({
   mutation: MUTATION.test(text), merge: MERGE_MUTATIONS.test(text), admin: ADMIN_MUTATIONS.test(text), label: LABEL_MUTATIONS.test(text),
   removal: (CLOSE_MUTATION.test(text) && CLOSE_REASONS.test(text)) || DELETE_MUTATION.test(text), body: BODY_MUTATION.test(text) && BODY_FIELD.test(text),
-  release: REF_MUTATIONS.test(text) && (/refs\/tags\//i.test(text) || !/refs\/heads\//i.test(text)),
+  release: REF_MUTATIONS.test(text) && (REF_BY_ID.test(text) || /refs\/tags\//i.test(text) || !/refs\/heads\//i.test(text)),
 });
 // The settings directly below repos/<owner>/<repo>/ that a write changes.
 const ADMIN_PARTS = new Set(['transfer', 'rulesets', 'collaborators', 'invitations', 'hooks', 'keys', 'environments', 'pages', 'vulnerability-alerts', 'automated-security-fixes', 'private-vulnerability-reporting']);

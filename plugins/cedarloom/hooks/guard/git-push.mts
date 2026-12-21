@@ -1,71 +1,69 @@
 // The tags a git push names (docs/plugins/github.md#releases-and-tags), for the guard to judge each as a release (actions.release). A push
 // that names no tag is no release here: it pushes the branches its refspecs or the repository's settings name.
-import { execFileSync } from 'node:child_process';
-import { gitProgram } from '../../core/git.mts';
-import { FILLED } from './categories.mts';
+import { resolve } from 'node:path';
+import { gitProgram, hookFreeGit } from '../../core/git.mts';
 import { plainTag } from './github.mts';
 
 // git push's options that take the next word as their value (git 2.50); others are switches or take theirs after = .
 const VALUES = new Set(['-o', '--push-option', '--receive-pack', '--exec', '--repo']);
-// Switches that push tags the guard cannot name: every tag, the annotated tags a pushed commit reaches, and every ref.
-const ALL_TAGS = new Set(['--tags', '--follow-tags', '--mirror']);
+// Switches that push tags the guard cannot name: every tag, the annotated tags a pushed commit reaches, and every ref. git takes any
+// prefix of a long option that is only one's (and fails on one that is two's, which pushes nothing), so any prefix of these counts.
+const ALL_TAGS = ['--tags', '--follow-tags', '--mirror'];
+const pushesAllTags = (option: string) => option.length > 2 && ALL_TAGS.some((name) => name.startsWith(option.split('=', 1)[0]!));
 
-// The git options (before the subcommand) that point git at another repository, for a lookup of the tags that repository has.
-export function repositoryOptions(options: string[]): string[] {
-  return options.flatMap((a, i) => (options[i - 1] === '-C' || options[i - 1] === '--git-dir' || options[i - 1] === '--work-tree' ? [] : a === '-C' || a === '--git-dir' || a === '--work-tree' ? [a, options[i + 1] ?? ''] : /^--(git-dir|work-tree)=/.test(a) ? [a] : []));
-}
-
-// Whether the folder's repository has a local tag of that name: null where it cannot tell (the name has a part the shell fills in, no git,
-// no repository). The folder is the session's, set by folder().
-let cwd = '.';
-const known = new Map<string, boolean | null>();
+// The session's folder, where the lookups of local tags run; set by folder() once per command.
+let session = '.';
+const known = new Map<string, boolean>();
 export function folder(path: string) {
-  cwd = path;
+  session = path;
   known.clear();
 }
-function isTag(name: string, options: string[]): boolean | null {
-  if (name.includes(FILLED) || /[$`]/.test(name)) return null;
-  const key = JSON.stringify([options, name]);
+// The folder git works in for the options before the subcommand: each -C moves it, as git does.
+export function repositoryFolder(options: string[]) {
+  return options.reduce((dir, a, i) => (options[i - 1] === '-C' ? resolve(dir, a) : dir), session);
+}
+// Whether the repository in dir has a local tag of that name; false where it cannot tell (no repository, no git, a word the shell fills in).
+function isTag(name: string, dir: string) {
+  if (/[\0$`]/.test(name)) return false;
+  const key = JSON.stringify([dir, name]);
   if (!known.has(key)) {
-    let found: boolean | null = null;
     try {
-      const git = gitProgram();
-      if (git) {
-        execFileSync(git, [...options, 'show-ref', '--verify', '--quiet', `refs/tags/${name}`], { cwd, timeout: 5000, stdio: 'ignore', windowsHide: true });
-        found = true;
-      }
-    } catch (error) {
-      // Exit 1: no such ref.
-      found = (error as { status?: number }).status === 1 ? false : null;
+      hookFreeGit(dir, gitProgram(), 5000)('show-ref', '--verify', '--quiet', `refs/tags/${name}`);
+      known.set(key, true);
+    } catch {
+      known.set(key, false);
     }
-    known.set(key, found);
   }
-  return known.get(key) ?? null;
+  return known.get(key)!;
 }
 
-// What a refspec side is: a tag (its name), another ref, or unread.
+// What a refspec side is: a tag (its name), another ref, or unread (a tag the guard cannot name as one).
 type Ref = { tag: string } | 'other' | 'unread';
-function refOf(word: string, options: string[]): Ref {
-  if (word.startsWith('refs/tags/')) return { tag: word.slice('refs/tags/'.length) };
-  if (word.startsWith('refs/')) return 'other';
-  const found = isTag(word, options);
-  return found === null ? 'unread' : found ? { tag: word } : 'other';
+const TAGS = /^(?:refs\/)?tags\//;
+// A side by its form: refs/tags/<name> and tags/<name> a tag, a pattern that may reach refs/tags/ unread, another refs/ or pattern other;
+// a bare name is the caller's.
+function kind(word: string, bare: (name: string) => Ref): Ref {
+  if (TAGS.test(word)) return { tag: word.replace(TAGS, '') };
+  if (word.includes('*')) {
+    const fixed = word.slice(0, word.indexOf('*'));
+    return ['refs/tags/', 'tags/'].some((tags) => tags.startsWith(fixed) || fixed.startsWith(tags)) ? 'unread' : 'other';
+  }
+  return word.startsWith('refs/') ? 'other' : bare(word);
 }
 
 // The tags the words of a git push (after push) name, null where it names none. unread: a tag the guard cannot read as one name: all
-// tags (--tags, --follow-tags, --mirror), a pattern, a word the shell fills in or one it cannot look up. A refspec names a tag as
-// refs/tags/<name> or tag <name>, as <src>:refs/tags/<name>, or by a bare name the repository has a local tag of (a tag of the
-// remote alone, deleted by a bare name, is read as a branch).
-export function pushedTags(rest: string[], options: string[]): { tags: string[]; unread: boolean } | null {
+// tags (--tags, --follow-tags, --mirror), a pattern, a name the shell fills in. A refspec names a tag as refs/tags/<name>, tags/<name>
+// or tag <name>, as <src>:refs/tags/<name>, by a bare name the repository has a local tag of, or by a bare name whose source is a tag.
+// dir: the folder the lookups of local tags run in; fresh: the command may make a tag first (git tag, fetch, pull, clone), so a bare
+// name may be one.
+export function pushedTags(rest: string[], dir: string, fresh: boolean): { tags: string[]; unread: boolean } | null {
   const words: string[] = [];
   let all = false;
-  let repo = false;
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i]!;
     if (a === '--') { words.push(...rest.slice(i + 1)); break; }
     if (!a.startsWith('-') || a === '-') { words.push(a); continue; }
-    if (ALL_TAGS.has(a.split('=', 1)[0]!)) all = true;
-    if (a === '--repo' || a.startsWith('--repo=')) repo = true;
+    if (pushesAllTags(a)) all = true;
     if (VALUES.has(a)) i++;
   }
   const tags: string[] = [];
@@ -78,8 +76,10 @@ export function pushedTags(rest: string[], options: string[]): { tags: string[];
     if (name === undefined) unread = true;
     else tags.push(name);
   };
-  // The first word is the repository unless --repo names it.
-  const specs = words.slice(repo ? 0 : 1);
+  const bare = (name: string): Ref => (fresh ? 'unread' : isTag(name, dir) ? { tag: name } : 'other');
+  const none = (): Ref => 'other';
+  // The first word is the repository.
+  const specs = words.slice(1);
   for (let i = 0; i < specs.length; i++) {
     const spec = specs[i]!.replace(/^\+/, '');
     if (spec === 'tag' && i + 1 < specs.length) {
@@ -88,18 +88,21 @@ export function pushedTags(rest: string[], options: string[]): { tags: string[];
     }
     const colon = spec.indexOf(':');
     if (colon < 0) {
-      take(refOf(spec, options));
+      take(kind(spec, bare));
       continue;
     }
     const src = spec.slice(0, colon);
     const dst = spec.slice(colon + 1);
-    if (dst.startsWith('refs/tags/')) take({ tag: dst.slice('refs/tags/'.length) });
-    else if (dst.startsWith('refs/')) continue;
-    else if (src === '') take(refOf(dst, options));
-    // A bare destination takes the kind of its source: a tag's ref goes to a tag.
+    if (src === '') take(kind(dst, bare));
     else {
-      const from = refOf(src, options);
-      take(from === 'other' ? 'other' : from === 'unread' ? 'unread' : { tag: dst || from.tag });
+      const to = kind(dst, none);
+      // A bare destination takes the kind of its source, and is a tag where the repository has one of the name: git pushes to a ref the
+      // remote has by that name before it prepends the source's kind.
+      if (to !== 'other' || dst.startsWith('refs/') || dst.includes('*')) take(to);
+      else {
+        const from = kind(src, bare);
+        take(from === 'other' ? bare(dst) : from === 'unread' ? 'unread' : { tag: dst });
+      }
     }
   }
   return named ? { tags, unread } : null;
