@@ -45,7 +45,7 @@ const reach = (dirs: string[], word: string): string[] | null => {
 // The folders git works in for the options before the subcommand: from itself, each folder -C leads to in turn, and each git directory
 // or work tree named by --git-dir, --work-tree or a GIT_DIR of the command (values), which git resolves from the folder it works in
 // last, so each is resolved from every folder before it; null where one is not placeable.
-export function repositoryFolders(options: string[], from: string, values: string[] = []): string[] | null {
+function repositoryFolders(options: string[], from: string, values: string[] = []): string[] | null {
   let moved = [from];
   const found = [from];
   const given = new Set(values);
@@ -88,7 +88,7 @@ const TOP = /(?<=^|[\s;&|(])"?\$\(git rev-parse --show-toplevel\)"?(?=[\s;&|)]|$
 const REDIRECT = /\s*[0-9]*[<>]+\S*/g;
 // The words of cd, pushd and chdir, GIT_DIR and env -C the guard reads, over the whole command: more than this are not read.
 const MOST_TEXT = 4096;
-export function lookupFolders(command: string): { dirs: string[]; envs: string[] } | null {
+function lookupFolders(command: string): { dirs: string[]; envs: string[] } | null {
   // CDPATH makes a relative cd lead elsewhere.
   if (/\bCDPATH=/.test(command.replace(/["'\\]/g, ''))) return null;
   let dirs = [session];
