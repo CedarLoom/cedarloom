@@ -34,6 +34,7 @@ import { cleanupMode, decide, type Mode } from './salvage.mts';
 import type { Capabilities, SessionLink, Status } from './contract.mts';
 import { VERDICTS } from '../../core/verdict.mts';
 import { GATE_LOG, POINT_FILES } from '../../core/point-step.mts';
+import { groupAlive, JOB_ID, othersInGroup, program, readJob, running, signalGroup, writeJob } from './process.mts';
 
 // A worker's job names its agent, the sandbox it runs in and the cswap account slot when isolated; a regenerate job runs regenerate.mts and no agent (script).
 // app: the owner/repo a GitHub App's token was minted for at the start, which a continue mints for alone.
@@ -49,7 +50,6 @@ export type Result = { pr: string | null; summary: string | null; followUps: str
 export const RESULT = '.cedarloom/result.json';
 // The title and fields of a flow run's pull request, which its build or fix step's worker writes (watcher/flow-runner.mts).
 export const PR_FIELDS = '.cedarloom/pull-request.json';
-const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // An OpenCode session id as a shell word may hold it.
 const OPENCODE_SESSION = /^ses_[A-Za-z0-9]{1,64}$/;
 const STATE = stateFolder();
@@ -58,13 +58,6 @@ export const stateDir = (name: string) => join(STATE, name);
 const jobsDir = () => stateDir('session/plain');
 // A job's temporary folder, the worker's TMPDIR: the usage scan finds the sessions of the external reviewers it starts there.
 const tempOf = (id: string) => join(jobsDir(), id, 'tmp');
-
-// A program from an absolute folder of PATH, never by its bare name (docs/agents/git-and-processes.md, Program lookup).
-export const program = (name: string) => {
-  const found = executable(name);
-  if (!found) throw new Error(`${name} is in no absolute folder of PATH`);
-  return found;
-};
 
 // The repository name every shared dev container image (devcontainer.mts) starts with, after the engine's localhost/ (Podman).
 export const IMAGE_PREFIX = 'cedarloom-';
@@ -108,54 +101,6 @@ export function mergeInto(worktree: string, commit: string) {
   }
   if (!merging()) throw new Error(`merging ${commit} left no merge in progress: the head already holds it`);
 }
-
-const psBin = () => { try { return program('ps'); } catch (e) { if (existsSync('/bin/ps')) return '/bin/ps'; throw e; } };
-export { startTime };
-// A leader that exited is no longer running while it waits to be reaped, which nothing does in a container without an init.
-export const running = (job: { pid: number; started: string }) => startTime(job.pid, { excludeExited: true }) === job.started;
-// The worker leads its own process group (detached), so the group id is its pid. False when the group is gone: macOS answers EPERM for a
-// group of zombies only.
-export const signalGroup = (pid: number, signal: NodeJS.Signals | 0) => {
-  try {
-    process.kill(-pid, signal);
-    return true;
-  } catch (e) {
-    const code = (e as NodeJS.ErrnoException).code;
-    if (code === 'ESRCH' || (code === 'EPERM' && !othersInGroup(pid))) return false;
-    throw e;
-  }
-};
-export const groupAlive = (pid: number) => signalGroup(pid, 0);
-// Whether a live process other than this one is in process group pgid; a zombie counts as gone. Linux: /proc, which a container
-// image without ps has. Elsewhere: ps.
-const othersInGroup = (pgid: number) => {
-  if (process.platform === 'linux') {
-    return readdirSync('/proc').some((pid) => {
-      if (!/^\d+$/.test(pid) || Number(pid) === process.pid) return false;
-      let fields: string[] | undefined;
-      try { fields = readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1)?.split(' '); } catch { return false; /* ended since the listing */ }
-      return fields?.[2] === String(pgid) && fields[0] !== 'Z' && fields[0] !== 'X';
-    });
-  }
-  // ps runs in this group too: its own line is left out.
-  const ps = spawnSync(psBin(), ['-A', '-o', 'pid=', '-o', 'pgid=', '-o', 'state='], { env: { LC_ALL: 'C' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
-  if (ps.error) throw ps.error;
-  if (ps.status !== 0) throw new Error(`ps exited with ${ps.signal ?? ps.status}`);
-  return ps.stdout.split('\n').some((line) => {
-    const [pid, group, state] = line.trim().split(/\s+/);
-    return Number(pid) !== process.pid && Number(pid) !== ps.pid && group === String(pgid) && !state?.startsWith('Z');
-  });
-};
-
-// The job record in root/<job>/job.json.
-export const readJob = <T,>(root: string, id: string): T => {
-  if (!JOB_ID.test(id)) throw new Error('usage: the job id is no job id start printed');
-  return JSON.parse(readFileSync(join(root, id, 'job.json'), 'utf8')) as T;
-};
-export const writeJob = <T extends { job: string },>(root: string, record: T) => {
-  writeFileSync(join(root, record.job, 'job.json.tmp'), `${JSON.stringify(record, null, 2)}\n`);
-  renameSync(join(root, record.job, 'job.json.tmp'), join(root, record.job, 'job.json'));
-};
 
 // The URL of a pull request of the repository origin names, from its number or its URL; a URL of another repository or path is refused.
 // shortcut: origin is read at status time and a worker can rewrite it, so this holds for an honest worker only; record the

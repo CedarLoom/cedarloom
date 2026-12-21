@@ -14,7 +14,8 @@ import { dirname, isAbsolute, join, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { levelAt } from '../core/config.mts';
-import { appBotLogin, configuredApp, jobContainers, program, readJob, removeContainers, RESULT, running as workerRuns, startTime } from '../providers/session/plain.mts';
+import { appBotLogin, configuredApp, jobContainers, removeContainers, RESULT } from '../providers/session/plain.mts';
+import { program, readJob, running as workerRuns } from '../providers/session/process.mts';
 import { imageRepository } from '../providers/sandbox/devcontainer.mts';
 import { PROVIDERS, type SessionLink, type Status } from '../providers/session/contract.mts';
 import type { Kept as Refused } from '../providers/session/salvage.mts';
@@ -57,6 +58,7 @@ import { advanceFlowRuns, endFlowRun, flowStepEnded, mayEndDone, openFlowRuns, q
 import { endAnalysis, pollLeftover, stopLeftover } from './runs.mts';
 import { ALERT_POLL, counted, countJob, pollRepo, retireClosed } from './poll.mts';
 import { refreshViews } from '../extensions/views.mts';
+import { startTime } from '../core/lock.mts';
 
 // The least time between the end of a poll and one a change or `poll` wakes early, so they cost at most a poll a minute (docs/watcher/index.md#change-probe).
 const HINT_GAP = 60_000;
