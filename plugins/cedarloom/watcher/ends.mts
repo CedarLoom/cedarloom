@@ -56,10 +56,11 @@ export function labelTimes(repo: string, n: number, issue = false) {
 // The texts of pull request n: its comments, reviews and review comments.
 export function texts(repo: string, n: number): Text[] {
   const of = (kind: Text['kind']) => (t: Omit<Text, 'kind' | 'body'> & { body: string | null }): Text => ({ ...t, kind, body: t.body ?? '' });
+  const repository = repositoryOf(repo);
   return [
-    ...repositoryOf(repo).pullRequestComments(repo, n, true).map(of('comment')),
-    ...repositoryOf(repo).reviews(repo, n, true).map(of('review')),
-    ...repositoryOf(repo).reviewComments(repo, n, true).map(of('review comment')),
+    ...repository.pullRequestComments(repo, n, true).map(of('comment')),
+    ...repository.reviews(repo, n, true).map(of('review')),
+    ...repository.reviewComments(repo, n, true).map(of('review comment')),
   ];
 }
 // The state of issue n, or null when there is none (deleted, say): gh reports that it cannot resolve the number.

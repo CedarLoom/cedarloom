@@ -262,7 +262,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
     return (login: string | undefined) => { const n = levels.get(login ?? '') ?? 0; return n >= OWNER ? 'OWNER' : n >= 10 ? 'MEMBER' : 'NONE'; };
   };
   const discussions = (repo: string | null, n: number | string) => all<Discussion>(`${mrAt(repo, n)}/discussions`);
-  // A merge request's discussions and the members' associations as its texts read them: comments, then review comments, in a row.
+  // A merge request's discussions and the members' associations as a cached texts read takes them: comments, then review comments, in a row.
   // shortcut: kept TEXT_MS without a conditional request, as glab sends none; read them with an ETag once GitLab's reads count toward a budget.
   const kept = new Map<string, { at: number; value: unknown }>();
   const recent = <T,>(key: string, read: () => T): T => {
@@ -274,7 +274,9 @@ export const gitlab = (run: Run): RepositoryProvider => {
     kept.set(key, { at: now, value });
     return value;
   };
-  const textsOf = (repo: string, n: number) => ({ notes: recent(`${mrAt(repo, n)} discussions`, () => discussions(repo, n)), of: recent(`${repo} members`, () => associations(repo)) });
+  const textsOf = (repo: string, n: number, cached: boolean) => (cached
+    ? { notes: recent(`${mrAt(repo, n)} discussions`, () => discussions(repo, n)), of: recent(`${repo} members`, () => associations(repo)) }
+    : { notes: discussions(repo, n), of: associations(repo) });
 
   const provider: RepositoryProvider = {
     ...gitlabLinks,
@@ -442,14 +444,14 @@ export const gitlab = (run: Run): RepositoryProvider => {
         ...get<Reviewer[]>(`${mrAt(repo, n)}/reviewers`).filter((r) => r.state === 'requested_changes').map((r) => post(r.user, r.created_at, 'CHANGES_REQUESTED')),
       ];
     },
-    reviewComments: (repo, n) => {
-      const { notes, of } = textsOf(repo, n);
+    reviewComments: (repo, n, cached) => {
+      const { notes, of } = textsOf(repo, n, cached);
       const url = gitlabLinks.webUrl(repo, { kind: 'pullRequest', number: n });
       return notes.flatMap((d) => d.notes.filter((c) => c.type === 'DiffNote' && !c.system).map((c) => ({ author: c.author?.username ?? null, association: of(c.author?.username), body: c.body, at: c.created_at, url: `${url}#note_${c.id}`, thread: String(d.notes[0]!.id), bot: isBot(c.author), path: c.position?.new_path ?? c.position?.old_path ?? null, line: c.position?.new_line ?? c.position?.old_line ?? null, commit: c.position?.head_sha ?? null })));
     },
     // Its notes outside a diff, which GitLab keeps beside the issues' under the merge request's own iid.
-    pullRequestComments: (repo, n) => {
-      const { notes, of } = textsOf(repo, n);
+    pullRequestComments: (repo, n, cached) => {
+      const { notes, of } = textsOf(repo, n, cached);
       const url = gitlabLinks.webUrl(repo, { kind: 'pullRequest', number: n });
       return notes.flatMap((d) => d.notes.filter((c) => c.type !== 'DiffNote' && !c.system).map((c) => ({ author: c.author?.username ?? null, association: of(c.author?.username), body: c.body, at: c.created_at, url: `${url}#note_${c.id}` })))
         .sort((a, b) => a.at.localeCompare(b.at));

@@ -1455,10 +1455,10 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
     },
 
     reviewComments: (repo, n, cached) => threadPosts(repo, n, cached, true),
-    // A general thread, on no file, holds the pull request's comments; its labels keep no history.
+    // A general thread, on no file, holds the pull request's comments.
     pullRequestComments: (repo, n, cached) => threadPosts(repo, n, cached, false).map(({ author, association, body, at, url }) => ({ author, association, body, at, url })),
+    // A pull request label keeps no history.
     pullRequestLabelEvents: () => [],
-
 
     unresolvedThreads: (repo, n) => {
       const resolved = repo ?? originFromCwd();
