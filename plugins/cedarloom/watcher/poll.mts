@@ -164,6 +164,8 @@ export function merge(repo: string, n: number, head: string, base: string, queue
   let queued: string | null = null;
   try {
     if (queue) {
+      // An auto-merge already on is not the queue's: off first, so a later head of the author's is not enqueued by it unjudged.
+      if (now.autoMerge) repositoryOf(repo).disableAutoMerge(repo, n);
       queued = repositoryOf(repo).enqueuePullRequest(repo, n, head);
       if (queued === null) failed = 'the merge queue gave no entry';
     } else repositoryOf(repo).mergePullRequest(repo, n, head);
