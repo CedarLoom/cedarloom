@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { hosted } from '../core/registry.mts';
 import { azureLinks, azureRepository } from '../providers/tracker/azure/repository.mts';
 import { ownChecks } from '../core/merge.mts';
+// A branch without rules, as branchRules reads it.
+const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [] };
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/azure/', import.meta.url));
 const THREADS_SCRIPT = fileURLToPath(new URL('../skills/workflow/scripts/threads.mts', import.meta.url));
@@ -199,10 +201,8 @@ test('azure repository: exercises all RepositoryProvider operations against offi
 
     // Repo, rules, git objects (15)
     assert.deepEqual(call('repository', repo), { admin: true, defaultBranch: 'main' });
-    assert.equal(call('rulesets', repo).length, 2);
-    assert.deepEqual(call('ruleTypes', repo, 'main').sort(), ['pull_request', 'required_status_checks']);
-    assert.deepEqual(call('requiredReviewers', repo, 'main'), []);
-    assert.deepEqual(call('pullRequestRules', repo, 'main'), { approvals: 1, threadResolution: false, checks: ['CI Build'] });
+    assert.equal(call('rulesets', repo).length, 3);
+    assert.deepEqual(call('branchRules', repo, 'main'), { ...NO_RULES, approvals: 1, lastPushApproval: true, requiredChecks: ['CI Build'], mergeMethods: ['squash', 'rebase'], linearHistory: true });
     assert.equal(call('latestRelease', repo), null);
     assert.equal(call('branchTip', repo, 'main'), BASE_SHA);
     assert.equal(call('branchHead', repo, 'main'), BASE_SHA);

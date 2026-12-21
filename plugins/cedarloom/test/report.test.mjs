@@ -150,3 +150,21 @@ test('report: a ready label time read once is not read from GitHub again, and an
   assert.deepEqual(JSON.parse(r.stdout).tasks.map(({ repo, lead }) => ({ repo, lead })), [{ repo: 'acme/widget', lead: 12 }, { repo: 'acme/tool', lead: null }]);
   assert.match(r.stderr, /the ready label of 1 merged issues not read, .*acme\/tool#6: HTTP 503/);
 });
+
+test('context report: with monitor.context off the scan data holds no context list; on, it holds the startup, cache rewrite and tool result lists', () => {
+  const root = mkdtempSync(join(tmpdir(), 'report-context-'));
+  const config = (context) => {
+    const home = mkdtempSync(join(root, 'config-'));
+    mkdirSync(join(home, 'cedarloom'));
+    writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ monitor: { context } }));
+    return home;
+  };
+  const env = (home) => ({ ...process.env, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: home });
+  const off = spawnSync(process.execPath, [SCRIPT, '--since', 'all'], { env: env(config(false)), encoding: 'utf8' });
+  assert.equal(off.status, 0, off.stderr);
+  assert.deepEqual(Object.keys(JSON.parse(off.stdout).scan).filter((k) => ['startup', 'cache_rewrites', 'tool_results'].includes(k)), []);
+  const on = spawnSync(process.execPath, [SCRIPT, '--since', 'all'], { env: env(config(true)), encoding: 'utf8' });
+  assert.equal(on.status, 0, on.stderr);
+  const scan = JSON.parse(on.stdout).scan;
+  assert.deepEqual(['startup', 'cache_rewrites', 'tool_results'].map((k) => Array.isArray(scan[k])), [true, true, true]);
+});
