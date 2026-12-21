@@ -52,27 +52,24 @@ const Scopes = ({
 
 // The change to `on` in `scope`, whose user config is at `user`, and the commands that make it.
 const Planned = ({
-  feature,
+  settingKey,
   on,
   scope,
   user,
 }: {
-  feature: string;
+  settingKey: string;
   on: boolean;
   scope: ConfigScope;
   user: string;
-}): ReactNode => {
-  const key = `features.${feature}`;
-  return (
-    <>
-      <Text>{text('ui.feature.change', { key, value: String(on), scope, file: user })}</Text>
-      <details>
-        <summary>{text('ui.feature.details')}</summary>
-        <Code block>{`cedarloom config set --scope ${scope} ${key} ${String(on)}\ncedarloom poll`}</Code>
-      </details>
-    </>
-  );
-};
+}): ReactNode => (
+  <>
+    <Text>{text('ui.feature.change', { key: settingKey, value: String(on), scope, file: user })}</Text>
+    <details>
+      <summary>{text('ui.feature.details')}</summary>
+      <Code block>{`cedarloom config set --scope ${scope} ${settingKey} ${String(on)}\ncedarloom poll`}</Code>
+    </details>
+  </>
+);
 
 // The confirm button, which makes the change once ready, and Cancel.
 const Confirm = ({
@@ -190,7 +187,14 @@ const FeatureChange = ({
   return (
     <>
       <Scopes refusals={refusals} scope={scope} pick={pick} sending={step === 'sending'} on={on} />
-      {scope !== null && <Planned feature={feature} on={on} scope={scope} user={states.user} />}
+      {scope !== null && (
+        <Planned
+          settingKey={states.features[feature]?.key ?? `features.${feature}`}
+          on={on}
+          scope={scope}
+          user={states.user}
+        />
+      )}
       <Confirm
         on={on}
         sending={step === 'sending'}

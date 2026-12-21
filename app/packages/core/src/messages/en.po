@@ -333,7 +333,7 @@ msgstr "cedarloom config set did not change {key}: {reason}"
 
 #. js-lingui-explicit-id
 msgid "config.scope"
-msgstr "{key} cannot be set in the {scope} config: {reason, select, spends {a project config may not set it, as it spends this machine's usage} on_only {a project config only turns a feature on, never off} user_only {only the user config sets it} overridden {your {layer} config sets it and overrides that one} no_repo {the local and project configs belong to a watched repository, and none with a clone is picked} schema {cedarloom's config schema does not allow it there} other {{reason}}}"
+msgstr "{key} cannot be set in the {scope} config: {reason, select, spends {a project config may not set it, as it spends this machine's usage} on_only {a project config only turns a feature on, never off} off_only {a project config only turns it off, never on} user_only {only the user config sets it} overridden {your {layer} config sets it and overrides that one} no_repo {the organization, local and project configs belong to a watched repository, and none with a clone is picked} schema {cedarloom's config schema does not allow it there} other {{reason}}}"
 
 #. js-lingui-explicit-id
 msgid "setting.size"
@@ -450,3 +450,11 @@ msgstr "No flow trigger named {name} is configured."
 #. js-lingui-explicit-id
 msgid "trigger.refused"
 msgstr "cedarloom triggers did not run for {name}: {reason}"
+
+#. js-lingui-explicit-id
+msgid "run.unknown"
+msgstr "No flow run {run} was found."
+
+#. js-lingui-explicit-id
+msgid "run.streams-busy"
+msgstr "At most {limit} live log streams can be open at once."

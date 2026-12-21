@@ -1,6 +1,8 @@
 import './badge.css';
 import {
   ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   Check,
   CheckCheck,
   CircleDot,
@@ -38,6 +40,15 @@ const LOOKS = {
     pending: ['warn', Clock],
     none: ['neutral', Minus],
   },
+  sync: {
+    synced: ['ok', Check],
+    behind: ['warn', ArrowDown],
+    ahead: ['accent', ArrowUp],
+    diverged: ['warn', ArrowUpDown],
+    none: ['neutral', Minus],
+    detached: ['neutral', Minus],
+  },
+  tree: { clean: ['ok', Check], changed: ['warn', PencilLine] },
   merge: {
     clean: ['ok', GitMerge],
     blocked: ['neutral', Lock],

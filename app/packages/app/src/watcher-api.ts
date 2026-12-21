@@ -169,16 +169,18 @@ const answerRoute = (app: FastifyInstance, { exec, version }: Machine, stale: ()
 // GET /api/projects: GitHub's state of every watched repository, in one read kept like the overview's.
 const projectRoute = (
   app: FastifyInstance,
-  { exec, now, version }: Machine,
+  { exec, execIn, now, version }: Machine,
   repos: Remembered<WatchedClones>,
 ): Remembered<ProjectStates> => {
   // The watch list's warning that it could not list an owner's repositories stays with the answer.
   const projects = lastAnswer(async () => {
     const listed = (await repos()).answer;
     if (!listed.ok) return listed;
+    const clones = new Map(changeRoots(listed.value.repos, rootOf).map(({ repo, root }) => [repo, execIn(root)]));
     const states = await projectStates(
       exec,
       listed.value.repos.map(({ repo }) => repo),
+      clones,
     );
     if (!states.ok) return states;
     return { ok: true, value: { ...states.value, findings: [...listed.value.findings, ...states.value.findings] } };

@@ -6018,6 +6018,61 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/live/runs/{runId}/log': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          runId: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/event-stream': string;
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/artifact': {
     parameters: {
       query?: never;
@@ -6337,6 +6392,8 @@ export interface components {
             | 'project.clone-unknown'
             | 'project.path-unresolvable'
             | 'recovery.skipped'
+            | 'run.streams-busy'
+            | 'run.unknown'
             | 'server.listen-failed'
             | 'server.port-in-use'
             | 'session.cookie'
@@ -6459,6 +6516,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -6578,6 +6637,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -6728,6 +6789,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -6851,6 +6914,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -6973,6 +7038,8 @@ export interface components {
         | 'project.clone-unknown'
         | 'project.path-unresolvable'
         | 'recovery.skipped'
+        | 'run.streams-busy'
+        | 'run.unknown'
         | 'server.listen-failed'
         | 'server.port-in-use'
         | 'session.cookie'
@@ -7092,6 +7159,8 @@ export interface components {
         | 'project.clone-unknown'
         | 'project.path-unresolvable'
         | 'recovery.skipped'
+        | 'run.streams-busy'
+        | 'run.unknown'
         | 'server.listen-failed'
         | 'server.port-in-use'
         | 'session.cookie'
@@ -7334,6 +7403,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -7471,6 +7542,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -7510,6 +7583,23 @@ export interface components {
           url: string;
         } | null;
         checks: ('SUCCESS' | 'FAILURE' | 'ERROR' | 'PENDING' | 'EXPECTED') | null;
+        defaultBranch: string | null;
+        latestMerged: {
+          number: number;
+          title: string;
+          author: string | null;
+          /** Format: date-time */
+          merged: string;
+          /** Format: uri */
+          url: string;
+        } | null;
+        unreleased: number | null;
+        clone: {
+          branch: string | null;
+          behind: number | null;
+          ahead: number | null;
+          dirty: boolean;
+        } | null;
       }[];
       findings: {
         /** @enum {string} */
@@ -7605,6 +7695,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -7886,6 +7978,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -8020,6 +8114,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -8643,6 +8739,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -8869,6 +8967,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -9085,6 +9185,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -9348,6 +9450,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -9393,11 +9497,15 @@ export interface components {
       repo: string | null;
       features: {
         [key: string]: {
+          key: string | null;
           on: boolean;
           default: boolean;
           /** @enum {string} */
           layer: 'default' | 'user' | 'owner' | 'local' | 'project';
           model: boolean;
+          scopes: ('user' | 'owner' | 'local' | 'project')[];
+          project: ('on-only' | 'off-only') | null;
+          offWins: boolean;
           effects: ('security' | 'merging')[];
           parts: {
             key: string;
@@ -9405,6 +9513,10 @@ export interface components {
             default: boolean;
             /** @enum {string} */
             layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+            model: boolean;
+            scopes: ('user' | 'owner' | 'local' | 'project')[];
+            project: ('on-only' | 'off-only') | null;
+            offWins: boolean;
           }[];
         };
       };
@@ -9449,11 +9561,15 @@ export interface components {
       repo: string | null;
       features: {
         [key: string]: {
+          key: string | null;
           on: boolean;
           default: boolean;
           /** @enum {string} */
           layer: 'default' | 'user' | 'owner' | 'local' | 'project';
           model: boolean;
+          scopes: ('user' | 'owner' | 'local' | 'project')[];
+          project: ('on-only' | 'off-only') | null;
+          offWins: boolean;
           effects: ('security' | 'merging')[];
           parts: {
             key: string;
@@ -9461,6 +9577,10 @@ export interface components {
             default: boolean;
             /** @enum {string} */
             layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+            model: boolean;
+            scopes: ('user' | 'owner' | 'local' | 'project')[];
+            project: ('on-only' | 'off-only') | null;
+            offWins: boolean;
           }[];
         };
       };
@@ -9558,6 +9678,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -9608,6 +9730,8 @@ export interface components {
           from: 'cli' | 'app';
           /** Format: date-time */
           at: string;
+          /** Format: date-time */
+          until?: string;
           texts: string[];
         };
       };
@@ -9885,6 +10009,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -10353,6 +10479,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -10828,6 +10956,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -11222,6 +11352,8 @@ export interface components {
             | 'project.clone-unknown'
             | 'project.path-unresolvable'
             | 'recovery.skipped'
+            | 'run.streams-busy'
+            | 'run.unknown'
             | 'server.listen-failed'
             | 'server.port-in-use'
             | 'session.cookie'
@@ -11344,6 +11476,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -11463,6 +11597,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -11613,6 +11749,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -11736,6 +11874,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -11858,6 +11998,8 @@ export interface components {
         | 'project.clone-unknown'
         | 'project.path-unresolvable'
         | 'recovery.skipped'
+        | 'run.streams-busy'
+        | 'run.unknown'
         | 'server.listen-failed'
         | 'server.port-in-use'
         | 'session.cookie'
@@ -11977,6 +12119,8 @@ export interface components {
         | 'project.clone-unknown'
         | 'project.path-unresolvable'
         | 'recovery.skipped'
+        | 'run.streams-busy'
+        | 'run.unknown'
         | 'server.listen-failed'
         | 'server.port-in-use'
         | 'session.cookie'
@@ -12219,6 +12363,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -12356,6 +12502,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -12395,6 +12543,23 @@ export interface components {
           url: string;
         } | null;
         checks: ('SUCCESS' | 'FAILURE' | 'ERROR' | 'PENDING' | 'EXPECTED') | null;
+        defaultBranch: string | null;
+        latestMerged: {
+          number: number;
+          title: string;
+          author: string | null;
+          /** Format: date-time */
+          merged: string;
+          /** Format: uri */
+          url: string;
+        } | null;
+        unreleased: number | null;
+        clone: {
+          branch: string | null;
+          behind: number | null;
+          ahead: number | null;
+          dirty: boolean;
+        } | null;
       }[];
       findings: {
         /** @enum {string} */
@@ -12490,6 +12655,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -12771,6 +12938,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -12905,6 +13074,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -13528,6 +13699,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -13754,6 +13927,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -13970,6 +14145,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -14233,6 +14410,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -14278,11 +14457,15 @@ export interface components {
       repo: string | null;
       features: {
         [key: string]: {
+          key: string | null;
           on: boolean;
           default: boolean;
           /** @enum {string} */
           layer: 'default' | 'user' | 'owner' | 'local' | 'project';
           model: boolean;
+          scopes: ('user' | 'owner' | 'local' | 'project')[];
+          project: ('on-only' | 'off-only') | null;
+          offWins: boolean;
           effects: ('security' | 'merging')[];
           parts: {
             key: string;
@@ -14290,6 +14473,10 @@ export interface components {
             default: boolean;
             /** @enum {string} */
             layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+            model: boolean;
+            scopes: ('user' | 'owner' | 'local' | 'project')[];
+            project: ('on-only' | 'off-only') | null;
+            offWins: boolean;
           }[];
         };
       };
@@ -14342,11 +14529,15 @@ export interface components {
       repo: string | null;
       features: {
         [key: string]: {
+          key: string | null;
           on: boolean;
           default: boolean;
           /** @enum {string} */
           layer: 'default' | 'user' | 'owner' | 'local' | 'project';
           model: boolean;
+          scopes: ('user' | 'owner' | 'local' | 'project')[];
+          project: ('on-only' | 'off-only') | null;
+          offWins: boolean;
           effects: ('security' | 'merging')[];
           parts: {
             key: string;
@@ -14354,6 +14545,10 @@ export interface components {
             default: boolean;
             /** @enum {string} */
             layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+            model: boolean;
+            scopes: ('user' | 'owner' | 'local' | 'project')[];
+            project: ('on-only' | 'off-only') | null;
+            offWins: boolean;
           }[];
         };
       };
@@ -14451,6 +14646,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -14501,6 +14698,8 @@ export interface components {
           from: 'cli' | 'app';
           /** Format: date-time */
           at: string;
+          /** Format: date-time */
+          until?: string;
           texts: string[];
         };
       };
@@ -14778,6 +14977,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -15246,6 +15447,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -15721,6 +15924,8 @@ export interface components {
           | 'project.clone-unknown'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
+          | 'run.streams-busy'
+          | 'run.unknown'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'

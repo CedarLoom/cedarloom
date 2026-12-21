@@ -437,6 +437,8 @@
                             "project.clone-unknown",
                             "project.path-unresolvable",
                             "recovery.skipped",
+                            "run.streams-busy",
+                            "run.unknown",
                             "server.listen-failed",
                             "server.port-in-use",
                             "session.cookie",
@@ -585,6 +587,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -725,6 +729,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -925,6 +931,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -1073,6 +1081,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -1216,6 +1226,8 @@
               "project.clone-unknown",
               "project.path-unresolvable",
               "recovery.skipped",
+              "run.streams-busy",
+              "run.unknown",
               "server.listen-failed",
               "server.port-in-use",
               "session.cookie",
@@ -1353,6 +1365,8 @@
               "project.clone-unknown",
               "project.path-unresolvable",
               "recovery.skipped",
+              "run.streams-busy",
+              "run.unknown",
               "server.listen-failed",
               "server.port-in-use",
               "session.cookie",
@@ -1752,6 +1766,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -1939,6 +1955,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -2027,9 +2045,69 @@
                     { "type": "string", "enum": ["SUCCESS", "FAILURE", "ERROR", "PENDING", "EXPECTED"] },
                     { "type": "null" }
                   ]
+                },
+                "defaultBranch": { "type": ["string", "null"] },
+                "latestMerged": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "number": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                        "title": { "type": "string" },
+                        "author": { "type": ["string", "null"] },
+                        "merged": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "url": { "type": "string", "format": "uri" }
+                      },
+                      "required": ["number", "title", "author", "merged", "url"],
+                      "additionalProperties": false
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "unreleased": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
+                "clone": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "branch": { "type": ["string", "null"] },
+                        "behind": {
+                          "anyOf": [
+                            { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                            { "type": "null" }
+                          ]
+                        },
+                        "ahead": {
+                          "anyOf": [
+                            { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                            { "type": "null" }
+                          ]
+                        },
+                        "dirty": { "type": "boolean" }
+                      },
+                      "required": ["branch", "behind", "ahead", "dirty"],
+                      "additionalProperties": false
+                    },
+                    { "type": "null" }
+                  ]
                 }
               },
-              "required": ["repo", "openIssues", "release", "checks"],
+              "required": [
+                "repo",
+                "openIssues",
+                "release",
+                "checks",
+                "defaultBranch",
+                "latestMerged",
+                "unreleased",
+                "clone"
+              ],
               "additionalProperties": false
             }
           },
@@ -2132,6 +2210,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -2771,6 +2851,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -2953,6 +3035,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -4674,6 +4758,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -5072,6 +5158,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -5441,6 +5529,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -5918,6 +6008,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -6004,27 +6096,62 @@
             "additionalProperties": {
               "type": "object",
               "properties": {
+                "key": {
+                  "anyOf": [
+                    { "type": "string", "pattern": "^[a-z][A-Za-z0-9-]{0,31}(?:\\.[a-z][A-Za-z0-9-]{0,31}){1,3}$" },
+                    { "type": "null" }
+                  ]
+                },
                 "on": { "type": "boolean" },
                 "default": { "type": "boolean" },
                 "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "model": { "type": "boolean" },
+                "scopes": {
+                  "type": "array",
+                  "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
+                },
+                "project": { "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }] },
+                "offWins": { "type": "boolean" },
                 "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
                 "parts": {
                   "type": "array",
                   "items": {
                     "type": "object",
                     "properties": {
-                      "key": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}\\.[a-z][A-Za-z]{0,31}$" },
+                      "key": {
+                        "type": "string",
+                        "pattern": "^[a-z][A-Za-z0-9-]{0,31}(?:\\.[a-z][A-Za-z0-9-]{0,31}){1,3}$"
+                      },
                       "on": { "type": "boolean" },
                       "default": { "type": "boolean" },
-                      "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] }
+                      "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                      "model": { "type": "boolean" },
+                      "scopes": {
+                        "type": "array",
+                        "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
+                      },
+                      "project": {
+                        "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }]
+                      },
+                      "offWins": { "type": "boolean" }
                     },
-                    "required": ["key", "on", "default", "layer"],
+                    "required": ["key", "on", "default", "layer", "model", "scopes", "project", "offWins"],
                     "additionalProperties": false
                   }
                 }
               },
-              "required": ["on", "default", "layer", "model", "effects", "parts"],
+              "required": [
+                "key",
+                "on",
+                "default",
+                "layer",
+                "model",
+                "scopes",
+                "project",
+                "offWins",
+                "effects",
+                "parts"
+              ],
               "additionalProperties": false
             }
           }
@@ -6097,7 +6224,7 @@
         "type": "object",
         "properties": {
           "feature": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}$" },
-          "part": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}\\.[a-z][A-Za-z]{0,31}$" },
+          "part": { "type": "string", "pattern": "^[a-z][A-Za-z0-9-]{0,31}(?:\\.[a-z][A-Za-z0-9-]{0,31}){1,3}$" },
           "scope": { "type": "string", "enum": ["user", "owner", "local", "project"] },
           "on": { "type": "boolean" }
         },
@@ -6115,27 +6242,62 @@
             "additionalProperties": {
               "type": "object",
               "properties": {
+                "key": {
+                  "anyOf": [
+                    { "type": "string", "pattern": "^[a-z][A-Za-z0-9-]{0,31}(?:\\.[a-z][A-Za-z0-9-]{0,31}){1,3}$" },
+                    { "type": "null" }
+                  ]
+                },
                 "on": { "type": "boolean" },
                 "default": { "type": "boolean" },
                 "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "model": { "type": "boolean" },
+                "scopes": {
+                  "type": "array",
+                  "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
+                },
+                "project": { "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }] },
+                "offWins": { "type": "boolean" },
                 "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
                 "parts": {
                   "type": "array",
                   "items": {
                     "type": "object",
                     "properties": {
-                      "key": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}\\.[a-z][A-Za-z]{0,31}$" },
+                      "key": {
+                        "type": "string",
+                        "pattern": "^[a-z][A-Za-z0-9-]{0,31}(?:\\.[a-z][A-Za-z0-9-]{0,31}){1,3}$"
+                      },
                       "on": { "type": "boolean" },
                       "default": { "type": "boolean" },
-                      "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] }
+                      "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                      "model": { "type": "boolean" },
+                      "scopes": {
+                        "type": "array",
+                        "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
+                      },
+                      "project": {
+                        "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }]
+                      },
+                      "offWins": { "type": "boolean" }
                     },
-                    "required": ["key", "on", "default", "layer"],
+                    "required": ["key", "on", "default", "layer", "model", "scopes", "project", "offWins"],
                     "additionalProperties": false
                   }
                 }
               },
-              "required": ["on", "default", "layer", "model", "effects", "parts"],
+              "required": [
+                "key",
+                "on",
+                "default",
+                "layer",
+                "model",
+                "scopes",
+                "project",
+                "offWins",
+                "effects",
+                "parts"
+              ],
               "additionalProperties": false
             }
           },
@@ -6238,6 +6400,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -6337,6 +6501,7 @@
               "properties": {
                 "from": { "type": "string", "enum": ["cli", "app"] },
                 "at": { "type": "string", "format": "date-time" },
+                "until": { "type": "string", "format": "date-time" },
                 "texts": { "type": "array", "items": { "type": "string" } }
               },
               "required": ["from", "at", "texts"]
@@ -6934,6 +7099,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -7790,6 +7957,8 @@
                   "project.clone-unknown",
                   "project.path-unresolvable",
                   "recovery.skipped",
+                  "run.streams-busy",
+                  "run.unknown",
                   "server.listen-failed",
                   "server.port-in-use",
                   "session.cookie",
@@ -8703,6 +8872,8 @@
                       "project.clone-unknown",
                       "project.path-unresolvable",
                       "recovery.skipped",
+                      "run.streams-busy",
+                      "run.unknown",
                       "server.listen-failed",
                       "server.port-in-use",
                       "session.cookie",
@@ -9383,6 +9554,8 @@
                             "project.clone-unknown",
                             "project.path-unresolvable",
                             "recovery.skipped",
+                            "run.streams-busy",
+                            "run.unknown",
                             "server.listen-failed",
                             "server.port-in-use",
                             "session.cookie",
@@ -9531,6 +9704,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -9671,6 +9846,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -9871,6 +10048,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -10019,6 +10198,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -10162,6 +10343,8 @@
               "project.clone-unknown",
               "project.path-unresolvable",
               "recovery.skipped",
+              "run.streams-busy",
+              "run.unknown",
               "server.listen-failed",
               "server.port-in-use",
               "session.cookie",
@@ -10299,6 +10482,8 @@
               "project.clone-unknown",
               "project.path-unresolvable",
               "recovery.skipped",
+              "run.streams-busy",
+              "run.unknown",
               "server.listen-failed",
               "server.port-in-use",
               "session.cookie",
@@ -10707,6 +10892,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -10895,6 +11082,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -10983,9 +11172,69 @@
                     { "type": "string", "enum": ["SUCCESS", "FAILURE", "ERROR", "PENDING", "EXPECTED"] },
                     { "type": "null" }
                   ]
+                },
+                "defaultBranch": { "type": ["string", "null"] },
+                "latestMerged": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "number": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                        "title": { "type": "string" },
+                        "author": { "type": ["string", "null"] },
+                        "merged": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "url": { "type": "string", "format": "uri" }
+                      },
+                      "required": ["number", "title", "author", "merged", "url"],
+                      "additionalProperties": false
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "unreleased": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
+                "clone": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "branch": { "type": ["string", "null"] },
+                        "behind": {
+                          "anyOf": [
+                            { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                            { "type": "null" }
+                          ]
+                        },
+                        "ahead": {
+                          "anyOf": [
+                            { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                            { "type": "null" }
+                          ]
+                        },
+                        "dirty": { "type": "boolean" }
+                      },
+                      "required": ["branch", "behind", "ahead", "dirty"],
+                      "additionalProperties": false
+                    },
+                    { "type": "null" }
+                  ]
                 }
               },
-              "required": ["repo", "openIssues", "release", "checks"],
+              "required": [
+                "repo",
+                "openIssues",
+                "release",
+                "checks",
+                "defaultBranch",
+                "latestMerged",
+                "unreleased",
+                "clone"
+              ],
               "additionalProperties": false
             }
           },
@@ -11088,6 +11337,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -11740,6 +11991,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -11924,6 +12177,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -13717,6 +13972,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -14131,6 +14388,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -14512,6 +14771,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -15001,6 +15262,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -15087,27 +15350,62 @@
             "additionalProperties": {
               "type": "object",
               "properties": {
+                "key": {
+                  "anyOf": [
+                    { "type": "string", "pattern": "^[a-z][A-Za-z0-9-]{0,31}(?:\\.[a-z][A-Za-z0-9-]{0,31}){1,3}$" },
+                    { "type": "null" }
+                  ]
+                },
                 "on": { "type": "boolean" },
                 "default": { "type": "boolean" },
                 "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "model": { "type": "boolean" },
+                "scopes": {
+                  "type": "array",
+                  "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
+                },
+                "project": { "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }] },
+                "offWins": { "type": "boolean" },
                 "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
                 "parts": {
                   "type": "array",
                   "items": {
                     "type": "object",
                     "properties": {
-                      "key": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}\\.[a-z][A-Za-z]{0,31}$" },
+                      "key": {
+                        "type": "string",
+                        "pattern": "^[a-z][A-Za-z0-9-]{0,31}(?:\\.[a-z][A-Za-z0-9-]{0,31}){1,3}$"
+                      },
                       "on": { "type": "boolean" },
                       "default": { "type": "boolean" },
-                      "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] }
+                      "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                      "model": { "type": "boolean" },
+                      "scopes": {
+                        "type": "array",
+                        "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
+                      },
+                      "project": {
+                        "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }]
+                      },
+                      "offWins": { "type": "boolean" }
                     },
-                    "required": ["key", "on", "default", "layer"],
+                    "required": ["key", "on", "default", "layer", "model", "scopes", "project", "offWins"],
                     "additionalProperties": false
                   }
                 }
               },
-              "required": ["on", "default", "layer", "model", "effects", "parts"],
+              "required": [
+                "key",
+                "on",
+                "default",
+                "layer",
+                "model",
+                "scopes",
+                "project",
+                "offWins",
+                "effects",
+                "parts"
+              ],
               "additionalProperties": false
             }
           }
@@ -15196,7 +15494,7 @@
         "type": "object",
         "properties": {
           "feature": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}$" },
-          "part": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}\\.[a-z][A-Za-z]{0,31}$" },
+          "part": { "type": "string", "pattern": "^[a-z][A-Za-z0-9-]{0,31}(?:\\.[a-z][A-Za-z0-9-]{0,31}){1,3}$" },
           "scope": { "type": "string", "enum": ["user", "owner", "local", "project"] },
           "on": { "type": "boolean" }
         },
@@ -15214,27 +15512,62 @@
             "additionalProperties": {
               "type": "object",
               "properties": {
+                "key": {
+                  "anyOf": [
+                    { "type": "string", "pattern": "^[a-z][A-Za-z0-9-]{0,31}(?:\\.[a-z][A-Za-z0-9-]{0,31}){1,3}$" },
+                    { "type": "null" }
+                  ]
+                },
                 "on": { "type": "boolean" },
                 "default": { "type": "boolean" },
                 "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "model": { "type": "boolean" },
+                "scopes": {
+                  "type": "array",
+                  "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
+                },
+                "project": { "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }] },
+                "offWins": { "type": "boolean" },
                 "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
                 "parts": {
                   "type": "array",
                   "items": {
                     "type": "object",
                     "properties": {
-                      "key": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}\\.[a-z][A-Za-z]{0,31}$" },
+                      "key": {
+                        "type": "string",
+                        "pattern": "^[a-z][A-Za-z0-9-]{0,31}(?:\\.[a-z][A-Za-z0-9-]{0,31}){1,3}$"
+                      },
                       "on": { "type": "boolean" },
                       "default": { "type": "boolean" },
-                      "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] }
+                      "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                      "model": { "type": "boolean" },
+                      "scopes": {
+                        "type": "array",
+                        "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
+                      },
+                      "project": {
+                        "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }]
+                      },
+                      "offWins": { "type": "boolean" }
                     },
-                    "required": ["key", "on", "default", "layer"],
+                    "required": ["key", "on", "default", "layer", "model", "scopes", "project", "offWins"],
                     "additionalProperties": false
                   }
                 }
               },
-              "required": ["on", "default", "layer", "model", "effects", "parts"],
+              "required": [
+                "key",
+                "on",
+                "default",
+                "layer",
+                "model",
+                "scopes",
+                "project",
+                "offWins",
+                "effects",
+                "parts"
+              ],
               "additionalProperties": false
             }
           },
@@ -15337,6 +15670,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -15436,6 +15771,7 @@
               "properties": {
                 "from": { "type": "string", "enum": ["cli", "app"] },
                 "at": { "type": "string", "format": "date-time" },
+                "until": { "type": "string", "format": "date-time" },
                 "texts": { "type": "array", "items": { "type": "string" } }
               },
               "required": ["from", "at", "texts"],
@@ -16054,6 +16390,8 @@
                     "project.clone-unknown",
                     "project.path-unresolvable",
                     "recovery.skipped",
+                    "run.streams-busy",
+                    "run.unknown",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -16940,6 +17278,8 @@
                   "project.clone-unknown",
                   "project.path-unresolvable",
                   "recovery.skipped",
+                  "run.streams-busy",
+                  "run.unknown",
                   "server.listen-failed",
                   "server.port-in-use",
                   "session.cookie",
@@ -17880,6 +18220,8 @@
                       "project.clone-unknown",
                       "project.path-unresolvable",
                       "recovery.skipped",
+                      "run.streams-busy",
+                      "run.unknown",
                       "server.listen-failed",
                       "server.port-in-use",
                       "session.cookie",
@@ -21066,6 +21408,39 @@
                 "schema": {
                   "type": "string",
                   "description": "Server-sent events: `run.changed` with `{\"runId\"}` when a run of the watcher changed, `proposals.changed` with `{}` when its local proposals did."
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/live/runs/{runId}/log": {
+      "get": {
+        "parameters": [
+          {
+            "schema": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$" },
+            "in": "path",
+            "name": "runId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string",
+                  "description": "Server-sent events: `log` with `{\"step\",\"text\",\"next\"}` as new redacted lines arrive from `cedarloom run log --json`, and `end` with `{\"outcome\"}` when the run ends."
                 }
               }
             }
