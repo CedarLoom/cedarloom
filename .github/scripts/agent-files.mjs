@@ -130,6 +130,8 @@ function agents() {
     const read = readFrontMatter(text);
     if ('error' in read) throw new Error(`${AGENT_SOURCES}/${file}: ${read.error}`);
     const fm = read.data;
+    // claudeAgent adds model and effort as block-style lines, which a flow-style map ({...}) cannot take.
+    if (/^---\r?\n\s*\{/.test(text)) throw new Error(`${AGENT_SOURCES}/${file}: front matter must be a block-style map, one key per line`);
     if ('model' in fm || 'effort' in fm) throw new Error(`${AGENT_SOURCES}/${file}: no model or effort here; its role's in core/models.json sets them on every host`);
     const body = text.replace(/^---\n[\s\S]*?\n---\n+/, '').replace(FINDINGS_LINK, FINDINGS_RULE);
     if (body.includes('${CLAUDE_PLUGIN_ROOT}')) throw new Error(`${AGENT_SOURCES}/${file}: \${CLAUDE_PLUGIN_ROOT} works only in Claude Code; map it in agent-files.mjs`);
