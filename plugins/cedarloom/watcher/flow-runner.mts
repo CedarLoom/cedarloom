@@ -47,7 +47,6 @@ import { replies, type Text, withoutBots } from './watch.mts';
 import { QUESTION, QUESTION_SHAPE } from '../core/question.mts';
 import { outsideTrust, threadText, workerRules } from './ready.mts';
 import type { Status } from '../providers/session/contract.mts';
-import type { Check } from '../providers/tracker/contract.mts';
 import { refOf } from './queue.mts';
 import { size } from '../skills/workflow/scripts/text.mts';
 import { checkStates } from '../core/merge.mts';
