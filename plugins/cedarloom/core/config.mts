@@ -2431,12 +2431,7 @@ export const overrideLabel = (o: Pick<OwnerLabels, 'model' | 'effort' | 'vendor'
 export const riskLabel = (o: OwnerLabels, name: string) => o.risk.some((prefix) => name.toLowerCase().startsWith(`${prefix}:`));
 // The classes an issue's risk labels (<prefix>:<class>) name, as indexes of RISKS.
 const riskIndexes = (o: OwnerLabels | null, labels: string[]) => labels.flatMap((l) => (o?.risk ?? []).map((p) => (l.toLowerCase().startsWith(`${p}:`) ? RISKS.indexOf(l.toLowerCase().slice(p.length + 1) as Risk) : -1))).filter((i) => i >= 0);
-// The class an issue's labels give it: the highest risk label, critical without one or where the owner's labels are unread.
-export const labelClass = (o: OwnerLabels | null, labels: string[]): Risk => {
-  const found = riskIndexes(o, labels);
-  return found.length ? RISKS[Math.max(...found)]! : 'critical';
-};
-// The class the guard judges a ready label at: labelClass, raised to the class the issue's Risk line names where a label gives less. The
+// The class the guard judges a ready label at: the highest risk label, raised to the class the issue's Risk line names where a label gives less, critical without a risk label or where the owner's labels are unread. The
 // watcher's class is the Risk line's (elevated without one) over which a risk label counts, a lower one only where the watcher's login
 // added it, as the guard cannot see who did: so the guard never judges an issue lower than the watcher runs it.
 export const readyClass = (o: OwnerLabels | null, labels: string[], body: string): Risk => {

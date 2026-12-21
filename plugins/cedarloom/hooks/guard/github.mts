@@ -93,9 +93,11 @@ export function ghRequest(args: string[]): ApiRequest {
       if (field[1] === '--input') input = labelsUnread = true;
       else fields.push(value);
       // -F key=@file reads the value from a file or stdin, which the guard does not read.
-      if ((field[1] === '-F' || field[1] === '--field') && /^[^=]*=@/.test(value)) {
+      // A field with no key, where the shell filled the key in, may read a file too.
+      if ((field[1] === '-F' || field[1] === '--field') && (/^[^=]*=@/.test(value) || !value.includes('='))) {
         input = true;
-        if (/^labels(\[\])?=/.test(value)) labelsUnread = true;
+        // A key the shell fills in may be labels.
+        if (/^labels(\[|=)/.test(value) || !value.includes('=') || /[$`\0]/.test(value.slice(0, value.indexOf('=')))) labelsUnread = true;
       }
       // A query= value the shell fills in reads as an empty word or carries the mark FILLED.
       if (field[1] === '--input' || value === 'query=' || (value.startsWith('query=') && value.includes(FILLED)) || ((field[1] === '-F' || field[1] === '--field') && /^query=(@|[\s\S]*(:(owner|repo|branch)\b|\{(owner|repo|branch)\}))/.test(value))) unread = true;
@@ -205,7 +207,7 @@ function routeCategory({ method, endpoint, fields, input, unread, own: text, lab
     if (!allow && issue && (input || sent.some((f) => f.key === 'body'))) return BODY;
     // A new issue's labels may be in a body the guard cannot read, which may name an owner's label or the ready label: refused as an owner's
     // label is. Closing an issue a session just filed removes nothing of the owner's, so the removals above still pass for it.
-    if ((parts.length === 4 || issue || parts[5] === 'labels') && ((input && parts.length > 4) || (parts.length === 4 && method === 'POST' && labelsUnread) || ownerLabel(sent.map((f) => f.value)))) return LABEL;
+    if ((parts.length === 4 || issue || parts[5] === 'labels') && ((input && parts.length > 4) || (parts.length === 4 && !['GET', 'HEAD'].includes(method) && labelsUnread) || ownerLabel(sent.map((f) => f.value)))) return LABEL;
     if ((parts.length === 4 || issue || parts[5] === 'labels') && readyLabel(sent.map((f) => f.value))) return READY;
   }
   if (parts[0] === 'user') return ADMIN;
@@ -307,8 +309,8 @@ export const holdsOwnerLabel = (text: string) => {
   return [...owners.removalOk, ...owners.planAccepted, ...owners.uncapped, ...[...owners.model, ...owners.effort, ...owners.vendor].map((p) => `${p}:`)].some((name) => lower.includes(name)) ||
     owners.risk.some((p) => lower.split(`${p}:`).slice(1).some((after) => !after.startsWith('critical')));
 };
-// Whether a gh issue or pr call adds an owner's label (edit --add-label, create -l/--label) or removes a risk label (edit --remove-label).
-const addsOwnerLabel = (sub: string | undefined, rest: string[]) => (sub === 'edit' && (ownerLabel(optionValues(rest, '', 'add-label')) || riskLabelIn(optionValues(rest, '', 'remove-label')))) || (sub === 'create' && ownerLabel(optionValues(rest, 'l', 'label')));
+// Whether a gh issue or pr call adds an owner's label (edit --add-label, create -l/--label, or --recover, whose file may hold labels) or removes a risk label (edit --remove-label).
+const addsOwnerLabel = (sub: string | undefined, rest: string[]) => (sub === 'edit' && (ownerLabel(optionValues(rest, '', 'add-label')) || riskLabelIn(optionValues(rest, '', 'remove-label')))) || (sub === 'create' && (rest.some((a) => /^--recover(=|$)/.test(a)) || ownerLabel(optionValues(rest, 'l', 'label'))));
 
 // The labels a gh issue call adds: edit --add-label, create -l/--label.
 const addedLabels = (sub: string | undefined, rest: string[]) => (sub === 'edit' ? optionValues(rest, '', 'add-label') : sub === 'create' ? optionValues(rest, 'l', 'label') : []);

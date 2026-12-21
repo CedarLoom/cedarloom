@@ -17,7 +17,7 @@ export type ReadyPass = { repo: string; issue: string | null; command: string; a
 // (a new issue has no number); the labels it has (none for a new issue), null where they could not be read; its body (empty for a new issue).
 export type ReadyTarget = { repo: string | null; n: string | null; labels: string[] | null; body: string };
 
-// The answer for each target at its class (classOf its labels; critical for an issue not read), over the labels it has: a session
+// The answer for each target at its class (classOf its labels and body; critical for an issue not read), over the labels it has: a session
 // adds or removes any label but an owner's, so only the labels it has before the call can scope the row. refused: a target's answer
 // is ask. passes: the others, each to be recorded (logReady) before the call runs.
 export function readyDecision(targets: ReadyTarget[], command: string, classOf: (labels: string[], body: string) => Risk, ask: (thing: Thing, risk: Risk) => { answer: Answer; level: NeedsHuman }) {
