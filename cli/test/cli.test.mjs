@@ -2763,7 +2763,6 @@ test('cli: watch list clone names the folder the watcher works in for each repos
     ['o/h', join(root, 'h'), false],
   ]);
   // It makes no clone.
-  console.log('LS', readdirSync(own, { recursive: true }));
   assert.equal(existsSync(own), false);
 });
 
