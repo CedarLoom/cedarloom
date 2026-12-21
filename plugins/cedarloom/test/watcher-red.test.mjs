@@ -20,8 +20,8 @@ const FIX_HEAD = 'e'.repeat(40);
 const STALE_HEAD = 'f'.repeat(40);
 // A head whose comparison with RED fails.
 const UNCOMPARED_HEAD = '1'.repeat(40);
-// gh: o/r's default branch is red at RED, o/a's is green and o/a has pull request #1 with a failed check; o/r's owner issue #4 is open
-// and no pull request has a red fix branch. Each call is logged with its input on one line (only shell builtins: PATH holds bin alone).
+// gh: o/r's default branch is red at RED, o/a's is green and o/a has pull request #1 with a failed check; no pull request has a red
+// fix branch. Each call is logged with its input on one line (only shell builtins: PATH holds bin alone).
 const bin = join(root, 'bin');
 mkdirSync(bin);
 const calls = join(root, 'gh.log');
@@ -43,10 +43,6 @@ writeFileSync(contextsFile, ownRed);
 const prChecksFile = join(root, 'pr-checks');
 const prCheck = (conclusion) => ['lint', 'unit'].map((name) => `${JSON.stringify({ name, status: 'COMPLETED', conclusion: name === 'unit' ? conclusion : 'SUCCESS', checkSuite: { workflowRun: { workflow: { name: 'ci' } } } })}\n`).join('');
 writeFileSync(prChecksFile, prCheck('SUCCESS'));
-// The watcher's issues titled "Main red at bbbbbbb", and issue 9's last comment, as a test sets them.
-const ownFile = join(root, 'own'), commentFile = join(root, 'comment');
-writeFileSync(ownFile, '[]');
-writeFileSync(commentFile, '');
 const head = (name, state) => `{"target":{"oid":"${name === 'r' ? RED : 'd'.repeat(40)}","statusCheckRollup":{"state":"${state}"}}}`;
 const repo = (name, state) => `{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${name === 'r' ? RED : 'd'.repeat(40)}","statusCheckRollup":{"state":"${state}"}}},"f0":null,"f1":null,"f2":null,"f3":null}}}`;
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
@@ -72,18 +68,15 @@ case "$*" in
   "api repos/o/r/actions/runs/13 "*) echo fork/r ;;
   "api repos/o/r/actions/runs/14 "*) exit 1 ;;
   "api -i repos/o/r/actions/runs?branch=main&"*) printf 'HTTP/2.0 200 OK\\r\\n\\r\\n2\\n'; while IFS= read -r l; do echo "$l"; done < '${runsFile}' ;;
-  *'in:title "Workflow failed"'*|'issue list -R o/r --state open --search in:title "Main red at" '*) while IFS= read -r l || [ -n "$l" ]; do printf '%s\\n' "$l"; done < '${issuesFile}' ;;
+  *'in:title "Workflow failed"'*) while IFS= read -r l || [ -n "$l" ]; do printf '%s\\n' "$l"; done < '${issuesFile}' ;;
   "api -i repos/o/r/actions/workflows?per_page=100"*) printf 'HTTP/2.0 200 OK\\r\\n\\r\\n2\\n9\\n' ;;
   "api --paginate repos/o/r/actions/runs?head_sha=${RED}&"*) while IFS= read -r l; do echo "$l"; done < '${redRunsFile}' ;;
   "api --paginate repos/o/r/actions/runs/12/jobs"*) echo '{"id":12,"name":"unit","conclusion":"failure","startedAt":"2026-12-07T06:00:00Z","completedAt":"2026-12-07T06:00:09Z","steps":[{"name":"Test","conclusion":"failure","startedAt":"2026-12-07T06:00:01Z","completedAt":"2026-12-07T06:00:08Z"}]}' ;;
   "api --allow-escape-sequences repos/o/r/actions/jobs/12/logs") printf '2026-12-07T06:00:05.000Z ##[error]The job was not acquired by Runner of type hosted even after multiple attempts\n' ;;
   "api --paginate repos/o/r/actions/runs/"*"/jobs"*) echo '{"id":11,"name":"refresh","conclusion":"failure","startedAt":"2026-12-07T06:00:00Z","completedAt":"2026-12-07T06:00:09Z","steps":[{"name":"Fetch the directory","conclusion":"failure","startedAt":"2026-12-07T06:00:01Z","completedAt":"2026-12-07T06:00:08Z"}]}' ;;
   "api --allow-escape-sequences repos/o/r/actions/jobs/11/logs") printf '2026-12-07T06:00:00.100Z Set up job\n2026-12-07T06:00:05.000Z Error: the directory answered 503\n' ;;
-  'issue list -R o/r --state all --search in:title "Main red at bbbbbbb" '*) while IFS= read -r l || [ -n "$l" ]; do echo "$l"; done < '${ownFile}' ;;
-  "issue view 9 -R o/r --json comments"*) while IFS= read -r l || [ -n "$l" ]; do echo "$l"; done < '${commentFile}' ;;
+  "issue view 6 -R o/r --json state,"*) echo '{"state":"OPEN","stateReason":"","title":"Workflow failed: .github/workflows/refresh.yml","body":"","labels":[],"milestone":null,"createdAt":"2026-12-07T00:00:00Z","updatedAt":"2026-12-07T00:00:00Z"}' ;;
   "pr list"*|"issue list"*) echo '[]' ;;
-  "issue create -R o/r"*) echo https://github.com/o/r/issues/5 ;;
-  "issue view "[456]" -R o/r --json state,"*) echo '{"state":"OPEN","stateReason":"","title":"Main red at bbbbbbb","body":"","labels":[],"milestone":null,"createdAt":"2026-12-07T00:00:00Z","updatedAt":"2026-12-07T00:00:00Z"}' ;;
   *) ;;
 esac
 `, { mode: 0o755 });
@@ -112,15 +105,15 @@ const run = (red, given) => {
   return { lines, gh: readFileSync(calls, 'utf8'), mem };
 };
 const { cycle } = await import('../watcher/cedarloom.mts');
-const { logAt } = await import('../watcher/common.mts');
+const { logAt, notes } = await import('../watcher/common.mts');
 const { flowEnded } = await import('../watcher/issues.mts');
 const { RERUN_ASKED } = await import('../watcher/flow-runner.mts');
 const { appendEvent, readJournal, recordArtifact, reduceRun, runDir } = await import('../core/journal.mts');
-// The journal of runId, an ended red fix's flow run for RED with owner issue #4, without a pull request; asked: its build's reason.
+// The journal of runId, an ended red fix's flow run for RED, without a pull request; asked: its build's reason.
 const redRun = (runId, ended, asked) => {
-  appendEvent(runId, { event: 'run.started', repo: 'o/r', template: 'builtin/build', risk: 'critical', issue: null, pr: null, branch: 'cedarloom/red-bbbbbbb', taskKeys: ['o/r#4'] });
+  appendEvent(runId, { event: 'run.started', repo: 'o/r', template: 'builtin/build', risk: 'critical', issue: null, pr: null, branch: 'cedarloom/red-bbbbbbb', taskKeys: [] });
   const start = join(root, 'start.json');
-  writeFileSync(start, JSON.stringify({ red: { oid: RED, issue: 4 } }));
+  writeFileSync(start, JSON.stringify({ red: { oid: RED } }));
   recordArtifact(runId, { sourcePath: start, name: 'start.json', kind: 'run-start' });
   if (asked) {
     appendEvent(runId, { event: 'step.started', step: 'build', kind: 'skill' });
@@ -130,44 +123,65 @@ const redRun = (runId, ended, asked) => {
   return runId;
 };
 
+// What a red main leaves in the tracker: any issue write, and any needs-human label. Both none: the red state is the watcher's notes.
+const tracked = (gh) => gh.split('\n').filter((l) => /^issue (create|edit|reopen|close|comment) /.test(l) || (l.includes('needs-human') && !l.startsWith('label create ')));
+// The owner steps the watcher's notes hold for o/r's default branch.
+const ownerNotes = () => [...notes.values()].filter((n) => n.hold === 'owner' && n.key.startsWith('o/r main'));
+
 test('watcher red default branch: the fix of a red default branch comes first in the start order, and while its fix waits for room no other worker starts', () => {
   jobs([busy]);
   const { lines, gh } = run(new Map());
-  assert.ok(lines.some((l) => l.startsWith('o/r main: red at bbbbbbb, merges held, the fix waits: ')), lines.join('\n'));
-  // The owner issue opens while the fix waits.
-  assert.match(gh, /^issue create -R o\/r --title Main red at bbbbbbb --label cl:needs-human /m);
+  // The note names the red commit and its failed check; no issue or label does.
+  assert.ok(lines.some((l) => l.startsWith('o/r main: red at bbbbbbb (ci / unit), merges held, the fix waits: ')), lines.join('\n'));
+  assert.deepEqual(tracked(gh), []);
   assert.ok(lines.includes('o/a#1: follow-up held: the fix of red o/r goes first, behind o/r main'), lines.join('\n'));
 });
 
-test('watcher red default branch: a fix flow run that ended without a pull request leaves the owner issue with cl:needs-human and how it ended, and no second run starts for that commit', () => {
+test('watcher red default branch: a fix flow run that ended without a pull request raises one owner step with how it ended, no second run starts for that commit, and no issue is written', () => {
   const runId = redRun('flow-red-1', { outcome: 'failed', reason: 'a step failed' });
-  writeFileSync(calls, '');
-  flowEnded(reduceRun(runId, readJournal(runId).events));
-  const edit = readFileSync(calls, 'utf8').split('\n').find((l) => l.startsWith('issue edit 4 -R o/r '));
-  assert.match(edit, /--add-label cl:needs-human/);
-  assert.match(edit, /Flow run flow-red-1 of builtin\/build ended failed/);
-  // No fix starts or waits for the commit, and the other repository's start is not held for it.
-  jobs([busy]);
-  const { lines } = run(new Map());
-  assert.ok(!lines.some((l) => l.startsWith('o/r main: ')), lines.join('\n'));
-  assert.ok(!lines.some((l) => l.includes('the fix of red')), lines.join('\n'));
-  rmSync(runDir(runId), { recursive: true, force: true });
+  try {
+    writeFileSync(calls, '');
+    flowEnded(reduceRun(runId, readJournal(runId).events));
+    assert.deepEqual(tracked(readFileSync(calls, 'utf8')), []);
+    // No fix starts or waits for the commit, and the other repository's start is not held for it.
+    jobs([busy]);
+    const first = run(new Map());
+    assert.ok(!first.lines.some((l) => l.includes('the fix of red') || l.includes('the fix waits')), first.lines.join('\n'));
+    assert.ok(first.lines.includes('o/r main: red at bbbbbbb (ci / unit), merges held, fix flow run flow-red-1 of builtin/build ended failed on cedarloom/red-bbbbbbb'), first.lines.join('\n'));
+    // The one owner step names the commit, the failed check, the run and its end, and links the checks.
+    const [entry, ...more] = ownerNotes();
+    assert.deepEqual(more, []);
+    assert.equal(entry.key, 'o/r main red fix');
+    assert.equal(entry.text, 'red at bbbbbbb (ci / unit): flow run flow-red-1 of builtin/build ended failed without a fix that merged, and no other starts for this commit. Fix it yourself: https://github.com/o/r/commit/' + RED + '/checks');
+    assert.deepEqual(tracked(first.gh), []);
+    // The next poll adds none, and a branch that is green again ends the step.
+    jobs([busy]);
+    assert.equal(run(undefined, first.mem).lines.filter((l) => l.startsWith('o/r main red fix: ')).length, 0);
+    assert.equal(ownerNotes().length, 1);
+    writeFileSync(stateFile, 'SUCCESS');
+    jobs([busy]);
+    run(new Map());
+    assert.deepEqual(ownerNotes(), []);
+  } finally {
+    writeFileSync(stateFile, 'FAILURE');
+    rmSync(runDir(runId), { recursive: true, force: true });
+  }
 });
 
-test('watcher red default branch: a failed job whose runner log says no runner took it reruns once, with no worker and no owner issue', () => {
+test('watcher red default branch: a failed job whose runner log says no runner took it reruns once, with no worker and nothing in the tracker', () => {
   writeFileSync(redRunsFile, `${JSON.stringify({ id: 12, name: 'ci', event: 'push', conclusion: 'failure', status: 'completed', attempt: 1, workflowId: 3, createdAt: '2026-12-07T06:00:00Z', headRepository: 'o/r' })}\n`);
   try {
     jobs([busy]);
     const { lines, gh } = run(new Map());
     assert.deepEqual(gh.split('\n').filter((l) => l.startsWith('run rerun ')), ['run rerun 12 --failed -R o/r <<>>']);
-    assert.ok(lines.includes('o/r main: red at bbbbbbb, merges held, reran ci (12): the runs failed outside the code'), lines.join('\n'));
-    assert.doesNotMatch(gh, /^issue (create|edit) -R o\/r --title Main red/m);
+    assert.ok(lines.includes('o/r main: red at bbbbbbb (ci / unit), merges held, reran ci (12): the runs failed outside the code'), lines.join('\n'));
+    assert.deepEqual(tracked(gh), []);
   } finally {
     writeFileSync(redRunsFile, '');
   }
 });
 
-test('watcher red rerun asked: a fix flow run whose build found no cause in the code gets the failed runs rerun once, and a commit still red after it keeps the owner issue', () => {
+test('watcher red rerun asked: a fix flow run whose build found no cause in the code gets the failed runs rerun once, and a commit still red after it raises one owner step that quotes the cause', () => {
   const attempt = (n) => writeFileSync(redRunsFile, `${JSON.stringify({ id: 12, name: 'ci', event: 'push', conclusion: 'failure', status: 'completed', attempt: n, workflowId: 3, createdAt: '2026-12-07T06:00:00Z', headRepository: 'o/r' })}\n`);
   const end = (runId) => {
     redRun(runId, { outcome: 'failed', reason: 'a step failed' }, `${RERUN_ASKED}The runner lost its network.`);
@@ -175,29 +189,28 @@ test('watcher red rerun asked: a fix flow run whose build found no cause in the 
     flowEnded(reduceRun(runId, readJournal(runId).events));
     return readFileSync(calls, 'utf8');
   };
-  const edit = (gh) => gh.split('\n').find((l) => l.startsWith('issue edit 4 -R o/r '));
   // The poll that started the fix checked the commit's runs.
   const checked = () => new Map([['o/r', { oid: RED, checked: true, fixed: true }]]);
   try {
     attempt(1);
     const asked = end('flow-red-2');
     assert.deepEqual(asked.split('\n').filter((l) => l.startsWith('run rerun ')), ['run rerun 12 --failed -R o/r <<>>']);
-    assert.match(edit(asked), /--add-label cl:needs-human/);
-    assert.match(edit(asked), /> The runner lost its network\./);
-    // Pending while the rerun runs, then still red after it: no second rerun and no fix flow run, and the owner issue stays open.
+    assert.deepEqual(tracked(asked), []);
+    // Pending while the rerun runs, then still red after it: no second rerun and no fix flow run, and the owner step quotes the cause.
     jobs([busy]);
     writeFileSync(stateFile, 'PENDING');
     const mem = run(checked()).mem;
+    assert.deepEqual(ownerNotes(), []);
     writeFileSync(stateFile, 'FAILURE');
     attempt(2);
     const red = run(undefined, mem);
     assert.doesNotMatch(red.gh, /^run rerun /m);
-    assert.doesNotMatch(red.gh, /^issue close /m);
-    assert.ok(!red.lines.some((l) => l.startsWith('o/r main: ')), red.lines.join('\n'));
-    // A rerun asked for runs already rerun once is none: the owner issue keeps cl:needs-human.
+    assert.deepEqual(tracked(red.gh), []);
+    assert.ok(!red.lines.some((l) => l.includes('the fix waits')), red.lines.join('\n'));
+    assert.match(ownerNotes().map((n) => n.text).join('\n'), /; its build worker found no cause in the code: The runner lost its network\./);
+    // A rerun asked for runs already rerun once is none.
     const again = end('flow-red-3');
     assert.doesNotMatch(again, /^run rerun /m);
-    assert.match(edit(again), /--add-label cl:needs-human/);
   } finally {
     writeFileSync(redRunsFile, '');
     writeFileSync(stateFile, 'FAILURE');
@@ -211,14 +224,14 @@ test('watcher red default branch: a fork pull request run at the head commit nei
     jobs([busy]);
     const green = run(new Map());
     assert.ok(!green.lines.some((l) => l.startsWith('o/r main: red at')), green.lines.join('\n'));
-    assert.doesNotMatch(green.gh, /^issue create -R o\/r --title Main red/m);
     writeFileSync(contextsFile, `${context(12, 'FAILURE', '2026-12-07T06:00:00Z')}\n${context(13, 'SUCCESS', '2026-12-07T07:00:00Z')}\n`);
     jobs([busy]);
-    assert.match(run(new Map()).gh, /^issue create -R o\/r --title Main red at bbbbbbb /m);
+    assert.ok(run(new Map()).lines.some((l) => l.startsWith('o/r main: red at bbbbbbb (ci / unit), merges held, ')));
     // A run whose head repository cannot be read keeps GitHub's red.
     writeFileSync(contextsFile, `${context(14, 'FAILURE', '2026-12-07T06:00:00Z')}\n`);
     jobs([busy]);
-    assert.match(run(new Map()).gh, /^issue create -R o\/r --title Main red at bbbbbbb /m);
+    const unread = run(new Map());
+    assert.ok(unread.lines.some((l) => l.startsWith('o/r main: red at bbbbbbb')), unread.lines.join('\n'));
   } finally {
     writeFileSync(contextsFile, ownRed);
   }
@@ -231,7 +244,7 @@ test('watcher red default branch: a failed push-only run holds no merge and star
     jobs([busy]);
     const { lines, gh } = run(new Map());
     assert.ok(!lines.some((l) => l.startsWith('o/r main: red at') || l.includes('the fix of red')), lines.join('\n'));
-    assert.doesNotMatch(gh, /^issue create -R o\/r --title Main red/m);
+    assert.deepEqual(tracked(gh), []);
     assert.ok(lines.includes('o/r main push-only: failed at bbbbbbb, merges go on: ci https://github.com/o/r/actions/runs/12'), lines.join('\n'));
   } finally {
     writeFileSync(prChecksFile, prCheck('SUCCESS'));
@@ -245,7 +258,10 @@ const workflowCase = (runs, issues) => {
   writeFileSync(runsFile, `${runs.join('\n')}\n`);
   writeFileSync(issuesFile, JSON.stringify(issues));
   jobs([busy]);
-  return run(new Map()).gh.split('\n');
+  try { return run(new Map()).gh.split('\n'); } finally {
+    writeFileSync(runsFile, '');
+    writeFileSync(issuesFile, '[]');
+  }
 };
 const openIssue = [{ number: 6, title: TITLE, state: 'OPEN', body: 'https://github.com/o/r/actions/runs/7' }];
 
@@ -272,42 +288,6 @@ test('watcher red workflow: a passing run closes workflow issue', () => {
   assert.ok(gh.some((l) => l.startsWith('issue close 6 -R o/r --comment ') && l.includes('actions/runs/9')), gh.join('\n'));
 });
 
-// The watcher's owner issue of a red commit and the owner's issue of the same title form, both under the one shared login.
-const redIssues = [{ number: 7, title: 'Main red at aaaaaaa', body: 'Red.\n\n<!-- cedarloom: agent -->' }, { number: 8, title: 'Main red at eeeeeee', body: 'Red, mine.' }];
-const headCase = (state) => {
-  writeFileSync(stateFile, state);
-  writeFileSync(runsFile, '');
-  writeFileSync(issuesFile, JSON.stringify(redIssues));
-  jobs([busy]);
-  try { return run(new Map()).gh.split('\n'); } finally { writeFileSync(stateFile, 'FAILURE'); }
-};
-
-test('watcher red default branch: a green head closes stale Main red issues of the watcher, naming the green commit, and an owner\'s stays open', () => {
-  const gh = headCase('SUCCESS');
-  assert.ok(gh.some((l) => l.startsWith('issue close 7 -R o/r --comment ') && l.includes(`https://github.com/o/r/commit/${RED}`)), gh.join('\n'));
-  assert.ok(!gh.some((l) => l.startsWith('issue close 8 ')), gh.join('\n'));
-});
-
-test('watcher red default branch: a head still pending closes no Main red issue', () => {
-  const gh = headCase('PENDING');
-  assert.ok(!gh.some((l) => l.startsWith('issue close ')), gh.join('\n'));
-});
-
-test('watcher red default branch: the same commit red again reopens the Main red issue the watcher closed as green, and one the owner closed stays closed', () => {
-  writeFileSync(ownFile, JSON.stringify([{ number: 9, title: 'Main red at bbbbbbb', state: 'CLOSED' }]));
-  try {
-    writeFileSync(commentFile, 'The default branch is green again at https://github.com/o/r/commit/x\n\n<!-- cedarloom: agent -->');
-    jobs([busy]);
-    assert.match(run(new Map()).gh, /^issue reopen 9 -R o\/r/m);
-    writeFileSync(commentFile, 'Fixed by hand.');
-    jobs([busy]);
-    const { gh } = run(new Map());
-    assert.doesNotMatch(gh, /^issue (reopen|edit) 9 /m);
-  } finally {
-    writeFileSync(ownFile, '[]');
-  }
-});
-
 test('watcher red default branch: adopts a green fix pull request containing the red commit, ignores one without it, and falls back on failure or close', () => {
   const pr = (number, headRefOid, conclusion = 'SUCCESS') => ({
     number,
@@ -332,17 +312,17 @@ test('watcher red default branch: adopts a green fix pull request containing the
     jobs([busy]);
     writeFileSync(prsFile, JSON.stringify([pr(2, STALE_HEAD)]));
     const stale = run(new Map());
-    assert.ok(stale.lines.some((l) => l.startsWith('o/r main: red at bbbbbbb, merges held, the fix waits: ')), stale.lines.join('\n'));
+    assert.ok(stale.lines.some((l) => l.startsWith('o/r main: red at bbbbbbb (ci / unit), merges held, the fix waits: ')), stale.lines.join('\n'));
     assert.ok(stale.lines.includes('o/r#2: wait: main is red at bbbbbbb, only its fix merges'), stale.lines.join('\n'));
     assert.ok(stale.lines.includes('o/a#1: follow-up held: the fix of red o/r goes first, behind o/r main'), stale.lines.join('\n'));
+    assert.deepEqual(tracked(stale.gh), []);
 
-    // A green pull request whose head contains RED is adopted: no fix flow run starts or holds other repositories, the owner issue and log name it, and it passes the red hold.
+    // A green pull request whose head contains RED is adopted: no fix flow run starts or holds other repositories, the log names it, no issue or label is written, and it passes the red hold.
     jobs([busy]);
     writeFileSync(prsFile, JSON.stringify([pr(2, STALE_HEAD), pr(3, FIX_HEAD)]));
     const adopted = run(new Map());
-    assert.ok(adopted.lines.includes('o/r main: red at bbbbbbb, merges held, adopted #3 as the fix, owner issue #5'), adopted.lines.join('\n'));
-    const created = adopted.gh.split('\n').find((l) => l.startsWith('issue create -R o/r --title Main red at bbbbbbb '));
-    assert.match(created, /adopted #3 as the fix/);
+    assert.ok(adopted.lines.includes('o/r main: red at bbbbbbb (ci / unit), merges held, adopted #3 as the fix'), adopted.lines.join('\n'));
+    assert.deepEqual(tracked(adopted.gh), []);
     // It passes the red hold, and as a pull request of the watcher it merges once its head has valid verdicts.
     assert.ok(adopted.lines.some((l) => l.startsWith(`o/r#3: wait: no valid verdicts at ${FIX_HEAD}: a full review, review follow-up `)), adopted.lines.join('\n'));
     assert.ok(adopted.lines.includes('o/r#2: wait: main is red at bbbbbbb, only its fix merges'), adopted.lines.join('\n'));
@@ -351,25 +331,26 @@ test('watcher red default branch: adopts a green fix pull request containing the
     // A new head of the adopted pull request that could not be compared with RED neither passes the red hold nor starts a fix flow run.
     writeFileSync(prsFile, JSON.stringify([pr(2, STALE_HEAD), pr(3, UNCOMPARED_HEAD)]));
     const uncompared = run(new Map(), adopted.mem);
-    assert.ok(uncompared.lines.includes("o/r main: red at bbbbbbb, merges held, the fix waits: a pull request's head was not compared with bbbbbbb"), uncompared.lines.join('\n'));
+    assert.ok(uncompared.lines.includes("o/r main: red at bbbbbbb (ci / unit), merges held, the fix waits: a pull request's head was not compared with bbbbbbb"), uncompared.lines.join('\n'));
     assert.ok(uncompared.lines.includes('o/r#3: wait: main is red at bbbbbbb, only its fix merges'), uncompared.lines.join('\n'));
     assert.doesNotMatch(uncompared.gh, /cedarloom\/red-bbbbbbb/);
+    assert.deepEqual(tracked(uncompared.gh), []);
 
     // If the adopted pull request fails a check, adoption drops and the fix flow run queues as today.
     writeFileSync(prsFile, JSON.stringify([pr(2, STALE_HEAD), pr(3, FIX_HEAD, 'FAILURE')]));
     const failed = run(new Map(), adopted.mem);
-    assert.ok(failed.lines.some((l) => l.startsWith('o/r main: red at bbbbbbb, merges held, the fix waits: ')), failed.lines.join('\n'));
-    assert.match(failed.gh, /^issue edit 5 -R o\/r .*cedarloom\/red-bbbbbbb/m);
+    assert.ok(failed.lines.some((l) => l.startsWith('o/r main: red at bbbbbbb (ci / unit), merges held, the fix waits: ')), failed.lines.join('\n'));
+    assert.deepEqual(tracked(failed.gh), []);
 
     // If an adopted pull request closes, the fix flow run queues as today too.
     jobs([busy]);
     writeFileSync(prsFile, JSON.stringify([pr(3, FIX_HEAD)]));
     const again = run(new Map());
-    assert.ok(again.lines.includes('o/r main: red at bbbbbbb, merges held, adopted #3 as the fix, owner issue #5'), again.lines.join('\n'));
+    assert.ok(again.lines.includes('o/r main: red at bbbbbbb (ci / unit), merges held, adopted #3 as the fix'), again.lines.join('\n'));
     writeFileSync(prsFile, '[]');
     const closed = run(new Map(), again.mem);
-    assert.ok(closed.lines.some((l) => l.startsWith('o/r main: red at bbbbbbb, merges held, the fix waits: ')), closed.lines.join('\n'));
-    assert.match(closed.gh, /^issue edit 5 -R o\/r .*cedarloom\/red-bbbbbbb/m);
+    assert.ok(closed.lines.some((l) => l.startsWith('o/r main: red at bbbbbbb (ci / unit), merges held, the fix waits: ')), closed.lines.join('\n'));
+    assert.deepEqual(tracked(closed.gh), []);
   } finally {
     writeFileSync(prsFile, '[]');
   }

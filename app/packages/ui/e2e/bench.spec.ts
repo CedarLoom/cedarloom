@@ -10,10 +10,9 @@ import {
   accessibleIn,
   inBothSchemes,
   tasksView,
-  USER_CONFIG,
-  featuresOf,
   recordedRead,
 } from './fixtures.ts';
+import { USER_CONFIG, featuresOf } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {

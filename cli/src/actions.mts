@@ -59,6 +59,8 @@ export function acted(c: Command): { command: string; target: string } | undefin
     case 'model': return c.verb === 'set' || c.verb === 'clear' ? { command: `model ${c.verb}`, target: c.issue } : undefined;
     case 'attention': return c.verb === 'list' ? undefined : { command: `attention ${c.verb}`, target: c.ids.join(' ') };
     case 'queue add': case 'queue move': case 'queue remove': return { command: c.name, target: c.issue };
+    case 'batch start': return { command: c.name, target: c.issues[0] ?? '' };
+    case 'batch drop': return { command: c.name, target: c.issue };
     case 'flow': return FLOW.includes(c.args[0] ?? '') ? { command: `flow ${c.args[0]}`, target: c.args[0] === 'delete' ? c.args[1] ?? '' : `${scopeOf(c.args)} flow` } : undefined;
     case 'proposals': return PROPOSALS.includes(c.args[0] ?? '') ? { command: `proposals ${c.args[0]}`, target: c.args[1] ?? '' } : undefined;
     case 'ext': return EXT.includes(c.args[0] ?? '') ? { command: `ext ${c.args[0]}`, target: subject(c.args) } : undefined;
