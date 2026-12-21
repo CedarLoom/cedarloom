@@ -18,12 +18,12 @@ import { classModels, labelSources, resolveRunModels, shownIgnored, storedSource
 import { clearExpired, expired, readOverrides, storedOf, type Stored } from './overrides.mts';
 import { doneLines, goal, size } from '../skills/workflow/scripts/text.mts';
 import { areasOf, scopeRoom, sessionOf } from '../shared/order.mts';
-import { planRoutine, serverOf, type AnyCandidate } from './model-servers.mts';
+import { busyServers, planRoutine, serverOf, type AnyCandidate } from './model-servers.mts';
 import { refOf } from './queue.mts';
 import { branchOf, branchStem, filesOf, labelRisk, paths, pick, outsideTrust, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
 import { claimOf, staleClaim, staleComment } from '../core/claim.mts';
 import { fenced, reviewAfterOf, TOOK, type Pr } from './watch.mts';
-import { addLabel, ALERTS, TASKS, askOf, branchKey, comment, type Config, dropLabel, edited, homeOf, key, labelsOf, live, log, message, note, noteHeld, ownRepository, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repoConfig, repositoryOf, type Role, sameLabel, trackerOf, UNSETTLED, WORKER, writeJson } from './common.mts';
+import { addLabel, ALERTS, TASKS, askOf, branchKey, comment, type Config, dropLabel, edited, homeOf, key, labelsOf, log, message, note, noteHeld, ownRepository, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repoConfig, repositoryOf, type Role, sameLabel, trackerOf, UNSETTLED, WORKER, writeJson } from './common.mts';
 import { admitted, areaScopes, hostRoom, queue, QUEUE_READ, scopeHeld } from './starts.mts';
 import { defaulted, headOf, labelTimes, ownerAnswer, ownerIssue, RETRY, RETRY_BRANCH, retryOnce, retryPost, toOwner, withBot } from './ends.mts';
 import { issueText, type Handled } from './alerts.mts';
@@ -120,7 +120,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
     candidates: routineCandidates,
     servers: cfg.modelServers,
     pools: poll.serverPools,
-    busy: new Set(poll.jobs.flatMap((j) => (j.modelServer && !j.handled && poll.running.has(live(j)) ? [j.modelServer] : []))),
+    busy: busyServers(poll),
   }).eligible;
   const cap = admitted(poll, { build: { ...flatBuild, candidates: allCandidates }, session: repoSession });
   const room = Math.max(cap.limit - poll.running.size, serverFree ? 1 : 0);
