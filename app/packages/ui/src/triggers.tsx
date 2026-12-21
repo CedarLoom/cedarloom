@@ -423,8 +423,7 @@ const useTriggerEditor = (client: Api, clone: string | undefined) => {
     setDraft: (next: TriggerDraft) =>
       setState((s) => ({ ...s, draft: next, byScope: { ...s.byScope, [next.scope]: next } })),
     switchScope: (next: ConfigScope) => setState((s) => applyScope(s, next)),
-    openNew: (flow: string | undefined, scope: ConfigScope) =>
-      openWith(emptyDraft(flow, scope), null),
+    openNew: (flow: string | undefined, scope: ConfigScope) => openWith(emptyDraft(flow, scope), null),
     openEdit: (row: TriggerRow, scope: ConfigScope) => openWith(draftFromRow(row, scope), row),
     openDuplicate: (row: TriggerRow, scope: ConfigScope) => openWith(duplicateDraft(row, scope), null),
     close: reset,
