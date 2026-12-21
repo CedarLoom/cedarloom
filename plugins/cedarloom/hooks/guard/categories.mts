@@ -8,6 +8,9 @@ export const TOKEN = 'a command that prints or changes the gh token';
 export const UNREAD = 'a GraphQL query from a file or stdin, which the guard cannot read';
 // A write to a tracker's API whose path the shell fills in: the fill may name any route, a ? in it turning the rest into a query.
 export const PATH_UNREAD = 'a write to an API path the shell fills in, which the guard cannot read';
+// A call the shell builds in a form no judge reads (guard-core.mts shellCategory): a program, command or argument list it fills in, values xargs,
+// find -exec or parallel add, a gh alias, a curl or wget config file.
+export const SHELL_UNREAD = 'a call whose program, command, options or request the shell supplies in a form the guard cannot read';
 export const GIT_ALIAS = 'a git alias the guard cannot read: from an environment variable, or in a chain of aliases too long';
 // Removals, which need the owner's consent unless actions.removals passes them: closing an issue as not planned or as a duplicate, deleting it,
 // and an issue body edit that drops Done when items. BODY: a body edit the guard cannot show keeps them.
@@ -97,10 +100,22 @@ export const NEXT: Record<string, string> = {
   [JR_REMOVAL]: 'Ask the owner: they do it on Jira, or the owner sets actions.removals to notify or allow in the user config.',
   [JR_BODY]: 'Ask the owner: they edit it on Jira, or the owner sets actions.removals to notify or allow in the user config.',
   [AZ_UNREAD]: 'Give the values literally, without @file, $ or a backtick.',
+  [SHELL_UNREAD]: 'Write the program, its command and each option literally, as quoted words: no unquoted $ or backtick, xargs, find -exec, parallel, gh alias or curl or wget config file. A quoted "$value" passes as an option\'s value or in a read (view, list).',
 };
 // The mark the shell reader puts at the end of a word holding query=, query:= or "query" that a substitution or a parameter expansion
 // outside single quotes fills in, so a judge counts that query as unread.
 export const FILLED = '\0';
+// The mark the shell reader puts at the end of a word an unquoted expansion fills in: the shell may split it into several words, options among them.
+export const SPLIT = '\u0001';
+// A word as a refusal or the log shows it, without the reader's marks.
+export const shown = (text: string) => text.replaceAll(FILLED, '').replaceAll(SPLIT, '');
+// The method a request header sets where a server honours it (X-HTTP-Method-Override and its kin), else null.
+export const methodOverride = (header: string) => /^\s*x-(?:http-method(?:-override)?|method-override)\s*:\s*(.*)$/is.exec(header)?.[1]?.trim().toUpperCase() ?? null;
+// Each request read with its method and with each other method an override header names: a server that ignores the header runs the
+// first, one that honours it one of the others (the first or last of several).
+export const withOverride = <T extends { method: string }>(requests: T[], overrides: string[]) => [...requests, ...[...new Set(overrides)].flatMap((method) => requests.filter((r) => r.method !== method).map((r) => ({ ...r, method })))];
+// The methods a host CLI's api call names by method override headers among its -H/--header values.
+export const headerMethods = (args: string[]) => args.flatMap((a, i) => /^(?:-H|--header)$/.test(a) ? [args[i + 1] ?? ''] : /^(?:-H|--header=)(.+)$/s.exec(a)?.slice(1) ?? []).map(methodOverride).filter((m) => m !== null);
 // Whether a request's method, or a write's path before its query, holds a value the shell fills in ($, a backtick or FILLED): either
 // may stand for any route, a ? in a filled path turning the rest into a query (PATH_UNREAD). A literal $ in a path is written %24.
 const fill = (text: string) => /[$`]/.test(text) || text.includes(FILLED);
