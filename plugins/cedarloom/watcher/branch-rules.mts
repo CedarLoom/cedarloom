@@ -10,9 +10,11 @@ export const BRANCH_RULES = join(DIR, 'branch-rules.json');
 const MAX_AGE_MS = 24 * 3_600_000;
 
 type Kept = { at: string; rules: BranchRules };
+// An entry with a rules object read at.
+const whole = (kept: Kept | undefined): kept is Kept => typeof kept?.rules === 'object' && kept.rules !== null && !Array.isArray(kept.rules);
 const fresh = (kept: Kept | undefined, now: number): kept is Kept => {
   const at = Date.parse(kept?.at ?? '');
-  return typeof kept?.rules === 'object' && kept.rules !== null && at <= now && now - at < MAX_AGE_MS;
+  return whole(kept) && at <= now && now - at < MAX_AGE_MS;
 };
 
 export function keptBranchRules(provider: RepositoryProvider, login: string, repo: string, branch: string, now = Date.now(), file = BRANCH_RULES): BranchRules {
@@ -24,8 +26,8 @@ export function keptBranchRules(provider: RepositoryProvider, login: string, rep
   edited(file, () => {
     const all = readJson<Record<string, Kept>>(file, {});
     const others = Object.entries(all).filter(([k, v]) => k !== key && Date.parse(v?.at ?? '') > now - MAX_AGE_MS);
-    const newer = Date.parse(all[key]?.at ?? '') > now;
-    writeJson(file, Object.fromEntries([...others, [key, newer ? all[key] : { at: new Date(now).toISOString(), rules }]]));
+    const newer = whole(all[key]) && Date.parse(all[key].at) > now;
+    writeJson(file, Object.fromEntries([...others, [key, newer ? all[key]! : { at: new Date(now).toISOString(), rules }]]));
   });
   return rules;
 }
