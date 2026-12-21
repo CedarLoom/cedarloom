@@ -132,6 +132,7 @@ function makeLinks(flavor: Flavor): RepositoryLinks {
   return {
     webUrl: (repo, page) => `${baseUrl(flavor).base}/${repo}/${pagePath(page)}`,
     cloneUrl: (repo) => `${baseUrl(flavor).base}/${repo}.git`,
+    origin: () => baseUrl(flavor).url.origin,
     closingLine: (repo, n) => `Closes ${repo}#${n}`,
     parseRepository: (url) => {
       let own: URL;
@@ -651,7 +652,7 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
       if (!COMMIT_SHA.test(head)) throw new Error(`Invalid commit sha for pinned merge: ${head}`);
       send('POST', `/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}/merge`, { Do: 'squash', head_commit_id: head });
     },
-    mergeQueue: () => ({ required: false, queued: false, entries: 0 }),
+    mergeQueue: () => ({ required: false, queued: false, removed: null }),
     enqueuePullRequest: () => { throw new Error(`enqueuePullRequest is unsupported on ${flavor}`); },
     dequeuePullRequest: () => { throw new Error(`dequeuePullRequest is unsupported on ${flavor}`); },
     disableAutoMerge: (repo, n) => {

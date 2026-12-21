@@ -2,7 +2,7 @@
 // (docs/decisions/0013-flow-templates-and-run-journal.md): schema checks, pinned static script allowlist, code-enforced
 // writeAccess, 0010 post-write dominance verification, tighten-only project floor verification, step transitions, and atomic
 // planHash compare-and-write persistence.
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import {
   closeSync,
   constants,
@@ -12,18 +12,17 @@ import {
   openSync,
   readSync,
   realpathSync,
-  renameSync,
-  rmSync,
   type Stats,
   unlinkSync,
-  writeFileSync,
 } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { parseArgs } from 'node:util';
 import type { LayeredRule } from './flow-select.mts';
 import { withLock } from './lock.mts';
 import { SKILL_NAME } from './skills.mts';
 import { rank, workerOf, type Agent } from '../providers/agent/contract.mts';
 import type { TriggerSpec } from './triggers.mts';
+import { writeFileAtomic } from '../shared/atomic-write.mts';
 
 export const RECHECKS = ['never', 'blocking', 'always'] as const;
 export type Gate = { review: number; fixRounds: number; recheck: (typeof RECHECKS)[number]; spec: boolean; securityReview: boolean };
@@ -88,22 +87,21 @@ export const MAX_FLOW_BYTES = 256 * 1024;
 const MAX_INSTRUCTION_BYTES = 64 * 1024;
 // The bytes a template's instruction files hold together, so a run's record of them (instructions.json) stays far below the artifact cap.
 const MAX_INSTRUCTIONS_BYTES = 512 * 1024;
-export const DEFAULT_FLOW_LOCK_WAIT_MS = 5_000;
+const DEFAULT_FLOW_LOCK_WAIT_MS = 5_000;
 const MAX_FLOW_STEPS = 128;
 const MAX_PARALLEL_BRANCHES = 16;
 const MAX_FANOUT_TARGETS = 16;
 const MAX_PARALLEL_DEPTH = 4;
 
-export const WRITE_ACCESS_MODES = ['read-only', 'workspace'] as const;
+const WRITE_ACCESS_MODES = ['read-only', 'workspace'] as const;
 export type WriteAccess = (typeof WRITE_ACCESS_MODES)[number];
 
-export const STEP_KINDS = ['skill', 'instruction', 'script', 'gate', 'end', 'parallel', 'fanOut', 'merge'] as const;
-export type StepKind = (typeof STEP_KINDS)[number];
+const STEP_KINDS = ['skill', 'instruction', 'script', 'gate', 'end', 'parallel', 'fanOut', 'merge'] as const;
 
 const MERGE_STRATEGIES = ['pick', 'combine'] as const;
 export type MergeStrategy = (typeof MERGE_STRATEGIES)[number];
 
-export const STEP_ROLES = ['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate', 'triage', 'judge', 'analyze'] as const;
+const STEP_ROLES = ['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate', 'triage', 'judge', 'analyze'] as const;
 export type StepRole = (typeof STEP_ROLES)[number];
 
 // The config's model roles (core/models.json) a step may name: the grade or candidates that role resolves to run the step.
@@ -111,12 +109,12 @@ export type StepRole = (typeof STEP_ROLES)[number];
 // weekly analysis). Each spends this machine's usage, so only the defaults, the user or the local config set one.
 export const MONITOR_ROLES = ['judge', 'improve', 'analyze'] as const;
 export const MODEL_ROLES = ['build', 'review', 'verify', 'light', ...MONITOR_ROLES] as const;
-export type ModelRole = (typeof MODEL_ROLES)[number];
+type ModelRole = (typeof MODEL_ROLES)[number];
 // The Claude model each role the owner set ranks at least, for a project template's steps (core/config.mts modelFloors).
 export type ModelFloor = Partial<Record<ModelRole, { model: string; effort?: string | undefined }>>;
 
-export const GATE_KINDS = ['owner', 'checks', 'review', 'spec', 'merged'] as const;
-export type GateKind = (typeof GATE_KINDS)[number];
+const GATE_KINDS = ['owner', 'checks', 'review', 'spec', 'merged'] as const;
+type GateKind = (typeof GATE_KINDS)[number];
 
 // refine: the issue goes back to shaping.
 export const TERMINAL_OUTCOMES = ['done', 'merged', 'stopped', 'failed', 'escalated', 'proposals-only', 'refine'] as const;
@@ -133,7 +131,7 @@ export type TransitionOutcome = (typeof TRANSITION_OUTCOMES)[number];
 // request as <n> -R <owner/repo>; repo, <owner/repo>; base, --changed and the commit the run's worktree started at, which the watcher
 // fetched from its own clone, once the worktree's objects give it the clone's tree; agent-output, a file an agent step writes, which no
 // runner passes yet.
-export type ScriptContext = 'issue' | 'issue-body' | 'pr' | 'repo' | 'base' | 'agent-output';
+type ScriptContext = 'issue' | 'issue-body' | 'pr' | 'repo' | 'base' | 'agent-output';
 // exits: the transition of each exit status a script documents; any other status, a timeout or a signal is fail.
 export type StaticScriptDescriptor = {
   readonly scriptPath: string;
@@ -150,21 +148,10 @@ const PROPOSALS_LIST_STATUSES = new Set(['open', 'filed', 'dismissed', 'all']);
 const PROPOSALS_LIST_ORIGINS = new Set(['backlog', 'kaizen']);
 
 function validateProposalsListArgs(args: readonly string[]): string | null {
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i]!;
-    if (a === '--json') continue;
-    if (a === '--status') {
-      const val = args[++i];
-      if (!val || !PROPOSALS_LIST_STATUSES.has(val)) return 'invalid --status value';
-      continue;
-    }
-    if (a === '--origin') {
-      const val = args[++i];
-      if (!val || !PROPOSALS_LIST_ORIGINS.has(val)) return 'invalid --origin value';
-      continue;
-    }
-    return `disallowed arg ${a}`;
-  }
+  let values;
+  try { ({ values } = parseArgs({ args: [...args], options: { json: { type: 'boolean' }, status: { type: 'string' }, origin: { type: 'string' } } })); } catch (e) { return `disallowed args: ${(e as Error).message}`; }
+  if (values.status !== undefined && !PROPOSALS_LIST_STATUSES.has(values.status)) return 'invalid --status value';
+  if (values.origin !== undefined && !PROPOSALS_LIST_ORIGINS.has(values.origin)) return 'invalid --origin value';
   return null;
 }
 
@@ -186,7 +173,7 @@ export const STATIC_SCRIPTS = Object.freeze({
 export type StaticScriptId = keyof typeof STATIC_SCRIPTS;
 export const STATIC_SCRIPT_IDS = Object.freeze(Object.keys(STATIC_SCRIPTS) as StaticScriptId[]);
 
-export type StepTransitions = Partial<Record<TransitionOutcome, string>>;
+type StepTransitions = Partial<Record<TransitionOutcome, string>>;
 
 // The run keys of a step an agent's worker runs: a skill step, which follows its skill and the text it adds, or an instruction step,
 // which follows its text alone.
@@ -201,9 +188,9 @@ type WorkerKeys = {
   effort?: string | undefined;
   transitions: StepTransitions;
 };
-export type SkillFlowStep = WorkerKeys & { kind: 'skill'; skill: string; text?: string | undefined };
+type SkillFlowStep = WorkerKeys & { kind: 'skill'; skill: string; text?: string | undefined };
 // An instruction step follows its inline text, or the markdown file it names in its template's layer's flows/instructions folder.
-export type InstructionFlowStep = WorkerKeys & { kind: 'instruction' } & ({ text: string; file?: undefined } | { file: string; text?: undefined });
+type InstructionFlowStep = WorkerKeys & { kind: 'instruction' } & ({ text: string; file?: undefined } | { file: string; text?: undefined });
 // A step a worker runs: a skill or instruction step.
 export type AgentFlowStep = SkillFlowStep | InstructionFlowStep;
 export const isAgentStep = (s: { kind: string }): s is AgentFlowStep => s.kind === 'skill' || s.kind === 'instruction';
@@ -240,7 +227,7 @@ export type GateFlowStep = {
   transitions: StepTransitions;
 };
 
-export type EndFlowStep = {
+type EndFlowStep = {
   id: string;
   kind: 'end';
   writeAccess: 'read-only';
@@ -306,7 +293,7 @@ export type FlowStep =
   | FanOutFlowStep
   | MergeFlowStep;
 
-export type PartialGate = Partial<Gate>;
+type PartialGate = Partial<Gate>;
 export type FlowLayer = 'builtin' | 'user' | 'project';
 
 export type FlowTemplate = {
@@ -426,7 +413,7 @@ export function resolveStaticScript(script: string): StaticScriptDescriptor {
 }
 
 // Recursively sorts object keys so canonical serialization and planHash are invariant to JSON key order.
-export function canonicalValue(value: unknown): unknown {
+function canonicalValue(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonicalValue);
   if (isObject(value)) {
     const out: Record<string, unknown> = {};
@@ -438,7 +425,7 @@ export function canonicalValue(value: unknown): unknown {
   return value;
 }
 
-export function canonicalFlowJson(template: FlowTemplate): string {
+function canonicalFlowJson(template: FlowTemplate): string {
   return JSON.stringify(canonicalValue(template));
 }
 
@@ -1988,27 +1975,12 @@ export function saveFlowTemplate(
       throw new FlowPlanHashMismatchError(opts.expectedPlanHash, currentPlanHash);
     }
 
-    const tmp = `${verified.file}.${process.pid}.${randomUUID()}.tmp`;
-    let tmpCreated = false;
-    let renamed = false;
-    try {
-      const fd = openSync(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | NOFOLLOW | NONBLOCK, 0o600);
-      tmpCreated = true;
-      try {
-        const tmpStat = fstatSync(fd);
-        if (!tmpStat.isFile() || tmpStat.dev !== verified.dev) {
-          throw new FlowValidationError(`${tmp}: unexpected temporary file target`);
-        }
-        writeFileSync(fd, formatted);
-      } finally {
-        closeSync(fd);
-      }
-      assertVerifiedParentUnchanged(file, verified, { rootDir: opts.rootDir, strictGroupWrite });
-      renameSync(tmp, verified.file);
-      renamed = true;
-    } finally {
-      if (tmpCreated && !renamed) rmSync(tmp, { force: true });
-    }
+    writeFileAtomic(verified.file, formatted, {
+      beforeRename: (stat) => {
+        if (stat.dev !== verified.dev) throw new FlowValidationError(`${verified.file}: unexpected temporary file target`);
+        assertVerifiedParentUnchanged(file, verified, { rootDir: opts.rootDir, strictGroupWrite });
+      },
+    });
 
     return { file: verified.file, template, previousPlanHash: currentPlanHash, planHash: nextPlanHash };
   }, opts.lockWaitMs ?? DEFAULT_FLOW_LOCK_WAIT_MS);

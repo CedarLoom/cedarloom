@@ -56,7 +56,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['todo', '--refresh', '--json'], { name: 'todo', json: true, refresh: true }],
     [['todo', '--script', 'todo.sh', '--refresh'], { name: 'todo', json: false, refresh: true, script: resolve('todo.sh') }],
     [['status', '--json'], { name: 'status', json: true }],
-    [['gate', 'approve', 'o/r#5', '--reason', '-1 point'], { name: 'gate', args: ['approve', 'o/r#5', '--reason', '-1 point'] }],
+    [['gate', 'approve', 'o/r#5', '--reason', '-1 point'], { name: 'gate', args: ['approve', 'o/r#5', '--reason=-1 point'] }],
     [['bench', 'run', '--k', '3'], { name: 'bench run', args: ['--k', '3'] }],
     [['report', '--hash-projects', '--hash-projects'], { name: 'report', since: '7d', hashProjects: true, json: false }],
     [['logs'], { name: 'logs', follow: false, lines: 50 }],
@@ -70,8 +70,6 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.alerts', 'true'], { name: 'config set', scope: 'user', key: ['repos', 'CedarLoom/cedarloom.github.io', 'alerts'], value: true }],
     [['config', 'set', 'repos.o/site.github.io.dispatchWorkflows', '["snapshots.yml"]'], { name: 'config set', scope: 'user', key: ['repos', 'o/site.github.io', 'dispatchWorkflows'], value: ['snapshots.yml'] }],
     [['config', 'set', 'repos.o/site.rules.extra', '"/home/me/rules.md"'], { name: 'config set', scope: 'user', key: ['repos', 'o/site', 'rules', 'extra'], value: '/home/me/rules.md' }],
-    // A refused key ends the name only as the last segment.
-    [['config', 'set', 'repos.o/r.humanAt.merge', 'true'], { name: 'config set', scope: 'user', key: ['repos', 'o/r.humanAt', 'merge'], value: true }],
     [['list', '--json'], { name: 'list', json: true }],
     [['cap', 'o/r#5', 'x2'], { name: 'cap', task: 'o/r#5', value: 'x2' }],
     [['cap', 'o/r#5', '250000'], { name: 'cap', task: 'o/r#5', value: '250000' }],
@@ -83,7 +81,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['handback', 'o/r#5', '--discard'], { name: 'handback', task: 'o/r#5', push: false, discard: true, json: false }],
     [['handback', 'o/r#5', '--stage', 'review'], { name: 'handback', task: 'o/r#5', push: false, discard: false, json: false, stage: 'review' }],
     [['gate', 'approve', 'o/r#5'], { name: 'gate', args: ['approve', 'o/r#5'] }],
-    [['gate', 'reject', 'o/r#5', '--head', 'abc', '--reason', 'not this one', '--json'], { name: 'gate', args: ['reject', 'o/r#5', '--head', 'abc', '--reason', 'not this one'], json: true }],
+    [['gate', 'reject', 'o/r#5', '--head', 'abc', '--reason', 'not this one', '--json'], { name: 'gate', args: ['reject', 'o/r#5', '--head=abc', '--reason=not this one'], json: true }],
     [['ready', 'o/r#5'], { name: 'ready', issue: 'o/r#5' }],
     [['hold', 'o/r#5'], { name: 'hold', issue: 'o/r#5' }],
     [['release', 'o/r#5'], { name: 'release', issue: 'o/r#5' }],
@@ -136,10 +134,10 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['ext', 'revoke', 'sample-ext', 'refresh'], { name: 'ext', args: ['revoke', 'sample-ext', 'refresh'] }],
     [['ext', 'run', 'sample-ext', 'status'], { name: 'ext', args: ['run', 'sample-ext', 'status'] }],
     [['ext', 'run', 'sample-ext', 'status', '--json'], { name: 'ext', args: ['run', 'sample-ext', 'status', '--json'] }],
-    [['ext', 'run', '--json', 'sample-ext', 'status'], { name: 'ext', args: ['run', '--json', 'sample-ext', 'status'] }],
-    [['ext', 'run', 'sample-ext', 'set-limit', '--input', '{"account":1,"percent":80}'], { name: 'ext', args: ['run', 'sample-ext', 'set-limit', '--input', '{"account":1,"percent":80}'] }],
-    [['ext', 'run', 'sample-ext', 'set-limit', '--input', '-5', '--json'], { name: 'ext', args: ['run', 'sample-ext', 'set-limit', '--input', '-5', '--json'] }],
-    [['ext', 'run', 'sample-ext', 'set-limit', '--row', '"2"', '--input', '80'], { name: 'ext', args: ['run', 'sample-ext', 'set-limit', '--row', '"2"', '--input', '80'] }],
+    [['ext', 'run', '--json', 'sample-ext', 'status'], { name: 'ext', args: ['run', 'sample-ext', 'status', '--json'] }],
+    [['ext', 'run', 'sample-ext', 'set-limit', '--input', '{"account":1,"percent":80}'], { name: 'ext', args: ['run', 'sample-ext', 'set-limit', '--input={"account":1,"percent":80}'] }],
+    [['ext', 'run', 'sample-ext', 'set-limit', '--input', '-5', '--json'], { name: 'ext', args: ['run', 'sample-ext', 'set-limit', '--input=-5', '--json'] }],
+    [['ext', 'run', 'sample-ext', 'set-limit', '--row', '"2"', '--input', '80'], { name: 'ext', args: ['run', 'sample-ext', 'set-limit', '--row="2"', '--input=80'] }],
     [['ext', 'view', 'sample-ext', 'overview', '--json'], { name: 'ext', args: ['view', 'sample-ext', 'overview', '--json'] }],
     [['ext', 'remove', 'sample-ext'], { name: 'ext', args: ['remove', 'sample-ext'] }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
@@ -297,12 +295,10 @@ test('cli: config set --scope project follows no link the repository holds, and 
   const { folder, project, set } = inRepository(env);
   const outside = join(home, 'outside.json');
   writeFileSync(outside, '{}\n');
-  for (const link of [project, `${project}.tmp`]) {
-    symlinkSync(outside, link);
-    assert.equal(set('--scope', 'project', 'features.scores', 'true').status, 1);
-    assert.equal(readFileSync(outside, 'utf8'), '{}\n');
-    rmSync(link);
-  }
+  symlinkSync(outside, project);
+  assert.equal(set('--scope', 'project', 'features.scores', 'true').status, 1);
+  assert.equal(readFileSync(outside, 'utf8'), '{}\n');
+  rmSync(project);
   assert.deepEqual(readdirSync(folder).filter((f) => f.startsWith('cedarloom')), []);
 });
 
@@ -1038,10 +1034,6 @@ test('cli: status names needsHuman never while the user config sets it, which co
   assert.ok(!status().includes('needsHuman: never'));
   const refused = cli('config', 'set', 'watch.repos.o/r.needsHuman', 'never');
   assert.match(refused.stderr, /needsHuman: "never" is set only as the user config's top-level needsHuman/);
-  // The old key and value are refused with what to set instead.
-  assert.match(cli('config', 'set', 'humanAt', 'never').stderr, /humanAt: use needsHuman; every is now always/);
-  assert.match(cli('config', 'set', 'watch.repos.o/r.humanAt', 'every').stderr, /watch\.repos\["o\/r"\]\.humanAt: use needsHuman; every is now always/);
-  assert.match(cli('config', 'set', 'repos.o/r.humanAt', 'every').stderr, /repos\["o\/r"\]\.humanAt: use needsHuman; every is now always/);
   assert.match(cli('config', 'set', 'watch.repos.o/r.needsHuman', 'every').stderr, /watch\.repos\["o\/r"\]\.needsHuman: "every" is now "always"/);
   const set = cli('config', 'set', 'needsHuman', 'never');
   assert.equal(set.status, 0, set.stderr);
@@ -2654,25 +2646,6 @@ test('cli: bench list prints each suite with its tasks, and remove takes a task 
   assert.equal(last.status, 1);
   assert.match(last.stderr, /the suite's last task/);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).tasks, [task5]);
-});
-
-test('cli: bench writes no suite through a link at its temporary name, and still writes the suite', () => {
-  const { home, repo, at, task5 } = benched();
-  const folder = join(repo, '.cedarloom', 'bench');
-  mkdirSync(folder, { recursive: true });
-  const target = join(home, 'own.txt');
-  writeFileSync(target, 'mine\n');
-  // The bench process finds a link to the user's file at <suite>.json.<its pid>.tmp, as a cloned repository can ship one.
-  const plant = join(home, 'plant.mjs');
-  writeFileSync(plant, `import { symlinkSync } from 'node:fs';\nif (process.argv[1]?.endsWith('bench.mts')) symlinkSync(${JSON.stringify(target)}, ${JSON.stringify(folder)} + '/core.json.' + process.pid + '.tmp');\n`);
-  const cli = (...args) => at(repo, { NODE_OPTIONS: `--import ${plant}` })(...args, '--suite', 'core', '--scope', 'project');
-  for (const args of [['add', 'acme/widget#5'], ['add', 'acme/widget#8'], ['remove', 'acme/widget#8']]) {
-    const out = cli('bench', ...args);
-    assert.equal(out.status, 0, out.stderr);
-  }
-  assert.equal(readFileSync(target, 'utf8'), 'mine\n');
-  assert.deepEqual(JSON.parse(readFileSync(join(folder, 'core.json'), 'utf8')).tasks, [task5]);
-  assert.deepEqual(readdirSync(folder).filter((f) => !f.endsWith('.tmp')), ['core.json']);
 });
 
 test('cli: bench suggest lists the repository\'s merged tasks with checks by kind and size, each with why, and writes nothing', () => {

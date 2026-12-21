@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
-import { target, type Answers, changesWith, machine, dashboards, accessibleInBoth } from './fixtures.ts';
+import { target, type Answers, viewWith, machine, dashboards, accessibleInBoth } from './fixtures.ts';
 import { stats } from './view-fixtures.ts';
 
 const served = appServer();
@@ -147,7 +147,7 @@ test('accounts: a row per account with its name, state, whole-number meters and 
   page,
 }) => {
   await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
-  await changesWith(page, accountsAnswers, '/accounts');
+  await viewWith(page, accountsAnswers, '/accounts');
   const main = page.getByRole('main');
   const claude = main.getByRole('table').first();
   await expect(claude.getByRole('row', { name: /^work 1 / }).first()).toContainText('Active');

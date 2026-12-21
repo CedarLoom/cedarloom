@@ -191,19 +191,20 @@ test('a literal model value outside the model map fails; a model named in a rule
   assert.deepEqual(literalModels([file('f.md', 'A session on `fable` takes one issue and gets no follow-up.')]), []);
   assert.deepEqual(literalModels(pluginFiles()), []);
 });
-test('a plugin agent needs a name and description, a model alias, and no key plugin agents ignore', () => {
+test('a plugin agent needs a name and description, sets no model or effort, and no key plugin agents ignore', () => {
   const agent = (fm) => {
     const file = join(mkdtempSync(join(tmpdir(), 'lint-')), 'a.md');
     writeFileSync(file, `---\n${fm}\n---\n\nBody.\n`);
     return lintAgent(file).join();
   };
-  assert.equal(agent('name: a\ndescription: "Does a. Use when asked."\nmodel: sonnet'), '');
-  assert.match(agent('name: a\nmodel: opus'), /description missing/);
-  assert.match(agent('name: a\ndescription: "Does a. Use when asked."\nmodel: claude-opus-5-5'), /model "claude-opus-5-5" is not one of/);
+  assert.equal(agent('name: a\ndescription: "Does a. Use when asked."'), '');
+  assert.match(agent('name: a'), /description missing/);
+  assert.match(agent('name: a\ndescription: "Does a. Use when asked."\nmodel: sonnet'), /model comes from the agent's role in core\/models\.json/);
+  assert.match(agent('name: a\ndescription: "Does a. Use when asked."\neffort: high'), /effort comes from the agent's role in core\/models\.json/);
   assert.match(agent('name: a\ndescription: "Does a. Use when asked."\npermissionMode: acceptEdits'), /permissionMode is ignored/);
   assert.match(agent('name: a\ndescription: "Does a. Use when asked."\nhooks:\n  Stop:\n    - x'), /hooks is ignored/);
   // Values are compared as YAML reads them, and what the lint cannot read fails.
-  assert.equal(agent("name: 'a'\ndescription: \"x: y\"\nmodel: \"opus\""), '');
+  assert.equal(agent("name: 'a'\ndescription: \"x: y\""), '');
   assert.match(agent('name: ""\ndescription: "Does a. Use when asked."'), /name missing/);
   assert.match(agent('name: a\ndescription: "x'), /front matter/);
   assert.match(agent('name: a\ndescription: x: y'), /front matter/);

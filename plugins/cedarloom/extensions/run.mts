@@ -8,6 +8,7 @@ import { lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync
 import { devNull, tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { program } from '../core/git.mts';
+import { killGroup } from '../core/process-group.mts';
 import { stateFolder } from '../core/state.mts';
 import { escaped } from '../core/policy.mts';
 import { FULL_SHA, ID, inFolder, isObject, manifestErrors, NAME, parseExtensionProvider, parseUrl, PROVIDER_CAPABILITIES, type ProviderCapability } from './manifest.mts';
@@ -42,7 +43,7 @@ export type RunOptions = {
 };
 
 // A line of a long-running action: progress to show, a question its next reply answers, or its output, always last.
-export type ActionEvent = { progress: string } | { ask: string } | { output: unknown };
+type ActionEvent = { progress: string } | { ask: string } | { output: unknown };
 
 export type ProviderRunResult =
   | { status: 0 | 1; output: Record<string, unknown> }
@@ -220,7 +221,7 @@ function buildScrubbedEnv(sourceEnv: NodeJS.ProcessEnv, extra: Record<string, st
 const live = new Set<number>();
 // Kills the process group of each extension process that runs: each run then ends with its signal, after its own clean-up.
 export function stopExtensionRuns() {
-  for (const group of live) { try { process.kill(-group, 'SIGKILL'); } catch { /* the group already ended */ } }
+  for (const group of live) killGroup(group);
 }
 process.on('exit', stopExtensionRuns);
 
@@ -271,14 +272,7 @@ function spawnExtensionProcess(
     const stderrChunks: Buffer[] = [];
     let stderrBytes = 0;
 
-    const killGroup = () => {
-      if (exited || !child.pid) return;
-      try {
-        process.kill(-child.pid, 'SIGKILL');
-      } catch {
-        // process group already ended
-      }
-    };
+    const killRunning = () => { if (!exited) killGroup(child.pid); };
     const destroyStreams = () => {
       child.stdin.destroy();
       child.stdout.destroy();
@@ -288,7 +282,7 @@ function spawnExtensionProcess(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      killGroup();
+      killRunning();
       destroyStreams();
       void opts.stdin?.return?.();
       rejectRun(new Error(message));
@@ -358,7 +352,7 @@ function spawnExtensionProcess(
 
     // Kill any lingering child processes in the group once at exit, then mark exited so a recycled PID/PGID is never signaled later.
     child.on('exit', () => {
-      if (!settled) killGroup();
+      if (!settled) killRunning();
       exited = true;
       if (child.pid) live.delete(child.pid);
     });
@@ -370,7 +364,7 @@ function spawnExtensionProcess(
       settled = true;
       void opts.stdin?.return?.();
       clearTimeout(timer);
-      killGroup();
+      killRunning();
       resolveRun({
         code,
         signal,

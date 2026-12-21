@@ -3,8 +3,6 @@ import { get, type IncomingMessage } from 'node:http';
 import { tmpdir } from 'node:os';
 import { connect } from 'node:net';
 import { join } from 'node:path';
-import type { Finding } from '@cedarloom/core';
-import { StepFailed } from '@cedarloom/use-cases';
 import { afterAll, describe, expect, it, onTestFinished } from 'vitest';
 import type { Measure } from './metrics.ts';
 import { buildServer } from './server.ts';
@@ -15,14 +13,6 @@ import { idleMachine } from './idle-machine.ts';
 const HOST = '127.0.0.1:0';
 const CSP =
   "default-src 'self';style-src 'self' 'unsafe-inline';object-src 'none';base-uri 'none';form-action 'none';frame-ancestors 'none'";
-
-// No route of these tests reaches the project.
-const PROJECT = {
-  tree: null,
-  storeDir: () => '',
-  clock: { now: () => new Date(0), newChangeId: () => 'r1' },
-  cwd: '',
-};
 
 // A built UI in base/ui, a file beside it, base/ui/assets/out linking to a folder outside it and base/ui/assets/up to base/ui.
 const base = mkdtempSync(join(tmpdir(), 'cedarloom-ui-'));
@@ -55,7 +45,6 @@ const server = async (ui = join(base, 'missing')) => {
   const app = await buildServer({
     session,
     log: (text) => void log.push(text),
-    project: PROJECT,
     machine,
     ui,
     metrics,
@@ -217,7 +206,7 @@ describe('request guard, CSRF and headers', () => {
   it.each(['POST', 'DELETE'] as const)('refuses %s without the CSRF header with 403 session.csrf', async (method) => {
     const { app } = await server();
     await exchange(app, 'secret-0');
-    const reply = await app.inject({ method, url: '/api/changes', headers: withCookie });
+    const reply = await app.inject({ method, url: '/api/history/revert', headers: withCookie });
     expect([reply.statusCode, reply.json()]).toEqual([403, { code: 'session.csrf', params: {} }]);
   });
 
@@ -225,7 +214,7 @@ describe('request guard, CSRF and headers', () => {
     const { app } = await server();
     await exchange(app, 'secret-0');
     const headers = { ...withCookie, 'x-cedarloom-csrf': 'secret-1' };
-    const reply = await app.inject({ method: 'POST', url: '/api/changes', headers });
+    const reply = await app.inject({ method: 'POST', url: '/api/history/revert', headers });
     expect([reply.statusCode, reply.json()]).toEqual([403, { code: 'session.csrf', params: {} }]);
   });
 
@@ -458,24 +447,18 @@ describe('errors inside routes', () => {
     expect([status, log]).toEqual([400, []]);
   });
 
-  const skipped: Finding = {
-    code: 'recovery.skipped',
-    severity: 'error',
-    params: { path: '.claude/skipped.md', change: 'u1' },
-  };
   it.each([
-    ['a 4xx error not of Fastify', Object.assign(new Error('tea\u202epot'), { statusCode: 418 }), {}, 'tea\\u202epot'],
-    ['null', null, {}, 'null'],
-    ['an error with a cause', new Error('outer', { cause: new Error('the cause') }), {}, 'the cause'],
-    ['StepFailed', new StepFailed('u1', [skipped], new Error('step')), { change: 'u1' }, '.claude/skipped.md'],
-  ])('answers a route throwing %s with 500 api.internal and logs it', async (_case, thrown, change, logged) => {
+    ['a 4xx error not of Fastify', Object.assign(new Error('tea\u202epot'), { statusCode: 418 }), 'tea\\u202epot'],
+    ['null', null, 'null'],
+    ['an error with a cause', new Error('outer', { cause: new Error('the cause') }), 'the cause'],
+  ])('answers a route throwing %s with 500 api.internal and logs it', async (_case, thrown, logged) => {
     const { app, log } = await server();
     app.get('/api/throws', async () => {
       throw thrown;
     });
     await exchange(app, 'secret-0');
     const reply = await app.inject({ method: 'GET', url: '/api/throws', headers: withCookie });
-    expect([reply.statusCode, reply.json()]).toEqual([500, { code: 'api.internal', params: {}, ...change }]);
+    expect([reply.statusCode, reply.json()]).toEqual([500, { code: 'api.internal', params: {} }]);
     expect(log.join('')).toContain(logged);
   });
 });
@@ -546,7 +529,6 @@ const listening = async (watcher: string) => {
   const app = await buildServer({
     session,
     log: () => undefined,
-    project: PROJECT,
     machine,
     ui: '',
     metrics: { record: () => undefined },
@@ -597,11 +579,14 @@ describe('the event stream', () => {
     const open = await listening(watcher);
     const response = await open();
     expect([response.statusCode, response.headers['content-type']]).toEqual([200, 'text/event-stream']);
-    const sent = until(response, 'event: run.changed\ndata: {"runId":"run-1"}\n\n');
-    // Again every 100 ms until it is sent: macOS starts the watch a moment after the stream opens.
+    const sent = until(response, 'event: run.changed\ndata: {"runId":"run-');
+    // A new run every 100 ms until one is sent: macOS starts the watch a moment after the stream opens, and a folder made
+    // before it is not reported again.
+    let made = 0;
     const write = setInterval(() => {
-      mkdirSync(join(watcher, 'runs', 'run-1'), { recursive: true });
-      appendFileSync(join(watcher, 'runs', 'run-1', 'journal.jsonl'), '{"seq":1}\n');
+      const run = join(watcher, 'runs', `run-${String((made += 1))}`);
+      mkdirSync(run, { recursive: true });
+      appendFileSync(join(run, 'journal.jsonl'), '{"seq":1}\n');
     }, 100);
     onTestFinished(() => clearInterval(write));
     await expect(sent).resolves.toContain('event: run.changed');

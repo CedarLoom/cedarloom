@@ -77,7 +77,7 @@ async function appRequest(jwt: string, api: string, step: string, path: string, 
 // A new installation token for ownerRepo alone with permissions: the installation of the repository, then the token. It must expire at
 // least 20 minutes from now; a later expiry counts as an hour from now at most, GitHub's lifetime, so a slow local clock neither refuses
 // the token nor delays its renewal past the real expiry. The answer's repository selection and permissions must be those asked.
-export async function mintAppToken({ client, privateKeyPem, api, ownerRepo, permissions, signal }: { client: string; privateKeyPem: string; api: string; ownerRepo: string; permissions: AppPermissions; signal?: AbortSignal }): Promise<{ token: string; expiresAt: number }> {
+async function mintAppToken({ client, privateKeyPem, api, ownerRepo, permissions, signal }: { client: string; privateKeyPem: string; api: string; ownerRepo: string; permissions: AppPermissions; signal?: AbortSignal }): Promise<{ token: string; expiresAt: number }> {
   if (!OWNER_REPO.test(ownerRepo)) throw new Error(`${ownerRepo} is not a valid owner/repo`);
   const [owner, repo] = ownerRepo.split('/');
   if (!owner || !repo || repo === '.' || repo === '..') throw new Error(`${ownerRepo} is not owner/repo`);
@@ -101,7 +101,7 @@ export async function mintAppToken({ client, privateKeyPem, api, ownerRepo, perm
 }
 
 // The App's bot login, <slug>[bot] in lower case, from GET /app, whose client_id must be client.
-export async function appLogin({ client, privateKeyPem, api, signal }: { client: string; privateKeyPem: string; api: string; signal?: AbortSignal }): Promise<string> {
+async function appLogin({ client, privateKeyPem, api, signal }: { client: string; privateKeyPem: string; api: string; signal?: AbortSignal }): Promise<string> {
   const data = await appRequest(appJwt(client, privateKeyPem), api, 'app lookup', '/app', 200, undefined, signal);
   if (data['client_id'] !== client) throw new Error('the app lookup answered another client_id than the configured App\'s');
   const slug = data['slug'];

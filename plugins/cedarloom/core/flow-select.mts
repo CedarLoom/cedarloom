@@ -6,9 +6,10 @@
 import { effectiveGateFor, FlowValidationError, GATE_FIELDS, looser, RISKS, STEP_ID, TEMPLATE_ID, type FlowFloor, type FlowTemplate, type Risk } from './flow.mts';
 import { globMatcher } from './glob.mts';
 import { REPO_NAME } from './registry.mts';
+import { sameRepo } from '../shared/repository.mts';
 
 export type SelectLayer = 'user' | 'owner' | 'local' | 'project';
-export type FlowSelectRule = { when: { risk?: Risk[]; repo?: string[]; paths?: string[]; labels?: string[] }; template: string; step?: string };
+type FlowSelectRule = { when: { risk?: Risk[]; repo?: string[]; paths?: string[]; labels?: string[] }; template: string; step?: string };
 export type LayeredRule = FlowSelectRule & { layer: SelectLayer };
 export type SelectInput = { risk: Risk; repo: string; paths: readonly string[]; labels: readonly string[] };
 export type Selected = { template: string; step?: string; layer: SelectLayer | 'default' };
@@ -113,7 +114,7 @@ export function mergeSelectRules(base: readonly LayeredRule[], override: unknown
 // Whether every condition of when holds for input, whose labels are normalized: each list matches by any of its values.
 function matches(when: FlowSelectRule['when'], input: SelectInput): boolean {
   if (when.risk && !when.risk.includes(input.risk)) return false;
-  if (when.repo && !when.repo.some((r) => r.toLowerCase() === input.repo.toLowerCase())) return false;
+  if (when.repo && !when.repo.some((r) => sameRepo(r, input.repo))) return false;
   if (when.paths) {
     const globs = when.paths.map(globMatcher);
     if (!input.paths.some((p) => globs.some((glob) => glob(p)))) return false;

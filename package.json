@@ -4,7 +4,8 @@
   "description": "The workspace root: the TypeScript toolchain for the plugin scripts and the JSON Schema validator of the CLI contract check, for development and CI only, the packages the plugin imports (dependencies, which the release bundles into its generated ref, with the files of a package that bundledEntries names; docs/releasing.md#plugin-bundle), and the app's packages in app/.",
   "packageManager": "pnpm@12.28.0",
   "scripts": {
-    "build": "node .github/scripts/build.mjs"
+    "build": "node .github/scripts/build.mjs",
+    "knip": "knip --max-issues 0"
   },
   "dependencies": {
     "ajv": "catalog:",
@@ -14,6 +15,7 @@
     "@cedarloom/skills": "0.7.0",
     "@types/node": "22.20.8",
     "ajv-formats": "catalog:",
+    "knip": "catalog:",
     "oxlint": "catalog:",
     "oxlint-tsgolint": "catalog:",
     "typescript": "catalog:"

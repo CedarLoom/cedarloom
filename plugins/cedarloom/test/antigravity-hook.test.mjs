@@ -31,6 +31,13 @@ test('antigravity adapter: a guard refusal becomes a deny with its reason, and a
   assert.deepEqual(answer('hooks/guard/guard.mts', command('echo hi')), { decision: 'allow' });
 });
 
+test('antigravity adapter: write_file and edit_file of an owner\'s file are refused by their Path, another file is allowed', () => {
+  const config = machineConfig();
+  const write = (name, Path) => ({ hookEventName: 'PreToolUse', toolCall: { id: 't4', name, args: { Path } } });
+  for (const name of ['write_file', 'edit_file']) assert.equal(answer('hooks/guard/guard.mts', write(name, join(config, 'cedarloom', 'cedarloom.json')), {}, config).decision, 'deny', name);
+  assert.deepEqual(answer('hooks/guard/guard.mts', write('write_file', join(config, 'notes.md')), {}, config), { decision: 'allow' });
+});
+
 test('antigravity adapter: the working rules arrive as an injected system message, and nothing while the feature is off', () => {
   const [step] = answer('hooks/working-rules.mts', { hookEventName: 'SessionStart' }).injectSteps;
   assert.ok(step.systemMessage.systemMessage.length > 0);

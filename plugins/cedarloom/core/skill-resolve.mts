@@ -9,7 +9,7 @@ import { externalSkillRoots, SKILL_NAME } from './skills.mts';
 import { userFolder } from './state.mts';
 
 export const DEFAULT_STEP_SKILL = 'workflow';
-export const MAX_SKILL_BYTES = 256 * 1024;
+const MAX_SKILL_BYTES = 256 * 1024;
 
 export type SkillLayer = 'project' | 'user' | 'external' | 'core';
 

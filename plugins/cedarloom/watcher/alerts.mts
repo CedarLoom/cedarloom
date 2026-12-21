@@ -5,7 +5,7 @@
 import { DEVCONTAINER_SCRIPT as SCRIPT } from '../providers/sandbox/registry.mts';
 import { ALERT_KINDS, type AlertKind, type RepositoryLinks, type SecurityAlert } from '../providers/tracker/contract.mts';
 
-export type Fix = { ecosystem: string; package: string; manifest: string; version: string };
+type Fix = { ecosystem: string; package: string; manifest: string; version: string };
 export type Alert = { key: string; kind: AlertKind; number: number; url: string; severity: string; fix?: Fix };
 // An open pull request as gh pr list gives it; gh names a GitHub App author app/<slug>.
 export type OpenPr = { number: number; title: string; headRefName: string; author: { login: string } | null };
@@ -57,7 +57,7 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // The open Dependabot pull request that already bumps fix's package in fix's manifest, by Dependabot's names: the head branch
 // dependabot/<package manager>/<manifest folder>/<package without @>-<version>, or the title "Bump <package> from ..." (after a
 // commit prefix such as "build(deps): ") with " in /<manifest folder>" outside the root. A grouped update names no package.
-export function dependabotPr(fix: Fix, open: OpenPr[]): OpenPr | undefined {
+function dependabotPr(fix: Fix, open: OpenPr[]): OpenPr | undefined {
   const dir = fix.manifest.includes('/') ? fix.manifest.slice(0, fix.manifest.lastIndexOf('/')) : '';
   const branch = new RegExp(`^dependabot/[^/]+/${dir ? `${escape(dir)}/` : ''}${escape(fix.package.replace(/^@/, ''))}-v?\\d[^/]*$`);
   const title = new RegExp(`^(?:[^\\s:]+: )?bump ${escape(fix.package)} from \\S+ to \\S+${dir ? ` in /${escape(dir)}` : ''}$`, 'i');

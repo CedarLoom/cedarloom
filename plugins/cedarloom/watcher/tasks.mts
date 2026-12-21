@@ -20,7 +20,7 @@ export type Outcome = 'merged' | 'closed' | 'failed' | 'question' | 'refused' | 
 // A run that stopped at its usage limit (limit) or that a take stopped and its handback at build continues (taken) is part of a job,
 // not one: the run that continues it is.
 export const continued = (outcome: Outcome | null) => outcome === 'limit' || outcome === 'taken';
-export type Span = { start: string; end: string | null };
+type Span = { start: string; end: string | null };
 // A wait's time: from its start to its end.
 export type Interval = { from: string; to: string };
 // Only a worker's ended event joins a task: a scheduled run, or a job of any other kind, opens no pull request of its own.
@@ -124,11 +124,11 @@ export function closing(c: { repo: string; issue: number | null; pr: number; sta
 }
 
 // The lines within which a later change to a review bot thread's line addresses it.
-export const ADDRESS_LINES = 3;
+const ADDRESS_LINES = 3;
 export type BotThread = { bot: string; addressed: boolean };
 // The lines of one side a unified diff patch changes: on the old side each line it removes, and for lines it adds, the old line they
 // come before; on the new side each line it adds, and for lines it removes, the new line they come before.
-export function changedLines(patch: string, side: 'old' | 'new'): number[] {
+function changedLines(patch: string, side: 'old' | 'new'): number[] {
   const [own, other] = side === 'old' ? ['-', '+'] : ['+', '-'];
   const out: number[] = [];
   let line = 0;

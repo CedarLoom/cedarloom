@@ -4,7 +4,7 @@ import {
   target,
   accessible,
   type Reply,
-  changesWith,
+  viewWith,
   overview,
   dashboards,
   endedTask,
@@ -22,7 +22,7 @@ test('the command palette suggests turning on the feature of its view, asks firs
   page,
 }) => {
   const sent: unknown[] = [];
-  await changesWith(
+  await viewWith(
     page,
     {
       'GET /api/bench': () => [200, { runs: [], state: null, findings: [] }],
@@ -60,7 +60,7 @@ test('the command palette suggests turning on the feature of its view, asks firs
 
 test('the command palette offers Stop while the watcher runs and sends it only once confirmed', async ({ page }) => {
   const sent: unknown[] = [];
-  await changesWith(page, { ...dashboards, 'POST /api/fix': () => [200, { output: 'watcher: stopped\n' }] }, '/');
+  await viewWith(page, { ...dashboards, 'POST /api/fix': () => [200, { output: 'watcher: stopped\n' }] }, '/');
   page.on('request', (request) => {
     if (request.method() === 'POST' && request.url().endsWith('/api/fix')) sent.push(request.postDataJSON());
   });
@@ -81,7 +81,7 @@ test('the command palette offers Stop while the watcher runs and sends it only o
 });
 
 test('the command palette finds pull requests after # and opens Settings at a key it finds', async ({ page }) => {
-  await changesWith(
+  await viewWith(
     page,
     {
       'GET /api/tasks': () => [200, { tasks: [endedTask('merged', '2026-11-19T05:10:00.000Z')] }],
@@ -108,7 +108,7 @@ test('the command palette finds pull requests after # and opens Settings at a ke
 
 test('the command palette keeps its chosen entry while Inbox rows load in front of it', async ({ page }) => {
   const overviewHeld = Promise.withResolvers<void>();
-  await changesWith(
+  await viewWith(
     page,
     {
       ...dashboards,
@@ -127,7 +127,7 @@ test('the command palette keeps its chosen entry while Inbox rows load in front 
 });
 
 test('palette: lists watched projects in a Projects group and opens a searched project', async ({ page }) => {
-  await changesWith(page, projectAnswers, '/');
+  await viewWith(page, projectAnswers, '/');
   await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
   const { palette, search } = await openPalette(page);
   await expect(palette.getByRole('group', { name: 'Projects' }).getByRole('option')).toHaveText([

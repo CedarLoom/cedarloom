@@ -4,13 +4,14 @@
 // prepareJob), its private home and its temp folder. The network is open through CedarLoom's proxy (proxy.mts), or with a list of
 // hosts (sandboxDomains) only those, through srt's own proxy.
 import { spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
-import { accessSync, closeSync, constants, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { posix } from 'node:path';
 import { executable } from '../../core/git.mts';
 import { PROVIDER_ENV } from '../../core/policy.mts';
+import { REPOSITORY_PROVIDERS } from '../tracker/contract.mts';
 import type { Command, SandboxJob, SandboxProvider, Tokens } from './contract.mts';
+import { writeFileAtomic } from '../../shared/atomic-write.mts';
 
 const { basename, dirname, isAbsolute, join, normalize } = posix;
 
@@ -61,15 +62,7 @@ exec /usr/bin/mktemp "$@"
 const appFolder = (dir: string) => join(dir, 'app');
 function writeAppFile(dir: string, name: string, text: string, mode: number) {
   mkdirSync(appFolder(dir), { recursive: true, mode: 0o700 });
-  const fresh = join(appFolder(dir), `${name}.${randomUUID()}`);
-  const fd = openSync(fresh, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, mode);
-  try {
-    try { writeFileSync(fd, text); } finally { closeSync(fd); }
-    renameSync(fresh, join(appFolder(dir), name));
-  } catch (e) {
-    rmSync(fresh, { force: true });
-    throw e;
-  }
+  writeFileAtomic(join(appFolder(dir), name), text, { mode });
 }
 export const writeAppToken = (dir: string, token: string) => writeAppFile(dir, 'token', token, 0o600);
 export const removeAppToken = (dir: string) => rmSync(appFolder(dir), { recursive: true, force: true, maxRetries: 3 });
@@ -241,11 +234,20 @@ function rulesIn(config: string, at: string) {
 // GIT_CONFIG_COUNT, GIT_CONFIG_KEY_<n> and GIT_CONFIG_VALUE_<n> for pairs: they outrank every config file and its includes.
 const gitConfig = (pairs: [string, string][]) => ({ GIT_CONFIG_COUNT: String(pairs.length), ...Object.fromEntries(pairs.flatMap(([k, v], i) => [[`GIT_CONFIG_KEY_${i}`, k], [`GIT_CONFIG_VALUE_${i}`, v]])) });
 
-// How git and gh in a sandbox push to host and sign: an empty helper first, which drops every helper before it (macOS's osxkeychain),
-// then gh's, which answers with the GitHub token. An SSH origin goes over https, as no SSH key or agent is inside. Commits and tags are signed
-// with key by keygen, the system's ssh-keygen. The owner's identity comes as the author and committer variables. gh keeps its config in
-// the private home.
-export function gitEnv(gh: string, host: string, key: string, git: NonNullable<SandboxJob['git']>, home: string, keygen = '/usr/bin/ssh-keygen') {
+// How git and gh in a sandbox get credentials for the repository provider's host (git.origin) alone and sign: an empty helper first, which drops
+// every helper before it (macOS's osxkeychain), then one for that host: on GitHub gh's, which answers with the GitHub token, and on any
+// other host one that answers with the provider's token from the variable the worker already holds it in, so no token is written to a
+// config or file (GitLab, Gitea, Forgejo and Azure DevOps take a token as the password of any user name). A GitHub SSH origin goes over
+// https, as no SSH key or agent is inside. Commits and tags are signed with key by keygen, the system's ssh-keygen. The owner's identity
+// comes as the author and committer variables. gh keeps its config in the private home.
+export function gitEnv(gh: string, key: string, git: NonNullable<SandboxJob['git']>, home: string, keygen = '/usr/bin/ssh-keygen') {
+  // An origin is scheme, host and port alone: no user, path, query or fragment. URL drops a default port such as :443.
+  const url = URL.canParse(git.origin) ? new URL(git.origin) : null;
+  if (url?.protocol !== 'https:' || url.href !== `${url.origin}/`) throw new Error(`sandbox: ${git.origin} is no https scheme and host of a repository provider`);
+  const { host, origin } = url;
+  if (!Object.hasOwn(REPOSITORY_PROVIDERS, git.provider)) throw new Error(`sandbox: ${git.provider} is no repository provider`);
+  const variable = git.provider === 'github' ? null : REPOSITORY_PROVIDERS[git.provider]!.env.token(undefined);
+  const login = variable === null ? `!${quoted(gh)} auth git-credential` : `!f() { test "$1" = get && printf 'username=oauth2\\npassword=%s\\n' "$${variable}"; }; f`;
   return {
     // No global or XDG git config: the host's sits in a folder the sandbox denies, and git stops at a config it may not read.
     GIT_CONFIG_GLOBAL: '/dev/null',
@@ -253,9 +255,8 @@ export function gitEnv(gh: string, host: string, key: string, git: NonNullable<S
     GIT_AUTHOR_NAME: git.name, GIT_AUTHOR_EMAIL: git.email, GIT_COMMITTER_NAME: git.name, GIT_COMMITTER_EMAIL: git.email,
     ...gitConfig([
       ['credential.helper', ''],
-      [`credential.https://${host}.helper`, `!${quoted(gh)} auth git-credential`],
-      [`url.https://${host}/.insteadOf`, `git@${host}:`],
-      [`url.https://${host}/.insteadOf`, `ssh://git@${host}/`],
+      [`credential.${origin}.helper`, login],
+      ...(variable === null ? [[`url.https://${host}/.insteadOf`, `git@${host}:`], [`url.https://${host}/.insteadOf`, `ssh://git@${host}/`]] as [string, string][] : []),
       ['gpg.format', 'ssh'],
       ['gpg.ssh.program', keygen],
       ['user.signingkey', key],
@@ -308,15 +309,7 @@ function srtEnv(host: NodeJS.ProcessEnv, dir: string, entries: string[], configH
 
 // The settings as <job>/srt.json, mode 600: written to a new file opened without following a link, then renamed into place.
 function writeSettings(dir: string, settings: ReturnType<typeof srtSettings>) {
-  const fresh = join(dir, `srt.json.${randomUUID()}`);
-  const fd = openSync(fresh, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
-  try {
-    try { writeFileSync(fd, `${JSON.stringify(settings, null, 2)}\n`); } finally { closeSync(fd); }
-    renameSync(fresh, join(dir, 'srt.json'));
-  } catch (e) {
-    rmSync(fresh, { force: true });
-    throw e;
-  }
+  writeFileAtomic(join(dir, 'srt.json'), `${JSON.stringify(settings, null, 2)}\n`);
 }
 
 // The job's folders the worker uses, made in the job folder: the private home, with its .claude (the worker's CLAUDE_CONFIG_DIR) and
@@ -431,8 +424,6 @@ export const srt: SandboxProvider = {
     if (!job.git || !tokens?.agent.value || !Object.keys(tokens.providers).length || Object.values(tokens.providers).some((t) => !t)) throw new Error('srt: a worker needs its Claude token, a token for each of its providers, gh and git identity');
     if (!job.program || real(job.program) !== job.program) throw new Error(`srt: ${job.program ?? 'no program'} is not the real srt file the start checked`);
     const gh = must(job.git.gh);
-    const host = command.env['GH_HOST'] || 'github.com';
-    if (!/^[A-Za-z0-9.-]+(:\d+)?$/.test(host)) throw new Error('srt: GH_HOST is no host name');
     const dir = must(job.dir);
     const key = join(dir, 'signing', 'key');
     let file = false;
@@ -449,7 +440,7 @@ export const srt: SandboxProvider = {
     const read = [must(job.plugin), must(job.scripts), ...job.plugins.map(must), ...job.read.map(must), ...outputReads(job).map((o) => o.real), ...configReads(job.configHome), ...reach.read, ...(app ? [app] : [])];
     writeSettings(dir, srtSettings({ dir, worktree: must(job.worktree), hostHome, srt: dirname(dirname(job.program)), read, domains: job.domains, port: job.port }));
     const args = [...[job.plugin, ...job.plugins].flatMap((d) => ['--plugin-dir', must(d)]), ...command.args];
-    const git = gitEnv(helper, host, key, job.git, join(dir, 'home'));
+    const git = gitEnv(helper, key, job.git, join(dir, 'home'));
     // The CLI runs as its real file, in its install folder: the link PATH found it by can lie in a folder the worker does not read.
     return { file: process.execPath, args: [job.program, '--settings', join(dir, 'srt.json'), '--', must(command.file), ...args], env: srtEnv(command.env, dir, reach.entries, job.configHome, git, secrets, app) };
   },

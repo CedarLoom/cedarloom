@@ -19,6 +19,7 @@ import { builder } from '../core/grade.mts';
 import { footprintThreshold } from '../watcher/footprint.mts';
 import { continued, firstTry, fold, medians, read, scope, score, since, tasksFile, total, type Task } from '../watcher/tasks.mts';
 import { help } from '../core/help.mts';
+import { sameRepo } from '../shared/repository.mts';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -82,7 +83,7 @@ function fences(points: PointRun[], days: number, now: number, inScope: (repo: s
     const step = full.length > 120 ? `${full.slice(0, 117)}...` : full;
     const named = full.length > 400 ? `${full.slice(0, 383)} ${createHash('sha256').update(full).digest('hex').slice(0, 16)}` : full;
     const seconds = Math.round(recent.reduce((s, p) => s + p.ms, 0) / 1000);
-    const at = [...out.keys()].find((r) => r.toLowerCase() === repo.toLowerCase()) ?? repo;
+    const at = [...out.keys()].find((r) => sameRepo(r, repo)) ?? repo;
     out.set(at, [...(out.get(at) ?? []), {
       key: `fence-prune ${point} ${named}`,
       title: `Remove the ${point} step ${step}: no hold in ${days} days`,

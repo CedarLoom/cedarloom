@@ -13,6 +13,7 @@ import {
   itemEntry,
   newChoices,
   type OwnerSteps,
+  type HealthReport,
   type SetupChecks,
   type TaskList,
   type UsageReport,
@@ -51,6 +52,7 @@ const REFRESH_MS = 60_000;
 export interface AttentionAnswers {
   overview: Asked<NonNullable<AttentionReads['overview']>>;
   setup: Asked<SetupChecks>;
+  health: Asked<HealthReport>;
   tasks: Asked<TaskList>;
   steps: Asked<OwnerSteps>;
   thresholds: Asked<AttentionThresholds>;
@@ -176,6 +178,7 @@ const useAttentionAnswers = (
 ): Omit<AttentionAnswers, 'overview'> & { overview: Renewed<components['schemas']['WatcherOverview']> } => ({
   overview: useAnswer(['overview'], lists ? () => client.GET('/api/overview') : null, REFRESH_MS),
   setup: useAnswer(['setup'], lists ? () => client.GET('/api/setup') : null),
+  health: useAnswer(['health'], () => client.GET('/api/health'), REFRESH_MS),
   tasks: useAnswer(['tasks'], () => client.GET('/api/tasks'), REFRESH_MS),
   steps: useAnswer(['todo'], lists ? () => client.GET('/api/todo') : null),
   thresholds: useAnswer(['thresholds'], () => client.GET('/api/thresholds')),
@@ -199,6 +202,7 @@ const readsOf = (answers: AttentionAnswers): AttentionReads => {
   return {
     overview: dataOf(answers.overview.answered),
     setup: dataOf(answers.setup.answered),
+    health: dataOf(answers.health.answered),
     tasks: tasks === null ? null : tasks.tasks,
     steps: dataOf(answers.steps.answered),
     thresholds: dataOf(answers.thresholds.answered),
@@ -265,10 +269,13 @@ export const useAttention = (client: Api, lists: boolean): Attention => {
   const items = attentionItems(reads, now);
   const keyOf = (item: Finding): string => itemEntry(item, reads)?.id ?? item.code;
   const { held, mark } = useHeld(client, keyOf, (item) => idsOf(item, reads, now));
-  // A held choices row counting a choice its mark did not send is new again.
+  const eventOf = (item: Finding): string | null => itemEntry(item, reads)?.event ?? null;
+  // A held choices row counting a choice its mark did not send is new again, as is a held item whose event is a later one.
   const stateOf = (item: Finding): EntryState => {
     const hold = held.get(keyOf(item));
-    return hold !== undefined && idsOf(item, reads, now).every((id) => hold.ids.includes(id))
+    return hold !== undefined &&
+      idsOf(item, reads, now).every((id) => hold.ids.includes(id)) &&
+      eventOf(hold.item) === eventOf(item)
       ? hold.state
       : markedState(item, reads);
   };

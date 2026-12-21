@@ -31,7 +31,7 @@ export type TriggerSpec = {
   // A command the watcher runs in the repository's clone before a run starts: exit 0 starts it, 1 skips it, anything else starts it.
   precheck?: string[];
 };
-export type TriggerModel = { agent: string; model: string; effort?: string };
+type TriggerModel = { agent: string; model: string; effort?: string };
 export type TriggerLayer = 'user' | 'owner' | 'local' | 'project';
 // The provider of each capability, whose supportedEvents (core/registry.mts) say which events it reports.
 export type EventProviders = { issues: string; repository: string };

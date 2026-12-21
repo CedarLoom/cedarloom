@@ -1,10 +1,11 @@
 // cedarloom doctor and config compare: the machine's checks (the plugin install, the config, usage, disk, hooks, skills, memory and
 // the Directory's listings) and each agent's keys against CedarLoom's suggested values.
 import { type SpawnOptions } from 'node:child_process';
-import { closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, statfsSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { writeFileAtomic } from './atomic.mts';
 import { run, started, startedLine } from './process.mts';
 import { type Doc, HOUR, isObject, same } from './command.mts';
 import { AGY_INSTALL, otherIssueHosts, agyPlugin, agyPlugins, agySkillsInstall, below, claudeInstall, claudeLoadErrors, codexCache, codexHome, configsOf, enabledOf, copilotHome, entries, entryNames, GITHUB_REPO, host, hostEach, type Install, installedList, installOf, loaderOf, loaderPath, MARKETPLACE, newest, onPath, PLUGIN, PLUGIN_AGENTS, pluginAgent, readSkillsPin, REPO_SOURCE, type Resolved, type SkillsPin, SOURCE, stateFolder, userFile, VERSION, versionOf, watcherAsync, scriptIn, configuredHosts, type PluginAgent } from './plugin.mts';
@@ -98,7 +99,7 @@ export async function doctor(json: boolean) {
     if (!own) return [line('cswap', null, 'plugin is not installed')];
     const resolved = await resolving;
     const claudeAccount = resolved?.accounts?.['claude'];
-    if (claudeAccount?.layer === 'user' && claudeAccount.provider === 'signed-in') return [line('cswap', null, 'accounts.claude is signed-in')];
+    if (claudeAccount?.layer === 'user' && claudeAccount.provider !== 'cswap') return [line('cswap', null, `accounts.claude is ${printable(String(claudeAccount.provider))}`)];
     const out = await started(process.execPath, [scriptIn(own.folder, 'providers', 'accounts', 'run.mts'), 'check', '--provider', 'claude=cswap', 'claude'], { timeout: 15_000, killSignal: 'SIGKILL' });
     let checked: Doc | undefined;
     try { checked = JSON.parse(out.stdout); } catch { /* reported below */ }
@@ -281,9 +282,8 @@ async function usageScan(plugin: Install | undefined): Promise<Doc[] | string> {
   // A failed write costs the next doctor a scan, not this one its checks.
   try {
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-    writeFileSync(`${file}.${process.pid}`, JSON.stringify({ day, version: plugin.version, usage }), { mode: 0o600 });
-    renameSync(`${file}.${process.pid}`, file);
-  } catch (e) { try { rmSync(`${file}.${process.pid}`, { force: true }); } catch { /* best-effort cleanup */ } console.error(`warning: ${file}: not written: ${(e as Error).message}`); }
+    writeFileAtomic(file, JSON.stringify({ day, version: plugin.version, usage }), 0o600);
+  } catch (e) { console.error(`warning: ${file}: not written: ${(e as Error).message}`); }
   return usage;
 }
 // Claude Code loads the first 200 lines or 25 KB of a project's auto memory MEMORY.md at session start, whichever comes first.
@@ -508,12 +508,11 @@ async function directoryFile<T>(path: string, maxBytes: number, parse: (doc: unk
   }
   const value = parse(JSON.parse(new TextDecoder().decode(Buffer.concat(chunks))));
   if (value === undefined) throw new Error(`${path} is not in the Directory's format`);
-  // The cache is best effort: an unwritable one leaves the data read. A rename keeps a concurrent reader off a partial file.
+  // The cache is best effort: an unwritable one leaves the data read.
   try {
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-    writeFileSync(`${file}.${process.pid}`, JSON.stringify(value));
-    renameSync(`${file}.${process.pid}`, file);
-  } catch { try { rmSync(`${file}.${process.pid}`, { force: true }); } catch { /* best-effort cleanup */ } }
+    writeFileAtomic(file, JSON.stringify(value));
+  } catch { /* the data is read */ }
   return value;
 }
 // A Directory id segment, as the Directory's collector writes it: `_`, `.` and `/` escaped as `_5f`, `_2e` and `_2f`.
@@ -547,7 +546,7 @@ function pluginItem(agent: string, plugin: string, marketSource: unknown, catalo
   const repo = typeof source === 'string' ? marketRepo : isObject(source) ? githubRepo(source['repo'] ?? source['url']) : undefined;
   const path = cleanPath(typeof source === 'string' ? source : isObject(source) && typeof source['path'] === 'string' ? source['path'] : '');
   const location = repo && locationId(repo, path), own = marketRepo && locationId(marketRepo, '');
-  const inMarket = typeof source === 'string' || (!!repo && repo.toLowerCase() === marketRepo?.toLowerCase());
+  const inMarket = typeof source === 'string' || (!!repo && marketRepo !== undefined && same(repo, marketRepo));
   return {
     kind: 'plugin', name: plugin, agent, source: repo ? (path ? `${repo}/${path}` : repo) : null,
     id: source === undefined ? null : location && location !== own ? location : own ? `${own}._.${idSegment(name).toLowerCase()}` : null,

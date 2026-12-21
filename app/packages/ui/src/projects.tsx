@@ -52,14 +52,12 @@ interface Reads {
   cost: Schemas['CostReport'] | null;
 }
 
-// Changes and Settings act on the clone, so a project without one links only Settings for the user config.
+// Settings acts on the clone, so a project without one links only Settings for the user config.
 const Links = ({ repo, clone }: Watched): ReactNode => (
   <Stack gap={6}>
-    {clone !== null && (
-      <Link to="/changes" search={{ clone: repo }} aria-label={text('ui.projects.link', { view: 'changes', repo })}>
-        {text('ui.view', { view: 'changes' })}
-      </Link>
-    )}
+    <Link to="/history" search={{ repo }} aria-label={text('ui.projects.link', { view: 'history', repo })}>
+      {text('ui.view', { view: 'history' })}
+    </Link>
     <Link to="/board" search={{ repo }} aria-label={text('ui.projects.link', { view: 'board', repo })}>
       {text('ui.view', { view: 'board' })}
     </Link>
@@ -249,7 +247,7 @@ const rowOf = (project: Watched, { overview, states, cost }: Reads): readonly [s
  * Every watched repository under its organization: its clone and default branch, running workers, open pull requests
  * (those for the owner and those ready to merge), open and ready issues, latest merged pull request, main's checks,
  * last release with the commits since it, the tokens of the last 7 days, and its clone's sync with its upstream and
- * uncommitted changes, with links to its Changes, Board and Settings. Each figure shows once its read answers; a read
+ * uncommitted changes, with links to its History, Board and Settings. Each figure shows once its read answers; a read
  * that fails says so below.
  */
 export const Projects = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {

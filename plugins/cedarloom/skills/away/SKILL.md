@@ -17,4 +17,4 @@ Questions are open by default; the `mode` setting of the user config (`cedarloom
 Then:
 - A span, or a hook line that names the forms: answer with that line alone.
 - `off`: when the hook line says the command changed nothing, give its reason and stop. Else run the [question queue](references/queue.md).
-- No such line: the hook did not run, or your agent notes say this agent cannot set the state; say so in one line.
+- No such line: the hook did not run; say so in one line.

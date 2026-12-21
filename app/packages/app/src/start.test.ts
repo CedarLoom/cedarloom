@@ -40,9 +40,8 @@ const appIo = (argv: string[], open?: (path: string) => void) => {
     argv,
     env: {},
     stateDir: state,
-    storeDir: () => folder(),
     uiDir: join(state, 'ui'),
-    clock: { now: () => new Date(0), newChangeId: () => 'r1' },
+    clock: { now: () => new Date(0) },
     version: '1.2.3',
     now: () => 0,
     nonce: () => `secret-${count++}`,
@@ -267,11 +266,11 @@ describe('start, in any folder', () => {
       body: '{"token":"secret-0"}',
     });
     const headers = { cookie: `cedarloom_session_${port}=secret-1` };
-    const changes = await fetch(`http://127.0.0.1:${port}/api/changes`, { headers });
+    const changes = await fetch(`http://127.0.0.1:${port}/api/history`, { headers });
     expect([exchange.status, changes.status, await changes.json()]).toEqual([
       200,
       400,
-      { code: 'api.bad-fields', params: { issues: ['clone'] } },
+      { code: 'api.bad-fields', params: { issues: ['since'] } },
     ]);
   });
 });
@@ -310,7 +309,7 @@ const pageIo = (stateDir: string) => ({
   open: () => undefined,
   platform: 'darwin' as const,
   stderr: () => undefined,
-  clock: { now: () => new Date('2026-01-01T00:00:00Z'), newChangeId: () => 'r1' },
+  clock: { now: () => new Date('2026-01-01T00:00:00Z') },
   env: {},
 });
 
@@ -343,7 +342,7 @@ describe('openPage', () => {
 
   it('keeps its own page when the clock runs more than 10 minutes ahead of the state folder', () => {
     const state = folder();
-    const clock = { now: () => new Date('2100-01-01T00:00:00Z'), newChangeId: () => 'r1' };
+    const clock = { now: () => new Date('2100-01-01T00:00:00Z') };
     openPage({ ...pageIo(state), clock }, 'http://127.0.0.1:4000/#t=abc', true);
     expect(readdirSync(state).map((name) => readdirSync(join(state, name)))).toEqual([['cedarloom-app.html']]);
   });
