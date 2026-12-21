@@ -28,20 +28,21 @@ import type { Limit } from '../providers/session/contract.mts';
 // Whether job's task is taken now, as the poll marked it (markTaken).
 export const isTaken = (job: Pick<Job, 'takenAt' | 'released'>) => job.takenAt !== undefined && job.released === undefined;
 // The answer of c's repository for c's action at its class; a config it cannot read notifies.
-const answerOf = (c: Taken) => {
+// answers, where given, are the rows the decision was judged by, not the config as read now.
+const answerOf = (c: Taken, answers?: Config['answers']) => {
   const [action, risk] = rowOfTaken(c);
-  try { return repoConfig(c.repo)?.cfg.answers[action][risk] ?? 'notify'; } catch { return 'notify'; }
+  try { return (answers ?? repoConfig(c.repo)?.cfg.answers)?.[action][risk] ?? 'notify'; } catch { return 'notify'; }
 };
 // A default taken in place of an owner ask, recorded in choices.jsonl once post returns: the gh call that does what the default
 // needs and posts the comment saying it, printing that comment's link. post gets whether the answer is allow, where it posts no
 // comment for the owner, only one the watcher reads back as its own state. A post that throws records nothing, so the caller's retry
 // records it once.
-export function defaulted(c: Taken, post: (allow: boolean) => string) { chose(c, /^https:\/\/\S+$/m.exec(post(answerOf(c) === 'allow'))?.[0] ?? null); }
+export function defaulted(c: Taken, post: (allow: boolean) => string, answers?: Config['answers']) { chose(c, /^https:\/\/\S+$/m.exec(post(answerOf(c, answers) === 'allow'))?.[0] ?? null, answers); }
 // The one writer of choices.jsonl: the line of default c, with the link of its comment or null. Where the repository's answer for
 // its action at its class is allow, the default is only logged: no line lists it among the choices made for the owner.
-export function chose(c: Taken, url: string | null) {
+export function chose(c: Taken, url: string | null, answers?: Config['answers']) {
   const [action] = rowOfTaken(c);
-  if (answerOf(c) === 'allow') { log(`${c.repo}#${c.n}: default taken by actions.${action} allow: ${c.reason}`); return; }
+  if (answerOf(c, answers) === 'allow') { log(`${c.repo}#${c.n}: default taken by actions.${action} allow: ${c.reason}`); return; }
   try { append(CHOICES, choiceOf(c, url)); } catch (e) { log(`${c.repo}#${c.n}: default taken not recorded: ${message(e)}`, 'error'); }
 }
 // The label events of pull request n, oldest first, its label names in lower case.

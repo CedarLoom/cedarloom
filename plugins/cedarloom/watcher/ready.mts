@@ -21,14 +21,6 @@ export const priority = (labels: { name: string }[]) => labels.map((l) => l.name
 // An issue's tier in the start order (order.mts): the number of its priority label, 2 without one.
 export const tier = (issue: Pick<ReadyIssue, 'labels'>) => Number(priority(issue.labels)?.slice(4) ?? 2);
 
-// The highest risk class an issue's body names (`Risk: routine|elevated|critical`, also in Markdown emphasis); defaults to elevated
-// when none is named, so unlabelled issues never drop to routine.
-const ISSUE_RISK = /\bRisk\W{0,6}(routine|elevated|critical)\b/gi;
-export function issueRisk(body: string): Risk {
-  const found = [...body.matchAll(ISSUE_RISK)].map((m) => (m[1] ?? '').toLowerCase() as Risk);
-  return found.length ? RISKS[Math.max(...found.map((r) => RISKS.indexOf(r)))]! : 'elevated';
-}
-
 // The class a task's risk labels (<prefix>:<class>, labels.risk, case aside) give it over own, its own class: the highest label's. One
 // above own counts whoever added it; one below counts only where owner(label) says the owner's account added it last, as sessions run
 // as that account too and the guard lets them add only <prefix>:critical.

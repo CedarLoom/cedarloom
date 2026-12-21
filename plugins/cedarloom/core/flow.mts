@@ -29,6 +29,13 @@ export const RECHECKS = ['never', 'blocking', 'always'] as const;
 export type Gate = { review: number; fixRounds: number; recheck: (typeof RECHECKS)[number]; spec: boolean; securityReview: boolean };
 export const RISKS = ['routine', 'elevated', 'critical'] as const;
 export type Risk = (typeof RISKS)[number];
+// The highest risk class an issue's body names (`Risk: routine|elevated|critical`, also in Markdown emphasis); defaults to elevated
+// when none is named, so unlabelled issues never drop to routine.
+const ISSUE_RISK = /\bRisk\W{0,6}(routine|elevated|critical)\b/gi;
+export function issueRisk(body: string): Risk {
+  const found = [...body.matchAll(ISSUE_RISK)].map((m) => (m[1] ?? '').toLowerCase() as Risk);
+  return found.length ? RISKS[Math.max(...found.map((r) => RISKS.indexOf(r)))]! : 'elevated';
+}
 // default: the flow template a run follows when no selection rule picks another (core/flow-plan.mts compiles it); select: those
 // rules, the later layer's first (core/flow-select.mts). recheckShare: the most of a pull request's changed lines, lockfiles left out, a
 // new head may move and still get a recheck of the moved files in place of a review (core/verdict.mts freshness).

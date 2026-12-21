@@ -19,6 +19,9 @@ const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
 // The installed plugin's version in the fixtures: the command's own, which it requires.
 const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
+// The polled entry's built-in owner-only kinds, each asking.
+const OWNED = Object.fromEntries(['ciPaths', 'hookPaths', 'gatePaths', 'trustPaths', 'providerPaths', 'supplyChainPaths'].map((kind) => [kind, { level: 'always', allow: [], block: [] }]));
+
 test('cli: each command parses to its arguments, and a wrong one is refused', () => {
   for (const [argv, command] of [
     [['start'], { name: 'start', debug: false }],
@@ -65,6 +68,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', '--scope', 'project', 'features.scores', 'true'], { name: 'config set', scope: 'project', key: ['features', 'scores'], value: true }],
     [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.alerts', 'true'], { name: 'config set', scope: 'user', key: ['repos', 'CedarLoom/cedarloom.github.io', 'alerts'], value: true }],
     [['config', 'set', 'repos.o/site.github.io.dispatchWorkflows', '["snapshots.yml"]'], { name: 'config set', scope: 'user', key: ['repos', 'o/site.github.io', 'dispatchWorkflows'], value: ['snapshots.yml'] }],
+    [['config', 'set', 'repos.o/site.rules.extra', '"/home/me/rules.md"'], { name: 'config set', scope: 'user', key: ['repos', 'o/site', 'rules', 'extra'], value: '/home/me/rules.md' }],
     // A refused key ends the name only as the last segment.
     [['config', 'set', 'repos.o/r.humanAt.merge', 'true'], { name: 'config set', scope: 'user', key: ['repos', 'o/r.humanAt', 'merge'], value: true }],
     [['list', '--json'], { name: 'list', json: true }],
@@ -970,10 +974,10 @@ test('cli: merge command merges in order and stops: the watcher\'s own code last
   assert.deepEqual(await run('2', { 'o/r#3': () => ({ unknown: true, why: null }) }), { done: false, merges: [] });
 });
 
-test('cli: the folders a merge restarts the watcher for, besides its own, are owner-only', () => {
+test('cli: the core folder a merge restarts the watcher for is owner-only, and so are the providers that decide trust', () => {
   const policy = { merge: { ownerOnlyPaths: OWNER_ONLY, ownerOnlyNames: OWNER_ONLY_NAMES } };
-  const files = WATCHER_CODE.filter((folder) => folder !== 'plugins/cedarloom/watcher/').map((folder) => `${folder}x.mts`);
-  assert.equal(files.length, WATCHER_CODE.length - 1);
+  const files = ['plugins/cedarloom/core/x.mts', 'plugins/cedarloom/providers/call.mts'];
+  assert.ok(files.every((file) => WATCHER_CODE.some((folder) => file.startsWith(folder))));
   assert.deepEqual(ownerOnly(policy, files, []), files);
 });
 
@@ -1207,8 +1211,8 @@ test('cli: todo lists steps from the watched pull requests in a fresh pulls.json
   writeFileSync(join(state, 'run-heads.json'), JSON.stringify({ 21: { repo: 'o/r', at: now } }));
   writeFileSync(join(state, 'pulls.json'), JSON.stringify({
     repos: {
-      'o/r': { polled: now, merge: false, sensitivePaths: [] },
-      'o/idle': { polled: now, merge: true, sensitivePaths: [] },
+      'o/r': { polled: now, merge: false, sensitivePaths: [], ownerPaths: OWNED },
+      'o/idle': { polled: now, merge: true, sensitivePaths: [], ownerPaths: OWNED },
     },
     pulls: {
       'o/r#1': polledPr(1, 'CLEAN', ['cl:needs-human']),
@@ -1233,7 +1237,7 @@ test('cli: todo lists steps from the watched pull requests in a fresh pulls.json
 
   const stale = new Date(Date.now() - 7 * 60_000).toISOString();
   writeFileSync(join(state, 'pulls.json'), JSON.stringify({
-    repos: { 'o/r': { polled: stale, merge: false, sensitivePaths: [] }, 'o/idle': { polled: now, merge: true, sensitivePaths: [] } },
+    repos: { 'o/r': { polled: stale, merge: false, sensitivePaths: [], ownerPaths: OWNED }, 'o/idle': { polled: now, merge: true, sensitivePaths: [], ownerPaths: OWNED } },
     pulls: { 'o/r#1': polledPr(1, 'CLEAN', ['cl:needs-human']) },
   }));
   const aged = JSON.parse(todo('todo', '--json').stdout).steps.filter((s) => s.target);
@@ -1242,7 +1246,7 @@ test('cli: todo lists steps from the watched pull requests in a fresh pulls.json
   // A fresh entry without its checks is no clean pull request without checks: its repository reads the host.
   const unchecked = { ...polledPr(1, 'CLEAN', ['cl:needs-human']), checks: undefined };
   writeFileSync(join(state, 'pulls.json'), JSON.stringify({
-    repos: { 'o/r': { polled: now, merge: false, sensitivePaths: [] }, 'o/idle': { polled: now, merge: true, sensitivePaths: [] } },
+    repos: { 'o/r': { polled: now, merge: false, sensitivePaths: [], ownerPaths: OWNED }, 'o/idle': { polled: now, merge: true, sensitivePaths: [], ownerPaths: OWNED } },
     pulls: { 'o/r#1': unchecked },
   }));
   const live = JSON.parse(todo('todo', '--json').stdout).steps.filter((s) => s.target);

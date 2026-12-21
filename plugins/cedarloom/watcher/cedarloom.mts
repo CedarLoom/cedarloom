@@ -41,9 +41,11 @@ import { load, manager, unload } from './service.mts';
 import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps, VALUE, type Caps } from './caps.mts';
 import { CAPS as DEFAULT_CAPS, measure as usageOf, NAMES, onOf, type Metric } from '../shared/metrics.mts';
 import { since as sinceOf, within, type Outcome } from './tasks.mts';
-import { TOOK, capDefault, withoutBots, defaultComment, capStopped, labelComment, NO_TRY, OUT_OF_TIME, POLL, questionComment, QUICK_MINUTES, sensitiveFiles, pace, workerEnd, type Budget, type Pr } from './watch.mts';
+import { TOOK, capDefault, withoutBots, defaultComment, capStopped, labelComment, NO_TRY, OUT_OF_TIME, POLL, questionComment, QUICK_MINUTES, heldFiles, pace, workerEnd, type Budget, type OwnerLists, type Pr } from './watch.mts';
 import { acquireClaim, activeClaims, appendEvent, checkSummary, effectiveClaimKeys, isStage, listRuns, readJournal, reduceRun, releaseClaim, runsRoot, type GateState, type RunState } from '../core/journal.mts';
 import { withLock } from '../core/lock.mts';
+import { OWNER_KIND_NAMES } from '../core/owner-paths.mts';
+import { NEEDS_HUMAN } from '../shared/order.mts';
 import { claimRun, isTakeRun, takeMoved, unsandboxed } from './run-journal.mts';
 import { askOf, ATTENTION, CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, isClone, rememberAll, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, homeOf, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, mappedOf, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserConfig, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson, configFileOf } from './common.mts';
 import { capabilitiesOf, ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, expireRefusals, GONE, limitOf, markStopped, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, spent, startAll, timesOf } from './starts.mts';
@@ -2350,14 +2352,16 @@ function wakeNow() {
   return { watcher: 'woken', pid: w.pid };
 }
 
-// The changed files of a pull request that bring needs-human back at its merge gate (sensitiveFiles), for the CLI's todo: input is
-// {"files": [...], "sensitivePaths": [...]}, the sensitive paths that hold the repository's merges (none where its sensitivePaths row
-// does not ask). Links of the base are not read: this calls no GitHub.
+// The changed files of a pull request that bring needs-human back at its merge gate (heldFiles), for the CLI's todo: input is
+// {"files": [...], "sensitivePaths": [...], "ownerPaths": {<kind>: {"level", "allow": [...], "block": [...]}}}, the sensitive paths that
+// hold the repository's merges (none where its sensitivePaths row does not ask) and each kind of the built-in list with the level its row
+// reaches. Links of the base are not read: this calls no GitHub.
 function sensitive(input: string): string[] {
-  const doc = JSON.parse(input) as { files?: unknown; sensitivePaths?: unknown } | null;
+  const doc = JSON.parse(input) as { files?: unknown; sensitivePaths?: unknown; ownerPaths?: Record<string, { level?: unknown; allow?: unknown; block?: unknown }> } | null;
   const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
-  if (!strings(doc?.files) || !strings(doc.sensitivePaths)) throw new Error('sensitive: input is {"files": [...], "sensitivePaths": [...]}');
-  return sensitiveFiles(doc.files, doc.sensitivePaths, []);
+  const kinds = OWNER_KIND_NAMES.every((k) => (NEEDS_HUMAN as readonly unknown[]).includes(doc?.ownerPaths?.[k]?.level) && strings(doc?.ownerPaths?.[k]?.allow) && strings(doc?.ownerPaths?.[k]?.block));
+  if (!strings(doc?.files) || !strings(doc.sensitivePaths) || !kinds) throw new Error('sensitive: input is {"files": [...], "sensitivePaths": [...], "ownerPaths": {<kind>: {"level", "allow": [...], "block": [...]}}}');
+  return heldFiles(doc.files, doc.sensitivePaths, doc.ownerPaths as OwnerLists, []);
 }
 
 // The clone the watcher works in for each repository of the JSON list input (cloneDir, by its watch entry's path, case aside), and
