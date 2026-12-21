@@ -81,7 +81,7 @@ export async function doctor(json: boolean) {
   // shortcut: a JSON host.json that the watcher refuses for another key still turns the check off here; validate it as parseHost does if that misleads.
   let usageOff = false;
   try { usageOff = JSON.parse(readFileSync(join(stateFolder(), 'host.json'), 'utf8'))?.usage?.enabled === false; } catch { /* the watcher reads accounts */ }
-  const cfgPromise = own ? started(process.execPath, [loaderPath(), '--json'], { timeout: 60_000, killSignal: 'SIGKILL' }) : undefined;
+  const cfgPromise = own ? started(process.execPath, [loaderPath(), '--models', '--json'], { timeout: 60_000, killSignal: 'SIGKILL' }) : undefined;
   // The loader's resolved config, or undefined where it failed or printed no JSON; the config check reports why.
   const resolving = cfgPromise?.then((cfg): Resolved | undefined => { try { return cfg.status === 0 ? JSON.parse(cfg.stdout) as Resolved : undefined; } catch { return undefined; } });
 
@@ -116,7 +116,7 @@ export async function doctor(json: boolean) {
     const claude = onPath('claude');
     const [cc, cfg, watching] = await Promise.all([
       claude ? started(claude, ['--version'], LIMITS) : { status: 127, stdout: '', stderr: 'claude is not on the PATH' },
-      cfgPromise ?? started(process.execPath, [loaderPath(), '--json'], { timeout: 60_000, killSignal: 'SIGKILL' }),
+      cfgPromise ?? started(process.execPath, [loaderPath(), '--models', '--json'], { timeout: 60_000, killSignal: 'SIGKILL' }),
       watcherAsync('status').then((s) => { const running = s['running'] === true; return line('watcher', running, `watcher ${running ? 'running' : 'not running: cedarloom start'}`); }, (e: unknown) => line('watcher', false, `watcher status not read: ${(e as Error).message}`)),
     ]);
     const have = cc.status === 0 ? versionOf(cc.stdout) : undefined;
@@ -241,7 +241,7 @@ export async function doctor(json: boolean) {
     if (!own) return [];
     const cwd = process.cwd();
     if (!existsSync(join(cwd, 'cedarloom.json'))) return [];
-    const proj = await started(process.execPath, [loaderPath(), cwd, '--json'], { timeout: 60_000, killSignal: 'SIGKILL' });
+    const proj = await started(process.execPath, [loaderPath(), cwd, '--models', '--json'], { timeout: 60_000, killSignal: 'SIGKILL' });
     if (proj.status !== 0) return [];
     let resolvedCfg: Resolved | undefined;
     try { resolvedCfg = JSON.parse(proj.stdout) as Resolved; } catch { return []; }

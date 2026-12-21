@@ -39,7 +39,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { Remembered } from './last-answer.ts';
 import { replies } from './replies.ts';
-import type { Machine } from './route-schema.ts';
+import type { Machine } from './route-context.ts';
 
 /** What the API routes act on: the store folder of a clone's root, its clock, and the inputs of the doctor checks. */
 export interface Project extends DoctorRequest {

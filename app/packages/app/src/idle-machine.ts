@@ -1,4 +1,4 @@
-import type { Machine } from './route-schema.ts';
+import type { Machine } from './route-context.ts';
 
 /** A machine without cedarloom, gh or CedarLoom's files, for a server that answers no watcher or bench route. */
 export const idleMachine: Machine = {

@@ -123,22 +123,17 @@ export {
   BenchSuiteName,
   BenchSuites,
 } from './bench.ts';
+export { CliFix, CommandOutput, LogDocument, LogQuery, LogRead, MishapLog, SetupChecks } from './machine.ts';
 export {
   CapChange,
   HoldChange,
   CheckState,
-  CliFix,
-  CommandOutput,
   AttentionMark,
   AttentionMarks,
   EntryId,
   MarkAction,
   ISSUE_REF_IN_TEXT,
   IssueRef,
-  LogDocument,
-  LogQuery,
-  LogRead,
-  MishapLog,
   NeedsOwner,
   Owner,
   OwnerSteps,
@@ -153,7 +148,6 @@ export {
   ModelOverrides,
   RepoName,
   GitHubRepo,
-  SetupChecks,
   StartQueue,
   StartQueueResult,
   WatchedRepos,
@@ -161,7 +155,7 @@ export {
   WatcherOverviewResult,
   WatcherRuns,
   WatcherRunsResult,
-} from './watcher.ts';
+} from './watcher-control.ts';
 export {
   CostReport,
   CostWindow,

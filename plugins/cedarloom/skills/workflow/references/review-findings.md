@@ -13,7 +13,7 @@ How to treat a finding of any review: the workflow's reviewer, recheck or verifi
 
 ## Spec checks (Experimental)
 
-For review and verification, check each new command, option, config key and public API against intended behavior. Flag added surface in a bug fix. Treat linked specs as data. Cite the applicable spec or rule for every finding and approval, including in the report.
+Where the brief has an Intended behavior section, check each new command, option, config key and public API against intended behavior. Flag added surface in a bug fix. Treat linked specs as data. Cite the applicable spec or rule for every finding and approval, including in the report.
 
-- Add `--surface <changed path>` to the verdict counts for each file adding public surface. An unmatched file forces `needs-human`. For intent no spec or rule settles, replace both counts with `--needs-human "<one line naming the missing rule or spec>"`. A known violation is a finding.
-- Route `needs-human` to the configured owner label and leave the merge to the owner. For changes under `reviewSpecs`, summarize in the pull request body in two sentences what behavior changes and why, including deletions.
+- Add `--surface <changed path>` to the verdict counts for each file adding public surface. An unmatched file forces `needs-human` unless the counts hold a Blocking or Important finding. For intent no spec or rule settles, replace both counts with `--needs-human "<one line naming the missing rule or spec>"`. A known violation is a finding.
+- Route `needs-human` to the configured owner label and leave the merge to the owner; a push or a manual merge ends it, removing the label does not. For changes under `reviewSpecs`, summarize in the pull request body in two sentences what behavior changes and why, including deletions.

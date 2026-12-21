@@ -165,6 +165,13 @@ function numstat(git: (...args: string[]) => string, plain: string[], base: stri
   return found;
 }
 
+// Whether a reviewer's latest verdict of those given (oldest first, void ones left out) is needs-human.
+export function holdsHuman(verdicts: { reviewer: string; verdict: string }[]): boolean {
+  const latest = new Map<string, string>();
+  for (const v of verdicts) if (v.verdict !== 'void') latest.set(v.reviewer, v.verdict);
+  return [...latest.values()].includes('needs-human');
+}
+
 // A verdict as the run journal holds it (core/journal.mts VerdictState): who gave it, on which tree and base, and when.
 // headSha: the commit the review ran on, which events recorded before it was kept lack.
 type Recorded = { reason?: string; reviewer: string; verdict: Verdict['verdict']; treeSha: string; baseSha: string; headSha?: string | undefined; recordedAt: string };

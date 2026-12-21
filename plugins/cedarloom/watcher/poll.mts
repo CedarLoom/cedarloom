@@ -11,7 +11,7 @@ import { type Selected } from '../core/flow-select.mts';
 import { inActiveHours } from '../core/triggers.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { listRuns, readJournal, reduceRun, type RunState } from '../core/journal.mts';
-import { freshness, ruleHashOf, standing, type Standing } from '../core/verdict.mts';
+import { freshness, holdsHuman, ruleHashOf, standing, type Standing } from '../core/verdict.mts';
 import { budget, unguarded } from '../core/registry.mts';
 import { type Usage } from '../shared/account-usage.mts';
 import { checkStates } from '../core/merge.mts';
@@ -300,7 +300,7 @@ function reviewGate(repo: string, clone: () => string, pr: Pr, cfg: Config, poll
   const required = reviewAfterOf(risk, cfg);
   const rules = new Set(RISKS.slice(RISKS.indexOf(risk)).map((r) => ruleHashOf(r, cfg.flow.gates[r])));
   const verdicts = runsOf(poll).filter((r) => r.repo?.toLowerCase() === repo.toLowerCase() && (r.pr === null ? r.branch === pr.headRefName : r.pr === pr.number)).flatMap((r) => r.verdicts).filter((v) => rules.has(v.ruleHash));
-  if (!required && !verdicts.some((v) => v.verdict === 'needs-human')) return null;
+  if (!required && !holdsHuman(verdicts)) return null;
   if (!verdicts.length) return { standing: { valid: false, failed: false, recheck: null }, fixRounds: gate.fixRounds };
   if (!BRANCH.test(pr.baseRefName) || !BRANCH.test(pr.headRefName)) throw new Error('a branch has no plain name');
   const git = hookFreeGit(clone());
@@ -1015,7 +1015,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // (issues.mts leavePullRequest), as the safety stop does: no merge and no follow-up at the head it last pushed; one you push goes on
         // by the usual rules. Below never its needs-human label holds it.
         const left = flowRuns.at(-1);
-        if (d.action !== 'skip' && left?.status === 'ended' && left.prHead === pr.headRefOid && (left.outcome === 'escalated' || (left.outcome === 'failed' && (left.verdicts.at(-1)?.verdict === 'fail' || left.verdicts.some((v) => v.headSha === left.prHead && v.verdict === 'needs-human')))) && askOf(repo, 'questions') === 'never') d = { action: 'skip', reason: `its flow run ${left.runId} ended ${left.outcome} at this head, left open by needsHuman never` };
+        if (d.action !== 'skip' && left?.status === 'ended' && left.prHead === pr.headRefOid && (left.outcome === 'escalated' || (left.outcome === 'failed' && (left.verdicts.at(-1)?.verdict === 'fail' || holdsHuman(left.verdicts.filter((v) => v.headSha === left.prHead))))) && askOf(repo, 'questions') === 'never') d = { action: 'skip', reason: `its flow run ${left.runId} ended ${left.outcome} at this head, left open by needsHuman never` };
         // A take that landed while decide read GitHub holds the pull request from here: no push, comment, label or start.
         if (d.action !== 'skip' && takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName))) d = { action: 'skip', reason: 'taken' };
       }

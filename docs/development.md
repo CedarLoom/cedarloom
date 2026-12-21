@@ -53,7 +53,7 @@ The live sandbox tests in `plugins/cedarloom/test/sandbox.test.mjs` run on macOS
 - No other agent's command prefix, tool or built-in command in the text an agent loads: its session-start hook output on the defaults, its notes, agents and native rules (`.github/scripts/agent-text.mjs`, whose `NAMES` both checks read).
 - The TypeScript check (a plugin script written in TypeScript is a `.mts` file that Node.js runs as it is, with no `.mjs` beside it, and imports name the `.mts` file): `pnpm install --frozen-lockfile --ignore-scripts` of the root `package.json` (TypeScript, Oxlint and `@types/node`, for development and CI only), then `tsc -p .`, which type-checks the `.mts` files under `plugins/` and `cli/src/` and writes nothing (`noEmit`). Then `pnpm exec oxlint plugins cli .github/scripts` lints the plugin's `.mts` files, the CLI's sources and tests and the `.github/scripts/` scripts by `oxlint.config.mts` at the repository root, type-aware, and fails on any finding; a rule the current sources break is off there with a one-line reason. Last, `.github/scripts/typescript-sources.mjs` fails on a plugin `.mjs` outside `test/`, and on a `.mjs` and `.mts` of the same name side by side. Then `.github/scripts/tsconfig-check.mjs` fails on a tracked `tsconfig` that is not strict: `strict` on and none of its flags turned off, and `noUncheckedIndexedAccess`, `noImplicitOverride` and `noFallthroughCasesInSwitch` on, read over its `extends` chain inside the repository; a config that extends a package sets each strict flag itself or in a base after the package, which outranks the bases before it, and a solution config (`"files": []`, no `include`, references only) passes when the configs it references pass. The site's own `tsc` runs in the Pages workflow.
 - The `.github/scripts/` tests and checks:
-  - skill lint with the word budgets of [Authoring](authoring.md), then `plugins/cedarloom/lint.mts`, the instruction lint of `cedarloom lint`, over the repository: an error fails, warnings print,
+  - skill lint with the word budgets of [Authoring](authoring.md), then the skills linter, the instruction lint of `cedarloom lint` (`.github/scripts/skills-audit.mjs`), over the repository: an error fails, warnings print,
   - plugin boundary,
   - file size (`file-size.mjs`): no source file over 800 lines, generated files, tests and specs apart; `file-size-baseline.json` lists the files that wait for their split, and a listed file at or under the limit fails too,
   - the plugin bundle (`plugin-bundle.test.mjs`, which builds the bundle of the pinned packages from the lockfile with the esbuild of `.github/tools`; [Releasing](releasing.md#plugin-bundle)) and the [host bundles](#host-bundles) (`host-bundles.test.mjs`),
@@ -86,7 +86,7 @@ git holds the plugin's sources only. Its host files, the agents and hook maps ea
 `token-budget.yml` runs on pull requests that change the files agents load (`include` in `.github/token-budget.json`: instruction files, plugin skills, agents, rules and agent notes, `docs/agents/`; the README, other docs and the issue and pull request templates are not measured). It never fails on the budget. It:
 
 - measures base and head with `.github/scripts/token-budget.mjs` (backed by `@cedarloom/skills`),
-- writes the change into its job summary and into a block in the pull request description (pull requests from this repository only).
+- writes the change into its job summary.
 
 Budgets cap what loads, not the total:
 
@@ -98,15 +98,6 @@ Budgets cap what loads, not the total:
 A new limit is the measured load plus 10 percent, rounded up to the next 100; a failure names the load and, by that rule, the entry to add or the `max` to raise.
 
 `checks-core` runs the same check and fails when the head is above a budget or a budget cannot be applied (an unknown key, a non-numeric value, an always-loaded file outside `include`, a read-first file that is no regular file in the repository, a skill with neither an entry nor a default). Lost protected text and dead links are warnings there. `node .github/scripts/token-budget.mjs baseline --write` stores counts moved on purpose. The script reads and writes its config through no link, and reads no file outside the repository.
-
-`.github/scripts/token-budget-block.mjs` writes the block between `<!-- token-budget -->` and `<!-- /token-budget -->`, with a do-not-edit note on the next line:
-
-- An existing block is replaced in place, a missing one is added at the end of the description; every other byte of the description stays.
-- Markers inside fenced code are text.
-- A report line that starts with a marker gets a leading space so it ends or opens no block.
-- A fence left open at the end is closed before an appended block.
-- The `report` job holds the only token that can edit pull requests and runs the script of the default branch, never code from the pull request: a change to the script takes effect once it merges, and `checks-core` runs its tests.
-- Review bots edit the description too, so the script reads it back after each write and writes again while its block is missing or stale, failing after three writes.
 
 ### Site
 
