@@ -243,13 +243,10 @@ export function configuredHosts(): PluginAgent[] {
 }
 // Help prints it in place of the agent when the user config cannot name one.
 export const agentLine = () => { try { return `plugin agent: ${PLUGIN_AGENTS[pluginAgent()].name} (pluginAgent in ${userFile()}, claude by default)`; } catch (e) { return `plugin agent: ${(e as Error).message}`; } };
-// What brings the command and agent's plugin at version to one version. cedarloom update brings the command and every installed
-// host plugin to the version npm serves; for a newer plugin outside npm or another agent, name the direct command.
-function versionFix(agent: PluginAgent, version: string): string {
-  let current = false;
-  try { current = agent === pluginAgent(); } catch { /* an invalid pluginAgent is no current agent */ }
-  if (current) return 'cedarloom update';
-  // npm installs a release version only (updateCommand): any other version takes cedarloom update.
+// What brings the command and a plugin at version to one version. A newer plugin takes the direct npm command, since this older
+// command's update may not read its files.
+function versionFix(version: string): string {
+  // npm installs a release version only: any other version takes cedarloom update.
   const older = !/^\d+\.\d+\.\d+$/.test(version) || version.localeCompare(VERSION, 'en', { numeric: true }) < 0;
   return older ? 'cedarloom update' : `npm install --global ${PACKAGE}@${version}`;
 }
@@ -265,7 +262,7 @@ export function pluginFolder(agent = pluginAgent()): string {
     const elsewhere = others.length ? `; it is installed in ${others.map((other) => `${PLUGIN_AGENTS[other].name} ("pluginAgent": "${other}")`).join(', ')}` : '';
     throw new Error(`the plugin ${PLUGIN}@${MARKETPLACE} is not installed in ${PLUGIN_AGENTS[agent].name}, the plugin agent (pluginAgent in ${userFile()})${elsewhere}: ${PLUGIN_AGENTS[agent].install}`);
   }
-  if (install.version !== VERSION && !mismatchAllowed) throw new Error(`cedarloom ${VERSION} does not run ${PLUGIN} ${install.version} in ${PLUGIN_AGENTS[agent].name}; bring both to one version: ${versionFix(agent, install.version)}`);
+  if (install.version !== VERSION && !mismatchAllowed) throw new Error(`cedarloom ${VERSION} does not run ${PLUGIN} ${install.version} in ${PLUGIN_AGENTS[agent].name}; bring both to one version: ${versionFix(install.version)}`);
   return install.folder;
 }
 // A script of a plugin folder, by its source path (x.mts): a built host bundle holds it as x.mjs.

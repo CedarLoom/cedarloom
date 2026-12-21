@@ -754,33 +754,53 @@ async function latestReleaseVersion(): Promise<string | null> {
   try { return /^v?(\d+\.\d+\.\d+)$/.exec(await releasedTag(15_000))?.[1] ?? null; } catch { return null; }
 }
 
+// Where an update is, and the command that gets the user further should it stop there.
+type Step = { at?: string; next?: string };
+// A failure names the step it stopped at and that command, never cedarloom update alone, which just failed.
+async function update() {
+  const step: Step = {};
+  try { await updateSteps(step); } catch (e) {
+    if (!step.at) throw e;
+    throw new Error(`cedarloom update stopped ${step.at}: ${(e as Error).message}\nTo go on: ${step.next}`);
+  }
+}
+
 // Updates every installed host's plugin and this command to the one version `npm view @cedarloom/cli version` reports, from its
 // generated release tag `plugin-v<version>`, then restarts a running watcher from the new folder. A release still waiting on npm is never installed
 // anywhere. Its workers keep running: each runs outside the watcher, and the new watcher picks them up from jobs.json. Where the
-// plugin agent replaces the folder in place, the watcher ends before the install.
-async function update() {
+// plugin agent replaces the folder in place, the watcher ends before the install. The command moves first: the new one runs
+// the rest.
+async function updateSteps(step: Step) {
   // The version a command that installed this one hands on: this run then moves only the plugins, to that version.
   const handedOn = process.env[HANDED_ON];
   // The hosts a setup hands on with its version, those its plan named: that run moves those alone.
   const handedHosts = process.env[HANDED_HOSTS];
+  // The version of this command, which the update that runs it just installed or fetched.
+  const installedAt = process.env[INSTALLED];
   delete process.env[HANDED_ON];
   delete process.env[HANDED_HOSTS];
+  delete process.env[INSTALLED];
   const named = handedHosts === undefined ? undefined : handedHosts.split(',');
   if (named && (handedOn === undefined || !named.every((h) => Object.hasOwn(PLUGIN_AGENTS, h)))) throw new Error(`${HANDED_HOSTS} is set without ${HANDED_ON}, or names a host that is none of ${Object.keys(PLUGIN_AGENTS).join(', ')}: ${printable(handedHosts ?? '')}`);
   if (handedOn !== undefined && !/^\d+\.\d+\.\d+$/.test(handedOn)) throw new Error(`${HANDED_ON} is no version: ${printable(handedOn)}`);
   // Another update can replace the installed command before this one starts: its steps then belong to another release.
-  if (handedOn !== undefined && handedOn !== VERSION) throw new Error(`handed ${handedOn} on, but the cedarloom command is ${VERSION}: run cedarloom update`);
+  const pinned = handedOn ?? installedAt;
+  if (pinned !== undefined && pinned !== VERSION) throw new Error(`handed ${pinned} on, but the cedarloom command is ${VERSION}: run cedarloom update`);
   // Written when the new command's plugin steps fail, removed once a run's plugin steps pass: until then no update skips them.
   const unfinished = join(stateFolder(), 'update-unfinished');
   // A handed-on run moves only the plugins, to the version it was handed, and needs no npm.
   const npm = onPath('npm');
   if (!npm && handedOn === undefined) throw new Error(`npm not found on PATH: cannot read ${PACKAGE} version`);
-  const version = handedOn ?? npmPublishedVersion(npm!);
+  Object.assign(step, { at: 'reading the newest release', next: 'npm view @cedarloom/cli version, then cedarloom update' });
+  const version = pinned ?? npmPublishedVersion(npm!);
   if (version === null) {
     console.log(`${PACKAGE} waits for npm: nothing installed; run cedarloom update again once npm has it`);
     return;
   }
+  // Before any read of the new plugin, whose files only the new command is sure to read.
+  if (handedOn === undefined && version !== VERSION) return handOff(npm!, version, step);
   const tag = `plugin-v${version}`;
+  Object.assign(step, { at: 'reading the installed plugins', next: 'cedarloom doctor' });
   const active = pluginAgent();
   // Every host with an install, then every other host the user config's agents name, which runs workers that load their host's own
   // install. A named host whose CLI is missing gets no install here: doctor and todo report it.
@@ -801,10 +821,12 @@ async function update() {
   // Preflight every target host CLI before changing anything, so a missing program never leaves hosts drifted.
   const bins = new Map<PluginAgent, string>();
   for (const host of hosts) {
+    Object.assign(step, { at: `before changing ${PLUGIN_AGENTS[host].name}`, next: `command -v ${PLUGIN_AGENTS[host].program}, then cedarloom update once it names a file` });
     const bin = onPath(PLUGIN_AGENTS[host].program);
     if (!bin) throw new Error(`${PLUGIN_AGENTS[host].program} not found on PATH: cannot update ${PLUGIN_AGENTS[host].name}`);
     bins.set(host, bin);
   }
+  Object.assign(step, { at: 'reading the watcher', next: 'cedarloom doctor' });
   // A handed-on run leaves the watcher to the command that started it.
   const watched = handedOn === undefined && installOf(active) !== undefined;
   const running = watched && watcher('status')['running'] === true;
@@ -813,18 +835,26 @@ async function update() {
   // command reads.
   if (kept.length) console.log(`kept running:\n${kept.map((j) => { const [what, , status, job] = task(j); return [what, status, job].join('\t'); }).join('\n')}`);
   const endFirst = running && PLUGIN_AGENTS[active].inPlace === true;
+  Object.assign(step, { at: 'ending the watcher', next: 'cedarloom stop, then cedarloom update' });
   if (endFirst && !ended('plugin not updated: the watcher ends after the poll it runs; its workers keep running. Run cedarloom update again once cedarloom status says not running, then cedarloom start.')) return;
   let claudeDriftedFile: string | undefined;
+  mkdirSync(stateFolder(), { recursive: true });
+  writeFileSync(unfinished, `${version}\n`);
   for (const host of hosts) {
     try {
     const bin = bins.get(host)!;
+    Object.assign(step, { at: `updating the plugin in ${PLUGIN_AGENTS[host].name}`, next: 'cedarloom doctor' });
+    // An agent's command of this step: a failure names it, to run by hand.
+    const agentRun = (args: string[], options: SpawnSyncOptions) => {
+      step.next = `${PLUGIN_AGENTS[host].program} ${args.join(' ')} to see and fix why it fails, then cedarloom update`;
+      return run(bin, args, options);
+    };
     if (host === 'claude') {
       // Refresh the cedarloom marketplace first so we can read the target tag's skills-version.json before updating cedarloom@cedarloom.
       // When Claude Code managed or user settings declare a registered marketplace under extraKnownMarketplaces, `marketplace add`
       // from another source/ref is refused; refresh it in place with `marketplace update` instead. Run from a private 0700 folder
       // under stateFolder() (with any relative CLAUDE_CONFIG_DIR resolved first) so project settings in cwd or shared /tmp never
       // steer a user-scope update.
-      mkdirSync(stateFolder(), { recursive: true });
       const claudeCwd = mkdtempSync(join(stateFolder(), 'claude-update-'));
       chmodSync(claudeCwd, 0o700);
       const claudeEnv = process.env['CLAUDE_CONFIG_DIR']
@@ -848,7 +878,7 @@ async function update() {
           const extraFile = declared === undefined ? claudeExtraMarketplaceFile(market) : undefined;
           const useUpdate = extraFile !== undefined && claudeHasKnownMarketplace(market);
           const args = useUpdate ? ['plugin', 'marketplace', 'update', market] : ['plugin', 'marketplace', 'add', `${declared ?? repo}#${ref}`];
-          const out = run(bin, args, claudeOpts);
+          const out = agentRun(args, claudeOpts);
           if (out.status !== 0) {
             const note = extraFile ? ` (declared under extraKnownMarketplaces in ${extraFile})` : '';
             if (optionalWhenUnregisteredExtra && extraFile !== undefined && !useUpdate) {
@@ -874,7 +904,7 @@ async function update() {
           { args: ['plugin', 'update', `${targetPin.bundle}@${targetPin.marketplace}`, '--scope', 'user'], optional: true },
         ];
         for (const { args, optional } of cmds) {
-          const out = run(bin, args, claudeOpts);
+          const out = agentRun(args, claudeOpts);
           if (out.status !== 0 && !optional) throw new Error(`claude ${args.join(' ')} failed`);
         }
         const installedClaude = installOf('claude')?.version;
@@ -895,7 +925,7 @@ async function update() {
       continue;
     }
     for (const { cmd: [, ...args], optional } of PLUGIN_AGENTS[host].update?.(tag) ?? []) {
-      const out = run(bin, args, { stdio: 'inherit', ...NPM_LIMITS });
+      const out = agentRun(args, { stdio: 'inherit', ...NPM_LIMITS });
       if (out.status !== 0 && !optional) throw new Error(`${PLUGIN_AGENTS[host].program} ${args.join(' ')} failed`);
     }
     const postPin = readSkillsPin(installOf(host)?.folder);
@@ -906,42 +936,31 @@ async function update() {
         { args: ['plugin', 'add', `${postPin.bundle}@${postPin.marketplace}`] },
       ];
       for (const { args, optional } of cmds) {
-        const out = run(bin, args, { stdio: 'inherit', ...NPM_LIMITS });
+        const out = agentRun(args, { stdio: 'inherit', ...NPM_LIMITS });
         if (out.status !== 0 && !optional) throw new Error(`${PLUGIN_AGENTS[host].program} ${args.join(' ')} failed`);
       }
     } else if (host === 'antigravity') {
       const url = `https://github.com/${postPin.repo}/tree/v${postPin.version}`;
-      const out = run(bin, ['plugin', 'install', url], { stdio: 'inherit', ...NPM_LIMITS });
+      const out = agentRun(['plugin', 'install', url], { stdio: 'inherit', ...NPM_LIMITS });
       if (out.status !== 0) throw new Error(`${PLUGIN_AGENTS[host].program} plugin install ${url} failed`);
     }
     } catch (e) {
       // A host that had no install stops no other: the command and the installed hosts still move, and todo names it.
       if (installed.includes(host)) throw e;
-      console.error(`warning: the plugin was not installed in ${PLUGIN_AGENTS[host].name}: ${(e as Error).message}; cedarloom todo lists it`);
+      console.error(`warning: the plugin was not installed in ${PLUGIN_AGENTS[host].name}: ${(e as Error).message}; to install it: ${PLUGIN_AGENTS[host].install}`);
       process.exitCode = 1;
     }
   }
   rmSync(unfinished, { force: true });
   if (handedOn !== undefined || !npm) return;
-  const global = npmGlobalFolder(npm);
-  const command = updateCommand(npm, version, global);
-  // The new command moves the plugins once more with its own steps, which know what its plugin needs, such as the skills release to
-  // move a marketplace to; the steps above are those of the release before. A failure here is recorded, so the next update runs the
-  // new steps again even while a newer release waits for npm.
-  if (command !== VERSION) {
-    const next = run(process.execPath, [realpathSync(process.argv[1] ?? ''), 'update'], { stdio: 'inherit', env: { ...process.env, [HANDED_ON]: version } });
-    if (next.status !== 0) {
-      mkdirSync(stateFolder(), { recursive: true });
-      writeFileSync(unfinished, `${version}\n`);
-      warn(`the cedarloom command ${command} did not finish its plugin steps (exit status ${String(next.status)}): run cedarloom update`);
-    }
-  }
-  updateApp(npm, global, command);
+  Object.assign(step, { at: 'after the plugins', next: 'cedarloom doctor' });
+  updateApp(npm, npmGlobalFolder(npm), VERSION);
   const copilotBin = onPath('copilot');
   if (copilotBin) {
     const activePin = readSkillsPin(installOf(active)?.folder);
     if (copilotSkillsInstalled(activePin)) {
       for (const args of [['plugin', 'marketplace', 'add', `${activePin.repo}#v${activePin.version}`], ['plugin', 'install', `${activePin.bundle}@${activePin.marketplace}`]]) {
+        Object.assign(step, { at: 'updating cedarloom-skills in the Copilot CLI', next: `copilot ${args.join(' ')} to see and fix why it fails` });
         const out = run(copilotBin, args, { stdio: 'inherit', ...NPM_LIMITS });
         if (out.status !== 0) throw new Error(`copilot ${args.join(' ')} failed`);
       }
@@ -952,13 +971,18 @@ async function update() {
       ? `v${latest} still waits for npm; updated other installs to ${version} (Claude Code follows extraKnownMarketplaces in ${claudeDriftedFile}). Run cedarloom update again once npm has ${latest}.`
       : `v${latest} still waits for npm; installed ${version} everywhere. Run cedarloom update again once npm has ${latest}.`);
   }
-  if (!running) return;
-  // The new version's loader reads the config before the old watcher ends: a config it refuses would keep the new watcher from starting.
+  if (installOf(active) === undefined) return;
+  // The new version's loader reads the config before the old watcher ends: a config it refuses would keep the new watcher from
+  // starting. Its refusal, which names each key, comes last.
+  Object.assign(step, { at: 'reading the user config', next: 'cedarloom config show' });
   const check = run(process.execPath, [loaderPath(), '--json'], { cwd: tmpdir() });
   if (check.status !== 0) {
     process.exitCode = 1;
-    return console.error(`${endFirst ? 'watcher not restarted' : 'watcher kept running on the version before'}: the new version refuses the user config: ${check.stderr}\nFix the config, then run cedarloom ${endFirst ? 'start' : 'update again'}.`);
+    const kept = running ? `${endFirst ? 'watcher not restarted' : 'watcher kept running on the version before'}: ` : `updated to ${version}, but `;
+    return console.error(`${kept}the new version refuses the user config: ${check.stderr}\nFix ${userFile()}${running ? `, then run cedarloom ${endFirst ? 'start' : 'update again'}` : ''}.`);
   }
+  if (!running) return;
+  Object.assign(step, { at: 'restarting the watcher', next: 'cedarloom status, then cedarloom start' });
   if (!endFirst && !ended('watcher not restarted: it ends after the poll it runs; its workers keep running. Run cedarloom start once cedarloom status says not running.')) return;
   start(false);
 }
@@ -979,6 +1003,7 @@ function ended(message: string) {
 const NPM_LIMITS = { timeout: 300_000, killSignal: 'SIGKILL' } as const;
 const HANDED_ON = 'CEDARLOOM_UPDATE_HANDED_ON';
 const HANDED_HOSTS = 'CEDARLOOM_UPDATE_HOSTS';
+const INSTALLED = 'CEDARLOOM_UPDATE_INSTALLED';
 // The CedarLoom app's npm package, which update keeps current where it is installed globally.
 const APP = '@cedarloom/app';
 
@@ -989,26 +1014,33 @@ function npmGlobalFolder(npm: string) {
   return root.status === 0 && isAbsolute(folder) ? folder : '';
 }
 
-// Installs this command at the published npm version when it came from npm's global folder, else names the command to run; returns the
-// version the command is at after it. Neither failure stops the update: the watcher still restarts.
-function updateCommand(npm: string, version: string, global: string): string {
-  if (version === VERSION) return version;
+// Moves the command to version and has that command run the update. One not from npm's global folder stays as it is: the release
+// runs once from npm's cache.
+function handOff(npm: string, version: string, step: Step) {
   const install = ['install', '--global', `${PACKAGE}@${version}`];
+  Object.assign(step, { at: `installing the cedarloom command ${version}, before changing anything`, next: `npm ${install.join(' ')}, then cedarloom update` });
+  const global = npmGlobalFolder(npm);
   const folder = global && join(global, PACKAGE);
   // A registry install leaves a folder there; npm link and a folder install leave a link, which an install would replace.
   const fromNpm = folder !== '' && lstatSync(folder, { throwIfNoEntry: false })?.isSymbolicLink() === false && real(folder) === real(fileURLToPath(new URL('..', import.meta.url)));
-  if (!fromNpm) {
-    console.log(`the cedarloom command ${VERSION} did not come from npm's global folder and stays as it is; to update it: npm ${install.join(' ')}`);
-    return VERSION;
-  }
-  const out = run(npm, install, NPM_LIMITS);
-  if (out.status === 0) {
+  const env: NodeJS.ProcessEnv = { ...process.env, [INSTALLED]: version };
+  let next;
+  if (fromNpm) {
+    const out = run(npm, install, NPM_LIMITS);
+    if (out.status !== 0) throw new Error(/\bETARGET\b/.test(out.stderr) ? `npm does not serve ${PACKAGE}@${version} yet, it does a few minutes after the release` : `npm ${install.join(' ')} failed:\n${out.stderr.split('\n').map(printable).join('\n')}`);
     console.log(`the cedarloom command: updated to ${version}`);
-    return version;
+    next = run(process.execPath, [realpathSync(process.argv[1] ?? ''), 'update'], { stdio: 'inherit', env });
+  } else {
+    console.log(`the cedarloom command ${VERSION} did not come from npm's global folder and stays as it is; cedarloom ${version} runs this update from npm's cache. To update the command: npm ${install.join(' ')}`);
+    // npm reads the project .npmrc of its folder, which could name any registry: it runs in the private state folder, so the
+    // folders the environment names relative to this one are resolved first.
+    for (const key of ['CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_PLUGIN_CACHE_DIR', 'CODEX_HOME', 'COPILOT_HOME']) if (env[key]) env[key] = resolve(env[key]);
+    mkdirSync(stateFolder(), { recursive: true, mode: 0o700 });
+    next = run(npm, ['exec', '--yes', `--package=${PACKAGE}@${version}`, '--', 'cedarloom', 'update'], { stdio: 'inherit', env, cwd: stateFolder() });
   }
-  if (/\bETARGET\b/.test(out.stderr)) warn(`the cedarloom command stays at ${VERSION}: npm does not serve ${PACKAGE}@${version} yet, it does a few minutes after the release; then run: cedarloom update`);
-  else warn(`the cedarloom command stays at ${VERSION}: npm ${install.join(' ')} failed:\n${out.stderr.split('\n').map(printable).join('\n')}`);
-  return VERSION;
+  // The run that was handed the update names its own failures; this one reports only a run that did not start.
+  if (next.stderr) console.error(next.stderr);
+  process.exitCode = next.status;
 }
 // The app's version on npm that equals command, the cedarloom version whose documents the app reads; null while npm does not serve
 // it, as for a few minutes after a release.

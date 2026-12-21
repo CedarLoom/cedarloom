@@ -1590,7 +1590,7 @@ test('cli: each command runs the install of the user config\'s pluginAgent, and 
 if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join(PLUGINS, 'cedarloom'), version: '9.9.0' }])}'; else echo "agy $*" >> '${calls}'; fi
 `, { mode: 0o755 });
   // An npm that reports the target version and has no global folder: the command stays as it is.
-  writeFileSync(join(bin, 'npm'), '#!/bin/sh\nif [ "$1" = view ]; then echo "9.11.0"; fi\n', { mode: 0o755 });
+  npmServing(home, bin, '9.11.0');
   const run = (pluginAgent, command, extra = {}) => {
     writeFileSync(file, JSON.stringify(pluginAgent === undefined ? {} : { pluginAgent }));
     rmSync(calls, { force: true });
@@ -1705,7 +1705,7 @@ test('cli: update uses marketplace update when Claude extraKnownMarketplaces dec
       'cedarloom-skills': { source: { source: 'github', repo: 'CedarLoom/skills', ref: 'v0.5.0' } },
     },
   })}`);
-  writeFileSync(join(bin, 'npm'), '#!/bin/sh\nif [ "$1" = view ]; then echo "9.11.0"; fi\n', { mode: 0o755 });
+  npmServing(home, bin, '9.11.0');
   const installedFile = join(home, 'claude', 'plugins', 'installed_plugins.json');
   // The plugin, installed for the user.
   writeFileSync(installedFile, JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
@@ -1744,6 +1744,8 @@ fi
   // Case 2: Declared marketplace whose ref moved ahead of npm -> warns and does not claim "installed everywhere".
   // A skills marketplace declared at the pinned release but NOT registered in known_marketplaces.json -> `marketplace add` at it.
   writeFileSync(knownFile, JSON.stringify({ cedarloom: { installLocation: marketDir } }));
+  // The plugin behind npm again, so the update has steps to run.
+  writeFileSync(installedFile, JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
   rmSync(calls, { force: true });
   const drifted = cli.env({ ...released(home, 'v9.12.0'), PATH: `${bin}:/usr/bin:/bin`, FAKE_CLAUDE_VER: '9.12.0' })('update');
   assert.equal(drifted.status, 0, drifted.stderr);
@@ -1777,6 +1779,7 @@ fi
   writeFileSync(knownFile, JSON.stringify({ cedarloom: { installLocation: marketDir } }));
   writeFileSync(join(bin, 'claude'), `#!/bin/sh\necho "cwd=$(pwd) claude $*" >> '${calls}'\n`, { mode: 0o755 });
   rmSync(calls, { force: true });
+  writeFileSync(join(bin, 'npm'), `#!/bin/sh\nif [ "$1" = view ]; then echo '${VERSION}'; fi\n`, { mode: 0o755 });
   const isolated = spawnSync(process.execPath, [CLI, 'update'], {
     cwd: projectDir,
     env: { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data'), CODEX_HOME: join(home, 'codex'), ...released(home, 'v0.0.0'), PATH: `${bin}:/usr/bin:/bin` },
@@ -1785,7 +1788,7 @@ fi
   });
   assert.equal(isolated.status, 0, isolated.stderr);
   const isolatedCalls = readFileSync(calls, 'utf8');
-  assert.match(isolatedCalls, /claude plugin marketplace add CedarLoom\/cedarloom#plugin-v9\.11\.0/);
+  assert.ok(isolatedCalls.includes(`claude plugin marketplace add CedarLoom/cedarloom#plugin-v${VERSION}`), isolatedCalls);
   assert.doesNotMatch(isolatedCalls, new RegExp(projectDir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
 });
 
@@ -1800,7 +1803,7 @@ test('cli: update moves a cedarloom marketplace the user settings declare at an 
   // The declaration an earlier update left: Claude Code records `marketplace add CedarLoom/cedarloom#plugin-v9.10.0` there.
   const settingsFile = join(home, 'claude', 'settings.json');
   writeFileSync(settingsFile, JSON.stringify({ extraKnownMarketplaces: { cedarloom: { source: { source: 'github', repo: 'CedarLoom/cedarloom', ref: 'plugin-v9.10.0' } } } }));
-  writeFileSync(join(bin, 'npm'), '#!/bin/sh\nif [ "$1" = view ]; then echo "9.11.0"; fi\n', { mode: 0o755 });
+  npmServing(home, bin, '9.11.0');
   // Fake claude refuses `marketplace add` at another ref while the settings still declare v9.10.0, as Claude Code does.
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
 echo "claude $*" >> '${calls}'
@@ -1824,7 +1827,7 @@ test('cli: update moves a skills marketplace hand-added at an older tag as a git
     writeFileSync(join(home, 'claude', 'plugins', 'known_marketplaces.json'), JSON.stringify({ cedarloom: { installLocation: marketDir }, 'cedarloom-skills': { installLocation: join(home, 'skills-market') } }));
     const settingsFile = join(home, 'claude', 'settings.json');
     writeFileSync(settingsFile, JSON.stringify({ extraKnownMarketplaces: { 'cedarloom-skills': { source: { ...source, ref: 'v0.5.0' } } } }));
-    writeFileSync(join(bin, 'npm'), '#!/bin/sh\nif [ "$1" = view ]; then echo "9.11.0"; fi\n', { mode: 0o755 });
+    npmServing(home, bin, '9.11.0');
     // Fake claude refuses `marketplace add` at another ref while the settings still declare v0.5.0, as Claude Code does.
     writeFileSync(join(bin, 'claude'), `#!/bin/sh
 echo "claude $*" >> '${calls}'
@@ -1853,7 +1856,7 @@ test('cli: update refreshes a skills marketplace in place when the user settings
   writeFileSync(join(dotfiles, 'settings.json'), JSON.stringify(declared));
   symlinkSync(join(dotfiles, 'settings.json'), join(home, 'claude', 'settings.json'));
   chmodSync(dotfiles, 0o555);
-  writeFileSync(join(bin, 'npm'), '#!/bin/sh\nif [ "$1" = view ]; then echo "9.11.0"; fi\n', { mode: 0o755 });
+  npmServing(home, bin, '9.11.0');
   writeFileSync(join(bin, 'claude'), `#!/bin/sh\necho "claude $*" >> '${calls}'\n`, { mode: 0o755 });
   try {
     const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('update');
@@ -1864,6 +1867,18 @@ test('cli: update refreshes a skills marketplace in place when the user settings
     assert.deepEqual(JSON.parse(readFileSync(join(dotfiles, 'settings.json'), 'utf8')), declared);
   } finally { chmodSync(dotfiles, 0o755); }
 });
+
+// npm that serves version and has no global folder: its exec runs this checkout's command at that version, as npm exec runs the
+// release from npm's cache.
+function npmServing(home, bin, version) {
+  const { folder } = globalCommand(join(home, 'npx'), version, {});
+  writeFileSync(join(bin, 'npm'), `#!/bin/sh
+case "$1" in
+  view) echo '${version}';;
+  exec) shift 5; exec '${process.execPath}' '${join(folder, 'src', 'cedarloom.mts')}' "$@";;
+esac
+`, { mode: 0o755 });
+}
 
 // A registry install of the command in npm's global folder global: a copy of this checkout's, at version; at(v) rewrites its
 // version, as npm install does in the fakes below, and run(env) runs its update.
@@ -1878,7 +1893,7 @@ const globalCommand = (global, version, env) => {
 // The fake npm install's line that rewrites the command's version to the one it installs, or to $FAKE_NPM_INSTALLS.
 const installs = (folder) => `printf '{"name":"@cedarloom/cli","version":"%s","type":"module"}' "\${FAKE_NPM_INSTALLS:-\${3#@cedarloom/cli@}}" > '${join(folder, 'package.json')}'`;
 
-test('cli: update installs the command at the plugin\'s version from npm\'s global folder, which then moves the plugins with its own steps, and names the command when npm cannot', () => {
+test('cli: update installs the command at npm\'s version first, which then runs the update, and names what gets the user further when npm or a plugin step fails', () => {
   const { home, env } = setup('{}\n');
   // The plugin at 0.0.0, which update installs the command at.
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: '0.0.0' }] } }));
@@ -1889,11 +1904,14 @@ test('cli: update installs the command at the plugin\'s version from npm\'s glob
   // npm link: the package is a link onto the command.
   mkdirSync(join(home, 'linked', '@cedarloom'), { recursive: true });
   symlinkSync(command, join(home, 'linked', '@cedarloom', 'cli'));
-  writeFileSync(join(bin, 'claude'), `#!/bin/sh\necho "claude $*" >> '${calls}'\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\necho "claude $*" >> '${calls}'\nif [ -n "$FAKE_CLAUDE_FAIL" ] && [ "$2 $3" = "update cedarloom@cedarloom" ]; then exit 1; fi\n`, { mode: 0o755 });
+  // What npm exec runs: the release, from npm's cache.
+  const { folder: cached } = globalCommand(join(home, 'npx'), '0.0.0', env);
   writeFileSync(join(bin, 'npm'), `#!/bin/sh
 case "$1" in
   view) echo "0.0.0";;
   root) echo "$FAKE_NPM_ROOT";;
+  exec) echo "npm $*" >> '${calls}'; shift 5; exec '${process.execPath}' '${join(cached, 'src', 'cedarloom.mts')}' "$@";;
   install) echo "npm $*" >> '${calls}'; [ -z "$FAKE_NPM_LATE" ] || { echo 'npm error code ETARGET' >&2; exit 1; }; ${installs(command)};;
 esac
 `, { mode: 0o755 });
@@ -1901,24 +1919,28 @@ esac
   const steps = () => { const lines = existsSync(calls) ? readFileSync(calls, 'utf8').split('\n') : []; rmSync(calls, { force: true }); return lines; };
   const pluginUpdate = 'claude plugin update cedarloom@cedarloom --scope user';
 
-  // After the command install, the installed command runs the plugin steps once more.
+  // The command is installed first; it moves the plugins.
   at('0.0.1');
   const updated = update({});
   assert.equal(updated.status, 0, updated.stderr);
   let lines = steps();
   const installed = lines.indexOf('npm install --global @cedarloom/cli@0.0.0');
-  assert.ok(installed > 0, lines.join('\n'));
-  assert.ok(lines.slice(installed).includes(pluginUpdate), lines.join('\n'));
+  assert.ok(installed >= 0 && lines.indexOf(pluginUpdate) > installed, lines.join('\n'));
 
-  // A command another update replaced before the hand-on refuses it, and the next update runs the plugin steps again, even while a
-  // newer release waits for npm, until they pass.
+  // A command another update replaced before the hand-on refuses it, before any plugin moves.
   at('0.0.1');
   const replaced = update({ FAKE_NPM_INSTALLS: '0.0.2' });
   assert.equal(replaced.status, 1);
   assert.match(replaced.stderr, /handed 0\.0\.0 on, but the cedarloom command is 0\.0\.2/);
-  lines = steps();
-  assert.ok(!lines.slice(lines.indexOf('npm install --global @cedarloom/cli@0.0.0')).includes(pluginUpdate), lines.join('\n'));
-  at('0.0.0');
+  assert.ok(!steps().includes(pluginUpdate));
+
+  // A failed plugin step names the command to run, and the next update runs the steps again, even while a newer release waits for
+  // npm, until they pass.
+  at('0.0.1');
+  const failed = update({ FAKE_CLAUDE_FAIL: '1' });
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /^To go on: claude plugin update cedarloom@cedarloom --scope user /m);
+  steps();
   const waiting = { ...released(home, 'v9.9.0') };
   assert.equal(update(waiting).status, 0);
   assert.ok(steps().includes(pluginUpdate));
@@ -1928,13 +1950,16 @@ esac
   at('0.0.1');
   const late = update({ FAKE_NPM_LATE: '1' });
   assert.equal(late.status, 1);
-  assert.match(late.stderr, /run: cedarloom update$/m);
+  assert.match(late.stderr, /^To go on: npm install --global @cedarloom\/cli@0\.0\.0, then cedarloom update$/m);
+  assert.ok(!steps().includes(pluginUpdate));
 
-  steps();
+  // A command npm did not install stays, and the release runs the update from npm's cache.
   const linked = update({ FAKE_NPM_ROOT: join(home, 'linked') });
   assert.equal(linked.status, 0, linked.stderr);
-  assert.match(linked.stdout, /to update it: npm install --global @cedarloom\/cli@0\.0\.0$/m);
-  assert.ok(!steps().join('\n').includes('npm install'));
+  assert.match(linked.stdout, /To update the command: npm install --global @cedarloom\/cli@0\.0\.0$/m);
+  lines = steps();
+  assert.ok(lines.includes('npm exec --yes --package=@cedarloom/cli@0.0.0 -- cedarloom update') && lines.includes(pluginUpdate), lines.join('\n'));
+  assert.ok(!lines.join('\n').includes('npm install'));
 });
 
 test('cli: update app while release waits: with the plugin and the command at npm\'s version, the app follows the command', () => {
@@ -1971,12 +1996,12 @@ test('cli: update installs the app at the version of the command it runs, names 
   mkdirSync(app, { recursive: true });
   writeFileSync(join(app, 'package.json'), '{"version":"0.1.0"}');
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\n', { mode: 0o755 });
-  // npm serves this command's version, or 0.0.0 with FAKE_NPM_BEHIND; it serves the app at any version but none with FAKE_APP_NONE,
-  // and installs it, or fails with FAKE_NPM_FAIL. The command itself is not in the global folder.
+  // npm serves this command's version; it serves the app at any version but none with FAKE_APP_NONE, and installs it, or fails with
+  // FAKE_NPM_FAIL. The command itself is not in the global folder.
   writeFileSync(join(bin, 'npm'), `#!/bin/sh
 case "$1 $2" in
   'view @cedarloom/app@'*) [ -n "$FAKE_APP_NONE" ] || echo "\${2#@cedarloom/app@}";;
-  view*) [ -z "$FAKE_NPM_BEHIND" ] && echo '${VERSION}' || echo '0.0.0';;
+  view*) echo '${VERSION}';;
   root*) echo '${join(home, 'global')}';;
   install*) echo "npm $*" >> '${calls}'; [ -z "$FAKE_NPM_FAIL" ] || { echo 'npm error code E404' >&2; exit 1; }; printf '{"version":"${VERSION}"}' > '${join(app, 'package.json')}';;
 esac
@@ -1988,8 +2013,7 @@ esac
   assert.ok(none.stdout.includes(`@cedarloom/app stays as it is: npm does not serve @cedarloom/app@${VERSION} yet;`), none.stdout);
   assert.equal(existsSync(calls), false);
 
-  // The app at the version of the command it runs, not npm's, also while the command stays behind npm.
-  const updated = update({ FAKE_NPM_BEHIND: '1' });
+  const updated = update();
   assert.equal(updated.status, 0, updated.stderr);
   assert.equal(readFileSync(calls, 'utf8'), `npm install --global @cedarloom/app@${VERSION}\n`);
   assert.ok(updated.stdout.includes(`@cedarloom/app: 0.1.0 to ${VERSION}, the version of cedarloom;`), updated.stdout);
@@ -2013,6 +2037,56 @@ esac
   assert.equal(absent.status, 0, absent.stderr);
   assert.doesNotMatch(absent.stdout, /@cedarloom\/app/);
   assert.equal(existsSync(calls), false);
+});
+
+test('cli: update moves the command first, so a command whose reader refuses the new plugin\'s skills-version.json still ends with the plugin, the command and every agent at the new release', () => {
+  const { home, env } = setup('{}\n');
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const calls = join(home, 'calls');
+  const codex = join(home, 'codex');
+  const cache = join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom');
+  mkdirSync(join(cache, '0.0.1'), { recursive: true });
+  // The new release's plugin, whose pin holds no skills list.
+  const release = join(home, 'release');
+  mkdirSync(join(release, 'core'), { recursive: true });
+  writeFileSync(join(release, 'core', 'config.mts'), '');
+  writeFileSync(join(release, 'core', 'skills-version.json'), JSON.stringify({ package: '@cedarloom/skills', version: '0.7.0', constraint: '~0.7.0', repo: 'CedarLoom/skills', marketplace: 'cedarloom-skills', bundle: 'cedarloom-skills' }));
+  // The old command, whose reader requires that list.
+  const { folder: command, run } = globalCommand(join(home, 'global'), '0.0.1', env);
+  const reader = join(command, 'src', 'plugin.mts');
+  const source = readFileSync(reader, 'utf8');
+  const refusing = source.replace("|| typeof raw.bundle !== 'string'", "|| !('skills' in raw)\n    || typeof raw.bundle !== 'string'");
+  assert.notEqual(refusing, source);
+  writeFileSync(reader, refusing);
+  // Claude Code's marketplace holds no pin where the command reads one.
+  writeFileSync(join(home, 'claude', 'plugins', 'known_marketplaces.json'), JSON.stringify({ cedarloom: { installLocation: join(home, 'market') } }));
+  const installed = join(home, 'claude', 'plugins', 'installed_plugins.json');
+  const plugin = (installPath, version) => JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath, version }] } });
+  writeFileSync(installed, plugin(join(PLUGINS, 'cedarloom'), '0.0.1'));
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh
+if [ "$2 $3" = "update cedarloom@cedarloom" ]; then echo '${plugin(release, '9.0.0')}' > '${installed}'; fi
+`, { mode: 0o755 });
+  writeFileSync(join(bin, 'codex'), `#!/bin/sh
+if [ "$*" = "plugin add cedarloom@cedarloom" ]; then cp -R '${release}' '${join(cache, '9.0.0')}'; fi
+`, { mode: 0o755 });
+  writeFileSync(join(bin, 'agy'), `#!/bin/sh
+if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: release, version: '0.0.1' }])}'; else echo "agy $*" >> '${calls}'; fi
+`, { mode: 0o755 });
+  // The release npm installs replaces the old command's source.
+  writeFileSync(join(bin, 'npm'), `#!/bin/sh
+case "$1" in
+  view) echo 9.0.0;;
+  root) echo '${join(home, 'global')}';;
+  install) cp -R '${fileURLToPath(new URL('../src', import.meta.url))}/.' '${join(command, 'src')}'; ${installs(command)};;
+esac
+`, { mode: 0o755 });
+  const out = run({ PATH: `${bin}:/usr/bin:/bin`, CODEX_HOME: codex });
+  assert.equal(out.status, 0, out.stderr);
+  assert.equal(JSON.parse(readFileSync(join(command, 'package.json'), 'utf8')).version, '9.0.0');
+  assert.equal(JSON.parse(readFileSync(installed, 'utf8')).plugins['cedarloom@cedarloom'][0].version, '9.0.0');
+  assert.ok(existsSync(join(cache, '9.0.0')));
+  assert.match(readFileSync(calls, 'utf8'), /plugin install https:\/\/github\.com\/CedarLoom\/cedarloom\/tree\/plugin-v9\.0\.0\/plugins\/antigravity\n/);
 });
 
 test('cli: update installs the npm version across the CLI and every installed host', () => {
