@@ -529,6 +529,8 @@
       ["change"],
       " übrig und ließ sich nicht bereinigen: Das Dateisystem hat dort eine Änderung verweigert, oder ein Link ist im Weg. Bis zur Bereinigung wird nichts geändert."
     ],
+    "run.streams-busy": ["Es können höchstens ", ["limit"], " Live-Log-Streams gleichzeitig geöffnet sein."],
+    "run.unknown": ["Kein Flow-Lauf ", ["run"], " gefunden."],
     "server.listen-failed": [
       "Der Server kann nicht auf ",
       ["port", "plural", { "0": ["einem freien Port"], "other": ["Port ", "#"] }],
