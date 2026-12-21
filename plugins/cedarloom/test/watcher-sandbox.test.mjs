@@ -68,7 +68,7 @@ case "$*" in
   *"-f oid=${RED} --jq"*) echo '{"context":"ci","state":"FAILURE","createdAt":"2026-12-07T06:00:00Z"}' ;;
   *"r0: repository"*) if [ $state = FAILURE ]; then echo '{"data":{"r0":{"defaultBranchRef":{${target('FAILURE')}}}}}'; else echo '{"data":{"r0":{"defaultBranchRef":{${target('SUCCESS')}}}}}'; fi ;;
   *defaultBranchRef*) if [ $state = FAILURE ]; then echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${target('FAILURE')}},"f0":null,"f1":null,"f2":null,"f3":null}}}'; else echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${target('SUCCESS')}},"f0":null,"f1":null,"f2":null,"f3":null}}}'; fi ;;
-  "issue create -R o/a"*) echo https://github.com/o/a/issues/9 ;;
+  "issue create -R o/a"*|"issue edit "*) : > '${join(root, 'issued')}'; echo https://github.com/o/a/issues/9 ;;
   "pr list -R o/a --state open"*) ${cat(prs)} ;;
   "pr list"*|"issue list"*) echo '[]' ;;
   "api repos/o/a/commits/${HEAD} "*) echo 2026-12-09T00:00:00Z ;;
@@ -117,8 +117,9 @@ test('watcher sandbox: the plain provider gets the configured --sandbox on a sta
   const [started, ...more] = await poll([], 1);
   assert.match(started, new RegExp(`^start --repo .* --sandbox ${SANDBOX}$`));
   assert.deepEqual(more, []);
-  // The run's start names the red commit and its owner issue #9, which make it a red fix's.
-  assert.deepEqual(listRuns().runs.map(redOf), [{ oid: RED, issue: 9 }]);
+  // The run's start names the red commit, which makes it a red fix's, and no issue was written for it.
+  assert.deepEqual(listRuns().runs.map(redOf), [{ oid: RED }]);
+  assert.ok(!existsSync(join(root, 'issued')));
   rmSync(red);
   rmSync(join(dir, 'runs'), { recursive: true, force: true });
 

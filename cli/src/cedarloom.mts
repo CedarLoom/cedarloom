@@ -389,8 +389,9 @@ const statusFile = () => join(stateFolder(), 'status-line.json');
 const STATUS_TTL = 5 * 60_000;
 const statusPrint = (args: string[], options: SpawnSyncOptions = {}) => run(process.execPath, [pluginScript('watcher', 'status-line.mts'), ...args], options);
 
-// The counts: when they were read, the jobs list shows running, the owner's open steps and the next start.
-type Counts = { at: string; running: number; steps: number; next: string | null };
+// The counts: when they were read, the jobs list shows running, the owner's open steps, the next start and each red default branch
+// with the watcher's note of it (its commit, failed checks and fix).
+type Counts = { at: string; running: number; steps: number; next: string | null; red: string[] };
 
 // The counts read live, and with print their count line; null when a step was not read, as they then undercount. Such counts replace
 // no earlier ones, which then show their age.
@@ -398,7 +399,7 @@ async function liveCounts(print: boolean): Promise<Counts | null> {
   const next = startOrder().find((r) => r.held !== null);
   let notRead = 0;
   const steps = await openSteps((text) => { notRead += 1; warn(text); });
-  const summary = { at: new Date().toISOString(), running: watcher<Job[]>('list').filter((j) => j.status === 'running' || j.status === 'taken').length, steps: steps.length, next: next ? whatOf(next) : null };
+  const summary = { at: new Date().toISOString(), running: watcher<Job[]>('list').filter((j) => j.status === 'running' || j.status === 'taken').length, steps: steps.length, next: next ? whatOf(next) : null, red: [...watcherNotes().values()].filter((n) => n.hold === 'merges').map((n) => `${n.key}: ${n.text}`) };
   const file = statusFile();
   const own = `${file}.${process.pid}`;
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });

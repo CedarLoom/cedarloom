@@ -901,7 +901,9 @@ test('cli: todo lists the open owner steps, and its script checks each again, as
   mkdirSync(dirname(order), { recursive: true });
   const start = (repo, number, held) => ({ class: 'issue', source: 'queue', repo, number, issue: `${repo}#${number}`, title: 't', priority: 'normal', held });
   writeFileSync(order, JSON.stringify([start('o/r', 4, null), start('o/r', 5, 'the worker cap')]));
-  const line = 'cedarloom: 0 running, 4 owner steps, next o/r#5\n';
+  // The watcher's note of a red default branch (its commit, failed check and adopted fix) is on the line too.
+  writeFileSync(join(dirname(order), 'notes.json'), JSON.stringify([{ at: '2026-12-09T09:00:00Z', key: 'o/r main', text: 'red at abc1234 (ci / unit), merges held, adopted #3 as the fix', hold: 'merges' }]));
+  const line = 'cedarloom: 0 running, 4 owner steps, next o/r#5 | red o/r main: red at abc1234 (ci / unit), merges held, adopted #3 as the fix\n';
   const status = todo('status');
   assert.equal(status.stdout.split('\n')[0], line.trim(), status.stderr);
   assert.equal(todo('statusline').stdout, line);
@@ -996,7 +998,7 @@ test('cli: status and status --json print the stored counts while they are fresh
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   const counts = join(home, 'state', 'cedarloom', 'watcher', 'status-line.json');
   mkdirSync(dirname(counts), { recursive: true });
-  const stored = { at: new Date().toISOString(), running: 2, steps: 7, next: 'o/r#5' };
+  const stored = { at: new Date().toISOString(), running: 2, steps: 7, next: 'o/r#5', red: [] };
   writeFileSync(counts, JSON.stringify(stored));
   const status = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status');
   assert.equal(status.status, 0, status.stderr);
@@ -1029,7 +1031,7 @@ test('cli: status names needsHuman never while the user config sets it, which co
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   const counts = join(home, 'state', 'cedarloom', 'watcher', 'status-line.json');
   mkdirSync(dirname(counts), { recursive: true });
-  writeFileSync(counts, JSON.stringify({ at: new Date().toISOString(), running: 0, steps: 0, next: null }));
+  writeFileSync(counts, JSON.stringify({ at: new Date().toISOString(), running: 0, steps: 0, next: null, red: [] }));
   const status = () => cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status').stdout.split('\n');
   assert.ok(!status().includes('needsHuman: never'));
   const refused = cli('config', 'set', 'watch.repos.o/r.needsHuman', 'never');
@@ -1053,7 +1055,7 @@ test('cli: attention marks entries seen or resolved in the watcher\'s state, lis
   const { home, cli } = setup('{}');
   const counts = join(home, 'state', 'cedarloom', 'watcher', 'status-line.json');
   mkdirSync(dirname(counts), { recursive: true });
-  writeFileSync(counts, JSON.stringify({ at: new Date().toISOString(), running: 0, steps: 0, next: null }));
+  writeFileSync(counts, JSON.stringify({ at: new Date().toISOString(), running: 0, steps: 0, next: null, red: [] }));
   assert.equal(cli('attention', 'resolve', 'task-gave-up:o/r#5', 'mishap:slow-ci').status, 0);
   assert.equal(cli('attention', 'seen', 'mishap:slow-ci').status, 0);
   const listed = cli('attention', 'list', '--json');
@@ -1083,7 +1085,7 @@ test('cli: status shows the compressor, free memory and load from the machine-wi
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   const state = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(state, { recursive: true });
-  writeFileSync(join(state, 'status-line.json'), JSON.stringify({ at: new Date().toISOString(), running: 1, steps: 0, next: null }));
+  writeFileSync(join(state, 'status-line.json'), JSON.stringify({ at: new Date().toISOString(), running: 1, steps: 0, next: null, red: [] }));
   const GiB = 2 ** 30;
   const machine = { free: 0, available: 2 * GiB, compressor: 16.4 * GiB, total: 36 * GiB, pressure: 4, swapped: 0, load: 87.8, cores: 18, diskFree: 50 * GiB };
   writeFileSync(join(state, 'watcher.json'), JSON.stringify({ machine }));
@@ -1275,9 +1277,9 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
     note('o/r#12', 'not picked: blocked by #6', 'start'),
     note('o/r#11', 'follow-up held: host: ceiling 2', 'start'),
     note('cleanup o/r', 'deleted branches b, which held abc1234'),
-    note('o/s main', 'red at def5678, merges held, owner issue #2', 'merges'),
+    note('o/s main', 'red at def5678, merges held, adopted #2 as the fix', 'merges'),
     note('o/r ready issues', 'held: host: ceiling 2', 'start'),
-    note('o/r main', 'red at abc1234, merges held, owner issue #10', 'merges'),
+    note('o/r main', 'red at abc1234, merges held, adopted #10 as the fix', 'merges'),
   ]));
   writeFileSync(join(state, 'owner.json'), JSON.stringify({
     'o/r#3': { reason: 'cl:needs-human: 6 follow-ups ran and still a failed check', cap: null },
@@ -1334,7 +1336,7 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
   assert.deepEqual(o.held.map((h) => [h.at, h.reason]), [
     ['o/r#12', 'not picked: blocked by #6'],
     ['o/r ready issues', 'held: host: ceiling 2'],
-    ['o/r main', 'red at abc1234, merges held, owner issue #10'],
+    ['o/r main', 'red at abc1234, merges held, adopted #10 as the fix'],
   ]);
   assert.deepEqual(o.ready, [{ repo: 'o/r', read: '2026-12-09T09:00:02.000Z', issues: [
     { number: 13, title: 'T13', priority: 'cl:p1', size: 'M', ...spec, hold: false, blockers: ['#14', 'x/y#2'], blocks: 0, blocking: [] },

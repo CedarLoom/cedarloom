@@ -36,7 +36,7 @@ const REASONS: [string, RegExp][] = [
   ['usage', /; (?:usage-[\w-]+|model-window|account): |usage room/], ['worker cap', /^.*worker cap|^ceiling: /], ['limit', /max\w+|limit/],
 ];
 // A held start's text and its reason; a red default branch's fix that waits for an earlier one has no colon.
-const HELD = /^(?:(?:(?:follow-up |fix |due, |wait: no valid verdicts at \w+: .+?, review follow-up )?held|not picked|red at \w+, merges held, the fix waits): |red at \w+, merges held, the fix (?=waits for the fix of ))(.+?)(?:, behind [^,]+)?$/;
+const HELD = /^(?:(?:(?:follow-up |fix |due, |wait: no valid verdicts at \w+: .+?, review follow-up )?held|not picked|red at \w+(?: \(.*?\))?, merges held, the fix waits): |red at \w+(?: \(.*?\))?, merges held, the fix (?=waits for the fix of ))(.+?)(?:, behind [^,]+)?$/;
 
 // Follows the holds of a log's lines in their order: a held start counts once until its class changes or another line about it ends
 // the hold. Given a line's key and text, it returns the class and reason of a held line that starts a hold, null for a held line that
