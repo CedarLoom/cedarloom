@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { forgejoLinks, forgejoRepository, giteaLinks, giteaRepository } from '../providers/tracker/gitea/repository.mts';
+// A branch without rules, as branchRules reads it.
+const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [] };
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/gitea', import.meta.url));
 const load = (name) => {
@@ -171,9 +173,8 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
       { target: 'branch', active: true, bypassed: false, include: ['refs/heads/main'], exclude: [], rules: ['pull_request', 'required_status_checks', 'required_signatures', 'non_fast_forward', 'deletion'] },
       { target: 'branch', active: true, bypassed: false, include: ['refs/heads/release/*'], exclude: [], rules: ['non_fast_forward', 'deletion'] },
     ]],
-    ['ruleTypes', ['acme/app', 'release/v1'], ['non_fast_forward', 'deletion']],
-    ['requiredReviewers', ['acme/app', 'main'], []],
-    ['pullRequestRules', ['acme/app', 'main'], { approvals: 1, threadResolution: false, checks: ['ci'] }],
+    ['branchRules', ['acme/app', 'release/v1'], { ...NO_RULES, noDeletion: true, noForcePush: true }],
+    ['branchRules', ['acme/app', 'main'], { ...NO_RULES, signedCommits: true, approvals: 1, requiredChecks: ['ci'], noDeletion: true, noForcePush: true }],
     ['latestRelease', ['acme/app'], 'v1.2.0'],
     ['branchTip', ['acme/app', 'main'], BASE_SHA],
     ['branchHead', ['acme/app', 'main'], BASE_SHA],

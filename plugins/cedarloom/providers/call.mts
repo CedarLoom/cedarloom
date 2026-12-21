@@ -15,7 +15,7 @@ import type { Hosted } from '../core/registry.mts';
 // The operations of each capability the command makes, the reads and the writes apart.
 export const OPERATIONS = {
   repository: {
-    reads: ['login', 'viewerPermission', 'rulesets', 'ownerRepositories', 'openPullRequests', 'defaultBranch', 'pullRequest', 'pullRequests', 'pullRequestChecks', 'pullRequestFiles', 'commitVerifications', 'unresolvedThreads', 'pullRequestRules', 'ruleTypes', 'runHeadRepository', 'closingIssues'],
+    reads: ['login', 'viewerPermission', 'rulesets', 'ownerRepositories', 'openPullRequests', 'defaultBranch', 'pullRequest', 'pullRequests', 'pullRequestChecks', 'pullRequestFiles', 'commitVerifications', 'unresolvedThreads', 'branchRules', 'runHeadRepository', 'closingIssues'],
     writes: ['mergePullRequest', 'disableAutoMerge', 'commentPullRequest'],
   },
   issues: {
