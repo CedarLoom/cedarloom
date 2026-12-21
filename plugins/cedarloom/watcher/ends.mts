@@ -317,6 +317,16 @@ export function limitEnd(job: Job, limit: Limit, jobs: Job[], accounts?: Config[
   job.limited = true;
   wait(job, 'limit', now);
   writeJobs(jobs);
+  // An interactive session provider (such as Orca) leaves the rate-limited agent open at its prompt: close it once the limit wait is recorded.
+  try {
+    if (capabilitiesOf(job.sessionProvider, limit.agent).needsYou) {
+      provider(job.sessionProvider, 'stop', job.job);
+      delete job.session;
+      writeJobs(jobs);
+    }
+  } catch (e) {
+    log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job} session not closed after usage limit: ${message(e)}`, 'warn');
+  }
   log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job} stopped at the ${limit.agent} usage limit; no start on ${limit.agent}${id === undefined ? '' : ` account ${accountName(read, id)}`} until ${until}`);
 }
 // Each job that waits after its usage limit, or handed back at build (its stage), continues as a new run on the next candidate with room, by the role it started on
