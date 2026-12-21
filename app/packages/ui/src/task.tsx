@@ -37,6 +37,7 @@ import {
   typicalTimes,
 } from './task-measures.ts';
 import { TaskArtifacts } from './task-artifacts.tsx';
+import { LiveLog, openRunOf } from './live-log.tsx';
 import { TaskLive, TaskSpec } from './task-live.tsx';
 import { LoadRuns, TaskRuns } from './task-runs.tsx';
 import { type Bar, spansOf, timelineOf } from './task-timeline.ts';
@@ -398,8 +399,9 @@ const RUNS_MS = 60_000;
 
 // The `task.detail` slot, matched against the task's repository, status and, while a run of the watcher's journal is
 // open for its issue or pull request, that run's risk class.
-const TaskSlot = ({ task, client }: { task: Task; client: Api }): ReactNode => {
-  const runs = dataOf(useAnswer(['journal'], () => client.GET('/api/journal'), RUNS_MS).answered)?.runs ?? [];
+type JournalRun = components['schemas']['RunList']['runs'][number];
+
+const TaskSlot = ({ task, runs, client }: { task: Task; runs: readonly JournalRun[]; client: Api }): ReactNode => {
   const run = runs.find(
     ({ repo, issue, pr }) =>
       repo?.toLowerCase() === task.repo.toLowerCase() &&
@@ -425,9 +427,16 @@ export const TaskDetail = ({
   rubricFailed = [],
 }: Detail): ReactNode => {
   const board = useBoardTask(task, tasks, client);
+  const journalRuns = dataOf(useAnswer(['journal'], () => client.GET('/api/journal'), RUNS_MS).answered)?.runs ?? [];
+  const running = openRunOf(task, journalRuns);
   return (
     <Stack align="flex-start">
       <TaskHeader task={task} board={board} back={back} client={client} />
+      {running !== null && (
+        <Box w="100%">
+          <LiveLog runId={running.runId} step={running.step} />
+        </Box>
+      )}
       <Tabs defaultValue={defaultTab} w="100%">
         <Tabs.List>
           {TABS.map((tab) => (
@@ -452,7 +461,7 @@ export const TaskDetail = ({
           <Metadata task={task} />
         </Tabs.Panel>
       </Tabs>
-      <TaskSlot task={task} client={client} />
+      <TaskSlot task={task} runs={journalRuns} client={client} />
     </Stack>
   );
 };

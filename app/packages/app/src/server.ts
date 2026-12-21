@@ -18,6 +18,7 @@ import { apiRoutes, ERRORS, type Project } from './api.ts';
 import { artifactRoutes } from './artifact-route.ts';
 import { eventRoutes } from './events-route.ts';
 import { lastAnswer } from './last-answer.ts';
+import { liveLogRoutes } from './live-log-route.ts';
 import { cookieName, cookieValues, frameworkErrors, guard, portOf, type Session } from './session.ts';
 import { uiRoutes } from './ui-files.ts';
 import { type Machine } from './route-context.ts';
@@ -198,6 +199,7 @@ export const buildServer = async ({ session, log, project, machine, ui }: Server
   apiRoutes(app, project, machine, repos);
   watcherRoutes(app, machine, repos, (error) => log(printed(error)));
   eventRoutes(app, machine.watcher, (error) => log(printed(error)));
+  liveLogRoutes(app, machine, (error) => log(printed(error)));
   artifactRoutes(app, machine);
   uiRoutes(app, ui);
   return app;

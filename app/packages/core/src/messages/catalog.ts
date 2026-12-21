@@ -96,6 +96,7 @@ export const MESSAGE_IDS = [
   'project.clone-unknown',
   'project.path-unresolvable',
   'recovery.skipped',
+  'run.unknown',
   'server.listen-failed',
   'server.port-in-use',
   'session.cookie',
@@ -215,6 +216,7 @@ export interface MessagePlaceholders {
   'project.clone-unknown': 'clone';
   'project.path-unresolvable': 'path';
   'recovery.skipped': 'change' | 'path';
+  'run.unknown': 'run';
   'server.listen-failed': 'error' | 'port';
   'server.port-in-use': 'port';
   'session.cookie': never;

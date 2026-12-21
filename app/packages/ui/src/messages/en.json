@@ -2491,6 +2491,9 @@
     "ui.runs.freshness": [
       ["current", "select", { "true": ["Verified @ ", ["tree"]], "false": ["Stale"], "other": ["Head not read"] }]
     ],
+    "ui.runs.live-log-label": ["Live output of step ", ["step"]],
+    "ui.runs.live-log-title": ["Live output: ", ["step"]],
+    "ui.runs.live-log-waiting": ["Waiting for output."],
     "ui.runs.progress": ["Progress of the step ", ["step"]],
     "ui.runs.running": ["Running: ", ["step"]],
     "ui.runs.step-status": [
