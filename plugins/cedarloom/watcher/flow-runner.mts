@@ -1090,19 +1090,20 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
   const login = read('the login', () => provider.login());
   // A stacked run's pull request goes to the default branch once the part below it merged, where the default branch's rules apply to it.
   const landing = stack !== null ? repoConfig(repo)?.base ?? null : null;
+  const into = landing !== null && pr.baseRefName === landing ? landing : null;
   const ours = pr.author?.login === login && pr.headRefName === state.branch && !pr.isCrossRepository && (pr.baseRefName === baseBranch || (landing !== null && pr.baseRefName === landing));
   const followed = pr.headRefOid === push.headSha ? [] : followUpOf(state, push);
   if (ours && pr.state === 'OPEN' && pr.headRefOid === push.headSha && followUpOf(state, push) !== 'running' && stack !== null && restackPush(runId, state, push, stack, landing)) return STEP_PENDING;
   if (step.gateKind === 'merged' && pr.state === 'CLOSED') return { outcome: 'rejected' };
   if (step.gateKind === 'merged' && pr.state === 'MERGED') {
     if (!ours || followed === 'running') throw new Error(`pull request #${push.pr} merged at ${pr.headRefOid}, which the run did not push`);
-    if (pr.headRefOid !== push.headSha && !followed.includes(pr.headRefOid)) return adoptHead(runId, state, push, pr.headRefOid, 'merged');
+    if (pr.headRefOid !== push.headSha && !followed.includes(pr.headRefOid)) return adoptHead(runId, state, push, pr.headRefOid, 'merged', into);
     return { outcome: 'approved' };
   }
   if (pr.state === 'OPEN' && pr.headRefOid !== push.headSha) {
     if (followed === 'running') return STEP_PENDING;
-    if (followed.includes(pr.headRefOid)) return adoptHead(runId, state, push, pr.headRefOid, 'follow-up');
-    if (ours) return adoptHead(runId, state, push, pr.headRefOid, 'open');
+    if (followed.includes(pr.headRefOid)) return adoptHead(runId, state, push, pr.headRefOid, 'follow-up', into);
+    if (ours) return adoptHead(runId, state, push, pr.headRefOid, 'open', into);
   }
   if (pr.state !== 'OPEN' || !ours || pr.headRefOid !== push.headSha) throw new Error(`pull request #${push.pr} is no longer the run's: open, by ${login}, from ${state.branch} at ${push.headSha} into ${baseBranch}`);
   if (step.gateKind === 'checks') {
@@ -1143,9 +1144,10 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
 // A head judged so is recorded (HEAD_JUDGED), once: the poll merges the run's pull request at that head alone (mergeHead).
 function restand(state: RunState, step: Extract<LeafFlowStep, { kind: 'gate' }>, head: string): { outcome: 'findings' | 'retry' } | null {
   if (mergeHead(state) === head) return null;
-  const { base, baseBranch, review } = runStart(state);
+  const { base, baseBranch, review, stack } = runStart(state);
   const judged = <T,>(f: () => T): T => { try { return f(); } catch (e) { throw new Error(`its verdicts were not judged at ${head}: ${message(e)}`); } };
-  const onRunBase = () => baseBranch !== null && judged(() => hookFreeGit(flowWorktree(state.runId))('merge-base', `refs/remotes/origin/${baseBranch}`, head).trim()) === base;
+  // A stacked run's head is a rebase onto the part below it, never on the base the run started at: the poll's review gate judges its verdicts.
+  const onRunBase = () => stack === null && baseBranch !== null && judged(() => hookFreeGit(flowWorktree(state.runId))('merge-base', `refs/remotes/origin/${baseBranch}`, head).trim()) === base;
   if (state.verdicts.length && review !== null && !state.verdicts.some((v) => v.headSha === head) && onRunBase()) {
     const { found } = judged(() => reviewStanding(state, flowWorktree(state.runId), head, []));
     const plan = runPlan(state), to = (outcome: 'findings' | 'retry') => plan.steps.find((s) => s.id === step.transitions[outcome])?.role;
@@ -1203,8 +1205,10 @@ function restackPush(runId: string, state: RunState, push: Pushed, lower: number
   return true;
 }
 
-function adoptHead(runId: string, state: RunState, push: Pushed, head: string, as: 'follow-up' | 'open' | 'merged'): typeof STEP_PENDING {
-  const repo = state.repo ?? '', branch = state.branch ?? '', { baseBranch, clone } = runStart(state), tree = flowWorktree(runId);
+function adoptHead(runId: string, state: RunState, push: Pushed, head: string, as: 'follow-up' | 'open' | 'merged', into: string | null): typeof STEP_PENDING {
+  const repo = state.repo ?? '', branch = state.branch ?? '', { baseBranch: started, clone } = runStart(state), tree = flowWorktree(runId);
+  // The branch the pull request goes into now: the default branch for a stacked run whose part below merged.
+  const baseBranch = into ?? started;
   if (baseBranch === null) throw new Error('the run recorded no base branch');
   const lead = `pull request #${push.pr} ${as === 'merged' ? `merged at ${head}, which the run did not push` : 'is no longer the run\'s'}`;
   const unfetched = (what: string, e: unknown) => (as === 'merged' ? new Error(`${lead}, and ${what} was not fetched: ${message(e)}`) : new Unread(`${what} not fetched: ${message(e)}`));
