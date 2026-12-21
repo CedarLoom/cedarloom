@@ -57,5 +57,6 @@ const versionIn = (folder: string) => { try { return (JSON.parse(readFileSync(jo
 export function hostPlugin(agent: Agent, env: NodeJS.ProcessEnv = process.env): string | null {
   if (servesHost(PLUGIN, agent)) return PLUGIN;
   const install = agent === 'claude' ? claudeInstall(env) : agent === 'codex' ? codexInstall(env) : agent === 'antigravity' ? agyInstall(env) : undefined;
-  return install && servesHost(install, agent) && versionIn(install) === versionIn(PLUGIN) ? install : null;
+  const version = versionIn(PLUGIN);
+  return install && servesHost(install, agent) && typeof version === 'string' && versionIn(install) === version ? install : null;
 }
