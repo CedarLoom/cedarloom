@@ -8,15 +8,6 @@ import { liveLogRoutes } from './live-log-route.ts';
 import { buildServer } from './server.ts';
 import { portOf, Session } from './session.ts';
 
-const PROJECT = {
-  cwd: '',
-  node: '26.14.0',
-  required: '>=26',
-  tree: null,
-  storeDir: () => '',
-  clock: { now: () => new Date(1), newChangeId: () => 'live-1' },
-};
-
 const ok = (body: unknown) => ({ exitCode: 0, stdout: JSON.stringify(body), stderr: '' });
 const fail = (exitCode: number, stderr: string) => ({ exitCode, stdout: '', stderr });
 
@@ -59,11 +50,10 @@ const listeningFull = async (exec: Exec) => {
   const session = new Session({ now: () => 0, nonce: () => `live-secret-${nonceCount++}` });
   const app = await buildServer({
     ui: '',
-    project: PROJECT,
+    metrics: { record: () => undefined },
     machine: { ...idleMachine, exec },
     session,
     log: () => undefined,
-    metrics: { record: () => undefined },
   });
   await app.listen({ host: '127.0.0.1', port: 0 });
   onTestFinished(() => app.close());
