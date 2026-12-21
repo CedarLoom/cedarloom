@@ -5,7 +5,7 @@
 import { type Dirent, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve, sep } from 'node:path';
 import { foldRunToIndexes, listRuns, runDir } from '../core/journal.mts';
-import type { Containers } from '../providers/session/plain.mts';
+import type { Containers } from '../providers/session/containers.mts';
 import { hiddenFiles, operations } from '../providers/session/salvage.mts';
 import { dropParts } from '../shared/log.mts';
 import { BRANCH } from '../core/policy.mts';

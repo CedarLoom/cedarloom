@@ -10,7 +10,10 @@ import { codexHome } from './codex-home.mjs';
 import { clonedRepo, gitAt, initRepo, plainJob } from './git-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
-const { boxJobOf, cloneOriginUrl, pluginDirs, readResult, running, startTime } = await import(SCRIPT);
+const { boxJobOf, cloneOriginUrl, pluginDirs } = await import(SCRIPT);
+const { readResult } = await import('../providers/session/worker-files.mts');
+const { running } = await import('../providers/session/process.mts');
+const { startTime } = await import('../core/lock.mts');
 
 // A stand-in for each agent's CLI: it prints Claude Code's lowest version a worker takes and the plugins of $FAKE_PLUGINS (none when unset), else its arguments and its Compose project to its output and a line to stderr, reads the brief from the worktree, commits a file when the brief says so, and writes the result file.
 const FAKE_CLAUDE = `#!/bin/sh

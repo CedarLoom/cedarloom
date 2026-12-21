@@ -6,7 +6,9 @@ import { join, relative } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { sandbox } from '../providers/sandbox/contract.mts';
-import { jobContainers, program, removeContainers, runEnv, stopContainers, workerEnv } from '../providers/session/plain.mts';
+import { runEnv, workerEnv } from '../providers/session/plain.mts';
+import { jobContainers, removeContainers, stopContainers } from '../providers/session/containers.mts';
+import { program } from '../providers/session/process.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { initRepo } from './git-repo.mjs';
 
