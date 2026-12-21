@@ -553,12 +553,12 @@ test('config: default triggers shape and build: build and shape come from the de
   // Comment keys (//) are no trigger and no field, at any depth.
   const commented = resolved({ flow: { triggers: { '// why': 'labels start work', build: { '// note': 'on here', enabled: true } } } }).flow.triggers;
   assert.deepEqual(Object.keys(commented), ['build', 'shape', 'maintain', 'maintain-merges', 'backlog', 'backlog-merges']);
-  assert.deepEqual(commented.build, { enabled: true, trigger: 'issue.labeled', filter: { labels: ['cl:ready-for-agent'] }, flow: 'builtin/build' });
+  assert.deepEqual(commented.build, { enabled: true, trigger: 'issue.labeled', filter: { labels: ['cl:ready-for-agent'] }, flow: 'builtin/plain' });
   assert.throws(() => resolved(undefined, build(true)), /cedarloom\.json: flow\.triggers\.build\.enabled: a project config may only switch a trigger off/);
   assert.equal(resolved(local(build(true)), build(false)).flow.triggers.build.enabled, false);
   // Their label and flow follow labels and flow.default; a layer sets only their switch and activeHours.
   const renamed = resolved({ labels: { ready: 'go', shape: 'plan it' }, flow: { default: 'builtin/build', triggers: { build: { activeHours: '22:00-06:00' } } } }).flow.triggers;
-  assert.deepEqual([renamed.build.filter, renamed.build.flow, renamed.build.activeHours, renamed.build.enabled, renamed.shape.filter], [{ labels: ['go'] }, 'builtin/build', '22:00-06:00', false, { labels: ['plan it'] }]);
+  assert.deepEqual([renamed.build.filter, renamed.build.flow, renamed.build.activeHours, renamed.build.enabled, renamed.shape.filter], [{ labels: ['go'] }, 'builtin/build', '22:00-06:00', true, { labels: ['plan it'] }]);
   assert.throws(() => resolved({ flow: { triggers: { build: { filter: { labels: ['go'] } } } } }), /flow\.triggers\.build\.filter: the default trigger build takes only enabled, activeHours; its filter comes from labels\.ready/);
   assert.throws(() => resolved({ flow: { triggers: { shape: { flow: 'builtin/build' } } } }), /flow\.triggers\.shape\.flow: the default trigger shape takes only enabled, activeHours;/);
   // No default trigger is named ready: a layer that switches one is a trigger without its event and flow.

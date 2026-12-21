@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "builtin/plain",
   "name": "Plain",
-  "description": "For a small, clear ready issue: the ready check, one build worker with the issue's text, the repository's own rules and the pull request template, then the pull request's checks and merge. It runs no spec, review, fix or recheck step: where merge is on, the watcher's review follow-up reviews an elevated or critical pull request.",
+  "description": "For a small, clear ready issue: the ready check, one build worker with the issue's text, the repository's own rules and the pull request template, then the pull request's checks and merge. It runs no spec, review, fix or recheck step: where merge is on, the watcher's review follow-up reviews an elevated pull request. Critical work keeps builtin/build.",
   "entry": "ready",
   "watcherReviews": true,
   "steps": [

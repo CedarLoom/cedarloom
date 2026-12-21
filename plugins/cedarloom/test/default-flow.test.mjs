@@ -128,14 +128,13 @@ test('default flow: a template only tightens the config and must keep its plan u
   assert.throws(() => compileFlow(ungated, FLOW, 'routine'), /dominance \(routine\)/);
 });
 
-test('default flow: builtin/plain leaves its reviews to the watcher at every class, and no template without watcherReviews, or in a project, does', () => {
+test('default flow: builtin/plain leaves its reviews to the watcher below critical, which keeps the full flow, and no template without watcherReviews, or in a project, does', () => {
   const PLAIN = builtin('plain');
-  for (const risk of ['routine', 'elevated', 'critical']) {
+  for (const risk of ['routine', 'elevated']) {
     assert.deepEqual(compileFlow(PLAIN, FLOW, risk).steps.map((s) => s.id), ['ready', 'build', 'checks', 'merge', 'merged', 'stopped', 'failed', 'refine'], risk);
   }
-  // The watcher makes a security pass at critical only, so a gate that asks for one below it refuses the template there.
+  assert.throws(() => compileFlow(PLAIN, FLOW, 'critical'), /dominance \(critical\): template builtin\/plain leaves its reviews to the watcher, and critical work keeps the full flow/);
   assert.throws(() => compileFlow(PLAIN, flowWith({ elevated: { securityReview: true } }), 'elevated'), /dominance \(elevated\): template builtin\/plain leaves its reviews to the watcher/);
-  assert.equal(compileFlow(PLAIN, flowWith({ elevated: { securityReview: true } }), 'critical').steps.some((s) => s.role === 'securityReview'), false);
   const { watcherReviews: _w, ...bare } = PLAIN;
   assert.throws(() => compileFlow(bare, FLOW, 'routine'), /dominance \(routine\): workspace step build can reach a shipping end step without a passing fresh read-only review step/);
   assert.throws(() => validateFlowTemplate({ ...PLAIN, id: 'mine' }, { layer: 'project' }), /a project template cannot leave its reviews to the watcher/);
