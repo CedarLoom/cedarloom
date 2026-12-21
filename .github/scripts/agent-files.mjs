@@ -1,6 +1,5 @@
-// Writes the host files of the cedarloom plugin from its sources: the Claude Code agents of instructions/agents/*.md, the
-// Codex, Antigravity and OpenCode hooks of hooks/claude-code.json, their agents with the model of each agent's role in
-// core/models.json, the skills OpenCode registers, the Claude Code manifest's version, and Antigravity's rule from the output style.
+// Writes the host files of the cedarloom plugin from its sources: every host's agents from instructions/agents/*.md, each with
+// the defaults of its role in core/models.json where that host's agent file takes them, the Codex, Antigravity and OpenCode hooks of hooks/claude-code.json, the skills OpenCode registers, the Claude Code manifest's version, and Antigravity's rule from the output style.
 // git holds none of them but package.json, the plugin's workspace package (.gitignore): the build writes them into each host's
 // bundle, and running the plugin from its source needs them written into plugins/cedarloom first (docs/development.md#host-files).
 // Usage: node .github/scripts/agent-files.mjs [--check]   --check: exit 1 when package.json differs, git holds a host file or a
@@ -13,7 +12,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMain } from './main.mjs';
-import { flag, frontMatter } from '../../plugins/cedarloom/core/front-matter.mts';
+import { flag, frontMatter, readFrontMatter } from '../../plugins/cedarloom/core/front-matter.mts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const plugin = join(root, 'plugins/cedarloom');
@@ -121,14 +120,19 @@ function opencodePlugin() {
   return { hooks, skills };
 }
 
-// The plugin's agents: { name, description, tools, body, role, text } each, by file name; text: the source as Claude Code loads it.
+// The plugin's agents: { name, description, tools, body, role, text } each, by file name; text: the source.
 function agents() {
   return readdirSync(join(plugin, AGENT_SOURCES)).filter((f) => f.endsWith('.md')).sort().map((file) => {
     const name = file.slice(0, -3);
     const text = readFileSync(join(plugin, AGENT_SOURCES, file), 'utf8');
     const role = ROLES[name];
     if (!role) throw new Error(`${AGENT_SOURCES}/${file}: add its role to ROLES in agent-files.mjs`);
-    const fm = frontMatter(text);
+    const read = readFrontMatter(text);
+    if ('error' in read) throw new Error(`${AGENT_SOURCES}/${file}: ${read.error}`);
+    const fm = read.data;
+    // claudeAgent adds model and effort as block-style lines, which a flow-style map ({...}) cannot take.
+    if (/^---\r?\n\s*\{/.test(text)) throw new Error(`${AGENT_SOURCES}/${file}: front matter must be a block-style map, one key per line`);
+    if ('model' in fm || 'effort' in fm) throw new Error(`${AGENT_SOURCES}/${file}: no model or effort here; its role's in core/models.json sets them on every host`);
     const body = text.replace(/^---\n[\s\S]*?\n---\n+/, '').replace(FINDINGS_LINK, FINDINGS_RULE);
     if (body.includes('${CLAUDE_PLUGIN_ROOT}')) throw new Error(`${AGENT_SOURCES}/${file}: \${CLAUDE_PLUGIN_ROOT} works only in Claude Code; map it in agent-files.mjs`);
     return { name, description: fm.description ?? '', tools: (fm.tools ?? '').split(',').map((t) => t.trim()).filter(Boolean), body, role, text };
@@ -144,6 +148,15 @@ function firstOn({ models, grades }, role, agent) {
   const entries = typeof models[role] === 'string' ? [models[role]] : models[role];
   const row = (grade) => (agent === 'opencode' ? [] : [grades[agent]?.[grade] ?? []].flat().map((r) => ({ ...r, agent })));
   return entries.flatMap((e) => (typeof e === 'string' ? row(e) : [e].flat())).find((c) => c.agent === agent);
+}
+
+// Each agent as a Claude Code agent: its source with the model and effort of its role's first Claude Code candidate.
+function claudeAgent({ name, text, role }, models) {
+  const claude = firstOn(models, role, 'claude');
+  if (!claude?.model || !claude.effort) throw new Error(`core/models.json: the role ${role} of the agent ${name} names no Claude Code model and effort`);
+  const out = text.replace(/^(---\n[\s\S]*?\n)(---\n)/, `$1model: ${claude.model}\neffort: ${claude.effort}\n$2`);
+  if (out === text) throw new Error(`${AGENT_SOURCES}/${name}.md: front matter must open and close with --- lines and LF line ends`);
+  return out;
 }
 
 // Each agent as a Codex agent role, on its role's first Codex candidate where the defaults name one.
@@ -191,7 +204,7 @@ export function files() {
   const listed = list.map((a) => `./claude-code/agents/${a.name}.md`);
   if (JSON.stringify(manifest.agents) !== JSON.stringify(listed)) throw new Error(`.claude-plugin/plugin.json: set agents to ${JSON.stringify(listed)}`);
   return [
-    ...list.map((a) => [`claude-code/agents/${a.name}.md`, a.text]),
+    ...list.map((a) => [`claude-code/agents/${a.name}.md`, claudeAgent(a, models)]),
     ['hooks/codex.json', json(codexHooks())],
     ...list.map((a) => [`codex/agents/cedarloom-${a.name}.toml`, codexAgent(a, models)]),
     ['.antigravity-plugin/plugin.json', json({ name: manifest.name, displayName: manifest.displayName, version: manifest.version, description: AGENT_DESCRIPTION })],
