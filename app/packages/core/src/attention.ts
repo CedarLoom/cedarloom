@@ -1,12 +1,7 @@
-import type {
-  AttentionThresholds,
-  OwnerSteps,
-  SetupChecks,
-  TaskRecords,
-  UsageReport,
-  WatcherOverview,
-  WatcherRuns,
-} from './cedarloom.ts';
+import type { AttentionThresholds } from './config.ts';
+import type { OwnerSteps, SetupChecks, WatcherOverview, WatcherRuns } from './watcher.ts';
+import type { TaskRecords } from './measures.ts';
+import type { UsageReport } from './capacity.ts';
 import { choiceEntry, entryState, GAVE_UP, type Marks, taskRef } from './attention-entries.ts';
 import type { ChoiceMade } from './choices.ts';
 import type { Code, Finding, Params } from './finding.ts';

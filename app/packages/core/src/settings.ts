@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { JsonValue } from './canonical-json.ts';
-import { ConfigLayer, ConfigScope, SettingEffect } from './cedarloom.ts';
+import { ConfigLayer, ConfigScope, SettingEffect } from './config.ts';
 import type { Refusal } from './finding.ts';
 
 /** A node of `cedarloom config schema --json` (JSON Schema 2020-12): the keywords the Settings view reads. */

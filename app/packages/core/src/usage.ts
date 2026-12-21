@@ -1,4 +1,4 @@
-import type { UsageReading, UsageReport } from './cedarloom.ts';
+import type { UsageReading, UsageReport } from './capacity.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

@@ -1,4 +1,4 @@
-import type { Resources, ResourcesPast } from './cedarloom.ts';
+import type { Resources, ResourcesPast } from './capacity.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
