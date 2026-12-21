@@ -856,8 +856,24 @@ test('flow runner pull request body: the build step\'s worker gives the title an
   assert.match(readFileSync(join(root, 'pr-body.md'), 'utf8'), /^\| It did not build\. \| It builds\. \|$/m);
 });
 
-test('plain flow: critical work does not start on it, which leaves its reviews to the watcher', () => {
-  assert.throws(() => startFlowRun(start('builtin/plain', { risk: 'critical' })), /template builtin\/plain leaves its reviews to the watcher, and critical work starts on the full flow/);
+test('plain flow: the build step runs on the build model of the run\'s current risk class, at its start and after the class rose', async () => {
+  const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
+  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models: { build: { routine: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }], elevated: [{ agent: 'claude', model: 'sonnet', effort: 'high' }], critical: [{ agent: 'claude', model: 'opus', effort: 'high' }] } } }));
+  const buildModel = async (risk, raiseTo) => {
+    const s = start('builtin/plain', { risk, body: `**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: \`true\`\n\n**Risk:** ${risk}\n\n**Size:** S\n` });
+    const runId = startFlowRun(s);
+    await advanceFlowRun(runId);
+    // A rise before the worker starts, as a build's changed files cause after a step that writes: the step reads the class it holds now.
+    if (raiseTo) appendEvent(runId, { event: 'run.escalated', fromRisk: risk, toRisk: raiseTo, reason: 'it changed a sensitive path', changedPaths: [] });
+    poll();
+    const [, model] = /--model (\S+)/.exec(starts().at(-1)) ?? [];
+    const effort = /--effort (\S+)/.exec(starts().at(-1))?.[1];
+    drop(runId);
+    return `${model} ${effort}`;
+  };
+  try {
+    assert.deepEqual([await buildModel('routine'), await buildModel('elevated'), await buildModel('critical'), await buildModel('routine', 'critical')], ['sonnet medium', 'sonnet high', 'opus high', 'opus high']);
+  } finally { writeFileSync(config, before); }
 });
 
 test('plain flow: builtin/plain takes a ready issue to its worker, whose fields open the pull request, runs no spec, review, fix or recheck step, and ends merged once the poll merged it', async () => {

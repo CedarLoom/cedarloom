@@ -51,8 +51,7 @@ export const FLOW: Flow & { conflictFollowUps: number } = {
   },
   points: { ready: { before: [] }, gate: { before: [] }, followUp: { conflict: null, redCi: [] }, merge: { before: [] }, review: { before: [], findings: [] }, pr: { before: [] } },
   default: 'builtin/plain',
-  // The shipped rule, last: critical work starts on the full flow, whatever flow.default says. A run's second pick, after a step that writes, leaves it out.
-  select: [{ when: { risk: ['critical'] }, template: 'builtin/build', layer: 'default' }],
+  select: [],
   triggers: {},
 };
 export const GATE_FIELDS = Object.keys(FLOW.gates.routine) as (keyof Gate)[];
@@ -307,8 +306,8 @@ export type FlowTemplate = {
   entry: string;
   gates?: Partial<Record<Risk, PartialGate>> | undefined;
   followUps?: number | undefined;
-  // The template runs no review, security review, fix or recheck step: the watcher's review follow-up reviews its elevated or critical pull request.
-  watcherReviews?: true | undefined;
+  // The template runs no review, security review, fix or recheck step at any class, and the watcher's review follow-up reviews none of its pull requests.
+  noReviews?: true | undefined;
   steps: FlowStep[];
 };
 
@@ -370,7 +369,7 @@ const END_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build', 're
 const PARALLEL_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate']);
 const MERGE_CHECKPOINT_ROLES: ReadonlySet<StepRole> = new Set(['review', 'recheck', 'securityReview']);
 const FINDING_ROLES: readonly StepRole[] = ['review', 'securityReview', 'recheck'];
-const TOP_KEYS = new Set(['$schema', 'schemaVersion', 'id', 'name', 'description', 'entry', 'gates', 'followUps', 'watcherReviews', 'steps']);
+const TOP_KEYS = new Set(['$schema', 'schemaVersion', 'id', 'name', 'description', 'entry', 'gates', 'followUps', 'noReviews', 'steps']);
 const SKILL_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'text', 'transitions']);
 const INSTRUCTION_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'modelRole', 'agent', 'model', 'effort', 'text', 'file', 'transitions']);
 const SCRIPT_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'script', 'args', 'run', 'exits', 'transitions']);
@@ -1235,11 +1234,7 @@ export function verifyWriteDominance(
 
   for (const risk of risksToCheck) {
     const floor = effectiveGateFor(template, risk, baseFloor);
-    // The watcher's review follow-up stands in for the reviews the template leaves out, and adds a security pass at critical only.
-    if (template.watcherReviews && floor.securityReview && risk !== 'critical') {
-      throw new FlowValidationError(`dominance (${risk}): template ${template.id} leaves its reviews to the watcher, which makes a security pass at critical only, and flow.gates.${risk}.securityReview asks for one`);
-    }
-    const gate: Gate = template.watcherReviews ? { ...floor, review: 0, securityReview: false, recheck: 'never' } : floor;
+    const gate: Gate = template.noReviews ? { ...floor, review: 0, securityReview: false, recheck: 'never' } : floor;
     verifyGraphDominance(template.steps, template.entry, gate, risk, null);
   }
 }
@@ -1336,7 +1331,7 @@ export function verifyTightenOnly(
   opts: { layer?: FlowLayer | undefined; watcherContext?: boolean | undefined; modelFloor?: ModelFloor | undefined } = {},
 ): void {
   const layer = opts.layer ?? 'project';
-  if (layer === 'project' && template.watcherReviews) throw new FlowValidationError('watcherReviews: a project template cannot leave its reviews to the watcher');
+  if (layer === 'project' && template.noReviews) throw new FlowValidationError('noReviews: a project template cannot run no reviews');
   if (layer !== 'builtin' && template.id.startsWith('builtin/')) {
     throw new FlowValidationError(`layer ${layer}: template id ${template.id} must not use reserved builtin/ prefix`);
   }
@@ -1483,7 +1478,7 @@ function parseFlowTemplateStructure(raw: unknown): FlowTemplate {
     followUps = raw['followUps'];
   }
 
-  if (raw['watcherReviews'] !== undefined && raw['watcherReviews'] !== true) throw new FlowValidationError('flow.watcherReviews: must be true');
+  if (raw['noReviews'] !== undefined && raw['noReviews'] !== true) throw new FlowValidationError('flow.noReviews: must be true');
   const steps = parseStepGraph(raw['steps'], raw['entry'], 'flow.', 0, { remaining: MAX_FLOW_STEPS });
 
   return {
@@ -1495,7 +1490,7 @@ function parseFlowTemplateStructure(raw: unknown): FlowTemplate {
     entry: raw['entry'],
     ...(gates !== undefined ? { gates } : {}),
     ...(followUps !== undefined ? { followUps } : {}),
-    ...(raw['watcherReviews'] === true ? { watcherReviews: true as const } : {}),
+    ...(raw['noReviews'] === true ? { noReviews: true as const } : {}),
     steps,
   };
 }

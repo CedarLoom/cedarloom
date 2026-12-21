@@ -1032,6 +1032,22 @@ test('watcher merge: valid verdicts merge an elevated pull request of the watche
   assert.ok(valid.lines.some((l) => l.startsWith('o/a#10: merged ')), valid.lines.join('\n'));
 });
 
+test('watcher merge: a pull request of a run that runs no reviews (builtin/plain) merges with no review verdicts at elevated, where one of builtin/build waits for its review follow-up', () => {
+  holdsMain();
+  const head = tip('feat/7-x');
+  const at = (template) => {
+    const runId = 'flow-v10';
+    appendEvent(runId, { event: 'run.started', repo: 'o/a', template, risk: 'elevated', pr: 10, branch: 'feat/7-x' });
+    judged(runId, head);
+    try { return gate([10], { files: A_TXT, built: false, labels: [] }); } finally { rmSync(runDir(runId), { recursive: true, force: true }); }
+  };
+  const build = at('builtin/build');
+  assert.ok(build.lines.some((l) => l.startsWith(`o/a#10: wait: no valid verdicts at ${head}`)), build.lines.join('\n'));
+  const plain = at('builtin/plain');
+  assert.ok(plain.lines.some((l) => l.startsWith('o/a#10: merged ')), plain.lines.join('\n'));
+  assert.ok(!plain.lines.some((l) => l.includes('no valid verdicts') || l.includes('review follow-up')), plain.lines.join('\n'));
+});
+
 test('watcher merge: a risk label raises the class a pull request is judged at, so its elevated verdicts no longer merge it under cl:risk:critical', () => {
   holdsMain();
   const head = tip('feat/7-x');
