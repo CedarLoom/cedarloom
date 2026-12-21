@@ -16,7 +16,7 @@ import {
   type Refusal,
 } from '@cedarloom/core';
 import type { z } from 'zod';
-import { document, failed, whole } from './cedarloom.ts';
+import { document, failed, whole } from './command-output.ts';
 import type { Exec } from './command-runner.ts';
 import type { Opened } from './store.ts';
 

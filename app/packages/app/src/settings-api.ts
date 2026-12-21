@@ -1,0 +1,146 @@
+import { type ConfigScope } from '@cedarloom/core';
+import {
+  agentRoleSet,
+  agentSetup,
+  featureStates,
+  featureSwitch,
+  settingSet,
+  settingsRead,
+  type Exec,
+  type Opened,
+} from '@cedarloom/use-cases';
+import type { FastifyInstance } from 'fastify';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import { z } from 'zod';
+import { CloneQuery, ERRORS } from './api.ts';
+import { replies } from './replies.ts';
+import { type Machine, BODIES, watchLists, type Listed, cloneRoot } from './route-schema.ts';
+
+/** A config write's key and scope, which a write without a watched repository may only make in the user scope. */
+export interface Written {
+  key: string;
+  scope: ConfigScope;
+}
+
+/** Runs a config read, or the write `written`, in a watched repository's clone, or in the home folder without one. */
+type InClone = <T extends { repo: string | null }>(
+  clone: string | undefined,
+  use: (exec: Exec) => Promise<Opened<T>>,
+  written?: Written,
+) => Promise<Opened<T>>;
+
+export const userOnlyRefusal = (written: Written | undefined): Opened<never> | null =>
+  written !== undefined && written.scope !== 'user'
+    ? {
+        ok: false,
+        refusal: {
+          code: 'config.scope',
+          params: { key: written.key, scope: written.scope, reason: 'no_repo', layer: null },
+        },
+      }
+    : null;
+
+// Without a watched repository only the user scope applies, even where the home folder is itself a repository.
+const userOnly = async <T extends { repo: string | null }>(
+  run: () => Promise<Opened<T>>,
+  written: Written | undefined,
+): Promise<Opened<T>> => {
+  const denied = userOnlyRefusal(written);
+  if (denied !== null) return denied;
+  const done = await run();
+  return done.ok ? { ok: true, value: { ...done.value, repo: null } } : done;
+};
+
+/**
+ * The config routes' commands: in the clone of the watched repository `clone` names, from the watch list in memory for a
+ * read and read now for a write; in the home folder without one, where only the user scope applies.
+ */
+export const inClones = (
+  machine: Machine,
+  lists: ReturnType<typeof watchLists>,
+): { read: InClone; write: InClone; folder: (clone: string | undefined) => Promise<Opened<string | null>> } => {
+  const inClone =
+    (listed: Listed): InClone =>
+    async (clone, use, written) => {
+      if (clone === undefined) return userOnly(() => use(machine.exec), written);
+      const root = await cloneRoot(listed, clone);
+      return root.ok ? use(machine.execIn(root.value)) : root;
+    };
+  return {
+    read: inClone(lists.read),
+    write: inClone(lists.write),
+    // The real path of the clone's top, or null for the home folder without one.
+    folder: async (clone) => (clone === undefined ? { ok: true, value: null } : cloneRoot(lists.read, clone)),
+  };
+};
+
+export const cloneRead = <T extends z.ZodType>(body: T) => ({
+  schema: { querystring: CloneQuery, response: { 200: body, ...ERRORS } },
+});
+export const cloneWrite = <B extends z.ZodType, T extends z.ZodType>(body: B, answered: T) => ({
+  schema: { querystring: CloneQuery, body, response: { 200: answered, ...ERRORS } },
+});
+
+// GET /api/agents: model roles. POST /api/agents/role: writes through cedarloom config set.
+export const agentRoutes = (app: FastifyInstance, { version }: Machine, clones: ReturnType<typeof inClones>): void => {
+  const { answer } = replies(version);
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  routes.get('/api/agents', cloneRead(BODIES.agents), async ({ query }, reply) =>
+    answer(reply, await clones.read(query.clone, agentSetup)),
+  );
+  routes.post('/api/agents/role', cloneWrite(BODIES.agentRole, BODIES.agents), async ({ query, body }, reply) =>
+    answer(
+      reply,
+      await clones.write(query.clone, (exec) => agentRoleSet(exec, body), {
+        key: `models.${body.role}`,
+        scope: body.scope,
+      }),
+    ),
+  );
+};
+
+// GET /api/features: each feature switch and its state. POST /api/features/switch: turns one on or off in a config scope.
+export const featureRoutes = (
+  app: FastifyInstance,
+  { version }: Machine,
+  clones: ReturnType<typeof inClones>,
+): void => {
+  const { answer } = replies(version);
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  routes.get('/api/features', cloneRead(BODIES.features), async ({ query }, reply) =>
+    answer(reply, await clones.read(query.clone, featureStates)),
+  );
+  // Only a feature config show lists or one of its parts, a scope of config set and true or false reach the command line.
+  routes.post('/api/features/switch', cloneWrite(BODIES.switch, BODIES.switched), async ({ query, body }, reply) =>
+    answer(
+      reply,
+      await clones.write(query.clone, (exec) => featureSwitch(exec, body), {
+        key: body.part ?? `features.${body.feature}`,
+        scope: body.scope,
+      }),
+    ),
+  );
+};
+
+// GET /api/settings: cedarloom's config schema and each scope's settings. POST /api/settings: sets or removes one in a scope.
+export const settingsRoutes = (
+  app: FastifyInstance,
+  { config, version }: Machine,
+  clones: ReturnType<typeof inClones>,
+): void => {
+  const { answer } = replies(version);
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  routes.get('/api/settings', cloneRead(BODIES.settings), async ({ query }, reply) =>
+    answer(reply, await clones.read(query.clone, (exec) => settingsRead(exec, config))),
+  );
+  // Only a key the schema names as a field of the scope, an entry the scope holds and a JSON value reach the command line.
+  routes.post('/api/settings', cloneWrite(BODIES.set, BODIES.settings), async ({ query, body }, reply) =>
+    answer(
+      reply,
+      await clones.write(query.clone, (exec) => settingSet(exec, config, body), {
+        key: body.path.join('.'),
+        scope: body.scope,
+      }),
+    ),
+  );
+};
