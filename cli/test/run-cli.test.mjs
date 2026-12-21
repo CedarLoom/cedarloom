@@ -121,6 +121,8 @@ test('cli run list waiting: an open run lists its running step\'s open gate, its
     sibling: [started('sibling'), step('a', 'skill'), { at: '2026-12-16T10:10:00.000Z', event: 'step.ended', step: 'a', outcome: 'ok' }],
     // The worker's answer was taken, and its continue is held since.
     answered: [started('answered'), step('build', 'skill')],
+    // A sibling script step started after the other's start was held: a script takes no worker, so the hold stands.
+    script: [started('script'), step('a', 'skill'), { at: '2026-12-16T10:10:00.000Z', event: 'step.started', step: 'lint', kind: 'script' }],
   });
   const state = join(home, 'state', 'cedarloom', 'watcher');
   writeFileSync(join(state, 'pulls.json'), JSON.stringify({ pulls: { 'o/r#10': { headRefOid: head } } }));
@@ -134,11 +136,12 @@ test('cli run list waiting: an open run lists its running step\'s open gate, its
     { at: '2026-12-16T10:05:00.000Z', key: 'o/r flow run working', text: 'its steps were not read, tried again next poll', hold: null },
     { at: '2026-12-16T10:05:00.000Z', key: 'o/r flow run sibling', text: 'step b waits for its worker: skip: taken', hold: 'start' },
     { at: '2026-12-16T10:05:00.000Z', key: 'o/r flow run answered', text: 'step build waits for its worker: o/r is not watched, or has no clone', hold: 'start' },
+    { at: '2026-12-16T10:05:00.000Z', key: 'o/r flow run script', text: 'step b waits for its worker: skip: taken', hold: 'start' },
   ]));
   const out = cli('run', 'list', '--json');
   assert.equal(out.status, 0, out.stderr);
   const waiting = Object.fromEntries(JSON.parse(out.stdout).runs.map((r) => [r.runId, r.waiting]));
-  assert.deepEqual(Object.fromEntries(Object.entries(waiting).map(([id, w]) => [id, w === null ? null : w.kind])), { gate: 'gate', question: 'question', held: 'hold', stale: null, working: null, owner: 'gate', between: null, sibling: 'hold', answered: 'hold' });
+  assert.deepEqual(Object.fromEntries(Object.entries(waiting).map(([id, w]) => [id, w === null ? null : w.kind])), { gate: 'gate', question: 'question', held: 'hold', stale: null, working: null, owner: 'gate', between: null, sibling: 'hold', answered: 'hold', script: 'hold' });
   assert.equal(waiting.held.reason, 'held: no slot free');
 });
 

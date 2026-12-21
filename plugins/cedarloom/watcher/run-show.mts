@@ -41,16 +41,18 @@ const readAsked = (): Asked => {
   try { return new Map((JSON.parse(readFileSync(JOBS, 'utf8')) as { job: string; asked?: boolean; handled?: boolean; waited?: { cause: string; from: string }[]; flow?: { run: string } }[]).flatMap((j) => (j.asked && !j.handled && j.flow ? [[j.flow.run, { job: j.job, since: j.waited?.findLast((w) => w.cause === 'owner')?.from ?? null }] as const] : []))); } catch { return new Map(); /* no job read: no question known */ }
 };
 // What an open run waits for, null for an ended run and while nothing is known to hold it: an open gate of its running step, or one of
-// no step (an owner gate) at the head its pull request has; else the watcher's newest held line of it since its newest step started,
+// no step (an owner gate) at the head its pull request has; else the watcher's newest held line of it since it or its newest step that
+// takes a worker started (a script, gate, end or parallel step takes none, so its start resolves no held one),
 // where it is newer than its asked worker's wait (an answer taken whose continue is held); else that worker's unanswered question; else
 // that held line. A step's end leaves a held line standing: a sibling's start would have replaced it.
+const NO_WORKER = ['script', 'gate', 'end', 'parallel'];
 const waitingOf = (s: RunState, head: string | null, holds: Holds, asked: Asked): { kind: 'gate' | 'question' | 'hold'; reason: string } | null => {
   if (s.status !== 'open') return null;
   const step = s.steps.findLast((t) => t.status === 'running');
   const gate = Object.values(s.gates).filter((g) => g.status === 'open' && (g.step !== undefined ? g.step === step?.step : head !== null && g.headSha === head)).at(-1);
   if (gate) return { kind: 'gate', reason: gate.summary ?? `${gate.kind} gate at ${gate.headSha}` };
   const line = holds.get(`${s.repo ?? ''} flow run ${s.runId}`.toLowerCase());
-  const since = Math.max(Date.parse(s.startedAt ?? '') || 0, ...s.steps.map((t) => Date.parse(t.startedAt)).filter((t) => !Number.isNaN(t)));
+  const since = Math.max(Date.parse(s.startedAt ?? '') || 0, ...s.steps.filter((t) => !NO_WORKER.includes(t.kind)).map((t) => Date.parse(t.startedAt)).filter((t) => !Number.isNaN(t)));
   const hold = line && Date.parse(line.at) >= since ? { kind: 'hold' as const, reason: line.text } : null;
   const worker = asked.get(s.runId);
   if (worker !== undefined && !(hold && line && worker.since !== null && Date.parse(line.at) >= Date.parse(worker.since))) return { kind: 'question', reason: `worker ${worker.job} asked a question and waits for its answer` };
