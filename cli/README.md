@@ -403,7 +403,7 @@ Checks the plugin's install, its setup on this machine and each agent's hooks, t
 - It checks:
   - the plugin's install in the plugin agent (`pluginAgent`), which its line names, and its version; in Claude Code it fails while `claude plugin list --json` names an error that keeps the plugin from loading, such as a cedarloom-skills release outside the plugin's range, and names it;
   - the repository host login of the user config's repository provider;
-  - the Claude Code version against the plugin's minimum (`engines.claude-code`);
+  - the Claude Code version against the plugin's minimum (`claudeCode` in its `core/release.json`);
   - the cswap accounts through the plugin's accounts provider (one with `usageStatus` `relogin_required` or `no_credentials` fails; skipped while `accounts.claude` is `signed-in`, cswap is not on the PATH, or `host.json` sets `usage.enabled` to `false`);
   - free disk in the home folder against the watcher's 20 GiB floor;
   - the user config;

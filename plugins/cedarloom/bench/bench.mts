@@ -635,7 +635,7 @@ const loaderOf = (plugin: string) => {
   for (const group of Array.isArray(groups) ? (groups as { hooks?: unknown }[]) : []) {
     for (const hook of Array.isArray(group?.hooks) ? (group.hooks as { command?: unknown; args?: unknown }[]) : []) {
       const [script, ...rest] = Array.isArray(hook?.args) ? (hook.args as unknown[]) : [];
-      if (hook?.command !== 'node' || typeof script !== 'string' || !script.startsWith(ROOT) || !script.endsWith('/config.mts') || !rest.includes('--hook')) continue;
+      if (hook?.command !== 'node' || typeof script !== 'string' || !script.startsWith(ROOT) || !/\/config\.mts$/.test(script) || !rest.includes('--hook')) continue;
       const path = script.slice(ROOT.length);
       if (path.split('/').every((part) => part !== '' && part !== '.' && part !== '..')) return join(plugin, path);
     }
