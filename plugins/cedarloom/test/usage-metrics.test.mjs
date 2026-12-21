@@ -16,6 +16,7 @@ const runs = (count, kind, tokens, over) => Array.from({ length: count }, () => 
 test('metrics caps: a kind\'s caps follow its last 50 ended jobs, without the ones stopped, stalled, out of time or under the owner\'s cap', () => {
   // Cache reads weigh 0.025 on Fable 5.2 and 0.1 on a model the pricing names no other ratio for.
   assert.deepEqual(measure([row('claude-fable-5-2', { cache_read_input_tokens: 1000 }), row('gpt-5', { cache_read_input_tokens: 1000 })]), { tokens: 125, outputTokens: 0 });
+  assert.equal(measure([row('claude-opus-5-6', { cache_read_input_tokens: 1000 }), row('claude-sonnet-5-6', { cache_read_input_tokens: 1000 })]).tokens, 100);
   const both = ['tokens', 'outputTokens'];
   assert.deepEqual(capsOf(runs(9, 'build', usual), 'build', both), {});
   // 4 times the median rules a steady history.

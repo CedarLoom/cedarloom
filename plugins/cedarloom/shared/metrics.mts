@@ -20,9 +20,9 @@ export const NAMES: Record<Metric, string> = { tokens: 'tokens', outputTokens: '
 // The metrics caps switches on.
 export const onOf = (caps: Record<Metric, boolean>): Metric[] => METRICS.filter((m) => caps[m]);
 
-// A cache read's price relative to its model's input price: 0.05 on Opus 5.5 and Sonnet 5.5, 0.025 on Fable and Mythos 5.1 and 5.2,
+// A cache read's price relative to its model's input price: 0.05 on Opus and Sonnet 5.5 and 5.6, 0.025 on Fable and Mythos 5.1 and 5.2,
 // 0.1 on any other model.
-const cacheRead = (model: string) => (/(opus|sonnet)-5[-.]5(?!\d)/i.test(model) ? 0.05 : /(fable|mythos)-5[-.][12](?!\d)/i.test(model) ? 0.025 : 0.1);
+const cacheRead = (model: string) => (/(opus|sonnet)-5[-.][56](?!\d)/i.test(model) ? 0.05 : /(fable|mythos)-5[-.][12](?!\d)/i.test(model) ? 0.025 : 0.1);
 
 // Each token metric of a job's token rows: tokens counts an input token 1, a cache write 1.25, an output token 5 and a cache read by cacheRead.
 export function measure(rows: Tokens[]): Record<TokenMetric, number> {
