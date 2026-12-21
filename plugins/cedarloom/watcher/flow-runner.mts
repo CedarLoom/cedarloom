@@ -261,13 +261,13 @@ function reviewOf(review: unknown): ReviewConfig | null {
   if (typeof gates !== 'object' || gates === null || !RISKS.every((k) => typeof gates[k] === 'object' && gates[k] !== null && GATE_FIELDS.every((f) => typeof gates[k]?.[f] === GATE_TYPES[f]))) return null;
   return { gates: gates as unknown as Record<Risk, Gate>, recheckShare: r.recheckShare, sensitivePaths: r.sensitivePaths };
 }
-// A start's red field: the red default branch commit a red fix's run fixes and its owner issue, else null.
-const redField = (red: unknown): { oid: string; issue: number } | null => {
-  const r = red as { oid?: unknown; issue?: unknown } | null;
-  return typeof r === 'object' && r !== null && typeof r.oid === 'string' && /^[0-9a-f]{40,64}$/.test(r.oid) && Number.isSafeInteger(r.issue) ? { oid: r.oid, issue: r.issue as number } : null;
+// A start's red field: the red default branch commit a red fix's run fixes, else null.
+const redField = (red: unknown): { oid: string } | null => {
+  const r = red as { oid?: unknown } | null;
+  return typeof r === 'object' && r !== null && typeof r.oid === 'string' && /^[0-9a-f]{40,64}$/.test(r.oid) ? { oid: r.oid } : null;
 };
 // The run's start (START), each value null where it cannot be read: a null sandbox counts as one other than none.
-function runStart(state: RunState): { sandbox: string | null; baseBranch: string | null; base: string | null; continued: string | null; baseTree: string | null; labels: string[]; origin: string | null; review: ReviewConfig | null; files: string[]; clone: string | null; alerts: string[]; retries: number | null; red: { oid: string; issue: number } | null; stack: number | null } {
+function runStart(state: RunState): { sandbox: string | null; baseBranch: string | null; base: string | null; continued: string | null; baseTree: string | null; labels: string[]; origin: string | null; review: ReviewConfig | null; files: string[]; clone: string | null; alerts: string[]; retries: number | null; red: { oid: string } | null; stack: number | null } {
   const art = state.artifacts.find((a) => a.name === START);
   const strings = (v: unknown) => (Array.isArray(v) ? v.filter((l): l is string => typeof l === 'string') : []);
   try {
@@ -278,9 +278,9 @@ function runStart(state: RunState): { sandbox: string | null; baseBranch: string
 }
 // The pull request a run's pull request stacks on (FlowStart's stack), null for a run that builds on the default branch.
 export const stackParent = (state: RunState) => runStart(state).stack;
-// The red default branch commit a red fix's run fixes and its owner issue (red.mts fixRed), null for another run or one whose start was
+// The red default branch commit a red fix's run fixes (red.mts fixRed), null for another run or one whose start was
 // not recorded. A recorded start that cannot be read throws, as alertsOf does, so no caller takes a red fix's run for another.
-export function redOf(state: RunState): { oid: string; issue: number } | null {
+export function redOf(state: RunState): { oid: string } | null {
   const art = state.artifacts.find((a) => a.name === START);
   if (!art) return null;
   return redField((JSON.parse(readArtifact(state.runId, art.id).toString('utf8')) as { red?: unknown }).red);
@@ -509,8 +509,8 @@ export type FlowStart = {
   issue: number | null;
   alerts?: string[] | undefined;
   retries?: number | undefined;
-  // The red default branch commit a red fix's run fixes and its owner issue (red.mts fixRed), none for another run.
-  red?: { oid: string; issue: number } | undefined;
+  // The red default branch commit a red fix's run fixes (red.mts fixRed), none for another run.
+  red?: { oid: string } | undefined;
   // The outside tracker (providers.issueMap) whose issue this is, where it is no issue of repo; key: that tracker names its issues by
   // key, as Jira's PROJ-12. queued: the issue came from the owner's queue. retry: the start is the watcher's one retry of the issue.
   tracker?: string | undefined;

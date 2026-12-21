@@ -284,7 +284,7 @@ test('linear inventory and solved', () => {
   assert.throws(() => assertSafeUrl('http://api.linear.app/graphql'), /Refusing to send requests/);
   assert.doesNotThrow(() => assertSafeUrl('https://api.linear.app/graphql'));
   assert.doesNotThrow(() => assertSafeUrl('http://127.0.0.1:8080/graphql'));
-  assert.deepEqual(parseSearch('in:title "Main red at" author:@me'), { text: 'Main red at', inTitle: true, inBody: false, authorMe: true });
+  assert.deepEqual(parseSearch('in:title "Workflow failed" author:@me'), { text: 'Workflow failed', inTitle: true, inBody: false, authorMe: true });
 });
 
 // A Linear issue as the read query returns it, with the given history entries; a comment as the comments query returns it.
