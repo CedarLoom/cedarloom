@@ -833,7 +833,7 @@ test('plain flow: builtin/plain takes a ready issue to its worker, whose fields 
   // The build worker's brief is the instruction step's: the issue's thread, the step's text and the pull request fields, with no skill.
   const [build] = jobs();
   const brief = readFileSync(join(root, `brief-${build.job}`), 'utf8');
-  for (const part of ['Thread:', 'Do the ticket in the Thread above', 'pull-request.json']) assert.ok(brief.includes(part), part);
+  for (const part of ['Thread:', 'pull-request.json', 'scripts/gate.mts --risk critical']) assert.ok(brief.includes(part), part);
   assert.doesNotMatch(brief, /Step skill:/);
   const tree = flowWorktree(runId);
   git(tree, 'commit', '-q', '--allow-empty', '-m', 'feat: build it');

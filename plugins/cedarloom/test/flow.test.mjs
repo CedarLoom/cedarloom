@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { loadChainById, loadFlowById } from '../core/flows.mts';
+import { loadChainById, loadFlowAtRef, loadFlowById } from '../core/flows.mts';
 import {
   deleteFlowTemplate,
   effectiveGateFor,
@@ -659,6 +659,9 @@ test('flow: chain validation: the built-in Full chains Shape and Build, and a ch
   const put = (id, chain) => writeFileSync(join(userFlows, `${id}.chain.json`), JSON.stringify({ schemaVersion: 1, id, name: id, description: `${id} chain`, chain }));
   put('both', ['builtin/shape', 'builtin/build']);
   assert.equal(loadChainById('both', { project: null, env })?.layer, 'user');
+  // A repository's template never takes the id of the owner's chain, which a run of that id starts instead.
+  const at = { git: () => { throw new Error('read the repository'); }, ref: 'main', flow: FLOW, modelFloor: {} };
+  assert.throws(() => loadFlowAtRef('both', at, env), /flow template both: a flow chain has this id/);
   for (const [id, chain, message] of [
     ['nested', ['builtin/shape', 'both'], /flow chain nested: both is a chain, which no chain names/],
     ['self', ['builtin/shape', 'self'], /flow chain self: names itself/],
@@ -674,7 +677,7 @@ test('flow: chain validation: the built-in Full chains Shape and Build, and a ch
 test('flow: loadFlowById loads each shipped template and a user or project template for its layer, and refuses a linked project template or one a project may not run', (t) => {
   const root = makeDir(t);
   const env = { ...process.env, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state') };
-  for (const id of ['builtin/build', 'builtin/shape', 'builtin/maintain', 'builtin/backlog']) {
+  for (const id of ['builtin/build', 'builtin/plain', 'builtin/shape', 'builtin/maintain', 'builtin/backlog']) {
     const { template, layer } = loadFlowById(id, { project: null, env });
     assert.deepEqual([template.id, layer], [id, 'builtin']);
   }

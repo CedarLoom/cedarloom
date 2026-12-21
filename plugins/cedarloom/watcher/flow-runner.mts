@@ -1551,9 +1551,9 @@ function briefOf({ state, step, place, occurrence, tree }: AgentStep, thread: st
   // its issue done while its run built nothing: a reply continues it where questions holds, else its question ends the run. Any other
   // works alone.
   const asks = topLevel({ state, step, place });
-  // A build step that review steps follow leaves its review, fix and pull request to them, and hands them a head that passes the gate.
+  // A build step that review steps or a checks gate follow leaves its review, fix and pull request to them, and hands them a head that passes the gate.
   const { baseBranch } = runStart(state);
-  const handsOn = isAgentStep(step) && step.role === 'build' && step.writeAccess === 'workspace' && runPlan(state).steps.some((s) => REVIEWS.has(s.role ?? ''));
+  const handsOn = isAgentStep(step) && step.role === 'build' && step.writeAccess === 'workspace' && runPlan(state).steps.some((s) => REVIEWS.has(s.role ?? '') || (s.kind === 'gate' && s.gateKind === 'checks'));
   if (handsOn && baseBranch === null) throw new Error('the run recorded no base branch');
   return [
     `# CedarLoom flow run ${state.runId}: step ${step.id}`,

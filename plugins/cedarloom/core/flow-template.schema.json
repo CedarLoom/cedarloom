@@ -44,7 +44,7 @@
     },
     "watcherReviews": {
       "const": true,
-      "description": "The template runs no review, security review, fix or recheck step: the watcher's review follow-up reviews its pull request. Builtin and user templates only."
+      "description": "The template runs no review, security review, fix or recheck step: the watcher's review follow-up reviews its elevated or critical pull request where merge is on, and a security pass at critical only. Builtin and user templates only."
     },
     "steps": {
       "type": "array",

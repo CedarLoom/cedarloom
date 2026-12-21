@@ -306,7 +306,7 @@ export type FlowTemplate = {
   entry: string;
   gates?: Partial<Record<Risk, PartialGate>> | undefined;
   followUps?: number | undefined;
-  // The template runs no review, security review, fix or recheck step: the watcher's review follow-up reviews its pull request.
+  // The template runs no review, security review, fix or recheck step: the watcher's review follow-up reviews its elevated or critical pull request.
   watcherReviews?: true | undefined;
   steps: FlowStep[];
 };
@@ -1234,7 +1234,10 @@ export function verifyWriteDominance(
 
   for (const risk of risksToCheck) {
     const floor = effectiveGateFor(template, risk, baseFloor);
-    // The watcher's review follow-up stands in for the reviews the template leaves out.
+    // The watcher's review follow-up stands in for the reviews the template leaves out, and adds a security pass at critical only.
+    if (template.watcherReviews && floor.securityReview && risk !== 'critical') {
+      throw new FlowValidationError(`dominance (${risk}): template ${template.id} leaves its reviews to the watcher, which makes a security pass at critical only, and flow.gates.${risk}.securityReview asks for one`);
+    }
     const gate: Gate = template.watcherReviews ? { ...floor, review: 0, securityReview: false, recheck: 'never' } : floor;
     verifyGraphDominance(template.steps, template.entry, gate, risk, null);
   }
