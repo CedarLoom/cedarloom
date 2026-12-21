@@ -25,11 +25,13 @@ function assertions(tokens: string[], facts: Set<string>) {
     const expected = node && /^(?:strictEqual|equal|deepEqual|deepStrictEqual|match|throws|rejects)$/i.test(name);
     if (expected && tokens[first] !== ',') continue;
     const args = expected ? tokens.slice(first + 1, end(tokens, first, true)) : tokens.slice(i + 2, first);
-    for (const t of args) {
+    for (const [j, t] of args.entries()) {
+      // A string passed to another call (readFileSync(f, 'utf8'), toString('hex')) is no asserted fact.
+      if (args[j - 1] === '(' && /^[\w$]+$/.test(args[j - 2] ?? '') && !/^(?:assert|expect)$/.test(args[j - 2]!)) continue;
       if ((quoted(t) || t.startsWith('/') && t.length > 1) && !t.includes('${')) {
-        const literal = value(t);
-        if (literal.trim()) facts.add(literal);
-      } else if (/^\d+$/.test(t) && /\b(?:status|exitCode|exit|code)\b/i.test(tokens.slice(matcher ? tokens.lastIndexOf('expect', i) : i, first).join(' '))) facts.add(t);
+        const literal = quoted(t) ? value(t).replaceAll('\\n', '\n').trim() : value(t);
+        if (literal) facts.add(literal);
+      } else if (/^[1-9]\d*$/.test(t) && /\b(?:status|exitCode|exit|code)\b/i.test(tokens.slice(matcher ? tokens.lastIndexOf('expect', i) : i, first).join(' '))) facts.add(t);
     }
   }
 }
@@ -38,12 +40,13 @@ export function graded(path: string, source: string, checks: string[]) {
   const relevant = checks.filter((check) => {
     if (!/\b(?:node|vitest|playwright|e2e|npm|pnpm|npx|test)\b/.test(check)) return false;
     const files = check.match(/[\w./*-]+\.(?:[cm]?[jt]sx?|py|go|rs)\b/g)?.filter((f) => /\.(?:test|spec)\.|_test\.|^test_/.test(f)) ?? [];
-    return !files.length || files.some((f) => path.endsWith(f.replace(/^\.\//, '')) || f.includes('*') && path.startsWith(f.split('*')[0]!));
+    return !files.length || files.some((f) => path.endsWith(f.replace(/^\.\//, '')) || f.includes('*') && path.startsWith(f.replace(/^\.\//, '').split('*')[0]!));
   });
   const patterns = relevant.map((check) => {
     const raw = /(?:--test-name-pattern|--testNamePattern|-t|-g|--grep)(?:=|\s+)(?:'([^']*)'|"([^"]*)"|(\S+))/.exec(check);
     const pattern = raw?.[1] ?? raw?.[2] ?? raw?.[3];
-    return pattern ? new RegExp(pattern) : null;
+    // An invalid pattern selects every test, the stricter reading.
+    try { return pattern ? new RegExp(pattern) : null; } catch { return null; }
   });
   const tokens = [...source.matchAll(TOKEN)].filter(([t]) => !t.startsWith('//') && !t.startsWith('/*'));
   const words = tokens.map(([t]) => t);
