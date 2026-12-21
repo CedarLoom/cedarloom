@@ -45,7 +45,7 @@ import { agent as providerOf, AGENTS, type Agent } from '../../../providers/agen
 import { RISKS, type Gate, type PointStep, type Risk } from '../../../core/flow.mts';
 import { appendTo, fileList, gitOut, keptOut, runStep, writePoint, type StepVerdict } from '../../../core/point-step.mts';
 import { readAccounts } from '../../../providers/accounts/run.mts';
-import { accountsMap, commandLabel, defaultModel, described, gitEnv, GRADES, listedModels, pickReviewer, Refused, resolveConfig, rowsOn, SANDBOXED_REVIEW, type Reviewer } from '../../../core/config.mts';
+import { accountsMap, commandLabel, defaultModel, described, gitEnv, GRADES, listedModels, pickReviewer, Refused, resolveConfig, rowsOn, SANDBOXED_REVIEW, type Reviewer, withEffort } from '../../../core/config.mts';
 import { openRoutes } from '../../../providers/model/run.mts';
 import { help } from '../../../core/help.mts';
 import { REVIEWER, ruleHashOf, total, verdictOf, VERDICTS, type Findings } from '../../../core/verdict.mts';
@@ -170,7 +170,7 @@ type Pick = Parameters<typeof pickReviewer>;
 
 // A reviewer's effective grade rows on agent, where it is a grade and agent has any (an unlisted session agent, Antigravity's list, or a routed OpenCode model).
 const gradeRows = (r: Reviewer, agent: Agent, grades: Pick[2], routes: NonNullable<Pick[5]>) =>
-  'candidates' in r && r.grade !== undefined ? rowsOn(grades, agent, r.grade, routes) : [];
+  'candidates' in r && r.grade !== undefined ? rowsOn(grades, agent, r.grade, routes).map((c) => (r.effort ? withEffort(c, r.effort.low) : c)) : [];
 
 // A reviewer as a run, or as the name of a review agent the session runs as a subagent, past the skipped agents and candidates.
 function plan(r: Reviewer, agent: Agent, grades: Pick[2], skip: string[], read: Pick[3], routes: NonNullable<Pick[5]>): Run | string {
