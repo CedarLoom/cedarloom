@@ -1,4 +1,4 @@
-// Usage: node ext.mts add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> [--commit <sha>] | revoke <id> <action> | run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>
+// Usage: node ext.mts add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> [--commit <sha>] | revoke <id> <action> | run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>
 // User-scope extension store ($XDG_STATE_HOME/cedarloom/extensions/): fetches one pinned commit with hooks, submodules and filters
 // off, checks cedarloom-extension.json from git's object database, records it as not approved, lists installed or catalog
 // extensions, approves an extension after showing its source, commit, catalog status and contributions, updates an extension
@@ -26,7 +26,7 @@ import { forgetViews, hasKeptViews, viewData } from './views.mts';
 import { hasNonFiniteNumber, hasSecretSchema, schemaErrors, validateSchema } from './schema.mts';
 import { MAX_JSON_FILE_BYTES, readRegularJsonFile, storeLock, verifyStoreDir } from './verify.mts';
 
-const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> [--commit <sha>] | revoke <id> <action> | run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>';
+const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> [--commit <sha>] | revoke <id> <action> | run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>';
 const VIEW_USAGE = 'ext view <id> <view> [--json]';
 const COMMIT = /^[0-9a-fA-F]{40}$|^[0-9a-fA-F]{64}$/;
 const UNADVERTISED = /unadvertised object|not our ref|Server does not allow request|couldn't find remote ref|no such remote ref/i;
@@ -714,7 +714,14 @@ function listExtensions(args: string[], rt: Runtime): void {
   }
   const records = realStore ? readRecords(realStore) : {};
   const allSettings = realStore ? readMap(realStore, 'settings.json') : {};
-  const allGrants = realStore ? readMap(realStore, 'grants.json') : {};
+  // A grants.json that cannot be read hides no extension: none counts as granted, so the app asks each time, and the error is said.
+  let allGrants: Record<string, Record<string, unknown>> = {};
+  try {
+    if (realStore) allGrants = readMap(realStore, 'grants.json');
+  } catch (e) {
+    if (!(e instanceof CliError)) throw e;
+    rt.stderr(`${e.message}: no action counts as granted until the file is fixed or removed\n`);
+  }
   const rows = Object.keys(records)
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     .map((id) => {
@@ -997,9 +1004,9 @@ function revokeAction(args: string[], rt: Runtime): void {
   rt.stdout(`Revoked ${id} ${action}: the app asks before each run again.\n`);
 }
 
-const RUN_USAGE = 'ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> (JSON on stdin)';
+const RUN_USAGE = 'ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json] | run <id> <check> --point <point> (JSON on stdin)';
 
-async function parseRunArgs(args: string[], stdin: NodeJS.ReadableStream): Promise<{ id: string; command: string; hasInput: boolean; input?: unknown; row?: string | number; point?: string; commit?: string }> {
+async function parseRunArgs(args: string[], stdin: NodeJS.ReadableStream): Promise<{ id: string; command: string; hasInput: boolean; input?: unknown; confirmed: boolean; row?: string | number; point?: string; commit?: string }> {
   let id: string | undefined;
   let command: string | undefined;
   let json = false;
@@ -1007,9 +1014,11 @@ async function parseRunArgs(args: string[], stdin: NodeJS.ReadableStream): Promi
   let rawRow: string | undefined;
   let point: string | undefined;
   let commit: string | undefined;
+  let confirmed = false;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     if (arg === '--json' && !json) json = true;
+    else if (arg === '--confirm' && !confirmed) confirmed = true;
     else if (arg === '--commit' && commit === undefined) commit = commitArg(args[++i], RUN_USAGE);
     else if (arg === '--row' && rawRow === undefined) {
       const value = args[i + 1];
@@ -1032,7 +1041,7 @@ async function parseRunArgs(args: string[], stdin: NodeJS.ReadableStream): Promi
   if (!ID.test(id)) usage(`ext run: invalid extension id: ${escaped(id)}`);
   if (!NAME.test(command)) usage(`ext run: invalid command name: ${escaped(command)}`);
   if (point !== undefined) {
-    if (rawInput !== undefined || rawRow !== undefined) usage(RUN_USAGE);
+    if (rawInput !== undefined || rawRow !== undefined || confirmed) usage(RUN_USAGE);
     rawInput = await text(stdin);
   }
   let input: unknown;
@@ -1047,7 +1056,7 @@ async function parseRunArgs(args: string[], stdin: NodeJS.ReadableStream): Promi
       fail(`ext run: ${source} must not contain non-finite numbers`);
     }
   }
-  return { id, command, hasInput: rawInput !== undefined, input, ...(rawRow === undefined ? {} : { row: parseRow(rawRow) }), ...(point === undefined ? {} : { point }), ...(commit === undefined ? {} : { commit }) };
+  return { id, command, hasInput: rawInput !== undefined, input, confirmed, ...(rawRow === undefined ? {} : { row: parseRow(rawRow) }), ...(point === undefined ? {} : { point }), ...(commit === undefined ? {} : { commit }) };
 }
 
 // A row key: the JSON text of one table cell that keys a row, a string or a finite number.
@@ -1063,7 +1072,7 @@ function parseRow(raw: string): string | number {
 }
 
 async function runExtension(args: string[], rt: Runtime): Promise<void> {
-  const { id, command, hasInput, input, row, point, commit } = await parseRunArgs(args, rt.stdin);
+  const { id, command, hasInput, input, confirmed, row, point, commit } = await parseRunArgs(args, rt.stdin);
   let result: unknown;
   // A long-running action prints each line as it comes, its output last; one that declares reply reads stdin from its start.
   let lines = false;
@@ -1071,6 +1080,7 @@ async function runExtension(args: string[], rt: Runtime): Promise<void> {
   try {
     result = await runExtensionCommand(storeDir(rt.env), id, command, {
       env: rt.env,
+      confirmed,
       ...(hasInput ? { hasInput: true, input } : {}),
       ...(row === undefined ? {} : { row }),
       ...(commit === undefined ? {} : { commit }),

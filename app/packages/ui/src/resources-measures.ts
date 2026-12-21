@@ -164,9 +164,9 @@ export type DayPoint = { at: string; x: number; sandbox: number; workers: number
 
 /**
  * A reading as the compressor and free memory chart draws it: its hours from the left edge and each reading in bytes,
- * null where absent.
+ * null where the machine has no compressor.
  */
-export type GatePoint = { at: string; x: number; compressed: number | null; free: number | null };
+export type GatePoint = { at: string; x: number; compressed: number | null; free: number };
 
 /** An unrecorded interval along the 24-hour chart axis, in hours from the left edge (`0` to `24`). */
 export type GapSpan = { from: number; to: number };
@@ -242,11 +242,12 @@ export const memoryDay = (past: readonly Reading[], now: number, gap: number): D
 
 /**
  * The compressor and free memory readings of the last 24 hours before `now`, in runs that a gap of more than `gap` hours
- * breaks; readings without either figure are left out.
+ * breaks.
  */
 export const gateDay = (past: readonly Reading[], now: number, gap: number): GatePoint[][] =>
-  dayRuns(past, now, gap, ({ at, machine: { compressedBytes, freeBytes } }, x) => {
-    const compressed = compressedBytes ?? null;
-    const free = freeBytes ?? null;
-    return compressed === null && free === null ? null : { at, x, compressed, free };
-  });
+  dayRuns(past, now, gap, ({ at, machine: { compressedBytes, freeBytes } }, x) => ({
+    at,
+    x,
+    compressed: compressedBytes,
+    free: freeBytes,
+  }));

@@ -102,7 +102,7 @@ it('resources fold keeps the overview above the 720 px desktop fold and tightens
 // sandbox, the workers and the watcher hold `bytes`.
 const reading = (at: string, [sandbox, workers, watcher]: number[], used: number) => ({
   at,
-  machine: { usedBytes: used, pressure: null },
+  machine: { usedBytes: used, compressedBytes: null, freeBytes: 0, pressure: null },
   components: {
     sandbox: { rssBytes: sandbox ?? 0, cpuPercent: 0 },
     workers: { rssBytes: workers ?? 0, cpuPercent: 0 },
@@ -126,25 +126,18 @@ it('the memory chart keeps the last 24 hours and breaks its runs at a gap of mor
   ]);
 });
 
-const gateReading = (at: string, compressedBytes?: number | null, freeBytes?: number) => ({
+const gateReading = (at: string, compressedBytes: number | null, freeBytes: number) => ({
   at,
-  machine: {
-    usedBytes: 60,
-    ...(compressedBytes === undefined ? {} : { compressedBytes }),
-    ...(freeBytes === undefined ? {} : { freeBytes }),
-    pressure: null,
-  },
+  machine: { usedBytes: 60, compressedBytes, freeBytes, pressure: null },
   components: {},
 });
 
-it('the compressor and free memory chart keeps the last 24 hours, breaks over half-hour gaps and skips readings without them', () => {
+it('the compressor and free memory chart keeps the last 24 hours, breaks over half-hour gaps', () => {
   const now = Date.parse('2026-12-15T12:00:00.000Z');
-  expect(gateDay(past, now, 0.5)).toEqual([]);
   const withGate = [
     gateReading('2026-12-14T11:30:00.000Z', 8, 2),
     gateReading('2026-12-15T06:00:00.000Z', 6, 3),
     gateReading('2026-12-15T06:20:00.000Z', 7, 2.5),
-    gateReading('2026-12-15T06:30:00.000Z'),
     gateReading('2026-12-15T07:00:00.000Z', null, 4),
   ];
   expect(gateDay(withGate, now, 0.5)).toEqual([

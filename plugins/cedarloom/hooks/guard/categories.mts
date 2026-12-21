@@ -27,12 +27,12 @@ export const CLI_MERGE = "cedarloom merge, the owner's merge of the pull request
 export const CLI_MODEL = "cedarloom model, the owner's model override of a task, which may raise its spend";
 // A write of the cedarloom command's host call script (providers/call.mts), whose merge, labels and texts come on stdin.
 export const CALL_WRITE = "a write through the cedarloom command's providers/call.mts, which merges, labels or files what the guard cannot read";
-export const CLI_EXT_APPROVE = "cedarloom ext approve or ext grant, the owner's approval of outside extension code or of running one of its actions from the app without asking";
+export const CLI_EXT_APPROVE = "cedarloom ext approve, ext grant or ext run --confirm, the owner's approval of outside extension code or of running one of its actions without asking";
 // The owner's settings (core/config.mts OWNER_SETTINGS) and files (core/state.mts ownerFiles and ownerFolders): a session changes neither.
 export const CLI_SETTINGS = "a change of the owner's settings (cedarloom config set of an owner setting, merge on, watch add, resume, cap, or flow save or delete of a user template)";
 // Any other setting a session writes in the user or local config: actions.configEdits passes it.
 export const CONFIG_EDIT = 'a change of a user or local config setting (cedarloom config set, or triggers enable, disable or remove, outside the project scope)';
-export const OWNER_FILE = "a write of a file only the owner writes (the user config, the watcher's overrides.json, or a file of the user's flow templates)";
+export const OWNER_FILE = "a write of a file only the owner writes (the user config, the watcher's overrides.json, a file of the user's flow templates, or a file of the extension store, whose approvals and grants the owner writes)";
 // GitLab's (gitlab.mts): no consent path, so a removal or description edit needs actions.removals to pass it. GL_UNREAD: a text GitLab may run quick
 // actions from (a description or note) or a request body that may set labels, which the guard cannot read.
 export const GL_ADMIN = 'a GitLab admin operation';
@@ -86,7 +86,7 @@ export const NEXT: Record<string, string> = {
   [CLI_MERGE]: 'The owner runs `cedarloom merge` in a terminal: tell them which pull requests wait for it.',
   [CLI_MODEL]: 'The owner sets a model override with `cedarloom model set` or in the app: tell them which task needs which model and why.',
   [CALL_WRITE]: "Make the call with the host's own CLI, which the guard reads, or leave it to the owner.",
-  [CLI_EXT_APPROVE]: 'The owner runs `cedarloom ext approve <id>` or `cedarloom ext grant <id> <action>` themselves after reviewing the extension.',
+  [CLI_EXT_APPROVE]: 'The owner runs `cedarloom ext approve <id>`, `cedarloom ext grant <id> <action>` or `cedarloom ext run <id> <action> --confirm` themselves after reviewing the extension.',
   [CLI_SETTINGS]: 'Ask the owner: they change it in a terminal or the app. A project config change (`--scope project`) goes in a pull request.',
   [CONFIG_EDIT]: 'Give the owner the `cedarloom config set` command to run, or put a project setting in a pull request (`--scope project`); the owner sets actions.configEdits to notify or allow in the user config to let sessions write it.',
   [RELEASE]: 'Ask the owner: they release or tag themselves, or set actions.release to notify or allow in the user config.',

@@ -47,4 +47,14 @@ if (!engineTest) {
   for (const name of ['podman', 'docker']) writeFileSync(join(engines, name), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   process.env.PATH = `${engines}${delimiter}${process.env.PATH}`;
 }
-process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
+// A test that leaves a watcher or session process running from this folder (a supervisor detaches into a group of its own) fails its file:
+// at the end every process that names the folder is killed, and its ids are reported.
+const { reap } = await import('../../plugins/cedarloom/core/leftovers.mts');
+process.on('exit', () => {
+  const left = reap(dir, 3000);
+  if (left.length) {
+    console.error(`processes from this test's sandbox ${dir} still ran at the end and were killed: ${left.join(', ')}`);
+    process.exitCode = 1;
+  }
+  rmSync(dir, { recursive: true, force: true });
+});

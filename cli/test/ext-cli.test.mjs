@@ -43,7 +43,7 @@ setTimeout(() => {}, 60000);
   assert.equal(cli('ext', 'add', pathToFileURL(repo).href).status, 0);
   assert.equal(cli('ext', 'approve', 'long-ext', '--confirm', 'long-ext').status, 0);
 
-  const running = spawn(process.execPath, [CLI, 'ext', 'run', 'long-ext', 'wait'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+  const running = spawn(process.execPath, [CLI, 'ext', 'run', 'long-ext', 'wait', '--confirm'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
   await new Promise((resolve) => running.stdout.on('data', (chunk) => { if (String(chunk).includes('"ask"')) resolve(); }));
   assert.equal(existsSync(pidFile), true);
   const [action, grandchild] = readFileSync(pidFile, 'utf8').split(' ').map(Number);

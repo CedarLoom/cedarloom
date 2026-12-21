@@ -12,6 +12,7 @@ import { mergeRun, WATCHER_CODE } from '../src/todo.mts';
 import { ownerOnly } from '../../plugins/cedarloom/watcher/merge-checks.mts';
 import { OWNER_ONLY, OWNER_ONLY_NAMES } from '../../plugins/cedarloom/core/policy.mts';
 import { fakeHost, released, setup } from './fixtures.mjs';
+import { stopAfter } from '../../plugins/cedarloom/test/leftovers.mjs';
 import { linkBundled } from '../../plugins/cedarloom/test/bundled.mjs';
 
 const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
@@ -1427,8 +1428,9 @@ test('cli: overview waits: --json sums the waits by cause of the tasks that ende
   assert.deepEqual(JSON.parse(out.stdout).waits, { queue: 2, owner: 0, ci: 1, limit: 0.5 });
 });
 
-test('cli: a started watcher ended by SIGTERM logs one end line, which status prints', () => {
+test('cli: a started watcher ended by SIGTERM logs one end line, which status prints', (t) => {
   const { home, cli } = setup('{}\n');
+  stopAfter(t, home);
   const bin = join(home, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n');
@@ -1442,23 +1444,20 @@ test('cli: a started watcher ended by SIGTERM logs one end line, which status pr
   const started = run('start');
   assert.equal(started.status, 0, started.stderr);
   const pid = Number(/process (\d+)/.exec(started.stdout)[1]);
-  try {
-    // Its signal handlers are set before it logs its start.
-    waitFor(() => existsSync(log) && readFileSync(log, 'utf8').includes(' started\n'));
-    process.kill(pid, 'SIGTERM');
-    waitFor(() => run('status').stdout.includes('watcher: not running'));
-    const status = run('status').stdout;
-    assert.match(status, /^last end: \S+ error ended: signal SIGTERM after \d+ s, 0 workers alive$/m);
-    assert.equal(readFileSync(log, 'utf8').match(/ error ended: /g).length, 1);
-    assert.match(readFileSync(log, 'utf8'), / error supervisor ended: signal SIGTERM after \d+ s, 0 workers alive\n/);
-  } finally {
-    try { process.kill(pid, 'SIGTERM'); } catch { /* ended */ }
-  }
+  // Its signal handlers are set before it logs its start.
+  waitFor(() => existsSync(log) && readFileSync(log, 'utf8').includes(' started\n'));
+  process.kill(pid, 'SIGTERM');
+  waitFor(() => run('status').stdout.includes('watcher: not running'));
+  const status = run('status').stdout;
+  assert.match(status, /^last end: \S+ error ended: signal SIGTERM after \d+ s, 0 workers alive$/m);
+  assert.equal(readFileSync(log, 'utf8').match(/ error ended: /g).length, 1);
+  assert.match(readFileSync(log, 'utf8'), / error supervisor ended: signal SIGTERM after \d+ s, 0 workers alive\n/);
 });
 
-test('cli: start prints no sandbox warning in an attended mode or under srt', () => {
+test('cli: start prints no sandbox warning in an attended mode or under srt', (t) => {
   const started = (user) => {
     const { home, cli } = setup(user);
+    stopAfter(t, home);
     const bin = join(home, 'bin');
     mkdirSync(bin);
     writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n', { mode: 0o755 });
@@ -1494,8 +1493,9 @@ if [ "$2" = update ]; then echo '${JSON.stringify(list)}' > '${join(home, 'claud
 // The command line of process pid.
 const argsOf = (pid) => spawnSync('ps', ['-o', 'args=', '-p', String(pid)], { encoding: 'utf8' }).stdout;
 
-test('cli: update restarts the watcher on the new version, and its running worker keeps running and stays the watcher\'s', () => {
+test('cli: update restarts the watcher on the new version, and its running worker keeps running and stays the watcher\'s', (t) => {
   const { home, cli } = setup('{}\n');
+  stopAfter(t, home);
   // The new version: a copy of the plugin at another folder.
   const folder = join(home, 'new-version');
   cpSync(join(PLUGINS, 'cedarloom'), folder, { recursive: true });
@@ -1528,36 +1528,33 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', bran
   const pid = () => JSON.parse(readFileSync(join(state, 'watcher.json'), 'utf8')).supervisor.pid;
   const pause = new Int32Array(new SharedArrayBuffer(4));
   const pids = new Set();
-  try {
-    const started = run('start');
-    assert.equal(started.status, 0, started.stderr);
-    pids.add(pid());
-    const logFile = join(state, 'watcher.log');
-    for (const end = Date.now() + 30_000; Date.now() < end && !(existsSync(logFile) && readFileSync(logFile, 'utf8').includes(' started\n'));) Atomics.wait(pause, 0, 0, 100);
-    const updated = run('update');
-    pids.add(pid());
-    assert.equal(updated.status, 0, updated.stderr);
-    assert.match(updated.stdout, /o\/r#1\trunning\tw1/);
-    assert.equal(pids.size, 2, 'the watcher runs again as a new process');
-    assert.ok(argsOf(pid()).includes(folder), 'the new supervisor runs from the new version\'s folder');
-    // The new watcher's first poll read the worker: wait for its end.
-    const polled = () => JSON.parse(readFileSync(join(state, 'watcher.json'), 'utf8')).polled;
-    for (const end = Date.now() + 60_000; Date.now() < end && !polled();) Atomics.wait(pause, 0, 0, 200);
-    assert.ok(polled(), 'the new watcher ended a poll');
-    assert.match(readFileSync(calls, 'utf8'), /claude plugin update cedarloom@cedarloom --scope user/);
-    // The watcher run stopped for the update is recorded as planned (update).
-    const runs = JSON.parse(run('status', '--json').stdout).runs;
-    assert.equal(runs[0]?.cause, 'update');
-    assert.equal(runs[0]?.planned, true);
-    // Its active minutes as the poll read them.
-    assert.match(run('list').stdout, /^o\/r#1\t[^\t]+\trunning\tw1\tactive minutes \d+\n$/);
-  } finally {
-    for (const p of pids) { try { process.kill(p, 'SIGTERM'); } catch { /* ended */ } }
-  }
+  const started = run('start');
+  assert.equal(started.status, 0, started.stderr);
+  pids.add(pid());
+  const logFile = join(state, 'watcher.log');
+  for (const end = Date.now() + 30_000; Date.now() < end && !(existsSync(logFile) && readFileSync(logFile, 'utf8').includes(' started\n'));) Atomics.wait(pause, 0, 0, 100);
+  const updated = run('update');
+  pids.add(pid());
+  assert.equal(updated.status, 0, updated.stderr);
+  assert.match(updated.stdout, /o\/r#1\trunning\tw1/);
+  assert.equal(pids.size, 2, 'the watcher runs again as a new process');
+  assert.ok(argsOf(pid()).includes(folder), 'the new supervisor runs from the new version\'s folder');
+  // The new watcher's first poll read the worker: wait for its end.
+  const polled = () => JSON.parse(readFileSync(join(state, 'watcher.json'), 'utf8')).polled;
+  for (const end = Date.now() + 60_000; Date.now() < end && !polled();) Atomics.wait(pause, 0, 0, 200);
+  assert.ok(polled(), 'the new watcher ended a poll');
+  assert.match(readFileSync(calls, 'utf8'), /claude plugin update cedarloom@cedarloom --scope user/);
+  // The watcher run stopped for the update is recorded as planned (update).
+  const runs = JSON.parse(run('status', '--json').stdout).runs;
+  assert.equal(runs[0]?.cause, 'update');
+  assert.equal(runs[0]?.planned, true);
+  // Its active minutes as the poll read them.
+  assert.match(run('list').stdout, /^o\/r#1\t[^\t]+\trunning\tw1\tactive minutes \d+\n$/);
 });
 
-test('cli: update keeps the watcher on a refused config, and names the refused key', () => {
+test('cli: update keeps the watcher on a refused config, and names the refused key', (t) => {
   const { home, cli } = setup('{}\n');
+  stopAfter(t, home);
   // The new version: a loader that refuses the config.
   const folder = join(home, 'new-version');
   mkdirSync(join(folder, 'core'), { recursive: true });
@@ -1569,15 +1566,11 @@ test('cli: update keeps the watcher on a refused config, and names the refused k
   const started = run('start');
   assert.equal(started.status, 0, started.stderr);
   const before = pid();
-  try {
-    const updated = run('update');
-    assert.equal(updated.status, 1);
-    assert.ok(updated.stderr.includes('cedarloom.json: needsHuman: takes only "never"'), updated.stderr);
-    assert.equal(pid(), before);
-    assert.doesNotThrow(() => process.kill(before, 0), 'the old supervisor still runs');
-  } finally {
-    try { process.kill(before, 'SIGTERM'); } catch { /* ended */ }
-  }
+  const updated = run('update');
+  assert.equal(updated.status, 1);
+  assert.ok(updated.stderr.includes('cedarloom.json: needsHuman: takes only "never"'), updated.stderr);
+  assert.equal(pid(), before);
+  assert.doesNotThrow(() => process.kill(before, 0), 'the old supervisor still runs');
 });
 
 test('cli: each command runs the install of the user config\'s pluginAgent, and update runs that agent\'s update commands', () => {
