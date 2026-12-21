@@ -56,7 +56,7 @@ function ownership(env: NodeJS.ProcessEnv): (path: string) => boolean {
   };
   const files = new Set(ownerFiles(env).flatMap((file) => keys(file)));
   const folders = ownerFolders(env).flatMap((folder) => keys(folder));
-  return (path) => path.length <= LONGEST && [...new Set([path, resolve(path)])].flatMap((p) => keys(p)).some((key) => files.has(key) || folders.some((folder) => key === folder || key.startsWith(`${folder}/`)));
+  return (path) => [...new Set([path, resolve(path)])].filter((p) => p.length <= LONGEST).flatMap((p) => keys(p)).some((key) => files.has(key) || folders.some((folder) => key === folder || key.startsWith(`${folder}/`)));
 }
 
 // Matched against the command as the disk folds it.

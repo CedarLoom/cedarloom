@@ -54,6 +54,8 @@ test('guard: an owner file is refused by whichever path reaches it: a hard link,
   // The kernel follows the link before the .. after it.
   assert.match(await write(`${home}/templates/../cedarloom.json`) ?? '', REFUSED);
   assert.match(await shell('cp x.json templates/../cedarloom.json') ?? '', REFUSED);
+  // A file tool resolves the path before it writes, however long it was.
+  assert.match(await write(config + '/./'.repeat(5000) + 'cedarloom.json') ?? '', REFUSED);
   assert.match(await shell(`cp x.json ~/.config/cedarloom/cedar"loom".json`) ?? '', REFUSED);
   for (const command of ['cp x.json settings/notes.json', 'cp x.json templates.json', 'echo x > notes.json', 'cat settings/cedarloom.json']) assert.equal(await shell(command), null, command);
   assert.equal(await write(join(home, 'settings', 'notes.json')), null);
