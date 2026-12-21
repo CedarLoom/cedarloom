@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -7,6 +7,7 @@ import {
   claudeDependencyPluginDirs,
   externalSkillRoots,
   resolveSkillFile,
+  skillScript,
   skillsVersion,
 } from '../core/skills.mts';
 import { loadExternalSkills } from '../core/external-skills.mts';
@@ -114,4 +115,47 @@ test('loadExternalSkills keeps the body of a skill with empty front matter up to
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+// A skills package with the kaizen skill and its script, as the repository (.mts) or the published package (.mts and the built .mjs) has it.
+function writePackage(root, built = false) {
+  writeSkill(root, 'kaizen');
+  const scripts = join(root, 'skills', 'kaizen', 'scripts');
+  mkdirSync(scripts, { recursive: true });
+  writeFileSync(join(scripts, 'mishap.mts'), 'export {};\n');
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ name: '@cedarloom/skills', version: '9.9.9' }));
+  if (built) writeFileSync(join(scripts, 'mishap.mjs'), 'export {};\n');
+  return scripts;
+}
+
+test('skillScript: a package under node_modules runs its built .mjs, a symlink into a node_modules store too, and the .mts stays in place elsewhere', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cedarloom-skill-script-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const env = emptyEnv(root);
+  const startDir = join(root, 'empty-start');
+  mkdirSync(startDir, { recursive: true });
+  assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir }), null);
+
+  // OpenCode with pnpm: node_modules/@cedarloom/skills links into node_modules/.pnpm, where Node runs no .mts.
+  const store = join(startDir, 'node_modules', '.pnpm', '@cedarloom+skills@9.9.9', 'node_modules', '@cedarloom', 'skills');
+  const scripts = writePackage(store);
+  mkdirSync(join(startDir, 'node_modules', '@cedarloom'), { recursive: true });
+  symlinkSync(store, join(startDir, 'node_modules', '@cedarloom', 'skills'));
+  const linked = join(startDir, 'node_modules', '@cedarloom', 'skills', 'skills', 'kaizen', 'scripts');
+  assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir }), null);
+  writeFileSync(join(scripts, 'mishap.mjs'), 'export {};\n');
+  assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir }), join(linked, 'mishap.mjs'));
+  assert.equal(skillScript('kaizen', 'absent.mts', { env, startDir }), null);
+
+  // A folder outside node_modules linked into the store has its real path there: the .mjs too.
+  const outside = join(root, 'outside');
+  symlinkSync(store, outside);
+  assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir, skillsDir: outside }), join(outside, 'skills', 'kaizen', 'scripts', 'mishap.mjs'));
+
+  // A Claude Code host plugin install comes before node_modules and runs the .mts in place.
+  const claude = join(root, 'claude-cedarloom-skills');
+  writePackage(claude);
+  mkdirSync(join(env.CLAUDE_CONFIG_DIR, 'plugins'), { recursive: true });
+  writeFileSync(join(env.CLAUDE_CONFIG_DIR, 'plugins', 'installed_plugins.json'), JSON.stringify({ plugins: { 'cedarloom-skills@cedarloom-skills': [{ installPath: claude }] } }));
+  assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir }), join(claude, 'skills', 'kaizen', 'scripts', 'mishap.mts'));
 });
