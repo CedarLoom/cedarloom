@@ -18,7 +18,7 @@ import { checkStates } from '../core/merge.mts';
 import { BRANCH, keep, RATE_LIMIT } from '../core/policy.mts';
 import { authorLogin, writers } from '../core/precheck.mts';
 import { agentPost } from '../core/thread.mts';
-import { levelAt, levelFor, type Action, type LabelRole } from '../core/config.mts';
+import { inScope, levelAt, levelFor, type Action, type LabelRole } from '../core/config.mts';
 import { blockedPaths, OWNER_KIND_NAMES, type OwnerKind } from '../core/owner-paths.mts';
 import { alertTask, issueText, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type OpenPr } from './alerts.mts';
 import { type Taken } from './choices.mts';
@@ -30,7 +30,7 @@ import { holdLine, mergeHolds, MERGE_HELD, verifiedTree, type Hold } from './mer
 import { onOf } from '../shared/metrics.mts';
 import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from '../core/grade.mts';
 import { botThreads, closing, FIX_DAYS, fixesAfter, fold, read as readTasks, REVERT_DAYS, reverts, roundGate, type BotThread, type Event, type RoundGate } from './tasks.mts';
-import { acceptedPlans, acceptPlan } from './plan.mts';
+import { acceptedPlans, acceptOwn, acceptPlan, ownPlans } from './plan.mts';
 import { brief, isOwnAuthor, mergeable, withoutBots, movedReviews, reviewAfterOf, reviewBrief, reviewLine, riskClass, sensitiveFiles, type OwnerLists, TOOK, conflictedFiles, mergeConflicts, generatedOnly, moreOf, namedHead, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, PAUSED, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun, isRelease, releaseCause } from './watch.mts';
 import { ALERTS, askOf, branchKey, edited, headChecks, own, homeOf, UNSETTLED, noTried, noTriesOf, restarted, restartsOf, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, key, labelsOf, log, message, namesOf, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, syncCancelled, task, TASKS, trackerOf, VERSION, writeJobs, writeJson } from './common.mts';
 import { type AnyCandidate } from './colab-routing.mts';
@@ -1329,6 +1329,18 @@ function pollPlans(repo: string, cfg: Config) {
       if ('refused' in r) { log(`${repo}#${n}: plan not run, told on the plan: ${r.refused}`, 'warn'); continue; }
       log(`${repo}#${n}: plan accepted: ${r.filed.length ? `filed ${r.filed.map((f) => `item ${f.n} as #${f.issue}`).join(', ')}` : 'no item accepted'}${r.dropped.length ? `; dropped ${r.dropped.join(', ')}` : ''}`);
     } catch (e) { log(`${repo}#${n}: plan not run: ${message(e)}`, 'error'); }
+  }
+  // Where actions.plans does not ask at elevated, the plans of its kinds (not those its block list names) need no owner: every item is
+  // filed, never ready, and the plan closes; the choice is listed (notify) or only logged (allow).
+  if (cfg.answers.plans.elevated === 'ask') return;
+  for (const { n, kind } of ownPlans(repo, budget)) {
+    if (!inScope(cfg.scopes.plans, kind)) continue;
+    try {
+      const r = acceptOwn({ repo, n, gh: budget });
+      if (!r) continue;
+      log(`${repo}#${n}: plan accepted by actions.plans: filed ${r.filed.map((f) => `item ${f.n} as #${f.issue}`).join(', ')}`);
+      chose({ repo, n, kind: 'plan accepted', ask: levelFor(cfg.answers, 'plans') as Taken['ask'], reason: `a ${kind} plan` }, null, cfg.answers);
+    } catch (e) { log(`${repo}#${n}: plan not accepted: ${message(e)}`, 'error'); }
   }
 }
 // The reverted events (tasks.mts reverts) of repo's tasks merged in the last REVERT_DAYS days that tasks.jsonl does not mark reverted yet,

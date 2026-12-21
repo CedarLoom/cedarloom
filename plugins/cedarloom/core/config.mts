@@ -942,8 +942,8 @@ export type OwnerPaths = Record<OwnerKind, { allow: string[]; block: string[] }>
 // checks, critical), removals (the guard, critical), cappedStop (routine without a red check, critical with one), release (the guard's
 // releases and tags and the watcher's merge of a release pull request, critical, asked at every built-in level), dispatch (the guard's workflow and pipeline runs outside dispatchWorkflows, critical), dependencies (a
 // merge that adds a package.json dependency, critical) and configEdits (the guard's cedarloom config set of a key that is no owner
-// setting, outside the project scope, critical). Owner labels and owner settings are no action: they stay the owner's at every level.
-export const ACTIONS = ['questions', 'merge', 'sensitivePaths', ...OWNER_KIND_NAMES, 'closes', 'removals', 'cappedStop', 'release', 'dispatch', 'dependencies', 'configEdits'] as const;
+// setting, outside the project scope, critical) and plans (the watcher's acceptance of a backlog or maintain plan, elevated, asked at every built-in level). Owner labels and owner settings are no action: they stay the owner's at every level.
+export const ACTIONS = ['questions', 'merge', 'sensitivePaths', ...OWNER_KIND_NAMES, 'closes', 'removals', 'cappedStop', 'release', 'dispatch', 'dependencies', 'configEdits', 'plans'] as const;
 export type Action = (typeof ACTIONS)[number];
 // The actions the guard decides for a session, which cannot tell the repository a call reaches: each passes only where every context of
 // the user config passes it (passesEverywhere).
@@ -956,7 +956,7 @@ export type Answer = (typeof ANSWERS)[number];
 type AnswerRow = Record<Risk, Answer>;
 export type Answers = Record<Action, AnswerRow>;
 // The match field of each action whose row scopes it by allow and block lists: a list entry is an object of that one field, a glob.
-const MATCH_FIELDS = { dependencies: 'package', configEdits: 'key', dispatch: 'workflow' } as const;
+const MATCH_FIELDS = { dependencies: 'package', configEdits: 'key', dispatch: 'workflow', plans: 'kind' } as const;
 export type Scoped = keyof typeof MATCH_FIELDS;
 const SCOPED = Object.keys(MATCH_FIELDS) as Scoped[];
 type Lists = { allow?: Record<string, string>[]; block?: Record<string, string>[] };
@@ -966,7 +966,7 @@ type RowSet = Answer | (Partial<AnswerRow> & Lists);
 // The globs a thing of an action must match: one of each allow list, and no block glob.
 export type ActionScope = { allow: string[][]; block: string[] };
 const BUILT_IN: readonly string[] = NEEDS_HUMAN;
-const OPT_IN: readonly Action[] = ['release', ...OWNER_KIND_NAMES];
+const OPT_IN: readonly Action[] = ['release', 'plans', ...OWNER_KIND_NAMES];
 // A built-in level's row: ask from the class it names up, notify below; never notifies at every class.
 const presetRow = (level: NeedsHuman): AnswerRow => Object.fromEntries(RISKS.map((r, i) => [r, i >= rankOf(level) ? 'ask' : 'notify'])) as AnswerRow;
 const rowOver = (base: AnswerRow, set: RowSet | undefined): AnswerRow => (set === undefined ? base : typeof set === 'string' ? Object.fromEntries(RISKS.map((r) => [r, set])) as AnswerRow : Object.fromEntries(RISKS.map((r) => [r, set[r] ?? base[r]])) as AnswerRow);
@@ -2074,7 +2074,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   // Each scoped action's lists: the named level's table, the user config's actions, each watch entry's and the project config's block lists.
   const levelName = top ?? own ?? 'always';
   const scopeLayers = [((user['levels'] ?? {}) as Record<string, Layered>)[levelName], user['actions'] as Layered, ...(repo ? actionsOf(watch, repo) as Layered[] : []), repoFile?.settings['actions'] as Layered | undefined];
-  const scopes = Object.fromEntries(SCOPED.map((a) => [a, a === 'dependencies' ? scopeOf(a, scopeLayers) : everywhere(user, a, scopeOf(a, scopeLayers))])) as Record<Scoped, ActionScope>;
+  const scopes = Object.fromEntries(SCOPED.map((a) => [a, a === 'dependencies' || a === 'plans' ? scopeOf(a, scopeLayers) : everywhere(user, a, scopeOf(a, scopeLayers))])) as Record<Scoped, ActionScope>;
   const defaultSession = (user['session'] as string | undefined) ?? 'plain';
   const session = repo ? sessionOf(watch, repo, defaultSession) : defaultSession;
   const sessionSource: [string, Layer][] = repo && session !== defaultSession ? [['session', 'user']] : [];

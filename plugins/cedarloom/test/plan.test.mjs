@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LABELS } from '../core/config.mts';
-import { acceptPlan, checkItem, filePlan, items, planBody } from '../watcher/plan.mts';
+import { acceptOwn, acceptPlan, checkItem, filePlan, items, ownPlans, planBody } from '../watcher/plan.mts';
 
 const item = (key, fields = {}) => ({ key, title: `Title ${key}`, why: `why ${key}`, impact: `impact ${key}`, evidence: `evidence ${key}`, removal: false, body: `Body ${key}`, ...fields });
 
@@ -116,4 +116,24 @@ test('plan accept: a body that passes the ready check gets the ready label; a re
   assert.deepEqual(acceptPlan({ repo: 'acme/app', n: 7, gh, ready: true }).filed, [{ n: 1, issue: 101 }, { n: 2, issue: 50 }]);
   assert.deepEqual(issues[101].labels, ['cl:ready-for-agent']);
   assert.equal(Object.keys(issues).length, 2);
+});
+
+test('plan own acceptance: an open backlog or maintain plan without the owner\'s label files every item, never ready, and closes; the kaizen plan and a plan with the label are left', () => {
+  const spec = '**Goal:** Fix x.\n\n**Done when:**\n- x works. Check: `true`\n\n**Size:** S';
+  const body = planBody([stored(1, undefined, { body: spec }), stored(2, undefined, { removal: true })], LABELS);
+  const plan = (labels, title = 'Plan: backlog 2026-12-14') => ({ state: 'OPEN', title, body, labels, comments: [] });
+  const { gh, issues } = github({ 7: plan(['cl:from-backlog', 'cl:needs-human']), 8: plan(['cl:from-maintain', 'cl:needs-human'], 'Plan: maintain 2026-12-14'), 9: plan(['cl:from-improve', 'cl:needs-human'], 'Plan: kaizen 2026-12-14'), 10: plan(['cl:from-backlog', 'cl:plan-accepted']), 11: { ...plan(['cl:from-backlog']), state: 'CLOSED' } });
+  assert.deepEqual(ownPlans('acme/app', gh), [{ n: 7, kind: 'backlog' }, { n: 8, kind: 'maintain' }]);
+  assert.deepEqual(acceptOwn({ repo: 'acme/app', n: 7, gh }), { plan: 7, filed: [{ n: 1, issue: 101 }, { n: 2, issue: 102 }], dropped: [] });
+  // The first body would pass the ready check, and is not ready.
+  assert.deepEqual([issues[101].labels, issues[102].labels], [['cl:plan'], ['cl:plan']]);
+  assert.match(issues[102].body, /^Body 2\n\nRemoval: .*needs the owner's `cl:removal-ok` first/);
+  assert.deepEqual([issues[7].state, issues[7].reason], ['CLOSED', 'completed']);
+  assert.deepEqual(ownPlans('acme/app', gh), [{ n: 8, kind: 'maintain' }]);
+  // A plan the owner accepted meanwhile, a closed one and a broken body stay as they are.
+  assert.equal(acceptOwn({ repo: 'acme/app', n: 10, gh }), null);
+  assert.equal(acceptOwn({ repo: 'acme/app', n: 11, gh }), null);
+  issues[8].body = body.replace('- [ ] 2. ', '- 2. ');
+  assert.equal(acceptOwn({ repo: 'acme/app', n: 8, gh }), null);
+  assert.equal(Object.keys(issues).length, 7);
 });

@@ -206,7 +206,8 @@ const issueBody = (repo: string, plan: number, i: Stored, removalOk: string) => 
 // labelled ready where ready holds (the default trigger build on) and its body passes the ready check, else plan; the plan records its number at once, so a rerun
 // files none twice. Then the plan closes as completed, with a comment naming what was filed and what was dropped.
 export function acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors = [] }: { repo: string; n: number; gh: Run; ready: boolean; trustedAuthors?: string[] }) {
-  const { repository, issues: tracker } = hostsOf(repo, gh);
+  const hosts = hostsOf(repo, gh);
+  const { repository, issues: tracker } = hosts;
   const { labels: names } = configOf(repo);
   const accepts = names.planAccepted;
   const plan = tracker.view(repo, n);
@@ -236,6 +237,13 @@ export function acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors = [] }:
     return m[1]!.toLowerCase() === 'all' ? known : m[1]!.split(',').map((s) => Number(s.trim())).filter((k) => known.includes(k));
   })));
   const accepted = list.filter((i) => i.ticked || named.has(i.n));
+  return fileItems({ repo, n, hosts, names, list, accepted, readyOn });
+}
+
+// Files each of the accepted items of plan n as an ordinary issue, labelled ready where readyOn holds and the item's body passes the
+// ready check, else plan, and closes the plan as completed with a comment naming what was filed and what was dropped, after lead.
+function fileItems({ repo, n, hosts, names, list, accepted, readyOn, lead = '' }: { repo: string; n: number; hosts: ReturnType<typeof hostsOf>; names: Labels; list: (Stored & { ticked?: boolean })[]; accepted: Stored[]; readyOn: boolean; lead?: string }) {
+  const { repository, issues: tracker } = hosts;
   for (const i of accepted) {
     if (i.issue) continue;
     const body = issueBody(repo, n, i, names.removalOk);
@@ -249,11 +257,31 @@ export function acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors = [] }:
   }
   const dropped = list.filter((i) => !accepted.includes(i));
   const said = [
+    ...(lead ? [lead] : []),
     accepted.length ? `Filed: ${accepted.map((i) => `item ${i.n} as #${i.issue}`).join(', ')}.` : 'No item was accepted: nothing was filed.',
     ...(dropped.length ? [`Dropped: items ${dropped.map((i) => i.n).join(', ')}.`] : []),
   ].join(' ');
   tracker.close(repo, n, { reason: 'completed', comment: agentPost(said) });
   return { plan: n, filed: accepted.map((i) => ({ n: i.n, issue: i.issue! })), dropped: dropped.map((i) => i.n) };
+}
+
+// The kind each plan source names in the block list of actions.plans; the kaizen plan (fromImprove) is always the owner's.
+const KINDS: Partial<Record<Source, string>> = { fromBacklog: 'backlog', fromMaintain: 'maintain' };
+// The open plans of repo with no planAccepted label that a row may accept, with their kinds.
+export const ownPlans = (repo: string, gh: Run) => {
+  const { labels } = configOf(repo);
+  return Object.entries(KINDS).flatMap(([source, kind]) => plans(repo, source as Source, gh).filter((p) => isOpen(p) && !hasAccepted(p, labels)).map((p) => ({ n: p.number, kind })));
+};
+// Accepts plan n of repo for the owner (actions.plans notify or allow): every item of an open plan the owner has not accepted is filed
+// as an issue that is never ready, and the plan closes as completed. Null for a plan it leaves the owner's: closed meanwhile, already
+// accepted, with a body it cannot read whole, or with no item.
+export function acceptOwn({ repo, n, gh }: { repo: string; n: number; gh: Run }) {
+  const hosts = hostsOf(repo, gh);
+  const { labels: names } = configOf(repo);
+  const plan = hosts.issues.view(repo, n);
+  const { list, problem } = parse(plan.body);
+  if (plan.state.toLowerCase() !== 'open' || !plan.title.startsWith(PREFIX) || hasAccepted(plan, names) || problem || !list.length) return null;
+  return fileItems({ repo, n, hosts, names, list, accepted: list, readyOn: false, lead: 'CedarLoom accepted this plan itself (actions.plans).' });
 }
 
 // The open plans of repo that carry planAccepted.
