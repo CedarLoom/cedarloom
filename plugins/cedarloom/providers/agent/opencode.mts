@@ -9,8 +9,6 @@ import { fileURLToPath } from 'node:url';
 import type { Account, AgentUsage, Worker, WorkerProvider } from './contract.mts';
 import { isObject, lastJson, reading, text } from './usage.mts';
 
-// An OpenCode model is provider/model; its variant goes in effort.
-export const OPENCODE_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\/[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
 // The session errors of a usage limit (packages/core/src/session/to-session-error.ts); OpenCode retries a passing rate limit itself,
 // so one that ends the run is no passing one.
 const LIMITS = ['provider.rate-limit', 'provider.quota', 'provider.free-limit', 'provider.go-limit', 'provider.model-budget-limit'];

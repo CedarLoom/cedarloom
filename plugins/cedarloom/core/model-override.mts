@@ -1,9 +1,7 @@
 // A task's model override (docs/watcher/start-order.md#model-override): the agent, model or grade, and effort its build, review and
 // verify steps run on instead of what its risk class picks. Pure: the watcher reads the labels and who added them, and records what
 // resolveRunModels gives in the run's start (run.started.models), which each step's start reads.
-import { CODEX_EFFORTS } from '../providers/agent/codex.mts';
-import { EFFORTS, rank } from '../providers/agent/claude.mts';
-import { AGENTS, type Agent } from '../providers/agent/contract.mts';
+import { AGENTS, CODEX_EFFORTS, EFFORTS, rank, type Agent } from '../providers/agent/contract.mts';
 import type { Candidate } from '../shared/account-usage.mts';
 import { escaped } from './policy.mts';
 import type { Risk } from './flow.mts';

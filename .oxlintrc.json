@@ -108,6 +108,7 @@
               {
                 "group": [
                   "**/providers/**",
+                  "!**/providers/*/contract.mts",
                   "**/hooks/**",
                   "**/extensions/**",
                   "**/watcher/**",
@@ -115,7 +116,7 @@
                   "**/bench/**",
                   "**/skills/**"
                 ],
-                "message": "A plugin folder imports only from folders below it: shared, core, providers, hooks and extensions, watcher, then monitor, bench and skills (docs/architecture.md)."
+                "message": "A plugin folder imports only from folders below it: shared, core, providers, hooks and extensions, watcher, then monitor, bench and skills; core imports only a provider kind's contract.mts (docs/architecture.md)."
               }
             ]
           }
@@ -197,13 +198,8 @@
     {
       "files": [
         "plugins/cedarloom/core/config.mts",
-        "plugins/cedarloom/core/flow-exec.mts",
-        "plugins/cedarloom/core/flow.mts",
         "plugins/cedarloom/core/grade.mts",
-        "plugins/cedarloom/core/merge.mts",
-        "plugins/cedarloom/core/model-override.mts",
         "plugins/cedarloom/core/point-step.mts",
-        "plugins/cedarloom/core/policy.mts",
         "plugins/cedarloom/core/registry.mts",
         "plugins/cedarloom/extensions/run.mts",
         "plugins/cedarloom/hooks/guard/github.mts",

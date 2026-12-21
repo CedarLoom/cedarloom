@@ -22,8 +22,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import type { LayeredRule } from './flow-select.mts';
 import { withLock } from './lock.mts';
 import { SKILL_NAME } from './skills.mts';
-import { workerOf, type Agent } from '../providers/agent/contract.mts';
-import { rank } from '../providers/agent/claude.mts';
+import { rank, workerOf, type Agent } from '../providers/agent/contract.mts';
 import type { TriggerSpec } from './triggers.mts';
 
 export const RECHECKS = ['never', 'blocking', 'always'] as const;
