@@ -4,8 +4,9 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { ownerOnlyLabel, removalOkFor, riskLabel, type OwnerLabels } from '../../core/config.mts';
+import { issueRisk, RISKS } from '../../core/flow.mts';
 import { gitProgram, program as onPath } from '../../core/git.mts';
-import { ADMIN, BODY, DISPATCH, FILLED, filledWrite, LABEL, MERGE, PATH_UNREAD, RELEASE, REMOVAL, TOKEN, UNREAD, held } from './categories.mts';
+import { ADMIN, BODY, DISPATCH, FILLED, filledWrite, headerMethod, LABEL, MERGE, PATH_UNREAD, RELEASE, REMOVAL, TOKEN, UNREAD, held } from './categories.mts';
 
 // The mutation fields of a GraphQL text: a name counts anywhere in a text that also holds the word mutation, so no comma, comment
 // or fragment before its arguments hides it. Each test scans the text once.
@@ -91,7 +92,7 @@ function ghRequest(args: string[]): ApiRequest {
     } else if (API_VALUES.has(a)) i++;
     else if (!a.startsWith('-') && !endpoint) endpoint = a;
   }
-  return { method: method || (body ? 'POST' : 'GET'), endpoint, fields, input, unread, own: args.join(' ') };
+  return { method: headerMethod(args) ?? (method || (body ? 'POST' : 'GET')), endpoint, fields, input, unread, own: args.join(' ') };
 }
 
 // The category of a request to GitHub's API, or null. graphql is judged on the mutations of command, the whole tool command, so a
@@ -318,7 +319,7 @@ const flat = (text: string) => text.replace(/\s+/g, ' ').trim();
 // Whether the owner consented to the removal command makes: the command is one plain gh issue close or edit of one issue with -R, and
 // gh shows that issue with the removalOk label; a close as a duplicate whose canonical issue (--duplicate-of, of the same repository)
 // holds each Done when item of the issue, else its whole body, else its title; or an edit by --body-file of an absolute path whose body
-// has at least as many Done when items as the issue's. gh: runs gh and gives its output. A lookup that fails, such as of an issue gh
+// has at least as many Done when items as the issue's and names no lower risk class (issueRisk). gh: runs gh and gives its output. A lookup that fails, such as of an issue gh
 // cannot read or a file that does not exist, shows no consent.
 export async function consented(command: string, calls: string[][], gh: (args: string[]) => string) {
   try {
@@ -359,7 +360,9 @@ async function consentShown(command: string, calls: string[][], gh: (args: strin
     return (needed.length ? needed : [flat(issue.body) || flat(issue.title)]).every((item) => item !== '' && target.includes(item));
   }
   const file = given['file'] ?? '';
-  return isAbsolute(file) && items(readFileSync(file, 'utf8')).length >= items(issue.body).length;
+  if (!isAbsolute(file)) return false;
+  const body = readFileSync(file, 'utf8');
+  return items(body).length >= items(issue.body).length && RISKS.indexOf(issueRisk(body)) >= RISKS.indexOf(issueRisk(issue.body));
 }
 
 // gh's output for args, run as the session's gh would be; a failure or a missing gh throws.

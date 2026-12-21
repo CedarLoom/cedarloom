@@ -45,6 +45,63 @@ test('guard: an owner label any repository section of the user config renames is
   assert.match(run({ ...renamed, typo: 1 }, 'gh issue edit 5 -R acme/b --add-label bug') ?? '', /refused a change that sets an owner's label/);
 });
 
+test('guard: a call whose program, command, route, method or options the shell hides is refused, the literal call passes', async () => {
+  const UNREAD = /refused a call whose program, command, options or request the shell supplies/;
+  const forms = [
+    // An unquoted substitution.
+    ['gh api -X DELETE $(echo repos/o/r/issues/6/labels/cl:risk:critical)', 'gh api -X DELETE repos/o/r/issues/6/labels/bug', /refused/],
+    ['gh api -X PUT $(echo repos/o/r/pulls/6/merge)', 'gh api repos/o/r/pulls/6', /refused/],
+    ['gh api -X PUT `echo repos/o/r/pulls/6/merge`', 'gh api repos/o/r/pulls/6', /refused/],
+    // A fill in the URL before the path.
+    ['curl -X DELETE "https://api.github.com$P"', 'curl -X DELETE https://api.github.com/repos/o/r/issues/6/labels/bug', /refused a write to an API path the shell fills in/],
+    ['curl -X DELETE "$U"', 'curl -s "$U"', /refused a write to an API path the shell fills in/],
+    ['az rest --method patch --url "$U"', 'az rest --url "$U"', /refused a write to an API path the shell fills in/],
+    // Filled commands and argument lists, xargs' values.
+    ['gh pr $M 5', 'gh pr view 5', UNREAD],
+    ['gh issue edit 6 $ARGS', 'gh issue edit 6 --title "$TITLE"', UNREAD],
+    ['echo merge | xargs gh pr', 'echo 5 | xargs gh pr view', UNREAD],
+    ['echo 6 | xargs gh issue edit', 'echo 6 | xargs -n1 gh issue view', UNREAD],
+    ['xargs -I{} gh pr {} 5 < f', 'xargs -I{} gh pr view {} < f', UNREAD],
+    ['$(which gh) pr merge 5', 'gh pr view 5', /refused a merge/],
+    ['git $SUB fill', 'git -C "$WT" status', UNREAD],
+    ['git -c "$A" st', 'git -c core.pager=cat log', /refused a git alias/],
+    ['echo fill | xargs git credential', 'git credential approve < c', /prints or changes the gh token/],
+    ['$(which gh) pr $M 5', 'gh pr view 5', /refused/],
+    ['"$GH" pr merge 5', 'gh pr view 5', /refused a merge outside the merge path/],
+    // Wrappers.
+    ['find . -name x -exec gh pr merge 5 \\;', 'find . -name x -exec gh pr view 5 \\;', /refused a merge/],
+    ['find . -exec gh pr {} 5 +', 'find . -exec gh pr view {} +', UNREAD],
+    ['caffeinate -i -t 60 gh pr merge 5', 'caffeinate -i -t 60 gh pr view 5', /refused a merge/],
+    ['setsid -f gh pr merge 5', 'setsid -f gh pr view 5', /refused a merge/],
+    ['flock -w 5 /tmp/l gh pr merge 5', 'flock -w 5 /tmp/l gh pr view 5', /refused a merge/],
+    ["flock /tmp/l -c 'gh pr merge 5'", "flock /tmp/l -c 'gh pr view 5'", /refused a merge/],
+    ['script -q /dev/null gh pr merge 5', 'script -q /dev/null gh pr view 5', /refused a merge/],
+    ["script -q -c 'gh pr merge 5' /dev/null", "script -q -c 'gh pr view 5' /dev/null", /refused a merge/],
+    ['parallel -j 2 gh pr merge ::: 5 6', 'parallel -j 2 gh pr view ::: 5 6', /refused a merge/],
+    ['parallel gh pr {} 5 ::: merge', 'parallel gh pr view {} ::: 5', UNREAD],
+    ['arch -x86_64 gh pr merge 5', 'arch -x86_64 gh pr view 5', /refused a merge/],
+    // gh aliases and curl config files.
+    ["gh alias set rl 'pr merge'", "gh alias set pv 'pr view'", /refused a merge/],
+    ["gh alias set rl --shell 'gh pr merge 5'", "gh alias set pv --shell 'gh pr view 5'", /refused a merge/],
+    ["gh alias set rl '!gh pr merge 5'", "gh alias set pv '!gh pr view 5'", /refused a merge/],
+    ['gh alias import aliases.yml', 'gh alias list', UNREAD],
+    ['curl -K request.cfg', 'curl https://api.github.com/repos/o/r', UNREAD],
+    ['curl -sK request.cfg https://example.com', 'curl -s https://example.com', UNREAD],
+    ['curl --config=request.cfg', 'curl https://example.com', UNREAD],
+    ['CURL_HOME=/tmp/c curl https://api.github.com/repos/o/r', 'curl https://api.github.com/repos/o/r', UNREAD],
+    ['wget --config=w.rc https://example.com', 'wget https://example.com', UNREAD],
+    // A method override header.
+    ["curl -X POST -H 'X-HTTP-Method-Override: PUT' https://api.github.com/repos/o/r/pulls/6/merge", 'curl -X GET https://api.github.com/repos/o/r/pulls/6/merge', /refused a merge/],
+    ["gh api -X POST -H 'X-HTTP-Method-Override: PUT' repos/o/r/pulls/6/merge", 'gh api repos/o/r/pulls/6/merge', /refused a merge/],
+    ["glab api -X POST -H 'X-HTTP-Method-Override: PUT' projects/1/merge_requests/2/merge", 'glab api projects/1/merge_requests/2/merge', /refused a merge/],
+    ["http POST https://api.github.com/repos/o/r/pulls/6/merge X-HTTP-Method-Override:PUT", 'http GET https://api.github.com/repos/o/r/pulls/6/merge', /refused a merge/],
+  ];
+  for (const [hidden, literal, refused] of forms) {
+    assert.match(await guard(hidden) ?? '', refused, hidden);
+    assert.equal(await guard(literal), null, literal);
+  }
+});
+
 test('guard: refuses the git calls that print stored credentials and lets other git through', async () => {
   for (const command of [
     "printf 'protocol=https\\nhost=github.com\\n' | git credential fill",
@@ -675,6 +732,15 @@ test('guard: a body edit keeps Done when items or needs the owner\'s label', asy
   const guard = removalGuard({ 5: { body: done('a. Check: `true`', 'b. Check: `true`') }, 6: { labels: ['cl:removal-ok'], body: done('a', 'b') } });
   for (const command of [`gh issue edit 5 -R o/r --body-file ${dir}/two.md`, `gh issue edit 5 --repo=o/r -F ${dir}/two.md -t "A new title"`, `gh issue edit 6 -R o/r --body-file ${dir}/one.md`]) assert.equal(await guard(command), null, command);
   for (const command of [`gh issue edit 5 -R o/r --body-file ${dir}/one.md`, `gh issue edit 5 -R o/r --body-file ${dir}/none.md`]) assert.match(await guard(command) ?? '', /refused an issue body edit that may drop Done when items/, command);
+});
+
+test('guard: a body edit that names a lower Risk class is refused, one that keeps or raises it passes', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'guard-risk-'));
+  const body = (risk) => `${done('a. Check: `true`')}\n**Risk:** ${risk} (the guard)\n`;
+  for (const risk of ['routine', 'elevated', 'critical']) writeFileSync(join(dir, `${risk}.md`), body(risk));
+  const guard = removalGuard({ 5: { body: body('critical') }, 6: { body: body('elevated') } });
+  for (const command of [`gh issue edit 5 -R o/r --body-file ${dir}/critical.md`, `gh issue edit 6 -R o/r --body-file ${dir}/critical.md`]) assert.equal(await guard(command), null, command);
+  for (const command of [`gh issue edit 5 -R o/r --body-file ${dir}/routine.md`, `gh issue edit 5 -R o/r --body-file ${dir}/elevated.md`, `gh issue edit 6 -R o/r --body-file ${dir}/routine.md`]) assert.match(await guard(command) ?? '', /refused an issue body edit/, command);
 });
 
 test('guard: an unreadable body edit refused, naming the readable form', async () => {

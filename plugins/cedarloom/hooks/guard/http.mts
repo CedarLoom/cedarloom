@@ -1,7 +1,7 @@
 // The guard's judge of HTTP clients (guard.mts): each request a curl, wget or HTTPie (http, https) call sends to a provider's API
 // host is judged by that provider's API judge, as its CLI judge judges its own API calls; a request to any other host passes. A
 // body the guard cannot read as fields (a file, stdin, form or URL encoding, a word the shell fills in) counts as unread input.
-import { FILLED, filledWrite, PATH_UNREAD } from './categories.mts';
+import { FILLED, filledWrite, methodOverride, PATH_UNREAD, SHELL_UNREAD } from './categories.mts';
 import { azOption, azureApiCategory, azureEndpoint } from './azure.mts';
 import { apiCategory, githubEndpoint, positionals } from './github.mts';
 import { giteaApiCategory, giteaEndpoint } from './gitea.mts';
@@ -59,7 +59,7 @@ function withQuery(url: string, params: string[]) {
 // which refuses at most a call whose value names an API endpoint; a flag listed here would hide the URL after it.
 const CURL_SHORT = new Set('AbcCdDeEFHKmoPQrtTuUwxXyYz');
 const CURL_LONG = new Set(['abstract-unix-socket', 'alt-svc', 'aws-sigv4', 'cacert', 'capath', 'cert', 'cert-type', 'ciphers', 'config', 'connect-timeout', 'connect-to', 'continue-at', 'cookie', 'cookie-jar', 'create-file-mode', 'crlfile', 'curves', 'data', 'data-ascii', 'data-binary', 'data-raw', 'data-urlencode', 'delegation', 'dns-interface', 'dns-ipv4-addr', 'dns-ipv6-addr', 'dns-servers', 'doh-url', 'dump-header', 'egd-file', 'engine', 'etag-compare', 'etag-save', 'expect100-timeout', 'form', 'form-string', 'ftp-account', 'ftp-alternative-to-user', 'ftp-method', 'ftp-port', 'ftp-ssl-ccc-mode', 'happy-eyeballs-timeout-ms', 'haproxy-clientip', 'header', 'hostpubmd5', 'hostpubsha256', 'hsts', 'interface', 'ipfs-gateway', 'json', 'keepalive-time', 'key', 'key-type', 'krb', 'libcurl', 'limit-rate', 'local-port', 'login-options', 'mail-auth', 'mail-from', 'mail-rcpt', 'max-filesize', 'max-redirs', 'max-time', 'netrc-file', 'noproxy', 'oauth2-bearer', 'output', 'output-dir', 'parallel-max', 'pass', 'pinnedpubkey', 'preproxy', 'proto', 'proto-default', 'proto-redir', 'proxy', 'proxy-cacert', 'proxy-capath', 'proxy-cert', 'proxy-cert-type', 'proxy-ciphers', 'proxy-crlfile', 'proxy-header', 'proxy-key', 'proxy-key-type', 'proxy-pass', 'proxy-pinnedpubkey', 'proxy-service-name', 'proxy-tls13-ciphers', 'proxy-tlsauthtype', 'proxy-tlspassword', 'proxy-tlsuser', 'proxy-user', 'proxy1.0', 'pubkey', 'quote', 'random-file', 'range', 'rate', 'referer', 'request', 'request-target', 'resolve', 'retry', 'retry-delay', 'retry-max-time', 'sasl-authzid', 'service-name', 'socks4', 'socks4a', 'socks5', 'socks5-gssapi-service', 'socks5-hostname', 'speed-limit', 'speed-time', 'stderr', 'telnet-option', 'tftp-blksize', 'time-cond', 'tls-max', 'tls13-ciphers', 'tlsauthtype', 'tlspassword', 'tlsuser', 'trace', 'trace-ascii', 'trace-config', 'unix-socket', 'upload-file', 'url', 'url-query', 'user', 'user-agent', 'variable', 'write-out']);
-const CURL_SHORT_LONG: Record<string, string> = { X: 'request', d: 'data', F: 'form', T: 'upload-file', G: 'get', I: 'head', ':': 'next' };
+const CURL_SHORT_LONG: Record<string, string> = { X: 'request', d: 'data', F: 'form', T: 'upload-file', G: 'get', I: 'head', H: 'header', K: 'config', ':': 'next' };
 // The data options: the ones that read @file (and @- for stdin), the ones that send their value as is, and the encoded ones.
 const CURL_FILE_DATA = new Set(['data', 'data-ascii', 'data-binary', 'json']);
 const CURL_RAW_DATA = new Set(['data-raw']);
@@ -70,13 +70,16 @@ const CURL_UNREAD_DATA = new Set(['data-urlencode', 'form', 'form-string']);
 // --url-query adds to it. A URL
 // is also sent with the path --request-target names, and one ending in / with each -T file's name after it. --expand-<option> sets
 // <option> from variables (--variable): its value counts as written, a body from it as unread.
-const NEW_SET = () => ({ method: '', urls: [] as string[], data: [] as Value[], files: [] as string[], query: [] as string[], unreadQuery: false, target: '', head: false, get: false });
-function curl(args: string[]): Request[] {
+// A method override header (methodOverride) sets the method; one from a file (-H @file) is a method the shell fills in. -K or
+// --config reads options from a file (config).
+const NEW_SET = () => ({ method: '', override: '', urls: [] as string[], data: [] as Value[], files: [] as string[], query: [] as string[], unreadQuery: false, target: '', head: false, get: false });
+function curl(args: string[]): Parsed {
   const out: Request[] = [];
+  let config = false;
   let set = NEW_SET();
   const finish = () => {
-    const { method, urls, data, files, query, unreadQuery, target, head, get } = set;
-    const verb = method || (files.length ? 'PUT' : head ? 'HEAD' : get ? 'GET' : data.length ? 'POST' : 'GET');
+    const { method, override, urls, data, files, query, unreadQuery, target, head, get } = set;
+    const verb = override || method || (files.length ? 'PUT' : head ? 'HEAD' : get ? 'GET' : data.length ? 'POST' : 'GET');
     const read = get && !method ? body([]) : files.length ? { ...body(data), input: true } : body(data);
     // A query value from a file leaves the request unread, whatever its method.
     const sent = unreadQuery ? { ...read, input: true } : read;
@@ -91,6 +94,8 @@ function curl(args: string[]): Request[] {
   };
   const take = (name: string, value: string, expanded = false) => {
     if (name === 'request') set.method = value.toUpperCase();
+    else if (name === 'config') config = true;
+    else if (name === 'header') set.override = value.startsWith('@') ? '$' : methodOverride(value) ?? set.override;
     else if (name === 'url') set.urls.push(value);
     else if (name === 'request-target') set.target = value;
     else if (name === 'upload-file') set.files.push(value);
@@ -137,32 +142,37 @@ function curl(args: string[]): Request[] {
     } else set.urls.push(a);
   }
   finish();
-  return out;
+  return { requests: out, config };
 }
 
 // wget's options that take a value; wget takes --name=value and --name value, and an abbreviation of a long name, which the judge
-// reads for the options that set the method or body (REQUEST_OPTIONS) alone: a flag it took for an abbreviation could hide the URL.
+// reads for the options that set the method, body or config file (REQUEST_OPTIONS) alone: a flag it took for an abbreviation could hide the URL.
 const WGET_SHORT = new Set('oaeiBtOTwQPlARDIXU');
 const WGET_LONG = new Set(['output-file', 'append-output', 'execute', 'input-file', 'base', 'config', 'bind-address', 'bind-dns-address', 'dns-servers', 'tries', 'output-document', 'backups', 'wait', 'waitretry', 'timeout', 'dns-timeout', 'connect-timeout', 'read-timeout', 'limit-rate', 'quota', 'directory-prefix', 'cut-dirs', 'default-page', 'http-user', 'http-password', 'user', 'password', 'header', 'max-redirect', 'proxy-user', 'proxy-password', 'referer', 'save-cookies', 'load-cookies', 'post-data', 'post-file', 'method', 'body-data', 'body-file', 'user-agent', 'secure-protocol', 'certificate', 'certificate-type', 'private-key', 'private-key-type', 'ca-certificate', 'ca-directory', 'crl-file', 'pinnedpubkey', 'random-file', 'egd-file', 'ciphers', 'hsts-file', 'ftp-user', 'ftp-password', 'level', 'accept', 'reject', 'accept-regex', 'reject-regex', 'regex-type', 'domains', 'exclude-domains', 'follow-tags', 'ignore-tags', 'include-directories', 'exclude-directories', 'local-encoding', 'remote-encoding', 'restrict-file-names', 'prefer-family', 'report-speed', 'progress', 'compression', 'start-pos', 'retry-on-http-error', 'warc-file', 'warc-header', 'warc-max-size', 'warc-dedup', 'warc-tempdir']);
-const REQUEST_OPTIONS = ['method', 'post-data', 'post-file', 'body-data', 'body-file', 'execute'];
+const REQUEST_OPTIONS = ['method', 'post-data', 'post-file', 'body-data', 'body-file', 'execute', 'header', 'config'];
 // A wget long name as written, or the request option it abbreviates, the first where it abbreviates two (post-data and post-file
 // both make a POST).
 const wgetName = (name: string) => WGET_LONG.has(name) ? name : REQUEST_OPTIONS.find((o) => o.startsWith(name)) ?? name;
 
-// The requests of a wget call: each URL with --method's method, else POST with --post-data or --post-file, else GET.
-function wget(args: string[]): Request[] {
+// The requests of a wget call: each URL with --method's method, else POST with --post-data or --post-file, else GET; a method
+// override header's method first. --config reads options from a file (config).
+function wget(args: string[]): Parsed {
   let method = '';
+  let override = '';
+  let config = false;
   const urls: string[] = [];
   const data: Value[] = [];
   const take = (name: string, value: string) => {
     if (name === 'method') method = value.toUpperCase();
+    else if (name === 'config') config = true;
+    else if (name === 'header') override = methodOverride(value) ?? override;
     else if (name === 'post-data' || name === 'body-data') data.push({ text: value, unread: false });
     else if (name === 'post-file' || name === 'body-file') data.push({ text: value, unread: true });
     // -e runs a wgetrc command, whose names (method, post_data) drop or keep their _ and -.
     else if (name === 'execute') {
       const at = value.indexOf('=');
       const command = value.slice(0, at < 0 ? value.length : at).trim().toLowerCase().replace(/[_-]/g, '');
-      const named = { method: 'method', postdata: 'post-data', postfile: 'post-file', bodydata: 'body-data', bodyfile: 'body-file' }[command];
+      const named = { method: 'method', postdata: 'post-data', postfile: 'post-file', bodydata: 'body-data', bodyfile: 'body-file', header: 'header' }[command];
       if (named && at >= 0) take(named, value.slice(at + 1).trim());
     }
   };
@@ -184,8 +194,8 @@ function wget(args: string[]): Request[] {
       }
     } else urls.push(a);
   }
-  const verb = method || (data.length ? 'POST' : 'GET');
-  return urls.map((url) => ({ method: verb, url, ...body(data) }));
+  const verb = override || method || (data.length ? 'POST' : 'GET');
+  return { requests: urls.map((url) => ({ method: verb, url, ...body(data) })), config };
 }
 
 // HTTPie's options that take a value; it takes --name=value too.
@@ -197,7 +207,7 @@ const SEPARATORS = [':=@', '=@', ':=', '==', '=', '@', ':', ';'];
 // The request of an HTTPie call: http [METHOD] URL [ITEM...]. A first word of letters alone before another is the method. Data
 // items (key=value, key:=json, files) or --raw make the default method POST, and so does stdin, which feeds the body where no item
 // does and --ignore-stdin is not given.
-function httpie(args: string[]): Request[] {
+function httpie(args: string[]): Parsed {
   const words: string[] = [];
   const raw: Value[] = [];
   let ignoreStdin = false;
@@ -220,7 +230,7 @@ function httpie(args: string[]): Request[] {
   }
   const named = words.length > 1 && /^[A-Za-z]+$/.test(words[0] ?? '');
   const [url, ...items] = named ? words.slice(1) : words;
-  if (url === undefined) return [];
+  if (url === undefined) return { requests: [], config: false };
   const fields: string[] = [];
   const params = new URLSearchParams();
   // The data items as written, for the judges' raw texts; headers and query items are no body.
@@ -229,9 +239,12 @@ function httpie(args: string[]): Request[] {
   let data = raw.length > 0;
   let input = false;
   let unreadQuery = false;
+  let override = '';
   for (const item of items) {
     const at = Math.min(...[':', '=', '@', ';'].map((c) => item.indexOf(c)).filter((n) => n >= 0));
     const separator = SEPARATORS.find((s) => item.startsWith(s, at));
+    // A header item (Name:value) may override the method.
+    if (separator === ':') override = methodOverride(item) ?? override;
     if (!Number.isFinite(at) || !separator || [':', ';'].includes(separator)) continue;
     const key = item.slice(0, at);
     const value = item.slice(at + separator.length);
@@ -258,26 +271,42 @@ function httpie(args: string[]): Request[] {
     } else input = true;
   }
   const stdin = !data && !ignoreStdin;
-  const method = named ? words[0]!.toUpperCase() : data || stdin ? 'POST' : 'GET';
+  const method = override || (named ? words[0]!.toUpperCase() : data || stdin ? 'POST' : 'GET');
   const sent = raw.length ? body(raw) : { fields, input: input || stdin, query, raw: sentItems };
   const added = params.toString();
-  return [{ method, url: withQuery(url, added ? [added] : []), ...sent, input: sent.input || unreadQuery }];
+  return { requests: [{ method, url: withQuery(url, added ? [added] : []), ...sent, input: sent.input || unreadQuery }], config: false };
 }
 
 // The request of an az rest call (its words after rest): --method (GET by default, POST with a body), --url or --uri, --body (@file
-// unread) and --uri-parameters added to the query string, each by any prefix of its name as az reads it.
+// unread) and --uri-parameters added to the query string, each by any prefix of its name as az reads it; a method override among
+// --headers (Name=value words or a JSON object; @file unread) first.
 function azRest(args: string[]): Request[] {
   const last = (long: string, short = '') => azOption(args, long, short).flat().at(-1);
   const url = last('url', 'u') ?? last('uri');
   if (url === undefined) return [];
   const text = last('body', 'b');
-  const method = (last('method', 'm') ?? (text === undefined ? 'GET' : 'POST')).toUpperCase();
+  const headers = azOption(args, 'headers').flat().flatMap((h): string[] => {
+    if (h.startsWith('@')) return ['X-HTTP-Method-Override: $'];
+    try {
+      const parsed: unknown = JSON.parse(h);
+      if (parsed && typeof parsed === 'object') return Object.entries(parsed).map(([k, v]) => `${k}: ${String(v)}`);
+    } catch {
+      // Name=value.
+    }
+    return [h.replace('=', ': ')];
+  });
+  const override = headers.map(methodOverride).filter((m) => m !== null).at(-1);
+  const method = override ?? (last('method', 'm') ?? (text === undefined ? 'GET' : 'POST')).toUpperCase();
   const params = [...azOption(args, 'uri-parameters'), ...azOption(args, 'url-parameters')].flat();
   return [{ method, url: withQuery(url, params), ...body(text === undefined ? [] : [{ text, unread: text.startsWith('@') }]) }];
 }
 
+// A client call's requests, and whether it reads options from a config file, which may hold any URL, method or body.
+type Parsed = { requests: Request[]; config: boolean };
 // The clients by program name.
-export const CLIENTS: Record<string, (args: string[]) => Request[]> = { curl, wget, http: httpie, https: httpie };
+export const CLIENTS: Record<string, (args: string[]) => Parsed> = { curl, wget, http: httpie, https: httpie };
+// The variables that point a client at another config file: CURL_HOME's .curlrc, WGETRC.
+const CONFIG_VARIABLES: Record<string, RegExp> = { curl: /\bCURL_HOME\b/, wget: /\bWGETRC\b/ };
 
 // A URL's host in lower case without a trailing dot, its path with dot segments resolved and repeated slashes squeezed, as the servers
 // read it, its percent escapes left for each API's endpoint to decode, and its query string (?... or ''); a URL without a scheme reads
@@ -293,7 +322,12 @@ function target(url: string): { host: string; path: string; query: string } | nu
 
 // The category of an HTTP client call (its program and words after it), or null: the first refused request's, each judged by GitHub's
 // API alone where it claims the URL, else by each API whose endpoint the URL is. command: the whole tool command; allow: whether actions.removals passes the call.
-export const httpCategory = (program: string, args: string[], command: string, allow: boolean) => judged(CLIENTS[program]?.(args) ?? [], command, allow);
+// A call that reads a config file the command names (-K, --config) or points to (CURL_HOME, WGETRC) is unread.
+export function httpCategory(program: string, args: string[], command: string, allow: boolean) {
+  const parsed = CLIENTS[program]?.(args) ?? { requests: [], config: false };
+  if (parsed.config || CONFIG_VARIABLES[program]?.test(command)) return SHELL_UNREAD;
+  return judged(parsed.requests, command, allow);
+}
 
 // The category of an az call's rest command (az rest), or null for any other az command.
 export function azRestCategory(args: string[], command: string, allow: boolean) {
@@ -304,6 +338,12 @@ export function azRestCategory(args: string[], command: string, allow: boolean) 
 // The category of a client's requests, or null: the first refused request's.
 function judged(requests: Request[], command: string, allow: boolean) {
   for (const request of requests) {
+    // A host the shell fills in may be any API's: a write there is unread.
+    const origin = /^(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/)?[^/?#]*/.exec(request.url)?.[0] ?? '';
+    if (/[$`]/.test(origin) || origin.includes(FILLED)) {
+      if (filledWrite(request.method, request.url)) return PATH_UNREAD;
+      continue;
+    }
     const at = target(request.url);
     if (!at) continue;
     for (const api of APIS) {
