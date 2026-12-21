@@ -9,13 +9,15 @@ import { readlinkSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
 import { hookConfig } from '../../core/hook-config.mts';
-import { type Guarded, ownerSetting } from '../../core/config.mts';
+import { type Guarded, labelClass, ownerSetting } from '../../core/config.mts';
 import { ownerFiles, ownerFolders } from '../../core/state.mts';
+import { logReady, readyDecision, type ReadyTarget } from '../../core/ready-label.mts';
 import { logRemoval } from '../../core/removal-log.mts';
 import { actionOf, type ActionEntry, logActions } from './action-log.mts';
 import { OPERATIONS } from '../../providers/call.mts';
-import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, CLI_SETTINGS, CONFIG_EDIT, OWNER_FILE, FILLED, GIT_ALIAS, LABEL, LABEL_UNREAD, NEXT, RELAXED, REMOVAL, REMOVALS, BODY, SHELL_UNREAD, SPLIT, TOKEN, held, passingFor, shown } from './categories.mts';
-import { consented, dispatchAllowed, ghCategory, optionValues, ownerLabel, ownerLabels, ownersRead, riskLabelIn, runGh } from './github.mts';
+import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, CLI_SETTINGS, CONFIG_EDIT, OWNER_FILE, FILLED, GIT_ALIAS, LABEL, LABEL_UNREAD, NEXT, READY, RELAXED, REMOVAL, REMOVALS, BODY, SHELL_UNREAD, SPLIT, TOKEN, held, passingFor, shown } from './categories.mts';
+import { consented, dispatchAllowed, firstRefused, ghCategory, optionValues, ownerLabel, ownerLabels, ownersRead, readyLabel, riskLabelIn, runGh } from './github.mts';
+import { cedarloomReadyRefs, ghReadyRefs, UNREAD_REF, type ReadyRef } from './ready.mts';
 import { azCategory } from './azure.mts';
 import { fjCategory, gtCategory, teaCategory } from './gitea.mts';
 import { acliCategory } from './jira.mts';
@@ -754,13 +756,37 @@ function cliCategory(args: string[]) {
   }
   if (args[0] === 'model' && !['choices', 'list'].includes(args.slice(1).find((a) => a !== '--json') ?? 'list')) return CLI_MODEL;
   if (args[0] === 'ext' && (args[1] === 'approve' || args[1] === 'grant')) return CLI_EXT_APPROVE;
+  // cedarloom ready adds the ready label, as issue edit --add-label and issue split --label may.
+  if (args[0] === 'ready' && !['--help', '-h'].includes(args[1] ?? '')) return READY;
   if (args[0] === 'issue' && (args[1] === 'edit' || args[1] === 'split')) {
     const flag = args[1] === 'edit' ? 'add-label' : 'label';
     const labels = optionValues(args.slice(2), '', flag).flatMap((v) => v.split(/[;,]/));
     if (ownerLabel(labels)) return LABEL;
     if (args[1] === 'edit' && riskLabelIn(optionValues(args.slice(2), '', 'remove-label'))) return LABEL;
+    if (readyLabel(labels)) return READY;
   }
   return null;
+}
+// The targets of a call that adds the ready label, as the judge read it (ready.mts); record: whether the guard records the pass,
+// which cedarloom issue edit and split do themselves once their own checks pass (providers/tracker/issue.mts checkReady).
+function readyCall(words: string[]): { refs: ReadyRef[]; record: boolean } {
+  const [name = '', ...args] = words;
+  if (program(name) === 'gh') return { refs: ghReadyRefs(args), record: true };
+  if (program(name) === 'cedarloom') return { refs: cedarloomReadyRefs(args), record: args[0] !== 'issue' };
+  return { refs: [UNREAD_REF], record: true };
+}
+// The refs as targets with the labels each issue has, read once with gh: a new issue has none, one gh cannot show has none read.
+function readyTargets(refs: ReadyRef[]): ReadyTarget[] {
+  const seen = new Set<string>();
+  return refs.filter((r) => !seen.has(JSON.stringify(r)) && seen.add(JSON.stringify(r))).map(({ repo, n, created, unread }) => {
+    if (created) return { repo, n: null, labels: unread ? null : [] };
+    if (n === null || repo === null || unread) return { repo, n, labels: null };
+    try {
+      return { repo, n, labels: (JSON.parse(runGh(['issue', 'view', n, '-R', repo, '--json', 'labels'])) as { labels: { name: string }[] }).labels.map((l) => l.name) };
+    } catch {
+      return { repo, n, labels: null };
+    }
+  });
 }
 // The scope of a config write's words (--scope <s> or --scope=<s>, else user), the first other than project where several are given
 // (node's parseArgs takes the last), and its first word besides.
@@ -832,7 +858,7 @@ const JUDGES: Record<string, Judge> = {
 };
 // The judge of a program the shell fills in, which may be any program: the first category of any program's judge.
 const PROGRAMS = Object.entries(JUDGES).filter(([name]) => !CALL_FILES.includes(name)).map(([, judge]) => judge);
-const anyJudge: Judge = (args, command, allow) => PROGRAMS.reduce<string | null>((found, judge) => found ?? judge(args, command, allow), null);
+const anyJudge: Judge = (args, command, allow) => firstRefused(PROGRAMS.map((judge) => judge(args, command, allow)));
 
 // The words of a call as the watcher log may hold them: the value of a header, user, auth or cookie option, where a curl or HTTPie
 // call to a tracker carries its token, left out, as a word after the option, attached to a short one (-uuser:pass) or after = on a long one.
@@ -866,20 +892,22 @@ function removalTarget(call: string, origin: () => string | undefined): [string,
 // The refusal for a tool command, or null, and each removal it lets through because allow passes its action (categories.mts RELAXED;
 // actions.<action> in every watched repository, core/config.mts hookSettings). consent: whether the owner consented to the command's
 // removal. read: gets the command's calls, for the action log.
-async function refusal(command: string, allow: (action: Guarded, thing?: string | null) => boolean, consent: (calls: string[][]) => Promise<boolean>, read: string[][], env: NodeJS.ProcessEnv = process.env, cwd = '.') {
+async function refusal(command: string, allow: (action: Guarded, thing?: string | null) => boolean, consent: (calls: string[][]) => Promise<boolean>, ready: (words: string[]) => ReturnType<typeof readyDecision>, read: string[][], env: NodeJS.ProcessEnv = process.env, cwd = '.') {
   const removals = new Set<string>();
+  // The ready decision of each call as written: every shell reading gives the call again, and gh reads an issue once for it.
+  const readied = new Map<string, ReturnType<typeof ready>>();
   // marked: each call's words with the SPLIT marks, which shellCategory reads; calls: as the judges read them.
   let marked: string[][];
   try {
     marked = guardLine(command, 0, true);
   } catch (error) {
     if (error !== OVER) throw error;
-    return { reason: "CedarLoom guard refused a command too long or nested too deep for it to read. Split it into shorter commands, or quote a here-document's delimiter (<<'EOF') where its body needs no expansion.", removals: [] };
+    return { reason: "CedarLoom guard refused a command too long or nested too deep for it to read. Split it into shorter commands, or quote a here-document's delimiter (<<'EOF') where its body needs no expansion.", removals: [], readied: [] };
   }
   const calls = marked.map((words) => words.map((w) => w.replaceAll(SPLIT, '')));
   read.push(...calls);
   if (namesOwnerFile(command, cwd, env) && (WRITE_REDIRECT.test(command.replace(QUIET_REDIRECT, '')) || calls.some((words) => !reads(words)))) {
-    return { reason: `CedarLoom guard refused ${OWNER_FILE}: \`${shown(command).slice(0, 120)}\`. ${NEXT[OWNER_FILE]}`, removals: [] };
+    return { reason: `CedarLoom guard refused ${OWNER_FILE}: \`${shown(command).slice(0, 120)}\`. ${NEXT[OWNER_FILE]}`, removals: [], readied: [] };
   }
   for (const [n, words] of calls.entries()) {
     const judge = JUDGES[program(words[0] ?? '')] ?? (filled(marked[n]![0] ?? '') ? anyJudge : undefined);
@@ -893,16 +921,24 @@ async function refusal(command: string, allow: (action: Guarded, thing?: string 
     const rejudge = (removals: boolean) => passingFor(pass, () => judge?.(words.slice(1), command, removals) ?? null);
     const found = again ? rejudge(allowed) : strict;
     if ((found === REMOVAL || found === BODY) && (await consent(calls))) continue;
+    // The ready label passes where actions.ready answers other than ask for each issue the call names, at its class.
+    let passed = false;
+    if (found === READY) {
+      const text = logged(words);
+      const decided = readied.get(text) ?? ready(words);
+      readied.set(text, decided);
+      passed = !decided.refused;
+    }
     // A label refused because no owner's label was read names the unread config, not an owner's label.
-    const named = found === LABEL && !ownersRead() ? LABEL_UNREAD : found;
-    if (named) return { reason: `CedarLoom guard refused ${named}: \`${shown(words.join(' ')).slice(0, 120)}\`. ${NEXT[named] ?? 'The owner does this themselves.'}`, removals: [] };
+    const named = passed ? null : (found === LABEL || found === READY) && !ownersRead() ? LABEL_UNREAD : found;
+    if (named) return { reason: `CedarLoom guard refused ${named}: \`${shown(words.join(' ')).slice(0, 120)}\`. ${NEXT[named] ?? 'The owner does this themselves.'}`, removals: [], readied: [] };
     // A removal it passed, logged: the one the strict reading found, or one a passed release or run stood before.
     if (allowed && (REMOVALS.has(strict ?? '') || REMOVALS.has(rejudge(false) ?? ''))) removals.add(logged(words));
   }
   // A call no judge refused but the shell builds unread, after the judges' refusals, which name more.
   const unread = calls.find((_, n) => shellCategory(marked[n]!) !== null);
-  if (unread) return { reason: `CedarLoom guard refused ${SHELL_UNREAD}: \`${shown(unread.join(' ')).slice(0, 120)}\`. ${NEXT[SHELL_UNREAD]}`, removals: [] };
-  return { reason: null, removals: [...removals] };
+  if (unread) return { reason: `CedarLoom guard refused ${SHELL_UNREAD}: \`${shown(unread.join(' ')).slice(0, 120)}\`. ${NEXT[SHELL_UNREAD]}`, removals: [], readied: [] };
+  return { reason: null, removals: [...removals], readied: [...readied.values()].flatMap((d) => (d.refused ? [] : d.passes)) };
 }
 
 // The owner's files (core/state.mts ownerFiles) as a command may name them: the absolute path and the real one (a linked user config),
@@ -992,10 +1028,17 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
     // The consent lookup runs once per command, and only for a removal it would refuse.
     let consent: Promise<boolean> | undefined;
     if (typeof command === 'string' && ('warning' in loaded || unseen || !dispatchAllowed(command, folders, loaded.settings.dispatchWorkflows, loaded.config.runGit, options.cwd ?? '.', env))) {
-      const found = await refusal(command, allow, (read) => (consent ??= consented(command, read, runGh)), calls, env, folder);
+      const ready = (words: string[]) => {
+        const call = readyCall(words);
+        const owners = 'warning' in loaded ? null : loaded.settings.owners;
+        const decided = readyDecision(readyTargets(call.refs), logged(words), (labels) => labelClass(owners, labels), (thing, risk) => ('warning' in loaded ? { answer: 'ask', level: 'always' } : loaded.settings.ready(thing, risk)));
+        return call.record ? decided : { ...decided, passes: [] };
+      };
+      const found = await refusal(command, allow, (read) => (consent ??= consented(command, read, runGh)), ready, calls, env, folder);
       reason = found.reason;
       // Each removal that passes by actions.removals goes in the watcher log before it runs; a failed write refuses the command (the catch below).
       for (const call of found.removals) logRemoval(...removalTarget(call, origin), call, options.env);
+      for (const pass of found.readied) logReady(pass, options.env);
     } else if (typeof command === 'string') calls.push(command.trim().split(/ +/));
     const tool = input?.tool_input;
     if (typeof command !== 'string' && tool !== null && typeof tool === 'object' && writesOwnerFile(writeTargets(input?.tool_name, tool), folder, env)) {
