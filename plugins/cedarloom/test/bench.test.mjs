@@ -861,6 +861,21 @@ test('bench screen stored advisory survives a change of reviewer answer and neve
   assert.match(out.stderr, /first opinion/);
 });
 
+test('bench screen asks the reviewer once one is configured, after a screen without one', () => {
+  const { bench, suites } = widgetHome({ ...SIX, source: "test('works', () => assert.equal(x, 'done'));", missing: ['an unstated name'] });
+  const config = join(dirname(suites), 'cedarloom.json');
+  const reviewed = readFileSync(config, 'utf8');
+  const { models } = JSON.parse(reviewed);
+  writeFileSync(config, JSON.stringify({ models: { ...models, review: [{ command: 'true' }] } }));
+  const add = bench('add', 'acme/widget#1');
+  assert.equal(add.status, 0, add.stderr);
+  assert.doesNotMatch(add.stderr, /an unstated name/);
+  writeFileSync(config, reviewed);
+  const out = bench('screen', 'default');
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stderr, /an unstated name/);
+});
+
 test('bench risk tag: add tags a task with the class of its issue\'s Risk line', () => {
   const { bench } = widgetHome({ issues: { 7: widget('feat: widget seven', 'M', '\n\n**Risk:** critical (stores credentials)') }, events: [] });
   const out = bench('add', 'acme/widget#7', '--dry-run', '--json');
