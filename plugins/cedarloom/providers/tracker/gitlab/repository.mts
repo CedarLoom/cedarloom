@@ -513,8 +513,8 @@ export const gitlab = (run: Run): RepositoryProvider => {
       return notes.flatMap((d) => d.notes.filter((c) => c.type !== 'DiffNote' && !c.system).map((c) => ({ author: c.author?.username ?? null, association: of(c.author?.username), body: c.body, at: c.created_at, url: `${url}#note_${c.id}` })))
         .sort((a, b) => a.at.localeCompare(b.at));
     },
-    pullRequestLabelEvents: (repo, n) => all<{ created_at: string; action: string; label?: { name: string } | null }>(`${mrAt(repo, n)}/resource_label_events`)
-      .flatMap((e) => (e.label?.name && (e.action === 'add' || e.action === 'remove') ? [{ event: e.action === 'add' ? 'labeled' as const : 'unlabeled' as const, label: e.label.name, at: e.created_at }] : []))
+    pullRequestLabelEvents: (repo, n) => all<{ created_at: string; action: string; label?: { name: string } | null; user?: { username?: string } | null }>(`${mrAt(repo, n)}/resource_label_events`)
+      .flatMap((e) => (e.label?.name && (e.action === 'add' || e.action === 'remove') ? [{ event: e.action === 'add' ? 'labeled' as const : 'unlabeled' as const, label: e.label.name, at: e.created_at, by: e.user?.username ?? null }] : []))
       .sort((a, b) => a.at.localeCompare(b.at)),
     unresolvedThreads: (repo, n) => {
       const open = discussions(repo, n).filter((d) => d.notes.some((c) => c.resolvable && !c.resolved));
