@@ -1198,7 +1198,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // shortcut: GitHub reports such a conflict only once it makes a new test merge; start the conflict follow-up here if one waits long.
         const again = queue && !queued && enqueued.get(at) === pr.headRefOid;
         // The host's words, as one short line in one code span.
-        const reason = removed?.replace(/[\x00-\x1f\x7f\s`]+/g, ' ').trim().slice(0, 200);
+        const reason = removed?.replace(/[\x00-\x1f\x7f-\x9f\s`]+/g, ' ').trim().slice(0, 200).trimEnd();
         const merges = !(queued || again || holdsTip(clone(), pr, tip));
         if (again) fence();
         const pushed = merges ? mergeBase(clone(), pr, signs(pr.baseRefName), fence) : undefined;
