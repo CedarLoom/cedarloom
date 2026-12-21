@@ -2382,11 +2382,12 @@ const switchListed = (granted: boolean) =>
 
 const list = 'cedarloom ext list --json';
 const run = `cedarloom ext run cswap switch-next --commit ${sha} --json`;
+const runConfirmed = `cedarloom ext run cswap switch-next --commit ${sha} --confirm --json`;
 const unconfirmed = [403, { code: 'extension.action-unconfirmed', params: { id: 'cswap', action: 'switch-next' } }];
 
 describe('extension action asks first', () => {
   it('runs an action only with the confirmation in its body, and only one the extension declares', async () => {
-    const { send } = await served({ [list]: switchListed(false), [run]: JSON.stringify({ active: 2 }) });
+    const { send } = await served({ [list]: switchListed(false), [runConfirmed]: JSON.stringify({ active: 2 }) });
     expect(await send('POST', '/api/extensions/cswap/actions/switch-next', {})).toEqual(unconfirmed);
     expect(await send('POST', '/api/extensions/cswap/actions/switch-next', { remember: true })).toEqual(unconfirmed);
     expect(await send('POST', '/api/extensions/cswap/actions/login', { confirm: true })).toEqual([
@@ -2404,7 +2405,7 @@ describe('extension action asks first', () => {
     const { send } = await served({
       [list]: switchListed(false),
       [grant]: 'Granted',
-      [run]: JSON.stringify({ active: 2 }),
+      [runConfirmed]: JSON.stringify({ active: 2 }),
     });
     const body = { confirm: true, remember: true };
     expect(await send('POST', '/api/extensions/cswap/actions/switch-next', body)).toEqual([
@@ -2444,8 +2445,8 @@ describe('extension row action', () => {
       { name: 'set-limit', description: 'Set its 5-hour limit.', view: 'accounts', row: 'Account', input: percent },
     ];
     const listed = [{ id: 'cswap', version: '1.0.0', commit: sha, approved: true, views: [], actions, settings: [] }];
-    const use = `cedarloom ext run cswap use --commit ${sha} --row "2" --json`;
-    const set = `cedarloom ext run cswap set-limit --commit ${sha} --row "2" --input 85.5 --json`;
+    const use = `cedarloom ext run cswap use --commit ${sha} --confirm --row "2" --json`;
+    const set = `cedarloom ext run cswap set-limit --commit ${sha} --confirm --row "2" --input 85.5 --json`;
     const { send } = await served({
       'cedarloom ext list --json': JSON.stringify(listed),
       [use]: JSON.stringify({ active: '2' }),

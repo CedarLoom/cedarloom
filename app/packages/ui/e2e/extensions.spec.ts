@@ -186,7 +186,7 @@ const loginRuns = (answerAfter: Promise<void> = Promise.resolve()) => {
       return [200, now];
     };
     answers[`POST /api/extension-runs/${run}/stop`] = () => {
-      const command = 'cedarloom ext run cswap login --json';
+      const command = 'cedarloom ext run cswap login --confirm --json';
       now = { ...startedRun(run), ended: true, refusal: { code: 'command.stopped', params: { command } } };
       return [200, now];
     };
@@ -255,7 +255,7 @@ test('slot: approved extensions mount their slot parts on Home, the Board toolba
   await accessibleInBoth(page);
   await toolbar.getByRole('button', { name: 'reread' }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('cedarloom ext run pulse reread --json');
+  await expect(dialog).toContainText('cedarloom ext run pulse reread --confirm --json');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toHaveCount(0);
 
@@ -371,7 +371,7 @@ test('extension cards: each card with its figures, linked items and buttons; a c
   await inBothSchemes(page, 'extension-cards');
   await main.getByRole('article', { name: 'Local task board' }).getByRole('button', { name: 'Open board' }).click();
   const dialog = page.getByRole('dialog', { name: 'open-board of the extension tidy' });
-  await expect(dialog).toContainText('cedarloom ext run tidy open-board --json');
+  await expect(dialog).toContainText('cedarloom ext run tidy open-board --confirm --json');
   // Do not ask again sends the grant with the confirmation; nothing is granted before that Run.
   await dialog.getByRole('checkbox', { name: 'Do not ask again for this action' }).check();
   // The list read after the grant marks the action granted; the dialog and its answer stay.
@@ -450,7 +450,7 @@ test('extension action asks first: Run sends the confirmed action, Cancel sends 
   const actions = page.getByRole('main').getByRole('group', { name: 'Confirm the action switch-next' });
   await page.getByRole('button', { name: 'switch-next' }).click();
   await expect(actions).toBeVisible();
-  await expect(actions).toContainText('cedarloom ext run cswap switch-next --json');
+  await expect(actions).toContainText('cedarloom ext run cswap switch-next --confirm --json');
   await inBothSchemes(page, 'extension-action');
   await actions.getByRole('button', { name: 'Cancel' }).click();
   await expect(actions).toHaveCount(0);
@@ -473,20 +473,20 @@ test('extension row action asks first: each row runs it for its own key, with th
   await expect(main.getByRole('heading', { name: 'Actions' })).toHaveCount(0);
   await main.getByRole('button', { name: 'use for 2' }).click();
   const use = main.getByRole('group', { name: 'Confirm the action use for 2' });
-  await expect(use).toContainText(`cedarloom ext run cswap use --row '"2"' --json`);
+  await expect(use).toContainText(`cedarloom ext run cswap use --row '"2"' --confirm --json`);
   await use.getByRole('button', { name: 'Cancel' }).click();
   expect(sent).toEqual([]);
   await main.getByRole('button', { name: 'set-limit for 3' }).click();
   const limit = main.getByRole('group', { name: 'Confirm the action set-limit for 3' });
   await expect(limit.getByRole('button', { name: 'Run' })).toBeDisabled();
   await limit.getByRole('spinbutton', { name: 'set-limit' }).fill('80');
-  await expect(limit).toContainText(`cedarloom ext run cswap set-limit --row '"3"' --input '80' --json`);
+  await expect(limit).toContainText(`cedarloom ext run cswap set-limit --row '"3"' --input '80' --confirm --json`);
   await inBothSchemes(page, 'extension-row-action');
   // Another row's action reads the view again in another order; the open confirmation stays with account 3.
   await main.getByRole('button', { name: 'use for 2' }).click();
   await main.getByRole('group', { name: 'Confirm the action use for 2' }).getByRole('button', { name: 'Run' }).click();
   await expect(main.getByRole('row').nth(1).getByRole('cell').first()).toHaveText('2');
-  await expect(limit).toContainText(`cedarloom ext run cswap set-limit --row '"3"' --input '80' --json`);
+  await expect(limit).toContainText(`cedarloom ext run cswap set-limit --row '"3"' --input '80' --confirm --json`);
   await limit.getByRole('button', { name: 'Run' }).click();
   await expect(main.locator(':focus')).toContainText('"limit": 80');
   expect(sent).toEqual([
@@ -601,7 +601,9 @@ test('extension long-running action: Stop stops its run, and leaving the page st
 }) => {
   const { sent, runs, ask } = await runLogin(page);
   await ask.getByRole('button', { name: 'Stop' }).click();
-  await expect(page.getByRole('main').getByRole('alert')).toContainText('cedarloom ext run cswap login --json');
+  await expect(page.getByRole('main').getByRole('alert')).toContainText(
+    'cedarloom ext run cswap login --confirm --json',
+  );
   await expect(ask.getByRole('button', { name: 'Cancel' })).toBeEnabled();
   await ask.getByRole('button', { name: 'Run' }).click();
   await expect(ask.getByRole('button', { name: 'Stop' })).toBeVisible();
