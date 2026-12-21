@@ -17,10 +17,10 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 91 | 84 | 83 | 82 | 80 |
+| native | 91 | 85 | 83 | 82 | 82 |
 | emulated | 0 | 3 | 0 | 0 | 2 |
 | host lacks | 0 | 1 | 4 | 7 | 7 |
-| not built | 1 | 4 | 5 | 3 | 3 |
+| not built | 1 | 3 | 5 | 3 | 1 |
 | n/a | 0 | 0 | 0 | 0 | 0 |
 
 ### Repository operations
@@ -30,7 +30,7 @@ Each cell says how the provider supports the row:
 | `activeWorkflows` | native | emulated | native | native | native |
 | `addPullRequestLabel` | native | native | native | native | native |
 | `admins` | native | native | native | native | native |
-| `alerts` | native | native | host lacks | host lacks | not built ([#2523](https://github.com/CedarLoom/cedarloom/issues/2523)) |
+| `alerts` | native | native | host lacks | host lacks | native |
 | `blobText` | native | native | native | native | native |
 | `branchHead` | native | native | native | native | native |
 | `branchRuns` | native | native | native | native | native |
@@ -83,7 +83,7 @@ Each cell says how the provider supports the row:
 | `repository` | native | native | native | native | native |
 | `requestReviewers` | native | native | native | native | native |
 | `requestedReviewers` | native | native | native | native | native |
-| `requiredReviewers` | native | not built ([#2522](https://github.com/CedarLoom/cedarloom/issues/2522)) | host lacks | host lacks | not built ([#2522](https://github.com/CedarLoom/cedarloom/issues/2522)) |
+| `requiredReviewers` | native | native | host lacks | host lacks | native |
 | `rerunFailed` | native | native | native | native | native |
 | `resolveThread` | native | native | native | native | native |
 | `reviewComments` | native | native | native | native | native |
@@ -105,7 +105,6 @@ Each cell says how the provider supports the row:
 
 - `activeWorkflows` on GitLab: emulated, a project's pipeline counts as its one workflow.
 - `alerts` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, no security alert API.
-- `alerts` on Azure DevOps ([docs](https://learn.microsoft.com/en-us/rest/api/azure/devops/advancedsecurity/alerts/list?view=azure-devops-rest-7.2)): not built, Advanced Security (an add-on) lists alerts, [#2523](https://github.com/CedarLoom/cedarloom/issues/2523).
 - `commitVerifications` on Azure DevOps: host lacks, no commit signature verification; each commit reads unverified (unverified).
 - `dequeuePullRequest` on GitLab ([docs](https://docs.gitlab.com/api/merge_trains/)): not built, merge trains (Premium) drop a merge request by API, [#2519](https://github.com/CedarLoom/cedarloom/issues/2519).
 - `dequeuePullRequest` on Gitea ([docs](https://gitea.com/swagger.v1.json)): not built, Gitea 29.0 (unreleased) adds a merge queue API, [#2519](https://github.com/CedarLoom/cedarloom/issues/2519).
@@ -122,9 +121,7 @@ Each cell says how the provider supports the row:
 - `rateLimits` on GitLab: host lacks, limits come in response headers alone; a 429 answer holds the calls.
 - `rateLimits` on Gitea, Forgejo: host lacks, no rate limit endpoint; a 429 answer holds the calls.
 - `rateLimits` on Azure DevOps: emulated, from the rate limit headers of earlier answers.
-- `requiredReviewers` on GitLab ([docs](https://docs.gitlab.com/user/project/codeowners/)): not built, Code Owners approval on a protected branch (Premium), [#2522](https://github.com/CedarLoom/cedarloom/issues/2522).
 - `requiredReviewers` on Gitea ([docs](https://docs.gitea.com/usage/code-owners)), Forgejo ([docs](https://docs.gitea.com/usage/code-owners)): host lacks, CODEOWNERS requests reviews and requires none.
-- `requiredReviewers` on Azure DevOps ([docs](https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops)): not built, the automatically included reviewers policy takes path filters, [#2522](https://github.com/CedarLoom/cedarloom/issues/2522).
 - `teamSlug` on Azure DevOps: emulated, a team's id stands for its slug.
 - `testMerge` on Gitea, Forgejo: host lacks, no test merge commit of an open pull request (unverified).
 
