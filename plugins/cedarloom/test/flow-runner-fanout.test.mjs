@@ -365,7 +365,7 @@ if (args[0] === 'start') {
     poll();
     const review = step('review'), looked = work(review);
     const at = { headSha: built, treeSha: git(tree, 'rev-parse', 'HEAD^{tree}'), baseSha: git(tree, 'merge-base', 'HEAD', 'refs/remotes/origin/main'), ruleHash: ruleHashOf('routine', resolveConfig({ project: tree, repo: 'o/r' }).flow.gates.routine) };
-    // A provider's start in the run's worktree keeps the verdicts file out of its changes, as plain.mts EXCLUDED does.
+    // A provider's start in the run's worktree keeps the verdicts file out of its changes, as worker-files.mts EXCLUDED does.
     if (looked === tree) appendFileSync(git(tree, 'rev-parse', '--path-format=absolute', '--git-path', 'info/exclude'), `/${VERDICTS}\n`);
     mkdirSync(join(looked, '.cedarloom'), { recursive: true });
     writeFileSync(join(looked, VERDICTS), ['a', 'b'].map((reviewer) => JSON.stringify({ at: new Date().toISOString(), reviewer, round: 0, verdict: 'pass', ...at, findings: { blocking: 0, important: 0, minor: 0 } })).join('\n') + '\n');
