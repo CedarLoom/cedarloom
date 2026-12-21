@@ -291,7 +291,7 @@ test('status runs: each run of the last 7 days from its start line to its first 
     '2026-12-17T11:00:10.000Z error started',
     '2026-12-17T12:00:00.000Z error ended: uncaught exception: x after 5 s failed after 60 min, 0 workers alive',
     '2026-12-17T12:00:00.100Z error watcher ended: exit code 7 after 60 min, 0 workers alive, restart in 20 s',
-    '2026-12-17T12:00:20.000Z started',
+    '2026-12-17T12:00:20.000Z error started',
   ].join('\n');
   assert.deepEqual(runsOf(log, Date.parse('2026-12-18T12:00:00.000Z'), true), [
     { start: '2026-12-17T10:00:00.000Z', end: '2026-12-17T11:00:00.000Z', cause: 'signal SIGKILL', planned: false },
