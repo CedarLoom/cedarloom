@@ -180,11 +180,12 @@ export function resolveSkillFile(skillName: string, opts: ResolveOptions = {}): 
 }
 
 // A script of an installed skill (skills/<skill>/scripts/<script>), or null when the skills are not installed or hold no such script.
-// Node runs none of the .mts files under node_modules, so only a host plugin install or CEDARLOOM_SKILLS_DIR (tests point it at a copy) runs.
+// Node runs no .mts file under node_modules (by the real path), where OpenCode has the package: there the script is the .mjs the package ships beside it.
 export function skillScript(skill: string, script: string, opts: ResolveOptions = {}): string | null {
   const file = resolveSkillFile(skill, opts);
-  if (file === null || file.split(sep).includes('node_modules')) return null;
-  const path = join(dirname(file), 'scripts', script);
+  if (file === null) return null;
+  const name = realpathSync(file).split(sep).includes('node_modules') ? script.replace(/\.mts$/, '.mjs') : script;
+  const path = join(dirname(file), 'scripts', name);
   return statSync(path, { throwIfNoEntry: false })?.isFile() ? path : null;
 }
 
