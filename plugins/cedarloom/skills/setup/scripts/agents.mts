@@ -13,13 +13,15 @@ import { fileURLToPath } from 'node:url';
 import { program } from '../../../core/git.mts';
 import { AGENTS, agent, rank, type Agent } from '../../../providers/agent/contract.mts';
 import { cswapRoom } from '../../../providers/accounts/cswap.mts';
-import { GRADES, listedModels, resolveConfig } from '../../../core/config.mts';
+import { GRADES, listedModels, resolveConfig, withEffort } from '../../../core/config.mts';
 import { help } from '../../../core/help.mts';
 
 // size and bench: a build candidate for the issues of one size, with the bench run that chose it.
 type Candidate = { agent: string; model: string; effort?: string; size?: string; bench?: string };
 type Grade = (typeof GRADES)[number];
-type Value = Grade | Candidate[];
+// A role's grade, with an effort or an effort range where it names one.
+type Spec = { grade: Grade; effort: string | [string, string] };
+type Value = Grade | Spec | Candidate[];
 type Reviewer = Value | { command: string };
 // The monitor roles; propose() takes those its caller gives.
 const MONITOR_ROLES = ['judge', 'improve', 'analyze'] as const;
@@ -29,7 +31,10 @@ type Table = Partial<Record<string, Record<Grade, { model: string; effort?: stri
 
 const described = (c: Candidate) => [c.agent, c.model, c.effort].filter(Boolean).join(' ');
 const plain = ({ agent, model, effort }: { agent: string; model: string; effort?: string | undefined }): Candidate => (effort === undefined ? { agent, model } : { agent, model, effort });
-const isGrade = (v: unknown): v is Grade => GRADES.includes(v as Grade);
+const isGrade = (v: unknown): v is Grade | Spec => GRADES.includes(v as Grade) || (typeof v === 'object' && v !== null && !Array.isArray(v) && 'grade' in v);
+const gradeName = (v: Grade | Spec) => (typeof v === 'string' ? v : v.grade);
+// The effort a role starts at: its spec's, or the low end of its range.
+const startEffort = (v: Grade | Spec) => (typeof v === 'string' ? undefined : [v.effort].flat()[0]);
 // A grade's rows on agent as candidates: Antigravity's and OpenCode's list, else its one row.
 const rows = (agent: string, grade: Grade, table: Table) => {
   const found = table[agent]?.[grade];
@@ -49,8 +54,9 @@ const balanced = (v: Value, agents: string[], table: Table): Value => (isGrade(v
 // A list gains no OpenCode row: its open models get their route only when a grade runs them.
 function strict(v: Value, agents: string[], table: Table): Candidate[] {
   const list = isGrade(v) ? [] : v;
-  const grade = isGrade(v) ? v : gradeOf(v, table);
-  return grade ? [...list, ...agents.filter((h) => h !== 'opencode' && !list.some((c) => c.agent === h && c.size === undefined)).flatMap((h) => rows(h, grade, table))] : list;
+  const grade = isGrade(v) ? gradeName(v) : gradeOf(v, table);
+  const effort = isGrade(v) ? startEffort(v) : undefined;
+  return grade ? [...list, ...agents.filter((h) => h !== 'opencode' && !list.some((c) => c.agent === h && c.size === undefined)).flatMap((h) => rows(h, grade, table).map((c) => (effort ? withEffort(c as Candidate & { agent: Agent }, effort) : c)))] : list;
 }
 
 // The proposed roles of a mode; command reviewers stay, and a reviewer equal to an earlier one merges with it on reload, so it drops.
@@ -115,7 +121,7 @@ function main() {
   // The user layer over the defaults: the roles setup writes, without a repository's layers.
   const config = resolveConfig({ project: null, skipProject: true });
   const { models: resolved, grades } = config;
-  const value = (r: { grade?: Grade; candidates: Candidate[]; sized?: (Candidate & { size: string; bench: string })[] }): Value => r.grade ?? [...r.candidates.map(plain), ...(r.sized ?? []).map((c) => ({ ...plain(c), size: c.size, bench: c.bench }))];
+  const value = (r: { grade?: Grade; effort?: { low: string; high: string }; candidates: Candidate[]; sized?: (Candidate & { size: string; bench: string })[] }): Value => (r.grade && r.effort ? { grade: r.grade, effort: r.effort.low === r.effort.high ? r.effort.low : [r.effort.low, r.effort.high] } : r.grade) ?? [...r.candidates.map(plain), ...(r.sized ?? []).map((c) => ({ ...plain(c), size: c.size, bench: c.bench }))];
   const monitor = Object.fromEntries(MONITOR_ROLES.map((role) => [role, value(resolved[role])]));
   const current: Models = { build: value(resolved.build), review: resolved.review.map((r) => ('command' in r ? { command: r.command } : value(r))), light: value(resolved.light), ...monitor };
   const notProposed: string[] = [];
@@ -141,7 +147,7 @@ function main() {
     return { mode, models, doc: { ...(withAgents ? { agents } : {}), ...(Object.keys(written).length ? { models: written } : {}) } };
   });
 
-  const shown = (v: Value) => (isGrade(v) ? [`${v}: ${agents.flatMap((h) => (h === 'opencode' ? [`opencode, the first of its ${v} open models a route takes`] : rows(h, v, grades).map(described))).join(', ')}`] : v.map((c, i) => `${i + 1} ${described(c)}`));
+  const shown = (v: Value) => (isGrade(v) ? [`${gradeName(v)}${typeof v === 'string' ? '' : ` at ${[v.effort].flat().join(' to ')}`}: ${agents.flatMap((h) => (h === 'opencode' ? [`opencode, the first of its ${gradeName(v)} open models a route takes`] : rows(h, gradeName(v), grades).map((c) => described(c.effort !== undefined ? { ...c, effort: startEffort(v) ?? c.effort } : c)))).join(', ')}`] : v.map((c, i) => `${i + 1} ${described(c)}`));
   for (const { mode, models, doc } of modes) {
     lines.push('', mode === 'balanced' ? `Proposed roles, balanced: each role a grade, its rows on each agent; a run goes to the agent whose room resets soonest, ties in this order: ${agents.join(', ')}` : 'Proposed roles, strict: each role a candidate list, first with room wins');
     const role = (name: string, v: Value) => shown(v).forEach((line, i) => lines.push(` ${(i ? '' : name).padEnd(10)}${line}`));

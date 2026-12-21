@@ -24,7 +24,7 @@ This supersedes the rule of 0001 that no app ships. The rest of 0001 holds: the 
 - A new tool joins through one manifest and one approval, with no CedarLoom code change.
 - An extension cannot change a watcher decision: its checks add holds and findings at flow points only.
 - The owner reviews code once per commit; an update that changes the code asks again.
-- Approved extensions carry outside agent plugins and session providers (`<extension id>/<provider>`), while `accounts` providers cover account usage.
+- Approved extensions carry outside agent plugins and session and notify providers (`<extension id>/<provider>`), each checked against the schemas CedarLoom holds for its capability, while `accounts` providers cover account usage.
 
 ## Rejected options
 

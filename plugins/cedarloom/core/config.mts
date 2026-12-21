@@ -217,6 +217,8 @@ const isAppSource = (v: unknown): v is AppSource => isObject(v) && Object.keys(v
 // Whether v is notify.command: a program by its absolute path and its arguments, run with no shell. The error for it never shows v,
 // which may hold a webhook's secret.
 export const isNotifyCommand = (v: unknown): v is string[] => isStrings(v) && (v as string[])[0]?.startsWith('/') === true;
+// Whether v is notify.providers: notify providers of approved extensions, each <extension id>/<provider> once.
+export const isNotifyProviders = (v: unknown): v is string[] => Array.isArray(v) && v.every((p) => typeof p === 'string' && EXTENSION_PROVIDER.test(p)) && new Set(v).size === v.length;
 // A GitHub user or organization login.
 export const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 // A workflow file name as gh workflow run takes it: no folder, no leading - or ., no character a shell expands.
@@ -246,6 +248,8 @@ type Size = (typeof SIZES)[number];
 type Sized = Candidate & { size: Size; bench: string };
 export type Grade = (typeof GRADES)[number];
 type Row = { model: string; effort?: string };
+// A role's effort as its grade names it: a step starts at low and moves one effort up, to high at most; low and high are equal for one effort.
+export type EffortRange = { low: string; high: string };
 // Per agent, each grade's model and effort. Antigravity's grade lists its models instead, each a candidate of its own that a pick scores
 // against its own quota group of `agy usage`. OpenCode's lists open models, each by its Hugging Face repo id, which a pick runs on the
 // route it finds (rowsOn).
@@ -257,7 +261,7 @@ type Layer = 'default' | 'user' | 'owner' | 'local' | 'project';
 // issue size each, kept out of candidates (buildFor).
 // byRisk: true when this role came from a per-risk-level map (models.build.<risk>, models.review.<risk>, models.verify.<risk>).
 // shadowed: a reviewer a later layer (owner, local or project) sets too, which the list keeps once.
-type Role = { grade?: Grade; candidates: Candidate[]; layer: Layer; sized?: Sized[]; byRisk?: true; shadowed?: true };
+type Role = { grade?: Grade; effort?: EffortRange; candidates: Candidate[]; layer: Layer; sized?: Sized[]; byRisk?: true; shadowed?: true };
 // One reviewer as resolved: a grade or candidate list, or a command with its run line: a shell line that pipes review.txt of the
 // folder it runs in into sh -c, so a $(cat) in the command reads the brief and never the session's terminal. Without the file the
 // line exits 1 before the command runs, so a reviewer never reviews an empty brief.
@@ -421,18 +425,41 @@ function unknownKeys(value: unknown, path: string, allowed: string[], ignored?: 
 }
 
 const isGrade = (v: unknown): v is Grade => GRADES.includes(v as Grade);
+// A role names its grade alone, or with an effort or an effort range: { "grade": "frontier", "effort": ["medium", "high"] }.
+type GradeEffort = { grade: Grade; effort: string | [string, string] };
+const isSpec = (v: unknown): v is GradeEffort => isObject(v) && 'grade' in v;
+const isGraded = (v: unknown): v is Grade | GradeEffort => isGrade(v) || isSpec(v);
+const gradeOf = (v: Grade | GradeEffort): Grade => (isGrade(v) ? v : v.grade);
+const rangeOf = (v: Grade | GradeEffort): EffortRange | undefined => {
+  if (isGrade(v)) return undefined;
+  const [low = '', high = low] = [v.effort].flat();
+  return { low, high };
+};
 const GRADE_RULE = `a grade (${GRADES.join(', ')})`;
+
+// The errors of a role's grade at path: a grade, or { grade, effort } whose effort is one of EFFORTS or a range [low, high], low first.
+function specErrors(value: Grade | GradeEffort, path: string): string[] {
+  if (isGrade(value)) return [];
+  const bad = unknownKeys(value, path, ['grade', 'effort']);
+  if (bad.length) return bad;
+  const { grade, effort } = value as Record<string, unknown>;
+  const found = isGrade(grade) ? [] : [`${path}.grade: must be one of ${GRADES.join(', ')}`];
+  const named = (e: unknown) => EFFORTS.includes(e as string);
+  if (!Array.isArray(effort)) return named(effort) ? found : [...found, `${path}.effort: must be one of ${EFFORTS.join(', ')}, or a range [low, high] of them`];
+  if (effort.length !== 2 || !effort.every(named)) return [...found, `${path}.effort: a range is [low, high], each one of ${EFFORTS.join(', ')}`];
+  return EFFORTS.indexOf(effort[0] as string) > EFFORTS.indexOf(effort[1] as string) ? [...found, `${path}.effort: the range ${effort.join(' to ')} is inverted, name the lower effort first`] : found;
+}
 
 // The errors of a review role at path: a grade, or a non-empty list of reviewers, each a grade, a candidate list or { command }. A
 // project config adds Claude reviewers only, so a cloned repository neither runs a command nor sends code to an agent the owner did not
 // choose.
 function reviewErrors(value: unknown, path: string, inProject: boolean, ignored?: string[]): string[] {
-  if (isGrade(value)) return [];
+  if (isGraded(value)) return specErrors(value, path);
   if (!Array.isArray(value) || !value.length) return [`${path}: must be ${GRADE_RULE} or a non-empty list of reviewers, each a grade, a candidate list or { command }`];
   const found: string[] = [];
   for (const [i, entry] of value.entries()) {
     const at = `${path}[${i}]`;
-    if (isGrade(entry)) continue;
+    if (isGraded(entry)) { found.push(...specErrors(entry, at)); continue; }
     if (Array.isArray(entry)) { found.push(...candidateErrors(entry, at, inProject, ignored)); continue; }
     if (!isObject(entry) || entry['command'] === undefined) { found.push(`${at}: must be ${GRADE_RULE}, a candidate list or { command }`); continue; }
     found.push(...unknownKeys(entry, at, ['command']));
@@ -508,7 +535,7 @@ function singleCandidateErrors(value: unknown, path: string, inProject: boolean,
 // elevated, critical), at least one present, and each entry passes checkEntry. A bare candidate object ({ agent, model }) falls
 // through to checkEntry so the error names the expected grade or list form.
 function riskRoleErrors(value: unknown, path: string, ignored: string[] | undefined, checkEntry: (entry: unknown, at: string) => string[]): string[] {
-  if (!isObject(value)) return checkEntry(value, path);
+  if (!isObject(value) || isSpec(value)) return checkEntry(value, path);
   const present = entries(value).filter(([k]) => (RISKS as readonly string[]).includes(k));
   if (!present.length && ('agent' in value || 'model' in value)) return checkEntry(value, path);
   const bad = unknownKeys(value, path, [...RISKS], ignored);
@@ -522,9 +549,9 @@ function modelErrors(models: unknown, path: string, inProject = false, ignored?:
   const found = unknownKeys(models, path, [...ROLES], ignored);
   if (!isObject(models)) return found;
   if (models['review'] !== undefined) found.push(...riskRoleErrors(models['review'], `${path}.review`, ignored, (e, at) => reviewErrors(e, at, inProject, ignored)));
-  if (models['build'] !== undefined) found.push(...riskRoleErrors(models['build'], `${path}.build`, ignored, (e, at) => (isGrade(e) ? [] : candidateErrors(e, at, inProject, ignored, true, true))));
-  if (models['verify'] !== undefined) found.push(...riskRoleErrors(models['verify'], `${path}.verify`, ignored, (e, at) => (isGrade(e) ? [] : candidateErrors(e, at, inProject, ignored, true, false))));
-  for (const role of LIST_ROLES.filter((r) => r !== 'build')) if (models[role] !== undefined && !isGrade(models[role])) found.push(...candidateErrors(models[role], `${path}.${role}`, inProject, ignored, true, false));
+  if (models['build'] !== undefined) found.push(...riskRoleErrors(models['build'], `${path}.build`, ignored, (e, at) => (isGraded(e) ? specErrors(e, at) : candidateErrors(e, at, inProject, ignored, true, true))));
+  if (models['verify'] !== undefined) found.push(...riskRoleErrors(models['verify'], `${path}.verify`, ignored, (e, at) => (isGraded(e) ? specErrors(e, at) : candidateErrors(e, at, inProject, ignored, true, false))));
+  for (const role of LIST_ROLES.filter((r) => r !== 'build')) if (models[role] !== undefined) found.push(...(isGraded(models[role]) ? specErrors(models[role], `${path}.${role}`) : candidateErrors(models[role], `${path}.${role}`, inProject, ignored, true, false)));
   if (models['fableFallback'] !== undefined) {
     if (inProject) found.push(`${path}.fableFallback: a project config may not set it, as it spends this machine's usage; set it in the user or local config`);
     else if (models['fableFallback'] !== 'wait') found.push(...singleCandidateErrors(models['fableFallback'], `${path}.fableFallback`, false, ignored));
@@ -610,11 +637,11 @@ function candidatesOf(models: unknown, path: string): [string, Candidate][] {
   };
   for (const role of ['build', 'verify'] as const) {
     const v = section[role];
-    if (isObject(v)) for (const [risk, entry] of entries(v)) pushList(`${path}.${role}.${risk}`, entry);
+    if (isObject(v) && !isSpec(v)) for (const [risk, entry] of entries(v)) pushList(`${path}.${role}.${risk}`, entry);
     else pushList(`${path}.${role}`, v);
   }
   const rev = section['review'];
-  if (isObject(rev)) for (const [risk, entry] of entries(rev)) pushReview(`${path}.review.${risk}`, entry);
+  if (isObject(rev) && !isSpec(rev)) for (const [risk, entry] of entries(rev)) pushReview(`${path}.review.${risk}`, entry);
   else pushReview(`${path}.review`, rev);
   for (const role of LIST_ROLES.filter((r) => r !== 'build')) pushList(`${path}.${role}`, section[role]);
   if (isObject(section['fableFallback'])) out.push([`${path}.fableFallback`, section['fableFallback'] as Candidate]);
@@ -962,7 +989,7 @@ type AnswerRow = Record<Risk, Answer>;
 export type Answers = Record<Action, AnswerRow>;
 // The match fields of each action whose row scopes it by allow and block lists: a list entry is an object of one or more of them, each a
 // glob; it matches a thing that matches every field it names.
-const MATCH_FIELDS = { dependencies: ['package'], configEdits: ['key'], dispatch: ['workflow'], ready: ['repo', 'label'] } as const;
+const MATCH_FIELDS = { dependencies: ['package'], configEdits: ['key'], dispatch: ['workflow'], release: ['tag'], ready: ['repo', 'label'] } as const;
 export type Scoped = keyof typeof MATCH_FIELDS;
 const SCOPED = Object.keys(MATCH_FIELDS) as Scoped[];
 type Match = Record<string, string>;
@@ -1270,12 +1297,13 @@ function userErrors(doc: unknown): string[] {
   if (doc['containerEngine'] !== undefined && !CONTAINER_SANDBOXES.includes(doc['containerEngine'] as string)) found.push(`containerEngine: must be ${CONTAINER_SANDBOXES.map((e) => `"${e}"`).join(' or ')}, the engines the machine checks know`);
   const notify = doc['notify'];
   if (notify !== undefined) {
-    const bad = unknownKeys(notify, 'notify', ['ntfy', 'heartbeat', 'command']);
+    const bad = unknownKeys(notify, 'notify', ['ntfy', 'heartbeat', 'command', 'providers']);
     if (bad.length || !isObject(notify)) found.push(...bad);
     else {
       if (notify['ntfy'] !== undefined && !secretUrl(notify['ntfy'])) found.push('notify.ntfy: must be the https URL of an ntfy topic, as https://ntfy.sh/<topic>');
       if (notify['heartbeat'] !== undefined && !secretUrl(notify['heartbeat'])) found.push('notify.heartbeat: must be the https ping URL of a heartbeat check, as https://hc-ping.com/<uuid>');
       if (notify['command'] !== undefined && !isNotifyCommand(notify['command'])) found.push('notify.command: must be a list of non-empty strings, the absolute path of the program first');
+      if (notify['providers'] !== undefined && !isNotifyProviders(notify['providers'])) found.push('notify.providers: must be a list of <extension id>/<provider>, each once');
     }
   }
   const watch = doc['watch'];
@@ -1737,7 +1765,7 @@ export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agent
     const most = Math.max(...known.map((c) => room(c) as number));
     return known.find((c) => room(c) === most) ?? available[0];
   }
-  const own = rowsOn(grades, agent, r.grade, routes).map((c) => candidate(c));
+  const own = rowsOn(grades, agent, r.grade, routes).map((c) => candidate(r.effort ? withEffort(c, r.effort.low) : c));
   const all = [...own, ...r.candidates.filter((c) => c.agent !== agent && c.run)];
   const [first, ...others] = all.filter(runs);
   if (!first) return all.length ? null : undefined;
@@ -1758,6 +1786,20 @@ export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agent
 export function buildFor<R extends { sized?: { size: string }[] }>(build: R, size: string | null): R | { candidates: NonNullable<R['sized']> } {
   const own = (build.sized ?? []).filter((c) => c.size === size) as NonNullable<R['sized']>;
   return own.length ? { candidates: own } : build;
+}
+
+// A grade's candidate at an effort, on an agent that takes one: Codex has no max and takes its highest. Antigravity's and OpenCode's models
+// carry the effort in their name, so a role's effort leaves them as they are.
+export const withEffort = (c: Candidate, effort: string): Candidate =>
+  c.agent === 'claude' ? { ...c, effort } : c.agent === 'codex' ? { ...c, effort: CODEX_EFFORTS.includes(effort) ? effort : CODEX_EFFORTS.at(-1)! } : c;
+
+// A role's candidates one effort above the low end of its range, to the high end at most, where up; the role's own otherwise or where it names
+// no range.
+export function candidatesAt(role: { effort?: EffortRange; candidates: Candidate[] }, up: boolean): Candidate[] {
+  const { effort, candidates } = role;
+  if (!up || !effort) return candidates;
+  const next = EFFORTS[Math.min(EFFORTS.indexOf(effort.low) + 1, EFFORTS.indexOf(effort.high))] ?? effort.high;
+  return candidates.map((c) => (c.effort === withEffort(c, effort.low).effort ? withEffort(c, next) : c));
 }
 
 // A checked candidate as resolved; a reviewer's candidate gets its agent's run line, where the agent has one.
@@ -1782,8 +1824,8 @@ const sameReviewer = (a: Reviewer, b: Reviewer, agents: Agent[], grades: Grades)
 // and a repo layer adds reviewers, each once, never removing one. verifier, the Claude candidate of the verifier and the critical
 // recheck, is the strongest Claude candidate of the reviewers, the default's counting too while only the project config names one,
 // so that file can raise it, never lower it. For the same reason merge is on only where the
-// user or local layer turns it on and no layer turns it off; sensitivePaths and generated add up over the layers, alerts.enabled, alerts.fix and
-// resumeOnReply are on only while no layer turns them off, and a project limit only lowers. trustedAuthors adds up over
+// user or local layer turns it on and no layer turns it off; sensitivePaths and generated add up over the layers, alerts.enabled and
+// resumeOnReply are on only while no layer turns them off, alerts.fix is on only where the user, owner or local layer turns it on and no layer turns it off, and a project limit only lowers. trustedAuthors adds up over
 // the layers too, so a repo layer adds logins and never drops the user config's; so does dispatchWorkflows, which only the user and
 // local config set. Each feature, mode, daysKept and each field of scoring and bench come from the last
 // layer that sets them; monitor comes from the user config alone. priority: the project config's, which only lowers the watch entry's (order.mts priorityOf), else null. needsHuman: never where the user config sets it, else the level of the repository repo names, its watch entry's
@@ -1809,14 +1851,17 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const grades = gradeTable(found[0]?.settings['grades'] as Grades, user['grades']);
   // A checked grade or candidate list as resolved: a grade names its rows on each agent; a reviewer's candidate gets its agent's run line;
   // a build candidate with a size goes to sized. Another role's size is a project config's ignored key (modelErrors).
-  const resolved = (value: Grade | (Candidate & Partial<Sized>)[], layer: Layer, reviews = false, build = false): Role => {
-    if (isGrade(value)) return { grade: value, candidates: graded(value, agents, grades).map((c) => candidate(c, reviews)), layer };
+  const resolved = (value: Grade | GradeEffort | (Candidate & Partial<Sized>)[], layer: Layer, reviews = false, build = false): Role => {
+    if (isGraded(value)) {
+      const effort = rangeOf(value);
+      return { grade: gradeOf(value), ...(effort ? { effort } : {}), candidates: graded(gradeOf(value), agents, grades).map((c) => candidate(effort ? withEffort(c, effort.low) : c, reviews)), layer };
+    }
     const sized = build ? value.flatMap((c) => (c.size === undefined ? [] : [{ ...candidate(c), size: c.size, bench: c.bench as string }])) : [];
     // A project config's Claude candidate gets no run line, so on another agent's session a cloned repository never spawns claude -p.
     return { candidates: value.filter((c) => !build || c.size === undefined).map((c) => candidate(c, reviews && layer !== 'project')), layer, ...(sized.length ? { sized } : {}) };
   };
-  const reviewer = (entry: Grade | Candidate[] | { command: string }, layer: Layer): Reviewer =>
-    isGrade(entry) || Array.isArray(entry) ? resolved(entry, layer, true) : { command: entry.command, run: `test -r review.txt && cat review.txt | sh -c '${entry.command.replaceAll("'", "'\\''")}'`, layer };
+  const reviewer = (entry: Grade | GradeEffort | Candidate[] | { command: string }, layer: Layer): Reviewer =>
+    isGraded(entry) || Array.isArray(entry) ? resolved(entry, layer, true) : { command: entry.command, run: `test -r review.txt && cat review.txt | sh -c '${entry.command.replaceAll("'", "'\\''")}'`, layer };
   const label = (c: Candidate, grade?: Grade) => (grade ? `${grade} (${c.model} ${c.effort})` : `${c.model} ${c.effort}`);
   const models: Partial<Resolved['models']> = {};
   // Per role, the first Claude candidate of the last layer that names one: a layer naming another agent only keeps the floor before it.
@@ -1843,16 +1888,17 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     lowered: string[],
   ) => {
     if (raw === undefined) return;
-    const byRisk = isObject(raw);
-    const items: [Risk, Grade | (Candidate & Partial<Sized>)[], string][] = byRisk
-      ? entries(raw).filter(([k]) => (RISKS as readonly string[]).includes(k)).map(([k, v]) => [k as Risk, v as Grade | (Candidate & Partial<Sized>)[], `${at}.${roleName}.${k}`])
-      : RISKS.map((r) => [r, raw as Grade | (Candidate & Partial<Sized>)[], `${at}.${roleName}`]);
+    const byRisk = isObject(raw) && !isSpec(raw);
+    type Entry = Grade | GradeEffort | (Candidate & Partial<Sized>)[];
+    const items: [Risk, Entry, string][] = byRisk
+      ? entries(raw).filter(([k]) => (RISKS as readonly string[]).includes(k)).map(([k, v]) => [k as Risk, v as Entry, `${at}.${roleName}.${k}`])
+      : RISKS.map((r) => [r, raw as Entry, `${at}.${roleName}`]);
     const repoLayer = layer === 'owner' || layer === 'local' || layer === 'project';
     for (const [risk, value, keyPath] of items) {
       const next = resolved(value, layer, false, roleName === 'build');
       const floor = targetFloors[risk];
-      const below = !floor || !repoLayer ? [] : isGrade(value)
-        ? next.candidates.filter((c) => c.agent === 'claude' && rank(c) < rank(floor.c)).map((c) => `${keyPath} is ${label(c, value)}, below ${floor.name} from the ${floor.layer} layer`)
+      const below = !floor || !repoLayer ? [] : isGraded(value)
+        ? next.candidates.filter((c) => c.agent === 'claude' && rank(c) < rank(floor.c)).map((c) => `${keyPath} is ${label(c, gradeOf(value))}, below ${floor.name} from the ${floor.layer} layer`)
         : value.flatMap((c, i) => (c.agent === 'claude' && rank(c) < rank(floor.c) ? [`${keyPath}[${i}] is ${label(c)}, below ${floor.name} from the ${floor.layer} layer`] : []));
       if (below.length) {
         if (byRisk || risk === 'critical') lowered.push(...below);
@@ -1868,14 +1914,15 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     const sec = section as Record<string, unknown>;
     const listed = sec['review'];
     if (listed !== undefined) {
-      const byRisk = isObject(listed);
-      const revItems: [Risk, Grade | (Grade | Candidate[] | { command: string })[]][] = byRisk
-        ? entries(listed).filter(([k]) => (RISKS as readonly string[]).includes(k)).map(([k, v]) => [k as Risk, v as Grade | (Grade | Candidate[] | { command: string })[]])
-        : RISKS.map((r) => [r, listed as Grade | (Grade | Candidate[] | { command: string })[]]);
+      const byRisk = isObject(listed) && !isSpec(listed);
+      type Listed = Grade | GradeEffort | (Grade | GradeEffort | Candidate[] | { command: string })[];
+      const revItems: [Risk, Listed][] = byRisk
+        ? entries(listed).filter(([k]) => (RISKS as readonly string[]).includes(k)).map(([k, v]) => [k as Risk, v as Listed])
+        : RISKS.map((r) => [r, listed as Listed]);
       for (const [risk, value] of revItems) {
         const list = reviewLevels[risk];
         if (layer === 'default' || layer === 'user') list.length = 0;
-        for (const r of (isGrade(value) ? [value] : value).map((e) => {
+        for (const r of (Array.isArray(value) ? value : [value]).map((e) => {
           const item = reviewer(e, layer);
           return byRisk ? { ...item, byRisk: true as const } : item;
         })) {
@@ -1890,13 +1937,13 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     applyListRole(buildLevels, buildFloors, 'build', sec['build'], layer, at, lowered);
     applyListRole(verifyLevels, verifyFloors, 'verify', sec['verify'], layer, at, lowered);
     for (const role of LIST_ROLES.filter((r) => r !== 'build')) {
-      const value = (section as Partial<Record<ListRole, Grade | Candidate[]>>)[role];
+      const value = (section as Partial<Record<ListRole, Grade | GradeEffort | Candidate[]>>)[role];
       if (!value) continue;
       const next = resolved(value, layer, false, false);
       const floor = floors[role];
       const repoLayer = layer === 'owner' || layer === 'local' || layer === 'project';
-      const below = !floor || !repoLayer ? [] : isGrade(value)
-        ? next.candidates.filter((c) => c.agent === 'claude' && rank(c) < rank(floor.c)).map((c) => `${at}.${role} is ${label(c, value)}, below ${floor.name} from the ${floor.layer} layer`)
+      const below = !floor || !repoLayer ? [] : isGraded(value)
+        ? next.candidates.filter((c) => c.agent === 'claude' && rank(c) < rank(floor.c)).map((c) => `${at}.${role} is ${label(c, gradeOf(value))}, below ${floor.name} from the ${floor.layer} layer`)
         : value.flatMap((c, i) => (c.agent === 'claude' && rank(c) < rank(floor.c) ? [`${at}.${role}[${i}] is ${label(c)}, below ${floor.name} from the ${floor.layer} layer`] : []));
       if (below.length) { lowered.push(...below); continue; }
       // The project config names no other agent itself, so the owner's candidates before it on the agents its value leaves out stay after its own.
@@ -1978,6 +2025,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const triggerLayer = new Map<string, TriggerLayer>();
   const triggerPath = new Map<string, string>();
   const triggerSources: [string, Layer][] = Object.keys(mergedTriggers).map((name) => [`flow.triggers.${name}`, 'default']);
+  const triggerEnabledSources: [string, Layer][] = Object.keys(mergedTriggers).map((name) => [`flow.triggers.${name}.enabled`, 'default']);
   const defaultsSwitched = new Set<string>();
   for (const { layer, path, settings } of found) {
     if (layer === 'default') continue;
@@ -1993,6 +2041,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
         triggerLayer.set(name, layer);
         triggerPath.set(name, path);
         triggerSources.push([`flow.triggers.${name}`, layer]);
+        if (isObject(raw[name]) && typeof raw[name]['enabled'] === 'boolean') triggerEnabledSources.push([`flow.triggers.${name}.enabled`, layer]);
       }
     }
   }
@@ -2058,7 +2107,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     fix: Object.fromEntries(RISKS.map((r) => [r, found.every(({ settings }) => (settings['reviewBots'] as { fix?: Partial<Record<Risk, boolean>> } | undefined)?.fix?.[r] !== false)])) as Record<Risk, boolean>,
   };
   const dispatchWorkflows = [...new Set(found.flatMap(({ settings }) => (settings['dispatchWorkflows'] as string[] | undefined) ?? []))];
-  const alerts = { enabled: switched(['alerts', 'enabled'], true), fix: switched(['alerts', 'fix'], true) };
+  const alerts = { enabled: switched(['alerts', 'enabled'], true), fix: switched(['alerts', 'fix'], false) };
   const resumeOnReply = found.every(({ settings }) => settings['resumeOnReply'] !== false);
   // The layer that decides each key, as it resolves: a switch any layer turns off names the first layer turning it off, merge the
   // last user or local layer turning it on, a list the last layer adding to it, any other key the last layer that sets it (an object
@@ -2105,7 +2154,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const defaultSession = (user['session'] as string | undefined) ?? 'plain';
   const session = repo ? sessionOf(watch, repo, defaultSession) : defaultSession;
   const sessionSource: [string, Layer][] = repo && session !== defaultSession ? [['session', 'user']] : [];
-  const sources = Object.fromEntries([...SOURCE_KEYS.map((key) => [key, sourceOf(key)]), ...limitSources, ...askSource, ...sessionSource, ...triggerSources]);
+  const sources = Object.fromEntries([...SOURCE_KEYS.map((key) => [key, sourceOf(key)]), ...limitSources, ...askSource, ...sessionSource, ...triggerSources, ...triggerEnabledSources]);
   const daysKept = (found.findLast(({ settings }) => settings['daysKept'] !== undefined)?.settings['daysKept'] as number | undefined) ?? DAYS_KEPT;
   const providers = Object.fromEntries(HOSTED.map((c) => [c, (found.findLast(({ settings }) => isObject(settings['providers']) && settings['providers'][c] !== undefined)?.settings['providers'] as Record<Hosted, string> | undefined)?.[c] ?? 'github'])) as Record<Hosted, string>;
   return {
@@ -2200,7 +2249,7 @@ export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 
   const routed: Routes = () => (found ??= routes([...new Set(GRADES.flatMap((g) => (result.grades.opencode?.[g] ?? []).map((r) => r.model)))]));
   // A role's model on agent, without reading usage: a grade's first row there (rowsOn), else a list's first candidate there.
   const onAgent = (r: Role) => {
-    const [c] = r.grade === undefined ? r.candidates.filter((c) => c.agent === agent) : rowsOn(result.grades, agent, r.grade, routed);
+    const [c] = r.grade === undefined ? r.candidates.filter((c) => c.agent === agent) : rowsOn(result.grades, agent, r.grade, routed).map((c) => (r.effort ? withEffort(c, r.effort.low) : c));
     return c ? modelOf(c) : fallback;
   };
   const readings = new Map<string, AgentUsage>();
@@ -2437,10 +2486,73 @@ function agentModelsOf(defaults: Grades, lists?: Map<Agent, string[] | undefined
 // The --json object of a resolved config.
 function printedOf(result: Resolved, repo: string | undefined, lists?: Map<Agent, string[] | undefined>) {
   const instructions = instructionLayers(result.features, process.env, repo);
-  // featureDetails: each feature's value, default, the layer that set it, whether it calls a model, and its parts (FEATURES), each
-  // with its key, value, default and layer.
-  const partOf = (key: string) => ({ key, value: key.split('.').reduce<unknown>((o, k) => (isObject(o) ? o[k] : undefined), result) === true, default: false, layer: result.sources[key] });
-  const featureDetails = Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => [key, { value: result.features[key as keyof Features], default: f.default, layer: result.sources[`features.${key}`], model: f.model, parts: ('parts' in f ? f.parts : []).map(partOf) }]));
+  // featureDetails: each feature's config key (null when only its parts switch), value, default, the layer that set it, whether it
+  // calls a model, the scopes it may be set in, any project-layer direction rule, and its parts (the automatic runs under it).
+  type Scope = Exclude<Layer, 'default'>;
+  type ProjectRule = 'on-only' | 'off-only' | null;
+  const USER_SCOPE: Scope[] = ['user'];
+  const OWNER_SCOPES: Scope[] = ['user', 'owner', 'local'];
+  const ALL_SCOPES: Scope[] = ['user', 'owner', 'local', 'project'];
+  const partOf = (key: string, scopes: Scope[], project: ProjectRule) => ({
+    key,
+    value: key.split('.').reduce<unknown>((o, k) => (isObject(o) ? o[k] : undefined), result) === true,
+    default: false,
+    layer: result.sources[key] ?? 'default',
+    model: true,
+    scopes,
+    project,
+    offWins: OFF_WINS.includes(key),
+  });
+  const scheduleParts = (['maintain', 'backlog', 'maintain-merges', 'backlog-merges'] as const).map((name) => ({
+    key: `flow.triggers.${name}.enabled`,
+    value: result.flow.triggers[name]?.enabled === true,
+    default: false,
+    layer: result.sources[`flow.triggers.${name}.enabled`] ?? 'default',
+    model: true,
+    scopes: ALL_SCOPES,
+    project: 'off-only' as ProjectRule,
+    offWins: false,
+  }));
+  const featureDetails = {
+    ...Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => {
+      const scopes = 'userOnly' in f ? USER_SCOPE : f.model ? OWNER_SCOPES : ALL_SCOPES;
+      const project: ProjectRule = f.model || 'userOnly' in f ? null : 'on-only';
+      return [key, { key: `features.${key}`, value: result.features[key as keyof Features], default: f.default, layer: result.sources[`features.${key}`], model: f.model, scopes, project, offWins: false, parts: ('parts' in f ? f.parts : []).map((p) => partOf(p, USER_SCOPE, null)) }];
+    })),
+    alerts: {
+      key: 'alerts.enabled',
+      value: result.alerts.enabled,
+      default: true,
+      layer: result.sources['alerts.enabled'],
+      model: false,
+      scopes: ALL_SCOPES,
+      project: 'off-only' as ProjectRule,
+      offWins: true,
+      parts: [partOf('alerts.fix', ALL_SCOPES, 'off-only')],
+    },
+    monitor: {
+      key: 'monitor.scripts',
+      value: result.monitor.scripts,
+      default: true,
+      layer: result.sources['monitor.scripts'],
+      model: false,
+      scopes: USER_SCOPE,
+      project: null as ProjectRule,
+      offWins: false,
+      parts: [partOf('monitor.analyze', USER_SCOPE, null)],
+    },
+    schedules: {
+      key: null,
+      value: scheduleParts.some((p) => p.value),
+      default: false,
+      layer: 'default' as Layer,
+      model: false,
+      scopes: [] as Scope[],
+      project: null as ProjectRule,
+      offWins: false,
+      parts: scheduleParts,
+    },
+  };
   // A credential's command shows its program alone: its arguments stay out, as in the text.
   const shownSecret = (source: Secret | null) => (source && 'command' in source ? { command: source.command[0] ?? '' } : source);
   const shownSource = (source: TokenSource | null) => (source && 'app' in source ? { app: { client: source.app.client, key: shownSecret(source.app.key) } } : shownSecret(source));
@@ -2526,15 +2638,15 @@ function main() {
   // Each candidate list in its order of preference.
   const ranked = (candidates: Candidate[]) => candidates.map(described).join(' or ');
   // A grade first, then the candidates it names.
-  const shownRole = (r: Role) => `${r.grade ? `${r.grade}: ` : ''}${ranked(r.candidates)}${(r.sized ?? []).map((c) => `; size ${c.size}: ${described(c)} (bench ${shown(c.bench)})`).join('')}`;
+  const shownRole = (r: Role) => `${r.grade ? `${r.grade}${r.effort ? ` ${r.effort.low === r.effort.high ? r.effort.low : `${r.effort.low} to ${r.effort.high}`}` : ''}: ` : ''}${ranked(r.candidates)}${(r.sized ?? []).map((c) => `; size ${c.size}: ${described(c)} (bench ${shown(c.bench)})`).join('')}`;
   console.log(`agents: ${result.agents.join(', ')}`);
   for (const role of LIST_ROLES) console.log(`${role}: ${shownRole(result.models[role])} (${result.models[role].layer})`);
   console.log(`review: ${result.models.review.map((r) => `${'candidates' in r ? shownRole(r) : commandLabel(r)} (${r.layer})`).join(', ')}`);
   console.log(`verifier: ${modelOf(result.verifier)}`);
-  // Each level a per-level map sets (models.<role>.<risk>); the role lines above are its critical level.
-  const levelLines = (['build', 'review', 'verify'] as const).flatMap((role) => RISKS.flatMap((risk) => {
+  // Each risk level of each role; the role lines above are its critical level.
+  const levelLines = (['build', 'review', 'verify'] as const).flatMap((role) => RISKS.map((risk) => {
     const level: Reviewer[] = [result.models.levels[role][risk]].flat();
-    return level.some((r) => 'byRisk' in r) ? [{ role, risk, level }] : [];
+    return { role, risk, level };
   }));
   for (const { role, risk, level } of levelLines) console.log(`${role}.${risk}: ${level.map((r) => `${'candidates' in r ? shownRole(r) : commandLabel(r)} (${r.layer})`).join(', ')}`);
   const list = (values: string[]) => (values.length ? values.map(shown).join(', ') : 'none');
@@ -2714,7 +2826,8 @@ const REPOSITORY = REPO_NAME;
 export function configSchema(): Schema {
   const d = resolveConfig({ project: null, skipUser: true });
   const project = JSON.parse(readFileSync(fileURLToPath(new URL('cedarloom.schema.json', import.meta.url)), 'utf8').replaceAll('"#/$defs/', '"#/$defs/project/$defs/')) as { properties: Record<string, Schema> } & Schema;
-  const grade: Schema = { enum: [...GRADES], description: `a grade: ${GRADES.join(', ')}` };
+  const effortName: Schema = { enum: [...EFFORTS] };
+  const grade: Schema = { anyOf: [{ enum: [...GRADES] }, { type: 'object', required: ['grade', 'effort'], additionalProperties: false, properties: { grade: { enum: [...GRADES] }, effort: { anyOf: [effortName, { type: 'array', minItems: 2, maxItems: 2, items: effortName }] } } }], description: `a grade (${GRADES.join(', ')}), or { grade, effort } with one effort or a range [low, high] a step starts at the low end of` };
   const candidate = (extra: Record<string, Schema> = {}): Schema => ({ type: 'object', required: ['agent', 'model'], properties: { agent: { enum: [...AGENTS] }, model: { type: 'string' }, effort: { type: 'string' }, ...extra } });
   const candidates = (extra?: Record<string, Schema>): Schema => ({ type: 'array', minItems: 1, items: candidate(extra) });
   const role: Schema = { anyOf: [grade, candidates()] };
@@ -2865,7 +2978,7 @@ export function configSchema(): Schema {
       logLevel: { enum: [...LEVELS], default: d.watch.logLevel, description: 'The watcher\'s log level.' },
       logDays: whole(RANGE.logDays, 'The days the watcher keeps its log and task records.', d.watch.logDays),
     }, 'What the watcher polls and how it logs.'),
-    notify: fields({ ntfy: pattern(/^https:\/\//, 'The https URL of an ntfy topic.'), heartbeat: pattern(/^https:\/\//, 'The https ping URL of a heartbeat check.'), command: { type: 'array', minItems: 1, prefixItems: [pattern(ABSOLUTE, 'The absolute path of the program.')], items: strings, description: 'A program and its arguments, run with no shell, that gets each notification as one JSON line on stdin.' } }, 'Where the watcher sends notifications.'),
+    notify: fields({ ntfy: pattern(/^https:\/\//, 'The https URL of an ntfy topic.'), heartbeat: pattern(/^https:\/\//, 'The https ping URL of a heartbeat check.'), command: { type: 'array', minItems: 1, prefixItems: [pattern(ABSOLUTE, 'The absolute path of the program.')], items: strings, description: 'A program and its arguments, run with no shell, that gets each notification as one JSON line on stdin.' }, providers: { type: 'array', uniqueItems: true, items: pattern(EXTENSION_PROVIDER, 'A notify provider of an approved extension, as <extension id>/<provider>.'), description: 'Notify providers of approved extensions, each of which gets every notification.' } }, 'Where the watcher sends notifications.'),
     containerEngine: { enum: [...CONTAINER_SANDBOXES], description: 'The container engine whose failure holds the watcher\'s starts.' },
     app: fields({
       stalePollMinutes: whole(RANGE.positive, 'The minutes after which Home marks the watcher\'s last poll red.', d.app.stalePollMinutes),

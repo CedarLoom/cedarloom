@@ -520,30 +520,88 @@ export const held = Array.from({ length: 11 }, (_, index) => ({
 export const USER_CONFIG = '/home/me/.config/cedarloom/cedarloom.json';
 // The features as GET /api/features answers them: bench on or off in a layer, the guard and rules on by default and
 // affecting security, scores off by the local config, and judge on by the user.
+const ALL_SCOPES = ['user', 'owner', 'local', 'project'] as const;
+const OWNER_SCOPES = ['user', 'owner', 'local'] as const;
+const USER_SCOPE = ['user'] as const;
+type Scopes = readonly ('user' | 'owner' | 'local' | 'project')[];
+type Rule = 'on-only' | 'off-only' | null;
+const autoPart = (key: string, scopes: Scopes, project: Rule, offWins = false) => ({
+  key,
+  on: false,
+  default: false,
+  layer: 'default',
+  model: true,
+  scopes: [...scopes],
+  project,
+  offWins,
+});
+const DEFAULT_FEAT = {
+  on: true,
+  default: true,
+  layer: 'default',
+  model: false,
+  scopes: [...ALL_SCOPES] as ('user' | 'owner' | 'local' | 'project')[],
+  project: 'on-only' as Rule,
+  offWins: false,
+  effects: [] as string[],
+  parts: [] as ReturnType<typeof autoPart>[],
+};
+const feat = (key: string | null, opts: Partial<typeof DEFAULT_FEAT> = {}) => ({ key, ...DEFAULT_FEAT, ...opts });
+const STATIC_FEATURES = {
+  guard: feat('features.guard', { effects: ['security'] }),
+  rules: feat('features.rules', { effects: ['security'] }),
+  alerts: feat('alerts.enabled', {
+    project: 'off-only',
+    offWins: true,
+    parts: [autoPart('alerts.fix', ALL_SCOPES, 'off-only', true)],
+  }),
+  scores: feat('features.scores', { on: false, layer: 'local' }),
+  judge: feat('features.judge', {
+    default: false,
+    layer: 'user',
+    model: true,
+    scopes: [...OWNER_SCOPES],
+    project: null,
+    parts: [autoPart('scoring.auto', USER_SCOPE, null)],
+  }),
+  kaizen: feat('features.kaizen', {
+    on: false,
+    default: false,
+    model: true,
+    scopes: [...USER_SCOPE],
+    project: null,
+    effects: ['security'],
+  }),
+  monitor: feat('monitor.scripts', {
+    scopes: [...USER_SCOPE],
+    project: null,
+    effects: ['security'],
+    parts: [autoPart('monitor.analyze', USER_SCOPE, null)],
+  }),
+  schedules: feat(null, {
+    on: false,
+    default: false,
+    scopes: [],
+    project: null,
+    parts: ['maintain', 'backlog', 'maintain-merges', 'backlog-merges'].map((n) =>
+      autoPart(`flow.triggers.${n}.enabled`, ALL_SCOPES, 'off-only'),
+    ),
+  }),
+};
 export const featuresOf = (on: boolean, layer: string) => ({
   repo: 'acme/app',
   user: USER_CONFIG,
   features: {
-    guard: { on: true, default: true, layer: 'default', model: false, effects: ['security'], parts: [] },
-    rules: { on: true, default: true, layer: 'default', model: false, effects: ['security'], parts: [] },
-    scores: { on: false, default: true, layer: 'local', model: false, effects: [], parts: [] },
-    judge: {
-      on: true,
-      default: false,
-      layer: 'user',
-      model: true,
-      effects: [],
-      parts: [{ key: 'scoring.auto', on: false, default: false, layer: 'default' }],
-    },
-    bench: {
+    ...STATIC_FEATURES,
+    bench: feat('features.bench', {
       on,
       default: false,
       layer,
       model: true,
-      effects: [],
-      parts: [{ key: 'bench.auto', on: false, default: false, layer: 'default' }],
-    },
-    kaizen: { on: false, default: false, layer: 'default', model: true, effects: ['security'], parts: [] },
+      scopes: [...OWNER_SCOPES],
+      project: null,
+      parts: [autoPart('bench.auto', USER_SCOPE, null)],
+    }),
   },
 });
 
@@ -721,8 +779,32 @@ export const projectRelease = {
   url: 'https://github.com/acme/app/releases/1',
 };
 const projects = [
-  { repo: 'acme/app', openIssues: 9, release: projectRelease, checks: 'FAILURE' },
-  { repo: 'acme/site', openIssues: 2, release: null, checks: null },
+  {
+    repo: 'acme/app',
+    openIssues: 9,
+    release: projectRelease,
+    checks: 'FAILURE',
+    defaultBranch: 'main',
+    latestMerged: {
+      number: 41,
+      title: 'fix: keep the queue order',
+      author: 'ada',
+      merged: '2026-12-01T09:00:00Z',
+      url: 'https://github.com/acme/app/pull/41',
+    },
+    unreleased: 6,
+    clone: { branch: 'fix/queue', behind: 2, ahead: 1, dirty: true },
+  },
+  {
+    repo: 'acme/site',
+    openIssues: 2,
+    release: null,
+    checks: null,
+    defaultBranch: 'main',
+    latestMerged: null,
+    unreleased: null,
+    clone: null,
+  },
 ];
 const projectCost = [
   { repo: 'acme/app', tokens: 1_200_000 },

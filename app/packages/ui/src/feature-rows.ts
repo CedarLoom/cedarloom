@@ -13,15 +13,20 @@ const FEATURE_AREA: Record<string, FeatureArea> = {
   rules: 'sessions',
   guard: 'sessions',
   away: 'sessions',
+  alerts: 'sessions',
   scores: 'scoring',
   judge: 'scoring',
   bench: 'improvement',
   kaizen: 'improvement',
+  monitor: 'improvement',
+  schedules: 'improvement',
 };
 
 /** One feature row of the Settings Features tab. */
 export interface FeatureRow {
   feature: string;
+  /** The config key switched by this row, or null when only its parts switch. */
+  key: string | null;
   on: boolean;
   /** The config layer that sets this feature, or null when only CedarLoom's default applies. */
   source: ConfigScope | null;
@@ -29,8 +34,8 @@ export interface FeatureRow {
   effects: FeatureEffect[];
   /** Whether turning this feature off requires explicit confirmation. */
   confirmOff: boolean;
-  /** Its parts: the sub switches of what the watcher starts by itself, each with the layer that sets it, or null. */
-  parts: { key: string; on: boolean; source: ConfigScope | null }[];
+  /** Its parts: the sub switches of what the watcher starts by itself, each with its model use and source layer, or null. */
+  parts: { key: string; on: boolean; source: ConfigScope | null; model: boolean }[];
 }
 
 /** A non-empty group of feature rows under one area. */
@@ -53,12 +58,13 @@ export const featureGroups = (features: FeatureStates['features']): FeatureGroup
     const area = (Object.hasOwn(FEATURE_AREA, feature) ? FEATURE_AREA[feature] : undefined) ?? 'other';
     buckets[area].push({
       feature,
+      key: state.key,
       on: state.on,
       source: featureSource(state.layer),
       model: state.model,
       effects: state.effects,
       confirmOff: needsSecurityConfirm(state, false),
-      parts: state.parts.map(({ key, on, layer }) => ({ key, on, source: featureSource(layer) })),
+      parts: state.parts.map(({ key, on, layer, model }) => ({ key, on, source: featureSource(layer), model })),
     });
   }
   return AREAS.map((area) => ({ area, rows: buckets[area] })).filter(({ rows }) => rows.length > 0);
