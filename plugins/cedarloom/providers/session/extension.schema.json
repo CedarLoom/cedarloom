@@ -119,7 +119,7 @@
     "cleanup.output": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["job", "removed"],
+      "required": ["removed"],
       "properties": {
         "job": { "type": "string", "minLength": 1 },
         "removed": { "type": "boolean" },
