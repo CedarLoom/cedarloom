@@ -10,6 +10,7 @@ import { homedir } from 'node:os';
 import { posix } from 'node:path';
 import { executable } from '../../core/git.mts';
 import { PROVIDER_ENV } from '../../watcher/policy.mts';
+import { REPOSITORY_PROVIDERS } from '../repository/contract.mts';
 import type { Command, SandboxJob, SandboxProvider, Tokens } from './contract.mts';
 
 const { basename, dirname, isAbsolute, join, normalize } = posix;
@@ -248,10 +249,10 @@ const gitConfig = (pairs: [string, string][]) => ({ GIT_CONFIG_COUNT: String(pai
 // https, as no SSH key or agent is inside. Commits and tags are signed with key by keygen, the system's ssh-keygen. The owner's identity
 // comes as the author and committer variables. gh keeps its config in the private home.
 export function gitEnv(gh: string, key: string, git: NonNullable<SandboxJob['git']>, home: string, keygen = '/usr/bin/ssh-keygen') {
-  const host = /^https?:\/\/([A-Za-z0-9.-]+(?::\d+)?)$/.exec(git.origin)?.[1];
-  if (!host) throw new Error(`srt: ${git.origin} is no scheme and host of a repository provider`);
-  const variable = git.provider === 'github' ? null : PROVIDER_ENV[git.provider]?.token(undefined);
-  if (variable === undefined) throw new Error(`srt: ${git.provider} is no repository provider`);
+  const host = /^https:\/\/([A-Za-z0-9.-]+(?::\d+)?)$/.exec(git.origin)?.[1];
+  if (!host) throw new Error(`sandbox: ${git.origin} is no https scheme and host of a repository provider`);
+  if (!Object.hasOwn(REPOSITORY_PROVIDERS, git.provider)) throw new Error(`sandbox: ${git.provider} is no repository provider`);
+  const variable = git.provider === 'github' ? null : REPOSITORY_PROVIDERS[git.provider]!.env.token(undefined);
   const login = variable === null ? `!${quoted(gh)} auth git-credential` : `!f() { test "$1" = get && printf 'username=oauth2\\npassword=%s\\n' "$${variable}"; }; f`;
   return {
     // No global or XDG git config: the host's sits in a folder the sandbox denies, and git stops at a config it may not read.
