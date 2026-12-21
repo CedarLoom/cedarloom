@@ -69,8 +69,6 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.alerts', 'true'], { name: 'config set', scope: 'user', key: ['repos', 'CedarLoom/cedarloom.github.io', 'alerts'], value: true }],
     [['config', 'set', 'repos.o/site.github.io.dispatchWorkflows', '["snapshots.yml"]'], { name: 'config set', scope: 'user', key: ['repos', 'o/site.github.io', 'dispatchWorkflows'], value: ['snapshots.yml'] }],
     [['config', 'set', 'repos.o/site.rules.extra', '"/home/me/rules.md"'], { name: 'config set', scope: 'user', key: ['repos', 'o/site', 'rules', 'extra'], value: '/home/me/rules.md' }],
-    // A refused key ends the name only as the last segment.
-    [['config', 'set', 'repos.o/r.humanAt.merge', 'true'], { name: 'config set', scope: 'user', key: ['repos', 'o/r.humanAt', 'merge'], value: true }],
     [['list', '--json'], { name: 'list', json: true }],
     [['cap', 'o/r#5', 'x2'], { name: 'cap', task: 'o/r#5', value: 'x2' }],
     [['cap', 'o/r#5', '250000'], { name: 'cap', task: 'o/r#5', value: '250000' }],
@@ -1031,10 +1029,6 @@ test('cli: status names needsHuman never while the user config sets it, which co
   assert.ok(!status().includes('needsHuman: never'));
   const refused = cli('config', 'set', 'watch.repos.o/r.needsHuman', 'never');
   assert.match(refused.stderr, /needsHuman: "never" is set only as the user config's top-level needsHuman/);
-  // The old key and value are refused with what to set instead.
-  assert.match(cli('config', 'set', 'humanAt', 'never').stderr, /humanAt: use needsHuman; every is now always/);
-  assert.match(cli('config', 'set', 'watch.repos.o/r.humanAt', 'every').stderr, /watch\.repos\["o\/r"\]\.humanAt: use needsHuman; every is now always/);
-  assert.match(cli('config', 'set', 'repos.o/r.humanAt', 'every').stderr, /repos\["o\/r"\]\.humanAt: use needsHuman; every is now always/);
   assert.match(cli('config', 'set', 'watch.repos.o/r.needsHuman', 'every').stderr, /watch\.repos\["o\/r"\]\.needsHuman: "every" is now "always"/);
   const set = cli('config', 'set', 'needsHuman', 'never');
   assert.equal(set.status, 0, set.stderr);

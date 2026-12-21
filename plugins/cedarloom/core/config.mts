@@ -150,10 +150,6 @@ const USER_KEYS = ['$schema', 'models', 'monitor', 'owners', 'repos', 'rules', '
 const REPO_KEYS = ['models', 'rules', ...REPO_SETTINGS];
 // An owner section holds a repos section's keys but rules: a local rules file belongs to one repository.
 const OWNER_KEYS = REPO_KEYS.filter((k) => k !== 'rules');
-// Keys settingErrors refuses in every layer with the key that replaces them, so none is an unknown or ignored key.
-const REFUSED_KEYS = ['readyIssues', 'ownerAsk', 'humanAt', 'schedules'];
-// The refusal of a humanAt key, in any layer and on a watch entry: the key and the value it names now.
-const HUMAN_AT_GONE = 'use needsHuman; every is now always';
 // The project config holds only these keys; priority, needsHuman, actions and limits, its repository's watcher limits, only there, as the user
 // config's watch entry sets them on this machine. Which layer may set which step at a flow point is POINTS' (core/flow.mts).
 const PROJECT_KEYS = ['$schema', 'priority', 'needsHuman', 'actions', 'extensions', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
@@ -846,10 +842,6 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
     if (bad.length || !isObject(alerts)) found.push(...bad);
     else found.push(...switchErrors(alerts['enabled'], `${prefix}alerts.enabled`, inProject), ...switchErrors(alerts['fix'], `${prefix}alerts.fix`, inProject));
   }
-  // Refused in every layer, the project config's too, whose other unknown keys are only ignored: its off must not be lost.
-  if (section['readyIssues'] !== undefined) found.push(`${prefix}readyIssues: not a setting; the default trigger build starts the issues labelled ready, switched with ${prefix}flow.triggers.build.enabled`);
-  if (section['ownerAsk'] !== undefined) found.push(`${prefix}ownerAsk: not a setting; needsHuman sets the level`);
-  if (section['humanAt'] !== undefined) found.push(`${prefix}humanAt: ${HUMAN_AT_GONE}`);
   const labels = section['labels'];
   if (labels !== undefined && !inProject) {
     const bad = unknownKeys(labels, `${prefix}labels`, LABEL_ROLES, ignored);
@@ -859,7 +851,6 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
       for (const pair of sharedLabels(labels)) found.push(`${prefix}labels: ${pair} share a name: each role needs its own`);
     }
   }
-  if (section['schedules'] !== undefined) found.push(`${prefix}schedules: not a setting; the default triggers ${['maintain', 'backlog', 'maintain-merges', 'backlog-merges'].map((t) => `${prefix}flow.triggers.${t}`).join(', ')} start the maintain and backlog runs, each with its enabled, at or count, and models`);
   const scoring = section['scoring'];
   if (scoring !== undefined) {
     const bad = unknownKeys(scoring, `${prefix}scoring`, ['sample', 'scorers', 'auto'], ignored);
@@ -1105,15 +1096,12 @@ export function sandboxSessionWhy(sandbox: string, session: string | undefined, 
 // The errors of a watch entry at path: only the keys allowed, a priority of PRIORITY, a needsHuman of NEEDS_HUMAN or of named (the user
 // config's levels), its actions, enabled true or false, a session provider, its limits, and a repository's path absolute.
 function watchEntryErrors(entry: unknown, path: string, allowed: string[], named: string[], sandbox?: string): string[] {
-  const { humanAt, ...known } = isObject(entry) ? entry : {};
-  const gone = humanAt === undefined ? [] : [`${path}.humanAt: ${HUMAN_AT_GONE}`];
-  const bad = unknownKeys(isObject(entry) ? known : entry, path, allowed);
-  if (bad.length || !isObject(entry)) return [...gone, ...bad];
+  const bad = unknownKeys(entry, path, allowed);
+  if (bad.length || !isObject(entry)) return bad;
   const sessionWhy = entry['session'] === undefined ? null : refusal('session', entry['session']);
   const why = !sessionWhy && sandbox !== undefined && entry['session'] !== undefined ? sandboxSessionWhy(sandbox, String(entry['session'])) : null;
   const sandboxWhy = why ? `sandbox: ${why}, and ${path}.session is ${shown(String(entry['session']))}` : null;
   return [
-    ...gone,
     ...oneOf(entry['priority'], PRIORITY, `${path}.priority`),
     ...askErrors(entry['needsHuman'], `${path}.needsHuman`, named),
     ...actionsErrors(entry['actions'], `${path}.actions`),
@@ -1130,7 +1118,7 @@ function watchEntryErrors(entry: unknown, path: string, allowed: string[], named
 // watch.repos keyed by owner/repo, and the watch.paused list.
 function userErrors(doc: unknown): string[] {
   if (!isObject(doc)) return ['must be a JSON object'];
-  const found = entries(doc).filter(([k]) => !USER_KEYS.includes(k) && !REFUSED_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, expected one of ${USER_KEYS.join(', ')}`);
+  const found = entries(doc).filter(([k]) => !USER_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, expected one of ${USER_KEYS.join(', ')}`);
   if (doc['models'] !== undefined) found.push(...modelErrors(doc['models'], 'models'));
   if (doc['grades'] !== undefined) found.push(...gradeErrors(doc['grades'], 'grades'));
   if (doc['agents'] !== undefined) found.push(...agentsErrors(doc['agents'], 'agents'));
@@ -1294,7 +1282,7 @@ function userErrors(doc: unknown): string[] {
 
 // The errors of an owners or repos section of the user config at at: a repository section's keys, checked as layer sets them.
 function sectionErrors(entry: unknown, at: string, layer: 'owner' | 'local'): string[] {
-  const bad = unknownKeys(entry, at, [...(layer === 'owner' ? OWNER_KEYS : REPO_KEYS), ...REFUSED_KEYS]);
+  const bad = unknownKeys(entry, at, layer === 'owner' ? OWNER_KEYS : REPO_KEYS);
   if (bad.length || !isObject(entry)) return bad;
   return [...(entry['models'] !== undefined ? modelErrors(entry['models'], `${at}.models`) : []), ...(entry['rules'] !== undefined ? rulesErrors(entry['rules']).map((e) => `${at}.${e}`) : []), ...settingErrors(entry, `${at}.`, layer)];
 }
@@ -1431,7 +1419,7 @@ type Lookup = { project?: string | null; repository?: string | undefined; text?:
 // does not know, at any depth, go to ignored by their paths: a newer version's settings, which this one never reads, so they are
 // named instead of refusing the file. A user config key the project config may not hold is known and refused.
 function projectErrors(doc: Record<string, unknown>, ignored: string[]): string[] {
-  for (const [k] of entries(doc)) if (!PROJECT_KEYS.includes(k) && !USER_KEYS.includes(k) && !REFUSED_KEYS.includes(k)) ignored.push(shown(k));
+  for (const [k] of entries(doc)) if (!PROJECT_KEYS.includes(k) && !USER_KEYS.includes(k)) ignored.push(shown(k));
   const userOnly = USER_KEYS.filter((k) => doc[k] !== undefined && !PROJECT_KEYS.includes(k) && !NOT_PROJECT.includes(k)).map((k) => `${k}: user config only, set it there`);
   const limits = doc['limits'] === undefined ? [] : unknownKeys(doc['limits'], 'limits', ['maxWorkers', 'maxOpenPullRequests'], ignored);
   if (!limits.length && isObject(doc['limits'])) limits.push(...limitErrors(doc['limits'], 'limits'));
