@@ -330,6 +330,28 @@ function models(file: string): Promise<string[]> {
   }).finally(() => child.kill('SIGKILL'));
 }
 
+// Shared usage-limit patterns: "You've hit your usage limit[ for <model>]. ... try again at 2:00 PM." (or "at Dec 11th, 2026 2:00 PM").
+const LIMIT = /You['’]ve\s+hit\s+your\s+usage\s+limit\b/;
+const ANCHORED_LIMIT = new RegExp(`^${LIMIT.source}`);
+const RESETS = /\bagain\s+at\s+(?:([A-Z][a-z]{2})\s+(\d{1,2})(?:st|nd|rd|th),\s+(\d{4})\s+)?(\d{1,2}):(\d{2})\s+([AP]M)\b/;
+
+function limitMessage(said: string, at: number, anchored: boolean): { resetsAt: number | null } | null {
+  let index = -1;
+  if (anchored) {
+    if (!ANCHORED_LIMIT.test(said)) return null;
+    index = 0;
+  } else {
+    for (const hit of said.matchAll(new RegExp(LIMIT.source, 'g'))) index = hit.index;
+    if (index < 0) return null;
+  }
+  const m = RESETS.exec(said.slice(index));
+  const month = m?.[1] === undefined ? -1 : MONTHS.indexOf(m[1].toLowerCase());
+  if (!m || (m[1] !== undefined && month < 0)) return { resetsAt: null };
+  // A date: its clock time on that day, counted from the moment before it.
+  const from = m[1] === undefined ? at : new Date(Number(m[3]), month, Number(m[2])).getTime() - 1;
+  return { resetsAt: nextClock(from, Number(m[4]), Number(m[5]), m[6] as string) };
+}
+
 export const codex = {
   program: 'codex',
   token: { key: 'codexToken', env: 'CODEX_API_KEY' },
@@ -343,19 +365,13 @@ export const codex = {
   flags,
   args: (w, how, text) => [...(how === 'print' ? ['exec', '--json'] : []), ...flags(w), prompt(text)],
   prompt,
-  // The last of its error, turn.failed and turn.completed events, an error or turn.failed with "You've hit your usage limit[ for
-  // <model>]. ... try again at 2:00 PM." (or "at Dec 11th, 2026 2:00 PM"). Only this error record counts, never the model's own text.
+  // The last of its error, turn.failed and turn.completed events; only this error record counts, never the model's own text.
   limitOf: (output, at) => {
     const e = lastJson(output, (v) => v['type'] === 'error' || v['type'] === 'turn.failed' || v['type'] === 'turn.completed');
     const said = e?.['type'] === 'error' ? text(e['message']) : text((e?.['error'] as Record<string, unknown> | undefined)?.['message']);
-    if (!/^You['’]ve hit your usage limit\b/.test(said)) return null;
-    const m = /\bagain at (?:([A-Z][a-z]{2}) (\d{1,2})(?:st|nd|rd|th), (\d{4}) )?(\d{1,2}):(\d{2}) ([AP]M)\b/.exec(said);
-    const month = m?.[1] === undefined ? -1 : MONTHS.indexOf(m[1].toLowerCase());
-    if (!m || (m[1] !== undefined && month < 0)) return { resetsAt: null };
-    // A date: its clock time on that day, counted from the moment before it.
-    const from = m[1] === undefined ? at : new Date(Number(m[3]), month, Number(m[2])).getTime() - 1;
-    return { resetsAt: nextClock(from, Number(m[4]), Number(m[5]), m[6] as string) };
+    return limitMessage(said, at, true);
   },
+  limitInText: (output, at) => limitMessage(output, at, false),
   readUsage,
   refuseBranchHooks,
   // Throws while Codex would run no CedarLoom hook, even with --dangerously-bypass-hook-trust, or its guard hook would not run.

@@ -6,13 +6,13 @@ import { randomUUID } from 'node:crypto';
 import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { agent, workerOf, type Worker } from '../agent/contract.mts';
+import { agent, workerOf, type Agent, type Worker } from '../agent/contract.mts';
 import { capabilitiesAgent, checkReads, continuedBrief, git, inside, otherHolder, realOr, mergeArg, mergeInto, NUDGE, quoted, stateDir, workerEnv, workerSettings } from './plain.mts';
 import { clearRun, PR_FIELDS, readBrief, readResult, RESULT, type Result } from './worker-files.mts';
 import { createdSince, jobContainers, removeContainers } from './containers.mts';
 import { JOB_ID } from './process.mts';
 import { requireProgram } from '../../core/lock.mts';
-import type { Capabilities, SessionLink, Status } from './contract.mts';
+import type { Capabilities, Limit, SessionLink, Status } from './contract.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 import { VERDICTS } from '../../core/verdict.mts';
 import { GATE_LOG, POINT_FILES } from '../../core/point-step.mts';
@@ -21,9 +21,9 @@ import { GATE_LOG, POINT_FILES } from '../../core/point-step.mts';
 // given: the worktree is its caller's (start --worktree), when the job took it (ISO): cleanup closes the worker's terminal, removes the
 // containers created since and keeps the worktree. settings: the job wrote the worker settings there, which cleanup removes. reads: the
 // folders of earlier flow steps' outputs (start --read), which the worker settings open to Claude Code and continue opens again.
-type Job = { job: string; repo: string; worktreeId: string; worktree: string; gitDir: string; paneKey: string; branch: string; stopped: boolean; nudged?: boolean; given?: string; settings?: true; reads?: string[] };
+type Job = { job: string; repo: string; worktreeId: string; worktree: string; gitDir: string; paneKey: string; branch: string; agent?: Agent; stopped: boolean; nudged?: boolean; given?: string; settings?: true; reads?: string[] };
 type Launch = { outcome?: { kind?: string; paneKey?: string }; receipt?: { detail?: string }; prompt?: { outcome?: string } };
-type Terminal = { handle: string; tabId: string; leafId: string; agentIdentity?: string };
+type Terminal = { handle: string; tabId: string; leafId: string; agentIdentity?: string; lastOutputAt?: number };
 
 const jobsDir = () => stateDir('session/orca');
 // A Claude Code worker's settings (workerSettings), in the worktree: Orca's agent launch takes no --settings, and Claude Code ranks
@@ -87,6 +87,26 @@ const workerTerminal = (job: Job) => terminalsOf(job).find((t) => paneOf(t) === 
 // A safe unquoted shell argument (Orca terminal handles, e.g. term_abc123).
 const SAFE_ARG = /^[A-Za-z0-9._:-]+$/;
 
+// Reads the worker's rendered terminal screen through Orca and matches the agent provider's shared usage-limit patterns.
+// Uses the terminal's last output timestamp when Orca reports it so relative waits and clock times do not drift on later polls.
+function terminalLimit(job: Job, terminal: Terminal): Limit | null {
+  if (!job.agent) return null;
+  const reader = agent(job.agent)?.limitInText;
+  if (!reader) return null;
+  let tail: unknown;
+  try {
+    tail = orca<{ terminal?: { tail?: unknown } }>('terminal', 'read', `--terminal=${terminal.handle}`, '--screen').terminal?.tail;
+  } catch (e) {
+    if (gone(e)) return null;
+    throw e;
+  }
+  if (!Array.isArray(tail)) return null;
+  const output = tail.filter((line): line is string => typeof line === 'string').join('\n');
+  const at = typeof terminal.lastOutputAt === 'number' && Number.isFinite(terminal.lastOutputAt) && terminal.lastOutputAt > 0 ? terminal.lastOutputAt : Date.now();
+  const limit = reader(output, at);
+  return limit ? { agent: job.agent, resetsAt: limit.resetsAt === null ? null : new Date(limit.resetsAt).toISOString() } : null;
+}
+
 // The worker's status from Orca's agent state: working, blocked or waiting (both mean it needs a person) and done (its turn ended).
 // The agent runs while the worker's terminal names one: a terminal whose agent exited stays open at a shell, and an agent has no row until it first reports to Orca.
 // It only reads: a worker waiting at its prompt without a result file that had no nudge yet gets nudge: true, and nudge sends it.
@@ -121,6 +141,10 @@ function jobStatus(job: Job): Status {
     return out('failed', null, (e as Error).message);
   }
   if (result) return out(result.reason === null ? 'done' : 'failed', result);
+  if (!job.stopped && terminal) {
+    const limit = terminalLimit(job, terminal);
+    if (limit) return { ...out('failed', null, `the worker stopped at the ${limit.agent} usage limit`), limit };
+  }
   // The agent does not end after its turn: one waiting at its prompt without a result stopped early or asked something.
   if (alive) return { ...out('needs-you', null, `the worker waits at its prompt without ${RESULT}`), ...(job.nudged ? {} : { nudge: true }) };
   return job.stopped ? out('stopped', null, `the worker was stopped without ${RESULT}`) : out('failed', null, `the worker ended without ${RESULT}`);
@@ -258,7 +282,7 @@ function start(argv: string[]) {
     // --setup=skip: the branch's orca.yaml setup scripts would run on the host, outside the worker's hooks.
     created = orca<{ worktree: { id: string; path: string } }>('worktree', 'create', `--repo=path:${repo}`, `--name=${name}`, `--base-branch=refs/remotes/origin/${from}`, '--no-parent', '--setup=skip');
     // The worktree's git folder, read before anything runs in it: cleanup's git goes through it (salvage.mts Checkout).
-    const record: Job = { job, repo, worktreeId: created.worktree.id, worktree: created.worktree.path, gitDir: git(created.worktree.path, 'rev-parse', '--absolute-git-dir'), paneKey: '', branch, stopped: false, ...(reads.length ? { reads } : {}) };
+    const record: Job = { job, repo, worktreeId: created.worktree.id, worktree: created.worktree.path, gitDir: git(created.worktree.path, 'rev-parse', '--absolute-git-dir'), paneKey: '', branch, agent: worker.agent, stopped: false, ...(reads.length ? { reads } : {}) };
     // Recorded before the launch, so a worktree whose removal fails keeps a job that stop and cleanup reach.
     writeJob(record);
     if (merge !== undefined) mergeInto(record.worktree, merge);
@@ -294,7 +318,7 @@ function startIn(worktree: string, repo: string, branch: string, worker: Worker,
   const shown = orca<{ worktree: { id: string; path: string } }>('worktree', 'show', `--worktree=path:${worktree}`);
   const job = randomUUID();
   const dir = join(jobsDir(), job);
-  const record: Job = { job, repo, worktreeId: shown.worktree.id, worktree: shown.worktree.path, gitDir: git(worktree, 'rev-parse', '--absolute-git-dir'), paneKey: '', branch, stopped: false, given: new Date().toISOString(), ...(worker.agent === 'claude' ? { settings: true as const } : {}), ...(reads.length ? { reads } : {}) };
+  const record: Job = { job, repo, worktreeId: shown.worktree.id, worktree: shown.worktree.path, gitDir: git(worktree, 'rev-parse', '--absolute-git-dir'), paneKey: '', branch, agent: worker.agent, stopped: false, given: new Date().toISOString(), ...(worker.agent === 'claude' ? { settings: true as const } : {}), ...(reads.length ? { reads } : {}) };
   const terminals = terminalsOf(record);
   if (terminals.some((t) => t.agentIdentity)) throw new Error(`--worktree ${worktree}: an agent runs in it`);
   const before = new Set(terminals.map(paneOf));
@@ -348,7 +372,7 @@ function continueJob(id: string, argv: string[]) {
   if (folder) rmSync(join(old.worktree, RESULT), { force: true });
   const job = randomUUID();
   const dir = join(jobsDir(), job);
-  const record: Job = { ...old, job, paneKey: '', stopped: false, nudged: false };
+  const record: Job = { ...old, job, agent: worker.agent, paneKey: '', stopped: false, nudged: false };
   const before = new Set(terminalsOf(old).map(paneOf));
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   try {
@@ -440,8 +464,9 @@ function refuseOpenCode(name: string) {
 }
 
 function capabilities(argv: string[]): Capabilities {
-  refuseOpenCode(capabilitiesAgent(argv));
-  return { permissionMode: false, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: true, limit: false, link: true, account: false, worktree: true, read: true };
+  const name = capabilitiesAgent(argv);
+  refuseOpenCode(name);
+  return { permissionMode: false, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: true, limit: Boolean(agent(name).limitInText), link: true, account: false, worktree: true, read: true };
 }
 
 const [command, ...rest] = process.argv.slice(2);

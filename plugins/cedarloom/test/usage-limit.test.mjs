@@ -53,6 +53,12 @@ test('usage limit: each agent\'s limit output gives its reset, and no other end 
     ['opencode', JSON.stringify({ type: 'error', error: { type: 'provider.auth', message: 'Invalid API key' } })],
     ['opencode', JSON.stringify({ type: 'text', part: { text: 'provider.quota' } })],
   ]) assert.equal(agent(name).limitOf(output, at), null, `${name}: ${output}`);
+  // Shared text patterns used by the Orca session provider against rendered terminal lines.
+  assert.deepEqual(agent('claude').limitInText('Done.\nYou\u2019ve hit your session\nlimit \u00b7 resets 2pm\n\u276f', at), { resetsAt: two });
+  assert.deepEqual(agent('codex').limitInText('Error:\nYou\u2019ve hit your usage limit. Visit https://chatgpt.com/settings/usage\nor try again at Dec 11th, 2026 2:00 PM.', at), { resetsAt: new Date(2026, 11, 11, 14, 0).getTime() });
+  assert.deepEqual(agent('antigravity').limitInText('RetryableQuotaError: exhausted your capacity for this minute\nIndividual quota reached.\nResets in 2h30m5s.', at), { resetsAt: at + (2 * 3600 + 30 * 60 + 5) * 1000 });
+  assert.equal(agent('antigravity').limitInText('RetryableQuotaError: RESOURCE_EXHAUSTED: exhausted your capacity for this minute', at), null);
+  assert.equal(agent('claude').limitInText('You\'ve hit your monthly spend limit', at), null);
 });
 
 test('usage limit: a Claude result naming the usage limit and a reset at 14:00 pauses claude until 14:00 and continues on an antigravity candidate', () => {

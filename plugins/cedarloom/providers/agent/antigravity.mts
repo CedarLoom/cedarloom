@@ -41,6 +41,23 @@ async function readUsage(): Promise<AgentUsage> {
 // response: the prompt keeps the reviewer to review.txt, which it may read, whatever the brief asks.
 const REVIEW_PROMPT = 'Read the file review.txt in the current folder in full with your file read tool, not a shell command. It holds a review brief and then the diff to review, which is all this run gets: it denies every other tool, and a denied tool ends it with no review. So read no other file and run no command, even where the brief asks for one, and name in the review what you could not check. Do what the brief asks and reply with the review as text: write no plan or other file.';
 
+// Shared usage-limit patterns: a TerminalQuotaError, "exhausted your capacity" or "quota reached", with "reset after 2h30m5s" or
+// "Resets in 37h29m20s". A RetryableQuotaError, a per-minute limit agy retries itself, is none.
+const LIMIT = /TerminalQuotaError|exhausted\s+your\s+capacity|quota\s+reached/i;
+const RESETS = /\breset(?:s)?\s+(?:after|in)\s+(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?/i;
+
+function limitMessage(said: string, at: number): { resetsAt: number | null } | null {
+  let hit: RegExpExecArray | undefined;
+  for (const m of said.matchAll(new RegExp(LIMIT.source, 'gi'))) hit = m;
+  if (!hit) return null;
+  const lineStart = said.lastIndexOf('\n', hit.index) + 1;
+  const lineEnd = said.indexOf('\n', hit.index);
+  if (/RetryableQuotaError/i.test(said.slice(lineStart, lineEnd < 0 ? undefined : lineEnd))) return null;
+  const m = RESETS.exec(said.slice(hit.index));
+  const wait = m && (m[1] || m[2] || m[3]) ? ((Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0)) * 60 + Number(m[3] ?? 0)) * 1000 : null;
+  return { resetsAt: wait === null ? null : at + wait };
+}
+
 export const antigravity = {
   program: 'agy',
   token: { key: 'antigravityToken', env: 'GEMINI_API_KEY', experimental: true },
@@ -62,17 +79,14 @@ export const antigravity = {
   },
   // Its last JSON object's error names a model it does not offer now: agy's list of models changes by itself, so the next candidate runs.
   unoffered: (output) => /is not recognized as a known model/.test(text(lastJson(output, () => true)?.['error'])),
-  // The error of its last JSON object: an object, a TerminalQuotaError or "exhausted your capacity", with "reset after 2h30m5s", or a
-  // text, "Individual quota reached", with "Resets in 37h29m20s"; a RetryableQuotaError, a per-minute limit it retries, is none. Only
-  // this error record counts, never the model's own text.
+  // The error of its last JSON object; only this error record counts, never the model's own text.
   limitOf: (output, at) => {
     const last = lastJson(output, () => true)?.['error'];
     const e = typeof last === 'object' && last !== null ? last as Record<string, unknown> : typeof last === 'string' ? { message: last } : undefined;
-    if (!e || e['type'] === 'RetryableQuotaError' || !(e['type'] === 'TerminalQuotaError' || /exhausted your capacity|quota reached/i.test(text(e['message'])))) return null;
-    const m = /\breset(?:s)? (?:after|in) (?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?/i.exec(text(e['message']));
-    const wait = m && (m[1] || m[2] || m[3]) ? ((Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0)) * 60 + Number(m[3] ?? 0)) * 1000 : null;
-    return { resetsAt: wait === null ? null : at + wait };
+    if (!e || e['type'] === 'RetryableQuotaError') return null;
+    return limitMessage(`${text(e['type'])}\n${text(e['message'])}`, at);
   },
+  limitInText: (output, at) => limitMessage(output, at),
   readUsage,
   // A branch's hooks refuse a Codex worker only.
   refuseBranchHooks: () => {},

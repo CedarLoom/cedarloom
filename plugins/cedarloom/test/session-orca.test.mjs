@@ -260,12 +260,80 @@ test('orca provider: continue refuses a live worker, then starts a new agent in 
   assert.equal(prompts().at(-1), '--prompt=the follow-up\n');
 });
 
-test('orca provider: capabilities reports needsYou and link only', () => {
+test('orca provider: capabilities reports limit true for every supported agent', () => {
   const cap = (...args) => spawnSync(process.execPath, [SCRIPT, 'capabilities', ...args], { encoding: 'utf8' });
   for (const a of ['claude', 'codex', 'antigravity']) {
-    assert.deepEqual(JSON.parse(cap('--agent', a).stdout), { permissionMode: false, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: true, limit: false, link: true, account: false, worktree: true, read: true });
+    assert.deepEqual(JSON.parse(cap('--agent', a).stdout), { permissionMode: false, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: true, limit: true, link: true, account: false, worktree: true, read: true });
   }
   assert.equal(cap('--agent', 'opencode').status, 2);
+});
+
+test('orca provider: status reads the terminal for usage limits, distinguishes unrelated failures and missing terminals, and continues the worktree', () => {
+  const { provider, orca, job, worktree } = setup();
+  const status = (id = job) => provider('status', id).out;
+  const at = new Date(2026, 11, 3, 13, 0).getTime();
+  const two = new Date(2026, 11, 3, 14, 0).toISOString();
+  const [term] = orca().terminals;
+
+  // Claude limit message at its prompt: failed with limit and reset time, no nudge.
+  orca({
+    agents: [agent('done')],
+    terminals: [{ ...term, lastOutputAt: at }],
+    terminalOutput: { [term.handle]: ['Working on the task...', 'You\u2019ve hit your session limit \u00b7 resets 2pm', '\u276f'] },
+  });
+  const limited = status();
+  assert.equal(limited.status, 'failed');
+  assert.equal(limited.reason, 'the worker stopped at the claude usage limit');
+  assert.deepEqual(limited.limit, { agent: 'claude', resetsAt: two });
+  assert.equal(limited.nudge, undefined);
+  assert.ok(orca().log.some((a) => a[0] === 'terminal' && a[1] === 'read' && a.includes(`--terminal=${term.handle}`) && a.includes('--screen')));
+
+  // Unrelated failure (and spend limit) reports no usage limit.
+  const { agentIdentity, ...exited } = term;
+  orca({
+    agents: [],
+    terminals: [{ ...exited, lastOutputAt: at }],
+    terminalOutput: { [term.handle]: ['API Error: 500', 'You\'ve hit your monthly spend limit'] },
+  });
+  const failed = status();
+  assert.equal(failed.status, 'failed');
+  assert.equal(failed.limit, undefined);
+  assert.equal(failed.reason, 'the worker ended without .cedarloom/result.json');
+
+  // Missing terminal (absent from list or gone on read) reports failed with no usage limit.
+  orca({ agents: [], terminals: [] });
+  const missing = status();
+  assert.equal(missing.status, 'failed');
+  assert.equal(missing.limit, undefined);
+  orca({ agents: [], terminals: [exited], terminalOutput: { [term.handle]: null } });
+  const goneRead = status();
+  assert.equal(goneRead.status, 'failed');
+  assert.equal(goneRead.limit, undefined);
+
+  // Continuing a limit-stopped job resumes in the same Orca worktree with uncommitted edits kept, and reads the new agent's limit format.
+  orca({
+    agents: [agent('done')],
+    terminals: [{ ...term, lastOutputAt: at }],
+    terminalOutput: { [term.handle]: ['You\'ve hit your limit \u00b7 resets 2pm (Nowhere/Else)'] },
+  });
+  assert.deepEqual(status().limit, { agent: 'claude', resetsAt: null });
+  writeFileSync(join(worktree, 'wip.txt'), 'kept edits\n');
+  const continued = provider('continue', job, '--agent', 'antigravity', '--model', 'gemini-3-pro-high');
+  assert.equal(continued.code, 0);
+  assert.equal(continued.out.worktree, worktree);
+  assert.equal(readFileSync(join(worktree, 'wip.txt'), 'utf8'), 'kept edits\n');
+  assert.ok(orca().log.some((a) => a[0] === 'terminal' && a[1] === 'close' && a.includes(`--terminal=${term.handle}`)));
+
+  // The continued Antigravity worker reports its own quota reset from lastOutputAt.
+  const [nextTerm] = orca().terminals;
+  orca({
+    agents: [{ ...agent('done'), agent: 'antigravity' }],
+    terminals: [{ ...nextTerm, lastOutputAt: at }],
+    terminalOutput: { [nextTerm.handle]: ['Individual quota reached. Please upgrade your subscription to increase your limits.', 'Resets in 2h30m5s.'] },
+  });
+  const agyLimit = status(continued.out.job);
+  assert.equal(agyLimit.status, 'failed');
+  assert.deepEqual(agyLimit.limit, { agent: 'antigravity', resetsAt: new Date(at + (2 * 3600 + 30 * 60 + 5) * 1000).toISOString() });
 });
 
 test('orca provider: status names the Orca session id and terminal switch command while the terminal exists', () => {
