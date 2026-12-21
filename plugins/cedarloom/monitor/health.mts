@@ -109,7 +109,7 @@ export function health(src: Sources = defaults()): Health {
   guard('queue', ['oldest-ready-wait', 'stale-claims'], () => {
     const waiting = (week ?? []).filter((t) => t.phases.queued && !t.phases.claimed && t.outcome === null).map((t) => (now - Date.parse(t.phases.queued!.start)) / HOUR);
     const oldest = week === null ? null : waiting.length ? Math.max(...waiting) : 0;
-    const claims = Object.values(activeClaims({ env: { ...process.env, XDG_STATE_HOME: dirname(dirname(folder)) } }).claims).filter((c) => now - Date.parse(c.at) > LIMITS.staleClaimHours[0] * HOUR);
+    const claims = Object.values(activeClaims({ env: { ...process.env, CEDARLOOM_STATE_DIR: dirname(folder) } }).claims).filter((c) => now - Date.parse(c.at) > LIMITS.staleClaimHours[0] * HOUR);
     return [
       one('oldest-ready-wait', 'queue', over(oldest, LIMITS.readyWaitHours), oldest === null ? null : round(oldest), `${LIMITS.readyWaitHours[0]} hours`, 'cedarloom queue'),
       one('stale-claims', 'queue', claims.length ? 'warn' : 'ok', claims.length, `claims older than ${LIMITS.staleClaimHours[0]} hours`, 'cedarloom list'),
@@ -176,7 +176,7 @@ export function health(src: Sources = defaults()): Health {
   guard('app', ['app-startup', 'app-render-p95', 'app-route-p95', 'app-client-errors'], () => {
     // The app's lines, those of the last 24 hours for all but its last startup; none where it has not run, which reads unknown.
     let text: string;
-    try { text = readFileSync(join((process.env['CEDARLOOM_STATE_DIR'] ?? '') || dirname(folder), 'app-metrics.jsonl'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') text = ''; else throw e; }
+    try { text = readFileSync(join(dirname(folder), 'app-metrics.jsonl'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') text = ''; else throw e; }
     const all = text.split('\n').flatMap((l) => { try { return [JSON.parse(l) as { at?: string; kind?: string; ms?: number }]; } catch { return []; } });
     const lines = all.filter((m) => m.at !== undefined && now - Date.parse(m.at) <= DAY);
     const p95 = (kind: string) => { const ms = lines.filter((m) => m.kind === kind).map((m) => m.ms ?? 0).toSorted((a, b) => a - b); return ms.length ? ms[Math.ceil(ms.length * 0.95) - 1] ?? null : null; };

@@ -1,9 +1,11 @@
-// CedarLoom's state folder: $XDG_STATE_HOME/cedarloom, else ~/.local/state/cedarloom. The XDG spec ignores a relative XDG_STATE_HOME.
+// CedarLoom's state folder: $CEDARLOOM_STATE_DIR (a relative one from the working folder, as the app reads it), else
+// $XDG_STATE_HOME/cedarloom, else ~/.local/state/cedarloom. The XDG spec ignores a relative XDG_STATE_HOME.
 import { lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 
 export const stateFolder = (env: NodeJS.ProcessEnv = process.env) => {
+  if (env['CEDARLOOM_STATE_DIR']) return resolve(env['CEDARLOOM_STATE_DIR']);
   const set = env['XDG_STATE_HOME'];
   return join(set && isAbsolute(set) ? set : join(env['HOME'] || homedir(), '.local', 'state'), 'cedarloom');
 };

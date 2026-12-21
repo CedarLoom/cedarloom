@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { health } from '../monitor/health.mts';
+import { stateFolder } from '../core/state.mts';
 import { startTime } from '../core/lock.mts';
 
 const NOW = Date.parse('2026-12-20T12:00:00Z');
@@ -77,4 +78,11 @@ test('health app: an app that never ran reads unknown', () => {
   const folder = state();
   const by = Object.fromEntries(health({ folder, now: NOW, machine: () => null, containers: () => null, orphans: () => null }).checks.map((c) => [c.id, c.status]));
   assert.deepEqual([by['app-startup'], by['app-route-p95'], by['app-client-errors']], ['unknown', 'unknown', 'unknown']);
+});
+
+test('state folder: CEDARLOOM_STATE_DIR first, a relative one from the working folder, else XDG_STATE_HOME, else ~/.local/state', () => {
+  assert.equal(stateFolder({ CEDARLOOM_STATE_DIR: '/state', XDG_STATE_HOME: '/xdg', HOME: '/home/u' }), '/state');
+  assert.equal(stateFolder({ CEDARLOOM_STATE_DIR: 'state', HOME: '/home/u' }), join(process.cwd(), 'state'));
+  assert.equal(stateFolder({ CEDARLOOM_STATE_DIR: '', XDG_STATE_HOME: '/xdg', HOME: '/home/u' }), '/xdg/cedarloom');
+  assert.equal(stateFolder({ XDG_STATE_HOME: 'relative', HOME: '/home/u' }), '/home/u/.local/state/cedarloom');
 });
