@@ -98,7 +98,7 @@ const HealthTiles = ({
         {
           name: text('ui.overview.health', { item: 'checks' }),
           value:
-            checks === null
+            checks === null || pending
               ? unanswered(pending)
               : text('ui.home.checks', { passed: checks.passed, total: checks.ran }),
           ...(checks !== null && {
@@ -234,7 +234,11 @@ export const Health = ({ client }: { client: Api }): ReactNode => {
   const checks = checksOf(cli, health);
   return (
     <Stack gap="xl">
-      <HealthTiles overview={overview.answered} checks={checks} pending={setup.answered === null} />
+      <HealthTiles
+        overview={overview.answered}
+        checks={checks}
+        pending={setup.answered === null || healthRead.answered === null}
+      />
       <Section title={text('ui.health.section', { section: 'problems' })}>
         <CheckReads setup={setup} health={healthRead} />
         {checks !== null && checks.problems.length > 0 ? (
