@@ -14,7 +14,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { budget } from './skills-audit.mjs';
 import { isMain } from './main.mjs';
 
-const { linesOf, links, pathOf, prose } = budget;
+const { linesOf, links, prose } = budget;
+
+// The path a backticked token names: without trailing punctuation, a #fragment or a :line or :start-end suffix.
+const pathOf = (token) => token.replace(/(?<![.,;:])[.,;:]+$/, '').replace(/#.*$|:\d+(-\d+)?$/, '');
 
 // Paths the docs name in a repository CedarLoom works in, in a plugin folder, a sandbox job's folder or a build, not in this repository.
 const ELSEWHERE = new Set([
