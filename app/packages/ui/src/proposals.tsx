@@ -9,6 +9,7 @@ import { pageOf } from './github-page.ts';
 import { Empty } from './listing.tsx';
 import { Failed, Load, refusalText } from './load.tsx';
 import { text } from './message.ts';
+import { accepted, useRequest } from './request.ts';
 import { Scoped } from './repo-scope.tsx';
 import { Section } from './section.tsx';
 import type { components } from './openapi.d.ts';
@@ -16,13 +17,8 @@ import { When } from './when.tsx';
 
 type Proposal = components['schemas']['ProposalList']['proposals'][number];
 type Act = 'file' | 'dismiss';
-// What the dialog shows: the question, the request on its way, or its answer: the filed issue, the dismissal or why not.
-type Step =
-  | 'asking'
-  | 'sending'
-  | { filed: components['schemas']['ProposalFiled'] }
-  | { dismissed: DismissType }
-  | { failed: string };
+// The answer of a File or Dismiss: the filed issue or the dismissal.
+type Done = components['schemas']['ProposalFiled'] | { type: DismissType };
 
 const FIELDS = ['why', 'impact', 'evidence'] as const;
 
@@ -101,10 +97,11 @@ const Card = ({
 );
 
 // The answer of a File or Dismiss: the issue it opened, the dismissal, or why the command refused.
-const Answered = ({ step }: { step: Exclude<Step, 'asking' | 'sending'> }): ReactNode => {
-  if ('dismissed' in step) return <Text size="sm">{text('ui.proposals.dismissed', { type: step.dismissed })}</Text>;
-  if ('failed' in step) return <Failed message={step.failed} focus />;
-  const { repo, issue, url } = step.filed;
+const Answered = ({ done, failed }: { done: Done | undefined; failed: string | null }): ReactNode => {
+  if (failed !== null) return <Failed message={failed} focus />;
+  if (done === undefined) return null;
+  if (!('url' in done)) return <Text size="sm">{text('ui.proposals.dismissed', { type: done.type })}</Text>;
+  const { repo, issue, url } = done;
   return (
     <Text size="sm">
       {text('ui.proposals.filed')}{' '}
@@ -145,30 +142,21 @@ const Question = ({
     </Radio.Group>
   );
 
-// The step of one action on one proposal, and its confirm, which sends it and then reads the proposals again.
-const useAct = (
-  client: Api,
-  proposal: Proposal,
-  act: Act,
-): { step: Step; type: DismissType; setType: (type: DismissType) => void; confirm: () => Promise<void> } => {
-  const [step, setStep] = useState<Step>('asking');
+// One action on one proposal: its dismissal's reason, and its confirm, which sends it and then reads the proposals again.
+const useAct = (client: Api, proposal: Proposal, act: Act) => {
   const [type, setType] = useState<DismissType>('wontfix');
   const queries = useQueryClient();
-  const confirm = async (): Promise<void> => {
-    setStep('sending');
-    try {
-      const answer = await (act === 'file'
+  const request = useRequest(async () =>
+    accepted<Done>(
+      await (act === 'file'
         ? client.POST('/api/proposals/file', { body: { id: proposal.id } })
-        : client.POST('/api/proposals/dismiss', { body: { id: proposal.id, type } }));
-      if (!answer.response.ok || answer.data === undefined) return setStep({ failed: refusalText(answer.error) });
-      setStep('url' in answer.data ? { filed: answer.data } : { dismissed: answer.data.type });
-      await queries.invalidateQueries({ queryKey: ['proposals'] });
-    } catch (error) {
-      setStep({ failed: refusalText(undefined) });
-      throw error;
-    }
+        : client.POST('/api/proposals/dismiss', { body: { id: proposal.id, type } })),
+    ),
+  );
+  const confirm = async (): Promise<void> => {
+    if (await request.send()) await queries.invalidateQueries({ queryKey: ['proposals'] });
   };
-  return { step, type, setType, confirm };
+  return { request, type, setType, confirm };
 };
 
 // The dialog of one action on one proposal: the question with Confirm and Cancel, then the answer with Close.
@@ -183,33 +171,38 @@ const Confirm = ({
   act: Act;
   close: () => void;
 }): ReactNode => {
-  const { step, type, setType, confirm } = useAct(client, proposal, act);
-  const asking = step === 'asking' || step === 'sending';
+  const { request, type, setType, confirm } = useAct(client, proposal, act);
+  const { data, error, sending } = request;
+  const asking = data === undefined && error === null;
   return (
     <Modal
       opened
       onClose={close}
       title={text('ui.proposals.confirm-title', { act, title: proposal.title })}
       size="lg"
-      withCloseButton={step !== 'sending'}
+      withCloseButton={!sending}
       closeButtonProps={{ 'aria-label': text('ui.proposals.close-dialog') }}
-      closeOnEscape={step !== 'sending'}
-      closeOnClickOutside={step !== 'sending'}
+      closeOnEscape={!sending}
+      closeOnClickOutside={!sending}
     >
       <Stack gap="md">
-        {asking ? <Question proposal={proposal} act={act} type={type} setType={setType} /> : <Answered step={step} />}
+        {asking ? (
+          <Question proposal={proposal} act={act} type={type} setType={setType} />
+        ) : (
+          <Answered done={data} failed={error} />
+        )}
         <Group gap="xs" justify="flex-end">
           {asking && (
             <Button
               size="xs"
               color={act === 'dismiss' ? 'red' : undefined}
-              loading={step === 'sending'}
+              loading={sending}
               onClick={() => void confirm()}
             >
               {text('ui.proposals.confirm', { act })}
             </Button>
           )}
-          <Button size="xs" variant="default" disabled={step === 'sending'} onClick={close}>
+          <Button size="xs" variant="default" disabled={sending} onClick={close}>
             {text(asking ? 'ui.feature.cancel' : 'ui.proposals.close')}
           </Button>
         </Group>

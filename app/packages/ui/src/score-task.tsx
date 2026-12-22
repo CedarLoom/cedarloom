@@ -2,12 +2,13 @@ import type { ScoreEstimate } from '@cedarloom/core';
 import { Button, Group, List, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import { SentAnswer, useSent } from './action.tsx';
+import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
 import { dataOf, focused, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { canConfirmScore, nextScoreStep, type ScoreStep } from './score-confirmation.ts';
 import { tokensText } from './task-format.ts';
+import { accepted, useRequest } from './request.ts';
 
 const estimateKey = (task: string): readonly [string, string] => ['score-estimate', task];
 
@@ -102,23 +103,17 @@ const useScoreRunner = (
   onSettled: () => void,
 ) => {
   const queries = useQueryClient();
-  const { sent, send } = useSent();
+  const scoring = useRequest(async () => accepted(await client.POST('/api/score', { body: { tasks: [task] } })).output);
   const run = async (step: ScoreStep, data: ScoreEstimate | null): Promise<void> => {
     const next = nextScoreStep(step, 'confirm', data);
     if (next !== 'running') return;
     setStep(() => next);
-    try {
-      await send(
-        () => client.POST('/api/score', { body: { tasks: [task] } }),
-        ({ output }) => output,
-      );
-    } finally {
-      void queries.invalidateQueries({ queryKey: ['scores'] });
-      setStep((current) => nextScoreStep(current, 'settled'));
-      onSettled();
-    }
+    await scoring.send();
+    void queries.invalidateQueries({ queryKey: ['scores'] });
+    setStep((current) => nextScoreStep(current, 'settled'));
+    onSettled();
   };
-  return { sent, run };
+  return { scoring, run };
 };
 
 /**
@@ -130,7 +125,7 @@ export const ScoreTask = ({ client, task }: { client: Api; task: string }): Reac
   const [step, setStep] = useState<ScoreStep>('closed');
   const [focusAnswer, setFocusAnswer] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const { sent, run } = useScoreRunner(client, task, setStep, () => setFocusAnswer(true));
+  const { scoring, run } = useScoreRunner(client, task, setStep, () => setFocusAnswer(true));
   const open = step !== 'closed';
   const close = (returnFocus: boolean): void => {
     setFocusAnswer(false);
@@ -159,7 +154,7 @@ export const ScoreTask = ({ client, task }: { client: Api; task: string }): Reac
           cancel={() => close(true)}
         />
       )}
-      <SentAnswer sent={sent} focus={focusAnswer} />
+      <SentAnswer shown={scoring.data} failed={scoring.error} focus={focusAnswer} />
     </Stack>
   );
 };

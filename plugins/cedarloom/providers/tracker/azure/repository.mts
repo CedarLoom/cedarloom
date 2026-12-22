@@ -1107,17 +1107,22 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       }
       items.sort((a, b) => (b.creationDate ?? '').localeCompare(a.creationDate ?? ''));
       if (limit !== undefined) items = items.slice(0, limit);
-      return items.map((pr): PullRequestRef => ({
-        number: pr.pullRequestId,
-        title: pr.title ?? '',
-        url: azureLinks.webUrl(repo, { kind: 'pullRequest', number: pr.pullRequestId }),
-        headRefName: stripRef(pr.sourceRefName),
-        headRefOid: pr.lastMergeSourceCommit?.commitId ?? '',
-        isCrossRepository: Boolean(pr.forkSource),
-        labels: labelsOfPr(repo, pr),
-        createdAt: pr.creationDate ?? '',
-        closedAt: pr.closedDate ?? null,
-      }));
+      return items.map((pr): PullRequestRef => {
+        // Labels are a request of their own where the list holds none. A merged list can be long and its reader may want none, so it waits
+        // until asked; every other list fails here, inside its caller's read.
+        let labels = state === 'merged' ? undefined : labelsOfPr(repo, pr);
+        return {
+          number: pr.pullRequestId,
+          title: pr.title ?? '',
+          url: azureLinks.webUrl(repo, { kind: 'pullRequest', number: pr.pullRequestId }),
+          headRefName: stripRef(pr.sourceRefName),
+          headRefOid: pr.lastMergeSourceCommit?.commitId ?? '',
+          isCrossRepository: Boolean(pr.forkSource),
+          get labels() { return (labels ??= labelsOfPr(repo, pr)); },
+          createdAt: pr.creationDate ?? '',
+          closedAt: pr.closedDate ?? null,
+        };
+      });
     },
 
     openPullRequestList: (repo, limit): ListedPullRequest[] => {

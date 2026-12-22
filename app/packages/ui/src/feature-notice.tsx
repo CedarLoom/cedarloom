@@ -2,53 +2,21 @@ import {
   ConfigScope,
   type FeatureStates,
   type FeatureSwitched,
-  type Refusal,
   type ShownFeature,
   scopeRefusal,
 } from '@cedarloom/core';
-import { Box, Button, Code, Group, Paper, Radio, Stack, Text, Title } from '@mantine/core';
+import { Box, Button, Code, Group, Paper, Stack, Text, Title } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { configKey, useConfigClone } from './config-clone.ts';
 import { WithFindings } from './findings.tsx';
-import { dataOf, Failed, focused, type Received, received, refusalText, Shown, useAnswer } from './load.tsx';
+import { dataOf, Failed, focused, type Received, received, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
-
-type Step = 'off' | 'asked' | 'sending' | { failed: string };
+import { accepted, useRequest } from './request.ts';
+import { ScopePick } from './scope-pick.tsx';
 
 type Change = { client: Api; feature: string; changed: (states: FeatureSwitched) => void };
-
-type Refusals = { scope: ConfigScope; refusal: Refusal | null }[];
-
-// The scopes to pick from, each one the feature may not use disabled with its reason.
-const Scopes = ({
-  refusals,
-  scope,
-  pick,
-  sending,
-  on,
-}: {
-  refusals: Refusals;
-  scope: ConfigScope | null;
-  pick: (scope: ConfigScope) => void;
-  sending: boolean;
-  on: boolean;
-}): ReactNode => (
-  <Radio.Group<ConfigScope> label={text('ui.feature.scopes', { on: String(on) })} value={scope} onChange={pick}>
-    <Stack gap="xs" mt="xs">
-      {refusals.map(({ scope: option, refusal }) => (
-        <Radio
-          key={option}
-          value={option}
-          label={text('ui.feature.scope', { scope: option })}
-          disabled={refusal !== null || sending}
-          description={refusal === null ? undefined : text(refusal.code, refusal.params)}
-        />
-      ))}
-    </Stack>
-  </Radio.Group>
-);
 
 // The change to `on` in `scope`, whose user config is at `user`, and the commands that make it.
 const Planned = ({
@@ -111,31 +79,23 @@ const useReread = (client: Api) => {
 
 /**
  * Sends a feature switch to `cedarloom config set` via the app server, replaces the cached features with the answer, and
- * rereads them so a slower read never stands over a newer switch.
+ * rereads them so a slower read never stands over a newer switch. Throws its refusal.
  */
 export const useFeatureSwitch = (client: Api) => {
   const queries = useQueryClient();
   const reread = useReread(client);
   const { key, query } = useConfigClone('features');
-  return async (
-    feature: string,
-    scope: ConfigScope,
-    on: boolean,
-    part?: string,
-  ): Promise<{ ok: true; data: FeatureSwitched } | { ok: false; message: string }> => {
+  return async (feature: string, scope: ConfigScope, on: boolean, part?: string): Promise<FeatureSwitched> => {
     try {
-      const { data, error, response } = await client.POST('/api/features/switch', {
+      const answer = await client.POST('/api/features/switch', {
         params: { query },
         body: { feature, scope, on, ...(part === undefined ? {} : { part }) },
       });
-      if (data === undefined) return { ok: false, message: refusalText(error) };
+      const data = accepted(answer);
       // A read that started before the change would answer with the features before it.
       await queries.cancelQueries({ queryKey: key });
-      queries.setQueryData<Received<FeatureStates>>(key, { answer: { data, response }, kept: null });
-      return { ok: true, data };
-    } catch (error) {
-      reportError(error);
-      return { ok: false, message: refusalText(undefined) };
+      queries.setQueryData<Received<FeatureStates>>(key, { answer: { data, response: answer.response }, kept: null });
+      return data;
     } finally {
       // A switch that failed after its write changed the features as well.
       void reread();
@@ -143,19 +103,30 @@ export const useFeatureSwitch = (client: Api) => {
   };
 };
 
-// Sends the change to `on` in a scope, stepping `step` through it.
-const useSwitch = ({ client, feature, changed }: Change, on: boolean, step: (step: Step) => void) => {
+// The change of a feature to `on`: whether it is asked for, and the switch in a scope, after which `changed` gets what it made.
+const useSwitch = ({ client, feature, changed }: Change, on: boolean) => {
+  const [asked, setAsked] = useState(false);
   const run = useFeatureSwitch(client);
-  return async (scope: ConfigScope): Promise<void> => {
-    step('sending');
-    const result = await run(feature, scope, on);
-    if (!result.ok) {
-      step({ failed: result.message });
-      return;
-    }
-    step('off');
-    changed(result.data);
+  const switching = useRequest(async (scope: ConfigScope) => {
+    const switched = await run(feature, scope, on);
+    setAsked(false);
+    changed(switched);
+  });
+  const cancel = (): void => {
+    switching.reset();
+    setAsked(false);
   };
+  return { asked, ask: () => setAsked(true), cancel, switching };
+};
+
+// The scope picked for the change of `feature` to `on`, at first the first one it may use, and why a scope may not.
+const useScopeChoice = (states: FeatureStates, feature: string, on: boolean) => {
+  const refusal = (option: ConfigScope): string | null => {
+    const refused = scopeRefusal(states, feature, option, on);
+    return refused === null ? null : text(refused.code, refused.params);
+  };
+  const [scope, setScope] = useState(ConfigScope.options.find((option) => refusal(option) === null) ?? null);
+  return { scope, setScope, refusal };
 };
 
 // A button named `label` that lets the owner pick the scope in which to turn a feature on or off (`on`), the first one the
@@ -168,25 +139,29 @@ const FeatureChange = ({
   changed,
   states,
 }: Change & { on: boolean; label: string; states: FeatureStates }): ReactNode => {
-  const [step, setStep] = useState<Step>('off');
-  const send = useSwitch({ client, feature, changed }, on, setStep);
-  const refusals = ConfigScope.options.map((scope) => ({ scope, refusal: scopeRefusal(states, feature, scope, on) }));
-  const [scope, setScope] = useState(refusals.find(({ refusal }) => refusal === null)?.scope ?? null);
+  const { asked, ask, cancel, switching } = useSwitch({ client, feature, changed }, on);
+  const { scope, setScope, refusal } = useScopeChoice(states, feature, on);
   // The refusal of the scope before stands no longer for the one picked.
   const pick = (picked: ConfigScope) => {
     setScope(picked);
-    setStep((now) => (typeof now === 'object' ? 'asked' : now));
+    switching.reset();
   };
-  if (step === 'off') {
+  if (!asked) {
     return (
-      <Button variant="default" onClick={() => setStep('asked')}>
+      <Button variant="default" onClick={ask}>
         {label}
       </Button>
     );
   }
   return (
     <>
-      <Scopes refusals={refusals} scope={scope} pick={pick} sending={step === 'sending'} on={on} />
+      <ScopePick
+        label={text('ui.feature.scopes', { on: String(on) })}
+        scope={scope}
+        pick={pick}
+        refusal={refusal}
+        locked={switching.sending}
+      />
       {scope !== null && (
         <Planned
           settingKey={states.features[feature]?.key ?? `features.${feature}`}
@@ -197,12 +172,12 @@ const FeatureChange = ({
       )}
       <Confirm
         on={on}
-        sending={step === 'sending'}
+        sending={switching.sending}
         ready={scope !== null}
-        send={() => scope !== null && void send(scope)}
-        cancel={() => setStep('off')}
+        send={() => scope !== null && void switching.send(scope)}
+        cancel={cancel}
       />
-      {typeof step === 'object' && <Failed message={step.failed} focus />}
+      {switching.error !== null && <Failed message={switching.error} focus />}
     </>
   );
 };

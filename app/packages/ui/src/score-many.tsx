@@ -1,7 +1,7 @@
 import { Button, Checkbox, Group, Stack, Table, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
-import { SentAnswer, useSent } from './action.tsx';
+import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
 import { Empty } from './listing.tsx';
 import { Load } from './load.tsx';
@@ -10,6 +10,7 @@ import type { components } from './openapi.d.ts';
 import { useMeasureQuery } from './repo-scope.tsx';
 import { stateAfter } from './score-state.ts';
 import { tokensText } from './task-format.ts';
+import { accepted, useRequest } from './request.ts';
 
 type Unscored = components['schemas']['ScoreUnscored']['tasks'][number];
 type State = 'scoring' | ReturnType<typeof stateAfter>;
@@ -86,22 +87,14 @@ const RunButtons = ({
 
 const Picker = ({ client, tasks }: { client: Api; tasks: Unscored[] }): ReactNode => {
   const queries = useQueryClient();
-  const { sent, send } = useSent();
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [states, setStates] = useState<Readonly<Record<string, State>>>({});
   const due = tasks.filter(({ jobs }) => (jobs?.length ?? 0) > 0);
-  const run = async (names: string[]): Promise<void> => {
-    if (names.length === 0) return;
-    setStates((current) => ({ ...current, ...Object.fromEntries(names.map((name) => [name, 'scoring' as const])) }));
+  const scoring = useRequest(async (names: string[]) => {
     let output = '';
     try {
-      await send(
-        () => client.POST('/api/score', { body: { tasks: names } }),
-        (answer) => {
-          output = answer.output;
-          return answer.output;
-        },
-      );
+      output = accepted(await client.POST('/api/score', { body: { tasks: names } })).output;
+      return output;
     } finally {
       setStates((current) => ({
         ...current,
@@ -111,6 +104,11 @@ const Picker = ({ client, tasks }: { client: Api; tasks: Unscored[] }): ReactNod
       void queries.invalidateQueries({ queryKey: ['scores'] });
       void queries.invalidateQueries({ queryKey: ['score-unscored'] });
     }
+  });
+  const run = async (names: string[]): Promise<void> => {
+    if (names.length === 0) return;
+    setStates((current) => ({ ...current, ...Object.fromEntries(names.map((name) => [name, 'scoring' as const])) }));
+    await scoring.send(names);
   };
   const busy = Object.values(states).includes('scoring');
   const names = [...picked];
@@ -118,7 +116,7 @@ const Picker = ({ client, tasks }: { client: Api; tasks: Unscored[] }): ReactNod
     <Stack gap="xs">
       <TaskRows tasks={tasks} picked={picked} setPicked={setPicked} states={states} busy={busy} />
       <RunButtons due={due} names={names} busy={busy} run={run} />
-      <SentAnswer sent={sent} />
+      <SentAnswer shown={scoring.data} failed={scoring.error} />
     </Stack>
   );
 };
