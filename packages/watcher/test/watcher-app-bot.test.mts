@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import { clonedRepo, gitAt } from '../../shared/test/git-repo.mts';
 
-const WATCHER = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
+const WATCHER = fileURLToPath(new URL('../src/poll/cycle.mts', import.meta.url));
 const ENDS = fileURLToPath(new URL('../src/ends.mts', import.meta.url));
 const CLIENT = 'Iv23liWATCHER1';
 const LOW_BODY = [
