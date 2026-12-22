@@ -555,7 +555,7 @@ function removalGuard(issues = {}, machine = {}, origin = null) {
   return run;
 }
 const REMOVED = /refused a removal of an issue without the owner's consent/;
-const done = (...items) => `**Goal:** x\n\n**Done when:**\n${items.map((i) => `- ${i}`).join('\n')}\n\n**Size:** S\n\n**Risk:** routine\n`;
+const done = (...items) => `**Goal:** x\n\n**Done when:**\n${items.map((i) => `- ${i}`).join('\n')}\n\n**Size:** S\n`;
 
 test('guard: a removal refused without consent, in each form', async () => {
   const guard = removalGuard({ 5: { body: done('a') } });

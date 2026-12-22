@@ -743,12 +743,12 @@ export function flowEnded(state: RunState, again = false) {
     // As a build's issue (ends.mts settle): an outside tracker's has no ready label, and an open pull request of its branch holds its
     // queue entry (pollTracker building) until the merge closes it (closeOutside).
     // A run that failed outside its work, by the worker of its newest failed step (step.ended failure), after which only steps of
-    // parallel branches or fanOut targets ended, its siblings, with no other step but a class check failed on its work, and without a pull request gets
+    // parallel branches or fanOut targets ended, its siblings, with no other step failed on its work, and without a pull request gets
     // the one retry a build worker gets (retryOnce): its issue gets its ready label back, unless queued, and the retry continues the
     // branch where the run pushed it. A run that went on past that step failed for another reason. The retry's labels are its own. A
     // retry that fails part-way leaves the issue to its owner below, as the end settles again without a retry.
     const ended = state.steps.filter((x) => x.endedAt !== null).sort((a, b) => Date.parse(a.endedAt!) - Date.parse(b.endedAt!));
-    const failed = ended.filter((x) => x.transition === 'fail' && x.role !== 'risk'), last = failed.at(-1);
+    const failed = ended.filter((x) => x.transition === 'fail'), last = failed.at(-1);
     const siblings = last !== undefined && ended.slice(ended.indexOf(last) + 1).every((x) => (x.branchPath?.length ?? 0) > 0 || x.target !== undefined);
     const failure = state.outcome === 'failed' && state.pr === null && label === ready && state.batch === null && siblings && failed.every((x) => x.failure !== undefined) ? last.failure : undefined;
     const ask = failure ? levelAt(askOf(repo, 'questions'), state.risk ?? 'routine') : 'always';

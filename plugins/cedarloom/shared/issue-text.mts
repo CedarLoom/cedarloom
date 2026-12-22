@@ -1,6 +1,6 @@
 // How an issue's text is read (docs/decisions/0007-specs-checked-once-when-written.md): its goal, size, done items and start
 // conditions, and the ready check, without I/O. The workflow's text.mts, the watcher, the bench and the trackers read an issue here.
-import { RISKS, SIZES } from './ranks.mts';
+import { SIZES } from './ranks.mts';
 import { brief, prose, shown, uncommented, words } from './prose.mts';
 
 // The most words of a ready spec.
@@ -50,9 +50,6 @@ export const size = (body: string) => {
   return /^[*_ \t]*Size[*_]*:[*_]*[ \t]*(\S.*?)[ \t]*$/im.exec(code)?.[1] ?? formFields(code, 'Size').find((lines) => lines.length)?.[0] ?? null;
 };
 
-// A Risk line with its class (`**Risk:** elevated (why)`), also in a list or a quote, or a Risk form field; its first group is what core/flow.mts issueRisk reads.
-const RISK_LINE = new RegExp(String.raw`^(?:[-*># \t]|\d+[.)])*(Risk\W{0,6}(?:${RISKS.join('|')}))\b`, 'gim');
-
 // The value of an issue body's Goal line (`**Goal:** text`) outside code, else the first line of its Goal heading or form field, null
 // without one.
 export const goal = (body: string) => {
@@ -85,16 +82,14 @@ export const startsAfter = (body: string) => {
   return { times, pulls, bad, empty };
 };
 
-// The ways an issue body breaks the goal rules of a ready spec (docs/decisions/0007-specs-checked-once-when-written.md): a Size of S, M or L, a
-// Risk line with its class, at most the goal kind's words, 1 to 6 done items (1 to 8 for size L) each with its check, no line left as an open question, and each Starts after line with items on it, each a UTC time or a pull request.
+// The ways an issue body breaks the goal rules of a ready spec (docs/decisions/0007-specs-checked-once-when-written.md): a Size of S, M or L,
+// at most the goal kind's words, 1 to 6 done items (1 to 8 for size L) each with its check, no line left as an open question, and each Starts after line with items on it, each a UTC time or a pull request.
 export const ready = (body: string): string[] => {
   const problems: string[] = [];
   const text = body.replace(/\r\n?/g, '\n');
   const code = outsideCode(text);
   const given = size(text);
   if (!(SIZES as readonly (string | null)[]).includes(given)) problems.push(`size: ${given === null ? 'no Size line' : shown(given)}, not ${SIZES.slice(0, -1).join(', ')} or ${SIZES.at(-1)}`);
-  // A line that reads as one only once a comment or code in it is taken out is none to issueRisk, which reads the body as it stands.
-  if (![...code.matchAll(RISK_LINE)].some((m) => text.includes(m[1] ?? ''))) problems.push(`risk: no Risk line that names ${RISKS.slice(0, -1).join(', ')} or ${RISKS.at(-1)}`);
   const after = startsAfter(text);
   for (const item of after.bad) problems.push(`starts after: ${shown(item)}, not a UTC time as 2026-12-13T18:16Z or a pull request as owner/repo#12`);
   if (after.empty) problems.push('starts after: a line with no item (write its items on the line itself, separated by commas)');

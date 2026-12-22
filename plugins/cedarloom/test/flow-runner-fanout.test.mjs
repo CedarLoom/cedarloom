@@ -211,7 +211,7 @@ test('flow run outside tracker: a queued issue of an outside tracker starts a fl
 
 test('flow run build start: a build step of a small issue starts on the model a build worker of the issue gets, critical work and a retry on the class\'s candidates; a run whose worker failed outside its work without a pull request is retried once', async () => {
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
-  const small = '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n\n**Size:** S\n\n**Risk:** routine\n';
+  const small = '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n\n**Size:** S\n';
   const models = { build: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'claude', model: 'sonnet', effort: 'high', size: 'S', bench: 'default suite, 2026-12-01' }] };
   try {
     writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models }));

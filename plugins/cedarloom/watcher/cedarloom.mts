@@ -762,8 +762,7 @@ export function cycle(memory: Memory) {
       // its end is recorded as capped, and its issue gets needs-human and the command that raises its cap. Once the owner's cap of its task
       // is set after that stop (`cedarloom cap`), needs-human goes and it continues in the run's worktree as a worker at its usage limit
       // does (continueLimited). Past the wait limit it is set aside, its cap still read; one whose step or run ended meanwhile ends with it.
-      // A class check waits for nobody: its run goes on with the class it has.
-      if (job.flow && job.flow.kind !== 'check' && job.capped !== undefined && !job.stopped && !job.cancelled && job.issue !== undefined) {
+      if (job.flow && job.capped !== undefined && !job.stopped && !job.cancelled && job.issue !== undefined) {
         let open: boolean;
         try { open = stepRuns(job as Job & { flow: NonNullable<Job['flow']> }); } catch (e) {
           log(`${job.repo}: ${what} ${job.job}: its flow run ${job.flow.run} not read: ${message(e)}`, 'warn');
@@ -807,7 +806,7 @@ export function cycle(memory: Memory) {
       // run until a reply continues it (queueFlowSteps) or the wait limit sets it aside; a default needsHuman allows is posted once; while
       // the step runs and its run built nothing (mayEndDone), a done commit closes the issue at never, else goes to the owner, and ends
       // the run. An asked worker whose step or run ended meanwhile ends with it.
-      if (job.flow && job.flow.kind !== 'check' && job.issue !== undefined && !job.flow.branchPath?.length && job.flow.target === undefined && !job.stopped && !job.cancelled && !job.outOfTime) {
+      if (job.flow && job.issue !== undefined && !job.flow.branchPath?.length && job.flow.target === undefined && !job.stopped && !job.cancelled && !job.outOfTime) {
         const n = job.issue, run = job.flow.run, flow = job as Job & { flow: NonNullable<Job['flow']> };
         if (job.asked) {
           let open: boolean;
@@ -893,10 +892,10 @@ export function cycle(memory: Memory) {
         }
       }
       if (job.flow) {
-        // Nobody answers a flow run's step: one that waits is stopped, a class check as failed, since its run goes on. Its end goes to its flow run, then its ended event with its usage to
+        // Nobody answers a flow run's step: one that waits is stopped. Its end goes to its flow run, then its ended event with its usage to
         // tasks.jsonl: no pull request, label or follow-up.
         if (s.status === 'needs-you') { try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`, 'warn'); } }
-        const end = s.status === 'needs-you' ? { ...s, status: job.flow.kind === 'check' ? 'failed' as const : 'stopped' as const, reason: "stopped by the watcher: nobody answers a flow run's step" } : s;
+        const end = s.status === 'needs-you' ? { ...s, status: 'stopped' as const, reason: "stopped by the watcher: nobody answers a flow run's step" } : s;
         try {
           const line = flowStepEnded(job as Job & { flow: NonNullable<Job['flow']> }, end, flowHooks);
           ended(job, end.status === 'done' && !job.stopped && !end.result?.question ? null : outcomeOf(job, end), end);

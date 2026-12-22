@@ -110,7 +110,7 @@ test('watcher start order: with one slot free, the high repository\'s ready issu
   const ready = JSON.parse(readFileSync(join(dir, 'ready.json'), 'utf8'));
   assert.deepEqual([ready['o/hi'].issues, ready['o/lo'].issues], [
     [],
-    [{ number: 1, title: 'Issue 1', priority: 'cl:p1', size: 'S', labels: ['cl:p1'], assignees: [], risk: 'routine', goal: 'A thing works.', done: ['It works.'], blockers: [] }],
+    [{ number: 1, title: 'Issue 1', priority: 'cl:p1', size: 'S', labels: ['cl:p1'], assignees: [], risk: 'elevated', goal: 'A thing works.', done: ['It works.'], blockers: [] }],
   ]);
 });
 
@@ -200,12 +200,12 @@ test('watcher ready comment: an issue whose body fails the ready check waits wit
     // Each run starts with an empty memory, as a restarted watcher does.
     const { lines, started } = run();
     assert.deepEqual(started, []);
-    assert.ok(lines.includes('o/hi#2: not picked: its body fails the ready check: size: XL, not S, M or L; risk: no Risk line that names routine, elevated or critical; done: 0 items, not 1 to 6'), lines.join('\n'));
+    assert.ok(lines.includes('o/hi#2: not picked: its body fails the ready check: size: XL, not S, M or L; done: 0 items, not 1 to 6'), lines.join('\n'));
     run();
     const posts = () => readFileSync(comments, 'utf8').split('issue comment 2 -R o/hi --body-file -\n').slice(1);
     assert.equal(posts().length, 1);
-    assert.ok(posts()[0].includes('```text\nsize: XL, not S, M or L\nrisk: no Risk line that names routine, elevated or critical\ndone: 0 items, not 1 to 6\n```'), posts()[0]);
-    body('**Size:** M\n\n**Risk:** routine\n');
+    assert.ok(posts()[0].includes('```text\nsize: XL, not S, M or L\ndone: 0 items, not 1 to 6\n```'), posts()[0]);
+    body('**Size:** M\n');
     run();
     run();
     assert.equal(posts().length, 2);
@@ -218,7 +218,7 @@ test('watcher critical issue: a ready issue of Risk: critical waits alone while 
   writeFileSync(config, JSON.stringify({ maxWorkers: 1, session: provider, workerPermissionMode: 'auto', models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'antigravity', model: 'gemini-x-high' }] }, flow: { select: [{ when: {}, template: 'build-first' }], triggers: { build: { enabled: true } } }, watch: { repos: { 'o/hi': { path: join(root, 'hi'), priority: 'high' }, 'o/lo': { enabled: false } } } }));
   writeFileSync(join(dir, 'queue.json'), '[]');
   writeFileSync(join(dir, 'limits.json'), JSON.stringify({ claude: '2099-12-03T14:00:00.000Z' }));
-  const body = (level) => `**Goal:** A thing works.\n\n**Done when:**\n- It works. Check: \`true\`\n\n**Size:** S\n\n**Risk:** ${level} (a test)\n`;
+  const body = (level) => `**Goal:** A thing works.\n\n**Why:** Risk: ${level} (a test).\n\n**Done when:**\n- It works. Check: \`true\`\n\n**Size:** S\n`;
   // #2, the older, is critical in Markdown emphasis; #3 is elevated.
   writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, [], '2026-11-01T00:00:00Z', body('**critical**'))},${issue(3, [], '2026-11-02T00:00:00Z', body('elevated'))}]`);
   try {

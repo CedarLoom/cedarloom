@@ -10,7 +10,7 @@ The critical flow checks a spec with a fresh verifier before each build ([The cr
 
 ## Decision
 
-- **Template.** A spec has a Goal (at most 40 words), a Why (at most 60 words, optional), Done when (1 to 6 items, 1 to 8 at size L, each with a command check), a Size of S, M or L, a Risk of routine, elevated or critical, Not in scope and Links. It holds at most 200 words and no Approach section.
+- **Template.** A spec has a Goal (at most 40 words), a Why (at most 60 words, optional), Done when (1 to 6 items, 1 to 8 at size L, each with a command check), a Size of S, M or L, Not in scope and Links. It holds at most 200 words and no Approach section.
 - **Check when written.** The deterministic `text.mts ready` checks a spec against the template. It gates every ready label and every pick of a ready issue.
 - **Model check on trial.** The backlog skill runs one cheap check on the grade `standard`. It stays only if it flags at least 6 of 9 weak graded issues and fewer than 2 of 9 strong ones.
 - **No spec check before the build.** The written spec stays, and one completion check after the build judges the change against it.

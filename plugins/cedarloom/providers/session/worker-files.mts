@@ -10,9 +10,8 @@ import { sameRepo } from '../../shared/repository.mts';
 
 // rerun: why a red fix's build worker found no cause in the code, asking the watcher to rerun the failed runs; drafts: the watcher's weekly
 // analysis's issue drafts (watcher/analyze.mts checks each) or the plan items of a scheduled maintain run or a builtin/maintain flow
-// run's step (schedules.mts fileRunPlan), only where the file holds them. risk: the class a flow run's class check answers, as the file
-// holds it (watcher/flow-runner.mts checks it).
-export type Result = { pr: string | null; summary: string | null; followUps: string[]; question: Question | null; default: string | null; done: string | null; reason: string | null; rerun: string | null; drafts?: unknown[]; selectedIndex?: number; filed?: number[]; risk?: unknown };
+// run's step (schedules.mts fileRunPlan), only where the file holds them.
+export type Result = { pr: string | null; summary: string | null; followUps: string[]; question: Question | null; default: string | null; done: string | null; reason: string | null; rerun: string | null; drafts?: unknown[]; selectedIndex?: number; filed?: number[] };
 
 export const RESULT = '.cedarloom/result.json';
 // The title and fields of a flow run's pull request, which its build or fix step's worker writes (watcher/flow-runner.mts).
@@ -72,7 +71,7 @@ export function readResult(worktree: string, origin: () => string): Result | nul
     if (rawQuestion !== undefined && rawQuestion !== null) {
       try { question = parseQuestion(rawQuestion); } catch (e) { throw new Error(`${RESULT}: ${(e as Error).message}`); }
     }
-    return { pr: pr === null ? null : prOf(pr, origin), summary: text('summary'), followUps: followUps as string[], question, default: text('default'), done: text('done'), reason: text('reason'), rerun: text('rerun'), ...(drafts === undefined ? {} : { drafts }), ...(selectedIndex === null ? {} : { selectedIndex: selectedIndex as number }), ...(filed === undefined ? {} : { filed: filed as number[] }), ...(r['risk'] === undefined ? {} : { risk: r['risk'] }) };
+    return { pr: pr === null ? null : prOf(pr, origin), summary: text('summary'), followUps: followUps as string[], question, default: text('default'), done: text('done'), reason: text('reason'), rerun: text('rerun'), ...(drafts === undefined ? {} : { drafts }), ...(selectedIndex === null ? {} : { selectedIndex: selectedIndex as number }), ...(filed === undefined ? {} : { filed: filed as number[] }) };
   } finally {
     closeSync(fd);
   }

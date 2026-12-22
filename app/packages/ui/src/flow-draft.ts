@@ -242,9 +242,9 @@ const withKindDefaults = (step: FlowStep, kind: string): FlowStep => {
   return next;
 };
 
-// The roles a step of these kinds may take, as the format checks them; skill, fanOut and merge steps take any role but gate and risk.
+// The roles a step of these kinds may take, as the format checks them; skill, fanOut and merge steps take any role but gate.
 const KIND_ROLES: Record<string, readonly string[]> = {
-  instruction: ['spec', 'build', 'fix', 'risk', 'triage', 'judge', 'analyze'],
+  instruction: ['spec', 'build', 'fix', 'triage', 'judge', 'analyze'],
   script: ['triage', 'judge', 'analyze'],
   end: ['triage', 'judge', 'analyze'],
   parallel: ['triage', 'judge', 'analyze'],
@@ -260,8 +260,7 @@ const pruneKindFields = (step: FlowStep, kind: string): FlowStep => {
   // A role the new kind refuses goes, so a kind switch leaves no draft only switching back could fix.
   const role = next['role'];
   const roles = KIND_ROLES[kind];
-  if (typeof role === 'string' && (roles === undefined ? role === 'gate' || role === 'risk' : !roles.includes(role)))
-    delete next['role'];
+  if (typeof role === 'string' && (roles === undefined ? role === 'gate' : !roles.includes(role))) delete next['role'];
   return withKindDefaults(next, kind);
 };
 

@@ -3123,11 +3123,11 @@ test('cli: hold labels an open issue cl:deferred and release removes it; an issu
 test('cli: issue new files a ready body with the first line as its title and prints its link, and an unready one prints its failures and files nothing', () => {
   const { home, cli, writes } = filing();
   const file = join(home, 'issue.md');
-  writeFileSync(file, '# feat: widgets list\r\n\r\n**Goal:** Widgets.\r\n\r\n**Done when:**\r\n- It lists. Check: `node --test test/list.test.mjs`\r\n\r\n**Size:** S\r\n\r\n**Risk:** routine\r\n');
+  writeFileSync(file, '# feat: widgets list\r\n\r\n**Goal:** Widgets.\r\n\r\n**Done when:**\r\n- It lists. Check: `node --test test/list.test.mjs`\r\n\r\n**Size:** S\r\n');
   const filed = cli('issue', 'new', 'acme/site', file);
   assert.equal(filed.status, 0, filed.stderr);
   assert.equal(filed.stdout, 'https://github.com/acme/site/issues/41\n');
-  const created = [['create', ['acme/site', 'feat: widgets list', [], '**Goal:** Widgets.\n\n**Done when:**\n- It lists. Check: `node --test test/list.test.mjs`\n\n**Size:** S\n\n**Risk:** routine']]];
+  const created = [['create', ['acme/site', 'feat: widgets list', [], '**Goal:** Widgets.\n\n**Done when:**\n- It lists. Check: `node --test test/list.test.mjs`\n\n**Size:** S']]];
   assert.deepEqual(writes(), created);
   writeFileSync(file, 'feat: widgets\n\n**Goal:** Widgets.\n\n**Size:** XL\n');
   const refused = cli('issue', 'new', 'acme/site', file);
@@ -3854,7 +3854,7 @@ test('cli: skill bridges forward kaizen improve, ready-check and issue view|edit
 
   // ready-check: 0 on ready body, 1 on failures, 2 on missing file, and --red-first in a git clone.
   const readyBody = join(home, 'ready.md');
-  writeFileSync(readyBody, '**Goal:** Add bridge.\n\n**Done when:**\n- Check fails on base. Check: `false`\n\n**Size:** S\n\n**Risk:** routine\n');
+  writeFileSync(readyBody, '**Goal:** Add bridge.\n\n**Done when:**\n- Check fails on base. Check: `false`\n\n**Size:** S\n');
   assert.equal(cli('ready-check', readyBody).status, 0);
   const unreadyBody = join(home, 'unready.md');
   writeFileSync(unreadyBody, '**Goal:** Big change.\n\n**Size:** XL\n');
@@ -3876,7 +3876,7 @@ test('cli: skill bridges forward kaizen improve, ready-check and issue view|edit
   const redPass = spawnSync(process.execPath, [CLI, 'ready-check', readyBody, '--red-first'], { cwd: clone, env, encoding: 'utf8' });
   assert.equal(redPass.status, 0, redPass.stderr);
   const alreadyGreen = join(home, 'green.md');
-  writeFileSync(alreadyGreen, '**Goal:** Already done.\n\n**Done when:**\n- Always passes. Check: `true`\n\n**Size:** S\n\n**Risk:** routine\n');
+  writeFileSync(alreadyGreen, '**Goal:** Already done.\n\n**Done when:**\n- Always passes. Check: `true`\n\n**Size:** S\n');
   const redFail = spawnSync(process.execPath, [CLI, 'ready-check', alreadyGreen, '--red-first'], { cwd: clone, env, encoding: 'utf8' });
   assert.equal(redFail.status, 1);
   assert.match(redFail.stderr, /every check already passes/);

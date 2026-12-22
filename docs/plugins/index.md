@@ -95,7 +95,7 @@ node plugins/cedarloom/core/config.mts --schema
 |---|---|---|
 | `build` | `standard`, `medium` to `high` | a session CedarLoom starts to build and fix, such as a worker; a session you start builds on your own model |
 | `review` | one reviewer, `frontier` | the reviewers of a change and the docs pass's analysts ([Reviewers](#reviewers)) |
-| `light` | `standard` | research, the recheck of a fix, and the [class check](../workflow.md#class-check-and-second-build) before a Plain build |
+| `light` | `standard` | research, and the recheck of a fix |
 | `judge` | `fast` | the judge of the [rubric scores](../monitor.md#rubric-scores) |
 | `improve` | `frontier` | the kaizen skill's [improvement step](../monitor.md#improvements), on its Claude or Codex candidates |
 | `analyze` | `frontier` | the watcher's [weekly analysis](../monitor.md#weekly-analysis), on its Claude candidates |
@@ -106,7 +106,7 @@ Why each default:
 
 - `improve` and `analyze` run on `frontier`: they file plan issues, where a mistake carries into every later step. A skill you run in your own session, such as the spec skill, runs on your session's model.
 - `build` (which also fixes, and which the maintain, backlog and shape templates take) runs on `standard` at `medium`, moving to `high` where a step shows it needs more, to save tokens on multi-turn implementation work. `review` and the verifier run on `frontier`, as review catches what the build missed.
-- `light` runs on `standard`: research, a recheck of a fix diff and a class check are narrow, well-specified tasks. A critical change's recheck runs on the verifier instead.
+- `light` runs on `standard`: research and a recheck of a fix diff are narrow, well-specified tasks. A critical change's recheck runs on the verifier instead.
 - `judge` runs on `fast`: a rubric label per transcript is short, high-volume classification. It runs on an open model only through a `colab/` candidate you name in `models.judge` ([Colab](../providers/colab.md)).
 
 Each role takes a grade (balanced) or a candidate list (strict):

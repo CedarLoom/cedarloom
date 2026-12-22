@@ -274,7 +274,7 @@ export const queuedTracker = () => {
   execFileSync(gitProgram(), ['-C', dir, 'remote', 'set-url', 'origin', 'ghalias:o/r.git']);
   Object.assign(process.env, { GIT_SSH_COMMAND: ssh, GIT_SSH_VARIANT: 'simple' });
   const head = { name: 'main', target: { oid: 'd'.repeat(40), statusCheckRollup: { state: 'SUCCESS' }, history: { nodes: [] } } };
-  const issue = { state: 'OPEN', title: 'Issue 5', createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z', body: '**Goal:** A thing works.\n\n**Done when:**\n- It works. Check: `true`\n\n**Size:** S\n\n**Risk:** routine (a local test)\n', labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } };
+  const issue = { state: 'OPEN', title: 'Issue 5', createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z', body: '**Goal:** A thing works.\n\n**Done when:**\n- It works. Check: `true`\n\n**Size:** S\n', labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } };
   const answers = [
     ['r0: repository', { data: { r0: { defaultBranchRef: head } } }],
     ['files(first: 100)', { data: { repository: {} } }],

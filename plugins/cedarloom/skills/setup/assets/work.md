@@ -14,14 +14,6 @@ labels: cl:needs-triage
 
 <!-- One to six lines (eight at size L), each with Check: and a command in backticks that passes when done. For research: where the report goes and what it holds. -->
 
-## Size and risk
-
-<!-- S, M or L, then the class, routine, elevated or critical, by the harm a wrong change could do. -->
-
-**Size:**
-
-**Risk:**
-
 ## Out of scope
 
 <!-- Delete this heading when nothing needs excluding. -->

@@ -6,8 +6,7 @@ export type Span = { start: string; end: string | null };
 // A wait's time: from its start to its end.
 export type Interval = { from: string; to: string };
 // Only a worker's ended event joins a task: a scheduled run, or a job of any other kind, opens no pull request of its own.
-// check: a flow run's check of its issue's risk class.
-export const KINDS = ['build', 'follow-up', 'conflict', 'review', 'fix', 'check'] as const;
+export const KINDS = ['build', 'follow-up', 'conflict', 'review', 'fix'] as const;
 export type Kind = (typeof KINDS)[number];
 type Lead = 'schedule';
 export type Findings = { blocking: number; important: number; minor: number };
