@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { constraintOf, onlyPin, plan, verdict } from './skills-pin.mjs';
+import { awaited, constraintOf, onlyPin, plan, verdict } from './skills-pin.mjs';
 
 const OLD = { version: '0.6.1', constraint: '~0.6.0' };
 const RELEASE = { integrity: 'sha512-new==', node: '>=24' };
@@ -64,4 +64,11 @@ test('skills pin: a pull request is the pin only with its planned files at a fre
   assert.equal(await status({ ...head, [PIN]: '{' }), 1);
   assert.equal(await status({ ...head, [PIN]: undefined }), 1);
   assert.equal(await status({ ...head, 'pnpm-lock.yaml': undefined }), 1);
+});
+
+test('skills pin: a release npm lacks is asked for again until the wait runs out', async () => {
+  const answers = [null, null, RELEASE];
+  const pause = async () => {};
+  assert.equal(await awaited(async () => answers.shift(), 15, pause), RELEASE);
+  assert.equal(await awaited(async () => null, 15, pause), null);
 });
