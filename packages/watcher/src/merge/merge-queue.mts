@@ -88,6 +88,6 @@ export function leaveQueue(a: PullAct, d: On<'dequeue'>): string {
   poll.enqueued?.delete(at);
   (poll.left ??= new Map()).set(at, { head, at: Date.now() });
   const label = d.by === 'verdict' && hasLabel(pr, names.needsHuman) ? ` Remove \`${names.needsHuman}\` to let its follow-up start.` : '';
-  comment(repo, pr.number, `${QUEUE_LEFT} ${head}: ${d.reason}. It is queued again once that is fixed or answered.${label} To merge it as it is, first take it with \`cedarloom take ${at}\`.`);
+  comment(repo, pr.number, `${QUEUE_LEFT} ${head}: ${d.reason}. It is queued again once that is fixed or answered. To merge it as it is, queue it by hand: only a newer finding takes it out again.${label}`);
   return `taken out of ${queue}: ${d.reason}`;
 }

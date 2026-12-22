@@ -340,6 +340,16 @@ test('merge queue finding: a removal whose comment could not be posted still cou
   assert.ok(lines.includes(`o/a#10: queued ${HEADS[10]}`), lines.join('\n'));
 });
 
+test('merge queue finding: a pull request queued again by hand after its removal stays queued until a newer finding', () => {
+  const { memory } = poll([10], { state: 'UNKNOWN', queue: QUEUED, verdicts: ['fail'], comments: [FOUND] });
+  const old = { state: 'UNKNOWN', queue: QUEUED, asks: true, kept: memory };
+  const kept = poll([10], old);
+  assert.deepEqual(kept.gh.filter((c) => c.includes('dequeuePullRequest')), [], kept.lines.join('\n'));
+  // The fixture records its verdicts now, so this fail is newer than the removal.
+  const again = poll([10], { ...old, asks: false, verdicts: ['fail'], comments: [FOUND] });
+  assert.ok(again.lines.includes(OUT), again.lines.join('\n'));
+});
+
 test('merge queue finding: a session on the branch holds the fix, not the removal from the queue', () => {
   git(clone, 'fetch', '--quiet', 'origin', 'feat/10-x:feat/10-x');
   const lead = join(root, 'lead');

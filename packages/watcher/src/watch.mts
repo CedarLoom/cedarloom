@@ -389,9 +389,9 @@ function unanswered(c: Context) {
   };
   return { listed, fixing, kept, counts, counted, conflicts, session, raised, since, requested };
 }
-// Whether a trusted text that no follow-up has answered asks for changes: a review that requests them or an inline comment, never a
-// plain comment, which may say anything.
-export const changesAsked = (c: Context) => unanswered(c).requested().some((t) => t.kind === 'review comment' || t.state === 'CHANGES_REQUESTED');
+// Whether a trusted text after since (ms) that no follow-up has answered asks for changes: a review that requests them or an inline
+// comment, never a plain comment, which may say anything.
+export const changesAsked = (c: Context, since: number) => unanswered(c).requested().some((t) => Date.parse(t.at) > since && (t.kind === 'review comment' || t.state === 'CHANGES_REQUESTED'));
 // decide's rules, before an approved head's label (decide).
 function decided(pr: Pr, c: Context): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...(c.appBot ? [c.appBot] : []), ...c.trust.trustedAuthors, ...c.codeOwners], c.labels, c.release);

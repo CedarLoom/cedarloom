@@ -112,13 +112,16 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
   // A finding at the head of a queued pull request takes it out of the queue, before its follow-up starts and also while a worker, a
   // session, a pause or the owner's label holds it, as the queue would merge it: an unanswered text that asks for changes, or a failed
   // verdict that stands at the head. Not one a person took, nor one the watcher leaves alone whoever works on it (a draft, an outsider's).
-  // A read of these that fails keeps the decision made without them.
+  // One queued again by hand after the watcher took it out at this head stays, until a newer finding. A read of these that fails keeps
+  // the decision made without them.
   const mine = !prTaken(poll, repo, pr.number, pr.headRefName) && held({ ...pr, labels: pr.labels.filter((l) => !sameLabel(l.name, names.session)) }, false, false, false, r.mergers, names, release) === null;
   if (mine && COMMIT.test(pr.headRefOid) && mayQueue(r, pr)) try {
     const { queued } = queueOf();
-    const asks = queued && changesAsked(contextOf());
+    const left = poll.left?.get(at);
+    const since = left?.head === pr.headRefOid ? left.at : -Infinity;
+    const asks = queued && changesAsked(contextOf(), since);
     const failed = () => {
-      if (!queued || !ours || noReviews || !verdictsOf(poll, repo, pr).some((v) => v.verdict === 'fail')) return false;
+      if (!queued || !ours || noReviews || !verdictsOf(poll, repo, pr).some((v) => v.verdict === 'fail' && Date.parse(v.recordedAt) > since)) return false;
       const standing = gate()?.standing;
       return standing !== undefined && !standing.valid && standing.failed;
     };
