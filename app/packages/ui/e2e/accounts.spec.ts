@@ -178,6 +178,8 @@ test('accounts: a row per account with its name, state, whole-number meters and 
   await expect(main.getByRole('switch', { name: 'Account 2 on' })).not.toBeChecked();
   await main.getByRole('button', { name: 'More actions for signed-in' }).click();
   await expect(page.getByRole('menuitem', { name: 'login for signed-in' })).toBeVisible();
+  // The menu takes Escape once it has the focus, which moves there a timer task after it appears.
+  await expect(page.getByRole('menu').locator(':focus')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
   const toolbar = main.getByRole('group', { name: 'Extension controls' });
