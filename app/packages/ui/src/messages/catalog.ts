@@ -222,6 +222,7 @@ export const MESSAGE_IDS = [
   'ui.doctor.status',
   'ui.empty',
   'ui.extension.actions',
+  'ui.extension.actions-of',
   'ui.extension.ask',
   'ui.extension.ask.label',
   'ui.extension.ask.row',
@@ -1180,6 +1181,7 @@ export interface MessagePlaceholders {
   'ui.doctor.status': 'status';
   'ui.empty': never;
   'ui.extension.actions': never;
+  'ui.extension.actions-of': 'id';
   'ui.extension.ask': 'action' | 'id';
   'ui.extension.ask.label': 'action';
   'ui.extension.ask.row': 'action' | 'id' | 'row';

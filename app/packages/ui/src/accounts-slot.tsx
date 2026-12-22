@@ -1,12 +1,16 @@
-import type { SlotContext } from '@cedarloom/core';
+import { type SlotContext, type Slotted, slotted } from '@cedarloom/core';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
-import { ExtensionSlotToolbar } from './extension-slot.tsx';
+import { actionLabel } from './extension-actions.tsx';
+import { ToolbarParts } from './extension-slot.tsx';
 import { dataOf, type Renewed, useAnswer } from './load.tsx';
 import type { components } from './openapi.d.ts';
 
 type Report = components['schemas']['Accounts'];
 type Agent = Report['agents'][number];
+type Listed = components['schemas']['ExtensionList'];
+type Action = Listed[number]['actions'][number];
+type Parts = Slotted<Listed[number]>[];
 
 // cedarloom accounts asks each agent's accounts provider, which may take a few seconds; a minute keeps it current enough.
 const REFRESH_MS = 60_000;
@@ -23,11 +27,52 @@ export const contextOf = ({ agent, provider, vendor }: Agent): SlotContext =>
 export const rowContexts = (report: Report | null): SlotContext[] =>
   report?.agents.flatMap((agent) => agent.accounts.map(() => contextOf(agent))) ?? [];
 
-/** The Accounts page's toolbar slot, `accounts.header`, matched against its account rows. */
-export const AccountsToolbar = ({ client }: { client: Api }): ReactNode => (
-  <ExtensionSlotToolbar
-    client={client}
-    slot="accounts.header"
-    contexts={rowContexts(dataOf(useAccounts(client).answered))}
-  />
-);
+// An `accounts.header` action that names a provider shows in that provider's agent section, not beside the page title.
+const ofProvider = ({ when }: Action): boolean => when?.['provider'] !== undefined;
+
+/**
+ * What `accounts.header` mounts beside the page title: everything that names no provider. An extension with a provider's
+ * action there keeps its settings with that provider's section.
+ */
+export const titleParts = (listed: Listed, contexts: readonly SlotContext[]): Parts => {
+  const bound = new Set(
+    listed
+      .filter(({ actions }) => actions.some((action) => action.slot === 'accounts.header' && ofProvider(action)))
+      .map(({ id }) => id),
+  );
+  return slotted(listed, 'accounts.header', contexts).flatMap(({ id, actions, settings, views }) => {
+    const part = {
+      id,
+      views,
+      actions: actions.filter((action) => !ofProvider(action)),
+      settings: bound.has(id) ? [] : settings,
+    };
+    return part.actions.length + part.settings.length + views.length > 0 ? [part] : [];
+  });
+};
+
+/**
+ * What `accounts.header` mounts in each agent's section: the provider actions that match the agent, and their extension's
+ * settings, each in the first section it matches.
+ */
+export const sectionParts = (listed: Listed, agents: readonly Agent[]): Map<string, Parts> => {
+  const placed = new Set<string>();
+  // Whether no section has taken `key` yet; this one takes it.
+  const first = (key: string): boolean => !placed.has(key) && placed.add(key).size > 0;
+  return new Map(
+    agents.map((agent) => [
+      agent.agent,
+      slotted(listed, 'accounts.header', [contextOf(agent)]).flatMap(({ id, actions, settings }) => {
+        const own = actions.filter((action) => ofProvider(action) && first(`${id} ${action.name}`));
+        return own.length === 0 ? [] : [{ id, actions: own, views: [], settings: first(id) ? settings : [] }];
+      }),
+    ]),
+  );
+};
+
+/** The Accounts page's toolbar, matched against its account rows. */
+export const AccountsToolbar = ({ client }: { client: Api }): ReactNode => {
+  const contexts = rowContexts(dataOf(useAccounts(client).answered));
+  const listed = dataOf(useAnswer(['extensions'], () => client.GET('/api/extensions')).answered) ?? [];
+  return <ToolbarParts client={client} parts={titleParts(listed, contexts)} label={actionLabel} />;
+};

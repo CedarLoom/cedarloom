@@ -1017,6 +1017,7 @@
     ],
     "ui.empty": ["None."],
     "ui.extension.actions": ["Actions"],
+    "ui.extension.actions-of": [["id"], " actions"],
     "ui.extension.ask": [
       "Run the action ",
       ["action"],

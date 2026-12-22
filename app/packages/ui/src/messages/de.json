@@ -1070,6 +1070,7 @@
     ],
     "ui.empty": ["Keine."],
     "ui.extension.actions": ["Aktionen"],
+    "ui.extension.actions-of": ["Aktionen von ", ["id"]],
     "ui.extension.ask": [
       "Die Aktion ",
       ["action"],
