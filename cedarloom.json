@@ -107,8 +107,7 @@
         "packages/providers/src/session/status.mts",
         "packages/providers/src/session/worker.mts",
         "packages/providers/src/session/worker-files.mts",
-        "packages/providers/src/session/worktree.mts",
-        "cli/src/atomic.mts"
+        "packages/providers/src/session/worktree.mts"
       ]
     },
     "trustPaths": {
