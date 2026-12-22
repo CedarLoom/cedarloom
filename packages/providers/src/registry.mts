@@ -1,16 +1,14 @@
 // The provider registry (docs/decisions/0009-providers-by-capability.md): the core's one lookup of a provider by its capability and
 // name (names.mts).
 import { createRequire } from 'node:module';
-import type { IssueProvider, RepositoryLinks, RepositoryProvider, Run } from '../providers/tracker/contract.mts';
-import { githubIssues } from '../providers/tracker/github/issues.mts';
-import { azureLinks, azureRepository } from '../providers/tracker/azure/repository.mts';
-import { forgejoLinks, forgejoRepository, giteaLinks, giteaRepository } from '../providers/tracker/gitea/repository.mts';
-import { budget, ghProgram, github, githubLinks } from '../providers/tracker/github/repository.mts';
-import { glabProgram, gitlab, gitlabLinks } from '../providers/tracker/gitlab/repository.mts';
-import { command } from '../providers/session/run.mts';
-import { HOSTED, names, originRepository, REPO_NAME, status, supportsEvent, TRACKER_KEY, type Hosted } from './names.mts';
-
-export { names, originRepository, REPO_NAME, status, supportsEvent, TRACKER_KEY, type Hosted };
+import type { IssueProvider, RepositoryLinks, RepositoryProvider, Run } from '@cedarloom/contracts/tracker';
+import { githubIssues } from './tracker/github/issues.mts';
+import { azureLinks, azureRepository } from '@cedarloom/tracker-azure/repository';
+import { forgejoLinks, forgejoRepository, giteaLinks, giteaRepository } from '@cedarloom/tracker-gitea/repository';
+import { budget, ghProgram, github, githubLinks } from './tracker/github/repository.mts';
+import { glabProgram, gitlab, gitlabLinks } from '@cedarloom/tracker-gitlab/repository';
+import { command } from './session/run.mts';
+import { HOSTED, names, status, type Hosted } from '@cedarloom/contracts/names';
 
 // Why the watcher starts no worker with these providers: one the guard does not cover, null when each is guarded.
 export const unguarded = (providers: Record<Hosted, string>) => {
@@ -39,12 +37,12 @@ const HOSTS: { repository: Record<string, (run?: Run) => RepositoryProvider>; is
   },
   issues: {
     github: (run = budget) => githubIssues(run),
-    linear: lazyIssues('../providers/tracker/linear/issues.mts', 'linearIssues'),
-    jira: lazyIssues('../providers/tracker/jira/issues.mts', 'jiraIssues'),
-    gitlab: lazyIssues('../providers/tracker/gitlab/issues.mts', 'gitlabIssues'),
-    gitea: lazyIssues('../providers/tracker/gitea/issues.mts', 'giteaIssues'),
-    forgejo: lazyIssues('../providers/tracker/gitea/issues.mts', 'forgejoIssues'),
-    azure: lazyIssues('../providers/tracker/azure/issues.mts', 'azureIssues'),
+    linear: lazyIssues('@cedarloom/tracker-linear/issues', 'linearIssues'),
+    jira: lazyIssues('@cedarloom/tracker-jira/issues', 'jiraIssues'),
+    gitlab: lazyIssues('@cedarloom/tracker-gitlab/issues', 'gitlabIssues'),
+    gitea: lazyIssues('@cedarloom/tracker-gitea/issues', 'giteaIssues'),
+    forgejo: lazyIssues('@cedarloom/tracker-gitea/issues', 'forgejoIssues'),
+    azure: lazyIssues('@cedarloom/tracker-azure/issues', 'azureIssues'),
   },
 };
 const LINKS: Record<string, RepositoryLinks> = { github: githubLinks, gitlab: gitlabLinks, gitea: giteaLinks, forgejo: forgejoLinks, azure: azureLinks };
@@ -89,4 +87,4 @@ export const hosted = (names: Record<Hosted, string>, run?: Run | Partial<Record
 // The hosted providers' runners: budget, the watcher's API budget that every hosted provider call of its process goes
 // through, paused while a rate limit or a short budget holds calls; calls, its calls this poll by kind; onRateLimit, where its rate
 // limit lines go; runner, a custom runner of the provider's CLI; standalone, the runner of a script run on its own.
-export { budget, calls, onRateLimit, runner, standalone } from '../providers/tracker/github/repository.mts';
+export { budget, calls, onRateLimit, runner, standalone } from './tracker/github/repository.mts';

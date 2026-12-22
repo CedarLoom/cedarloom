@@ -1,15 +1,16 @@
 // The accounts provider of an approved extension, <extension id>/<provider> (docs/providers/accounts.md#extension-providers): each
-// call runs extensions/accounts.mts as a child process, which verifies the extension, runs its subcommand and checks the answer; this
+// call runs packages/extensions/src/accounts.mts as a child process, which verifies the extension, runs its subcommand and checks the answer; this
 // layer never imports the extensions layer. read and check never throw: a failed read holds the agent's starts; pick throws a failure
-// that names the provider, and wrap one its caller names it in (providers/session/plain.mts wrapped).
+// that names the provider, and wrap one its caller names it in (packages/providers/src/session/plain.mts wrapped).
 import { execFile, execFileSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { AGENTS, type AgentUsage, type Agent } from '../agent/contract.mts';
-import type { AccountLoginCheck, AccountProviderName, AccountsProvider, Pick, PickOptions, WrappedCommand } from './contract.mts';
+import { AGENTS, type Agent } from '@cedarloom/hosts/registry';
+import { type AgentUsage } from '@cedarloom/hosts/agent/contract';
+import type { AccountLoginCheck, AccountProviderName, AccountsProvider, Pick, PickOptions, WrappedCommand } from '@cedarloom/contracts/accounts';
 
-const BRIDGE = fileURLToPath(new URL('../../extensions/accounts.mts', import.meta.url));
-// The bridge's own run: 5 seconds past the extension's timeout (extensions/accounts.mts READ_MS and PICK_MS), which ends it first.
+const BRIDGE = fileURLToPath(new URL('../../../extensions/src/accounts.mts', import.meta.url));
+// The bridge's own run: 5 seconds past the extension's timeout (packages/extensions/src/accounts.mts READ_MS and PICK_MS), which ends it first.
 const OPTIONS = { encoding: 'utf8', cwd: homedir(), killSignal: 'SIGKILL', maxBuffer: 16 << 20, windowsHide: true } as const;
 const timeout = (sub: string) => (sub === 'read' || sub === 'check' ? 18_000 : 15_000);
 

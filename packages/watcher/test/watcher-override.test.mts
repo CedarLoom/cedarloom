@@ -4,9 +4,9 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { installSessionProvider } from './ext-provider.mjs';
-import { gitAt, initRepo } from './git-repo.mjs';
-import { SPEC } from './spec.mjs';
+import { installSessionProvider } from '../../shared/test/ext-provider.mts';
+import { gitAt, initRepo } from '../../shared/test/git-repo.mts';
+import { SPEC } from '../../shared/test/spec.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-override-'));
@@ -56,10 +56,10 @@ esac
 process.env.PATH = `${bin}:${process.env.PATH}`;
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 
-const { cycle } = await import('../watcher/cedarloom.mts');
-const { logAt } = await import('../watcher/common.mts');
-const { openFlowRuns, stopFlowRun } = await import('../watcher/flow-runner.mts');
-const { gitProgram } = await import('../core/git.mts');
+const { cycle } = await import('../src/cedarloom.mts');
+const { logAt } = await import('../src/common.mts');
+const { openFlowRuns, stopFlowRun } = await import('../src/flow-runner.mts');
+const { gitProgram } = await import('@cedarloom/shared/git');
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 // The log lines of one cycle with no job running, and the issues it started a build worker for.
 const run = () => {

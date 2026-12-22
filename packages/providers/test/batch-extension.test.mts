@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { installSessionProvider } from './ext-provider.mjs';
+import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 
 // A batch provider script: reads its input from the file its argument names and answers each prompt by answer.
 const provider = (answer, seen = '/dev/null') => `import { readFileSync, writeFileSync } from 'node:fs';
@@ -23,8 +23,8 @@ test('a judge candidate <extension id>/<provider>/<repo id> runs on that extensi
   const seen = join(root, 'input-path');
   installSessionProvider(provider(`(model, prompts) => prompts.map((p) => ({ text: model + ': ' + p, tokens: { input: p.length, output: 1, cacheWrite: 0 } }))`, seen), { id: 'gpu', provider: 'run', capability: 'batch', env });
   installSessionProvider(provider(`() => [{ error: 'one answer only' }]`), { id: 'short', provider: 'run', capability: 'batch', env });
-  const { batchOf } = await import('../providers/batch/registry.mts');
-  const { judgeOf } = await import('../watcher/judges.mts');
+  const { batchOf } = await import('../src/batch/registry.mts');
+  const { judgeOf } = await import('@cedarloom/watcher/judges');
 
   const found = batchOf('opencode', 'gpu/run/Qwen/Qwen3.8-27B-FP8');
   assert.equal(found.model, 'Qwen/Qwen3.8-27B-FP8');

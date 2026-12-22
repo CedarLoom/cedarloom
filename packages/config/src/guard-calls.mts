@@ -1,6 +1,6 @@
 // What the guard's judges of every forge share: the reading of a call's words and options, the owner's labels, which the guard and the
 // issue script set once per process (ownerLabels), the escapes of a path and a text, and the quick actions of a GitLab text.
-import { fold } from '../shared/fold.mts';
+import { fold } from '@cedarloom/shared/fold';
 import { ownerOnlyLabel, riskLabel, type OwnerLabels } from './config.mts';
 import { DISPATCH, FILLED, GL_REMOVAL, held, LABEL, MERGE, RELEASE } from './guard-names.mts';
 
@@ -65,7 +65,7 @@ export function optionValues(args: string[], short: string, long: string, bools 
   return out;
 }
 
-// The owner's labels (core/config.mts hookSettings), as ownerLabels set them from the config the guard loaded; null while it loaded
+// The owner's labels (packages/config/src/config.mts hookSettings), as ownerLabels set them from the config the guard loaded; null while it loaded
 // none, so every label a call names counts as one.
 let owners: OwnerLabels | null = null;
 export const ownerLabels = (names: OwnerLabels | null) => { owners = names; };

@@ -22,7 +22,7 @@ export const warn = (text: string) => { console.error(`warning: ${text}`); proce
 const scriptGate = gate(4);
 export const PUSH = ['ADMIN', 'MAINTAIN', 'WRITE'];
 // Whether the watcher polls r: a repository with a watch entry, else one of a watch.owners login it would list (watchable in the
-// plugin's watcher/watch.mts): not archived or a fork, one it can push to, switched on.
+// plugin's packages/watcher/src/watch.mts): not archived or a fork, one it can push to, switched on.
 export const watched = (cfg: Resolved, r: Listed) => entryNames(cfg).some((k) => same(k, r.nameWithOwner))
   || (Object.keys(cfg.watch.owners).some((o) => same(o, r.nameWithOwner.split('/')[0] ?? '')) && !r.isArchived && !r.isFork
     && PUSH.includes(r.viewerPermission ?? '') && enabledOf(cfg, r.nameWithOwner));
@@ -63,7 +63,7 @@ export async function watchedRepos(cfg: Resolved, polled?: PolledPulls | null): 
 export type PrCheck = { name: string; workflow: string | null; state: 'pending' | 'completed'; conclusion: string | null; runId: number | null; startedAt: string; completedAt: string; url: string; by?: string | null };
 // A pull request as todo reads it: files, the paths of its changed files the read gives, of changedFiles in all.
 type Pr = { number: number; url: string; state: string; isDraft: boolean; isCrossRepository: boolean; headRefName: string; baseRefName: string; labels: { name: string }[]; mergeStateStatus: string; reviewDecision: string; checks: PrCheck[]; headRefOid: string; files: { path: string }[]; changedFiles: number; createdAt?: string | null };
-// The head branch of a release pull request of release-please or changesets (RELEASE_PROVIDERS in the plugin's watcher/watch.mts): the
+// The head branch of a release pull request of release-please or changesets (RELEASE_PROVIDERS in the plugin's packages/watcher/src/watch.mts): the
 // watcher leaves it to the owner unless actions.release passes it, whatever repository config the provider has.
 const RELEASE_BRANCH = /^(?:release-please--|changeset-release\/)/;
 // A pull request that may be a needs-human step, or a merge step whatever merge says (ownersMerge): no session label on it, and the
@@ -268,7 +268,7 @@ function keepHeads(heads: Map<number, RunHead>) {
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   writeFileAtomic(file, JSON.stringify(Object.fromEntries(heads)));
 }
-// The checks that repo's own CI runs report, as the watcher reads them (ownChecks in the plugin's core/merge.mts): a fork pull
+// The checks that repo's own CI runs report, as the watcher reads them (ownChecks in the plugin's packages/config/src/merge.mts): a fork pull
 // request's runs at the same commit are left out; a run whose head repository cannot be read counts as pending, and a check that
 // names no run stays as reported. The head comes from run-heads.json, else from the host's run; a new one goes into run-heads.json, so
 // todo --check reads none again.
@@ -320,7 +320,7 @@ async function readPr(target: string): Promise<[string, number, Pr]> {
   return [repo, n, pr];
 }
 export const labelled = (item: Pick<Pr, 'labels'>, name: string) => item.labels.some((l) => l.name.toLowerCase() === name.toLowerCase());
-// Green as the watcher reads checks (checkStates in the plugin's core/merge.mts): only the newest run of each check counts, a commit
+// Green as the watcher reads checks (checkStates in the plugin's packages/config/src/merge.mts): only the newest run of each check counts, a commit
 // status by its name and any other check by its name and workflow, and of runs that started in the same second one that is not green.
 export const GOOD = ['SUCCESS', 'SKIPPED', 'NEUTRAL'];
 export function allGreen(checks: PrCheck[]) {
@@ -336,7 +336,7 @@ export function allGreen(checks: PrCheck[]) {
 }
 // As the watcher merges: open, no draft, no session label on it, every check green (a head with none passes) and the host's merge state CLEAN.
 const mergeable = (pr: Pr, l: Labels) => pr.state === 'OPEN' && !pr.isDraft && !labelled(pr, l.session) && pr.mergeStateStatus === 'CLEAN' && (!pr.checks.length || allGreen(pr.checks));
-// Why the watcher leaves a mergeable pull request to the owner whatever merge says (skipReason in the plugin's watcher/watch.mts).
+// Why the watcher leaves a mergeable pull request to the owner whatever merge says (skipReason in the plugin's packages/watcher/src/watch.mts).
 const ownersMerge = (pr: Pr, l: Labels) => (labelled(pr, l.needsHuman) ? `labelled ${l.needsHuman}` : pr.isCrossRepository ? 'from a fork' : RELEASE_BRANCH.test(pr.headRefName) ? 'a release pull request' : null);
 // The cedarloom.json of each repository's default branch, as the watcher reads it: null where it has none or the repository has no
 // commits; an Error where it is not read, or the host gives no whole text of it.
@@ -365,7 +365,7 @@ function repoConfig(repo: string): Promise<Resolved> {
 }
 const mergeOn = async (repo: string) => (await repoConfig(repo)).merge;
 // The changed files that bring a removed needs-human label back: the watcher's merge gate labels a pull request again while it changes one
-// (heldFiles in the plugin's watcher/watch.mts, through its script). null where it never does: no label, from a fork or
+// (heldFiles in the plugin's packages/watcher/src/watch.mts, through its script). null where it never does: no label, from a fork or
 // a release pull request, or merge off.
 // shortcut: the changed files by path, and no links of the base followed; read them as the watcher does (the comparison and the base's
 // tree) once a missed hold shows.
@@ -703,9 +703,9 @@ export type MergeStep = { target: string; head: string; base: string; watcher: b
 // A merge step read again: its head and base, why it is still the owner's merge step (null: no longer one), and whether the host still
 // computes its merge state (UNKNOWN), which a merge to its base leaves for a while.
 export type Reread = { head: string; base: string; why: string | null; unknown: boolean };
-// The watcher's own code: its folder and the folders it loads, the core owner-only and the providers in part (plugins/cedarloom/core/owner-paths.mts,
+// The watcher's own code: its folder and the folders it loads, the core owner-only and the providers in part (packages/contracts/src/owner-paths.mts,
 // which the CLI does not import: a test holds the two together).
-export const WATCHER_CODE = ['plugins/cedarloom/watcher/', 'plugins/cedarloom/shared/', 'plugins/cedarloom/core/', 'plugins/cedarloom/providers/'];
+export const WATCHER_CODE = ['packages/watcher/src/', 'packages/shared/src/', 'plugins/cedarloom/core/', 'packages/providers/src/'];
 // A merge of the watcher's own code restarts the watcher, so those merge after the others.
 const watcherLast = <T extends MergeStep>(steps: T[]): T[] => [...steps.filter((s) => !s.watcher), ...steps.filter((s) => s.watcher)];
 // Waits for the host's merge state: at most this many reads again, each after a pause.
@@ -801,7 +801,7 @@ export async function mergeSteps() {
   });
   if (!done) process.exitCode = 1;
 }
-// A note of notes.json, which the watcher writes at its start and after each poll (log in the plugin's watcher/common.mts): the newest
+// A note of notes.json, which the watcher writes at its start and after each poll (log in the plugin's packages/watcher/src/common.mts): the newest
 // line it logged of a key since it started, at any level, with its time, the text after the key and what it says is held (start: a
 // start; merges: the merges of a repository whose default branch is red, with its fix; owner: a step it leaves to the owner, as a
 // failed push-only run), else null. By key in lower case.

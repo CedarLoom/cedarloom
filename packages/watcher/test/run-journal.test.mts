@@ -5,16 +5,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { initRepo } from './git-repo.mjs';
+import { initRepo } from '../../shared/test/git-repo.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'run-journal-'));
 process.env.XDG_STATE_HOME = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true, mode: 0o700 });
-const { acquireClaim, activeClaims, appendEvent, foldRunToIndexes, listRuns, readJournal, releaseClaim } = await import('../core/journal.mts');
-const { runEnded, runStarted } = await import('../watcher/run-journal.mts');
-const { expiredRuns, sweepRuns } = await import('../watcher/cleanup.mts');
+const { acquireClaim, activeClaims, appendEvent, foldRunToIndexes, listRuns, readJournal, releaseClaim } = await import('@cedarloom/flow/journal');
+const { runEnded, runStarted } = await import('../src/run-journal.mts');
+const { expiredRuns, sweepRuns } = await import('../src/cleanup.mts');
 
 const started = '2026-12-16T10:00:00.000Z';
 const job = (id, over = {}) => ({ job: id, sessionProvider: 'plain', repo: 'o/r', branch: 'feat/5-x', issue: 5, started, agent: 'claude', model: 'opus', ...over });
@@ -108,13 +108,13 @@ test("run journal: the verdicts a job's reviews wrote are recorded at its end, e
   git('checkout', '-qb', 'feature', 'main');
   writeFileSync(join(worktree, 'README.md'), '# P\nchanged\n');
   git('commit', '-qam', 'change');
-  const review = fileURLToPath(new URL('../skills/workflow/scripts/review.mts', import.meta.url));
+  const review = fileURLToPath(new URL('../../../plugins/cedarloom/skills/workflow/scripts/review.mts', import.meta.url));
   const home = mkdtempSync(join(root, 'home-'));
   const verdict = (...args) => spawnSync(process.execPath, [review, 'verdict', 'main', '--risk', 'elevated', ...args], { cwd: worktree, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home } });
   const first = verdict('--reviewer', 'opus', '--findings', '1,0,2');
   assert.equal(first.status, 0, first.stderr);
   const line = JSON.parse(first.stdout);
-  // The rule of the default elevated gates (core/flow.mts), so a change to the hash's input shows.
+  // The rule of the default elevated gates (packages/config/src/flow.mts), so a change to the hash's input shows.
   assert.deepEqual([line.verdict, line.headSha, line.treeSha, line.baseSha, line.round, line.ruleHash], ['fail', git('rev-parse', 'HEAD').trim(), git('rev-parse', 'HEAD^{tree}').trim(), git('rev-parse', 'main').trim(), 0, 'ebba54344264baf655b6aae76d4dcfc3b3a7b5cff81403e85536fbebff947c6b']);
   assert.equal(verdict('--reviewer', 'neon', '--round', '1', '--void').status, 0);
   // The file stays out of the worker's commits; a usage error writes nothing.
@@ -163,7 +163,7 @@ test('run journal: verdict recorded raised: a verdict line with raised counts re
   git('checkout', '-qb', 'feature');
   writeFileSync(join(worktree, 'README.md'), '# P\nchanged\n');
   git('commit', '-qam', 'change');
-  const review = fileURLToPath(new URL('../skills/workflow/scripts/review.mts', import.meta.url));
+  const review = fileURLToPath(new URL('../../../plugins/cedarloom/skills/workflow/scripts/review.mts', import.meta.url));
   const home = mkdtempSync(join(root, 'home-'));
   const verdict = (...args) => spawnSync(process.execPath, [review, 'verdict', 'main', '--risk', 'elevated', '--reviewer', 'opus', ...args], { cwd: worktree, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home } });
   assert.equal(verdict('--findings', '0,1,0', '--raised', '1,1,2').status, 0);

@@ -1,14 +1,14 @@
 // The model servers of approved extensions that the user config's modelServers names (docs/providers/models.md#extension-model-servers),
 // run as a command of their own so the watcher reaches them with a synchronous child process: runs the up, status or down subcommand of
 // <extension id>/<provider> through runExtensionProvider, which checks the input and the answer against core's schema
-// (providers/model/extension.schema.json), and prints the answer. A failure prints its reason on stderr and exits 1.
+// (packages/providers/src/model/extension.schema.json), and prints the answer. A failure prints its reason on stderr and exits 1.
 // Usage: node model.mts up <extension id>/<provider> <model> | status <extension id>/<provider> | down <extension id>/<provider>
 import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { help } from '../core/help.mts';
-import { stateFolder } from '../core/state.mts';
-import { parseExtensionProvider } from './manifest.mts';
+import { help } from '@cedarloom/shared/help';
+import { stateFolder } from '@cedarloom/shared/state';
+import { parseExtensionProvider } from '@cedarloom/contracts/names';
 import { escapeLines, runExtensionProvider } from './run.mts';
 
 const USAGE = 'usage: node model.mts up <extension id>/<provider> <model> | status <extension id>/<provider> | down <extension id>/<provider>';

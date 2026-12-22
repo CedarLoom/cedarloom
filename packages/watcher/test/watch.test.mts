@@ -5,23 +5,23 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { mergeInto } from '../providers/session/plain.mts';
-import { superseded } from '../core/merge.mts';
-import { installSessionProvider } from './ext-provider.mjs';
-import { buildFirst, cycles, sshOrigin } from './flow-start.mjs';
-import { initRepo } from './git-repo.mjs';
-import { SPEC } from './spec.mjs';
-import { adoptRed, brief, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, heldFiles, mergeConflicts, mergeHold, moreOf, pace, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd, releaseCause, releaseOf, releasePasses, labelsAddedBy, releaseThing, RELEASE_PROVIDERS, skipReason } from '../watcher/watch.mts';
-import { trusts } from '../core/precheck.mts';
-import { FLOW } from '../core/flow.mts';
-import { ruleHashOf } from '../core/verdict.mts';
-import { labelRisk } from '../watcher/ready.mts';
-import { acceptPlan } from '../watcher/plan.mts';
-import { claimOf, staleClaim } from '../core/claim.mts';
-import { inScope, LABELS } from '../core/config.mts';
-import { acquireClaim, appendEvent, releaseClaim } from '../core/journal.mts';
-import { githubLinks } from '../providers/tracker/github/repository.mts';
-import { rateGate } from '../providers/tracker/github/repository.mts';
+import { mergeInto } from '@cedarloom/providers/session/plain';
+import { superseded } from '@cedarloom/config/merge';
+import { installSessionProvider } from '../../shared/test/ext-provider.mts';
+import { buildFirst, cycles, sshOrigin } from './flow-start.mts';
+import { initRepo } from '../../shared/test/git-repo.mts';
+import { SPEC } from '../../shared/test/spec.mts';
+import { adoptRed, brief, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, heldFiles, mergeConflicts, mergeHold, moreOf, pace, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd, releaseCause, releaseOf, releasePasses, labelsAddedBy, releaseThing, RELEASE_PROVIDERS, skipReason } from '../src/watch.mts';
+import { trusts } from '@cedarloom/shared/precheck';
+import { FLOW } from '@cedarloom/config/flow';
+import { ruleHashOf } from '@cedarloom/config/verdict';
+import { labelRisk } from '../src/ready.mts';
+import { acceptPlan } from '../src/plan.mts';
+import { claimOf, staleClaim } from '@cedarloom/shared/claim';
+import { inScope, LABELS } from '@cedarloom/config/config';
+import { acquireClaim, appendEvent, releaseClaim } from '@cedarloom/flow/journal';
+import { githubLinks } from '@cedarloom/providers/tracker/github/repository';
+import { rateGate } from '@cedarloom/providers/tracker/github/repository';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
@@ -106,7 +106,7 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
     sensitiveFiles(['src/a.ts', '.github/workflows/ci.yml', 'pkg/AGENTS.md', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'], ['infra'], []),
     ['.github/workflows/ci.yml', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'],
   );
-  assert.deepEqual(sensitiveFiles(['plugins/cedarloom/hooks/guard/gate.mts', 'src/hooks/guard/x.ts', 'plugins/cedarloom/shared/order.mts'], ['plugins/cedarloom/hooks/guard'], []), ['plugins/cedarloom/hooks/guard/gate.mts']);
+  assert.deepEqual(sensitiveFiles(['plugins/cedarloom/hooks/guard/gate.mts', 'src/hooks/guard/x.ts', 'packages/shared/src/order.mts'], ['packages/guard/src'], []), ['plugins/cedarloom/hooks/guard/gate.mts']);
 });
 
 test('watch: merge gate no checks: a clean pull request whose head has no checks merges, and a blocked one gets the follow-up for its review bot thread', () => {
@@ -349,15 +349,15 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   assert.deepEqual(mergeHold([file('.github/workflows/ci.yml')], [], [], [], { sensitive: 'never', owned: lists(), merge: 'never' }), { owner: 'sensitive paths .github/workflows/ci.yml', taken: null, passed: null, took: [] });
   // The built-in list by the row of each kind: held where it asks, merged past where it does not, with the kind named; the config's paths by the sensitivePaths row; a path no command could quote at every answer.
   const flow = [file('.github/workflows/ci.yml')];
-  const gate = file('plugins/cedarloom/watcher/merge-checks.mts');
+  const gate = file('packages/watcher/src/merge-checks.mts');
   const held = (owned, sensitive = 'always') => ({ sensitive, owned, merge: 'never' });
   assert.deepEqual(mergeHold(flow, [], [], [], held(lists('always'))), { owner: 'sensitive paths .github/workflows/ci.yml', taken: null, passed: null, took: [] });
   assert.deepEqual(mergeHold(flow, [], [], [], held(lists('critical'))), { owner: 'sensitive paths .github/workflows/ci.yml', taken: null, passed: null, took: [] });
   assert.deepEqual(mergeHold(flow, [], [], [], held(lists('never'))), { owner: null, taken: 'owner-only paths (ciPaths) .github/workflows/ci.yml', passed: null, took: ['ciPaths'] });
   assert.deepEqual(mergeHold([file('Dockerfile'), file('src/a.ts')], [], [], [], held(lists('never'))), { owner: null, taken: 'owner-only paths (hookPaths) Dockerfile', passed: null, took: ['hookPaths'] });
   // A kind passed while another asks stays the owner's; each kind answers for its own files.
-  assert.equal(mergeHold([...flow, gate], [], [], [], held(lists('always', { ciPaths: { level: 'never' }, gatePaths: { block: [gate.path] } }))).owner, 'sensitive paths .github/workflows/ci.yml, plugins/cedarloom/watcher/merge-checks.mts');
-  assert.deepEqual(mergeHold([...flow, gate], [], [], [], held(lists('always', { ciPaths: { level: 'never' }, gatePaths: { level: 'never', block: [gate.path] } }))), { owner: null, taken: 'owner-only paths (ciPaths) .github/workflows/ci.yml; owner-only paths (gatePaths) plugins/cedarloom/watcher/merge-checks.mts', passed: null, took: ['ciPaths', 'gatePaths'] });
+  assert.equal(mergeHold([...flow, gate], [], [], [], held(lists('always', { ciPaths: { level: 'never' }, gatePaths: { block: [gate.path] } }))).owner, 'sensitive paths .github/workflows/ci.yml, packages/watcher/src/merge-checks.mts');
+  assert.deepEqual(mergeHold([...flow, gate], [], [], [], held(lists('always', { ciPaths: { level: 'never' }, gatePaths: { level: 'never', block: [gate.path] } }))), { owner: null, taken: 'owner-only paths (ciPaths) .github/workflows/ci.yml; owner-only paths (gatePaths) packages/watcher/src/merge-checks.mts', passed: null, took: ['ciPaths', 'gatePaths'] });
   // An allow entry frees the file it names and what is under it, not a parent of it.
   assert.equal(mergeHold([file('.claude')], [], [], [], held(lists('always', { hookPaths: { allow: ['.claude/settings.json'] } }))).owner, 'sensitive paths .claude');
   // A red-fix pass is held on a check definition even where the allow list frees it from its kind.
@@ -380,7 +380,7 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   assert.equal(mergeHold([file('.github/workflows/release.yml')], upLink, [], [], held(docsOpen)).owner, 'sensitive paths .github/workflows/release.yml');
   assert.equal(mergeHold([file('.gitlab/CODEOWNERS')], [], [], [], held(lists('always', { ciPaths: { level: 'never' } }))).owner, 'sensitive paths .gitlab/CODEOWNERS');
   // The CLI's list of held files follows the same rows.
-  assert.deepEqual(heldFiles(['.github/workflows/ci.yml', 'plugins/cedarloom/watcher/merge-checks.mts', 'src/billing/pay.ts', 'src/a.ts'], ['src/billing'], lists('always', { ciPaths: { level: 'never' }, gatePaths: { block: [gate.path] } }), []), ['plugins/cedarloom/watcher/merge-checks.mts', 'src/billing/pay.ts']);
+  assert.deepEqual(heldFiles(['.github/workflows/ci.yml', 'packages/watcher/src/merge-checks.mts', 'src/billing/pay.ts', 'src/a.ts'], ['src/billing'], lists('always', { ciPaths: { level: 'never' }, gatePaths: { block: [gate.path] } }), []), ['packages/watcher/src/merge-checks.mts', 'src/billing/pay.ts']);
   // Each row its own: the sensitive paths taken past at never, the weakened tests still the owner's where the merge row asks.
   assert.deepEqual(mergeHold(billing, [], [], ['src/billing'], { sensitive: 'never', owned: lists(), merge: 'critical' }), { owner: 'weakened tests test/a.test.mjs adds .skip(', taken: null, passed: null, took: [] });
   assert.deepEqual(mergeHold('the comparison is more than GitHub lists', [], [], [], { sensitive: 'never', owned: lists(), merge: 'never' }), { owner: 'the comparison is more than GitHub lists', taken: null, passed: null, took: [] });
@@ -1425,7 +1425,7 @@ console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: args[1
   const open = [{ number: 7, url: 'https://github.com/o/r/pull/7', title: 'x', author: { login: 'me' }, headRefName: 'feat/7-x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [{ name: 'cl:session' }], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [], createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', files: [], changedFiles: 0 }];
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncat > /dev/null\necho "$*" >> '${ghCalls}'\ncase "$*" in "api user --jq .login") echo me ;; *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${tipHead}}}}' ;; *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${tipHead.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;; "pr list -R o/r --state open --limit"*) printf '%s\\n' '${JSON.stringify(open)}' ;; *) echo '[]' ;; esac\n`, { mode: 0o755 });
   const env = { ...process.env, HOME: join(root, 'no-home'), XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` };
-  const watcher = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
+  const watcher = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
   const poll = () => {
     writeFileSync(calls, '');
     writeFileSync(ghCalls, '');
@@ -1620,7 +1620,7 @@ console.log(JSON.stringify(args[0] === 'start' || args[0] === 'continue' ? { job
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, merge: true, caps: { progress: false }, flow, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone, ...(noPr ? { needsHuman: 'elevated' } : {}) } } } }));
   const take = join(root, 'take.mjs');
   writeFileSync(take, `import { existsSync, writeFileSync } from 'node:fs';
-import { acquireClaim } from ${JSON.stringify(new URL('../core/journal.mts', import.meta.url).href)};
+import { acquireClaim } from ${JSON.stringify(new URL('../../flow/src/journal.mts', import.meta.url).href)};
 if (!existsSync(${JSON.stringify(`${take}.done`)})) { acquireClaim('person.take', { holder: 'owner', taskKeys: ['o/r#7'], repo: 'o/r', pr: 7 }); writeFileSync(${JSON.stringify(`${take}.done`)}, ''); }
 `);
   const conclusion = color === 'green' ? 'SUCCESS' : 'FAILURE';
@@ -1668,7 +1668,7 @@ case "$*" in
 esac
 `, { mode: 0o755 });
   const env = { ...process.env, HOME: join(root, 'no-home'), GIT_CONFIG_GLOBAL: gitConfig, XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` };
-  const watcher = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
+  const watcher = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
   const out = spawnSync(process.execPath, ['-e', `
     const { cycle } = await import(${JSON.stringify(watcher)});
     cycle({ scoped: new Map(), seen: new Map(), green: new Map([['o/r#7', { head: ${JSON.stringify(head)}, since: 0 }]]), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
@@ -1769,7 +1769,7 @@ console.log(JSON.stringify({ job: args[1], status: existsSync(${JSON.stringify(s
   mkdirSync(bin);
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncat > /dev/null\ncase "$*" in "api user --jq .login") echo me ;; *) echo '[]' ;; esac\n`, { mode: 0o755 });
   const env = { ...process.env, HOME: join(root, 'no-home'), XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` };
-  const watcher = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
+  const watcher = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
   const events = () => readFileSync(join(dir, 'runs', 'a.take', 'journal.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).map((e) => e.event);
   const poll = () => {
     const out = spawnSync(process.execPath, ['-e', `

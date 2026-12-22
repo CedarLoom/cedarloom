@@ -1,0 +1,11 @@
+{
+  "name": "@cedarloom/tracker-jira",
+  "private": true,
+  "description": "The Jira issue provider and its guard rules.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./guard": "./src/guard.mts",
+    "./issues": "./src/issues.mts"
+  }
+}

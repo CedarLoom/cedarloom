@@ -6,8 +6,8 @@ import { execFileSync, type ExecFileSyncOptionsWithStringEncoding } from 'node:c
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { requireProgram } from '../core/lock.mts';
-import { PROVIDER_ENV } from '../core/policy.mts';
+import { requireProgram } from '@cedarloom/shared/lock';
+import { PROVIDER_ENV } from '@cedarloom/config/policy';
 
 const LABEL = 'cedarloom.watcher', UNIT = 'cedarloom-watcher.service';
 // The variables the service gets from the session that ran start: where programs and the tools' files are, each repository and issue

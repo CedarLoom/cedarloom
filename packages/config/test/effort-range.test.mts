@@ -3,8 +3,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { candidatesAt, resolveConfig } from '../core/config.mts';
-import { raisedWhy } from '../watcher/flow-runner.mts';
+import { candidatesAt, resolveConfig } from '../src/config.mts';
+import { raisedWhy } from '@cedarloom/watcher/flow-runner';
 
 // A lookup whose user config holds models.
 function lookup(models) {

@@ -4,8 +4,8 @@ import { closeSync, constants, copyFileSync, existsSync, fstatSync, lstatSync, m
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
-import { hookFreeGit } from '../../core/git.mts';
-import type { Kept } from './contract.mts';
+import { hookFreeGit } from '@cedarloom/shared/git';
+import type { Kept } from '@cedarloom/contracts/session';
 
 // The files of an unfinished rebase, merge, cherry-pick, revert or bisect: a worktree remove deletes them, an autostash with them. A
 // squash merge writes no MERGE_HEAD, only its MERGE_AUTOSTASH.

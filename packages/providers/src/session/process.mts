@@ -1,7 +1,7 @@
 // A session provider's job records: the job.json of each job folder. The plain, terminal and orca providers and the watcher read them.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { writeFileAtomic } from '../../shared/atomic-write.mts';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 
 export const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // The job record in root/<job>/job.json.

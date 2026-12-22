@@ -5,8 +5,8 @@ import { homedir, tmpdir } from 'node:os';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { codex as codexProvider, codexHooks } from '../providers/agent/codex.mts';
-import { initRepo } from './git-repo.mjs';
+import { codex as codexProvider, codexHooks } from '../src/agent/codex.mts';
+import { initRepo } from '../../shared/test/git-repo.mts';
 
 const PROVIDERS = fileURLToPath(new URL('../providers/session/', import.meta.url));
 

@@ -1,12 +1,12 @@
 // The Gitea and Forgejo issue provider (../contract.mts), over the shared REST API v1 (/api/v1).
 // One implementation serves both provider names (`gitea` and `forgejo`).
-import type { Run } from '../contract.mts';
-import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from '../contract.mts';
-import { issueMatch, trackerEvents } from '../issue-events.mts';
-import { questionReadOf } from '../question-read.mts';
+import type { Run } from '@cedarloom/contracts/tracker';
+import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
+import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
+import { questionReadOf } from '@cedarloom/providers/tracker/question-read';
 import { permOf } from './repository.mts';
-import { UNKNOWN_EDITOR } from '../contract.mts';
-import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, nextLink, parseSearch } from '../http.mts';
+import { UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
+import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, nextLink, parseSearch } from '@cedarloom/providers/tracker/http';
 
 type GiteaUser = { login?: string; is_admin?: boolean } | null;
 type GiteaLabel = { id: number; name: string; color?: string; description?: string };

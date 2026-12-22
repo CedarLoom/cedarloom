@@ -65,7 +65,7 @@ test('cli run show: lists the other issues of a batch run, as text and in state.
 });
 
 // A home whose plugin install is this checkout and whose watcher state holds the given runs, each journal as the watcher writes it
-// (core/journal.mts), and the CLI run there.
+// (packages/flow/src/journal.mts), and the CLI run there.
 function runs(journals) {
   const home = mkdtempSync(join(tmpdir(), 'cli-run-'));
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });

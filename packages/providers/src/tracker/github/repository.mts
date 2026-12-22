@@ -2,15 +2,15 @@
 // and the watcher's API budget, which the issue calls share: one rate gate and one count of the calls each poll makes. gh reads
 // GH_HOST and GH_CONFIG_DIR from the environment, so a GitHub Enterprise host works as with gh alone.
 import { execFileSync } from 'node:child_process';
-import { escaped, watcherEnv } from '../../../core/child.mts';
-import { executable } from '../../../core/git.mts';
-import { GITHUB_NAME, githubHost, githubOrigin, onGithub } from '../../../core/origins.mts';
-import { keep, RATE_LIMIT } from '../../../core/policy.mts';
-import { validLogin } from '../../../core/precheck.mts';
-import { AGENT_LINE } from '../../../core/thread.mts';
+import { escaped, watcherEnv } from '@cedarloom/shared/child';
+import { executable } from '@cedarloom/shared/git';
+import { GITHUB_NAME, githubHost, githubOrigin, onGithub } from '@cedarloom/contracts/origins';
+import { keep, RATE_LIMIT } from '@cedarloom/config/policy';
+import { validLogin } from '@cedarloom/shared/precheck';
+import { AGENT_LINE } from '@cedarloom/shared/thread';
 import { githubRepositoryEvents } from './repository-events.mts';
-import { noRules } from '../contract.mts';
-import type { AlertKind, BranchRules, Check, DefaultBranch, ListedPullRequest, MergeQueueRule, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from '../contract.mts';
+import { noRules } from '@cedarloom/contracts/tracker';
+import type { AlertKind, BranchRules, Check, DefaultBranch, ListedPullRequest, MergeQueueRule, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from '@cedarloom/contracts/tracker';
 type RunOptions = { tool?: string; program?: string; env?: () => NodeJS.ProcessEnv; cwd?: string; timeout?: number; maxBuffer?: number; stderr?: 'pipe' | 'inherit' | 'echo' };
 // gh as an executable file in an absolute folder of PATH, undefined where none is: Windows looks for a bare name in the working folder first.
 export const ghProgram = () => executable('gh');

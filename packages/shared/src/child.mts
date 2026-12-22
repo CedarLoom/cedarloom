@@ -12,7 +12,7 @@ export const printableJson = (value: unknown, space?: number): string => JSON.st
 const REPO_VARS = /^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX)$/;
 const CONFIG_VARS = /^GIT_CONFIG_(PARAMETERS|COUNT|KEY_\d+|VALUE_\d+)$/;
 // The variables that point a provider's CLI at another repository than the one named, by its program: the tracker contract lists each
-// with its provider (providers/tracker/contract.mts), and no child process here gets one.
+// with its provider (packages/contracts/src/tracker.mts), and no child process here gets one.
 export const REPOSITORY_VARS = { gh: 'GH_REPO', glab: 'GITLAB_REPO' } as const;
 const ELSEWHERE = new Set<string>(Object.values(REPOSITORY_VARS));
 export const childEnv = (): NodeJS.ProcessEnv => {

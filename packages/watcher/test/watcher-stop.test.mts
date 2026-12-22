@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { installSessionProvider } from './ext-provider.mjs';
+import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 
-const WATCHER = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
+const WATCHER = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 
 // Minimal session provider script driven by job id prefix: live-* stops, done-* is already ended,
 // stuck-* refuses stop.
@@ -133,7 +133,7 @@ test('watcher cancel: concurrent continuation refuses to replace a cancelled lim
     process.execPath,
     ['-e', `
       import assert from 'node:assert/strict';
-      import { commitWaitedOutContinuation, replaceJobIfNotCancelled, syncCancelled } from ${JSON.stringify(fileURLToPath(new URL('../watcher/common.mts', import.meta.url)))};
+      import { commitWaitedOutContinuation, replaceJobIfNotCancelled, syncCancelled } from ${JSON.stringify(fileURLToPath(new URL('../src/common.mts', import.meta.url)))};
       const oldJob = ${JSON.stringify(limitedJob)};
       const siblingJob = ${JSON.stringify(sibling)};
       const jobs = [oldJob, siblingJob];

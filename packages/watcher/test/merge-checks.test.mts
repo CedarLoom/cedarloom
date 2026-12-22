@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addedDependencies, linkedManifests, manifestChanges, ownerOnly, unsafe } from '../watcher/merge-checks.mts';
-import { OWNER_ONLY, OWNER_ONLY_NAMES } from '../core/policy.mts';
+import { addedDependencies, linkedManifests, manifestChanges, ownerOnly, unsafe } from '../src/merge-checks.mts';
+import { OWNER_ONLY, OWNER_ONLY_NAMES } from '@cedarloom/config/policy';
 
 // By code point, so that no editor or tool recomposes them: e with acute in one character, the combining acute, the long s, Escape and the line separator.
 const [E_ACUTE, ACUTE, LONG_S, ESC, LINE_SEPARATOR] = [0xe9, 0x301, 0x17f, 0x1b, 0x2028].map((code) => String.fromCodePoint(code));

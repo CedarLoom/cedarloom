@@ -4,9 +4,9 @@ import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync,
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import test from 'node:test';
-import { gitProgram } from '../core/git.mts';
-import { installSessionProvider } from './ext-provider.mjs';
-import { root, gh, calls, status, advanceFlowRun, flowWorktree, openFlowRuns, RERUN_ASKED, startFlowRun, stopFlowRun, resolveConfig, cycle, ruleHashOf, VERDICTS, flowEnded, watcher, n, clone, start, stateOf, drop, memory, poll, starts, jobs, startedIn, queuedTracker } from './flow-runner-env.mjs';
+import { gitProgram } from '@cedarloom/shared/git';
+import { installSessionProvider } from '../../shared/test/ext-provider.mts';
+import { root, gh, calls, status, advanceFlowRun, flowWorktree, openFlowRuns, RERUN_ASKED, startFlowRun, stopFlowRun, resolveConfig, cycle, ruleHashOf, VERDICTS, flowEnded, watcher, n, clone, start, stateOf, drop, memory, poll, starts, jobs, startedIn, queuedTracker } from './flow-runner-env.mts';
 
 
 test('flow runner parallel: each branch runs at once, a read-only one in a side worktree at the run\'s head, and the side worktrees go with the run', async () => {
@@ -429,7 +429,7 @@ if (args[0] === 'start') {
     // colab.mts has one port: its status call, which the watcher starts with this environment, asks the fake's instead.
     const redirect = `const real = fetch; globalThis.fetch = (url, options) => real(String(url).replace('//127.0.0.1:18000/', '//127.0.0.1:${port}/'), options);`;
     process.env.NODE_OPTIONS = `${nodeOptions ?? ''} --import=data:text/javascript,${encodeURIComponent(redirect)}`;
-    const { startTime } = await import('../core/lock.mts');
+    const { startTime } = await import('@cedarloom/shared/lock');
     mkdirSync(colab, { recursive: true });
     writeFileSync(join(colab, 'server.json'), JSON.stringify({ session: 'cedarloom-colab-model', gpu: 'L4', model: 'Qwen/Qwen3.8-27B-FP8', tunnel: { pid: server.pid, started: startTime(server.pid) } }));
     writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models: { build: { routine: [{ agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' }] } } }));

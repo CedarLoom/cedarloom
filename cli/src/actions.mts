@@ -1,4 +1,4 @@
-// The actions the cedarloom command records: after each write command, one line for the plugin's watcher/history.mts to append to
+// The actions the cedarloom command records: after each write command, one line for the plugin's packages/watcher/src/history.mts to append to
 // actions.jsonl (cli/README.md#cedarloom-history---json---since-time---repo-ownerrepo). A config write holds its key and the values
 // before and after, which a secret key or a URL with a path never shows.
 import type { Command, Doc } from './command.mts';

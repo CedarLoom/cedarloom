@@ -9,10 +9,10 @@ import { type Dirent, existsSync, mkdirSync, readdirSync, rmSync, statSync, writ
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { dispatchedWorker } from '../../providers/session/dispatched.mts';
+import { dispatchedWorker } from '@cedarloom/providers/session/dispatched';
 import { FORMS, HERE, SESSION, alone, away, awayUntil, everyone, returnLine } from './window.mts';
 import { awayEnd, claudeData, machineEnd, machineFile, machineText, processId, startsAway, windowDir, windowFile } from './window-file.mts';
-import { writeFileAtomic } from '../../shared/atomic-write.mts';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 
 // The hook input fields this hook reads; JSON.parse gives them unchecked.
 type HookInput = { hook_event_name?: string; permission_mode?: string; source?: string; command_name?: string; command_args?: unknown; cwd?: string; prompt?: unknown; agent_id?: unknown };
@@ -51,7 +51,7 @@ export async function runAsk(rawInput: string | (() => Promise<string>), options
   // Claude Code's prompt hook acts only in the process that set the machine-wide away: every other prompt ends before the config loads.
   // Not Codex's: with the mode away each Codex prompt carries the away line, and only the config tells it, as no file holds that away.
   if (event === 'UserPromptSubmit' && agent === 'claude' && machineText('process', env) !== processId(env)) return { stdout: '', stderr: '', status: 0 };
-  const settings = (await import('../../core/config.mts')).hookSettings('.', env);
+  const settings = (await import('@cedarloom/config/config')).hookSettings('.', env);
   // Off while the feature away is off: no state, no refusal.
   if (!settings.features.away) return { stdout: '', stderr: '', status: 0 };
 

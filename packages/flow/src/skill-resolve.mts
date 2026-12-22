@@ -5,8 +5,8 @@ import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync, type Stats } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { externalSkillRoots, SKILL_NAME } from './skills.mts';
-import { userFolder } from './state.mts';
+import { externalSkillRoots, SKILL_NAME } from '@cedarloom/shared/skills';
+import { userFolder } from '@cedarloom/shared/state';
 
 export const DEFAULT_STEP_SKILL = 'workflow';
 const MAX_SKILL_BYTES = 256 * 1024;

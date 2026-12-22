@@ -5,15 +5,15 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { resolveConfig } from '../core/config.mts';
-import { withLockAsync } from '../core/lock.mts';
-import { cellOf, clean, compared, estimateOf, promote, findingsLeft, harness, keptLines, matrix, ofRisk, withPicks, readsAnswer, rescore, riskOf, runSuite, splitOf } from '../bench/bench.mts';
-import { ofSplit, suiteOf } from '../watcher/bench-suite.mts';
-import { changes, currentModel, labelOf, report, reportByRisk, withinMargin } from '../watcher/bench-lines.mts';
+import { resolveConfig } from '@cedarloom/config/config';
+import { withLockAsync } from '@cedarloom/shared/lock';
+import { cellOf, clean, compared, estimateOf, promote, findingsLeft, harness, keptLines, matrix, ofRisk, withPicks, readsAnswer, rescore, riskOf, runSuite, splitOf } from '../src/bench.mts';
+import { ofSplit, suiteOf } from '@cedarloom/watcher/bench-suite';
+import { changes, currentModel, labelOf, report, reportByRisk, withinMargin } from '@cedarloom/watcher/bench-lines';
 
 const CLAUDE = { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' };
 const NO_TOKENS = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
-const BENCH = fileURLToPath(new URL('../bench/bench.mts', import.meta.url));
+const BENCH = fileURLToPath(new URL('../src/bench.mts', import.meta.url));
 
 // A fake claude on PATH: --version prints 9.1.2; plugin list prints the folder of --plugin-dir as cedarloom@inline when its manifest
 // parses, else the folder FAKE_INSTALLED as cedarloom@cedarloom; a run appends the VERSION of its --plugin-dir (installed without one)
@@ -184,7 +184,7 @@ process.stdout.write(JSON.stringify({ type: 'result', is_error: false }) + '\n')
 test('bench: a flow run of builtin/build builds, reviews, fixes and rechecks, its checks grade its end, and its line records its fix round', async () => {
   const { repo, suite } = machine('');
   writeFileSync(join(dirname(repo), 'bin', 'claude'), `#!${process.execPath}\n${FLOW_FAKE}`, { mode: 0o755 });
-  process.env.REVIEW_MTS = fileURLToPath(new URL('../skills/workflow/scripts/review.mts', import.meta.url));
+  process.env.REVIEW_MTS = fileURLToPath(new URL('../../../plugins/cedarloom/skills/workflow/scripts/review.mts', import.meta.url));
   const skills = mkdtempSync(join(tmpdir(), 'bench-skills-'));
   writeFileSync(join(skills, 'package.json'), JSON.stringify({ name: '@cedarloom/skills', version: '0.1.0' }));
   mkdirSync(join(skills, 'skills', 'spec', 'references'), { recursive: true });

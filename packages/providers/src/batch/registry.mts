@@ -1,6 +1,6 @@
 // The batch providers' registry: the implementation a judge candidate's model names (contract.mts).
 import { colab } from './colab.mts';
-import type { BatchProvider } from './contract.mts';
+import type { BatchProvider } from '@cedarloom/contracts/batch';
 import { declaresBatch, extensionBatch } from './extension.mts';
 
 const PROVIDERS: Record<string, BatchProvider> = { colab };
@@ -10,7 +10,7 @@ export function batchOf(agent: string, model: string, env: NodeJS.ProcessEnv = p
   if (agent !== 'opencode') return null;
   const parts = model.split('/');
   // An extension's <extension id>/<provider>/<org>/<repo> where an installed extension declares that batch provider, which
-  // extensions/batch.mts verifies before it runs, else a built-in's <provider>/<org>/<repo>; a hosted model of four parts is neither.
+  // packages/extensions/src/batch.mts verifies before it runs, else a built-in's <provider>/<org>/<repo>; a hosted model of four parts is neither.
   if (parts.length === 4) {
     const [id = '', name = '', org = '', repo = ''] = parts;
     return declaresBatch(id, name, env) ? { provider: extensionBatch(`${id}/${name}`), model: `${org}/${repo}` } : null;

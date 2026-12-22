@@ -1,19 +1,14 @@
 // The agent providers (docs/decisions/0009-providers-by-capability.md): one file per agent CLI beside this one, with its notes as
 // <agent>-notes.md. A worker runs on any of them, on OpenCode experimentally. Every session provider checks its --agent,
 // --permission-mode, --model and --effort here (docs/providers/session.md#command). run.mts runs the model lists.
-import type { Host } from '@cedarloom/hosts/host';
-import type { Agent, Worker } from '@cedarloom/hosts/registry';
+import type { Host } from '../host.mts';
+import type { Agent, Worker } from '../registry.mts';
 import { antigravity } from './antigravity.mts';
 import { claude } from './claude.mts';
 import { codex } from './codex.mts';
 import { opencode } from './opencode.mts';
 
 // The hosts' names and rules (packages/hosts).
-export { LOW, VENDOR_MODEL } from '@cedarloom/hosts/host';
-export { EFFORTS, MODELS, rank, WORKER_MODES } from '@cedarloom/hosts/claude';
-export { CODEX_EFFORTS } from '@cedarloom/hosts/codex';
-export { OPENCODE_MODEL } from '@cedarloom/hosts/opencode';
-export { AGENTS, runs, workerOf, type Agent, type Worker } from '@cedarloom/hosts/registry';
 
 export type Window = { pct: number; resetsAt: number | null };
 export type Windows = { five: Window | null; seven: Window | null };

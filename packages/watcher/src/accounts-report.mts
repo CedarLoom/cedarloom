@@ -1,12 +1,13 @@
 // The accounts report of `cedarloom accounts`: each worker agent's accounts as its accounts provider of the user config reads them
-// now (providers/accounts/run.mts), with each account's opaque id, state, windows, model windows and the usage lines in force, as one
+// now (packages/providers/src/accounts/run.mts), with each account's opaque id, state, windows, model windows and the usage lines in force, as one
 // JSON document. Each agent's reader runs, as the watcher's capacity check runs it, so the report takes up to that read's limit.
 // Usage: node accounts-report.mts
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { accountsMap, resolveConfig } from '../core/config.mts';
-import { readAccounts } from '../core/provider-reads.mts';
-import { AGENTS, type AgentUsage, type Window } from '../providers/agent/contract.mts';
+import { accountsMap, resolveConfig } from '@cedarloom/config/config';
+import { readAccounts } from '@cedarloom/config/provider-reads';
+import { AGENTS } from '@cedarloom/hosts/registry';
+import { type AgentUsage, type Window } from '@cedarloom/hosts/agent/contract';
 
 type ReportWindow = { pct: number; resetsAt: string | null } | null;
 type Resolved = ReturnType<typeof resolveConfig>;

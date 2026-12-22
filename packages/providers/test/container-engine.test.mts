@@ -5,19 +5,19 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { sandbox } from '../providers/sandbox/registry.mts';
-import { runEnv } from '../providers/session/plain.mts';
-import { workerEnv } from '../providers/session/worker-env.mts';
-import { jobContainers, removeContainers, stopContainers } from '../providers/session/containers.mts';
-import { requireProgram } from '../core/lock.mts';
-import { hookFreeGit } from '../core/git.mts';
-import { initRepo } from './git-repo.mjs';
+import { sandbox } from '../src/sandbox/registry.mts';
+import { runEnv } from '../src/session/plain.mts';
+import { workerEnv } from '../src/session/worker-env.mts';
+import { jobContainers, removeContainers, stopContainers } from '../src/session/containers.mts';
+import { requireProgram } from '@cedarloom/shared/lock';
+import { hookFreeGit } from '@cedarloom/shared/git';
+import { initRepo } from '../../shared/test/git-repo.mts';
 
 // The container sandbox against a real engine, Podman here and Docker Engine in the devcontainer job of CI's ci.yml: the shared image of a pinned config, the pinned tools downloaded into the engine's
 // tools volume, the CLI run in the job's container, and its stop and removal. It downloads the pinned Claude Code, Codex, gh and Node.js the
 // first time, starts a container of its own and removes it; the tools volume and the shared image stay for the next run. It runs only when asked.
 const ENGINE = process.env.CEDARLOOM_ENGINE_TEST;
-const skip = ENGINE ? false : 'run it alone against an engine: CEDARLOOM_ENGINE_TEST=podman node --test plugins/cedarloom/test/container-engine.test.mjs';
+const skip = ENGINE ? false : 'run it alone against an engine: CEDARLOOM_ENGINE_TEST=podman node --test packages/providers/test/container-engine.test.mts';
 const PLUGIN = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
 const IMAGE = 'mirror.gcr.io/library/buildpack-deps:bookworm-scm@sha256:c1074fbc2283024832adb97a9dab3f7717bbbb49e606cd00ccbfcdcb4ca92c8d';
 
@@ -158,7 +158,7 @@ test('container sandbox on a real engine: the pinned Antigravity CLI runs in the
 const KEY = process.env.CEDARLOOM_TEST_GEMINI_KEY?.trim();
 delete process.env.CEDARLOOM_TEST_GEMINI_KEY;
 const keySkip = skip || (KEY ? false : 'set CEDARLOOM_TEST_GEMINI_KEY to a Gemini API key for workers, beside CEDARLOOM_ENGINE_TEST, to run it');
-const PLAIN = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
+const PLAIN = fileURLToPath(new URL('../src/session/plain.mts', import.meta.url));
 const BRIEF = 'Create the file hello.txt in this folder holding the single line hello. Then commit it on the current branch: git add hello.txt, then git commit -m "Add hello". Do not push, and change nothing else.\n';
 const hide = (text) => String(text).replaceAll(KEY, '<key>');
 let headless;

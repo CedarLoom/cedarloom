@@ -3,10 +3,10 @@
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { removalOkFor } from '../../core/config.mts';
-import { gitProgram, program as onPath } from '../../core/git.mts';
-import { type ApiRequest, optionValues, ownerLabel, ownersRead, positionals, readyLabel, riskLabelIn, token } from '../../core/guard-calls.mts';
-import { ADMIN, BODY, DISPATCH, FILLED, filledWrite, headerMethods, LABEL, heldEdit, withOverride, MERGE, PATH_UNREAD, READY, RELEASE, REMOVAL, TOKEN, UNREAD, held } from '../../core/guard-names.mts';
+import { removalOkFor } from '@cedarloom/config/config';
+import { gitProgram, program as onPath } from '@cedarloom/shared/git';
+import { type ApiRequest, optionValues, ownerLabel, ownersRead, positionals, readyLabel, riskLabelIn, token } from '@cedarloom/config/guard-calls';
+import { ADMIN, BODY, DISPATCH, FILLED, filledWrite, headerMethods, LABEL, heldEdit, withOverride, MERGE, PATH_UNREAD, READY, RELEASE, REMOVAL, TOKEN, UNREAD, held } from '@cedarloom/config/guard-names';
 
 // The mutation fields of a GraphQL text: a name counts anywhere in a text that also holds the word mutation, so no comma, comment
 // or fragment before its arguments hides it. Each test scans the text once.
@@ -409,7 +409,7 @@ async function consentShown(command: string, calls: string[][], gh: (args: strin
   const issue = view(n);
   const consent = ownersRead() ? removalOkFor(given['repo']!) : null;
   if (consent !== null && issue.labels.some((l) => l.name.toLowerCase() === consent)) return true;
-  const { doneItems } = await import('../../shared/issue-text.mts');
+  const { doneItems } = await import('@cedarloom/shared/issue-text');
   const items = (body: string) => doneItems(body).map((item) => flat(item.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '')));
   const canonical = given['duplicate'];
   if (!canonical || !NUMBER.test(canonical) || canonical === n || !['duplicate', undefined].includes(given['reason']?.toLowerCase())) return false;

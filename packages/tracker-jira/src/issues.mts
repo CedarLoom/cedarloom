@@ -1,11 +1,11 @@
 // The Jira issue provider (../contract.mts), for Jira Cloud (/rest/api/3, ADF) and Jira Data Center (/rest/api/2, Bearer token).
 // A repository is a Jira project key (for example PROJ); issues are addressed as <PROJ>-<n>.
-import type { Run } from '../contract.mts';
-import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from '../contract.mts';
-import { issueMatch, trackerEvents } from '../issue-events.mts';
-import { named, questionReadOf } from '../question-read.mts';
-import { UNKNOWN_EDITOR, type Editor } from '../contract.mts';
-import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, parseSearch } from '../http.mts';
+import type { Run } from '@cedarloom/contracts/tracker';
+import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
+import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
+import { named, questionReadOf } from '@cedarloom/providers/tracker/question-read';
+import { UNKNOWN_EDITOR, type Editor } from '@cedarloom/contracts/tracker';
+import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, parseSearch } from '@cedarloom/providers/tracker/http';
 
 type AdfMark = { type: string; attrs?: Record<string, unknown> };
 export type AdfNode = { type: string; version?: number; text?: string; attrs?: Record<string, unknown>; marks?: AdfMark[]; content?: AdfNode[] };

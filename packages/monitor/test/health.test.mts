@@ -3,10 +3,10 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { health } from '../monitor/health.mts';
-import { stateFolder } from '../core/state.mts';
-import { healthIssues } from '../watcher/health-issues.mts';
-import { startTime } from '../core/lock.mts';
+import { health } from '../src/health.mts';
+import { stateFolder } from '@cedarloom/shared/state';
+import { healthIssues } from '@cedarloom/watcher/health-issues';
+import { startTime } from '@cedarloom/shared/lock';
 
 const NOW = Date.parse('2026-12-20T12:00:00Z');
 const ago = (hours) => new Date(NOW - hours * 3_600_000).toISOString();

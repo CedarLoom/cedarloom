@@ -3,9 +3,9 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { FLOW, FlowValidationError, validateFlowTemplate } from '../core/flow.mts';
-import { advanceFlow, executeFlow, STEP_PENDING } from '../core/flow-exec.mts';
-import { compileFlow } from '../core/flow-plan.mts';
+import { FLOW, FlowValidationError, validateFlowTemplate } from '@cedarloom/config/flow';
+import { advanceFlow, executeFlow, STEP_PENDING } from '../src/flow-exec.mts';
+import { compileFlow } from '../src/flow-plan.mts';
 
 const branch = (id) => ({
   id,

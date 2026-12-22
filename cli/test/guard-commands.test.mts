@@ -7,10 +7,10 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { decideHook, guardCommand } from '../../plugins/cedarloom/test/guard-helper.mjs';
+import { decideHook, guardCommand } from '../../packages/guard/test/guard-helper.mts';
 import { USAGE } from '../src/command.mts';
 
-const WATCHER = fileURLToPath(new URL('../../plugins/cedarloom/watcher/cedarloom.mts', import.meta.url));
+const WATCHER = fileURLToPath(new URL('../../packages/watcher/src/cedarloom.mts', import.meta.url));
 
 // The owner's: a call of each, and what the guard refuses it as.
 const OWNER = {

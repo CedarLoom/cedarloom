@@ -1,6 +1,6 @@
 // Ordinary work sessions did, in the shapes the guard's log holds, and the owner's steps beside it: the first passes, the second is refused.
 import { test } from 'node:test';
-import { passesAll as passes, refusesAll as refuses } from './guard-helper.mjs';
+import { passesAll as passes, refusesAll as refuses } from './guard-helper.mts';
 
 test('guard ordinary: a value the command gives its own variable reads as that value', async () => {
   await passes([
@@ -90,7 +90,7 @@ const doc = (first, body, last = '') => `${first} <<'EOF'\n${body}\nEOF${last}`;
 test('guard ordinary: a text that quotes a command is no command', async () => {
   await passes([
     doc("sed -n 13p docs/batch.md && python3 -", "p='docs/batch.md'\ns=open(p).read()\na=\"- has a model override (a label or `cedarloom model set`),\"\nassert a in s"),
-    doc('python3 -', "p='core/config.mts'\ns=s.replace(a,\"\"\"  const levels = RISKS.map((r) => `${onAgent(result.models[r])} (${r})`);\"\"\")", '\npnpm exec tsc -p .'),
+    doc('python3 -', "p='packages/config/src/config.mts'\ns=s.replace(a,\"\"\"  const levels = RISKS.map((r) => `${onAgent(result.models[r])} (${r})`);\"\"\")", '\npnpm exec tsc -p .'),
     doc('python3 -', "s=s.replace(\"...tasks.flatMap((task) `--task=${task}`),\")", '\npnpm --dir app run lint 2>&1 | tail -3'),
     doc('python3 -', "p='cli/README.md'\na=\"### `cedarloom config set <key> <value>`\"", "\nsed -n 5,9p cli/README.md && pnpm exec oxlint cli"),
     doc('git rm -q old.mts && python3 -', "import re\np='starts.mts'\nrep(\"import { a } from './a.mts';\", \"$(gh pr merge 5)\")", '\nnpx tsc --noEmit | sort | head'),

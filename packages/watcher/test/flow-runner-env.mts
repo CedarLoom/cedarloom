@@ -3,8 +3,8 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFile
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
-import { gitProgram } from '../core/git.mts';
-import { installSessionProvider } from './ext-provider.mjs';
+import { gitProgram } from '@cedarloom/shared/git';
+import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 
 export const root = mkdtempSync(join(tmpdir(), 'cedarloom-flow-runner-'));
 process.env.XDG_STATE_HOME = join(root, 'state');
@@ -41,7 +41,7 @@ else if (ctl.origin && args[0] === 'pr' && args[1] === 'view') out({ number: 7, 
 else if (ctl.origin && args[0] === 'api' && args[1] === 'graphql' && args.join(' ').includes('statusCheckRollup')) { for (const c of ctl.checks ?? []) out(c); }
 else out('[]');
 `, { mode: 0o755 });
-// New answers drop the branch rules the watcher kept from the old ones (watcher/branch-rules.mts).
+// New answers drop the branch rules the watcher kept from the old ones (packages/watcher/src/branch-rules.mts).
 export const gh = (ctl) => { rmSync(join(root, 'state', 'cedarloom', 'watcher', 'branch-rules.json'), { force: true }); writeFileSync(join(root, 'gh.json'), JSON.stringify(ctl)); writeFileSync(join(root, 'gh.log'), ''); };
 process.env.PATH = `${ghBin}${delimiter}${process.env.PATH}`;
 // A session provider that starts worker job-<n> in the worktree its caller names, keeping its brief as brief-<job>, or continues a
@@ -81,14 +81,14 @@ if (args[0] === 'start') {
 }
 `);
 export const status = (job, s) => writeFileSync(join(root, `status-${job}.json`), JSON.stringify(s));
-export const { advanceFlowRun, flowWorktree, localSteps, openFlowRuns, pickAt, pickTemplate, RERUN_ASKED, startFlowRun, stopFlowRun } = await import('../watcher/flow-runner.mts');
-export const { resolveConfig } = await import('../core/config.mts');
-export const { acquireClaim, appendEvent, readArtifact, readJournal, recordArtifact, reduceRun, releaseClaim } = await import('../core/journal.mts');
-export const { cycle } = await import('../watcher/cedarloom.mts');
-export const { QUESTION } = await import('../core/question.mts');
-export const { ruleHashOf, VERDICTS } = await import('../core/verdict.mts');
-export const { AGENT_LINE } = await import('../core/thread.mts');
-export const { flowEnded } = await import('../watcher/issues.mts');
+export const { advanceFlowRun, flowWorktree, localSteps, openFlowRuns, pickAt, pickTemplate, RERUN_ASKED, startFlowRun, stopFlowRun } = await import('../src/flow-runner.mts');
+export const { resolveConfig } = await import('@cedarloom/config/config');
+export const { acquireClaim, appendEvent, readArtifact, readJournal, recordArtifact, reduceRun, releaseClaim } = await import('@cedarloom/flow/journal');
+export const { cycle } = await import('../src/cedarloom.mts');
+export const { QUESTION } = await import('@cedarloom/shared/question');
+export const { ruleHashOf, VERDICTS } = await import('@cedarloom/config/verdict');
+export const { AGENT_LINE } = await import('@cedarloom/shared/thread');
+export const { flowEnded } = await import('../src/issues.mts');
 export const watcher = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(watcher, { recursive: true });
 writeFileSync(join(watcher, 'jobs.json'), '[]');

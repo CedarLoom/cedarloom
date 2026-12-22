@@ -3,8 +3,8 @@ import { mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { freshness, standing } from '../core/verdict.mts';
-import { initRepo } from './git-repo.mjs';
+import { freshness, standing } from '../src/verdict.mts';
+import { initRepo } from '../../shared/test/git-repo.mts';
 
 const lines = (n, tag = '') => Array.from({ length: n }, (_, i) => `line ${i + 1}${tag}`).join('\n') + '\n';
 

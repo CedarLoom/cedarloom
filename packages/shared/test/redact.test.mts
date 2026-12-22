@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { redact } from '../core/redact.mts';
+import { redact } from '../src/redact.mts';
 
 test('redact: a secret of a known shape goes, including in JSON-escaped text,', () => {
   const cases = [

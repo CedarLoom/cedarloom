@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { installSessionProvider } from './ext-provider.mjs';
-import { initRepo } from './git-repo.mjs';
-import { capsOf, stallOf } from '../shared/metrics.mts';
+import { installSessionProvider } from '../../shared/test/ext-provider.mts';
+import { initRepo } from '../../shared/test/git-repo.mts';
+import { capsOf, stallOf } from '@cedarloom/shared/metrics';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-late-'));
@@ -41,12 +41,12 @@ console.log(JSON.stringify(args[0] === 'status' && args[1].startsWith('x') ? { j
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 const config = (over = {}) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: providerScript, workerPermissionMode: 'bypassPermissions', watch: { repos: {} }, ...over }));
 config();
-const { cycle, outcomeOf, polledStatus, unwatched } = await import('../watcher/cedarloom.mts');
-const { cappedRun } = await import('../watcher/poll.mts');
-const { late } = await import('../watcher/ends.mts');
-const { ciWaited, spent, timesOf } = await import('../watcher/starts.mts');
-const { defaultBranch } = await import('../watcher/common.mts');
-const WATCHER = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
+const { cycle, outcomeOf, polledStatus, unwatched } = await import('../src/cedarloom.mts');
+const { cappedRun } = await import('../src/poll.mts');
+const { late } = await import('../src/ends.mts');
+const { ciWaited, spent, timesOf } = await import('../src/starts.mts');
+const { defaultBranch } = await import('../src/common.mts');
+const WATCHER = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 // One poll over jobs, else over jobs.json as it is; returns jobs.json after it, the provider's calls and the agent's workers (its slots).
 const poll = (jobs) => {

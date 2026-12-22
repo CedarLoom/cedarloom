@@ -22,16 +22,15 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join, sep } from 'node:path';
-import { RISKS, TEMPLATE_ID, TRANSITION_OUTCOMES, type Risk, type TransitionOutcome } from './flow.mts';
-import { OVERRIDE_SOURCES, OVERRIDE_STEPS, type RunModels } from './model-override.mts';
-import { withLock } from './lock.mts';
-import { REPO_NAME, TRACKER_KEY } from './names.mts';
-import { REVIEWER, VERDICT_VALUES as VERDICTS } from './verdict.mts';
-import { checkFiled, isPosInt, TRIGGER_NAME } from './run-files.mts';
-import { stateFolder } from './state.mts';
-import { writeFileAtomic } from '../shared/atomic-write.mts';
-
-export { checkFiled, TRIGGER_NAME };
+import { RISKS, type Risk } from '@cedarloom/shared/ranks';
+import { TEMPLATE_ID, TRANSITION_OUTCOMES, type TransitionOutcome } from '@cedarloom/config/flow';
+import { OVERRIDE_SOURCES, OVERRIDE_STEPS, type RunModels } from '@cedarloom/config/model-override';
+import { withLock } from '@cedarloom/shared/lock';
+import { REPO_NAME, TRACKER_KEY } from '@cedarloom/contracts/names';
+import { REVIEWER, VERDICT_VALUES as VERDICTS } from '@cedarloom/config/verdict';
+import { checkFiled, isPosInt, TRIGGER_NAME } from '@cedarloom/shared/run-files';
+import { stateFolder } from '@cedarloom/shared/state';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 
 export const MAX_ARTIFACT_BYTES = 5 * 1024 * 1024;
 const DEFAULT_LOCK_WAIT_MS = 5_000;
@@ -117,13 +116,13 @@ export type JournalEventPayload =
       dedupKey?: string | undefined;
       parentRunId?: string | undefined;
       chainDepth?: number | undefined;
-      // A run of a flow chain (core/flows.mts loadChainById): the chain's id and the flows still to run after this one, in order, each a
+      // A run of a flow chain (packages/flow/src/flows.mts loadChainById): the chain's id and the flows still to run after this one, in order, each a
       // run of its own on the work this run leaves.
       chainOf?: string | undefined;
       next?: string[] | undefined;
-      // The hash of the flow template the run follows (core/flow-plan.mts planHash), so a resumed run follows the plan it started on.
+      // The hash of the flow template the run follows (packages/flow/src/flow-plan.mts planHash), so a resumed run follows the plan it started on.
       planHash?: string | undefined;
-      // The step a flow run starts at, where it does not start at its template's entry (watcher/flow-runner.mts).
+      // The step a flow run starts at, where it does not start at its template's entry (packages/watcher/src/flow-runner.mts).
       entry?: string | undefined;
     }
   | ({
@@ -139,7 +138,7 @@ export type JournalEventPayload =
       event: 'step.ended';
       step: string;
       outcome: StepOutcome;
-      // The outcome the flow graph moves on by (core/flow.mts TRANSITION_OUTCOMES), for a step that ran to an end (ok or failed): a
+      // The outcome the flow graph moves on by (packages/config/src/flow.mts TRANSITION_OUTCOMES), for a step that ran to an end (ok or failed): a
       // resumed run replays it instead of running the step again.
       transition?: TransitionOutcome | undefined;
       // A pick merge's chosen fanOut target, which its replay takes again.
@@ -151,7 +150,7 @@ export type JournalEventPayload =
       // The summary a worker step's worker wrote, as checkSummary takes it: untrusted, a later step's text takes it as data.
       summary?: string | undefined;
       // The issues of the run's repository a worker step's worker says it filed, as checkFiled takes them, as a chain's next run takes them once
-      // the watcher checked each (watcher/issues.mts followChains).
+      // the watcher checked each (packages/watcher/src/issues.mts followChains).
       filed?: number[] | undefined;
     } & StepPlace)
   | {
@@ -302,7 +301,7 @@ export type JournalEventPayload =
       planHash?: string | undefined;
     }
   | {
-      // A flow run pushed headSha to its branch, whose pull request pr then held it (watcher/flow-runner.mts).
+      // A flow run pushed headSha to its branch, whose pull request pr then held it (packages/watcher/src/flow-runner.mts).
       event: 'pr.pushed';
       pr: number;
       headSha: string;
@@ -311,14 +310,14 @@ export type JournalEventPayload =
       event: 'run.ended';
       outcome: string;
       reason?: string | undefined;
-      // One hash of the resolved flow and its gates, the model map and the plugin's skill files the run ran under (core/fingerprint.mts).
+      // One hash of the resolved flow and its gates, the model map and the plugin's skill files the run ran under (packages/flow/src/fingerprint.mts).
       configFingerprint?: string | undefined;
       taskEvent?: TaskIndexEvent | undefined;
     };
 
 export type JournalEvent = { seq: number; at: string } & JournalEventPayload;
 
-// Where a step of a flow run ran, beside its id (core/flow-exec.mts WaitingStep): the parallel branches it ran in, outermost first, each
+// Where a step of a flow run ran, beside its id (packages/flow/src/flow-exec.mts WaitingStep): the parallel branches it ran in, outermost first, each
 // "<parallel step>:<branch>", and a fanOut target's index. A step at the run's top level and no target holds neither.
 export type StepPlace = { branchPath?: string[] | undefined; target?: number | undefined };
 // Whether a step event or state is at place.
@@ -2105,7 +2104,7 @@ function existingScoreKeys(file: string): Set<string> {
       const runKey = typeof row.job === 'string' ? row.job : Array.isArray(row.sessions) ? row.sessions.join(' ') : '';
       keys.add(`${runKey}\0${row.scorer}`);
     } catch {
-      // Ignore a trailing crash-cut line in scores.jsonl, matching monitor/score.mts.
+      // Ignore a trailing crash-cut line in scores.jsonl, matching packages/monitor/src/score.mts.
     }
   }
   return keys;

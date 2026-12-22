@@ -1,21 +1,21 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
-import { hosted } from '../core/registry.mts';
-import { TRIGGER_EVENTS } from '../core/trigger-events.mts';
-import { ISSUE_PROVIDERS } from '../providers/tracker/contract.mts';
-import { githubIssues } from '../providers/tracker/github/issues.mts';
-import { jiraIssues } from '../providers/tracker/jira/issues.mts';
-import { linearIssues } from '../providers/tracker/linear/issues.mts';
-import { issueMatch, trackerEvents } from '../providers/tracker/issue-events.mts';
-import { azureRepository } from '../providers/tracker/azure/repository.mts';
-import { REPOSITORY_PROVIDERS } from '../providers/tracker/contract.mts';
-import { azureIssues } from '../providers/tracker/azure/issues.mts';
-import { giteaIssues } from '../providers/tracker/gitea/issues.mts';
-import { gitlabIssues } from '../providers/tracker/gitlab/issues.mts';
-import { giteaRepository } from '../providers/tracker/gitea/repository.mts';
-import { github } from '../providers/tracker/github/repository.mts';
-import { gitlab } from '../providers/tracker/gitlab/repository.mts';
+import { hosted } from '../src/registry.mts';
+import { TRIGGER_EVENTS } from '@cedarloom/contracts/trigger-events';
+import { ISSUE_PROVIDERS } from '@cedarloom/contracts/tracker';
+import { githubIssues } from '../src/tracker/github/issues.mts';
+import { jiraIssues } from '@cedarloom/tracker-jira/issues';
+import { linearIssues } from '@cedarloom/tracker-linear/issues';
+import { issueMatch, trackerEvents } from '../src/tracker/issue-events.mts';
+import { azureRepository } from '@cedarloom/tracker-azure/repository';
+import { REPOSITORY_PROVIDERS } from '@cedarloom/contracts/tracker';
+import { azureIssues } from '@cedarloom/tracker-azure/issues';
+import { giteaIssues } from '@cedarloom/tracker-gitea/issues';
+import { gitlabIssues } from '@cedarloom/tracker-gitlab/issues';
+import { giteaRepository } from '@cedarloom/tracker-gitea/repository';
+import { github } from '../src/tracker/github/repository.mts';
+import { gitlab } from '@cedarloom/tracker-gitlab/repository';
 
 const SINCE = '2026-12-10T00:00:00Z';
 const OLD = '2026-12-01T00:00:00Z';
@@ -140,7 +140,7 @@ const withEnv = (vars, fn) => {
   set(vars);
   try { return fn(); } finally { set(before); }
 };
-// An HTTP provider's runner (providers/tracker/http.mts) answering each request by the first key its URL holds; sent, the requests.
+// An HTTP provider's runner (packages/providers/src/tracker/http.mts) answering each request by the first key its URL holds; sent, the requests.
 const http = (answers) => {
   const sent = [];
   const run = (args, input) => {

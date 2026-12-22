@@ -1,0 +1,17 @@
+{
+  "name": "@cedarloom/flow",
+  "private": true,
+  "description": "Flow runs: the journal, the executor, the plan of a run and its decisions.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./decisions": "./src/decisions.mts",
+    "./fingerprint": "./src/fingerprint.mts",
+    "./flow-exec": "./src/flow-exec.mts",
+    "./flow-plan": "./src/flow-plan.mts",
+    "./flows": "./src/flows.mts",
+    "./journal": "./src/journal.mts",
+    "./point-step": "./src/point-step.mts",
+    "./skill-resolve": "./src/skill-resolve.mts"
+  }
+}

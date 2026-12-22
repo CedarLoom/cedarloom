@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { colab } from '../providers/batch/colab.mts';
+import { colab } from '../src/batch/colab.mts';
 
 // A fake Colab CLI: logs each call, keeps the VM's files in a folder, and answers a batch as vllm run-batch would.
 const FAKE = `#!/usr/bin/env node

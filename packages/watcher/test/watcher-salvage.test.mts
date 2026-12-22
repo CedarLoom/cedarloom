@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { clonedRepo, plainJob } from './git-repo.mjs';
+import { clonedRepo, plainJob } from '../../shared/test/git-repo.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-salvage-')));
@@ -30,7 +30,7 @@ esac
 // list none.
 const git = ['/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find((p) => existsSync(p));
 process.env.PATH = [bin, join(process.env.TMPDIR, 'engines'), dirname(git), '/bin'].join(':');
-const { cleanup } = await import('../watcher/cedarloom.mts');
+const { cleanup } = await import('../src/cedarloom.mts');
 
 test('watcher cleanup: ended job frees disk: the daily cleanup salvages a built-in provider\'s worker of a pull request merged daysKept days ago, and keeps one merged two days ago untouched', () => {
   const job = (pr) => {

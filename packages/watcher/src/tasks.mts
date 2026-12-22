@@ -5,19 +5,18 @@
 // wrote in a reason's text.
 // Usage: node tasks.mts [--json] [--since <n>m|h|d | <date>]
 import { readFileSync, realpathSync } from 'node:fs';
-import type { CiRun, ComparedFile, ReviewComment } from '../providers/tracker/contract.mts';
+import type { CiRun, ComparedFile, ReviewComment } from '@cedarloom/contracts/tracker';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { hookSettings, LOGIN } from '../core/config.mts';
-import { QUESTION } from '../core/question.mts';
-import { REPO_NAME } from '../core/names.mts';
-import { stateFolder } from '../core/state.mts';
-import { isLockfile } from '../core/verdict.mts';
-import { KINDS, type BotThread, type Ci, type Event, type Findings, type Job, type Kind, type Outcome, type Review, type Span, type Task, type Tokens } from '../shared/task-record.mts';
+import { hookSettings, LOGIN } from '@cedarloom/config/config';
+import { QUESTION } from '@cedarloom/shared/question';
+import { REPO_NAME } from '@cedarloom/contracts/names';
+import { stateFolder } from '@cedarloom/shared/state';
+import { isLockfile } from '@cedarloom/config/verdict';
+import { KINDS, type BotThread, type Ci, type Event, type Findings, type Job, type Kind, type Outcome, type Review, type Span, type Task, type Tokens } from '@cedarloom/shared/task-record';
 import { NOT_PASSED, type Text } from './watch.mts';
 
-export type { Calls, Event, Interval, Outcome, Reason, RoundGate, Task, Tokens, WaitCause } from '../shared/task-record.mts';
 // A run that stopped at its usage limit (limit) or that a take stopped and its handback at build continues (taken) is part of a job,
 // not one: the run that continues it is.
 export const continued = (outcome: Outcome | null) => outcome === 'limit' || outcome === 'taken';

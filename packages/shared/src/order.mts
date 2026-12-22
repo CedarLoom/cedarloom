@@ -4,8 +4,6 @@
 // tell the order. Each start then needs room under the limits of the host, its owner and its repository, a ready issue's also under those
 // of its areas (docs/watcher/start-order.md#limits-per-scope).
 
-export { NEEDS_HUMAN, rankOf, REPO_LEVELS, type Level, type NeedsHuman } from './ranks.mts';
-
 // The work classes, the first to start first: a red default branch's fix, a security alert's fix, a follow-up on an open pull request,
 // an agent step of a flow run that runs, a ready issue's build worker, a scheduled run.
 export const WORK = ['red', 'alert', 'follow-up', 'flow', 'ready', 'scheduled'] as const;
@@ -56,7 +54,7 @@ export type Limits = { maxWorkers: number; maxOpenPullRequests: number };
 // A monorepo's area in a repository entry: its path globs from the repository root, alone or with the area's own limits.
 type AreaEntry = string[] | (Partial<Limits> & { paths: string[] });
 // A repository entry of the user config's watch, alone (watch.repos) or under its owner (watch.owners.<login>.repos).
-// needsHuman: a level of NEEDS_HUMAN or of the user config's levels; actions: rows over that level's (core/config.mts answersOf).
+// needsHuman: a level of NEEDS_HUMAN or of the user config's levels; actions: rows over that level's (packages/config/src/config.mts answersOf).
 type Entry = Partial<Limits> & { path?: string; priority?: Priority; needsHuman?: string; actions?: Record<string, unknown>; enabled?: boolean; session?: string; areas?: Record<string, AreaEntry> };
 export type Watch = { owners: Record<string, Partial<Limits> & { priority?: Priority; needsHuman?: string; actions?: Record<string, unknown>; enabled?: boolean; session?: string; repos?: Record<string, Entry> }>; repos: Record<string, Entry> };
 

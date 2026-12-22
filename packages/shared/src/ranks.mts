@@ -14,7 +14,7 @@ export type Answer = (typeof ANSWERS)[number];
 export const EFFORT_ORDER = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 // The sizes of a ready spec; L is one coherent change that does not fit S or M and has no independent deliverable to split off.
 export const SIZES = ['S', 'M', 'L'] as const;
-// The grades of a merge, the safest first (core/grade.mts).
+// The grades of a merge, the safest first (packages/config/src/grade.mts).
 export const MERGE_GRADES = ['low', 'medium', 'high'] as const;
 // How much the watcher asks the owner, the strictest first (docs/watcher/config.md#needs-human): always for every stop; elevated and
 // critical take a recorded default for a capped worker's pull request without a red check and a failed build run (one retry); never,

@@ -2,41 +2,42 @@
 // fails the ready spec (readyComments); and its shape issues (pollShape), each started as a flow run.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { CHAIN_GO_ON, FlowValidationError, issueRisk, RISKS, type Risk, type TerminalOutcome } from '../core/flow.mts';
+import { CHAIN_GO_ON, FlowValidationError, issueRisk, type TerminalOutcome } from '@cedarloom/config/flow';
+import { RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { groupBatches, sizeOfAll, type Planned } from './batch.mts';
 import { handGroups, recordPlan, settleHand } from './batch-command.mts';
-import type { Selected } from '../core/flow-select.mts';
-import { runs } from '../providers/agent/contract.mts';
-import type { Editor, Item, LabelHistory, Post } from '../providers/tracker/contract.mts';
-import { type Usage } from '../shared/account-usage.mts';
-import { authorLogin, trusts } from '../core/precheck.mts';
-import { agentPost, byAgent } from '../core/thread.mts';
-import { buildFor, configFacts, levelAt, overrideLabel, type Facts } from '../core/config.mts';
+import type { Selected } from '@cedarloom/config/flow-select';
+import { runs } from '@cedarloom/hosts/registry';
+import type { Editor, Item, LabelHistory, Post } from '@cedarloom/contracts/tracker';
+import { type Usage } from '@cedarloom/config/account-usage';
+import { authorLogin, trusts } from '@cedarloom/shared/precheck';
+import { agentPost, byAgent } from '@cedarloom/shared/thread';
+import { buildFor, configFacts, levelAt, overrideLabel, type Facts } from '@cedarloom/config/config';
 import { read as readTasks } from './tasks.mts';
 import { keysOf } from './caps.mts';
-import { classModels, labelSources, resolveRunModels, shownIgnored, storedSources, type OverrideStep, type RunModels, type Source } from '../core/model-override.mts';
+import { classModels, labelSources, resolveRunModels, shownIgnored, storedSources, type OverrideStep, type RunModels, type Source } from '@cedarloom/config/model-override';
 import { clearExpired, expired, readOverrides, storedOf, type Stored } from './overrides.mts';
-import { doneLines, goal, size, startsAfter } from '../shared/issue-text.mts';
+import { doneLines, goal, size, startsAfter } from '@cedarloom/shared/issue-text';
 import { lowerOf, stackOn, stacksOn } from './stack.mts';
-import { fold } from '../shared/fold.mts';
-import { areasOf, scopeRoom, sessionOf } from '../shared/order.mts';
+import { fold } from '@cedarloom/shared/fold';
+import { areasOf, scopeRoom, sessionOf } from '@cedarloom/shared/order';
 import { busyServers, planRoutine, serverOf, type AnyCandidate } from './model-servers.mts';
 import { refOf } from './queue.mts';
 import { branchOf, branchStem, filesOf, labelRisk, paths, pick, outsideTrust, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
-import { claimOf, staleClaim, staleComment } from '../core/claim.mts';
+import { claimOf, staleClaim, staleComment } from '@cedarloom/shared/claim';
 import { fenced, TOOK, type Pr } from './watch.mts';
 import { addLabel, ALERTS, TASKS, askOf, branchKey, comment, type Config, dropLabel, edited, homeOf, key, labelsOf, log, message, note, noteHeld, ownRepository, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repoConfig, repositoryOf, type Role, sameLabel, trackerOf, UNSETTLED, WORKER, writeJson } from './common.mts';
 import { admitted, areaScopes, hostRoom, queue, QUEUE_READ, scopeHeld } from './starts.mts';
 import { defaulted, headOf, labelTimes, ownerAnswer, ownerIssue, RETRY, RETRY_BRANCH, retryOnce, retryPost, toOwner, withBot } from './ends.mts';
 import { issueText, type Handled } from './alerts.mts';
 import { readyHold } from './start-points.mts';
-import { listRuns, MAX_CHAIN_DEPTH, readJournal, reduceRun, type RunState } from '../core/journal.mts';
+import { listRuns, MAX_CHAIN_DEPTH, readJournal, reduceRun, type RunState } from '@cedarloom/flow/journal';
 import { alertsOf, batchIssuesOf, CANCELLED, isFlowRun, issueHome, openFlowRuns, pickAt, pickTemplate, redOf, runDrafts, runFilesOf, stackParent, startFlowRun } from './flow-runner.mts';
-import { FlowNotFoundError } from '../core/flows.mts';
-import { holdsHuman, ownerCleared } from '../core/verdict.mts';
+import { FlowNotFoundError } from '@cedarloom/flow/flows';
+import { holdsHuman, ownerCleared } from '@cedarloom/config/verdict';
 import { filedPlan } from './runs.mts';
 import { redRunEnded } from './red.mts';
-import { sameRepo } from '../shared/repository.mts';
+import { sameRepo } from '@cedarloom/shared/repository';
 
 // The config facts of a worker brief for the build candidate admitted() picked (config.mts configFacts), with the usage reading
 // it picked by, none without one, as startWorker then starts nothing. cfg is the loader's JSON of the whole resolved config, of
@@ -584,7 +585,7 @@ export function resolveClass(sources: Source[], cfg: Pick<Config, 'models' | 'ag
 export const taskRisk = (home: string, inside: boolean, n: number, body: string, labels: string[], poll: Pick<Poll, 'self'>) =>
   labelRisk(issueRisk(body), labels, labelsOf(home).risk, (label) => inside && ownerAdded(home, n, label, poll));
 // Whether the watcher's login added label to issue or pull request n of repo last, the label unchanged since, as a rename to it would
-// change it; a provider that cannot date a label's change never says so (providers/tracker/contract.mts LabelHistory).
+// change it; a provider that cannot date a label's change never says so (packages/contracts/src/tracker.mts LabelHistory).
 export function ownerAdded(repo: string, n: number, label: string, poll: Pick<Poll, 'self'>) {
   const last = trackerOf(repo).labelled([{ repo, number: n }])[0]?.added.filter((e) => e.label.toLowerCase() === label.toLowerCase()).at(-1);
   return last !== undefined && Date.parse(last.labelUpdatedAt) <= Date.parse(last.at) && last.actor?.toLowerCase() === (poll.self ||= ownRepository().login()).toLowerCase();

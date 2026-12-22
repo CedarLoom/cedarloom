@@ -1,8 +1,8 @@
 // The guard's judge of GitLab (guard.mts): of glab calls, and of requests to GitLab's REST and GraphQL API, from glab api or an HTTP
 // client (http.mts). GitLab runs quick actions from issue, merge request and epic descriptions and from notes and commit comments, so a
 // text sent there is read for the quick actions that merge, release, remove or set labels, and one the guard cannot read is refused.
-import { type ApiRequest, decode, filled, optionValues, ownerLabel, positionals, quickCategory, riskLabelIn, token, unescape } from '../../core/guard-calls.mts';
-import { DISPATCH, FILLED, filledWrite, GL_ADMIN, headerMethods, withOverride, GL_BODY, GL_REMOVAL, GL_TOKEN, GL_UNREAD, LABEL, MERGE, PATH_UNREAD, RELEASE, UNREAD, held } from '../../core/guard-names.mts';
+import { type ApiRequest, decode, filled, optionValues, ownerLabel, positionals, quickCategory, riskLabelIn, token, unescape } from '@cedarloom/config/guard-calls';
+import { DISPATCH, FILLED, filledWrite, GL_ADMIN, headerMethods, withOverride, GL_BODY, GL_REMOVAL, GL_TOKEN, GL_UNREAD, LABEL, MERGE, PATH_UNREAD, RELEASE, UNREAD, held } from '@cedarloom/config/guard-names';
 
 // GraphQL mutation names by category (GitLab's app/graphql/mutations), counted where the text also holds the word mutation.
 const MUTATION = /\bmutation\b/;

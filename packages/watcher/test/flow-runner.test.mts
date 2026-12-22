@@ -4,10 +4,10 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSyn
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
 import { deflateSync } from 'node:zlib';
-import { parseRecordIssues, recordMatchesGroup } from '../core/decisions.mts';
-import { gitProgram } from '../core/git.mts';
-import { installSessionProvider } from './ext-provider.mjs';
-import { root, gh, calls, status, advanceFlowRun, flowWorktree, localSteps, startFlowRun, stopFlowRun, acquireClaim, appendEvent, readArtifact, readJournal, recordArtifact, releaseClaim, QUESTION, ruleHashOf, AGENT_LINE, flowEnded, watcher, flows, template, end, skillStep, n, clone, https, start, stateOf, startsOf, drop, watched, poll, starts, jobs } from './flow-runner-env.mjs';
+import { parseRecordIssues, recordMatchesGroup } from '@cedarloom/flow/decisions';
+import { gitProgram } from '@cedarloom/shared/git';
+import { installSessionProvider } from '../../shared/test/ext-provider.mts';
+import { root, gh, calls, status, advanceFlowRun, flowWorktree, localSteps, startFlowRun, stopFlowRun, acquireClaim, appendEvent, readArtifact, readJournal, recordArtifact, releaseClaim, QUESTION, ruleHashOf, AGENT_LINE, flowEnded, watcher, flows, template, end, skillStep, n, clone, https, start, stateOf, startsOf, drop, watched, poll, starts, jobs } from './flow-runner-env.mts';
 
 
 test('flow runner step advance: a script step runs once, a gate waits across polls and restarts, its decision ends the run, and a run can start at a later step', async () => {

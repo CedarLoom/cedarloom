@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 // The CedarLoom labels: lists the ones a repository lacks and creates the approved ones through its issue provider.
-// The names are the repository's by its user and local config (labels in core/config.mts).
+// The names are the repository's by its user and local config (labels in packages/config/src/config.mts).
 // Usage: node labels.mts missing <owner/repo> < names.json (the repository's label names as a JSON list, or null for a tracker that keeps none)
 //        node labels.mts create <owner/repo> <label>...
 // Exit 0 ok, 1 a label could not be created, 2 usage error.
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { GRADES, resolveConfig, type LabelRole } from '../../../core/config.mts';
-import { EFFORTS } from '../../../providers/agent/contract.mts';
-import { hosted, hostProgram, runner } from '../../../core/registry.mts';
-import { ISSUE_PROVIDERS, type Run } from '../../../providers/tracker/contract.mts';
-import { help } from '../../../core/help.mts';
+import { GRADES, resolveConfig, type LabelRole } from '@cedarloom/config/config';
+import { EFFORTS } from '@cedarloom/hosts/claude';
+import { hosted, hostProgram, runner } from '@cedarloom/providers/registry';
+import { ISSUE_PROVIDERS, type Run } from '@cedarloom/contracts/tracker';
+import { help } from '@cedarloom/shared/help';
 
 // GitHub takes a label description of 100 characters or fewer: https://docs.github.com/rest/issues/labels#create-a-label
 // A third member names a label <prefix>:<it> of a prefix role.

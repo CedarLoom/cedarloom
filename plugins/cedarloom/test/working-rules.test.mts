@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { brokenConfig } from './broken-config.mjs';
+import { brokenConfig } from '../../../packages/shared/test/broken-config.mts';
 
 const HOOK = fileURLToPath(new URL('../hooks/working-rules.mts', import.meta.url));
 const ENV = process.env;
@@ -17,7 +17,7 @@ const config = (features) => {
   return { XDG_CONFIG_HOME: home };
 };
 const SESSION = { hook_event_name: 'SessionStart', source: 'startup' };
-const CONFIG = fileURLToPath(new URL('../core/config.mts', import.meta.url));
+const CONFIG = fileURLToPath(new URL('../../../packages/config/src/config.mts', import.meta.url));
 
 test('working rules hook: the session start prints the gates line of flow.gates beside the model line', () => {
   const home = mkdtempSync(join(tmpdir(), 'working-rules-config-'));
@@ -75,7 +75,7 @@ test('working rules hook: a missing rules file adds nothing, warns the user and 
   mkdirSync(join(root, 'hooks'));
   mkdirSync(join(root, 'core'));
   copyFileSync(HOOK, join(root, 'hooks', 'working-rules.mts'));
-  copyFileSync(new URL('../core/hook-config.mts', import.meta.url), join(root, 'core', 'hook-config.mts'));
+  copyFileSync(new URL('../../../packages/config/src/hook-config.mts', import.meta.url), join(root, 'core', 'hook-config.mts'));
   const core = fileURLToPath(new URL('../core', import.meta.url));
   for (const name of readdirSync(core)) if (name !== 'hook-config.mts') symlinkSync(join(core, name), join(root, 'core', name));
   const r = spawnSync(process.execPath, [join(root, 'hooks', 'working-rules.mts')], { input: JSON.stringify(SESSION), env: ENV, encoding: 'utf8' });

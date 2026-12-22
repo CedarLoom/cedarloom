@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { gradeModels, labelSources, overrideBelow, resolveRunModels } from '../core/model-override.mts';
+import { gradeModels, labelSources, overrideBelow, resolveRunModels } from '../src/model-override.mts';
 
 const grades = {
   claude: { frontier: { model: 'opus', effort: 'high' }, standard: { model: 'sonnet', effort: 'medium' }, fast: { model: 'haiku', effort: 'medium' } },
@@ -50,7 +50,7 @@ test('override labels: one a login without write access added, or a label change
 });
 
 test('override record: a label value of any length or character is recorded as run.started accepts it', async () => {
-  const { validateJournalEvent } = await import('../core/journal.mts');
+  const { validateJournalEvent } = await import('@cedarloom/flow/journal');
   const odd = `cl:model:${'x'.repeat(150)}‍‮`;
   const m = models([odd, 'cl:effort:review:max', 'cl:effort:build:max', 'cl:model:build:opus'], 'routine');
   const { labels, ...run } = m;

@@ -1,11 +1,11 @@
 // The notify providers of approved extensions that the user config's notify.providers names: each gets every notice through its send
-// subcommand, with { "title": "CedarLoom", "body": <the notice> } as its one JSON argument (providers/notify/extension.schema.json).
+// subcommand, with { "title": "CedarLoom", "body": <the notice> } as its one JSON argument (packages/providers/src/notify/extension.schema.json).
 import { join } from 'node:path';
-import { isNotifyProviders } from '../core/config.mts';
-import { stateFolder } from '../core/state.mts';
-import type { NotifyProvider } from '../providers/notify/contract.mts';
-import { userNotify } from '../providers/notify/url.mts';
-import { parseExtensionProvider } from './manifest.mts';
+import { isNotifyProviders } from '@cedarloom/config/config';
+import { stateFolder } from '@cedarloom/shared/state';
+import type { NotifyProvider } from '@cedarloom/contracts/notify';
+import { userNotify } from '@cedarloom/providers/notify/url';
+import { parseExtensionProvider } from '@cedarloom/contracts/names';
 import { escapeLines, runExtensionProvider } from './run.mts';
 
 const WHAT = 'extension notification';

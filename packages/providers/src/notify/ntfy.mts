@@ -1,5 +1,5 @@
 // The ntfy notify provider: with notify.ntfy in the user config, one POST of the text to that topic.
-import type { NotifyProvider } from './contract.mts';
+import type { NotifyProvider } from '@cedarloom/contracts/notify';
 import { notifyUrl, send } from './url.mts';
 
 export const ntfy: NotifyProvider = {

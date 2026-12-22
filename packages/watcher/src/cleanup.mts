@@ -4,15 +4,15 @@
 // session scratch folders go, which run journals go, and when the next run is due. It deletes work that only this machine holds only through a salvage.
 import { type Dirent, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve, sep } from 'node:path';
-import { foldRunToIndexes, listRuns, runDir } from '../core/journal.mts';
-import type { Containers } from '../providers/session/contract.mts';
-import { workerTools } from '../providers/session/registry.mts';
-import { dropParts } from '../shared/log.mts';
-import { BRANCH } from '../core/policy.mts';
+import { foldRunToIndexes, listRuns, runDir } from '@cedarloom/flow/journal';
+import type { Containers } from '@cedarloom/contracts/session';
+import { workerTools } from '@cedarloom/providers/session/registry';
+import { dropParts } from '@cedarloom/shared/log';
+import { BRANCH } from '@cedarloom/config/policy';
 import { claimRun } from './run-journal.mts';
 import { isFlowRun } from './flow-runner.mts';
 import { grouped, read, rows } from './tasks.mts';
-import { writeFileAtomic } from '../shared/atomic-write.mts';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 const { hiddenFiles, operations } = workerTools;
 
 type Git = (...args: string[]) => string;
@@ -354,7 +354,7 @@ export function nextCleanup(last: number, time: string): number {
 
 // The watcher's records past watch.logDays (cutoff, an ISO time) go: the log parts moved before it, the lines of sessions.jsonl in
 // state written before it, the events of each task in dir's tasks.jsonl whose newest event is older, each recorded action (actions.jsonl), each action log of dir
-// (hooks/guard/action-log.mts) of a day before it and each salvage folder in state's salvage folder last changed before it. A session line without a time stays. Each file is written whole through a rename. Returns what went, by file, for the log.
+// (packages/guard/src/action-log.mts) of a day before it and each salvage folder in state's salvage folder last changed before it. A session line without a time stays. Each file is written whole through a rename. Returns what went, by file, for the log.
 // shortcut: a session line a hook or an action line a cedarloom command appends between the read and the rename is lost; take a lock both sides honor if that matters.
 export function retain(dir: string, state: string, cutoff: string): string[] {
   const done: string[] = [];
@@ -395,7 +395,7 @@ export function retain(dir: string, state: string, cutoff: string): string[] {
   return done;
 }
 
-// The runs (core/journal.mts) whose folders go, keptMs after: an ended run's end; a take's run (claimRun) with no active claim, once
+// The runs (packages/flow/src/journal.mts) whose folders go, keptMs after: an ended run's end; a take's run (claimRun) with no active claim, once
 // jobs.json no longer holds its job, after its release; any other open run without a claim, once
 // jobs.json no longer holds its job (its end never written), after its start. A run with an active claim stays, and so does an unreadable one, for the owner to read: unreadable
 // names each with its error.

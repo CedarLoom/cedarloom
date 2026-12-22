@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { listedModels, resolveConfig } from './config.mts';
+import { listedModels, resolveConfig } from '../src/config.mts';
 
 function writeUserConfig(root: string, doc: Record<string, unknown>) {
   const configHome = join(root, 'config');

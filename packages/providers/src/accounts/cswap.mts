@@ -3,11 +3,12 @@
 // `cswap run <n> --require-session --`, never switching the global default login or exposing email addresses.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { program } from '../../core/git.mts';
-import { counted } from '../../shared/account-usage.mts';
-import type { Account, AgentUsage, Window, Windows, Agent } from '../agent/contract.mts';
-import { call, env, failed, iso, isObject, json, line, percent, unknown } from '../agent/usage.mts';
-import type { AccountLoginCheck, AccountsProvider, Pick, PickOptions, WrappedCommand } from './contract.mts';
+import { program } from '@cedarloom/shared/git';
+import { counted } from '@cedarloom/config/account-usage';
+import type { Account, AgentUsage, Window, Windows } from '@cedarloom/hosts/agent/contract';
+import type { Agent } from '@cedarloom/hosts/registry';
+import { call, env, failed, iso, isObject, json, line, percent, unknown } from '@cedarloom/hosts/agent/usage';
+import type { AccountLoginCheck, AccountsProvider, Pick, PickOptions, WrappedCommand } from '@cedarloom/contracts/accounts';
 
 const CHECK_MS = 5_000;
 const WEEK_HOURS = 7 * 24;

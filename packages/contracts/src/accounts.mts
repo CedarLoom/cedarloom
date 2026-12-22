@@ -2,8 +2,9 @@
 // and login health, picking a worker account by pace and wrapping a worker command per worker agent. cswap manages the Claude
 // account pool; signed-in reads each agent's signed-in account through its agent provider; an approved extension's accounts
 // provider, <extension id>/<provider>, serves any agent (extension.mts). registry.mts holds the implementations by name.
-import { program } from '../../core/git.mts';
-import type { AgentUsage, Lines, Agent } from '../agent/contract.mts';
+import { program } from '@cedarloom/shared/git';
+import type { AgentUsage, Lines } from '@cedarloom/hosts/agent/contract';
+import type { Agent } from '@cedarloom/hosts/registry';
 
 export const ACCOUNTS_PROVIDERS = ['cswap', 'signed-in'] as const;
 export type BuiltInAccountsProvider = (typeof ACCOUNTS_PROVIDERS)[number];

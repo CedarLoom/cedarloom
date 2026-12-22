@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { initRepo } from './git-repo.mjs';
+import { initRepo } from '../../../packages/shared/test/git-repo.mts';
 
 const script = fileURLToPath(new URL('../skills/workflow/scripts/review.mts', import.meta.url));
 // A review.findings step: raise raises claude-1 to Blocking with the reviews and a line of its own as its why, tries to lower claude-2 to

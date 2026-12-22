@@ -1,8 +1,8 @@
 // The session providers' registry for the watcher (docs/providers/session.md#worker-host): each built-in provider's worker host, the
 // worker tools all providers' jobs share.
 import { jobContainers, engine, removeContainers, stopContainers } from './containers.mts';
-import type { WorkerHost, WorkerTools } from './contract.mts';
-import { running } from '../../core/lock.mts';
+import type { WorkerHost, WorkerTools } from '@cedarloom/contracts/session';
+import { running } from '@cedarloom/shared/lock';
 import { appBotLogin, configuredApp, excludeIn, sandboxOrigin, stateDir } from './plain.mts';
 import { readJob } from './process.mts';
 import { hiddenFiles, operations } from './salvage.mts';

@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { installSessionProvider } from './ext-provider.mjs';
-import { initRepo } from './git-repo.mjs';
+import { installSessionProvider } from '../../shared/test/ext-provider.mts';
+import { initRepo } from '../../shared/test/git-repo.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'cap-'));
@@ -15,7 +15,7 @@ const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 Object.assign(process.env, { HOME: join(root, 'home'), XDG_DATA_HOME: join(root, 'data'), CLAUDE_CONFIG_DIR: join(root, 'claude') });
 mkdirSync(process.env.HOME, { recursive: true });
-const WATCHER = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
+const WATCHER = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 
 // o/a's clone, whose origin names it.
 const clone = join(root, 'a');
@@ -87,7 +87,7 @@ const spend = (id, tokens) => {
   appendFileSync(join(folder, 's1.jsonl'), `${JSON.stringify({ cwd: `/w/${id}`, timestamp: new Date().toISOString(), type: 'assistant', message: { id: `m${Math.random()}`, model: 'claude-opus-5-5', content: [], usage: { input_tokens: tokens, output_tokens: 1 } } })}\n`);
 };
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
-const { cycle } = await import('../watcher/cedarloom.mts');
+const { cycle } = await import('../src/cedarloom.mts');
 // One poll, over jobs when given, else over jobs.json as it is; returns jobs.json after it.
 const poll = (jobs) => {
   if (jobs) writeFileSync(join(dir, 'jobs.json'), JSON.stringify(jobs));

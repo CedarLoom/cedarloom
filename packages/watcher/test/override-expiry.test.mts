@@ -8,7 +8,7 @@ import { test } from 'node:test';
 const root = mkdtempSync(join(tmpdir(), 'override-expiry-'));
 process.env.XDG_STATE_HOME = join(root, 'state');
 mkdirSync(join(root, 'state', 'cedarloom', 'watcher'), { recursive: true });
-const { clearExpired, OVERRIDES } = await import('../watcher/overrides.mts');
+const { clearExpired, OVERRIDES } = await import('../src/overrides.mts');
 
 test('override expiry: clearExpired drops the overrides whose until has passed and keeps the rest', () => {
   const entry = (until) => ({ from: 'cli', at: '2026-01-01T00:00:00.000Z', ...(until ? { until } : {}), texts: ['model:fast'] });

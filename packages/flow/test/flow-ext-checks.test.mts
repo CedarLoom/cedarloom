@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { runStep } from '../core/point-step.mts';
+import { runStep } from '../src/point-step.mts';
 
-const EXT = fileURLToPath(new URL('../extensions/ext.mts', import.meta.url));
-const FLOWS = fileURLToPath(new URL('../core/flows.mts', import.meta.url));
+const EXT = fileURLToPath(new URL('../../extensions/src/ext.mts', import.meta.url));
+const FLOWS = fileURLToPath(new URL('../src/flows.mts', import.meta.url));
 const GIT_ENV = { ...process.env, GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.com', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], { cwd, env: GIT_ENV, encoding: 'utf8' });
 

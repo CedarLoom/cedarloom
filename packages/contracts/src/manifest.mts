@@ -1,9 +1,8 @@
 // The check of an extension's cedarloom-extension.json against the contract of site/docs/extensions.mdx: its keys, its id, each
 // contribution point's entries, and settings[].schema / actions[].input JSON Schemas (output schemas are checked at ext run).
-import { EXTENSION_PROVIDER, ID, isExtensionProvider, NAME, parseExtensionProvider, parseUrl, type Scheme } from '../core/names.mts';
-import { escaped } from '../core/policy.mts';
+import { EXTENSION_PROVIDER, ID, NAME } from './names.mts';
+import { escaped } from '@cedarloom/shared/child';
 import { hasSecretSchema, isObject, schemaErrors } from './schema.mts';
-export { ID, isExtensionProvider, isObject, NAME, parseExtensionProvider, parseUrl, type Scheme };
 
 export const FULL_SHA = /^[0-9a-f]{40}$|^[0-9a-f]{64}$/;
 // The capabilities an extension may provide: core holds each one's schemas (providers/<capability>/extension.schema.json).

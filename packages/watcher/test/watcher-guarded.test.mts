@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { initRepo } from './git-repo.mjs';
-import { linkBundled } from './bundled.mjs';
+import { initRepo } from '../../shared/test/git-repo.mts';
+import { linkBundled } from '../../shared/test/bundled.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-guarded-'));

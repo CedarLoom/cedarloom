@@ -1,10 +1,10 @@
-// The category of cedarloom backlog apply --apply (watcher/backlog.mts applyPlan), or null: each approved action of its plan is judged as
+// The category of cedarloom backlog apply --apply (packages/watcher/src/backlog.mts applyPlan), or null: each approved action of its plan is judged as
 // the issue call it makes. A session can write the plan and its approvals itself, so they are no owner's consent.
 import { readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
-import { resolveConfig } from '../../core/config.mts';
-import { optionValues, ownerLabel, readyLabel, riskLabelIn } from '../../core/guard-calls.mts';
-import { BODY, CLI_FILES, CLI_PACKAGE, fill, heldEdit, LABEL, PLAN_UNREAD, program, READY, REMOVAL, RUNNERS, shown, SPLIT } from '../../core/guard-names.mts';
+import { resolveConfig } from '@cedarloom/config/config';
+import { optionValues, ownerLabel, readyLabel, riskLabelIn } from '@cedarloom/config/guard-calls';
+import { BODY, CLI_FILES, CLI_PACKAGE, fill, heldEdit, LABEL, PLAN_UNREAD, program, READY, REMOVAL, RUNNERS, shown, SPLIT } from '@cedarloom/config/guard-names';
 import { sessionFolder } from './git-push.mts';
 import { issueRef, type ReadyRef, UNREAD_REF } from './ready.mts';
 

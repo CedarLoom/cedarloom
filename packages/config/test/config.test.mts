@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { buildFor, configFacts, inScope, levelAt, modelLine, pickReviewer, resolveConfig, resolveProviders } from '../core/config.mts';
+import { buildFor, configFacts, inScope, levelAt, modelLine, pickReviewer, resolveConfig, resolveProviders } from '../src/config.mts';
 
-const script = fileURLToPath(new URL('../core/config.mts', import.meta.url));
+const script = fileURLToPath(new URL('../src/config.mts', import.meta.url));
 
 // A project folder and a config home, each with its file when given, the project a git repository when origin is given; returns the arguments of a lookup.
 function setup({ user, project: projectDoc, origin } = {}) {
@@ -1059,7 +1059,7 @@ test('config: project notify command refused; the user config takes it with the 
 });
 
 test('config: --json names each instruction layer the working rules hook adds, with its file, and the error that keeps one out', () => {
-  const rules = fileURLToPath(new URL('../instructions/global.md', import.meta.url));
+  const rules = fileURLToPath(new URL('../../../plugins/cedarloom/instructions/global.md', import.meta.url));
   const org = join(mkdtempSync(join(tmpdir(), 'config-org-')), 'org.md');
   writeFileSync(org, 'Org rule.\n');
   const layers = (extra) => {
@@ -1457,7 +1457,7 @@ test('config: known models and efforts per agent print in config show --json and
 });
 
 test('config: --hook emits the active capability line across all agents and writes CEDARLOOM_ACTIVE=1 to CLAUDE_ENV_FILE on claude only', () => {
-  const version = JSON.parse(readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8')).version;
+  const version = JSON.parse(readFileSync(new URL('../../../plugins/cedarloom/.claude-plugin/plugin.json', import.meta.url), 'utf8')).version;
   const at = setup({ user: { features: { away: false, kaizen: true }, providers: { issues: 'linear' } } });
   const expectedLine = `CedarLoom: active (v${version}; skills: assistant, flows, setup, triggers, workflow; tracker: linear; features: rules, guard, scores, kaizen)`;
   for (const agent of ['claude', 'codex', 'antigravity', 'opencode']) {
@@ -1485,7 +1485,7 @@ test('config: --hook emits the active capability line across all agents and writ
 });
 
 test('config: --capabilities prints resolved capabilities as JSON without external agent lookups', () => {
-  const version = JSON.parse(readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8')).version;
+  const version = JSON.parse(readFileSync(new URL('../../../plugins/cedarloom/.claude-plugin/plugin.json', import.meta.url), 'utf8')).version;
   const at = setup({ user: { providers: { issues: 'gitlab' }, features: { bench: true } } });
   const run = spawnSync(process.execPath, [script, at.project, '--capabilities'], {
     encoding: 'utf8',

@@ -8,11 +8,11 @@ import { homedir, tmpdir, userInfo } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { groupAlive } from '../core/process-group.mts';
-import { codexHome } from './codex-home.mjs';
-import { pluginList } from './fake-claude.mjs';
-import { clonedRepo, gitAt } from './git-repo.mjs';
-import { killGroup } from './leftovers.mjs';
+import { groupAlive } from '@cedarloom/shared/process-group';
+import { codexHome } from '../../shared/test/codex-home.mts';
+import { pluginList } from '../../shared/test/fake-claude.mts';
+import { clonedRepo, gitAt } from '../../shared/test/git-repo.mts';
+import { killGroup } from '../../shared/test/leftovers.mts';
 
 // The staged key's content match, regular-file type and mode, read through one descriptor opened without following a link.
 const stagedKey = (path, key) => {
@@ -23,12 +23,12 @@ const stagedKey = (path, key) => {
   } finally { closeSync(fd); }
 };
 
-const PLAIN = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
+const PLAIN = fileURLToPath(new URL('../src/session/plain.mts', import.meta.url));
 const PLUGIN = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
-const { runEnv } = await import('../providers/session/plain.mts');
-const { srt, srtSettings, configFiles } = await import('../providers/sandbox/srt.mts');
-const { docker, podman } = await import('../providers/sandbox/container.mts');
-const { startProxy } = await import('../providers/sandbox/proxy.mts');
+const { runEnv } = await import('../src/session/plain.mts');
+const { srt, srtSettings, configFiles } = await import('../src/sandbox/srt.mts');
+const { docker, podman } = await import('../src/sandbox/container.mts');
+const { startProxy } = await import('../src/sandbox/proxy.mts');
 const MAC = process.platform === 'darwin';
 // The test tokens, which no file, argv or error of the provider may hold.
 const TOKENS = { claude: 'test-claude-token-XYZ', github: 'test-gh-token-XYZ' };
@@ -1026,7 +1026,7 @@ test('sandbox: cleanup of a sandboxed job\'s own clone runs nothing its hostile 
 });
 
 test('sandbox: job clone survives shared gc: with its base gone from the clone and pruned there, the job keeps its commits, passes fsck and is salvaged, and holds no alternates, local branch or tag of the clone', async () => {
-  const { startJob } = await import('../providers/session/plain.mts');
+  const { startJob } = await import('../src/session/plain.mts');
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'sandbox-')));
   const clone = clonedRepo(root);
   // A base branch on origin, never checked out in the clone.

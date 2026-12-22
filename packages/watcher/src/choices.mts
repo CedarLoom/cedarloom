@@ -5,8 +5,8 @@ import { realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import type { Action } from '../core/config.mts';
-import { NEEDS_HUMAN, rankOf, REPO_LEVELS, type Level, type NeedsHuman } from '../shared/order.mts';
+import type { Action } from '@cedarloom/config/config';
+import { NEEDS_HUMAN, rankOf, REPO_LEVELS, type Level, type NeedsHuman } from '@cedarloom/shared/ranks';
 import { rows, since, tasksFile } from './tasks.mts';
 
 const RISKS = ['routine', 'elevated', 'critical'] as const;
@@ -41,7 +41,7 @@ const KINDS = {
 const WORKER: Record<Choice['ask'], Risk> = { elevated: 'routine', critical: 'elevated', never: 'critical' };
 const asksOf = (ask: Choice['ask']) => NEEDS_HUMAN[rankOf(ask) - 1] as Level;
 export type Kind = keyof typeof KINDS | 'worker';
-// The action each kind's default is taken under and the risk class its row is read at (core/config.mts ACTIONS), as its check reads it;
+// The action each kind's default is taken under and the risk class its row is read at (packages/config/src/config.mts ACTIONS), as its check reads it;
 // a worker's default at the class its level lets the worker decide.
 const ROWS: Record<keyof typeof KINDS, readonly [Action, Risk]> = {
   'usage cap': ['cappedStop', 'routine'],

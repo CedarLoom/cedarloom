@@ -2,10 +2,10 @@
 // bench runs a suite, and the watcher's leftover runs pick from the user's.
 import { join } from 'node:path';
 import { flowRefusal, isObject, labelOf, reviewerOf, text, VARIANTS, VERSION, type Configuration, type Variant } from './bench-lines.mts';
-import { plainFile, userFolder } from '../core/config.mts';
-import { REPO_NAME } from '../core/names.mts';
-import { AGENTS, workerOf, type Agent } from '../providers/agent/contract.mts';
-import { RISKS, type Risk } from '../shared/ranks.mts';
+import { plainFile, userFolder } from '@cedarloom/config/config';
+import { REPO_NAME } from '@cedarloom/contracts/names';
+import { AGENTS, workerOf, type Agent } from '@cedarloom/hosts/registry';
+import { RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { CHILD_ARGS, judgeOf, type Candidate } from './judges.mts';
 import { ENTRY } from './queue.mts';
 

@@ -1,22 +1,24 @@
-// The run journal of each job the watcher starts (core/journal.mts, ADR 0013): the job's run, under the job's id, on the builtin/build
+// The run journal of each job the watcher starts (packages/flow/src/journal.mts, ADR 0013): the job's run, under the job's id, on the builtin/build
 // flow. Its start records the run and its step; its end records the step's end, the worker's result file, its point steps' outputs, its
 // last gate log and its pull request's merge risk lines as artifacts, the verdicts of the worker's reviews and pr.before steps and the run's end, which carries the job's ended event, folded from there into tasks.jsonl. A take's claim lives in a run of its own (claimRun), as
 // a take outlives the job it took. The journal records; it decides nothing, so a failed write is logged and the job goes on.
 import { closeSync, constants, fstatSync, lstatSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { fingerprintOf } from '../core/fingerprint.mts';
-import { appendEvent, foldRunToIndexes, readJournal, readTaskGeneration, recordArtifact, reduceRun, type GateDecision, type StepOutcome, taskGeneration } from '../core/journal.mts';
-import { RISKS, type PointStep, type Risk } from '../core/flow.mts';
-import { resolveConfig } from '../core/config.mts';
-import { hookFreeGit } from '../core/git.mts';
-import { GATE_LOG, POINT_FILES, stepName, stepsHash } from '../core/point-step.mts';
-import { parseVerdict, ruleHashOf, type Verdict } from '../core/verdict.mts';
+import { fingerprintOf } from '@cedarloom/flow/fingerprint';
+import { appendEvent, foldRunToIndexes, readJournal, readTaskGeneration, recordArtifact, reduceRun, type GateDecision, type StepOutcome, taskGeneration } from '@cedarloom/flow/journal';
+import { RISKS, type Risk } from '@cedarloom/shared/ranks';
+import { type PointStep } from '@cedarloom/config/flow';
+import { resolveConfig } from '@cedarloom/config/config';
+import { hookFreeGit } from '@cedarloom/shared/git';
+import { GATE_LOG, POINT_FILES } from '@cedarloom/shared/run-files';
+import { stepName, stepsHash } from '@cedarloom/flow/point-step';
+import { parseVerdict, ruleHashOf, type Verdict } from '@cedarloom/config/verdict';
 import { keysOf } from './caps.mts';
 import { type Job, log, message, outsideSandbox, readJson, repositoryOf, type TakesSnapshot, task, TASKS, UNSANDBOXED } from './common.mts';
-import { riskSection } from '../core/grade.mts';
-import { type Level } from '../shared/log.mts';
-import { type Event } from './tasks.mts';
+import { riskSection } from '@cedarloom/config/grade';
+import { type Level } from '@cedarloom/shared/log';
+import { type Event } from '@cedarloom/shared/task-record';
 
 // Where a line of the end goes: the watcher's log, or the stderr of `cedarloom cancel`.
 type Say = (line: string, level: Level) => void;
@@ -316,7 +318,7 @@ function prVerdict(job: Job, pr: PrCheck, copy: NonNullable<ReturnType<typeof co
   return null;
 }
 
-// The verdicts the worker's reviews wrote in its worktree during this job (core/verdict.mts), each as a verdict event of step. The file is
+// The verdicts the worker's reviews wrote in its worktree during this job (packages/config/src/verdict.mts), each as a verdict event of step. The file is
 // the worker's: the journal copies it as an artifact first, and each line of that copy written since the job started is checked against
 // the gates the config loader resolves in the worktree, which a project config may only tighten, and the job's head before it is
 // recorded, a review job's against the head it was started on; a line that fails is logged and left out. These checks catch a stale or mistaken line, not a worker that writes one itself.

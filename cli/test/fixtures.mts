@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { stagedSkills } from '../../plugins/cedarloom/test/bundled.mjs';
+import { stagedSkills } from '../../packages/shared/test/bundled.mts';
 
 const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
@@ -27,7 +27,7 @@ export function setup(user) {
   return { home, file, env, cli: Object.assign(run({}), { env: run }) };
 }
 
-// Points setup's install at a plugin folder whose providers/call.mts answers each repository and issue provider call by
+// Points setup's install at a plugin folder whose packages/providers/src/call.mts answers each repository and issue provider call by
 // answer(capability, operation, repo, args, data), data from host.json: a value, an Error as the call's error, undefined as one not
 // faked. It logs each call to calls.log; the rest of the folder links to this repository's plugin. host(data) writes host.json,
 // calls() reads the log.

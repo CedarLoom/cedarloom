@@ -1,16 +1,16 @@
-// Where flow templates live (docs/decisions/0013-flow-templates-and-run-journal.md), and `cedarloom flow` on them through core/flow.mts.
+// Where flow templates live (docs/decisions/0013-flow-templates-and-run-journal.md), and `cedarloom flow` on them through packages/config/src/flow.mts.
 // Builtin templates: the workflow skill's assets/flows/<name>.flow.json, id builtin/<name>. User templates: <user folder>/flows/<id>.flow.json
 // ($XDG_CONFIG_HOME/cedarloom/flows). Project templates: <repository top>/.cedarloom/flows/<id>.flow.json. An id in both the project and
 // the user folder is the user's. A template may only tighten flow.gates: a user template the user config's, a project template the
 // user, local and project config's, and a project template is checked tighten-only in the rest too.
-// Usage: node core/flows.mts list [--json]
-//        node core/flows.mts catalog [--json]
-//        node core/flows.mts show <id> [--json]
-//        node core/flows.mts validate <file|-> [--scope user|project] [--json]
-//        node core/flows.mts resolve <id> [--json]
-//        node core/flows.mts preview <file|-> [--scope user|project] [--json]
-//        node core/flows.mts save <file|-> --expect <planHash|none> [--scope user|project] [--json]
-//        node core/flows.mts delete <id> --expect <planHash> [--scope user|project] [--json]
+// Usage: node packages/flow/src/flows.mts list [--json]
+//        node packages/flow/src/flows.mts catalog [--json]
+//        node packages/flow/src/flows.mts show <id> [--json]
+//        node packages/flow/src/flows.mts validate <file|-> [--scope user|project] [--json]
+//        node packages/flow/src/flows.mts resolve <id> [--json]
+//        node packages/flow/src/flows.mts preview <file|-> [--scope user|project] [--json]
+//        node packages/flow/src/flows.mts save <file|-> --expect <planHash|none> [--scope user|project] [--json]
+//        node packages/flow/src/flows.mts delete <id> --expect <planHash> [--scope user|project] [--json]
 // catalog lists, reading no network, what a template's steps can name: each skill that resolves with its layer, the static scripts, the
 // model roles and each instruction file a step could read, with its layer and sha256. resolve gives the skill file of each skill and
 // merge step and the instruction file of each instruction step. validate and save read each instruction file a step names, as a run
@@ -23,19 +23,19 @@ import { closeSync, constants, type Dirent, fstatSync, lstatSync, mkdirSync, ope
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { modelFloors, projectFolder, resolveConfig } from './config.mts';
+import { modelFloors, projectFolder, resolveConfig } from '@cedarloom/config/config';
 import { extensionChecks } from './point-step.mts';
-import { type AgentFlowStep, type MergeFlowStep, type FlowChain, type FlowFloor, type FlowLayer, type ModelFloor, type FlowTemplate, validateChain, deleteFlowTemplate, loadFlowTemplate, MAX_FLOW_BYTES, MODEL_ROLES, planHashOf, previewFlowTemplate, saveFlowTemplate, STATIC_SCRIPT_IDS, STATIC_SCRIPTS, TEMPLATE_ID, validateFlowTemplate, FlowValidationError, isAgentStep, instructionFilesOf, isInstructionName, readInstructionFile, readInstructionFiles, type InstructionFile, type InstructionFolder, RUN_VARIABLES, STEP_VARIABLE_FIELDS, variableOf } from './flow.mts';
-import { gitProgram, hookFreeGit } from './git.mts';
-import { help } from './help.mts';
+import { type AgentFlowStep, type MergeFlowStep, type FlowChain, type FlowFloor, type FlowLayer, type ModelFloor, type FlowTemplate, validateChain, deleteFlowTemplate, loadFlowTemplate, MAX_FLOW_BYTES, MODEL_ROLES, planHashOf, previewFlowTemplate, saveFlowTemplate, STATIC_SCRIPT_IDS, STATIC_SCRIPTS, TEMPLATE_ID, validateFlowTemplate, FlowValidationError, isAgentStep, instructionFilesOf, isInstructionName, readInstructionFile, readInstructionFiles, type InstructionFile, type InstructionFolder, RUN_VARIABLES, STEP_VARIABLE_FIELDS, variableOf } from '@cedarloom/config/flow';
+import { gitProgram, hookFreeGit } from '@cedarloom/shared/git';
+import { help } from '@cedarloom/shared/help';
 import { resolvableSkills, resolveStepSkill } from './skill-resolve.mts';
-import { userFolder } from './state.mts';
-import { escaped, printableJson } from './child.mts';
+import { userFolder } from '@cedarloom/shared/state';
+import { escaped, printableJson } from '@cedarloom/shared/child';
 
 const BUILTIN_FLOWS = fileURLToPath(new URL('../skills/workflow/assets/flows', import.meta.url));
 const SUFFIX = '.flow.json';
 const CHAIN_SUFFIX = '.chain.json';
-const USAGE = 'usage: node core/flows.mts list|catalog|show <id>|validate <file|->|resolve <id>|preview <file|->|save <file|-> --expect <planHash|none> [--scope user|project] [--json]|delete <id> --expect <planHash> [--scope user|project] [--json]';
+const USAGE = 'usage: node packages/flow/src/flows.mts list|catalog|show <id>|validate <file|->|resolve <id>|preview <file|->|save <file|-> --expect <planHash|none> [--scope user|project] [--json]|delete <id> --expect <planHash> [--scope user|project] [--json]';
 
 class BadInput extends Error {}
 
@@ -63,7 +63,7 @@ function flowFolders(w: Where): { layer: FlowLayer; folder: string }[] {
   ];
 }
 
-// The folder core/flow.mts checks each segment from: the repository top for a project template, so .cedarloom is checked too.
+// The folder packages/config/src/flow.mts checks each segment from: the repository top for a project template, so .cedarloom is checked too.
 const rootOf = (f: Found, w: Where) => (f.layer === 'project' ? (w.project as string) : f.folder);
 
 // The template or chain id a file name in a layer's folder stands for.

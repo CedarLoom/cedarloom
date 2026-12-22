@@ -2,8 +2,8 @@
 // the watched repositories (owner/repo#number) and of the outside trackers providers.issueMap maps to them (KEY-number or
 // <tracker path>#number), the first to start first. An entry starts its open blockers first, depth first in their listed order, then itself
 // once they are closed.
-import type { Labels } from '../core/config.mts';
-import { REPO_NAME } from '../core/registry.mts';
+import type { Labels } from '@cedarloom/config/config';
+import { REPO_NAME } from '@cedarloom/contracts/names';
 
 // An entry of a repository or tracker path: owner/repo#number (or org/project/repo#number for Azure DevOps Services).
 export const ENTRY = new RegExp(`^(${REPO_NAME.source.slice(1, -1)})#([1-9]\\d{0,9})$`);

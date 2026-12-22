@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { installSessionProvider, linkGit } from './ext-provider.mjs';
+import { installSessionProvider, linkGit } from '../../shared/test/ext-provider.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-unlisted-'));
@@ -34,7 +34,7 @@ esac
 linkGit(bin);
 process.env.PATH = bin;
 Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data'), CLAUDE_CODE_TMPDIR: join(root, 'scratch') });
-const { cycle } = await import('../watcher/cedarloom.mts');
+const { cycle } = await import('../src/cedarloom.mts');
 
 test('watcher poll: a listed repository whose poll fails and that its owner no longer lists leaves pulls.json; one still listed or with a watch entry stays', () => {
   const polled = '2026-12-18T00:00:00.000Z';

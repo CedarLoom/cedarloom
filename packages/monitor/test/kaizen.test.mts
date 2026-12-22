@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { LABELS } from '../core/config.mts';
-import { planBody } from '../watcher/plan.mts';
-import { botThreads } from '../watcher/tasks.mts';
+import { LABELS } from '@cedarloom/config/config';
+import { planBody } from '@cedarloom/watcher/plan';
+import { botThreads } from '@cedarloom/watcher/tasks';
 
-const SCRIPT = fileURLToPath(new URL('../monitor/kaizen.mts', import.meta.url));
+const SCRIPT = fileURLToPath(new URL('../src/kaizen.mts', import.meta.url));
 const WINDOW = ['--since', '2026-11-01', '--until', '2026-11-03'];
 
 // kaizen.mts with args over a watcher state folder holding these events and log lines, and the log parts by name, for the two days of WINDOW.
@@ -220,7 +220,7 @@ test('kaizen: rows reason: --rows carries why each job failed, null for a job th
   assert.deepEqual(rows.map((r) => [r.job, r.reason]), [['b1', reason], ['b2', null]]);
 });
 
-const IMPROVE = fileURLToPath(new URL('../monitor/improve.mts', import.meta.url));
+const IMPROVE = fileURLToPath(new URL('../src/improve.mts', import.meta.url));
 
 // improve.mts with args in cwd and env, with features.kaizen on in the user config; returns its exit status, output and state folder.
 function improve(args, cwd = tmpdir(), home = mkdtempSync(join(tmpdir(), 'improve-')), env = {}) {
@@ -319,11 +319,11 @@ test('improve files one plan, no pull request: its proposals as items, labelled 
 
 test('improve run cannot open a pull request: improve.mts names no pull request create, push or worktree', () => {
   const text = readFileSync(IMPROVE, 'utf8');
-  for (const forbidden of [/\bpr\b['",\s]+(create|new)\b/i, /draft pull request/i, /\bgit\b['",\s]+push\b/i, /['"`]push['"`]/, /\bworktree\b/i, /pulls['"`]?\s*,\s*['"`]?-X/i]) assert.doesNotMatch(text, forbidden, `monitor/improve.mts: ${forbidden}`);
+  for (const forbidden of [/\bpr\b['",\s]+(create|new)\b/i, /draft pull request/i, /\bgit\b['",\s]+push\b/i, /['"`]push['"`]/, /\bworktree\b/i, /pulls['"`]?\s*,\s*['"`]?-X/i]) assert.doesNotMatch(text, forbidden, `packages/monitor/src/improve.mts: ${forbidden}`);
 });
 
 test('improve: owner feedback is the owner\'s replies to the reviewer, each on the review agent', async () => {
-  const { feedback } = await import('../monitor/improve.mts');
+  const { feedback } = await import('../src/improve.mts');
   const at = (m) => `2026-11-01T10:${m}:00Z`;
   const review = '1. **Important: the test computes its expected value.**\n\n<!-- cedarloom: agent -->';
   const text = (author, body, m, kind = 'comment') => ({ kind, author, association: 'OWNER', body, at: at(m) });

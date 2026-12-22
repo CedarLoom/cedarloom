@@ -3,9 +3,9 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { actionNotices, actionOf } from '../hooks/guard/action-log.mts';
-import { retain } from '../watcher/cleanup.mts';
-import { guardCommand } from './guard-helper.mjs';
+import { actionNotices, actionOf } from '../src/action-log.mts';
+import { retain } from '@cedarloom/watcher/cleanup';
+import { guardCommand } from './guard-helper.mts';
 
 const TOKEN = `ghp_${'a'.repeat(36)}`;
 const stateHome = () => mkdtempSync(join(tmpdir(), 'action-log-'));

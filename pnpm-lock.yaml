@@ -123,9 +123,57 @@ importers:
 
   .:
     dependencies:
+      '@cedarloom/bench':
+        specifier: workspace:*
+        version: link:packages/bench
+      '@cedarloom/config':
+        specifier: workspace:*
+        version: link:packages/config
+      '@cedarloom/contracts':
+        specifier: workspace:*
+        version: link:packages/contracts
+      '@cedarloom/extensions':
+        specifier: workspace:*
+        version: link:packages/extensions
+      '@cedarloom/flow':
+        specifier: workspace:*
+        version: link:packages/flow
+      '@cedarloom/guard':
+        specifier: workspace:*
+        version: link:packages/guard
       '@cedarloom/hosts':
         specifier: workspace:*
         version: link:packages/hosts
+      '@cedarloom/monitor':
+        specifier: workspace:*
+        version: link:packages/monitor
+      '@cedarloom/providers':
+        specifier: workspace:*
+        version: link:packages/providers
+      '@cedarloom/session-orca':
+        specifier: workspace:*
+        version: link:packages/session-orca
+      '@cedarloom/shared':
+        specifier: workspace:*
+        version: link:packages/shared
+      '@cedarloom/tracker-azure':
+        specifier: workspace:*
+        version: link:packages/tracker-azure
+      '@cedarloom/tracker-gitea':
+        specifier: workspace:*
+        version: link:packages/tracker-gitea
+      '@cedarloom/tracker-gitlab':
+        specifier: workspace:*
+        version: link:packages/tracker-gitlab
+      '@cedarloom/tracker-jira':
+        specifier: workspace:*
+        version: link:packages/tracker-jira
+      '@cedarloom/tracker-linear':
+        specifier: workspace:*
+        version: link:packages/tracker-linear
+      '@cedarloom/watcher':
+        specifier: workspace:*
+        version: link:packages/watcher
       ajv:
         specifier: 'catalog:'
         version: 8.20.0
@@ -336,7 +384,39 @@ importers:
         specifier: 'catalog:'
         version: 7.0.2
 
+  packages/bench: {}
+
+  packages/config: {}
+
+  packages/contracts: {}
+
+  packages/extensions: {}
+
+  packages/flow: {}
+
+  packages/guard: {}
+
   packages/hosts: {}
+
+  packages/monitor: {}
+
+  packages/providers: {}
+
+  packages/session-orca: {}
+
+  packages/shared: {}
+
+  packages/tracker-azure: {}
+
+  packages/tracker-gitea: {}
+
+  packages/tracker-gitlab: {}
+
+  packages/tracker-jira: {}
+
+  packages/tracker-linear: {}
+
+  packages/watcher: {}
 
 packages:
 

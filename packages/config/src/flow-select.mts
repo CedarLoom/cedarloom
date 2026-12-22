@@ -3,10 +3,11 @@
 // first that matches wins: a project rule, else the user's or local config's, else flow.default. A project rule only tightens:
 // the template it picks may not run looser gates, for any risk class, or more follow-ups than the one the owner's rules or default pick
 // for the same run, and it names no step, so a cloned repository never starts a run past its reviews.
-import { effectiveGateFor, FlowValidationError, GATE_FIELDS, looser, RISKS, STEP_ID, TEMPLATE_ID, type FlowFloor, type FlowTemplate, type Risk } from './flow.mts';
-import { globMatcher } from './glob.mts';
-import { REPO_NAME } from './names.mts';
-import { sameRepo } from '../shared/repository.mts';
+import { effectiveGateFor, FlowValidationError, GATE_FIELDS, looser, STEP_ID, TEMPLATE_ID, type FlowFloor, type FlowTemplate } from './flow.mts';
+import { RISKS, type Risk } from '@cedarloom/shared/ranks';
+import { globMatcher } from '@cedarloom/shared/glob';
+import { REPO_NAME } from '@cedarloom/contracts/names';
+import { sameRepo } from '@cedarloom/shared/repository';
 
 export type SelectLayer = 'user' | 'owner' | 'local' | 'project';
 type FlowSelectRule = { when: { risk?: Risk[]; repo?: string[]; paths?: string[]; labels?: string[] }; template: string; step?: string };
@@ -14,9 +15,9 @@ export type LayeredRule = FlowSelectRule & { layer: SelectLayer };
 export type SelectInput = { risk: Risk; repo: string; paths: readonly string[]; labels: readonly string[] };
 export type Selected = { template: string; step?: string; layer: SelectLayer | 'default' };
 // The floor a pick is held to: the config's flow.gates and followUps, and the template of an id as the run that follows it loads it
-// (watcher/flow-runner.mts pickTemplate: a builtin one, else the repository's or the user's), for a project rule's pick as for the owner's.
+// (packages/watcher/src/flow-runner.mts pickTemplate: a builtin one, else the repository's or the user's), for a project rule's pick as for the owner's.
 export type SelectFloor = { flow: FlowFloor; load: (id: string) => FlowTemplate };
-// The config's check of an object's keys (core/config.mts unknownKeys): comment keys pass, and the project config's unknown keys are
+// The config's check of an object's keys (packages/config/src/config.mts unknownKeys): comment keys pass, and the project config's unknown keys are
 // set aside as a newer version's.
 export type KeyCheck = (value: Record<string, unknown>, path: string, allowed: string[]) => string[];
 
@@ -39,7 +40,7 @@ const WHEN: Record<keyof FlowSelectRule['when'], { valid: (v: string) => boolean
   labels: { valid: (v) => LABEL.test(v) && normalizeLabels([v]).length === 1, rule: 'a label of 1 to 100 characters' },
 };
 
-// flow.select's JSON schema (config schema, core/cedarloom.schema.json), as ruleErrors checks it.
+// flow.select's JSON schema (config schema, packages/config/src/cedarloom.schema.json), as ruleErrors checks it.
 const list = (items: Record<string, unknown>, description: string) => ({ type: 'array', minItems: 1, maxItems: MAX_LIST, uniqueItems: true, items, description });
 const COMMENTS = { '^//': {} };
 export const SELECT_SCHEMA = {

@@ -1,7 +1,8 @@
 // The signed-in accounts provider (docs/providers/accounts.md): reads each worker agent's signed-in account through its agent
 // provider.
-import { agent, AGENTS, type Agent } from '../agent/contract.mts';
-import type { AccountsProvider } from './contract.mts';
+import { agent } from '@cedarloom/hosts/agent/contract';
+import { AGENTS, type Agent } from '@cedarloom/hosts/registry';
+import type { AccountsProvider } from '@cedarloom/contracts/accounts';
 
 export const signedIn = {
   name: 'signed-in',

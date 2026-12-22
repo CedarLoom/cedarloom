@@ -8,11 +8,11 @@ import { test } from 'node:test';
 const root = mkdtempSync(join(tmpdir(), 'trigger-runner-'));
 Object.assign(process.env, { XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), HOME: root });
 mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
-const { resolveConfig } = await import('../core/config.mts');
-const { readJournal, reduceRun } = await import('../core/journal.mts');
-const { appendEvent } = await import('../core/journal.mts');
-const { fireTriggers } = await import('../watcher/trigger-runner.mts');
-const { triggerCursor } = await import('../watcher/trigger-state.mts');
+const { resolveConfig } = await import('@cedarloom/config/config');
+const { readJournal, reduceRun } = await import('@cedarloom/flow/journal');
+const { appendEvent } = await import('@cedarloom/flow/journal');
+const { fireTriggers } = await import('../src/trigger-runner.mts');
+const { triggerCursor } = await import('../src/trigger-state.mts');
 
 // The resolved config of o/r with the user's triggers and the rest of user.
 const configure = (triggers, user = {}) => {
@@ -144,7 +144,7 @@ test('trigger runner same second: an event held after another of the same second
 });
 
 test('trigger runner failed start: a start the flow refuses passes its event, another failure retries it next poll, and neither holds back a later event', async () => {
-  const { FlowValidationError } = await import('../core/flow.mts');
+  const { FlowValidationError } = await import('@cedarloom/config/flow');
   const cfg = configure({ flaky: { enabled: true, trigger: 'issue.opened', flow: 'builtin/build' } });
   const p = poll();
   fire(cfg, p, T(0), io([]).io);
@@ -492,7 +492,7 @@ test('trigger backoff: two failed runs in a row double the due times skipped, ca
 });
 
 test('precheck runs: its exit status in the clone, and no process it started outlives it', async () => {
-  const { runPrecheck } = await import('../watcher/trigger-runner.mts');
+  const { runPrecheck } = await import('../src/trigger-runner.mts');
   const dir = mkdtempSync(join(tmpdir(), 'precheck-'));
   assert.deepEqual(runPrecheck(['sh', '-c', 'test -f marker'], dir), { status: 1, error: null });
   writeFileSync(join(dir, 'marker'), '');

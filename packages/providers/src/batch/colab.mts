@@ -7,8 +7,8 @@ import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { program } from '../../core/git.mts';
-import type { Answer, BatchProvider } from './contract.mts';
+import { program } from '@cedarloom/shared/git';
+import type { Answer, BatchProvider } from '@cedarloom/contracts/batch';
 
 // Cheapest first: Colab bills an A100 fewer units per hour than an H100, and both hold the default FP8 model.
 export const GPUS = ['A100', 'H100'];

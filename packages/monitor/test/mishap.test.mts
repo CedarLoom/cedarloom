@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { startTime } from '../core/lock.mts';
-import { initRepo } from './git-repo.mjs';
+import { startTime } from '@cedarloom/shared/lock';
+import { initRepo } from '../../shared/test/git-repo.mts';
 
-const SCRIPT = fileURLToPath(new URL('../monitor/mishap.mts', import.meta.url));
+const SCRIPT = fileURLToPath(new URL('../src/mishap.mts', import.meta.url));
 
 test('mishap add: a new cause writes its file, the same slug again appends a Seen line instead of a second file', () => {
   const root = mkdtempSync(join(tmpdir(), 'mishap-'));
@@ -143,7 +143,7 @@ test('mishap lock: add and status wait while the cause file is locked, then both
     child.on('close', (status) => done({ status, stderr }));
   });
   // Another run holds the cause: both runs wait, and the file stays as it was.
-  // This process is the live holder: its pid and start time, as core/lock.mts writes them.
+  // This process is the live holder: its pid and start time, as packages/shared/src/lock.mts writes them.
   writeFileSync(`${file}.lock`, `${process.pid}\n${startTime(process.pid)}\nholder\n`);
   const runs = [run('add', '--slug', 'flaky-test', '--cost', '2 retries', '--who', 'reviewer'), run('status', 'flaky-test', 'accepted')];
   await new Promise((r) => setTimeout(r, 1500));

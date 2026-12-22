@@ -3,8 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { noRules } from '../providers/tracker/contract.mts';
-import { keptBranchRules } from '../watcher/branch-rules.mts';
+import { noRules } from '@cedarloom/contracts/tracker';
+import { keptBranchRules } from '../src/branch-rules.mts';
 
 const H = 3_600_000;
 const at = Date.parse('2026-12-21T10:00:00Z');

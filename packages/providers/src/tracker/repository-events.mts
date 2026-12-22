@@ -1,9 +1,9 @@
-// The repository events of the trigger event catalog (core/trigger-events.mts) as every repository provider reads them: from its
+// The repository events of the trigger event catalog (packages/contracts/src/trigger-events.mts) as every repository provider reads them: from its
 // pull requests, open pull requests, releases and CI runs, each a list newest first that the provider reads in one call of its own
 // API, and from each branch's head. A provider names in supportedEvents only the events whose list it gives.
-import { after, anyOf, type EventFilter, type EventMatch, type EventReader, type EventSubject, type TriggerEvent } from '../../core/trigger-events.mts';
-import { checkStates, FAILED } from '../../core/merge.mts';
-import type { Check, RepositoryProvider } from './contract.mts';
+import { after, anyOf, type EventFilter, type EventMatch, type EventReader, type EventSubject, type TriggerEvent } from '@cedarloom/contracts/trigger-events';
+import { checkStates, FAILED } from '@cedarloom/config/merge';
+import type { Check, RepositoryProvider } from '@cedarloom/contracts/tracker';
 
 // A pull request: base its target branch; closed and merged ISO times, null until then (a merged one has both).
 export type PullItem = { number: number; title: string; url: string; base: string; author: string | null; labels: string[]; created: string; closed: string | null; merged: string | null };
@@ -11,11 +11,11 @@ export type PullItem = { number: number; title: string; url: string; base: strin
 type OpenItem = { number: number; title: string; url: string; base: string; labels: string[]; head: string; updated: string; conflicted: boolean; checks: Check[] | null };
 // A published release; at null for one not published.
 export type ReleaseItem = { id: string | number; title: string; url: string; at: string | null };
-// A completed CI run: conclusion in the catalog's words (core/trigger-events.mts CONCLUSIONS), null for none; at its last update; fork,
+// A completed CI run: conclusion in the catalog's words (packages/contracts/src/trigger-events.mts CONCLUSIONS), null for none; at its last update; fork,
 // whether it ran a fork's code (a fork's pull request).
 export type RunItem = { id: string | number; attempt: number; workflow: string; branch: string | null; conclusion: string | null; at: string; url: string; number: number; fork: boolean };
 // One event of a pull request that has none of its own in a list: key, its dedup key; at, when it happened; reviewer, whom a review
-// was requested of; state, a review's state in the catalog's words (core/trigger-events.mts), each null where the event has none.
+// was requested of; state, a review's state in the catalog's words (packages/contracts/src/trigger-events.mts), each null where the event has none.
 export type PullEventItem = { key: string; number: number; title: string; url: string; base: string; labels: string[]; at: string; reviewer: string | null; state: string | null };
 // The pull requests a poll reads one history each of (the events of a pull request, the checks of an open one): the newest updated,
 // so a poll's call count is bounded, not the number of open pull requests.

@@ -13,13 +13,13 @@ import { spawn } from 'node:child_process';
 import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Risk } from '../core/flow.mts';
-import { running as alive, startTime } from '../core/lock.mts';
-import { escaped, watcherEnv } from '../core/policy.mts';
-import { stateFolder } from '../core/state.mts';
-import { writeFileAtomic } from '../shared/atomic-write.mts';
-import type { Agent } from '../providers/agent/contract.mts';
-import { COLAB_SERVER, colabFolder } from '../providers/model/registry.mts';
+import type { Risk } from '@cedarloom/shared/ranks';
+import { running as alive, startTime } from '@cedarloom/shared/lock';
+import { escaped, watcherEnv } from '@cedarloom/shared/child';
+import { stateFolder } from '@cedarloom/shared/state';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
+import type { Agent } from '@cedarloom/hosts/registry';
+import { COLAB_SERVER, colabFolder } from '@cedarloom/providers/model/registry';
 import { exec, live, message, type Poll } from './common.mts';
 
 const COLAB = 'colab';
@@ -28,7 +28,7 @@ const SERVER_COOLDOWN_MS = 30 * 60_000;
 const START_MS = 60 * 60_000;
 // After a down that failed, the next is tried this much later, so a broken extension does not hold every poll for its time limit.
 const STOP_RETRY_MS = 5 * 60_000;
-const BRIDGE = fileURLToPath(new URL('../extensions/model.mts', import.meta.url));
+const BRIDGE = fileURLToPath(new URL('../../extensions/src/model.mts', import.meta.url));
 
 export type AnyCandidate = { agent: Agent; model: string; effort?: string };
 // The user config's modelServers: an extension's model server, <extension id>/<provider>, by OpenCode provider id.
@@ -220,7 +220,7 @@ export function reapIdle({ pool, running, stop, now = Date.now() }: { pool: Serv
 
 // What a failed bridge call printed last on stderr, where it puts its reason, in one line of at most 500 characters.
 const why = (e: unknown) => escaped((String((e as { stderr?: unknown }).stderr ?? '').trim().split('\n').at(-1) ?? '').trim() || message(e)).slice(0, 500);
-// The answer of extensions/model.mts to args: an object core's schema for the subcommand holds.
+// The answer of packages/extensions/src/model.mts to args: an object core's schema for the subcommand holds.
 const bridge = (args: string[]) => JSON.parse(exec(process.execPath, [BRIDGE, ...args])) as Record<string, unknown>;
 
 // The Colab model server for model: ok where it answers with that model; else its start, run detached so the poll goes on, holds the

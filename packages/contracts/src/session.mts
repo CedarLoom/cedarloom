@@ -3,9 +3,9 @@
 // capability flags `capabilities` prints and the JSON `status` prints, and types the worker host and tools the watcher calls in its own
 // process (docs/providers/session.md#worker-host) with the containers, cleanup and regenerate records they pass; run.mts runs a
 // configured provider, registry.mts holds the hosts.
-import type { GithubApp } from '../../core/config.mts';
-import type { Question } from '../../core/question.mts';
-import type { Agent } from '../agent/contract.mts';
+import type { GithubApp } from '@cedarloom/config/config';
+import type { Question } from '@cedarloom/shared/question';
+import type { Agent } from '@cedarloom/hosts/registry';
 
 // The providers that ship in this folder, each as <name>.mts.
 export const PROVIDERS = ['plain', 'terminal', 'orca'];

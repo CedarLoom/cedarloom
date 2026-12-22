@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { appendEvent, readJournal, reduceRun, runsRoot } from '../core/journal.mts';
-import { advanceCursor, startTriggered, triggerCursor, triggerStateFile } from '../watcher/trigger-state.mts';
+import { appendEvent, readJournal, reduceRun, runsRoot } from '@cedarloom/flow/journal';
+import { advanceCursor, startTriggered, triggerCursor, triggerStateFile } from '../src/trigger-state.mts';
 
-const STATE_URL = fileURLToPath(new URL('../watcher/trigger-state.mts', import.meta.url));
-const JOURNAL_URL = fileURLToPath(new URL('../core/journal.mts', import.meta.url));
+const STATE_URL = fileURLToPath(new URL('../src/trigger-state.mts', import.meta.url));
+const JOURNAL_URL = fileURLToPath(new URL('../../flow/src/journal.mts', import.meta.url));
 
 function makeEnv(t) {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-triggers-'));

@@ -20,7 +20,7 @@ export type ResolveOptions = {
 };
 
 const PLUGIN_ROOT = fileURLToPath(new URL('..', import.meta.url));
-const PIN_PATH = new URL('./skills-version.json', import.meta.url);
+const PIN_PATH = new URL('../../../plugins/cedarloom/skills-version.json', import.meta.url);
 export const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 let cachedPin: SkillsPin | undefined;

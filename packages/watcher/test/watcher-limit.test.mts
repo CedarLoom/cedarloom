@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { installSessionProvider } from './ext-provider.mjs';
+import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-limit-'));
@@ -33,7 +33,7 @@ console.log(JSON.stringify(cmd === 'continue' ? { job: 'new', worktree: '/w/new'
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, workerPermissionMode: 'bypassPermissions', watch: { repos: {} } }));
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), refused: new Map(), machine: { incident: null } });
-const { cycle } = await import('../watcher/cedarloom.mts');
+const { cycle } = await import('../src/cedarloom.mts');
 
 test('watcher usage limit: a follow-up that stopped at the claude limit pauses claude until its 14:00 reset and continues on the antigravity candidate', () => {
   const role = { build: { candidates: [{ agent: 'claude', model: 'opus' }, { agent: 'antigravity', model: 'gemini-3-pro-high' }] } };
@@ -49,7 +49,7 @@ test('watcher usage limit: a follow-up that stopped at the claude limit pauses c
   assert.ok(readFileSync(runs, 'utf8').split('\n').includes('continue old --agent antigravity --permission-mode bypassPermissions --model gemini-3-pro-high'));
   const [job, ...more] = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
   // The new run names the CedarLoom version of the watcher that started it.
-  const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const { version } = JSON.parse(readFileSync(new URL('../../../plugins/cedarloom/package.json', import.meta.url), 'utf8'));
   const { begun, waited, ...rest } = job;
   assert.deepEqual([rest, more], [{ job: 'new', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started, agent: 'antigravity', model: 'gemini-3-pro-high', role, first: 'old', sandbox: 'none', worktree: '/w/new', version }, []]);
   // Its limit wait began and ended in this poll, at its continue, where the new run's time starts.
@@ -79,7 +79,7 @@ const lines = { fiveHour: 90, weekly: 100 };
 const rate = { b5: 1, b7: 1 };
 
 test('watcher leftover: bench on expiring room: 40% weekly room 6 hours before its reset queues one bench run, 3 days before it none', async () => {
-  const { keptOf, leftover, nextRun } = await import('../watcher/leftover.mts');
+  const { keptOf, leftover, nextRun } = await import('../src/leftover.mts');
   const now = Date.parse('2099-12-01T08:00:00.000Z');
   const kept = keptOf({});
   // Two build workers at 1 point per worker-hour could use 12 of the 40 points in 6 hours, 144 in 3 days.
@@ -91,7 +91,7 @@ test('watcher leftover: bench on expiring room: 40% weekly room 6 hours before i
 });
 
 test('watcher leftover: bench on new model: a Claude row models.json gains queues one bench run for that model', async () => {
-  const { claudeModels, keptOf, leftover, nextRun, withModels } = await import('../watcher/leftover.mts');
+  const { claudeModels, keptOf, leftover, nextRun, withModels } = await import('../src/leftover.mts');
   const now = Date.parse('2099-12-01T08:00:00.000Z');
   const grades = (rows) => ({ grades: { claude: rows, codex: { frontier: { model: 'gpt-6.2-sol' } } } });
   const before = grades({ frontier: { model: 'opus' }, standard: { model: 'sonnet' }, fast: { model: 'haiku' } });
@@ -103,7 +103,7 @@ test('watcher leftover: bench on new model: a Claude row models.json gains queue
 });
 
 test('watcher leftover: leftover suites in turn: with two suites, two windows run each once, the older first; a suite never run goes first', async () => {
-  const { begun, keptOf, leftover, nextRun } = await import('../watcher/leftover.mts');
+  const { begun, keptOf, leftover, nextRun } = await import('../src/leftover.mts');
   const now = Date.parse('2099-12-01T08:00:00.000Z'), week = 7 * 24 * HOUR;
   const suites = [{ name: 'web', runs: { claude: 1 } }, { name: 'api', runs: { claude: 1 } }];
   let kept = keptOf({ suites: { claude: { web: now - 2 * week, api: now - 3 * week } } });
@@ -125,7 +125,7 @@ test('watcher leftover: leftover suites in turn: with two suites, two windows ru
 });
 
 test('watcher leftover: a scoring batch per judge agent: each agent with room gets one batch in its window, the first in the list first', async () => {
-  const { begun, keptOf, leftover, nextRun } = await import('../watcher/leftover.mts');
+  const { begun, keptOf, leftover, nextRun } = await import('../src/leftover.mts');
   const now = Date.parse('2099-12-01T08:00:00.000Z');
   const room = leftover(reading(now, 6), 'claude', rate, 2, lines, now);
   const judges = [{ agent: 'claude', left: room }, { agent: 'codex', left: { ...room, resetsAt: now + 30 * HOUR } }];
@@ -138,7 +138,7 @@ test('watcher leftover: a scoring batch per judge agent: each agent with room ge
 });
 
 test('watcher leftover: a bench run per agent: a suite\'s Codex configurations run on Codex room once Claude\'s window has had its run, a waiting model on Claude alone', async () => {
-  const { begun, keptOf, leftover, nextRun } = await import('../watcher/leftover.mts');
+  const { begun, keptOf, leftover, nextRun } = await import('../src/leftover.mts');
   const now = Date.parse('2099-12-01T08:00:00.000Z');
   const room = leftover(reading(now, 6), 'claude', rate, 2, lines, now);
   const agents = [{ agent: 'claude', left: room }, { agent: 'codex', left: { ...room, resetsAt: now + 30 * HOUR } }];
@@ -156,7 +156,7 @@ test('watcher leftover: a bench run per agent: a suite\'s Codex configurations r
 });
 
 test('watcher leftover: bench checks room on its reviewer and judge agents too and stops at the earliest reset', async () => {
-  const { keptOf, leftover, nextRun } = await import('../watcher/leftover.mts');
+  const { keptOf, leftover, nextRun } = await import('../src/leftover.mts');
   const now = Date.parse('2099-12-01T08:00:00.000Z');
   const claude = leftover(reading(now, 6), 'claude', rate, 2, lines, now);
   const kept = keptOf({});
@@ -181,7 +181,7 @@ setInterval(() => {}, 1000);
   const until = Date.now() + 5000;
   // Read back through the same descriptor, never by path again.
   const fd = openSync(out, 'w+');
-  const run = spawn(process.execPath, [fileURLToPath(new URL('../watcher/leftover-run.mts', import.meta.url)), String(until), script], { detached: true, stdio: ['ignore', fd, fd] });
+  const run = spawn(process.execPath, [fileURLToPath(new URL('../src/leftover-run.mts', import.meta.url)), String(until), script], { detached: true, stdio: ['ignore', fd, fd] });
   const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
   for (let i = 0; i < 300 && alive(-run.pid); i++) await new Promise((done) => setTimeout(done, 100));
   assert.ok(Date.now() >= until);

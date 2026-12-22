@@ -4,9 +4,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { hookFreeGit } from '../core/git.mts';
-import type { Check } from '../providers/tracker/contract.mts';
-import { below, lowerOf, restack, restackOnto, restackTo, stackOn, stacksOn } from './stack.mts';
+import { hookFreeGit } from '@cedarloom/shared/git';
+import type { Check } from '@cedarloom/contracts/tracker';
+import { below, lowerOf, restack, restackOnto, restackTo, stackOn, stacksOn } from '../src/stack.mts';
 
 const green: Check = { name: 'check', workflow: 'ci', state: 'completed', conclusion: 'SUCCESS', runId: 1, startedAt: '2026-12-21T10:00:00Z', completedAt: '2026-12-21T10:05:00Z', url: '', by: null };
 const pr = (number: number, head: string, base: string, extra: Record<string, unknown> = {}) => ({ number, headRefName: head, headRefOid: `sha-${number}`, baseRefName: base, isDraft: false, isCrossRepository: false, labels: [], checks: [green], ...extra });

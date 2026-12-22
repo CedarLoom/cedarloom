@@ -7,9 +7,9 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { organizationRules, originRepo, resolveConfig } from '../../../core/config.mts';
-import { program } from '../../../core/git.mts';
-import { help } from '../../../core/help.mts';
+import { organizationRules, originRepo, resolveConfig } from '@cedarloom/config/config';
+import { program } from '@cedarloom/shared/git';
+import { help } from '@cedarloom/shared/help';
 
 // The programs setup branches on: the agents by the names cedarloom setup --agents takes, the container tools, the sandbox
 // runtime and the repository providers' CLIs.
@@ -134,7 +134,7 @@ function devcontainerConfig(root: string): string | null {
 }
 
 function gather(root: string): Facts {
-  const plugin = String((JSON.parse(readFileSync(fileURLToPath(new URL('../../../core/release.json', import.meta.url)), 'utf8')) as { version: string }).version);
+  const plugin = String((JSON.parse(readFileSync(fileURLToPath(new URL('../../../release.json', import.meta.url)), 'utf8')) as { version: string }).version);
   const npm = program('npm');
   const view = (...args: string[]) => (npm ? output(npm, ['view', ...args]) : null);
   const cedarloom = program('cedarloom');

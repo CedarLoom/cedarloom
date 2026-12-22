@@ -2,7 +2,7 @@
 // watcher the Colab model server's script, which it runs, and its state folder, which its routing reads.
 import { fileURLToPath } from 'node:url';
 import { alibaba } from './alibaba.mts';
-import type { Env, ModelProvider } from './contract.mts';
+import type { Env, ModelProvider } from '@cedarloom/contracts/model';
 import { deepseek } from './deepseek.mts';
 import { minimax } from './minimax.mts';
 import { mistral } from './mistral.mts';

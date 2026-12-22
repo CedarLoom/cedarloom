@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { installSessionProvider, linkGit } from './ext-provider.mjs';
+import { installSessionProvider, linkGit } from '../../shared/test/ext-provider.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-resume-'));
@@ -58,7 +58,7 @@ const run = (open) => {
   try { cycle(memory()); } finally { console.log = log; }
   return { lines, gh: readFileSync(calls, 'utf8') };
 };
-const { cycle } = await import('../watcher/cedarloom.mts');
+const { cycle } = await import('../src/cedarloom.mts');
 
 test('watcher resume: a default taken is posted on the pull request without cl:needs-human looser than always, and as a question with cl:needs-human at always', () => {
   const user = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');

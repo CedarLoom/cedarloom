@@ -1,12 +1,12 @@
-// GitHub's reader of the issue events of the trigger event catalog (core/trigger-events.mts). Each read is one REST call by a
+// GitHub's reader of the issue events of the trigger event catalog (packages/contracts/src/trigger-events.mts). Each read is one REST call by a
 // conditional request, which GitHub's rate limit does not count when it answers 304, or for a state event one issue list per label or
 // query. Each newest-first read takes its first page: more than 100 events of a kind between two reads leaves the oldest out.
 // shortcut: the newest 100 events of a read; page back to the cursor once a repository has that many between two polls.
-import { after, anyOf, type EventFilter, type EventMatch, type EventReader, type TriggerEvent } from '../../../core/trigger-events.mts';
-import type { IssueProvider } from '../contract.mts';
+import { after, anyOf, type EventFilter, type EventMatch, type EventReader, type TriggerEvent } from '@cedarloom/contracts/trigger-events';
+import type { IssueProvider } from '@cedarloom/contracts/tracker';
 import { carriers, issueMatch } from '../issue-events.mts';
 
-// A GET of path through the jq filter, by GitHub's conditional request (providers/tracker/github/repository.mts conditional); newest: a
+// A GET of path through the jq filter, by GitHub's conditional request (packages/providers/src/tracker/github/repository.mts conditional); newest: a
 // newest-first list, read on its first page alone.
 export type Read = <T>(path: string, jq: string, newest?: boolean) => T[];
 

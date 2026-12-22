@@ -3,8 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { program } from '../core/git.mts';
-import { stateFolder } from '../core/state.mts';
+import { program } from '../src/git.mts';
+import { stateFolder } from '../src/state.mts';
 
 const quote = (s) => `'${s.replaceAll("'", "'\\''")}'`;
 

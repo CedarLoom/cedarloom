@@ -3,9 +3,9 @@
 // security ones where the repository's reviewFindings leaves them out.
 import { mkdirSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, posix, relative, sep } from 'node:path';
-import { plainFile } from '../core/config.mts';
-import { workerTools } from '../providers/session/registry.mts';
-import { writeFileAtomic } from '../shared/atomic-write.mts';
+import { plainFile } from '@cedarloom/config/config';
+import { workerTools } from '@cedarloom/providers/session/registry';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { COMMIT, DIR } from './common.mts';
 import { FINDINGS, type Text } from './watch.mts';
 

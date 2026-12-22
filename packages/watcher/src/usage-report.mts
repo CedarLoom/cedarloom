@@ -6,9 +6,9 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveConfig } from '../core/config.mts';
-import { stateFolder } from '../core/state.mts';
-import { parseUsageSamples, usageReport } from '../shared/account-usage.mts';
+import { resolveConfig } from '@cedarloom/config/config';
+import { stateFolder } from '@cedarloom/shared/state';
+import { parseUsageSamples, usageReport } from '@cedarloom/config/account-usage';
 
 const FILE = join(stateFolder(), 'watcher', 'usage-samples.json');
 

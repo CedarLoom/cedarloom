@@ -1,16 +1,16 @@
 // Flow triggers (flow.triggers, docs/decisions/0018-declarative-flow-triggers.md): each named trigger starts a run of a flow template, or of one step of it, on
-// an event of the catalog (core/trigger-events.mts), narrowed by the filter fields the event declares; schedule fires at a time (at,
-// core/schedule-time.mts), as the watcher's clock tells it in timezone, else in its machine's local time. activeHours, in the same
+// an event of the catalog (packages/contracts/src/trigger-events.mts), narrowed by the filter fields the event declares; schedule fires at a time (at,
+// packages/shared/src/schedule-time.mts), as the watcher's clock tells it in timezone, else in its machine's local time. activeHours, in the same
 // zone, and maxRunsPerWindow hold a start back.
 //
 // The layers merge in order (user, owner, local, project) by mergeTriggers: the owner's own layers (user, owner, local) each switch a
 // trigger on or off over the ones before them, and the project config, which comes with the repository, only narrows and switches off. validateTrigger checks a merged trigger against the providers that report
 // its event.
 import { PROGRAM, STEP_ID, TEMPLATE_ID } from './flow.mts';
-import { TRIGGER_NAME } from './run-files.mts';
-import { supportsEvent } from './names.mts';
-import { FILTER_KEYS, type FilterField, type FilterKey, TRIGGER_EVENTS, TRIGGER_KINDS, type TriggerKind } from './trigger-events.mts';
-import { isTimezone, SCHEDULE_AT, SCHEDULE_AT_RULE, sooner, wallClock } from './schedule-time.mts';
+import { TRIGGER_NAME } from '@cedarloom/shared/run-files';
+import { supportsEvent } from '@cedarloom/contracts/names';
+import { FILTER_KEYS, type FilterField, type FilterKey, TRIGGER_EVENTS, TRIGGER_KINDS, type TriggerKind } from '@cedarloom/contracts/trigger-events';
+import { isTimezone, SCHEDULE_AT, SCHEDULE_AT_RULE, sooner, wallClock } from '@cedarloom/shared/schedule-time';
 import { HOURS, inHours } from './grade.mts';
 
 type TriggerFilter = Partial<Record<FilterKey, string[]>>;
@@ -26,14 +26,14 @@ export type TriggerSpec = {
   activeHours?: string;
   timezone?: string;
   maxRunsPerWindow?: RunWindow;
-  // The candidates its runs' build steps run on, as a model override (core/model-override.mts); the config loader checks each.
+  // The candidates its runs' build steps run on, as a model override (packages/config/src/model-override.mts); the config loader checks each.
   models?: TriggerModel[];
   // A command the watcher runs in the repository's clone before a run starts: exit 0 starts it, 1 skips it, anything else starts it.
   precheck?: string[];
 };
 type TriggerModel = { agent: string; model: string; effort?: string };
 export type TriggerLayer = 'user' | 'owner' | 'local' | 'project';
-// The provider of each capability, whose supportedEvents (core/names.mts) say which events it reports.
+// The provider of each capability, whose supportedEvents (packages/contracts/src/names.mts) say which events it reports.
 export type EventProviders = { issues: string; repository: string };
 
 const FIELDS = ['enabled', 'trigger', 'at', 'count', 'filter', 'flow', 'step', 'activeHours', 'timezone', 'maxRunsPerWindow', 'models', 'precheck'];
@@ -237,10 +237,10 @@ export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, overr
 }
 
 // The default triggers, the default layer's. The label triggers: build, where the ready label starts flow.default, and shape, where the
-// shape label starts builtin/shape; the watcher's labelled-issue read starts them (watcher/issues.mts), which the worker cap and limits
+// shape label starts builtin/shape; the watcher's labelled-issue read starts them (packages/watcher/src/issues.mts), which the worker cap and limits
 // pace, so a layer sets only their switch and activeHours, their event, label and flow coming from labels and flow.default, each set in one place. The run triggers:
 // maintain and backlog start builtin/maintain and builtin/backlog weekly, and their merges twins after 25 merges; the poll fires them
-// (watcher/trigger-runner.mts), and a layer sets their switch, time or count, hours, zone, run limit, models and precheck.
+// (packages/watcher/src/trigger-runner.mts), and a layer sets their switch, time or count, hours, zone, run limit, models and precheck.
 export const LABEL_TRIGGERS = ['build', 'shape'] as const;
 const RUN_TRIGGERS = { maintain: 'builtin/maintain', backlog: 'builtin/backlog' } as const;
 // The default run trigger a trigger name is or is the -merges twin of: the pair shares its last start; else null.

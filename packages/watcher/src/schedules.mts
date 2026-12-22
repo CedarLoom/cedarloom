@@ -1,8 +1,8 @@
 // The watcher's helpers of its own runs, with I/O only through the gh it is given: the merges to the default branch since a head and
 // whether issues changed (the triggers count them, trigger-runner.mts), and the plan issue a done builtin/maintain flow run files from
 // its drafts (plan.mts).
-import type { Labels } from '../core/config.mts';
-import type { Run as Runner } from '../providers/tracker/contract.mts';
+import type { Labels } from '@cedarloom/config/config';
+import type { Run as Runner } from '@cedarloom/contracts/tracker';
 import { checkItem, filePlan, publicProblem, type Item } from './plan.mts';
 import { isOwnAuthor, PLAN_TITLE } from './watch.mts';
 

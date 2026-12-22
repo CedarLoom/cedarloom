@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { Refused } from './config.mts';
-import { stateFolder, userFolder } from './state.mts';
+import { stateFolder, userFolder } from '@cedarloom/shared/state';
 
 // monitor.folder of the user config when it sets one, else the default; other keys of the config are not read. The watcher's weekly
 // analysis reads the cause files there.

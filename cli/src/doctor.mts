@@ -32,17 +32,17 @@ export function copilotSkillsInstalled(pin: SkillsPin): boolean {
   const names = new Set([...entries(join(base, pin.marketplace)), ...entries(join(base, '_direct'))]);
   return names.has(pin.bundle);
 }
-// The watcher starts no worker at or below this free disk (DISK_FLOOR in the plugin's watcher/starts.mts).
+// The watcher starts no worker at or below this free disk (DISK_FLOOR in the plugin's packages/watcher/src/starts.mts).
 const DISK_FLOOR = 20 * 2 ** 30;
-// The cswap usage states that need a login, as the plugin's shared/account-usage.mts names them.
+// The cswap usage states that need a login, as the plugin's packages/config/src/account-usage.mts names them.
 const LOGIN_STATES = ['relogin_required', 'no_credentials'];
 export const gib = (bytes: number) => `${(bytes / 2 ** 30).toFixed(1)} GiB`;
 export const LIMITS = { timeout: 5_000, killSignal: 'SIGKILL' } as const;
-// The worker agents with a signed-in account to note, of the plugin's providers/agent/contract.mts: OpenCode's API keys are no
+// The worker agents with a signed-in account to note, of the plugin's packages/hosts/src/agent/contract.mts: OpenCode's API keys are no
 // sign-in. The CLI imports no plugin code.
 const WORKER_AGENTS = ['claude', 'codex', 'antigravity'];
 type Check = { id: string; status: 'pass' | 'fail' | 'skipped' | 'advice'; text: string; directory?: { source: string | null; installedCommit: string | null; rating: Rating | null } };
-// Claude's usage lines through the cswap accounts provider, as the watcher reads them: the plugin's providers/accounts/run.mts
+// Claude's usage lines through the cswap accounts provider, as the watcher reads them: the plugin's packages/providers/src/accounts/run.mts
 // prints each cswap account's lines, from cswap's settings and the account's own threshold, or why they are unreadable, which holds Claude starts.
 async function usageLinesOfAccounts(plugin: Install, line: (id: string, ok: boolean | null, text: string) => Check): Promise<Check> {
   const out = await started(process.execPath, [scriptIn(plugin.folder, 'providers', 'accounts', 'run.mts'), 'read', '--provider', 'claude=cswap', 'claude'], { timeout: 30_000, killSignal: 'SIGKILL' });

@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { DIR } from '../watcher/common.mts';
-import { guardFailures } from '../watcher/cedarloom.mts';
+import { DIR } from '@cedarloom/watcher/common';
+import { guardFailures } from '@cedarloom/watcher/cedarloom';
 
 const PLUGIN = fileURLToPath(new URL('..', import.meta.url));
 const BROKEN = {
@@ -22,7 +22,7 @@ function broken(how, files = {}) {
   const root = mkdtempSync(join(tmpdir(), 'guard-closed-'));
   if (!Object.keys(files).length) copies.set(how, root);
   cpSync(PLUGIN, root, { recursive: true, filter: (from) => !/^\/(test|evals|bench)$/.test(from.slice(PLUGIN.length - 1)) });
-  writeFileSync(join(root, 'hooks/guard/guard-core.mts'), BROKEN[how]);
+  writeFileSync(join(root, 'packages/guard/src/guard-core.mts'), BROKEN[how]);
   for (const [f, text] of Object.entries(files)) writeFileSync(join(root, f), text);
   return root;
 }
@@ -104,7 +104,7 @@ for (const how of Object.keys(BROKEN)) {
   });
 }
 test('opencode: a core module that fails to load refuses the guarded call and keeps the hook registered', async () => {
-  await assert.rejects(opencodeCall(broken('throws at import', { 'core/git.mts': "throw new Error('no git module');" })), /no git module/);
+  await assert.rejects(opencodeCall(broken('throws at import', { 'packages/shared/src/git.mts': "throw new Error('no git module');" })), /no git module/);
 });
 
 test('guard failure: the watcher notices a kept failure once per cause a day', () => {
@@ -123,7 +123,7 @@ test('guard failure: the watcher notices a kept failure once per cause a day', (
 });
 
 test('guard probe: a guard hook that does not start or cannot decide is a problem, a working one none', async () => {
-  const probe = async (root) => (await import(pathToFileURL(join(root, 'hooks/guard/probe.mts')).href)).guardProblem();
+  const probe = async (root) => (await import(pathToFileURL(join(root, 'packages/guard/src/probe.mts')).href)).guardProblem();
   assert.equal(await probe(PLUGIN), null);
   assert.notEqual(await probe(broken('throws at import')), null);
   assert.notEqual(await probe(broken('throws at import', { 'hooks/guard/guard.mts': 'not javascript (' })), null);

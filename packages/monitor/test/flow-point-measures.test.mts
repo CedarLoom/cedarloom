@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { appendEvent } from '../core/journal.mts';
+import { appendEvent } from '@cedarloom/flow/journal';
 
-const SCRIPT = fileURLToPath(new URL('../monitor/kaizen.mts', import.meta.url));
+const SCRIPT = fileURLToPath(new URL('../src/kaizen.mts', import.meta.url));
 const TREE = 'a'.repeat(40);
 const BASE = 'b'.repeat(40);
 

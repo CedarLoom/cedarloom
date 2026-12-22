@@ -13,22 +13,23 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { gitProgram, program } from '../core/git.mts';
-import { agent, type Agent } from '../providers/agent/contract.mts';
-import type { Answer } from '../providers/batch/contract.mts';
-import { batchOf } from '../providers/batch/registry.mts';
-import { originRepo, plainFile, projectFolder, resolveConfig, runGit, userFolder } from '../core/config.mts';
-import { REPO_NAME } from '../core/registry.mts';
-import { withLock } from '../core/lock.mts';
-import { claudeProjects, stateFolder } from '../core/state.mts';
-import { CHILD_ARGS, judgeOf, type Candidate } from '../watcher/judges.mts';
-import { continued, grouped, read, scope, since as sinceOf } from '../watcher/tasks.mts';
+import { gitProgram, program } from '@cedarloom/shared/git';
+import { agent } from '@cedarloom/hosts/agent/contract';
+import { type Agent } from '@cedarloom/hosts/registry';
+import type { Answer } from '@cedarloom/contracts/batch';
+import { batchOf } from '@cedarloom/providers/batch/registry';
+import { originRepo, plainFile, projectFolder, resolveConfig, runGit, userFolder } from '@cedarloom/config/config';
+import { REPO_NAME } from '@cedarloom/contracts/names';
+import { withLock } from '@cedarloom/shared/lock';
+import { claudeProjects, stateFolder } from '@cedarloom/shared/state';
+import { CHILD_ARGS, judgeOf, type Candidate } from '@cedarloom/watcher/judges';
+import { continued, grouped, read, scope, since as sinceOf } from '@cedarloom/watcher/tasks';
 import { scorerOf, type Scorer } from './scorer-file.mts';
 import * as efficiency from './scorers/efficiency.mts';
 import * as procedureCompliance from './scorers/procedure-compliance.mts';
 import { untouched } from './scorers/redundant-tests.mts';
 import * as testsRun from './scorers/tests-run.mts';
-import { sameRepo } from '../shared/repository.mts';
+import { sameRepo } from '@cedarloom/shared/repository';
 
 const SCORERS = fileURLToPath(new URL('scorers', import.meta.url));
 const SESSION = /^[\w-]{1,100}$/;
@@ -244,7 +245,7 @@ export function transcriptOf(env: Env, id: string): string | undefined {
 // on, as a leftover batch checked room on it alone (docs/watcher/scheduled.md#leftover-runs); a run whose judge is on another waits.
 // task: grade only the jobs of that task, the issue or pull request n of repo, at any age and without the sample; it refuses while
 // features.judge is off there. plan: grade nothing, and add to it each run's job, its due scorers and the estimated tokens (ESTIMATE).
-// A batch runs every prompt of a pass on one model of a batch provider (providers/batch/contract.mts) and answers each in order.
+// A batch runs every prompt of a pass on one model of a batch provider (packages/contracts/src/batch.mts) and answers each in order.
 type Batch = (c: Candidate, prompts: string[]) => Answer[];
 const runBatch: Batch = (c, prompts) => {
   const found = batchOf(c.agent, c.model);

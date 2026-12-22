@@ -1,5 +1,5 @@
 import { test } from 'node:test';
-import { passesAll as passes, refusesAll as refuses } from './guard-helper.mjs';
+import { passesAll as passes, refusesAll as refuses } from '../../guard/test/guard-helper.mts';
 
 // A curl call that posts a GraphQL body to Linear's API.
 const post = (body) => `curl -X POST https://api.linear.app/graphql -H 'Content-Type: application/json' -d '${JSON.stringify(body)}'`;

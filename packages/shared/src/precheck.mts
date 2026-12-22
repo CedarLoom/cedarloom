@@ -27,7 +27,7 @@ export const writers = (permission: (login: string) => string): ((login: string 
 // Canonical lower-case author login, turning a GitHub App's app/<slug> into <slug>[bot]; empty for a missing or deleted account.
 export const authorLogin = (login: string | null | undefined): string => (login ?? '').replace(/^app\/(.+)$/i, '$1[bot]').toLowerCase();
 
-// The trust decision for a post (providers/tracker/contract.mts Post: an issue's body or a comment): its author is the repository owner, a trustedAuthors login, or a member or collaborator with write access.
+// The trust decision for a post (packages/contracts/src/tracker.mts Post: an issue's body or a comment): its author is the repository owner, a trustedAuthors login, or a member or collaborator with write access.
 export const trusts = (policy: { trustedAuthors?: string[] }, writes: (login: string | undefined) => boolean): ((post: { author: string | null; association: string }) => boolean) => {
   const trusted = new Set((policy.trustedAuthors ?? []).map(authorLogin).filter(Boolean));
   return (p) => {

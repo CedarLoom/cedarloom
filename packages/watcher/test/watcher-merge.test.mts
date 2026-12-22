@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { installSessionProvider } from './ext-provider.mjs';
+import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 
 // The watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-merge-'));
@@ -167,10 +167,10 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', resu
 `);
 writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'busy', sessionProvider: providerScript, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() }]));
 
-const { cycle, gateCommand } = await import('../watcher/cedarloom.mts');
-const { writeJobs } = await import('../watcher/common.mts');
-const { merge } = await import('../watcher/poll.mts');
-const { appendEvent, readJournal, recordArtifact, reduceRun, runDir } = await import('../core/journal.mts');
+const { cycle, gateCommand } = await import('../src/cedarloom.mts');
+const { writeJobs } = await import('../src/common.mts');
+const { merge } = await import('../src/poll.mts');
+const { appendEvent, readJournal, recordArtifact, reduceRun, runDir } = await import('@cedarloom/flow/journal');
 // The record of a head a flow run's gates judged to stand (flow-runner.mts restand), at which the poll merges the run's pull request.
 const judged = (runId, head) => {
   const file = join(mkdtempSync(join(tmpdir(), 'judged-')), 'head');
@@ -184,8 +184,8 @@ const prRun = (runId, head) => {
   judged(runId, head);
   return runId;
 };
-const { FLOW } = await import('../core/flow.mts');
-const { ruleHashOf } = await import('../core/verdict.mts');
+const { FLOW } = await import('@cedarloom/config/flow');
+const { ruleHashOf } = await import('@cedarloom/config/verdict');
 // The result of merging #7 at head abc while GitHub reads the head as current (with queue, enqueuing it at current), and the gh calls it made.
 const run = (current, queue = false) => {
   writeFileSync(calls, '');

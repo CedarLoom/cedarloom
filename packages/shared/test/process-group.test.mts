@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { othersInGroup } from '../core/process-group.mts';
+import { othersInGroup } from '../src/process-group.mts';
 
 // Linux reads /proc, not ps.
 test('process group: a group whose processes are exiting or zombies counts as gone, one with a sleeping process does not', { skip: process.platform === 'linux' }, (t) => {

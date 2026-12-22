@@ -15,12 +15,12 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { program } from '../../core/git.mts';
-import { help } from '../../core/help.mts';
-import { stateFolder } from '../../core/state.mts';
+import { program } from '@cedarloom/shared/git';
+import { help } from '@cedarloom/shared/help';
+import { stateFolder } from '@cedarloom/shared/state';
 import { GPUS } from '../batch/colab.mts';
-import { running, startTime } from '../../core/lock.mts';
-import { writeFileAtomic } from '../../shared/atomic-write.mts';
+import { running, startTime } from '@cedarloom/shared/lock';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 
 const DEFAULT_MODEL = 'Qwen/Qwen3.8-27B-FP8';
 const PORT = 18_000;

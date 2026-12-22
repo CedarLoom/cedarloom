@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { runIssue } from '../providers/tracker/issue.mts';
-import { localSteps, runDraft } from '../watcher/flow-runner.mts';
+import { runIssue } from '@cedarloom/providers/tracker/issue';
+import { localSteps, runDraft } from '../src/flow-runner.mts';
 import {
   advanceFlowRun,
   appendEvent,
@@ -21,7 +21,7 @@ import {
   stateOf,
   status,
   template,
-} from './flow-runner-env.mjs';
+} from './flow-runner-env.mts';
 
 const DRAFT_FILE = '.cedarloom/draft.json';
 const writeDraft = (tree, value) => {

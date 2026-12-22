@@ -5,7 +5,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { reap } from '../core/leftovers.mts';
+import { reap } from '../src/leftovers.mts';
 
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 

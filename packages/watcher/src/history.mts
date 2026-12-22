@@ -7,7 +7,7 @@ import { mkdirSync, realpathSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { redact } from '../core/redact.mts';
+import { redact } from '@cedarloom/shared/redact';
 import { ACTIONS, append } from './common.mts';
 import { choicesFile, readChoices } from './choices.mts';
 import { read, rows, scope, since, tasksFile } from './tasks.mts';

@@ -8,7 +8,7 @@ import { realpathSync } from 'node:fs';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 import { assertSafeUrl } from '../http.mts';
-import { watcherEnv } from '../../../core/child.mts';
+import { watcherEnv } from '@cedarloom/shared/child';
 
 const SELF = fileURLToPath(import.meta.url);
 const OWNER_REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/[A-Za-z0-9._-]{1,100}$/;

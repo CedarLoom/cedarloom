@@ -20,7 +20,7 @@ let hung = false;
 async function runScript(script: string, args: string[], input: object, folder: string) {
   process.chdir(folder);
   // The config loader reads no input, and input a thread leaves unread keeps it running.
-  const worker = new Worker(new URL(`../${script}`, import.meta.url), { argv: args, stdin: script !== 'core/config.mts', stdout: true, stderr: true });
+  const worker = new Worker(new URL(`../${script}`, import.meta.url), { argv: args, stdin: script !== 'packages/config/src/config.mts', stdout: true, stderr: true });
   worker.stderr.pipe(process.stderr, { end: false });
   worker.stdin?.end(JSON.stringify(input));
   const limit = AbortSignal.timeout(25_000);

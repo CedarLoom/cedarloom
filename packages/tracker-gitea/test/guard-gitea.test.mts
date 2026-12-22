@@ -1,5 +1,5 @@
 import { test } from 'node:test';
-import { passesAll as passes, refusesAll as refuses } from './guard-helper.mjs';
+import { passesAll as passes, refusesAll as refuses } from '../../guard/test/guard-helper.mts';
 
 test('guard gitea: gt merges, releases, workflow runs, tokens and admin calls are refused, reads pass', async () => {
   await refuses(['gt pr merge 12', 'gt pr merge 12 --auto', 'gt -R o/r pr merge 12 --admin', 'gt --host code.example.org pr merge 3', 'gt pr review dismiss 12 7']);

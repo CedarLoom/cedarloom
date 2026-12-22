@@ -36,7 +36,7 @@ function styleSelected(): boolean {
 }
 
 await import('./compile-cache.mts').catch(() => {});
-const { hookConfig, RULES, STYLE, styleBody, withSharedRiskClasses } = await import('../core/hook-config.mts');
+const { hookConfig, RULES, STYLE, styleBody, withSharedRiskClasses } = await import('@cedarloom/config/hook-config');
 const loaded = await hookConfig('working rules');
 // A config that cannot load leaves the rules on, their default, so an unattended worker keeps them.
 if (!('warning' in loaded) && !loaded.settings.features.rules) process.exit(0);

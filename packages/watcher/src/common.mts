@@ -1,39 +1,44 @@
 // What the watcher's modules share (cedarloom.mts runs the watcher): the job and config types, the state files, the log, child
 // processes, the providers of each repository, owner labels and the read of a repository's default branch and config.
-import { type RunState, type Stage } from '../core/journal.mts';
+import { type RunState, type Stage } from '@cedarloom/flow/journal';
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { startTime } from '../core/lock.mts';
-import { type AccountProviderName } from '../providers/accounts/contract.mts';
-import { type Agent, type Lines } from '../providers/agent/contract.mts';
-import type { SessionLink } from '../providers/session/contract.mts';
-import { type Check, type OwnedRepository } from '../providers/tracker/contract.mts';
-import { hookFreeGit } from '../core/git.mts';
-import { type Flow, type Risk } from '../core/flow.mts';
-import { hosted, REPO_NAME, type Hosted } from '../core/registry.mts';
-import { withLock } from '../core/lock.mts';
-import { stateFolder } from '../core/state.mts';
+import { startTime } from '@cedarloom/shared/lock';
+import { type AccountProviderName } from '@cedarloom/contracts/accounts';
+import { type Agent } from '@cedarloom/hosts/registry';
+import { type Lines } from '@cedarloom/hosts/agent/contract';
+import type { SessionLink } from '@cedarloom/contracts/session';
+import { type Check, type OwnedRepository } from '@cedarloom/contracts/tracker';
+import { hookFreeGit } from '@cedarloom/shared/git';
+import { type Flow } from '@cedarloom/config/flow';
+import { type Risk } from '@cedarloom/shared/ranks';
+import { hosted } from '@cedarloom/providers/registry';
+import { REPO_NAME, type Hosted } from '@cedarloom/contracts/names';
+import { withLock } from '@cedarloom/shared/lock';
+import { stateFolder } from '@cedarloom/shared/state';
 import { type Machine } from './capacity.mts';
-import { checkKey, ownChecks, superseded } from '../core/merge.mts';
-import { BRANCH, escaped, keep, watcherEnv } from '../core/policy.mts';
-import { logger, parsed as parsedLine, type Level, type LogLevel } from '../shared/log.mts';
-import { agentPost } from '../core/thread.mts';
-import { levelFor, type Action, type Answers, type DecisionTarget, type ReviewFindings, type OwnerPaths, type ActionScope, type Scoped, type Grades, type Labels, type Reviewer as ConfigReviewer, type TrackerEntry } from '../core/config.mts';
+import { checkKey, ownChecks, superseded } from '@cedarloom/config/merge';
+import { BRANCH, keep } from '@cedarloom/config/policy';
+import { escaped, watcherEnv } from '@cedarloom/shared/child';
+import { logger, parsed as parsedLine, type Level, type LogLevel } from '@cedarloom/shared/log';
+import { agentPost } from '@cedarloom/shared/thread';
+import { levelFor, type Action, type Answers, type DecisionTarget, type ReviewFindings, type OwnerPaths, type ActionScope, type Scoped, type Grades, type Labels, type Reviewer as ConfigReviewer, type TrackerEntry } from '@cedarloom/config/config';
 import { type Pull } from './events.mts';
 import { type Incident } from './machine.mts';
-import { enabledOf, type Limits, type NeedsHuman, type Priority, type Scope, type Source, type Start, type Watch } from '../shared/order.mts';
+import { enabledOf, type Limits, type Priority, type Scope, type Source, type Start, type Watch } from '@cedarloom/shared/order';
+import { type NeedsHuman } from '@cedarloom/shared/ranks';
 import { type Caps } from './caps.mts';
 import { type AnyCandidate, type ServerPools } from './model-servers.mts';
-import { type FableFallback } from '../shared/model-pick.mts';
-import { type Metric, type Metrics } from '../shared/metrics.mts';
-import { type Event, type RoundGate, type WaitCause } from './tasks.mts';
+import { type FableFallback } from '@cedarloom/config/model-pick';
+import { type Metric, type Metrics } from '@cedarloom/shared/metrics';
+import { type Event, type RoundGate, type WaitCause } from '@cedarloom/shared/task-record';
 import { type DefaultHead, type Green, headState, isRed, type OwnerLists, type Pr, type PushOnly, RELEASE_PROVIDERS, type Restart, RESTART_SLACK, watchable } from './watch.mts';
 import { processCwds } from './resources.mts';
-import { writeFileAtomic } from '../shared/atomic-write.mts';
-import { sameRepo } from '../shared/repository.mts';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
+import { sameRepo } from '@cedarloom/shared/repository';
 
 // pr: its pull request; left: the head a follow-up's worktree held at a clean end, which its pull request's flow run takes
 // (flow-runner.mts followUpOf); issue: the ready issue a build worker builds; files: a build worker's, the repository's files that issue names (ready.mts filesOf);
@@ -85,12 +90,12 @@ export type Config = { files: { user?: string }; agents: Agent[]; grades: Grades
 export const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => sameRepo(r, repo));
 export const HOUR = 60 * 60_000;
 // The worker brief a build worker's brief fills (ready.mts workerBrief).
-export const WORKER = fileURLToPath(new URL('../instructions/worker.md', import.meta.url));
+export const WORKER = fileURLToPath(new URL('../../../plugins/cedarloom/instructions/worker.md', import.meta.url));
 // The config loader, run as a command for each read.
-const LOADER = fileURLToPath(new URL('../core/config.mts', import.meta.url));
-export const MISHAP = fileURLToPath(new URL('../monitor/mishap.mts', import.meta.url));
-export const KAIZEN = fileURLToPath(new URL('../monitor/kaizen.mts', import.meta.url));
-export const HEALTH = fileURLToPath(new URL('../monitor/health.mts', import.meta.url));
+const LOADER = fileURLToPath(new URL('../../config/src/config.mts', import.meta.url));
+export const MISHAP = fileURLToPath(new URL('../../monitor/src/mishap.mts', import.meta.url));
+export const KAIZEN = fileURLToPath(new URL('../../monitor/src/kaizen.mts', import.meta.url));
+export const HEALTH = fileURLToPath(new URL('../../monitor/src/health.mts', import.meta.url));
 export const COMMIT = /^[0-9a-f]{40}$/;
 export const DIR = join(stateFolder(), 'watcher');
 // queue.json: the owner's local issue queue (queue.mts), which the cedarloom command edits.
@@ -125,7 +130,7 @@ const NO_TRIES = join(DIR, 'no-tries.json');
 // run-heads.json: the head repository of each GitHub Actions run by run id, kept 30 days, shared with cedarloom todo.
 export const PULLS = join(DIR, 'pulls.json');
 const RUN_HEADS = join(DIR, 'run-heads.json');
-// The salvage folders (providers/session/salvage.mts), one per job, in the CedarLoom state folder; CLEAN_NOW asks the running watcher
+// The salvage folders (packages/providers/src/session/salvage.mts), one per job, in the CedarLoom state folder; CLEAN_NOW asks the running watcher
 // for its cleanup at its next poll (clean).
 export const SALVAGE = join(DIR, '..', 'salvage'), CLEAN_NOW = join(DIR, 'clean-now');
 // unsandboxed.json: the newest worker that ran without a sandbox and left jobs.json, { job, until }, until being when it left: it could have
@@ -179,7 +184,7 @@ export function mappedOf(name: string): TrackerEntry | undefined {
 }
 // The outside trackers of the user config's providers.issueMap whose issues build in repo, each with its entry.
 export const trackersOf = (repo: string) => Object.entries(userConfig().issueMap).filter(([, t]) => sameRepo(t.repo, repo));
-// The label names of each repository (core/config.mts LABELS) the same way: the user and local config set them, as they set the providers.
+// The label names of each repository (packages/config/src/config.mts LABELS) the same way: the user and local config set them, as they set the providers.
 const labelNames = new Map<string, Labels>();
 export const remember = (repo: string, cfg: Pick<Config, 'providers' | 'labels'>) => { providerNames.set(repo.toLowerCase(), cfg.providers); labelNames.set(repo.toLowerCase(), cfg.labels); };
 // A repository the watcher read keeps its own providers and labels, also where providers.issueMap holds its name as a key.
@@ -221,7 +226,7 @@ const dates = new Map<string, string>();
 export const commitDate = (repo: string, sha: string) => dates.get(`${repo.toLowerCase()} ${sha}`)
   ?? keep(dates, `${repo.toLowerCase()} ${sha}`, repositoryOf(repo).commitDate(repo, sha));
 // Runs fn, a read, change and write of a state file the cedarloom command edits too (queue.json, caps.json), holding that file's lock
-// (core/lock.mts): the other side waits up to 10 seconds, so neither loses the other's change.
+// (packages/shared/src/lock.mts): the other side waits up to 10 seconds, so neither loses the other's change.
 export const edited = <T,>(file: string, fn: () => T): T => withLock(`${file}.lock`, fn, 10_000);
 export const writeJson = (file: string, value: unknown) => writeFileAtomic(file, `${JSON.stringify(value, null, 2)}\n`);
 export const readJson = <T,>(file: string, empty: T): T => { try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return empty; throw e; } };
@@ -320,7 +325,7 @@ export const task = (event: Event) => append(TASKS, event);
 export function record(event: Event, at: string) {
   try { task(event); } catch (e) { log(`${at}: task event ${event.event} not written: ${message(e)}`, 'error'); }
 }
-export const SCAN = fileURLToPath(new URL('../monitor/scan.mts', import.meta.url));
+export const SCAN = fileURLToPath(new URL('../../monitor/src/scan.mts', import.meta.url));
 // The config file a loader error names first (`<absolute path>.json: <key>: <rule>`), else null. A path with a colon gives null: the
 // log's key ends at the first colon, so that error keeps its repository's line.
 export const configFileOf = (error: string) => /^(\/[^:\n]+\.json): /.exec(error)?.[1] ?? null;
@@ -569,8 +574,8 @@ export function defaultBranch(ref: { name: string } | null | undefined): string 
 // The lines logged for committed keys this plugin version ignores: once per repository and keys in a watcher process, which runs one
 // plugin version (`cedarloom update` restarts it).
 const ignoredLogged = new Set<string>();
-export const VERSION = (JSON.parse(readFileSync(fileURLToPath(new URL('../core/release.json', import.meta.url)), 'utf8')) as { version: string }).version;
-// The built-in level repo's row of action reaches (core/config.mts levelFor) by the config its default branch holds; always when that
+export const VERSION = (JSON.parse(readFileSync(fileURLToPath(new URL('../../../plugins/cedarloom/release.json', import.meta.url)), 'utf8')) as { version: string }).version;
+// The built-in level repo's row of action reaches (packages/config/src/config.mts levelFor) by the config its default branch holds; always when that
 // config cannot be read.
 export function askOf(repo: string, action: Action): NeedsHuman {
   try { const cfg = repoConfig(repo)?.cfg; return cfg ? levelFor(cfg.answers, action) : 'always'; } catch (e) {

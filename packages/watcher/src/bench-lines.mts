@@ -3,10 +3,10 @@
 // another (withinMargin). The watcher's start of critical work reads them, so this module imports no part of the bench that runs flows.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { modelOnAgent } from '../core/config.mts';
-import { RISKS, type Risk } from '../core/flow.mts';
-import { stateFolder } from '../core/state.mts';
-import { AGENTS, workerOf, type Agent } from '../providers/agent/contract.mts';
+import { modelOnAgent } from '@cedarloom/config/config';
+import { RISKS, type Risk } from '@cedarloom/shared/ranks';
+import { stateFolder } from '@cedarloom/shared/state';
+import { AGENTS, workerOf, type Agent } from '@cedarloom/hosts/registry';
 import { ENTRY } from './queue.mts';
 
 type Env = Record<string, string | undefined>;

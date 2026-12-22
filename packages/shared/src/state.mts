@@ -51,7 +51,7 @@ const jobChains = (env: NodeJS.ProcessEnv, sub: string[]) => {
 };
 
 // Claude Code's projects folders of session transcripts: first the config folder's, then each plain job's private home's, where a
-// sandboxed worker's CLAUDE_CONFIG_DIR puts its sessions (providers/sandbox/srt.mts), and each cswap session profile's own projects
+// sandboxed worker's CLAUDE_CONFIG_DIR puts its sessions (packages/providers/src/sandbox/srt.mts), and each cswap session profile's own projects
 // folder (when not symlinked to ~/.claude/projects). Every folder from the job or profile root down must be a real folder, never a
 // link, and deduplicated by real path so shared symlinked histories count once.
 // shortcut: a worker that swaps a part for a link between this check and a read is followed; open each part with O_NOFOLLOW if Node.js gets openat.
@@ -74,7 +74,7 @@ export const claudeProjects = (env: NodeJS.ProcessEnv = process.env, platform: N
 };
 
 // Codex's sessions folders: first CODEX_HOME's, then each plain job's private home's, where a container worker's CODEX_HOME puts its
-// sessions (providers/sandbox/container.mts), each checked as claudeProjects checks a job's.
+// sessions (packages/providers/src/sandbox/container.mts), each checked as claudeProjects checks a job's.
 export const codexSessions = (env: NodeJS.ProcessEnv = process.env): [config: string, ...jobs: string[]] => {
   const config = join(env['CODEX_HOME'] || join(env['HOME'] || homedir(), '.codex'), 'sessions');
   const { folders, add } = realFolders(config);
@@ -83,7 +83,7 @@ export const codexSessions = (env: NodeJS.ProcessEnv = process.env): [config: st
 };
 
 // Antigravity's CLI folders: first HOME's, then each plain job's private home's, where a container worker's HOME puts its
-// conversations (providers/sandbox/container.mts), each checked as claudeProjects checks a job's.
+// conversations (packages/providers/src/sandbox/container.mts), each checked as claudeProjects checks a job's.
 export const antigravityFolders = (env: NodeJS.ProcessEnv = process.env): [config: string, ...jobs: string[]] => {
   const config = join(env['HOME'] || homedir(), '.gemini', 'antigravity-cli');
   const { folders, add } = realFolders(config);

@@ -12,7 +12,7 @@ mkdirSync(watcher, { recursive: true });
 const configDir = join(process.env.XDG_CONFIG_HOME, 'cedarloom');
 mkdirSync(configDir, { recursive: true });
 const config = (value) => writeFileSync(join(configDir, 'cedarloom.json'), JSON.stringify(value));
-const { noteOwnerSettings } = await import('../watcher/owner-settings.mts');
+const { noteOwnerSettings } = await import('../src/owner-settings.mts');
 
 test('watcher: a change of an owner setting or overrides.json is noted once, by name; other settings and no change are not', () => {
   const seen = join(root, 'seen.json');

@@ -3,9 +3,9 @@
 import { readdirSync, readFileSync, readlinkSync, realpathSync } from 'node:fs';
 import { isAbsolute, sep } from 'node:path';
 import { DEFAULTS, machineOf, PRESSURE, psRows, readHost, readings, system, type Readings } from './capacity.mts';
-import { executable } from '../core/git.mts';
-import { workerTools } from '../providers/session/registry.mts';
-import { writeFileAtomic } from '../shared/atomic-write.mts';
+import { executable } from '@cedarloom/shared/git';
+import { workerTools } from '@cedarloom/providers/session/registry';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 const { engine, jobContainers } = workerTools;
 
 // A process of `ps -A -o pid=,ppid=,rss=,%cpu=,command=` (rss in KiB).

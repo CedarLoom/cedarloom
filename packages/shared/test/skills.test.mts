@@ -9,8 +9,8 @@ import {
   resolveSkillFile,
   skillScript,
   skillsVersion,
-} from '../core/skills.mts';
-import { loadExternalSkills } from '../core/external-skills.mts';
+} from '../src/skills.mts';
+import { loadExternalSkills } from '../src/external-skills.mts';
 
 function writeSkill(pluginRoot, skillName) {
   const dir = join(pluginRoot, 'skills', skillName);

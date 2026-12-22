@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { initRepo } from './git-repo.mjs';
+import { initRepo } from '../../../packages/shared/test/git-repo.mts';
 
 test('review verdict raised: --raised records what the reviewers raised beside what was taken, never fewer in total', () => {
   const root = mkdtempSync(join(tmpdir(), 'review-verdict-'));
@@ -73,7 +73,7 @@ test('review verdict: surface with a spec on the base passes', () => {
 });
 
 test('standing: a needs-human verdict holds the pull request whatever the passes, until a later verdict of its reviewer replaces it', async () => {
-  const { holdsHuman, standing } = await import('../core/verdict.mts');
+  const { holdsHuman, standing } = await import('@cedarloom/config/verdict');
   const at = (n) => `2026-01-01T00:00:0${n}Z`;
   const tree = { treeSha: 'a'.repeat(40), baseSha: 'b'.repeat(40) };
   const v = (reviewer, verdict, n) => ({ reviewer, verdict, ...tree, recordedAt: at(n), reason: verdict === 'needs-human' ? 'x' : undefined });
@@ -84,7 +84,7 @@ test('standing: a needs-human verdict holds the pull request whatever the passes
 });
 
 test('ownerCleared: a needs-human verdict recorded before the label went on and removed since counts as a pass, any other stays', async () => {
-  const { ownerCleared, holdsHuman } = await import('../core/verdict.mts');
+  const { ownerCleared, holdsHuman } = await import('@cedarloom/config/verdict');
   const v = (verdict, recordedAt) => ({ reviewer: 'a', verdict, recordedAt, ...(verdict === 'needs-human' ? { reason: 'x' } : {}) });
   const held = [v('needs-human', '2026-01-01T00:00:01Z')];
   const cleared = ownerCleared(held, '2026-01-01T00:00:02Z', '2026-01-01T00:00:05Z');
@@ -96,7 +96,7 @@ test('ownerCleared: a needs-human verdict recorded before the label went on and 
 });
 
 test('ownerAnswerOf: only an owner login removing the label counts, not the watcher, another login or an event without an actor', async () => {
-  const { ownerAnswerOf, ownerCleared, holdsHuman } = await import('../core/verdict.mts');
+  const { ownerAnswerOf, ownerCleared, holdsHuman } = await import('@cedarloom/config/verdict');
   const off = (by, at) => ({ event: 'unlabeled', label: 'cl:needs-human', at, by });
   const on = { event: 'labeled', label: 'cl:needs-human', at: '2026-01-01T00:00:02Z', by: 'watcher' };
   const held = [{ reviewer: 'a', verdict: 'needs-human', reason: 'x', recordedAt: '2026-01-01T00:00:01Z' }];

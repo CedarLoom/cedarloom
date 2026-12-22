@@ -1,20 +1,20 @@
 // A red default branch: its failed runs and their logs, the fix that repairs it (an adopted pull request or a flow run), the note that
 // says so and, once the fix is used up, the owner's step; and the owner issues of failed scheduled and deploy runs (pollWorkflows).
-import { runs } from '../providers/agent/contract.mts';
-import { type CiRun } from '../providers/tracker/contract.mts';
-import { budget } from '../core/registry.mts';
-import { authorLogin } from '../core/precheck.mts';
-import { agentPost } from '../core/thread.mts';
+import { runs } from '@cedarloom/hosts/registry';
+import { type CiRun } from '@cedarloom/contracts/tracker';
+import { budget } from '@cedarloom/providers/registry';
+import { authorLogin } from '@cedarloom/shared/precheck';
+import { agentPost } from '@cedarloom/shared/thread';
 import { adoptRed, failedStep, fenced, infraReruns, isRed, PAUSED, redTask, NOT_PASSED, stepLog, type DefaultHead, type Pr, type StepLog, type WorkflowRun } from './watch.mts';
 import { branchKey, COMMIT, type Config, log, type Memory, message, namesOf, note, noteHeld, notes, type Poll, repositoryOf, own, trackerOf } from './common.mts';
-import { type RunState, readJournal, reduceRun } from '../core/journal.mts';
-import { FlowValidationError } from '../core/flow.mts';
-import { type Selected } from '../core/flow-select.mts';
+import { type RunState, readJournal, reduceRun } from '@cedarloom/flow/journal';
+import { FlowValidationError } from '@cedarloom/config/flow';
+import { type Selected } from '@cedarloom/config/flow-select';
 import { type FlowHooks, pickAt, pickTemplate, RERUN_ASKED, startFlowRun } from './flow-runner.mts';
 import { hostedCandidates } from './model-servers.mts';
 import { admitted, queue, scopeHeld } from './starts.mts';
 import { ownerIssue } from './ends.mts';
-import { sameRepo } from '../shared/repository.mts';
+import { sameRepo } from '@cedarloom/shared/repository';
 
 // The CI runs of head that repo's own pushes and pull requests started, the newest of each workflow and event.
 export function newestRuns(repo: string, head: string): CiRun[] {

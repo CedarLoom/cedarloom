@@ -3,16 +3,16 @@
 import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { parseExtensionProvider } from '../../core/names.mts';
-import { escaped } from '../../core/policy.mts';
-import { PROVIDERS } from './contract.mts';
+import { parseExtensionProvider } from '@cedarloom/contracts/names';
+import { escaped } from '@cedarloom/shared/child';
+import { PROVIDERS } from '@cedarloom/contracts/session';
 
 const SELF = fileURLToPath(import.meta.url);
 // Runs an extension's provider: it verifies the extension, scrubs its environment, limits it and checks its answers.
-const BRIDGE = fileURLToPath(new URL('../../extensions/session.mts', import.meta.url));
+const BRIDGE = fileURLToPath(new URL('../../../extensions/src/session.mts', import.meta.url));
 
 // The program and its leading arguments: a name of PROVIDERS runs its provider here; an extension provider (<id>/<provider>)
-// runs through this script, which starts extensions/session.mts as a child process: this layer never imports the extensions layer.
+// runs through this script, which starts packages/extensions/src/session.mts as a child process: this layer never imports the extensions layer.
 export function command(provider: string): [string, string[]] {
   if (PROVIDERS.includes(provider)) return [process.execPath, [fileURLToPath(new URL(`${provider}.mts`, import.meta.url))]];
   if (parseExtensionProvider(provider)) return [process.execPath, [SELF, provider]];

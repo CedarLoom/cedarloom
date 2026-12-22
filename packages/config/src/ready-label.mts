@@ -3,13 +3,13 @@
 // choices.jsonl, which `cedarloom choices` lists.
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { stamp } from '../shared/log.mts';
-import { NEEDS_HUMAN, rankOf, type Answer, type Level, type NeedsHuman } from '../shared/ranks.mts';
+import { stamp } from '@cedarloom/shared/log';
+import { NEEDS_HUMAN, rankOf, type Answer, type Level, type NeedsHuman } from '@cedarloom/shared/ranks';
 import type { Thing } from './config.mts';
-import type { Risk } from './flow.mts';
-import { escaped } from './child.mts';
-import { redact } from './redact.mts';
-import { stateFolder } from './state.mts';
+import type { Risk } from '@cedarloom/shared/ranks';
+import { escaped } from '@cedarloom/shared/child';
+import { redact } from '@cedarloom/shared/redact';
+import { stateFolder } from '@cedarloom/shared/state';
 
 export type ReadyPass = { repo: string; issue: string | null; command: string; answer: 'allow' | 'notify'; level: NeedsHuman; risk: Risk };
 

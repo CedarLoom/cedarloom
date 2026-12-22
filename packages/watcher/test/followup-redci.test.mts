@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { installSessionProvider } from './ext-provider.mjs';
+import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import. A home that does not exist: the host check cannot
 // read the machine and allows 2.
@@ -73,11 +73,11 @@ console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-10' } : args[0] ===
 `);
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 
-const { cycle } = await import('../watcher/cedarloom.mts');
-const { logAt } = await import('../watcher/common.mts');
-const { readJournal } = await import('../core/journal.mts');
-const { runStep } = await import('../core/point-step.mts');
-const { redCiContext } = await import('../watcher/start-points.mts');
+const { cycle } = await import('../src/cedarloom.mts');
+const { logAt } = await import('../src/common.mts');
+const { readJournal } = await import('@cedarloom/flow/journal');
+const { runStep } = await import('@cedarloom/flow/point-step');
+const { redCiContext } = await import('../src/start-points.mts');
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 
 test('followUp.redCi: a red-check follow-up gets the text of each step that passed in its brief, without control or format characters, and every output in its run journal; a step that fails is logged and the worker starts', () => {

@@ -7,7 +7,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { initRepo } from './git-repo.mjs';
+import { initRepo } from '../../../packages/shared/test/git-repo.mts';
 
 const execFileAsync = promisify(execFile);
 

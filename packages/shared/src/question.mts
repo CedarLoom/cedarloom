@@ -4,7 +4,7 @@
 // Usage: node question.mts answer|open (reads JSON from stdin, prints result JSON on stdout; exit 1 on answer refusal)
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { ATTRIBUTION, EM_DASH, EMOJI, EMOTICON, prose, words } from '../shared/prose.mts';
+import { ATTRIBUTION, EM_DASH, EMOJI, EMOTICON, prose, words } from './prose.mts';
 import { byAgent } from './thread.mts';
 
 // The heading of the comment that posts a worker's question on a pull request.
@@ -26,7 +26,7 @@ export const LABEL_WORDS = 5;
 // An issue or pull request number, a commit id, or a task, dispatch or message id.
 export const ID = /(?:[\w.-]+\/[\w.-]+)?#\d+|\b[0-9a-f]{7,40}\b|\b(?:task|ctx|msg)_[0-9a-z]+\b/;
 
-// The JSON shape named in worker briefs (watcher/watch.mts, watcher/alerts.mts).
+// The JSON shape named in worker briefs (packages/watcher/src/watch.mts, packages/watcher/src/alerts.mts).
 export const QUESTION_SHAPE = '`{"text": "<question>", "options": {"A": {"label": "<1 to 5 words, no ID>"}, "B": {"label": "..."}}, "recommended": "A", "why": "<reason>"}` (2 to 4 options keyed `A` to `D`)';
 
 // Quotes every CommonMark line ending (\r\n, lone \r, or \n) so untrusted text cannot break out of a blockquote.

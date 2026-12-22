@@ -6,12 +6,12 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { logger } from '../shared/log.mts';
-import { conflictedFiles, startedLine } from '../watcher/watch.mts';
-import { initRepo } from './git-repo.mjs';
-import { stopAfter } from './leftovers.mjs';
+import { logger } from '@cedarloom/shared/log';
+import { conflictedFiles, startedLine } from '../src/watch.mts';
+import { initRepo } from '../../shared/test/git-repo.mts';
+import { stopAfter } from '../../shared/test/leftovers.mts';
 
-const WATCHER = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
+const WATCHER = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 const until = async (done) => { for (const end = Date.now() + 30_000; !done() && Date.now() < end;) await sleep(20); };
 
 test('log level: each level writes its lines and those above it, off none; a held start that repeats its class goes at debug', () => {

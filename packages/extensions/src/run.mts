@@ -8,12 +8,14 @@ import { lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync
 import { devNull, tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { program } from '../core/git.mts';
-import { killGroup } from '../core/process-group.mts';
-import { stateFolder } from '../core/state.mts';
-import { escaped } from '../core/policy.mts';
-import { FULL_SHA, ID, inFolder, isObject, manifestErrors, NAME, parseExtensionProvider, parseUrl, PROVIDER_CAPABILITIES, type ProviderCapability } from './manifest.mts';
-import { hasNonFiniteNumber, hasSecretSchema, schemaErrors, validateSchema } from './schema.mts';
+import { program } from '@cedarloom/shared/git';
+import { killGroup } from '@cedarloom/shared/process-group';
+import { stateFolder } from '@cedarloom/shared/state';
+import { escaped } from '@cedarloom/shared/child';
+import { FULL_SHA, inFolder, manifestErrors, PROVIDER_CAPABILITIES, type ProviderCapability } from '@cedarloom/contracts/manifest';
+import { ID, NAME, parseExtensionProvider, parseUrl } from '@cedarloom/contracts/names';
+import { isObject } from '@cedarloom/contracts/schema';
+import { hasNonFiniteNumber, hasSecretSchema, schemaErrors, validateSchema } from '@cedarloom/contracts/schema';
 import { gitStderr, readRegularJsonFile, type VerifiedExtension, verifyApprovedFolder, verifyStoreDir } from './verify.mts';
 
 // Same allowlist as CHECK_ENV in skills/workflow/scripts/text.mts: no GitHub, agent, cloud or provider tokens reach extension code.
@@ -388,8 +390,8 @@ function grantedCommit(realStore: string, id: string, action: string): string | 
   return typeof commit === 'string' ? commit : undefined;
 }
 
-const CLONES = fileURLToPath(new URL('../watcher/clones.mts', import.meta.url));
-// The watched repositories with their clones that a command with repos gets, from watcher/clones.mts as a child process: this layer never
+const CLONES = fileURLToPath(new URL('../../watcher/src/clones.mts', import.meta.url));
+// The watched repositories with their clones that a command with repos gets, from packages/watcher/src/clones.mts as a child process: this layer never
 // imports the watcher.
 function watchedClones(): { repo: string; clone: string }[] {
   let out: string;
@@ -582,7 +584,7 @@ export function checkNotAt(ext: string, point: string, env: NodeJS.ProcessEnv = 
 }
 
 // Runs the check of an approved extension (verified) that names point, with the path of its input file (mode 0600, in a folder of mode
-// 0700 that it removes after) as its last argument, in a step environment: git without the system or global config and gh with an empty config folder, so no token of this machine reaches it (core/point-step.mts).
+// 0700 that it removes after) as its last argument, in a step environment: git without the system or global config and gh with an empty config folder, so no token of this machine reaches it (packages/flow/src/point-step.mts).
 async function runCheck(verified: VerifiedWithStore, id: string, name: string, point: string, opts: RunOptions, limits: { timeoutMs: number; maxOutputBytes: number; env: NodeJS.ProcessEnv }): Promise<unknown> {
   const entry = checkAt(verified.manifest, id, name, point);
   const argv = own(entry, 'argv');

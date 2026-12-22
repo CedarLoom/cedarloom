@@ -4,8 +4,8 @@ import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from '
 import { join } from 'node:path';
 import test from 'node:test';
 import { deflateSync } from 'node:zlib';
-import { gitProgram } from '../core/git.mts';
-import { root, status, advanceFlowRun, flowWorktree, pickAt, pickTemplate, startFlowRun, resolveConfig, ruleHashOf, VERDICTS, clone, start, poll, jobs } from './flow-runner-env.mjs';
+import { gitProgram } from '@cedarloom/shared/git';
+import { root, status, advanceFlowRun, flowWorktree, pickAt, pickTemplate, startFlowRun, resolveConfig, ruleHashOf, VERDICTS, clone, start, poll, jobs } from './flow-runner-env.mts';
 
 
 test('flow runner review standing: a review step ends by the standing of the run\'s verdicts, which it records: its own verdict under another rule or on a base the worktree\'s ref moved to fails it, a fail gives findings; the build before it runs the gate and no review', async () => {

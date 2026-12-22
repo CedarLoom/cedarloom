@@ -6,8 +6,8 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse, Usage } from '../src/command.mts';
-import { eventSupport } from '../../plugins/cedarloom/core/triggers.mts';
-import { fakeHost } from './fixtures.mjs';
+import { eventSupport } from '@cedarloom/config/triggers';
+import { fakeHost } from './fixtures.mts';
 
 const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));

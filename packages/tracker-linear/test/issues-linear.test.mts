@@ -3,9 +3,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { hosted, status } from '../core/registry.mts';
-import { assertSafeUrl, parseSearch } from '../providers/tracker/http.mts';
-import { linearIssues } from '../providers/tracker/linear/issues.mts';
+import { hosted } from '@cedarloom/providers/registry';
+import { status } from '@cedarloom/contracts/names';
+import { assertSafeUrl, parseSearch } from '@cedarloom/providers/tracker/http';
+import { linearIssues } from '../src/issues.mts';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/linear', import.meta.url));
 const load = (name) => {

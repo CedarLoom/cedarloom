@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gitProgram } from '../core/git.mts';
+import { gitProgram } from '@cedarloom/shared/git';
 
 // Gives the repository at path, which has a commit, the origin git@github.com:<repo>.git, repo being owner/name, which a fake ssh in root
 // serves from a bare copy of it there (root/<repo>.git), so a flow run's start fetches and a hand-off pushes as on GitHub. Gives the
@@ -28,9 +28,9 @@ export function buildFirst(configHome) {
 // A child process's script: a watcher cycle that starts a flow run per picked ready issue, then rounds times the runs advanced and a cycle,
 // the first of which starts each run's build step.
 export const cycles = (rounds = 1) => `
-    const { cycle } = await import(${JSON.stringify(fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url)))});
-    const { listRuns } = await import(${JSON.stringify(fileURLToPath(new URL('../core/journal.mts', import.meta.url)))});
-    const { advanceFlowRun } = await import(${JSON.stringify(fileURLToPath(new URL('../watcher/flow-runner.mts', import.meta.url)))});
+    const { cycle } = await import(${JSON.stringify(fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url)))});
+    const { listRuns } = await import(${JSON.stringify(fileURLToPath(new URL('../../flow/src/journal.mts', import.meta.url)))});
+    const { advanceFlowRun } = await import(${JSON.stringify(fileURLToPath(new URL('../src/flow-runner.mts', import.meta.url)))});
     const memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } };
     cycle(memory);
     for (let i = 0; i < ${rounds}; i++) {

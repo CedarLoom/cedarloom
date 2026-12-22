@@ -1,8 +1,8 @@
 // The guard's judge of Azure DevOps (guard.mts): of az with its azure-devops extension (az repos, pipelines, boards, artifacts and
 // devops) and the Azure login commands, and of requests to the REST API below _apis from az devops invoke or an HTTP client (http.mts,
 // which reads az rest too). Azure DevOps has no consent label, so a work item removal or description edit needs actions.removals to pass it.
-import { type ApiRequest, decode, ownerLabel, positionals, riskLabelIn } from '../../core/guard-calls.mts';
-import { AZ_ADMIN, AZ_BODY, AZ_REMOVAL, AZ_TOKEN, AZ_UNREAD, DISPATCH, FILLED, LABEL, MERGE, RELEASE, held } from '../../core/guard-names.mts';
+import { type ApiRequest, decode, ownerLabel, positionals, riskLabelIn } from '@cedarloom/config/guard-calls';
+import { AZ_ADMIN, AZ_BODY, AZ_REMOVAL, AZ_TOKEN, AZ_UNREAD, DISPATCH, FILLED, LABEL, MERGE, RELEASE, held } from '@cedarloom/config/guard-names';
 
 // The values az gives an option at each use, by its long and short name: --name v w, --name=v, -x v, -xv and -x=v. az's argparse
 // takes any prefix of a long name (--auto for --auto-complete), and an option with nargs takes every word up to the next option.

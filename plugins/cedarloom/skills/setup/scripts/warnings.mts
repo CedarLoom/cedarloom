@@ -6,11 +6,12 @@
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { program } from '../../../core/git.mts';
-import type { RepositoryProvider, Ruleset } from '../../../providers/tracker/contract.mts';
-import { resolveConfig } from '../../../core/config.mts';
-import { hosted, hostProgram, REPO_NAME, runner } from '../../../core/registry.mts';
-import { help } from '../../../core/help.mts';
+import { program } from '@cedarloom/shared/git';
+import type { RepositoryProvider, Ruleset } from '@cedarloom/contracts/tracker';
+import { resolveConfig } from '@cedarloom/config/config';
+import { hosted, hostProgram, runner } from '@cedarloom/providers/registry';
+import { REPO_NAME } from '@cedarloom/contracts/names';
+import { help } from '@cedarloom/shared/help';
 
 // What GitHub says about the repository; stable: whether the branch exists; tag: the newest release's tag, none where nothing releases.
 export type Facts = { repo: string; admin: boolean; defaultBranch: string; rulesets: Ruleset[]; stable: boolean; tag?: string | undefined };

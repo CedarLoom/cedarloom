@@ -1,10 +1,11 @@
 // The agent provider of Antigravity (contract.mts): its CLI agy, its worker's command line, its usage-limit end, its usage reader
 // (`agy usage --json` with `agy models`) and its model list (`agy models`, one "<slug>\t<name>" line each).
 import { execFileSync } from 'node:child_process';
-import { antigravity as host } from '@cedarloom/hosts/antigravity';
-import { program } from '../../core/git.mts';
+import { antigravity as host } from '../antigravity.mts';
+import { program } from '@cedarloom/shared/git';
 import { agyInstall } from './installs.mts';
-import type { Account, AgentUsage, Worker, WorkerProvider } from './contract.mts';
+import type { Account, AgentUsage, WorkerProvider } from './contract.mts';
+import type { Worker } from '../registry.mts';
 import { blank, boundedReset, call, iso, isObject, json, lastJson, LIST_MS, reading, text, TEXT_PREFIX, unknown } from './usage.mts';
 
 const flags = ({ mode, model }: Worker) => [...(mode === 'auto' ? ['--mode', 'auto'] : mode === 'bypassPermissions' ? ['--dangerously-skip-permissions'] : []), ...(model === undefined ? [] : ['--model', model])];

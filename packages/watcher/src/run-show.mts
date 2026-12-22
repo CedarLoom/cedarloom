@@ -1,6 +1,6 @@
-// The run journals in the watcher's state folder (core/journal.mts, docs/decisions/0013-flow-templates-and-run-journal.md), for
+// The run journals in the watcher's state folder (packages/flow/src/journal.mts, docs/decisions/0013-flow-templates-and-run-journal.md), for
 // `cedarloom run`.
-// Usage: node watcher/run-show.mts show <runId> [--json] | list [--since <t>] [--json] | artifact <runId> <artifactId>
+// Usage: node packages/watcher/src/run-show.mts show <runId> [--json] | list [--since <t>] [--json] | artifact <runId> <artifactId>
 // show prints one run: with --json {"state": <its reduced RunState, each time in UTC>, "events": [<its journal events>], "recoveredTail": <whether a torn
 // last line was left out>}, else a summary; each verdict of the JSON carries current (currents). list prints each open run and each run that ended since --since (tasks.mts since): with
 // --json {"runs": [<its listed state>], "unreadable": [{"runId", "error"}]}, else a line per run. artifact writes the bytes of a recorded
@@ -9,16 +9,16 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { hookFreeGit } from '../core/git.mts';
-import { help } from '../core/help.mts';
-import { ArtifactRefused, listRuns, readArtifact, readJournal, reduceRun, validateRunId, type RunState, type VerdictState } from '../core/journal.mts';
-import { freshness } from '../core/verdict.mts';
+import { hookFreeGit } from '@cedarloom/shared/git';
+import { help } from '@cedarloom/shared/help';
+import { ArtifactRefused, listRuns, readArtifact, readJournal, reduceRun, validateRunId, type RunState, type VerdictState } from '@cedarloom/flow/journal';
+import { freshness } from '@cedarloom/config/verdict';
 import { cloneOf, JOBS, loader, NOTES, PULLS, watchEntries } from './common.mts';
 import { since } from './tasks.mts';
-import { escaped, printableJson } from '../core/policy.mts';
+import { escaped, printableJson } from '@cedarloom/shared/child';
 import { refOf } from './queue.mts';
 
-const USAGE = 'usage: node watcher/run-show.mts show <runId> [--json] | list [--since <t>] [--json] | artifact <runId> <artifactId>';
+const USAGE = 'usage: node packages/watcher/src/run-show.mts show <runId> [--json] | list [--since <t>] [--json] | artifact <runId> <artifactId>';
 
 class BadInput extends Error {}
 

@@ -6,10 +6,10 @@ import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { runsOf, supervise } from '../watcher/supervisor.mts';
-import { stopAfter } from './leftovers.mjs';
+import { runsOf, supervise } from '../src/supervisor.mts';
+import { stopAfter } from '../../shared/test/leftovers.mts';
 
-const WATCHER = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
+const WATCHER = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 const until = async (done) => { for (const end = Date.now() + 30_000; !done() && Date.now() < end;) await sleep(20); };
 
 test('supervisor: a child killed with SIGKILL is restarted once and logged; one ended by stop is not restarted', async () => {

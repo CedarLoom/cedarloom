@@ -4,9 +4,9 @@ import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { FlowAccessError } from '../core/flow.mts';
-import { gitProgram } from '../core/git.mts';
-import { snapshotWorktree, verifyWriteAccess } from '../watcher/write-access.mts';
+import { FlowAccessError } from '@cedarloom/config/flow';
+import { gitProgram } from '@cedarloom/shared/git';
+import { snapshotWorktree, verifyWriteAccess } from '../src/write-access.mts';
 
 // A repository with one commit, a staged change, a changed tracked file, an untracked file and an excluded scratch folder.
 function repo(t) {

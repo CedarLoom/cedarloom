@@ -1,5 +1,5 @@
 import { test } from 'node:test';
-import { passesAll as passes, refusesAll as refuses } from './guard-helper.mjs';
+import { passesAll as passes, refusesAll as refuses } from '../../guard/test/guard-helper.mts';
 
 test('guard azure: az merges, runs, tokens and admin commands are refused, reads pass', async () => {
   await refuses(['az repos pr update --id 5 --status completed', 'az repos pr update --id 5 --stat Completed', 'az repos pr update --id 5 --status=@s.txt', 'az repos pr update --id 5 --auto-complete', 'az repos pr update --id 5 --auto-complete true', 'az repos pr update --id 5 --bypass-policy --bypass-policy-reason x', 'az repos pr create -s f -t main --auto-complete']);

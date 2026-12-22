@@ -6,16 +6,16 @@
 import { spawnSync } from 'node:child_process';
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { POINTS } from '../../core/flow.mts';
-import { hookFreeGit } from '../../core/git.mts';
+import { POINTS } from '@cedarloom/config/flow';
+import { hookFreeGit } from '@cedarloom/shared/git';
 import { engineEnv as engineVars } from '../sandbox/container.mts';
 import { OVERRIDE, SCRIPT as DEVCONTAINER } from '../sandbox/devcontainer.mts';
 import { regenerateSpec } from './plain.mts';
 import { git, workerEnv } from './worker-env.mts';
 import { RESULT } from './worker-files.mts';
 import { jobContainers, stopContainers } from './containers.mts';
-import { requireProgram } from '../../core/lock.mts';
-import { writeFileAtomic } from '../../shared/atomic-write.mts';
+import { requireProgram } from '@cedarloom/shared/lock';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 
 // Each command, the dev container's start and the gate stop after this long.
 const STEP = POINTS['followUp.conflict'].timeout * 1000;

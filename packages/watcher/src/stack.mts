@@ -4,11 +4,11 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hookFreeGit } from '../core/git.mts';
-import { checkStates } from '../core/merge.mts';
-import { BRANCH } from '../core/policy.mts';
+import { hookFreeGit } from '@cedarloom/shared/git';
+import { checkStates } from '@cedarloom/config/merge';
+import { BRANCH } from '@cedarloom/config/policy';
 import { withoutBots } from './watch.mts';
-import { REPOSITORY_PROVIDERS, type OpenPullRequest } from '../providers/tracker/contract.mts';
+import { REPOSITORY_PROVIDERS, type OpenPullRequest } from '@cedarloom/contracts/tracker';
 
 // A stack holds at most this many pull requests; one more waits until the bottom one merges.
 const STACK_CAP = 3;

@@ -5,17 +5,17 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { imageRepository, SCRIPT } from '../providers/sandbox/devcontainer.mts';
-import { composeProject } from '../providers/session/plain.mts';
-import { jobContainers, removeContainers } from '../providers/session/containers.mts';
-import { requireProgram } from '../core/lock.mts';
-import { initRepo } from './git-repo.mjs';
+import { imageRepository, SCRIPT } from '../src/sandbox/devcontainer.mts';
+import { composeProject } from '../src/session/plain.mts';
+import { jobContainers, removeContainers } from '../src/session/containers.mts';
+import { requireProgram } from '@cedarloom/shared/lock';
+import { initRepo } from '../../shared/test/git-repo.mts';
 
 // The shared dev container image, package cache volume and cleanup against a real engine and the dev container CLI: CI's
 // The devcontainer job of ci.yml runs it on Docker Engine. It builds, starts and removes images, containers and volumes of that engine, its own
 // alone: names unique to the run, and each cleanup scoped to the fixture's repository. It runs only when asked, and alone.
 const ENGINE = process.env.CEDARLOOM_ENGINE_TEST;
-const skip = ENGINE ? false : 'run it alone against an engine: CEDARLOOM_ENGINE_TEST=docker (or podman) node --test plugins/cedarloom/test/devcontainer-engine.test.mjs';
+const skip = ENGINE ? false : 'run it alone against an engine: CEDARLOOM_ENGINE_TEST=docker (or podman) node --test packages/providers/test/devcontainer-engine.test.mts';
 const BASE = 'FROM mirror.gcr.io/library/alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab\n';
 
 const engine = () => requireProgram(ENGINE);

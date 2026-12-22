@@ -6,22 +6,22 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { accountsMap, LABELS, modelLine, Refused, resolveConfig } from '../core/config.mts';
-import { pickAccount } from '../providers/accounts/registry.mts';
-import { parseCswap } from '../providers/accounts/cswap.mts';
-import { readAccounts } from '../core/provider-reads.mts';
-import { checkAccounts, readAccount } from '../providers/accounts/run.mts';
-import { readings } from '../watcher/capacity.mts';
-import { codexHome } from './codex-home.mjs';
-import { AGY_LISTS, pluginList, unmet } from './fake-claude.mjs';
-import { installSessionProvider } from './ext-provider.mjs';
-import { clonedRepo, initRepo } from './git-repo.mjs';
-import { buildFirst, cycles, sshOrigin } from './flow-start.mjs';
-import { SPEC } from './spec.mjs';
+import { accountsMap, LABELS, modelLine, Refused, resolveConfig } from '@cedarloom/config/config';
+import { pickAccount } from '../src/accounts/registry.mts';
+import { parseCswap } from '../src/accounts/cswap.mts';
+import { readAccounts } from '@cedarloom/config/provider-reads';
+import { checkAccounts, readAccount } from '../src/accounts/run.mts';
+import { readings } from '@cedarloom/watcher/capacity';
+import { codexHome } from '../../shared/test/codex-home.mts';
+import { AGY_LISTS, pluginList, unmet } from '../../shared/test/fake-claude.mts';
+import { installSessionProvider } from '../../shared/test/ext-provider.mts';
+import { clonedRepo, initRepo } from '../../shared/test/git-repo.mts';
+import { buildFirst, cycles, sshOrigin } from '../../watcher/test/flow-start.mts';
+import { SPEC } from '../../shared/test/spec.mts';
 
-const RUN = fileURLToPath(new URL('../providers/accounts/run.mts', import.meta.url));
-const PLAIN = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
-const TERMINAL = fileURLToPath(new URL('../providers/session/terminal.mts', import.meta.url));
+const RUN = fileURLToPath(new URL('../src/accounts/run.mts', import.meta.url));
+const PLAIN = fileURLToPath(new URL('../src/session/plain.mts', import.meta.url));
+const TERMINAL = fileURLToPath(new URL('../src/session/terminal.mts', import.meta.url));
 const PLUGIN_ROOT = fileURLToPath(new URL('../', import.meta.url));
 
 function makeBin(root) {
@@ -189,7 +189,7 @@ test('accounts config picks the provider', async (t) => {
   writeFileSync(join(proj, 'cedarloom.json'), JSON.stringify({ accounts: { claude: 'signed-in' } }));
   assert.throws(() => resolveConfig({ project: proj, env: { XDG_CONFIG_HOME: cfgDefault, PATH: bin } }), Refused);
 
-  // 4. providers/accounts/run.mts rejects invalid CLI arguments with exit 2.
+  // 4. packages/providers/src/accounts/run.mts rejects invalid CLI arguments with exit 2.
   for (const args of [
     [],
     ['unknown', 'claude'],

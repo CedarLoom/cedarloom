@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { tail } from '../watcher/log-tail.mts';
+import { tail } from '../src/log-tail.mts';
 
 const file = (content) => {
   const path = join(mkdtempSync(join(tmpdir(), 'log-tail-')), 'output.jsonl');

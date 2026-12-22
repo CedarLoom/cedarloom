@@ -1,7 +1,7 @@
 // The watcher's flow runner (docs/watcher/index.md#flow-runs, ADR 0013): runs a flow template step by step across polls, each run in a
 // worktree of its own, from its run journal. startFlowRun fetches the default branch, adds the run's worktree detached at it, compiles
 // the template for the run's risk class under that worktree's config, and records run.started with the template's planHash and the step
-// it starts at; advanceFlowRun, on each poll, replays the steps that ended (step.ended with its transition) through core/flow-exec.mts
+// it starts at; advanceFlowRun, on each poll, replays the steps that ended (step.ended with its transition) through packages/flow/src/flow-exec.mts
 // advanceFlow and runs the rest as far as they go: a read-only script step to its end, under a time limit, a gate step until its
 // gate.resolved, a checks, review or merged gate until the run's pull request decides it (pullRequestGate), an agent step until the worker the
 // poll starts for it in the worktree ends (queueFlowSteps, flowStepEnded), a parallel step's branches and a fanOut step's targets side by
@@ -18,55 +18,56 @@ import { createHash, randomBytes } from 'node:crypto';
 import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
-import { fingerprintOf } from '../core/fingerprint.mts';
+import { fingerprintOf } from '@cedarloom/flow/fingerprint';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { buildFor, candidatesAt, configFacts, type DecisionTarget, gitEnv, LABELS, modelFloors, type OwnerPaths, Refused, resolveConfig } from '../core/config.mts';
-import { changedDecisionRecord, DECISION_CHANGE_QUESTION, DECISION_FILE, DECISION_RECORD_KIND, decisionBriefLines, decisionHeaderLines, decisionPath, decisionSlug, type DecisionGroup, type DecisionRecord, type DecisionStart, extractIssueNumbers, findGroupDecisionInGit, isApprovedDecisionAnswer, listDecisionFilesAt, needsDecisionAsk, nextDecisionNumber, parseRecordIssues, readDecisionBlobAt, recordMatchesGroup, renderDecisionRecord, titleFromBody } from '../core/decisions.mts';
-import { workerTools } from '../providers/session/registry.mts';
-import type { Command } from '../providers/sandbox/contract.mts';
-import { srt, srtStep } from '../providers/sandbox/registry.mts';
-import { GROUP_RUN, groupEnd, groupNonce, MAX_OUTPUT, stepEnv } from '../core/point-step.mts';
-import { advanceFlow, type CompletedStep, type LeafFlowStep, type MergeRunContext, STEP_PENDING } from '../core/flow-exec.mts';
-import { compileFlow, type FlowPlan } from '../core/flow-plan.mts';
-import { type AgentFlowStep, effectiveGateFor, type InstructionFile, type FanOutFlowStep, type Flow, FlowAccessError, type MergeFlowStep, type FlowTemplate, FlowValidationError, type FlowLayer, type FlowStep, type ModelFloor, type Gate, GATE_FIELDS, looser, resolveStaticScript, type Risk, RISKS, type TransitionOutcome, isAgentStep, exitsOf, fillPlaceholders, namedOutputs, variableOf, verifyPlaceholders } from '../core/flow.mts';
-import { selectTemplate, type Selected, type SelectInput } from '../core/flow-select.mts';
-import { FlowNotFoundError, loadChainById, loadFlowAtRef, loadFlowById } from '../core/flows.mts';
-import { gitSigns, hookFreeGit, hookFreeGitBatch, program } from '../core/git.mts';
+import { buildFor, candidatesAt, configFacts, type DecisionTarget, gitEnv, LABELS, modelFloors, type OwnerPaths, Refused, resolveConfig } from '@cedarloom/config/config';
+import { changedDecisionRecord, DECISION_CHANGE_QUESTION, DECISION_FILE, DECISION_RECORD_KIND, decisionBriefLines, decisionHeaderLines, decisionPath, decisionSlug, type DecisionGroup, type DecisionRecord, type DecisionStart, extractIssueNumbers, findGroupDecisionInGit, isApprovedDecisionAnswer, listDecisionFilesAt, needsDecisionAsk, nextDecisionNumber, parseRecordIssues, readDecisionBlobAt, recordMatchesGroup, renderDecisionRecord, titleFromBody } from '@cedarloom/flow/decisions';
+import { workerTools } from '@cedarloom/providers/session/registry';
+import type { Command } from '@cedarloom/contracts/sandbox';
+import { srt, srtStep } from '@cedarloom/providers/sandbox/registry';
+import { GROUP_RUN, groupEnd, groupNonce, MAX_OUTPUT, stepEnv } from '@cedarloom/flow/point-step';
+import { advanceFlow, type CompletedStep, type LeafFlowStep, type MergeRunContext, STEP_PENDING } from '@cedarloom/flow/flow-exec';
+import { compileFlow, type FlowPlan } from '@cedarloom/flow/flow-plan';
+import { type AgentFlowStep, effectiveGateFor, type InstructionFile, type FanOutFlowStep, type Flow, FlowAccessError, type MergeFlowStep, type FlowTemplate, FlowValidationError, type FlowLayer, type FlowStep, type ModelFloor, type Gate, GATE_FIELDS, looser, resolveStaticScript, type TransitionOutcome, isAgentStep, exitsOf, fillPlaceholders, namedOutputs, variableOf, verifyPlaceholders } from '@cedarloom/config/flow';
+import { type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { selectTemplate, type Selected, type SelectInput } from '@cedarloom/config/flow-select';
+import { FlowNotFoundError, loadChainById, loadFlowAtRef, loadFlowById } from '@cedarloom/flow/flows';
+import { gitSigns, hookFreeGit, hookFreeGitBatch, program } from '@cedarloom/shared/git';
 import { MAX_DRAFTS } from './schedules.mts';
-import { appendEvent, atPlace, MAX_SUMMARY, foldRunToIndexes, type JournalEvent, listRuns, readArtifact, readJournal, recordArtifact, reduceRun, runsRoot, type RunState, type WorkerFailure } from '../core/journal.mts';
-import { DEFAULT_STEP_SKILL, formatStepSkillBrief, resolveStepSkill, validateSkillName } from '../core/skill-resolve.mts';
-import { freshness, parseVerdict, ruleHashOf, type Standing, standing, type Verdict, VERDICTS } from '../core/verdict.mts';
+import { appendEvent, atPlace, MAX_SUMMARY, foldRunToIndexes, type JournalEvent, listRuns, readArtifact, readJournal, recordArtifact, reduceRun, runsRoot, type RunState, type WorkerFailure } from '@cedarloom/flow/journal';
+import { DEFAULT_STEP_SKILL, formatStepSkillBrief, resolveStepSkill, validateSkillName } from '@cedarloom/flow/skill-resolve';
+import { freshness, parseVerdict, ruleHashOf, type Standing, standing, type Verdict, VERDICTS } from '@cedarloom/config/verdict';
 import { flowOf, unbound } from './run-journal.mts';
-import { classModels, overrideBelow, overrideStep, overrideSteps, REVIEWS, type OverrideStep, type RunModels } from '../core/model-override.mts';
+import { classModels, overrideBelow, overrideStep, overrideSteps, REVIEWS, type OverrideStep, type RunModels } from '@cedarloom/config/model-override';
 import { keptBranchRules } from './branch-rules.mts';
 import { branchKey, headChecks, type Candidate, type Cleaned, cleaned, cloneOf, committedConfig, type Config, type Job, labelsOf, live, log, message, missingJob, note, noteHeld, ownerLabel, ownerLift, ownRepository, type Poll, readJobs, repoConfig, type Role, repositoryOf, sameLabel, trackerOf, WORKER, writeJobs } from './common.mts';
 import { isTaken, withBot } from './ends.mts';
 import { cachedThreshold, FOOTPRINT_REASON, footprintBetween } from './footprint.mts';
-import { authorLogin, trusts, writers } from '../core/precheck.mts';
-import { byAgent } from '../core/thread.mts';
+import { authorLogin, trusts, writers } from '@cedarloom/shared/precheck';
+import { byAgent } from '@cedarloom/shared/thread';
 import { questionComment, replies, type Text, withoutBots } from './watch.mts';
-import { checkFiled } from '../core/run-files.mts';
-import { choiceIn, QUESTION, QUESTION_SHAPE, quote } from '../core/question.mts';
+import { checkFiled } from '@cedarloom/shared/run-files';
+import { choiceIn, QUESTION, QUESTION_SHAPE, quote } from '@cedarloom/shared/question';
 import { outsideTrust, threadText, workerRules } from './ready.mts';
-import type { Status } from '../providers/session/contract.mts';
+import type { Status } from '@cedarloom/contracts/session';
 import { refOf } from './queue.mts';
-import type { Answer } from '../shared/ranks.mts';
-import { doneItems, size } from '../shared/issue-text.mts';
+import type { Answer } from '@cedarloom/shared/ranks';
+import { doneItems, size } from '@cedarloom/shared/issue-text';
 import { sizeOfAll } from './batch.mts';
-import { checkStates } from '../core/merge.mts';
+import { checkStates } from '@cedarloom/config/merge';
 import { ownerOnly, unsafe } from './merge-checks.mts';
-import { escaped } from '../core/child.mts';
-import { CHECK_DEFINITION_NAMES, CHECK_DEFINITIONS } from '../core/policy.mts';
-import { blockedPaths } from '../core/owner-paths.mts';
+import { escaped } from '@cedarloom/shared/child';
+import { CHECK_DEFINITION_NAMES, CHECK_DEFINITIONS } from '@cedarloom/config/policy';
+import { blockedPaths } from '@cedarloom/contracts/owner-paths';
 import { sensitiveFiles } from './watch.mts';
-import { agentPost } from '../core/thread.mts';
+import { agentPost } from '@cedarloom/shared/thread';
 import { admitted, capabilitiesOf, endWaits, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker, workerFailure } from './starts.mts';
-import { sessionOf } from '../shared/order.mts';
+import { sessionOf } from '@cedarloom/shared/order';
 import { hostedCandidates } from './model-servers.mts';
 import { filesOffHead, gitFolderState, snapshotWorktree, verifyWriteAccess, type WorktreeSnapshot } from './write-access.mts';
 import { restackTo } from './stack.mts';
-import { sameRepo } from '../shared/repository.mts';
+import { sameRepo } from '@cedarloom/shared/repository';
 const { excludeIn, sandboxOrigin, clearRun, excluded: EXCLUDED, pullRequestFields: PR_FIELDS, flowDraft: FLOW_DRAFT } = workerTools;
 
 // The plugin's folder, which a static script's path is relative to.
@@ -391,7 +392,7 @@ const sideRoot = (runId: string) => `${flowWorktree(runId)}.w`;
 // parallel branches' names.
 const outputsRoot = (runId: string) => `${flowWorktree(runId)}.out`;
 
-// Where a step occurrence runs (core/flow-exec.mts WaitingStep): the parallel branches it runs in, each "<parallel>:<branch>", and a
+// Where a step occurrence runs (packages/flow/src/flow-exec.mts WaitingStep): the parallel branches it runs in, each "<parallel>:<branch>", and a
 // fanOut target's index; the journal's step events carry the same (StepPlace).
 type Place = { branchPath: string[]; target?: number | undefined };
 const placeOf = (s: { branchPath?: string[] | undefined; target?: number | undefined }): Place => ({ branchPath: s.branchPath ?? [], ...(s.target === undefined ? {} : { target: s.target }) });
@@ -1777,7 +1778,7 @@ function mergedTo(git: (...args: string[]) => string, pushed: string, base: stri
   try { return git('merge-tree', '--write-tree', '--no-messages', pushed, base).split('\n')[0] === git('rev-parse', '--verify', `${head}^{tree}`).trim(); } catch { return false; }
 }
 
-// Where a pick reads a project template: the commit ref of the repository in git's folder, held to flow's gates (core/flows.mts loadFlowAtRef).
+// Where a pick reads a project template: the commit ref of the repository in git's folder, held to flow's gates (packages/flow/src/flows.mts loadFlowAtRef).
 type PickAt = { git: (...args: string[]) => string; ref: string; modelFloor: ModelFloor; fetch?: () => void };
 // Where the clone holds base, fetched when a pick reaches for a project template.
 export const pickAt = (clone: string, base: string, repo: string): PickAt => {
@@ -1790,7 +1791,7 @@ function pickable(id: string, flow: Flow, at: PickAt): { template: FlowTemplate;
   try { return loadFlowAtRef(id, { ...at, flow }); } catch (e) { throw new FlowValidationError(`flow.select: template ${id}: ${message(e).split('\n')[0] ?? ''}`); }
 }
 
-// The template and step a run of the repository whose config is flow follows (core/flow-select.mts selectTemplate). Every rule's pick,
+// The template and step a run of the repository whose config is flow follows (packages/config/src/flow-select.mts selectTemplate). Every rule's pick,
 // a project rule's too, loads as the run follows it: a builtin id as the plugin's, any other as the repository's at at.ref, else the user's.
 export function pickTemplate(flow: Flow, input: SelectInput, at: PickAt): Selected {
   return selectTemplate(flow.select, flow.default, input, { flow, load: (id) => pickable(id, flow, at).template });
@@ -2011,7 +2012,7 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
     if (out.status === 'done') endFlowRun(runId, out.terminalOutcome, undefined, hooks);
   } catch (e) {
     const now = reduceRun(runId, readJournal(runId).events);
-    // A step that threw in a parallel branch or as a fanOut target fails its branch or target alone (core/flow-exec.mts).
+    // A step that threw in a parallel branch or as a fanOut target fails its branch or target alone (packages/flow/src/flow-exec.mts).
     const threw = now.steps.find((s) => s.status === 'failed' && s.transition === undefined && s.branchPath === undefined && s.target === undefined);
     if (now.status === 'ended' || (!(e instanceof FlowValidationError) && !threw)) throw e;
     endFlowRun(runId, 'failed', (e instanceof FlowValidationError ? e.message : `step ${threw!.step} failed: ${threw!.reason ?? message(e)}`).split('\n')[0] ?? '', hooks);
@@ -2637,7 +2638,7 @@ function transitionOf(state: RunState, { step, place, occurrence, tree }: AgentS
   return failing ? { transition: 'findings', verdicts: fresh } : { ...fail(`no verdict of the run passes ${head} under the gates of its risk class`), verdicts: fresh };
 }
 
-// The standing of head by the run's verdicts, as the poll's review gate judges a pull request's (core/verdict.mts standing): those the
+// The standing of head by the run's verdicts, as the poll's review gate judges a pull request's (packages/config/src/verdict.mts standing): those the
 // run recorded and the lines of its step's worker that hold for head (run-journal.mts unbound), each under the gates of the run's risk
 // class or a higher one, by the review config the run recorded at its start (ReviewConfig), or by the worktree's where none of their
 // fields is looser (flowOf, as a job's verdicts are read), so a change that tightens its own gates passes its review. Each counts on the run's base commit alone,

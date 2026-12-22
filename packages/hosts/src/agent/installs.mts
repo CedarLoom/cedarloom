@@ -4,10 +4,10 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { claude } from '@cedarloom/hosts/claude';
-import { codex } from '@cedarloom/hosts/codex';
-import { PLUGIN_ID } from '@cedarloom/hosts/host';
-import { type Agent, HOSTS } from '@cedarloom/hosts/registry';
+import { claude } from '../claude.mts';
+import { codex } from '../codex.mts';
+import { PLUGIN_ID } from '../host.mts';
+import { type Agent, HOSTS } from '../registry.mts';
 
 // This plugin's folder: the source tree, which serves every host, or one host's bundle.
 const PLUGIN = fileURLToPath(new URL('../../', import.meta.url));
@@ -47,7 +47,7 @@ export function agyInstall(env: NodeJS.ProcessEnv): { path?: string; enabled: bo
   } catch { return undefined; }
 }
 
-// A plugin folder's version (core/release.json), or undefined.
+// A plugin folder's version (release.json), or undefined.
 const versionIn = (folder: string) => { try { return (JSON.parse(readFileSync(join(folder, 'core', 'release.json'), 'utf8')) as { version?: unknown }).version; } catch { return undefined; } };
 
 /** The plugin folder a worker of agent loads: this one where it serves that host, else that host's install of the plugin at this

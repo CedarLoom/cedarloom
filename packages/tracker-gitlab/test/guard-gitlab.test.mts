@@ -1,5 +1,5 @@
 import { test } from 'node:test';
-import { passesAll as passes, refusesAll as refuses } from './guard-helper.mjs';
+import { passesAll as passes, refusesAll as refuses } from '../../guard/test/guard-helper.mts';
 
 test('guard gitlab: glab merges, releases, pipeline runs, token reads and admin calls are refused', async () => {
   await refuses(['glab mr merge 12', 'glab mr accept 12 --sha abc', 'glab -R g/p mr merge 12', 'glab mr approve 12', 'glab mr revoke 12', 'glab mr unapprove 12', 'glab mr create -t x -d y --auto-merge']);

@@ -18,7 +18,7 @@ esac
 `);
 chmodSync(join(bin, 'gh'), 0o755);
 process.env.PATH = `${bin}:${process.env.PATH}`;
-const { readPrFiles } = await import('../watcher/issues.mts');
+const { readPrFiles } = await import('../src/issues.mts');
 
 test('watcher: an open pull request\'s changed files are read by its head', () => {
   const poll = { prFiles: new Map() };

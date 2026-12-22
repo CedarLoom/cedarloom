@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { hookFreeGit } from '../core/git.mts';
-import { initRepo } from './git-repo.mjs';
+import { hookFreeGit } from '../src/git.mts';
+import { initRepo } from './git-repo.mts';
 
 // A checkout with one commit, and a git runner in it.
 function setup() {

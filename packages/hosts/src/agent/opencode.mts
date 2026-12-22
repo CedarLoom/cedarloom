@@ -5,8 +5,9 @@
 import { lstatSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { opencode as host } from '@cedarloom/hosts/opencode';
-import type { Account, AgentUsage, Worker, WorkerProvider } from './contract.mts';
+import { opencode as host } from '../opencode.mts';
+import type { Account, AgentUsage, WorkerProvider } from './contract.mts';
+import type { Worker } from '../registry.mts';
 import { servesHost } from './installs.mts';
 import { isObject, lastJson, reading, text } from './usage.mts';
 

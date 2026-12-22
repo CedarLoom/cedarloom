@@ -5,13 +5,14 @@
 // setting change or removal of the extension happens while its code runs or its output is kept.
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { withLockAsync } from '../core/lock.mts';
-import { stateFolder } from '../core/state.mts';
-import { escaped } from '../core/policy.mts';
-import { ID, isObject, NAME } from './manifest.mts';
+import { withLockAsync } from '@cedarloom/shared/lock';
+import { stateFolder } from '@cedarloom/shared/state';
+import { escaped } from '@cedarloom/shared/child';
+import { ID, NAME } from '@cedarloom/contracts/names';
+import { isObject } from '@cedarloom/contracts/schema';
 import { runExtensionCommand } from './run.mts';
 import { approvalOf, MAX_JSON_FILE_BYTES, readRegularJsonFile, storeLock, verifyStoreDir } from './verify.mts';
-import { writeFileAtomic } from '../shared/atomic-write.mts';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 
 const MINUTE = 60_000;
 // A kept output holds the command's data with its time and approval. The data is the JSON a run printed, at most 1 MiB, written

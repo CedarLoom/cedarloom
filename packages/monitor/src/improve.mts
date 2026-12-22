@@ -11,18 +11,19 @@ import { appendFileSync, mkdirSync, readdirSync, readFileSync, realpathSync, sta
 import { join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { stateFolder } from '../core/state.mts';
-import { byAgent } from '../core/thread.mts';
-import { checkItem, filePlan, items, plans, publicProblem, type Item } from '../watcher/plan.mts';
-import { childEnv } from '../core/policy.mts';
-import { hosted, runner, standalone } from '../core/registry.mts';
-import type { Run } from '../providers/tracker/contract.mts';
-import { findings, read, since, type Event } from '../watcher/tasks.mts';
-import type { Text } from '../watcher/watch.mts';
-import { resolveConfig } from '../core/config.mts';
-import { CHILD_ARGS, type Candidate } from '../watcher/judges.mts';
+import { stateFolder } from '@cedarloom/shared/state';
+import { byAgent } from '@cedarloom/shared/thread';
+import { checkItem, filePlan, items, plans, publicProblem, type Item } from '@cedarloom/watcher/plan';
+import { childEnv } from '@cedarloom/shared/child';
+import { hosted, runner, standalone } from '@cedarloom/providers/registry';
+import type { Run } from '@cedarloom/contracts/tracker';
+import { findings, read, since } from '@cedarloom/watcher/tasks';
+import { type Event } from '@cedarloom/shared/task-record';
+import type { Text } from '@cedarloom/watcher/watch';
+import { resolveConfig } from '@cedarloom/config/config';
+import { CHILD_ARGS, type Candidate } from '@cedarloom/watcher/judges';
 import { condense, runChild, transcriptOf, type Tokens } from './score.mts';
-import { help } from '../core/help.mts';
+import { help } from '@cedarloom/shared/help';
 
 const PLUGIN = fileURLToPath(new URL('..', import.meta.url));
 // Where the plan of the proposals goes (plan.mts), labelled where it came from and needsHuman. Labels on a new issue need triage
@@ -72,7 +73,7 @@ export function feedback(texts: Text[], self: string): { review: string; reply: 
   return out;
 }
 
-// The texts of pull request n, as the watcher reads them (watcher/ends.mts texts).
+// The texts of pull request n, as the watcher reads them (packages/watcher/src/ends.mts texts).
 function texts(run: Run, repo: string, n: number): Text[] {
   const { repository } = hosted(resolveConfig({ project: null, repo }).providers, run);
   return [

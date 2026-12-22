@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { steers } from '../skills/workflow/scripts/behavior-free.mts';
-import { clonedRepo, gitAt, initRepo } from './git-repo.mjs';
+import { clonedRepo, gitAt, initRepo } from '../../../packages/shared/test/git-repo.mts';
 
 const script = fileURLToPath(new URL('../skills/workflow/scripts/behavior-free.mts', import.meta.url));
 const run = (repo, ...args) => spawnSync(process.execPath, [script, ...args], { cwd: repo, encoding: 'utf8' });

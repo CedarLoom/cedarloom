@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { admit, capacity, cpuBusy, endContainers, estimate, followUpThrottle, idleJobs, measure, parseHost, parsePs, parseSysctl, parseVmStat, reserved, SWAP_BURST, SWAP_DRIFT, SWAP_RATE } from '../watcher/capacity.mts';
-import { throttleFollowUps } from '../watcher/cedarloom.mts';
-import { readAccount } from '../providers/accounts/run.mts';
+import { admit, capacity, cpuBusy, endContainers, estimate, followUpThrottle, idleJobs, measure, parseHost, parsePs, parseSysctl, parseVmStat, reserved, SWAP_BURST, SWAP_DRIFT, SWAP_RATE } from '../src/capacity.mts';
+import { throttleFollowUps } from '../src/cedarloom.mts';
+import { readAccount } from '@cedarloom/providers/accounts/run';
 
 const GiB = 2 ** 30;
 const MiB = 2 ** 20;

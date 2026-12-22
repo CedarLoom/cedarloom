@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { configFacts, LABELS, resolveConfig } from '../core/config.mts';
-import { filesOf, outsideTrust, paths, pick, workerBrief } from '../watcher/ready.mts';
-import { SPEC } from './spec.mjs';
+import { configFacts, LABELS, resolveConfig } from '@cedarloom/config/config';
+import { filesOf, outsideTrust, paths, pick, workerBrief } from '../src/ready.mts';
+import { SPEC } from '../../shared/test/spec.mts';
 
 const issue = (number, labeler, labels = [], blockers = [], files = [], body = SPEC) => ({ number, labeler, blockers, files, body, labels: labels.map((name) => ({ name })) });
 const trusted = (login) => login === 'owner' || login === 'collab';
@@ -107,7 +107,7 @@ test('ready: a root file the body names is that file, even beside deeper files o
 });
 
 test('ready: the paths an issue body names', () => {
-  assert.deepEqual(paths('Change `watcher/cedarloom.mts` and ./docs/watcher.md, as CedarLoom/cedarloom#821 says, and README.md.'), ['watcher/cedarloom.mts', 'docs/watcher.md', 'CedarLoom/cedarloom', 'README.md']);
+  assert.deepEqual(paths('Change `packages/watcher/src/cedarloom.mts` and ./docs/watcher.md, as CedarLoom/cedarloom#821 says, and README.md.'), ['packages/watcher/src/cedarloom.mts', 'docs/watcher.md', 'CedarLoom/cedarloom', 'README.md']);
   assert.deepEqual(paths('See https://github.com/o/r/blob/main/docs/plugins.md.'), ['docs/plugins.md']);
 });
 
@@ -163,7 +163,7 @@ test('ready: brief config facts: the build brief names the model line, each revi
   }));
   const config = resolveConfig({ project: mkdtempSync(join(tmpdir(), 'ready-project-')), env: { XDG_CONFIG_HOME: home, HOME: home } });
   const item = { author: 'owner', association: 'OWNER', body: 'Goal: add the flag.', at: '2026-12-01T00:00:00Z', url: 'https://github.com/o/r/issues/7' };
-  const template = readFileSync(fileURLToPath(new URL('../instructions/worker.md', import.meta.url)), 'utf8');
+  const template = readFileSync(fileURLToPath(new URL('../../../plugins/cedarloom/instructions/worker.md', import.meta.url)), 'utf8');
   const { text } = workerBrief({ repo: 'o/r', number: 7, title: 'Add a flag', labels: [], base: 'main', issue: item, comments: [], trusted: () => true, template, facts: configFacts(config, 'claude', { state: 'off', why: 'not read in this test' }) });
   for (const line of [
     '- CedarLoom model roles: build routine and elevated sonnet medium, critical opus medium',

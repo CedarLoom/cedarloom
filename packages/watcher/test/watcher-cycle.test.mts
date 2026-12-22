@@ -4,11 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { program } from '../core/git.mts';
-import { installSessionProvider } from './ext-provider.mjs';
-import { buildFirst, sshOrigin } from './flow-start.mjs';
-import { initRepo } from './git-repo.mjs';
-import { SPEC } from './spec.mjs';
+import { program } from '@cedarloom/shared/git';
+import { installSessionProvider } from '../../shared/test/ext-provider.mts';
+import { buildFirst, sshOrigin } from './flow-start.mts';
+import { initRepo } from '../../shared/test/git-repo.mts';
+import { SPEC } from '../../shared/test/spec.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-cycle-'));
@@ -28,10 +28,10 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: id === 'failed'
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, watch: { repos: {} } }));
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
-const { cycle } = await import('../watcher/cedarloom.mts');
-const { limitsBlock } = await import('../watcher/starts.mts');
-const { listRuns } = await import('../core/journal.mts');
-const { advanceFlowRun } = await import('../watcher/flow-runner.mts');
+const { cycle } = await import('../src/cedarloom.mts');
+const { limitsBlock } = await import('../src/starts.mts');
+const { listRuns } = await import('@cedarloom/flow/journal');
+const { advanceFlowRun } = await import('../src/flow-runner.mts');
 // One poll over jobs after the task events given, and the events it wrote, without their time.
 const poll = (jobs, events = []) => {
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify(jobs));
@@ -242,7 +242,7 @@ test('watcher: brief cap: a build worker\'s brief names its usage cap once 10 bu
 });
 
 test('watcher: ended names version: a worker records the CedarLoom version that started it, and its ended event names it', async () => {
-  const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const { version } = JSON.parse(readFileSync(new URL('../../../plugins/cedarloom/package.json', import.meta.url), 'utf8'));
   const [job] = (await readyPoll([readyIssue(1)])).jobs;
   assert.equal(job.version, version);
   writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, watch: { repos: {} } }));

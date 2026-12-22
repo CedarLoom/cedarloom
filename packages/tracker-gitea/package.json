@@ -1,0 +1,12 @@
+{
+  "name": "@cedarloom/tracker-gitea",
+  "private": true,
+  "description": "The Gitea and Forgejo repository and issue provider and its guard rules.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./guard": "./src/guard.mts",
+    "./issues": "./src/issues.mts",
+    "./repository": "./src/repository.mts"
+  }
+}

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
-import { githubIssues } from '../providers/tracker/github/issues.mts';
-import { github, githubLinks } from '../providers/tracker/github/repository.mts';
-import { AGENT_LINE } from '../core/thread.mts';
+import { githubIssues } from '../src/tracker/github/issues.mts';
+import { github, githubLinks } from '../src/tracker/github/repository.mts';
+import { AGENT_LINE } from '@cedarloom/shared/thread';
 
 // Runs fn with GH_HOST set to host, or unset without one.
 const onHost = (host, fn) => {

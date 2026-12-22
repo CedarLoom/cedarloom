@@ -4,8 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { basename, isAbsolute, resolve, sep } from 'node:path';
-import { requireProgram } from '../../core/lock.mts';
-import type { Containers } from './contract.mts';
+import { requireProgram } from '@cedarloom/shared/lock';
+import type { Containers } from '@cedarloom/contracts/session';
 
 // The repository name every shared dev container image (devcontainer.mts) starts with, after the engine's localhost/ (Podman).
 export const IMAGE_PREFIX = 'cedarloom-';

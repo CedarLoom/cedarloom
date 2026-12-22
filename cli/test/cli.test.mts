@@ -9,11 +9,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { edit, parse } from '../src/command.mts';
 import { inProgress } from '../src/cedarloom.mts';
 import { mergeRun, WATCHER_CODE } from '../src/todo.mts';
-import { ownerOnly } from '../../plugins/cedarloom/watcher/merge-checks.mts';
-import { OWNER_ONLY, OWNER_ONLY_NAMES } from '../../plugins/cedarloom/core/policy.mts';
-import { fakeHost, released, setup } from './fixtures.mjs';
-import { stopAfter } from '../../plugins/cedarloom/test/leftovers.mjs';
-import { linkBundled } from '../../plugins/cedarloom/test/bundled.mjs';
+import { ownerOnly } from '@cedarloom/watcher/merge-checks';
+import { OWNER_ONLY, OWNER_ONLY_NAMES } from '@cedarloom/config/policy';
+import { fakeHost, released, setup } from './fixtures.mts';
+import { stopAfter } from '../../packages/shared/test/leftovers.mts';
+import { linkBundled } from '../../packages/shared/test/bundled.mts';
 
 const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
@@ -1027,11 +1027,11 @@ test('cli: merge command merges in order and stops: the watcher\'s own code last
 test("cli: the watcher's own code that decides merges, trust and the guard is owner-only by this repository's cedarloom.json, and its helpers are on none of the lists", () => {
   const { ownerPaths } = JSON.parse(readFileSync(new URL('../../cedarloom.json', import.meta.url), 'utf8'));
   const policy = { merge: { ownerOnlyPaths: [...OWNER_ONLY, ...Object.values(ownerPaths).flatMap((kind) => kind.block)], ownerOnlyNames: OWNER_ONLY_NAMES } };
-  const watcher = ['plugins/cedarloom/core/config.mts', 'plugins/cedarloom/providers/call.mts'];
+  const watcher = ['packages/config/src/config.mts', 'packages/providers/src/call.mts'];
   assert.ok(watcher.every((file) => WATCHER_CODE.some((folder) => file.startsWith(folder))));
   const plugin = (files) => files.map((f) => `plugins/cedarloom/${f}`);
-  const owners = [...watcher, ...plugin(['core/extension-catalog.json', 'extensions/ext.mts', 'skills/workflow/scripts/threads.mts', 'skills/workflow/scripts/text.mts', 'core/policy.mts', 'hooks/guard/guard.mts', 'hooks/claude-code.json', '.claude-plugin/plugin.json', 'watcher/merge-before.mts', 'shared/issue-text.mts', 'shared/prose.mts', 'watcher/merge-checks.mts', 'core/merge.mts', 'watcher/ready.mts', 'core/precheck.mts', 'core/thread.mts', 'core/git.mts', 'core/grade.mts', 'core/hook-config.mts', 'hooks/guard/action-log.mts', 'shared/ranks.mts', 'watcher/log-tail.mts', 'providers/model/contract.mts', 'providers/model/registry.mts', 'providers/session/pinned-env.mts', 'providers/session/worker-env.mts', 'providers/tracker/contract.mts', 'providers/tracker/github/repository.mts', 'providers/tracker/github/app.mts', 'providers/tracker/gitlab/repository.mts', 'providers/tracker/gitea/repository.mts', 'providers/tracker/azure/repository.mts', 'providers/session/plain.mts', 'providers/session/worker-files.mts']), 'cli/src/atomic.mts'];
-  const others = plugin(['shared/order.mts', 'shared/metrics.mts', 'shared/log.mts', 'shared/model-pick.mts', 'shared/account-usage.mts', 'providers/agent/claude.mts', 'providers/accounts/cswap.mts', 'providers/tracker/issue.mts', 'providers/tracker/github/issues.mts', 'providers/sandbox/srt.mts', 'providers/notify/ntfy.mts', 'providers/batch/colab.mts', 'providers/model/openrouter.mts', 'providers/tracker/repository-events.mts']);
+  const owners = [...watcher, ...plugin(['packages/extensions/src/extension-catalog.json', 'packages/extensions/src/ext.mts', 'skills/workflow/scripts/threads.mts', 'skills/workflow/scripts/text.mts', 'packages/config/src/policy.mts', 'hooks/guard/guard.mts', 'hooks/claude-code.json', '.claude-plugin/plugin.json', 'packages/watcher/src/merge-before.mts', 'packages/shared/src/issue-text.mts', 'packages/shared/src/prose.mts', 'packages/watcher/src/merge-checks.mts', 'packages/config/src/merge.mts', 'packages/watcher/src/ready.mts', 'packages/shared/src/precheck.mts', 'packages/shared/src/thread.mts', 'packages/shared/src/git.mts', 'packages/config/src/grade.mts', 'packages/config/src/hook-config.mts', 'packages/guard/src/action-log.mts', 'packages/shared/src/ranks.mts', 'packages/watcher/src/log-tail.mts', 'packages/contracts/src/model.mts', 'packages/providers/src/model/registry.mts', 'packages/providers/src/session/pinned-env.mts', 'packages/providers/src/session/worker-env.mts', 'packages/contracts/src/tracker.mts', 'packages/providers/src/tracker/github/repository.mts', 'packages/providers/src/tracker/github/app.mts', 'packages/tracker-gitlab/src/repository.mts', 'packages/tracker-gitea/src/repository.mts', 'packages/tracker-azure/src/repository.mts', 'packages/providers/src/session/plain.mts', 'packages/providers/src/session/worker-files.mts']), 'cli/src/atomic.mts'];
+  const others = plugin(['packages/shared/src/order.mts', 'packages/shared/src/metrics.mts', 'packages/shared/src/log.mts', 'packages/config/src/model-pick.mts', 'packages/config/src/account-usage.mts', 'packages/hosts/src/agent/claude.mts', 'packages/providers/src/accounts/cswap.mts', 'packages/providers/src/tracker/issue.mts', 'packages/providers/src/tracker/github/issues.mts', 'packages/providers/src/sandbox/srt.mts', 'packages/providers/src/notify/ntfy.mts', 'packages/providers/src/batch/colab.mts', 'packages/providers/src/model/openrouter.mts', 'packages/providers/src/tracker/repository-events.mts']);
   for (const file of [...owners, ...others]) assert.ok(existsSync(new URL(`../../${file}`, import.meta.url)), file);
   assert.deepEqual(ownerOnly(policy, [...others, ...owners], []), owners);
 });
@@ -1654,7 +1654,7 @@ test('cli: update keeps the watcher on a refused config, and names the refused k
 function builtPlugin(folder, watcher, whole = true) {
   for (const part of ['core', 'watcher']) mkdirSync(join(folder, part), { recursive: true });
   writeFileSync(join(folder, 'core', 'config.mts'), "console.log('{}');\n");
-  writeFileSync(join(folder, 'files.json'), JSON.stringify(['core/config.mts', 'watcher/cedarloom.mts']));
+  writeFileSync(join(folder, 'files.json'), JSON.stringify(['packages/config/src/config.mts', 'packages/watcher/src/cedarloom.mts']));
   if (whole) writeFileSync(join(folder, 'watcher', 'cedarloom.mts'), watcher);
   else rmSync(join(folder, 'watcher', 'cedarloom.mts'), { force: true });
 }
@@ -3282,7 +3282,7 @@ test('cli: handback retaken: a handback whose take is released and taken again w
   const s = handedBack();
   const run = '00000000-0000-4000-8000-000000000007.take';
   const core = (file) => JSON.stringify(new URL(`../../plugins/cedarloom/core/${file}`, import.meta.url).href);
-  const watcher = fileURLToPath(new URL('../../plugins/cedarloom/watcher/cedarloom.mts', import.meta.url));
+  const watcher = fileURLToPath(new URL('../../packages/watcher/src/cedarloom.mts', import.meta.url));
   // The push's ssh first releases the take, as a cancel does, and takes the task again, once.
   const retake = join(s.home, 'retake.mjs');
   writeFileSync(retake, `import { readJournal, reduceRun, releaseClaim } from ${core('journal.mts')};

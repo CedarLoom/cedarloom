@@ -9,7 +9,7 @@ import {
   resolveStepSkill,
   SkillNotFoundError,
   SkillResolutionError,
-} from '../core/skill-resolve.mts';
+} from '../src/skill-resolve.mts';
 
 function makeRoot(t) {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-skill-res-'));

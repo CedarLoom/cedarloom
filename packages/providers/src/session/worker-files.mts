@@ -2,21 +2,21 @@
 // pull request fields of a flow run, and the paths a job keeps out of git.
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parseQuestion, type Question } from '../../core/question.mts';
-import { originMatch } from '../../core/registry.mts';
-import { VERDICTS } from '../../core/verdict.mts';
-import { checkFiled, GATE_LOG, GATE_RUN, POINT_FILES } from '../../core/run-files.mts';
-import { sameRepo } from '../../shared/repository.mts';
+import { parseQuestion, type Question } from '@cedarloom/shared/question';
+import { originMatch } from '../registry.mts';
+import { VERDICTS } from '@cedarloom/config/verdict';
+import { checkFiled, GATE_LOG, GATE_RUN, POINT_FILES } from '@cedarloom/shared/run-files';
+import { sameRepo } from '@cedarloom/shared/repository';
 
 // rerun: why a red fix's build worker found no cause in the code, asking the watcher to rerun the failed runs; drafts: the watcher's weekly
-// analysis's issue drafts (watcher/analyze.mts checks each) or the plan items of a scheduled maintain run or a builtin/maintain flow
+// analysis's issue drafts (packages/watcher/src/analyze.mts checks each) or the plan items of a scheduled maintain run or a builtin/maintain flow
 // run's step (schedules.mts fileRunPlan), only where the file holds them.
 export type Result = { pr: string | null; summary: string | null; followUps: string[]; question: Question | null; default: string | null; done: string | null; reason: string | null; rerun: string | null; drafts?: unknown[]; selectedIndex?: number; filed?: number[] };
 
 export const RESULT = '.cedarloom/result.json';
-// The title and fields of a flow run's pull request, which its build or fix step's worker writes (watcher/flow-runner.mts).
+// The title and fields of a flow run's pull request, which its build or fix step's worker writes (packages/watcher/src/flow-runner.mts).
 export const PR_FIELDS = '.cedarloom/pull-request.json';
-// The shared draft a flow run passes between agent steps (watcher/flow-runner.mts).
+// The shared draft a flow run passes between agent steps (packages/watcher/src/flow-runner.mts).
 export const FLOW_DRAFT = '.cedarloom/draft.json';
 // The URL of a pull request of the repository origin names, from its number or its URL; a URL of another repository or path is refused.
 // shortcut: origin is read at status time and a worker can rewrite it, so this holds for an honest worker only; record the

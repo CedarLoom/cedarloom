@@ -1,11 +1,11 @@
-// GitHub's reader of the repository events of the trigger event catalog (core/trigger-events.mts): pull request, release, CI and push
+// GitHub's reader of the repository events of the trigger event catalog (packages/contracts/src/trigger-events.mts): pull request, release, CI and push
 // events. Each read is one REST call by a conditional request, which GitHub's rate limit does not count when it answers 304, but for
 // pr.reviewed, one more per pull request updated since the cursor (at most REVIEWED_PRS), and branch.pushed, one per branch. The
-// check and conflict events read the open pull request list in one GraphQL call (providers/tracker/repository-events.mts). Each newest-first read takes its first
-// page, as the issue events do (providers/tracker/github/issue-events.mts).
-import { after, anyOf, type EventFilter, type EventMatch, type EventReader } from '../../../core/trigger-events.mts';
+// check and conflict events read the open pull request list in one GraphQL call (packages/providers/src/tracker/repository-events.mts). Each newest-first read takes its first
+// page, as the issue events do (packages/providers/src/tracker/github/issue-events.mts).
+import { after, anyOf, type EventFilter, type EventMatch, type EventReader } from '@cedarloom/contracts/trigger-events';
 import { issueEvents, type Read } from './issue-events.mts';
-import type { RepositoryProvider } from '../contract.mts';
+import type { RepositoryProvider } from '@cedarloom/contracts/tracker';
 import { branchOf, pr, type PullItem, type ReleaseItem, repositoryEvents, type RunItem } from '../repository-events.mts';
 
 type RawPull = PullItem & { updated: string };

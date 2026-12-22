@@ -1,7 +1,8 @@
 // The accounts providers' registry (docs/providers/accounts.md#contract): the implementation of each name of contract.mts, and the pick
 // of a worker account through it.
-import type { Agent, AgentUsage } from '../agent/contract.mts';
-import { pickAccountsProvider, type AccountProviderName, type AccountsConfig, type AccountsProvider, type BuiltInAccountsProvider, type PickedAccount, type PickOptions } from './contract.mts';
+import type { Agent } from '@cedarloom/hosts/registry';
+import type { AgentUsage } from '@cedarloom/hosts/agent/contract';
+import { pickAccountsProvider, type AccountProviderName, type AccountsConfig, type AccountsProvider, type BuiltInAccountsProvider, type PickedAccount, type PickOptions } from '@cedarloom/contracts/accounts';
 import { cswap } from './cswap.mts';
 import { extensionAccounts } from './extension.mts';
 import { signedIn } from './signed-in.mts';
@@ -13,7 +14,7 @@ const PROVIDERS: Record<BuiltInAccountsProvider, AccountsProvider> = {
   'signed-in': signedIn,
 };
 
-// The accounts provider name names; extensions/accounts.mts checks an extension's <extension id>/<provider> where it runs.
+// The accounts provider name names; packages/extensions/src/accounts.mts checks an extension's <extension id>/<provider> where it runs.
 export function accountsProvider(name: AccountProviderName): AccountsProvider {
   if (Object.hasOwn(PROVIDERS, name)) return PROVIDERS[name as BuiltInAccountsProvider];
   if (name.includes('/')) return extensionAccounts(name);

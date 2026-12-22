@@ -6,7 +6,7 @@
 // which the config's flow.gates allow per risk class: any round where review is 0, a round past fixRounds, or a recheck the recheck rule
 // leaves out (at blocking, one after a round that fixed no Blocking finding and rejected none, which --blocking-fixed and --rejected say), is refused with exit 2
 // before anything runs. before, which the session runs first, checks the same gates, then runs each flow.points.review.before step
-// (core/point-step.mts) in the checkout with { point, risk, round, base, head, files } (the merge base, HEAD and the changed files): a step
+// (packages/flow/src/point-step.mts) in the checkout with { point, risk, round, base, head, files } (the merge base, HEAD and the changed files): a step
 // that does not pass prints a warning, and at critical stops the call with exit 2. It prints `brief: <file>`, the brief every reviewer gets:
 // the brief with each passing step's text under `## Context from review.before`, written to a new folder below the temp folder, or the
 // brief file itself without such text. run makes a new folder below the temp folder ($TMPDIR), writes the brief and then
@@ -24,7 +24,7 @@
 // review, other than at its usage limit or on a model not offered; exit 2 on a usage error, a round flow.gates refuse, a brief it cannot read, a
 // refused config, a failed diff, or a reviewer whose every candidate the sandbox leaves out (config.mts pickReviewer). The reviewers
 // run in the call's process group: stopping the group stops them.
-// verdict appends one reviewer's verdict on the branch to .cedarloom/verdicts.jsonl in the checkout (core/verdict.mts): void with --void
+// verdict appends one reviewer's verdict on the branch to .cedarloom/verdicts.jsonl in the checkout (packages/config/src/verdict.mts): void with --void
 // (its context compacted), needs-human for a missing rule or uncovered public surface, else fail on any Blocking or Important finding taken, else pass, bound to HEAD, its tree, the merge base of
 // <base> and HEAD, and the hash of the risk class's flow.gates. It keeps the file out of commits by the repository's info/exclude,
 // prints the line, and exits 2 on a usage error, a refused config or a failed git call. The watcher records each line at a job's end.
@@ -40,14 +40,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { gitProgram, program } from '../../../core/git.mts';
-import { agent as providerOf, AGENTS, type Agent } from '../../../providers/agent/contract.mts';
-import { RISKS, type Gate, type PointStep, type Risk } from '../../../core/flow.mts';
-import { appendTo, fileList, gitOut, keptOut, runStep, writePoint, type StepVerdict } from '../../../core/point-step.mts';
-import { openRoutes, readAccounts } from '../../../core/provider-reads.mts';
-import { accountsMap, commandLabel, defaultModel, described, gitEnv, GRADES, listedModels, pickReviewer, Refused, resolveConfig, rowsOn, SANDBOXED_REVIEW, type Reviewer, withEffort } from '../../../core/config.mts';
-import { help } from '../../../core/help.mts';
-import { REVIEWER, ruleHashOf, total, verdictOf, VERDICTS, type Findings } from '../../../core/verdict.mts';
+import { gitProgram, program } from '@cedarloom/shared/git';
+import { agent as providerOf } from '@cedarloom/hosts/agent/contract';
+import { AGENTS, type Agent } from '@cedarloom/hosts/registry';
+import { RISKS, type Risk } from '@cedarloom/shared/ranks';
+import { type Gate, type PointStep } from '@cedarloom/config/flow';
+import { appendTo, fileList, gitOut, keptOut, runStep, writePoint, type StepVerdict } from '@cedarloom/flow/point-step';
+import { openRoutes, readAccounts } from '@cedarloom/config/provider-reads';
+import { accountsMap, commandLabel, defaultModel, described, gitEnv, GRADES, listedModels, pickReviewer, Refused, resolveConfig, rowsOn, SANDBOXED_REVIEW, type Reviewer, withEffort } from '@cedarloom/config/config';
+import { help } from '@cedarloom/shared/help';
+import { REVIEWER, ruleHashOf, total, verdictOf, VERDICTS, type Findings } from '@cedarloom/config/verdict';
 
 const USAGE = 'usage: node review.mts before <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected]\n       node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected] [--agent claude|codex|antigravity|opencode] [--skip <agent>|<candidate>]...\n       node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <blocking>,<important>,<minor> [--raised <blocking>,<important>,<minor>] [--surface <path>]... | --needs-human <reason> | --void)\n       node review.mts findings <base> <reviews file> --risk routine|elevated|critical [--round <n>]';
 // The severities a review.findings raise may take a finding to.

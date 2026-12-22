@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { gitAt, initRepo } from './git-repo.mjs';
+import { gitAt, initRepo } from '../../../packages/shared/test/git-repo.mts';
 
 const script = fileURLToPath(new URL('../skills/workflow/scripts/gate.mts', import.meta.url));
 // Without NODE_TEST_CONTEXT, so a gate's own node --test runs on its own rather than reporting into this run.

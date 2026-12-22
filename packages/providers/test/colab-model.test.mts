@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { down, up } from '../providers/model/colab.mts';
+import { down, up } from '../src/model/colab.mts';
 
 // A fake Colab CLI and ssh: each logs its argv and stdin. colab refuses `new` for the GPUs in FAKE_NO_GPU, and takes 2 seconds for it
 // with FAKE_SLOW_NEW; ssh -N (the tunnel) ends at once, as a tunnel whose port is taken does.
@@ -92,7 +92,7 @@ test('down creates an empty mode-600 key file and up rotates and tightens it on 
 
 test('a down while up is starting the session ends that start, which stops the session it began', async () => {
   const f = fake({ FAKE_SLOW_NEW: '1' });
-  const start = spawn(process.execPath, [fileURLToPath(new URL('../providers/model/colab.mts', import.meta.url)), 'up'], { env: f.env, stdio: 'ignore' });
+  const start = spawn(process.execPath, [fileURLToPath(new URL('../src/model/colab.mts', import.meta.url)), 'up'], { env: f.env, stdio: 'ignore' });
   while (!f.calls().some((c) => c.args[2] === 'new')) await sleep(50);
   assert.deepEqual(await down(f.env), { stopped: null });
   assert.notEqual(start.exitCode ?? (await once(start, 'exit'))[0], 0);

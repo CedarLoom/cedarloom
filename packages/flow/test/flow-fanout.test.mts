@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { FlowValidationError } from '../core/flow.mts';
-import { executeFlow, WorkerLimiter } from '../core/flow-exec.mts';
+import { FlowValidationError } from '@cedarloom/config/flow';
+import { executeFlow, WorkerLimiter } from '../src/flow-exec.mts';
 
 function deferred() {
   let resolve;

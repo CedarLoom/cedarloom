@@ -12,9 +12,10 @@
 // passes cursors in the order of its events.
 import { constants, closeSync, fstatSync, mkdirSync, openSync, readSync } from 'node:fs';
 import { join } from 'node:path';
-import { DEDUP_KEY, readJournal, reduceRun, TRIGGER_NAME, validateRunId } from '../core/journal.mts';
-import { TRACKER_KEY } from '../core/registry.mts';
-import { stateFolder } from '../core/state.mts';
+import { DEDUP_KEY, readJournal, reduceRun, validateRunId } from '@cedarloom/flow/journal';
+import { TRIGGER_NAME } from '@cedarloom/shared/run-files';
+import { TRACKER_KEY } from '@cedarloom/contracts/names';
+import { stateFolder } from '@cedarloom/shared/state';
 import { edited, writeJson } from './common.mts';
 
 // A cursor: where a trigger's reading of its events got to, in the form its event source gives (a time, an event id).

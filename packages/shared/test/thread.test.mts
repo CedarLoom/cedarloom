@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AGENT_LINE, agentPost } from '../core/thread.mts';
+import { AGENT_LINE, agentPost } from '../src/thread.mts';
 
 const posted = (text) => agentPost(text).slice(0, -`\n\n${AGENT_LINE}`.length);
 

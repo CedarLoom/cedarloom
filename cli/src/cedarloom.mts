@@ -308,7 +308,7 @@ async function setupCommand(command: Extract<Command, { name: 'setup' }>) {
   console.log(['warnings:', ...[...warnings, 'On a machine other people use too, run agents in a sandbox or under a separate OS user.'].map((w) => `  ${w}`)].join('\n'));
 }
 
-// The watcher's local issue queue (the plugin's watcher/queue.mts reads it): queue.json in its state folder, a list of
+// The watcher's local issue queue (the plugin's packages/watcher/src/queue.mts reads it): queue.json in its state folder, a list of
 // issues as owner/repo#number or KEY-number, the first to start first. An edit goes through the watcher's queue command, under the lock its own writes take,
 // and prints the queue, which wakes the watcher; without one, the start order.
 function queue(c: Extract<Command, { name: 'queue' | 'queue add' | 'queue move' | 'queue remove' }>) {
@@ -329,7 +329,7 @@ function queue(c: Extract<Command, { name: 'queue' | 'queue add' | 'queue move' 
   if (unreached.length) console.log(`\nQueued, not reached by the last poll (${unreached.length})\n${unreached.map((e, i) => `${i + 1}. ${printable(e)}`).join('\n')}`);
 }
 
-// The batches of the plugin's watcher/batch.mts: what its last read of each repository planned, and the groups started by hand, which a start
+// The batches of the plugin's packages/watcher/src/batch.mts: what its last read of each repository planned, and the groups started by hand, which a start
 // or a drop edits under the watcher's lock and wakes it.
 type Planned = { issues: number[]; risk: string; flow: string; by: string; files: string[] };
 function batch(c: Extract<Command, { name: 'batch' | 'batch start' | 'batch drop' }>) {
@@ -345,7 +345,7 @@ function batch(c: Extract<Command, { name: 'batch' | 'batch start' | 'batch drop
   if (out.hand.length) console.log(`\nStarted by hand (${out.hand.length})\n${out.hand.map((g) => g.map(printable).join(', ')).join('\n')}`);
 }
 
-// A row of order.json, which the watcher writes on each poll (startAll in the plugin's watcher/starts.mts): its starts in the start
+// A row of order.json, which the watcher writes on each poll (startAll in the plugin's packages/watcher/src/starts.mts): its starts in the start
 // order, each held with its reason or null when it started; source queue marks the local queue's entries; issue, a ready start's issue
 // as the queue writes it (owner/repo#12, PROJ-12), else null.
 type StartRow = { class: string; source: string; repo: string; number: number | null; issue: string | null; title: string; priority: string; held: string | null };
@@ -360,7 +360,7 @@ function startOrder(): StartRow[] {
   return rows as StartRow[];
 }
 // An entry of ready.json, which the watcher writes on each read of a repository's ready issues (pollIssues in the plugin's
-// watcher/issues.mts): priority, the cl:p label; size, the body's Size line; labels, its label names; risk, the risk class its body
+// packages/watcher/src/issues.mts): priority, the cl:p label; size, the body's Size line; labels, its label names; risk, the risk class its body
 // names; assignees, the logins it is assigned to; goal, the body's Goal line; done, the first line of each Done when item; blockers, the open issues that block it (`#12`, or
 // `owner/repo#12` in another repository), null where that read read none.
 type ReadyIssue = { number: number; title: string; priority: string | null; size: string | null; labels: string[]; assignees: string[]; risk: string; goal: string | null; done: string[]; blockers: string[] | null };
@@ -389,7 +389,7 @@ const startTable = (rows: StartRow[]) => table(['#', 'CLASS', 'SOURCE', 'PRIORIT
 
 const shown = (value: unknown) => (value === null || value === undefined ? 'never' : String(value));
 
-// The counts status writes and the plugin's watcher/status-line.mts prints, in the watcher's state folder.
+// The counts status writes and the plugin's packages/watcher/src/status-line.mts prints, in the watcher's state folder.
 const statusFile = () => join(stateFolder(), 'status-line.json');
 // The status line refreshes older counts, so a waiting step shows within minutes and no render reads the host.
 const STATUS_TTL = 5 * 60_000;
@@ -438,7 +438,7 @@ function storedLine(): boolean {
   return true;
 }
 
-// The watcher script's resources: the plugin's watcher/resources.mts Resources; the CLI imports no plugin code.
+// The watcher script's resources: the plugin's packages/watcher/src/resources.mts Resources; the CLI imports no plugin code.
 type Use = { rssBytes: number; cpuPercent: number; processes: number };
 type Resources = {
   machine: { totalBytes: number; usedBytes: number; compressedBytes: number | null; freeBytes?: number; pressure: string | null; load: number; cores: number };
@@ -1178,7 +1178,7 @@ async function watchList(json: boolean) {
   const width = Math.max(0, ...repos.map((r) => r.repo.length));
   for (const r of repos) console.log(`${r.repo.padEnd(width)}  merge ${r.merge ? 'on' : 'off'}${r.paused ? '  paused' : ''}`);
 }
-// owner.json, which the watcher writes as it labels a pull request needs-human (ownerLabel in the plugin's watcher/common.mts): by
+// owner.json, which the watcher writes as it labels a pull request needs-human (ownerLabel in the plugin's packages/watcher/src/common.mts): by
 // owner/repo#n in lower case, the line it logged for it and, for a worker it stopped past its usage cap, that cap's metric, else null.
 type Owned = { reason: string; cap: string | null };
 function ownerReasons(): Map<string, Owned> {
@@ -1264,19 +1264,19 @@ function printImprovements(r: Improvements) {
   console.log(`\nissues: ${r.counts.open} open, ${r.counts.closed} closed`);
 }
 
-// The follow-up comment the watcher posts and counts (countLine and COUNT in the plugin's watcher/watch.mts).
+// The follow-up comment the watcher posts and counts (countLine and COUNT in the plugin's packages/watcher/src/watch.mts).
 const FOLLOW_UP = /^CedarLoom follow-up \d+ of \d+\b/;
 // The state of a pull request head's checks: none, success (allGreen), failure where a run ended not green, else pending.
 // shortcut: an older failed run of a check that runs again reads as failure; pick the newest run of each, as allGreen does, if that misleads.
-// A login as the plugin's watcher compares it (authorLogin in its core/precheck.mts): an app's app/<slug> is <slug>[bot], any case.
+// A login as the plugin's watcher compares it (authorLogin in its packages/shared/src/precheck.mts): an app's app/<slug> is <slug>[bot], any case.
 const loginKey = (login: string) => login.replace(/^app\/(.+)$/i, '$1[bot]').toLowerCase();
 // The checks of a review bot (reviewBots.logins), which the watcher never waits on: a check outside a workflow that one of them wrote.
 const isBotCheck = (bots: string[]) => (c: PrCheck) => !c.workflow && !!c.by && bots.some((b) => loginKey(b) === loginKey(c.by!));
 const checksState = (checks: PrCheck[]) => (!checks.length ? 'none' : allGreen(checks) ? 'success' : checks.some((c) => c.state === 'completed' && !GOOD.includes(c.conclusion ?? '')) ? 'failure' : 'pending');
-// A scope's use against its limits after the watcher's last poll (Scope in the plugin's shared/order.mts): the host has no maxWorkers there.
+// A scope's use against its limits after the watcher's last poll (Scope in the plugin's packages/shared/src/order.mts): the host has no maxWorkers there.
 type Scope = { name: string; maxWorkers?: number; maxOpenPullRequests: number; workers: number; open: number; starting: number };
 type Overview = Awaited<ReturnType<typeof overview>>;
-// The causes a task waits for, as the plugin's watcher/tasks.mts gives them (docs/monitor.md#task-records).
+// The causes a task waits for, as the plugin's packages/watcher/src/tasks.mts gives them (docs/monitor.md#task-records).
 const CAUSES = ['queue', 'owner', 'ci', 'limit'] as const;
 type TaskWaitCause = (typeof CAUSES)[number];
 
@@ -1403,7 +1403,7 @@ async function overview(since: number) {
   }).sort((a, b) => a.repo.localeCompare(b.repo) || a.number - b.number);
   const merged = repos.flatMap((repo, k) => (value(mergedRead[k], `${repo}: merged pull requests`) ?? []).filter((p) => p.closedAt !== null && Date.parse(p.closedAt) >= Date.parse(from))
     .map((p) => ({ repo, number: p.number, title: p.title, url: p.url, mergedAt: p.closedAt! }))).sort((a, b) => b.mergedAt.localeCompare(a.mergedAt));
-  // The hours per wait cause of the tasks that ended within since, from the plugin's watcher/tasks.mts; tasks it cannot list warn and leave null.
+  // The hours per wait cause of the tasks that ended within since, from the plugin's packages/watcher/src/tasks.mts; tasks it cannot list warn and leave null.
   let waits: Record<TaskWaitCause, number> | null = null;
   const listed = run(process.execPath, [pluginScript('watcher', 'tasks.mts'), '--json', '--since', from], { maxBuffer: 2 ** 30 });
   try {
@@ -1483,7 +1483,7 @@ function usageReport(c: Extract<Command, { name: 'report' }>) {
 
 type UsageWindow = { pct: number; resetsAt: string | null };
 type UsageDoc = { agents: { agent: string; readAt: string; accounts: { account: number; fiveHour: UsageWindow; sevenDay: UsageWindow; lines: { fiveHour: number; weekly: number; from: string } }[] }[] };
-// The plugin's watcher/usage-report.mts: its JSON, or one row per account.
+// The plugin's packages/watcher/src/usage-report.mts: its JSON, or one row per account.
 function usageCommand(json: boolean) {
   const out = run(process.execPath, [pluginScript('watcher', 'usage-report.mts')]);
   if (out.status !== 0) throw new Error(out.stderr || 'the usage report failed');
@@ -1496,7 +1496,7 @@ function usageCommand(json: boolean) {
 }
 
 type AccountsDoc = { agents: { agent: string; provider: string; state: 'read' | 'unknown'; why?: string; accounts: { id: string; active: boolean; disabled: boolean; status: string; readAt: string | null; fiveHour: UsageWindow | null; sevenDay: UsageWindow | null; models: Record<string, { fiveHour: UsageWindow | null; sevenDay: UsageWindow | null }>; lines: { fiveHour: number; weekly: number; from: string } }[] }[] };
-// The plugin's watcher/accounts-report.mts: its JSON, or one row per account with its model windows below it, then each agent that
+// The plugin's packages/watcher/src/accounts-report.mts: its JSON, or one row per account with its model windows below it, then each agent that
 // shows no account and why.
 function accountsCommand(json: boolean) {
   const out = run(process.execPath, [pluginScript('watcher', 'accounts-report.mts')]);
@@ -1516,7 +1516,7 @@ function accountsCommand(json: boolean) {
 }
 
 type Marks = { marks: { id: string; state: 'seen' | 'resolved'; at: string }[] };
-// The owner's attention marks, or an edit of them, through the plugin's watcher/cedarloom.mts: its JSON, or a row per mark or the edit.
+// The owner's attention marks, or an edit of them, through the plugin's packages/watcher/src/cedarloom.mts: its JSON, or a row per mark or the edit.
 function attention({ verb, ids, json }: Extract<Command, { name: 'attention' }>) {
   const { marks } = watcher<Marks>('attention', verb, ...ids);
   if (json) return console.log(JSON.stringify({ marks }, null, 2));
@@ -1525,7 +1525,7 @@ function attention({ verb, ids, json }: Extract<Command, { name: 'attention' }>)
   console.log(table(['ID', 'STATE', 'SET'], marks.map((m) => [m.id, m.state, m.at]), 0));
 }
 
-// The owner's model overrides (the plugin's watcher/overrides.mts): set and clear go through the watcher's model command, which checks
+// The owner's model overrides (the plugin's packages/watcher/src/overrides.mts): set and clear go through the watcher's model command, which checks
 // them against the issue's risk class and writes overrides.json under its lock, then wake the watcher.
 type Overrides = { overrides: Record<string, { from: 'cli' | 'app'; at: string; until?: string; texts: string[] }>; grades: Record<string, unknown> };
 function model({ verb, issue, texts, app, json, expect, until }: Extract<Command, { name: 'model' }>) {

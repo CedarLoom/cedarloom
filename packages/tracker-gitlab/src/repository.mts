@@ -2,15 +2,15 @@
 // URL, else gitlab.com. A repository is group/project (GITLAB_NAME): a project in a subgroup is not read. Experimental: it keeps the
 // contract against the responses GitLab's API docs record (test/fixtures/gitlab/, https://docs.gitlab.com/api/rest/).
 // shortcut: REST reads one merge request, pipeline or commit at a time, without conditional requests; move the polled reads to GraphQL before GitLab leaves experimental.
-import { executable } from '../../../core/git.mts';
-import { gitlabBase, gitlabOrigin, GITLAB_NAME } from '../../../core/origins.mts';
-import { validLogin } from '../../../core/precheck.mts';
-import { AGENT_LINE } from '../../../core/thread.mts';
-import { SEVERITIES } from '../../../shared/order.mts';
-import type { AlertKind, Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from '../contract.mts';
-import { mayBeNamed, noRules } from '../contract.mts';
-import { PER_POLL, type PullEventItem, type PullEventKind, repositoryEvents } from '../repository-events.mts';
-import { httpError } from '../http.mts';
+import { executable } from '@cedarloom/shared/git';
+import { gitlabBase, gitlabOrigin, GITLAB_NAME } from '@cedarloom/contracts/origins';
+import { validLogin } from '@cedarloom/shared/precheck';
+import { AGENT_LINE } from '@cedarloom/shared/thread';
+import { SEVERITIES } from '@cedarloom/shared/order';
+import type { AlertKind, Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from '@cedarloom/contracts/tracker';
+import { mayBeNamed, noRules } from '@cedarloom/contracts/tracker';
+import { PER_POLL, type PullEventItem, type PullEventKind, repositoryEvents } from '@cedarloom/providers/tracker/repository-events';
+import { httpError } from '@cedarloom/providers/tracker/http';
 
 type User = { id: number; username: string; bot?: boolean };
 type Member = { username: string; state: string; access_level: number };

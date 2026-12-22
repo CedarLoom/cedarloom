@@ -10,11 +10,13 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { program } from '../../../core/git.mts';
-import { AGENTS, agent, rank, type Agent } from '../../../providers/agent/contract.mts';
-import { cswapRoom } from '../../../providers/accounts/registry.mts';
-import { GRADES, listedModels, resolveConfig, withEffort } from '../../../core/config.mts';
-import { help } from '../../../core/help.mts';
+import { program } from '@cedarloom/shared/git';
+import { AGENTS, type Agent } from '@cedarloom/hosts/registry';
+import { agent } from '@cedarloom/hosts/agent/contract';
+import { rank } from '@cedarloom/hosts/claude';
+import { cswapRoom } from '@cedarloom/providers/accounts/registry';
+import { GRADES, listedModels, resolveConfig, withEffort } from '@cedarloom/config/config';
+import { help } from '@cedarloom/shared/help';
 
 // size and bench: a build candidate for the issues of one size, with the bench run that chose it.
 type Candidate = { agent: string; model: string; effort?: string; size?: string; bench?: string };

@@ -1,5 +1,5 @@
 // The scorer file (docs/plugins/scorers.md): reads one scorer's front matter and rubric, as the judge loads it.
-import { FRONT_MATTER, readFrontMatter, type FrontMatter } from '../core/front-matter.mts';
+import { FRONT_MATTER, readFrontMatter, type FrontMatter } from '@cedarloom/shared/front-matter';
 
 type Finding = { rule: string; file: string; line: number | null; message: string };
 const error = (rule: string, file: string, line: number | null, message: string): Finding => ({ rule, file, line, message });
