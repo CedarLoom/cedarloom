@@ -20,6 +20,27 @@ const effortOptions = (current: string | null) => {
   ];
 };
 
+/** The effort of a candidate or a grade: none, the known levels and the current one where it is another. */
+export const EffortSelect = ({
+  value,
+  disabled,
+  change,
+}: {
+  value: string | null;
+  disabled: boolean;
+  change: (effort: string | null) => void;
+}): ReactNode => (
+  <NativeSelect
+    label={text('ui.agents.effort')}
+    size="xs"
+    w={115}
+    disabled={disabled}
+    data={effortOptions(value)}
+    value={value ?? ''}
+    onChange={(event) => change(event.currentTarget.value || null)}
+  />
+);
+
 // Reorder and remove buttons for one candidate row.
 const OrderButtons = ({
   index,
@@ -122,6 +143,8 @@ interface CandidateRowProps {
   update: (next: CandidateItem) => void;
   move: (to: number) => void;
   remove: () => void;
+  /** The only candidate the value takes: no position and no order buttons. */
+  only: boolean;
 }
 
 // Candidate row: position, agent select, model input, effort select and order controls.
@@ -136,13 +159,16 @@ const CandidateRow = ({
   update,
   move,
   remove,
+  only,
 }: CandidateRowProps): ReactNode => {
   const agentOptions = agents.includes(candidate.agent) ? agents : [...agents, candidate.agent];
   return (
     <Group gap="xs" align="flex-end" wrap="wrap">
-      <Text size="sm" c="dimmed" pb={6} w={24}>
-        {`${index + 1}.`}
-      </Text>
+      {!only && (
+        <Text size="sm" c="dimmed" pb={6} w={24}>
+          {`${index + 1}.`}
+        </Text>
+      )}
       <NativeSelect
         label={text('ui.agents.agent')}
         size="xs"
@@ -159,18 +185,12 @@ const CandidateRow = ({
         disabled={disabled}
         change={(model) => update({ ...candidate, model })}
       />
-      <NativeSelect
-        label={text('ui.agents.effort')}
-        size="xs"
-        w={115}
+      <EffortSelect
         disabled={disabled}
-        data={effortOptions(candidate.effort)}
-        value={candidate.effort ?? ''}
-        onChange={(event) =>
-          update({ ...candidate, effort: event.currentTarget.value === '' ? null : event.currentTarget.value })
-        }
+        value={candidate.effort}
+        change={(effort) => update({ ...candidate, effort })}
       />
-      <OrderButtons index={index} total={total} disabled={disabled} move={move} remove={remove} />
+      {!only && <OrderButtons index={index} total={total} disabled={disabled} move={move} remove={remove} />}
     </Group>
   );
 };
@@ -182,6 +202,7 @@ interface CandidateListProps {
   knownModels: Record<string, readonly string[]>;
   disabled: boolean;
   onChange: (next: CandidateItem[]) => void;
+  only?: boolean;
 }
 
 /** Ordered list of editable model role candidates with agent, model, effort and reorder/remove controls. */
@@ -192,6 +213,7 @@ export const CandidateList = ({
   knownModels,
   disabled,
   onChange,
+  only = false,
 }: CandidateListProps): ReactNode => (
   <Stack gap="xs">
     {candidates.map((candidate, index) => (
@@ -204,6 +226,7 @@ export const CandidateList = ({
         agents={agents}
         knownModels={knownModels}
         disabled={disabled}
+        only={only}
         update={(next) => onChange(candidates.map((one, at) => (at === index ? next : one)))}
         move={(to) => onChange(reorderCandidates(candidates, index, to))}
         remove={() => onChange(removeCandidate(candidates, index))}

@@ -53,22 +53,99 @@
     "ui.again": ["Try again"],
     "ui.agents.add-agent": ["Add agent"],
     "ui.agents.agent": ["Agent"],
-    "ui.agents.command-reviewer": ["Command reviewer (read-only)"],
+    "ui.agents.default": ["Default: ", ["value"]],
+    "ui.agents.default-derived": ["Default: follows Review"],
+    "ui.agents.default-shipped": ["Default: CedarLoom's shipped model, shown here while no config sets the role"],
     "ui.agents.effort": ["Effort"],
-    "ui.agents.intro": [
-      "Edit each model role's agents, order, models and effort. Changes write through cedarloom config set to the config layer you pick."
+    "ui.agents.effort-up-to": ["(effort up to ", ["effort"], ")"],
+    "ui.agents.form": [
+      [
+        "form",
+        "select",
+        {
+          "unset": ["Not set"],
+          "models": ["Models"],
+          "reviewers": ["Reviewers"],
+          "grade": ["Grade"],
+          "classes": ["By risk class"],
+          "wait": ["Wait"],
+          "one": ["One model"],
+          "other": [["form"]]
+        }
+      ]
     ],
+    "ui.agents.form-of": [["risk"], " work"],
+    "ui.agents.grade": ["Grade"],
+    "ui.agents.grade-effort": [["grade"], ", effort ", ["effort"]],
+    "ui.agents.here": ["In the ", ["scope"], " config"],
+    "ui.agents.intro": [
+      "What each model role runs, and what a config layer sets for it. Only this tab edits models; a save writes through cedarloom config set to the layer you pick."
+    ],
+    "ui.agents.kept": ["A reviewer without fields here stays as written. Change it with:"],
     "ui.agents.layer": ["Set by ", ["layer"]],
     "ui.agents.model": ["Model"],
     "ui.agents.move-down": ["Move down"],
     "ui.agents.move-up": ["Move up"],
     "ui.agents.order-hint": ["First agent runs first."],
+    "ui.agents.read-only": ["The editor cannot show all of this value, so it stays as it is. Change it with:"],
     "ui.agents.remove-agent": ["Remove"],
+    "ui.agents.remove-value": ["Remove from this config"],
     "ui.agents.reset": ["Reset"],
-    "ui.agents.role-saved": ["Saved ", ["role"], " in the ", ["scope"], " config."],
+    "ui.agents.reviewer": ["Reviewer ", ["position"]],
+    "ui.agents.risk": [
+      [
+        "risk",
+        "select",
+        { "routine": ["Routine"], "elevated": ["Elevated"], "critical": ["Critical"], "other": [["risk"]] }
+      ]
+    ],
+    "ui.agents.role-about": [
+      [
+        "role",
+        "select",
+        {
+          "build": ["Sessions CedarLoom starts to build, such as workers. A session you start runs on your model."],
+          "review": ["Reviewers of a change. Your user config replaces the default; the other layers add reviewers."],
+          "verify": ["Rechecks and verifiers. Unset, it follows Review."],
+          "light": ["Research tasks."],
+          "judge": ["Scores jobs against the rubric scorers."],
+          "improve": ["The improvement step of the kaizen skill."],
+          "analyze": ["The watcher's weekly analysis."],
+          "fableFallback": ["What runs when every account's Fable bucket is full."],
+          "other": [["role"]]
+        }
+      ]
+    ],
+    "ui.agents.role-name": [
+      [
+        "role",
+        "select",
+        {
+          "build": ["Build"],
+          "review": ["Review"],
+          "verify": ["Verify"],
+          "light": ["Light tasks"],
+          "judge": ["Judge"],
+          "improve": ["Improve"],
+          "analyze": ["Analyze"],
+          "fableFallback": ["Fable fallback"],
+          "other": [["role"]]
+        }
+      ]
+    ],
+    "ui.agents.role-saved": [
+      [
+        "removed",
+        "select",
+        {
+          "true": ["Removed ", ["role"], " from the ", ["scope"], " config."],
+          "other": ["Saved ", ["role"], " in the ", ["scope"], " config."]
+        }
+      ]
+    ],
     "ui.agents.scopes": ["Config layer to write"],
     "ui.agents.section": ["Model roles"],
-    "ui.agents.verifier": ["Derived from the build role; edit build to change it."],
+    "ui.agents.waits": ["Waits for the bucket to refill"],
     "ui.artifacts.download": ["Download ", ["name"]],
     "ui.artifacts.open": ["Open"],
     "ui.artifacts.size": [["unit", "select", { "bytes": [["amount"], " B"], "other": [["amount"], " KiB"] }]],

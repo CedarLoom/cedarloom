@@ -2,15 +2,14 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   addCandidate,
-  AgentRoleEdit,
   agentScopeRefusal,
   agentSetupOf,
   ConfigShow,
-  formatCandidates,
   removeCandidate,
   reorderCandidates,
   roleAllowedInProject,
 } from './agents.ts';
+import { choiceValid, formsOf, switchedChoice, type ModelChoice } from './model-choice.ts';
 
 const fixture = (name: string): ConfigShow =>
   ConfigShow.parse(JSON.parse(readFileSync(new URL(`../../use-cases/src/fixtures/${name}`, import.meta.url), 'utf8')));
@@ -63,14 +62,6 @@ describe('agents role order', () => {
     expect(removeCandidate(candidates, 1).map(({ agent }) => agent)).toEqual(['claude', 'antigravity']);
     expect(removeCandidate(candidates.slice(0, 1), 0)).toEqual(candidates.slice(0, 1));
   });
-
-  it('formats candidates for cedarloom config set without null effort keys', () => {
-    expect(formatCandidates(candidates)).toEqual([
-      { agent: 'claude', model: 'opus', effort: 'high' },
-      { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' },
-      { agent: 'antigravity', model: 'gemini-4-neon-high' },
-    ]);
-  });
 });
 
 describe('agents layer pick', () => {
@@ -94,15 +85,29 @@ describe('agents layer pick', () => {
   });
 });
 
-describe('agents role edit', () => {
-  it('validates role edit payloads', () => {
-    expect(
-      AgentRoleEdit.safeParse({
-        role: 'build',
-        scope: 'user',
-        candidates: [{ agent: 'claude', model: 'opus', effort: 'high' }],
-      }).success,
-    ).toBe(true);
-    expect(AgentRoleEdit.safeParse({ role: 'build', scope: 'user', candidates: [] }).success).toBe(false);
+describe('a model choice in another form', () => {
+  const opus = { agent: 'claude', model: 'opus', effort: 'high' };
+  const start = { grade: 'standard' as const, candidates: [opus] };
+  const single: ModelChoice = { form: 'models', candidates: [opus] };
+
+  it('starts each class with the one value, and one value with the critical class one', () => {
+    const classes = switchedChoice('build', single, 'classes', start);
+    expect(classes).toEqual({ form: 'classes', classes: { routine: single, elevated: single, critical: single } });
+    expect(switchedChoice('build', classes, 'models', start)).toEqual(single);
+    expect(switchedChoice('build', classes, 'grade', start)).toEqual({
+      form: 'grade',
+      grade: 'standard',
+      effort: null,
+    });
+    expect(switchedChoice('fableFallback', { form: 'wait' }, 'models', start)).toEqual(single);
+    expect(formsOf('fableFallback')).toEqual(['wait', 'models']);
+    expect(formsOf('review', true)).toEqual(['reviewers', 'grade']);
+  });
+
+  it('is not saved while it sets nothing or names no model', () => {
+    const unset = { form: 'unset' as const };
+    expect(choiceValid({ form: 'classes', classes: { routine: unset, elevated: unset, critical: unset } })).toBe(false);
+    expect(choiceValid({ form: 'models', candidates: [{ ...opus, model: ' ' }] })).toBe(false);
+    expect(choiceValid({ form: 'reviewers', reviewers: [{ kept: 'codex review' }] })).toBe(true);
   });
 });

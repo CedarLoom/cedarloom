@@ -1,5 +1,4 @@
 import {
-  AgentRoleEdit,
   AgentSetup,
   AttentionThresholds,
   Inventory,
@@ -106,7 +105,6 @@ import { ERRORS } from './api.ts';
 export const BODIES = {
   config: ConfigCompare.meta({ id: 'ConfigCompare' }),
   agents: AgentSetup.meta({ id: 'AgentSetup' }),
-  agentRole: AgentRoleEdit.meta({ id: 'AgentRoleEdit' }),
   thresholds: AttentionThresholds.meta({ id: 'AttentionThresholds' }),
   inventory: Inventory.meta({ id: 'Inventory' }),
   steps: OwnerStepsResult.meta({ id: 'OwnerSteps' }),

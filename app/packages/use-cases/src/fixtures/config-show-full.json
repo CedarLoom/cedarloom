@@ -202,7 +202,61 @@
         ],
         "layer": "default"
       }
-    ]
+    ],
+    "levels": {
+      "build": {
+        "routine": {
+          "grade": "standard",
+          "effort": { "low": "medium", "high": "high" },
+          "candidates": [{ "agent": "claude", "model": "sonnet", "effort": "medium" }],
+          "layer": "default",
+          "byRisk": true
+        },
+        "elevated": {
+          "grade": "standard",
+          "effort": { "low": "medium", "high": "high" },
+          "candidates": [{ "agent": "claude", "model": "sonnet", "effort": "medium" }],
+          "layer": "default",
+          "byRisk": true
+        },
+        "critical": {
+          "candidates": [
+            { "agent": "claude", "model": "opus", "effort": "high" },
+            { "agent": "antigravity", "model": "gemini-4-neon-high" }
+          ],
+          "layer": "user"
+        }
+      },
+      "review": {
+        "routine": [
+          {
+            "grade": "frontier",
+            "candidates": [{ "agent": "claude", "model": "opus", "effort": "high" }],
+            "layer": "default"
+          }
+        ],
+        "elevated": [
+          {
+            "grade": "frontier",
+            "candidates": [{ "agent": "claude", "model": "opus", "effort": "high" }],
+            "layer": "default"
+          }
+        ],
+        "critical": [
+          {
+            "grade": "frontier",
+            "candidates": [{ "agent": "claude", "model": "opus", "effort": "high" }],
+            "layer": "default"
+          }
+        ]
+      },
+      "verify": {
+        "routine": { "candidates": [{ "agent": "claude", "model": "opus", "effort": "high" }], "layer": "default" },
+        "elevated": { "candidates": [{ "agent": "claude", "model": "opus", "effort": "high" }], "layer": "default" },
+        "critical": { "candidates": [{ "agent": "claude", "model": "opus", "effort": "high" }], "layer": "default" }
+      }
+    },
+    "fableFallback": "wait"
   },
   "verifier": {
     "agent": "claude",

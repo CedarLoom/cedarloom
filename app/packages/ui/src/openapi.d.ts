@@ -260,66 +260,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/agents/role': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: {
-      parameters: {
-        query?: {
-          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
-          clone?: string;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          'application/json': components['schemas']['AgentRoleEditInput'];
-        };
-      };
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['AgentSetup'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/api/triggers': {
     parameters: {
       query?: never;
@@ -6155,36 +6095,28 @@ export interface components {
       knownModels: {
         [key: string]: string[];
       };
-      roles: {
+      inEffect: {
         /** @enum {string} */
-        role: 'build' | 'light' | 'review' | 'judge' | 'improve' | 'analyze';
-        reviewer: number | null;
-        candidates: {
-          agent: string;
-          model: string;
-          effort: string | null;
+        role: 'build' | 'review' | 'verify' | 'light' | 'judge' | 'improve' | 'analyze';
+        risk: ('routine' | 'elevated' | 'critical') | null;
+        models: {
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          grade: string | null;
+          effortTo: string | null;
+          candidates: {
+            agent: string;
+            model: string;
+            effort: string | null;
+          }[];
+          command: string | null;
         }[];
-        command: string | null;
-        /** @enum {string} */
-        layer: 'default' | 'user' | 'owner' | 'local' | 'project';
       }[];
-      verifier: {
+      fableFallback: {
         agent: string;
         model: string;
         effort: string | null;
-      };
-    };
-    AgentRoleEditInput: {
-      /** @enum {string} */
-      role: 'build' | 'light' | 'review' | 'judge' | 'improve' | 'analyze';
-      reviewer?: number | null;
-      /** @enum {string} */
-      scope: 'user' | 'owner' | 'local' | 'project';
-      candidates: {
-        agent: string;
-        model: string;
-        effort: string | null;
-      }[];
+      } | null;
     };
     AttentionThresholdsInput: {
       stalePollMinutes: number;
@@ -9870,36 +9802,28 @@ export interface components {
       knownModels: {
         [key: string]: string[];
       };
-      roles: {
+      inEffect: {
         /** @enum {string} */
-        role: 'build' | 'light' | 'review' | 'judge' | 'improve' | 'analyze';
-        reviewer: number | null;
-        candidates: {
-          agent: string;
-          model: string;
-          effort: string | null;
+        role: 'build' | 'review' | 'verify' | 'light' | 'judge' | 'improve' | 'analyze';
+        risk: ('routine' | 'elevated' | 'critical') | null;
+        models: {
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          grade: string | null;
+          effortTo: string | null;
+          candidates: {
+            agent: string;
+            model: string;
+            effort: string | null;
+          }[];
+          command: string | null;
         }[];
-        command: string | null;
-        /** @enum {string} */
-        layer: 'default' | 'user' | 'owner' | 'local' | 'project';
       }[];
-      verifier: {
+      fableFallback: {
         agent: string;
         model: string;
         effort: string | null;
-      };
-    };
-    AgentRoleEdit: {
-      /** @enum {string} */
-      role: 'build' | 'light' | 'review' | 'judge' | 'improve' | 'analyze';
-      reviewer?: number | null;
-      /** @enum {string} */
-      scope: 'user' | 'owner' | 'local' | 'project';
-      candidates: {
-        agent: string;
-        model: string;
-        effort: string | null;
-      }[];
+      } | null;
     };
     AttentionThresholds: {
       stalePollMinutes: number;

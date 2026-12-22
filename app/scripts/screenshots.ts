@@ -1,5 +1,5 @@
-// Takes a failed e2e run's new screenshots into place from its artifacts `e2e-screenshots-<shard>` and, on the release pull
-// request or a UI change, `e2e-screenshots-firefox-<shard>`: each `-actual.png` and each baseline Playwright wrote because it was missing.
+// Takes a failed e2e run's new screenshots into place from its artifacts `e2e-screenshots-<shard>`: each `-actual.png` and
+// each baseline Playwright wrote because it was missing.
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, globSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
