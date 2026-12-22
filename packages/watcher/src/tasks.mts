@@ -210,6 +210,15 @@ function attributed(jobs: Job[]): Job[] {
   });
 }
 
+type EndedStep = Extract<Event, { event: 'ended' }>;
+// Whether the scan of a later run of e's job, which keeps its start, read e's sessions again: where both ran on one agent in one worktree.
+// Their tokens count in that run alone.
+function readAgain(e: EndedStep, all: EndedStep[]): boolean {
+  const { sessions } = e;
+  if (!continued(e.outcome) || !Array.isArray(sessions) || !sessions.length) return false;
+  return all.some((o) => o.at > e.at && (o.first ?? o.job) === (e.first ?? e.job) && sessions.every((s) => Array.isArray(o.sessions) && o.sessions.includes(s)));
+}
+
 // One record per task (grouped). A job's ended event counts once, its last; a field an older event does not hold is null, so --json prints
 // every key (JSON drops an undefined one).
 export function fold(events: Event[]): Task[] {
@@ -220,7 +229,7 @@ export function fold(events: Event[]): Task[] {
     const es = all.filter((e, i) => i > back || (e.event !== 'queued' && e.event !== 'dequeued'));
     const left = es.every((e) => e.event === 'queued' || e.event === 'dequeued') ? es.findLast((e) => e.event === 'dequeued') : undefined;
     const ended = [...new Map(es.flatMap((e) => (e.event === 'ended' ? [[e.job, e] as const] : []))).values()];
-    const jobs = attributed(ended.map((e): Job => ({ job: e.job, kind: e.kind, start: iso(e.start), end: e.exitAt ?? e.at, outcome: e.outcome, sessionProvider: e.sessionProvider ?? null, agent: e.agent ?? null, model: e.model ?? null, effort: e.effort ?? null, version: e.version ?? null, inventory: e.inventory ?? null, flow: e.flow ?? null, step: e.step ?? e.kind, risk: e.risk ?? null, causes: e.causes ?? (e.kind === 'conflict' ? [{ kind: 'conflict', names: [] }] : []), causedBy: null, reviews: e.reviews ?? [], tokens: Array.isArray(e.tokens) ? e.tokens.map((r) => ({ ...r, ...spentIn(e.kind, e.step ?? e.kind, r) })) : null, calls: e.calls === 'unreadable' ? null : e.calls ?? null, reason: e.reason ?? null, waits: e.waits ?? null, ownerWaits: e.ownerWaits ?? [], roundGate: e.roundGate ?? null })));
+    const jobs = attributed(ended.map((e): Job => ({ job: e.job, kind: e.kind, start: iso(e.start), end: e.exitAt ?? e.at, outcome: e.outcome, sessionProvider: e.sessionProvider ?? null, agent: e.agent ?? null, model: e.model ?? null, effort: e.effort ?? null, version: e.version ?? null, inventory: e.inventory ?? null, flow: e.flow ?? null, step: e.step ?? e.kind, risk: e.risk ?? null, causes: e.causes ?? (e.kind === 'conflict' ? [{ kind: 'conflict', names: [] }] : []), causedBy: null, reviews: e.reviews ?? [], tokens: readAgain(e, ended) ? [] : Array.isArray(e.tokens) ? e.tokens.map((r) => ({ ...r, ...spentIn(e.kind, e.step ?? e.kind, r) })) : null, calls: e.calls === 'unreadable' ? null : e.calls ?? null, reason: e.reason ?? null, waits: e.waits ?? null, ownerWaits: e.ownerWaits ?? [], roundGate: e.roundGate ?? null })));
     const closed = es.findLast((e) => e.event === 'closed');
     const queuedAt = es.find((e) => e.event === 'queued')?.at;
     const claimedAt = es.find((e) => e.event === 'claimed')?.at;

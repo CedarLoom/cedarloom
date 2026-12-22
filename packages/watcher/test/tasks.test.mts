@@ -216,6 +216,19 @@ test('tasks: breakdown: a reviewer subagent inside a build counts as the review 
   assert.deepEqual(b.merged, [{ flow: 'builtin/build', model: 'opus', risk: 'elevated', tasks: 1, reverted: 0, fixedAfter: 0, hours: 3, retries: 0, questions: 0 }]);
 });
 
+test('tasks: breakdown: a run whose sessions the run that continued it read again counts once, and a task without a worker is not unread', () => {
+  const rows = (fresh) => [{ agent: 'claude', model: 'claude-opus-5-5', account: null, subagent: false, reviewer: false, input_tokens: fresh, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }];
+  const end = (issue, job, to, over) => ({ event: 'ended', at: t(to), repo: 'o/r', issue, pr: null, job, kind: 'build', start: t('09:00'), outcome: null, sessionProvider: 'plain', agent: 'claude', ...over });
+  const { tasks, unread, steps } = breakdown(fold([
+    // One worktree: the second scan holds the first run's 1000 too.
+    end(5, 'a', '10:00', { outcome: 'limit', tokens: rows(1000), sessions: ['s1'] }), end(5, 'b', '12:00', { first: 'a', tokens: rows(1500), sessions: ['s1', 's2'] }),
+    // Another agent went on: each scan holds its own run's.
+    end(6, 'c', '10:00', { outcome: 'limit', tokens: rows(200), sessions: ['s3'] }), end(6, 'd', '12:00', { first: 'c', agent: 'codex', tokens: rows(300), sessions: ['s4'] }),
+    { event: 'queued', at: t('09:00'), repo: 'o/r', issue: 7, pr: null },
+  ]));
+  assert.deepEqual([tasks, unread, steps.map((s) => [s.step, s.count, s.fresh.mean])], [2, 0, [['build', 2, 1000]]]);
+});
+
 test('tasks: the causes of a follow-up: a review, red checks before the conflict that rides along, a review bot apart from a person', () => {
   const text = (author) => ({ kind: 'comment', author, association: 'NONE', body: 'x', at: t('10:00'), url: 'u' });
   const f = (over) => ({ n: 1, of: 3, head: 'a', reasons: [], failed: [], texts: [], ...over });

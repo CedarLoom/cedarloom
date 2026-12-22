@@ -202,7 +202,7 @@ Counts miss judgment failures, so a model grades a sample of finished jobs by ru
 
 ### Tokens per step
 
-`cedarloom tasks --breakdown [--json] [--since <time>] [--repo <owner/repo>]... [--risk <class>]` shows where the tokens of the tasks went. It counts a task only when each of its jobs' tokens are known, and says how many it left out. Fresh tokens are input, output and cache writes; all tokens add the cache reads. For each it gives the mean and median per task and the share.
+`cedarloom tasks --breakdown [--json] [--since <time>] [--repo <owner/repo>]... [--risk <class>]` shows where the tokens of the tasks went. It counts a task only when each of its jobs' tokens are known, and says how many it left out. A run that continued on the same agent in the same worktree holds the tokens of the run before it, which has none of its own then. Fresh tokens are input, output and cache writes; all tokens add the cache reads. For each it gives the mean and median per task and the share.
 
 Each token row of a job in a record names the `step` it was spent in and the `role` that spent it:
 

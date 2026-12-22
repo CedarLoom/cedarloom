@@ -63,7 +63,7 @@ function reviewerOf(name: string, rows: StepTokens[]): string {
   return most > 0 && best.length === 1 ? best[0]!.id : name;
 }
 
-// tasks: those counted; unread: those left out, as a job's tokens are unread. rework: the jobs each step's output caused (Job causedBy)
+// tasks: those counted; unread: those left out, as a job's tokens are unread; a task no worker had is in neither. rework: the jobs each step's output caused (Job causedBy)
 // and their tokens, which their own step counts too; by: null for a follow-up that recorded no cause. reviewers: use null for one whose
 // tokens no row holds; raised, rejected and takeRate leave out a verdict without a raised count; takenPer100k: the findings taken per
 // 100,000 fresh tokens of the jobs it gave a verdict in. merged: the merged tasks, those with unread tokens too; hours: the median from
@@ -117,11 +117,11 @@ function mergedOf(tasks: Task[]): Breakdown['merged'] {
 }
 
 export function breakdown(all: Task[]): Breakdown {
-  const known = all.filter(tokensKnown);
+  const worked = all.filter((t) => t.jobs.length > 0), known = worked.filter(tokensKnown);
   const units = known.map((t) => ({ flow: t.flow, rows: t.jobs.flatMap((j) => j.tokens!) }));
   const whole = adding(units.map((u) => sum(u.rows)));
   const flows = [...Map.groupBy(units, (u) => u.flow)].map(([flow, us]) => ({ flow, use: use(us.map((u) => sum(u.rows)), whole) }));
-  return { tasks: known.length, unread: all.length - known.length, flows: heaviest(flows).map(({ flow, use: u }) => ({ flow, ...u })), steps: stepsOf(units), rework: reworkOf(known), reviewers: reviewersOf(known, whole), merged: mergedOf(all) };
+  return { tasks: known.length, unread: worked.length - known.length, flows: heaviest(flows).map(({ flow, use: u }) => ({ flow, ...u })), steps: stepsOf(units), rework: reworkOf(known), reviewers: reviewersOf(known, whole), merged: mergedOf(all) };
 }
 
 // rows as a table, its heads first; none without a row below them.
