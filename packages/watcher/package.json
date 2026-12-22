@@ -5,6 +5,7 @@
   "license": "MIT",
   "type": "module",
   "exports": {
+    "./attention-marks": "./src/attention-marks.mts",
     "./bench-lines": "./src/bench-lines.mts",
     "./bench-suite": "./src/bench-suite.mts",
     "./capacity": "./src/capacity.mts",
