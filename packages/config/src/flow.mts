@@ -11,7 +11,6 @@ export {
   BRANCH_SUCCESS_OUTCOMES,
   TRANSITION_OUTCOMES,
   type TransitionOutcome,
-  type StaticScriptDescriptor,
   STATIC_SCRIPTS,
   type StaticScriptId,
   STATIC_SCRIPT_IDS,
@@ -57,7 +56,6 @@ export { RUN_VARIABLES, STEP_VARIABLE_FIELDS, variableOf, namedOutputs, fillPlac
 export { type ValidateFlowOptions, validateFlowTemplate, type FlowChain, CHAIN_GO_ON, validateChain, isInstructionName } from './flow-schema.mts';
 export {
   MAX_FLOW_BYTES,
-  type FlowPreview,
   FlowAccessError,
   FlowPlanHashMismatchError,
   planHashOf,
