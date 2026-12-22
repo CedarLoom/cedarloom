@@ -230,7 +230,7 @@ test('flow draft builtin/shape split: parts proposed by split reach ready-check,
   assert.equal(state.outcome, 'done');
   assert.deepEqual(state.steps.at(-1).filed, [101, 102]);
 
-  // Negative check: an unready split part causes ready-check to reject and end with outcome refine.
+  // Negative check: an unready split part causes ready-check to reject and end with outcome not-ready.
   const badRunId = startFlowRun(start('builtin/shape', { body: 'Large unready.\n' }));
   const badTree = flowWorktree(badRunId);
   await runStep(badRunId, 'plan', () => ({ status: 'done', result: { summary: 'p', reason: null } }));
@@ -246,7 +246,7 @@ test('flow draft builtin/shape split: parts proposed by split reach ready-check,
   });
   const badState = await advanceFlowRun(badRunId);
   assert.equal(badState.steps.find((s) => s.step === 'ready')?.transition, 'rejected');
-  assert.equal(badState.outcome, 'refine');
+  assert.equal(badState.outcome, 'not-ready');
 });
 
 test('flow draft builtin/shape refine: refine Done when items reach file without an interim tracker write', async (t) => {

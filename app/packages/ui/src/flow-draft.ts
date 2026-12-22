@@ -121,7 +121,7 @@ export const TERMINAL_OUTCOMES = [
   'failed',
   'escalated',
   'proposals-only',
-  'refine',
+  'not-ready',
 ] as const;
 export const RISK_CLASSES = ChoiceRisk.options;
 

@@ -1026,37 +1026,34 @@ function started(runId: string, step: FlowStep, place: Place): boolean {
   return true;
 }
 
-// The args a script's context takes from the run, and the folder to remove after it.
-// For `issue-body`, a committed run draft's ticket body (when no split parts are present) overrides the initial issue body.
-function contextArgs(runId: string, state: RunState, context: string | null): { args: string[]; tmp: string | null } {
-  if (context === 'issue') return { args: [refOf(issueHome(state), state.issue ?? 0, state.key)], tmp: null };
-  if (context === 'repo') return { args: [state.repo ?? ''], tmp: null };
+// The texts an `issue-body` script checks one by one, each with the name its reason gives it: the committed run draft's split parts, else its
+// ticket, else the run's issue, for a batch each of its issues.
+function issueTexts(state: RunState, draft: ReturnType<typeof runDraft>): { name: string | null; body: string }[] {
+  if (draft?.parts?.length) return draft.parts.map((p) => ({ name: `part ${p.id}`, body: p.body }));
+  if (draft?.ticket) return [{ name: null, body: draft.ticket.body }];
+  if (!state.artifacts.some((a) => a.kind === ISSUE_BODY)) throw new Error('the run recorded no issue body');
+  if (state.batch === null) return [{ name: null, body: bodyOf(state) }];
+  return [{ number: state.issue ?? 0, body: bodyOf(state) }, ...batchIssuesOf(state)].map((i) => ({ name: refOf(issueHome(state), i.number, state.key), body: i.body }));
+}
+
+// The args a script's context takes from the run.
+function contextArgs(state: RunState, context: string | null): string[] {
+  if (context === 'issue') return [refOf(issueHome(state), state.issue ?? 0, state.key)];
+  if (context === 'repo') return [state.repo ?? ''];
   if (context === 'pr') {
     if (state.pr === null) throw new Error('the run has no pull request');
-    return { args: [String(state.pr), '-R', state.repo ?? ''], tmp: null };
+    return [String(state.pr), '-R', state.repo ?? ''];
   }
   if (context === 'base') {
     const { base } = runStart(state);
     if (base === null) throw new Error('the run recorded no base commit');
-    return { args: ['--changed', base], tmp: null };
+    return ['--changed', base];
   }
-  if (context === 'issue-body') {
-    const draft = runDraft(state);
-    if (draft?.ticket) {
-      const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-flow-'));
-      writeFileSync(join(tmp, 'issue.md'), draft.ticket.body);
-      return { args: [join(tmp, 'issue.md')], tmp };
-    }
-    const art = state.artifacts.find((a) => a.kind === ISSUE_BODY);
-    if (!art) throw new Error('the run recorded no issue body');
-    const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-flow-'));
-    writeFileSync(join(tmp, 'issue.md'), checkBodyOf(state, readArtifact(runId, art.id).toString('utf8')));
-    return { args: [join(tmp, 'issue.md')], tmp };
-  }
-  return { args: [], tmp: null };
+  return [];
 }
 
-// Runs a registered script once with scriptArgs in tree under the run's git/sandbox env; returns its exit status, last error line and stdout.
+// Runs a registered script once with scriptArgs in tree under the run's git/sandbox env; returns its exit status, stdout, and why it did not
+// exit 0: the first lines it wrote for an exit its descriptor documents, such as the ready check's one line per problem, else its last line.
 async function execStaticScript(
   desc: ReturnType<typeof resolveStaticScript>,
   step: Extract<LeafFlowStep, { kind: 'script' }>,
@@ -1072,7 +1069,7 @@ async function execStaticScript(
     const x = e as { code?: unknown; signal?: unknown; stdout?: string; stderr?: string; message: string };
     const status = typeof x.code === 'number' ? x.code : null;
     const printed = x.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' || x.signal ? null : (x.stdout ?? '');
-    const said = x.signal ? `ended by ${String(x.signal)}${x.signal === 'SIGKILL' ? `, past ${SCRIPT_MS / 60_000} minutes` : ''}` : (x.stderr || x.stdout || x.message).trim().split('\n').at(-1) ?? '';
+    const said = x.signal ? `ended by ${String(x.signal)}${x.signal === 'SIGKILL' ? `, past ${SCRIPT_MS / 60_000} minutes` : ''}` : (x.stderr || x.stdout || x.message).trim().split('\n').slice(...(status !== null && desc.exits[status] ? [0, 10] : [-1])).map((line) => escaped(line)).join('; ');
     return { status, said, printed };
   }
 }
@@ -1095,10 +1092,9 @@ async function runScript(runId: string, state: RunState, step: Extract<LeafFlowS
     if (listed !== baseTree) return { outcome: 'fail', output: "the worktree's objects give the base commit another tree than the watcher's clone, so the script did not run" };
   }
   const draft = desc.context === 'issue-body' ? runDraft(state) : null;
-  const draftParts = draft?.parts && draft.parts.length > 0 ? draft.parts : null;
   // A script that reads the run's issue or its body has none to read in a run without one (unless the run's shared draft holds one):
   // it goes on by its exit 0, as for an issue it holds nothing against.
-  if ((desc.context === 'issue' || (desc.context === 'issue-body' && !draftParts && !draft?.ticket)) && state.issue === null) {
+  if ((desc.context === 'issue' || (desc.context === 'issue-body' && !draft?.parts?.length && !draft?.ticket)) && state.issue === null) {
     return { outcome: desc.exits[0] ?? 'fail', output: 'the run has no issue to read' };
   }
   // In a sandboxed run's repository of its own, whose git folder its workers wrote, the script's git fetches over HTTPS alone
@@ -1106,19 +1102,19 @@ async function runScript(runId: string, state: RunState, step: Extract<LeafFlowS
   // reaches nothing. The run's own record says which, as a worker could make .git a file.
   const own = runSandbox(state) !== 'none';
   let status: number | null = 0, said = '', printed: string | null = '';
-  if (draftParts !== null) {
-    // Check every split part in the shared draft; any part that fails rejects or fails the step naming that part.
-    const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-flow-'));
+  if (desc.context === 'issue-body') {
+    // The first text that does not pass ends the step, which names it.
+    const texts = issueTexts(state, draft);
+    const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-flow-')), file = join(tmp, 'issue.md');
     try {
       const outputs: string[] = [];
-      for (const part of draftParts) {
-        const file = join(tmp, `${part.id}.md`);
-        writeFileSync(file, part.body);
+      for (const { name, body } of texts) {
+        writeFileSync(file, body);
         const res = await execStaticScript(desc, step, [file], tree, own);
         if (res.printed !== null) outputs.push(res.printed);
         if (res.status !== 0) {
           status = res.status;
-          said = `part ${part.id}: ${res.said}`;
+          said = name === null ? res.said : `${name}: ${res.said}`;
           printed = res.printed === null ? null : outputs.join('\n');
           break;
         }
@@ -1126,8 +1122,7 @@ async function runScript(runId: string, state: RunState, step: Extract<LeafFlowS
       if (status === 0) printed = outputs.join('\n');
     } finally { rmSync(tmp, { recursive: true, force: true }); }
   } else {
-    const { args, tmp } = contextArgs(runId, state, desc.context);
-    try { ({ status, said, printed } = await execStaticScript(desc, step, args, tree, own)); } finally { if (tmp) rmSync(tmp, { recursive: true, force: true }); }
+    ({ status, said, printed } = await execStaticScript(desc, step, contextArgs(state, desc.context), tree, own));
   }
   if (keep && printed !== null) recordOutput(runId, state, step.id, place, printed);
   try { verifyWriteAccess(tree, 'read-only', before); } catch (e) {
@@ -1944,7 +1939,7 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
       onComplete: (done) => {
         const at = placeOf(done);
         if ('error' in done) appendEvent(runId, { event: 'step.ended', step: done.step, outcome: 'failed', reason: done.error, ...placeFields(at) });
-        else appendEvent(runId, { event: 'step.ended', step: done.step, outcome: done.outcome === 'fail' ? 'failed' : 'ok', transition: done.outcome, ...(done.outcome === 'fail' && typeof done.output === 'string' && done.output ? { reason: done.output } : {}), ...placeFields(at) });
+        else appendEvent(runId, { event: 'step.ended', step: done.step, outcome: done.outcome === 'fail' ? 'failed' : 'ok', transition: done.outcome, ...((done.outcome === 'fail' || done.outcome === 'rejected') && typeof done.output === 'string' && done.output ? { reason: done.output } : {}), ...placeFields(at) });
       },
       // Each target in a side worktree of its own, made at the run worktree's head as the target starts and kept until the run ends.
       createWorkspace: (step, _target, index, _branch, occurrence) => targetTree(runId, step.id, occurrence, index),
@@ -2008,7 +2003,8 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
         return runScript(runId, now, step as Extract<LeafFlowStep, { kind: 'script' }>, tree, place, namedOutputs(plan.steps, (file) => instructionOf(now, file)).has(step.id));
       },
     });
-    if (out.status === 'done') endFlowRun(runId, out.terminalOutcome, undefined, hooks);
+    // A run that ends not ready says what the ready check found, which `cedarloom run show` prints.
+    if (out.status === 'done') endFlowRun(runId, out.terminalOutcome, out.terminalOutcome === 'not-ready' ? reduceRun(runId, readJournal(runId).events).steps.at(-1)?.reason : undefined, hooks);
   } catch (e) {
     const now = reduceRun(runId, readJournal(runId).events);
     // A step that threw in a parallel branch or as a fanOut target fails its branch or target alone (core/flow-exec.mts).
@@ -2097,13 +2093,14 @@ export function mayEndDone(job: Job & { flow: NonNullable<Job['flow']> }, s: Pic
 // Whether a step's worker is the build a retry starts again: an agent step's of the build role on the build role's candidates.
 const retried = ({ step }: AgentStep) => isAgentStep(step) && step.role === 'build' && step.agent === undefined && (step.modelRole ?? 'build') === 'build';
 
-// Why a step whose role names an effort range starts one effort above its low end, or null to start at the low end: the issue's Size is M, an
+// Why a step whose role names an effort range starts one effort above its low end, or null to start at the low end: the issue's Size is M or L, an
 // earlier attempt of the step failed or was retried (a retried build step's run is the issue's retry), a recheck overturned a fix or a
 // rejected finding, or a review round left blocking findings open (its reviewer's newest verdict).
 // plan: the run's flow plan, read only where a recheck is looked for.
 export function raisedWhy(p: AgentStep, plan: () => FlowPlan = () => runPlan(p.state)): string | null {
   const { state, step, place } = p;
-  if (issueSize(state) === 'M') return "the issue's Size is M";
+  const size = issueSize(state);
+  if (size === 'M' || size === 'L') return `the issue's Size is ${size}`;
   if (state.steps.some((s) => s.step === step.id && atPlace(s, place) && (s.status === 'failed' || s.transition === 'fail' || s.transition === 'retry'))) return 'an earlier attempt of the step failed or was retried';
   if (state.retry && retried(p)) return "the run is its issue's retry";
   const role = (id: string) => { const t = planStep(plan().steps, id); return t && (isAgentStep(t) || t.kind === 'merge') ? t.role : undefined; };
@@ -2149,6 +2146,13 @@ function candidatesOf(p: AgentStep, cfg: Resolved, risk: Risk, onServer: boolean
   if (!found.length) throw new Error(`model role ${role} names no candidate that runs a worker`);
   const efforts = [...new Set(found.flatMap((c) => (c.effort === undefined ? [] : [c.effort])))].join(' or ');
   return { candidates: found.map(({ agent, model, effort }) => ({ agent, model, ...(effort === undefined ? {} : { effort }) })), override: false, ...(!sizedStart && ranged.some((r) => r.effort && r.effort.low !== r.effort.high) ? { effort: `effort ${efforts}: ${why ?? 'the low end of its range'}` } : {}) };
+}
+
+// The models the class critical builds step p on, each as `<agent> <model>`: a build that ended on none of them, and whose changed files
+// raised its run to critical, is built once more (flowStepEnded): those of its role, as a model the step names itself says nothing of the class.
+// None where the issue's model override is too low for critical.
+function criticalModels(p: AgentStep, cfg: Resolved): string[] {
+  try { return candidatesOf({ ...p, step: { ...p.step, agent: undefined, model: undefined } as AgentStep['step'] }, cfg, 'critical', true).candidates.map((c) => `${c.agent} ${c.model}`); } catch { return []; }
 }
 
 // The text of an instruction file as the run's start recorded it; a run without that record throws, which fails its step.
@@ -2544,7 +2548,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         recordStart(p);
         const handed = asked?.flow?.handOff ?? (hands ? handOff(state) : undefined);
         pushed = !asked && handed !== undefined;
-        const job = startWorker(from, text, { repo, branch: state.branch ?? runId, ...(state.issue === null ? {} : { issue: state.issue }), ...(state.tracker === null ? {} : { tracker: state.tracker, ...(state.key ? { key: true as const } : {}) }), ...(state.queued ? { queued: true as const } : {}), ...(handed ? {} : { worktree: tree }), flow: { run: runId, step: step.id, occurrence, ...placeFields(place), kind: step.role === 'fix' ? 'follow-up' : step.writeAccess === 'workspace' ? 'build' : 'review', ...(asks ? { asks: true as const } : {}), ...(handed ? { handOff: handed } : {}) } }, undefined, { ...room, ...(existsSync(outputs) ? { reads: [outputs] } : {}) }, poll, asked ?? null);
+        const job = startWorker(from, text, { repo, branch: state.branch ?? runId, ...(state.issue === null ? {} : { issue: state.issue }), ...(state.tracker === null ? {} : { tracker: state.tracker, ...(state.key ? { key: true as const } : {}) }), ...(state.queued ? { queued: true as const } : {}), ...(handed ? {} : { worktree: tree }), flow: { run: runId, step: step.id, occurrence, ...placeFields(place), kind: step.role === 'fix' ? 'follow-up' : step.writeAccess === 'workspace' ? 'build' : 'review', ...(risk !== 'critical' && step.role === 'build' ? { critical: criticalModels(p, cfg) } : {}), ...(asks ? { asks: true as const } : {}), ...(handed ? { handOff: handed } : {}) } }, undefined, { ...room, ...(existsSync(outputs) ? { reads: [outputs] } : {}) }, poll, asked ?? null);
         poll.running.add(live(job));
         // The asked worker ends with its continue: one set aside, in startWorker's swap.
         if (asked && !asked.waitedOut) {
@@ -2745,6 +2749,9 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
   // changes cannot be read, or whose second pick fails, ends failed, as it would go on under gates its changes may not allow. Its commits
   // stay in the worktree whatever its transition, so every end is judged.
   let escalated: string | null = null;
+  // A build made below the critical model whose files raised the run to critical goes on by escalated where its template has a step for
+  // it, which builds once more and writes the run's decision record: that step runs in a critical run, so its own end never does.
+  let again = false;
   if (!broken && step.step.writeAccess === 'workspace' && step.tree === flowWorktree(runId)) {
     try { escalated = escalate(runId); } catch (e) {
       const why = `the run's changes were not judged: ${message(e).split('\n')[0] ?? ''}`;
@@ -2753,8 +2760,12 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
       endFlowRun(runId, 'failed', `step ${id}: ${why}`, hooks);
       return `step ${id} of flow run ${runId} ended fail and the run failed: ${why}`;
     }
-    if (transition !== 'fail' && !unbuilt(state, step.tree)) {
-      const latest = reduceRun(runId, readJournal(runId).events);
+    const latest = reduceRun(runId, readJournal(runId).events);
+    if (transition === 'ok' && latest.risk === 'critical' && job.flow.critical && !job.flow.critical.includes(`${job.agent} ${job.model}`)) {
+      const now = planStep(runPlan(latest).steps, job.flow.step);
+      again = now !== undefined && isAgentStep(now) && now.transitions.escalated !== undefined;
+    }
+    if (transition !== 'fail' && !again && !unbuilt(state, step.tree)) {
       try { ensureDecisionRecord(runId, latest, step.tree, job.flow.step, summary); } catch (e) { [transition, reason] = ['fail', `its decision record was not written: ${message(e).split('\n')[0] ?? ''}`]; }
     }
   }
@@ -2762,6 +2773,7 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
     const latest = reduceRun(runId, readJournal(runId).events);
     try { checkDecisionChange(runId, latest, step.tree, job.flow.step, hooks, typeof s.result?.decisionChange === 'string' ? s.result.decisionChange : undefined); } catch (e) { [transition, reason] = ['fail', message(e).split('\n')[0] ?? 'decision change check failed']; }
   }
+  if (again && transition === 'ok') transition = 'escalated';
   // A builtin/maintain step's drafts are kept for the run's end, which files them; drafts that cannot be kept fail the step.
   if (!broken && transition !== 'fail' && state.template === 'builtin/maintain') {
     if (!Array.isArray(s.result?.drafts)) [transition, reason] = ['fail', 'its result has no drafts list'];

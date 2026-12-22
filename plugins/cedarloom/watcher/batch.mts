@@ -58,6 +58,6 @@ export function groupBatches(issues: BatchIssue[], batch: Batch, solo: Set<numbe
 // Why a batch's issues belong together: the kind and the key they share.
 const why = (g: { kind: string; keys: Set<string> }) => `${g.kind} ${[...g.keys].join(', ')}`;
 
-// The size a batch's build runs at, from the Size each issue's body names (null for none): S where every issue names S, null (the class's
-// own candidates) where one names none or another size, else M.
-export const sizeOfAll = (sizes: (string | null)[]): string | null => (sizes.every((s) => s === 'S') ? 'S' : sizes.every((s) => s === 'S' || s === 'M') ? 'M' : null);
+// The size a batch's build runs at, from the Size each issue's body names (null for none): S where every issue names S, L where one names L, null
+// (the class's own candidates) where one names none or another size, else M.
+export const sizeOfAll = (sizes: (string | null)[]): string | null => (sizes.includes('L') ? 'L' : sizes.every((s) => s === 'S') ? 'S' : sizes.every((s) => s === 'S' || s === 'M') ? 'M' : null);

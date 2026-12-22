@@ -14,7 +14,7 @@ const FLOW_STEPS = [
     kind: 'script',
     writeAccess: 'read-only',
     script: 'ready-check',
-    transitions: { ok: 'build', rejected: 'refine', fail: 'failed' },
+    transitions: { ok: 'build', rejected: 'not-ready', fail: 'failed' },
   },
   {
     id: 'build',
@@ -32,7 +32,7 @@ const FLOW_STEPS = [
   },
   { id: 'merged', kind: 'end', writeAccess: 'read-only', outcome: 'merged' },
   { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
-  { id: 'refine', kind: 'end', writeAccess: 'read-only', outcome: 'refine' },
+  { id: 'not-ready', kind: 'end', writeAccess: 'read-only', outcome: 'not-ready' },
 ];
 const flowShown = (id: string, name: string, layer: 'builtin' | 'user') => ({
   id,
@@ -124,7 +124,7 @@ test('flows canvas: a built-in flow lists its steps top to bottom, groups its si
     'gate',
     'merged',
     'failed',
-    'refine',
+    'not-ready',
   ]);
   const ready = flowCard(page, 'ready');
   expect(await outcomeHandles(ready)).toEqual(['ok', 'rejected', 'fail']);
@@ -197,12 +197,12 @@ test('flows canvas: an editable flow connects a new outcome by drag, removes it 
   await dragBetween(
     page,
     build.locator('.flows-card-add .react-flow__handle'),
-    flowCard(page, 'refine').locator('.flows-card-in'),
+    flowCard(page, 'not-ready').locator('.flows-card-in'),
   );
   await page.getByRole('menuitem', { name: 'retry' }).click();
   await expect.poll(() => outcomeHandles(build)).toEqual(['ok', 'fail', 'retry', '+']);
   await expect(page.getByRole('button', { name: 'Preview & save' })).toBeEnabled();
-  await page.getByRole('group', { name: 'Transition retry from build to refine' }).focus();
+  await page.getByRole('group', { name: 'Transition retry from build to not-ready' }).focus();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Delete');
   await expect.poll(() => outcomeHandles(build)).toEqual(['ok', 'fail', '+']);
