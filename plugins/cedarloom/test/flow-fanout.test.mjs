@@ -421,13 +421,12 @@ test('flow-fanout: handles partial/total/negative outcomes, fails closed on vali
     );
     assert.deepEqual(caseCleaned, [lowerWs]);
   }
-  if (process.platform === 'darwin') {
-    const nfcWs = join(root, 'caf\u00e9');
-    const nfdWs = join(root, 'cafe\u0301');
+  // A composed and a decomposed accent, and an s and a long s.
+  if (process.platform === 'darwin') for (const [ws, aliasWs] of [['caf\u00e9', 'cafe\u0301'], ['tasks', 'ta\u017Fks']].map((names) => names.map((name) => join(root, name)))) {
     const uniCleaned = [];
     await assert.rejects(
       () => executeFlow(fanOutPickBuildTemplate(), {
-        createWorkspace: (_step, _target, index) => (index === 0 ? nfcWs : nfdWs),
+        createWorkspace: (_step, _target, index) => (index === 0 ? ws : aliasWs),
         cleanupWorkspace: (ws) => { uniCleaned.push(ws); },
         async runStep() {
           return { outcome: 'ok' };
@@ -441,7 +440,7 @@ test('flow-fanout: handles partial/total/negative outcomes, fails closed on vali
       }),
       FlowValidationError,
     );
-    assert.deepEqual(uniCleaned, [nfcWs]);
+    assert.deepEqual(uniCleaned, [ws]);
   }
 
   // Relative dangling symlink inside a symlinked directory resolves against real parent directory.

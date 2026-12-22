@@ -1,6 +1,7 @@
 // The path checks of the watcher's merge (docs/watcher/follow-ups.md#sensitive-paths): which changed files are the owner's, which no command could quote, and
 // which package.json files change what runs on install and in CI.
 import { isDeepStrictEqual } from 'node:util';
+import { fold } from '../shared/fold.mts';
 
 // [path, read] pairs of a tree's links, read() giving the link's target.
 type Tree = [path: string, read: () => string][];
@@ -10,8 +11,6 @@ type Manifest = Record<string, unknown>;
 
 // A path entry covers the file or folder it names and everything below it.
 const under = (file: string, entry: string): boolean => { const folder = entry.replace(/\/$/, ''); return file === folder || file.startsWith(`${folder}/`); };
-// One fold for the path tests: a checkout on macOS or Windows opens .Claude, a long s (U+017F) in place of an s and a decomposed accent as the files the entries name.
-const fold = (path: string): string => path.normalize('NFKC').toUpperCase().toLowerCase();
 // A file that can define a container by its name alone, in any folder: a container's own commands run on the host.
 const CONTAINER = /^(\.env.*|.*(dockerfile|containerfile).*|.*compose.*\.ya?ml)$/;
 // lefthook's config and its -local overlay in every format it reads: the hooks it installs run these commands on the host.

@@ -18,6 +18,7 @@ import { classModels, labelSources, resolveRunModels, shownIgnored, storedSource
 import { clearExpired, expired, readOverrides, storedOf, type Stored } from './overrides.mts';
 import { doneLines, goal, size, startsAfter } from '../skills/workflow/scripts/text.mts';
 import { lowerOf, stackOn, stacksOn } from './stack.mts';
+import { fold } from '../shared/fold.mts';
 import { areasOf, scopeRoom, sessionOf } from '../shared/order.mts';
 import { busyServers, planRoutine, serverOf, type AnyCandidate } from './model-servers.mts';
 import { refOf } from './queue.mts';
@@ -517,7 +518,7 @@ function milestoneOf(home: string, i: { number: number; updatedAt: string }): st
 // Whether a label of home is a model override label: of the model, effort or vendor prefix (labels.model, labels.effort, labels.vendor).
 const isOverrideLabel = (home: string, name: string) => {
   const { model, effort, vendor } = labelsOf(home);
-  return overrideLabel({ model: [model.toLowerCase()], effort: [effort.toLowerCase()], vendor: [vendor.toLowerCase()] }, name);
+  return overrideLabel({ model: [fold(model)], effort: [fold(effort)], vendor: [fold(vendor)] }, name);
 };
 // The model override of issue n of home, task as the queue writes it (model-override.mts): the owner's stored one (overrides.json),
 // which replaces its labels, else its labels. Each label of the model, effort or vendor prefix counts where a
