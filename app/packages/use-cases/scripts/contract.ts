@@ -25,12 +25,16 @@ const SchemaFile = z.looseObject({
 
 const documents = await Promise.all(
   FOLDERS.flatMap((folder) =>
-    readdirSync(folder).map(async (file) => {
-      const { readers } = ReadersFile.parse(await import(new URL(file, folder).href));
-      return { name: basename(file, '.ts'), readers };
-    }),
+    readdirSync(folder)
+      .filter((file) => file.endsWith('.ts'))
+      .map(async (file) => {
+        const { readers } = ReadersFile.parse(await import(new URL(file, folder).href));
+        return { name: basename(file, '.ts'), readers };
+      }),
   ),
 );
+const twice = documents.find(({ name }, at) => documents.findIndex((other) => other.name === name) !== at);
+if (twice) throw new Error(`${twice.name}.ts is in both contract folders`);
 for (const { name, readers } of documents) {
   const file = new URL(`../../../../cli/contract/${name}.schema.json`, import.meta.url);
   const { $schema, $id, title, allOf, ...single } = SchemaFile.parse(JSON.parse(readFileSync(file, 'utf8')));
