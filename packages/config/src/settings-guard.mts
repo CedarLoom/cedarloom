@@ -3,13 +3,13 @@
 import { fold } from '@cedarloom/shared/fold';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { readJson, userFile } from './files.mts';
-import { issueRisk } from './flow.mts';
+import { labelRisk } from './flow.mts';
 import { REPO_KEYS } from './setting-keys.mts';
 import { addedUp, bool, type Effect, entries, type Env, fields, inCode, isObject, lastOf, type Layer, type Layers, pattern, Refused, ruled, type Schema, unknownKeys } from './values.mts';
 
 // The label of each role by default (docs/watcher/config.md#labels): ready marks an issue a build worker may start, session an item a
 // worker holds, needsHuman one that waits for the owner, decision an issue whose question waits for the owner's answer, triage one
-// filed through the issue template, shape one a shape run may plan and refine, plan one CedarLoom may plan but not start, planAccepted the owner's acceptance of a plan, deferred
+// filed through the issue template, shape one a shape run may plan and refine, refine one whose text a refine step may rewrite, plan one CedarLoom may plan but not start, planAccepted the owner's acceptance of a plan, deferred
 // one the owner parked, followUp one found during other work, removalOk the owner's consent to a removal, fromBacklog, fromMaintain
 // and fromImprove a plan's source, and uncapped the lift of a task's usage caps. model, effort and vendor are prefixes: a label <prefix>:<value>
 // overrides a task's models (model-override.mts).
@@ -20,6 +20,7 @@ export const LABELS = {
   decision: 'cl:needs-decision',
   triage: 'cl:needs-triage',
   shape: 'cl:shape',
+  refine: 'cl:refine',
   plan: 'cl:plan',
   planAccepted: 'cl:plan-accepted',
   deferred: 'cl:deferred',
@@ -132,23 +133,20 @@ export const guardForms = (d: GuardSettings): Record<string, Schema> => ({
 // The owner's labels by role, folded (packages/shared/src/fold.mts): each name the defaults, the user config or any of its owners and repos sections give the
 // role, so a session cannot add one in any repository whatever folder it runs in.
 // model, effort and vendor hold prefixes: any label <prefix>:<value> is the owner's (overrideLabel). risk holds prefixes too: a label
-// <prefix>:<class> sets a task's risk class (riskLabel), so a session may add only <prefix>:critical, which lowers nothing, and remove none.
+// <prefix>:<class> sets a task's risk class (riskLabel), the highest one counting, so a session may add one (sessionRisks) and remove none.
 // ready holds the ready label, which a session adds only where actions.ready passes it (not an owner's label).
 export type OwnerLabels = Record<'removalOk' | 'planAccepted' | 'uncapped' | 'ready' | 'model' | 'effort' | 'vendor' | 'risk', string[]>;
 export const overrideLabel = (o: Pick<OwnerLabels, 'model' | 'effort' | 'vendor'>, name: string) => [...o.model, ...o.effort, ...o.vendor].some((prefix) => fold(name).startsWith(`${prefix}:`));
 export const riskLabel = (o: OwnerLabels, name: string) => o.risk.some((prefix) => fold(name).startsWith(`${prefix}:`));
-// The classes an issue's risk labels (<prefix>:<class>) name, as indexes of RISKS.
-const riskIndexes = (o: OwnerLabels | null, labels: string[]) => labels.flatMap((l) => (o?.risk ?? []).map((p) => (fold(l).startsWith(`${p}:`) ? RISKS.indexOf(fold(l).slice(p.length + 1) as Risk) : -1))).filter((i) => i >= 0);
-// The class the guard judges a ready label at: the highest risk label, raised to the class the issue's Risk line names where a label gives less, critical without a risk label or where the owner's labels are unread. The
-// watcher's class is the Risk line's (elevated without one) over which a risk label counts, a lower one only where the watcher's login
-// added it, as the guard cannot see who did: so the guard never judges an issue lower than the watcher runs it.
-export const readyClass = (o: OwnerLabels | null, labels: string[], body: string): Risk => {
-  const found = riskIndexes(o, labels);
-  return found.length ? RISKS[Math.max(...found, RISKS.indexOf(issueRisk(body)))]! : 'critical';
-};
+// The risk labels a session may add: of a prefix that ends in a colon critical alone, as GitLab keeps one label of a scope (key::value) and drops the other.
+export const sessionRisks = (o: OwnerLabels) => o.risk.flatMap((prefix) => (prefix.endsWith(':') ? ['critical'] : RISKS).map((risk) => `${prefix}:${risk}`));
+// The class the guard judges a ready label at: the highest of the risk labels the issue has and those the command adds, critical where the issue
+// has none or the owner's labels are unread.
+export const readyClass = (o: OwnerLabels | null, labels: string[], added: string[]): Risk =>
+  (o && labelRisk(labels, o.risk) && labelRisk([...labels, ...added], o.risk)) ?? 'critical';
 // Whether a session may not add a label, its name folded.
 export const ownerOnlyLabel = (o: OwnerLabels, name: string) =>
-  [...o.removalOk, ...o.planAccepted, ...o.uncapped].includes(name) || overrideLabel(o, name) || (riskLabel(o, name) && !o.risk.some((prefix) => name === `${prefix}:critical`));
+  [...o.removalOk, ...o.planAccepted, ...o.uncapped].includes(name) || overrideLabel(o, name) || (riskLabel(o, name) && !sessionRisks(o).includes(name));
 export function ownersOf(env: Env): OwnerLabels {
   type Sections = Record<string, { labels?: Partial<Labels> } | undefined>;
   const doc = (readJson(userFile(env)) ?? {}) as { labels?: Partial<Labels>; owners?: Sections; repos?: Sections };

@@ -46,7 +46,7 @@ execFileSync('git', ['-C', watched, 'update-ref', 'refs/remotes/origin/main', 'H
 // as issue 90 and names main as acme/widget's default branch.
 const bin = join(home, 'bin');
 mkdirSync(bin);
-const issue = { title: 'feat: a widget', body: '**Done when:**\n- It works. Check: `test -f done`\n\n**Size:** S\n\n**Risk:** routine (local)', closedByPullRequestsReferences: { nodes: [{ title: 'feat: a widget', merged: true, mergedAt: ago(18), baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: REPO }, changedFiles: 1, files: { nodes: [{ path: 'src/widget.mjs', changeType: 'ADDED' }] } }] } };
+const issue = { title: 'feat: a widget', body: '**Done when:**\n- It works. Check: `test -f done`\n\n**Size:** S\n\n**Risk:** routine (local)', labels: { nodes: [{ name: 'cl:risk:routine' }] }, closedByPullRequestsReferences: { nodes: [{ title: 'feat: a widget', merged: true, mergedAt: ago(18), baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: REPO }, changedFiles: 1, files: { nodes: [{ path: 'src/widget.mjs', changeType: 'ADDED' }] } }] } };
 writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 if (process.argv[2] === 'issue' && process.argv[3] === 'create') { console.log('https://github.com/${REPO}/issues/90'); process.exit(0); }
 if (process.argv[2] === 'api' && process.argv[3] === 'repos/${REPO}') { console.log('{"admin":false,"defaultBranch":"main"}'); process.exit(0); }

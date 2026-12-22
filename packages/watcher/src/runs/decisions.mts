@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { type DecisionTarget, LABELS, resolveConfig } from '@cedarloom/config/config';
 import { type FlowStep, FlowValidationError, isAgentStep } from '@cedarloom/config/flow';
 import { changedDecisionRecord, DECISION_CHANGE_QUESTION, DECISION_FILE, DECISION_RECORD_KIND, type DecisionGroup, decisionHeaderLines, decisionPath, type DecisionRecord, decisionSlug, type DecisionStart, extractIssueNumbers, findGroupDecisionInGit, isApprovedDecisionAnswer, listDecisionFilesAt, needsDecisionAsk, nextDecisionNumber, parseRecordIssues, readDecisionBlobAt, recordMatchesGroup, renderDecisionRecord, titleFromBody } from '@cedarloom/flow/decisions';
-import { appendEvent, listRuns, readArtifact, type RunState } from '@cedarloom/flow/journal';
+import { appendEvent, listRuns, type QuestionState, readArtifact, type RunState } from '@cedarloom/flow/journal';
 import { escaped } from '@cedarloom/shared/child';
 import { hookFreeGit, hookFreeGitBatch } from '@cedarloom/shared/git';
 import { authorLogin, trusts, writers } from '@cedarloom/shared/precheck';
@@ -221,6 +221,20 @@ const postDecisionQuestion = (runId: string, repo: string, issue: number, prompt
   })));
 };
 
+// The newest comment on issue n of repo in which the watcher asked the run's question asked, null where none is there, and the last reply of a
+// person with write access to it.
+export function askedOf(repo: string, n: number, asked: Pick<QuestionState, 'prompt' | 'askedAt'>): { question: Text; reply: Text | undefined } | null {
+  const self = authorLogin(ownRepository().login());
+  const posts: Text[] = trackerOf(repo).comments(repo, n, false).map((c) => ({ ...c, kind: 'comment', body: c.body ?? '' }));
+  const askedAt = Date.parse(asked.askedAt), quoted = quote(asked.prompt);
+  const question = posts.filter((t) => authorLogin(t.author) === self && byAgent(t.body) && t.body.startsWith(QUESTION) && t.body.includes(quoted) && (Number.isNaN(askedAt) || Date.parse(t.at) >= askedAt - 60_000)).at(-1);
+  if (!question) return null;
+  const { trustedAuthors } = resolveConfig({ project: null, repo, skipProject: true });
+  return { question, reply: replies(posts, { writes: writers((login) => repositoryOf(repo).permission(repo, login)), trustedAuthors, reviewBots: [] }, question).at(-1) };
+}
+// What question.answered records of a reply: who wrote it and the start of its text on one line.
+export const replyFields = (reply: Text) => ({ ...(reply.author ? { actor: reply.author } : {}), text: escaped(reply.body, ' ').trim().slice(0, 1000) });
+
 // Polls the run's issue for a trusted owner reply to this open decision-change question and records question.answered in the journal.
 // If the question comment was not yet posted (e.g. a transient failure when asked), posts it once on poll so the run never stalls silently.
 export function pollDecisionAnswer(runId: string, state: RunState): boolean {
@@ -228,26 +242,20 @@ export function pollDecisionAnswer(runId: string, state: RunState): boolean {
   const open = state.questions[DECISION_CHANGE_QUESTION];
   if (!repo || state.issue === null || state.tracker !== null || open?.status !== 'open') return false;
   try {
-    const self = authorLogin(ownRepository().login());
-    const posts: Text[] = trackerOf(repo).comments(repo, state.issue, false).map((c) => ({ ...c, kind: 'comment', body: c.body ?? '' }));
-    const askedAt = Date.parse(open.askedAt);
-    const quoted = quote(open.prompt);
-    const question = posts.filter((t) => authorLogin(t.author) === self && byAgent(t.body) && t.body.startsWith(QUESTION) && t.body.includes(quoted) && (Number.isNaN(askedAt) || Date.parse(t.at) >= askedAt - 60_000)).at(-1);
-    if (!question) {
+    const asked = askedOf(repo, state.issue, open);
+    if (!asked) {
       const dec = decisionStateOf(state);
       if (dec?.existing) {
         try { postDecisionQuestion(runId, repo, state.issue, open.prompt, dec.existing.path); } catch (e) { log(`${repo}#${state.issue}: decision-change question not posted: ${message(e)}`, 'warn'); }
       }
       return false;
     }
-    const trustedAuthors = resolveConfig({ project: null, repo, skipProject: true }).trustedAuthors;
-    const answered = replies(posts, { writes: writers((login) => repositoryOf(repo).permission(repo, login)), trustedAuthors, reviewBots: [] }, question);
-    const reply = answered.at(-1);
+    const { question, reply } = asked;
     if (!reply) return false;
     const picked = choiceIn(question.body, reply.body);
     const fallback = escaped(reply.body.trim().split('\n')[0] ?? '', ' ').trim().slice(0, 200);
     const answer = picked ? picked.label : fallback || 'rejected';
-    appendEvent(runId, { event: 'question.answered', questionId: DECISION_CHANGE_QUESTION, answer, ...(reply.author ? { actor: reply.author } : {}), text: escaped(reply.body, ' ').trim().slice(0, 1000) });
+    appendEvent(runId, { event: 'question.answered', questionId: DECISION_CHANGE_QUESTION, answer, ...replyFields(reply) });
     try { ownerLift(repo, state.issue, 'issue'); } catch (e) { log(`${repo}#${state.issue}: ${labelsOf(repo).needsHuman} not removed after decision answer: ${message(e)}`, 'warn'); }
     return true;
   } catch { return false; }

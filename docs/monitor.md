@@ -185,7 +185,7 @@ Who created a task, and what its tracker says of it. Each poll reads the title, 
 - `title`, up to 300 characters;
 - `author`: the login, `null` for a deleted account or one the tracker names nothing of;
 - `authorGroup`: `bot` for an app or bot account, `team` for an author whose comments the watcher trusts (`trustedAuthors`, an owner, or an account with write access: the rule of [`trustedAuthors`](watcher/config.md)), else `outside`. An issue of an outside tracker counts as `team` only through `trustedAuthors`;
-- `risk`: the class its `Risk:` line or its risk label names, the higher of both;
+- `risk`: the class its risk label names, the higher of two;
 - `priority`: from its priority label, such as `p1`.
 
 A task read keeps what the read found: a title or label changed later is not read again. A task whose read failed, or that its tracker no longer holds, stays unknown and is read again after an hour. A task of a repository the watcher does not watch is not read. The entry goes when retention removes the task's events.

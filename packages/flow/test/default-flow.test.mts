@@ -141,7 +141,7 @@ test('default flow: builtin/implement runs no reviews at any class, whatever the
   const IMPLEMENT = builtin('implement');
   const strict = flowWith({ elevated: { securityReview: true }, critical: { review: 2, securityReview: true } });
   for (const risk of ['routine', 'elevated', 'critical'] as const) {
-    for (const flow of [FLOW, strict]) assert.deepEqual(compileFlow(IMPLEMENT, flow, risk).steps.map((s) => s.id), ['ready', 'build', 'rebuild', 'checks', 'merge', 'merged', 'stopped', 'failed', 'not-ready'], risk);
+    for (const flow of [FLOW, strict]) assert.deepEqual(compileFlow(IMPLEMENT, flow, risk).steps.map((s) => s.id), ['triage', 'refine', 'write', 'build', 'rebuild', 'checks', 'merge', 'merged', 'stopped', 'failed', 'waits'], risk);
   }
   const { noReviews: _w, ...bare } = IMPLEMENT;
   assert.throws(() => compileFlow(bare, FLOW, 'routine'), /dominance \(routine\): workspace step build can reach a shipping end step without a passing fresh read-only review step/);

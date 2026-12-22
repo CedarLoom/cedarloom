@@ -365,7 +365,7 @@ test('trigger models: a default run trigger switched on fires on its schedule, i
 test('trigger models floor: a trigger whose models run below the build floor starts no run of critical work, and its event passes', () => {
   const cfg = configure({ floored: { enabled: true, trigger: 'issue.opened', flow: 'builtin/implement-review', models: [{ agent: 'claude', model: 'haiku', effort: 'high' }] } });
   const p = poll();
-  const { starts, io: given } = io([issueEvent(41, 5)], { issue: { body: 'Risk: critical\n' } });
+  const { starts, io: given } = io([issueEvent(41, 5)], { issue: { labels: [{ name: 'cl:risk:critical' }] } });
   fire(cfg, p, T(0), given);
   const lines = fire(cfg, p, T(10), given);
   assert.equal(starts.length, 0);

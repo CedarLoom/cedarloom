@@ -1761,10 +1761,11 @@
                       "type": "string",
                       "enum": [
                         "builtin/backlog",
-                        "builtin/build",
                         "builtin/full",
+                        "builtin/implement",
+                        "builtin/implement-review",
                         "builtin/maintain",
-                        "builtin/plain",
+                        "builtin/refine",
                         "builtin/shape",
                         "custom"
                       ]
@@ -1778,7 +1779,14 @@
                     "groom",
                     "done",
                     "failed",
+                    "plan",
+                    "refine",
+                    "split",
                     "ready",
+                    "approve",
+                    "file",
+                    "stopped",
+                    "unready",
                     "classify",
                     "spec",
                     "build",
@@ -1793,19 +1801,15 @@
                     "gate",
                     "merge",
                     "merged",
-                    "stopped",
                     "escalated",
                     "not-ready",
                     "already-done",
-                    "plan",
-                    "refine",
-                    "split",
-                    "approve",
-                    "file",
-                    "unready",
-                    "audit",
+                    "triage",
+                    "write",
                     "rebuild",
                     "checks",
+                    "waits",
+                    "audit",
                     "follow-up",
                     "conflict",
                     "schedule",
@@ -3751,7 +3755,8 @@
                       },
                       "agent": { "type": "string" },
                       "model": { "type": "string" },
-                      "effort": { "type": "string" }
+                      "effort": { "type": "string" },
+                      "reason": { "type": "string" }
                     },
                     "required": ["step", "status", "startedAt", "endedAt"]
                   }
@@ -4099,7 +4104,8 @@
                       },
                       "agent": { "type": "string" },
                       "model": { "type": "string" },
-                      "effort": { "type": "string" }
+                      "effort": { "type": "string" },
+                      "reason": { "type": "string" }
                     },
                     "required": ["step", "status", "startedAt", "endedAt"]
                   }
@@ -9890,10 +9896,11 @@
                       "type": "string",
                       "enum": [
                         "builtin/backlog",
-                        "builtin/build",
                         "builtin/full",
+                        "builtin/implement",
+                        "builtin/implement-review",
                         "builtin/maintain",
-                        "builtin/plain",
+                        "builtin/refine",
                         "builtin/shape",
                         "custom"
                       ]
@@ -9907,7 +9914,14 @@
                     "groom",
                     "done",
                     "failed",
+                    "plan",
+                    "refine",
+                    "split",
                     "ready",
+                    "approve",
+                    "file",
+                    "stopped",
+                    "unready",
                     "classify",
                     "spec",
                     "build",
@@ -9922,19 +9936,15 @@
                     "gate",
                     "merge",
                     "merged",
-                    "stopped",
                     "escalated",
                     "not-ready",
                     "already-done",
-                    "plan",
-                    "refine",
-                    "split",
-                    "approve",
-                    "file",
-                    "unready",
-                    "audit",
+                    "triage",
+                    "write",
                     "rebuild",
                     "checks",
+                    "waits",
+                    "audit",
                     "follow-up",
                     "conflict",
                     "schedule",
@@ -11953,7 +11963,8 @@
                       },
                       "agent": { "type": "string" },
                       "model": { "type": "string" },
-                      "effort": { "type": "string" }
+                      "effort": { "type": "string" },
+                      "reason": { "type": "string" }
                     },
                     "required": ["step", "status", "startedAt", "endedAt"],
                     "additionalProperties": false
@@ -12315,7 +12326,8 @@
                       },
                       "agent": { "type": "string" },
                       "model": { "type": "string" },
-                      "effort": { "type": "string" }
+                      "effort": { "type": "string" },
+                      "reason": { "type": "string" }
                     },
                     "required": ["step", "status", "startedAt", "endedAt"],
                     "additionalProperties": false

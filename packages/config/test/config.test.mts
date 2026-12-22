@@ -559,21 +559,20 @@ void test('config: bench.auto and scoring.auto, which the watcher reads from the
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-void test('config: a trigger entry with no trigger or flow that names no shipped trigger is refused with the shipped names, and ready is now build', () => {
+void test('config: a trigger entry with no trigger or flow that names no shipped trigger is refused with the shipped names', () => {
   const refused = (name: string) => { try { resolveConfig({ ...setup({ user: { flow: { triggers: { [name]: { enabled: false } } } } }), repo: 'owner/repo' }); } catch (e) { return refusal(e); } throw new Error(`${name} was not refused`); };
-  const ready = refused('ready');
-  assert.match(ready.message, /flow\.triggers\.ready\.trigger: required for a new trigger; no shipped trigger is named ready \(build, shape, maintain, backlog, maintain-merges, backlog-merges\)\. ready is now build\./);
-  assert.doesNotMatch(refused('nightly').message, /is now/);
+  assert.match(refused('nightly').message, /flow\.triggers\.nightly\.trigger: required for a new trigger; no shipped trigger is named nightly \(implement, refine, shape, maintain, backlog, maintain-merges, backlog-merges\)/);
   assert.equal(resolveConfig({ ...setup({ user: { flow: { triggers: { implement: { enabled: false } } } } }), repo: 'owner/repo' }).flow.triggers['implement']?.enabled, false);
 });
 
-void test('config: default triggers shape and implement: implement and shape come from the default layer, implement on and shape off until the user, owner or local config switches one, the more specific of them winning and a project off winning', () => {
+void test('config: default triggers: implement, refine and shape come from the default layer, implement and refine on and shape off until the user, owner or local config switches one, the more specific of them winning and a project off winning', () => {
   const resolved = (user?: object, project?: object) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' });
   const local = (settings: object) => ({ repos: { 'owner/repo': settings } });
   const build = (enabled: boolean) => ({ flow: { triggers: { implement: { enabled } } } });
   const none = resolved(undefined, undefined);
   assert.deepEqual(none.flow.triggers, {
     implement: { enabled: true, trigger: 'issue.labeled', filter: { labels: ['cl:ready-for-agent'] }, flow: 'builtin/implement' },
+    refine: { enabled: true, trigger: 'issue.labeled', filter: { labels: ['cl:refine'] }, flow: 'builtin/refine' },
     shape: { enabled: false, trigger: 'issue.labeled', filter: { labels: ['cl:shape'] }, flow: 'builtin/shape' },
     maintain: { enabled: false, trigger: 'schedule', at: 'Mon 04:00', flow: 'builtin/maintain' },
     'maintain-merges': { enabled: false, trigger: 'merges', count: 25, flow: 'builtin/maintain' },
@@ -599,7 +598,7 @@ void test('config: default triggers shape and implement: implement and shape com
   assert.equal(resolved(undefined, build(false)).flow.triggers['implement']?.enabled, false);
   // Comment keys (//) are no trigger and no field, at any depth.
   const commented = resolved({ flow: { triggers: { '// why': 'labels start work', implement: { '// note': 'on here', enabled: true } } } }).flow.triggers;
-  assert.deepEqual(Object.keys(commented), ['implement', 'shape', 'maintain', 'maintain-merges', 'backlog', 'backlog-merges']);
+  assert.deepEqual(Object.keys(commented), ['implement', 'refine', 'shape', 'maintain', 'maintain-merges', 'backlog', 'backlog-merges']);
   assert.deepEqual(commented['implement'], { enabled: true, trigger: 'issue.labeled', filter: { labels: ['cl:ready-for-agent'] }, flow: 'builtin/implement' });
   assert.throws(() => resolved(undefined, build(true)), /cedarloom\.json: flow\.triggers\.implement\.enabled: a project config may only switch a trigger off/);
   assert.equal(resolved(local(build(true)), build(false)).flow.triggers['implement']?.enabled, false);

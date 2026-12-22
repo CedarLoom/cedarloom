@@ -15,7 +15,6 @@ import { adoptRed, brief, movedReviews, reviewAfterOf, reviewBrief, namedHead, c
 import { trusts } from '@cedarloom/shared/precheck';
 import { FLOW } from '@cedarloom/config/flow';
 import { ruleHashOf } from '@cedarloom/config/verdict';
-import { labelRisk } from '../src/ready.mts';
 import { acceptPlan } from '../src/plan.mts';
 import { claimOf, staleClaim } from '@cedarloom/shared/claim';
 import { inScope, LABELS } from '@cedarloom/config/config';
@@ -527,18 +526,12 @@ test('watch: bot threads not fixed: with fix off for the pull request\'s risk cl
   // One said at never sets no label, and none follows once the level is stricter.
   assert.equal(decide(pr(), ctx({ ...off, texts: [minorText, notice('see below. At `needsHuman` never it gets no owner label.')] })).action, 'merge');
   assert.equal(decide(blocked, ctx({ trust: { ...trust, trustedAuthors: [] }, threads: () => [thread('linter[bot]')] })).action, 'needs-human');
-  // fix by risk class: critical for work built as critical, else the build issue's class, else the first body line that starts with
-  // Risk, else critical; issue and body are read only where the classes differ.
+  // fix by risk class, which is read only where the classes differ.
   const fix = { routine: false, elevated: true, critical: true };
-  const none = () => null;
-  assert.equal(fixesBots(fix, false, none, () => 'Risk: routine (docs only)'), false);
-  assert.equal(fixesBots(fix, false, none, () => '**Risk:** Elevated'), true);
-  assert.equal(fixesBots(fix, false, () => 'It keeps the Risk: routine wording.\n**Risk:** elevated (shared code)', () => 'Risk: routine'), true);
-  assert.equal(fixesBots(fix, false, none, () => 'It keeps the Risk: routine wording.\nRisk: elevated'), true);
-  assert.equal(fixesBots({ ...fix, critical: false }, false, none, () => 'no class here'), false);
-  assert.equal(fixesBots({ ...fix, critical: false }, true, none, () => 'Risk: elevated'), false);
-  const read = () => { throw new Error('read'); };
-  assert.equal(fixesBots({ routine: true, elevated: true, critical: true }, false, read, read), true);
+  assert.equal(fixesBots(fix, () => 'routine'), false);
+  assert.equal(fixesBots(fix, () => 'elevated'), true);
+  assert.equal(fixesBots({ ...fix, critical: false }, () => 'critical'), false);
+  assert.equal(fixesBots({ routine: true, elevated: true, critical: true }, () => { throw new Error('read'); }), true);
 });
 
 test('watch: a blocked pull request with an unsigned commit on a base that requires signatures gets a counted re-sign follow-up, within the cap', () => {
@@ -775,7 +768,7 @@ test('watch: a conflict brief rechecks its own range, the merge by its resolutio
   assert.equal(d.conflict, `main ${'b'.repeat(40)}`);
   const text = brief({ repo: 'o/r', labels: LABELS, facts, pr: pr({ mergeable: 'CONFLICTING' }), ...d, merge: { commit: 'b'.repeat(40), conflicts: [] } });
   assert.ok(text.startsWith('# CedarLoom conflict follow-up: o/r#7'));
-  for (const step of [START, RECHECK, 'With HEAD still at the start head, review nothing.', 'run one `cedarloom:recheck` subagent in the foreground', RANGE]) assert.ok(text.includes(step), step);
+  for (const step of [START, RECHECK, 'With HEAD still at the start head, review nothing.', '`cedarloom:recheck`', RANGE]) assert.ok(text.includes(step), step);
 });
 
 test('watch: conflict brief hunks: the worker starts mid-merge of the base, and its brief names each conflicted file with its hunks', () => {
@@ -812,8 +805,8 @@ test('watch: a follow-up brief rechecks its own range and runs no review of the 
   const d = decide(pr(red), ctx());
   assert.equal(d.n, 1);
   const text = brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(red), ...d });
-  for (const step of [START, 'run no review step of the `cedarloom:workflow` skill', RECHECK, RANGE]) assert.ok(text.includes(step), step);
-  assert.ok(!text.includes('the review step of the `cedarloom:workflow` skill'));
+  for (const step of [START, 'run no review step of the workflow skill', '\n# Workflow\n\n1. **Classify.**', RECHECK, RANGE]) assert.ok(text.includes(step), step);
+  assert.ok(!text.includes('the review step of the workflow skill'));
 });
 
 test('follow-up brief no recheck: on an elevated or critical pull request of the watcher, fix and conflict workers leave the recheck to the review follow-up', () => {
@@ -1830,7 +1823,7 @@ test('review follow-up starts on a green head without valid verdicts, its brief 
   const recheck = decide(pr(), ctx({ review: gate({ valid: false, failed: false, recheck: { since, files: ['src/a.ts'] } }) }));
   assert.deepEqual([recheck.action, recheck.recheck], ['review', { since, files: ['src/a.ts'] }]);
   const text = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'critical', facts, head: HEAD, recheck: null, findings: [] });
-  assert.match(text, /run step 3 of the `cedarloom:workflow` skill for risk class critical on `origin\/main\.\.\.HEAD`/);
+  assert.match(text, /\n# Workflow\n[^]*run step 3 of the workflow skill above, no other step, for risk class critical on `origin\/main\.\.\.HEAD`/);
   const delta = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'elevated', facts, head: HEAD, recheck: recheck.recheck, findings: [] });
   assert.match(delta, new RegExp(`git diff ${since} HEAD -- <file>\`, in these files: \`src/a\\.ts\``));
   assert.doesNotMatch(delta, /run step 3/);
@@ -1971,15 +1964,3 @@ test('watch: the labels a trusted login added last and left unchanged are the pu
   assert.deepEqual(labelsAddedBy(null, maint), []);
 });
 
-test('labelRisk: the highest risk label raises the class whoever added it, and lowers it only where the owner added it last', () => {
-  const nobody = () => false;
-  const owner = (label) => label === 'cl:risk:routine';
-  assert.equal(labelRisk('routine', ['bug', 'CL:Risk:Critical'], 'cl:risk', nobody), 'critical');
-  assert.equal(labelRisk('elevated', ['cl:risk:routine', 'cl:risk:critical'], 'cl:risk', nobody), 'critical');
-  assert.equal(labelRisk('critical', ['cl:risk:routine'], 'cl:risk', nobody), 'critical');
-  assert.equal(labelRisk('critical', ['cl:risk:routine'], 'cl:risk', owner), 'routine');
-  // With several labels the highest counts, so a lower one the owner added does not beat a higher one another account added.
-  assert.equal(labelRisk('critical', ['cl:risk:routine', 'cl:risk:elevated'], 'cl:risk', owner), 'critical');
-  assert.equal(labelRisk('elevated', ['cl:risk:none', 'cl:riskless'], 'cl:risk', owner), 'elevated');
-  assert.equal(labelRisk('elevated', ['level:routine'], 'level', nobody), 'elevated');
-});

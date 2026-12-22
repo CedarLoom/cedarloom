@@ -213,7 +213,7 @@ test('journal flow resume fields: step.ended records its transition, run.started
     [{ outcome: 'ok', transition: 'done' }, /transition is invalid/],
     [{ outcome: 'ok', transition: 1 }, /transition is invalid/],
     [{ outcome: 'stopped', transition: 'ok' }, /goes only with the outcome ok or failed/],
-    [{ outcome: 'skipped', transition: 'ok' }, /goes only with the outcome ok or failed/],
+    [{ outcome: 'skipped', transition: 'fail' }, /goes only with the outcome ok or failed, or ok with skipped/],
   ] as [object, RegExp][]) {
     appendEvent('steps', { event: 'step.started', step: 'build', kind: 'skill' }, { env });
     assert.throws(() => appendEvent('steps', { event: 'step.ended', step: 'build', ...ended } as JournalEventPayload, { env }), why, JSON.stringify(ended));
@@ -224,6 +224,18 @@ test('journal flow resume fields: step.ended records its transition, run.started
     assert.throws(() => appendEvent('plain', { ...escalated, ...extra }, { env }), why, JSON.stringify(extra));
   }
   assert.equal(readJournal('refused', { env }).events.length, 0);
+});
+
+test('journal: a run that starts without a class gets one once, and only an escalation changes it after', (t) => {
+  const { env } = makeEnv(t);
+  appendEvent('unclassed', { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: null }, { env });
+  const run = () => reduceRun('unclassed', readJournal('unclassed', { env }).events);
+  assert.equal(run().risk, null);
+  assert.throws(() => appendEvent('unclassed', { event: 'run.escalated', fromRisk: 'routine', toRisk: 'critical', reason: 'auth' }, { env }));
+  appendEvent('unclassed', { event: 'run.classified', risk: 'elevated' }, { env });
+  assert.throws(() => appendEvent('unclassed', { event: 'run.classified', risk: 'routine' }, { env }), /its class is elevated already/);
+  appendEvent('unclassed', { event: 'run.returned', reason: 'another flow builds it' }, { env });
+  assert.deepEqual([run().risk, run().returned], ['elevated', 'another flow builds it']);
 });
 
 test('journal: recovers UTF-8 truncated tails, heals missing newline on valid tail, and fails closed on corrupt interior or tampered tails', (t) => {

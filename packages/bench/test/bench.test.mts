@@ -6,7 +6,7 @@ import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolveConfig } from '@cedarloom/config/config';
-import type { Judge } from '@cedarloom/monitor/score';
+import type { Judge } from '@cedarloom/watcher/judges';
 import { withLockAsync } from '@cedarloom/shared/lock';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { clean, findingsLeft, readsAnswer, rescore } from '../src/grade.mts';
@@ -530,7 +530,7 @@ function added(user: object = { models: { build: [{ agent: 'claude', model: 'son
   const { base, merge } = withMerge(repo, ['test/list.test.mjs', 'src/list.mjs', 'src/widget_test.go']);
   judging(bin);
   const files = [['test/list.test.mjs', 'MODIFIED'], ['src/list.mjs', 'MODIFIED'], ['test/old.test.mjs', 'DELETED'], ['src/widget_test.go', 'ADDED'], ['README.md', 'MODIFIED']].map(([path, changeType]) => ({ path, changeType }));
-  const issue = { title: 'feat(cli): widgets list', body: '**Done when:**\n- It lists. Check: `node --test test/list.test.mjs`\n\n**Size:** S\n\n**Risk:** routine (local)', closedByPullRequestsReferences: { nodes: [{ title: 'feat(cli): widgets list', merged: true, mergedAt: '2026-11-02T00:00:00Z', baseRefOid: base, mergeCommit: { oid: merge }, baseRepository: { nameWithOwner: 'acme/widget' }, changedFiles: files.length, files: { nodes: files } }] } };
+  const issue = { title: 'feat(cli): widgets list', body: '**Done when:**\n- It lists. Check: `node --test test/list.test.mjs`\n\n**Size:** S', labels: { nodes: [{ name: 'cl:risk:routine' }] }, closedByPullRequestsReferences: { nodes: [{ title: 'feat(cli): widgets list', merged: true, mergedAt: '2026-11-02T00:00:00Z', baseRefOid: base, mergeCommit: { oid: merge }, baseRepository: { nameWithOwner: 'acme/widget' }, changedFiles: files.length, files: { nodes: files } }] } };
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}\nconsole.log(${JSON.stringify(JSON.stringify({ data: { repository: { nameWithOwner: 'acme/widget', i5: issue } } }))});\n`, { mode: 0o755 });
   const config = join(root, 'config');
   mkdirSync(join(config, 'cedarloom'), { recursive: true });
@@ -544,7 +544,7 @@ test('bench: a user suite saved with no config folder makes the user config fold
   const root = mkdtempSync(join(tmpdir(), 'bench-mode-'));
   const bin = join(root, 'bin'), repo = join(root, 'repo'), config = join(root, 'config');
   mkdirSync(bin);
-  const issue = { title: 'fix: count five', body: '**Done when:**\n- It counts. Check: `node --test test/count.test.mjs`\n\n**Size:** S\n\n**Risk:** routine (local)', closedByPullRequestsReferences: { nodes: [{ title: 'fix: count five', merged: true, mergedAt: '2026-11-02T00:00:00Z', baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: 'acme/widget' }, changedFiles: 0, files: { nodes: [] } }] } };
+  const issue = { title: 'fix: count five', body: '**Done when:**\n- It counts. Check: `node --test test/count.test.mjs`\n\n**Size:** S', labels: { nodes: [{ name: 'cl:risk:routine' }] }, closedByPullRequestsReferences: { nodes: [{ title: 'fix: count five', merged: true, mergedAt: '2026-11-02T00:00:00Z', baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: 'acme/widget' }, changedFiles: 0, files: { nodes: [] } }] } };
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}\nconsole.log(${JSON.stringify(JSON.stringify({ data: { repository: { nameWithOwner: 'acme/widget', i5: issue } } }))});\n`, { mode: 0o755 });
   execFileSync('git', ['init', '-q', repo]);
   const add = (...scope: string[]) => spawnSync(process.execPath, [BENCH, 'add', 'acme/widget#5', ...scope], { cwd: repo, env: { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}`, XDG_CONFIG_HOME: config }, encoding: 'utf8' });
@@ -759,7 +759,7 @@ test('bench: report calls the same difference on every task separable only from 
 });
 
 // An issue of acme/widget with one check, closed by a pull request merged at base and merge.
-const widget = (title: string, size: string, risk = '\n\n**Risk:** routine (local)') => ({ title, body: `**Done when:**\n- It works. Check: \`test -f done\`\n\n**Size:** ${size}${risk}`, closedByPullRequestsReferences: { nodes: [{ title, merged: true, mergedAt: '2026-11-01T00:00:00Z', baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: 'acme/widget' }, changedFiles: 1, files: { nodes: [{ path: 'test/w.test.mjs', changeType: 'ADDED' }] } }] } });
+const widget = (title: string, size: string, risk = 'routine') => ({ title, body: `**Done when:**\n- It works. Check: \`test -f done\`\n\n**Size:** ${size}`, labels: { nodes: [{ name: `cl:risk:${risk}` }] }, closedByPullRequestsReferences: { nodes: [{ title, merged: true, mergedAt: '2026-11-01T00:00:00Z', baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: 'acme/widget' }, changedFiles: 1, files: { nodes: [{ path: 'test/w.test.mjs', changeType: 'ADDED' }] } }] } });
 // The task log's events of acme/widget#issue: its build workers from 2026-11-<day> 00:00, one per try, and its merge hours later.
 function merged(issue: number, day: string, hours: number, tries = 1) {
   const start = `2026-11-${day}T00:00:00.000Z`, end = new Date(Date.parse(start) + hours * 3_600_000).toISOString(), half = `2026-11-${day}T00:30:00.000Z`;
@@ -939,8 +939,8 @@ test('bench screen asks the reviewer once one is configured, after a screen with
   assert.match(out.stderr, /an unstated name/);
 });
 
-test('bench risk tag: add tags a task with the class of its issue\'s Risk line', () => {
-  const { bench } = widgetHome({ issues: { 7: widget('feat: widget seven', 'M', '\n\n**Risk:** critical (stores credentials)') }, events: [] });
+test('bench risk tag: add tags a task with the class of its issue\'s risk label', () => {
+  const { bench } = widgetHome({ issues: { 7: widget('feat: widget seven', 'M', 'critical') }, events: [] });
   const out = bench('add', 'acme/widget#7', '--dry-run', '--json');
   assert.equal(out.status, 0, out.stderr);
   assert.deepEqual(JSON.parse(out.stdout).task.tags, ['kind:feat', 'size:M', 'risk:critical', 'split:heldout']);
@@ -1033,11 +1033,11 @@ test('bench risk of a task: its tag, else its suite\'s risk, else unknown', () =
   assert.throws(() => suiteOf({ ...doc, risk: 'high' }, 'suite.json'), /risk: must be one of routine, elevated, critical/);
 });
 
-test('bench risk tag: add refuses an issue whose body names no risk class', () => {
-  const { bench } = widgetHome({ issues: { 7: widget('feat: widget seven', 'M', '') }, events: [] });
+test('bench risk tag: add refuses an issue without a risk label', () => {
+  const { bench } = widgetHome({ issues: { 7: { ...widget('feat: widget seven', 'M'), labels: { nodes: [{ name: 'bug' }] } } }, events: [] });
   const out = bench('add', 'acme/widget#7', '--dry-run');
   assert.equal(out.status, 1);
-  assert.match(out.stderr, /acme\/widget#7 is no bench task: its body has no Risk section naming a class/);
+  assert.match(out.stderr, /acme\/widget#7 is no bench task: it has no cl:risk:<class> label/);
 });
 
 test('bench isolation: a run sees no forge token and no gh entry of the user config folder', async () => {

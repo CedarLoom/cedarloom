@@ -24,9 +24,9 @@ import { findings, read, since } from '@cedarloom/watcher/tasks';
 import { type Event } from '@cedarloom/shared/task-record';
 import type { Text } from '@cedarloom/watcher/watch';
 import { resolveConfig } from '@cedarloom/config/config';
-import { CHILD_ARGS, type Candidate } from '@cedarloom/watcher/judges';
+import { CHILD_ARGS, runChild, type Candidate, type Tokens } from '@cedarloom/watcher/judges';
 import { FAILED_ENDS, failedRows } from './mishap.mts';
-import { condense, runChild, transcriptOf, type Tokens } from './score.mts';
+import { condense, transcriptOf } from './score.mts';
 import { help } from '@cedarloom/shared/help';
 
 // Where the plan of the proposals goes (plan.mts), labelled where it came from and needsHuman. Labels on a new issue need triage

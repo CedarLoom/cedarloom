@@ -550,8 +550,8 @@ export type ClosingPullRequest = { number: number; state: string; headRefName: s
 export type LabelHistory = { labels: string[]; added: { label: string; labelUpdatedAt: string; at: string; actor: string | null }[] };
 
 // Where an issue or pull request came from: its title, its author (a login, null for a deleted account), the author's tie to the
-// repository as Post names it (null where the tracker does not say), whether an app or bot account wrote it, its label names and body.
-export type Origin = { title: string; author: string | null; association: string | null; bot: boolean; labels: string[]; body: string };
+// repository as Post names it (null where the tracker does not say), whether an app or bot account wrote it, and its label names.
+export type Origin = { title: string; author: string | null; association: string | null; bot: boolean; labels: string[] };
 
 // Every issue of a repository in a state for a backlog inventory: viewerPermission (ADMIN, MAINTAIN, WRITE, TRIAGE, READ; null
 // where unknown), complete (false when a page failed or hit a rate limit), the issues read before that, and any per-page or
@@ -571,7 +571,7 @@ export type SolvedPullRequest = {
 };
 
 // An issue with the pull requests that close it, for bench tasks.
-export type SolvedIssue = { title: string; body: string; closedBy: SolvedPullRequest[] };
+export type SolvedIssue = { title: string; body: string; labels: string[]; closedBy: SolvedPullRequest[] };
 
 // An issue or pull request with its question posts: the answer input (packages/shared/src/question.mts) without the owner's choice, and its repository.
 export type QuestionRead = Omit<AnswerInput, 'letter' | 'text' | 'question'> & { repo: string };

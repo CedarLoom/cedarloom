@@ -5,13 +5,14 @@ import { budget } from '@cedarloom/providers/registry';
 import { log, message, note, noteHeld } from '../common.mts';
 import { pollDequeued } from '../dequeue.mts';
 import { chose, withBot } from '../ends.mts';
-import { pollIssues, pollShape, releaseStaleClaims } from '../issues.mts';
+import { pollIssues, pollLabelRuns, releaseStaleClaims } from '../issues.mts';
 import { PAUSED } from '../merge/comments.mts';
 import { pollPlans } from '../plan.mts';
 import { pollAfterMerge } from '../records/closed.mts';
 import { pollAnalyze } from '../runs.mts';
 import { pollAlerts } from '../select/alert-runs.mts';
 import { followChains } from '../select/chains.mts';
+import { LABEL_RUNS } from '../select/issue-reads.mts';
 import { pollWorkflows } from '../select/red.mts';
 import { fireTriggers } from '../trigger-runner.mts';
 import type { RepoPoll } from './repo.mts';
@@ -22,12 +23,13 @@ export function pollDue(r: RepoPoll) {
   // The next flows of chains whose runs ended (followChains), with the ready issues' read and before every other issue read, so the issue a
   // chain's run kept goes to its next run first, whatever trigger is on.
   if (issuesDue && !paused) try { followChains(repo, clone, base, cfg, writes, poll); } catch (e) { note(poll, `${repo} flow chains`, message(e), 'error'); }
-  // Shape issues with the ready issues' read, while the default trigger shape is on and within its activeHours; before them, so a shape
-  // run whose claim was not labelled still holds its issue from a ready start (takenIn).
-  const shape = cfg.flow.triggers['shape']!;
-  if (issuesDue && shape.enabled && inActiveHours(shape, new Date())) {
-    if (paused) noteHeld(poll, `${repo} shape issues`, `held: ${PAUSED}`);
-    else try { pollShape(repo, clone, base, cfg, writes, poll); } catch (e) { note(poll, `${repo} shape issues`, message(e), 'error'); }
+  // Refine and shape issues with the ready issues' read, while the default trigger of that name is on and within its activeHours; before
+  // them, so a run whose claim was not labelled still holds its issue from a ready start (takenIn).
+  for (const role of LABEL_RUNS) {
+    const trigger = cfg.flow.triggers[role]!;
+    if (!issuesDue || !trigger.enabled || !inActiveHours(trigger, new Date())) continue;
+    if (paused) noteHeld(poll, `${repo} ${role} issues`, `held: ${PAUSED}`);
+    else try { pollLabelRuns(role, repo, clone, base, cfg, writes, poll); } catch (e) { note(poll, `${repo} ${role} issues`, message(e), 'error'); }
   }
   // Security alerts and ready issues, every 10 minutes: on the first poll at least that long after the last read; ready issues also on `poll`.
   // The owner's queued issues on every poll, with the default trigger implement on or off; the labelled ones when their read is due, while

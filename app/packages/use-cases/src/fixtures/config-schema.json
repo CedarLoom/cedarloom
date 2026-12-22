@@ -3156,6 +3156,63 @@
             }
           ],
           "default": "frontier"
+        },
+        "triage": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "enum": ["fast", "standard", "frontier"]
+                },
+                {
+                  "type": "object",
+                  "required": ["grade", "effort"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "grade": {
+                      "enum": ["fast", "standard", "frontier"]
+                    },
+                    "effort": {
+                      "anyOf": [
+                        {
+                          "enum": ["medium", "high", "xhigh", "max"]
+                        },
+                        {
+                          "type": "array",
+                          "minItems": 2,
+                          "maxItems": 2,
+                          "items": {
+                            "enum": ["medium", "high", "xhigh", "max"]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "description": "a grade (fast, standard, frontier), or { grade, effort } with one effort or a range [low, high] a step starts at the low end of"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["agent", "model"],
+                "properties": {
+                  "agent": {
+                    "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
+                  },
+                  "model": {
+                    "type": "string"
+                  },
+                  "effort": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          ],
+          "default": "fast"
         }
       },
       "description": "The model of each role: a grade, candidates { agent, model, effort }, or a per-risk-level map for build, review and verify; a reviewer may also be a command. The loader checks each model and effort for its agent.",
@@ -4438,6 +4495,63 @@
                     }
                   ],
                   "default": "frontier"
+                },
+                "triage": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "enum": ["fast", "standard", "frontier"]
+                        },
+                        {
+                          "type": "object",
+                          "required": ["grade", "effort"],
+                          "additionalProperties": false,
+                          "properties": {
+                            "grade": {
+                              "enum": ["fast", "standard", "frontier"]
+                            },
+                            "effort": {
+                              "anyOf": [
+                                {
+                                  "enum": ["medium", "high", "xhigh", "max"]
+                                },
+                                {
+                                  "type": "array",
+                                  "minItems": 2,
+                                  "maxItems": 2,
+                                  "items": {
+                                    "enum": ["medium", "high", "xhigh", "max"]
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ],
+                      "description": "a grade (fast, standard, frontier), or { grade, effort } with one effort or a range [low, high] a step starts at the low end of"
+                    },
+                    {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "object",
+                        "required": ["agent", "model"],
+                        "properties": {
+                          "agent": {
+                            "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
+                          },
+                          "model": {
+                            "type": "string"
+                          },
+                          "effort": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "default": "fast"
                 }
               },
               "description": "The model of each role: a grade, candidates { agent, model, effort }, or a per-risk-level map for build, review and verify; a reviewer may also be a command. The loader checks each model and effort for its agent."
@@ -5014,6 +5128,12 @@
                   "pattern": "^(?![\\s-])(?!.*\\s$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,50}$",
                   "description": "The name of the shape label.",
                   "default": "cl:shape"
+                },
+                "refine": {
+                  "type": "string",
+                  "pattern": "^(?![\\s-])(?!.*\\s$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,50}$",
+                  "description": "The name of the refine label.",
+                  "default": "cl:refine"
                 },
                 "plan": {
                   "type": "string",
@@ -5618,7 +5738,7 @@
                   "description": "Steps at the flow's hook points (packages/config/src/flow.mts POINTS); followUp.conflict is the project config's alone."
                 },
                 "default": {
-                  "enum": ["builtin/implement-review", "builtin/implement", "builtin/shape"],
+                  "enum": ["builtin/implement-review", "builtin/implement", "builtin/refine", "builtin/shape"],
                   "description": "The flow template a run follows when no rule picks another; the user and local configs set it.",
                   "default": "builtin/implement"
                 },
@@ -7314,6 +7434,63 @@
                     }
                   ],
                   "default": "frontier"
+                },
+                "triage": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "enum": ["fast", "standard", "frontier"]
+                        },
+                        {
+                          "type": "object",
+                          "required": ["grade", "effort"],
+                          "additionalProperties": false,
+                          "properties": {
+                            "grade": {
+                              "enum": ["fast", "standard", "frontier"]
+                            },
+                            "effort": {
+                              "anyOf": [
+                                {
+                                  "enum": ["medium", "high", "xhigh", "max"]
+                                },
+                                {
+                                  "type": "array",
+                                  "minItems": 2,
+                                  "maxItems": 2,
+                                  "items": {
+                                    "enum": ["medium", "high", "xhigh", "max"]
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ],
+                      "description": "a grade (fast, standard, frontier), or { grade, effort } with one effort or a range [low, high] a step starts at the low end of"
+                    },
+                    {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "object",
+                        "required": ["agent", "model"],
+                        "properties": {
+                          "agent": {
+                            "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
+                          },
+                          "model": {
+                            "type": "string"
+                          },
+                          "effort": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "default": "fast"
                 }
               },
               "description": "The model of each role: a grade, candidates { agent, model, effort }, or a per-risk-level map for build, review and verify; a reviewer may also be a command. The loader checks each model and effort for its agent."
@@ -7905,6 +8082,12 @@
                   "pattern": "^(?![\\s-])(?!.*\\s$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,50}$",
                   "description": "The name of the shape label.",
                   "default": "cl:shape"
+                },
+                "refine": {
+                  "type": "string",
+                  "pattern": "^(?![\\s-])(?!.*\\s$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,50}$",
+                  "description": "The name of the refine label.",
+                  "default": "cl:refine"
                 },
                 "plan": {
                   "type": "string",
@@ -8509,7 +8692,7 @@
                   "description": "Steps at the flow's hook points (packages/config/src/flow.mts POINTS); followUp.conflict is the project config's alone."
                 },
                 "default": {
-                  "enum": ["builtin/implement-review", "builtin/implement", "builtin/shape"],
+                  "enum": ["builtin/implement-review", "builtin/implement", "builtin/refine", "builtin/shape"],
                   "description": "The flow template a run follows when no rule picks another; the user and local configs set it.",
                   "default": "builtin/implement"
                 },
@@ -10925,6 +11108,12 @@
           "description": "The name of the shape label.",
           "default": "cl:shape"
         },
+        "refine": {
+          "type": "string",
+          "pattern": "^(?![\\s-])(?!.*\\s$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,50}$",
+          "description": "The name of the refine label.",
+          "default": "cl:refine"
+        },
         "plan": {
           "type": "string",
           "pattern": "^(?![\\s-])(?!.*\\s$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,50}$",
@@ -11530,7 +11719,7 @@
           "description": "Steps at the flow's hook points (packages/config/src/flow.mts POINTS); followUp.conflict is the project config's alone."
         },
         "default": {
-          "enum": ["builtin/implement-review", "builtin/implement", "builtin/shape"],
+          "enum": ["builtin/implement-review", "builtin/implement", "builtin/refine", "builtin/shape"],
           "description": "The flow template a run follows when no rule picks another; the user and local configs set it.",
           "default": "builtin/implement"
         },

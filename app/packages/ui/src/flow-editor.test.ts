@@ -21,6 +21,7 @@ import {
   updateMeta,
   updateStep,
   variablesAt,
+  whenPatch,
 } from './flow-draft.ts';
 import { record, redo, undo, historyOf } from './flow-history.ts';
 import { FlowInspector } from './flow-inspector.tsx';
@@ -227,6 +228,21 @@ describe('flows inspector edits', () => {
     expect(parseDefinitionJson('not json').ok).toBe(false);
     expect(parseDefinitionJson(JSON.stringify(t)).ok).toBe(true);
   });
+});
+
+it('flows step labels: a step takes the labels its ticket must have or lack, keeps them on a kind that takes them, and shows them', async () => {
+  const flow = draftFromShown(USER_SHOWN).template;
+  const patched = (template: typeof flow, key: 'has' | 'lacks', labels: string[]): typeof flow => {
+    const step = template.steps.find((s) => s.id === 'build');
+    return step === undefined ? template : updateStep(template, 'build', whenPatch(step, key, labels));
+  };
+  const both = patched(patched(flow, 'lacks', ['@risk', '@refine']), 'has', ['docs']);
+  expect(both.steps[0]).toMatchObject({ when: { labels: { has: ['docs'], lacks: ['@risk', '@refine'] } } });
+  expect(updateStep(both, 'build', { kind: 'script' }).steps[0]).toHaveProperty('when');
+  expect(updateStep(both, 'build', { kind: 'gate' }).steps[0]).not.toHaveProperty('when');
+  // A step left without a label always runs.
+  expect(patched(patched(both, 'has', []), 'lacks', []).steps[0]).not.toHaveProperty('when');
+  expect(await renderInspector({ ...BUILTIN, template: both })).toContain('@risk, @refine');
 });
 
 // A branch as id, first step and each step's id, kind, write access and transitions or outcome.

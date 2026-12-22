@@ -137,7 +137,7 @@ function runReview({ r: { repo, poll, cfg, clone, redFixes }, pr, at, riskOf }: 
   if (!room.fits) return hold(`wait: ${r.reason}, review follow-up held: ${room.line}`);
   // A start that fails still names the wait it leaves: the start order logs the error.
   let job: Job;
-  try { job = startWorker(clone(), reviewBrief({ repo, pr, risk, facts: factsOf(cfg, room), head: r.head, recheck: r.recheck, findings: inFull(repo, pr.number, r.findings) }), { repo, pr: pr.number, followUp: true, review: true, branch: pr.headRefName, count: reviewLine(r), head: pr.headRefOid }, undefined, room, poll); } catch (e) { throw new Error(`wait: ${r.reason}, review follow-up not started: ${message(e)}`); }
+  try { job = startWorker(clone(), reviewBrief({ repo, pr, risk, facts: factsOf(cfg, room), sandboxed: poll.cfg.sandbox !== 'none', head: r.head, recheck: r.recheck, findings: inFull(repo, pr.number, r.findings) }), { repo, pr: pr.number, followUp: true, review: true, branch: pr.headRefName, count: reviewLine(r), head: pr.headRefOid }, undefined, room, poll); } catch (e) { throw new Error(`wait: ${r.reason}, review follow-up not started: ${message(e)}`); }
   try { countJob(job, poll.jobs); } catch (e) { log(`${at}: review follow-up comment not posted yet: ${message(e)}`, 'warn'); }
   poll.running.add(key(repo, pr.number));
   note(poll, at, `wait: ${r.reason}, review follow-up started`);

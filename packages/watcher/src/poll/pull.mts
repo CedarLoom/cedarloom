@@ -69,7 +69,7 @@ function pullOf(r: RepoPoll, pr: Pr): PullPoll {
   const labelledCritical = pr.labels.some((l) => sameLabel(l.name, `${labelsOf(repo).risk}:critical`));
   // Its risk class, read once it is needed (prRisk).
   let risk: Risk | undefined;
-  const riskOf = () => (risk ??= prRisk(repo, pr, poll.jobs, flowRuns, poll));
+  const riskOf = () => (risk ??= prRisk(repo, pr, poll.jobs, flowRuns));
   // The run that holds the pull request's owner gate (GateHolder): its open flow run as this poll read it. waits: the run waits at a
   // gate of its own step, the owner's decision there.
   const holder = (): (GateHolder & { waits?: boolean }) | null => {

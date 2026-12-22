@@ -29,7 +29,7 @@
   "steps": [
     {
       "week": "2026-W50",
-      "flow": "builtin/build",
+      "flow": "builtin/implement-review",
       "step": "build",
       "runs": 21,
       "retries": 2,
@@ -54,7 +54,7 @@
     },
     {
       "week": "2026-W51",
-      "flow": "builtin/build",
+      "flow": "builtin/implement-review",
       "step": "build",
       "runs": 14,
       "retries": 1,
@@ -75,7 +75,7 @@
     },
     {
       "week": "2026-W51",
-      "flow": "builtin/build",
+      "flow": "builtin/implement-review",
       "step": "fix",
       "runs": 5,
       "retries": 5,

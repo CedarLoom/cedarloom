@@ -98,13 +98,13 @@ const baseFile = join(root, 'base');
 writeFileSync(baseFile, MAIN);
 const NO_LINKS = '{"truncated":false,"links":[]}';
 writeFileSync(treeFile, NO_LINKS);
-// #10's body as a JSON string, its closing issues as the watcher's --jq filter prints them, and the body of issue o/a#5 as a JSON string.
+// #10's body as a JSON string, its closing issues as the watcher's --jq filter prints them, and the label nodes of issue o/a#5 as JSON.
 const bodyFile = join(root, 'body.json');
 const closingFile = join(root, 'closing.json');
 const issueFile = join(root, 'issue.json');
 const risk = (...lines) => `## Summary\n\nThe change.\n\n## Merge risk\n\n${lines.map((l) => `- ${l}`).join('\n')}\n`;
 const LOW = ['Alignment: low - as the issue asks.', 'Impact: low - one file.', 'Verification: low - a test covers it.', 'Door: two-way - a revert undoes it.', 'Error detection: low - the test fails on a regression.'];
-const merging = ({ body = risk(...LOW), closing = '[]', issue = '' } = {}) => { writeFileSync(bodyFile, JSON.stringify(body)); writeFileSync(closingFile, closing); writeFileSync(issueFile, JSON.stringify(issue)); };
+const merging = ({ body = risk(...LOW), closing = '[]', labels = [] } = {}) => { writeFileSync(bodyFile, JSON.stringify(body)); writeFileSync(closingFile, closing); writeFileSync(issueFile, JSON.stringify(labels.map((name) => ({ name })))); };
 merging();
 // o/a's default branch as GitHub's GraphQL query gives it, with its cedarloom.json (f0), none by default.
 const repoFile = join(root, 'repo.json');
@@ -123,7 +123,7 @@ read -r head < '${headFile}'
 read -r title < '${titleFile}'
 case "$*" in
   "pr view 10 -R o/a --json closingIssuesReferences "*) read -r closing < '${closingFile}'; echo "$closing" ;;
-  *closedByPullRequestsReferences*"n=5") read -r body < '${issueFile}'; printf '%s\\n' '{"data":{"repository":{"issue":{"state":"OPEN","title":"x","createdAt":"2026-12-08T00:00:00Z","updatedAt":"2026-12-08T00:00:00Z","body":'"$body"',"labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
+  *closedByPullRequestsReferences*"n=5") read -r labels < '${issueFile}'; printf '%s\\n' '{"data":{"repository":{"issue":{"state":"OPEN","title":"x","createdAt":"2026-12-08T00:00:00Z","updatedAt":"2026-12-08T00:00:00Z","body":"","labels":{"nodes":'"$labels"'},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   *isMergeQueueEnabled*) case "$head" in queue*) echo true ;; *) echo false ;; esac; echo false; echo null ;;
   *enqueuePullRequest*) [ "$head" = queue-other ] && echo other || echo "$head" ;;
   "pr view 7 -R o/r --json id --jq .id") echo PR_7 ;;
@@ -736,7 +736,7 @@ test('watcher merge: merge grade medium waits for hours: it merges inside mergeH
 
 test('watcher merge: merge grade takes the highest: low merge risk lines with a critical closing issue, or with a build agent whose merges were reverted, grade high', () => {
   holdsMain();
-  const issue = gate([10], { files: A_TXT, grade: { closing: '[{"repo":"o/a","number":5}]', issue: '**Goal:** A change.\n\nRisk: critical (the merge path).\n' } });
+  const issue = gate([10], { files: A_TXT, grade: { closing: '[{"repo":"o/a","number":5}]', labels: ['cl:risk:critical'] } });
   assert.ok(issue.lines.includes('o/a#10: not merged, labelled cl:needs-human: merge grade high (o/a#5 Risk critical)'), issue.lines.join('\n'));
   // #10's ended build job ran on codex, two of whose five merged changes a commit reverted.
   const jobsFile = join(dir, 'jobs.json'), tasksFile = join(dir, 'tasks.jsonl'), before = readFileSync(jobsFile, 'utf8');
@@ -764,7 +764,7 @@ test('watcher merge: on a red main a pull request that passes its failed check m
   const head = tip('feat/7-x');
   const owners = '[{"path":".github/CODEOWNERS","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
   // An ended red fix run of MAIN on branch, and the heads its gates judged there (runs/facts.mts mergeHead).
-  // Its pull request is critical work, even where the issue names a lower class.
+  // Its pull request is critical work, even where the issue has a lower class.
   const fixRun = (runId, branch, left, template = 'builtin/implement-review') => {
     rmSync(runDir(runId), { recursive: true, force: true });
     appendEvent(runId, { event: 'run.started', repo: 'o/a', template, risk: 'critical', issue: null, pr: null, branch, taskKeys: [] });
@@ -777,7 +777,7 @@ test('watcher merge: on a red main a pull request that passes its failed check m
   };
   // The fix run of MAIN is on another branch for the first polls, so none starts.
   fixRun('flow-red-other', 'cedarloom/red-953c306', []);
-  const routine = { files: owners, grade: { issue: 'Risk: routine' } };
+  const routine = { files: owners, grade: { labels: ['cl:risk:routine'] } };
   let plain, held, unreviewed, passed, descended, foreign, pushed, unrun;
   try {
     // Not a red fix job's branch: it merges by the usual rules, its merge grade too.

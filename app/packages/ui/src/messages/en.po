@@ -2872,6 +2872,18 @@ msgid "ui.flows.edit.effort"
 msgstr "Effort"
 
 #. js-lingui-explicit-id
+msgid "ui.flows.edit.when-has"
+msgstr "Runs only with all of these labels"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.when-lacks"
+msgstr "Runs only without any of these labels"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.when-hint"
+msgstr "The ticket's labels, one per line; @risk stands for a risk label of any class, @refine for the refine label. A step left out goes on by its ok transition."
+
+#. js-lingui-explicit-id
 msgid "ui.flows.edit.text"
 msgstr "Text"
 

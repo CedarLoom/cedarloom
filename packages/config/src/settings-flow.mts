@@ -6,7 +6,7 @@ import { type LayeredRule, mergeSelectRules, SELECT_SCHEMA, type SelectLayer } f
 import type { Labels } from './settings-guard.mts';
 import { candidateErrors, HOLDS } from './settings-roles.mts';
 import { served } from './skipped-candidates.mts';
-import { DEFAULT_TRIGGERS, defaultTriggerErrors, defaultTriggers, mergeTriggers, type TriggerLayer, TRIGGERS_SCHEMA, triggerShapeErrors, type TriggerSpec } from './triggers.mts';
+import { DEFAULT_TRIGGERS, defaultTriggerErrors, defaultTriggers, mergeTriggers, ON_TRIGGERS, type TriggerLayer, TRIGGERS_SCHEMA, triggerShapeErrors, type TriggerSpec } from './triggers.mts';
 import { bool, COMMAND, type Effect, entries, fields, inCode, isObject, isStrings, isWhole, lastOf, type Layer, type Layers, ownerOnly, pattern, Refused, ruled, type Schema, type Sources, strings, unknownKeys, valueAt, valuesIn, whole } from './values.mts';
 
 // The minutes one gate command of the workflow may run (skills/workflow/scripts/gate.mts).
@@ -185,8 +185,7 @@ export function resolveFlow({ found, owners, repoFile }: Layers, labels: Labels,
     }
   }
   if (refusedTriggers.length) throw new Refused(refusedTriggers.join('\n'), 'user');
-  // Every default trigger but implement, which ships on, is off until a layer switches it.
-  for (const name of DEFAULT_TRIGGERS) if (name !== 'implement' && !defaultsSwitched.has(name)) mergedTriggers[name]!.enabled = false;
+  for (const name of DEFAULT_TRIGGERS) if (!ON_TRIGGERS.includes(name) && !defaultsSwitched.has(name)) mergedTriggers[name]!.enabled = false;
   const emptied: string[] = [];
   for (const [name, spec] of Object.entries(mergedTriggers)) {
     const errs = triggerShapeErrors(spec, `flow.triggers.${name}`);

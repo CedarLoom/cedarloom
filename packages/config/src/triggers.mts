@@ -179,9 +179,9 @@ export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, overr
       if (layer === 'project') { errors.push(`${at}: a project config may not add a trigger; add it in the user, owner or local config`); continue; }
       const missing = REQUIRED.filter((key) => given[key] === undefined);
       if (missing.length) {
-        // An entry with neither trigger nor flow was meant for a shipped trigger: say which exist, and what a name that was one is now.
-        const shipped = DEFAULT_TRIGGERS.join(', '), now = name === 'ready' ? ' ready is now build.' : '';
-        errors.push(...missing.map((key) => `${at}.${key}: required for a new trigger; no shipped trigger is named ${name} (${shipped}).${now}`));
+        // An entry with neither trigger nor flow was meant for a shipped trigger: say which exist.
+        const shipped = DEFAULT_TRIGGERS.join(', ');
+        errors.push(...missing.map((key) => `${at}.${key}: required for a new trigger; no shipped trigger is named ${name} (${shipped})`));
         continue;
       }
       triggers[name] = structuredClone(given) as TriggerSpec;
@@ -206,12 +206,14 @@ export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, overr
   return { triggers, errors };
 }
 
-// The default triggers, the default layer's. The label triggers: implement, where the ready label starts flow.default, and shape, where the
-// shape label starts builtin/shape; the watcher's labelled-issue read starts them (packages/watcher/src/issues.mts), which the worker cap and limits
+// The default triggers, the default layer's. The label triggers: implement, where the ready label starts flow.default, refine, where
+// the refine label without the ready one starts builtin/refine, and shape, where the shape label starts builtin/shape; the watcher's labelled-issue read starts them (packages/watcher/src/issues.mts), which the worker cap and limits
 // pace, so a layer sets only their switch and activeHours, their event, label and flow coming from labels and flow.default, each set in one place. The run triggers:
 // maintain and backlog start builtin/maintain and builtin/backlog weekly, and their merges twins after 25 merges; the poll fires them
 // (packages/watcher/src/trigger-runner.mts), and a layer sets their switch, time or count, hours, zone, run limit, models and precheck.
-export const LABEL_TRIGGERS = ['implement', 'shape'] as const;
+export const LABEL_TRIGGERS = ['implement', 'refine', 'shape'] as const;
+// The default triggers that ship on; any other is off until a layer switches it.
+export const ON_TRIGGERS: readonly string[] = ['implement', 'refine'];
 const RUN_TRIGGERS = { maintain: 'builtin/maintain', backlog: 'builtin/backlog' } as const;
 // The default run trigger a trigger name is or is the -merges twin of: the pair shares its last start; else null.
 export const runPair = (name: string): keyof typeof RUN_TRIGGERS | null => {
@@ -224,15 +226,16 @@ const RUN_MERGES = 25;
 export const DEFAULT_TRIGGERS = [...LABEL_TRIGGERS, 'maintain', 'backlog', 'maintain-merges', 'backlog-merges'] as const;
 const LABEL_FIELDS = ['enabled', 'activeHours'];
 const RUN_FIELDS = ['enabled', 'activeHours', 'timezone', 'maxRunsPerWindow', 'models', 'precheck'];
-const BOUND: Record<string, string> = { trigger: 'is its own', filter: 'comes from labels.ready or labels.shape', flow: 'is its own, or flow.default for implement', step: 'is the flow\'s entry', maxRunsPerWindow: 'is the worker cap and limits\'' };
-// Each starts on: resolveConfig switches off the ones no layer switches, build aside (defaultsOff), so this layer's on is no off vote under mergeTriggers.
-export function defaultTriggers(labels: { ready: string; shape: string }, flow: string): Record<string, TriggerSpec> {
+const BOUND: Record<string, string> = { trigger: 'is its own', filter: 'comes from labels.ready, labels.refine or labels.shape', flow: 'is its own, or flow.default for implement', step: 'is the flow\'s entry', maxRunsPerWindow: 'is the worker cap and limits\'' };
+// Each starts on: resolveConfig switches off the ones no layer switches, ON_TRIGGERS aside, so this layer's on is no off vote under mergeTriggers.
+export function defaultTriggers(labels: { ready: string; refine: string; shape: string }, flow: string): Record<string, TriggerSpec> {
   const runs = Object.entries(RUN_TRIGGERS).flatMap(([name, template]) => [
     [name, { enabled: true, trigger: 'schedule', at: RUN_TIMES[name as keyof typeof RUN_TIMES], flow: template }],
     [`${name}-merges`, { enabled: true, trigger: 'merges', count: RUN_MERGES, flow: template }],
   ] as [string, TriggerSpec][]);
   return {
     implement: { enabled: true, trigger: 'issue.labeled', filter: { labels: [labels.ready] }, flow },
+    refine: { enabled: true, trigger: 'issue.labeled', filter: { labels: [labels.refine] }, flow: 'builtin/refine' },
     shape: { enabled: true, trigger: 'issue.labeled', filter: { labels: [labels.shape] }, flow: 'builtin/shape' },
     ...Object.fromEntries(runs),
   };

@@ -2872,6 +2872,18 @@ msgid "ui.flows.edit.effort"
 msgstr "Aufwand"
 
 #. js-lingui-explicit-id
+msgid "ui.flows.edit.when-has"
+msgstr "Läuft nur mit allen diesen Labels"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.when-lacks"
+msgstr "Läuft nur ohne jedes dieser Labels"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.when-hint"
+msgstr "Die Labels des Tickets, eines pro Zeile; @risk steht für ein Risiko-Label jeder Klasse, @refine für das Refine-Label. Ein ausgelassener Schritt geht über seinen ok-Übergang weiter."
+
+#. js-lingui-explicit-id
 msgid "ui.flows.edit.text"
 msgstr "Text"
 

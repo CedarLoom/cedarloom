@@ -444,6 +444,9 @@ export const MESSAGE_IDS = [
   'ui.flows.edit.template-id',
   'ui.flows.edit.text',
   'ui.flows.edit.unchanged',
+  'ui.flows.edit.when-has',
+  'ui.flows.edit.when-hint',
+  'ui.flows.edit.when-lacks',
   'ui.flows.edit.write-access',
   'ui.flows.empty',
   'ui.flows.invalid',
@@ -1426,6 +1429,9 @@ export interface MessagePlaceholders {
   'ui.flows.edit.template-id': never;
   'ui.flows.edit.text': never;
   'ui.flows.edit.unchanged': never;
+  'ui.flows.edit.when-has': never;
+  'ui.flows.edit.when-hint': never;
+  'ui.flows.edit.when-lacks': never;
   'ui.flows.edit.write-access': never;
   'ui.flows.empty': never;
   'ui.flows.invalid': never;

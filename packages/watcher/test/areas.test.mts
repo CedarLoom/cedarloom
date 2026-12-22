@@ -62,10 +62,10 @@ const { logAt } = await import('../src/common.mts');
 const { listRuns } = await import('@cedarloom/flow/journal');
 const { advanceFlowRun } = await import('../src/flow-runner.mts');
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
-// Ready issues from number first on, each naming one file, the prose words e.g and and/or and a link, the oldest first.
+// Ready issues from number first on, each naming one file, the prose words e.g and and/or and a link, with the labels given beside it, the oldest first.
 const issues = (named, first = 1) => writeFileSync(join(root, 'issues.json'), JSON.stringify(named.map((entry, i) => {
-  const [file, extra = ''] = Array.isArray(entry) ? entry : [entry];
-  return { number: first + i, title: `Issue ${first + i}`, labels: [], createdAt: `2026-11-0${first + i}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: `${SPEC}\nChanges ${file}, e.g. its exports and/or types, for https://github.com/o/mono/issues/7.\n${extra}` };
+  const [file, ...labels] = Array.isArray(entry) ? entry : [entry];
+  return { number: first + i, title: `Issue ${first + i}`, labels: labels.map((name) => ({ name })), createdAt: `2026-11-0${first + i}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: `${SPEC}\nChanges ${file}, e.g. its exports and/or types, for https://github.com/o/mono/issues/7.\n` };
 })));
 // The log lines of one cycle from the running jobs given, and the issues it has flow runs for, without the runs of the cycle before
 // unless it keeps them.
@@ -125,7 +125,7 @@ test('watcher area limit: when waiting issues share an area of maxWorkers 1, bot
   }));
   writeFileSync(join(dir, 'limits.json'), JSON.stringify({ claude: '2099-12-03T14:00:00.000Z' }));
   try {
-    issues([['apps/cli/main.ts', 'Risk: critical\n'], ['cli-x/index.ts', 'Risk: critical\n'], 'apps/web/page.ts']);
+    issues([['apps/cli/main.ts', 'cl:risk:critical'], ['cli-x/index.ts', 'cl:risk:critical'], 'apps/web/page.ts']);
     const critical = run();
     assert.deepEqual(critical.started, [3], critical.lines.join('\n'));
     assert.deepEqual(await buildAgents(), [[3, 'antigravity']], critical.lines.join('\n'));

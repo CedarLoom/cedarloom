@@ -27,7 +27,7 @@ function sources() {
   const tokens = { agent: NAME, model: `${NAME}-model`, account: MAIL, subagent: false, subagent_type: NAME, reviewer: false, input_tokens: 700, output_tokens: 200, cache_creation_input_tokens: 100, cache_read_input_tokens: 5000 };
   const ended = (more: Doc) => ({
     event: 'ended', at: ago(5), repo: REPO, issue: NUMBER, pr: NUMBER, job: `${NAME}-1`, kind: 'build', start: ago(6), exitAt: ago(5), active: 30, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: null,
-    sessionProvider: `${NAME}/session`, agent: 'claude', model: `${NAME}-model`, effort: NAME, tokens: [tokens], sessions: [NAME], calls: null, version: '0.61.0', inventory: 'a'.repeat(12), flow: 'builtin/build', step: 'review', risk: 'routine',
+    sessionProvider: `${NAME}/session`, agent: 'claude', model: `${NAME}-model`, effort: NAME, tokens: [tokens], sessions: [NAME], calls: null, version: '0.61.0', inventory: 'a'.repeat(12), flow: 'builtin/implement-review', step: 'review', risk: 'routine',
     causes: [], reviews: [{ reviewer: NAME, raised: 1, taken: 1 }], tracker: LINK, note: said, ...more,
   });
   lines('watcher/tasks.jsonl', [
@@ -92,7 +92,7 @@ test('export: no name, path, address, token or number of any source is in the fi
   // The records were read: what stands for the marked values is there.
   const steps = doc['steps'] as { flow: string | null; step: string; runs: number; tokens: { input: number }; results: { result: string }[] }[];
   assert.deepEqual(sorted(steps.map((s) => [s.flow, s.step, s.runs, s.tokens.input, s.results.map((r) => r.result)].join(' '))), [
-    ' custom 1 700 done', 'builtin/build build 1 0 limit', 'builtin/build custom 1 0 failed', 'builtin/build fix 1 700 done', 'builtin/build review 1 700 done', 'builtin/full plan 1 700 stopped', 'custom custom 1 700 other',
+    ' custom 1 700 done', 'builtin/full plan 1 700 stopped', 'builtin/implement-review build 1 0 limit', 'builtin/implement-review custom 1 0 failed', 'builtin/implement-review fix 1 700 done', 'builtin/implement-review review 1 700 done', 'custom custom 1 700 other',
   ]);
   assert.deepEqual(doc['agents'], [{ agent: 'claude', versions: ['2.1.345'], sessions: 1, jobs: 6 }, { agent: 'other', versions: [], sessions: 1, jobs: 1 }]);
   assert.deepEqual((doc['refused_calls'] as Doc[]).map((r) => [r['action'], r['calls']]), [['merge', 1], ['other', 1]]);

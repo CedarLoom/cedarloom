@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -27,24 +27,29 @@ const bin = join(root, 'bin');
 mkdirSync(bin);
 const head = '{"target":{"oid":"' + 'd'.repeat(40) + '","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[{"oid":"' + 'd'.repeat(40) + '","author":{"email":"me@example.com"}}]}}}';
 const calls = join(root, 'gh.log');
+// While this file is there, issue 4 has no risk label.
+const unclassed = join(root, 'unclassed');
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
-cat > /dev/null
+input=$(cat)
 echo "$*" >> '${calls}'
+[ "$1 $2" = 'issue comment' ] && echo "$input" >> '${calls}'
+risk4=',{"name":"cl:risk:elevated"}'
+[ -e '${unclassed}' ] && risk4=''
 case "$*" in
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}}}}' ;;
   *"files(first: 100)"*) echo '{"data":{"repository":{}}}' ;;
   *'issue(number: $n)'*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
-  "issue list -R o/a --label cl:ready-for-agent "*) printf '%s\\n' '[{"number":2,"title":"Issue 2","labels":[{"name":"cl:batch:x"}],"createdAt":"2026-11-01T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)}},{"number":4,"title":"Issue 4","labels":[{"name":"cl:batch:x"}],"createdAt":"2026-11-02T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)}}]' ;;
+  "issue list -R o/a --label cl:ready-for-agent "*) printf '%s\\n' '[{"number":2,"title":"Issue 2","labels":[{"name":"cl:batch:x"},{"name":"cl:risk:elevated"}],"createdAt":"2026-11-01T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)}},{"number":4,"title":"Issue 4","labels":[{"name":"cl:batch:x"}'"$risk4"'],"createdAt":"2026-11-02T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)}}]' ;;
   "issue list -R o/a"*) echo '[]' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
   *timeline*) echo '{"event":"labeled","label":"cl:ready-for-agent","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
   *--slurp*) echo '[[]]' ;;
   *matching-refs*) echo '[]' ;;
   *"/comments --jq"* | *"/comments --paginate"* | */dependencies/*) ;;
-  "api repos/o/a/issues/2 "*) echo '{"number":2,"title":"Issue 2","state":"OPEN","labels":[{"name":"cl:ready-for-agent"}],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 2","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/2"}' ;;
-  "api repos/o/a/issues/4 "*) echo '{"number":4,"title":"Issue 4","state":"OPEN","labels":[{"name":"cl:ready-for-agent"}],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 4","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/4"}' ;;
+  "api repos/o/a/issues/2 "*) echo '{"number":2,"title":"Issue 2","state":"OPEN","labels":[{"name":"cl:ready-for-agent"},{"name":"cl:risk:elevated"}],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 2","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/2"}' ;;
+  "api repos/o/a/issues/4 "*) echo '{"number":4,"title":"Issue 4","state":"OPEN","labels":[{"name":"cl:ready-for-agent"}'"$risk4"'],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 4","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/4"}' ;;
   "api repos/o/a/issues/9 "*) echo '{"number":9,"title":"Part 9","state":"OPEN","labels":[{"name":"cl:deferred"}],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 9","at":"2099-01-01T00:00:00Z","url":"https://github.com/o/a/issues/9"}' ;;
   "api repos/o/a/issues/8 "*) echo 'HTTP 404: Not Found' >&2; exit 1 ;;
   "api repos/o/a/issues/6 "*) echo '{"number":6,"title":"Part 6","state":"OPEN","labels":[],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 6","at":"2099-01-01T00:00:00Z","url":"https://github.com/o/a/issues/6"}' ;;
@@ -127,6 +132,16 @@ test('batch run: with flow.batch on, ready issues of one cl:batch label start on
   stopAll();
 }));
 
+test('batch run: a ready issue without a risk label starts alone first, for its triage, and joins no batch before it has a class', () => withOrigin(() => {
+  configure({ host: { maxWorkers: 2 }, repo: {} }, true, { batch: { enabled: true } });
+  writeFileSync(unclassed, '');
+  try {
+    assert.deepEqual(run().started, [2, 4]);
+    assert.deepEqual(openFlowRuns().map((r) => [r.issue, r.batch, r.risk]).sort(), [[2, null, 'elevated'], [4, null, null]]);
+  } finally { rmSync(unclassed); }
+  stopAll();
+}));
+
 test('batch hand: a group started by hand needs flow.batch on, shows with what the last read planned until the next read finds none, ends when its batch starts, and drops by its issue', () => withOrigin(() => {
   configure({ host: { maxWorkers: 2 }, repo: {} });
   assert.throws(() => batchCommand(['start', 'o/a#2', 'o/a#4']), /flow\.batch\.enabled is off/);
@@ -159,6 +174,24 @@ test('batch end: a batch run that ends failed gives each of its issues to the ow
   for (const n of [2, 4]) for (const call of [`api -X DELETE repos/o/a/issues/${n}/labels/cl%3Asession`, `api -X POST repos/o/a/issues/${n}/labels -f labels[]=cl:needs-human`]) assert.ok(failed.includes(call), call);
   const done = ended('done');
   for (const n of [2, 4]) assert.ok(done.includes(`api -X DELETE repos/o/a/issues/${n}/labels/cl%3Asession`) && !done.includes(`api -X POST repos/o/a/issues/${n}/labels -f labels[]=cl:needs-human`));
+});
+
+test('batch end: a batch run whose ready check refused one issue gives that one to the owner with its problems, and the other keeps its ready label', () => {
+  const runId = `flow-${Date.now()}-${(++shaped).toString(16).padStart(8, '0')}`;
+  const body = '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n\n**Risk:** routine\n\n**Size:** S\n';
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'elevated', issue: 2, pr: null, branch: 'feat/2-issue-2', taskKeys: ['o/a#2', 'o/a#4'], batch: { issues: [4], hardFiles: 100 } });
+  for (const [name, kind, text] of [['issue.md', 'issue-body', body], ['batch-issues.json', 'batch-issues', JSON.stringify([{ number: 4, title: 'Issue 4', body: body.replace('**Size:** S\n', '') }])]]) {
+    writeFileSync(join(root, name), text);
+    recordArtifact(runId, { sourcePath: join(root, name), name, kind });
+  }
+  appendEvent(runId, { event: 'run.ended', outcome: 'not-ready' });
+  writeFileSync(calls, '');
+  flowEnded(reduceRun(runId, readJournal(runId).events));
+  const sent = readFileSync(calls, 'utf8'), lines = sent.split('\n');
+  for (const n of [2, 4]) assert.ok(lines.includes(`api -X DELETE repos/o/a/issues/${n}/labels/cl%3Asession`), `${n}`);
+  assert.ok(lines.includes('api -X DELETE repos/o/a/issues/4/labels/cl%3Aready-for-agent') && lines.includes('api -X POST repos/o/a/issues/4/labels -f labels[]=cl:needs-human'), sent);
+  assert.ok(!lines.some((l) => l.includes('issues/2/') && (l.includes('ready-for-agent') || l.includes('needs-human') || l.includes('comments'))), sent);
+  assert.match(sent, /issue comment 4 [^]*Its body fails the ready check:[^]*size: no Size line, not S, M or L/);
 });
 
 // The Shape run of builtin/full on issue n of o/a that ended done, its file step naming filed where given and an earlier step naming

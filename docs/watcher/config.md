@@ -141,18 +141,19 @@ Each layer's rules come before the rules of the layers before it, so the first m
 
 ### `flow.triggers`
 
-`flow.triggers` names the triggers that start flow runs ([ADR 0018](../decisions/0018-declarative-flow-triggers.md)). The default layer holds six, `implement` on and the other five off, which `cedarloom config show` and `cedarloom triggers list` name with the layer `default`:
+`flow.triggers` names the triggers that start flow runs ([ADR 0018](../decisions/0018-declarative-flow-triggers.md)). The default layer holds seven, `implement` and `refine` on and the other five off, which `cedarloom config show` and `cedarloom triggers list` name with the layer `default`:
 
 | Trigger | Starts | On |
 |---|---|---|
 | `implement` (on) | the template `flow.select` picks else `flow.default` (`builtin/implement`) | an issue with the ready label, `labels.ready` of [`labels`](#labels) ([Ready issues](start-order.md#ready-issues)) |
+| `refine` (on) | `builtin/refine` | an issue with the refine label, `labels.refine` of [`labels`](#labels), and without the ready label ([Triage and refine](start-order.md#triage-and-refine)) |
 | `shape` | `builtin/shape` | an issue with the shape label, `labels.shape` of [`labels`](#labels) |
 | `maintain` | `builtin/maintain` | `schedule` Mon 04:00 ([Maintain and backlog runs](scheduled.md#maintain-and-backlog-runs)) |
 | `maintain-merges` | `builtin/maintain` | `merges` 25 |
 | `backlog` | `builtin/backlog` | `schedule` Thu 04:00 |
 | `backlog-merges` | `builtin/backlog` | `merges` 25 |
 
-The watcher's read of labelled issues starts `implement` and `shape` ([Flow runs](index.md#flow-runs)), paced by the worker cap and [limits](start-order.md#limits-per-scope), so a layer sets only their `enabled` and `activeHours`; their event, label and flow come from `labels` and `flow.default`. Their switch merges as every trigger's: the user, owner and local configs each switch it on or off over the ones before them, so the most specific wins; a project config may only switch one off or narrow its `activeHours`. `implement` ships on: a watcher that watches a repository starts a run for each issue labelled ready. Switch it off for each repository of one organization in its `owners["<login>"]` section, and on again for one repository in its `repos["<owner/repo>"]` section, or off for all of them with `flow.triggers.implement.enabled` `false` in your user config:
+The watcher's read of labelled issues starts `implement`, `refine` and `shape` ([Flow runs](index.md#flow-runs)), paced by the worker cap and [limits](start-order.md#limits-per-scope), so a layer sets only their `enabled` and `activeHours`; their event, label and flow come from `labels` and `flow.default`. Their switch merges as every trigger's: the user, owner and local configs each switch it on or off over the ones before them, so the most specific wins; a project config may only switch one off or narrow its `activeHours`. `implement` and `refine` ship on: a watcher that watches a repository starts a run for each issue labelled ready or refine; one that only fixes needs both off. Switch it off for each repository of one organization in its `owners["<login>"]` section, and on again for one repository in its `repos["<owner/repo>"]` section, or off for all of them with `flow.triggers.implement.enabled` `false` in your user config:
 
 The poll fires `maintain`, `backlog` and their `-merges` twins as it fires your own triggers ([Maintain and backlog runs](scheduled.md#maintain-and-backlog-runs)): a layer sets their `enabled`, `at` (the schedules) or `count` (the merges twins), `activeHours`, `timezone`, `maxRunsPerWindow`, `models` and, in the user config, `precheck`, never their event or flow.
 
@@ -162,7 +163,7 @@ The poll fires `maintain`, `backlog` and their `-merges` twins as it fires your 
 
 `cedarloom triggers disable implement --scope owner` writes the first in a clone of an `acme` repository.
 
-The watcher fires your own triggers, those beside `implement` and `shape`, with its read of each repository's issues, every 10 minutes and on `poll`, while the repository is not paused:
+The watcher fires your own triggers, those beside `implement`, `refine` and `shape`, with its read of each repository's issues, every 10 minutes and on `poll`, while the repository is not paused:
 
 - A trigger fires on each event its provider reports since its cursor, in their order, and starts its `flow` (from its `step` where set) as a flow run of the event's issue or pull request where it has one, once per event: the event's key is its `dedupKey`, which a replay finds started. A trigger seen the first time fires on no earlier event; a state event (one `cedarloom triggers events` marks `state`, as `issue.labeled` or `branch.pushed`) fires on what holds at each read, also the first time, so one passed fires later if it still holds.
 - An issue's run starts on the branch `cedarloom/<trigger>-<n>` from the default branch, continuing it where a run before pushed it. A pull request's event starts a run only for an open pull request the watcher's login opened into the default branch from another branch, and the run continues that branch: a fork's pull request, another author's (its App's bot's too), or one into another branch starts nothing, as a run pushes to no other.
@@ -193,6 +194,7 @@ The watcher fires your own triggers, those beside `implement` and `shape`, with 
 | `needsHuman` | `cl:needs-human` | An issue or pull request that waits for the owner. |
 | `decision` | `cl:needs-decision` | An issue whose question waits for the owner's answer. |
 | `triage` | `cl:needs-triage` | An issue filed through the issue template, which the owner reads first. |
+| `refine` | `cl:refine` | An issue whose text a refine step rewrites before its build, or alone without the ready label ([Triage and refine](start-order.md#triage-and-refine)). |
 | `shape` | `cl:shape` | An issue a shape run plans and refines into a ready ticket ([`flow.triggers`](#flowtriggers)). |
 | `plan` | `cl:plan` | An issue CedarLoom may read, plan and ask on, but not start. |
 | `planAccepted` | `cl:plan-accepted` | The owner's acceptance of a plan issue. |
@@ -202,7 +204,7 @@ The watcher fires your own triggers, those beside `implement` and `shape`, with 
 | `fromBacklog`, `fromMaintain`, `fromImprove` | `cl:from-backlog`, `cl:from-maintain`, `cl:from-improve` | A plan issue of a backlog, maintain or improve run. |
 | `uncapped` | `cl:uncapped` | A task whose usage caps a writer lifted. |
 | `model`, `effort`, `vendor` | `cl:model`, `cl:effort`, `cl:vendor` | Prefixes: a label `<prefix>:<value>` overrides a task's models ([Model override](start-order.md#model-override)). `cedarloom setup` creates `<model>:<grade>` for each grade and `<effort>:<effort>` for each effort on each watched repository, under the names `labels` gives. |
-| `risk` | `cl:risk` | Prefix: a label `<prefix>:<class>` raises a task's risk class; a lower class counts only from you ([Risk label](start-order.md#risk-label)). |
+| `risk` | `cl:risk` | Prefix: a label `<prefix>:<class>` is a task's risk class ([Risk label](start-order.md#risk-label)). |
 
 Each name is 1 to 50 characters, without a comma, a control character, a leading `-` or a space at either end. No two roles share a name, ignoring case; the one exception is a default: when you set another role to `cl:vendor`, or `model` or `effort` to a prefix of it such as `cl`, the `vendor` role you left unset takes `cl:vendor-pick`. A renamed role takes effect at once: rename the label on the host too, or set the old name here.
 

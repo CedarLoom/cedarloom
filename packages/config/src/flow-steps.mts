@@ -20,9 +20,10 @@ export const STEP_ROLES = ['spec', 'build', 'review', 'recheck', 'securityReview
 export type StepRole = (typeof STEP_ROLES)[number];
 
 // The config's model roles (packages/config/src/models.json) a step may name: the grade or candidates that role resolves to run the step.
-// The monitor's roles: judge (the rubric scorers of score.mts), improve (the kaizen skill's improvement step) and analyze (the watcher's
-// weekly analysis). Each spends this machine's usage, so only the defaults, the user or the local config set one.
-export const MONITOR_ROLES = ['judge', 'improve', 'analyze'] as const;
+// The roles CedarLoom's own calls run on: judge (the rubric scorers of score.mts), improve (the kaizen skill's improvement step), analyze (the
+// watcher's weekly analysis) and triage (a ticket's risk class, triage.mts). Each spends this machine's usage, so only the defaults, the
+// user or the local config set one.
+export const MONITOR_ROLES = ['judge', 'improve', 'analyze', 'triage'] as const;
 export const MODEL_ROLES = ['build', 'review', 'verify', 'light', ...MONITOR_ROLES] as const;
 export type ModelRole = (typeof MODEL_ROLES)[number];
 // The Claude model each role the owner set ranks at least, for a project template's steps (packages/config/src/config.mts modelFloors).
@@ -43,7 +44,8 @@ export type TransitionOutcome = (typeof TRANSITION_OUTCOMES)[number];
 type ScriptContext = 'issue' | 'issue-body' | 'pr' | 'repo' | 'base' | 'agent-output';
 // exits: the transition of each exit status a script documents; any other status, a timeout or a signal is fail.
 export type StaticScriptDescriptor = {
-  readonly scriptPath: string;
+  // null: the watcher's flow runner does the step itself (packages/watcher/src/runs/scripts.mts).
+  readonly scriptPath: string | null;
   readonly fixedArgs: readonly string[];
   readonly requiredWriteAccess: WriteAccess;
   readonly watcherSafe: boolean;
@@ -79,6 +81,10 @@ export const STATIC_SCRIPTS = Object.freeze({
   'review-prep': Object.freeze({ scriptPath: join(PLUGIN, 'skills/workflow/scripts/review.mts'), fixedArgs: Object.freeze(['run']), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'agent-output', exits: Object.freeze({ 0: 'ok' }) }),
   'backlog-fetch': Object.freeze({ scriptPath: BACKLOG, fixedArgs: Object.freeze(['fetch']), requiredWriteAccess: 'workspace', watcherSafe: false, validateArgs: NO_ARGS, context: 'repo', exits: Object.freeze({ 0: 'ok' }) }),
   'backlog-propose': Object.freeze({ scriptPath: BACKLOG, fixedArgs: Object.freeze(['propose']), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'agent-output', exits: Object.freeze({ 0: 'ok' }) }),
+  // Sets the risk label of the run's ticket, and asks its owner where the text is too thin to build from.
+  triage: Object.freeze({ scriptPath: null, fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'issue', exits: Object.freeze({ 0: 'ok' }) }),
+  // Writes the ticket of the run's shared draft to the tracker: rejected where someone changed the ticket since the run read it.
+  'write-ticket': Object.freeze({ scriptPath: null, fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'issue', exits: Object.freeze({ 0: 'ok', 1: 'rejected' }) }),
   'proposals-list': Object.freeze({ scriptPath: PROPOSALS, fixedArgs: Object.freeze(['list']), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: validateProposalsListArgs, context: null, exits: Object.freeze({ 0: 'ok' }) }),
 } satisfies Record<string, StaticScriptDescriptor>);
 
@@ -86,6 +92,12 @@ export type StaticScriptId = keyof typeof STATIC_SCRIPTS;
 export const STATIC_SCRIPT_IDS = Object.freeze(Object.keys(STATIC_SCRIPTS) as StaticScriptId[]);
 
 export type StepTransitions = Partial<Record<TransitionOutcome, string>>;
+
+// The labels a step's ticket must have, all of them, and must lack, each, for the step to run: a label's name, or @<role> for a label whose
+// name the config sets (WHEN_ROLES); @risk is a risk label of any class (packages/config/src/flow-when.mts).
+export const WHEN_ROLES = ['refine', 'risk'] as const;
+export type WhenRole = (typeof WHEN_ROLES)[number];
+export type StepWhen = { labels: { has?: string[] | undefined; lacks?: string[] | undefined } };
 
 // The run keys of a step an agent's worker runs: a skill step, which follows its skill and the text it adds, or an instruction step,
 // which follows its text alone.
@@ -98,6 +110,7 @@ type WorkerKeys = {
   agent?: Agent | undefined;
   model?: string | undefined;
   effort?: string | undefined;
+  when?: StepWhen | undefined;
   transitions: StepTransitions;
 };
 type SkillFlowStep = WorkerKeys & { kind: 'skill'; skill: string; text?: string | undefined };
@@ -114,6 +127,7 @@ export type ScriptFlowStep = {
   kind: 'script';
   writeAccess: WriteAccess;
   role?: StepRole | undefined;
+  when?: StepWhen | undefined;
   transitions: StepTransitions;
 } & (
   | { script: StaticScriptId; args?: string[] | undefined; run?: undefined; exits?: undefined }
@@ -122,6 +136,8 @@ export type ScriptFlowStep = {
 // A program's name, which git.mts looks up on PATH (no folder, no leading - or .): the first word of a run step, a flow point's run step
 // (packages/config/src/config.mts) and a trigger's precheck.
 export const PROGRAM = /^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$/;
+// The when of a step that has one: only an agent or script step takes it.
+export const whenOf = (step: FlowStep): StepWhen | undefined => (isAgentStep(step) || step.kind === 'script' ? step.when : undefined);
 // The transition of each exit code of a script step: a registered script's, or a run step's exits, by default 0 ok.
 export const exitsOf = (step: ScriptFlowStep): Partial<Record<string, TransitionOutcome>> =>
   step.run !== undefined ? (step.exits ?? { 0: 'ok' }) : resolveStaticScript(step.script).exits;
@@ -229,7 +245,7 @@ export class FlowValidationError extends Error {
 
 // The shipped flow templates flow.default may name (skills/workflow/assets/flows/<name>.flow.json): not builtin/maintain or
 // builtin/backlog, which build nothing for an issue.
-export const BUILTIN_TEMPLATES: readonly string[] = ['builtin/implement-review', 'builtin/implement', 'builtin/shape'];
+export const BUILTIN_TEMPLATES: readonly string[] = ['builtin/implement-review', 'builtin/implement', 'builtin/refine', 'builtin/shape'];
 export const TEMPLATE_ID = /^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 export const STEP_ID = /^[a-z][a-z0-9-]{0,63}$/;
 

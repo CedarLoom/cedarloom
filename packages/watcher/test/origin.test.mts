@@ -36,7 +36,7 @@ process.env.PATH = `${bin}:${process.env.PATH}`;
 
 const { fillOrigins } = await import('../src/records/origin.mts');
 const { tasksNow } = await import('../src/tasks.mts');
-const item = (title: string, association: string, author: object | null, labels: string[] = [], body = '') => ({ title, body, authorAssociation: association, author, labels: { nodes: labels.map((name) => ({ name })) } });
+const item = (title: string, association: string, author: object | null, labels: string[] = []) => ({ title, authorAssociation: association, author, labels: { nodes: labels.map((name) => ({ name })) } });
 const user = (login: string) => ({ __typename: 'User', login });
 const queued = (repo: string, issue: number | null, pr: number | null = null) => ({ event: 'queued', at: '2026-12-01T09:00:00.000Z', repo, issue, pr });
 const record = (events: object[]) => writeFileSync(join(watcher, 'tasks.jsonl'), events.map((e) => `${JSON.stringify(e)}\n`).join(''));
@@ -54,7 +54,7 @@ const shown = () => tasksNow().map((t) => [t.issue ?? t.pr, t.title, t.author, t
 test('origin: the title, author, author group, risk and priority of each task, one read for them all; what no read gives stays unknown and is read again', () => {
   record([1, 2, 3, 4, 5, 6, 7, 8].map((n) => queued('o/r', n)).concat(queued('o/r', null, 9), queued('o/r', null, 10)));
   const items = {
-    1: item('Name the files', 'MEMBER', user('Ada'), ['cl:p3', 'cl:p1'], '**Risk:** routine, was elevated\nRisk: elevated'),
+    1: item('Name the files', 'MEMBER', user('Ada'), ['cl:p3', 'cl:p1', 'cl:risk:elevated', 'cl:risk:routine']),
     2: item('Export hangs', 'CONTRIBUTOR', user('rita'), ['cl:risk:high']),
     // An app is a bot though trustedAuthors names it.
     3: item('Bump the runner', 'NONE', { __typename: 'Bot', login: 'helper' }),
@@ -63,7 +63,7 @@ test('origin: the title, author, author group, risk and priority of each task, o
     5: item('Fix a typo', 'MEMBER', user('reader')),
     6: item('Add a theme', 'NONE', user('Friend')),
     7: item('Speed up', 'OWNER', user('own'), ['cl:risk:critical', 'cl:risk:high']),
-    10: item('A change', 'CONTRIBUTOR', user('rita'), [], '## Merge risk\n\nRisk: critical'),
+    10: item('A change', 'CONTRIBUTOR', user('rita')),
   };
   writeFileSync(hub, JSON.stringify({ access: { Ada: 'write' }, items }));
   const now = Date.now();

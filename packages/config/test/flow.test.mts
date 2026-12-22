@@ -110,11 +110,31 @@ void test('flow: step kinds skill instruction: a skill step names its skill, an 
   for (const role of ['review', 'recheck', 'securityReview']) assert.throws(() => stepOf({ kind: 'instruction', text: 'x', role }), new RegExp(`role: instruction steps cannot declare role=${role}`));
 });
 
+void test('flow: when: a step may be skipped by labels only where it checks no write, has an ok transition and gives no later step a value', () => {
+  const [list, triage, ...ends] = readOnlyTriageTemplate().steps;
+  const check = (step: object, first: object = {}) => validateFlowTemplate(readOnlyTriageTemplate({ steps: [{ ...list!, ...first }, { ...triage!, ...step }, ...ends] }), { layer: 'user' });
+  const when = { labels: { has: ['@refine', 'area: docs'], lacks: ['@risk'] } };
+  assert.deepEqual(check({ when }).steps[1], { ...triage, when });
+  assert.deepEqual(check({}, { when }).steps[0], { ...list, when });
+  for (const role of ['spec', 'review', 'recheck', 'securityReview', 'fix']) assert.throws(() => check({ role, when }), new RegExp(`when: a step with role=${role} always runs`));
+  assert.throws(() => check({ when, transitions: { approved: 'done', fail: 'failed' } }), /when: the step needs an ok transition/);
+  assert.throws(() => check({ when: { labels: { has: ['@owner'] } } }), /@owner names no label role/);
+  assert.throws(() => check({ when: { labels: {} } }), /must name has or lacks/);
+  assert.throws(() => check({ when: { risk: ['critical'] } }), /unknown key risk/);
+  assert.doesNotThrow(() => check({ text: 'Read {{steps.list.output}}.' }));
+  assert.throws(() => check({ text: 'Read {{steps.list.output}}.' }, { when }), /names step list, which does not always run before it/);
+  // A gate and an end always run.
+  const gated = canonicalBuildTemplate();
+  gated.steps = gated.steps.map((s) => (s['kind'] === 'gate' ? { ...s, when } : s));
+  assert.throws(() => validateFlowTemplate(gated, { layer: 'user' }), /unknown key when/);
+});
+
 void test('flow: flow-template.schema.json targets real plugin scripts and validates its range boundaries', () => {
   const schema = JSON.parse(readFileSync(SCHEMA_FILE, 'utf8'));
   for (const id of STATIC_SCRIPT_IDS) {
     const desc = resolveStaticScript(id);
     const target = desc.scriptPath;
+    if (target === null) continue;
     const fd = openSync(target, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
     try {
       assert.equal(fstatSync(fd).isFile(), true);

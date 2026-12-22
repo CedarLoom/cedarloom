@@ -1,16 +1,16 @@
 // The gates of each risk class and the flow's defaults (docs/decisions/0010-flow-as-code.md).
+import { fold } from '@cedarloom/shared/fold';
 import { rankOf, RECHECKS, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import type { Points } from './flow-points.mts';
 import type { LayeredRule } from './flow-select.mts';
 import type { TriggerSpec } from './triggers.mts';
 
 export type Gate = { review: number; fixRounds: number; recheck: (typeof RECHECKS)[number]; spec: boolean; securityReview: boolean };
-// The highest risk class an issue's body names (`Risk: routine|elevated|critical`, also in Markdown emphasis); defaults to elevated
-// when none is named, so unlabelled issues never drop to routine.
-const ISSUE_RISK = new RegExp(String.raw`\bRisk\W{0,6}(${RISKS.join('|')})\b`, 'gi');
-export function issueRisk(body: string): Risk {
-  const found = [...body.matchAll(ISSUE_RISK)].map((m) => (m[1] ?? '').toLowerCase() as Risk);
-  return found.length ? RISKS[Math.max(...found.map((r) => rankOf(r, RISKS)))]! : 'elevated';
+// The class risk labels (<prefix>:<class>, names folded, prefixes as labels.risk gives them) give an issue or pull request: the highest
+// one's, null without one.
+export function labelRisk(labels: readonly string[], prefixes: readonly string[]): Risk | null {
+  const names = new Set(labels.map(fold));
+  return RISKS.findLast((risk) => prefixes.some((prefix) => names.has(fold(prefix + ':' + risk)))) ?? null;
 }
 // default: the flow template a run follows when no selection rule picks another (packages/flow/src/flow-plan.mts compiles it); select: those
 // rules, the later layer's first (packages/config/src/flow-select.mts). recheckShare: the most of a pull request's changed lines, lockfiles left out, a
