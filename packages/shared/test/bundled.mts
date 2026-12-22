@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 // The packages root's node_modules holds for a copy of the plugin: those of root's own packages/, and the npm packages the plugin imports.
-export function linkPackages(root) {
+export function linkPackages(root: string) {
   const modules = join(root, 'node_modules');
   mkdirSync(join(modules, '@cedarloom'), { recursive: true });
   for (const name of readdirSync(join(root, 'packages'))) symlinkSync(join(root, 'packages', name), join(modules, '@cedarloom', name));
@@ -14,18 +14,19 @@ export function linkPackages(root) {
 }
 // A checkout in the new folder root with copies of the plugin and its packages, without their tests, so its scripts run the copies: a
 // linked package would find this checkout's plugin. Returns the plugin's folder.
-export function copyPlugin(root) {
+export function copyPlugin(root: string) {
   for (const folder of ['plugins/cedarloom', 'packages']) cpSync(join(ROOT, folder), join(root, folder), { recursive: true, filter: (path) => !['node_modules', 'test', 'evals'].includes(basename(path)) });
   linkPackages(root);
   return join(root, 'plugins', 'cedarloom');
 }
 
-let staged;
+let staged: string | undefined;
 // The pinned @cedarloom/skills outside node_modules, where Node runs its .mts scripts: a folder for CEDARLOOM_SKILLS_DIR, copied once per test process.
 export function stagedSkills() {
   if (staged) return staged;
   staged = mkdtempSync(join(tmpdir(), 'cl-skills-'));
-  process.on('exit', () => rmSync(staged, { recursive: true, force: true }));
+  const folder = staged;
+  process.on('exit', () => rmSync(folder, { recursive: true, force: true }));
   cpSync(dirname(createRequire(import.meta.url).resolve('@cedarloom/skills/package.json')), staged, { recursive: true, dereference: true });
   return staged;
 }
