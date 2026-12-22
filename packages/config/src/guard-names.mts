@@ -12,7 +12,7 @@ export const TOKEN = 'a command that prints or changes the gh token';
 export const UNREAD = 'a GraphQL query from a file or stdin, which the guard cannot read';
 // A write to a tracker's API whose path the shell fills in: the fill may name any route, a ? in it turning the rest into a query.
 export const PATH_UNREAD = 'a write to an API path the shell fills in, which the guard cannot read';
-// A call the shell builds in a form no judge reads (guard-core.mts shellCategory): a program, command or argument list it fills in, values xargs,
+// A call the shell builds in a form no judge reads (packages/guard/src/unread.mts shellCategory): a program, command or argument list it fills in, values xargs,
 // find -exec or parallel add, a gh alias, a curl or wget config file.
 export const SHELL_UNREAD = 'a call whose program, command, options or request the shell supplies in a form the guard cannot read';
 export const GIT_ALIAS = 'a git alias the guard cannot read: from an environment variable, or in a chain of aliases too long';
@@ -23,7 +23,7 @@ export const GIT_ALIAS = 'a git alias the guard cannot read: from an environment
 export const REMOVAL = "a removal of an issue without the owner's consent (a close as not planned or as a duplicate, or a delete)";
 export const BODY = 'an issue body edit the guard cannot read or that names a lower risk class';
 export const LABEL = "a change that sets an owner's label";
-// READY: an addition of the ready label, which actions.ready passes at the class of the issue (packages/config/src/config.mts hookSettings ready).
+// READY: an addition of the ready label, which actions.ready passes at the class of the issue (packages/config/src/hook-settings.mts hookSettings ready).
 export const READY = 'an addition of the ready label, which starts work on an issue';
 // LABEL as the guard names it while it could not read the owner's labels (no config loaded, or the user config left out): every label counts.
 export const LABEL_UNREAD = 'a label change while the CedarLoom config could not be read';
@@ -73,7 +73,7 @@ export const REMOVALS = new Set([REMOVAL, BODY, GL_REMOVAL, GL_BODY, GT_REMOVAL,
 // The action (packages/config/src/settings-actions.mts GUARDED) that passes each category a level may relax besides the removals (REMOVALS, which a judge's allow
 // passes); every other category stays refused at every level.
 export const RELAXED: Record<string, 'release' | 'dispatch' | 'configEdits'> = { [RELEASE]: 'release', [DISPATCH]: 'dispatch', [CONFIG_EDIT]: 'configEdits' };
-// The RELAXED categories the judging under way lets through: guard-core.mts refusal sets it around one judge call (passingFor). A judge
+// The RELAXED categories the judging under way lets through: packages/guard/src/refusal.mts refusal sets it around one judge call (passingFor). A judge
 // names such a category only where held, and else goes on judging the rest of the call, so a passed release or run hides nothing else.
 // thing: the workflow a run starts or the key a config edit sets, where the judge can name it, for the action's allow and block lists.
 let passing: (category: string, thing?: string) => boolean = () => false;
@@ -86,7 +86,7 @@ export function passingFor<T>(pass: (category: string, thing?: string) => boolea
 // An edit of a GitHub issue's or pull request's text (pull): the items it names, null where unread, or the words of the gh edit call that name them, and its new
 // text: in a word of the call (texts), in a file (files) or as sent (exact).
 export type BodyEdit = { pull?: boolean; refs: { repo: string | null; n: string | null }[] | string[]; texts?: string[]; files?: string[]; exact?: string[] };
-// The edits of the judging under way, which guard-core.mts reads after it (packages/guard/src/body-edit.mts); null outside it, where a judge names each edit's category.
+// The edits of the judging under way, which packages/guard/src/refusal.mts reads after it (packages/guard/src/body-edit.mts); null outside it, where a judge names each edit's category.
 let edits: BodyEdit[] | null = null;
 export const heldEdit = (edit: BodyEdit) => edits === null || edits.push(edit) === 0;
 export function collectingEdits<T>(into: BodyEdit[], judge: () => T): T {
