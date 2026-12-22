@@ -45,15 +45,10 @@ export const once = (list: string[]) => new Set(list.map((s) => s.toLowerCase())
 // A path from the repository root as the watcher matches it, by prefix: no leading / or ./, no . or .. segment, no empty segment,
 // no wildcard, backslash or control character, which would match nothing.
 export const PATH = /^(?!\/)(?!(?:.*\/)?\.{1,2}(?:\/|$))(?!.*\/\/)[^*?\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u;
-export const isPaths = (v: unknown) => isStrings(v) && (v as string[]).every((p) => PATH.test(p));
-export const PATHS = 'must be a list of paths from the repository root, without a leading / or ./, . or .. segments or wildcards';
 // A whole number in a range [lowest, highest]: a kind's RANGE holds the ranges its check and its form take.
 export const isWhole = (v: unknown, [min, max]: readonly [number, number]) => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
 export const wholeRule = ([min, max]: readonly [number, number]) => `must be a whole number from ${min} to ${max}`;
 
-// A watcher switch at path: true or false, and in a project config only false, so a cloned repository switches nothing on.
-export const switchErrors = (value: unknown, path: string, inProject: boolean) =>
-  value === undefined ? [] : typeof value !== 'boolean' ? [`${path}: must be true or false`] : inProject && value ? [`${path}: a project config may only switch off; switch it on in the user or local config`] : [];
 // A value only the user or local config sets.
 export const ownerOnly = (value: unknown, path: string, inProject: boolean) => (inProject && value !== undefined ? [`${path}: set it in the user or local config`] : []);
 // The errors of a value at path that must be one of list, where set.
@@ -81,6 +76,12 @@ export const setsField = (value: unknown): boolean => (isObject(value) ? Object.
 // watcher merges or what lifts a hold on a merge (merging).
 export type Effect = 'security' | 'merging';
 export type Schema = Record<string, unknown>;
+// The marks a form carries for its check (check.mts), which --schema does not print. ruled: the text for whatever in it does not fit, at
+// its own path. ownRule: its own text, while each part it holds keeps its own. inCode: the check is its kind's code's, and why.
+export const RULE = Symbol('rule'), OWN_RULE = Symbol('own rule'), IN_CODE = Symbol('in code');
+export const ruled = (rule: string, form: Schema): Schema => ({ ...form, [RULE]: rule });
+export const ownRule = (rule: string, form: Schema): Schema => ({ ...form, [OWN_RULE]: rule });
+export const inCode = (why: string, form: Schema): Schema => ({ ...form, [IN_CODE]: why });
 export const bool = (description: string, value?: boolean): Schema => ({ type: 'boolean', ...(value === undefined ? {} : { default: value }), description });
 export const whole = ([minimum, maximum]: readonly [number, number], description: string, value?: number): Schema => ({ type: 'integer', minimum, maximum, ...(value === undefined ? {} : { default: value }), description });
 export const pattern = (re: RegExp, description: string): Schema => ({ type: 'string', pattern: re.source, description });

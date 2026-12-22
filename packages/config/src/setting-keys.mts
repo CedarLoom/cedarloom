@@ -29,8 +29,6 @@ export const OWNER_KEYS = REPO_KEYS.filter((k) => k !== 'rules');
 // The project config holds only these keys; priority, needsHuman, actions and limits, its repository's watcher limits, only there, as the user
 // config's watch entry sets them on this machine. Which layer may set which step at a flow point is POINTS' (packages/config/src/flow.mts).
 export const PROJECT_KEYS = ['$schema', 'priority', 'needsHuman', 'actions', 'extensions', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
-// The keys of a repository's watch entry, under watch.repos or an owner's watch.owners.<login>.repos.
-export const WATCH_REPO_KEYS = ['path', 'priority', 'needsHuman', 'actions', 'enabled', 'session', 'maxWorkers', 'maxOpenPullRequests', 'areas'];
 // The switches any layer turns off, and the lists that add up over the layers (resolveConfig).
 export const OFF_WINS = ['merge', 'alerts.enabled', 'alerts.fix', 'resumeOnReply', 'stacks', ...RISKS.map((r) => `reviewBots.fix.${r}`)];
 export const ADDED_UP = ['sensitivePaths', 'generated', 'trustedAuthors', 'reviewBots.logins', 'dispatchWorkflows'];

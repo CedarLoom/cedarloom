@@ -1,7 +1,7 @@
 // Providers: the repository and issue providers of a repository (providers), and the extensions a project config requests (extensions).
-import { HOSTED, type Hosted, ID, names, parseUrl, refusal, REPO_NAME, status, TRACKER_KEY } from '@cedarloom/contracts/names';
+import { HOSTED, type Hosted, ID, names, parseUrl, status, TRACKER_KEY } from '@cedarloom/contracts/names';
 import { sameRepo } from '@cedarloom/shared/repository';
-import { type Effect, entries, fields, isObject, keyed, type Layers, once, pattern, REPOSITORY, type Schema, setsField, shown, unknownKeys, valueAt } from './values.mts';
+import { type Effect, entries, fields, isObject, keyed, type Layers, once, pattern, REPOSITORY, ruled, type Schema, setsField, shown, valueAt } from './values.mts';
 
 // The entry of an outside tracker's key in providers.issueMap (TRACKER_KEY): the issue provider that serves it and the watched repository
 // its issues build in.
@@ -20,20 +20,12 @@ export type ProviderSettings = {
 export const PROVIDER_SOURCES = ['providers.repository', 'providers.issues', 'providers.issueMap'];
 export const PROVIDER_EFFECTS: Record<string, Effect[]> = { providers: ['security', 'merging'], extensions: ['security'] };
 
-export function providerErrors(providers: unknown, prefix: string, ignored?: string[]): string[] {
-  if (providers === undefined) return [];
-  const found: string[] = [];
-  const bad = unknownKeys(providers, `${prefix}providers`, [...HOSTED, 'issueMap'], ignored);
-  if (bad.length || !isObject(providers)) found.push(...bad);
-  else {
-    for (const c of HOSTED) if (providers[c] !== undefined) { const why = refusal(c, providers[c]); if (why) found.push(`${prefix}providers.${why}`); }
-    const map = providers['issueMap'];
-    const tracker = (key: string, entry: unknown) => isObject(entry) && !unknownKeys(entry, `${prefix}providers.issueMap.${shown(key)}`, ['issues', 'repo'], ignored).length && refusal('issues', entry['issues']) === null && typeof entry['repo'] === 'string' && REPO_NAME.test(entry['repo']);
-    if (map !== undefined && !(isObject(map) && entries(map).every(([key, entry]) => TRACKER_KEY.test(key) && tracker(key, entry)) && once(entries(map).map(([, entry]) => (entry as TrackerEntry).repo)) && !entries(map).some(([key]) => entries(map).some(([, entry]) => sameRepo((entry as TrackerEntry).repo, key))))) {
-      found.push(`${prefix}providers.issueMap: must map tracker keys (a team or project key, as ENG, or a tracker path, as owner/repo) to { "issues": <issue provider>, "repo": <owner/repo> }, each repository once and never as a key; issues: one of ${names('issues').join(', ')}`);
-    }
-  }
-  return found;
+const ISSUE_MAP = `must map tracker keys (a team or project key, as ENG, or a tracker path, as owner/repo) to { "issues": <issue provider>, "repo": <owner/repo> }, each repository once and never as a key; issues: one of ${names('issues').join(', ')}`;
+// What the form cannot state of providers.issueMap: a repository twice, ignoring case, or one that is a key too.
+export function issueMapErrors(providers: unknown, prefix: string): string[] {
+  const map = isObject(providers) && isObject(providers['issueMap']) ? entries(providers['issueMap']) : [];
+  const repos = map.flatMap(([, entry]) => (isObject(entry) && typeof entry['repo'] === 'string' ? [entry['repo']] : []));
+  return once(repos) && !map.some(([key]) => repos.some((repo) => sameRepo(repo, key))) ? [] : [`${prefix}providers.issueMap: ${ISSUE_MAP}`];
 }
 
 // The errors of project extensions: a list of unique catalog ids or git URLs. Never installs or fetches anything.
@@ -79,6 +71,6 @@ export function resolveProviderSettings({ found, repoFile }: Layers): ProviderSe
 export const providerForms = (d: ProviderSettings): Record<string, Schema> => ({
   providers: fields({
     ...Object.fromEntries(HOSTED.map((c) => [c, { enum: [...names(c)], default: d.providers[c], description: `The ${c} provider.` }])),
-    issueMap: keyed(TRACKER_KEY, { ...fields({ issues: { enum: [...names('issues')], description: 'The issue provider that serves the tracker.' }, repo: pattern(REPOSITORY, 'The watched repository its issues build in, as owner/repo.') }, 'An outside tracker.'), required: ['issues', 'repo'] }, 'Each key of an outside tracker (a team or project key, as ENG, or a tracker path) with its issue provider and the watched repository its issues build in, each repository once.'),
+    issueMap: ruled(ISSUE_MAP, keyed(TRACKER_KEY, { ...fields({ issues: { enum: [...names('issues')], description: 'The issue provider that serves the tracker.' }, repo: pattern(REPOSITORY, 'The watched repository its issues build in, as owner/repo.') }, 'An outside tracker.'), required: ['issues', 'repo'] }, 'Each key of an outside tracker (a team or project key, as ENG, or a tracker path) with its issue provider and the watched repository its issues build in, each repository once.')),
   }, 'The repository and issue providers of the repository; the watcher starts no worker on one the guard does not cover.'),
 });

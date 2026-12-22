@@ -4,7 +4,7 @@ import { isAbsolute } from 'node:path';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { readFile, userFile } from './files.mts';
 import { RULES, styleBody, withSharedRiskClasses } from './hook-config.mts';
-import { ABSOLUTE, codeOf, type Effect, type Env, fields, isObject, pattern, Refused, type Schema, shown, unknownKeys } from './values.mts';
+import { ABSOLUTE, codeOf, type Effect, type Env, fields, inCode, isObject, pattern, Refused, type Schema, shown, unknownKeys } from './values.mts';
 
 export const RULES_EFFECTS: Record<string, Effect[]> = { rules: ['security'] };
 
@@ -16,7 +16,7 @@ export function rulesErrors(rules: unknown): string[] {
 }
 
 export const rulesForms = (): Record<string, Schema> => ({
-  rules: fields({ extra: pattern(ABSOLUTE, 'The absolute path of a rules file outside any clone: in the user config the organization\'s, added to each session; in a repos section that repository\'s local one, added to its sessions alone.') }, 'The organization\'s or a repository\'s local rules.'),
+  rules: inCode('a hook reads and checks it alone (organizationRules), and the platform says what an absolute path is', fields({ extra: pattern(ABSOLUTE, 'The absolute path of a rules file outside any clone: in the user config the organization\'s, added to each session; in a repos section that repository\'s local one, added to its sessions alone.') }, 'The organization\'s or a repository\'s local rules.')),
 });
 
 // Claude Code replaces a SessionStart context above 10,000 characters with a preview (https://code.claude.com/docs/en/hooks), so the

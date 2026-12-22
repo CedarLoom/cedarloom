@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const LIMIT = 800;
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const GENERATED = new Set(['app/packages/ui/src/openapi.d.ts', 'app/packages/ui/src/messages/catalog.ts']);
+const GENERATED = new Set(['app/packages/ui/src/openapi.d.ts', 'app/packages/ui/src/messages/catalog.ts', 'packages/config/src/validators.mts']);
 const SOURCE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 const TEST = /\.(?:test|spec)\.[^/]*$|\/test\//;
 

@@ -5,11 +5,11 @@ import { LEVELS, type LogLevel } from '@cedarloom/shared/log';
 import { CAPS, type Metric, METRICS, WAIT_HOURS } from '@cedarloom/shared/metrics';
 import { HOST_OPEN, type Limits, limitsOf, type Priority, PRIORITY, SHARED, type Watch as Watched } from '@cedarloom/shared/order';
 import { REPO_LEVELS } from '@cedarloom/shared/ranks';
+import { formErrors } from './check.mts';
 import { HOURS, MERGE_HOURS } from './grade.mts';
-import { WATCH_REPO_KEYS } from './setting-keys.mts';
 import { actionsErrors, actionsForm, askErrors } from './settings-actions.mts';
 import { sandboxSessionWhy, SESSION_FORM } from './settings-session.mts';
-import { ABSOLUTE, bool, type Effect, entries, fields, GLOB, isObject, isStrings, isWhole, keyed, type Layer, type Layers, once, oneOf, pattern, REPOSITORY, type Schema, shown, type Sources, unknownKeys, whole, wholeRule } from './values.mts';
+import { ABSOLUTE, bool, type Effect, entries, fields, GLOB, inCode, isObject, isStrings, keyed, type Layer, type Layers, once, pattern, REPOSITORY, ruled, type Schema, shown, type Sources, unknownKeys, whole } from './values.mts';
 
 const CLEANUP_TIME = '03:00';
 const LOG_DAYS = 90;
@@ -69,12 +69,6 @@ export function repoKeyErrors(repos: unknown, path: string, value: (entry: unkno
   return found;
 }
 
-// The errors of the limits of a watch entry or the project config at path: maxWorkers and maxOpenPullRequests, each a whole number.
-export const limitErrors = (entry: Record<string, unknown>, path: string) => [
-  ...(entry['maxWorkers'] !== undefined && !isWhole(entry['maxWorkers'], [1, MAX_WORKERS]) ? [`${path}.maxWorkers: must be a whole number from 1 to ${MAX_WORKERS}`] : []),
-  ...(entry['maxOpenPullRequests'] !== undefined && !isWhole(entry['maxOpenPullRequests'], [1, MAX_OPEN]) ? [`${path}.maxOpenPullRequests: must be a whole number from 1 to ${MAX_OPEN}`] : []),
-];
-
 const AREA = /^[A-Za-z0-9][A-Za-z0-9_-]{0,49}$/;
 // The errors of a repository entry's areas at path: each area a name and its path globs, as a list or as { paths } with the area's own limits.
 function areaErrors(areas: unknown, path: string): string[] {
@@ -87,107 +81,64 @@ function areaErrors(areas: unknown, path: string): string[] {
     const paths = Array.isArray(area) ? area : (area as Record<string, unknown>)['paths'];
     return [
       ...(isStrings(paths) && (paths as string[]).length && (paths as string[]).every((g) => GLOB.test(g)) ? [] : [`${at}${Array.isArray(area) ? '' : '.paths'}: must be a list of path globs from the repository root, such as apps/web/**, without a leading / or ./, a trailing / or . or .. segments`]),
-      ...(Array.isArray(area) ? [] : limitErrors(area as Record<string, unknown>, at)),
+      ...(isObject(area) ? formErrors('limits', LIMITS, Object.fromEntries(Object.entries(area).filter(([key]) => key !== 'paths')), at) : []),
     ];
   });
 }
 
-// The errors of a watch entry at path: only the keys allowed, a priority of PRIORITY, a needsHuman of NEEDS_HUMAN or of named (the user
-// config's levels), its actions, enabled true or false, a session provider, its limits, and a repository's path absolute.
-function watchEntryErrors(entry: unknown, path: string, allowed: string[], named: string[], sandbox?: string): string[] {
-  const bad = unknownKeys(entry, path, allowed);
-  if (bad.length || !isObject(entry)) return bad;
-  const sessionWhy = entry['session'] === undefined ? null : refusal('session', entry['session']);
-  const why = !sessionWhy && sandbox !== undefined && entry['session'] !== undefined ? sandboxSessionWhy(sandbox, String(entry['session'])) : null;
-  const sandboxWhy = why ? `sandbox: ${why}, and ${path}.session is ${shown(String(entry['session']))}` : null;
+// What the form of a watch entry at path (WATCH_OWNER, WATCH_REPO) cannot state: the levels it may name (named, the user config's), its
+// actions, the sandbox its session goes with, its clone's path and its areas.
+function watchEntryErrors(entry: unknown, path: string, form: 'watch.owners' | 'watch.repos', named: string[], sandbox?: string): string[] {
+  const found = formErrors(form, form === 'watch.owners' ? WATCH_OWNER : WATCH_REPO, entry, path);
+  if (!isObject(entry)) return found;
+  const { session } = entry;
+  const why = sandbox !== undefined && session !== undefined && refusal('session', session) === null ? sandboxSessionWhy(sandbox, String(session)) : null;
   return [
-    ...oneOf(entry['priority'], PRIORITY, `${path}.priority`),
+    ...found,
     ...askErrors(entry['needsHuman'], `${path}.needsHuman`, named),
     ...actionsErrors(entry['actions'], `${path}.actions`),
-    ...(entry['enabled'] !== undefined && typeof entry['enabled'] !== 'boolean' ? [`${path}.enabled: must be true or false`] : []),
-    ...(sessionWhy ? [`${path}.${sessionWhy}`] : []),
-    ...(sandboxWhy ? [sandboxWhy] : []),
-    ...limitErrors(entry, path),
-    ...(entry['path'] !== undefined && !(typeof entry['path'] === 'string' && isAbsolute(entry['path'])) ? [`${path}.path: must be the absolute path of the repository's clone`] : []),
-    ...(entry['areas'] !== undefined ? areaErrors(entry['areas'], `${path}.areas`) : []),
+    ...(why ? [`sandbox: ${why}, and ${path}.session is ${shown(String(session))}`] : []),
+    ...(form === 'watch.repos' && entry['path'] !== undefined && !(typeof entry['path'] === 'string' && isAbsolute(entry['path'])) ? [`${path}.path: must be the absolute path of the repository's clone`] : []),
+    ...(form === 'watch.repos' && entry['areas'] !== undefined ? areaErrors(entry['areas'], `${path}.areas`) : []),
   ];
 }
 
-// The errors of the usage caps, the machine's limits and mergeHours.
-export function limitSettingErrors(doc: Record<string, unknown>): string[] {
-  const found: string[] = [];
-  const caps = doc['caps'];
-  if (caps !== undefined) {
-    const bad = unknownKeys(caps, 'caps', [...METRICS, 'waits', 'progress']);
-    if (bad.length || !isObject(caps)) found.push(...bad);
-    else {
-      for (const key of [...METRICS, 'progress']) if (caps[key] !== undefined && typeof caps[key] !== 'boolean') found.push(`caps.${key}: must be true or false`);
-      if (caps['waits'] !== undefined && caps['waits'] !== false && !isWhole(caps['waits'], RANGE.hours)) found.push(`caps.waits: must be false or a whole number of hours from ${RANGE.hours[0]} to ${RANGE.hours[1]}`);
-    }
-  }
-  const max = doc['maxWorkers'];
-  if (max !== undefined && max !== 'auto' && !(typeof max === 'number' && Number.isInteger(max) && max >= 1 && max <= MAX_WORKERS)) found.push(`maxWorkers: must be "auto" or a whole number from 1 to ${MAX_WORKERS}`);
-  if (doc['maxOpenPullRequests'] !== undefined && !isWhole(doc['maxOpenPullRequests'], [1, MAX_OPEN])) found.push(`maxOpenPullRequests: must be a whole number from 1 to ${MAX_OPEN}`);
-  if (doc['maxNeedsOwner'] !== undefined && !isWhole(doc['maxNeedsOwner'], [1, MAX_OPEN])) found.push(`maxNeedsOwner: must be a whole number from 1 to ${MAX_OPEN}`);
-  const hours = doc['mergeHours'];
-  if (hours !== undefined && !(typeof hours === 'string' && HOURS.test(hours) && hours.slice(0, 5) !== hours.slice(6))) found.push('mergeHours: must be a window of local time as HH:MM-HH:MM, its start and end different');
-  return found;
-}
-// The errors of scheduleHours, sessionHours and app.
-export function hourErrors(doc: Record<string, unknown>): string[] {
-  const found: string[] = [];
-  for (const key of ['scheduleHours', 'sessionHours']) {
-    const hours = doc[key];
-    if (hours !== undefined && !isWhole(hours, RANGE.hours)) found.push(`${key}: ${wholeRule(RANGE.hours)}`);
-  }
-  const app = doc['app'];
-  if (app !== undefined) {
-    const bad = unknownKeys(app, 'app', APP_KEYS);
-    if (bad.length || !isObject(app)) found.push(...bad);
-    else for (const key of APP_KEYS) if (app[key] !== undefined && !isWhole(app[key], RANGE.positive)) found.push(`app.${key}: must be a whole number of 1 or more`);
-  }
-  return found;
-}
-// The errors of watch; its entries are held to the user config's levels and sandbox.
+const WINDOW = 'must be a window of local time as HH:MM-HH:MM, its start and end different';
+// What the form of mergeHours cannot state.
+export const mergeHoursErrors = (hours: unknown): string[] => (typeof hours === 'string' && HOURS.test(hours) && hours.slice(0, 5) === hours.slice(6) ? [`mergeHours: ${WINDOW}`] : []);
+// What the form of watch cannot state: its owners and repositories, each once and in one place, their entries held to the user config's
+// levels and sandbox, and a paused repository twice, ignoring case.
 export function watchErrors(doc: Record<string, unknown>): string[] {
   const watch = doc['watch'];
-  if (watch === undefined) return [];
+  if (!isObject(watch)) return [];
   const found: string[] = [];
   const named = isObject(doc['levels']) ? Object.keys(doc['levels']) : [];
   const box = doc['sandbox'];
   const activeBox = typeof box === 'string' && refusal('sandbox', box) === null ? box : undefined;
-  const bad = unknownKeys(watch, 'watch', ['owners', 'repos', 'paused', 'cleanupTime', 'logLevel', 'logDays']);
-  if (bad.length || !isObject(watch)) found.push(...bad);
-  else {
-    if (watch['cleanupTime'] !== undefined && !(typeof watch['cleanupTime'] === 'string' && TIME_OF_DAY.test(watch['cleanupTime']))) found.push('watch.cleanupTime: must be a time of day as HH:MM, 00:00 to 23:59');
-    if (watch['logLevel'] !== undefined && !(LEVELS as readonly unknown[]).includes(watch['logLevel'])) found.push(`watch.logLevel: must be one of ${LEVELS.join(', ')}`);
-    const days = watch['logDays'];
-    if (days !== undefined && !isWhole(days, RANGE.logDays)) found.push(`watch.logDays: ${wholeRule(RANGE.logDays)}`);
-    // The owners with an entry, in lower case.
-    const owners = new Set<string>();
-    const repoEntries = (repos: unknown, at: string, owner?: string) => repoKeyErrors(repos, at, (entry, where) => watchEntryErrors(entry, where, WATCH_REPO_KEYS, named, activeBox))
-      .concat(isObject(repos) ? entries(repos).flatMap(([name]) => (owner === undefined || name.toLowerCase().startsWith(`${owner.toLowerCase()}/`) ? [] : [`${at}[${JSON.stringify(shown(name))}]: not a repository of ${shown(owner)}`])) : []);
-    const ownerMap = watch['owners'];
-    if (ownerMap !== undefined && !isObject(ownerMap)) found.push('watch.owners: must be an object keyed by GitHub user or organization login');
-    for (const [login, entry] of isObject(ownerMap) ? entries(ownerMap) : []) {
-      const at = `watch.owners[${JSON.stringify(shown(login))}]`;
-      if (!LOGIN.test(login)) { found.push(`${at}: must name a GitHub user or organization login`); continue; }
-      if (owners.has(login.toLowerCase())) found.push(`${at}: names the same owner as another key`);
-      owners.add(login.toLowerCase());
-      found.push(...watchEntryErrors(entry, at, ['priority', 'needsHuman', 'actions', 'enabled', 'session', 'maxWorkers', 'maxOpenPullRequests', 'repos'], named, activeBox));
-      if (isObject(entry) && entry['repos'] !== undefined) found.push(...repoEntries(entry['repos'], `${at}.repos`, login));
-    }
-    if (watch['repos'] !== undefined) {
-      found.push(...repoEntries(watch['repos'], 'watch.repos'));
-      // One place per repository: a watched owner's repository goes under its owner.
-      for (const [name] of isObject(watch['repos']) ? entries(watch['repos']) : []) {
-        const owner = name.split('/')[0] ?? '';
-        if (owners.has(owner.toLowerCase())) found.push(`watch.repos[${JSON.stringify(shown(name))}]: its owner is in watch.owners, put it under watch.owners[${JSON.stringify(shown(owner))}].repos`);
-      }
-    }
-    const paused = watch['paused'];
-    if (paused !== undefined && !(isStrings(paused) && (paused as string[]).every((r) => REPO_NAME.test(r)) && once(paused as string[]))) found.push('watch.paused: must be a list of repositories as owner/repo, without .git, each once');
+  // The owners with an entry, in lower case.
+  const owners = new Set<string>();
+  const repoEntries = (repos: unknown, at: string, owner?: string) => repoKeyErrors(repos, at, (entry, where) => watchEntryErrors(entry, where, 'watch.repos', named, activeBox))
+    .concat(isObject(repos) ? entries(repos).flatMap(([name]) => (owner === undefined || name.toLowerCase().startsWith(`${owner.toLowerCase()}/`) ? [] : [`${at}[${JSON.stringify(shown(name))}]: not a repository of ${shown(owner)}`])) : []);
+  const ownerMap = watch['owners'];
+  if (ownerMap !== undefined && !isObject(ownerMap)) found.push('watch.owners: must be an object keyed by GitHub user or organization login');
+  for (const [login, entry] of isObject(ownerMap) ? entries(ownerMap) : []) {
+    const at = `watch.owners[${JSON.stringify(shown(login))}]`;
+    if (!LOGIN.test(login)) { found.push(`${at}: must name a GitHub user or organization login`); continue; }
+    if (owners.has(login.toLowerCase())) found.push(`${at}: names the same owner as another key`);
+    owners.add(login.toLowerCase());
+    found.push(...watchEntryErrors(entry, at, 'watch.owners', named, activeBox));
+    if (isObject(entry) && entry['repos'] !== undefined) found.push(...repoEntries(entry['repos'], `${at}.repos`, login));
   }
+  if (watch['repos'] !== undefined) {
+    found.push(...repoEntries(watch['repos'], 'watch.repos'));
+    // One place per repository: a watched owner's repository goes under its owner.
+    for (const [name] of isObject(watch['repos']) ? entries(watch['repos']) : []) {
+      const owner = name.split('/')[0] ?? '';
+      if (owners.has(owner.toLowerCase())) found.push(`watch.repos[${JSON.stringify(shown(name))}]: its owner is in watch.owners, put it under watch.owners[${JSON.stringify(shown(owner))}].repos`);
+    }
+  }
+  const paused = watch['paused'];
+  if (isStrings(paused) && !once(paused as string[])) found.push(`watch.paused: ${PAUSED}`);
   return found;
 }
 
@@ -241,34 +192,52 @@ export function resolveWatch({ user, repo, repoFile }: Layers): { settings: Watc
   };
 }
 
+const LIMIT_FORMS = { maxWorkers: whole([1, MAX_WORKERS], 'The most workers the watcher runs at once there.'), maxOpenPullRequests: whole([1, MAX_OPEN], 'The most open pull requests there at which the watcher still starts a build.') };
+const LIMITS = fields(LIMIT_FORMS, 'The watcher\'s limits of a repository or an area.');
+const ENTRY: Record<string, Schema> = {
+  priority: { enum: [...PRIORITY], description: 'Its priority in the watcher\'s start order.' },
+  needsHuman: inCode('it may name a level of the config\'s own levels', { anyOf: [{ enum: [...REPO_LEVELS] }, { type: 'string', description: 'A name of levels.' }], description: `How much the watcher asks the owner there: ${REPO_LEVELS.join(', ')} or a level of levels.` }),
+  actions: inCode('settings-actions.mts checks the rows of every layer', actionsForm('Rows over its level\'s, per action; the repository\'s entry\'s over its owner\'s.')),
+  enabled: bool('false switches it off.'), session: SESSION_FORM, ...LIMIT_FORMS,
+};
+const WATCH_REPO = fields({
+  path: inCode('the platform says what an absolute path is', pattern(ABSOLUTE, 'The absolute path of the repository\'s clone.')), ...ENTRY,
+  areas: inCode('an area is a list or an object, and its text names which', { type: 'object', description: 'Areas of the repository, each a list of path globs or { paths, maxWorkers, maxOpenPullRequests }.' }),
+}, 'A watched repository.');
+const WATCH_OWNER = fields({ ...ENTRY, repos: inCode('each repository once, ignoring case, and its owner\'s', keyed(REPOSITORY, WATCH_REPO, 'Its repositories with settings of their own.')) }, 'A watched owner.');
+// The forms of the parts watchErrors checks one by one.
+export const WATCH_PARTS = { 'watch.owners': WATCH_OWNER, 'watch.repos': WATCH_REPO };
+const POSITIVE = 'must be a whole number of 1 or more';
+const PAUSED = 'must be a list of repositories as owner/repo, without .git, each once';
+
+// priority and limits: the project config's, whose published forms are in the schema parts.
 export function watchForms(d: WatchSettings): Record<string, Schema> {
-  const limits = { maxWorkers: whole([1, MAX_WORKERS], 'The most workers the watcher runs at once there.'), maxOpenPullRequests: whole([1, MAX_OPEN], 'The most open pull requests there at which the watcher still starts a build.') };
-  const entry = { priority: { enum: [...PRIORITY], description: 'Its priority in the watcher\'s start order.' }, needsHuman: { anyOf: [{ enum: [...REPO_LEVELS] }, { type: 'string', description: 'A name of levels.' }], description: `How much the watcher asks the owner there: ${REPO_LEVELS.join(', ')} or a level of levels.` }, actions: actionsForm('Rows over its level\'s, per action; the repository\'s entry\'s over its owner\'s.'), enabled: bool('false switches it off.'), session: SESSION_FORM, ...limits };
-  const repoEntry = fields({ path: pattern(ABSOLUTE, 'The absolute path of the repository\'s clone.'), ...entry, areas: { type: 'object', description: 'Areas of the repository, each a list of path globs or { paths, maxWorkers, maxOpenPullRequests }.' } }, 'A watched repository.');
   return {
     caps: fields({
       ...Object.fromEntries(METRICS.map((m) => [m, bool(`true stops a job at its ${m} cap.`, d.caps[m])])),
-      waits: { anyOf: [{ const: false }, whole(RANGE.hours, 'Hours')], default: d.caps.waits, description: 'The hours of waits after which the watcher sets a job aside; false: never.' },
+      waits: ruled(`must be false or a whole number of hours from ${RANGE.hours[0]} to ${RANGE.hours[1]}`, { anyOf: [{ const: false }, whole(RANGE.hours, 'Hours')], default: d.caps.waits, description: 'The hours of waits after which the watcher sets a job aside; false: never.' }),
       progress: bool('true stops a worker that makes no progress.', d.caps.progress),
     }, 'The usage caps that stop a job.'),
-    maxWorkers: { anyOf: [{ const: 'auto' }, whole([1, MAX_WORKERS], 'Workers')], default: d.maxWorkers, description: 'The most workers the watcher runs at once on this machine.' },
+    maxWorkers: ruled(`must be "auto" or a whole number from 1 to ${MAX_WORKERS}`, { anyOf: [{ const: 'auto' }, whole([1, MAX_WORKERS], 'Workers')], default: d.maxWorkers, description: 'The most workers the watcher runs at once on this machine.' }),
     maxOpenPullRequests: whole([1, MAX_OPEN], 'The most open pull requests per repository at which the watcher still starts a build.', d.maxOpenPullRequests),
     maxNeedsOwner: whole([1, MAX_OPEN], 'The open pull requests of the watcher\'s workers with the needs-human label at which no ready issue starts.', d.maxNeedsOwner),
-    mergeHours: { ...pattern(HOURS, 'The daily window of local time, HH:MM-HH:MM, in which a pull request of merge grade medium merges; an end before the start runs across midnight.'), default: d.mergeHours },
+    mergeHours: ruled(WINDOW, { ...pattern(HOURS, 'The daily window of local time, HH:MM-HH:MM, in which a pull request of merge grade medium merges; an end before the start runs across midnight.'), default: d.mergeHours }),
     scheduleHours: whole(RANGE.hours, 'The hours a scheduled run runs before the watcher stops it.', d.scheduleHours),
     sessionHours: whole(RANGE.hours, 'The hours a pull request with cl:session and no worker, or an issue claim without a heartbeat, keeps the label.', d.sessionHours),
     watch: fields({
-      owners: keyed(LOGIN, fields({ ...entry, repos: keyed(REPOSITORY, repoEntry, 'Its repositories with settings of their own.') }, 'A watched owner.'), 'The owners whose repositories the watcher polls, by login.'),
-      repos: keyed(REPOSITORY, repoEntry, 'The repositories the watcher polls, by owner/repo.'),
-      paused: { type: 'array', items: pattern(REPOSITORY, 'A repository as owner/repo.'), uniqueItems: true, description: 'The repositories where the watcher starts and merges nothing.' },
-      cleanupTime: { ...pattern(TIME_OF_DAY, 'The daily cleanup\'s time, HH:MM.'), default: d.watch.cleanupTime },
+      owners: inCode('each owner once, ignoring case', keyed(LOGIN, WATCH_OWNER, 'The owners whose repositories the watcher polls, by login.')),
+      repos: inCode('each repository once, ignoring case, and not of an owner in owners', keyed(REPOSITORY, WATCH_REPO, 'The repositories the watcher polls, by owner/repo.')),
+      paused: ruled(PAUSED, { type: 'array', items: pattern(REPOSITORY, 'A repository as owner/repo.'), uniqueItems: true, description: 'The repositories where the watcher starts and merges nothing.' }),
+      cleanupTime: ruled('must be a time of day as HH:MM, 00:00 to 23:59', { ...pattern(TIME_OF_DAY, 'The daily cleanup\'s time, HH:MM.'), default: d.watch.cleanupTime }),
       logLevel: { enum: [...LEVELS], default: d.watch.logLevel, description: 'The watcher\'s log level.' },
       logDays: whole(RANGE.logDays, 'The days the watcher keeps its log and task records.', d.watch.logDays),
     }, 'What the watcher polls and how it logs.'),
     app: fields({
-      stalePollMinutes: whole(RANGE.positive, 'The minutes after which Home marks the watcher\'s last poll red.', d.app.stalePollMinutes),
-      failedTaskHours: whole(RANGE.positive, 'The hours within which Home marks a task that gave up red.', d.app.failedTaskHours),
-      usageNearPoints: whole(RANGE.positive, 'The points below its usage line within which Home marks an account amber.', d.app.usageNearPoints),
+      stalePollMinutes: ruled(POSITIVE, whole(RANGE.positive, 'The minutes after which Home marks the watcher\'s last poll red.', d.app.stalePollMinutes)),
+      failedTaskHours: ruled(POSITIVE, whole(RANGE.positive, 'The hours within which Home marks a task that gave up red.', d.app.failedTaskHours)),
+      usageNearPoints: ruled(POSITIVE, whole(RANGE.positive, 'The points below its usage line within which Home marks an account amber.', d.app.usageNearPoints)),
     }, 'The thresholds of the app\'s Home.'),
+    priority: { enum: [...PRIORITY] },
+    limits: LIMITS,
   };
 }

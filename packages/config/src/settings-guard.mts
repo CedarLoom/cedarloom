@@ -5,7 +5,7 @@ import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { readJson, userFile } from './files.mts';
 import { issueRisk } from './flow.mts';
 import { REPO_KEYS } from './setting-keys.mts';
-import { addedUp, bool, type Effect, entries, type Env, fields, isObject, lastOf, type Layer, type Layers, pattern, Refused, type Schema, unknownKeys } from './values.mts';
+import { addedUp, bool, type Effect, entries, type Env, fields, inCode, isObject, lastOf, type Layer, type Layers, pattern, Refused, ruled, type Schema, unknownKeys } from './values.mts';
 
 // The label of each role by default (docs/watcher/config.md#labels): ready marks an issue a build worker may start, session an item a
 // worker holds, needsHuman one that waits for the owner, decision an issue whose question waits for the owner's answer, triage one
@@ -82,7 +82,7 @@ export const FEATURE_SOURCES = Object.keys(FEATURES).map((k) => `features.${k}`)
 export const LABEL_SOURCES = LABEL_ROLES.map((r) => `labels.${r}`);
 export const GUARD_EFFECTS: Record<string, Effect[]> = { 'features.guard': ['security'], 'features.rules': ['security'], 'features.kaizen': ['security'], labels: ['security'], dispatchWorkflows: ['security'] };
 
-// The errors of features and mode.
+// The errors of features.
 export function featureErrors(section: Record<string, unknown>, prefix: string, layer: Layer, ignored?: string[]): string[] {
   const found: string[] = [];
   const features = section['features'];
@@ -97,25 +97,10 @@ export function featureErrors(section: Record<string, unknown>, prefix: string, 
       else if (layer === 'project' && !on) found.push(`features.${key}: a project config may only turn a feature on; turn it off in the user or local config`);
     }
   }
-  if (section['mode'] !== undefined && !MODES.includes(section['mode'] as string)) found.push(`${prefix}mode: must be one of ${MODES.join(', ')}`);
   return found;
 }
-export function dispatchErrors(dispatch: unknown, prefix: string): string[] {
-  const found: string[] = [];
-  if (dispatch !== undefined && !(Array.isArray(dispatch) && dispatch.every((f) => typeof f === 'string' && WORKFLOW_FILE.test(f)))) found.push(`${prefix}dispatchWorkflows: must be a list of workflow file names as snapshots.yml, without a folder`);
-  return found;
-}
-export function labelErrors(labels: unknown, prefix: string, layer: Layer, ignored?: string[]): string[] {
-  if (labels === undefined || layer === 'project') return [];
-  const found: string[] = [];
-  const bad = unknownKeys(labels, `${prefix}labels`, LABEL_ROLES, ignored);
-  if (bad.length || !isObject(labels)) found.push(...bad);
-  else {
-    for (const r of LABEL_ROLES) if (labels[r] !== undefined && !(typeof labels[r] === 'string' && LABEL.test(labels[r]))) found.push(`${prefix}labels.${r}: ${LABEL_RULE}`);
-    for (const pair of sharedLabels(labels)) found.push(`${prefix}labels: ${pair} share a name: each role needs its own`);
-  }
-  return found;
-}
+// What the form cannot state: two roles with one name.
+export const labelErrors = (labels: unknown, prefix: string): string[] => (isObject(labels) ? sharedLabels(labels).map((pair) => `${prefix}labels: ${pair} share a name: each role needs its own`) : []);
 
 export function resolveGuard({ found, owners }: Layers): GuardSettings {
   const labels = Object.fromEntries(LABEL_ROLES.map((r) => [r, lastOf<string>(owners, ['labels', r], LABELS[r])])) as Labels;
@@ -133,15 +118,15 @@ export function resolveGuard({ found, owners }: Layers): GuardSettings {
 }
 
 export const guardForms = (d: GuardSettings): Record<string, Schema> => ({
-  features: fields(Object.fromEntries(Object.entries(FEATURES).map(([name, f]) => [name, {
+  features: inCode('the layer that sets a feature decides, and features.improve is named and ignored', fields(Object.fromEntries(Object.entries(FEATURES).map(([name, f]) => [name, {
     ...bool(`The ${name} feature.`, f.default),
     'x-scopes': ['user', ...('userOnly' in f ? [] : ['owner', 'local']), ...(f.model ? [] : ['project'])],
     ...(f.model ? {} : { 'x-on-only': true }),
     ...(GUARD_EFFECTS[`features.${name}`] ? { 'x-effect': GUARD_EFFECTS[`features.${name}`] } : {}),
-  }])), 'The hooks and features, each on or off.'),
+  }])), 'The hooks and features, each on or off.')),
   mode: { enum: [...MODES], default: d.mode, description: 'How a session starts: here (you answer its questions) or away.' },
-  labels: fields(Object.fromEntries(LABEL_ROLES.map((r) => [r, { ...pattern(LABEL, `The name of the ${r} label.`), default: d.labels[r] }])), 'The name of each label role, each unique, case aside; the user and local configs set them.'),
-  dispatchWorkflows: { type: 'array', items: pattern(WORKFLOW_FILE, 'A workflow file name, as snapshots.yml.'), default: d.dispatchWorkflows, description: 'The workflows the guard lets a session dispatch; they add up over the layers.' },
+  labels: fields(Object.fromEntries(LABEL_ROLES.map((r) => [r, ruled(LABEL_RULE, { ...pattern(LABEL, `The name of the ${r} label.`), default: d.labels[r] })])), 'The name of each label role, each unique, case aside; the user and local configs set them.'),
+  dispatchWorkflows: ruled('must be a list of workflow file names as snapshots.yml, without a folder', { type: 'array', items: pattern(WORKFLOW_FILE, 'A workflow file name, as snapshots.yml.'), default: d.dispatchWorkflows, description: 'The workflows the guard lets a session dispatch; they add up over the layers.' }),
 });
 
 // The owner's labels by role, folded (packages/shared/src/fold.mts): each name the defaults, the user config or any of its owners and repos sections give the
