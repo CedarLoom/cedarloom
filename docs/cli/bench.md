@@ -1,0 +1,75 @@
+# cedarloom bench
+
+## `cedarloom bench init`
+
+The bench's first step, in a clone: runs the plugin's `bench.mts`, which writes your `default` suite of the clone's repository, 12 tasks `bench suggest --pick 12` picks, with the build role's candidate of each agent that runs a worker in `workerPermissionMode`.
+
+- It prints each task's checks, the runs `bench run` plans and, while `features.bench` is off, the command that turns it on; it never turns it on.
+- It refuses to replace your `default` suite ([Bench](../plugins/bench.md#bench)).
+
+## `cedarloom bench run [<suite>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade fast|standard|frontier] [--effort <level>[,<level>]...] [--mode replay|flow] [--flow <template>] [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>] [--dry-run [--json]]`
+
+Runs the plugin's `bench.mts` in the current repository: each task of the suite (a suite name, the repository's suite of that name, else yours; a suite file; the first of `bench.suites` without one) in the split, `dev` by default (the tasks without `split:heldout`; `heldout`: the held-out tasks; `all`: every task) and, with `--risk`, of that risk class (a task without a `risk:` tag is `routine`), in each of its configurations `k` times (`bench.k` by default), and with `--compare` also each Claude Code configuration pinned to that CedarLoom tag, branch, commit or `pull/<n>`, each run a Claude Code, Codex or Antigravity worker in a new clone at the task's commit, stopped unsolved at the suite's token cap and graded by the task's checks.
+
+- `--task` (repeatable) runs only the named tasks: a task's title, an `owner/repo#n` one in any case, whatever its split. It refuses a name the suite lacks, and `--split` beside it.
+- `--config` (repeatable) runs these configurations in place of the suite's; `--grade` runs, for each agent of the suite's configurations, the model and effort `grades` names for that grade. Give one of them. `--effort` takes one effort or a comma list (`--effort medium,high`) and runs each configuration in each listed effort its agent takes, so two models and two efforts plan four configurations; an effort no configuration takes is refused. Each configuration is checked as a worker takes it.
+- `--mode replay` runs each configuration as one worker session; `--mode flow` runs each as a flow run of `--flow` (`builtin/build`; without it, the configuration's own flow, else `builtin/build`) through the watcher's flow runner, with no forge ([Bench](../plugins/bench.md)). Without `--mode`, a configuration with a `flow` field runs as a flow run.
+- `--dry-run` prints the planned runs and starts none; with `--json` it prints `{ "suite", "tasks", "configurations", "k", "runs", "estimate" }`, where `estimate` holds `tokens`, the median tokens of each configuration's earlier error-free, uncontaminated runs of the suite in the same repository times its planned runs, and `unestimated`, the configurations with no earlier run.
+- It runs by hand whether `bench.auto` is on or off.
+- Before the first run it refuses a suite with a task whose checks pass at its start or fail at its merge.
+- It appends each run to `bench.jsonl` and prints a matrix of tasks by configurations, then each cell's pass@k, pass^k, tokens per solved task by agent and account, and wall time ([Bench](../plugins/bench.md#bench)).
+- It starts no run once its runs have spent `bench.maxTokens`.
+- It needs `features.bench`, off by default, as it spends your usage ([Config](../watcher/config.md#keys)).
+
+## `cedarloom bench add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json]`
+
+Runs the plugin's `bench.mts`, which reads the issue with `gh` and adds it to the suite (`default` unless named) as a task: its repository, its body as the prompt, the `Check:` commands of its Done when items as the checks, the base commit of the merged pull request that closes it as the start, its merge commit as the merge, its test files as the files that grade a run, and its kind, size, risk class (its `Risk` line, `routine` without one) and split as tags: one task in three, chosen by a hash of its title, `split:heldout`, the others `split:dev`.
+
+- `user` (the default) writes your suite folder, `$XDG_CONFIG_HOME/cedarloom/bench/`; `project` writes `.cedarloom/bench/` in the current repository.
+- It refuses an issue without a `Check:` command or a merged pull request, and one whose prompt lacks a string, pattern, exit code or path that its graded tests assert, naming why; the reference files are read at the merge commit in the current clone, which must hold it. It prints the checks it added ([Suites from finished tasks](../plugins/bench.md#suites-from-finished-tasks)).
+- `bench add --dry-run` writes nothing and prints what it would add.
+- `--json` prints `{ "file", "task", "reason" }`: the suite file, the task with its tags, checks and start commit, and the reason `bench suggest` gives it (`null` when the watcher's task records hold no merge of it).
+
+## `cedarloom bench remove <owner/repo#n> [--suite <name>] [--scope user|project]`
+
+Takes the issue's task out of the suite; it refuses the suite's last task.
+
+## `cedarloom bench list [--json]`
+
+Prints the suites of your suite folder and the current repository's, each with its tasks, their repository (`unknown` without one) and their tags.
+
+- `bench list --json` prints an array of each suite with its `scope` (`user` or `project`), `file`, `name`, `configurations`, `tasks` and `tokenCap`, or for a suite file the bench refuses its `scope`, `file` and `error`; either way a refused file exits 1.
+
+## `cedarloom bench screen [<suite name or file>]`
+
+Runs the plugin's `bench.mts`, which lists the strings, patterns, exit codes and paths that the tests a task's checks run assert and its prompt does not contain ([Suites from finished tasks](../plugins/bench.md#suites-from-finished-tasks)). A reviewer's further gaps print as advisory; the verdict is stored per task and screen version.
+
+- It exits 1 when a task has such a missing fact. A task without reference files is not screened.
+- It reads the reference files at each task's merge commit in the current clone, which must hold it, and needs no `features.bench`: it spends no worker run.
+
+## `cedarloom bench rescore [<suite>] [--missing] [--scorer checks|findings]`
+
+Runs the plugin's `bench.mts`, which grades the suite's retained runs again with no worker run: `checks` runs each task's checks on a clone at its start with the run's retained diff applied, `findings` has the review and judge read the diff again ([Retained trials](../plugins/bench.md#retained-trials)).
+
+- A run is graded again by a scorer where its line has no grade of it, and without `--missing` also where the task's checks, or the review, changed since the grade. A second call with nothing new changes no line of `bench.jsonl`.
+- `--scorer` grades one scorer only; both without it. It prints how many runs it graded again.
+- It needs `features.bench`.
+
+## `cedarloom bench clean`
+
+Runs the plugin's `bench.mts`, which removes the kept trials of every suite (`bench.retainTrials`, [Retained trials](../plugins/bench.md#retained-trials)) last written more than 14 days ago, and prints how many.
+
+## `cedarloom bench report [<suite>] [--since <t>] [--latest]`
+
+Runs the plugin's `bench.mts`, which reads `bench.jsonl` (with `--latest`, each suite's newest suite run per repository alone) and prints, per risk class, each configuration's solve rate (the mean over tasks of each task's solved share) with its standard error clustered by task and a 95% interval, and for two configurations on the same tasks their paired difference with its interval, `not separable` when it holds 0 ([Bench report](../plugins/bench.md#bench-report)).
+
+## `cedarloom bench promote [<suite>] [--json]`
+
+Runs the plugin's `bench.mts`, which prints, per risk class of the suite's held-out runs, each configuration's solve rate with its 95% interval, tokens and minutes per solved task and its verdict against the best; the pick, the cheapest configuration as good as the best, or the `k` that would decide it; and the `cedarloom config set models.build.<risk>` and `models.review.<risk>` lines a decided pick suggests, which it never runs ([Bench promote](../plugins/bench.md#bench-promote)).
+
+## `cedarloom bench suggest [--repo <owner/repo>] [--pick <n>]`
+
+Prints the merged tasks of the current clone's repository (or of `--repo`) in the watcher's task records whose issue `bench add` would take and no suite holds, only one of titles that read alike, by kind and size, several tries and the lowest task scores first, then the newest, with each row's reason in `WHY`.
+
+- `bench suggest --pick <n>` picks a representative set of n: kinds and sizes in proportion, each kind and each size at least once while n allows.
+- It adds none.

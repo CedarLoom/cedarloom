@@ -3,9 +3,10 @@
 //   file or folder. A token counts as a repository path when its first folder is tracked at the repository root, beside the
 //   file, or (in a plugin) at the plugin's root; it holds when the whole path is tracked from one of them. A path under .cedarloom/,
 //   the folder CedarLoom writes in a clone, is not checked,
-// - a command of the CLI's usage text that no command heading of cli/README.md names, or a heading there for a command
+// - a command of the CLI's usage text that no heading of its page in docs/cli/ names, or a heading there for a command
 //   the usage text does not have,
-// - a page in docs/ that no other tracked Markdown page links, by relative path or GitHub URL, and the site does not publish.
+// - a page in docs/ that no other tracked Markdown page links, by relative path or GitHub URL, and the site does not publish; cli/README.md
+//   links the folder docs/cli/, which holds a page per command.
 // Usage: node .github/scripts/docs-check.mjs [<repository folder>]
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -53,16 +54,16 @@ function commandNames(syntax) {
   return groups.map((g) => (g.length < groups[0].length ? [...prefix, ...g] : g).join(' '));
 }
 
-function commandFindings(usage, readme) {
+function commandFindings(usage, tracked, read) {
   // A usage line starts with two spaces, then the syntax up to two spaces; its wrapped description lines start deeper.
   const used = new Set(usage.split('\n').slice(1).flatMap((l) => commandNames(/^ {2}(\S.*?)(?: {2,}|$)/.exec(l)?.[1] ?? '')));
-  const lines = linesOf(readme);
-  const rows = lines.flatMap((l, i) => commandNames(/^#{2,4} `cedarloom ([^`]*)`/.exec(l)?.[1] ?? '').map((name) => [name, i + 1]));
-  const listed = new Set(rows.map(([name]) => name));
-  const header = lines.findIndex((l) => /^## Commands\s*$/.test(l)) + 1 || 1;
+  const page = (name) => `docs/cli/${name.split(' ')[0]}.md`;
+  const rows = tracked.filter((f) => /^docs\/cli\/[^/]+\.md$/.test(f)).flatMap((file) => linesOf(read(file))
+    .flatMap((l, i) => commandNames(/^## `cedarloom ([^`]*)`/.exec(l)?.[1] ?? '').map((name) => [name, file, i + 1])));
+  const listed = new Set(rows.filter(([name, file]) => file === page(name)).map(([name]) => name));
   return [
-    ...[...used].filter((name) => !listed.has(name)).map((name) => `cli/README.md:${header}: lists no \`cedarloom ${name}\` of the CLI's usage text`),
-    ...rows.filter(([name]) => !used.has(name)).map(([name, line]) => `cli/README.md:${line}: \`cedarloom ${name}\` is not in the CLI's usage text`),
+    ...[...used].filter((name) => !listed.has(name)).map((name) => `${page(name)}:1: no heading names \`cedarloom ${name}\` of the CLI's usage text`),
+    ...rows.filter(([name]) => !used.has(name)).map(([name, file, line]) => `${file}:${line}: \`cedarloom ${name}\` is not in the CLI's usage text`),
   ];
 }
 
@@ -81,7 +82,7 @@ function orphanFindings(tracked, read) {
   }
   // The site publishes the pages site/repo-links.ts lists as reference pages.
   if (tracked.includes('site/repo-links.ts')) for (const [, page] of read('site/repo-links.ts').matchAll(/'(docs\/[^']+\.md)'/g)) linked.add(page);
-  return tracked.filter((f) => /^docs\/.*\.md$/.test(f) && !linked.has(f)).map((f) => `${f}:1: no other page links this page`);
+  return tracked.filter((f) => /^docs\/(?!cli\/).*\.md$/.test(f) && !linked.has(f)).map((f) => `${f}:1: no other page links this page`);
 }
 
 if (isMain(import.meta.url)) {
@@ -95,7 +96,7 @@ if (isMain(import.meta.url)) {
   const tracked = git.stdout.split('\0').filter((f) => f && existsSync(join(root, f)));
   const read = (f) => readFileSync(join(root, f), 'utf8');
   const { usageText } = await import(pathToFileURL(join(root, 'cli/src/commands.mts')).href);
-  const findings = [...pathFindings(tracked, read), ...commandFindings(await usageText(), read('cli/README.md')), ...orphanFindings(tracked, read)];
+  const findings = [...pathFindings(tracked, read), ...commandFindings(await usageText(), tracked, read), ...orphanFindings(tracked, read)];
   for (const f of findings) console.log(`::error::${f}`);
   if (!findings.length) console.log('docs: every backticked path, CLI command and docs page checks out');
   process.exit(findings.length ? 1 : 0);

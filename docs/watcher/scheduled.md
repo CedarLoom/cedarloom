@@ -46,7 +46,7 @@ When `alerts.enabled` is on, the watcher reads each watched repository's open De
 
 ## Daily cleanup
 
-The watcher cleans up once at start, after its first poll, then on the first poll after `watch.cleanupTime` each day, and on the next poll after `cedarloom clean` asks for it. `cedarloom clean --dry-run` lists what it would do with each job folder and changes nothing ([CLI](../../cli/README.md)). It acts only on this machine:
+The watcher cleans up once at start, after its first poll, then on the first poll after `watch.cleanupTime` each day, and on the next poll after `cedarloom clean` asks for it. `cedarloom clean --dry-run` lists what it would do with each job folder and changes nothing ([CLI](../cli/clean.md)). It acts only on this machine:
 
 - **Workers.** It removes a worker through its session provider's `cleanup` once the worker has ended (done, failed or stopped), its question and follow-up count are posted, and its pull request is merged or closed or it started `daysKept` days ago or more. A running worker, one that waits for an answer and one whose status cannot be read stay.
   - The provider keeps a worktree with an unfinished git operation, uncommitted or untracked files or commits that no origin branch holds. A built-in provider's worker of a merged or closed pull request that holds such work goes `daysKept` days after the merge or close: the provider first saves its work to [a salvage folder](#salvage) and checks it. This step reads only the user and local config, where `daysKept` lives, so it runs also when the repository's `cedarloom.json` is refused; the clone steps below need that config and are skipped for such a repository, with the error in the log.

@@ -7,10 +7,11 @@ import { test } from 'node:test';
 
 const script = new URL('./docs-check.mjs', import.meta.url).pathname;
 const USAGE = 'export const usageText = async () => `usage: cedarloom <command>\\n\\n  start | stop      start or stop\\n  merge on | off <r>\\n  --help | --version`;\n';
-const README = '# cedarloom\n\n## Commands\n\n### `cedarloom start`\n\nx\n\n### `cedarloom stop`\n\nx\n\n### `cedarloom merge on | off <r>`\n\nx\n';
 const clean = {
   'cli/src/commands.mts': USAGE,
-  'cli/README.md': README,
+  'docs/cli/start.md': '# cedarloom start\n\n## `cedarloom start`\n\nx\n',
+  'docs/cli/stop.md': '# cedarloom stop\n\n## `cedarloom stop`\n\nx\n',
+  'docs/cli/merge.md': '# cedarloom merge\n\n## `cedarloom merge on | off <r>`\n\nx\n',
   'README.md': 'See [the guide](docs/guide.md) and `cli/src/commands.mts`, not `owner/repo` or `.cedarloom/result.json`.\n',
   'docs/guide.md': '# Guide\n\n```sh\nnode tools/gone.mjs\n```\n',
 };
@@ -48,16 +49,16 @@ test('a skill file names its paths from the skill root', () => {
   assert.match(check({ ...skill, 'plugins/p/skills/s/references/r.md': 'Run `scripts/gone.mts`.\n' }).out, /references\/r\.md:1: .*scripts\/gone\.mts/);
 });
 
-test('a usage command the README does not list fails with the Commands heading line', () => {
+test('a usage command without a heading in its page fails, naming the page', () => {
   const r = check({ 'cli/src/commands.mts': USAGE.replace('start | stop', 'start | stop | status') });
   assert.equal(r.status, 1);
-  assert.match(r.out, /cli\/README\.md:3: .*cedarloom status/);
+  assert.match(r.out, /docs\/cli\/status\.md:1: .*cedarloom status/);
 });
 
-test('a README heading for a command the usage text lacks fails with its line', () => {
-  const r = check({ 'cli/README.md': `${README}\n### \`cedarloom gone\`\n` });
+test('a page heading for a command the usage text lacks fails with its line', () => {
+  const r = check({ 'docs/cli/stop.md': '# cedarloom stop\n\n## `cedarloom stop`\n\n## `cedarloom gone`\n' });
   assert.equal(r.status, 1);
-  assert.match(r.out, /cli\/README\.md:17: .*cedarloom gone/);
+  assert.match(r.out, /docs\/cli\/stop\.md:5: .*cedarloom gone/);
 });
 
 test('a docs page no other page links fails with its file and line', () => {
