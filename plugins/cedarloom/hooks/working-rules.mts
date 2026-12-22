@@ -7,11 +7,11 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { text as read } from 'node:stream/consumers';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { hookConfig, RULES, STYLE, styleBody, withSharedRiskClasses } from '../core/hook-config.mts';
 
-const { hook_event_name: event, agent_type: agent, cwd } = JSON.parse(readFileSync(0, 'utf8'));
+const { hook_event_name: event, agent_type: agent, cwd } = JSON.parse(await read(process.stdin));
 const subagent = event === 'SubagentStart';
 const { values: { agent: named } } = parseArgs({ args: process.argv.slice(2), options: { agent: { type: 'string' } }, strict: false });
 const agentName = typeof named === 'string' ? named : 'claude';
@@ -35,6 +35,8 @@ function styleSelected(): boolean {
   return style === 'cedarloom:CedarLoom';
 }
 
+await import('./compile-cache.mts').catch(() => {});
+const { hookConfig, RULES, STYLE, styleBody, withSharedRiskClasses } = await import('../core/hook-config.mts');
 const loaded = await hookConfig('working rules');
 // A config that cannot load leaves the rules on, their default, so an unattended worker keeps them.
 if (!('warning' in loaded) && !loaded.settings.features.rules) process.exit(0);
