@@ -122,6 +122,25 @@ function redRepo(expected) {
   git('commit', '-qm', 'answer 2');
   return repo;
 }
+test('gate cut off: a gate killed by a signal reports killed with its step and its last lines, not only those naming a failure', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'gate-repo-'));
+  initRepo(repo);
+  const { status, stdout } = gate(repo, ['--', 'node', '-e', "console.log('FAIL  a'); console.log('still running'); process.kill(process.pid, 'SIGKILL')"]);
+  assert.equal(status, 1, stdout);
+  assert.match(stdout, /^gate: gate command killed by SIGKILL$/m);
+  assert.match(stdout, /^still running$/m);
+});
+
+test('gate cut off: a gate past its time limit reports timed out with its step', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'gate-repo-'));
+  initRepo(repo);
+  // Shortens the limit's timer alone, so the run reaches it at once.
+  const short = 'const real = setTimeout; globalThis.setTimeout = (fn, ms, ...rest) => real(fn, ms === 3_600_000 ? 500 : ms, ...rest);';
+  const { status, stdout } = spawnSync(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(short)}`, script, '--risk', 'routine', '--', 'node', '-e', 'setInterval(() => {}, 1000)'], { cwd: repo, encoding: 'utf8', env });
+  assert.equal(status, 1, stdout);
+  assert.match(stdout, /^gate: gate command timed out after 60 minutes$/m);
+});
+
 const redGate = (repo) => gate(repo, ['--changed', 'main', '--red-tests', '--', 'node', '--test']);
 
 test('red tests pass on base: a branch test the merge base passes too exits 1 naming the file, and the worktree goes', () => {
@@ -190,12 +209,15 @@ test('gate stop own run: --stop in a checkout with no running gate changes nothi
 test('gate stop own run: a SIGTERM to gate.mts ends its gate command and removes the record', async () => {
   const repo = mkdtempSync(join(tmpdir(), 'gate-repo-'));
   initRepo(repo);
-  const child = spawn(process.execPath, [script, '--risk', 'routine', '--', 'node', '-e', "require('fs').writeFileSync('pid', String(process.pid)); setInterval(() => {}, 1000)"], { cwd: repo, env, stdio: 'ignore' });
+  const child = spawn(process.execPath, [script, '--risk', 'routine', '--', 'node', '-e', "require('fs').writeFileSync('pid', String(process.pid)); setInterval(() => {}, 1000)"], { cwd: repo, env, stdio: ['ignore', 'pipe', 'ignore'] });
+  let stdout = '';
+  child.stdout.on('data', (data) => { stdout += data; });
   const closed = new Promise((resolve) => child.on('close', resolve));
   for (let i = 0; i < 200 && !existsSync(join(repo, 'pid')); i++) await new Promise((r) => setTimeout(r, 50));
   const pid = Number(readFileSync(join(repo, 'pid'), 'utf8'));
   child.kill('SIGTERM');
   await closed;
+  assert.match(stdout, /^gate: gate command killed by SIGTERM$/m);
   assert.equal(existsSync(join(repo, '.cedarloom', 'gate.run')), false);
   let alive = true;
   for (let i = 0; i < 100 && alive; i++) { try { process.kill(pid, 0); await new Promise((r) => setTimeout(r, 50)); } catch { alive = false; } }

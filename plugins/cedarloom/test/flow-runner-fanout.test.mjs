@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { join } from 'node:path';
 import test from 'node:test';
 import { gitProgram } from '../core/git.mts';
@@ -418,9 +419,16 @@ if (args[0] === 'start') {
   } finally { writeFileSync(config, before); }
   // Build candidates all of Colab's: the build step takes the model server, which answers, in the run's worktree.
   const colab = join(root, 'state', 'cedarloom', 'model', 'colab');
-  const server = (await import('node:child_process')).spawn(process.execPath, ['-e', "require('node:http').createServer((q, r) => r.end('ok')).listen(18000, '127.0.0.1', () => console.log('up'))"], { stdio: ['ignore', 'pipe', 'inherit'] });
+  // Another program holds the server's port, as a second run of this file would: the fake below takes a free one.
+  const taken = createServer((q, r) => { r.statusCode = 503; r.end(); });
+  await new Promise((done) => taken.once('error', done).listen(18000, '127.0.0.1', done));
+  const server = spawn(process.execPath, ['-e', "const s = require('node:http').createServer((q, r) => r.end('ok')).listen(0, '127.0.0.1', () => console.log(s.address().port))"], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const nodeOptions = process.env.NODE_OPTIONS;
   try {
-    await new Promise((resolve, reject) => { server.stdout.once('data', resolve); server.once('exit', reject); });
+    const port = await new Promise((resolve, reject) => { server.stdout.once('data', (data) => resolve(Number(data))); server.once('exit', reject); });
+    // colab.mts has one port: its status call, which the watcher starts with this environment, asks the fake's instead.
+    const redirect = `const real = fetch; globalThis.fetch = (url, options) => real(String(url).replace('//127.0.0.1:18000/', '//127.0.0.1:${port}/'), options);`;
+    process.env.NODE_OPTIONS = `${nodeOptions ?? ''} --import=data:text/javascript,${encodeURIComponent(redirect)}`;
     const { startTime } = await import('../core/lock.mts');
     mkdirSync(colab, { recursive: true });
     writeFileSync(join(colab, 'server.json'), JSON.stringify({ session: 'cedarloom-colab-model', gpu: 'L4', model: 'Qwen/Qwen3.8-27B-FP8', tunnel: { pid: server.pid, started: startTime(server.pid) } }));
@@ -437,7 +445,10 @@ if (args[0] === 'start') {
     await through(runId, origin, () => flowWorktree(runId));
     drop(runId);
   } finally {
+    if (nodeOptions === undefined) delete process.env.NODE_OPTIONS;
+    else process.env.NODE_OPTIONS = nodeOptions;
     server.kill();
+    taken.close();
     rmSync(colab, { recursive: true, force: true });
     writeFileSync(config, before);
   }
