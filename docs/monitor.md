@@ -186,7 +186,7 @@ Who created a task, and what its tracker says of it. Each poll reads the title, 
 
 A task read keeps what the read found: a title or label changed later is not read again. A task whose read failed, or that its tracker no longer holds, stays unknown and is read again after an hour. The entry goes when retention removes the task's events.
 
-A poll makes at most 5 reads of up to 50 issues, newest tasks first, and asks for the access of at most 20 authors, whose answer holds for an hour; a pull request the poll listed takes no read, but on Gitea and Forgejo. An access read is one request on GitHub; on Azure DevOps it reads each team of the project. So 1,000 old tasks of one GitHub repository fill over 4 polls in 20 reads, one more per member who wrote one and hour, and one per poll for the repository's config. Gitea and Forgejo have no such batch read: they take one request per issue, 5 per poll. The [provider table](providers/matrix.md) names what each tracker cannot tell.
+A poll makes at most 5 reads of up to 50 issues, newest tasks first, and asks for the access of at most 20 authors, whose answer holds for an hour; a pull request the poll listed takes no read. An access read is one request on GitHub; on Azure DevOps it reads each team of the project. So 1,000 old tasks of one GitHub repository fill over 4 polls in 20 reads, one more per member who wrote one and hour, and one per poll for the repository's config. Gitea and Forgejo have no such batch read: they take one request per issue, 5 per poll. The [provider table](providers/matrix.md) names what each tracker cannot tell.
 
 ### Task filters
 

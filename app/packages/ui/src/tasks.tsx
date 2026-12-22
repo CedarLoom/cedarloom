@@ -1,6 +1,6 @@
 import { failureReason, roundsOf, statusOf } from '@cedarloom/core';
 import { Anchor, Button, Stack, Text } from '@mantine/core';
-import { useLocation, useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-router';
+import { useLocation, useNavigate, useParams, useRouter, useRouterState, useSearch } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { Empty, Listing } from './listing.tsx';
@@ -100,6 +100,10 @@ const taskRow = (task: Task, open: (key: string) => void, left: string | null): 
   ];
 };
 
+// The history entry the shown search is of: the location names the next entry before the page follows it.
+const useVisit = (): number =>
+  useRouterState({ select: ({ resolvedLocation, location }) => (resolvedLocation ?? location).state['__TSR_index'] });
+
 // The list, its filters and order from the address, of one read; a task's button opens its detail. The list is last, below `templates`, as
 // a filter changes its length and must move nothing else.
 const Dashboard = ({ tasks, templates }: { tasks: Task[]; templates: ReactNode }): ReactNode => {
@@ -107,7 +111,7 @@ const Dashboard = ({ tasks, templates }: { tasks: Task[]; templates: ReactNode }
   const [now] = useState(Date.now);
   const search = useSearch({ from: '/tasks' });
   const { period = 'all', order = 'newest', ...picks } = search;
-  const visit = useLocation({ select: ({ state }) => state['__TSR_index'] });
+  const visit = useVisit();
   const navigate = useNavigate();
   const { history } = useRouter();
   // The task left for the list: its button takes the focus back, until a filter changes.

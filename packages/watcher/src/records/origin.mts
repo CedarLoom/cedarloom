@@ -32,8 +32,9 @@ let accessUntil = 0;
 let settled = { file: '', due: 0 };
 let lookups = 0;
 
-// The bot user GitLab makes for an access token, whose merge request names no bot mark.
-const tokenBot = (repo: string, login: string | undefined) => namesOf(repo).repository === 'gitlab' && /^(project|group)_\d+_bot/.test(login ?? '');
+// The bot users GitLab makes for access tokens and the Actions users of Gitea and Forgejo, whose pull requests carry no bot mark.
+const BOT_LOGINS: Record<string, RegExp> = { gitlab: /^(project|group)_\d+_bot/, gitea: /^gitea-actions$/i, forgejo: /^(gitea|forgejo)-actions$/i };
+const botLogin = (repo: string, login: string | undefined) => BOT_LOGINS[namesOf(repo).repository]?.test(login ?? '') === true;
 
 function groupOf(poll: Poll, { repo, home, issue }: Missing, o: Origin): AuthorGroup {
   if (o.bot || authorLogin(o.author).endsWith('[bot]')) return 'bot';
@@ -80,7 +81,7 @@ function readsOf(missing: Missing[]): { of: Missing[]; read: () => Map<number, O
       read: () => {
         if (batch) return trackerOf(home).origins(home, [...new Set(of.map((m) => m.number))]);
         const pr = repositoryOf(repo).pullRequest(repo, of[0]!.number);
-        return new Map([[pr.number, { title: pr.title, author: pr.author?.login || null, association: null, bot: tokenBot(repo, pr.author?.login), labels: pr.labels.map((l) => l.name), body: pr.body }]]);
+        return new Map([[pr.number, { title: pr.title, author: pr.author?.login || null, association: null, bot: botLogin(repo, pr.author?.login), labels: pr.labels.map((l) => l.name), body: pr.body }]]);
       },
     }));
   });
@@ -111,9 +112,8 @@ export function fillOrigins(poll: Poll, now = Date.now()) {
   const unlisted = missing.filter((m) => (later.get(m.key) ?? 0) <= now).filter((m) => {
     // A repository whose config cannot be read names no provider.
     try { namesOf(m.repo); namesOf(m.home); } catch (e) { unread([m], e); return false; }
-    // Gitea and Forgejo mark a bot in the batch read alone.
-    const pr = m.issue || ['gitea', 'forgejo'].includes(namesOf(m.repo).repository) ? undefined : poll.pulls.get(m.repo.toLowerCase())?.prs.find((p) => p.number === m.number);
-    if (pr) keep(m, { title: pr.title, author: pr.author?.login || null, association: null, bot: tokenBot(m.repo, pr.author?.login), labels: pr.labels.map((l) => l.name), body: '' });
+    const pr = m.issue ? undefined : poll.pulls.get(m.repo.toLowerCase())?.prs.find((p) => p.number === m.number);
+    if (pr) keep(m, { title: pr.title, author: pr.author?.login || null, association: null, bot: botLogin(m.repo, pr.author?.login), labels: pr.labels.map((l) => l.name), body: '' });
     return !pr;
   });
   for (const r of readsOf(unlisted).slice(0, READS)) {

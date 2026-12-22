@@ -22,8 +22,6 @@ import { RISKS } from '@cedarloom/shared/ranks';
 import { NOT_PASSED } from './starts/failed-runs.mts';
 import { type Text } from './records/pull-request.mts';
 
-export { rounds };
-
 // A run that stopped at its usage limit (limit) or that a take stopped and its handback at build continues (taken) is part of a job,
 // not one: the run that continues it is.
 export const continued = (outcome: Outcome | null) => outcome === 'limit' || outcome === 'taken';
