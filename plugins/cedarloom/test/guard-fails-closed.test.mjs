@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -56,6 +56,25 @@ for (const how of Object.keys(BROKEN)) {
     assert.ok(answer.reason.includes(FIRST[how]));
   });
 }
+
+test('guard: its compiled code goes to a folder only the user opens, never in a sandbox, and a cache that fails changes no answer', () => {
+  const guard = (command, { blocked, sandbox = '' } = {}) => {
+    const state = mkdtempSync(join(tmpdir(), 'guard-cache-state-'));
+    const cache = join(state, 'cedarloom', 'compile-cache');
+    if (blocked) {
+      mkdirSync(join(state, 'cedarloom'));
+      writeFileSync(cache, 'no folder');
+    }
+    const out = spawnSync(process.execPath, [join(PLUGIN, 'hooks/guard/guard.mts')], { input: JSON.stringify({ ...input, tool_input: { command } }), encoding: 'utf8', env: { ...process.env, NODE_COMPILE_CACHE: '', CEDARLOOM_SANDBOX: sandbox, XDG_STATE_HOME: state } });
+    assert.equal(out.status, 0, out.stderr);
+    return { cache, refused: out.stdout !== '' && JSON.parse(out.stdout).hookSpecificOutput.permissionDecision === 'deny' };
+  };
+  const { cache } = guard('echo hi');
+  assert.equal(statSync(cache).mode & 0o777, 0o700);
+  assert.ok(readdirSync(cache).length > 0);
+  assert.equal(existsSync(guard('echo hi', { sandbox: 'srt' }).cache), false);
+  for (const [command, refused] of [['echo hi', false], ['gh pr merge 1', true]]) assert.equal(guard(command, { blocked: true }).refused, refused, command);
+});
 
 // The refusal of one shell call through OpenCode's shim, copied with the plugin's other parts.
 async function opencodeCall(root) {

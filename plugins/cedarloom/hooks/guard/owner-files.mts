@@ -89,9 +89,9 @@ const XDG_NAMES = [
   new RegExp(`(?:\\.config|xdg_config_home)\\}?${S}cedarloom${S}cedarloom\\.json`, 'i'),
   new RegExp(`(?:\\.config|xdg_config_home)\\}?${S}cedarloom${S}flows(?![\\w.-])`, 'i'),
   new RegExp(`(?:\\.local${S}state|xdg_state_home(?::?-[^}]*)?)\\}?["']?${S}cedarloom${S}watcher${S}overrides\\.json`, 'i'),
-  new RegExp(`(?:\\.local${S}state|xdg_state_home(?::?-[^}]*)?)\\}?["']?${S}cedarloom${S}extensions(?![\\w.-])`, 'i'),
+  new RegExp(`(?:\\.local${S}state|xdg_state_home(?::?-[^}]*)?)\\}?["']?${S}cedarloom${S}(?:extensions|compile-cache)(?![\\w.-])`, 'i'),
   new RegExp(`cedarloom_state_dir(?::?-[^}]*)?\\}?["']?${S}watcher${S}overrides\\.json`, 'i'),
-  new RegExp(`cedarloom_state_dir(?::?-[^}]*)?\\}?["']?${S}extensions(?![\\w.-])`, 'i'),
+  new RegExp(`cedarloom_state_dir(?::?-[^}]*)?\\}?["']?${S}(?:extensions|compile-cache)(?![\\w.-])`, 'i'),
 ];
 const below = (path: string, folder: string) => { const rel = relative(folder, path); return rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel : null; };
 // The real path of a file, a link resolved too, else of its folder; and the path a link names, as a command would spell it.
