@@ -5,6 +5,10 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { stagedSkills } from '../../shared/test/bundled.mts';
+
+// The mishap log's list is the pinned skills' own script.
+process.env['CEDARLOOM_SKILLS_DIR'] = stagedSkills();
 
 const SCRIPT = fileURLToPath(new URL('../src/report.mts', import.meta.url));
 const FIXTURES = fileURLToPath(new URL('fixtures', import.meta.url));
@@ -172,4 +176,12 @@ test('context report: with monitor.context off the scan data holds no context li
   assert.equal(on.status, 0, on.stderr);
   const scan = JSON.parse(on.stdout).scan;
   assert.deepEqual(['startup', 'cache_rewrites', 'tool_results'].map((k) => Array.isArray(scan[k])), [true, true, true]);
+});
+
+test('report: without the skills the mishap log is empty and a warning says so', () => {
+  const root = mkdtempSync(join(tmpdir(), 'report-'));
+  const r = spawnSync(process.execPath, [SCRIPT, '--since', 'all'], { env: { ...process.env, CEDARLOOM_SKILLS_DIR: join(root, 'absent'), CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout).mishaps, { schema_version: 1, causes: [] });
+  assert.match(r.stderr, /install the cedarloom-skills plugin/);
 });
