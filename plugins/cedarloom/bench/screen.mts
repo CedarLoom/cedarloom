@@ -57,17 +57,18 @@ export function graded(path: string, source: string, checks: string[]) {
   });
   const tokens = [...source.matchAll(TOKEN)].filter(([t]) => !t.startsWith('//') && !t.startsWith('/*'));
   const words = tokens.map(([t]) => t);
-  const facts = new Set<string>(), given = new Set<string>(), tests: string[] = [];
+  const facts = new Set<string>(), tests: string[] = [];
   for (let i = 0; i < words.length; i++) {
     if (!['it', 'test'].includes(words[i]!) || words[i + 1] !== '(' || !quoted(words[i + 2] ?? '')) continue;
     const last = end(words, i + 1);
     if (patterns.some((p) => !p || p.test(value(words[i + 2]!)))) {
       tests.push(source.slice(tokens[i]!.index, (tokens[last]?.index ?? source.length) + 1));
-      assertions(words.slice(i, last), facts, given);
+      const expected = new Set<string>(), given = new Set<string>();
+      assertions(words.slice(i, last), expected, given);
+      // A solution echoes what its own test gave it, so a prompt need not state it; a flag and an exit code are its interface.
+      for (const fact of expected) if (!given.has(fact) || fact.startsWith('-') || /^\d+$/.test(fact)) facts.add(fact);
     }
     i = last;
   }
-  // A solution echoes what the test gave it, so a prompt need not state it.
-  for (const literal of given) facts.delete(literal);
   return { facts, tests };
 }

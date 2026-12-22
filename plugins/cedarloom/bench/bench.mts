@@ -793,6 +793,7 @@ async function scanned(a: Agent, clone: string, since: string, env: Env): Promis
   try { rows = (JSON.parse((await execFileAsync(process.execPath, [SCAN, '--json', '--since', since, '--agent', a, '--worktree', clone], { env, maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true })).stdout) as Doc)['tokens']; } catch (e) { return `the usage scan: ${said(e)}`; }
   if (!Array.isArray(rows) || !rows.length) return 'the usage scan found no session of the run';
   const tokens = rows.reduce((t: Tokens, r: unknown) => { const u = usageOf(isObject(r) ? r : {}); return { input_tokens: t.input_tokens + u.input_tokens, output_tokens: t.output_tokens + u.output_tokens, cache_creation_input_tokens: t.cache_creation_input_tokens + u.cache_creation_input_tokens, cache_read_input_tokens: t.cache_read_input_tokens + u.cache_read_input_tokens }; }, usageOf({}));
+  // shortcut: the scan marks no Antigravity subagent, so one on another model is listed too; drop it once the scan marks them.
   const models = rows.flatMap((r: unknown) => (isObject(r) && r['subagent'] !== true && typeof r['model'] === 'string' && MODEL_ID.test(r['model']) ? [r['model']] : []));
   return { tokens, models: [...new Set(models)] };
 }
@@ -840,7 +841,7 @@ async function workOn(w: Worker, prompt: string, clone: string, env: Env, cap: n
 // The command with its captured output printed when it fails: a check as out=$(node --test ...) && ... prints nothing then. The trap
 // keeps the command's exit status. shortcut: output a check sends to /dev/null stays unread.
 const printCaptured = (command: string): string => {
-  const names = [...new Set([...command.matchAll(/\b([A-Za-z_]\w*)=\$\(/g)].map((m) => m[1]!))];
+  const names = [...new Set([...command.matchAll(/\b([A-Za-z_]\w*)="?\$\(/g)].map((m) => m[1]!))];
   return names.length ? `trap '[ $? = 0 ] || printf "%s\\n" ${names.map((n) => `"$${n}"`).join(' ')}' EXIT\n${command}` : command;
 };
 
@@ -850,9 +851,9 @@ const CHECK_LINES = 200;
 const CHECK_CHARS = 64 << 10;
 function keptOutput(output: string): string {
   const lines = redact(output).split('\n');
-  const failed = lines.findIndex((l) => /^\s*not ok /.test(l));
+  const failed = lines.findIndex((l) => /^\s*not ok (?!.*# TODO)/.test(l));
   if (failed < 0 || failed >= lines.length - CHECK_LINES) return lines.slice(-CHECK_LINES).join('\n').slice(-CHECK_CHARS);
-  return [...lines.slice(failed, failed + CHECK_LINES / 2), '[...]', ...lines.slice(-CHECK_LINES / 2)].join('\n').slice(0, CHECK_CHARS);
+  return [lines.slice(failed, failed + CHECK_LINES / 2).join('\n').slice(0, CHECK_CHARS / 2), '[...]', lines.slice(-CHECK_LINES / 2).join('\n').slice(-CHECK_CHARS / 2)].join('\n');
 }
 
 // A check run with /bin/sh in clone under its own process group, killed after CHECK_MS or when stop is called, and when it ends, so what it
@@ -1058,10 +1059,10 @@ type Session = Awaited<ReturnType<typeof work>>;
 // as one session (session, on cap tokens and the time left of timeoutMs); a pull request step passes, as the task's checks grade the
 // run's end instead, and an owner gate is approved. The run's end leaves its final commit checked out in clone. rounds: the fix steps
 // it started.
-async function flowWork(c: Configuration, risk: Risk, prompt: string, clone: string, dir: string, config: ReturnType<typeof resolveConfig>, cap: number, timeoutMs: number, session: (w: Worker, prompt: string, cwd: string, cap: number, timeoutMs: number) => Promise<Session>, interrupted: () => boolean): Promise<Session & { rounds: number; halted?: string }> {
+async function flowWork(c: Configuration, risk: Risk, prompt: string, clone: string, dir: string, config: ReturnType<typeof resolveConfig>, cap: number, timeoutMs: number, session: (w: Worker, prompt: string, cwd: string, cap: number, timeoutMs: number) => Promise<Session>, interrupted: () => boolean): Promise<Session & { rounds: number; halted?: string; reviewModels: string[] }> {
   const previous = process.env['XDG_STATE_HOME'];
   process.env['XDG_STATE_HOME'] = join(dir, 'state');
-  const out: Session & { rounds: number; halted?: string } = { tokens: usageOf({}), account: null, capped: false, timedOut: false, error: null, halt: false, calls: '', transcript: '', models: [], rounds: 0 };
+  const out: Session & { rounds: number; halted?: string; reviewModels: string[] } = { tokens: usageOf({}), account: null, capped: false, timedOut: false, error: null, halt: false, calls: '', transcript: '', models: [], reviewModels: [], rounds: 0 };
   const deadline = Date.now() + timeoutMs;
   let head: string | null = null;
   try {
@@ -1092,7 +1093,12 @@ async function flowWork(c: Configuration, risk: Risk, prompt: string, clone: str
         const ran = out.timedOut || out.capped ? null : await session(workerOf({ agent: a, 'permission-mode': config.workerPermissionMode, model, effort }), step.brief, step.tree, budget, left);
         if (step.role === 'fix' && ran !== null) out.rounds++;
         if (ran?.halt) out.halted = a;
-        if (ran !== null) Object.assign(out, { tokens: sumOf(out.tokens, ran.tokens), account: out.account ?? ran.account, capped: ran.capped, timedOut: ran.timedOut, error: ran.error, halt: ran.halt, calls: out.calls + ran.calls, transcript: (out.transcript + ran.transcript).slice(-TRANSCRIPT_MAX), models: [...new Set([...out.models, ...ran.models])] });
+        if (ran !== null) Object.assign(out, { tokens: sumOf(out.tokens, ran.tokens), account: out.account ?? ran.account, capped: ran.capped, timedOut: ran.timedOut, error: ran.error, halt: ran.halt, calls: out.calls + ran.calls, transcript: (out.transcript + ran.transcript).slice(-TRANSCRIPT_MAX) });
+        // A review's model is not the configuration's: together they would name another row.
+        if (ran !== null) {
+          const into = a === c.agent && model === c.model ? out.models : out.reviewModels;
+          into.push(...ran.models.filter((m) => !into.includes(m)));
+        }
         if (ran === null || ran.capped || ran.timedOut || ran.error !== null) {
           step.end({ status: 'failed', result: null, reason: out.error ?? (out.capped ? 'its token cap was spent' : 'its time was spent') });
           land();
@@ -1211,7 +1217,7 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
             return s;
           };
           const risk = riskOf(task, suite);
-          const ran: Session & { rounds?: number; halted?: string } = c.flow === undefined ? await session(w, h.prompt, clone, suite.tokenCap, timeoutMs) : await flowWork(c, risk === 'unknown' ? 'elevated' : risk, task.prompt, clone, dir, config, suite.tokenCap, timeoutMs, session, () => interrupted);
+          const ran: Session & { rounds?: number; halted?: string; reviewModels?: string[] } = c.flow === undefined ? await session(w, h.prompt, clone, suite.tokenCap, timeoutMs) : await flowWork(c, risk === 'unknown' ? 'elevated' : risk, task.prompt, clone, dir, config, suite.tokenCap, timeoutMs, session, () => interrupted);
           stop = null;
           if (interrupted) return { runs, stopped: 'interrupted', refused };
           const wallMs = Date.now() - begun;
@@ -1238,7 +1244,7 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
           if (diff !== undefined) {
             try { trial = retainTrial(env, suite.name, `${now().toISOString().replace(/\D/g, '')}-${createHash('sha256').update(`${task.title}\0${labelOf(c)}\0${i}`).digest('hex').slice(0, 8)}`, { diff, transcript: ran.transcript, checks: task.successCriteria.slice(0, outputs.length).map((command, n) => `$ ${command}\nexit ${checks[n] ?? 'killed'}\n${outputs[n]}`).join('\n\n') }, config.bench.retainTrials); } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: its trial was not kept: ${said(e)}`); }
           }
-          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, plugin: loaded, agentVersion, ...(ran.models.length ? { models: ran.models.toSorted() } : {}), run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs, findings, ...(riskOf(task, suite) === 'unknown' ? {} : { risk: riskOf(task, suite) as Risk }), ...(readsAnswer(ran.calls, task.title) ? { contaminated: true as const } : {}), ...(trial === undefined ? {} : { trial }), ...(ran.rounds === undefined ? {} : { rounds: ran.rounds }), scored: { ...(checks.length ? { checks: scoreKey('checks', task, reviewer, judge) } : {}), ...(typeof findings === 'number' ? { findings: scoreKey('findings', task, reviewer, judge) } : {}) } };
+          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, plugin: loaded, agentVersion, ...(ran.models.length ? { models: ran.models.toSorted() } : {}), ...(ran.reviewModels?.length ? { reviewModels: ran.reviewModels.toSorted() } : {}), run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs, findings, ...(riskOf(task, suite) === 'unknown' ? {} : { risk: riskOf(task, suite) as Risk }), ...(readsAnswer(ran.calls, task.title) ? { contaminated: true as const } : {}), ...(trial === undefined ? {} : { trial }), ...(ran.rounds === undefined ? {} : { rounds: ran.rounds }), scored: { ...(checks.length ? { checks: scoreKey('checks', task, reviewer, judge) } : {}), ...(typeof findings === 'number' ? { findings: scoreKey('findings', task, reviewer, judge) } : {}) } };
           mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
           // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
           appendFileSync(file, `\n${JSON.stringify(run)}`);
@@ -1749,7 +1755,11 @@ async function main() {
       const held = level.some((r) => later.includes(r.layer) || r.shadowed === true) ? 'layer' : level.some((r) => r.layer === 'user' && r.byRisk !== true) ? 'flat' : null;
       return { candidates, held, ...(more ? { more: true as const } : {}), ...(role === 'build' && level.some((r) => 'sized' in r) ? { sized: true as const } : {}) };
     };
-    const classes = promote(benchLines(process.env), suite, originRepo(top) ?? null, current);
+    const all = benchLines(process.env);
+    const mine = all.filter((r) => r.suite === suite.name);
+    const left = mine.length - currentModel(mine).length;
+    if (left) console.error(`runs of ${suite.name} left out as on an earlier model of their alias, or older than models were recorded: ${left}`);
+    const classes = promote(all, suite, originRepo(top) ?? null, current);
     console.log(values.json ? JSON.stringify({ suite: suite.name, margin: MARGIN, classes }, null, 2) : classes.length ? promoteLines(classes).join('\n') : `no held-out run of the suite ${suite.name} in ${join(stateFolder(), 'bench.jsonl')}`);
     return;
   }
