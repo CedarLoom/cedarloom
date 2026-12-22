@@ -35,7 +35,7 @@ export function positionals(args: string[], values: boolean) {
 // its GraphQL query is unreadable, and the text its GraphQL query is read from (own), judged beside the whole tool command.
 // query: an HTTP client's GraphQL query as it reads it, null for none; undefined for a CLI's request. labelsUnread: whether the labels it
 // sends may be in a body the guard cannot read (a gh api --input or a labels field from a file); undefined where input says so.
-export type ApiRequest = { method: string; endpoint: string; fields: string[]; input: boolean; unread: boolean; own: string; query?: string | null; labelsUnread?: boolean };
+export type ApiRequest = { method: string; endpoint: string; fields: string[]; input: boolean; unread: boolean; own: string; query?: string | null; labelsUnread?: boolean; bodyFiles?: string[] };
 
 // Whether a gh or glab auth status flag, without its =value, shows the token: --show-token, or -t among short flags.
 export const token = (flag: string) => flag === '--show-token' || (/^-[a-z]+$/.test(flag) && flag.includes('t'));
