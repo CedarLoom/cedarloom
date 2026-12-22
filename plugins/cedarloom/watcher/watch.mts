@@ -1026,6 +1026,12 @@ export function mergeConflicts(git: (...args: string[]) => string, head: string,
   });
 }
 
+// Whether name is *.generated.*: text before its first dot and after .generated., and no line end from that dot to .generated.
+const namedGenerated = (name: string) => {
+  const dot = name.indexOf('.'), at = name.indexOf('.generated.');
+  return dot > 0 && at >= dot && at + '.generated.'.length < name.length && !/[\r\n\u2028\u2029]/.test(name.slice(dot, at));
+};
+
 // Whether a merge's conflicts are all in generated files, which a regenerate job takes from the base and regenerates: each conflicts in
 // its contents alone (a binary file's too), with no rename, delete or mode conflict, and is a lockfile (LOCKFILES), a *.generated.*
 // file, in a __screenshots__ or screenshots folder, or matches one of the config's generated globs. False for none.
@@ -1034,7 +1040,7 @@ export function generatedOnly(conflicts: Conflict[], globs: string[]): boolean {
   const generated = (path: string) => {
     const parts = path.split('/');
     const name = parts.at(-1) ?? '';
-    return LOCKFILES.includes(name) || /^[^.]+.*\.generated\.[^/]+$/.test(name) || parts.slice(0, -1).some((p) => p === '__screenshots__' || p === 'screenshots') || matchers.some((m) => m(path));
+    return LOCKFILES.includes(name) || namedGenerated(name) || parts.slice(0, -1).some((p) => p === '__screenshots__' || p === 'screenshots') || matchers.some((m) => m(path));
   };
   const contents = (kinds: string[]) => kinds.includes('contents') && kinds.every((k) => k === 'contents' || k === 'binary');
   return conflicts.length > 0 && conflicts.every((c) => contents(c.kinds) && generated(c.file));

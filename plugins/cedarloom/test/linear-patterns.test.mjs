@@ -1,19 +1,15 @@
-// Patterns that read text others write (paths of a pull request, CODEOWNERS, log lines): what each matches, and that a long hostile
+// Patterns that read text others write (paths, CODEOWNERS, log lines, URLs, comments, headers): what each matches, and that a long hostile
 // text takes time linear in its length. The expected values are those of the patterns before they were made linear.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { githubOrigin, gitlabOrigin } from '../core/origins.mts';
+import { ID } from '../core/question.mts';
 import { TEST_FILE } from '../core/test-files.mts';
+import { nextLink } from '../providers/tracker/http.mts';
 import { holds } from '../shared/log.mts';
-import { changedOwners, codeOwners } from '../watcher/watch.mts';
-
-// What read returns, within 2 seconds: a quadratic pattern takes far longer on these texts.
-function quick(read) {
-  const start = performance.now();
-  const result = read();
-  const ms = performance.now() - start;
-  assert.ok(ms < 2000, `took ${Math.round(ms)} ms`);
-  return result;
-}
+import { uncommented } from '../shared/prose.mts';
+import { changedOwners, codeOwners, generatedOnly } from '../watcher/watch.mts';
+import { quick } from './quick.mjs';
 
 test('test files: named *.test.* or *.spec.*, or under a test folder, and quick on a long path', () => {
   const tests = ['a.test.ts', 'src/a.spec.jsx', 'src/a.test.d.mts', 'x.test.browser.tsx', 'test/a.js', 'pkg/tests/deep/a.cjs', '__tests__/b.tsx', 'a/test/.ts', 'new\nline/test/a.ts'];
@@ -49,4 +45,48 @@ test('held starts: the reason after each lead, and quick on a line that repeats 
   assert.deepEqual(holds(lines(said.map(([t]) => t))).map((h) => h.reason), said.flatMap(([, reason]) => reason ?? []));
   const again = 'a, review follow-up held: a'.repeat(40_000);
   assert.equal(quick(() => holds(lines([`wait: no valid verdicts at abc1234: ${again}`])))[0].reason, again.slice('a, review follow-up held: '.length));
+});
+
+test('origins: the slashes around a path are dropped, and a long run of them is quick', () => {
+  assert.equal(githubOrigin('https://github.com//acme/tool.git//'), 'acme/tool');
+  assert.equal(githubOrigin('git@github.com:/acme/tool/'), 'acme/tool');
+  assert.equal(githubOrigin('https://github.com/acme//tool'), undefined);
+  assert.equal(githubOrigin('https://github.com///'), undefined);
+  assert.equal(gitlabOrigin('https://gitlab.com//acme/tool/'), 'acme/tool');
+  const slashes = '/'.repeat(200_000);
+  assert.equal(quick(() => githubOrigin(`https://github.com/a${slashes}a`)), undefined);
+  assert.equal(quick(() => gitlabOrigin(`https://gitlab.com/a${slashes}a`)), undefined);
+});
+
+test('HTML comments: each is a blank, an open one stays, and many open ones are quick', () => {
+  assert.equal(uncommented('a<!-- x -->b<!---->c'), 'a b c');
+  assert.equal(uncommented('<!-<!-- -->- x -->'), '<!- - x -->');
+  assert.equal(uncommented('a <!-- x\n--> b <!-- c'), 'a   b <!-- c');
+  assert.equal(uncommented('<!-->'), '<!-->');
+  const open = '<!--'.repeat(100_000);
+  assert.equal(quick(() => uncommented(open)), open);
+});
+
+test('IDs: numbers, commits and task IDs, and quick on a long word', () => {
+  const ids = ['#12', 'acme/tool#12', 'see abc1234.', 'task_a1', 'ctx_0'];
+  const words = ['# 12', 'abc123', 'task_', 'acme/tool', 'mytask_a1', 'the 2 options'];
+  assert.deepEqual([...ids, ...words].filter((s) => ID.test(s)), ids);
+  assert.equal(quick(() => ID.test('-'.repeat(200_000))), false);
+});
+
+test('Link header: the next page, and quick on a long blank value', () => {
+  const next = (link) => nextLink(link, 'https://host/a?page=1', 'https://host/api');
+  assert.equal(next('<https://host/a?page=3>; rel="last", </a?page=2>;  rel="prev next"'), 'https://host/a?page=2');
+  assert.equal(next('</a?page=2>; title=x'), null);
+  assert.equal(next('</a?page=2>;\nrel=next'), null);
+  assert.equal(quick(() => next(`<a>${'\t'.repeat(200_000)}\nx`)), null);
+});
+
+test('generated files: *.generated.*, and quick on a long name', () => {
+  const generated = (file) => generatedOnly([{ file, kinds: ['contents'], hunks: [] }], []);
+  const files = ['src/api.generated.ts', 'a.b.generated.d.ts', 'a.generated.generated.', 'x.generated.generated.ts', 'a\n.generated.ts'];
+  const others = ['.generated.ts', 'src/.a.generated.ts', 'api.generated.', 'api.generated', 'generated.ts', 'a.b\n.generated.ts'];
+  assert.deepEqual([...files, ...others].filter(generated), files);
+  assert.equal(quick(() => generated('-'.repeat(200_000))), false);
+  assert.equal(quick(() => generated(`a.\n${'.generated.'.repeat(50_000)}`)), false);
 });

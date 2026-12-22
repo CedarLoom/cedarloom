@@ -161,9 +161,10 @@ export function nextLink(link: string | undefined, currentUrl: string, apiUrl: s
   if (!link) return null;
   const expectedOrigin = new URL(apiUrl).origin;
   for (const part of link.split(',')) {
-    const m = /^\s*<([^>]+)>\s*(.*)$/.exec(part);
-    if (!m?.[1]) continue;
-    const params = (m[2] ?? '').split(';').map((p) => p.trim()).filter(Boolean);
+    const m = /^\s*<([^>]+)>/.exec(part);
+    const rest = part.slice(m?.[0].length).trimStart();
+    if (!m?.[1] || /[\r\n\u2028\u2029]/.test(rest)) continue;
+    const params = rest.split(';').map((p) => p.trim()).filter(Boolean);
     const isNext = params.some((p) => /^rel=(?:"([^"]*)"|([^\s;]+))$/i.test(p) && (() => {
       const rm = /^rel=(?:"([^"]*)"|([^\s;]+))$/i.exec(p);
       const val = (rm?.[1] ?? rm?.[2] ?? '').trim();

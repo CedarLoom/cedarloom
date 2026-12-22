@@ -30,7 +30,8 @@ const first = (times: (string | null | undefined)[]) => times.filter((t): t is s
 // Antigravity's rows do not count: its subagents run as sessions of their own, on their own models, unmarked.
 export function modelMismatch(pinned: string | undefined, tokens: Tokens[] | 'unreadable'): boolean {
   if (pinned === undefined || tokens === 'unreadable') return false;
-  const pin = pinned.replace(/\[[^\]]*\]$/, '').toLowerCase();
+  const variant = pinned.endsWith(']') ? pinned.indexOf('[', pinned.lastIndexOf(']', pinned.length - 2) + 1) : -1;
+  const pin = (variant < 0 ? pinned : pinned.slice(0, variant)).toLowerCase();
   return tokens.some((r) => !r.subagent && !r.reviewer && r.agent !== 'antigravity' && !r.model.toLowerCase().includes(pin));
 }
 
