@@ -924,7 +924,7 @@ async function updateSteps(step: Step) {
         // #stable, serves skills releases outside the plugin's range, and Claude Code then refuses to load the plugin.
         const skillsExtraFile = refreshMarket(targetPin.marketplace, targetPin.repo, skillsTag(targetPin), true);
         // `plugin update` leaves an install at its own version as it is, so one that lacks a file is installed again. Its data
-        // folder, which holds the away state, stays.
+        // folder, which holds the away state of each session, stays.
         const own = installOf('claude');
         const lacks = own?.version === version ? missingFile(own.folder) : undefined;
         if (lacks) console.log(`${PLUGIN} ${version} in ${PLUGIN_AGENTS.claude.name} lacks ${lacks}: installing it again`);

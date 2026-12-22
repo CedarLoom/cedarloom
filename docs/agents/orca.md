@@ -1,6 +1,6 @@
 # Orca sessions
 
-What the away hook (`plugins/cedarloom/hooks/ask/ask-core.mts`) reads to tell an Orca session nobody answers in from the owner's chat. Read on 2026-12-21 with Orca 1.4.287, from the environment of the running `claude` processes (`ps eww`) on macOS only.
+What the away hook (`packages/guard/src/attended.mts`) reads to tell an Orca session nobody answers in from the owner's chat. Read on 2026-12-21 with Orca 1.4.287, from the environment of the running `claude` processes (`ps eww`) on macOS only.
 
 | Session | `CLAUDE_CODE_ENTRYPOINT` | `ORCA_STRUCTURED_SESSION` | `ORCA_TERMINAL_HANDLE` |
 | --- | --- | --- | --- |

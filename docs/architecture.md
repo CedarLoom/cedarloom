@@ -148,7 +148,7 @@ CedarLoom keeps its state in files and on GitHub, never in a running process alo
 | Watcher clones | `$XDG_DATA_HOME/cedarloom/clones/<owner>/<repo>` | the watcher |
 | Provider jobs | one folder per job, for the plain provider `$XDG_STATE_HOME/cedarloom/session/plain/<job>/`: `job.json`, the brief and the agent's output | the provider |
 | Worker files | `.cedarloom/brief.md` and `.cedarloom/result.json` in the worker's worktree, excluded from git ([Result file](providers/session.md#result-file)) | the provider and the worker |
-| Away state | `ask/all.json` and one file per Claude Code process in the plugin's data folder ([Terminal questions](plugins/questions.md#terminal-questions)) | the away hook |
+| Away state | `away/all.json` in the CedarLoom state folder and one file per Claude Code process in the plugin's data folder ([Terminal questions](plugins/questions.md#terminal-questions)) | the away hook |
 | Questions | issues labeled `cl:needs-decision`, and workers' questions on pull requests and issues labeled `cl:needs-human` ([Questions and away](questions.md)) | the watcher, and sessions while you are away |
 | Mishap log | `$XDG_STATE_HOME/cedarloom/mishaps`, or `monitor.folder` ([Mishap log](plugins/rules.md#mishap-log)) | sessions with `monitor.mishaps` on |
 | Extensions store | `$XDG_STATE_HOME/cedarloom/extensions/`: `extensions.json`, `extensions.lock` and one pinned checkout folder per extension id ([0011](decisions/0011-extensions.md)) | `cedarloom ext` |
