@@ -5,7 +5,7 @@ import { type Access, httpClient, isNotFound, nextLink } from '@cedarloom/provid
 
 export type GtUser = { id?: number; login: string; is_admin?: boolean } | null;
 export type GtRepo = { full_name: string; default_branch?: string; private?: boolean; empty?: boolean; archived?: boolean; fork?: boolean; owner?: { id?: number; login?: string; is_admin?: boolean; type?: string }; permissions?: { admin?: boolean; push?: boolean; pull?: boolean } };
-export type GtBranch = { name: string; commit: { id: string; timestamp?: string } };
+export type GtBranch = { name: string; commit: { id: string } };
 export type GtBranchProtection = { branch_name?: string; rule_name?: string; enable_push?: boolean; enable_push_whitelist?: boolean; enable_merge_whitelist?: boolean; enable_status_check?: boolean; block_on_rejected_reviews?: boolean; required_approvals?: number; status_check_contexts?: string[]; require_signed_commits?: boolean; enable_force_push?: boolean };
 export type GtCommit = { sha: string; commit: { message: string; committer?: { date?: string }; author?: { date?: string; email?: string }; verification?: { verified?: boolean } }; parents?: { sha: string }[]; author?: GtUser };
 type GtCompareFile = { filename: string; previous_filename?: string; status?: string; additions?: number; patch?: string };

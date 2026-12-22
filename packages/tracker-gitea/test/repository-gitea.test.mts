@@ -383,20 +383,21 @@ test('gitea and forgejo trigger events: a conflict by mergeable_state, else by a
   const conflicted = (flavor: string, states: Record<number, string> = {}) => keys(makeProvider({
     'GET /repos/acme/app/pulls': json(pulls),
     ...Object.fromEntries(pulls.map((p) => [`GET /repos/acme/app/pulls/${p.number}`, json({ ...p, mergeable_state: states[p.number] })])),
-    'GET /repos/acme/app/branches/main': json({ commit: { id: 'b', timestamp: ago(60) } }),
-    'GET /repos/acme/app/branches/dev': json({ commit: { id: 'd', timestamp: ago(1) } }),
+    'GET /repos/acme/app/commits': (path) => json([{ commit: { committer: { date: ago(path.includes('sha=dev&') ? 1 : 60) } } }]),
   }, flavor).on, 'pr.conflicted');
 
   assert.deepEqual(conflicted('gitea'), ['pr:1:h1']);
-  assert.deepEqual(conflicted('gitea', { 1: 'unknown', 2: 'dirty', 3: 'blocked', 4: 'unknown', 6: 'dirty' }), ['pr:2:h2', 'pr:6:h6']);
+  assert.deepEqual(conflicted('gitea', { 1: 'unknown', 2: 'dirty', 3: 'blocked', 4: 'unknown', 6: 'dirty' }), ['pr:6:h6']);
   assert.deepEqual(conflicted('forgejo'), ['pr:1:h1', 'pr:4:h4']);
 
   const run = (id: number, fields: object) => ({ id, workflow_id: 'ci.yml', status: 'failure', prettyref: 'main', updated: '2026-12-12T00:00:00Z', stopped: '2026-12-12T00:00:00Z', index_in_repo: id, html_url: 'r', is_fork_pull_request: false, ...fields });
   const payload = (ref: string) => JSON.stringify({ pull_request: { head: { ref } } });
-  const forge = makeProvider({ 'GET /repos/acme/app/actions/runs': json({ workflow_runs: [
+  // Forgejo pages a list only when asked for a page.
+  const runs = json({ workflow_runs: [
     run(1, {}), run(2, { prettyref: '#7', event_payload: payload('feature') }), run(3, { prettyref: '#8', event_payload: payload('cedarloom/flow-1') }),
     run(4, { is_fork_pull_request: true }), run(5, { status: 'success' }),
-  ] }) }, 'forgejo').on;
+  ] });
+  const forge = makeProvider({ 'GET /repos/acme/app/actions/runs': (path) => (path.includes('&page=1') ? runs : json({ workflow_runs: [] })) }, 'forgejo').on;
   assert.deepEqual(keys(forge, 'workflow.completed', { workflows: ['ci.yml'], conclusions: ['failure'] }), ['run:1:1797033600', 'run:2:1797033600']);
   assert.deepEqual(keys(forge, 'workflow.completed', { branches: ['feature'] }), ['run:2:1797033600']);
 });

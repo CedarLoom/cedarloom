@@ -76,32 +76,34 @@ export const giteaPulls = (api: GiteaApi, self: () => RepositoryProvider) => {
   // A title that marks a pull request a draft: Gitea's default work-in-progress prefixes, WIP: and [WIP].
   const drafted = (title: string | undefined) => /^\s*(?:\[wip\]|wip:)/i.test(title ?? '');
 
-  // Whether a pull request the list gives as not mergeable conflicts. The list's mergeable is false for a draft and while the host tests
-  // the merge too. Gitea's single pull request names the conflict (mergeable_state dirty); where the host does not, a draft is none, and
-  // only one whose head and base rested TESTED_MS is one.
+  // Whether a pull request, no draft, that the list gives as not mergeable conflicts: the list's mergeable is false while the host tests
+  // the merge too. Gitea's single pull request names the conflict (mergeable_state dirty); where the host does not, one whose head and
+  // base rested TESTED_MS counts, as does one whose merge test failed, which the host tells apart from a conflict nowhere.
+  // shortcut: the base rested by its tip's committer date, so a push of older commits counts as rested; read the push time once the
+  // host gives one.
   const conflicts = (repo: string, pr: GtPr, baseAt: (base: string) => string | undefined): boolean => {
     if (flavor === 'gitea') {
       const state = unlessNotFound(undefined, () => getPr(repo, pr.number).mergeable_state);
       if (state !== undefined) return state === 'dirty';
     }
-    if (pr.draft || !pr.base?.ref) return false;
+    if (!pr.base?.ref) return false;
     const idle = Date.now() - Date.parse(pr.updated_at);
     if (idle < TESTED_MS || (flavor === 'gitea' && idle >= GITEA_DELAYS_MS)) return false;
     const at = baseAt(pr.base.ref);
     return at !== undefined && Date.now() - Date.parse(at) >= TESTED_MS;
   };
-  // The open pull requests, newest first: with checks, those of the PER_POLL newest updated; without, whether each of the PER_POLL newest
-  // updated that the list gives as not mergeable conflicts.
+  // The open pull requests, newest first: with checks, those of the PER_POLL newest updated; without, whether each that is no draft and
+  // not mergeable conflicts, on Gitea, which costs a request each, the PER_POLL newest updated of them.
   const openItems = (repo: string, checks: boolean) => {
     const dates = new Map<string, string | undefined>();
     const baseAt = (base: string) => {
-      if (!dates.has(base)) dates.set(base, unlessNotFound(undefined, () => get<GtBranch>(`/repos/${repoPath(repo)}/branches/${safePath(base, 'branch')}`).data.commit.timestamp));
+      if (!dates.has(base)) dates.set(base, unlessNotFound(undefined, () => get<GtCommit[]>(`/repos/${repoPath(repo)}/commits?sha=${encodeURIComponent(base)}&limit=1&stat=false&verification=false&files=false`).data[0]?.commit.committer?.date));
       return dates.get(base);
     };
     let asked = 0;
     return all<GtPr>(`/repos/${repoPath(repo)}/pulls?state=open&sort=recentupdate`, 100).map((pr, i) => ({
       number: pr.number, title: pr.title, url: pr.html_url, base: pr.base?.ref ?? '', labels: (pr.labels ?? []).map((l) => l.name), head: pr.head?.sha ?? '', updated: pr.updated_at,
-      conflicted: !checks && pr.mergeable === false && asked++ < PER_POLL && conflicts(repo, pr, baseAt),
+      conflicted: !checks && pr.mergeable === false && !pr.draft && (flavor !== 'gitea' || asked++ < PER_POLL) && conflicts(repo, pr, baseAt),
       checks: checks && pr.head?.sha && i < PER_POLL ? commitChecks(repo, pr.head.sha) : null,
     }));
   };
@@ -113,7 +115,7 @@ export const giteaPulls = (api: GiteaApi, self: () => RepositoryProvider) => {
   }));
   // Forgejo numbers no attempts: a rerun stops at another time, which stands for its attempt.
   // shortcut: the 50 newest started runs; a run that ends after 50 later ones started is missed.
-  const forgejoRuns = (repo: string): RunItem[] => rawRuns<GtForgejoRun>(repo, '?status=success&status=failure&status=cancelled&status=skipped&limit=50').map((r) => ({
+  const forgejoRuns = (repo: string): RunItem[] => rawRuns<GtForgejoRun>(repo, '?status=success&status=failure&status=cancelled&status=skipped&limit=50&page=1').map((r) => ({
     id: r.id, attempt: Math.floor(Date.parse(r.stopped ?? '') / 1000) || 1, workflow: r.workflow_id, branch: runBranch(r), conclusion: r.status,
     at: r.stopped ?? r.updated, url: r.html_url, number: r.index_in_repo, fork: Boolean(r.is_fork_pull_request),
   }));
