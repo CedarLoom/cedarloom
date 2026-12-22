@@ -20,8 +20,6 @@ const SCRIPT = 'cedarloom todo --script owner-steps.sh';
 
 type Step = components['schemas']['OwnerSteps']['steps'][number];
 
-/** Whether a press posted an answer: what cedarloom printed, not a refusal. */
-
 /** One button per option of a question with a letter A to D, the recommended one filled; none without such an option. */
 const OptionButtons = ({
   target,

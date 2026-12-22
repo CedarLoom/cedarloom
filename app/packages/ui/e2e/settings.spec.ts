@@ -418,6 +418,10 @@ test('settings: the repository picked reads its clone, and without one only the 
   await repository.selectOption('acme/app');
   await expect(page).toHaveURL(/[?&]clone=acme%2Fapp/);
   await expect(page.getByRole('radio', { name: /^Project/ })).toBeEnabled();
+  await expect(page.getByRole('link', { name: 'Edit models in the Agents tab' })).toHaveAttribute(
+    'href',
+    /clone=acme%2Fapp/,
+  );
 });
 
 test('settings: a refused Save or Remove keeps the text entered, after asking as the setting affects merging', async ({

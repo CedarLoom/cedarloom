@@ -45,7 +45,7 @@ const useExtensionWrite = () => {
           await queries.invalidateQueries({ queryKey: ['extensions', targetId] });
           return done;
         } catch (error) {
-          await queries.invalidateQueries({ queryKey: ['extensions'], exact: true });
+          void queries.invalidateQueries({ queryKey: ['extensions'], exact: true });
           throw error;
         }
       }),

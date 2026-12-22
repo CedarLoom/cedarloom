@@ -262,6 +262,16 @@ interface SectionProps {
   forceOpen: boolean;
 }
 
+// The Agents tab is the one editor of models; the link keeps the picked clone.
+const ModelsLink = (): ReactNode => (
+  <Anchor
+    size="sm"
+    renderRoot={(props) => <Link to="/settings" search={(previous) => ({ ...previous, tab: 'agents' })} {...props} />}
+  >
+    {text('ui.settings.models-link')}
+  </Anchor>
+);
+
 // Collapsible section for one top-level key, with its count, effects, description and fields.
 const Section = ({ client, read, name, fields, setCount, scope, forceOpen }: SectionProps): ReactNode => {
   const [open, setOpen] = useState(true);
@@ -295,10 +305,7 @@ const Section = ({ client, read, name, fields, setCount, scope, forceOpen }: Sec
           <Stack gap="md" id={panelId}>
             {top?.description !== undefined && fields.length > 1 && <Text size="sm">{top.description}</Text>}
             {name === 'models' ? (
-              // The Agents tab is the one editor of models.
-              <Anchor size="sm" renderRoot={(props) => <Link to="/settings" search={{ tab: 'agents' }} {...props} />}>
-                {text('ui.settings.models-link')}
-              </Anchor>
+              <ModelsLink />
             ) : (
               fields.map((field) => (
                 <Setting key={`${scope} ${field.path.join('.')}`} client={client} field={field} scope={scope} />
@@ -325,7 +332,7 @@ interface SettingsFormProps {
 }
 
 /**
- * The All settings tab: schema-driven typed inputs (toggle, enum, number, text, list, model role candidate editor),
+ * The All settings tab: schema-driven typed inputs (toggle, enum, number, text, list),
  * searchable and collapsible sections, a set-only filter, the config layer picker, and Save shown only when
  * changed, writing through `cedarloom config set` with security/merge confirmations.
  */

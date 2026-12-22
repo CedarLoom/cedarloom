@@ -11,7 +11,7 @@ export const accepted = <T>(answer: Answer<T>): T => {
 };
 
 /** What a failed request says: its refusal, else that the server could not be reached. */
-export const errorText = (error: Error): string => (error instanceof Refused ? error.message : refusalText(undefined));
+const errorText = (error: Error): string => (error instanceof Refused ? error.message : refusalText(undefined));
 
 /**
  * The one way a view sends a request: `send` runs `request` and says whether it answered, `sending` while it runs,

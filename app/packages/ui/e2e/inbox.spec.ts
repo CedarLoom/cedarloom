@@ -253,7 +253,10 @@ test('a critical owner gate asks before it approves, sends the head it named, an
     {
       ...machine,
       ...dashboards,
-      'GET /api/journal': () => [200, { runs: [run], findings: [] }],
+      'GET /api/journal': () => [
+        200,
+        { runs: [run, { ...run, runId: 'unrated', issue: 13, pr: 15, risk: null }], findings: [] },
+      ],
       'POST /api/gate': (request) => {
         posted.push(request.postDataJSON());
         const params = { command: 'cedarloom gate approve acme/app#14 --json', exitCode: 2, message: reason };
@@ -269,5 +272,13 @@ test('a critical owner gate asks before it approves, sends the head it named, an
   expect(posted).toEqual([]);
   await dialog.getByRole('button', { name: 'Approve' }).click();
   await expect(row.getByRole('alert')).toContainText(reason);
+  // A gate of no known risk asks first too.
+  await page
+    .getByRole('main')
+    .getByRole('row')
+    .filter({ hasText: 'acme/app#15' })
+    .getByRole('button', { name: 'Reject' })
+    .click();
+  await expect(dialog).toContainText('acme/app#15');
   expect(posted).toEqual([{ repo: 'acme/app', pr: 14, head, decision: 'approve' }]);
 });

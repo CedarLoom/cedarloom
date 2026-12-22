@@ -225,19 +225,21 @@ export const InboxGates = ({
 }): ReactNode => {
   const failure = failureOf(answered);
   const data = dataOf(answered);
-  const findings = data?.findings ?? [];
-  const gates = openGates(data?.runs ?? []).filter(
+  const [seen, setSeen] = useState(data);
+  if (data !== null && data !== seen) setSeen(data);
+  const findings = seen?.findings ?? [];
+  const gates = openGates(seen?.runs ?? []).filter(
     ({ repo, template }) => keep(repo) && (templateId === undefined || template === templateId),
   );
   return (
     <Section title={text('ui.gates.title')}>
-      {failure === null ? (
+      {failure !== null && <Failed message={failure} focus={false} />}
+      {/* Hidden, not removed: a row keeps the decision it sent while a later read fails. */}
+      <div hidden={failure !== null}>
         <WithFindings findings={findings}>
           {gates.length > 0 && <GateTable client={client} gates={gates} />}
         </WithFindings>
-      ) : (
-        <Failed message={failure} focus={false} />
-      )}
+      </div>
     </Section>
   );
 };
