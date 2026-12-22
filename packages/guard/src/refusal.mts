@@ -102,5 +102,5 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
   return { reason: null, removals: [...removals], readied: [...readied.values()].flatMap((d) => (d.refused ? [] : d.passes)), edited: [...edited.values()] };
 }
 
-const QUIET_REDIRECT = /\d*>&\d+|\d*>\s*\/dev\/null\b/g;
+const QUIET_REDIRECT = />&\d+|>\s*\/dev\/null\b/g;
 const WRITE_REDIRECT = />/;
