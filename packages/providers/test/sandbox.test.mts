@@ -506,7 +506,7 @@ test('sandbox credentials: a GitHub App mint that fails, at 401, 404, an expiry 
     f.api.requests.length = 0;
     f.api.answer = answer;
     const refused = await f.plain(startArgs(f));
-    assert.equal(refused.status, 3, `${reason}: ${refused.stderr}`);
+    assert.equal(refused.status, 3, `${String(reason)}: ${refused.stderr}`);
     assert.ok(refused.stderr.startsWith('refused start: srt: workers.tokens.github: ') && refused.stderr.includes(reason), refused.stderr);
     const jwt = f.api.requests[0]?.authorization?.slice(7, 40);
     for (const secret of [MINTED, f.privateKey.split('\n')[1], ...(jwt ? [jwt] : [])]) assert.equal(refused.stderr.includes(secret), false, reason);
@@ -612,8 +612,7 @@ test('sandbox: plain start --sandbox srt rewrites an SSH alias origin in the job
   const server = createHttpsServer({ key: readFileSync(join(tls, 'key.pem')), cert: readFileSync(join(tls, 'cert.pem')) }, (req, res) => {
     const url = req.url ?? '/';
     if (url.startsWith('/api/v3/')) {
-      let body = '';
-      req.on('data', (c) => { body += c; });
+      req.resume();
       req.on('end', () => {
         if (req.method === 'GET' && url === '/api/v3/repos/acme/widgets/installation') {
           res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ id: 42 }));
@@ -1015,7 +1014,7 @@ test('sandbox: cleanup of a sandboxed job\'s own clone runs nothing its hostile 
     writeFileSync(join(worktree, 'work.txt'), 'work\n');
     point(worktree);
     const out = spawnSync(process.execPath, [PLAIN, 'cleanup', id, '--salvage', join(root, `saved-${id}`)], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
-    assert.deepEqual([out.status, JSON.parse(out.stdout).removed, existsSync(worktree), existsSync(join(root, `saved-${id}`))], [1, false, true, false], `${what}: ${out.stdout}${out.stderr}`);
+    assert.deepEqual([out.status, JSON.parse(out.stdout).removed, existsSync(worktree), existsSync(join(root, `saved-${id}`))], [1, false, true, false], `${String(what)}: ${out.stdout}${out.stderr}`);
     assert.match(JSON.parse(out.stdout).reason, reason, what);
   }
   // continue refuses a clone with an alternates file before anything moves.
@@ -1167,7 +1166,7 @@ mkdir -p .git/objects/$D && printf 'blob 5\\0evil\\n' | /usr/bin/perl -MCompress
   // in it: only the first of each shows, and no other entry.
   const ways = [...new Set([program, PLUGIN].filter((path) => path.startsWith(`${hostHome}/`)).map((path) => path.slice(hostHome.length + 1).split('/')[0]))];
   if (MAC || !ways.length) await denied('/bin/ls', hostHome);
-  else assert.deepEqual((await inBox(['/bin/ls', '-A', hostHome])).out.split('\n').filter(Boolean).sort(), ways.sort());
+  else assert.deepEqual((await inBox(['/bin/ls', '-A', hostHome])).out.split('\n').filter(Boolean).sort(), ways.map(String).sort());
   assert.equal(readFileSync(join(root, 'seed', 'README.md'), 'utf8'), '# P\n');
   await denied('/bin/cat', join(root, 'seed', 'README.md'));
   await denied(put, join(job.dir, 'job.json'));
@@ -1335,7 +1334,7 @@ test('sandbox: an srt worker gets its configured tokens from the guide\'s setup,
   assert.ok(GH, 'CEDARLOOM_SRT_LIVE=1 is set and gh is not installed');
   const root = liveRoot('cl-sc-');
   // The fixture worker stops before its files go: a failed assertion leaves its CLI waiting for go.
-  let id;
+  let id = '';
   t.after(() => {
     if (id) spawnSync(process.execPath, [PLAIN, 'stop', id], { env, encoding: 'utf8', timeout: 30_000 });
     rmSync(root, { recursive: true, force: true });
@@ -1657,7 +1656,7 @@ test('step output read container: a worker\'s container binds the folders of ear
   writeFileSync(join(worktree, '.cedarloom', 'brief.md'), 'do it');
   writeFileSync(join(dir, 'container.json'), JSON.stringify({ id: 'container-id', user: 'dev', folder: worktree, arch: 'x64' }));
   for (const [name, box] of [['podman', podman], ['docker', docker]]) {
-    fakeEngine(bin, join(root, `${name}.log`), name);
+    fakeEngine(bin, join(root, `${String(name)}.log`), name);
     const job = { dir, worktree, repo: root, plugin: PLUGIN, scripts: PLUGIN, plugins: [], read: [], configHome, outputs: [outputs], domains: [], program: realpathSync(join(bin, name)), git: { gh: 'gh', name: 't', email: 't@example.com', provider: 'github', origin: 'https://github.com' } };
     const spec = JSON.parse(box.wrap({ file: join(bin, 'claude'), args: [], env: { PATH: process.env.PATH } }, job, WRAP_TOKENS).args.at(-1));
     assert.deepEqual(spec.mounts.filter((m) => m.includes(outputs)), [`type=bind,source=${outputs},target=${outputs},readonly`], name);
@@ -1667,7 +1666,7 @@ test('step output read container: a worker\'s container binds the folders of ear
     const linked = JSON.parse(box.wrap({ file: join(bin, 'claude'), args: [], env: { PATH: process.env.PATH } }, { ...job, outputs: [named] }, WRAP_TOKENS).args.at(-1));
     assert.ok(linked.mounts.includes(`type=bind,source=${outputs},target=${named},readonly`), name);
     // A folder that holds the home folder, or lies in the worktree, is bound nowhere.
-    for (const folder of [dirname(realpathSync(homedir())), join(worktree, '.cedarloom')]) assert.throws(() => box.wrap({ file: join(bin, 'claude'), args: [], env: { PATH: process.env.PATH } }, { ...job, outputs: [folder] }, WRAP_TOKENS), /which no worker reads/, `${name} ${folder}`);
+    for (const folder of [dirname(realpathSync(homedir())), join(worktree, '.cedarloom')]) assert.throws(() => box.wrap({ file: join(bin, 'claude'), args: [], env: { PATH: process.env.PATH } }, { ...job, outputs: [folder] }, WRAP_TOKENS), /which no worker reads/, `${String(name)} ${folder}`);
   }
 });
 
