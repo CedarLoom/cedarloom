@@ -1,0 +1,11 @@
+{
+  "name": "@cedarloom/tracker-linear",
+  "private": true,
+  "description": "The Linear issue provider and its guard rules.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./guard": "./src/guard.mts",
+    "./issues": "./src/issues.mts"
+  }
+}

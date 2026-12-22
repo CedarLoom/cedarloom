@@ -1,6 +1,6 @@
 # Reviewers
 
-Reviewers: SessionStart model line or worker brief's Config facts, else `node <this skill's folder>/../../core/config.mts . --get models.review`.
+Reviewers: SessionStart model line or worker brief's Config facts, else `node <this skill's folder>/../../hooks/config.mts . --get models.review`.
 
 1. **Brief.** Brief everyone on the task, acceptance rows, spec checks in review-findings.md, rules (`AGENTS.md`), the diff range, the repository's path and the findings format below. Write it to a file and run `node <this skill's folder>/scripts/review.mts before <base> <brief file> --risk <class>` (a recheck adds step 7's flags): every reviewer gets the `brief:` file it prints. Exit 2 stops the review.
 2. **Run each.** Independent reviewers run in parallel; in a headless session, as foreground subagents started in one turn.

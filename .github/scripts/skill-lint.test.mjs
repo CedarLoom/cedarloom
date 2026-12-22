@@ -199,8 +199,8 @@ test('a plugin agent needs a name and description, sets no model or effort, and 
   };
   assert.equal(agent('name: a\ndescription: "Does a. Use when asked."'), '');
   assert.match(agent('name: a'), /description missing/);
-  assert.match(agent('name: a\ndescription: "Does a. Use when asked."\nmodel: sonnet'), /model comes from the agent's role in core\/models\.json/);
-  assert.match(agent('name: a\ndescription: "Does a. Use when asked."\neffort: high'), /effort comes from the agent's role in core\/models\.json/);
+  assert.match(agent('name: a\ndescription: "Does a. Use when asked."\nmodel: sonnet'), /model comes from the agent's role in packages\/config\/src\/models\.json/);
+  assert.match(agent('name: a\ndescription: "Does a. Use when asked."\neffort: high'), /effort comes from the agent's role in packages\/config\/src\/models\.json/);
   assert.match(agent('name: a\ndescription: "Does a. Use when asked."\npermissionMode: acceptEdits'), /permissionMode is ignored/);
   assert.match(agent('name: a\ndescription: "Does a. Use when asked."\nhooks:\n  Stop:\n    - x'), /hooks is ignored/);
   // Values are compared as YAML reads them, and what the lint cannot read fails.

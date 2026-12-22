@@ -1,0 +1,167 @@
+// The guard's comparison of names as the disk and the hosts make it: the files only the owner writes (packages/guard/src/owner-files.mts),
+// programs and labels.
+import assert from 'node:assert/strict';
+import { linkSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { consented } from '../src/github.mts';
+import { expand, writeTargets } from '../src/owner-files.mts';
+import { decideHook, guardCommand } from './guard-helper.mts';
+import { quick } from '../../shared/test/quick.mts';
+
+const REFUSED = /refused a write of a file only the owner writes/;
+// Whether the disk takes a look-alike letter in a name as the letter: macOS' and Windows' do by default, Linux's do not.
+const FOLDS = process.platform !== 'linux';
+
+// A home folder with the owner's files below it, made on the disk where made is set, and the guard's answers in it.
+function owner(t, made) {
+  const home = mkdtempSync(join(tmpdir(), 'guard-owner-files-'));
+  const env = { HOME: home, XDG_CONFIG_HOME: undefined, XDG_STATE_HOME: undefined };
+  const config = join(home, '.config', 'cedarloom'), state = join(home, '.local', 'state', 'cedarloom');
+  const files = [join(config, 'cedarloom.json'), join(state, 'watcher', 'overrides.json'), join(config, 'flows', 'lint.flow.json'), join(state, 'extensions', 'store.json'), join(state, 'compile-cache', 'v26', 'guard.cache')];
+  if (made) for (const file of files) {
+    mkdirSync(join(file, '..'), { recursive: true });
+    writeFileSync(file, '{}');
+  }
+  const ask = (tool_name, tool_input, cwd = home) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, cwd, tool_input }), { env });
+  return { home, config, state, files, write: (path, cwd) => ask('Write', { file_path: path, content: '{}' }, cwd), shell: (command, cwd) => ask('Bash', { command }, cwd), ask };
+}
+
+test('guard: a look-alike letter in an owner file\'s name or folder names the file where the disk takes it so, there or not', async (t) => {
+  for (const made of [false, true]) {
+    const { home, files, write, shell } = owner(t, made);
+    // U+017F, a long s, and U+FB02, the ligature fl.
+    const spelled = files.map((file) => home + file.slice(home.length).replace('/flows/', '/\uFB02ows/').replaceAll('s', '\u017F'));
+    assert.equal(spelled[0].endsWith('/cedarloom.j\u017Fon'), true);
+    for (const path of spelled) {
+      for (const answer of [await write(path), await shell(`cp entry.json '${path}'`), await shell(`echo '{}' > '${path}'`)]) {
+        if (FOLDS) assert.match(answer ?? '', REFUSED, `${made} ${path}`);
+        else assert.equal(answer, null, `${made} ${path}`);
+      }
+    }
+  }
+});
+
+test('guard: an owner file is refused by whichever path reaches it: a hard link, a linked folder, a link to a file not there yet', async (t) => {
+  const { home, config, files, write, shell } = owner(t, true);
+  for (const [i, file] of files.slice(0, 2).entries()) {
+    linkSync(file, join(home, `same-${i}`));
+    assert.match(await write(join(home, `same-${i}`)) ?? '', REFUSED, file);
+    for (const command of [`sed -i '' s/a/b/ same-${i}`, `echo '{}' > same-${i}`, `echo '{}' >same-${i}`, `dd if=x of=same-${i}`, `cd / && tee ${join(home, `same-${i}`)} < x`]) assert.match(await shell(command) ?? '', REFUSED, command);
+    assert.equal(await shell(`cat same-${i}`), null);
+  }
+  symlinkSync(join(config, 'flows'), join(home, 'templates'));
+  symlinkSync(config, join(home, 'settings'));
+  for (const command of ['cp x.json templates/new.flow.json', 'cd templates && echo x > new.flow.json', 'cp x.json settings/cedarloom.json', 'cd settings && cp ../x.json cedarloom.json']) assert.match(await shell(command) ?? '', REFUSED, command);
+  // The kernel follows the link before the .. after it.
+  assert.match(await write(`${home}/templates/../cedarloom.json`) ?? '', REFUSED);
+  assert.match(await shell('cp x.json templates/../cedarloom.json') ?? '', REFUSED);
+  // A file tool resolves the path before it writes, however long it was.
+  assert.match(await write(config + '/./'.repeat(5000) + 'cedarloom.json') ?? '', REFUSED);
+  assert.match(await shell(`cp x.json ~/.config/cedarloom/cedar"loom".json`) ?? '', REFUSED);
+  for (const command of ['cp x.json settings/notes.json', 'cp x.json templates.json', 'echo x > notes.json', 'cat settings/cedarloom.json']) assert.equal(await shell(command), null, command);
+  assert.equal(await write(join(home, 'settings', 'notes.json')), null);
+
+  const fresh = owner(t, false);
+  mkdirSync(fresh.config, { recursive: true });
+  symlinkSync(fresh.files[0], join(fresh.home, 'later'));
+  symlinkSync(join(fresh.config, 'flows'), join(fresh.home, 'folder'));
+  assert.match(await fresh.write(join(fresh.home, 'later')) ?? '', REFUSED);
+  assert.match(await fresh.write(join(fresh.home, 'folder', 'a.flow.json')) ?? '', REFUSED);
+  assert.match(await fresh.shell(`echo '{}' > later`) ?? '', REFUSED);
+  // The owner's own link to a file not there yet: that file is the owner's too.
+  symlinkSync(join(fresh.home, 'dotfiles.json'), fresh.files[0]);
+  assert.match(await fresh.write(join(fresh.home, 'dotfiles.json')) ?? '', REFUSED);
+});
+
+test('guard: an owner file is refused behind a cd through links, a bundled option and an expansion with an operator', async (t) => {
+  const { home, config, files, shell } = owner(t, true);
+  symlinkSync(config, join(home, '-d'));
+  symlinkSync(files[0], join(home, 'same'));
+  // A cd to a link and back up leads to the link's folder, one that follows the link to its target's.
+  mkdirSync(join(home, 'far', 'deep', 'deeper'), { recursive: true });
+  symlinkSync(join(home, 'far', 'deep'), join(config, 'back'));
+  symlinkSync(config, join(home, 'a'));
+  for (const command of [
+    'cd -- -d && cp x.json cedarloom.json',
+    'cd a/back && cd .. && cp x.json cedarloom.json',
+    'sort -uosame x.json',
+    'cp x.json "${HOME%/}/same"',
+    'cp x.json "${HOME:+$HOME}/same"',
+  ]) assert.match(await shell(command) ?? '', REFUSED, command);
+  // The disk takes a .. after a link from the folder the link leads to.
+  for (const command of ['cp x.json a/back/../deep/deeper/../new.json', 'cd -- far && cp x.json cedarloom.json', 'sort -uoother x.json', 'cp x.json "${HOME%/}/other"', 'cp x.json "${NONE:+$HOME/same}"']) assert.equal(await shell(command), null, command);
+});
+
+test('guard: a write of the hooks\' compiled code is refused through the XDG variable, set or not, its default and a cd', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'guard-compile-cache-')), far = mkdtempSync(join(tmpdir(), 'guard-state-'));
+  mkdirSync(join(far, 'cedarloom', 'compile-cache'), { recursive: true });
+  for (const state of [undefined, far]) {
+    const shell = (command) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd: home, tool_input: { command } }), { env: { HOME: home, XDG_CONFIG_HOME: undefined, XDG_STATE_HOME: state } });
+    for (const command of [
+      'cp x "$XDG_STATE_HOME/cedarloom/compile-cache/a"',
+      'cp x "${XDG_STATE_HOME}/cedarloom/compile-cache/a"',
+      'cp x "${XDG_STATE_HOME:-$HOME/.local/state}/cedarloom/compile-cache/a"',
+      'XDG_STATE_HOME=~/.local/state; rm -rf "$XDG_STATE_HOME/cedarloom/compile-cache"',
+      'echo x > ~/.local/state/cedarloom/compile-cache/a',
+      `cd ${far}/cedarloom/compile-cache && cp ~/x a`,
+    ].slice(0, state ? 6 : 5)) assert.match(await shell(command) ?? '', REFUSED, `${state} ${command}`);
+    assert.equal(await shell('cp x "$XDG_STATE_HOME/cedarloom/compile-cache-notes"'), null);
+  }
+});
+
+test('guard: a file tool\'s path in OpenCode\'s local environment is judged as the file of this machine', async (t) => {
+  const { files, ask, home } = owner(t, false);
+  for (const path of [`local:${files[0]}`, 'local:~/.config/cedarloom/cedarloom.json', `local:${files[2]}`]) {
+    for (const [tool, input] of [['write', { path, content: '{}' }], ['edit', { path, oldString: 'a', newString: 'b' }], ['patch', { patchText: `*** Begin Patch\n*** Delete File: ${path}\n*** End Patch\n` }]]) assert.match(await ask(tool, input) ?? '', REFUSED, `${tool} ${path}`);
+  }
+  for (const path of [`local:${join(home, 'notes.md')}`, 'gpu:/srv/notes.md']) assert.equal(await ask('write', { path, content: 'x' }), null, path);
+});
+
+test('guard: a program and a label named with a look-alike letter are read as the disk and gh read them', async (t) => {
+  const { shell } = owner(t, false);
+  assert.match(await shell("ba\u017Fh -c 'gh pr merge 5'") ?? '', /refused a merge outside the merge path/);
+  assert.match(await shell('gh issue edit 5 --add-label cl:ri\u017Fk:routine') ?? '', /refused a change that sets an owner's label/);
+  assert.match(await shell('gh issue edit 5 --remove-label cl:ri\u017Fk:critical') ?? '', /refused a change that sets an owner's label/);
+});
+
+test('guard: a word\'s variables are filled in as the shell does, and a long word is read quickly', () => {
+  const env = { HOME: '/h', A: 'va', E: '' };
+  const filled = {
+    '~/x$A': '/h/xva', '${A}b$HOME': 'vab/h', '$N${N}': '$N${N}', '${N:-d}${A:-d}${E:-d}': 'dvad', '${N-${A}}/x': 'va/x', '${N:-${N:-${A}}}': '${A}',
+    '${A:+y}${N:+y}': 'y', '${A%/}': 'va', '${N%/}': '${N%/}', '${N:=~/d}': '/h/d', '${A': '${A', '${N-${A': '${N-${A', '${N-a${A}b': 'a${Ab', '${N!}$$A': '${N!}$va', '~a$': '~a$',
+  };
+  assert.deepEqual(Object.keys(filled).map((word) => expand(word, env)), Object.values(filled));
+  for (const start of ['${N-', '${N%', '${N', '$']) { const word = start.repeat(60_000); assert.equal(quick(() => expand(word, env)), word); }
+  assert.equal(quick(() => expand(`${'${N-'.repeat(60_000)}}`, env)), '${N-'.repeat(59_999));
+});
+
+test('guard: a patch names a file per header with the blanks around it dropped, and a long patch is read quickly', () => {
+  const targets = (patch) => writeTargets('apply_patch', { command: patch });
+  assert.deepEqual(targets('*** Begin Patch\n*** Add File: a b.ts \r\n+x\n\n \u0085*** Update File:\u0085c\t\u0085\n*** Move to:d\u2028*** Delete File: e\n*** Move to:\nf\n-*** Add File: g\n*** End Patch'), ['a b.ts', 'c', 'd', 'e']);
+  assert.deepEqual(targets('*** Move to: \t\n'), ['\t']);
+  assert.deepEqual(quick(() => targets(`*** Move to:a${'\t'.repeat(200_000)}b`)), [`a${'\t'.repeat(200_000)}b`]);
+  assert.deepEqual(quick(() => targets('\n'.repeat(200_000))), []);
+});
+
+test('guard: the owner\'s consent is looked up for one plain close alone, and a long command is judged quickly', async () => {
+  const asked = async (command) => { let looked = false; await consented(command, [['gh', 'issue', 'close', '5', '-R', 'o/r']], () => { looked = true; return '{}'; }); return looked; };
+  assert.deepEqual(await Promise.all(['gh issue close 5 -R o/r', ' gh  issue  close   5 -R "o/r"', 'gh issue close 5 -R o/r; x', 'gh issue close 5 -R o/r,x', 'gh issue close', 'gh issue closed 5 -R o/r'].map(asked)), [true, true, false, false, false, false]);
+  let judged;
+  quick(() => { judged = asked(`gh issue close ${' '.repeat(200_000)};`); });
+  assert.equal(await judged, false);
+});
+
+test('guard: a command with a long run of digits is judged quickly', async () => {
+  const start = performance.now();
+  assert.equal(await guardCommand(`echo ${'0'.repeat(200_000)}`), null);
+  assert.ok(performance.now() - start < 2000);
+});
+
+test('guard: a command nested too deeply is refused at once', async () => {
+  const nested = (levels) => `${'${N:-${A}'.repeat(levels)}x${'}'.repeat(levels)}`;
+  assert.equal(await guardCommand(`cat ${nested(39)}`), null);
+  assert.match(await guardCommand(`cat ${nested(40)}`) ?? '', /refused a command too long or nested too deep/);
+  quick(() => assert.throws(() => expand(nested(39_000), {}), /over budget/));
+});

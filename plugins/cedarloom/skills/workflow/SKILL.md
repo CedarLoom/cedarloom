@@ -29,7 +29,7 @@ When the user asks for it or names several tasks for one branch: build them one 
 
 ## Roles and texts
 
-- Subagents run on the SessionStart model line: each Claude reviewer on its model and effort; research on `light`. A worker's brief repeats that line under Config facts; `node <this skill's folder>/../../core/config.mts . --get <key>` prints any other config value. This session builds and fixes. Each runs as the plugin's agent your agent notes name, else a general subagent briefed with its lines.
+- Subagents run on the SessionStart model line: each Claude reviewer on its model and effort; research on `light`. A worker's brief repeats that line under Config facts; `node <this skill's folder>/../../hooks/config.mts . --get <key>` prints any other config value. This session builds and fixes. Each runs as the plugin's agent your agent notes name, else a general subagent briefed with its lines.
 - A headless session (a worker, nobody watching) runs reviewers, rechecks and verifiers as foreground subagents, independent ones started together in one turn, and never ends its turn while one runs, which would stop it.
 - Scratch files (fields, bodies, commit messages, notes, logs): in a task-named subfolder of the session's scratch folder, never its top level; each subagent brief names its own, as agents of one session share the folder.
 - Pull request, issue and comment texts: write only a kind's fields; `node <this skill's folder>/scripts/text.mts <kind> <fields file> <out file>` writes the body file.

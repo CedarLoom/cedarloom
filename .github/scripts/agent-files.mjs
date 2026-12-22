@@ -1,5 +1,5 @@
 // Writes the host files of the cedarloom plugin from its sources: every host's agents from instructions/agents/*.md, each with
-// the defaults of its role in core/models.json where that host's agent file takes them, the Codex, Antigravity and OpenCode hooks of hooks/claude-code.json, the skills OpenCode registers, the other hosts' manifests from the Claude Code one, and Antigravity's rule from the output style.
+// the defaults of its role in packages/config/src/models.json where that host's agent file takes them, the Codex, Antigravity and OpenCode hooks of hooks/claude-code.json, the skills OpenCode registers, the other hosts' manifests from the Claude Code one, and Antigravity's rule from the output style.
 // git holds none of them but the Codex manifest and package.json, the plugin's workspace package (.gitignore): the build writes them into each host's
 // bundle, and running the plugin from its source needs them written into plugins/cedarloom first (docs/development.md#host-files).
 // Usage: node .github/scripts/agent-files.mjs [--check]   --check: exit 1 when one of those two differs, git holds a host file or a
@@ -15,7 +15,7 @@ import { parseArgs } from 'node:util';
 import { isMain } from './main.mjs';
 // By path, not by name: the bench writes a version's host files in a checkout without an install (bench.mts pluginAt).
 import { AGENTS, HOSTS } from '../../packages/hosts/src/registry.mts';
-import { flag, frontMatter, readFrontMatter } from '../../plugins/cedarloom/core/front-matter.mts';
+import { flag, frontMatter, readFrontMatter } from '../../packages/shared/src/front-matter.mts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const plugin = join(root, 'plugins/cedarloom');
@@ -29,9 +29,9 @@ const ROLES = { recheck: 'light', research: 'light', review: 'review', verify: '
 // The hosts besides Claude Code, whose own hook file is the source of their hooks.
 const OTHERS = AGENTS.filter((agent) => agent !== 'claude');
 // The scripts that take the agent they run on.
-const AGENT_ARG = ['core/config.mts', 'hooks/ask/ask.mts', 'hooks/guard/guard.mts', 'hooks/working-rules.mts'];
+const AGENT_ARG = ['hooks/config.mts', 'hooks/ask/ask.mts', 'hooks/guard/guard.mts', 'hooks/working-rules.mts'];
 // Codex cuts SessionStart context above about 2,500 tokens; the working rules and the agent notes arrive whole under this limit.
-const CONTEXT_LIMITS = { 'hooks/working-rules.mts': 4000, 'core/config.mts': 4000 };
+const CONTEXT_LIMITS = { 'hooks/working-rules.mts': 4000, 'hooks/config.mts': 4000 };
 // The Claude Code manifest's description with the limit of another host, which has no watcher of its own.
 const described = (manifest, agent) => `${manifest.description} In ${HOSTS[agent].name}, the watcher needs Claude Code on the machine.`;
 // Only Claude Code fills in ${CLAUDE_PLUGIN_ROOT}, so an agent body's link to the findings rule becomes the rule itself.
@@ -144,7 +144,7 @@ function agents() {
     const fm = read.data;
     // claudeAgent adds model and effort as block-style lines, which a flow-style map ({...}) cannot take.
     if (/^---\r?\n\s*\{/.test(text)) throw new Error(`${AGENT_SOURCES}/${file}: front matter must be a block-style map, one key per line`);
-    if ('model' in fm || 'effort' in fm) throw new Error(`${AGENT_SOURCES}/${file}: no model or effort here; its role's in core/models.json sets them on every host`);
+    if ('model' in fm || 'effort' in fm) throw new Error(`${AGENT_SOURCES}/${file}: no model or effort here; its role's in packages/config/src/models.json sets them on every host`);
     const body = text.replace(/^---\n[\s\S]*?\n---\n+/, '').replace(FINDINGS_LINK, FINDINGS_RULE);
     if (body.includes('${CLAUDE_PLUGIN_ROOT}')) throw new Error(`${AGENT_SOURCES}/${file}: \${CLAUDE_PLUGIN_ROOT} works only in Claude Code; map it in agent-files.mjs`);
     return { name, description: fm.description ?? '', tools: (fm.tools ?? '').split(',').map((t) => t.trim()).filter(Boolean), body, role, text };
@@ -165,7 +165,7 @@ function firstOn({ models, grades }, role, agent) {
 // Each agent as a Claude Code agent: its source with the model and effort of its role's first Claude Code candidate.
 function claudeAgent({ name, text, role }, models) {
   const claude = firstOn(models, role, 'claude');
-  if (!claude?.model || !claude.effort) throw new Error(`core/models.json: the role ${role} of the agent ${name} names no Claude Code model and effort`);
+  if (!claude?.model || !claude.effort) throw new Error(`packages/config/src/models.json: the role ${role} of the agent ${name} names no Claude Code model and effort`);
   const out = text.replace(/^(---\n[\s\S]*?\n)(---\n)/, `$1model: ${claude.model}\neffort: ${claude.effort}\n$2`);
   if (out === text) throw new Error(`${AGENT_SOURCES}/${name}.md: front matter must open and close with --- lines and LF line ends`);
   return out;
@@ -208,9 +208,9 @@ function antigravityRule() {
 
 // Every host file: path from the plugin folder, content.
 export function files() {
-  const models = readJson(join(plugin, 'core/models.json'));
+  const models = readJson(join(root, 'packages/config/src/models.json'));
   const manifest = readJson(join(plugin, '.claude-plugin/plugin.json'));
-  const skills = readJson(join(plugin, 'core/skills-version.json'));
+  const skills = readJson(join(plugin, 'skills-version.json'));
   const list = agents();
   const written = (agent, write) => list.map((a) => [HOSTS[agent].agents.file(a.name), write(a, models)]);
   // The manifest's agents replace Claude Code's default agents/ scan, which now holds the Antigravity agents.
@@ -250,13 +250,13 @@ function writeFiles() {
   }
 }
 
-// Parity errors between plugins/cedarloom/core/skills-version.json and every manifest/CLI pin that mirrors it.
+// Parity errors between plugins/cedarloom/skills-version.json and every manifest/CLI pin that mirrors it.
 export function skillsVersionIssues(repoRoot = root) {
   const issues = [];
   const p = (rel) => join(repoRoot, rel);
-  const skills = readJson(p('plugins/cedarloom/core/skills-version.json'));
+  const skills = readJson(p('plugins/cedarloom/skills-version.json'));
   for (const field of ['package', 'version', 'constraint', 'repo', 'marketplace', 'bundle']) {
-    if (typeof skills[field] !== 'string' || !skills[field]) issues.push(`plugins/cedarloom/core/skills-version.json: missing string field ${field}`);
+    if (typeof skills[field] !== 'string' || !skills[field]) issues.push(`plugins/cedarloom/skills-version.json: missing string field ${field}`);
   }
   const manifest = readJson(p('plugins/cedarloom/.claude-plugin/plugin.json'));
   const dep = (manifest.dependencies ?? []).find((d) => d.name === skills.bundle && d.marketplace === skills.marketplace);

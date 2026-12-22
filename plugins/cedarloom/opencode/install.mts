@@ -4,8 +4,8 @@
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { configHome } from '../core/config.mts';
-import { writeFileAtomic } from '../shared/atomic-write.mts';
+import { configHome } from '@cedarloom/config/config';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 
 const source = fileURLToPath(new URL('agents/', import.meta.url));
 // OpenCode's docs name ~/.config/opencode and no variable; its folders are the XDG defaults, so $XDG_CONFIG_HOME moves it, as for the CLI.

@@ -10,9 +10,9 @@
 // Exit 0, 2 usage error or an answer the round does not take.
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { configSchema } from '../../../core/config.mts';
-import { help } from '../../../core/help.mts';
-import { userFolder } from '../../../core/state.mts';
+import { configSchema } from '@cedarloom/config/config';
+import { help } from '@cedarloom/shared/help';
+import { userFolder } from '@cedarloom/shared/state';
 
 type Option = string | { text: string; agents?: string[] };
 type When = Record<string, string[]>;

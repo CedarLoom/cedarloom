@@ -1,34 +1,42 @@
-// The lint of the plugin's sources, the CLI and the repository scripts (docs/development.md#checks). The layer rules come from LAYERS,
-// the one place that holds the plugin's layer order (docs/architecture.md).
+// The lint of the packages, the plugin's sources, the CLI and the repository scripts (docs/development.md#checks). The layer rules come
+// from LAYERS, the one place that holds the order of the packages (docs/architecture.md).
+import { existsSync, readdirSync } from 'node:fs';
 import { defineConfig, type DummyRuleMap } from 'oxlint';
 
-// The plugin's folders from the bottom up: a folder imports only from its own layer and the layers below it.
-const LAYERS = [['shared'], ['core'], ['providers'], ['hooks', 'extensions'], ['watcher'], ['monitor', 'bench', 'skills']];
-const and = (names: string[]) => new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(names);
-const ORDER = `A plugin folder imports only from folders below it: ${LAYERS.slice(0, -1).map(and).join(', ')}, then ${and(LAYERS.at(-1)!)}`;
-// The provider files a layer above providers may import where it may not import them all: core only a provider kind's contract.mts,
-// the watcher its contract.mts, registry.mts and run.mts.
-const DOORS = {
-  core: { only: ['contract'], why: "Core imports only a provider kind's contract.mts" },
-  watcher: { only: ['contract', 'registry', 'run'], why: 'The watcher reaches a provider kind only through its contract.mts, registry.mts and run.mts' },
-};
-// Baseline: these files import from a folder above their own today. Each change that moves such an import removes its file here.
-const BASELINE = ['core/point-step.mts', 'core/registry.mts', 'providers/agent/codex.mts', 'shared/account-usage.mts', 'shared/model-pick.mts'];
+// The packages from the bottom up: a package imports only from its own layer and the layers below it. The plugin's hooks and skills
+// lie above them all.
+const LAYERS = [
+  ['shared'], ['hosts'], ['contracts'], ['config'],
+  ['providers', 'tracker-gitlab', 'tracker-gitea', 'tracker-azure', 'tracker-jira', 'tracker-linear', 'session-orca'],
+  ['guard'], ['extensions'], ['flow'], ['watcher'], ['monitor'], ['bench'],
+];
+const ORDER = `A package imports only from packages below it: ${LAYERS.map((layer) => (layer.length > 1 ? 'providers with the tracker and session packages' : layer[0])).join(', ')}`;
+// The modules of providers the watcher may import: the registries, and each kind's command.
+const DOOR = ['@cedarloom/providers/**', '!@cedarloom/providers/registry', '!@cedarloom/providers/*/registry', '!@cedarloom/providers/*/run'];
+const DOOR_WHY = 'The watcher reaches a provider kind only through its registry and its run module';
 
-const restrict = (group: string[], message: string): DummyRuleMap => ({ 'no-restricted-imports': ['error', { patterns: [{ group, message: `${message} (docs/architecture.md).` }] }] });
-const doorGroup = (only: string[]) => ['**/providers/**', ...only.map((name) => `!**/providers/*/${name}.mts`)];
-const layerOverrides = LAYERS.slice(0, -1).map((layer, i) => {
-  const door = layer.map((folder) => DOORS[folder as keyof typeof DOORS]).find(Boolean);
-  // A negated pattern holds only after the pattern it narrows, so a door's providers pattern is not repeated.
-  const above = LAYERS.slice(i + 1).flat().filter((name) => !(door && name === 'providers')).map((name) => `**/${name}/**`);
-  return { files: layer.map((folder) => `plugins/cedarloom/${folder}/**`), rules: restrict([...(door ? doorGroup(door.only) : []), ...above], door ? `${ORDER}. ${door.why}` : ORDER) };
+type Pattern = { group: string[]; message: string };
+const restrict = (...patterns: Pattern[]): DummyRuleMap => ({ 'no-restricted-imports': ['error', { patterns: patterns.map(({ group, message }) => ({ group, message: `${message} (docs/architecture.md).` })) }] });
+// A relative path with src/ in it names another package's file, and one with plugins/ the plugin's.
+const BY_NAME = { group: ['**/src/**'], message: "Import another package's module as @cedarloom/<package>/<module>" };
+const NO_PLUGIN = { group: ['**/plugins/**'], message: 'Only the plugin imports its own files' };
+const layerOverrides = LAYERS.map((layer, i) => {
+  const above = LAYERS.slice(i + 1).flat().map((name) => `@cedarloom/${name}/**`);
+  return {
+    files: layer.map((name) => `packages/${name}/src/**`),
+    rules: restrict(BY_NAME, NO_PLUGIN, ...(above.length ? [{ group: above, message: ORDER }] : []), ...(layer.includes('watcher') ? [{ group: DOOR, message: DOOR_WHY }] : [])),
+  };
 });
+
+// A test folder of a package is linted once it has its own tsconfig.json, which types it.
+const packages = new URL('packages/', import.meta.url);
+const UNTYPED = readdirSync(packages).filter((name) => !existsSync(new URL(`${name}/test/tsconfig.json`, packages))).map((name) => `packages/${name}/test/**`);
 
 export default defineConfig({
   "plugins": ["typescript", "unicorn", "oxc", "import", "node"],
   "categories": { "correctness": "error", "suspicious": "error", "perf": "error" },
   "options": { "typeAware": true, "denyWarnings": true, "reportUnusedDisableDirectives": "error" },
-  "ignorePatterns": ["plugins/**/*.mjs", "**/*.js"],
+  "ignorePatterns": [...UNTYPED, "plugins/*/test/**", "**/*.js"],
   "rules": {
     // Off: many existing functions take more than ten paths; splitting them is a refactor.
     "complexity": ["off", { "max": 10 }],
@@ -95,6 +103,9 @@ export default defineConfig({
   },
   overrides: [
     ...layerOverrides,
-    { files: BASELINE.map((file) => `plugins/cedarloom/${file}`), rules: { 'no-restricted-imports': 'off' } },
+    { files: ['plugins/**'], rules: restrict(BY_NAME) },
+    // test() returns a promise that node:test awaits itself.
+    { files: ['packages/*/test/**'], rules: { 'typescript/no-floating-promises': ['error', { allowForKnownSafeCalls: [{ from: 'package', name: 'test', package: 'node:test' }] }] } },
+    { files: ['cli/src/**'], rules: restrict(BY_NAME, NO_PLUGIN) },
   ],
 });

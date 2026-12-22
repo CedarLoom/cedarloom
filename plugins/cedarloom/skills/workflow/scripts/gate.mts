@@ -11,11 +11,11 @@
 // it prints first, and a copy at .cedarloom/gate.log of the checkout, kept out of commits, for the watcher's run journal; prints the
 // gate's failing lines (those naming an error or a failure, else its last 40 lines) and exits with the gate's exit code. With
 // --red-tests, a gate that passed runs once more in a detached worktree of the merge base with <base> that holds the branch's added and
-// changed test files (core/test-files.mts) and nothing else of it, without the gate.before steps; when that run passes too, it exits 1
+// changed test files (packages/shared/src/test-files.mts) and nothing else of it, without the gate.before steps; when that run passes too, it exits 1
 // naming those files, as they catch nothing. When it fails, the gate runs once more on the bare merge base, and exits 3 when that fails
 // too: the worktree cannot run the gate (it lacks ignored files such as installed dependencies), so it cannot judge the tests. A branch
 // without such a file runs the gate once. git runs hook-free in the worktree, which goes after the run. Last, where the gate passed and
-// red tests did not end the call, runs each flow.points.pr.before step (core/point-step.mts) on the committed head, with { point, risk,
+// red tests did not end the call, runs each flow.points.pr.before step (packages/flow/src/point-step.mts) on the committed head, with { point, risk,
 // base, head, tree, files }: one that does not pass, or a working tree with changes not committed, exits 1, so the session opens no
 // pull request. Each verdict goes to .cedarloom/points/pr.before.<n>.json, kept out of commits, bound to the risk class and the head's
 // tree, which the watcher records in the job's run journal.
@@ -31,15 +31,17 @@ import { closeSync, copyFileSync, fstatSync, mkdirSync, mkdtempSync, openSync, r
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { branchDiffs, gitProgram, hookFreeGit, program } from '../../../core/git.mts';
-import { gitEnv, plainFile, Refused, resolveConfig } from '../../../core/config.mts';
-import { POINTS, RISKS, type PointStep, type Risk } from '../../../core/flow.mts';
-import { fileList, GATE_LOG, GATE_RUN, runStep, stepsHash, writeKept, writePoint } from '../../../core/point-step.mts';
-import { TEST_FILE } from '../../../core/test-files.mts';
-import { MAX_ARTIFACT_BYTES } from '../../../core/journal.mts';
-import { help } from '../../../core/help.mts';
-import { groupAlive, killGroup, signalGroup } from '../../../core/process-group.mts';
-import { blockedPaths } from '../../../core/owner-paths.mts';
+import { branchDiffs, gitProgram, hookFreeGit, program } from '@cedarloom/shared/git';
+import { gitEnv, plainFile, Refused, resolveConfig } from '@cedarloom/config/config';
+import { POINTS, type PointStep } from '@cedarloom/config/flow';
+import { RISKS, type Risk } from '@cedarloom/shared/ranks';
+import { fileList, runStep, stepsHash, writeKept, writePoint } from '@cedarloom/flow/point-step';
+import { GATE_LOG, GATE_RUN } from '@cedarloom/shared/run-files';
+import { TEST_FILE } from '@cedarloom/shared/test-files';
+import { MAX_ARTIFACT_BYTES } from '@cedarloom/flow/journal';
+import { help } from '@cedarloom/shared/help';
+import { groupAlive, killGroup, signalGroup } from '@cedarloom/shared/process-group';
+import { blockedPaths } from '@cedarloom/contracts/owner-paths';
 
 const USAGE = 'usage: node gate.mts --risk routine|elevated|critical [--changed <base>] [--red-tests] -- <gate command>, or node gate.mts --stop';
 const STOP_WAIT_MS = 5000;

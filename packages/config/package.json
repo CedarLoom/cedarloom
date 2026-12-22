@@ -1,0 +1,27 @@
+{
+  "name": "@cedarloom/config",
+  "private": true,
+  "description": "The config loader and its schema, and the rules read from it: flows and triggers, grades, merge policy, verdicts and the model pick.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./account-usage": "./src/account-usage.mts",
+    "./config": "./src/config.mts",
+    "./flow": "./src/flow.mts",
+    "./flow-select": "./src/flow-select.mts",
+    "./grade": "./src/grade.mts",
+    "./guard-calls": "./src/guard-calls.mts",
+    "./guard-names": "./src/guard-names.mts",
+    "./hook-config": "./src/hook-config.mts",
+    "./merge": "./src/merge.mts",
+    "./mishap-folder": "./src/mishap-folder.mts",
+    "./model-override": "./src/model-override.mts",
+    "./model-pick": "./src/model-pick.mts",
+    "./policy": "./src/policy.mts",
+    "./provider-reads": "./src/provider-reads.mts",
+    "./ready-label": "./src/ready-label.mts",
+    "./removal-log": "./src/removal-log.mts",
+    "./triggers": "./src/triggers.mts",
+    "./verdict": "./src/verdict.mts"
+  }
+}

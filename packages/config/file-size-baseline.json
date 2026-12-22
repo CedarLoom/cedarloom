@@ -1,0 +1,4 @@
+[
+  "packages/config/src/config.mts",
+  "packages/config/src/flow.mts"
+]
