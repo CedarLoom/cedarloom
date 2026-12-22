@@ -333,7 +333,10 @@ export const SCAN = fileURLToPath(new URL('../../monitor/src/scan.mts', import.m
 export const configFileOf = (error: string) => /^(\/[^:\n]+\.json): /.exec(error)?.[1] ?? null;
 // The config as it holds now, read in this process: the user config, with repo its section there, and with text that repository's
 // project config over them.
-export const loader = (repo?: string, text?: string): Config => resolveConfig({ project: null, repo, ...(text === undefined ? {} : { repository: '-', text }), env: watcherEnv() });
+export function loader(repo?: string, text?: string): Config {
+  if (repo !== undefined && !REPO_NAME.test(repo)) throw new Refused(`${escaped(repo)}: must name a repository as owner/repo`);
+  return resolveConfig({ project: null, repo, ...(text === undefined ? {} : { repository: '-', text }), env: watcherEnv() });
+}
 // A comment on pull request n.
 export const comment = (repo: string, n: number, body: string) => repositoryOf(repo).commentPullRequest(repo, n, agentPost(body));
 // What a label goes on: an issue, through its tracker, or a pull request, through the repository provider, as GitLab and Azure DevOps
