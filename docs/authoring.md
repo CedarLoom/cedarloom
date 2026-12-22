@@ -1,22 +1,6 @@
 # Authoring instruction text
 
-Rules for the text the plugin loads into a session. `.github/scripts/skill-lint.mjs` checks the budgets. Which controls are instructions and which are code: [Principles](https://cedarloom.github.io/cedarloom/principles#enforced-by-code-or-by-instructions).
-
-## Budgets
-
-Budgets count the words of the body after the front matter, the same on every agent without a tokenizer. Above the budget the lint warns, above the cap it fails.
-
-| Text | Budget | Cap |
-|---|---|---|
-| `SKILL.md` | 1,200 | 3,000 |
-| Skill reference file (any other `.md` in a skill folder) | 1,500 | 3,000 |
-| Workflow entry skill: every file in `skills/workflow/` | 450 | 900 |
-| Subagent prompt (`plugins/*/instructions/agents/`) | 400 | 600 |
-| Rules file (`plugins/*/instructions/`) | 450 | 600 |
-| Working rules (`plugins/cedarloom/instructions/global.md` with the body of `style.md`, their section Write for the reader) | 743 | 743 |
-| Listed description of a skill or an agent | 300 characters | 1,024 characters |
-
-A file the owner allows over its cap is listed in `AT_SIZE` in the lint at that size: it may shrink, never grow. When it shrinks, lower its entry in the same change, or remove the entry once the file fits its cap.
+Rules for the text the plugin loads into a session. `.github/scripts/skill-lint.mjs` checks its structure. Its only size budget is the [token budget](development.md#token-budget), which caps each `SKILL.md` and the files `budget.files` names: a new rules file or subagent prompt gets an entry there. Which controls are instructions and which are code: [Principles](https://cedarloom.github.io/cedarloom/principles#enforced-by-code-or-by-instructions).
 
 ## Structure
 

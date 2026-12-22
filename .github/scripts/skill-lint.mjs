@@ -1,14 +1,14 @@
 // Structural checks for CedarLoom's plugin skills and the plugin's agents: the checks of the skills linter, which every
 // repository gets, as errors, and CedarLoom's own rules.
-// Usage: node .github/scripts/skill-lint.mjs   (every own skill, agent and rules file), exit 1 on any error; over a soft word
-// or description budget, it warns.
+// Usage: node .github/scripts/skill-lint.mjs   (every own skill, agent and plugin file), exit 1 on any error. The size budget of
+// the text agents load is the token budget (token-budget.mjs).
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isScalar, parseDocument } from 'yaml';
-import { FRONT_MATTER, frontMatter, readFrontMatter } from '../../packages/shared/src/front-matter.mts';
+import { FRONT_MATTER, readFrontMatter } from '../../packages/shared/src/front-matter.mts';
 import { budget, lint } from './skills-audit.mjs';
 import { splitDescription } from './skills-doc.mjs';
 import { isMain } from './main.mjs';
@@ -192,50 +192,6 @@ export function lintAgent(file) {
   return [...errors, ...deadLinks(at < 0 ? dirname(file) : file.slice(0, at), [file])];
 }
 
-// Word budgets for the body after front matter, soft (a warning) and hard (an error), in docs/authoring.md. The first class
-// whose pattern matches a file's path relative to the repository applies.
-const BUDGETS = [
-  { kind: 'workflow entry skill file', path: /(^|\/)plugins\/[^/]+\/skills\/workflow\/.+\.md$/, soft: 450, hard: 900 },
-  { kind: 'SKILL.md', path: /\/skills\/[^/]+\/SKILL\.md$/, soft: 1200, hard: 3000 },
-  { kind: 'skill reference file', path: /\/skills\/[^/]+\/.+\.md$/, soft: 1500, hard: 3000 },
-  { kind: 'subagent prompt', path: /(^|\/)plugins\/[^/]+\/instructions\/agents\/.+\.md$/, soft: 400, hard: 600 },
-  { kind: 'working rules text (global.md with style.md)', path: /(^|\/)plugins\/[^/]+\/instructions\/global\.md$/, soft: 743, hard: 743 },
-  { kind: 'rules file', path: /(^|\/)plugins\/[^/]+\/instructions\/.+\.md$/, soft: 450, hard: 600 },
-];
-
-// Files over their hard cap, each capped at its exact size: it may shrink, never grow, and a cut lowers or removes the entry.
-const AT_SIZE = {};
-
-// The word budget of one instruction file (path relative to the repository, with / separators) and its text.
-export function wordBudget(path, text, atSize = AT_SIZE) {
-  const budget = BUDGETS.find((b) => b.path.test(path));
-  if (!budget) return { errors: [], warnings: [] };
-  const words = text.replace(FRONT_MATTER, '').split(/\s+/).filter(Boolean).length;
-  const entry = atSize[path];
-  const hard = Math.max(budget.hard, entry ?? 0);
-  const fail = (message) => ({ errors: [`${path}: ${message}`], warnings: [] });
-  if (words > hard) {
-    const cap = hard > budget.hard ? `its at-size cap of ${hard} (a ${budget.kind} allows ${budget.hard})` : `the ${hard}-word cap of a ${budget.kind}`;
-    return fail(`${words} words, over ${cap}`);
-  }
-  if (entry !== undefined && words <= budget.hard) return fail(`${words} words fit the ${budget.hard}-word cap of a ${budget.kind}: remove its AT_SIZE entry`);
-  if (words < entry) return fail(`${words} words, under its AT_SIZE entry of ${entry}: lower the entry to ${words}`);
-  const warnings = words > budget.soft ? [`${path}: ${words} words, over the ${budget.soft}-word budget of a ${budget.kind}`] : [];
-  return { errors: [], warnings };
-}
-
-// An entry whose file was renamed or deleted caps nothing.
-export const orphanAtSize = (paths, atSize = AT_SIZE) =>
-  Object.keys(atSize).filter((path) => !paths.includes(path)).map((path) => `${path}: AT_SIZE names no instruction file: remove the entry`);
-
-// A listed description, of a skill folder or an agent file, warns above 300 characters; above 1024 lintSkill and lintAgent fail.
-export function descriptionWarnings(path) {
-  const file = path.endsWith('.md') ? path : join(path, 'SKILL.md');
-  if (!existsSync(file)) return [];
-  const description = frontMatter(readFileSync(file, 'utf8'))?.description;
-  return typeof description === 'string' && description.length > 300 ? [`${file}: description of ${description.length} characters, over the 300-character budget`] : [];
-}
-
 // The folder named part of each plugin under plugins/ that has one.
 const pluginParts = (part) => readdirSync(join(root, 'plugins')).map((p) => join(root, 'plugins', p, part)).filter((d) => existsSync(d));
 
@@ -322,17 +278,8 @@ if (isMain(import.meta.url)) {
   const agents = ownAgents();
   const files = pluginFiles();
   const launches = [...bareLaunches(files), ...literalModels(files)];
-  const instructions = [...pluginParts('skills'), ...pluginParts('instructions')].flatMap(markdownFiles)
-    .map((f) => relative(root, f).split(sep).join('/'));
-  // The working rules end in Write for the reader, the output style beside global.md, so global.md's budget counts both bodies.
-  const read = (path) => readFileSync(join(root, path), 'utf8');
-  const style = (path) => path.replace(/global\.md$/, 'style.md');
-  const text = (path) => (path.endsWith('/instructions/global.md') && instructions.includes(style(path)) ? `${read(path)}\n${read(style(path)).replace(FRONT_MATTER, '')}` : read(path));
-  const budgets = instructions.map((path) => wordBudget(path, text(path)));
-  const errors = [...dirs.flatMap(lintSkill), ...skillNames(dirs), ...agents.flatMap(lintAgent), ...launches, ...budgets.flatMap((b) => b.errors), ...orphanAtSize(instructions)];
-  const warnings = [...[...dirs, ...agents].flatMap(descriptionWarnings), ...budgets.flatMap((b) => b.warnings)];
+  const errors = [...dirs.flatMap(lintSkill), ...skillNames(dirs), ...agents.flatMap(lintAgent), ...launches];
   for (const e of errors) console.log(`::error::${e.replace(root + '/', '')}`);
-  for (const w of warnings) console.log(`::warning::${w.replace(root + '/', '')}`);
-  console.log(`${agents.length} agents, ${dirs.length} skills checked, ${errors.length} errors, ${warnings.length} warnings`);
+  console.log(`${agents.length} agents, ${dirs.length} skills checked, ${errors.length} errors`);
   process.exit(errors.length ? 1 : 0);
 }
