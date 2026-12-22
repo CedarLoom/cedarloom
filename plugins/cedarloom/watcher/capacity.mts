@@ -6,7 +6,7 @@ import { isAbsolute, join } from 'node:path';
 import { workerTools } from '../providers/session/registry.mts';
 import { burn, nextUsageSamples, parseUsageSamples, snapshotOf, usageNumbers, usageTerms, type Burn, type Candidate, type Usage, type UsageSamples, type UsageTerm } from '../shared/account-usage.mts';
 import type { AccountsConfig } from '../providers/accounts/contract.mts';
-import { readAccounts } from '../providers/accounts/run.mts';
+import { readAccounts } from '../core/provider-reads.mts';
 import type { AgentUsage, Lines, Agent } from '../providers/agent/contract.mts';
 import { writeFileAtomic } from '../shared/atomic-write.mts';
 const { jobContainers, stopContainers } = workerTools;

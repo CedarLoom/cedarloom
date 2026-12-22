@@ -66,7 +66,7 @@ const JOBS = {
   srt: () => [...srtFiles(), 'packages/', ...TEST_ENV, ...INSTALL, '.github/srt/', '.github/claude-code/', ...SELF],
   // The dev container and container sandbox engine tests and the code they build, start and clean up.
   devcontainer: () => [
-    ...['sandbox/devcontainer.mts', 'sandbox/container.mts', 'sandbox/contract.mts', 'sandbox/srt.mts', 'session/plain.mts', 'session/containers.mts', 'session/process.mts', 'session/worker-files.mts'].map((f) => `plugins/cedarloom/providers/${f}`),
+    ...['sandbox/devcontainer.mts', 'sandbox/container.mts', 'sandbox/contract.mts', 'sandbox/registry.mts', 'sandbox/srt.mts', 'session/plain.mts', 'session/worker-env.mts', 'session/containers.mts', 'session/process.mts', 'session/worker-files.mts'].map((f) => `plugins/cedarloom/providers/${f}`),
     ...['test/devcontainer-engine.test.mjs', 'test/container-engine.test.mjs', 'test/git-repo.mjs', 'core/git.mts', 'core/lock.mts'].map((f) => `plugins/cedarloom/${f}`),
     '.github/scripts/agent-files.mjs', ...INSTALL, ...SELF,
   ],

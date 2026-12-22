@@ -1,7 +1,7 @@
 // The bench suite file (docs/plugins/suites.md): its checked reading, the parts of it a run takes, and who reviews a run's final diff. The
 // bench runs a suite, and the watcher's leftover runs pick from the user's.
 import { join } from 'node:path';
-import { flowRefusal, isObject, labelOf, reviewerOf, text, VARIANTS, VERSION, type Configuration, type Variant } from '../bench/lines.mts';
+import { flowRefusal, isObject, labelOf, reviewerOf, text, VARIANTS, VERSION, type Configuration, type Variant } from './bench-lines.mts';
 import { plainFile, userFolder } from '../core/config.mts';
 import { REPO_NAME } from '../core/names.mts';
 import { AGENTS, workerOf, type Agent } from '../providers/agent/contract.mts';

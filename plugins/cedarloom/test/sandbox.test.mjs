@@ -8,9 +8,11 @@ import { homedir, tmpdir, userInfo } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { groupAlive } from '../core/process-group.mts';
 import { codexHome } from './codex-home.mjs';
 import { pluginList } from './fake-claude.mjs';
 import { clonedRepo, gitAt } from './git-repo.mjs';
+import { killGroup } from './leftovers.mjs';
 
 // The staged key's content match, regular-file type and mode, read through one descriptor opened without following a link.
 const stagedKey = (path, key) => {
@@ -46,7 +48,6 @@ const LIVE_SKIP = !SRT && !LIVE ? 'srt is not installed: install @anthropic-ai/s
 // The TCP ports process pid listens on, by lsof.
 const LSOF = ['/usr/sbin/lsof', '/usr/bin/lsof'].find((file) => existsSync(file));
 const listening = (pid) => spawnSync(LSOF, ['-a', '-p', String(pid), '-iTCP', '-sTCP:LISTEN', '-n', '-P', '-Fn'], { encoding: 'utf8' }).stdout.split('\n').filter((line) => line.startsWith('n')).map((line) => line.slice(1));
-// A file's text once it is there, waited for up to 30 seconds; null if it never comes.
 // Removes a test's root once each job's detached runner it started has ended with its process group, killed after 30 s: a runner
 // still writes in the job folder after the result a test waits for, and a removal racing it fails with ENOTEMPTY.
 async function removeRoot(root) {
@@ -54,18 +55,26 @@ async function removeRoot(root) {
   for (const job of existsSync(jobs) ? readdirSync(jobs) : []) {
     let pid;
     try { ({ pid } = JSON.parse(readFileSync(join(jobs, job, 'job.json'), 'utf8'))); } catch { continue; }
-    const alive = () => { try { process.kill(-pid, 0); return true; } catch { return false; } };
-    for (let i = 0; i < 300 && alive(); i++) await new Promise((done) => setTimeout(done, 100));
-    if (alive()) process.kill(-pid, 'SIGKILL');
+    for (let i = 0; i < 300 && groupAlive(pid); i++) await new Promise((done) => setTimeout(done, 100));
+    if (groupAlive(pid)) killGroup(pid);
   }
   rmSync(root, { recursive: true, force: true });
 }
 
-async function waitFor(file) {
-  for (let i = 0; i < 300; i++) {
-    try { return readFileSync(file, 'utf8'); } catch { await new Promise((done) => setTimeout(done, 100)); }
+// Whether ready came true within two minutes, a limit only a hung worker reaches: a loaded machine takes many times a quiet one's time.
+async function until(ready) {
+  for (const end = Date.now() + 120_000; Date.now() < end;) {
+    if (ready()) return true;
+    await new Promise((done) => setTimeout(done, 100));
   }
-  return null;
+  return false;
+}
+// The result file of the job in folder dir once its worker's process group has ended, null for none: a shell makes the file empty
+// before it writes the text, so the file alone is no sign of a result.
+async function resultOf(dir, worktree) {
+  const { pid } = JSON.parse(readFileSync(join(dir, 'job.json'), 'utf8'));
+  await until(() => !groupAlive(pid));
+  try { return readFileSync(join(worktree, '.cedarloom', 'result.json'), 'utf8'); } catch { return null; }
 }
 
 // A live test's temp folder, short: a unix socket path has room for 104 bytes on macOS and 108 on Linux.
@@ -704,13 +713,7 @@ printf '{"pr":null,"summary":"pushed","followUps":[]}\\n' > .cedarloom/result.js
 
   const startPath = `${fake.bin}:${s.bin}:/usr/bin:/bin`;
   const startEnv = { ...s.env, PATH: startPath, GH_HOST: host, NODE_EXTRA_CA_CERTS: join(tls, 'cert.pem'), GIT_SSH_COMMAND: undefined, GIT_SSH: undefined };
-  const waitWorker = async (wt) => {
-    for (let i = 0; i < 300; i++) {
-      if (existsSync(join(wt, '.cedarloom', 'result.json')) && existsSync(join(wt, '.cedarloom', 'pushed-sha.txt'))) return true;
-      await new Promise((r) => setTimeout(r, 50));
-    }
-    return false;
-  };
+  const waitWorker = (wt) => until(() => existsSync(join(wt, '.cedarloom', 'result.json')) && existsSync(join(wt, '.cedarloom', 'pushed-sha.txt')));
   const started = await new Promise((resolve) => {
     const child = spawn(process.execPath, [PLAIN, 'start', '--repo', hostClone, '--branch', 'feat-alias', '--base', 'main', '--brief-file', s.brief, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'srt'], { env: startEnv, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
@@ -1110,14 +1113,15 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran inside","followUps":[]}
   if (!MAC) t.after(() => rmSync(srtTempOf(id), { recursive: true, force: true }));
   const jobDir = join(root, 'state', 'cedarloom', 'session', 'plain', id);
   // A tunnel opened is 200; the proxy refuses one with 403. While the worker runs, its runner listens on 127.0.0.1 alone.
-  assert.equal(await waitFor(join(jobDir, 'home', 'net.txt')), '200 403');
+  assert.ok(await until(() => existsSync(join(jobDir, 'home', 'net.txt'))));
+  assert.equal(readFileSync(join(jobDir, 'home', 'net.txt'), 'utf8'), '200 403');
   const { pid } = JSON.parse(readFileSync(join(jobDir, 'job.json'), 'utf8'));
   const ports = listening(pid);
   assert.equal(ports.length, 1, ports.join(' '));
   assert.match(ports[0], /^127\.0\.0\.1:\d+$/);
   writeFileSync(join(jobDir, 'home', 'go'), '');
   let status;
-  for (let i = 0; i < 300 && (status = JSON.parse(plain('status', id).stdout)).status === 'running'; i++) await new Promise((done) => setTimeout(done, 100));
+  await until(() => (status = JSON.parse(plain('status', id).stdout)).status !== 'running');
   assert.deepEqual([status.status, status.sandbox, status.result?.summary], ['done', 'srt', 'ran inside']);
   // done is out before the runner has closed its proxy: its listener goes within its own deadline.
   for (let i = 0; i < 100 && listening(pid).length; i++) await new Promise((done) => setTimeout(done, 100));
@@ -1385,7 +1389,7 @@ echo '{"type":"result","session_id":"${SESSION}"}'
   id = out.job;
   const { worktree } = out;
   const dir = join(root, 'state', 'cedarloom', 'session', 'plain', id), home = join(dir, 'home');
-  for (let i = 0; i < 300 && !existsSync(join(home, 'env.txt')); i++) await new Promise((done) => setTimeout(done, 100));
+  await until(() => existsSync(join(home, 'env.txt')));
 
   // No token in the argv of run, while it runs, nor in the CLI's argv. run starts with no Node.js option of the caller's, so no preload
   // sees its env.
@@ -1411,7 +1415,7 @@ echo '{"type":"result","session_id":"${SESSION}"}'
 
   writeFileSync(join(home, 'go'), '');
   let status;
-  for (let i = 0; i < 300 && (status = JSON.parse(plain('status', id).stdout)).status === 'running'; i++) await new Promise((done) => setTimeout(done, 100));
+  await until(() => (status = JSON.parse(plain('status', id).stdout)).status !== 'running');
   assert.deepEqual([status.status, status.result?.summary], ['done', 'ran']);
   // The resume on the session, with no token in its argv either.
   const resumed = readFileSync(join(home, 'resumed.txt'), 'utf8');
@@ -1544,7 +1548,7 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > 
   assert.equal(none.status, 0, none.stderr);
   const failed = join(dirOf(JSON.parse(none.stdout).job), 'worker.log');
   let ended = '';
-  for (let i = 0; i < 300 && !(ended = readFileSync(failed, 'utf8')).includes('worker ended'); i++) await new Promise((done) => setTimeout(done, 100));
+  await until(() => (ended = readFileSync(failed, 'utf8')).includes('worker ended'));
   assert.match(ended, /container sandbox: the default branch holds no dev container config/);
 
   const config = '{ "image": "docker.io/library/debian:bookworm" }\n';
@@ -1564,7 +1568,7 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > 
   assert.equal(started.status, 0, started.stderr);
   const { job, worktree } = JSON.parse(started.stdout);
   const dir = dirOf(job);
-  assert.ok(await waitFor(join(worktree, '.cedarloom', 'result.json')), readFileSync(join(dir, 'worker.log'), 'utf8'));
+  assert.ok(await resultOf(dir, worktree), readFileSync(join(dir, 'worker.log'), 'utf8'));
 
   // The commit on the pushed branch is the owner's, signed with the staged key.
   const signers = join(root, 'allowed');
@@ -1701,7 +1705,7 @@ printf '{"type":"thread.started","thread_id":"0199a213-81c0-7800-8aa1-bbab2a035a
   assert.equal(started.status, 0, started.stderr);
   const { job, worktree } = JSON.parse(started.stdout);
   const dir = join(root, 'state', 'cedarloom', 'session', 'plain', job);
-  assert.ok(await waitFor(join(worktree, '.cedarloom', 'result.json')), readFileSync(join(dir, 'worker.log'), 'utf8'));
+  assert.ok(await resultOf(dir, worktree), readFileSync(join(dir, 'worker.log'), 'utf8'));
   assert.equal(gitAt(join(root, 'origin.git'))('log', '-1', '--format=%an <%ae>', 'feature').toString().trim(), 'Owner Name <owner@example.com>');
 
   const args = readFileSync(join(dir, 'home', 'args.txt'), 'utf8').split('\n');
@@ -1725,7 +1729,7 @@ printf '{"type":"thread.started","thread_id":"0199a213-81c0-7800-8aa1-bbab2a035a
   assert.ok(lstatSync(join(codexHome, 'plugins', 'cache', 'cedarloom', 'cedarloom', 'local')).isDirectory() && lstatSync(join(codexHome, 'config.toml')).isFile());
   // Its session lives in the container's CODEX_HOME, which the host's Codex cannot resume: status gives no link.
   let status;
-  for (let i = 0; i < 100 && (status = JSON.parse(plain(['status', job]).stdout)).status === 'running'; i++) await new Promise((r) => setTimeout(r, 50));
+  await until(() => (status = JSON.parse(plain(['status', job]).stdout)).status !== 'running');
   assert.ok(readFileSync(join(dir, 'output.jsonl'), 'utf8').includes('thread.started'));
   assert.equal(status.session, null);
 });
@@ -1778,7 +1782,7 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > 
   assert.equal(started.status, 0, started.stderr);
   const { job, worktree } = JSON.parse(started.stdout);
   const dir = join(root, 'state', 'cedarloom', 'session', 'plain', job);
-  assert.ok(await waitFor(join(worktree, '.cedarloom', 'result.json')), readFileSync(join(dir, 'worker.log'), 'utf8'));
+  assert.ok(await resultOf(dir, worktree), readFileSync(join(dir, 'worker.log'), 'utf8'));
   assert.equal(gitAt(join(root, 'origin.git'))('log', '-1', '--format=%an <%ae>', 'feature').toString().trim(), 'Owner Name <owner@example.com>');
 
   const args = readFileSync(join(dir, 'home', 'args.txt'), 'utf8').split('\n');

@@ -20,7 +20,8 @@ import type { Run } from '../providers/tracker/contract.mts';
 import { findings, read, since, type Event } from '../watcher/tasks.mts';
 import type { Text } from '../watcher/watch.mts';
 import { resolveConfig } from '../core/config.mts';
-import { CHILD_ARGS, condense, runChild, transcriptOf, type Candidate, type Tokens } from './score.mts';
+import { CHILD_ARGS, type Candidate } from '../watcher/judges.mts';
+import { condense, runChild, transcriptOf, type Tokens } from './score.mts';
 import { help } from '../core/help.mts';
 
 const PLUGIN = fileURLToPath(new URL('..', import.meta.url));
