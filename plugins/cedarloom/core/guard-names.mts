@@ -1,6 +1,8 @@
 // The guard's refusal categories, which every judge names, and what a session does instead of each.
 import { fold } from '../shared/fold.mts';
 
+// What a reading of a command throws past its limit of length or nesting: the guard refuses the command.
+export const OVER = new Error('over budget');
 export const MERGE = 'a merge outside the merge path';
 // A release, a tag or a publish, and a workflow or pipeline run outside dispatchWorkflows: actions.release and actions.dispatch pass them.
 export const RELEASE = 'a release';

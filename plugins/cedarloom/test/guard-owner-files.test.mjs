@@ -158,3 +158,10 @@ test('guard: a command with a long run of digits is judged quickly', async () =>
   assert.equal(await guardCommand(`echo ${'0'.repeat(200_000)}`), null);
   assert.ok(performance.now() - start < 2000);
 });
+
+test('guard: a command nested too deeply is refused at once', async () => {
+  const nested = (levels) => `${'${N:-${A}'.repeat(levels)}x${'}'.repeat(levels)}`;
+  assert.equal(await guardCommand(`cat ${nested(39)}`), null);
+  assert.match(await guardCommand(`cat ${nested(40)}`) ?? '', /refused a command too long or nested too deep/);
+  quick(() => assert.throws(() => expand(nested(39_000), {}), /over budget/));
+});

@@ -6,12 +6,14 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
 import { ownerFiles, ownerFolders } from '../../core/state.mts';
 import { diskFold } from '../../shared/fold.mts';
-import { program, shown } from '../../core/guard-names.mts';
+import { OVER, program, shown } from '../../core/guard-names.mts';
 
 export const home = (env: NodeJS.ProcessEnv) => env['HOME'] || homedir();
 // A word's ~, $NAME, ${NAME}, ${NAME:-other} and ${NAME:+other} as the shell fills them in from env; a name env does not hold stays as
-// written, and an operator that takes a part off a value (${NAME%/}) leaves it whole here.
-export const expand = (word: string, env: NodeJS.ProcessEnv): string => {
+// written, and an operator that takes a part off a value (${NAME%/}) leaves it whole here. Each level inside another reads its text
+// again, so past 20 levels, which no command needs, the word is not read.
+export const expand = (word: string, env: NodeJS.ProcessEnv, depth = 0): string => {
+  if (depth > 20) throw OVER;
   const text = word.replace(/^~(?=\/|$)/, home(env));
   // No ${ closes behind the last }.
   const last = text.lastIndexOf('}');
@@ -32,8 +34,8 @@ export const expand = (word: string, env: NodeJS.ProcessEnv): string => {
     if (!name || !end) { out += '$'; at = dollar + 1; continue; }
     at = end;
     const value = name === 'HOME' ? home(env) : env[name];
-    if (how.endsWith('+')) out += value ? expand(other, env) : '';
-    else out += value || (how ? expand(other, env) : text.slice(dollar, end));
+    if (how.endsWith('+')) out += value ? expand(other, env, depth + 1) : '';
+    else out += value || (how ? expand(other, env, depth + 1) : text.slice(dollar, end));
   }
   return out + text.slice(at);
 };

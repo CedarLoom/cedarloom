@@ -137,6 +137,8 @@ test('issue cli: the ready label passes where actions.ready answers other than a
     assert.equal(recorded(), 1);
     // The higher class of the old and the new text counts.
     assert.throws(() => runIssue(['edit', 'o/r#5', '--add-label', 'cl:ready-for-agent', '--body', '**Risk:** critical'], { provider, guardPolicy: policy, env }), /refused by guard: the ready label needs actions\.ready/);
+    // The labels of one call are judged together.
+    for (const labels of [['cl:ready-for-agent', 'cl:risk:critical'], ['cl:risk:critical', 'cl:ready-for-agent']]) assert.throws(() => runIssue(['edit', 'o/r#5', ...labels.flatMap((l) => ['--add-label', l])], { provider, guardPolicy: policy, env }), /refused by guard: the ready label needs actions\.ready/);
     // A pass is recorded once, after the command's other checks: a refused body edit leaves none.
     assert.throws(() => runIssue(['edit', 'o/r#5', '--add-label', 'cl:ready-for-agent', '--body', 'x'], { provider: () => ({ ...provider(), name: 'jira' }), guardPolicy: policy, env }), BadInput);
     assert.equal(recorded(), 1);
