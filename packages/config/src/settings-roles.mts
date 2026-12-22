@@ -483,7 +483,8 @@ export function resolveRoles({ found, user }: Layers, files: Partial<Record<Laye
   return { settings: { agents, grades, models: { ...models, review: reviewLevels.critical } as RoleSettings['models'], verifier: candidate(verifier) }, errors: keptStricter, emptied };
 }
 
-export function roleForms(d: RoleSettings): Record<string, Schema> {
+// shipped: models.json's value of each role. A role a project config takes has its default in cedarloom.schema.json.
+export function roleForms(d: RoleSettings, shipped: Record<string, unknown>): Record<string, Schema> {
   const effortName: Schema = { enum: [...EFFORTS] };
   const grade: Schema = { anyOf: [{ enum: [...GRADES] }, { type: 'object', required: ['grade', 'effort'], additionalProperties: false, properties: { grade: { enum: [...GRADES] }, effort: { anyOf: [effortName, { type: 'array', minItems: 2, maxItems: 2, items: effortName }] } } }], description: `a grade (${GRADES.join(', ')}), or { grade, effort } with one effort or a range [low, high] a step starts at the low end of` };
   const candidate = (extra: Record<string, Schema> = {}): Schema => ({ type: 'object', required: ['agent', 'model'], properties: { agent: { enum: [...AGENTS] }, model: { type: 'string' }, effort: { type: 'string' }, ...extra } });
@@ -498,7 +499,8 @@ export function roleForms(d: RoleSettings): Record<string, Schema> {
       review: { anyOf: [reviewEntry, riskMap(reviewEntry)] },
       verify: { anyOf: [role, riskMap(role)] },
       fableFallback: { anyOf: [{ const: 'wait' }, candidate()], default: 'wait', description: 'What runs when every account\'s Fable bucket is full: "wait" (default) or a candidate of the same risk level.' },
-      ...Object.fromEntries(['light', ...MONITOR_ROLES].map((r) => [r, role])),
+      light: role,
+      ...Object.fromEntries(MONITOR_ROLES.map((r) => [r, { ...role, default: shipped[r] }])),
     }, 'The model of each role: a grade, candidates { agent, model, effort }, or a per-risk-level map for build, review and verify; a reviewer may also be a command. The loader checks each model and effort for its agent.'),
     agents: { type: 'array', items: { enum: [...AGENTS] }, uniqueItems: true, contains: { const: DEFAULT_AGENT }, default: d.agents, description: 'The agents a graded role runs on, claude among them; each needs a grades row.' },
     grades: fields(Object.fromEntries(AGENTS.map((agent) => [agent, HOSTS[agent].grade === 'openModels'

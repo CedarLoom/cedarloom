@@ -52,15 +52,14 @@ const startOf = (setup: AgentSetup, role: ModelRole): ChoiceContext['start'] => 
   return { grade: grade.data ?? 'standard', candidates: allowed.length > 0 ? allowed : [fallback] };
 };
 
-// The shipped value: the project form holds it for the roles a project may set, the user form for the fallback. The
-// schema holds none for the verifier, which follows review, or for the monitor's roles.
+// The shipped value: the project form holds it for the roles a project may set, the user form for the others. The
+// schema holds none for the verifier, which follows review.
 const Default = ({ settings, role }: { settings: SettingsRead; role: ModelRole }): ReactNode => {
-  const scope = role === 'fableFallback' ? 'user' : 'project';
+  const scope = roleAllowedInProject(role) ? 'project' : 'user';
   const value = settingSection(settings.schema, 'models', scope)?.properties?.[role]?.default;
-  const unknown = role === 'verify' ? 'ui.agents.default-derived' : 'ui.agents.default-shipped';
   return (
     <Text size="xs" c="dimmed">
-      {value === undefined ? text(unknown) : text('ui.agents.default', { value: valueText(value) })}
+      {value === undefined ? text('ui.agents.default-derived') : text('ui.agents.default', { value: valueText(value) })}
     </Text>
   );
 };

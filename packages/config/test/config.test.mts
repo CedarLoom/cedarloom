@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { buildFor, configFacts, inScope, levelAt, modelLine, pickReviewer, resolveConfig, resolveProviders } from '../src/config.mts';
+import { buildFor, configFacts, configSchema, inScope, levelAt, modelLine, pickReviewer, resolveConfig, resolveProviders } from '../src/config.mts';
 
 const script = fileURLToPath(new URL('../src/config.mts', import.meta.url));
 
@@ -1626,4 +1626,9 @@ test('decisions target: defaults to off, accepts repo across layers, and refuses
     [{ user: { decisions: { target: 1 } } }, /decisions\.target: must be one of off, repo/],
     [{ user: { decisions: 'repo' } }, /decisions: must be an object/],
   ]) assert.throws(() => resolveConfig(setup(files)), message);
+});
+
+test('config: the schema gives each monitor role its shipped grade', () => {
+  const roles = configSchema().properties.models.properties;
+  assert.deepEqual([roles.judge.default, roles.improve.default, roles.analyze.default], ['fast', 'frontier', 'frontier']);
 });
