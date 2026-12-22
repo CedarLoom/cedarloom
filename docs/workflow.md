@@ -94,7 +94,7 @@ Which model builds a run of `builtin/plain`, and when its class can rise:
   - A run already critical, or one without an issue, starts no worker for it.
   - Its job kind `check` has usage caps of its own, so its short runs lower no other kind's.
 - **Second build.** The step `rebuild` follows a build that ends `escalated`: one that ended on a model that is none of the critical class's, whose changed files raised the run to critical. Its worker starts in the run's worktree on the first build's commits, checks them against the issue and corrects them, under the same limits, caps and gates. It has no `escalated` transition, so it runs at most once per run. Where the issue's model override is too low for critical work, the step fails as any such step does, and the issue goes to you. Nothing reviews it, as nothing reviews the first.
-- Where a `flow.select` rule of yours picks a template with reviews for critical work, a rise moves the run to that template, whose steps then follow in place of the second build.
+- Where a `flow.select` rule of yours picks a template with reviews for critical work, a rise at the class check moves the run to that template. A rise after the build ends the run `failed`, and the issue goes to you, where that template has a step before its build that did not run, as `builtin/build` has its spec at critical: nothing unreviewed goes on.
 - Your own user template can hold both: a `read-only` instruction step with `"role": "risk"` outside parallel branches, and an `escalated` transition on a `build` step.
 
 ### Variables

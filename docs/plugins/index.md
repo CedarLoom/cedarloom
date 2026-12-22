@@ -106,7 +106,7 @@ Why each default:
 
 - `improve` and `analyze` run on `frontier`: they file plan issues, where a mistake carries into every later step. A skill you run in your own session, such as the spec skill, runs on your session's model.
 - `build` (which also fixes, and which the maintain, backlog and shape templates take) runs on `standard` at `medium`, moving to `high` where a step shows it needs more, to save tokens on multi-turn implementation work. `review` and the verifier run on `frontier`, as review catches what the build missed.
-- `light` runs on `standard`: research and a recheck of a fix diff are narrow, well-specified tasks. A critical change's recheck runs on the verifier instead.
+- `light` runs on `standard`: research, a recheck of a fix diff and a class check are narrow, well-specified tasks. A critical change's recheck runs on the verifier instead.
 - `judge` runs on `fast`: a rubric label per transcript is short, high-volume classification. It runs on an open model only through a `colab/` candidate you name in `models.judge` ([Colab](../providers/colab.md)).
 
 Each role takes a grade (balanced) or a candidate list (strict):
