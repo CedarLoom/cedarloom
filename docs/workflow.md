@@ -14,7 +14,7 @@ Before its first edit or command, the session writes one line: `Risk: <routine|e
 | elevated | a change that can break the build, the release path or another component, changes behavior others rely on, or changes a dependency | default |
 | critical | a change that can harm people or equipment, weaken security or access, lose or corrupt data, or lose money. Also what cannot be undone: a migration, a publish, an interface others call, an outside message. | critical |
 
-- The classes come from Classify the risk in the [working rules](working-rules.md#classify-the-risk).
+- The classes come from [`@cedarloom/skills`](https://github.com/CedarLoom/skills): the rules hook puts them into Classify the risk of the [working rules](working-rules.md#classify-the-risk), and the workflow's `risk-classes.mts` prints them.
 - A change to authentication, permissions, secrets, input validation, production data or deploy configuration is critical.
 - A change to a file under `sensitivePaths` of `cedarloom.json` is critical ([Config](watcher/config.md#keys)): the workflow's `gate.mts --risk <class>` exits 1 for a lower class and names the files, before any command runs.
 - When two classes fit, the higher one holds. When the session is unsure whether a task is critical, it is critical.
@@ -24,7 +24,7 @@ Before its first edit or command, the session writes one line: `Risk: <routine|e
 
 Example: a bump of a dependency's major version writes `Risk: elevated (dependency major)`. A change to a login check writes `Risk: critical (authentication)`.
 
-Fails when: the working rules are off (`features.rules` set to `false`) or cannot be read. The skill then names classes whose definitions the session never got ([Working rules](plugins/rules.md#working-rules)). No hook checks that the session wrote the line: it is an instruction ([Principles](https://cedarloom.github.io/cedarloom/principles#enforced-by-code-or-by-instructions)).
+Fails when: the working rules are off (`features.rules` set to `false`) or cannot be read. The session then has the classes only once it runs `risk-classes.mts` ([Working rules](plugins/rules.md#working-rules)). No hook checks that the session wrote the line: it is an instruction ([Principles](https://cedarloom.github.io/cedarloom/principles#enforced-by-code-or-by-instructions)).
 
 ## Kinds of work
 
@@ -180,7 +180,7 @@ Fails when: a finding survives the last round (it goes to the owner, and the pul
 
 ## Settle
 
-An interview that settles a task before work starts: for critical work without a ready issue, or a request that reads two ways. Its text: [settle.md](../plugins/cedarloom/skills/workflow/references/settle.md).
+An interview that settles a task before work starts: for critical work without a ready issue, or a request that reads two ways. The `spec` skill of [`@cedarloom/skills`](https://github.com/CedarLoom/skills) holds it and writes the spec from its result.
 
 It settles four points:
 
@@ -191,7 +191,7 @@ It settles four points:
 
 1. The session first settles what the code, the docs and the conversation settle.
 2. It lists the open questions under the four points. Each question decides one thing, and one whose answer changes nothing built or checked drops.
-3. It asks a round as one bulk text by the `shape` skill of [`@cedarloom/skills`](https://github.com/CedarLoom/skills) (render-only mode): a short summary, then every question open at that moment, numbered, each with its topic, context, options, recommended answer, reason and confidence, so you answer all of them in one reply. It uses the question tool only when you ask for it.
+3. It asks a round as one bulk text by the `shape` skill of `@cedarloom/skills` (render-only mode): a short summary, then every question open at that moment, numbered, each with its topic, context, options, recommended answer, reason and confidence, so you answer all of them in one reply. It uses the question tool only when you ask for it.
 4. It notes each decision, strikes the questions it settles and adds the ones it opens. An answer that contradicts an earlier answer, or the code or the docs without asking to change them, comes back in the next round with the conflict shown.
 5. It repeats until the four points are settled or the user ends the interview.
 6. It reports the settled points, each default taken and each open question with its recommendation.

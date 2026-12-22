@@ -1,8 +1,8 @@
 // Writes the host files of the cedarloom plugin from its sources: every host's agents from instructions/agents/*.md, each with
-// the defaults of its role in core/models.json where that host's agent file takes them, the Codex, Antigravity and OpenCode hooks of hooks/claude-code.json, the skills OpenCode registers, the Claude Code manifest's version, and Antigravity's rule from the output style.
-// git holds none of them but package.json, the plugin's workspace package (.gitignore): the build writes them into each host's
+// the defaults of its role in core/models.json where that host's agent file takes them, the Codex, Antigravity and OpenCode hooks of hooks/claude-code.json, the skills OpenCode registers, the other hosts' manifests from the Claude Code one, and Antigravity's rule from the output style.
+// git holds none of them but the Codex manifest and package.json, the plugin's workspace package (.gitignore): the build writes them into each host's
 // bundle, and running the plugin from its source needs them written into plugins/cedarloom first (docs/development.md#host-files).
-// Usage: node .github/scripts/agent-files.mjs [--check]   --check: exit 1 when package.json differs, git holds a host file or a
+// Usage: node .github/scripts/agent-files.mjs [--check]   --check: exit 1 when one of those two differs, git holds a host file or a
 // source is out of step.
 // Antigravity reads agents/, rules/ and hooks.json from the plugin root alone, so its files sit there, its manifest in
 // .antigravity-plugin/, and the Claude Code agents in claude-code/agents/, which the Claude Code manifest lists.
@@ -21,8 +21,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const plugin = join(root, 'plugins/cedarloom');
 // The one source of each agent, from the plugin folder.
 const AGENT_SOURCES = 'instructions/agents';
-// The one host file git holds: the plugin's workspace package.
-const COMMITTED = ['package.json'];
+// The host files git holds: the plugin's workspace package and the Codex manifest, whose versions release-please sets.
+const COMMITTED = ['package.json', '.codex-plugin/plugin.json'];
 
 // The role whose model each agent runs on; verify runs on the verifier, the strongest reviewer.
 const ROLES = { recheck: 'light', research: 'light', review: 'review', verify: 'review' };
@@ -32,8 +32,8 @@ const OTHERS = AGENTS.filter((agent) => agent !== 'claude');
 const AGENT_ARG = ['core/config.mts', 'hooks/ask/ask.mts', 'hooks/guard/guard.mts', 'hooks/working-rules.mts'];
 // Codex cuts SessionStart context above about 2,500 tokens; the working rules and the agent notes arrive whole under this limit.
 const CONTEXT_LIMITS = { 'hooks/working-rules.mts': 4000, 'core/config.mts': 4000 };
-// The Antigravity and OpenCode manifests' description: the watcher needs Claude Code, so its follow-ups and merges stay out.
-const AGENT_DESCRIPTION = 'Picks the flow for each task by its risk class, sets up and maintains a repository, starts one worker per issue, adds the working rules, the guard, the away switch and the mishap log. Each feature is switched in cedarloom.json.';
+// The Claude Code manifest's description with the limit of another host, which has no watcher of its own.
+const described = (manifest, agent) => `${manifest.description} In ${HOSTS[agent].name}, the watcher needs Claude Code on the machine.`;
 // Only Claude Code fills in ${CLAUDE_PLUGIN_ROOT}, so an agent body's link to the findings rule becomes the rule itself.
 const FINDINGS_LINK = /\[failure scenario\]\(\$\{CLAUDE_PLUGIN_ROOT\}\/skills\/workflow\/references\/review-findings\.md\)/g;
 const FINDINGS_RULE = 'failure scenario (the inputs or state and the wrong result, or a written rule it breaks: of the repository, the workflow skill or the spec)';
@@ -218,13 +218,14 @@ export function files() {
   if (JSON.stringify(manifest.agents) !== JSON.stringify(listed)) throw new Error(`.claude-plugin/plugin.json: set agents to ${JSON.stringify(listed)}`);
   return [
     ...written('claude', claudeAgent),
+    ['.codex-plugin/plugin.json', json({ name: manifest.name, version: manifest.version, description: described(manifest, 'codex'), author: manifest.author, license: manifest.license, skills: './skills/', hooks: './hooks/codex.json' })],
     ['hooks/codex.json', json(codexHooks())],
     ...written('codex', codexAgent),
-    ['.antigravity-plugin/plugin.json', json({ name: manifest.name, displayName: manifest.displayName, version: manifest.version, description: AGENT_DESCRIPTION })],
+    ['.antigravity-plugin/plugin.json', json({ name: manifest.name, displayName: manifest.displayName, version: manifest.version, description: described(manifest, 'antigravity') })],
     ['hooks.json', json(antigravityHooks())],
     ...written('antigravity', antigravityAgent),
     ['rules/writing.md', antigravityRule()],
-    ['package.json', json({ name: manifest.name, version: manifest.version, description: AGENT_DESCRIPTION, private: true, exports: { '.': './hooks/opencode.mts' }, dependencies: { [skills.package]: skills.version } })],
+    ['package.json', json({ name: manifest.name, version: manifest.version, description: described(manifest, 'opencode'), private: true, exports: { '.': './hooks/opencode.mts' }, dependencies: { [skills.package]: skills.version } })],
     ['opencode/plugin.json', json(opencodePlugin())],
     ...written('opencode', opencodeAgent),
   ];

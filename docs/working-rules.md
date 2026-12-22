@@ -18,6 +18,10 @@ Fails when: `features.rules` is off or the file cannot be read. The session then
 
 Fails when: the organization file or the user config that names it cannot be read, or the file is too long. The hook then adds the working rules without it, warns the user with the error and tells the session to do no work and have the user fix it. The hook asks no agent to stop the session (Claude Code does not stop at session start), so the stop is an instruction, not a block.
 
+## Load the workflow skill
+
+The text opens with one line: load the `workflow` skill before the first edit, issue or pull request work, or research of several items, however small the task. The skill holds the flow of each risk class, and a session that never loads it skips the review and the gate. A question that changes nothing needs no flow, and a brief that sets other steps, such as a flow run's, wins.
+
 ## Think first
 
 - Before the first edit, the session names the assumptions the work rests on. When a request reads two ways, it names both and its pick ([Settle](workflow.md#settle)). A wrong guess wastes the change.
@@ -27,7 +31,7 @@ Example: asked for a retry loop, the session notes that the HTTP client already 
 
 ## Classify the risk
 
-The worst outcome of a wrong change sets the care it gets (routine, elevated or critical), so effort goes where mistakes cost. The classes, the risk line and the flow each picks: [Risk classes and flows](workflow.md#the-risk-line).
+The worst outcome of a wrong change sets the care it gets (routine, elevated or critical), so effort goes where mistakes cost. The hook reads the classes from `@cedarloom/skills`; where it finds no such package, the session treats every change as critical. The classes, the risk line and the flow each picks: [Risk classes and flows](workflow.md#the-risk-line).
 
 - Text that steers machines takes the class of what it controls. Between two classes, the higher holds.
 

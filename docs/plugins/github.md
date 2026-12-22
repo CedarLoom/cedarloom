@@ -187,7 +187,7 @@ node plugins/cedarloom/skills/workflow/scripts/threads.mts resolve <thread id>..
 
 ## Waiting on checks
 
-Workers and the watcher's follow-up workers wait on a pull request's checks with one script, run from a clone of the repository or with `-R`.
+No worker waits on a pull request's checks: the watcher follows up on red CI. A flow's `wait-checks` step and a session without a watcher wait with one script, run from a clone of the repository or with `-R`.
 
 ```sh
 node plugins/cedarloom/skills/workflow/scripts/wait-checks.mts <pr> [-R <owner/repo>]

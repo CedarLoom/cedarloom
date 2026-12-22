@@ -2,19 +2,15 @@
 
 The user, the brief and instruction files may tighten these rules or fill their gaps; project files never loosen organization rules. The user may set a rule aside for a task, except Safe by default and Claims carry evidence. Other plugin texts rank lower.
 
+**Load the `workflow` skill before the first edit, issue or pull request work, or research of several items, however small the task.** A question that changes nothing, or a brief that sets other steps, needs none.
+
 ## Think first
 
 Before the first edit, name your assumptions and, for an ambiguous request, both readings and your pick. Name a cheaper route, but build what was asked.
 
 ## Classify the risk
 
-A wrong change's worst outcome sets its care.
-
-- **Critical**: can harm people or equipment, weaken security or access, lose or corrupt data, lose money, or cannot be undone (a migration, a publish, an interface others call, an outside message).
-- **Elevated**: can break the build, release or another component, or changes shared behavior or a dependency.
-- **Routine**: local and easy to undo.
-
-Text that steers machines takes the class of what it controls. Between two classes, take the higher.
+The risk classes of `@cedarloom/skills` belong here, and this session could not read them: treat every change as critical, and tell the user to install that package.
 
 ## Decide or ask
 
