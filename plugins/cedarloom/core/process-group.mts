@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { requireProgram } from './lock.mts';
 
 const psBin = () => { try { return requireProgram('ps'); } catch (e) { if (existsSync('/bin/ps')) return '/bin/ps'; throw e; } };
-// False when the group is gone: macOS answers EPERM for a group of zombies only.
+// False when the group is gone: macOS answers EPERM for a group whose processes are all zombies or exiting.
 export const signalGroup = (pid: number, signal: NodeJS.Signals | 0) => {
   try {
     process.kill(-pid, signal);
@@ -18,8 +18,8 @@ export const signalGroup = (pid: number, signal: NodeJS.Signals | 0) => {
   }
 };
 export const groupAlive = (pid: number) => signalGroup(pid, 0);
-// Whether a live process other than this one is in process group pgid; a zombie counts as gone. Linux: /proc, which a container
-// image without ps has. Elsewhere: ps.
+// Whether a live process other than this one is in process group pgid; a zombie and an exiting process count as gone. Linux: /proc,
+// which a container image without ps has. Elsewhere: ps.
 export const othersInGroup = (pgid: number) => {
   if (process.platform === 'linux') {
     return readdirSync('/proc').some((pid) => {
@@ -35,7 +35,8 @@ export const othersInGroup = (pgid: number) => {
   if (ps.status !== 0) throw new Error(`ps exited with ${ps.signal ?? ps.status}`);
   return ps.stdout.split('\n').some((line) => {
     const [pid, group, state] = line.trim().split(/\s+/);
-    return Number(pid) !== process.pid && Number(pid) !== ps.pid && group === String(pgid) && !state?.startsWith('Z');
+    // E: macOS's exiting, which a process shows before it is a zombie; kill already answers EPERM for it.
+    return Number(pid) !== process.pid && Number(pid) !== ps.pid && group === String(pgid) && !/^Z|E/.test(state ?? '');
   });
 };
 
