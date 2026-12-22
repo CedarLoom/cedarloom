@@ -360,7 +360,7 @@ export function sweepCompileCache(folder: string, version: string): boolean {
   if (!lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) return false;
   const marker = join(folder, 'plugin-version');
   let last: string | undefined;
-  try { last = readFileSync(marker, 'utf8'); } catch { /* none yet: the folder's version is unknown */ }
+  try { if (lstatSync(marker).isFile()) last = readFileSync(marker, 'utf8'); } catch { /* none yet: the folder's version is unknown */ }
   if (last === version) return false;
   for (const name of readdirSync(folder)) try { rmSync(join(folder, name), { recursive: true, force: true }); } catch { /* it stays */ }
   writeFileAtomic(marker, version);
