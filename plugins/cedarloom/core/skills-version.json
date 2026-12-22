@@ -1,7 +1,7 @@
 {
   "package": "@cedarloom/skills",
-  "version": "0.7.0",
-  "constraint": "~0.7.0",
+  "version": "0.8.0",
+  "constraint": "~0.8.0",
   "repo": "CedarLoom/skills",
   "marketplace": "cedarloom-skills",
   "bundle": "cedarloom-skills",
