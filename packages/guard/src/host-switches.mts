@@ -38,7 +38,7 @@ const projectSettings = (path: string) => [resolve(path), whole(path)].some((p) 
 // The variables that lead a host to its settings and plugins, or the guard to the owner's config.
 const VARIABLES = 'HOME|XDG_CONFIG_HOME|XDG_STATE_HOME|CEDARLOOM_STATE_DIR|CLAUDE_CONFIG_DIR|CLAUDE_CODE_PLUGIN_CACHE_DIR|CODEX_HOME|COPILOT_HOME|OPENCODE_CONFIG|OPENCODE_CONFIG_DIR';
 // What a settings text turns off: no new one of these may come in.
-const OFF = [/disableAllHooks"?\s*[:=]\s*true/, /"cedarloom@[^"]*"\s*:\s*false/, /\b(?:hooks|plugins)"?\s*[:=]\s*false/, /cedarloom@[^[]*?enabled"?\s*[:=]\s*false/, new RegExp(`"(?:${VARIABLES})"\\s*:`)];
+const OFF = [/disable_?all_?hooks"?\s*[:=]\s*true/i, /"cedarloom@[^"]*"\s*:\s*false/, /\b(?:hooks|plugins)"?\s*[:=]\s*false/, /cedarloom@[^[]*?enabled"?\s*[:=]\s*false/, new RegExp(`"(?:${VARIABLES})"\\s*:`)];
 // What keeps the plugin on: none of these may go.
 const ON = [/"cedarloom@[^"]*"\s*:(?!\s*false)/, /plugins\.["']?cedarloom@/, /cedarloom/i];
 // A JSON text, also with comments and trailing commas (OpenCode's), as its reader takes it, or undefined.
@@ -169,8 +169,8 @@ function pluginOff(args: string[]): boolean {
 }
 // The value of each --name value or --name=value.
 const values = (args: string[], name: string) => args.flatMap((w, i) => (w === name ? [args[i + 1] ?? ''] : w.startsWith(`${name}=`) ? [w.slice(name.length + 1)] : []));
-// Copilot's settings that switch the plugin on, or set a variable of VARIABLES for its hooks.
-const COPILOT_KEY = new RegExp(`^(?:enabledPlugins(?:$|\\..*cedarloom)|env(?:$|\\.(?:${VARIABLES})$))`, 'i');
+// Copilot's settings that switch the plugin on, or set a variable of VARIABLES for its hooks. Copilot takes a key in snake_case too.
+const COPILOT_KEY = new RegExp(`^(?:enabled_?plugins(?:$|\\..*cedarloom)|env(?:$|\\.(?:${VARIABLES})$))`, 'i');
 // Whether a host's option or command runs it without its hooks, or without the settings that switch the plugin on.
 const HOOKS_OFF = /\bfeatures\.(?:hooks|plugins)\s*=\s*false|\bplugins\..*cedarloom.*false/;
 const HOST_OFF: Record<Agent, (args: string[], settingsText: (path: string) => string[]) => boolean> = {
@@ -187,7 +187,7 @@ const HOST_OFF: Record<Agent, (args: string[], settingsText: (path: string) => s
     if (args.some((w) => w === '--config-dir' || w.startsWith('--config-dir='))) return true;
     const at = args.indexOf('config'), rm = args.includes('--rm');
     const words = at < 0 ? [] : args.slice(at + 1).filter((w) => !w.startsWith('-'));
-    return words.some((key, i) => fill(key) || ((rm || i + 1 < words.length) && (COPILOT_KEY.test(key) || (/^disableAllHooks$/i.test(key) && !rm && !/^(?:off|false)$/i.test(words[i + 1] ?? '')))));
+    return words.some((key, i) => fill(key) || ((rm || i + 1 < words.length) && (COPILOT_KEY.test(key) || (/^disable_?all_?hooks$/i.test(key) && !rm && !/^(?:off|false)$/i.test(words[i + 1] ?? '')))));
   },
 };
 // A variable of VARIABLES the command sets, or takes from the call's environment.
