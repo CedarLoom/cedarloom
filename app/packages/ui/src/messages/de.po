@@ -224,10 +224,6 @@ msgid "ui.usage.intro"
 msgstr "Aus cedarloom report: was Ihre Agenten im Zeitraum getan haben, über Claude Code, Codex und Antigravity. Angehaltene Starts und Pannen nennen kein Repository, daher lässt der Filter sie ganz. Das erste Lesen dauert eine Minute oder länger."
 
 #. js-lingui-explicit-id
-msgid "ui.agents.intro"
-msgstr "Bearbeiten Sie für jede Modellrolle die Agenten, Reihenfolge, Modelle und den Aufwand. Änderungen schreiben über cedarloom config set in die gewählte Konfigurationsebene."
-
-#. js-lingui-explicit-id
 msgid "ui.agents.section"
 msgstr "Modellrollen"
 
@@ -276,16 +272,76 @@ msgid "ui.agents.reset"
 msgstr "Zurücksetzen"
 
 #. js-lingui-explicit-id
+msgid "ui.agents.intro"
+msgstr "Was jede Modellrolle ausführt und was eine Konfigurationsebene dafür festlegt. Nur dieser Tab ändert Modelle; Speichern schreibt über cedarloom config set in die gewählte Ebene."
+
+#. js-lingui-explicit-id
+msgid "ui.agents.role-name"
+msgstr "{role, select, build {Bauen} review {Review} verify {Verifizieren} light {Leichte Aufgaben} judge {Bewerten} improve {Verbessern} analyze {Analysieren} fableFallback {Fable-Ersatz} other {{role}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.role-about"
+msgstr "{role, select, build {Sitzungen, die CedarLoom zum Bauen startet, etwa Worker. Eine von dir gestartete Sitzung läuft mit deinem Modell.} review {Reviewer einer Änderung. Deine Benutzerkonfiguration ersetzt den Standard; die anderen Ebenen fügen Reviewer hinzu.} verify {Nachprüfungen und Verifizierer. Ohne Wert folgt es dem Review.} light {Rechercheaufgaben.} judge {Bewertet Aufträge mit den Rubrik-Bewertern.} improve {Der Verbesserungsschritt des Kaizen-Skills.} analyze {Die wöchentliche Analyse des Watchers.} fableFallback {Was läuft, wenn das Fable-Kontingent jedes Kontos voll ist.} other {{role}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.risk"
+msgstr "{risk, select, routine {Routine} elevated {Erhöht} critical {Kritisch} other {{risk}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.form"
+msgstr "{form, select, unset {Nicht gesetzt} models {Modelle} reviewers {Reviewer} grade {Stufe} classes {Je Risikoklasse} wait {Warten} one {Ein Modell} other {{form}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.here"
+msgstr "In der {scope}-Konfiguration"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.form-of"
+msgstr "Arbeit der Klasse {risk}"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.grade"
+msgstr "Stufe"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.reviewer"
+msgstr "Reviewer {position}"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.kept"
+msgstr "Ein Reviewer ohne Felder bleibt unverändert. Ändern mit:"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.waits"
+msgstr "Wartet, bis das Kontingent wieder frei ist"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.default"
+msgstr "Standard: {value}"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.default-derived"
+msgstr "Standard: folgt dem Review"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.grade-effort"
+msgstr "{grade}, Aufwand {effort}"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.effort-up-to"
+msgstr "(Aufwand bis {effort})"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.read-only"
+msgstr "Der Editor kann diesen Wert nicht vollständig anzeigen, daher bleibt er unverändert. Ändern mit:"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.remove-value"
+msgstr "Aus dieser Konfiguration entfernen"
+
+#. js-lingui-explicit-id
 msgid "ui.agents.role-saved"
-msgstr "{role} in der {scope}-Konfiguration gespeichert."
-
-#. js-lingui-explicit-id
-msgid "ui.agents.verifier"
-msgstr "Aus der Build-Rolle abgeleitet; zum Ändern Build bearbeiten."
-
-#. js-lingui-explicit-id
-msgid "ui.agents.command-reviewer"
-msgstr "Befehls-Prüfer (schreibgeschützt)"
+msgstr "{removed, select, true {{role} aus der {scope}-Konfiguration entfernt.} other {{role} in der {scope}-Konfiguration gespeichert.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.steps.machine"

@@ -33,6 +33,7 @@
         "packages/tracker-jira/src/guard.mts",
         "packages/tracker-linear/src/guard.mts",
         "packages/hosts/package.json",
+        "packages/hosts/src/agents.mts",
         "packages/hosts/src/antigravity.mts",
         "packages/hosts/src/claude.mts",
         "packages/hosts/src/codex.mts",

@@ -1,6 +1,4 @@
 import {
-  type AgentRoleEdit,
-  agentScopeRefusal,
   type AgentSetup,
   agentSetupOf,
   ConfigCompare,
@@ -15,9 +13,7 @@ import {
   type FeatureSwitched,
   featureEffects,
   type Finding,
-  formatCandidates,
   type JsonValue,
-  roleAllowedInProject,
   SchemaNode,
   type SettingSet,
   type SettingsRead,
@@ -41,40 +37,6 @@ export const configCompare = (exec: Exec): Promise<Opened<ConfigCompare>> =>
 export const agentSetup = async (exec: Exec): Promise<Opened<AgentSetup>> => {
   const read = await whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigShow);
   return read.ok ? { ok: true, value: agentSetupOf(read.value) } : read;
-};
-
-/**
- * Sets a model role's ordered candidates in a config scope through `cedarloom config set`, keeping other reviewers of
- * `models.review` intact, and answers with the updated agent setup.
- */
-export const agentRoleSet = async (exec: Exec, edit: AgentRoleEdit): Promise<Opened<AgentSetup>> => {
-  const shown = await whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigShow);
-  if (!shown.ok) return shown;
-  const key = `models.${edit.role}`;
-  const refusal = agentScopeRefusal(shown.value.repo, edit.scope, key, roleAllowedInProject(edit.role));
-  if (refusal !== null) return { ok: false, refusal };
-  let value: string;
-  if (edit.role === 'review') {
-    const index = edit.reviewer ?? 0;
-    const target = shown.value.models.review[index];
-    if (target === undefined || 'command' in target)
-      return { ok: false, refusal: { code: 'setting.unknown', params: { key } } };
-    const nextReview = shown.value.models.review.map((entry, at) => {
-      if (at === index) return formatCandidates(edit.candidates);
-      return 'command' in entry
-        ? { command: entry.command }
-        : formatCandidates(
-            entry.candidates.map(({ agent, model, effort }) => ({ agent, model, effort: effort ?? null })),
-          );
-    });
-    value = JSON.stringify(nextReview);
-  } else {
-    if (edit.reviewer !== undefined && edit.reviewer !== null)
-      return { ok: false, refusal: { code: 'setting.unknown', params: { key } } };
-    value = JSON.stringify(formatCandidates(edit.candidates));
-  }
-  const set = await configSet(exec, edit.scope, key, value);
-  return set.ok ? agentSetup(exec) : set;
 };
 
 /**

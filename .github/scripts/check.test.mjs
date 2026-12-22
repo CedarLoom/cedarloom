@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { reaches, TEST_DIRS, testFiles } from './check.mjs';
+
+// [changed file, the test groups --changed runs for it]; the core group always runs.
+const AREA_ROWS = [
+  ['README.md', []],
+  ['docs/development.md', []],
+  ['site/docusaurus.config.ts', []],
+  ['.github/workflows/ci.yml', []],
+  ['plugins/cedarloom/hooks/claude-code.json', ['plugin', 'cli', 'contract']],
+  ['packages/hosts/src/agents.mts', ['plugin', 'cli', 'contract', 'app']],
+  ['packages/watcher/src/watch.mts', ['plugin', 'cli', 'contract']],
+  ['cli/src/main.mts', ['cli', 'contract']],
+  ['cli/contract/contract.json', ['cli', 'contract', 'app']],
+  ['app/packages/ui/src/main.tsx', ['app']],
+  ['package.json', ['contract', 'app']],
+  ['pnpm-lock.yaml', ['contract', 'app']],
+  ['pnpm-workspace.yaml', ['app']],
+  ['.github/tools/package-lock.json', ['app']],
+  ['.github/dependency-review-config.json', ['app']],
+  ['.github/scripts/check.mjs', ['app']],
+  ['.github/scripts/contract-bump.mjs', ['contract']],
+  ['.github/scripts/main.mjs', ['contract']],
+  ['.github/scripts/plugin-test-env.mjs', ['plugin', 'cli', 'contract']],
+  ['.github/scripts/ts-strip-cache.mjs', ['plugin', 'cli', 'contract']],
+  ['.github/scripts/agent-files.mjs', ['plugin', 'cli']],
+];
+test('check: --changed runs the test groups whose area a file is in', () => {
+  for (const [file, groups] of AREA_ROWS)
+    assert.deepEqual(['core', 'plugin', 'cli', 'contract', 'app'].filter((g) => reaches(g, [file])), ['core', groups].flat(), file);
+  assert.deepEqual(['core', 'plugin', 'cli', 'contract', 'app'].filter((g) => reaches(g, ['README.md', 'cli/src/main.mts'])), ['core', 'cli', 'contract']);
+});
+
+// [test group, a test file it runs], one per folder the group reads.
+const TEST_ROWS = [
+  ['plugin', 'packages/providers/test/sandbox.test.mts'],
+  ['plugin', 'plugins/cedarloom/test/gate.test.mts'],
+  ['cli', 'cli/test/cli.test.mts'],
+];
+test('check: each test group finds the test files of its folders', () => {
+  for (const [group, file] of TEST_ROWS) assert.ok(testFiles(TEST_DIRS[group]).includes(file), file);
+});
+
+test('check: a folder gives its own .test.mjs and .test.mts files, sorted, and a missing one none', (t) => {
+  const base = mkdtempSync(join(tmpdir(), 'check-tests-'));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  mkdirSync(join(base, 'b/nested'), { recursive: true });
+  mkdirSync(join(base, 'a'));
+  for (const file of ['b/z.test.mjs', 'b/c.test.mts', 'b/helper.mjs', 'b/d.test.ts', 'b/nested/e.test.mjs', 'a/y.test.mjs']) writeFileSync(join(base, file), '');
+  assert.deepEqual(testFiles(['b', 'gone', 'a'], base), ['b/c.test.mts', 'b/z.test.mjs', 'a/y.test.mjs']);
+});

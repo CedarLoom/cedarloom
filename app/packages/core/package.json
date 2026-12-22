@@ -1,6 +1,6 @@
 {
   "name": "@cedarloom/core",
-  "version": "0.60.0",
+  "version": "0.61.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -20,6 +20,9 @@
     "messages": "node scripts/compile-messages.ts && biome format --write src/messages"
   },
   "dependencies": {
+    "@cedarloom/config": "workspace:*",
+    "@cedarloom/hosts": "workspace:*",
+    "@cedarloom/shared": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {

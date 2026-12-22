@@ -1,5 +1,56 @@
 # Changelog
 
+## [0.61.0](https://github.com/CedarLoom/cedarloom/compare/v0.60.0...v0.61.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **plugin:** require cedarloom-skills ~0.9.0 ([#2831](https://github.com/CedarLoom/cedarloom/issues/2831))
+* **model:** remove the Colab batch provider and the Colab model server ([#2795](https://github.com/CedarLoom/cedarloom/issues/2795))
+* **watcher:** Plain builds once more on the critical model when its changed files are critical ([#2799](https://github.com/CedarLoom/cedarloom/issues/2799))
+* **plugin:** require cedarloom-skills ~0.8.0 ([#2774](https://github.com/CedarLoom/cedarloom/issues/2774))
+* **watcher:** a pull request that no flow run built is reviewed only where its flow reviews ([#2768](https://github.com/CedarLoom/cedarloom/issues/2768))
+* **health:** the plugin's state folder follows CEDARLOOM_STATE_DIR as the app's does, and health reads the app's metrics from it ([#2740](https://github.com/CedarLoom/cedarloom/issues/2740))
+* **session:** a worker's hooks run with a fixed environment ([#2748](https://github.com/CedarLoom/cedarloom/issues/2748))
+
+### Features
+
+* **app:** show usage as percent used or percent left ([#2791](https://github.com/CedarLoom/cedarloom/issues/2791)) ([8a5d586](https://github.com/CedarLoom/cedarloom/commit/8a5d586da8832e383821cb42ee6424e027e3bba5))
+* **app:** the Agents tab sets every model role by model, grade or risk class ([#2816](https://github.com/CedarLoom/cedarloom/issues/2816)) ([c741ed0](https://github.com/CedarLoom/cedarloom/commit/c741ed0754f930375c577955fe6e8c5031bcfbb5))
+* **app:** the error of an unreadable document links a filled-in issue ([#2790](https://github.com/CedarLoom/cedarloom/issues/2790)) ([7491782](https://github.com/CedarLoom/cedarloom/commit/7491782b601654afd09117b4840d94d9581d47f1))
+* **bench:** keep a failed check's output and report the model each run ran ([#2759](https://github.com/CedarLoom/cedarloom/issues/2759)) ([1967cc2](https://github.com/CedarLoom/cedarloom/commit/1967cc240516461ec969df7065020d10ad5217f6))
+* **guard:** ordinary work passes, and a text edit is logged with what it drops ([#2770](https://github.com/CedarLoom/cedarloom/issues/2770)) ([dd93ceb](https://github.com/CedarLoom/cedarloom/commit/dd93cebbbedfaf39f28944251c062373482f7a49))
+* **review:** on a public repository, security findings are posted without their details ([#2775](https://github.com/CedarLoom/cedarloom/issues/2775)) ([41007fe](https://github.com/CedarLoom/cedarloom/commit/41007fe348d643edca40c358c851aec1c54cb8bf))
+* **watcher:** a pull request that no flow run built is reviewed only where its flow reviews ([#2768](https://github.com/CedarLoom/cedarloom/issues/2768)) ([2e16acd](https://github.com/CedarLoom/cedarloom/commit/2e16acd0dda6b57918f7790edf8fb881f91d70d0))
+* **watcher:** Plain builds once more on the critical model when its changed files are critical ([#2799](https://github.com/CedarLoom/cedarloom/issues/2799)) ([0bcdfd3](https://github.com/CedarLoom/cedarloom/commit/0bcdfd32d5c1901c95741d92b24523f9f169edb1))
+
+
+### Bug fixes
+
+* **app:** show a provider's account actions in its agent section ([#2793](https://github.com/CedarLoom/cedarloom/issues/2793)) ([4e2432a](https://github.com/CedarLoom/cedarloom/commit/4e2432aed6fcec940c2042e4d90754cc3bbc7183))
+* **cli:** install the skills plugin from its built tag ([#2830](https://github.com/CedarLoom/cedarloom/issues/2830)) ([ed5c3bd](https://github.com/CedarLoom/cedarloom/commit/ed5c3bdf626f5e885556aab06caff770c7f1a38a))
+* **cli:** update repairs a broken install of its own version and always restarts the watcher ([#2769](https://github.com/CedarLoom/cedarloom/issues/2769)) ([94f0c9e](https://github.com/CedarLoom/cedarloom/commit/94f0c9e1388ab7a103fc57a480bd9da955b63a01))
+* **gate:** a gate cut off reports as timed out or killed, and the app keeps one list per ordered setting ([#2757](https://github.com/CedarLoom/cedarloom/issues/2757)) ([46c3539](https://github.com/CedarLoom/cedarloom/commit/46c35396558fe5fc746b68f46e829833ca0d109a))
+* **guard:** text others write is read in linear time ([#2808](https://github.com/CedarLoom/cedarloom/issues/2808)) ([21d1a68](https://github.com/CedarLoom/cedarloom/commit/21d1a681142a6029fe24fb8ae838257e408e00db))
+* **guard:** the guard reads every word of a call ([#2812](https://github.com/CedarLoom/cedarloom/issues/2812)) ([d4d2a75](https://github.com/CedarLoom/cedarloom/commit/d4d2a753977e9aecfa70c476bf8ec5936231f7fd))
+* **health:** the plugin's state folder follows CEDARLOOM_STATE_DIR as the app's does, and health reads the app's metrics from it ([#2740](https://github.com/CedarLoom/cedarloom/issues/2740)) ([29c9721](https://github.com/CedarLoom/cedarloom/commit/29c97210b6090f616dc4f09085f62ec9210c3ad6))
+* **plugin:** require cedarloom-skills ~0.8.0 ([#2774](https://github.com/CedarLoom/cedarloom/issues/2774)) ([39b42b8](https://github.com/CedarLoom/cedarloom/commit/39b42b89b4daddd3aa5322008be462bcf711b0a1))
+* **plugin:** require cedarloom-skills ~0.9.0 ([#2831](https://github.com/CedarLoom/cedarloom/issues/2831)) ([d850075](https://github.com/CedarLoom/cedarloom/commit/d850075eeee2e8ad73e8918486dccb60eb46ceef))
+* **session:** a worker's hooks run with a fixed environment ([#2748](https://github.com/CedarLoom/cedarloom/issues/2748)) ([f844c57](https://github.com/CedarLoom/cedarloom/commit/f844c5743224f203e38c974d8a8edd45f542e324))
+* **setup:** release workflows create the Release with Workflows write ([#2764](https://github.com/CedarLoom/cedarloom/issues/2764)) ([c7eea86](https://github.com/CedarLoom/cedarloom/commit/c7eea86f341f1221e31f0e22e22b89eb37667780))
+* **tasks:** tasks --json prints every key for records older than a field ([#2782](https://github.com/CedarLoom/cedarloom/issues/2782)) ([a67d282](https://github.com/CedarLoom/cedarloom/commit/a67d2824a8d209becaa05ebcf99b7da4f93ad1e7))
+
+
+### Performance
+
+* **hooks:** the guard and the other hooks start from a compile cache, with no needless process ([#2761](https://github.com/CedarLoom/cedarloom/issues/2761)) ([139d707](https://github.com/CedarLoom/cedarloom/commit/139d70719021db49044bc6a133411aef19c1505c))
+* **watcher:** the daily cleanup reads merged pull requests once per repository and empties the old compile cache ([#2789](https://github.com/CedarLoom/cedarloom/issues/2789)) ([85f4a31](https://github.com/CedarLoom/cedarloom/commit/85f4a31a4b4402c5a52677d71d0d945d3322ec3f))
+
+
+### Refactoring
+
+* **model:** remove the Colab batch provider and the Colab model server ([#2795](https://github.com/CedarLoom/cedarloom/issues/2795)) ([0a0a260](https://github.com/CedarLoom/cedarloom/commit/0a0a2602bbded087eb57812fd064530cbe9d3ff4))
+
 ## [0.60.0](https://github.com/CedarLoom/cedarloom/compare/v0.59.0...v0.60.0) (2026-12-22)
 
 

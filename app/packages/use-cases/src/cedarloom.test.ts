@@ -1,7 +1,18 @@
 import { readFileSync } from 'node:fs';
-import { type AttentionReads, attentionItems, issueUrl, TaskRecords, uptimeOf, usageMeters } from '@cedarloom/core';
+import {
+  type AttentionReads,
+  attentionItems,
+  choiceOf,
+  issueUrl,
+  type JsonValue,
+  type ModelRole,
+  TaskRecords,
+  uptimeOf,
+  usageMeters,
+  valueOf,
+} from '@cedarloom/core';
 import { describe, expect, it } from 'vitest';
-import { agentRoleSet, agentSetup, configCompare } from './settings.ts';
+import { agentSetup, configCompare, settingSet } from './settings.ts';
 import { benchAdd, benchCandidate, benchSuites } from './bench.ts';
 import {
   choicesMade,
@@ -81,142 +92,110 @@ const USER_BUILD = [
   { agent: 'claude', model: 'opus', effort: 'high' },
   { agent: 'antigravity', model: 'gemini-4-neon-high', effort: null },
 ];
-// The monitor roles of config-show.json at the default layer: judge on the fast grade, as light, the others on frontier.
 const sonnet = { agent: 'claude', model: 'sonnet', effort: 'medium' };
 const opus = { agent: 'claude', model: 'opus', effort: 'high' };
-const MONITOR_ROLES = (
-  [
-    ['judge', sonnet],
-    ['improve', opus],
-    ['analyze', opus],
-  ] as const
-).map(([role, candidate]) => ({ role, reviewer: null, candidates: [candidate], command: null, layer: 'default' }));
+
+const inEffect = (layer: string, grade: string | null, ...candidates: object[]) => ({
+  layer,
+  grade,
+  effortTo: null,
+  candidates,
+  command: null,
+});
 
 describe('the agent setup of cedarloom config show', () => {
-  it('agents roles with the scope names: a group per role with its ordered candidates and layer, a command reviewer by its command', async () => {
+  it('gives each role what every risk class runs, once where they run the same, with its layer and grade', async () => {
     const read = await agents();
-    expect(read.ok && read.value.roles).toEqual([
-      { role: 'build', reviewer: null, candidates: USER_BUILD, command: null, layer: 'user' },
-      { role: 'light', reviewer: null, candidates: [sonnet], command: null, layer: 'default' },
+    expect(read.ok && read.value.inEffect).toEqual([
+      { role: 'build', risk: null, models: [inEffect('user', null, ...USER_BUILD)] },
       {
         role: 'review',
-        reviewer: 0,
-        candidates: [{ agent: 'codex', model: 'gpt-6', effort: 'xhigh' }],
-        command: null,
-        layer: 'local',
+        risk: null,
+        models: [
+          inEffect('local', null, { agent: 'codex', model: 'gpt-6', effort: 'xhigh' }),
+          { ...inEffect('project', null), command: 'review-bot --diff "$(cat)"' },
+        ],
       },
-      {
-        role: 'review',
-        reviewer: 1,
-        candidates: [],
-        command: 'review-bot --diff "$(cat)"',
-        layer: 'project',
-      },
-      ...MONITOR_ROLES,
+      { role: 'verify', risk: null, models: [inEffect('default', null, { ...opus, effort: 'max' })] },
+      { role: 'light', risk: null, models: [inEffect('default', 'fast', sonnet)] },
+      { role: 'judge', risk: null, models: [inEffect('default', 'fast', sonnet)] },
+      { role: 'improve', risk: null, models: [inEffect('default', 'frontier', opus)] },
+      { role: 'analyze', risk: null, models: [inEffect('default', 'frontier', opus)] },
     ]);
-    expect(read.ok && read.value.verifier).toEqual({ agent: 'claude', model: 'opus', effort: 'max' });
   });
 
-  it('reads the whole output of cedarloom config show, its layers named user and project and the monitor roles', async () => {
+  it('splits a role by risk class where the classes differ, with the upper end of an effort range', async () => {
     const { exec } = fake({ 'cedarloom config show --json': printed(recorded('config-show-full.json')) });
     const read = await agentSetup(exec);
-    expect(read.ok && read.value.roles.map(({ role, layer, candidates }) => [role, layer, candidates.length])).toEqual([
-      ['build', 'user', 2],
-      ['light', 'user', 2],
-      ['review', 'default', 1],
-      ['judge', 'user', 2],
-      ['improve', 'user', 2],
-      ['analyze', 'user', 2],
+    const build = read.ok ? read.value.inEffect.filter(({ role }) => role === 'build') : [];
+    expect(build.map(({ risk, models }) => [risk, models[0]?.grade, models[0]?.effortTo])).toEqual([
+      ['routine', 'standard', 'high'],
+      ['elevated', 'standard', 'high'],
+      ['critical', null, null],
     ]);
-    expect(read.ok && read.value.verifier).toEqual({ agent: 'claude', model: 'opus', effort: 'high' });
+    expect(read.ok && read.value.fableFallback).toBeNull();
   });
 });
 
-it('agents role edit: writes a role and preserves other review entries through cedarloom config set', async () => {
-  const show = recorded('config-show.json');
-  const buildValue = JSON.stringify([{ agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' }]);
-  const reviewValue = JSON.stringify([
-    [{ agent: 'claude', model: 'opus', effort: 'xhigh' }],
-    { command: 'review-bot --diff "$(cat)"' },
-  ]);
-  const { exec, ran } = fake({
-    'cedarloom config show --json': printed(show),
-    [`cedarloom config set --scope user models.build ${buildValue}`]: printed('written\n'),
-    [`cedarloom config set --scope local models.review ${reviewValue}`]: printed('written\n'),
-  });
-  const edited = await agentRoleSet(exec, {
-    role: 'build',
-    scope: 'user',
-    candidates: [{ agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' }],
-  });
-  expect(edited.ok).toBe(true);
-  const editedReview = await agentRoleSet(exec, {
-    role: 'review',
-    reviewer: 0,
-    scope: 'local',
-    candidates: [{ agent: 'claude', model: 'opus', effort: 'xhigh' }],
-  });
-  expect(editedReview.ok).toBe(true);
-  expect(ran).toEqual([
-    'cedarloom config show --json',
-    `cedarloom config set --scope user models.build ${buildValue}`,
-    'cedarloom config show --json',
-    'cedarloom config show --json',
-    `cedarloom config set --scope local models.review ${reviewValue}`,
-    'cedarloom config show --json',
-  ]);
-});
-
-it('agents role order: writes added, removed and reordered candidates in the chosen order', async () => {
-  const show = recorded('config-show.json');
-  const ordered = JSON.stringify([
-    { agent: 'antigravity', model: 'gemini-4-neon-high' },
-    { agent: 'codex', model: 'gpt-6.2-sol', effort: 'medium' },
+// A user config whose build the editor cannot show in full: a candidate for one issue size, and an effort range.
+const BUILD = {
+  routine: { grade: 'standard', effort: ['medium', 'high'] },
+  critical: [
     { agent: 'claude', model: 'opus', effort: 'high' },
-  ]);
+    { agent: 'claude', model: 'sonnet', effort: 'high', size: 'S', bench: 'run 12' },
+  ],
+};
+const REVIEW = [[{ agent: 'codex', model: 'gpt-6', effort: 'xhigh' }], { command: 'review-bot' }];
+const userConfig = async () => ({ ok: true as const, value: { models: { build: BUILD, review: REVIEW } } });
+const write = async (role: ModelRole, value: JsonValue) => {
+  const set = `cedarloom config set --scope user models.${role} ${JSON.stringify(value)}`;
   const { exec, ran } = fake({
-    'cedarloom config show --json': printed(show),
-    [`cedarloom config set --scope user models.build ${ordered}`]: printed('written\n'),
+    'cedarloom config schema --json': printed(recorded('config-schema.json')),
+    'cedarloom config show --json': printed(recorded('config-show.json')),
+    [set]: printed('written\n'),
   });
-  const saved = await agentRoleSet(exec, {
-    role: 'build',
-    scope: 'user',
-    candidates: [
-      { agent: 'antigravity', model: 'gemini-4-neon-high', effort: null },
-      { agent: 'codex', model: 'gpt-6.2-sol', effort: 'medium' },
-      { agent: 'claude', model: 'opus', effort: 'high' },
-    ],
-  });
+  const saved = await settingSet(exec, userConfig, { path: ['models', role], scope: 'user', value });
   expect(saved.ok).toBe(true);
-  expect(ran[1]).toBe(`cedarloom config set --scope user models.build ${ordered}`);
-});
+  return ran.filter((line) => line.startsWith('cedarloom config set '));
+};
 
-it('agents layer pick: writes to user, local or project scope and refuses unavailable layers', async () => {
-  const show = recorded('config-show.json');
-  const noRepo = JSON.stringify({ ...JSON.parse(show), repo: null });
-  const value = JSON.stringify([{ agent: 'claude', model: 'opus', effort: 'high' }]);
-  const { exec, ran } = fake({
-    'cedarloom config show --json': printed(show),
-    [`cedarloom config set --scope project models.build ${value}`]: printed('written\n'),
+describe('a model role write through the settings', () => {
+  const SET = 'cedarloom config set --scope user';
+
+  it('writes one model with its effort, a grade, a choice per risk class and a removal', async () => {
+    const single = valueOf('light', {
+      form: 'models',
+      candidates: [{ agent: 'claude', model: ' opus ', effort: 'high' }],
+    });
+    expect(await write('light', single)).toEqual([
+      `${SET} models.light [{"agent":"claude","model":"opus","effort":"high"}]`,
+    ]);
+    const grade = valueOf('light', { form: 'grade', grade: 'frontier', effort: 'xhigh' });
+    expect(await write('light', grade)).toEqual([`${SET} models.light {"grade":"frontier","effort":"xhigh"}`]);
+    const classes = valueOf('verify', {
+      form: 'classes',
+      classes: {
+        routine: { form: 'grade', grade: 'fast', effort: null },
+        elevated: { form: 'unset' },
+        critical: { form: 'models', candidates: [{ agent: 'antigravity', model: 'gemini-4-neon-high', effort: null }] },
+      },
+    });
+    expect(await write('verify', classes)).toEqual([
+      `${SET} models.verify {"routine":"fast","critical":[{"agent":"antigravity","model":"gemini-4-neon-high"}]}`,
+    ]);
+    expect(await write('light', null)).toEqual([`${SET} models.light null`]);
   });
-  const projectWrite = await agentRoleSet(exec, {
-    role: 'build',
-    scope: 'project',
-    candidates: [{ agent: 'claude', model: 'opus', effort: 'high' }],
-  });
-  expect(projectWrite.ok).toBe(true);
-  expect(ran[1]).toBe(`cedarloom config set --scope project models.build ${value}`);
-  const localMissing = await agentRoleSet(fake({ 'cedarloom config show --json': printed(noRepo) }).exec, {
-    role: 'build',
-    scope: 'local',
-    candidates: [{ agent: 'claude', model: 'opus', effort: 'high' }],
-  });
-  expect(localMissing).toEqual({
-    ok: false,
-    refusal: {
-      code: 'config.scope',
-      params: { key: 'models.build', scope: 'local', reason: 'no_repo', layer: null },
-    },
+
+  it('offers no form for a value it cannot show, and a save of another role leaves that value alone', async () => {
+    expect(choiceOf('build', BUILD)).toBeNull();
+    const classes = { routine: 'fast', critical: { grade: 'frontier', effort: 'max' } };
+    const shown = choiceOf('verify', classes);
+    expect(shown === null ? null : valueOf('verify', shown)).toEqual(classes);
+    const review = choiceOf('review', REVIEW);
+    expect(review?.form).toBe('reviewers');
+    expect(review === null ? null : await write('review', valueOf('review', review))).toEqual([
+      `${SET} models.review [[{"agent":"codex","model":"gpt-6","effort":"xhigh"}],{"command":"review-bot"}]`,
+    ]);
   });
 });
 

@@ -146,6 +146,7 @@ export const saveSetting = (
     await queries.cancelQueries({ queryKey: key });
     queries.setQueryData<Received<SettingsRead>>(key, { answer: { data, response }, kept: null });
     if (path.join('.') === 'needsHuman') await queries.invalidateQueries({ queryKey: ['needsHumanNever'] });
+    if (path[0] === 'models') await queries.invalidateQueries({ queryKey: ['agents'] });
     return null;
   });
 
