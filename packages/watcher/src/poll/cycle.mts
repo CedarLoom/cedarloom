@@ -87,7 +87,7 @@ export const refusedBy = new Map<string, Set<string>>();
 
 export function cycle(memory: Memory) {
   Object.assign(calls, { rest: 0, graphql: 0, unchanged: 0 });
-  const cfg = loader([]);
+  const cfg = loader();
   setUserConfig(cfg);
   try { noteOwnerSettings(); } catch (e) { log(`owner settings not read: ${message(e)}`, 'warn'); }
   const on = onOf(cfg.caps);

@@ -88,7 +88,7 @@ function worktreeGit(job: Job, worktree: string) {
   const linked = () => {
     try {
       // The clone's own git names its common folder: a watch path can be a linked worktree or a subfolder of a checkout.
-      const clone = realpathSync.native(hookFreeGit(cloneDir(job.repo, watchEntries(loader([]).watch).get(job.repo.toLowerCase())?.[1]))('rev-parse', '--path-format=absolute', '--git-common-dir').trim());
+      const clone = realpathSync.native(hookFreeGit(cloneDir(job.repo, watchEntries(loader().watch).get(job.repo.toLowerCase())?.[1]))('rev-parse', '--path-format=absolute', '--git-common-dir').trim());
       return common === clone && dirname(dir) === join(clone, 'worktrees') && realpathSync.native(resolvePath(dir, readFileSync(join(dir, 'gitdir'), 'utf8').trim())) === own;
     } catch { return false; }
   };

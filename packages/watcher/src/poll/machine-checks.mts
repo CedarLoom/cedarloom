@@ -64,7 +64,7 @@ export function throttleFollowUps(
 // engine holds nothing. Each failed check is logged; a notification goes out at an incident's start and at its recovery, and a Podman
 // that does not answer gets one `podman machine start` per incident, which the poll does not wait for.
 export async function checkMachine(machine: { incident: Incident | null }) {
-  const cfg = loader([]);
+  const cfg = loader();
   const engine = cfg.containerEngine;
   if (engine === null) {
     if (machine.incident) log('machine check: no containerEngine, the machine incident ends');

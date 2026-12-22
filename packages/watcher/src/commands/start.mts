@@ -80,7 +80,7 @@ const UNATTENDED_MODES = ['auto', 'dontAsk', 'bypassPermissions'];
 // without a sandbox.
 export function start(debug: boolean) {
   // Reads the user config once, so a bad config or loader fails here and not in the log.
-  const { watch, sandbox, workerPermissionMode } = loader([]);
+  const { watch, sandbox, workerPermissionMode } = loader();
   const warning = sandbox === 'none' && UNATTENDED_MODES.includes(workerPermissionMode) ? { warning: `warning: sandbox is none and workerPermissionMode is ${workerPermissionMode}: unattended workers reach your whole account (home folder, SSH keys, other repositories)` } : {};
   // The cedarloom state folder (the watcher's and the providers' files) and the clones (with the worktrees beside them) hold private
   // repository names, issues, source and briefs: their owner's only.

@@ -4,12 +4,12 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Planned } from './batch.mts';
 import { DIR, edited, readJson, repoConfig, writeJson } from './common.mts';
+import { BATCH_USAGE } from './commands/usage.mts';
 import { entryOf, refOf } from './queue.mts';
 import { sameRepo } from '@cedarloom/shared/repository';
 
 const PLANNED = join(DIR, 'batches.json');
 const HAND = join(DIR, 'batch-hand.json');
-export const BATCH_USAGE = 'batch [list] | batch start <owner/repo#n> <owner/repo#n>... | batch drop <owner/repo#n>';
 
 // What a repository's last read planned, by repository in lower case.
 type Plans = Record<string, { repo: string; read: string; batches: Planned[] }>;

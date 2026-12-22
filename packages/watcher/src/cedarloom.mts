@@ -7,68 +7,58 @@
 // it early, as a change does, and that poll reads the ready issues too.
 // Usage: node cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | cap <owner/repo#n|KEY-n> <tokens|x2|unlimited>
 //   | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | actions --since <t>
-import { realpathSync } from 'node:fs';
-import { actionCounts } from '@cedarloom/guard/action-log';
-import { onRateLimit } from '@cedarloom/providers/registry';
-import { LEVELS, type LogLevel } from '@cedarloom/shared/log';
-import { BATCH_USAGE, batchCommand } from './batch-command.mts';
-import { attentionCommand } from './commands/attention.mts';
-import { cancelCommand } from './commands/cancel.mts';
-import { capCommand } from './commands/cap.mts';
-import { cleanNow, cleanPlan } from './commands/clean.mts';
-import { gateCommand } from './commands/gate.mts';
-import { modelCommand } from './commands/model.mts';
-import { queueCommand } from './commands/queue.mts';
-import { clones, list, logs, sensitive, status } from './commands/read.mts';
-import { SELF, start, superviseWatcher } from './commands/start.mts';
-import { end, stop } from './commands/stop.mts';
-import { handbackCommand, takeCommand } from './commands/take.mts';
-import { ATTENTION_USAGE, CANCEL_USAGE, CAP_USAGE, GATE_USAGE, HANDBACK_USAGE, MODEL_USAGE, QUEUE_USAGE, TAKE_USAGE } from './commands/usage.mts';
-import { wakeNow } from './commands/wake.mts';
-import { loader, log, message, RESOURCES } from './common.mts';
-import { run } from './poll/loop.mts';
-import { resources } from './records/watcher-process.mts';
-import { pastReadings } from './resources.mts';
-import { since as sinceOf } from './tasks.mts';
+import type { LogLevel } from '@cedarloom/shared/log';
 
+// Each subcommand loads its own module alone, compiled code from the cache: one that only reads loads nothing of the poll (poll/).
+await import('@cedarloom/shared/compile-cache').catch(() => {});
+const { loader, log, message } = await import('./common.mts');
+const { LEVELS } = await import('@cedarloom/shared/log');
+const { onRateLimit } = await import('@cedarloom/providers/registry');
 onRateLimit((line) => log(line, 'warn'));
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
-if (isMain()) {
-  const [command = '', ...rest] = process.argv.slice(2);
-  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | ${CAP_USAGE} | ${QUEUE_USAGE} | ${BATCH_USAGE} | ${MODEL_USAGE} | ${ATTENTION_USAGE} | ${TAKE_USAGE} | ${HANDBACK_USAGE} | ${GATE_USAGE} | ${CANCEL_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | clean [--dry-run] | actions --since <t>`);
-  // The log level start passes on to the supervisor and the supervisor to the watcher; without one, the user config's watch.logLevel.
-  const level = () => {
-    if (!rest.length) return loader([]).watch.logLevel;
-    const [l = ''] = rest;
-    if (rest.length !== 1 || !(LEVELS as readonly string[]).includes(l)) throw usage;
-    return l as LogLevel;
-  };
-  try {
-    const commands: Record<string, () => unknown> = { stop, end, status, resources, list, poll: wakeNow };
-    if (command === 'run') await run(level());
-    else if (command === 'supervise') await superviseWatcher(level());
-    else if (command === 'start' && (!rest.length || (rest.length === 1 && rest[0] === '--debug'))) console.log(JSON.stringify(start(rest.length === 1)));
-    else if (command === 'cap' && rest.length === 2) console.log(JSON.stringify(capCommand(rest[0] ?? '', rest[1] ?? '')));
-    else if (command === 'queue') console.log(JSON.stringify(queueCommand(rest)));
-    else if (command === 'batch') console.log(JSON.stringify(batchCommand(rest)));
-    else if (command === 'model') console.log(JSON.stringify(modelCommand(rest)));
-    else if (command === 'attention') console.log(JSON.stringify(attentionCommand(rest)));
-    else if (command === 'take' && rest.length === 1) console.log(JSON.stringify(takeCommand(rest[0] ?? '')));
-    else if (command === 'handback') console.log(JSON.stringify(handbackCommand(rest)));
-    else if (command === 'gate') console.log(JSON.stringify(gateCommand(rest)));
-    else if (command === 'cancel' && rest.length === 1) console.log(JSON.stringify(cancelCommand(rest[0] ?? '')));
-    else if (command === 'logs') console.log(JSON.stringify(logs(rest)));
-    else if (command === 'resources' && rest.length === 2 && rest[0] === '--since') console.log(JSON.stringify({ ...resources(), past: pastReadings(RESOURCES, sinceOf(rest[1] ?? '')) }));
-    else if (command === 'sensitive' && rest.length === 1) console.log(JSON.stringify(sensitive(rest[0] ?? '')));
-    else if (command === 'actions' && rest.length === 2 && rest[0] === '--since') console.log(JSON.stringify(actionCounts(sinceOf(rest[1] ?? ''))));
-    else if (command === 'clean' && !rest.length) console.log(JSON.stringify(cleanNow()));
-    else if (command === 'clean' && rest.length === 1 && rest[0] === '--dry-run') console.log(JSON.stringify({ rows: cleanPlan() }));
-    else if (command === 'clones' && rest.length === 1) console.log(JSON.stringify(clones(rest[0] ?? '')));
-    else if (!rest.length && Object.hasOwn(commands, command)) console.log(JSON.stringify(commands[command]?.()));
-    else throw usage;
-  } catch (e) {
-    console.error(message(e));
-    process.exitCode = 2;
-  }
+const read = () => import('./commands/read.mts');
+type Command = { takes: (rest: string[]) => boolean; run: (rest: string[]) => unknown };
+const none = (rest: string[]) => !rest.length;
+const one = (rest: string[]) => rest.length === 1;
+const any = () => true;
+// The log level start passes on to the supervisor and the supervisor to the watcher; without one, the user config's watch.logLevel.
+const isLevel = (rest: string[]) => none(rest) || (one(rest) && (LEVELS as readonly string[]).includes(rest[0]!));
+const levelOf = ([level]: string[]) => (level as LogLevel | undefined) ?? loader().watch.logLevel;
+const since = (rest: string[]) => rest.length === 2 && rest[0] === '--since';
+// Each gives the JSON it prints; run and supervise, the watcher's own processes, print nothing.
+const COMMANDS: Record<string, Command> = {
+  run: { takes: isLevel, run: async (rest) => (await import('./poll/loop.mts')).run(levelOf(rest)) },
+  supervise: { takes: isLevel, run: async (rest) => (await import('./commands/start.mts')).superviseWatcher(levelOf(rest)) },
+  start: { takes: (rest) => none(rest) || (one(rest) && rest[0] === '--debug'), run: async (rest) => (await import('./commands/start.mts')).start(one(rest)) },
+  stop: { takes: none, run: async () => (await import('./commands/stop.mts')).stop() },
+  end: { takes: none, run: async () => (await import('./commands/stop.mts')).end() },
+  status: { takes: none, run: async () => (await read()).status() },
+  resources: { takes: (rest) => none(rest) || since(rest), run: async ([, from]) => (await read()).resourcesSince(from) },
+  list: { takes: none, run: async () => (await read()).list() },
+  logs: { takes: any, run: async (rest) => (await read()).logs(rest) },
+  sensitive: { takes: one, run: async ([input = '']) => (await read()).sensitive(input) },
+  clones: { takes: one, run: async ([input = '']) => (await read()).clones(input) },
+  actions: { takes: since, run: async ([, from = '']) => (await read()).actions(from) },
+  poll: { takes: none, run: async () => (await import('./commands/wake.mts')).wakeNow() },
+  cap: { takes: (rest) => rest.length === 2, run: async ([entry = '', value = '']) => (await import('./commands/cap.mts')).capCommand(entry, value) },
+  queue: { takes: any, run: async (rest) => (await import('./commands/queue.mts')).queueCommand(rest) },
+  batch: { takes: any, run: async (rest) => (await import('./batch-command.mts')).batchCommand(rest) },
+  model: { takes: any, run: async (rest) => (await import('./commands/model.mts')).modelCommand(rest) },
+  attention: { takes: any, run: async (rest) => (await import('./commands/attention.mts')).attentionCommand(rest) },
+  take: { takes: one, run: async ([entry = '']) => (await import('./commands/take.mts')).takeCommand(entry) },
+  handback: { takes: any, run: async (rest) => (await import('./commands/take.mts')).handbackCommand(rest) },
+  gate: { takes: any, run: async (rest) => (await import('./commands/gate.mts')).gateCommand(rest) },
+  cancel: { takes: one, run: async ([entry = '']) => (await import('./commands/cancel.mts')).cancelCommand(entry) },
+  clean: { takes: (rest) => none(rest) || (one(rest) && rest[0] === '--dry-run'), run: async (rest) => { const { cleanNow, cleanPlan } = await import('./commands/clean.mts'); return one(rest) ? { rows: cleanPlan() } : cleanNow(); } },
+};
+
+try {
+  const [name = '', ...rest] = process.argv.slice(2);
+  const command = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
+  if (!command?.takes(rest)) throw new Error((await import('./commands/usage.mts')).USAGE);
+  const out = await command.run(rest);
+  if (out !== undefined) console.log(JSON.stringify(out));
+} catch (e) {
+  console.error(message(e));
+  process.exitCode = 2;
 }

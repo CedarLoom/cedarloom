@@ -364,7 +364,7 @@ export function continueLimited(poll: Poll) {
       let open = poll.unguarded.get(job.repo.toLowerCase());
       if (open === undefined) {
         try {
-          const cfg = loader(['--repo', job.repo]);
+          const cfg = loader(job.repo);
           remember(job.repo, cfg);
           open = unguarded(cfg.providers);
         } catch (e) { note(poll, at, `worker ${job.job} waits to continue after ${job.stage === 'build' ? 'its handback' : 'its usage limit'}: its providers were not read: ${message(e)}`, 'warn'); continue; }

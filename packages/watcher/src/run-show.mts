@@ -78,7 +78,7 @@ function currents(pulls: Pulls): (run: RunState) => (v: VerdictState) => boolean
   const heads = new Map<string, ((v: VerdictState) => boolean) | null>();
   const gitOf = (repo: string) => {
     if (!gits.has(repo)) {
-      try { paths ??= watchEntries(loader([]).watch); } catch { paths = null; }
+      try { paths ??= watchEntries(loader().watch); } catch { paths = null; }
       let git: ((...args: string[]) => string) | null = null;
       try {
         const clone = paths && cloneOf(repo, paths.get(repo.toLowerCase())?.[1], false);
