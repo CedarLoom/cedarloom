@@ -659,6 +659,28 @@
             }
           ]
         },
+        "gate": {
+          "type": "object",
+          "description": "The workflow's gate commands here, the project's own checks a session runs before a pull request.",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^//": {}
+          },
+          "properties": {
+            "minutes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1440,
+              "default": 60,
+              "description": "The minutes one gate command may run before it is ended. Raise it where the checks take longer, such as on a loaded machine."
+            }
+          },
+          "examples": [
+            {
+              "minutes": 90
+            }
+          ]
+        },
         "alerts": {
           "type": "object",
           "description": "The watcher's security alerts here: whether it reads them, and whether it starts a fix flow run for a fixable one.",
@@ -4603,7 +4625,7 @@
                       "description": "Paths held as gatePaths besides the built-in ones; they add up over the layers, a project config's too."
                     }
                   },
-                  "description": "The built-in owner-only list of the gatePaths kind (33 paths, 0 names): the row actions.gatePaths decides it."
+                  "description": "The built-in owner-only list of the gatePaths kind (0 paths, 0 names): the row actions.gatePaths decides it."
                 },
                 "trustPaths": {
                   "type": "object",
@@ -4633,7 +4655,7 @@
                       "description": "Paths held as trustPaths besides the built-in ones; they add up over the layers, a project config's too."
                     }
                   },
-                  "description": "The built-in owner-only list of the trustPaths kind (11 paths, 1 names): the row actions.trustPaths decides it."
+                  "description": "The built-in owner-only list of the trustPaths kind (9 paths, 1 names): the row actions.trustPaths decides it."
                 },
                 "providerPaths": {
                   "type": "object",
@@ -4663,7 +4685,7 @@
                       "description": "Paths held as providerPaths besides the built-in ones; they add up over the layers, a project config's too."
                     }
                   },
-                  "description": "The built-in owner-only list of the providerPaths kind (8 paths, 0 names): the row actions.providerPaths decides it."
+                  "description": "The built-in owner-only list of the providerPaths kind (0 paths, 0 names): the row actions.providerPaths decides it."
                 },
                 "supplyChainPaths": {
                   "type": "object",
@@ -4693,7 +4715,7 @@
                       "description": "Paths held as supplyChainPaths besides the built-in ones; they add up over the layers, a project config's too."
                     }
                   },
-                  "description": "The built-in owner-only list of the supplyChainPaths kind (19 paths, 0 names): the row actions.supplyChainPaths decides it."
+                  "description": "The built-in owner-only list of the supplyChainPaths kind (18 paths, 0 names): the row actions.supplyChainPaths decides it."
                 }
               },
               "description": "The allow and block lists of each kind of the built-in owner-only list."
@@ -6006,6 +6028,23 @@
                 }
               },
               "description": "The review gates per risk class, the follow-up cap and the hook points' steps; a project config may only tighten the gates and add steps."
+            },
+            "gate": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^//": {}
+              },
+              "properties": {
+                "minutes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1440,
+                  "default": 60,
+                  "description": "The minutes one gate command of the workflow may run before it is ended."
+                }
+              },
+              "description": "The workflow's gate commands."
             }
           },
           "description": "An owner's settings, for each of its repositories."
@@ -7466,7 +7505,7 @@
                       "description": "Paths held as gatePaths besides the built-in ones; they add up over the layers, a project config's too."
                     }
                   },
-                  "description": "The built-in owner-only list of the gatePaths kind (33 paths, 0 names): the row actions.gatePaths decides it."
+                  "description": "The built-in owner-only list of the gatePaths kind (0 paths, 0 names): the row actions.gatePaths decides it."
                 },
                 "trustPaths": {
                   "type": "object",
@@ -7496,7 +7535,7 @@
                       "description": "Paths held as trustPaths besides the built-in ones; they add up over the layers, a project config's too."
                     }
                   },
-                  "description": "The built-in owner-only list of the trustPaths kind (11 paths, 1 names): the row actions.trustPaths decides it."
+                  "description": "The built-in owner-only list of the trustPaths kind (9 paths, 1 names): the row actions.trustPaths decides it."
                 },
                 "providerPaths": {
                   "type": "object",
@@ -7526,7 +7565,7 @@
                       "description": "Paths held as providerPaths besides the built-in ones; they add up over the layers, a project config's too."
                     }
                   },
-                  "description": "The built-in owner-only list of the providerPaths kind (8 paths, 0 names): the row actions.providerPaths decides it."
+                  "description": "The built-in owner-only list of the providerPaths kind (0 paths, 0 names): the row actions.providerPaths decides it."
                 },
                 "supplyChainPaths": {
                   "type": "object",
@@ -7556,7 +7595,7 @@
                       "description": "Paths held as supplyChainPaths besides the built-in ones; they add up over the layers, a project config's too."
                     }
                   },
-                  "description": "The built-in owner-only list of the supplyChainPaths kind (19 paths, 0 names): the row actions.supplyChainPaths decides it."
+                  "description": "The built-in owner-only list of the supplyChainPaths kind (18 paths, 0 names): the row actions.supplyChainPaths decides it."
                 }
               },
               "description": "The allow and block lists of each kind of the built-in owner-only list."
@@ -8864,6 +8903,23 @@
                 }
               },
               "description": "The review gates per risk class, the follow-up cap and the hook points' steps; a project config may only tighten the gates and add steps."
+            },
+            "gate": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^//": {}
+              },
+              "properties": {
+                "minutes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1440,
+                  "default": 60,
+                  "description": "The minutes one gate command of the workflow may run before it is ended."
+                }
+              },
+              "description": "The workflow's gate commands."
             }
           },
           "description": "A repository's settings."
@@ -10414,7 +10470,7 @@
               "description": "Paths held as gatePaths besides the built-in ones; they add up over the layers, a project config's too."
             }
           },
-          "description": "The built-in owner-only list of the gatePaths kind (33 paths, 0 names): the row actions.gatePaths decides it."
+          "description": "The built-in owner-only list of the gatePaths kind (0 paths, 0 names): the row actions.gatePaths decides it."
         },
         "trustPaths": {
           "type": "object",
@@ -10444,7 +10500,7 @@
               "description": "Paths held as trustPaths besides the built-in ones; they add up over the layers, a project config's too."
             }
           },
-          "description": "The built-in owner-only list of the trustPaths kind (11 paths, 1 names): the row actions.trustPaths decides it."
+          "description": "The built-in owner-only list of the trustPaths kind (9 paths, 1 names): the row actions.trustPaths decides it."
         },
         "providerPaths": {
           "type": "object",
@@ -10474,7 +10530,7 @@
               "description": "Paths held as providerPaths besides the built-in ones; they add up over the layers, a project config's too."
             }
           },
-          "description": "The built-in owner-only list of the providerPaths kind (8 paths, 0 names): the row actions.providerPaths decides it."
+          "description": "The built-in owner-only list of the providerPaths kind (0 paths, 0 names): the row actions.providerPaths decides it."
         },
         "supplyChainPaths": {
           "type": "object",
@@ -10504,7 +10560,7 @@
               "description": "Paths held as supplyChainPaths besides the built-in ones; they add up over the layers, a project config's too."
             }
           },
-          "description": "The built-in owner-only list of the supplyChainPaths kind (19 paths, 0 names): the row actions.supplyChainPaths decides it."
+          "description": "The built-in owner-only list of the supplyChainPaths kind (18 paths, 0 names): the row actions.supplyChainPaths decides it."
         }
       },
       "description": "The allow and block lists of each kind of the built-in owner-only list.",
@@ -11862,6 +11918,27 @@
       "x-effect": ["security", "merging"],
       "x-project": {
         "$ref": "#/$defs/project/properties/flow"
+      }
+    },
+    "gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^//": {}
+      },
+      "properties": {
+        "minutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1440,
+          "default": 60,
+          "description": "The minutes one gate command of the workflow may run before it is ended."
+        }
+      },
+      "description": "The workflow's gate commands.",
+      "x-scopes": ["user", "owner", "local", "project"],
+      "x-project": {
+        "$ref": "#/$defs/project/properties/gate"
       }
     },
     "agents": {

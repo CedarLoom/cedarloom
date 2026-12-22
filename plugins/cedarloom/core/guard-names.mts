@@ -1,5 +1,5 @@
 // The guard's refusal categories, which every judge names, and what a session does instead of each.
-import { fold } from '../../shared/fold.mts';
+import { fold } from '../shared/fold.mts';
 
 export const MERGE = 'a merge outside the merge path';
 // A release, a tag or a publish, and a workflow or pipeline run outside dispatchWorkflows: actions.release and actions.dispatch pass them.

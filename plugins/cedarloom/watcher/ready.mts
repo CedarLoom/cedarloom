@@ -4,7 +4,7 @@ import { RISKS, type Risk } from '../core/flow.mts';
 import { UNKNOWN_EDITOR, type Editor, type Post } from '../providers/tracker/contract.mts';
 import { DEVCONTAINER_SCRIPT as SCRIPT } from '../providers/sandbox/registry.mts';
 import { byAgent } from '../core/thread.mts';
-import { ready, startsAfter } from '../skills/workflow/scripts/text.mts';
+import { ready, startsAfter } from '../shared/issue-text.mts';
 import { SHARED, sourceOf, type Area } from '../shared/order.mts';
 import type { Labels } from '../core/config.mts';
 import { fnmatch } from './watch.mts';
@@ -69,8 +69,8 @@ export const inAreas = (paths: string[], areas: Area[]): string[] => [...new Set
 // issues the worker cap allows now (the limits per scope hold each picked issue as its start comes); waits: what an issue past the room
 // waits for; areas: the repository's areas; areaRoom: each area's room under its own limits and the limit that sets it, which each
 // issue picked in it takes one of; now: the time in milliseconds; pull(ref): the state of pull request owner/repo#number, or why the
-// watcher cannot read it. An issue whose body fails the ready check (text.mts ready) waits with its problems. An issue waits for each
-// item of its Starts after line (text.mts startsAfter) that still holds: a time not yet passed or a pull request not merged, read only
+// watcher cannot read it. An issue whose body fails the ready check (issue-text.mts ready) waits with its problems. An issue waits for each
+// item of its Starts after line (issue-text.mts startsAfter) that still holds: a time not yet passed or a pull request not merged, read only
 // once nothing before it holds the issue. An issue whose area has no room waits for it and takes no slot of room. Queued issues go
 // first in queue order, then by tier, then the oldest. Each source, the queue and the ready label, picks up to room: the start order
 // (order.mts startInOrder) decides their turns, and each start checks its own room.

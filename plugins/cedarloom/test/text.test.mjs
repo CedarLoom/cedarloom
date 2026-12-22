@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mergeRisk } from '../core/grade.mts';
-import { check as lint, doneLines, fill, fillTemplate, goal, redFirst, template } from '../skills/workflow/scripts/text.mts';
+import { doneLines, goal } from '../shared/issue-text.mts';
+import { check as lint, fill, fillTemplate, redFirst, template } from '../skills/workflow/scripts/text.mts';
 
 const problems = (kind, values) => fill(kind, values).problems;
 const check = (text, template) => lint(text, template).problems;

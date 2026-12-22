@@ -384,6 +384,24 @@
       "description": "The rubric scores of this repository's jobs. Only scorers: the sample and whether the judge runs are set in your user or local config, as the judge spends your usage.",
       "examples": [{ "scorers": ["efficiency", "redundant-tests"] }]
     },
+    "gate": {
+      "type": "object",
+      "description": "The workflow's gate commands here, the project's own checks a session runs before a pull request.",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^//": {}
+      },
+      "properties": {
+        "minutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1440,
+          "default": 60,
+          "description": "The minutes one gate command may run before it is ended. Raise it where the checks take longer, such as on a loaded machine."
+        }
+      },
+      "examples": [{ "minutes": 90 }]
+    },
     "alerts": {
       "type": "object",
       "description": "The watcher's security alerts here: whether it reads them, and whether it starts a fix flow run for a fixable one.",
