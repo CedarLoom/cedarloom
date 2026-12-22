@@ -68,8 +68,8 @@ export const metricsFile = (file: string, now: () => Date, fail: (error: unknown
     const temp = `${file}.${String(process.pid)}.tmp`;
     writeFileSync(temp, `${newest(text).join('\n')}\n`, { mode: 0o600 });
     // Another app process that appended since the read leaves its line to the next trim, not to this rename.
-    if (statSync(file).size !== Buffer.byteLength(text)) return rmSync(temp);
-    renameSync(temp, file);
+    if (statSync(file).size !== Buffer.byteLength(text)) rmSync(temp);
+    else renameSync(temp, file);
   };
   // Cut back at the start too, so an app that restarts before it appends TRIM_EVERY lines does not let the file grow.
   try {
