@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { writeFileAtomic } from './atomic.mts';
 import { run, started, startedLine } from './process.mts';
 import { type Doc, HOUR, isObject, same } from './command.mts';
-import { AGY_INSTALL, otherIssueHosts, agyPlugin, agyPlugins, agySkillsInstall, below, claudeInstall, claudeLoadErrors, codexCache, codexHome, configsOf, enabledOf, copilotHome, entries, entryNames, GITHUB_REPO, host, hostEach, type Install, installedList, installOf, loaderOf, loaderPath, MARKETPLACE, newest, onPath, PLUGIN, PLUGIN_AGENTS, pluginAgent, readSkillsPin, REPO_SOURCE, type Resolved, type SkillsPin, SOURCE, stateFolder, userFile, VERSION, versionOf, watcherAsync, scriptIn, configuredHosts, type PluginAgent } from './plugin.mts';
+import { AGY_INSTALL, otherIssueHosts, agyPlugin, agyPlugins, agySkillsInstall, below, claudeInstall, claudeLoadErrors, codexCache, codexHome, configsOf, enabledOf, copilotHome, entries, entryNames, GITHUB_REPO, host, hostEach, type Install, installedList, installOf, loaderOf, loaderPath, MARKETPLACE, newest, onPath, PLUGIN, PLUGIN_AGENTS, pluginAgent, readSkillsPin, REPO_SOURCE, type Resolved, type SkillsPin, skillsTag, SOURCE, stateFolder, userFile, VERSION, versionOf, watcherAsync, scriptIn, configuredHosts, type PluginAgent } from './plugin.mts';
 import { printable, quoted, releasedTag } from './todo.mts';
 
 export function codexSkillsInstalled(pin: SkillsPin, tables?: Map<string, Record<string, string>>): boolean {
@@ -377,14 +377,14 @@ function skillFindings(scan: Doc[] | string): Check[] {
   try { pinFolder = installOf(pluginAgent())?.folder; } catch { /* invalid pluginAgent */ }
   const skillsPin = readSkillsPin(pinFolder);
   if (installOf('codex') && !codexSkillsInstalled(skillsPin, tables)) {
-    advise('skills:missing-bundle:codex', `skills plugin missing in Codex: run codex plugin marketplace add ${skillsPin.repo}@v${skillsPin.version} && codex plugin add ${skillsPin.bundle}@${skillsPin.marketplace}`);
+    advise('skills:missing-bundle:codex', `skills plugin missing in Codex: run codex plugin marketplace add ${skillsPin.repo}@${skillsTag(skillsPin)} && codex plugin add ${skillsPin.bundle}@${skillsPin.marketplace}`);
   }
   const agyListed = agyPlugins();
   if (agyListed.some((p) => p['name'] === PLUGIN) && !agySkillsInstalled(skillsPin, agyListed)) {
-    advise('skills:missing-bundle:antigravity', `skills plugin missing in Antigravity: run ${agySkillsInstall(`v${skillsPin.version}`, skillsPin.repo)}`);
+    advise('skills:missing-bundle:antigravity', `skills plugin missing in Antigravity: run ${agySkillsInstall(skillsTag(skillsPin), skillsPin.repo)}`);
   }
   if (onPath('copilot') && !copilotSkillsInstalled(skillsPin)) {
-    advise('skills:missing-bundle:copilot', `skills plugin missing in Copilot CLI: run copilot plugin marketplace add ${skillsPin.repo} && copilot plugin install ${skillsPin.bundle}@${skillsPin.marketplace}`);
+    advise('skills:missing-bundle:copilot', `skills plugin missing in Copilot CLI: run copilot plugin marketplace add ${skillsPin.repo}#${skillsTag(skillsPin)} && copilot plugin install ${skillsPin.bundle}@${skillsPin.marketplace}`);
   }
 
   // A global skill is tracked when the skills CLI's lock file has an entry of its name.

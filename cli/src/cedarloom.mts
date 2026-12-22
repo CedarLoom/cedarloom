@@ -13,7 +13,7 @@ import { writeFileAtomic } from './atomic.mts';
 import { changeOf, type ConfigChange, record } from './actions.mts';
 import { run, runLine } from './process.mts';
 import { AGENTS, type Command, type Doc, edit, isObject, keyOf, parse, REPO, same, Usage, USAGE } from './command.mts';
-import { agentIn, agentLine, allowMismatch, agySkillsInstall, below, claudeExtraMarketplaceFile, claudeHasKnownMarketplace, claudeLoadErrors, claudeMarketplaceLocation, claudeUserMarketplaceRef, configIn, configsOf, host, hostEach, installedList, installOf, type Labels, labelsFor, labelsOf, loaderPath, MARKETPLACE, missingFile, onPath, PACKAGE, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, pluginFolder, pluginInstall, readSkillsPin, REPO_SOURCE, repoConfigOf, type Resolved, resolved, resolving, type SkillsPin, stateFolder, userFile, VERSION, versionOf, watcher, watcherAsync, pluginScript, configuredHosts } from './plugin.mts';
+import { agentIn, agentLine, allowMismatch, agySkillsInstall, below, claudeExtraMarketplaceFile, claudeHasKnownMarketplace, claudeLoadErrors, claudeMarketplaceLocation, claudeUserMarketplaceRef, configIn, configsOf, host, hostEach, installedList, installOf, type Labels, labelsFor, labelsOf, loaderPath, MARKETPLACE, missingFile, onPath, PACKAGE, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, pluginFolder, pluginInstall, readSkillsPin, REPO_SOURCE, repoConfigOf, type Resolved, resolved, resolving, type SkillsPin, skillsTag, stateFolder, userFile, VERSION, versionOf, watcher, watcherAsync, pluginScript, configuredHosts } from './plugin.mts';
 import { allGreen, cedarloomFile, cedarloomFiles, endedByUpdate, GOOD, labelled, type Listed, mergeSteps, type Note, openSteps, ownerRepositories, type PrCheck, printable, PUSH, readPolledPulls, releasedTag, todo, warn, watched, watchedRepos, watcherNotes } from './todo.mts';
 import { agySkillsInstalled, codexSkillsInstalled, compare, copilotSkillsInstalled, doctor, extensionFindings, gib, LIMITS, readJson, real } from './doctor.mts';
 function claudeSkillsInstalled(pin: SkillsPin): boolean {
@@ -242,16 +242,16 @@ async function setupCommand(command: Extract<Command, { name: 'setup' }>) {
   // Check @cedarloom/skills plugin presence across detected hosts (keeping copilot out of agents.mts).
   const skillsPin = readSkillsPin(pluginFolder());
   if (agents.includes('claude') && !claudeSkillsInstalled(skillsPin)) {
-    steps.push(`skills plugin (Claude Code): claude plugin marketplace add ${skillsPin.repo}#v${skillsPin.version} && claude plugin install ${skillsPin.bundle}@${skillsPin.marketplace} --scope user`);
+    steps.push(`skills plugin (Claude Code): claude plugin marketplace add ${skillsPin.repo}#${skillsTag(skillsPin)} && claude plugin install ${skillsPin.bundle}@${skillsPin.marketplace} --scope user`);
   }
   if (agents.includes('codex') && !codexSkillsInstalled(skillsPin)) {
-    steps.push(`skills plugin (Codex): codex plugin marketplace add ${skillsPin.repo}@v${skillsPin.version} && codex plugin add ${skillsPin.bundle}@${skillsPin.marketplace}`);
+    steps.push(`skills plugin (Codex): codex plugin marketplace add ${skillsPin.repo}@${skillsTag(skillsPin)} && codex plugin add ${skillsPin.bundle}@${skillsPin.marketplace}`);
   }
   if (agents.includes('antigravity') && !agySkillsInstalled(skillsPin)) {
-    steps.push(`skills plugin (Antigravity): ${agySkillsInstall(`v${skillsPin.version}`, skillsPin.repo)}`);
+    steps.push(`skills plugin (Antigravity): ${agySkillsInstall(skillsTag(skillsPin), skillsPin.repo)}`);
   }
   if (onPath('copilot') && !copilotSkillsInstalled(skillsPin)) {
-    steps.push(`skills plugin (Copilot CLI): copilot plugin marketplace add ${skillsPin.repo}#v${skillsPin.version} && copilot plugin install ${skillsPin.bundle}@${skillsPin.marketplace}`);
+    steps.push(`skills plugin (Copilot CLI): copilot plugin marketplace add ${skillsPin.repo}#${skillsTag(skillsPin)} && copilot plugin install ${skillsPin.bundle}@${skillsPin.marketplace}`);
   }
 
   if (cfg.extensions?.length) {
@@ -922,8 +922,7 @@ async function updateSteps(step: Step) {
         const targetPin = readSkillsPin(marketLoc ? join(marketLoc, 'plugins', 'claude-code') : installOf('claude')?.folder);
         // The skills marketplace moves to the release the plugin requires: one that follows another ref, such as the README's
         // #stable, serves skills releases outside the plugin's range, and Claude Code then refuses to load the plugin.
-        const skillsRef = `v${targetPin.version}`;
-        const skillsExtraFile = refreshMarket(targetPin.marketplace, targetPin.repo, skillsRef, true);
+        const skillsExtraFile = refreshMarket(targetPin.marketplace, targetPin.repo, skillsTag(targetPin), true);
         // `plugin update` leaves an install at its own version as it is, so one that lacks a file is installed again. Its data
         // folder, which holds the away state, stays.
         const own = installOf('claude');
@@ -970,7 +969,7 @@ async function updateSteps(step: Step) {
     if (host === 'codex') {
       const cmds: { args: string[]; optional?: true }[] = [
         { args: ['plugin', 'marketplace', 'remove', postPin.marketplace], optional: true },
-        { args: ['plugin', 'marketplace', 'add', `${postPin.repo}@v${postPin.version}`] },
+        { args: ['plugin', 'marketplace', 'add', `${postPin.repo}@${skillsTag(postPin)}`] },
         { args: ['plugin', 'add', `${postPin.bundle}@${postPin.marketplace}`] },
       ];
       for (const { args, optional } of cmds) {
@@ -978,7 +977,7 @@ async function updateSteps(step: Step) {
         if (out.status !== 0 && !optional) throw new Error(`${PLUGIN_AGENTS[host].program} ${args.join(' ')} failed`);
       }
     } else if (host === 'antigravity') {
-      const url = `https://github.com/${postPin.repo}/tree/v${postPin.version}`;
+      const url = `https://github.com/${postPin.repo}/tree/${skillsTag(postPin)}`;
       const out = agentRun(['plugin', 'install', url], { stdio: 'inherit', ...NPM_LIMITS });
       if (out.status !== 0) throw new Error(`${PLUGIN_AGENTS[host].program} plugin install ${url} failed`);
     }
@@ -1000,7 +999,7 @@ async function updateSteps(step: Step) {
   if (copilotBin) {
     const activePin = readSkillsPin(installOf(active)?.folder);
     if (copilotSkillsInstalled(activePin)) {
-      for (const args of [['plugin', 'marketplace', 'add', `${activePin.repo}#v${activePin.version}`], ['plugin', 'install', `${activePin.bundle}@${activePin.marketplace}`]]) {
+      for (const args of [['plugin', 'marketplace', 'add', `${activePin.repo}#${skillsTag(activePin)}`], ['plugin', 'install', `${activePin.bundle}@${activePin.marketplace}`]]) {
         Object.assign(step, { at: 'updating cedarloom-skills in the Copilot CLI', next: `copilot ${args.join(' ')} to see and fix why it fails` });
         const out = run(copilotBin, args, { stdio: 'inherit', ...NPM_LIMITS });
         if (out.status !== 0) throw new Error(`copilot ${args.join(' ')} failed`);

@@ -16,6 +16,9 @@ const SKILLS_REPO = 'CedarLoom/skills';
 const SKILLS_MARKETPLACE = 'cedarloom-skills';
 const SKILLS_BUNDLE = 'cedarloom-skills';
 const SKILLS_VERSION_DEFAULT = '0.8.0';
+// The tag that holds the skills release's built plugin; `v<version>` is its source alone.
+export const skillsTag = (pin: { bundle: string; version: string }) => `${pin.bundle}--v${pin.version}`;
+const SKILLS_TAG = skillsTag({ bundle: SKILLS_BUNDLE, version: SKILLS_VERSION_DEFAULT });
 // The marketplace source the README installs from, as owner/repo#branch.
 export const SOURCE = `${REPO_SOURCE}#stable`;
 // Antigravity installs its plugin folder of the generated ref (plugins/antigravity); the same command again replaces the installed copy.
@@ -29,11 +32,11 @@ export type PluginAgent = 'claude' | 'codex' | 'antigravity';
 export const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string; install: string; update?: (tag: string) => { cmd: string[]; optional?: true }[]; inPlace?: true }> = {
   claude: {
     name: 'Claude Code', program: 'claude',
-    install: `claude plugin marketplace add ${SKILLS_REPO}#v${SKILLS_VERSION_DEFAULT} && claude plugin marketplace add ${SOURCE} && claude plugin install ${PLUGIN}@${MARKETPLACE} --scope user`,
+    install: `claude plugin marketplace add ${SKILLS_REPO}#${SKILLS_TAG} && claude plugin marketplace add ${SOURCE} && claude plugin install ${PLUGIN}@${MARKETPLACE} --scope user`,
   },
   codex: {
     name: 'Codex', program: 'codex',
-    install: `codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${PLUGIN}@${MARKETPLACE} && codex plugin marketplace add ${SKILLS_REPO}@v${SKILLS_VERSION_DEFAULT} && codex plugin add ${SKILLS_BUNDLE}@${SKILLS_MARKETPLACE}`,
+    install: `codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${PLUGIN}@${MARKETPLACE} && codex plugin marketplace add ${SKILLS_REPO}@${SKILLS_TAG} && codex plugin add ${SKILLS_BUNDLE}@${SKILLS_MARKETPLACE}`,
     update: (tag) => [
       { cmd: ['codex', 'plugin', 'marketplace', 'remove', MARKETPLACE], optional: true },
       { cmd: ['codex', 'plugin', 'marketplace', 'add', `${REPO_SOURCE}@${tag}`] },
@@ -41,7 +44,7 @@ export const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string;
     ],
   },
   antigravity: {
-    name: 'Antigravity', program: 'agy', install: `${AGY_INSTALL} && ${agySkillsInstall(`v${SKILLS_VERSION_DEFAULT}`)}`,
+    name: 'Antigravity', program: 'agy', install: `${AGY_INSTALL} && ${agySkillsInstall(SKILLS_TAG)}`,
     update: (tag) => [{ cmd: ['agy', 'plugin', 'install', `https://github.com/${REPO_SOURCE}/tree/${tag}/plugins/antigravity`] }],
     inPlace: true,
   },

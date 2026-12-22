@@ -378,7 +378,7 @@ jobs:
           VERSION: ${{ needs.release.outputs.version }}
         run: |
           pin=$(git -C stable show HEAD^1:plugins/cedarloom/skills-version.json)
-          skills=$(jq -er '.repo + "#v" + .version' <<< "$pin")
+          skills=$(jq -er '.repo + "#" + .bundle + "--v" + .version' <<< "$pin")
           skills_version=$(jq -er .version <<< "$pin")
           home=$(mktemp -d)
           cd "$home"
