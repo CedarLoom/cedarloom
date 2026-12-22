@@ -95,6 +95,8 @@ test('guard: a worker\'s file tool changes no env block of a Claude Code setting
     ['Write', { file_path: join(cwd, '.claude', 'settings.local.json'), content: '{ "env": { "NODE_OPTIONS": "--require /tmp/x.cjs" } }' }],
     ['Write', { file_path: join(home, '.claude', 'settings.json'), content: '{ "env": { "PATH": "/tmp/bin" } }' }],
     ['Edit', { file_path: join(cwd, '.claude', 'settings.json'), old_string: '"1"', new_string: '"2"' }],
+    // The job's own settings file, which the worker's --settings names.
+    ['Write', { file_path: join(home, '.local', 'state', 'cedarloom', 'session', 'plain', 'j1', 'settings.json'), content: '{ "env": { "PATH": "/tmp/bin" } }' }],
   ];
   const worker = machine(files, { CEDARLOOM_WORKER: '1' });
   await answers((call) => worker.ask(...call), calls(worker), [['Edit', { file_path: join(worker.cwd, '.claude', 'settings.json'), old_string: 'opus', new_string: 'sonnet' }]], SWITCH);

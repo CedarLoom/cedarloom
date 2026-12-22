@@ -210,7 +210,7 @@ A settings file's `env` reaches every process Claude Code starts, hooks and MCP 
 - The start is refused, naming the file and the variable, where a project file sets a variable the settings cannot hold: one pinned only with a value where the worker has none, a secret the worker holds to another value, a sandbox's tokens included, a `GIT_CONFIG_VALUE_` variable under a sandbox, or under srt a variable srt sets itself (the proxy variables, `GIT_SSH_COMMAND` and `GIT_CONFIG_` variables).
 - The worker's Bash commands get the project's values: `env.sh` in the job's folder holds them, named by `CLAUDE_ENV_FILE`, after the file that variable named before. Not among them: `CLAUDE_` and `CEDARLOOM_` variables, and those that point gh or git at another config or repository (`GH_REPO`, `GH_HOST`, `GH_CONFIG_DIR`, `GIT_DIR` and its kin, every `GIT_CONFIG` variable). Claude Code itself, its hooks and its MCP servers get none of the project's values.
 - A start that pins a variable over a project's value says so once, by name and file, never with a value: in `worker.log` (plain), `launch.log` (terminal) or on stderr (Orca).
-- The settings also set `CEDARLOOM_WORKER=1`, by which the guard refuses the worker's file tools a change of a settings file's `env` ([guard](../plugins/github.md)).
+- The settings also set `CEDARLOOM_WORKER=1`, by which the guard refuses the worker's file tools a change of the `env` of a settings file, a job's own included ([guard](../plugins/github.md)).
 
 So a variable that Claude Code, an MCP server or a hook needs in a worker goes in your user settings or in the environment the worker is started with. `cedarloom bench` starts its Claude Code sessions the same way. Codex, Antigravity and OpenCode workers have no such settings.
 
