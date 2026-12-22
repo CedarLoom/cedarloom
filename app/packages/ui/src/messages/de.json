@@ -3156,7 +3156,6 @@
       " kostete den Score Punkte; das Warten auf Sie und auf CI zählt nicht."
     ],
     "ui.tasks.counted": [["merged"], " gemergt, ", ["failed"], " fehlgeschlagen"],
-    "ui.tasks.deleted": ["Gelöschtes Konto"],
     "ui.tasks.duration": [["unit", "select", { "minutes": [["amount"], " Min."], "other": [["amount"], " Std."] }]],
     "ui.tasks.filter": [
       [
@@ -3176,7 +3175,7 @@
           "agent": ["Agent"],
           "risk": ["Risiko"],
           "priority": ["Priorität"],
-          "flow": ["Ablauf"],
+          "flow": ["Flow"],
           "other": [["filter"]]
         }
       ]
@@ -3188,6 +3187,7 @@
     "ui.tasks.idle": [["time"], " untätig"],
     "ui.tasks.link": [["kind", "select", { "issue": ["Issue ", ["item"]], "other": ["Pull Request ", ["item"]] }]],
     "ui.tasks.more": [["count", "plural", { "0": ["Weitere Filter"], "other": ["Weitere Filter (", "#", ")"] }]],
+    "ui.tasks.no-author": ["Kein Konto genannt"],
     "ui.tasks.none": ["keine"],
     "ui.tasks.option": [["value"], " (", ["count"], ")"],
     "ui.tasks.outcome": [

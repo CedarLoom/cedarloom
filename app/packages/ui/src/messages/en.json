@@ -2958,7 +2958,6 @@
       " cost the score its points; waiting for you and for CI counts for nothing."
     ],
     "ui.tasks.counted": [["merged"], " merged, ", ["failed"], " failed"],
-    "ui.tasks.deleted": ["Deleted account"],
     "ui.tasks.duration": [["unit", "select", { "minutes": [["amount"], " min"], "other": [["amount"], " h"] }]],
     "ui.tasks.filter": [
       [
@@ -2990,6 +2989,7 @@
     "ui.tasks.idle": ["Idle for ", ["time"]],
     "ui.tasks.link": [["kind", "select", { "issue": ["Issue ", ["item"]], "other": ["Pull request ", ["item"]] }]],
     "ui.tasks.more": [["count", "plural", { "0": ["More filters"], "other": ["More filters (", "#", ")"] }]],
+    "ui.tasks.no-author": ["No account named"],
     "ui.tasks.none": ["none"],
     "ui.tasks.option": [["value"], " (", ["count"], ")"],
     "ui.tasks.outcome": [

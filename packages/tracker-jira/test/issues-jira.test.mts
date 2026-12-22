@@ -289,7 +289,7 @@ test('jira origins: one search, an app account marked; a search refused for an u
   const issue = (n: number, creator: object) => ({ id: String(n), key: `PROJ-${n}`, fields: { summary: 'A', description: 'B', creator, labels: ['cl:p1'] } });
   const person = issue(1, { emailAddress: 'ada@example.com', accountType: 'atlassian' });
   const shown = { title: 'A', author: 'ada@example.com', association: 'NONE', bot: false, labels: ['cl:p1'], body: 'B' };
-  const found = [...jiraIssues(replay([reply(200, { issues: [person, issue(2, { displayName: 'Automation', accountType: 'app' })], isLast: true })]).run).origins('PROJ', [1, 2])];
+  const found = [...jiraIssues(replay([reply(200, { issues: [person, issue(2, { displayName: 'Automation', accountType: 'app' }), { ...person, key: 'OPS-1', fields: { ...person.fields, summary: 'Moved' } }], isLast: true })]).run).origins('PROJ', [1, 2])];
   assert.deepEqual([found[0], found[1]![1].bot], [[1, shown], true]);
   const refused = replay([reply(400, { errorMessages: ['An issue with key PROJ-9 does not exist'] }), reply(200, person), reply(404, {})]);
   assert.deepEqual([...jiraIssues(refused.run).origins('PROJ', [1, 9])], [[1, shown]]);

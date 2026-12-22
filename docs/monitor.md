@@ -182,11 +182,11 @@ Who created a task, and what its tracker says of it. Each poll reads the title, 
 - `author`: the login, `null` for a deleted account or one the tracker names nothing of;
 - `authorGroup`: `bot` for an app or bot account, `team` for an author whose comments the watcher trusts (`trustedAuthors`, an owner, or an account with write access: the rule of [`trustedAuthors`](watcher/config.md)), else `outside`. An issue of an outside tracker counts as `team` only through `trustedAuthors` or as its owner;
 - `risk`: the class its `Risk:` line or its risk label names, the higher of both;
-- `priority`: `p0` to `p3` from its priority label.
+- `priority`: from its priority label, such as `p1`.
 
 A task read keeps what the read found: a title or label changed later is not read again. A task whose read failed, or that its tracker no longer holds, stays unknown and is read again after an hour. The entry goes when retention removes the task's events.
 
-A poll makes at most 5 reads of up to 50 issues, newest tasks first, and asks for the access of at most 50 authors; a pull request the poll listed takes no read. So 1,000 old tasks of one GitHub repository fill over 4 polls in 20 reads, one more per member who wrote one, and one per poll for the repository's config. Gitea and Forgejo have no such batch read: they take one request per issue, 5 per poll. The [provider table](providers/matrix.md) names what each tracker cannot tell.
+A poll makes at most 5 reads of up to 50 issues, newest tasks first, and asks for the access of at most 20 authors, whose answer holds for an hour; a pull request the poll listed takes no read, but on Gitea and Forgejo. An access read is one request on GitHub; on Azure DevOps it reads each team of the project. So 1,000 old tasks of one GitHub repository fill over 4 polls in 20 reads, one more per member who wrote one and hour, and one per poll for the repository's config. Gitea and Forgejo have no such batch read: they take one request per issue, 5 per poll. The [provider table](providers/matrix.md) names what each tracker cannot tell.
 
 ### Task filters
 

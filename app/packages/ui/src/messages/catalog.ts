@@ -804,7 +804,6 @@ export const MESSAGE_IDS = [
   'ui.tasks.clear',
   'ui.tasks.costs',
   'ui.tasks.counted',
-  'ui.tasks.deleted',
   'ui.tasks.duration',
   'ui.tasks.filter',
   'ui.tasks.gone',
@@ -812,6 +811,7 @@ export const MESSAGE_IDS = [
   'ui.tasks.idle',
   'ui.tasks.link',
   'ui.tasks.more',
+  'ui.tasks.no-author',
   'ui.tasks.none',
   'ui.tasks.option',
   'ui.tasks.outcome',
@@ -1782,7 +1782,6 @@ export interface MessagePlaceholders {
   'ui.tasks.clear': never;
   'ui.tasks.costs': 'phases';
   'ui.tasks.counted': 'failed' | 'merged';
-  'ui.tasks.deleted': never;
   'ui.tasks.duration': 'amount' | 'unit';
   'ui.tasks.filter': 'filter';
   'ui.tasks.gone': never;
@@ -1790,6 +1789,7 @@ export interface MessagePlaceholders {
   'ui.tasks.idle': 'time';
   'ui.tasks.link': 'item' | 'kind';
   'ui.tasks.more': 'count';
+  'ui.tasks.no-author': never;
   'ui.tasks.none': never;
   'ui.tasks.option': 'count' | 'value';
   'ui.tasks.outcome': 'key' | 'outcome';

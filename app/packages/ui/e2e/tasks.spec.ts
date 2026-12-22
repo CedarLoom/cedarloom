@@ -124,7 +124,7 @@ for (const width of [1280, 390]) {
     await expect(listed.getByRole('row', { name: /acme\/site#7/ })).toContainText(
       'Export hangs on an empty pageritaOutside',
     );
-    await expect(listed.getByRole('row', { name: /acme\/site#11/ })).toContainText('Deleted accountOutside');
+    await expect(listed.getByRole('row', { name: /acme\/site#11/ })).toContainText('No account namedOutside');
     await page.setViewportSize({ width, height: 844 });
     // The parts under the filters, down to the last above the list.
     // Each from the first filter, as a click may scroll the page.

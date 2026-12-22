@@ -5,6 +5,7 @@ import { issueRisk } from '@cedarloom/config/flow';
 import { ISSUE_PROVIDERS, type Origin } from '@cedarloom/contracts/tracker';
 import { budget } from '@cedarloom/providers/registry';
 import { authorLogin, trusts, writers } from '@cedarloom/shared/precheck';
+import { rankOf, RISKS } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import type { AuthorGroup, Task, TaskOrigin } from '@cedarloom/shared/task-record';
 import { committedConfig, HOUR, labelsOf, message, namesOf, note, type Poll, repositoryOf, TASKS, trackerOf, writeJson } from '../common.mts';
@@ -15,19 +16,24 @@ import { fold, originKey, originsFile, read, readOrigins } from '../tasks.mts';
 // GitHub repository take 20 reads over 4 polls, and one more request per member who wrote one.
 const READS = 5;
 const BATCH = 50;
-const LOOKUPS = 50;
+const LOOKUPS = 20;
 const NAMED_RISK = /\bRisk\W{0,6}(?:routine|elevated|critical)\b/i;
 
 // This poll asked for the access of LOOKUPS logins: the record waits for the next one.
 class Enough extends Error {}
 
 type Missing = { key: string; repo: string; home: string; number: number; issue: boolean };
-// When a record whose read failed, or that its tracker does not hold, is read again; and whose write access is known, per repository.
+// When a record whose read failed, or that its tracker does not hold, is read again; and whose write access is known, per repository, until
+// it is asked again, as access granted or taken since must count for the next record.
 const later = new Map<string, number>();
 const access = new Map<string, ReturnType<typeof writers>>();
-// tasks.jsonl as the last fill that left nothing to do found it: an unchanged file has no new task.
-let settled = '';
+let accessUntil = 0;
+// tasks.jsonl as the last fill found it, and when a record it left is due: until then an unchanged file has nothing to read.
+let settled = { file: '', due: 0 };
 let lookups = 0;
+
+// The bot user GitLab makes for an access token, whose merge request names no bot mark.
+const tokenBot = (repo: string, login: string | undefined) => namesOf(repo).repository === 'gitlab' && /^(project|group)_\d+_bot/.test(login ?? '');
 
 function groupOf(poll: Poll, { repo, home, issue }: Missing, o: Origin): AuthorGroup {
   if (o.bot || authorLogin(o.author).endsWith('[bot]')) return 'bot';
@@ -48,7 +54,7 @@ function originOf(poll: Poll, m: Missing, o: Origin): TaskOrigin {
   // A pull request's body is no spec: its Risk section rates the merge.
   const named = m.issue && NAMED_RISK.test(o.body) ? issueRisk(o.body) : null;
   const prefix = `${labelsOf(m.home).risk}:`.toLowerCase();
-  const labelled = o.labels.some((l) => l.toLowerCase().startsWith(prefix));
+  const labelled = o.labels.some((l) => l.toLowerCase().startsWith(prefix) && rankOf(l.toLowerCase().slice(prefix.length), RISKS) >= 0);
   const authorGroup = groupOf(poll, m, o);
   return {
     title: o.title.replace(/\p{C}/gu, ' ').slice(0, 300),
@@ -74,7 +80,7 @@ function readsOf(missing: Missing[]): { of: Missing[]; read: () => Map<number, O
       read: () => {
         if (batch) return trackerOf(home).origins(home, [...new Set(of.map((m) => m.number))]);
         const pr = repositoryOf(repo).pullRequest(repo, of[0]!.number);
-        return new Map([[pr.number, { title: pr.title, author: pr.author?.login || null, association: null, bot: false, labels: pr.labels.map((l) => l.name), body: pr.body }]]);
+        return new Map([[pr.number, { title: pr.title, author: pr.author?.login || null, association: null, bot: tokenBot(repo, pr.author?.login), labels: pr.labels.map((l) => l.name), body: pr.body }]]);
       },
     }));
   });
@@ -85,7 +91,8 @@ function readsOf(missing: Missing[]): { of: Missing[]; read: () => Map<number, O
 export function fillOrigins(poll: Poll, now = Date.now()) {
   const stat = statSync(TASKS, { throwIfNoEntry: false });
   const file = `${stat?.mtimeMs} ${stat?.size}`;
-  if (!stat || file === settled) return;
+  if (!stat || (file === settled.file && now < settled.due)) return;
+  if (now >= accessUntil) { access.clear(); accessUntil = now + HOUR; }
   const tasks = new Map(fold(read(TASKS)).toSorted((a, b) => b.start.localeCompare(a.start)).flatMap((t) => { const key = originKey(t); return key === null ? [] : [[key, t] as const]; }));
   const before = readOrigins();
   const origins = Object.fromEntries(Object.entries(before).filter(([key]) => tasks.has(key)));
@@ -104,8 +111,9 @@ export function fillOrigins(poll: Poll, now = Date.now()) {
   const unlisted = missing.filter((m) => (later.get(m.key) ?? 0) <= now).filter((m) => {
     // A repository whose config cannot be read names no provider.
     try { namesOf(m.repo); namesOf(m.home); } catch (e) { unread([m], e); return false; }
-    const pr = m.issue ? undefined : poll.pulls.get(m.repo.toLowerCase())?.prs.find((p) => p.number === m.number);
-    if (pr) keep(m, { title: pr.title, author: pr.author?.login || null, association: null, bot: false, labels: pr.labels.map((l) => l.name), body: '' });
+    // Gitea and Forgejo mark a bot in the batch read alone.
+    const pr = m.issue || ['gitea', 'forgejo'].includes(namesOf(m.repo).repository) ? undefined : poll.pulls.get(m.repo.toLowerCase())?.prs.find((p) => p.number === m.number);
+    if (pr) keep(m, { title: pr.title, author: pr.author?.login || null, association: null, bot: tokenBot(m.repo, pr.author?.login), labels: pr.labels.map((l) => l.name), body: '' });
     return !pr;
   });
   for (const r of readsOf(unlisted).slice(0, READS)) {
@@ -115,5 +123,5 @@ export function fillOrigins(poll: Poll, now = Date.now()) {
     for (const m of r.of) keep(m, found.get(m.number));
   }
   if (changed) writeJson(originsFile(), origins);
-  if (missing.every((m) => Object.hasOwn(origins, m.key))) settled = file;
+  settled = { file, due: Math.min(...missing.filter((m) => !Object.hasOwn(origins, m.key)).map((m) => later.get(m.key) ?? 0)) };
 }

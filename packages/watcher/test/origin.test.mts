@@ -55,14 +55,14 @@ test('origin: the title, author, author group, risk and priority of each task, o
   record([1, 2, 3, 4, 5, 6, 7, 8].map((n) => queued('o/r', n)).concat(queued('o/r', null, 9), queued('o/r', null, 10)));
   const items = {
     1: item('Name the files', 'MEMBER', user('Ada'), ['cl:p3', 'cl:p1'], '**Risk:** routine, was elevated\nRisk: elevated'),
-    2: item('Export hangs', 'CONTRIBUTOR', user('rita')),
+    2: item('Export hangs', 'CONTRIBUTOR', user('rita'), ['cl:risk:high']),
     // An app is a bot though trustedAuthors names it.
     3: item('Bump the runner', 'NONE', { __typename: 'Bot', login: 'helper' }),
     4: item('Left behind', 'NONE', null),
     // A member of the organization with the Read role only.
     5: item('Fix a typo', 'MEMBER', user('reader')),
     6: item('Add a theme', 'NONE', user('Friend')),
-    7: item('Speed up', 'OWNER', user('own'), ['cl:risk:critical']),
+    7: item('Speed up', 'OWNER', user('own'), ['cl:risk:critical', 'cl:risk:high']),
     10: item('A change', 'CONTRIBUTOR', user('rita'), [], '## Merge risk\n\nRisk: critical'),
   };
   writeFileSync(hub, JSON.stringify({ access: { Ada: 'write' }, items }));
@@ -90,6 +90,11 @@ test('origin: the title, author, author group, risk and priority of each task, o
   assert.deepEqual(shown()[7], [8, 'Late', 'own', 'team', null, null]);
   // Every task has its origin: no poll reads any again.
   assert.deepEqual(fill(now + 5 * HOUR), []);
+  // Access granted since counts for the next issue of that author.
+  record([queued('o/r', 11)]);
+  writeFileSync(hub, JSON.stringify({ access: { reader: 'write' }, items: { 11: item('Now a writer', 'MEMBER', user('reader')) } }));
+  fill(now + 6 * HOUR);
+  assert.deepEqual(shown(), [[11, 'Now a writer', 'reader', 'team', null, null]]);
 });
 
 test('origin: 1,000 old records fill over bounded polls in few requests, and a failed read leaves the rest as they are', (t) => {

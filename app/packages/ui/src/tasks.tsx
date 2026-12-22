@@ -52,12 +52,12 @@ const TaskTiles = ({ tasks }: { tasks: readonly Task[] }): ReactNode => {
   );
 };
 
-// Who created a task and their group; an account the tracker names no more shows as deleted.
+// Who created a task and their group; none is named for a deleted account or an integration.
 const Author = ({ task: { author, authorGroup } }: { task: Task }): ReactNode => {
   if (authorGroup === null) return valueText('created-by', 'unknown');
   return (
     <Stack gap={0}>
-      {author ?? text('ui.tasks.deleted')}
+      {author ?? text('ui.tasks.no-author')}
       <Text size="xs" c="dimmed">
         {text('ui.tasks.group', { group: authorGroup })}
       </Text>
@@ -107,6 +107,7 @@ const Dashboard = ({ tasks, templates }: { tasks: Task[]; templates: ReactNode }
   const [now] = useState(Date.now);
   const search = useSearch({ from: '/tasks' });
   const { period = 'all', order = 'newest', ...picks } = search;
+  const visit = useLocation({ select: ({ state }) => state['__TSR_index'] });
   const navigate = useNavigate();
   const { history } = useRouter();
   // The task left for the list: its button takes the focus back, until a filter changes.
@@ -124,7 +125,9 @@ const Dashboard = ({ tasks, templates }: { tasks: Task[]; templates: ReactNode }
   const leftAt = ordered.findIndex((task) => taskKey(task) === left);
   return (
     <Stack>
+      {/* Another visit of the page starts from its address, not from what was typed. */}
       <TaskFilters
+        key={visit}
         tasks={tasks}
         shown={listed.length}
         search={search}

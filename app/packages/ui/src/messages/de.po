@@ -536,8 +536,8 @@ msgid "ui.tasks.group"
 msgstr "{group, select, team {Team} outside {Extern} other {Bot}}"
 
 #. js-lingui-explicit-id
-msgid "ui.tasks.deleted"
-msgstr "Gelöschtes Konto"
+msgid "ui.tasks.no-author"
+msgstr "Kein Konto genannt"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.search"
