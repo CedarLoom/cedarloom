@@ -1,6 +1,6 @@
 // Reads the edits of a GitHub issue's or pull request's text a command makes: the new text from the call, the old one from GitHub, which keeps
 // it. The guard logs what changes; an issue edit whose texts this cannot read, and one that names a lower risk class, stays refused.
-import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { removalOkFor } from '../../core/config.mts';
 import { ownersRead } from '../../core/guard-calls.mts';
@@ -38,12 +38,20 @@ function worded(word: string, shell: Shell): string | null {
 // The programs that may stand beside an edit from a file, each run as its first word says.
 const DIRECT = new Set(['gh', 'curl', 'cat', 'echo', 'printf', 'cd', 'pushd', 'popd', 'true', 'false', 'test', '[', '[[', 'ls', 'head', 'tail', 'wc', 'grep', 'rg', 'jq', 'diff', 'git', 'sleep', 'export', 'set']);
 const LOOP = new Set(['for', 'do', 'done', 'if', 'then', 'else', 'fi']);
+// A path that leaves a folder it entered: through a link, it leads elsewhere than its text says.
+const LEAVES = /(?:^|\/)(?!\.\.?\/)[^/]+\/+(?:\.\/+)*\.\.(?:\/|$)/;
 // The same file has the same place: its real folder and its name, or the file itself where a link leads to it.
 function places(path: string): string[] {
   const found = [resolve(path)];
   try { found.push(join(realpathSync(dirname(path)), basename(path)).toLowerCase()); } catch { /* no such folder yet */ }
   try { const { dev, ino } = statSync(path); found.push(`${dev}:${ino}`); } catch { /* no such file yet */ }
   return found;
+}
+
+// What a regular file holds; a pipe or a device gives null and is not waited for.
+function contents(file: string): string | null {
+  const fd = openSync(file, constants.O_RDONLY | constants.O_NONBLOCK);
+  try { return fstatSync(fd).isFile() ? readFileSync(fd, 'utf8') : null; } finally { closeSync(fd); }
 }
 
 // The text a file holds when the edit reads it, or null where this cannot tell: the rows the command itself surely put in it before with
@@ -58,15 +66,15 @@ function filed(path: string, { command, calls, reads, cwd }: Shell): string | nu
   const moves = statements.filter((s) => ['cd', 'pushd', 'popd'].includes(s.words[0] ?? ''));
   const to = moves[0]?.words[1] ?? '';
   const moved = moves.length === 1 && moves[0] === statements[0] && moves[0]!.words.length === 2 && /^[^-$`~*?][^$`~*?]*$/.test(to) && statements.slice(1).every((s) => s.before.has(0)) && enter(to);
-  const at = (p: string | null) => (p !== null && !/[$`~*?]/.test(p) && (isAbsolute(p) || !moves.length || moved) ? resolve(cwd, moved ? to : '', p) : null);
+  const at = (p: string | null) => (p !== null && !/[$`~*?]/.test(p) && !LEAVES.test(moved && !isAbsolute(p) ? `${to}/${p}` : p) && (isAbsolute(p) || !moves.length || moved) ? resolve(cwd, moved ? to : '', p) : null);
   const file = at(path);
   const written = statements.flatMap((s, n) => s.redirects.filter((r) => r.op.includes('>') && r.to !== '/dev/null' && !(r.op === '>&' && /^(?:\d+|-)$/.test(r.to ?? ''))).map((r) => ({ s, n, op: r.op, to: at(r.to) })));
   if (file === null || written.some((w) => w.to === null)) return null;
   const own = places(file);
   const here = written.filter((w) => places(w.to!).some((p) => own.includes(p)));
-  if (!here.length) return statSync(file).isFile() ? readFileSync(file, 'utf8') : null;
+  if (!here.length) return contents(file);
   const [{ s, n, op }] = here as [(typeof here)[0]];
-  const doc = s.redirects.find((r) => r.doc)?.doc;
+  const doc = s.redirects.every((r) => r.fd === '') ? s.redirects.find((r) => r.doc)?.doc : undefined;
   const after = statements.every((o) => o === s || o.before.has(n) || !o.words.some((w) => w === null || w.includes(basename(file))));
   return here.length === 1 && op === '>' && doc && !doc.strip && s.words.length === 1 && s.words[0] === 'cat' && s.redirects.length === 2 && after ? rows(doc.quoted, doc.body) : null;
 }

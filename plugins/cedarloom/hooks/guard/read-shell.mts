@@ -13,7 +13,7 @@ export type Piece = string | Ref | null;
 // words. braced: it holds a { the shell may expand.
 export type Word = { from: number; to: number; pieces: Piece[]; bare: string; quoted: boolean; splits: boolean; braced: boolean };
 type Doc = { delimiter: string; strip: boolean; quoted: boolean; body: string; from: number };
-type Redirect = { op: string; to: string | null; doc?: Doc };
+type Redirect = { fd: string; op: string; to: string | null; doc?: Doc };
 // A simple command: args, its words; words, their texts without quotes, null where the shell fills one in; before: the statements that
 // surely ran before it.
 type Statement = { args: Word[]; words: (string | null)[]; redirects: Redirect[]; before: Set<number> };
@@ -36,7 +36,9 @@ export const NAMED = new Set(('- . : [ [[ ]] { } ! alarm alias always autoload b
   + 'return sched select set setopt shift shopt source stop strftime suspend syserror sysopen sysread sysseek syswrite test then time times trap true ttyctl type typeset ulimit umask unalias unfunction unhash unlimit unset unsetopt until '
   + 'vared vmap vpath wait whence where which while zcompile zformat zle zmodload zparseopts zregexparse zselect zstat zstyle zsystem ztie zuntie').split(' '));
 // Those that set nothing, whatever their words are.
-const SETS_NOTHING = new Set([':', '[', 'break', 'continue', 'echo', 'exit', 'false', 'jobs', 'kill', 'pwd', 'return', 'test', 'true', 'type', 'umask', 'which']);
+const SETS_NOTHING = new Set([':', '[', 'break', 'continue', 'echo', 'exit', 'false', 'kill', 'pwd', 'return', 'test', 'true', 'type', 'umask', 'which']);
+// A test's operators between two values.
+const BINARY = /^(?:==?|!=|-(?:eq|ne|lt|le|gt|ge|nt|ot|ef|a|o))$/;
 // Variables a shell sets by itself or reads in a form of its own: what the command gives one says nothing about what it holds later.
 const SHELLS_OWN = new Set(('_ aliases argv builtins cdpath commands dirstack fignore fpath funcstack functions histchars history historywords jobdirs jobstates jobtexts keymaps mailpath manpath match mbegin mend module_path modules nameddirs options '
   + 'parameters patchars path pipestatus prompt psvar reply reswords saliases galiases signals status termcap terminfo userdirs usergroups watch widgets zsh_eval_context zsh_scheduled_events '
@@ -270,6 +272,7 @@ export function readShell(command: string, folder: (to: string) => boolean = () 
     let block = false;
     let test = false;
     let timed = false;
+    let negated = false;
     const statement: Statement = { args: words, words: [], redirects, before: new Set([...allRan()].filter((k) => !k.startsWith('$')).map(Number)) };
     const finish = (op: string) => {
       const names: string[] = [];
@@ -277,14 +280,14 @@ export function readShell(command: string, folder: (to: string) => boolean = () 
       if (test) unread();
       if (block && (words.length || given.length)) unread();
       if (words.length) names.push(...run(words, given.map((g) => g.name)));
-      else for (const { name, value } of given) { set(name, value); names.push(`$${name}`); }
+      else for (const { name, value } of given) { set(name, value); if (!redirects.length) names.push(`$${name}`); }
       if (words.length || redirects.length) {
         statement.words = words.map(textOf);
         reading.statements.push(statement);
         names.push(String(reading.statements.length - 1));
       }
       const [name, to] = statement.words;
-      const sure = name === 'cd' && words.length === 2 && reading.statements[0] === statement && !redirects.length && !reading.sets.has('HOME') && typeof to === 'string' && (words[1]!.bare === to || !to.startsWith('~')) && folder(to);
+      const sure = !negated && name === 'cd' && words.length === 2 && reading.statements[0] === statement && !redirects.length && !reading.sets.has('HOME') && typeof to === 'string' && (words[1]!.bare === to || !to.startsWith('~')) && folder(to);
       return { op, pipe, names, compound: block, sure };
     };
     for (;;) {
@@ -306,8 +309,8 @@ export function readShell(command: string, folder: (to: string) => boolean = () 
           if (text === null || !/^[\w.-]+$/.test(text) || to.pieces.length !== 1) return unread();
           const doc: Doc = { delimiter: text, strip: op === '<<-', quoted: to.quoted, body: '', from: 0 };
           docs.push(doc);
-          redirects.push({ op: '<<', to: null, doc });
-        } else redirects.push({ op, to: text });
+          redirects.push({ fd: arrow[1] ?? '', op: '<<', to: null, doc });
+        } else redirects.push({ fd: arrow[1] ?? '', op, to: text });
         continue;
       }
       const op = /^(?:&&|\|\||\|&|[;&|\n)])/.exec(command.slice(i))?.[0] ?? (tick && c === '`' ? c : undefined);
@@ -330,11 +333,11 @@ export function readShell(command: string, folder: (to: string) => boolean = () 
       const w = word() ?? unread();
       if (w.braced && /[<>]/.test(command[i] ?? '')) unread();
       const text = textOf(w);
-      if (test) { if (text === ']]') { test = false; words.push(w); } else if (text === null ? w.pieces.some((p) => typeof p === 'string' && p.includes('=')) : /[\w\]]=|^-(?:eq|ne|lt|le|gt|ge|v|t)$/.test(text)) unread(); continue; }
+      if (test) { if (text === ']]' && !w.quoted) { test = false; words.push(w); } else if (text === null ? w.pieces.some((p) => typeof p === 'string' && p.includes('=')) : /[\w\]]=|^-(?:eq|ne|lt|le|gt|ge|v|t)$/.test(text)) unread(); continue; }
       if (block) unread();
       if (!words.length) {
         if (!w.quoted && !given.length && text !== null) {
-          if (text === '!') continue;
+          if (text === '!') { negated = true; continue; }
           // time is a program of its own in some shells.
           if (text === 'time') { timed = true; continue; }
           const last = frames.at(-1)!;
@@ -400,8 +403,8 @@ export function readShell(command: string, folder: (to: string) => boolean = () 
     // A name the shell may expand to another, a folder zsh may enter, or an option of the word before it.
     if (!/^(?:[:[]|\[\[|(?!-)[\w@%+,.~-]*\w)$/.test(name) && !/\/[^/]*[^/.]$/.test(name)) unread();
     if (!NAMED.has(name) || name === '[[') return [];
-    // zsh reads a sum in the number these take, and [ -v ] one in the name's brackets.
-    if (SETS_NOTHING.has(name)) return (/^(?:break|continue|exit|return)$/.test(name) ? texts.every((t) => /^\d+$/.test(t ?? '')) : !texts.some((t) => t === '-t' || t === '-v') || name === 'echo') ? [] : unread();
+    // zsh reads a sum in the number these take, and a test one behind -t and -v, which a variable may hold.
+    if (SETS_NOTHING.has(name)) return (/^(?:break|continue|exit|return)$/.test(name) ? texts.every((t) => /^\d+$/.test(t ?? '')) : !/^(?:\[|test)$/.test(name) || texts.every((t, k) => (t === null ? k + (name === '[' ? 2 : 1) >= texts.length || BINARY.test(texts[k + 1] ?? '') : t !== '-t' && t !== '-v'))) ? [] : unread();
     if (args.some((w) => w.braced)) unread();
     const own = (n: string) => (NAME.test(n) ? n : unread());
     if (name === 'command' || name === 'exec') {

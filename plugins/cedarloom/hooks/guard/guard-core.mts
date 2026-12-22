@@ -5,6 +5,7 @@
 // CLI's, and the HTTP clients' (http.mts, az rest too) for requests to a provider's API host. It refuses only what it recognizes; a
 // command it cannot read within its budget, and any error of its own, it refuses (agents block on its failure too). A config that
 // cannot load fails closed: the guard runs as if on, lets no dispatch through and says why. It stops a mistaken session, not one that works around it. Off while the feature guard is off.
+import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { hookConfig } from '../../core/hook-config.mts';
 import { type Guarded, ownerSetting, readyClass } from '../../core/config.mts';
@@ -112,10 +113,15 @@ const SAFE = new Set(['cat', 'tee', 'gh', 'git', 'jq', 'node', 'python', 'python
 // command itself may have put there: with a redirection, or a call before it that may write and names it, a folder above it, a bin folder or
 // what the shell fills in.
 const INSTALLED = /^(?:\/|~\/)(?:[^/]+\/)*\.?bin\/[^/]+$|(?:^|\/)(?:node_modules\/\.bin\/[^/]+|\.?venv\/bin\/python[\d.]*)$/;
-const installed = (path: string, before: string[][]) => INSTALLED.test(path) && !redirects.some((to) => filled(to) || program(to) === program(path)) && before.every((c) => reads(c) || c[0] === path || c.every((w) => ASSIGNMENT.test(w)) || !c.some((w, i) => {
-  const named = w.replace(/^-+[\w-]*=?/, '');
-  return filled(w) || (i > 0 && program(w) === program(path)) || /(?:^|\/)\.?bin\/?$/.test(w) || (i > 0 && named.length > 1 && (path.startsWith(named) || named.includes(path)));
-}));
+// What fills a project's own packages.
+const INSTALLERS = new Set(['npm', 'npx', 'pnpm', 'yarn', 'bun', 'bunx', 'corepack', 'uv', 'uvx', 'pip', 'pip3', 'poetry', 'tar', 'unzip']);
+function installed(path: string, before: string[][]) {
+  const above = (w: string) => { const named = w.replace(/^-+[\w-]*=?/, ''); return named.length > 1 && (path.startsWith(named) || named.includes(path)); };
+  const writers = before.filter((c) => !reads(c) && c[0] !== path && !c.every((w) => ASSIGNMENT.test(w)));
+  const names = (c: string[]) => (INSTALLERS.has(program(c[0] ?? '')) && !/^[/~]/.test(path)) || c.some((w, i) => filled(w) || /(?:^|\/)\.?bin\/?$/.test(w) || (i > 0 && (program(w) === program(path) || above(w))));
+  return INSTALLED.test(path) && !redirects.some((to) => filled(to) || program(to) === program(path)) && !writers.some(names)
+    && !(writers.length && before.some((c) => program(c[0] ?? '') === 'cd' && above(c[1] ?? '')));
+}
 // An assignment that chooses which program a name runs, how a shell splits a word or what a program loads or runs beside its work.
 const STEERS = /^(?:(?:f|cd|module_)?path|IFS|ENV|HOME|ZDOTDIR|PS4|PROMPT_COMMAND|XDG_\w*|BASH_\w*|LD_\w*|DYLD_\w*|GIT_\w*|NODE_\w*|PYTHON\w*|PERL\w*|AWK\w*|LESS\w*|\w*(?:SHELL|PAGER|EDITOR|VISUAL|BROWSER|OPTS|OPTIONS))\+?=/i;
 // How a shell reads a redirection: what may stand before its < or > (descriptor digits, {name}, the & of &>), whether & before >
@@ -657,13 +663,13 @@ function guarded(words: string[], depth: number): string[][] {
         }
       }
     }
-    // node and its like run the first script file; a bare cedarloom after it, as in an organization or repository name, is an argument, unless
-    // that file is a package runner's own.
+    // node and its like run the first script file; CedarLoom after it, written as the organization's name, is an argument, unless that file is
+    // a package runner's own.
     const script = npmLike || ['npx', 'pnpm', 'yarn', 'bunx'].includes(name) ? -1 : rest.findIndex((w, k) => k > 0 && /^[^-].*\.[cm]?[jt]s$/.test(w) && !rest[k - 1]!.startsWith('-'));
     const runner = /^(?:p?np[mx]|yarn|bunx?|corepack|tsx)\b/.test(program(rest[script] ?? ''));
     for (let k = 1; k < rest.length; k++) {
       const w = rest[k]!;
-      if (script > 0 && k > script && !runner && w.toLowerCase() === 'cedarloom') continue;
+      if (script > 0 && k > script && !runner && w === 'CedarLoom') continue;
       // A word that names a call script (CALL_FILES) hides neither the script the runner runs nor a cedarloom command (node --title call.mts <call.mts>
       // ..., node --import <call.mts> cedarloom.mts merge): each reading is judged.
       if (CALL_FILES.includes(program(w))) out.push(rest.slice(k));
@@ -920,7 +926,7 @@ function shellCategory(words: string[]) {
 // Whether a request only reads: no option that writes, and each word the shell may split starts as written and is filled by plain variables
 // alone, an id or a name within a path, or names curl's output file. A variable that stands alone, a substitution and a word that starts with one may be an option.
 const readsOnly = (args: string[], writes: RegExp) => !args.some((w) => writes.test(w)) && args.every((w, i) => !w.includes(SPLIT) || WITHIN.test(shown(w)) || (/^(?:-[A-Za-z]*o|--output)$/.test(args[i - 1] ?? '') && /^\$(?:\w+|\{\w+\})[\w./-]*$/.test(shown(w))));
-const WITHIN = /^[\w./:@][^$`]*(?:\$(?:\w+|\{\w+\})[^$`]*)+$/;
+const WITHIN = /^[\w./:@][^$`]*(?:\$(?:\w|\{\w+\})[^$`]*)+$/;
 // Whether the shell fills only named values into a GraphQL call, whose query the judge reads, or into a reply to a review comment.
 const namedWrite = (args: string[]) => (args.includes('graphql') || args.some((w) => REPLY.test(shown(w)))) && args.every((w) => !w.includes(SPLIT) || REPLY.test(shown(w)) || (/^(?!query=)\w+=/.test(w) && WITHIN.test(shown(w))));
 const GH_WRITES = /^-(?:i*[XfF]|-(?:method|field|raw-field|input))/;
@@ -1097,7 +1103,7 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
     const command = input?.tool_name === 'apply_patch' ? undefined : input?.tool_input?.command;
     if (typeof command === 'string') line = command;
     const folders = [input?.cwd, input?.tool_input?.workdir, input?.tool_input?.cwd];
-    const folder = typeof input?.cwd === 'string' ? input.cwd : options.cwd ?? '.';
+    const folder = resolve(typeof input?.cwd === 'string' ? input.cwd : options.cwd ?? '.', ...[input?.tool_input?.workdir, input?.tool_input?.cwd].filter((f) => typeof f === 'string'));
     const origin = () => { try { return 'warning' in loaded ? undefined : loaded.config.originRepo(folder); } catch { return undefined; } };
     const allow = (action: Guarded, thing?: string | null) => !('warning' in loaded) && loaded.settings.passes(action, thing);
     // A config it could not load names no owner's label: every label a call names counts as one.

@@ -547,8 +547,8 @@ function removalGuard(issues = {}, machine = {}, origin = null) {
   const state = mkdtempSync(join(tmpdir(), 'guard-removal-state-'));
   const folder = mkdtempSync(join(tmpdir(), 'guard-removal-folder-'));
   if (origin) { execFileSync('git', ['init', '--quiet', folder]); execFileSync('git', ['-C', folder, 'remote', 'add', 'origin', `https://github.com/${origin}.git`]); }
-  const run = (command) =>
-    decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd: folder, tool_input: { command } }), { env: { PATH: `${bin}:${process.env.PATH}`, XDG_CONFIG_HOME: home, XDG_STATE_HOME: state } });
+  const run = (command, input = {}) =>
+    decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd: folder, tool_input: { command, ...input } }), { env: { PATH: `${bin}:${process.env.PATH}`, XDG_CONFIG_HOME: home, XDG_STATE_HOME: state } });
   run.folder = folder;
   run.log = () => { try { return readFileSync(join(state, 'cedarloom', 'watcher', 'watcher.log'), 'utf8'); } catch { return ''; } };
   run.choices = () => { try { return readFileSync(join(state, 'cedarloom', 'watcher', 'choices.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
@@ -813,6 +813,7 @@ test('guard: a body edit that names a lower Risk class is refused, one that keep
   for (const command of [`gh issue edit 5 -R o/r --body-file ${dir}/critical.md`, `gh issue edit 6 -R o/r --body-file ${dir}/critical.md`]) assert.equal(await guard(command), null, command);
   symlinkSync(join(dir, 'critical.md'), join(dir, 'link.md'));
   mkdirSync(join(dir, 'sub'));
+  symlinkSync(join(dir, 'sub'), join(dir, 'linked'));
   writeFileSync(join(dir, 'sub', 'routine.md'), body('critical'));
   const edit = `gh issue edit 5 -R o/r --body-file ${dir}/critical.md`;
   const put = (before, after = '') => `${before}cat > ${dir}/critical.md <<'EOF'${after}\n${body('critical')}\nEOF\n`;
@@ -822,10 +823,15 @@ test('guard: a body edit that names a lower Risk class is refused, one that keep
     `R=critical; gh issue edit 5 -R o/r --body '**Risk:** $R'`, `gh api -X PATCH repos/o/r/issues/5 -F title=@t.txt -f body=@${dir}/critical.md`,
     `curl -o ${dir}/critical.md https://example.org/x && ${edit}`, `gh run download 5 -D ${dir}; ${edit}`, `echo x > ${dir}/link.md; ${edit}`, `echo x > "$F"; ${edit}`,
     `${put('')}echo x > ${dir}/critical.md\n${edit}`, `${put('false && ')}${edit}`, put('', ` > ${dir}/o.md`) + edit, `${edit}\n${put('')}`, `(${put('')})\necho x > ${dir}/critical.md; ${edit}`,
-    `F=${dir}/critical.md\n${put('').replace(`${dir}/critical.md`, '$F')}F=${dir}/routine.md\ngh issue edit 5 -R o/r --body-file $F`, `cd /nonexistent && ${put('')}${edit}`, `gh run -R o/r download 5 -D ${dir}; ${edit}`, `bash -c 'cp x ${dir}/critical.md; ${edit}'`,
+    `F=${dir}/critical.md\n${put('').replace(`${dir}/critical.md`, '$F')}F=${dir}/routine.md\ngh issue edit 5 -R o/r --body-file $F`, `cd /nonexistent && ${put('')}${edit}`, `! cd / && ${put('')}${edit}`, put('').replace('cat >', 'cat 2>') + edit, put('').replace('<<', '2<<') + edit, `gh issue edit 5 -R o/r --body-file ${dir}/linked/../critical.md`, `gh run -R o/r download 5 -D ${dir}; ${edit}`, `bash -c 'cp x ${dir}/critical.md; ${edit}'`,
     `command gh issue edit 5 -R o/r --body "$(cat ${dir}/critical.md)"\n${put('')}`,
     ...[`(cd ${dir}/sub); `, `cd ${dir}/sub & `, `cd ${dir}/sub | `, `builtin cd ${dir}/sub; `, `CDPATH=${dir}; cd sub; `, `env -C ${dir}/sub `].map((cd) => `${cd}gh issue edit 5 -R o/r --body-file routine.md`),
   ]) assert.match(await guard(command) ?? '', /refused an issue body edit/, command);
+  // OpenCode runs a command in its workdir, not in the session's folder.
+  writeFileSync(join(guard.folder, 'text.md'), body('critical'));
+  writeFileSync(join(dir, 'text.md'), body('routine'));
+  assert.equal(await guard('gh issue edit 5 -R o/r --body-file text.md'), null);
+  assert.match(await guard('gh issue edit 5 -R o/r --body-file text.md', { workdir: dir }) ?? '', /refused an issue body edit/);
 });
 
 test('guard: an unreadable body edit refused, naming the readable form', async () => {

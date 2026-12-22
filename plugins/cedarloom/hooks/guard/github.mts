@@ -42,7 +42,15 @@ const API_VALUES = new Set(['-H', '--header', '-q', '--jq', '-t', '--template', 
 // does, in quotes or after a colon, or declares a GraphQL variable; and the text reads, or writes to a review thread alone.
 const THREAD_WRITES = new Set(['resolveReviewThread', 'unresolveReviewThread', 'addPullRequestReviewThreadReply']);
 // A GraphQL text with 0 for each string and a blank for each comment, or null where it holds a block string or a comment the shell fills in.
-const unstrung = (text: string) => (/"""/.test(text) || /#[^\n"]*\$/.test(text) ? null : text.replace(/"(?:\\.|[^"\\\n])*"|#[^\n]*/g, (part) => (part.startsWith('#') ? ' ' : '0')));
+function unstrung(text: string) {
+  let read = !text.includes('"""');
+  const bare = text.replace(/"(?:\\.|[^"\\\n])*"|#[^\n]*/g, (part) => {
+    if (!part.startsWith('#')) return '0';
+    read &&= !part.includes('$');
+    return ' ';
+  });
+  return read ? bare : null;
+}
 function writesThreads(text: string) {
   // Without its strings, comments and commas, a mutation without fragments names each field it calls before a bracket.
   const bare = (unstrung(text) ?? '').replaceAll(',', ' ');
