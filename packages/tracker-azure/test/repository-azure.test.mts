@@ -683,9 +683,8 @@ test('azure repository: a listing gives each repository the permission the login
   assert.deepEqual(permissions(), [['acme/web/adm', 'ADMIN'], ['acme/web/wri', 'WRITE'], ['acme/web/rea', 'READ'], ['acme/web/gone', 'READ']]);
   refused = 403;
   assert.deepEqual(permissions().map(([, permission]) => permission), ['READ', 'READ', 'READ', 'READ']);
-  // A rate limit fails the listing: the watcher then keeps its last one.
-  refused = 429;
-  assert.throws(permissions, /429/);
+  // A rate limit or a server error fails the listing: the watcher then keeps its last one.
+  for (refused of [503, 429]) assert.throws(permissions, { status: refused });
 });
 
 test('azure repository: required reviewers come from the blocking reviewers policy by path filter, and Advanced Security alerts from its own host, none without it', () => {

@@ -2,7 +2,7 @@
 import { type ClosingPullRequest, type Editor, type IssueEvent, type SolvedPullRequest, UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
 
 export type JiraUser = { accountId?: string; name?: string; emailAddress?: string; displayName?: string } | null;
-export type JiraStatus = { name?: string; statusCategory?: { key?: string } } | null;
+type JiraStatus = { name?: string; statusCategory?: { key?: string } } | null;
 type JiraLink = {
   id: string;
   type: { name: string; inward?: string; outward?: string };

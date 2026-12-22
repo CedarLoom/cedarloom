@@ -25,4 +25,6 @@ test('tracker http: the default runner answers each request in turn with its sta
   assert.throws(() => http.get('/moved'), /fetch failed/);
   assert.deepEqual(http.get('/echo'), { body: '', token: 'token t' });
   assert.throws(() => httpRunner()(['GET', 'http://example.com/']), /use https/);
+  // A token with a line break is refused, and no error quotes it.
+  assert.throws(() => http.send('GET', '/echo', { headers: { Authorization: 'token one\ntwo' } }), (e: Error) => /not valid/.test(e.message) && !/one|two/.test(e.message));
 });

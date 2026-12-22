@@ -3,7 +3,7 @@
 import { MessageChannel, type MessagePort, receiveMessageOnPort, Worker } from 'node:worker_threads';
 import { keep } from '@cedarloom/config/policy';
 import type { Run } from '@cedarloom/contracts/tracker';
-import type { Answer, HttpRequest, WorkerData } from './http-worker.mts';
+import { type Answer, type HttpRequest, serve, type WorkerData } from './http-worker.mts';
 
 type HttpResponse = { status: number; headers: Record<string, string>; body: string };
 type Payload = { headers?: Record<string, string>; body?: string };
@@ -60,13 +60,15 @@ export function parseSearch(search: string): ParsedSearch {
   return { text: terms.join(' '), inTitle, inBody, authorMe, ...(author !== undefined ? { author } : {}) };
 }
 
-// The thread that sends this process's requests (http-worker.mts), started at the first one: a request then costs no process start and
-// keeps its connection. It never holds the process open.
+// The thread that sends this process's requests (serve, http-worker.mts), started at the first one: a request then costs no process start
+// and keeps its connection. It never holds the process open, and one that dies makes room for a new one. It runs serve's source, not its
+// file, which a plugin update may have removed since this process started.
 let thread: { worker: Worker; port: MessagePort; done: Int32Array } | undefined;
 const started = () => {
   const { port1: port, port2 } = new MessageChannel();
   const done = new Int32Array(new SharedArrayBuffer(4));
-  const worker = new Worker(new URL('./http-worker.mts', import.meta.url), { execArgv: [], workerData: { port: port2, done } satisfies WorkerData, transferList: [port2] });
+  const worker = new Worker(`(${serve.toString()})()`, { eval: true, execArgv: [], workerData: { port: port2, done } satisfies WorkerData, transferList: [port2] });
+  worker.on('error', () => { if (thread?.worker === worker) thread = undefined; });
   worker.unref();
   port.unref();
   return { worker, port, done };
