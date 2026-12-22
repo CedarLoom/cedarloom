@@ -4,7 +4,5 @@
   "constraint": "~0.9.0",
   "repo": "CedarLoom/skills",
   "marketplace": "cedarloom-skills",
-  "bundle": "cedarloom-skills",
-  "//skills": "The updater of cedarloom 0.58.0 reads this file of the newer plugin and refuses it without this list; nothing else reads it.",
-  "skills": ["audit", "backlog", "kaizen", "maintain", "refine", "research", "scout", "shape", "spec"]
+  "bundle": "cedarloom-skills"
 }
