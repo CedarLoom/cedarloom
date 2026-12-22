@@ -66,7 +66,7 @@ function updateHead({ r, pr, fence }: PullAct, tip: string): string {
   r.updated = true;
   return `wait: ${base} moved to ${tip.slice(0, 7)}, merged it in as ${pushed.slice(0, 7)}, merges once that head is green`;
 }
-// How long a green head with a merge queue waits for GitHub to make a test merge again that no longer shows what would land.
+// How long a head with a merge queue waits for GitHub to make a test merge again that no longer shows what would land.
 const STALE_HOLD = 60 * 60_000;
 // How the base takes the merge: at tip, through its merge queue or not, and as part of a stack or not.
 type MergeWay = { tip: string; queue: boolean; stacked: boolean };
@@ -77,11 +77,17 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   let line: string;
   let landed: ReturnType<typeof landedFiles>;
   // Without a queue the base merged into the head gives a test merge to judge; with one the pull request waits until GitHub makes it
-  // again, and goes to the owner where its head has been green for STALE_HOLD, as nothing else would say that it is held.
-  try { landed = landedFiles(repo, pr, tip); } catch (e) {
+  // again, and goes to the owner once that held its head for STALE_HOLD, as nothing else would say that it is held.
+  const stale = (poll.stale ??= new Map());
+  try {
+    landed = landedFiles(repo, pr, tip);
+    stale.delete(at);
+  } catch (e) {
     if (!(e instanceof MovedUnder)) throw e;
     if (!way.queue) return updateHead(a, tip);
-    if (Date.now() - (poll.green.get(at)?.since ?? Infinity) < STALE_HOLD) throw e;
+    const before = stale.get(at), held = before?.head === pr.headRefOid ? before : { head: pr.headRefOid, since: Date.now() };
+    stale.set(at, held);
+    if (Date.now() - held.since < STALE_HOLD) throw e;
     fence();
     line = `${e.message}, labelled ${names.needsHuman}: merge ${base} into it, or merge it yourself`;
     ownerTakes(a, line, 'owner merge');

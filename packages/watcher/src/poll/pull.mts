@@ -14,7 +14,7 @@ import { defaulted } from '../ends.mts';
 import { prRisk } from '../merge/grade.mts';
 import { NextPoll } from '../merge/land.mts';
 import { mergePull } from '../merge/merge-pull.mts';
-import { type QueueState, queueState } from '../merge/merge-queue.mts';
+import { leaveQueue, type QueueState, queueState } from '../merge/merge-queue.mts';
 import { labelsAddedBy, type Release, releaseCause, releaseOf, releasePasses } from '../merge/release.mts';
 import { postFindings } from '../merge/review-gate.mts';
 import { requestReviews } from '../merge/reviewers.mts';
@@ -161,6 +161,7 @@ function pullHold(p: PullPoll): PullHold {
 function actOn(a: PullAct, d: Decision, wait: ReturnType<typeof greenWait>): string | null {
   const { r, pr, stage, newest, fence } = a;
   const { repo, poll, names } = r;
+  if (d.action === 'dequeue') return leaveQueue(a, d);
   if (d.action === 'follow-up') return followUpPull(a, d);
   if (d.action === 'review') {
     reviewPull(a, d);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -56,10 +56,13 @@ if (args[0] === 'start') appendFileSync(${JSON.stringify(starts)}, JSON.stringif
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-10' } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
 `);
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, merge: true, session, watch: { repos: { 'o/a': { path: clone } } } }));
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, merge: true, session, flow: { default: 'builtin/build' }, watch: { repos: { 'o/a': { path: clone } } } }));
 
 const { cycle } = await import('../src/poll/cycle.mts');
 const { logAt } = await import('../src/common.mts');
+const { appendEvent, runDir } = await import('@cedarloom/flow/journal');
+const { FLOW } = await import('@cedarloom/config/flow');
+const { ruleHashOf } = await import('@cedarloom/config/verdict');
 
 const file = (path, more = {}) => ({ path, previousPath: null, status: 'modified', additions: 1, patch: '@@ -1 +1 @@\n-1\n+2', ...more });
 const GROUP = 'd'.repeat(40), MERGE = 'e'.repeat(40);
@@ -74,10 +77,12 @@ const REMOVED = { reason: 'failed_checks', at: '2026-12-09T00:03:00Z', commit: G
 // mergeable; queue: what the queue read gives; testBase: the commit of main GitHub's test merge of #10 was made on; since: the files main
 // changed from OLD to MAIN; own: those #10 changes by its merge base with MAIN; rules: main's; headRun: when a run of #10's head
 // started, null where the runs of heads cannot be read; group: the merge group's run and jobs; under: whether main holds the commit the
-// group stands on; commits: how many the group's head has above that commit; review: their review decision; seen: since when their heads
-// are green.
+// group stands on; commits: how many the group's head has above that commit; review: their review decision; kept: the watcher's
+// memory after an earlier poll; verdicts: those a review of #10's head recorded, oldest first, which make it elevated work; comments: #10's;
+// asks: whether a review of #10 by
+// a login that can write asks for changes; dequeues: whether the host takes a pull request out of the queue.
 // Its log lines, its gh calls and the briefs of the workers it started.
-function poll(numbers, { state = 'CLEAN', mergeable = 'MERGEABLE', queue = {}, testBase = MAIN, since = [file('b.txt')], own = [file('a.txt')], rules = {}, headRun = '2026-12-08T00:00:00Z', group = { run: run(), jobs: [FAILED] }, under = 'ahead', commits = 1, review = '', seen = 0 } = {}) {
+function poll(numbers, { state = 'CLEAN', mergeable = 'MERGEABLE', queue = {}, testBase = MAIN, since = [file('b.txt')], own = [file('a.txt')], rules = {}, headRun = '2026-12-08T00:00:00Z', group = { run: run(), jobs: [FAILED] }, under = 'ahead', commits = 1, review = '', kept, verdicts = [], comments = [], asks = false, dequeues = true } = {}) {
   const { required = false, queued = false, removed = null } = queue;
   const head = (n) => tip(`feat/${n}-x`);
   const prs = numbers.map((n) => ({ number: n, url: `https://github.com/o/a/pull/${n}`, title: 'x', author: { login: 'me' }, headRefName: `feat/${n}-x`, headRefOid: head(n), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable, mergeStateStatus: state, reviewDecision: review, statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }));
@@ -89,6 +94,7 @@ echo "$*" >> '${calls}'
 case "$*" in
   "api user --jq .login") echo me ;;
   *isMergeQueueEnabled*) printf '%s\\n' ${required} ${queued} '${json(removed)}' ;;
+  *dequeuePullRequest*) ${dequeues ? "echo '{}'" : "echo 'HTTP 502' >&2; exit 1"} ;;
   *enqueuePullRequest*) for a; do case "$a" in head=*) echo "\${a#head=}" ;; esac; done ;;
   *"r0: repository"*) ${text(json({ data: { r0: { defaultBranchRef: { target: { oid: MAIN, statusCheckRollup: { state: 'SUCCESS' } } } } } }))} ;;
   *defaultBranchRef*) ${text(json({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: MAIN, statusCheckRollup: { state: 'SUCCESS' } } }, f0: null, f1: null, f2: null, f3: null } } }))} ;;
@@ -113,6 +119,9 @@ ${numbers.map((n) => `  "pr view ${n} -R o/a --json closingIssuesReferences "*) 
   "api --paginate repos/o/a/actions/runs?head_sha="*) ${headRun === null ? "echo 'HTTP 403' >&2; exit 1" : text(json(run({ id: 41, event: 'pull_request', conclusion: 'success', createdAt: headRun })))} ;;
   "api --paginate repos/o/a/actions/runs/51/jobs?"*) ${group.jobs.map((j) => text(json(j))).join('; ')} ;;
   "api --allow-escape-sequences repos/o/a/actions/jobs/61/logs") echo '2026-12-09T00:01:30Z 1 test failed: merged together' ;;
+  "api repos/o/a/collaborators/w/permission") echo '{"permission":"write"}' ;;
+  "api -i repos/o/a/pulls/10/reviews?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; ${text(asks ? json({ url: 'https://github.com/o/a/pull/10#pullrequestreview-1', author: 'w', association: 'MEMBER', body: 'Rename a.txt.', at: '2026-12-09T00:01:00Z', state: 'CHANGES_REQUESTED' }) : '')} ;;
+  "api -i repos/o/a/issues/10/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; ${text(comments.map((c) => json(c)).join("' '"))} ;;
   "api -i repos/o/a/"*"/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n0\\n' ;;
   "pr comment "*) echo 'https://github.com/o/a/pull/10#issuecomment-1' ;;
   "api repos/o/a/commits/"*) echo 2026-12-08T00:00:00Z ;;
@@ -121,17 +130,20 @@ esac
 `, { mode: 0o755 });
   writeFileSync(join(dir, 'branch-rules.json'), JSON.stringify({ [JSON.stringify(['https://github.com/o/a.git', 'me', 'main'])]: { at: new Date().toISOString(), rules: { ...noRules(), ...rules } } }));
   // Each pull request's ended build job, routine work that no review gate holds.
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify(numbers.map((n) => ({ job: `built-${n}`, sessionProvider: session, repo: 'o/a', pr: n, branch: `feat/${n}-x`, started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: 'routine' } }))));
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify(numbers.map((n) => ({ job: `built-${n}`, sessionProvider: session, repo: 'o/a', pr: n, branch: `feat/${n}-x`, started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: verdicts.length ? 'elevated' : 'routine' } }))));
+  rmSync(runDir('built-10'), { recursive: true, force: true });
+  if (verdicts.length) appendEvent('built-10', { event: 'run.started', repo: 'o/a', template: 'builtin/build', risk: 'elevated', pr: 10, branch: 'feat/10-x' });
+  for (const verdict of verdicts) appendEvent('built-10', { event: 'verdict.recorded', step: 'build', reviewer: 'opus', verdict, treeSha: git(work, 'rev-parse', `${HEADS[10]}^{tree}`), baseSha: OLD, headSha: HEADS[10], ruleHash: ruleHashOf('elevated', FLOW.gates.elevated) });
   writeFileSync(calls, '');
   writeFileSync(starts, '');
   // A fresh memory, as after a restart of the watcher, but for the heads it saw green.
-  const memory = { scoped: new Map(), seen: new Map(), green: new Map(numbers.map((n) => [`o/a#${n}`, { head: head(n), since: seen }])), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } };
+  const memory = kept ?? { scoped: new Map(), seen: new Map(), green: new Map(numbers.map((n) => [`o/a#${n}`, { head: head(n), since: 0 }])), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } };
   const lines = [];
   const log = console.log;
   console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   logAt('info');
   try { cycle(memory); } finally { console.log = log; }
-  return { lines, gh: readFileSync(calls, 'utf8').split('\n'), briefs: readFileSync(starts, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) };
+  return { memory, lines, gh: readFileSync(calls, 'utf8').split('\n'), briefs: readFileSync(starts, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) };
 }
 const merges = (gh) => gh.filter((c) => c.startsWith('pr merge') || c.includes('enqueuePullRequest'));
 
@@ -202,6 +214,13 @@ test('merge queue removal: runs that cannot be read hold no conflict follow-up',
   assert.ok(lines.includes(`o/a#10: conflict follow-up: merged main in code and pushed ${pushed}, no worker`), lines.join('\n'));
 });
 
+test('merge queue removal: a head the watcher enqueued on an earlier poll is not queued again, though no run of it shows that the removal was of it', () => {
+  const { memory } = poll([10], { queue: { required: true } });
+  const { lines, gh } = poll([10], { queue: { required: true, removed: { ...REMOVED, commit: null } }, headRun: '2026-12-09T00:10:00Z', kept: memory });
+  assert.ok(lines.some((l) => l.startsWith('o/a#10: not queued again, labelled cl:needs-human: ')), lines.join('\n'));
+  assert.deepEqual(merges(gh), []);
+});
+
 test('merge queue removal: a head pushed since the removal is queued', () => {
   const { lines } = poll([10], { queue: { required: true, removed: REMOVED }, headRun: '2026-12-09T00:10:00Z' });
   assert.ok(lines.includes(`o/a#10: queued ${HEADS[10]}`), lines.join('\n'));
@@ -220,9 +239,10 @@ test('stale test merge: a base that since changed or renamed a file of the pull 
     { since: [file('d.txt')], own: [file('a.txt'), file('d.txt')] },
     { since: Array.from({ length: 300 }, (_, i) => file(`f${i}`)) },
   ]) {
-    const held = poll([10], { testBase: OLD, queue: { required: true }, seen: Date.now() - 10 * 60_000, ...more });
+    const held = poll([10], { testBase: OLD, queue: { required: true }, ...more });
     assert.ok(held.lines.some((l) => l.startsWith('o/a#10: not merged: the base ') && !l.includes('labelled')), held.lines.join('\n'));
-    const long = poll([10], { testBase: OLD, queue: { required: true }, seen: Date.now() - 61 * 60_000, ...more });
+    held.memory.stale.get('o/a#10').since -= 61 * 60_000;
+    const long = poll([10], { testBase: OLD, queue: { required: true }, kept: held.memory, ...more });
     assert.ok(long.lines.some((l) => l.startsWith('o/a#10: not merged: the base ') && l.endsWith(', labelled cl:needs-human: merge main into it, or merge it yourself')), long.lines.join('\n'));
     assert.equal(tip('feat/10-x'), HEADS[10]);
     const { lines, gh } = poll([10], { testBase: OLD, ...more });
@@ -252,4 +272,53 @@ test('up-to-date branch: a pull request behind its base that lacks a review gets
   const { lines } = poll([10], { state: 'BEHIND', review: 'REVIEW_REQUIRED' });
   assert.ok(lines.includes('o/a#10: wait: merge state BEHIND'), lines.join('\n'));
   assert.equal(tip('feat/10-x'), HEADS[10]);
+});
+
+const comment = (body, at) => ({ url: 'https://github.com/o/a/pull/10#issuecomment-1', author: 'me', body: `${body}\n\n<!-- cedarloom: agent -->`, at });
+const FOUND = comment(`CedarLoom review findings at ${HEADS[10]}:\n\n- r-1 Blocking a.txt: wrong`, '2026-12-09T00:01:00Z');
+const QUEUED = { required: true, queued: true };
+const OUT = `o/a#10: taken out of the merge queue of main: a review has Blocking or Important findings at ${HEADS[10]}`;
+
+test('merge queue finding: a queued pull request leaves the queue before its fix starts, and is queued again at that head only once its review passes', () => {
+  const out = poll([10], { state: 'UNKNOWN', queue: QUEUED, verdicts: ['fail'], comments: [FOUND] });
+  assert.ok(out.lines.includes(OUT), out.lines.join('\n'));
+  assert.equal(out.gh.filter((c) => c.includes('dequeuePullRequest')).length, 1);
+  assert.deepEqual(out.briefs, []);
+  const left = { queue: { required: true, removed: { reason: 'manual', at: '2026-12-09T00:03:00Z', commit: null } }, comments: [FOUND, comment(`CedarLoom took this pull request out of the merge queue at ${HEADS[10]}: a finding.`, '2026-12-09T00:03:01Z')] };
+  const fix = poll([10], { ...left, verdicts: ['fail'] });
+  assert.ok(fix.lines.includes(`o/a#10: follow-up 1 started: review findings at ${HEADS[10]}`), fix.lines.join('\n'));
+  assert.deepEqual(merges(fix.gh), []);
+  const passed = poll([10], { ...left, verdicts: ['fail', 'pass'] });
+  assert.ok(passed.lines.includes(`o/a#10: queued ${HEADS[10]}`), passed.lines.join('\n'));
+});
+
+test('merge queue finding: a trusted text that asks for changes takes a queued pull request out of the queue', () => {
+  const { lines, briefs } = poll([10], { queue: QUEUED, asks: true });
+  assert.ok(lines.includes('o/a#10: taken out of the merge queue of main: a trusted text asks for changes'), lines.join('\n'));
+  assert.deepEqual(briefs, []);
+});
+
+test('merge queue finding: a removal the host refuses is said on the pull request, goes to the owner and starts no follow-up', () => {
+  const { lines, gh, briefs } = poll([10], { state: 'UNKNOWN', queue: QUEUED, verdicts: ['fail'], comments: [FOUND], dequeues: false });
+  assert.ok(lines.some((l) => l.startsWith(`o/a#10: not taken out of the merge queue of main, though a review has Blocking or Important findings at ${HEADS[10]}: `)), lines.join('\n'));
+  assert.equal(gh.filter((c) => c.startsWith('pr comment 10 ')).length, 1);
+  assert.equal(gh.filter((c) => c.includes('issues/10/labels -f labels[]=cl:needs-human')).length, 1);
+  assert.deepEqual(briefs, []);
+});
+
+test('merge queue finding: a session on the branch holds the fix, not the removal from the queue', () => {
+  git(clone, 'fetch', '--quiet', 'origin', 'feat/10-x:feat/10-x');
+  const lead = join(root, 'lead');
+  git(clone, 'worktree', 'add', '--quiet', lead, 'feat/10-x');
+  const busy = spawn('sleep', ['60'], { cwd: lead, stdio: 'ignore' });
+  try {
+    const out = poll([10], { state: 'UNKNOWN', queue: QUEUED, verdicts: ['fail'], comments: [FOUND] });
+    assert.ok(out.lines.includes(OUT), out.lines.join('\n'));
+    const held = poll([10], { queue: { required: true }, verdicts: ['fail'], comments: [FOUND] });
+    assert.ok(held.lines.some((l) => l.startsWith('o/a#10: skip: a session works on its branch in ')), held.lines.join('\n'));
+    assert.deepEqual([out.briefs, held.briefs], [[], []]);
+  } finally {
+    busy.kill();
+    git(clone, 'worktree', 'remove', '--force', lead);
+  }
 });
