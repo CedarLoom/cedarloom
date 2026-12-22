@@ -127,8 +127,9 @@ const GIT_VALUES = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace
 // exhaust the memory or the hook's time.
 const BUDGET = 2_000_000;
 let scanned = 0;
-// The targets of the command's redirections, which its calls do not hold (namesOwnerFile).
+// The targets of the command's redirections, which its calls do not hold (namesOwnerFile); written: those an operator with > may write.
 let redirects: string[] = [];
+let written: string[] = [];
 const OVER = new Error('over budget');
 const charge = (n: number) => {
   if ((scanned += n) > BUDGET) throw OVER;
@@ -222,6 +223,7 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
   // tail: the last three characters of the word's operator run, all that open reads: a test of the whole word copies it each time.
   let tail = '';
   let target = false;
+  let writing = false;
   let delimiter = false;
   let strip = false;
   // code: a command here may run a here-document body or another command's output. keep: a shell may end a body elsewhere than
@@ -261,20 +263,25 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
     if (dollar || !/^[\w.-]+$/.test(delim)) keep = true;
     else pending.push({ delim, strip: dash, quoted, body: '' });
   };
+  const redirect = (to: string) => {
+    redirects.push(to);
+    if (writing) written.push(to);
+  };
   const end = () => {
     if (redirection) {
+      writing = word.slice(0, operator).includes('>');
       target = !quoted && operator === word.length;
       const op = /(^|[^<])<<(-?)$/.exec(word.slice(0, operator));
       delimiter = op !== null && target;
       strip = op?.[2] === '-';
       if (op && !target) heredoc(word.slice(operator), strip);
-      if (!target) redirects.push(word.slice(operator));
+      if (!target) redirect(word.slice(operator));
     } else if (word || quoted) {
       const kept = word.includes(CUT) ? word.slice(0, word.indexOf(CUT)) : word;
       // Only a query field (query=, HTTPie's query:=) or a JSON body's query member ("query") carries the mark: the judges read it there alone.
       if (!target) words.push((filled && (/query:?=|"query"/.test(kept) || words.some((w) => CLI_FILES.has(program(w)) || CLI_PACKAGE.test(shown(w)))) ? kept + FILLED : kept) + (split ? SPLIT : ''));
       else if (delimiter) heredoc(word, strip);
-      else redirects.push(kept);
+      else redirect(kept);
       target = false;
     }
     word = '';
@@ -929,6 +936,7 @@ async function refusal(command: string, allow: (action: Guarded, thing?: string 
   // marked: each call's words with the SPLIT marks, which shellCategory reads; calls: as the judges read them.
   let marked: string[][];
   redirects = [];
+  written = [];
   try {
     marked = guardLine(command, 0, true);
   } catch (error) {
@@ -944,7 +952,7 @@ async function refusal(command: string, allow: (action: Guarded, thing?: string 
   if (namesOwnerFile(command, calls, redirects, cwd, env, keys) && (writes || calls.some((words) => !reads(words)))) {
     return { reason: `CedarLoom guard refused ${OWNER_FILE}: \`${shown(command).slice(0, 120)}\`. ${NEXT[OWNER_FILE]}`, removals: [], readied: [] };
   }
-  if (switchedByShell(command, calls, redirects, cwd, env, keys)) {
+  if (switchedByShell(command, calls, written, cwd, env, keys)) {
     return { reason: `CedarLoom guard refused ${HOST_SWITCH}: \`${shown(command).slice(0, 120)}\`. ${NEXT[HOST_SWITCH]}`, removals: [], readied: [] };
   }
   for (const [n, words] of calls.entries()) {

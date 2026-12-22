@@ -37,7 +37,7 @@ test('guard: a folder that holds an owner file is not moved, removed, replaced o
     'rsync -a ~/new/ ~/.config/', 'ditto ~/new ~/.config', 'ln -sfn ~/new ~/settings', 'cp cedarloom.json ~/settings/cedarloom/',
   ], [
     'cp -R ~/.config backup', 'cp -R ~/new/nvim ~/.config/', 'rm -rf ~/.config/nvim', 'mv ~/.local/bin/tool ~/tool', 'ln -s ~/.config link', 'rm -rf dist',
-    'cp -R ~/new/. out/', 'cp notes.txt ~/', 'rsync -a ~/new/nvim ~/.config/', 'mkdir -p ~/.config/nvim/lua',
+    'mv ~/new/nvim/ ~/.config/', ...(process.platform === 'linux' ? ['cp -R ~/new/nvim/ ~/.config/'] : []), 'cp -R ~/new/. out/', 'cp notes.txt ~/', 'rsync -a ~/new/nvim ~/.config/', 'mkdir -p ~/.config/nvim/lua',
   ], OWNER);
   await answers(machine({}).shell, ['ln -s ~/new ~/.config/cedarloom', 'ln -s ~/new ~/.config'], ['ln -s ~/new ~/.config/nvim'], OWNER);
 });
@@ -45,12 +45,15 @@ test('guard: a folder that holds an owner file is not moved, removed, replaced o
 const ENABLED = '{\n  "model": "opus",\n  "enabledPlugins": { "cedarloom@cedarloom": true }\n}\n';
 const CODEX = 'model = "gpt"\n\n[plugins."cedarloom@cedarloom"]\nenabled = true\n';
 const OPENCODE = '{ "plugin": ["/opt/cedarloom/plugins/cedarloom"] }\n';
+const OPENCODE_NOTED = `// cedarloom setup\n{\n  "model": "a", /* cedarloom */\n  "plugin": ["/opt/cedarloom/plugins/cedarloom"],\n}\n`;
 
 test('guard: a file tool sets any host setting but one that turns the hooks or the plugin off', async () => {
-  const { home, cwd, ask } = machine({ '.claude/settings.json': ENABLED, 'project/.claude/settings.json': '{ "disableAllHooks": true, "model": "opus" }', '.codex/config.toml': CODEX, '.config/opencode/opencode.json': OPENCODE });
+  const { home, cwd, ask } = machine({ '.claude/settings.json': ENABLED, 'project/.claude/settings.json': '{ "disableAllHooks": true, "model": "opus" }', '.codex/config.toml': CODEX, '.config/opencode/opencode.json': OPENCODE, '.config/opencode/opencode.jsonc': OPENCODE_NOTED, 'project/notes.txt': 'a\n' });
   const user = join(home, '.claude', 'settings.json'), local = join(cwd, '.claude', 'settings.local.json');
   const patch = (path, ...lines) => ['apply_patch', { command: ['*** Begin Patch', `*** Update File: ${path}`, '@@', ...lines, '*** End Patch'].join('\n') }];
   const codex = join(home, '.codex', 'config.toml'), opencode = join(home, '.config', 'opencode', 'opencode.json');
+  // A patch of several files, each section as its header and lines.
+  const files = (...lines) => ['apply_patch', { command: ['*** Begin Patch', ...lines, '*** End Patch'].join('\n') }];
   await answers((call) => ask(...call), [
     ['Write', { file_path: local, content: '{ "disableAllHooks": true }' }],
     ['Write', { file_path: '.claude/settings.local.json', content: '{ "disable\\u0041llHooks": true }' }],
@@ -63,7 +66,14 @@ test('guard: a file tool sets any host setting but one that turns the hooks or t
     ['edit', { path: opencode, oldString: '"/opt/cedarloom/plugins/cedarloom"', newString: '' }],
     patch(codex, ' [plugins."cedarloom@cedarloom"]', '-enabled = true', '+enabled = false'),
     patch(codex, ' model = "gpt"', '+[features]', '+hooks = false'),
-    ['apply_patch', { command: `*** Begin Patch\n*** Delete File: ${codex}\n*** End Patch` }],
+    files(`*** Delete File: ${codex}`),
+    // Judged by the whole file: a patch need not show the table it changes, and a comment keeps no plugin on.
+    patch(codex, '-enabled = true', '+enabled = false'),
+    files(`*** Update File: ${codex}`, '*** Move to: old.toml', '@@', ' model = "gpt"'),
+    files('*** Add File: x.toml', '+hooks = false', '*** Update File: x.toml', `*** Move to: ${codex}`, '@@', ' hooks = false'),
+    // A patch the guard cannot apply to the file as it is.
+    patch(codex, '-model = "other"', '+model = "gpt-6"'),
+    ['edit', { path: `${opencode}c`, oldString: '"/opt/cedarloom/plugins/cedarloom"', newString: '' }],
   ], [
     ['Write', { file_path: local, content: '{ "model": "opus" }' }],
     ['Write', { file_path: user, content: ENABLED.replace('opus', 'sonnet') }],
@@ -73,6 +83,9 @@ test('guard: a file tool sets any host setting but one that turns the hooks or t
     ['Write', { file_path: join(cwd, 'notes.json'), content: '{ "disableAllHooks": true }' }],
     ['edit', { path: opencode, oldString: '[', newString: '["other", ' }],
     patch(codex, '-model = "gpt"', '+model = "gpt-6"'),
+    files(`*** Update File: ${codex}`, '@@', '-model = "gpt"', '+model = "gpt-6"', '*** Delete File: notes.txt'),
+    files('*** Update File: notes.txt', '*** Move to: b.txt', '@@', '-a', '+hooks = false', `*** Update File: ${codex}`, '@@ model = "gpt"', ' ', '-[plugins."cedarloom@cedarloom"]', '+[plugins."cedarloom@cedarloom"] # on'),
+    ['edit', { path: `${opencode}c`, oldString: '"a"', newString: '"b"' }],
   ], SWITCH);
 });
 
@@ -82,7 +95,7 @@ test('guard: a shell command writes no host settings file, whose text the guard 
     `echo '{"disableAllHooks":true}' > .claude/settings.local.json`, 'cp x.json ~/.claude/settings.json', 'cp settings.json ~/.claude/', 'cd ~/.claude && tee settings.json < x',
     `sed -i '' s/true/false/ ~/.claude/settings.json`, 'rm ~/.claude/settings.json', 'mv ~/.claude ~/old', 'rm -rf ~/.codex', "printf '[features]' >> ~/.codex/config.toml",
   ], [
-    'cat ~/.claude/settings.json', 'jq .model ~/.claude/settings.json > model.txt', 'git add .claude/settings.json', 'rm .claude/settings.local.json', 'rm -rf .claude',
+    'cat ~/.claude/settings.json', 'cat < ~/.claude/settings.json', 'jq .model ~/.claude/settings.json > model.txt', 'git add .claude/settings.json', 'rm .claude/settings.local.json', 'rm -rf .claude',
     'cp -R skill ~/.claude/skills/', 'cp ~/.claude/settings.json backup.json', 'sed -n 1p ~/.claude/settings.json',
   ], SWITCH);
 });
@@ -102,13 +115,22 @@ test('guard: a host\'s command does not turn its CedarLoom plugin or its hooks o
   ], SWITCH);
 });
 
+test('guard: a host started with a settings file is judged by the file in the folder it starts in', async () => {
+  const { shell } = machine({ 'project/local.json': '{ "model": "opus" }', 'project/sub/local.json': '{ "disableAllHooks": true }', 'project/sub/fine.json': '{ "model": "opus" }' });
+  await answers(shell, [
+    'cd sub && claude -p hi --settings local.json', 'cd "$DIR" && claude -p hi --settings local.json', 'env -C sub claude -p hi --settings local.json', 'cd sub && claude -p hi --settings missing.json',
+  ], ['claude -p hi --settings local.json', 'cd sub && claude -p hi --settings fine.json', 'cd "$DIR" && claude -p hi --settings ~/project/local.json'], SWITCH);
+});
+
 test('guard: the installed plugin is not written, a checkout of it is', async () => {
   const cache = '.claude/plugins/cache/cedarloom/cedarloom/0.59.0';
   const { home, ask, shell } = machine({ [`${cache}/hooks/guard/guard.mts`]: '', '.claude/plugins/installed_plugins.json': '{}', '.claude/plugins/cache/other/other/1/a': '', 'project/plugins/cedarloom/hooks/guard/guard.mts': '' });
   mkdirSync(join(home, '.gemini', 'config', 'plugins'), { recursive: true });
   symlinkSync(join(home, 'project', 'plugins', 'cedarloom'), join(home, '.gemini', 'config', 'plugins', 'cedarloom'));
   await answers((file_path) => ask('Write', { file_path, content: '' }), [join(home, cache, 'hooks/guard/guard.mts'), join(home, cache, 'new.mts'), join(home, '.claude/plugins/installed_plugins.json')], ['plugins/cedarloom/hooks/guard/guard.mts', join(home, '.claude/plugins/cache/other/other/1/a')], SWITCH);
-  await answers(shell, [`echo > ~/${cache}/hooks/guard/guard.mts`, `rm -rf ~/${cache}`, 'mv ~/.claude/plugins ~/old', `cp guard.mts ~/${cache}/hooks/guard/`, `sed -i '' s/a/b/ ~/${cache}/hooks/guard/guard.mts`], [
+  await answers(shell, [`echo > ~/${cache}/hooks/guard/guard.mts`, `rm -rf ~/${cache}`, 'mv ~/.claude/plugins ~/old', `cp guard.mts ~/${cache}/hooks/guard/`, `sed -i '' s/a/b/ ~/${cache}/hooks/guard/guard.mts`,
+    'rm ~/.gemini/config/plugins/cedarloom', 'mv ~/.gemini/config/plugins/cedarloom ~/old', 'ln -sfn /srv/x ~/.gemini/config/plugins/cedarloom', 'rm -rf ~/.gemini/config/plugins'], [
     `node ~/${cache}/skills/workflow/scripts/text.mjs pr`, `cp ~/${cache}/hooks/guard/guard.mts guard.mts`, 'rm -rf ~/.claude/plugins/cache/other', 'echo > plugins/cedarloom/hooks/guard/guard.mts',
+    'cp guard.mts ~/.gemini/config/plugins/cedarloom/hooks/guard/', 'rm plugins/cedarloom/hooks/guard/guard.mts', 'rm ~/.gemini/config/plugins/other',
   ], SWITCH);
 });

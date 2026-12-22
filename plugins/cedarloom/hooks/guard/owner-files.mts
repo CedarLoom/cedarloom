@@ -116,13 +116,18 @@ export function namesOwnerFile(text: string, calls: string[][], redirects: strin
     || calls.some((call) => { const { gone, made } = places(call, folders, env); return [...gone, ...made].some((path) => owner.is(path) || owner.holds(path)); });
 }
 
+// The folder a cd or pushd call names, or null for another program's call.
+export const cdTarget = ([name = '', ...args]: string[], env: NodeJS.ProcessEnv): string | null => {
+  if (!['cd', 'pushd'].includes(program(name))) return null;
+  const dashes = args.indexOf('--');
+  return expand(shown((dashes < 0 ? args.find((a) => !a.startsWith('-')) : args[dashes + 1]) ?? '~'), env);
+};
 // The session's folder and each folder the command's cd calls lead to.
 export function commandFolders(calls: string[][], start: string, env: NodeJS.ProcessEnv): string[] {
   const folders = new Set([start]);
-  for (const [name = '', ...args] of calls) {
-    if (!['cd', 'pushd'].includes(program(name))) continue;
-    const dashes = args.indexOf('--');
-    const to = expand(shown((dashes < 0 ? args.find((a) => !a.startsWith('-')) : args[dashes + 1]) ?? '~'), env);
+  for (const call of calls) {
+    const to = cdTarget(call, env);
+    if (to === null) continue;
     // cd takes a .. after a link off the path as written, cd -P after following the link: each folder is kept both ways.
     for (const folder of [...folders].flatMap((f) => [resolve(f, to), from(f, to)])) try { if (statSync(folder).isDirectory()) folders.add(folder).add(realpathSync.native(folder)); } catch { /* cd fails there */ }
     if (folders.size > FOLDERS) throw new Error(`its cd calls lead to more than ${FOLDERS} folders`);
@@ -132,7 +137,7 @@ export function commandFolders(calls: string[][], start: string, env: NodeJS.Pro
 
 // The paths a call moves away or removes (gone), and those it puts or writes something at (made), from each of folders. A move, copy or
 // link puts its source's name in the folder its last operand or -t names, or the source in that path's place: where no folder is there,
-// where it takes the source's contents (src/, src/., ditto), and with -T or, over a link, ln -n.
+// where it takes the source's contents (src/., ditto, and src/ for rsync and macOS' cp), and with -T or, over a link, ln -n.
 const REMOVES = new Set(['mv', 'rm', 'rmdir', 'unlink', 'trash']);
 const PUTS = new Set(['mv', 'cp', 'ln', 'install', 'rsync', 'ditto']);
 const EDITS = new Set(['tee', 'touch', 'truncate', 'dd', 'sponge', 'patch', 'shred']);
@@ -150,12 +155,13 @@ export function places([name = '', ...args]: string[], folders: string[], env: N
   const to = into ?? (operands.length > 1 ? operands.at(-1) : run === 'ln' ? '.' : undefined);
   const letter = (letters: RegExp) => words.some((w) => letters.test(w));
   const instead = run === 'ditto' || (run !== 'rsync' && letter(/^(?:-\w*T|--no-target-directory$)/));
+  const slash = run === 'rsync' || (run === 'cp' && process.platform !== 'linux');
   const overLink = run === 'ln' && letter(/^(?:-\w*[nh]|--no-dereference$)/);
   const made = to === undefined ? [] : paths([to]).flatMap((target) => {
     let folder = false;
     try { folder = !instead && statSync(target).isDirectory() && !(overLink && lstatSync(target).isSymbolicLink()); } catch { /* not there */ }
     return sources.flatMap((source) => {
-      const contents = /(?:^|\/)\.{0,2}$/.test(source);
+      const contents = /(?:^|\/)\.{1,2}$/.test(source) || (slash && source.endsWith('/'));
       return [...(folder && !contents ? [] : [target]), ...(contents ? [] : [`${target}/${basename(source)}`])];
     });
   });
@@ -166,11 +172,11 @@ export function places([name = '', ...args]: string[], folders: string[], env: N
 // OpenCode's path, and each file of a patch: Codex's apply_patch command or OpenCode's patchText. A patch names a file on an Add, Delete
 // or Update header and a rename's target on Move to. The hosts trim the line and the path, Codex by Rust's whitespace, which holds
 // U+0085, so the guard trims both as widely; between the colon and the path no line break, so an empty header takes no next line.
-const PATCH_FILE = /^[\s\u0085]*\*\*\* (?:Add File|Delete File|Update File|Move to):(?:[^\S\r\n\u2028\u2029]|\u0085)*(.+?)[\s\u0085]*$/gm;
+export const PATCH_FILE = /^[\s\u0085]*\*\*\* (Add File|Delete File|Update File|Move to):(?:[^\S\r\n\u2028\u2029]|\u0085)*(.+?)[\s\u0085]*$/gm;
 export function writeTargets(toolName: unknown, input: Record<string, unknown>): string[] {
   const patch = toolName === 'apply_patch' ? input['command'] : input['patchText'];
   const paths = [input['file_path'], input['notebook_path'], input['path']].filter((p): p is string => typeof p === 'string');
-  return typeof patch === 'string' ? [...paths, ...[...patch.matchAll(PATCH_FILE)].map((m) => m[1]!)] : paths;
+  return typeof patch === 'string' ? [...paths, ...[...patch.matchAll(PATCH_FILE)].map((m) => m[2]!)] : paths;
 }
 // Whether a file-write tool's target is an owner's file, by its path from the session's folder. OpenCode names this machine's files
 // also as local:/path and local:~/path (its machines flag); a path in another environment is a name in the session's folder here.
