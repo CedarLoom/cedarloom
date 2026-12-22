@@ -12,6 +12,7 @@ import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { dataOf, Failed, failureOf, Pending, refusalText, type Renewed, useAnswer } from './load.tsx';
 import { text } from './message.ts';
+import { Refused, useRequest } from './request.ts';
 
 // Marks change from the app, the CLI and the Orca panel alike; a minute keeps a view current.
 const REFRESH_MS = 60_000;
@@ -144,19 +145,15 @@ const useSend = <T,>(
   failed: string | null;
   send: (action: MarkAction, items: readonly T[]) => Promise<boolean>;
 } => {
-  const [sending, setSending] = useState<MarkAction | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-  const send = async (action: MarkAction, items: readonly T[]): Promise<boolean> => {
-    setSending(action);
-    try {
-      const refused = await marks.mark(items, action);
-      setFailed(refused);
-      return refused === null;
-    } finally {
-      setSending(null);
-    }
+  const request = useRequest(async ({ action, items }: { action: MarkAction; items: readonly T[] }) => {
+    const refused = await marks.mark(items, action);
+    if (refused !== null) throw new Refused(refused);
+  });
+  return {
+    sending: request.sending ? (request.variables?.action ?? null) : null,
+    failed: request.error,
+    send: (action, items) => request.send({ action, items }),
   };
-  return { sending, failed, send };
 };
 
 // A slot's control, kept in place while hidden so a mark never moves what follows it.

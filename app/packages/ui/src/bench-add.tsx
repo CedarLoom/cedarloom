@@ -1,12 +1,13 @@
 import { type BenchCandidate, BenchScope, BenchSuiteName, type BenchSuites } from '@cedarloom/core';
 import { Button, Code, List, Radio, Stack, Text, TextInput } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
-import { SentAnswer, useSent } from './action.tsx';
+import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
 import { Choice } from './choice.tsx';
 import { WithFindings } from './findings.tsx';
 import { Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
+import { accepted, useRequest } from './request.ts';
 
 // The choice of a new suite: no suite name is empty.
 const NEW = '';
@@ -116,7 +117,10 @@ const AddForm = ({ client, issue, listed, add, busy }: Form): ReactNode => {
  */
 export const AddToBench = ({ client, issue }: { client: Api; issue: string }): ReactNode => {
   const [open, setOpen] = useState(false);
-  const { sent, send } = useSent();
+  const adding = useRequest(
+    async (body: { suite: string; scope: BenchScope }) =>
+      accepted(await client.POST('/api/bench/add', { body: { issue, ...body } })).output,
+  );
   // The suites of the user and of the clone of the issue's repository, whose suite folder the project scope is.
   const repo = issue.slice(0, issue.indexOf('#'));
   const suites = useAnswer(
@@ -125,11 +129,7 @@ export const AddToBench = ({ client, issue }: { client: Api; issue: string }): R
   );
   // The suites and the candidate are read anew each time the form opens, so a suite the add made shows.
   const add = async (suite: string, scope: BenchScope): Promise<void> => {
-    const added = await send(
-      () => client.POST('/api/bench/add', { body: { issue, suite, scope } }),
-      ({ output }) => output,
-    );
-    if (added) setOpen(false);
+    if (await adding.send({ suite, scope })) setOpen(false);
   };
   return (
     <Stack gap="xs" align="flex-start">
@@ -144,12 +144,12 @@ export const AddToBench = ({ client, issue }: { client: Api; issue: string }): R
               issue={issue}
               listed={listed}
               add={(suite, scope) => void add(suite, scope)}
-              busy={sent === 'sending'}
+              busy={adding.sending}
             />
           )}
         </Shown>
       )}
-      <SentAnswer sent={sent} focus={!open} />
+      <SentAnswer shown={adding.data} failed={adding.error} focus={!open} />
     </Stack>
   );
 };

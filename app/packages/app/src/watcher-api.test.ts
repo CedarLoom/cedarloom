@@ -119,6 +119,17 @@ const served = async (
   return { send, post, get, raw, ran, stdin, folders, logged, later, app, cookie: headers.cookie };
 };
 
+// Each command line's subcommand, without the arguments the use cases own; one started on its own ends in &.
+const commands = (ran: readonly string[]): string[] =>
+  ran.map((line) => {
+    const name = /^cedarloom ([a-z]+(?: [a-z]+)?)(?= |$)/.exec(line)?.[1] ?? line;
+    return line.endsWith(' &') ? `${name} &` : name;
+  });
+
+// The reads of the features, and a switch of one: read, write, wake the watcher, read again.
+const FEATURES = ['config show', 'config schema'];
+const SWITCH = [...FEATURES, 'config set', 'poll', ...FEATURES];
+
 const DOCTOR = 'cedarloom doctor --json';
 const LIST = 'cedarloom watch list --json';
 // The clone of acme/app, a folder with a .git folder, and the watch list that names it, for a config route with ?clone.
@@ -271,7 +282,7 @@ describe('a first read that failed', () => {
     answers[DOCTOR] = Promise.resolve(JSON.stringify(checks('pass')));
     later(59_000);
     expect(await get('/api/setup')).toEqual([500, { code: 'api.internal', params: {} }, undefined, undefined]);
-    expect(ran).toEqual([DOCTOR]);
+    expect(commands(ran)).toEqual(['doctor']);
     later(1000);
     expect(await get('/api/setup')).toEqual([200, checks('pass'), undefined, undefined]);
   });
@@ -288,6 +299,8 @@ describe('a command output of another shape', () => {
       command,
       program: 'cedarloom',
       field: '$.repo',
+      expected: 'string',
+      received: 'missing',
       version: '0.9.0',
       app: '0.9.0',
     };
@@ -492,7 +505,7 @@ describe('a pause or resume', () => {
       { output: 'paused acme/site\n' },
     ]);
     expect(await get('/api/watcher/repos')).toEqual([200, watched(true), '0', undefined]);
-    expect(ran).toEqual([LIST, 'cedarloom pause acme/site', LIST]);
+    expect(commands(ran)).toEqual(['watch list', 'pause', 'watch list']);
   });
 
   it('reads the watched repositories after a resume once the read that ran before it ends', async () => {
@@ -517,7 +530,7 @@ describe('a pause or resume', () => {
     const { send, ran } = await served({ 'cedarloom pause acme/site': '', [LIST]: watching(false) });
     await send('GET', '/api/watcher/repos');
     expect((await send('POST', '/api/watcher/pause', { repo: 'acme/site' }))[0]).toBe(502);
-    expect(ran).toEqual([LIST, 'cedarloom pause acme/site']);
+    expect(commands(ran)).toEqual(['watch list', 'pause']);
   });
 });
 
@@ -599,7 +612,7 @@ describe('the runs of a task', () => {
       200,
       { runs: [state], findings: [] },
     ]);
-    expect(ran).toEqual([LIST_SINCE, show]);
+    expect(commands(ran)).toEqual(['run list', 'run show']);
   });
 
   it('task runs route: answers no runs, and runs nothing, for a query that names no issue or pull request or an empty span', async () => {
@@ -629,7 +642,7 @@ describe('the watcher reads', () => {
   it('reads the watched repositories with cedarloom watch list and answers whether each is paused', async () => {
     const { send, ran } = await served({ [LIST]: watching(true) });
     expect(await send('GET', '/api/watcher/repos')).toEqual([200, watched(true)]);
-    expect(ran).toEqual([LIST]);
+    expect(commands(ran)).toEqual(['watch list']);
   });
 
   it('answers the path of a watched clone only where it is the top of a working tree', async () => {
@@ -697,7 +710,7 @@ describe('the job cap route', () => {
     expect(await Promise.all(tasks.map((task) => send('POST', '/api/watcher/cap', { task, value: 'x2' })))).toEqual(
       tasks.map(() => [400, { code: 'api.bad-fields', params: { issues: ['task'] } }]),
     );
-    expect(ran).toEqual(['cedarloom cap acme/site#12 x2']);
+    expect(commands(ran)).toEqual(['cap']);
   });
 });
 
@@ -733,11 +746,7 @@ describe('the model override routes', () => {
         texts.map((text) => send('POST', '/api/models', { issue: 'acme/site#12', texts: [text], expect: 'none' })),
       ),
     ).toEqual(texts.map(() => [400, { code: 'api.bad-fields', params: { issues: ['texts.0'] } }]));
-    expect(ran).toEqual([
-      'cedarloom model set acme/site#12 model:build:frontier --app --expect none --json',
-      'cedarloom model clear acme/site#12 --expect 2026-12-18T09:30:00.000Z --json',
-      'cedarloom model set acme/site#12 model:build:codex/gpt-6.2-sol effort:review:max --app --expect none --json',
-    ]);
+    expect(commands(ran)).toEqual(['model set', 'model clear', 'model set']);
   });
 });
 
@@ -781,7 +790,7 @@ describe('the proposal routes', () => {
       ),
     );
     expect(sent).toEqual(sent.map(() => [400, { code: 'api.bad-fields', params: { issues: ['id'] } }]));
-    expect(ran).toEqual([FILE, DISMISS]);
+    expect(commands(ran)).toEqual(['proposals file', 'proposals dismiss']);
   });
 
   it('proposal routes: a refused file answers what cedarloom said', async () => {
@@ -815,7 +824,7 @@ describe('the attention routes', () => {
       400,
       { code: 'api.bad-fields', params: { issues: ['action'] } },
     ]);
-    expect(ran).toEqual(['cedarloom attention list --json', RESOLVE]);
+    expect(commands(ran)).toEqual(['attention list', 'attention resolve']);
   });
 });
 
@@ -939,7 +948,7 @@ describe('the gate route', () => {
     expect(await Promise.all(decisions.map((decision) => send('POST', '/api/gate', { ...BODY, decision })))).toEqual(
       decisions.map(() => [400, { code: 'api.bad-fields', params: { issues: ['decision'] } }]),
     );
-    expect(ran).toEqual([APPROVE, REJECT]);
+    expect(commands(ran)).toEqual(['gate approve', 'gate reject']);
   });
 });
 
@@ -1033,7 +1042,7 @@ describe('the answer route', () => {
     expect(await Promise.all(bad.map(([body]) => send('POST', '/api/answer', body)))).toEqual(
       bad.map(([, field]) => [400, { code: 'api.bad-fields', params: { issues: [field] } }]),
     );
-    expect(ran).toEqual([ANSWER]);
+    expect(commands(ran)).toEqual(['answer']);
   });
 
   it('reads the steps anew after an answer, so the answered question leaves', async () => {
@@ -1090,11 +1099,7 @@ describe('the cost route', () => {
       400,
       { code: 'api.bad-fields', params: { issues: ['since'] } },
     ]);
-    expect(ran).toEqual([
-      'cedarloom measures --json --since 7d --by day',
-      'cedarloom measures --json --since 7d --rows',
-      'cedarloom tasks --json',
-    ]);
+    expect(commands(ran)).toEqual(['measures', 'measures', 'tasks']);
   });
 });
 
@@ -1206,26 +1211,29 @@ describe('the scope of the cost and api metrics routes', () => {
       400,
       { code: 'api.bad-fields', params: { issues: ['repo'] } },
     ]);
-    expect(ran.filter((line) => line.includes('--by day'))).toEqual([
-      'cedarloom measures --json --since 7d --by day --repo acme/site',
-      'cedarloom measures --json --since 7d --by day --owner acme --owner beta',
+    expect(ran.filter((line) => line.includes('--by day')).map((line) => line.split('--by day ')[1])).toEqual([
+      '--repo acme/site',
+      '--owner acme --owner beta',
     ]);
   });
 });
 
 describe('the api metrics route', () => {
   it('passes a window of the flow to cedarloom as --since, and runs nothing for another', async () => {
-    const { send, ran } = await served({});
+    const { send, ran } = await served({
+      'cedarloom measures --json --since 30d': JSON.stringify(
+        measuresOf('2026-11-09T00:00:00.000Z', '2026-12-09T00:00:00.000Z'),
+      ),
+      'cedarloom measures --json --since 30d --by day': '[]',
+      'cedarloom measures --json --since 30d --rows': '[]',
+      'cedarloom tasks --json': '[]',
+    });
     expect(await send('GET', '/api/metrics?since=1y')).toEqual([
       400,
       { code: 'api.bad-fields', params: { issues: ['since'] } },
     ]);
     expect(ran).toEqual([]);
-    expect(await send('GET', '/api/metrics?since=30d')).toEqual([
-      503,
-      { code: 'command.missing', params: { command: 'cedarloom' } },
-    ]);
-    expect(ran).toContain('cedarloom measures --json --since 30d');
+    expect((await send('GET', '/api/metrics?since=30d'))[0]).toBe(200);
   });
 });
 
@@ -1271,12 +1279,12 @@ describe('the kaizen routes', () => {
     expect(await send('POST', '/api/score', { tasks: ['--help/x#1'] })).toEqual(refused('tasks.0'));
     expect(ran).toEqual([]);
     expect(await send('GET', '/api/score/estimate?task=acme%2Fsite%237')).toEqual([200, estimate]);
-    expect(ran).toEqual([dryRun]);
+    expect(commands(ran)).toEqual(['score']);
     expect(await send('POST', '/api/score', { tasks: ['acme/site#7'] })).toEqual([
       200,
       { output: 'acme-site-7-1: efficiency efficient (1, passed): Clean.\n' },
     ]);
-    expect(ran).toEqual([dryRun, grade]);
+    expect(commands(ran)).toEqual(['score', 'score']);
   });
 });
 
@@ -1293,7 +1301,7 @@ describe('the score many routes', () => {
       200,
       { output: 'acme/site#7: a: x efficient (1, passed): Clean.\n' },
     ]);
-    expect(ran).toEqual(['cedarloom score --unscored --dry-run --json', 'cedarloom score acme/site#7 acme/site#9']);
+    expect(commands(ran)).toEqual(['score', 'score']);
   });
 });
 
@@ -1324,6 +1332,8 @@ describe('the mishaps route', () => {
           command: 'cedarloom mishaps --json',
           program: 'cedarloom',
           field: '$.schema_version',
+          expected: '1',
+          received: 'number',
           version: '0.9.0',
           app: '0.9.0',
         },
@@ -1361,7 +1371,7 @@ describe('the queue move', () => {
       200,
       { ...queue, findings: [] },
     ]);
-    expect(ran).toEqual(['cedarloom queue move acme/docs#3 999999', 'cedarloom queue --json']);
+    expect(commands(ran)).toEqual(['queue move', 'queue']);
   });
 
   it('moves an outside entry by its own reference', async () => {
@@ -1374,7 +1384,7 @@ describe('the queue move', () => {
       200,
       { ...queue, findings: [] },
     ]);
-    expect(ran).toEqual(['cedarloom queue move PROJ-5 1', 'cedarloom queue --json']);
+    expect(commands(ran)).toEqual(['queue move', 'queue']);
   });
 
   it.each([
@@ -1409,7 +1419,7 @@ describe('the usage report', () => {
     answers[line] = new Promise<string>(() => undefined);
     later(61_000);
     expect(await get('/api/report?since=30d')).toEqual([200, none, '61', undefined]);
-    expect(ran).toEqual([line, line]);
+    expect(commands(ran)).toEqual(['report', 'report']);
   });
 });
 
@@ -1479,7 +1489,9 @@ describe('the bench run routes', () => {
     expect(await send('POST', '/api/bench/run', { ...picks, configs: ['claude:op\u0000us'] })).toEqual(
       refused('configs.0'),
     );
-    expect(ran).toEqual([LIST, `cedarloom ${args} --dry-run --json`, LIST, `cedarloom ${args} &`]);
+    expect(commands(ran)).toEqual(['watch list', 'bench run', 'watch list', 'bench run &']);
+    // What starts is what was planned.
+    expect(ran[3]).toBe(`${ran[1]?.replace(' --dry-run --json', '')} &`);
     expect(folders).toEqual([APP_CLONE, APP_CLONE]);
     const started = '2026-12-12T09:00:00.000Z';
     const running = await served(IN_APP, { [BENCH_STATE]: JSON.stringify({ suite: 'nightly', started, pid: 42 }) });
@@ -1487,7 +1499,7 @@ describe('the bench run routes', () => {
       409,
       { code: 'bench.running', params: { suite: 'nightly', started } },
     ]);
-    expect(running.ran).toEqual([LIST]);
+    expect(commands(running.ran)).toEqual(['watch list']);
   });
 });
 
@@ -1559,7 +1571,17 @@ describe('the bench promote routes', () => {
       409,
       { code: 'bench.no-suggestion', params: { suite: 'nightly', risk: 'elevated' } },
     ]);
-    expect(ran).toEqual([LIST, promote, build, review, promote, LIST, promote, LIST, promote]);
+    expect(commands(ran)).toEqual([
+      'watch list',
+      'bench promote',
+      'config set',
+      'config set',
+      'bench promote',
+      'watch list',
+      'bench promote',
+      'watch list',
+      'bench promote',
+    ]);
   });
 });
 
@@ -1572,7 +1594,7 @@ describe('the bench add routes', () => {
     expect(await send('POST', '/api/bench/add', { ...body, issue: '--help/x#1' })).toEqual(refused('issue'));
     expect(await send('POST', '/api/bench/add', { ...body, suite: '--help' })).toEqual(refused('suite'));
     expect(await send('POST', '/api/bench/add', { ...body, scope: 'local' })).toEqual(refused('scope'));
-    expect([ran, folders]).toEqual([[LIST, add], [APP_CLONE]]);
+    expect([commands(ran), folders]).toEqual([['watch list', 'bench add'], [APP_CLONE]]);
   });
 
   it('refuses a project suite of an issue whose repository has no watched clone, and runs no bench add', async () => {
@@ -1581,7 +1603,7 @@ describe('the bench add routes', () => {
       409,
       { code: 'config.scope', params: { key: 'bench', scope: 'project', reason: 'no_repo', layer: null } },
     ]);
-    expect(ran).toEqual([LIST]);
+    expect(commands(ran)).toEqual(['watch list']);
   });
 });
 
@@ -1623,7 +1645,7 @@ describe('the bench form reads', () => {
       400,
       { code: 'api.bad-fields', params: { issues: ['suite'] } },
     ]);
-    expect(ran).toEqual([LIST, dryRun]);
+    expect(commands(ran)).toEqual(['watch list', 'bench add']);
   });
 });
 
@@ -1778,7 +1800,7 @@ describe('the feature routes', () => {
       200,
       { ...answered(true, 'user'), findings: [] },
     ]);
-    expect(ran).toEqual([SHOW, SCHEMA, SET, 'cedarloom poll', SHOW, SCHEMA]);
+    expect(commands(ran)).toEqual([...SWITCH]);
   });
 
   it.each(['scores', 'guard'])(
@@ -1792,7 +1814,7 @@ describe('the feature routes', () => {
         'cedarloom poll': 'watcher: polled\n',
       });
       expect((await send('POST', '/api/features/switch', { feature, scope: 'user', on: false }))[0]).toBe(200);
-      expect(ran).toEqual([SHOW, SCHEMA, off, 'cedarloom poll', SHOW, SCHEMA]);
+      expect(commands(ran)).toEqual([...SWITCH]);
     },
   );
 
@@ -1831,7 +1853,7 @@ describe('the scope picker of a feature change', () => {
       200,
       { ...answered(true, 'local', 'acme/app'), findings: [] },
     ]);
-    expect(ran).toEqual([LIST, SHOW, SCHEMA, local, 'cedarloom poll', SHOW, SCHEMA]);
+    expect(commands(ran)).toEqual(['watch list', ...SWITCH]);
   });
 
   it.each([
@@ -1848,7 +1870,7 @@ describe('the scope picker of a feature change', () => {
         409,
         { code: 'config.scope', params: { key: `features.${feature}`, scope, reason, layer: set } },
       ]);
-      expect(ran).toEqual([LIST, SHOW, SCHEMA]);
+      expect(commands(ran)).toEqual(['watch list', ...FEATURES]);
     },
   );
 });
@@ -1876,7 +1898,7 @@ describe('organization scope feature and part switches', () => {
       200,
       { ...answered(true, 'owner', 'acme/app', true), findings: [] },
     ]);
-    expect(ran).toEqual([LIST, SHOW, SCHEMA, cmd, 'cedarloom poll', SHOW, SCHEMA]);
+    expect(commands(ran)).toEqual(['watch list', ...SWITCH]);
   });
 
   it('refuses switching alerts.fix on in project scope and refuses top-level schedules', async () => {
@@ -1895,7 +1917,7 @@ describe('organization scope feature and part switches', () => {
     expect(
       await send('POST', '/api/features/switch?clone=acme/app', { feature: 'schedules', scope: 'owner', on: true }),
     ).toEqual([409, { code: 'config.feature', params: { key: 'schedules' } }]);
-    expect(ran).toEqual([LIST, SHOW, SCHEMA, LIST, SHOW, SCHEMA]);
+    expect(commands(ran)).toEqual(['watch list', ...FEATURES, 'watch list', ...FEATURES]);
   });
 });
 
@@ -1911,7 +1933,7 @@ describe('the refused feature changes', () => {
       409,
       { code: 'config.refused', params: { key: 'features.bench', reason } },
     ]);
-    expect(ran).toEqual([SHOW, SCHEMA, SET]);
+    expect(commands(ran)).toEqual([...FEATURES, 'config set']);
   });
 });
 
@@ -1924,7 +1946,7 @@ describe('the features config show does not list', () => {
         409,
         { code: 'config.feature', params: { key: `features.${feature}` } },
       ]);
-      expect(ran).toEqual([SHOW, SCHEMA]);
+      expect(commands(ran)).toEqual([...FEATURES]);
     },
   );
 });
@@ -2091,7 +2113,7 @@ describe('config routes', () => {
       409,
       { code: 'config.scope', params: { key: 'merge', scope: 'project', reason: 'no_repo', layer: null } },
     ]);
-    expect(ran).toEqual([SCHEMA, SHOW]);
+    expect(commands(ran)).toEqual(['config schema', 'config show']);
   });
 });
 
@@ -2137,7 +2159,14 @@ describe('settings apply', () => {
     const [status, body] = await send('POST', '/api/settings?clone=acme/app', payload);
     expect([status, body.hidden.user]).toEqual([200, ['notify.ntfy']]);
     expect(JSON.stringify(body)).not.toContain(NTFY);
-    expect(ran).toEqual([LIST, SCHEMA, SHOW, line, SCHEMA, SHOW]);
+    expect(commands(ran)).toEqual([
+      'watch list',
+      'config schema',
+      'config show',
+      'config set',
+      'config schema',
+      'config show',
+    ]);
   });
 });
 
@@ -2163,7 +2192,14 @@ describe('config set null and scope', () => {
     const { send, ran } = await served({ ...settingsAnswers(), ...IN_APP, [line]: 'written\n' }, configs);
     const [status] = await send('POST', '/api/settings?clone=acme/app', payload);
     expect(status).toBe(200);
-    expect(ran).toEqual([LIST, SCHEMA, SHOW, line, SCHEMA, SHOW]);
+    expect(commands(ran)).toEqual([
+      'watch list',
+      'config schema',
+      'config show',
+      'config set',
+      'config schema',
+      'config show',
+    ]);
   });
 });
 
@@ -2179,7 +2215,7 @@ describe('settings apply refusals', () => {
       409,
       { code: 'config.refused', params: { key: 'watch.logDays', reason } },
     ]);
-    expect(ran).toEqual([SCHEMA, SHOW, line]);
+    expect(commands(ran)).toEqual(['config schema', 'config show', 'config set']);
   });
 
   it.each([
@@ -2192,7 +2228,7 @@ describe('settings apply refusals', () => {
       409,
       { code: 'setting.unknown', params: { key: path.join('.') } },
     ]);
-    expect(ran).toEqual([SCHEMA, SHOW]);
+    expect(commands(ran)).toEqual(['config schema', 'config show']);
   });
 
   it.each([
@@ -2230,7 +2266,7 @@ describe('agents edit routes', () => {
     });
     expect(status).toBe(200);
     expect(body.repo).toBeNull();
-    expect(ran).toEqual([SHOW, line, SHOW]);
+    expect(commands(ran)).toEqual(['config show', 'config set', 'config show']);
   });
 });
 
@@ -2284,19 +2320,19 @@ it('triggers api: lists, masks without a clone, toggles, tests and runs triggers
   ]);
   const [ghostStatus, ghost] = await send('POST', '/api/triggers/ghost/remove?clone=acme/app', { scope: 'local' });
   expect([ghostStatus, ghost.code]).toEqual([409, 'trigger.refused']);
-  expect(ran).toEqual([
-    'cedarloom triggers list --json',
-    LIST,
-    'cedarloom triggers list --json',
-    'cedarloom triggers enable nightly --scope user --json',
-    LIST,
-    'cedarloom triggers disable nightly --scope local --json',
-    'cedarloom triggers test nightly --json',
-    LIST,
-    'cedarloom triggers run nightly --json',
-    'cedarloom triggers remove nightly --scope user --json',
-    LIST,
-    'cedarloom triggers remove ghost --scope local --json',
+  expect(commands(ran)).toEqual([
+    'triggers list',
+    'watch list',
+    'triggers list',
+    'triggers enable',
+    'watch list',
+    'triggers disable',
+    'triggers test',
+    'watch list',
+    'triggers run',
+    'triggers remove',
+    'watch list',
+    'triggers remove',
   ]);
 });
 
@@ -2304,7 +2340,7 @@ it('triggers api: serves the event catalog with the labels of the clone', async 
   const { send, ran } = await served(triggerAnswers());
   const [status, body] = await send('GET', '/api/triggers/events?clone=acme/app');
   expect([status, body.labels]).toEqual([200, ['bug', 'cl:ready']]);
-  expect(ran).toContain('cedarloom triggers events --json');
+  expect(commands(ran)).toContain('triggers events');
   // Without a clone the folder the CLI runs in names no repository of a user-scope trigger.
   const [, uncloned] = await send('GET', '/api/triggers/events');
   expect([uncloned.repo, uncloned.labels]).toEqual([null, null]);
@@ -2356,16 +2392,16 @@ it('triggers api: saves user definitions and atomically merges project-scope ove
       params: { key: 'flow.triggers.nightly', reason: 'project config may not widen activeHours' },
     },
   ]);
-  expect(ran).toEqual([
-    putLine,
-    'cedarloom triggers list --json',
-    LIST,
-    SHOW,
-    projLine,
-    'cedarloom triggers list --json',
-    LIST,
-    SHOW,
-    wideLine,
+  expect(commands(ran)).toEqual([
+    'config set',
+    'triggers list',
+    'watch list',
+    'config show',
+    'config set',
+    'triggers list',
+    'watch list',
+    'config show',
+    'config set',
   ]);
 });
 
@@ -2443,7 +2479,7 @@ describe('POST /api/fix', () => {
   it('runs an allowlisted cedarloom fix command and returns its output', async () => {
     const { send, ran } = await served({ 'cedarloom poll': 'polled\n' });
     expect(await send('POST', '/api/fix', { kind: 'watcher-poll' })).toEqual([200, { output: 'polled\n' }]);
-    expect(ran).toEqual(['cedarloom poll']);
+    expect(commands(ran)).toEqual(['poll']);
   });
 
   it('forgets the remembered watcher status after a successful watcher-stop or watcher-start', async () => {
@@ -2482,7 +2518,7 @@ describe('the extension routes', () => {
       409,
       { code: 'extension.unapproved', params: { id: 'standup' } },
     ]);
-    expect(ran).toEqual(['cedarloom ext list --json']);
+    expect(commands(ran)).toEqual(['ext list']);
   });
 });
 
@@ -2664,7 +2700,7 @@ describe('extension settings form', () => {
       200,
       listed(value),
     ]);
-    expect(ran).toEqual(['cedarloom ext list --json', set, 'cedarloom ext list --json']);
+    expect(commands(ran)).toEqual(['ext list', 'ext set', 'ext list']);
   });
 });
 

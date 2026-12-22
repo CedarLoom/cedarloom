@@ -1716,18 +1716,6 @@ msgid "ui.settings.map-remove"
 msgstr "Remove {entry} from {key}"
 
 #. js-lingui-explicit-id
-msgid "ui.settings.role-mode"
-msgstr "Mode for {key}"
-
-#. js-lingui-explicit-id
-msgid "ui.settings.role-mode-option"
-msgstr "{mode, select, unset {Not set} grade {Grade} other {Custom candidates}}"
-
-#. js-lingui-explicit-id
-msgid "ui.settings.role-grade"
-msgstr "Grade for {key}"
-
-#. js-lingui-explicit-id
 msgid "ui.settings.remove"
 msgstr "Remove"
 
@@ -1754,10 +1742,6 @@ msgstr "{part, select, scoring_auto {Lets the watcher start scoring batches by i
 #. js-lingui-explicit-id
 msgid "ui.feature.part-on"
 msgstr "{key} is {on, select, true {on} other {off}}."
-
-#. js-lingui-explicit-id
-msgid "ui.settings.scope-short"
-msgstr "{scope, select, user {User} owner {Organization} local {Local} other {Project}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.scope-note"
@@ -2049,7 +2033,7 @@ msgstr "This app runs from {from} and cannot restart itself at {version}. Start 
 
 #. js-lingui-explicit-id
 msgid "ui.cli.report"
-msgstr "Report an issue"
+msgstr "Report this issue"
 
 #. js-lingui-explicit-id
 msgid "ui.factory.title"
@@ -3751,6 +3735,10 @@ msgstr "Live output of step {step}"
 #. js-lingui-explicit-id
 msgid "ui.runs.live-log-waiting"
 msgstr "Waiting for output."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.models-link"
+msgstr "Edit models in the Agents tab"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.share"

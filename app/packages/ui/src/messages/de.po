@@ -1716,18 +1716,6 @@ msgid "ui.settings.map-remove"
 msgstr "{entry} aus {key} entfernen"
 
 #. js-lingui-explicit-id
-msgid "ui.settings.role-mode"
-msgstr "Modus für {key}"
-
-#. js-lingui-explicit-id
-msgid "ui.settings.role-mode-option"
-msgstr "{mode, select, unset {Nicht gesetzt} grade {Stufe} other {Eigene Kandidaten}}"
-
-#. js-lingui-explicit-id
-msgid "ui.settings.role-grade"
-msgstr "Stufe für {key}"
-
-#. js-lingui-explicit-id
 msgid "ui.settings.remove"
 msgstr "Entfernen"
 
@@ -1754,10 +1742,6 @@ msgstr "{part, select, scoring_auto {Lässt den Watcher selbst Bewertungsdurchl�
 #. js-lingui-explicit-id
 msgid "ui.feature.part-on"
 msgstr "{key} ist {on, select, true {eingeschaltet} other {ausgeschaltet}}."
-
-#. js-lingui-explicit-id
-msgid "ui.settings.scope-short"
-msgstr "{scope, select, user {Benutzer} owner {Organisation} local {Lokal} other {Projekt}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.scope-note"
@@ -2049,7 +2033,7 @@ msgstr "Diese App läuft aus {from} und kann sich nicht selbst mit {version} neu
 
 #. js-lingui-explicit-id
 msgid "ui.cli.report"
-msgstr "Problem melden"
+msgstr "Dieses Problem melden"
 
 #. js-lingui-explicit-id
 msgid "ui.factory.title"
@@ -3751,6 +3735,10 @@ msgstr "Live-Ausgabe des Schritts {step}"
 #. js-lingui-explicit-id
 msgid "ui.runs.live-log-waiting"
 msgstr "Warte auf Ausgabe."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.models-link"
+msgstr "Modelle im Tab „Agenten“ bearbeiten"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.share"

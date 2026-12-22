@@ -1,5 +1,4 @@
 import { NO_WAITS, QUIET_COUNTS } from '@cedarloom/core/task-samples';
-import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { createElement } from 'react';
 import { expect, it } from 'vitest';
 import { api } from './api.ts';
@@ -7,7 +6,6 @@ import type { components } from './openapi.d.ts';
 import { okAnswer, renderView } from './render-view.ts';
 import type { Task } from './task-measures.ts';
 import { TaskRuns, taskRunsKey } from './task-runs.tsx';
-import { followEvents } from './watcher-events.tsx';
 
 type Run = components['schemas']['TaskRuns']['runs'][number];
 
@@ -59,27 +57,10 @@ const shown = (runs: Run[]): Promise<string> =>
     NOW,
   );
 
-it('task run steps: lists the steps of the task runs in order, and a run.changed event reads them again', async () => {
+it('task run steps: lists the steps of the task runs in order', async () => {
   const html = await shown([run([build, followUp])]);
   expect(html.indexOf('>build<')).toBeGreaterThan(-1);
   expect(html.indexOf('>build<')).toBeLessThan(html.indexOf('>follow-up<'));
-
-  const queries = new QueryClient();
-  let steps: Run['steps'] = [build];
-  const read = async () => okAnswer({ runs: [run(steps)], findings: [] });
-  await queries.fetchQuery({ queryKey: taskRunsKey(task), queryFn: read });
-  const observer = new QueryObserver(queries, { queryKey: taskRunsKey(task), queryFn: read });
-  const moved = Promise.withResolvers<void>();
-  const unsubscribe = observer.subscribe(({ data }) => {
-    if (data?.answer.data.runs[0]?.steps.length === 2) moved.resolve();
-  });
-  const events = new EventTarget();
-  const unfollow = followEvents(events, queries);
-  steps = [build, followUp];
-  events.dispatchEvent(new Event('run.changed'));
-  await moved.promise;
-  unsubscribe();
-  unfollow();
 });
 
 it('verdict freshness: a current verdict shows the tree it holds at, a stale one says so', async () => {

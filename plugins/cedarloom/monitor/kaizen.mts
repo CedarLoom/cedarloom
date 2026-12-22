@@ -105,7 +105,7 @@ function measures(tasks: Task[], log: Held, points: PointRun[], from: string, un
   const merged = ended.filter((t) => t.outcome === 'merged');
   const jobs = tasks.flatMap((t) => t.jobs).filter((j) => inWindow(j.end));
   const byAgent: Record<string, number> = {};
-  for (const r of jobs.flatMap((j) => j.tokens ?? [])) byAgent[r.agent] = (byAgent[r.agent] ?? 0) + total([r])!;
+  for (const r of jobs.flatMap((j) => j.tokens ?? [])) byAgent[r.agent ?? 'unknown'] = (byAgent[r.agent ?? 'unknown'] ?? 0) + total([r])!;
   const spent = Object.values(byAgent).reduce((s, n) => s + n, 0);
   const perMerge = (n: number) => (merged.length ? Math.round(n / merged.length) : 0);
   // A count of the merged tasks per merged task, to two digits.

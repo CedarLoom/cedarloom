@@ -5,7 +5,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation } from '@tanstack/react-router';
 import { Bell, Play, Search } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { useSent } from './action.tsx';
 import type { Api } from './api.ts';
 import { AttentionFailures, GroupChips, Problems, useAttention, useAttentionCount } from './attention.tsx';
 import { NeverBanner } from './never-banner.tsx';
@@ -28,6 +27,7 @@ import { endOf } from './watcher-end.ts';
 import { type LightReads, TONE, type WatcherLight, watcherLightOf } from './watcher-light.ts';
 import { LastPoll, watcherText } from './watcher-state.tsx';
 import { useNow, When } from './when.tsx';
+import { accepted, useRequest } from './request.ts';
 
 // The overview and the watcher's runs change with its poll, at least a minute apart.
 const REFRESH_MS = 60_000;
@@ -147,18 +147,12 @@ const WatcherTip = ({
 // Starts the watcher and reads its runs again; the refusal of a start that failed.
 const useStart = (client: Api): { sending: boolean; failed: string | null; start: () => void } => {
   const queries = useQueryClient();
-  const { sent, send } = useSent();
-  const start = (): void =>
-    void send(
-      async () => {
-        const done = await client.POST('/api/fix', { body: { kind: 'watcher-start' } });
-        await queries.invalidateQueries({ queryKey: ['runs'] });
-        return done;
-      },
-      ({ output }) => output,
-    );
-  const failed = sent !== null && sent !== 'sending' && 'failed' in sent ? sent.failed : null;
-  return { sending: sent === 'sending', failed, start };
+  const starting = useRequest(async () => {
+    const done = await client.POST('/api/fix', { body: { kind: 'watcher-start' } });
+    await queries.invalidateQueries({ queryKey: ['runs'] });
+    return accepted(done).output;
+  });
+  return { sending: starting.sending, failed: starting.error, start: () => void starting.send() };
 };
 
 /**

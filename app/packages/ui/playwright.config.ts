@@ -13,7 +13,8 @@ export default defineConfig({
   reporter: process.env['CI'] === undefined ? 'list' : [['blob'], ['list']],
   projects: [
     { name: 'chromium', use: devices['Desktop Chrome'], testIgnore: 'showcase.spec.ts' },
-    { name: 'firefox', use: devices['Desktop Firefox'], testIgnore: 'showcase.spec.ts' },
+    // Chromium holds the one baseline of a view and scans it with axe.
+    { name: 'firefox', use: devices['Desktop Firefox'], testIgnore: 'showcase.spec.ts', ignoreSnapshots: true },
     // The screenshots of README.md and the app's docs, in docs/screenshots.
     {
       name: 'showcase',

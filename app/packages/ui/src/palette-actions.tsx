@@ -140,10 +140,9 @@ const featureActions = (
         send: {
           ask: text('ui.feature.change', { key: state.key, value: String(on), scope, file: states.user }),
           run: async (): Promise<Outcome> => {
-            const result = await switchFeature(feature, scope, on);
-            if (!result.ok) return { failed: result.message };
+            const switched = await switchFeature(feature, scope, on);
             // The findings say what went wrong after the write, as a watcher that was not woken.
-            const findings = result.data.findings.map(({ code, params }) => text(code, params));
+            const findings = switched.findings.map(({ code, params }) => text(code, params));
             return { shown: [text('ui.feature.on', { feature, on: String(on) }), ...findings].join('\n') };
           },
         },

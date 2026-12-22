@@ -16,6 +16,7 @@ import {
   tasksView,
   flow,
   kaizenAnswers,
+  accessibleInBoth,
 } from './fixtures.ts';
 import { usageAnswer } from './view-fixtures.ts';
 
@@ -57,7 +58,7 @@ test('the cost view shows tokens per merged change per day and agent, opens a da
     '2026-12-097100%1.9Mclaude-code 1.9M411',
   );
   await expect(panel.getByRole('table').last().locator('tbody tr').first()).toContainText('acme/app#1022.7M');
-  await inBothSchemes(page, 'cost');
+  await accessibleInBoth(page);
   await panel.getByRole('button', { name: '2026-12-09' }).click();
   await expect(panel.getByRole('button', { name: '2026-12-09' })).toHaveAttribute('aria-expanded', 'true');
   await expect(panel.getByRole('heading', { name: 'Jobs of 2026-12-09, most tokens first' })).toBeVisible();

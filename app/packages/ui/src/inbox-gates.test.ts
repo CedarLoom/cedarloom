@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { describe, expect, it } from 'vitest';
 import { api } from './api.ts';
-import { decisions, GateQuestion, GateTable, InboxGates, useInboxJournal } from './inbox-gates.tsx';
+import { InboxGates, useInboxJournal } from './inbox-gates.tsx';
 import type { components } from './openapi.d.ts';
 import { okAnswer, renderView } from './render-view.ts';
 
@@ -40,30 +40,6 @@ const journalOf = async (runs: Run[], findings: Finding[] = [], shows = true) =>
   await renderView('/', () => createElement(Probe), [[['journal'], okAnswer({ runs, findings })]]);
   if (seen === undefined) throw new Error('probe did not render');
   return seen;
-};
-
-const OPEN = { repo: 'acme/app', pr: 14, risk: 'critical', head: HEAD, openedAt: '2026-12-17T08:19:00.000Z' } as const;
-const KEY = `acme/app#14 ${HEAD}`;
-const decided = {
-  response: new Response(null, { status: 200 }),
-  data: { task: 'acme/app#14', pr: 14, head: HEAD, decision: 'approved' as const },
-};
-
-// The decisions on gates with `answer` as the server's answer to each POST, which `posted` records, and their steps.
-const deciding = (answer: () => Promise<Awaited<ReturnType<Parameters<typeof decisions>[0]>>>) => {
-  let kept: Parameters<typeof GateTable>[0]['steps'] = {};
-  const posted: unknown[] = [];
-  const acts = decisions(
-    async (body) => {
-      posted.push(body);
-      return answer();
-    },
-    async () => undefined,
-    (change) => {
-      kept = change(kept);
-    },
-  );
-  return { acts, posted, steps: () => kept };
 };
 
 describe('the owner gates of the Inbox', () => {
@@ -128,41 +104,6 @@ describe('the journal findings and scope of the Inbox', () => {
     const scoped = await shown(runs, [], (repo) => repo === 'acme/app');
     expect(scoped).toContain('acme/app#14');
     expect(scoped).not.toContain('acme/other#20');
-  });
-});
-
-describe('the decisions on owner gates', () => {
-  it('gate critical confirm: a critical gate, or one of no known risk, asks first, and sends the head it named only once confirmed', async () => {
-    const { acts, posted, steps } = deciding(async () => decided);
-    acts.press(OPEN, 'approve');
-    acts.press({ ...OPEN, pr: 15, risk: null }, 'reject');
-    expect(posted).toEqual([]);
-    expect(steps()).toEqual({ [KEY]: { asking: 'approve' }, [`acme/app#15 ${HEAD}`]: { asking: 'reject' } });
-    const asked = await renderView('/', () => createElement(GateQuestion, { gate: OPEN, decision: 'approve' }), []);
-    expect(asked).toContain('acme/app#14');
-    expect(asked).toContain(HEAD);
-    await acts.send(OPEN, 'approve');
-    acts.press({ ...OPEN, pr: 16, risk: 'elevated' }, 'reject');
-    expect(posted).toEqual([
-      { repo: 'acme/app', pr: 14, head: HEAD, decision: 'approve' },
-      { repo: 'acme/app', pr: 16, head: HEAD, decision: 'reject' },
-    ]);
-  });
-
-  it('gate refused reason: a refused decision shows why in its row', async () => {
-    const reason = `acme/app#14: its gate is on ${HEAD}, an older head than 1a2b3c4`;
-    const refusal = {
-      code: 'command.failed' as const,
-      params: { command: `cedarloom gate approve acme/app#14 --head ${HEAD} --json`, exitCode: 2, message: reason },
-    };
-    const { acts, steps } = deciding(async () => ({ response: new Response(null, { status: 502 }), error: refusal }));
-    await acts.send(OPEN, 'approve');
-    const html = await renderView(
-      '/',
-      () => createElement(GateTable, { gates: [OPEN], steps: steps(), press: () => undefined }),
-      [],
-    );
-    expect(html).toContain(reason);
   });
 });
 

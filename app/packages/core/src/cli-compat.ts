@@ -9,9 +9,6 @@ export const APP_REPO_URL = `${APP_ORG_URL}/cedarloom`;
 /** Where newer releases of cedarloom-app live: each release of CedarLoom/cedarloom holds the app at its version. */
 export const APP_RELEASES_URL = `${APP_REPO_URL}/releases`;
 
-/** Where to report a parse failure of a command at the app's version. */
-export const APP_ISSUES_URL = `${APP_REPO_URL}/issues`;
-
 interface Semver {
   major: number;
   minor: number;

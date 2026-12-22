@@ -132,7 +132,8 @@
     "cli.bad-value": [["value"], " ist kein gültiger Wert für ", ["flag"], "."],
     "cli.flag-conflict": ["Diese Optionen können nicht zusammen verwendet werden: ", ["flags"], "."],
     "cli.internal": [
-      "CedarLoom wurde durch einen unerwarteten Fehler beendet. Bitte melden Sie ihn mit der Ausgabe oben."
+      "CedarLoom wurde durch einen unerwarteten Fehler beendet. Bitte melden Sie ihn mit der Ausgabe oben: ",
+      ["url"]
     ],
     "cli.mismatch": [
       "cedarloom ",
@@ -198,20 +199,16 @@
         "version",
         "select",
         {
-          "null": [
-            "Aktualisieren Sie das ältere der beiden Programme und laden Sie diese Seite dann neu; sind beide aktuell, melden Sie es unter https://github.com/CedarLoom/cedarloom/issues."
-          ],
+          "null": ["Aktualisieren Sie das ältere der beiden Programme und laden Sie diese Seite dann neu."],
           "other": [
             [
               "program",
               "select",
               {
                 "cedarloom": [
-                  "Es hat die Version dieser App; melden Sie es unter https://github.com/CedarLoom/cedarloom/issues."
+                  "Es hat die Version dieser App, der Fehler liegt also bei CedarLoom; bitte melden Sie ihn."
                 ],
-                "other": [
-                  "Aktualisieren Sie das ältere der beiden Programme und laden Sie diese Seite dann neu; sind beide aktuell, melden Sie es unter https://github.com/CedarLoom/cedarloom/issues."
-                ]
+                "other": ["Aktualisieren Sie das ältere der beiden Programme und laden Sie diese Seite dann neu."]
               }
             ]
           ]

@@ -9,7 +9,7 @@ import { resolveConfig } from '../core/config.mts';
 import { withLockAsync } from '../core/lock.mts';
 import { cellOf, clean, compared, estimateOf, promote, findingsLeft, harness, keptLines, matrix, ofRisk, withPicks, readsAnswer, rescore, riskOf, runSuite, splitOf } from '../bench/bench.mts';
 import { ofSplit, suiteOf } from '../watcher/bench-suite.mts';
-import { changes, currentModel, labelOf, report, reportByRisk, withinMargin } from '../bench/lines.mts';
+import { changes, currentModel, labelOf, report, reportByRisk, withinMargin } from '../watcher/bench-lines.mts';
 
 const CLAUDE = { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' };
 const NO_TOKENS = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };

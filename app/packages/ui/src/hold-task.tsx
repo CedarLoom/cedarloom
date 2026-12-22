@@ -1,9 +1,10 @@
 import { Button, Stack } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
-import { SentAnswer, useSent } from './action.tsx';
+import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
 import type { MatrixTask } from './board-matrix.ts';
 import { text } from './message.ts';
+import { accepted, useRequest } from './request.ts';
 
 /**
  * Hold or Release on a queued task's issue, with `cedarloom hold` and `cedarloom release`: a held start waits until it is
@@ -11,7 +12,9 @@ import { text } from './message.ts';
  * outside tracker's issue or a repository without the ready read has.
  */
 export const HoldTask = ({ client, task }: { client: Api; task: MatrixTask }): ReactNode => {
-  const { sent, send } = useSent();
+  const holding = useRequest(
+    async (body: { issue: string; hold: boolean }) => accepted(await client.POST('/api/watcher/hold', { body })).output,
+  );
   // The hold a successful command set, until a fresh overview differs from the one it started from.
   const [changed, setChanged] = useState<{ issue: string; from: boolean; to: boolean } | null>(null);
   const issue = `${task.repo}#${String(task.number)}`;
@@ -26,20 +29,17 @@ export const HoldTask = ({ client, task }: { client: Api; task: MatrixTask }): R
       <Button
         size="compact-sm"
         variant="default"
-        loading={sent === 'sending'}
+        loading={holding.sending}
         aria-label={text('ui.hold.action-task', { action, task: issue })}
         onClick={() =>
-          void send(
-            () => client.POST('/api/watcher/hold', { body: { issue, hold: !held } }),
-            ({ output }) => output,
-          ).then((answered) => {
+          void holding.send({ issue, hold: !held }).then((answered) => {
             if (answered) setChanged({ issue, from, to: !held });
           })
         }
       >
         {text('ui.hold.action', { action })}
       </Button>
-      <SentAnswer sent={sent} />
+      <SentAnswer shown={holding.data} failed={holding.error} />
     </Stack>
   );
 };

@@ -54,7 +54,7 @@ import { usePaletteEntities } from './palette-entities.tsx';
 import { CountBadge } from './count-badge.tsx';
 import { reportMetrics } from './client-metrics.ts';
 import { ClientContext } from './client-context.ts';
-import { APP_REPO_URL, bugReportInfo, bugReportUrl, detectOs, releaseNotesUrl } from './github-page.ts';
+import { APP_REPO_URL, bugReportInfo, detectOs, issueUrl, releaseNotesUrl } from './github-page.ts';
 import { GitHubMark } from './github-mark.tsx';
 import { type Answer, dataOf, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
@@ -476,7 +476,7 @@ const useFooterLinks = (watched: WatchedRepos): { version: string | null; notesU
   return {
     version: compat?.app ?? null,
     notesUrl: releaseNotesUrl(compat?.app),
-    bugUrl: bugReportUrl(bugReportInfo(compat, useWatcherState(watched))),
+    bugUrl: issueUrl(bugReportInfo(compat, useWatcherState(watched))),
   };
 };
 

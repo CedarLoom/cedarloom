@@ -17,7 +17,7 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 106 | 97 | 87 | 86 | 86 |
+| native | 107 | 98 | 88 | 87 | 87 |
 | emulated | 2 | 4 | 1 | 1 | 4 |
 | host lacks | 0 | 2 | 13 | 16 | 14 |
 | not built | 0 | 5 | 7 | 5 | 4 |
@@ -56,6 +56,7 @@ Each cell says how the provider supports the row:
 | `folderFiles` | native | native | native | native | native |
 | `headFiles` | native | native | native | native | native |
 | `headRuns` | native | native | native | native | native |
+| `isPublic` | native | native | native | native | native |
 | `jobLog` | native | native | native | native | native |
 | `latestRelease` | native | native | native | native | host lacks |
 | `login` | native | native | native | native | native |

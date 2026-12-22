@@ -7,10 +7,11 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { initRepo } from './git-repo.mjs';
 import { scorerOf } from '../monitor/scorer-file.mts';
-import { condense, judgeOf, judges, score, scoreReport } from '../monitor/score.mts';
+import { condense, score, scoreReport } from '../monitor/score.mts';
 import * as efficiency from '../monitor/scorers/efficiency.mts';
 import * as procedureCompliance from '../monitor/scorers/procedure-compliance.mts';
 import { untouched } from '../monitor/scorers/redundant-tests.mts';
+import { judgeOf, judges } from '../watcher/judges.mts';
 
 const FIXTURES = fileURLToPath(new URL('fixtures/score', import.meta.url));
 const SCORE = fileURLToPath(new URL('../monitor/score.mts', import.meta.url));
