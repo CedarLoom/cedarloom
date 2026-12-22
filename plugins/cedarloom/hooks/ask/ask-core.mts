@@ -6,13 +6,12 @@
 // On an agent other than Claude Code, the state is the mode and the machine-wide file of Claude Code's marketplace install: no file per
 // process, and no entrypoint that tells an unattended run apart.
 import { type Dirent, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { dispatchedWorker } from '../../providers/session/dispatched.mts';
 import { FORMS, HERE, SESSION, alone, away, awayUntil, everyone, returnLine } from './window.mts';
-import { awayEnd, configSettings, machineEnd, machineFile, machineText, processId, startsAway, windowDir, windowFile } from './window-file.mts';
+import { awayEnd, claudeData, machineEnd, machineFile, machineText, processId, startsAway, windowDir, windowFile } from './window-file.mts';
 import { writeFileAtomic } from '../../shared/atomic-write.mts';
 
 // The hook input fields this hook reads; JSON.parse gives them unchecked.
@@ -42,13 +41,22 @@ export type AskRun = { stdout: string; stderr: string; status: number };
 
 export async function runAsk(rawInput: string | (() => Promise<string>), options: { argv?: string[]; env?: NodeJS.ProcessEnv; now?: number } = {}): Promise<AskRun> {
   const env: NodeJS.ProcessEnv = { ...(options.env ?? process.env) };
-  const settings = configSettings(env);
-  // Off while the feature away is off: no state, no refusal (and no stdin read).
+  let input: HookInput | null = null;
+  try {
+    const raw = typeof rawInput === 'function' ? await rawInput() : rawInput;
+    input = JSON.parse(raw) as HookInput;
+  } catch { input = null; }
+  const event = input?.hook_event_name;
+  const { agent } = parseArgs({ args: options.argv ?? [], options: { agent: { type: 'string', default: 'claude' } } }).values;
+  // Claude Code's prompt hook acts only in the process that set the machine-wide away: every other prompt ends before the config loads.
+  // Not Codex's: with the mode away each Codex prompt carries the away line, and only the config tells it, as no file holds that away.
+  if (event === 'UserPromptSubmit' && agent === 'claude' && machineText('process', env) !== processId(env)) return { stdout: '', stderr: '', status: 0 };
+  const settings = (await import('../../core/config.mts')).hookSettings('.', env);
+  // Off while the feature away is off: no state, no refusal.
   if (!settings.features.away) return { stdout: '', stderr: '', status: 0 };
 
-  const { agent } = parseArgs({ args: options.argv ?? [], options: { agent: { type: 'string', default: 'claude' } } }).values;
   if (!['claude', 'codex', 'antigravity', 'opencode'].includes(agent)) throw new Error(`--agent ${agent}: must be claude, codex, antigravity or opencode`);
-  if (agent !== 'claude') env['CLAUDE_PLUGIN_DATA'] ||= join(env['CLAUDE_CONFIG_DIR'] || join(env['HOME'] || env['USERPROFILE'] || homedir(), '.claude'), 'plugins', 'data', 'cedarloom-cedarloom');
+  if (agent !== 'claude') env['CLAUDE_PLUGIN_DATA'] = claudeData(env);
   const dir = windowDir(env);
   // An inherited CLAUDE_PID, or this process's parent, could name a Claude Code process's file.
   const file = agent === 'claude' ? windowFile(env) : null;
@@ -102,12 +110,6 @@ export async function runAsk(rawInput: string | (() => Promise<string>), options
   let stderr = '';
   const say = (event: string, fields: object) => { stdout += JSON.stringify({ hookSpecificOutput: { hookEventName: event, ...fields } }); };
 
-  let input: HookInput | null = null;
-  try {
-    const raw = typeof rawInput === 'function' ? await rawInput() : rawInput;
-    input = JSON.parse(raw) as HookInput;
-  } catch { input = null; }
-  const event = input?.hook_event_name;
   const now = options.now ?? Date.now();
   if (input === null || typeof input !== 'object' || Array.isArray(input)) {
     // Exit 2 refuses the question tool; onFailure "block" also refuses it when the hook cannot start.
@@ -191,7 +193,7 @@ export async function runAsk(rawInput: string | (() => Promise<string>), options
     // Codex runs no question switch, so each prompt carries the away line while away: an away set during the session reaches it.
     const line = awayLine(now);
     if (line) say(event, { additionalContext: line });
-  } else if (event === 'UserPromptSubmit' && agent === 'claude' && machineText('process', env) === processId(env) && !unattended(input) && awayLine(now) === null
+  } else if (event === 'UserPromptSubmit' && agent === 'claude' && !unattended(input) && awayLine(now) === null
     && !(typeof input.prompt === 'string' && /^\/(cedarloom:)?away\b/.test(input.prompt.trim()))) {
     // After a span ended, the next prompt of the session that set it starts the return, once: workers, loops in other sessions and
     // messages to them never take it. It writes only the span's marker, so no away ends or shortens here; the away command itself

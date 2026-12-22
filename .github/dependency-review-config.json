@@ -1,5 +1,5 @@
 {
-  "allow-dependencies-licenses": ["pkg:pypi/typing-extensions", "pkg:npm/%40cedarloom/brand", "pkg:npm/argparse", "pkg:npm/caniuse-lite"],
+  "allow-dependencies-licenses": ["pkg:pypi/typing-extensions", "pkg:npm/%40cedarloom/brand", "pkg:npm/argparse", "pkg:npm/caniuse-lite", "pkg:npm/%40anthropic-ai/claude-code", "pkg:npm/%40anthropic-ai/claude-code-darwin-arm64", "pkg:npm/%40anthropic-ai/claude-code-darwin-x64", "pkg:npm/%40anthropic-ai/claude-code-linux-arm64", "pkg:npm/%40anthropic-ai/claude-code-linux-arm64-musl", "pkg:npm/%40anthropic-ai/claude-code-linux-x64", "pkg:npm/%40anthropic-ai/claude-code-linux-x64-musl", "pkg:npm/%40anthropic-ai/claude-code-win32-arm64", "pkg:npm/%40anthropic-ai/claude-code-win32-x64"],
   "allow-licenses": [
     "0BSD",
     "Apache-2.0",

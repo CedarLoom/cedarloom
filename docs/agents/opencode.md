@@ -9,7 +9,7 @@ Each item names what goes wrong in OpenCode's V2 plugin API (OpenCode 2) and the
 
 ## Hooks
 
-- **No session start event.** `ctx.session.hook("context")` runs before every agent-loop request, tool continuations included, and the text it adds is not stored in the session. The shim runs the start scripts once per session ID, the away switch's at each request since its state can change, and adds their text to each request. The title, generate and compaction requests have hooks of their own and get none.
+- **No session start event.** `ctx.session.hook("context")` runs before every agent-loop request, tool continuations included, and the text it adds is not stored in the session. The shim runs the start scripts once per session ID, the away switch's again once its state changed, and adds their text to each request. The title, generate and compaction requests have hooks of their own and get none.
 - **Refusing a call:** a throw in `ctx.tool.hook("execute.before")` refuses the call, and the model gets the error message as the tool result. It runs before the permission rules, `--auto` included, so it is the guard's hook. A throw that is not a refusal refuses the call too: catch a failing script unless its Claude Code hook blocks on failure (`block` in `opencode/plugin.json`).
 - **`permission.evaluate` does not run for `question`**, and a configured `deny` skips it: only `execute.before` refuses the question tool.
 - **Plan mode** is the `plan` primary agent, which the user selects; no hook refuses it.

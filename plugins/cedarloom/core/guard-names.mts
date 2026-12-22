@@ -37,7 +37,7 @@ export const CLI_SETTINGS = "a change of the owner's settings (cedarloom config 
 export const CONFIG_EDIT = 'a change of a user or local config setting (cedarloom config set, or triggers enable, disable or remove, outside the project scope)';
 export const OWNER_FILE = "a write of a file only the owner writes (the user config, the watcher's overrides.json, a file of the user's flow templates, or a file of the extension store, whose approvals and grants the owner writes)";
 // A host's switch of CedarLoom's hooks or plugin (hooks/guard/host-switches.mts).
-export const HOST_SWITCH = "a change that turns CedarLoom's hooks or plugin off, or a shell write of a host's settings file, which the guard cannot read";
+export const HOST_SWITCH = "a change that turns CedarLoom's hooks or plugin off, a worker's change of a settings file's env, or a shell write of a host's settings file, which the guard cannot read";
 // GitLab's (gitlab.mts): no consent path, so a removal or description edit needs actions.removals to pass it. GL_UNREAD: a text GitLab may run quick
 // actions from (a description or note) or a request body that may set labels, which the guard cannot read.
 export const GL_ADMIN = 'a GitLab admin operation';
