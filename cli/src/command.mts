@@ -837,7 +837,7 @@ function configSet(args: string[]): Command {
   if (!key || key.split('.').some((k) => !k || k === '__proto__')) throw new Usage(`not a key: ${key || '(none)'}`);
   return { name: 'config set', scope: scope as ConfigScope, key: keyPath(key), value: valueOf(value) };
 }
-// The keys of a repository's section, as the loader names them (the plugin's packages/config/src/config.mts).
+// The keys of a repository's section, as the loader names them (the plugin's packages/config/src/setting-keys.mts).
 const REPO_KEYS = ['models', 'rules', 'features', 'mode', 'merge', 'reviewSpecs', 'reviewFindings', 'decisions', 'sensitivePaths', 'generated', 'ownerPaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'stacks', 'daysKept', 'labels', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'flow', 'gate'];
 // The keys of a repository's watch entry, under watch.repos or an owner's watch.owners.<login>.repos.
 const WATCH_KEYS = ['path', 'priority', 'needsHuman', 'actions', 'enabled', 'session', 'maxWorkers', 'maxOpenPullRequests', 'areas'];

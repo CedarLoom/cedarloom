@@ -41,7 +41,7 @@ const KINDS = {
 const WORKER: Record<Choice['ask'], Risk> = { elevated: 'routine', critical: 'elevated', never: 'critical' };
 const asksOf = (ask: Choice['ask']) => NEEDS_HUMAN[rankOf(ask) - 1] as Level;
 export type Kind = keyof typeof KINDS | 'worker';
-// The action each kind's default is taken under and the risk class its row is read at (packages/config/src/config.mts ACTIONS), as its check reads it;
+// The action each kind's default is taken under and the risk class its row is read at (packages/config/src/settings-actions.mts ACTIONS), as its check reads it;
 // a worker's default at the class its level lets the worker decide.
 const ROWS: Record<keyof typeof KINDS, readonly [Action, Risk]> = {
   'usage cap': ['cappedStop', 'routine'],

@@ -33,7 +33,7 @@ export const CLI_MODEL = "cedarloom model, the owner's model override of a task,
 // A write of the cedarloom command's host call script (packages/providers/src/call.mts), whose merge, labels and texts come on stdin.
 export const CALL_WRITE = "a write through the cedarloom command's packages/providers/src/call.mts, which merges, labels or files what the guard cannot read";
 export const CLI_EXT_APPROVE = "cedarloom ext approve, ext grant or ext run --confirm, the owner's approval of outside extension code or of running one of its actions without asking";
-// The owner's settings (packages/config/src/config.mts OWNER_SETTINGS) and files (packages/shared/src/state.mts ownerFiles and ownerFolders): a session changes neither.
+// The owner's settings (packages/config/src/settings-guard.mts OWNER_SETTINGS) and files (packages/shared/src/state.mts ownerFiles and ownerFolders): a session changes neither.
 export const CLI_SETTINGS = "a change of the owner's settings (cedarloom config set of an owner setting, ext set, merge on, watch add, resume, cap, or flow save or delete of a user template)";
 // Any other setting a session writes in the user or local config: actions.configEdits passes it.
 export const CONFIG_EDIT = 'a change of a user or local config setting (cedarloom config set, or triggers enable, disable or remove, outside the project scope)';
@@ -70,7 +70,7 @@ export const JR_REMOVAL = "a removal of a Jira work item without the owner's con
 export const JR_BODY = 'a Jira work item description edit that may drop Done when items';
 // Each category of a removal or of a refused body edit, on every tracker: what actions.removals lets a session do.
 export const REMOVALS = new Set([REMOVAL, BODY, GL_REMOVAL, GL_BODY, GT_REMOVAL, GT_BODY, AZ_REMOVAL, AZ_BODY, LN_REMOVAL, LN_BODY, JR_REMOVAL, JR_BODY]);
-// The action (packages/config/src/config.mts GUARDED) that passes each category a level may relax besides the removals (REMOVALS, which a judge's allow
+// The action (packages/config/src/settings-actions.mts GUARDED) that passes each category a level may relax besides the removals (REMOVALS, which a judge's allow
 // passes); every other category stays refused at every level.
 export const RELAXED: Record<string, 'release' | 'dispatch' | 'configEdits'> = { [RELEASE]: 'release', [DISPATCH]: 'dispatch', [CONFIG_EDIT]: 'configEdits' };
 // The RELAXED categories the judging under way lets through: guard-core.mts refusal sets it around one judge call (passingFor). A judge

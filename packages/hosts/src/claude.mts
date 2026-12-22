@@ -1,11 +1,14 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { type Host, listProblem, PLUGIN_ID, REPOSITORY } from './host.mts';
+import { type Host, listErrors, listProblem, PLUGIN_ID, REPOSITORY } from './host.mts';
 
 // Claude Code's models and efforts. Rank for "never lower": the model first, then the effort. An effort below medium is refused on every agent.
 export const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
 export const EFFORTS = ['medium', 'high', 'xhigh', 'max'];
 export const rank = (c: { model: string; effort?: string | undefined }) => MODELS.indexOf(c.model) * EFFORTS.length + EFFORTS.indexOf(c.effort ?? '');
+// The model with a usage bucket of its own, named as the model, which models.fableFallback covers once it is full.
+const FABLE_BUCKET = 'fable';
+export const FABLE = { agent: 'claude', model: FABLE_BUCKET } as const;
 // Claude Code's permission modes (https://code.claude.com/docs/en/permission-modes) without plan, which does no work headless; the
 // session providers accept the same list.
 export const WORKER_MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'];
@@ -19,6 +22,13 @@ export const claude = {
   modes: WORKER_MODES,
   modelProblem: (model) => listProblem('--model', model, MODELS, 'claude'),
   effortProblem: (effort) => listProblem('--effort', effort, EFFORTS, 'claude'),
+  candidate: { model: (model) => listErrors(model, MODELS), effort: (effort) => listErrors(effort, EFFORTS) },
+  grade: 'model',
+  efforts: EFFORTS,
+  rank,
+  vendor: () => 'claude',
+  quota: 'account',
+  envFile: 'CLAUDE_ENV_FILE',
   // Claude's 5.6 models default to medium.
   defaultEffort: 'high',
   token: { key: 'claudeToken', env: 'CLAUDE_CODE_OAUTH_TOKEN' },

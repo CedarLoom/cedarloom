@@ -3,14 +3,14 @@
 // never uses a model only a lower level lists, and a full Fable bucket follows models.fableFallback (wait by default, else a model
 // allowed for that level). Antigravity's model families (Gemini Models, Claude and GPT models) are tracked as separate buckets.
 import type { Account, Lines, Window } from '@cedarloom/hosts/agent/contract';
-import type { Agent } from '@cedarloom/hosts/registry';
+import { FABLE } from '@cedarloom/hosts/claude';
+import { type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import type { Pick } from '@cedarloom/contracts/accounts';
 import { rankOf, RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { counted, LOOK_AHEAD_MS, type Candidate, type Usage } from './account-usage.mts';
 
 const WEEK_HOURS = 7 * 24;
 const FIVE_HOURS = 5;
-const FABLE_BUCKET = 'fable';
 const LOGIN = ['relogin_required', 'no_credentials'];
 
 export type FableFallback = 'wait' | (Candidate & { effort?: string | undefined });
@@ -29,7 +29,7 @@ export type ModelPickResult<C extends Candidate> = {
   skipped: { candidate: C; reason: string }[];
 };
 
-const sameModel = (a: Candidate, b: Candidate) => a.agent === b.agent && a.model.toLowerCase() === b.model.toLowerCase();
+export const sameModel = (a: Candidate, b: Candidate) => a.agent === b.agent && a.model.toLowerCase() === b.model.toLowerCase();
 const reachable = (accounts: Account[]) => counted(accounts).filter((a) => a.active || !a.disabled);
 const effectivePct = (w: Window, now: number) => (w.resetsAt !== null && w.resetsAt <= now ? 0 : w.pct);
 
@@ -41,7 +41,7 @@ export function bucketKeyOf(usage: Usage, c: Candidate): string {
     const reading = usage.agents.find((h) => h.agent === c.agent);
     if (reading?.state === 'read' && reading.accounts.some((a) => a.models[key])) return `${c.agent}:${key}`;
   }
-  return c.agent === 'antigravity' ? `${c.agent}:${key}` : c.agent;
+  return HOSTS[c.agent].quota === 'model' ? `${c.agent}:${key}` : c.agent;
 }
 
 // Whether candidate appears in a lower risk level than risk and in neither risk nor any higher level.
@@ -87,15 +87,14 @@ function scoreAccount(a: Account, c: Candidate, lines: Lines, now: number, allow
 
 // Whether every reachable Claude account's Fable bucket is at its limit (or claude:fable is paused).
 export function isFableFull(usage: Usage, lines: Partial<Record<Agent, Lines>>, paused: Record<string, number>, now: number): boolean {
-  if ((paused[`claude:${FABLE_BUCKET}`] ?? 0) > now) return true;
+  if ((paused[`${FABLE.agent}:${FABLE.model}`] ?? 0) > now) return true;
   if (usage.state !== 'on') return false;
-  const reading = usage.agents.find((h) => h.agent === 'claude');
+  const reading = usage.agents.find((h) => h.agent === FABLE.agent);
   if (!reading || reading.state !== 'read') return false;
   const reach = reachable(reading.accounts);
-  if (!reach.length || !reach.some((a) => a.models[FABLE_BUCKET])) return false;
-  const candidate: Candidate = { agent: 'claude', model: FABLE_BUCKET };
-  const claudeLines = lines.claude ?? { fiveHour: 90, weekly: 95 };
-  return !reach.some((a) => scoreAccount(a, candidate, claudeLines, now, true) !== null);
+  if (!reach.length || !reach.some((a) => a.models[FABLE.model])) return false;
+  const fableLines = lines[FABLE.agent] ?? { fiveHour: 90, weekly: 95 };
+  return !reach.some((a) => scoreAccount(a, FABLE, fableLines, now, true) !== null);
 }
 
 // Picks the candidate and account with the most remaining quota per hour until reset for risk, strictly within levels[risk].
@@ -122,7 +121,7 @@ export function pickModel<C extends Candidate>({
 }): ModelPickResult<C> {
   const base = [...(levels[risk] ?? [])];
   const pool: C[] = [...base];
-  const hasFable = base.some((c) => c.agent === 'claude' && c.model.toLowerCase() === FABLE_BUCKET);
+  const hasFable = base.some((c) => sameModel(c, FABLE));
   if (hasFable && isFableFull(usage, lines, paused, now) && fableFallback !== 'wait') {
     if (!onlyInLowerLevel(levels, risk, fableFallback) && !pool.some((c) => sameModel(c, fableFallback))) {
       pool.push(fableFallback as C);

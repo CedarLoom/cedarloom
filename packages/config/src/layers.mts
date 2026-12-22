@@ -1,0 +1,163 @@
+// The layers of a load: the defaults, the user config with its sections and the project config, each read and checked.
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { PRIORITY } from '@cedarloom/shared/order';
+import { sameRepo } from '@cedarloom/shared/repository';
+import { named, readJson, userFile } from './files.mts';
+import type { PointLayer } from './flow.mts';
+import { originOnce } from './origin.mts';
+import { NOT_PROJECT, OWNER_KEYS, PROJECT_KEYS, REPO_KEYS, USER_KEYS, USER_ONLY } from './setting-keys.mts';
+import { accountErrors } from './settings-accounts.mts';
+import { actionErrors, actionsErrors, askErrors, rowOrderErrors } from './settings-actions.mts';
+import { alertErrors, notifyErrors } from './settings-alerts.mts';
+import { flowErrors, gateErrors } from './settings-flow.mts';
+import { dispatchErrors, featureErrors, labelErrors } from './settings-guard.mts';
+import { daysErrors, mergeErrors, reviewBotErrors, threadErrors } from './settings-merge.mts';
+import { type Lists, modelServerErrors, refuseUnlisted } from './settings-models.mts';
+import { benchErrors, monitorErrors } from './settings-monitor.mts';
+import { extensionsErrors, providerErrors } from './settings-providers.mts';
+import { agentsErrors, gradeErrors, type Grades, modelErrors } from './settings-roles.mts';
+import { rulesErrors } from './settings-rules.mts';
+import { engineErrors, pluginAgentErrors, sessionErrors } from './settings-session.mts';
+import { hourErrors, limitErrors, limitSettingErrors, LOGIN, repoKeyErrors, watchErrors } from './settings-watch.mts';
+import { entries, type Env, type Found, isObject, type Layer, oneOf, Refused, shown, unknownKeys } from './values.mts';
+
+export const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
+
+// The errors of the repo settings in section, their key paths after prefix. In the project config a user-only key is refused;
+// ignored takes its unknown keys (unknownKeys).
+function settingErrors(section: Record<string, unknown>, prefix: string, layer: Layer, ignored?: string[]): string[] {
+  const refused = layer === 'project' ? NOT_PROJECT.filter((key) => section[key] !== undefined) : [];
+  return [
+    ...featureErrors(section, prefix, layer, ignored),
+    ...mergeErrors(section, prefix, layer, ignored),
+    ...dispatchErrors(section['dispatchWorkflows'], prefix),
+    ...reviewBotErrors(section['reviewBots'], prefix, ignored),
+    ...(section['flow'] === undefined ? [] : flowErrors(section['flow'], `${prefix}flow`, layer as PointLayer, ignored)),
+    ...providerErrors(section['providers'], prefix, ignored),
+    ...threadErrors(section, prefix),
+    ...alertErrors(section['alerts'], prefix, layer, ignored),
+    ...gateErrors(section['gate'], prefix, ignored),
+    ...labelErrors(section['labels'], prefix, layer, ignored),
+    ...benchErrors(section, prefix, layer, ignored),
+    ...daysErrors(section['daysKept'], prefix),
+    ...refused.map((key) => `${key}: ${USER_ONLY.includes(key) ? 'user-only, set it in the user config' : 'set it in the user or local config'}`),
+  ];
+}
+
+// The errors of the user config: only its own keys, repos keyed by owner/repo, watch.owners keyed by login with their repositories,
+// watch.repos keyed by owner/repo, and the watch.paused list.
+function userErrors(doc: unknown): string[] {
+  if (!isObject(doc)) return ['must be a JSON object'];
+  return [
+    ...entries(doc).filter(([k]) => !USER_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, expected one of ${USER_KEYS.join(', ')}`),
+    ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models')),
+    ...(doc['grades'] === undefined ? [] : gradeErrors(doc['grades'], 'grades')),
+    ...(doc['agents'] === undefined ? [] : agentsErrors(doc['agents'], 'agents')),
+    ...settingErrors(doc, '', 'user'),
+    ...(doc['rules'] === undefined ? [] : rulesErrors(doc['rules'])),
+    ...monitorErrors(doc),
+    ...pluginAgentErrors(doc),
+    ...accountErrors(doc),
+    ...limitSettingErrors(doc),
+    ...sessionErrors(doc),
+    ...actionErrors(doc),
+    ...hourErrors(doc),
+    ...engineErrors(doc),
+    ...modelServerErrors(doc['modelServers']),
+    ...notifyErrors(doc['notify']),
+    ...watchErrors(doc),
+    ...(doc['owners'] === undefined ? [] : ownerKeyErrors(doc['owners'], (entry, at) => sectionErrors(entry, at, 'owner'))),
+    ...(doc['repos'] === undefined ? [] : repoKeyErrors(doc['repos'], 'repos', (entry, at) => sectionErrors(entry, at, 'local'))),
+  ];
+}
+
+// The errors of an owners or repos section of the user config at at: a repository section's keys, checked as layer sets them.
+function sectionErrors(entry: unknown, at: string, layer: 'owner' | 'local'): string[] {
+  const bad = unknownKeys(entry, at, layer === 'owner' ? OWNER_KEYS : REPO_KEYS);
+  if (bad.length || !isObject(entry)) return bad;
+  return [...(entry['models'] !== undefined ? modelErrors(entry['models'], `${at}.models`) : []), ...(entry['rules'] !== undefined ? rulesErrors(entry['rules']).map((e) => `${at}.${e}`) : []), ...settingErrors(entry, `${at}.`, layer)];
+}
+
+// The errors of owners, keyed by a GitHub login, each owner once ignoring case; value checks an entry.
+function ownerKeyErrors(owners: unknown, value: (entry: unknown, at: string) => string[]): string[] {
+  if (!isObject(owners)) return ['owners: must be an object'];
+  const seen = new Map<string, string>();
+  return entries(owners).flatMap(([login, entry]) => {
+    const at = `owners[${JSON.stringify(shown(login))}]`;
+    if (!LOGIN.test(login)) return [`${at}: must name a GitHub user or organization login`];
+    const twin = seen.get(login.toLowerCase());
+    seen.set(login.toLowerCase(), login);
+    return [...(twin === undefined ? [] : [`${at}: names the same owner as owners[${JSON.stringify(twin)}]`]), ...value(entry, at)];
+  });
+}
+
+// The errors of the project config: user config keys it may not hold, the repo settings and models. The keys this plugin version
+// does not know, at any depth, go to ignored by their paths: a newer version's settings, which this one never reads, so they are
+// named instead of refusing the file. A user config key the project config may not hold is known and refused.
+function projectErrors(doc: Record<string, unknown>, ignored: string[]): string[] {
+  for (const [k] of entries(doc)) if (!PROJECT_KEYS.includes(k) && !USER_KEYS.includes(k)) ignored.push(shown(k));
+  const userOnly = USER_KEYS.filter((k) => doc[k] !== undefined && !PROJECT_KEYS.includes(k) && !NOT_PROJECT.includes(k)).map((k) => `${k}: user config only, set it there`);
+  const limits = doc['limits'] === undefined ? [] : unknownKeys(doc['limits'], 'limits', ['maxWorkers', 'maxOpenPullRequests'], ignored);
+  if (!limits.length && isObject(doc['limits'])) limits.push(...limitErrors(doc['limits'], 'limits'));
+  return [...userOnly, ...oneOf(doc['priority'], PRIORITY, 'priority'), ...askErrors(doc['needsHuman'], 'needsHuman'), ...actionsErrors(doc['actions'], 'actions', true), ...extensionsErrors(doc['extensions']), ...limits, ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
+}
+
+// The parsed project config and its ignored keys, or undefined when it does not exist; every refusal is marked as the project config's.
+function readProject(path: string, text?: string): { doc: Record<string, unknown>; ignored: string[] } | undefined {
+  try {
+    const doc = readJson(path, text);
+    if (doc === undefined) return undefined;
+    if (!isObject(doc)) throw new Refused(`${named(path)}: must be a JSON object`);
+    const ignored: string[] = [];
+    const errors = projectErrors(doc, ignored);
+    if (errors.length) throw new Refused(errors.map((e) => `${named(path)}: ${e}`).join('\n'));
+    return { doc, ignored };
+  } catch (error) {
+    throw error instanceof Refused ? new Refused(error.message, 'project') : error;
+  }
+}
+
+// text: the --repository file's text, read already. lists: the agents' model lists read already, which the lookup adds to. origin: the
+// repository of the project's origin, read once where a layer needs it (originOnce).
+export type Lookup = { project?: string | null; repository?: string | undefined; text?: string | undefined; repo?: string | undefined; env?: Env | undefined; skipUser?: boolean | undefined; skipProject?: boolean | undefined; listAgents?: boolean | undefined; lists?: Lists | undefined; origin?: (() => string | undefined) | undefined };
+
+// The layers in order; a file that does not exist is left out, and so are the user config without env, the local section
+// without its repository or with skipUser, and the project config without project or repository, or with skipProject.
+export function layers({ project, repository: given, text, repo, env, skipUser, skipProject, listAgents, lists = new Map(), origin = project ? originOnce(project) : () => undefined }: Lookup): Found[] {
+  const defaults = readJson(DEFAULTS) as { models: unknown; grades: Grades };
+  const found: Found[] = [{ layer: 'default', path: DEFAULTS, at: 'models', models: defaults.models, settings: { grades: defaults.grades } }];
+  const user = env && !skipUser ? userFile(env) : undefined;
+  let userDoc: unknown;
+  try {
+    userDoc = user ? readJson(user) : undefined;
+  } catch (error) {
+    throw error instanceof Refused ? new Refused(error.message, 'user') : error;
+  }
+  if (user && userDoc !== undefined) {
+    const shape = userErrors(userDoc);
+    const errors = shape.length ? shape : rowOrderErrors(userDoc as Record<string, unknown>);
+    if (errors.length) throw new Refused(errors.map((e) => `${user}: ${e}`).join('\n'), 'user');
+    const { models, owners, repos } = userDoc as { models?: unknown; owners?: Record<string, unknown>; repos?: Record<string, unknown> };
+    found.push({ layer: 'user', path: user, at: 'models', models: models ?? {}, settings: userDoc as Record<string, unknown> });
+    // The owner section of the repository's owner, then its repos section, each matched without case as GitHub names are.
+    const sections = (map: Record<string, unknown> | undefined) => Object.keys(map ?? {}).filter((k) => !k.startsWith('//'));
+    const ownerNames = sections(owners), names = sections(repos);
+    const name = ownerNames.length || names.length ? (repo ?? origin()) : undefined;
+    const login = name?.split('/')[0];
+    const ownerKey = login && ownerNames.find((k) => k.toLowerCase() === login.toLowerCase());
+    if (ownerKey) found.push({ layer: 'owner', path: user, at: `owners[${JSON.stringify(ownerKey)}].models`, models: (owners![ownerKey] as Record<string, unknown>)['models'] ?? {}, settings: owners![ownerKey] as Record<string, unknown> });
+    const key = name && names.find((k) => sameRepo(k, name));
+    const entry = key ? (repos?.[key] as Record<string, unknown>) : undefined;
+    if (key && entry) found.push({ layer: 'local', path: user, at: `repos[${JSON.stringify(key)}].models`, models: entry['models'] ?? {}, settings: entry });
+  }
+  const projectPath = skipProject ? undefined : (given ?? (project ? join(resolve(project), 'cedarloom.json') : undefined));
+  const read = projectPath ? readProject(projectPath, text) : undefined;
+  if (projectPath && read) found.push({ layer: 'project', path: named(projectPath), at: 'models', models: read.doc['models'] ?? {}, settings: read.doc, ignored: read.ignored });
+  // readProject has checked the project models already.
+  const errors = found.flatMap(({ layer, path, at, models }) => (layer === 'project' ? [] : modelErrors(models, at).map((e) => `${path}: ${e}`)));
+  if (errors.length) throw new Refused(errors.join('\n'));
+  // The reads leave the models unchecked (listAgents unset), as the watcher and the hooks read the loader on every poll and tool call.
+  if (listAgents) refuseUnlisted(found, defaults.grades, lists, env ?? {});
+  return found;
+}

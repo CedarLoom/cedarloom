@@ -26,6 +26,21 @@ export type Host = {
   // Why a worker takes no such model or effort, as the end of a usage error; null where it does.
   modelProblem: (model: string) => string | null;
   effortProblem: (effort: string) => string | null;
+  // A model candidate as the config names it. model and effort: what is wrong with its value, each as the end of a config error; effort
+  // null: a candidate has none, as the model's name holds it.
+  candidate: { model: (model: unknown) => string[]; effort: ((effort: unknown) => string[]) | null };
+  // What a grade lists on the host: one model with its effort, a list of models, or a list of open models, which run on the route a pick finds.
+  grade: 'model' | 'models' | 'openModels';
+  // The efforts a role's effort sets on a candidate, the weakest first; null: a candidate keeps its own.
+  efforts: string[] | null;
+  // A candidate's rank for "never lower"; null: the host's model names have none, so its candidates set no floor and a project config names none.
+  rank: ((c: { model: string; effort?: string | undefined }) => number) | null;
+  // The vendor of a model it serves, by the agent of that vendor.
+  vendor: (model: string) => string;
+  // What the usage windows of its accounts count: every model together, or each model alone.
+  quota: 'account' | 'model';
+  // The variable that names a file whose exports each shell command of a session gets; null: it has none.
+  envFile: string | null;
   // The effort of a worker whose start names a model and none; null: the CLI's own default.
   defaultEffort: string | null;
   // The user config key under workers of a sandboxed worker's token and the variable the CLI reads it from (experimental: untested
@@ -51,4 +66,7 @@ export const UNATTENDED = ['auto', 'bypassPermissions'];
 export const LOW = /(?:^|-)(?:minimal|low)$/i;
 export const VENDOR_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 export const vendorModelProblem = (model: string, agent: string) => (VENDOR_MODEL.test(model) ? null : `--model must be a model name of letters, digits, ., _, : and - for ${agent}`);
+// The errors of a candidate's vendor model name and of an effort off list, as a config error ends.
+export const vendorModelErrors = (model: unknown) => (typeof model === 'string' && VENDOR_MODEL.test(model) ? [] : ['must be a model name of letters, digits, ., _, : and -']);
+export const listErrors = (value: unknown, list: string[]) => (list.includes(value as string) ? [] : [`must be one of ${list.join(', ')}`]);
 export const listProblem = (flag: string, value: string, list: string[], agent: string) => (list.includes(value) ? null : `${flag} must be one of ${list.join(', ')} for ${agent}`);

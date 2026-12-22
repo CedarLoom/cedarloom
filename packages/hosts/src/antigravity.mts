@@ -1,6 +1,6 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { type Host, LOW, REPOSITORY, UNATTENDED, vendorModelProblem } from './host.mts';
+import { type Host, LOW, REPOSITORY, UNATTENDED, vendorModelErrors, vendorModelProblem } from './host.mts';
 
 export const antigravity = {
   name: 'Antigravity',
@@ -12,6 +12,14 @@ export const antigravity = {
   modes: UNATTENDED,
   modelProblem: (model) => vendorModelProblem(model, 'antigravity') ?? (LOW.test(model) ? '--model names an effort below medium' : null),
   effortProblem: () => '--effort is for claude, codex and opencode: an Antigravity model name holds its effort',
+  candidate: { model: (model) => [...vendorModelErrors(model), ...(typeof model === 'string' && LOW.test(model) ? ['names an effort below medium'] : [])], effort: null },
+  grade: 'models',
+  efforts: null,
+  rank: null,
+  // Antigravity serves Claude models too.
+  vendor: (model) => (/^claude-/i.test(model) ? 'claude' : 'antigravity'),
+  quota: 'model',
+  envFile: null,
   defaultEffort: null,
   token: { key: 'antigravityToken', env: 'GEMINI_API_KEY', experimental: true },
   // https://antigravity.google/docs/hooks

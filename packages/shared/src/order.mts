@@ -54,7 +54,7 @@ export type Limits = { maxWorkers: number; maxOpenPullRequests: number };
 // A monorepo's area in a repository entry: its path globs from the repository root, alone or with the area's own limits.
 type AreaEntry = string[] | (Partial<Limits> & { paths: string[] });
 // A repository entry of the user config's watch, alone (watch.repos) or under its owner (watch.owners.<login>.repos).
-// needsHuman: a level of NEEDS_HUMAN or of the user config's levels; actions: rows over that level's (packages/config/src/config.mts answersOf).
+// needsHuman: a level of NEEDS_HUMAN or of the user config's levels; actions: rows over that level's (packages/config/src/settings-actions.mts answersOf).
 type Entry = Partial<Limits> & { path?: string; priority?: Priority; needsHuman?: string; actions?: Record<string, unknown>; enabled?: boolean; session?: string; areas?: Record<string, AreaEntry> };
 export type Watch = { owners: Record<string, Partial<Limits> & { priority?: Priority; needsHuman?: string; actions?: Record<string, unknown>; enabled?: boolean; session?: string; repos?: Record<string, Entry> }>; repos: Record<string, Entry> };
 

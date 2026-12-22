@@ -13,6 +13,7 @@
     "./guard-calls": "./src/guard-calls.mts",
     "./guard-names": "./src/guard-names.mts",
     "./hook-config": "./src/hook-config.mts",
+    "./hook-settings": "./src/hook-settings.mts",
     "./merge": "./src/merge.mts",
     "./mishap-folder": "./src/mishap-folder.mts",
     "./model-override": "./src/model-override.mts",
@@ -21,6 +22,7 @@
     "./provider-reads": "./src/provider-reads.mts",
     "./ready-label": "./src/ready-label.mts",
     "./removal-log": "./src/removal-log.mts",
+    "./setting-keys": "./src/setting-keys.mts",
     "./triggers": "./src/triggers.mts",
     "./verdict": "./src/verdict.mts"
   }
