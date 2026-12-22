@@ -2041,7 +2041,6 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   // A local section that lowers a role is the user config's error.
   if (low.length) throw new Refused(low.join('\n'), lowLayers.every((l) => l === 'project') ? 'project' : 'user');
   models.build = buildLevels.critical;
-  const review = reviewLevels.critical;
   const verifierOf = (risk: Risk): Candidate => {
     const claude = claudeOf(reviewLevels[risk]);
     const pool = claude.some(({ layer }) => layer !== 'project') ? claude.map(({ c }) => c) : [...reviewDefaults[risk], ...claude.map(({ c }) => c)];
@@ -2066,7 +2065,17 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   models.fableFallback = fableFallback;
   const files: Resolved['files'] = {};
   for (const { layer, path, at } of found) files[layer] = layer === 'owner' || layer === 'local' ? `${path} ${at.replace(/\.models$/, '')}` : path;
-  const merges = found.flatMap(({ layer, settings }) => (typeof settings['merge'] === 'boolean' ? [{ layer, on: settings['merge'] }] : []));
+  // A checked list names a candidate, so an empty one lost them all to served(): its own work holds, as no default model steps in, and
+  // a reviewer without one leaves the reviewers, as it would review on the agent's default model.
+  const holds = 'every candidate is skipped, so CedarLoom starts no work on this list until it names another model';
+  const isEmpty = (r: Reviewer) => 'candidates' in r && !r.candidates.length;
+  const roles: [string, Reviewer][] = [
+    ...(['build', 'review', 'verify'] as const).flatMap((role) => RISKS.flatMap((risk) => [models.levels![role][risk]].flat().map((r): [string, Reviewer] => [`${role}${r.byRisk ? `.${risk}` : ''}`, r]))),
+    ...LIST_ROLES.filter((r) => r !== 'build').map((r): [string, Reviewer] => [r, models[r]!]),
+  ];
+  const emptied = [...new Set(roles.flatMap(([key, r]) => (isEmpty(r) ? [`${files[r.layer]}: models.${key}: ${holds}`] : [])))];
+  for (const risk of RISKS) reviewLevels[risk] = reviewLevels[risk].filter((r) => !isEmpty(r));
+  const merges =found.flatMap(({ layer, settings }) => (typeof settings['merge'] === 'boolean' ? [{ layer, on: settings['merge'] }] : []));
   const merge = merges.some(({ layer, on }) => on && layer !== 'project') && merges.every(({ on }) => on);
   // The watcher's switches and values, field by field over the layers.
   const valueAt = (settings: Record<string, unknown>, keys: string[]) => keys.reduce<unknown>((o, k) => (isObject(o) ? o[k] : undefined), settings);
@@ -2146,14 +2155,13 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     if (errs.length) throw new Refused(errs.map((e) => `${triggerPath.get(name) ?? 'cedarloom.json'}: ${e}`).join('\n'), triggerLayer.get(name) === 'project' ? 'project' : 'user');
     // Models come from the user, owner or local config alone: a bad one names the last of them that set it.
     const badModels = spec.models === undefined ? [] : candidateErrors(spec.models, `flow.triggers.${name}.models`, false, undefined, false);
-    if (badModels.length) {
-      const from = owners.filter(({ settings }) => valueAt(settings, ['flow', 'triggers', name, 'models']) !== undefined).at(-1);
-      throw new Refused(badModels.map((e) => `${from?.path ?? 'cedarloom.json'}: ${e}`).join('\n'), 'user');
-    }
+    const from = owners.filter(({ settings }) => valueAt(settings, ['flow', 'triggers', name, 'models']) !== undefined).at(-1);
+    if (badModels.length) throw new Refused(badModels.map((e) => `${from?.path ?? 'cedarloom.json'}: ${e}`).join('\n'), 'user');
     // A trigger whose every candidate is skipped stays off: without models, its runs would build on the default ones.
     if (spec.models) {
       const left = served(spec.models, `flow.triggers.${name}.models`, modelServers);
       mergedTriggers[name] = { ...spec, models: left, enabled: spec.enabled && left.length > 0 };
+      if (!left.length && from) emptied.push(`${from.path}: ${from.at.slice(0, -'models'.length)}flow.triggers.${name}.models: ${holds}`);
     }
   }
   const flow: Flow = {
@@ -2260,16 +2268,6 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const sources = Object.fromEntries([...SOURCE_KEYS.map((key) => [key, sourceOf(key)]), ...limitSources, ...askSource, ...sessionSource, ...triggerSources, ...triggerEnabledSources]);
   const daysKept = (found.findLast(({ settings }) => settings['daysKept'] !== undefined)?.settings['daysKept'] as number | undefined) ?? DAYS_KEPT;
   const providers = Object.fromEntries(HOSTED.map((c) => [c, (found.findLast(({ settings }) => isObject(settings['providers']) && settings['providers'][c] !== undefined)?.settings['providers'] as Record<Hosted, string> | undefined)?.[c] ?? 'github'])) as Record<Hosted, string>;
-  // A checked list names a candidate, so an empty one lost them all to served(): its own work holds, as no default model steps in.
-  const holds = 'every candidate is skipped, so CedarLoom starts no work on this list until it names another model';
-  const roles: [string, Reviewer][] = [
-    ...(['build', 'review', 'verify'] as const).flatMap((role) => RISKS.flatMap((risk) => [models.levels![role][risk]].flat().map((r): [string, Reviewer] => [`${role}${r.byRisk ? `.${risk}` : ''}`, r]))),
-    ...LIST_ROLES.filter((r) => r !== 'build').map((r): [string, Reviewer] => [r, models[r]!]),
-  ];
-  const emptied = [...new Set([
-    ...roles.flatMap(([key, r]) => ('candidates' in r && !r.candidates.length ? [`${files[r.layer]}: models.${key}: ${holds}`] : [])),
-    ...Object.entries(mergedTriggers).flatMap(([name, { models: list }]) => (list?.length === 0 ? [`${triggerPath.get(name)}: flow.triggers.${name}.models: ${holds}`] : [])),
-  ])];
   return {
     defaultSession,
     result: {
@@ -2280,7 +2278,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     skipped,
     agents,
     grades,
-    models: { ...models, review } as Resolved['models'],
+    models: { ...models, review: reviewLevels.critical } as Resolved['models'],
     verifier: candidate(verifier),
     features,
     monitor,
@@ -2393,7 +2391,7 @@ export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 
   // Kept short, as it loads in every session.
   const levels = RISKS.map((r) => onAgent(result.models.levels.build[r]));
   const build = new Set(levels).size === 1 ? levels[0] : levels[0] === levels[1] ? `routine and elevated ${levels[0]}, critical ${levels[2]}` : `routine ${levels[0]}, elevated ${levels[1]}, critical ${levels[2]}`;
-  return `CedarLoom model roles: build ${build} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ')} (each reviews: one on a model of this agent or as review agent in a review subagent; the others by their run lines, all in one review.mts run), verifier ${verifier} (verify, and the recheck when critical), light ${onAgent(result.models.light)} (research). Critical work runs this agent's reviewers and the verifier at effort high, or their own when higher.`;
+  return `CedarLoom model roles: build ${build} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ') || 'none'} (each reviews: one on a model of this agent or as review agent in a review subagent; the others by their run lines, all in one review.mts run), verifier ${verifier} (verify, and the recheck when critical), light ${onAgent(result.models.light)} (research). Critical work runs this agent's reviewers and the verifier at effort high, or their own when higher.`;
 }
 
 // The active skills shipped in this plugin folder; away stays out while features.away is off.

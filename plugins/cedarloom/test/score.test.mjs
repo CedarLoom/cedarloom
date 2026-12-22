@@ -204,11 +204,6 @@ test('scoring batch checks every judge agent: the user config and each repositor
   assert.deepEqual(graded(score({ env: m.env, agent: 'claude', since: SINCE, judge: answer, now, log: () => {} })), [['job-a', 'verbosity', 'concise']]);
 });
 
-test('a judge list of skipped candidates alone leaves the scoring without a judge, on no default one', () => {
-  const m = machine({ models: { judge: [{ agent: 'opencode', model: 'colab/Qwen/Qwen3.6-27B-FP8' }] }, features: { judge: true } }, []);
-  assert.deepEqual(judges(m.env), []);
-});
-
 test('a batch provider\'s judge grades every due prompt of a scoring pass in one batch, and a prompt it gave no answer stays ungraded', (t) => {
   const before = process.env.XDG_STATE_HOME;
   t.after(() => { if (before === undefined) delete process.env.XDG_STATE_HOME; else process.env.XDG_STATE_HOME = before; });

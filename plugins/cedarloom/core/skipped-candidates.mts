@@ -23,4 +23,4 @@ export function served<T>(value: T, at: string, modelServers: object, skipped: s
 
 // The one notice for the skipped candidates of file, by their key paths; none where it has none.
 export const skippedNotice = (file: string, skipped: string[]): string[] => (skipped.length
-  ? [`${file}: ${skipped.join(', ')}: skipped, as CedarLoom no longer runs models on Colab; remove ${skipped.length === 1 ? 'this colab/ candidate' : 'these colab/ candidates'}, or map colab in modelServers to an extension's model server`] : []);
+  ? [`${file}: ${skipped.join(', ')}: skipped, as CedarLoom no longer runs models on Colab; remove ${skipped.length === 1 ? 'this colab/ candidate' : 'these colab/ candidates'}, or map colab in modelServers to an extension's model server (models.judge takes an extension's batch provider instead)`] : []);

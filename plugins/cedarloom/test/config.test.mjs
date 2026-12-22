@@ -1064,6 +1064,15 @@ test('config: a model list of skipped candidates alone is an error of its own wo
   assert.deepEqual(errors.map((e) => e.slice(0, e.indexOf(': every candidate is skipped'))), [`${file}: models.build.routine`, `${file}: models.judge`, `${file}: flow.triggers.maintain.models`]);
 });
 
+test('config: a reviewer of skipped candidates alone leaves the reviewers, and a trigger\'s error names the section that set its models', () => {
+  const COLAB = candidate('opencode', 'colab/Qwen/Qwen3.8-27B-FP8');
+  const at = setup({ user: { models: { review: [[COLAB], [candidate('claude', 'opus', 'high')]] }, repos: { 'owner/repo': { flow: { triggers: { maintain: { models: [COLAB] } } } } } }, project: { flow: { triggers: { maintain: { enabled: false } } } } });
+  const file = join(at.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
+  const { models, errors } = resolveConfig({ ...at, repo: 'owner/repo' });
+  for (const list of [models.review, ...Object.values(models.levels.review)]) assert.deepEqual(list.map((r) => r.candidates.map((c) => c.model)), [['opus']]);
+  assert.deepEqual(errors.map((e) => e.slice(0, e.indexOf(': every candidate is skipped'))), [`${file}: models.review`, `${file}: repos["owner/repo"].flow.triggers.maintain.models`]);
+});
+
 test('config: modelServers maps an OpenCode provider id to an extension\'s model server, in the user config only', () => {
   assert.deepEqual(resolveConfig({ ...setup({ user: { modelServers: { gpu: 'gpu-ext/vllm' } } }), repo: 'owner/repo' }).modelServers, { gpu: 'gpu-ext/vllm' });
   for (const [files, message] of [
