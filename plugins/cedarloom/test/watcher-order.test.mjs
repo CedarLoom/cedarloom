@@ -277,3 +277,16 @@ test('watcher retry: an issue with the watcher\'s retry comment waits alone for 
     assert.deepEqual(await buildAgents(), [[3, 'antigravity']]);
   } finally { for (const f of ['issues-hi.json', 'comments-hi-2.json']) rmSync(join(root, f)); rmSync(join(dir, 'limits.json')); }
 });
+
+test('watcher: an issue whose class or whole models.build lost every candidate to the loader\'s skip waits alone, with its reason, and holds no leftover run', () => {
+  const config = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
+  const skipped = [{ agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' }];
+  writeFileSync(join(dir, 'queue.json'), '[]');
+  for (const build of [{ elevated: skipped }, skipped]) {
+    writeFileSync(config, JSON.stringify({ maxWorkers: 1, session: provider, models: { build }, features: { judge: true }, scoring: { auto: true }, flow: { triggers: { build: { enabled: true } } }, watch: { repos: { 'o/hi': { path: join(root, 'hi') }, 'o/lo': { enabled: false } } } }));
+    const { lines, started } = run();
+    assert.deepEqual(started, []);
+    assert.ok(lines.includes('o/hi#2: not picked: models.build names no candidate for elevated work'), lines.join('\n'));
+    assert.deepEqual(lines.filter((l) => l.includes('a start waits')), []);
+  }
+});

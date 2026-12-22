@@ -204,6 +204,13 @@ test('scoring batch checks every judge agent: the user config and each repositor
   assert.deepEqual(graded(score({ env: m.env, agent: 'claude', since: SINCE, judge: answer, now, log: () => {} })), [['job-a', 'verbosity', 'concise']]);
 });
 
+test('a repository whose judge candidates the loader all skipped leaves its jobs ungraded, and the scoring pass goes on', () => {
+  const m = machine({ models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] }, repos: { 'acme/app': { models: { judge: [{ agent: 'opencode', model: 'colab/Qwen/Qwen3.6-27B-FP8' }] } } } }, [ended('job-a', ['s-clean']), ended('job-o', ['s-clean'], { repo: 'acme/other' })]);
+  const lines = [];
+  assert.deepEqual(graded(score({ env: m.env, since: SINCE, judge: first, now, log: (l) => lines.push(l) })), [['job-o', 'verbosity', 'concise']]);
+  assert.equal(lines.filter((l) => l.startsWith('job-a: not graded: models.judge names no candidate')).length, 1);
+});
+
 test('a batch provider\'s judge grades every due prompt of a scoring pass in one batch, and a prompt it gave no answer stays ungraded', (t) => {
   const before = process.env.XDG_STATE_HOME;
   t.after(() => { if (before === undefined) delete process.env.XDG_STATE_HOME; else process.env.XDG_STATE_HOME = before; });

@@ -124,8 +124,9 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
     pools: poll.serverPools,
     busy: busyServers(poll),
   }).eligible;
-  const cap = admitted(poll, { build: { ...flatBuild, candidates: allCandidates }, session: repoSession });
-  const room = Math.max(cap.limit - poll.running.size, serverFree ? 1 : 0);
+  // A models.build that names no candidate at all waits for no room: each issue's start holds it alone.
+  const cap = (allCandidates.length ? admitted : hostRoom)(poll, { build: { ...flatBuild, candidates: allCandidates }, session: repoSession });
+  const room = allCandidates.length ? Math.max(cap.limit - poll.running.size, serverFree ? 1 : 0) : Infinity;
   if (room < 1) {
     poll.issuesRead.delete(repo.toLowerCase());
     if (queued.length) poll.issuesRead.delete(QUEUE_READ);
@@ -275,10 +276,11 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       const retry = retried(issue);
       const levelBuild = cfg.models.levels?.build[risk] ?? build;
       const own = risky || retry ? levelBuild : buildFor(levelBuild, sized);
-      if (own !== levelBuild && !own.candidates.some((c) => (risk === 'routine' && serverOf(c, poll.cfg.modelServers) !== null) || (serverOf(c, poll.cfg.modelServers) === null && runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent)))) {
+      const none = !own.candidates.length && !overrideOf(issue);
+      if (none || (own !== levelBuild && !own.candidates.some((c) => (risk === 'routine' && serverOf(c, poll.cfg.modelServers) !== null) || (serverOf(c, poll.cfg.modelServers) === null && runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent))))) {
         poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
         if (group) unbatched.add(ref(n));
-        return hold(`not picked: models.build names no size ${sized} candidate whose agent runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode} and has no refusal that holds`);
+        return hold(none ? `not picked: models.build names no candidate for ${risk} work` : `not picked: models.build names no size ${sized} candidate whose agent runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode} and has no refusal that holds`);
       }
       // Critical work and a retry that find the first candidate taken by an earlier start of this poll wait alone, as held ones do:
       // they hold neither a leftover run (hostWaits, which admitted() adds) nor a scheduled run (readyWaits).

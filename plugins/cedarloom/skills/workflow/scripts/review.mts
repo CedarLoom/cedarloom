@@ -298,6 +298,7 @@ async function main(): Promise<number> {
   let found: Record<string, string | null> | undefined;
   const routed: NonNullable<Pick[5]> = () => (found ??= openRoutes([...new Set(GRADES.flatMap((g) => (config.grades.opencode?.[g] ?? []).map((row) => row.model)))]));
   const reviewers = config.models.levels?.review?.[risk] ?? config.models.review;
+  if (!reviewers.length) throw new Refused(`models.review names no reviewer of ${risk} work: no review ran`);
   const named = reviewers.flatMap((r) => {
     if (!('candidates' in r)) return [];
     return [...r.candidates, ...gradeRows(r, agent, config.grades, routed)].map(described);
