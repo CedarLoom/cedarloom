@@ -8,6 +8,8 @@ import { opencode } from './opencode.mts';
 // The agents a candidate names, one per host: the watcher starts workers on each, and each has a usage reader.
 export const AGENTS = ['claude', 'codex', 'antigravity', 'opencode'] as const;
 export type Agent = (typeof AGENTS)[number];
+// The agent where nothing names another: a session's, the plugin's install, and always among the agents of a config.
+export const DEFAULT_AGENT = 'claude' satisfies Agent;
 export const HOSTS: Record<Agent, Host> = { claude, codex, antigravity, opencode };
 const isAgent = (name: string | undefined): name is Agent => (AGENTS as readonly (string | undefined)[]).includes(name);
 

@@ -14,6 +14,16 @@ export const opencode = {
   modes: UNATTENDED,
   modelProblem: (model) => (OPENCODE_MODEL.test(model) ? null : '--model must be provider/model of letters, digits, ., _, :, - and / for opencode'),
   effortProblem: (effort) => (VENDOR_MODEL.test(effort) && !LOW.test(effort) ? null : '--effort must be a variant name of letters, digits, ., _, : and -, not below medium, for opencode'),
+  candidate: {
+    model: (model) => (typeof model === 'string' && OPENCODE_MODEL.test(model) ? [] : ['must be provider/model of letters, digits, ., _, :, - and /']),
+    effort: (effort) => (effort === undefined || (typeof effort === 'string' && VENDOR_MODEL.test(effort) && !LOW.test(effort)) ? [] : ['must be a variant name of letters, digits, ., _, : and -, not below medium']),
+  },
+  grade: 'openModels',
+  efforts: null,
+  rank: null,
+  vendor: () => 'opencode',
+  quota: 'account',
+  envFile: null,
   defaultEffort: null,
   token: null,
   // https://opencode.ai/docs/build/plugins/server and OpenCode's tool sources (write, edit, patch)

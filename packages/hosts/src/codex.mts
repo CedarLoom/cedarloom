@@ -1,6 +1,6 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { type Host, listProblem, PLUGIN_ID, REPOSITORY, UNATTENDED, vendorModelProblem } from './host.mts';
+import { type Host, listErrors, listProblem, PLUGIN_ID, REPOSITORY, UNATTENDED, vendorModelErrors, vendorModelProblem } from './host.mts';
 
 export const CODEX_EFFORTS = ['medium', 'high', 'xhigh'];
 
@@ -13,6 +13,13 @@ export const codex = {
   modes: UNATTENDED,
   modelProblem: (model) => vendorModelProblem(model, 'codex'),
   effortProblem: (effort) => listProblem('--effort', effort, CODEX_EFFORTS, 'codex'),
+  candidate: { model: vendorModelErrors, effort: (effort) => listErrors(effort, CODEX_EFFORTS) },
+  grade: 'model',
+  efforts: CODEX_EFFORTS,
+  rank: null,
+  vendor: () => 'codex',
+  quota: 'account',
+  envFile: null,
   defaultEffort: null,
   token: { key: 'codexToken', env: 'CODEX_API_KEY' },
   // https://learn.chatgpt.com/docs/hooks
