@@ -20,7 +20,7 @@ const LABELS: [LabelRole, string, string?][] = [
   ['deferred', 'The owner parked it: it does not start and the question queue skips it.'],
   ['followUp', 'Found during other work, sized for one pull request; the owner chooses whether it starts.'],
   ['triage', 'Filed through the issue template; the owner reads it before adding another label.'],
-  ['removalOk', 'The owner consents to closing it as not planned or a duplicate, or to dropping Done when items.'],
+  ['removalOk', 'The owner consents to closing it as not planned or a duplicate, or to a text edit the guard refuses.'],
   ['fromBacklog', "A backlog run's plan: nothing changed. The owner accepts its items or closes it."],
   ['fromMaintain', "A maintain run's plan: nothing changed. The owner accepts its items or closes it."],
   ['planAccepted', 'The owner accepts the plan: its accepted items are filed as issues.'],

@@ -32,7 +32,7 @@ An owner question waits as an issue labeled `cl:needs-decision` in the repositor
 | `cl:deferred` | parked by the owner: it does not start and the question queue skips it |
 | `cl:follow-up` | found during other work and reported by workers, reviewers and jobs; you choose whether it starts |
 | `cl:needs-triage` | filed through the issue template; read it before adding another label |
-| `cl:removal-ok` | your consent to remove the issue: a session may close it as not planned or a duplicate, or drop Done when items ([Removals need your consent](github.md#removals-need-your-consent)) |
+| `cl:removal-ok` | your consent to remove the issue: a session may close it as not planned or a duplicate, or make a text edit the guard refuses otherwise ([Removals need your consent](github.md#removals-need-your-consent)) |
 | `cl:from-backlog` | an automated backlog run's [plan issue](#plan-issues): nothing changed; accept its items, or close it |
 | `cl:from-maintain` | a maintain run's [plan issue](#plan-issues): nothing changed; accept its items, or close it |
 | `cl:plan-accepted` | you accept a [plan issue](#plan-issues): its accepted items are filed as issues; only you set it |

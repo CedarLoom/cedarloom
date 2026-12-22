@@ -15,12 +15,11 @@ import { claimComment, claimOf, OWNER, releaseComment } from '../../core/claim.m
 import { hookSettings, originRepo, ownerOnlyLabel, readyClass, removalOkFor, riskLabel, resolveConfig, type Guarded, type OwnerLabels } from '../../core/config.mts';
 import { help } from '../../core/help.mts';
 import { logReady, readyDecision } from '../../core/ready-label.mts';
-import { logRemoval } from '../../core/removal-log.mts';
+import { bodyChange, KEEPS_TEXT, logBodyEdit, logRemoval } from '../../core/removal-log.mts';
 import { REPO_NAME } from '../../core/names.mts';
 import { hosted, runner } from '../../core/registry.mts';
 import { ownerLabels, quickCategory } from '../../core/guard-calls.mts';
 import { passingFor, RELAXED } from '../../core/guard-names.mts';
-import { doneItems } from '../../shared/issue-text.mts';
 import type { IssueProvider } from './contract.mts';
 import { fold } from '../../shared/fold.mts';
 import { sameRepo } from '../../shared/repository.mts';
@@ -31,8 +30,8 @@ type LoadedProvider = { name: string; issues: IssueProvider; session: string };
 // owners: the owner's labels (core/config.mts hookSettings), which issue edit and split never add; null where the config was not
 // read, so they add no label. removalOk: resolves the target repository's own consent label (never another repository's). removals:
 // whether actions.removals passes removals in every watched repository (core/config.mts hookSettings): there a body edit needs no consent;
-// removed records each one in the watcher log.
-type GuardPolicy = { guard: boolean; passes: (action: Guarded) => boolean; ready?: ReturnType<typeof hookSettings>['ready']; owners: OwnerLabels | null; removalOk?: (repo: string) => string | null; removed?: (repo: string, number: number, command: string) => void };
+// removed and edited record each one in the watcher log.
+type GuardPolicy = { guard: boolean; passes: (action: Guarded) => boolean; ready?: ReturnType<typeof hookSettings>['ready']; owners: OwnerLabels | null; removalOk?: (repo: string) => string | null; removed?: (repo: string, number: number, command: string) => void; edited?: (repo: string, number: number, change: string) => void };
 type RunDeps = {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
@@ -140,8 +139,9 @@ function defaultProvider(cwd: string, env: NodeJS.ProcessEnv): (repo: string) =>
 
 function readGuardPolicy(cwd: string, env: NodeJS.ProcessEnv): GuardPolicy {
   const settings = hookSettings(cwd, env);
-  if (settings.error) return { guard: true, passes: () => false, owners: null, removalOk: () => null };
-  return { guard: settings.features.guard, passes: settings.passes, ready: settings.ready, owners: settings.owners, removalOk: (repo) => removalOkFor(repo, env), removed: (repo, number, command) => logRemoval(repo, String(number), command, env) };
+  const edited: GuardPolicy['edited'] = (repo, number, change) => logBodyEdit(repo, String(number), change, env);
+  if (settings.error) return { guard: true, passes: () => false, owners: null, removalOk: () => null, edited };
+  return { guard: settings.features.guard, passes: settings.passes, ready: settings.ready, owners: settings.owners, removalOk: (repo) => removalOkFor(repo, env), removed: (repo, number, command) => logRemoval(repo, String(number), command, env), edited };
 }
 
 // Reads a regular file without hanging on a FIFO or special device.
@@ -180,19 +180,15 @@ function checkGitLabBody(body: string, policy: GuardPolicy) {
 function checkBodyEdit(name: string, issues: IssueProvider, target: IssueRef, body: string, policy: GuardPolicy) {
   if (!policy.guard) return;
   if (name === 'gitlab') checkGitLabBody(body, policy);
-  if (policy.passes('removals')) {
-    policy.removed?.(target.repo, target.number, 'cedarloom issue edit --body');
-    return;
-  }
-  if (name !== 'github') {
-    throw new BadInput(`refused by guard: ${name} issue body edits require actions.removals to pass them in the user config`);
-  }
-  const existing = issues.view(target.repo, target.number);
-  const consent = policy.owners === null ? null : (policy.removalOk ? policy.removalOk(target.repo) : removalOkFor(target.repo));
-  if (consent !== null && existing.labels.some((l) => l.name.toLowerCase() === consent)) return;
-  if (doneItems(body).length < doneItems(existing.body).length) {
-    throw new BadInput('refused by guard: body edit drops Done when items without the owner\'s consent label (removalOk) or actions.removals');
-  }
+  const allowed = policy.passes('removals');
+  if (KEEPS_TEXT.has(name)) {
+    const existing = issues.view(target.repo, target.number);
+    const consent = name !== 'github' || policy.owners === null ? null : (policy.removalOk ? policy.removalOk(target.repo) : removalOkFor(target.repo));
+    const change = bodyChange(existing.body, body, allowed || (consent !== null && existing.labels.some((l) => l.name.toLowerCase() === consent)));
+    if (change === null) throw new BadInput("refused by guard: the new text names a lower risk class, which only the owner sets");
+    policy.edited?.(target.repo, target.number, change);
+  } else if (allowed) policy.removed?.(target.repo, target.number, 'cedarloom issue edit --body');
+  else throw new BadInput(`refused by guard: ${name} issue body edits require actions.removals to pass them in the user config`);
 }
 
 function viewCommand(rest: string[], getProvider: (repo: string) => LoadedProvider, print: (line: string) => void): number {
