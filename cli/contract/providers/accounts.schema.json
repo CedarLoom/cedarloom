@@ -491,6 +491,10 @@
           "items": {
             "type": "string"
           }
+        },
+        "interactive": {
+          "const": true,
+          "description": "A person runs this command later, when the account may be the active one."
         }
       }
     },
