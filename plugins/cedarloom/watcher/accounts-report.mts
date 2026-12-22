@@ -5,7 +5,7 @@
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { accountsMap, resolveConfig } from '../core/config.mts';
-import { readAccounts } from '../providers/accounts/run.mts';
+import { readAccounts } from '../core/provider-reads.mts';
 import { AGENTS, type AgentUsage, type Window } from '../providers/agent/contract.mts';
 
 type ReportWindow = { pct: number; resetsAt: string | null } | null;

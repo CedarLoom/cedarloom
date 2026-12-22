@@ -7,7 +7,7 @@ import { modelOnAgent } from '../core/config.mts';
 import { RISKS, type Risk } from '../core/flow.mts';
 import { stateFolder } from '../core/state.mts';
 import { AGENTS, workerOf, type Agent } from '../providers/agent/contract.mts';
-import { ENTRY } from '../watcher/queue.mts';
+import { ENTRY } from './queue.mts';
 
 type Env = Record<string, string | undefined>;
 type Doc = Record<string, unknown>;
