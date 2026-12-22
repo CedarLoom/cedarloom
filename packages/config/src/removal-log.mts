@@ -2,13 +2,13 @@
 // actions.removals passes, and each edit of an issue's text on a tracker that keeps the old one (docs/plugins/github.md#removals-need-your-consent).
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { doneLines } from '../shared/issue-text.mts';
-import { escaped } from './child.mts';
+import { doneLines } from '@cedarloom/shared/issue-text';
+import { escaped } from '@cedarloom/shared/child';
 import { issueRisk } from './flow.mts';
-import { rankOf, RISKS } from '../shared/ranks.mts';
-import { stamp } from '../shared/log.mts';
-import { redact } from './redact.mts';
-import { stateFolder } from './state.mts';
+import { rankOf, RISKS } from '@cedarloom/shared/ranks';
+import { stamp } from '@cedarloom/shared/log';
+import { redact } from '@cedarloom/shared/redact';
+import { stateFolder } from '@cedarloom/shared/state';
 
 // Whether or not the watcher runs. A failed write throws: the guard then refuses the command, so nothing passes unrecorded.
 function append(level: 'warn' | 'info', line: string, env: NodeJS.ProcessEnv) {

@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { installSessionProvider } from './ext-provider.mjs';
+import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 
 test('notify.providers: each approved extension notify provider gets the notice; one that fails or is unapproved is logged and stops none', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'notify-ext-'));
@@ -20,7 +20,7 @@ test('notify.providers: each approved extension notify provider gets the notice;
   installSessionProvider(`import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(got)}, JSON.stringify(process.argv.slice(2))); console.log('{"sent":true}');\n`, { id: 'chat', provider: 'post', capability: 'notify', env });
   const user = join(root, 'cedarloom.json');
   writeFileSync(user, JSON.stringify({ notify: { providers: ['fails/p', 'unapproved/p', 'chat/post'] } }));
-  const { extensionNotify } = await import('../extensions/notify.mts');
+  const { extensionNotify } = await import('../src/notify.mts');
 
   const logged = [];
   await extensionNotify.send('acme/widget#7 needs you', user, (line, level) => logged.push([level, line]));

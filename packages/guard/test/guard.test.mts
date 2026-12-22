@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { brokenConfig } from './broken-config.mjs';
-import { initRepo } from './git-repo.mjs';
-import { decideHook, guardCommand } from './guard-helper.mjs';
+import { brokenConfig } from '../../shared/test/broken-config.mts';
+import { initRepo } from '../../shared/test/git-repo.mts';
+import { decideHook, guardCommand } from './guard-helper.mts';
 
-const HOOK = fileURLToPath(new URL('../hooks/guard/guard.mts', import.meta.url));
+const HOOK = fileURLToPath(new URL('../../../plugins/cedarloom/hooks/guard/guard.mts', import.meta.url));
 
 // The hook's answer to one hook input: the deny reason, or null when it lets the call through.
 const decide = (input) => decideHook(input);
@@ -907,22 +907,22 @@ test('guard: refuses cedarloom model set and clear, also through the watcher scr
 
 test('guard: refuses the writes of the cedarloom command\'s call.mts, however it is run, and lets its reads pass', async () => {
   for (const command of [
-    'node /p/providers/call.mts repository mergePullRequest < calls.json',
-    'node --no-warnings /p/providers/call.mts repository disableAutoMerge',
-    "echo '[]' | node /p/providers/call.mts issues addLabel",
-    "echo '[]' | node /p/providers/call.mts issues removeLabel",
-    '/p/providers/call.mts issues create',
-    "bash -c 'node /p/providers/call.mts issues addLabel'",
-    'node --title call.mts /p/providers/call.mts repository mergePullRequest < calls.json',
+    'node /p/packages/providers/src/call.mts repository mergePullRequest < calls.json',
+    'node --no-warnings /p/packages/providers/src/call.mts repository disableAutoMerge',
+    "echo '[]' | node /p/packages/providers/src/call.mts issues addLabel",
+    "echo '[]' | node /p/packages/providers/src/call.mts issues removeLabel",
+    '/p/packages/providers/src/call.mts issues create',
+    "bash -c 'node /p/packages/providers/src/call.mts issues addLabel'",
+    'node --title call.mts /p/packages/providers/src/call.mts repository mergePullRequest < calls.json',
     'node call.mjs repository mergePullRequest',
-  ]) assert.match(await guard(command) ?? '', /refused a write through the cedarloom command's providers\/call\.mts/, command);
+  ]) assert.match(await guard(command) ?? '', /refused a write through the cedarloom command's packages\/providers\/src\/call\.mts/, command);
   // A read of call.mts beside the cedarloom command's merge hides no merge.
-  assert.notEqual(await guard('node --import /p/providers/call.mts cli/src/cedarloom.mts merge'), null);
-  for (const command of ['node /p/providers/call.mts repository pullRequest < calls.json', 'node /p/providers/call.mts issues labelNames']) assert.equal(await guard(command), null, command);
+  assert.notEqual(await guard('node --import /p/packages/providers/src/call.mts cli/src/cedarloom.mts merge'), null);
+  for (const command of ['node /p/packages/providers/src/call.mts repository pullRequest < calls.json', 'node /p/packages/providers/src/call.mts issues labelNames']) assert.equal(await guard(command), null, command);
 });
 
 test('guard refuses ext grant, which lets the app run an action without asking, and passes ext revoke', async () => {
-  for (const command of ['cedarloom ext grant sample-ext refresh', 'node plugins/cedarloom/extensions/ext.mts grant sample-ext refresh', 'eval eval eval eval cedarloom ext grant sample-ext refresh']) {
+  for (const command of ['cedarloom ext grant sample-ext refresh', 'node packages/extensions/src/ext.mts grant sample-ext refresh', 'eval eval eval eval cedarloom ext grant sample-ext refresh']) {
     assert.notEqual(await guard(command), null, command);
   }
   assert.equal(await guard('cedarloom ext revoke sample-ext refresh'), null);
@@ -931,11 +931,11 @@ test('guard refuses ext grant, which lets the app run an action without asking, 
 test('guard refuses ext run --confirm and an ext run the shell fills in, which run an action without a grant, and passes the run without them', async () => {
   for (const command of [
     'cedarloom ext run sample-ext refresh --confirm --json',
-    'node plugins/cedarloom/extensions/ext.mts run sample-ext refresh --confirm',
+    'node packages/extensions/src/ext.mts run sample-ext refresh --confirm',
     'pnpm exec cedarloom ext run sample-ext refresh --json --confirm',
     'cedarloom ext run sample-ext refresh $FLAG',
     'echo --confirm | xargs cedarloom ext run sample-ext refresh',
-    'node plugins/cedarloom/extensions/ext.mts run sample-ext refresh $FLAG',
+    'node packages/extensions/src/ext.mts run sample-ext refresh $FLAG',
     'cedarloom ext $SUB sample-ext refresh --confirm',
   ]) assert.match(await guard(command) ?? '', /ext run --confirm/, command);
   for (const command of ['cedarloom ext run sample-ext refresh --json', 'cedarloom ext run sample-ext status']) assert.equal(await guard(command), null, command);
@@ -969,18 +969,18 @@ test('guard refuses ext approve', async () => {
     'npx -p @cedarloom/cli cedarloom ext approve sample-ext',
     'npm exec --package @cedarloom/cli -- cedarloom ext approve sample-ext',
     'pnpm exec cedarloom ext approve sample-ext',
-    'node plugins/cedarloom/extensions/ext.mts approve sample-ext',
+    'node packages/extensions/src/ext.mts approve sample-ext',
     'node --import ./x.mjs /abs/extensions/ext.mts approve sample-ext',
     'node /abs/ext.mts -- approve --yes sample-ext',
     '/abs/extensions/ext.mts approve sample-ext',
     'pnpm --dir /Users/me/cedarloom exec cedarloom ext approve sample-ext',
-    'pnpm -C /Users/me/cedarloom exec node plugins/cedarloom/extensions/ext.mts approve sample-ext',
+    'pnpm -C /Users/me/cedarloom exec node packages/extensions/src/ext.mts approve sample-ext',
     'npm --prefix /Users/me/cedarloom exec -- cedarloom ext approve sample-ext',
-    'npx -p @cedarloom/cli -- node plugins/cedarloom/extensions/ext.mts approve sample-ext',
-    'node --import ./cedarloom.mjs plugins/cedarloom/extensions/ext.mts approve sample-ext',
+    'npx -p @cedarloom/cli -- node packages/extensions/src/ext.mts approve sample-ext',
+    'node --import ./cedarloom.mjs packages/extensions/src/ext.mts approve sample-ext',
     'npx @cedarloom/cli --package foo cedarloom ext approve sample-ext',
-    'npm exec --yes=false node plugins/cedarloom/extensions/ext.mts --loglevel silent approve sample-ext',
-    'npm exec --yes=false node plugins/cedarloom/extensions/ext.mts --prefix /tmp approve sample-ext',
+    'npm exec --yes=false node packages/extensions/src/ext.mts --loglevel silent approve sample-ext',
+    'npm exec --yes=false node packages/extensions/src/ext.mts --prefix /tmp approve sample-ext',
     'npm exec cedarloom --loglevel silent ext approve sample-ext',
     'npm exec @cedarloom/cli --loglevel silent ext approve sample-ext',
     'npm exec cedarloom ext --silent approve sample-ext',
@@ -989,11 +989,11 @@ test('guard refuses ext approve', async () => {
     'npx --call="cedarloom ext approve sample-ext"',
     'npx -c="cedarloom ext approve sample-ext"',
     'npx -yc="cedarloom ext approve sample-ext"',
-    'npm exec --yes=false node plugins/cedarloom/extensions/ext.mts --loglevel silent -- approve sample-ext',
+    'npm exec --yes=false node packages/extensions/src/ext.mts --loglevel silent -- approve sample-ext',
     'npm exec cedarloom --loglevel silent -- ext approve sample-ext',
     'npm exec cedarloom ext -- approve sample-ext',
-    'npm exec --yes=false node plugins/cedarloom/extensions/ext.mts --loglevel silent --no-fund approve sample-ext',
-    'npm exec --yes=false node plugins/cedarloom/extensions/ext.mts --loglevel silent -ys approve sample-ext',
+    'npm exec --yes=false node packages/extensions/src/ext.mts --loglevel silent --no-fund approve sample-ext',
+    'npm exec --yes=false node packages/extensions/src/ext.mts --loglevel silent -ys approve sample-ext',
     'npm exec cedarloom --loglevel silent --json ext approve sample-ext',
   ]) assert.match(await guard(command) ?? '', /cedarloom ext approve/, command);
   for (const command of [
@@ -1002,7 +1002,7 @@ test('guard refuses ext approve', async () => {
     'cedarloom ext add https://example.com/ext.git',
     'cedarloom ext update sample-ext',
     'cedarloom ext remove sample-ext',
-    'node plugins/cedarloom/extensions/ext.mts list --json',
+    'node packages/extensions/src/ext.mts list --json',
     'node other/ext.mts merge',
     'npx @cedarloom/cli ext list',
   ]) assert.equal(await guard(command), null, command);

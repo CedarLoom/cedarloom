@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { LABELS } from '../core/config.mts';
-import { acceptOwn, acceptPlan, checkItem, filePlan, items, ownPlans, planBody, pollPlans } from '../watcher/plan.mts';
+import { LABELS } from '@cedarloom/config/config';
+import { acceptOwn, acceptPlan, checkItem, filePlan, items, ownPlans, planBody, pollPlans } from '../src/plan.mts';
 
 const item = (key, fields = {}) => ({ key, title: `Title ${key}`, why: `why ${key}`, impact: `impact ${key}`, evidence: `evidence ${key}`, removal: false, body: `Body ${key}`, ...fields });
 

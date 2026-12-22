@@ -1,5 +1,5 @@
-// The runner of a flow point's run and ext steps (core/flow.mts POINTS, docs/decisions/0010-flow-as-code.md): one step gets the point's
-// input as JSON, on stdin for a run step and in a file of its own, named by its last argument, for an extension's check (extensions/run.mts),
+// The runner of a flow point's run and ext steps (packages/config/src/flow.mts POINTS, docs/decisions/0010-flow-as-code.md): one step gets the point's
+// input as JSON, on stdin for a run step and in a file of its own, named by its last argument, for an extension's check (packages/extensions/src/run.mts),
 // so no process's arguments hold it, and prints its verdict as JSON, { "pass": true | false, "text": "<why, or context>" }, at most
 // MAX_OUTPUT bytes. It runs in the point's timeout with no token: only the variables of STEP_ENV, git without the system or global config,
 // and gh with an empty config folder. A step that cannot start, crashes, runs out of time, prints more or prints no such verdict ends
@@ -10,13 +10,11 @@ import { appendFileSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, 
 import { devNull, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gitEnv, Refused } from './config.mts';
-import { program } from './git.mts';
-import { checkNotAt } from '../extensions/run.mts';
-import { POINT_NAMES, POINTS, type PointName, type Points, type PointStep } from './flow.mts';
-import { GATE_LOG, GATE_RUN, POINT_FILES } from './run-files.mts';
-
-export { GATE_LOG, GATE_RUN, POINT_FILES };
+import { gitEnv, Refused } from '@cedarloom/config/config';
+import { program } from '@cedarloom/shared/git';
+import { checkNotAt } from '@cedarloom/extensions/run';
+import { POINT_NAMES, POINTS, type PointName, type Points, type PointStep } from '@cedarloom/config/flow';
+import { POINT_FILES } from '@cedarloom/shared/run-files';
 
 export const MAX_OUTPUT = 64 * 1024;
 // The line GROUP_RUN writes last on its stderr: END_MARK, the run's nonce, and how the command ended (exit <status>, timeout, nostart,
@@ -50,9 +48,9 @@ export function groupEnd(stderr: string, nonce: string): { status: number | null
   return { status: exit ? Number(exit[1]) : null, why: exit ? '' : how, said: stderr.slice(0, at) };
 }
 
-// The variables a step keeps; extensions/run.mts keeps the same for extension code.
+// The variables a step keeps; packages/extensions/src/run.mts keeps the same for extension code.
 const STEP_ENV = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR', 'TZ'];
-const EXT = fileURLToPath(new URL('../extensions/ext.mts', import.meta.url));
+const EXT = fileURLToPath(new URL('../../extensions/src/ext.mts', import.meta.url));
 // The time an ext step's runner gets beyond its check's timeout to start and verify the extension: the check's own timeout, which kills
 // its process group, ends first.
 const EXT_MARGIN_MS = 15_000;
@@ -70,7 +68,7 @@ export const stepsHash = (steps: PointStep[]) => createHash('sha256').update(JSO
 export const stepName = (s: PointStep) => ('ext' in s ? `ext ${s.ext}` : `run ${s.run.join(' ')}`) + ` (${s.layer})`;
 
 // Each ext step of points, in POINTS order: its point, extension id, check and layer, whether it is attached (ext run would start its
-// check there: extensions/run.mts checkNotAt), and why not (null where it is).
+// check there: packages/extensions/src/run.mts checkNotAt), and why not (null where it is).
 export function extensionChecks(points: Points, env: NodeJS.ProcessEnv = process.env) {
   return POINT_NAMES.flatMap((point) => {
     const [step = '', at = ''] = point.split('.');

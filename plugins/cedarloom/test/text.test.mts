@@ -5,8 +5,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mergeRisk } from '../core/grade.mts';
-import { doneLines, goal } from '../shared/issue-text.mts';
+import { mergeRisk } from '@cedarloom/config/grade';
+import { doneLines, goal } from '@cedarloom/shared/issue-text';
 import { check as lint, fill, fillTemplate, redFirst, template } from '../skills/workflow/scripts/text.mts';
 
 const problems = (kind, values) => fill(kind, values).problems;
@@ -55,7 +55,7 @@ test('fill refuses missing, unknown and too many fields', () => {
 });
 
 test('goal fields: no approach, a Goal of at most 40 words, 1 to 8 done items with a command check, at most 200 words', () => {
-  const done = 'The tests pass. Check: `node --test plugins/cedarloom/test/text.test.mjs`';
+  const done = 'The tests pass. Check: `node --test plugins/cedarloom/test/text.test.mts`';
   const goal = { summary: `${'word '.repeat(39)}\`a long command span\`.`, done: [done], size: 'S' };
   assert.deepEqual(problems('goal', goal), []);
   assert.deepEqual(problems('goal', { ...goal, approach: ['Edit the file.'] }), ['approach: unknown field']);
@@ -290,7 +290,7 @@ const readyExit = (body) => {
   rmSync(root, { recursive: true });
   return status;
 };
-const item = 'The tests pass. Check: `node --test plugins/cedarloom/test/text.test.mjs`';
+const item = 'The tests pass. Check: `node --test plugins/cedarloom/test/text.test.mts`';
 // 31 words as prose counts them: a code span is one word.
 const spec = (done = [item], size = 'M', extra = '') => `**Goal:** The ready check passes this body.\n\n**Why:** A spec within every rule starts a worker.\n\n**Done when:**\n${done.map((d) => `- ${d}`).join('\n')}\n\n**Size:** ${size}\n\n**Not in scope:**\n\n- Running the checks.\n${extra}`;
 const span = '`node a b c d e f g h i j k l m n o p`';

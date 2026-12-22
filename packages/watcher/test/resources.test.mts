@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { attribute, keepPoll, keepReading, parseCwds, parseProcesses, pastReadings, readResources } from '../watcher/resources.mts';
+import { attribute, keepPoll, keepReading, parseCwds, parseProcesses, pastReadings, readResources } from '../src/resources.mts';
 
 const KiB = 1024, MiB = 2 ** 20;
 // pid ppid rss(KiB) %cpu command

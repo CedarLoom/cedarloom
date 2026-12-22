@@ -12,8 +12,8 @@ import { parseArgs } from 'node:util';
 const input = text(process.stdin);
 input.catch(() => {});
 try {
-  await import('../compile-cache.mts').catch(() => {});
-  const { runGuard } = await import('./guard-core.mts');
+  await import('@cedarloom/shared/compile-cache').catch(() => {});
+  const { runGuard } = await import('@cedarloom/guard/guard-core');
   const { stdout, stderr } = await runGuard(() => input, { argv: process.argv.slice(2) });
   if (stderr) process.stderr.write(stderr);
   if (stdout) process.stdout.write(stdout);
@@ -28,7 +28,7 @@ try {
   await input.catch(() => {});
   process.stderr.write(`cedarloom: ${reason}\n`);
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }));
-  // The newest failure, for the watcher's log and `cedarloom doctor` (core/state.mts stateFolder, which this file cannot import):
+  // The newest failure, for the watcher's log and `cedarloom doctor` (packages/shared/src/state.mts stateFolder, which this file cannot import):
   // the owner learns of it without reading the agent's output. The call is refused whether or not it is written. A new file renamed
   // over it, so the watcher never reads half of one and a link or pipe at its path is replaced, not followed. It loads the shared helper only
   // here: a guard whose module tree is broken still refuses, and then writes no record.
@@ -36,7 +36,7 @@ try {
     const set = process.env['XDG_STATE_HOME'], own = process.env['CEDARLOOM_STATE_DIR'];
     const folder = join(own && isAbsolute(own) ? own : join(set && isAbsolute(set) ? set : join(process.env['HOME'] || homedir(), '.local', 'state'), 'cedarloom'), 'watcher');
     mkdirSync(folder, { recursive: true, mode: 0o700 });
-    const { writeFileAtomic } = await import('../../shared/atomic-write.mts');
+    const { writeFileAtomic } = await import('@cedarloom/shared/atomic-write');
     writeFileAtomic(join(folder, 'guard-failure.json'), `${JSON.stringify({ at: new Date().toISOString(), agent: typeof agent === 'string' && agent ? agent : 'claude', cause })}\n`);
   } catch { /* the refusal above stands */ }
 }

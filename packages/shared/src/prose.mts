@@ -1,4 +1,4 @@
-// What counts as prose in a written text, and the checks of its characters and words (the workflow's text.mts, core/question.mts and
+// What counts as prose in a written text, and the checks of its characters and words (the workflow's text.mts, packages/shared/src/question.mts and
 // issue-text.mts), without I/O.
 
 // The CI's forbidden characters (.github/scripts/check.mjs): the em dash and the emoji blocks.

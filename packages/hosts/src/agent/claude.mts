@@ -1,8 +1,9 @@
 // The agent provider of Claude Code (contract.mts): its worker's command line, its
 // usage-limit end and its signed-in usage reader through Claude Code's get_usage control request.
-import { claude as host } from '@cedarloom/hosts/claude';
-import { program } from '../../core/git.mts';
-import type { Account, AgentUsage, Window, Windows, Worker, WorkerProvider } from './contract.mts';
+import { claude as host } from '../claude.mts';
+import { program } from '@cedarloom/shared/git';
+import type { Account, AgentUsage, Window, Windows, WorkerProvider } from './contract.mts';
+import type { Worker } from '../registry.mts';
 import { boundedReset, converse, iso, isObject, lastJson, nextClock, percent, reading, text, TEXT_PREFIX, unknown } from './usage.mts';
 
 const flags = ({ mode, model, effort }: Worker) => [...(mode === undefined ? [] : ['--permission-mode', mode]), ...(model === undefined ? [] : ['--model', model]), ...(effort === undefined ? [] : ['--effort', effort])];

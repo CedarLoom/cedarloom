@@ -3,13 +3,13 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { FLOW, validateFlowTemplate } from '../core/flow.mts';
-import { compileFlow } from '../core/flow-plan.mts';
-import { executeFlow } from '../core/flow-exec.mts';
-import { resolveConfig } from '../core/config.mts';
+import { FLOW, validateFlowTemplate } from '@cedarloom/config/flow';
+import { compileFlow } from '../src/flow-plan.mts';
+import { executeFlow } from '../src/flow-exec.mts';
+import { resolveConfig } from '@cedarloom/config/config';
 
 const TERMINALS = ['merged', 'stopped', 'failed', 'escalated'];
-const FLOWS = new URL('../skills/workflow/assets/flows/', import.meta.url);
+const FLOWS = new URL('../../../plugins/cedarloom/skills/workflow/assets/flows/', import.meta.url);
 const builtin = (name) => validateFlowTemplate(JSON.parse(readFileSync(new URL(`${name}.flow.json`, FLOWS), 'utf8')), { layer: 'builtin' });
 const BUILD = builtin('build');
 

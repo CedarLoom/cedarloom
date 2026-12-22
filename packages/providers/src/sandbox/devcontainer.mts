@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { git, workerEnv } from '../session/worker-env.mts';
 import { BRIEF, RESULT } from '../session/worker-files.mts';
 import { IMAGE_PREFIX, packagesVolume } from '../session/containers.mts';
-import { requireProgram } from '../../core/lock.mts';
+import { requireProgram } from '@cedarloom/shared/lock';
 
 // This script, for the briefs that name it.
 export const SCRIPT = fileURLToPath(import.meta.url);

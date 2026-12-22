@@ -1,0 +1,12 @@
+{
+  "name": "@cedarloom/tracker-gitlab",
+  "private": true,
+  "description": "The GitLab repository and issue provider and its guard rules.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./guard": "./src/guard.mts",
+    "./issues": "./src/issues.mts",
+    "./repository": "./src/repository.mts"
+  }
+}

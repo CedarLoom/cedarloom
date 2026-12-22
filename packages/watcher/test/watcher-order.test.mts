@@ -3,10 +3,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { installSessionProvider } from './ext-provider.mjs';
-import { initRepo } from './git-repo.mjs';
-import { buildFirst, sshOrigin } from './flow-start.mjs';
-import { SPEC } from './spec.mjs';
+import { installSessionProvider } from '../../shared/test/ext-provider.mts';
+import { initRepo } from '../../shared/test/git-repo.mts';
+import { buildFirst, sshOrigin } from './flow-start.mts';
+import { SPEC } from '../../shared/test/spec.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-order-'));
@@ -69,10 +69,10 @@ esac
 `, { mode: 0o755 });
 process.env.PATH = `${bin}:${process.env.PATH}`;
 
-const { cycle } = await import('../watcher/cedarloom.mts');
-const { logAt } = await import('../watcher/common.mts');
-const { listRuns } = await import('../core/journal.mts');
-const { advanceFlowRun, alertsOf } = await import('../watcher/flow-runner.mts');
+const { cycle } = await import('../src/cedarloom.mts');
+const { logAt } = await import('../src/common.mts');
+const { listRuns } = await import('@cedarloom/flow/journal');
+const { advanceFlowRun, alertsOf } = await import('../src/flow-runner.mts');
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 // An open draft of o/lo by me on branch headRefName, as gh pr list gives it.
 const pr = (number, headRefName) => ({ number, url: `https://github.com/o/lo/pull/${number}`, title: `PR ${number}`, author: { login: 'me' }, headRefName, headRefOid: 'e'.repeat(40), baseRefName: 'main', isDraft: true, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'DRAFT', reviewDecision: '', statusCheckRollup: [], createdAt: '2026-12-01T00:00:00Z', updatedAt: new Date().toISOString() });

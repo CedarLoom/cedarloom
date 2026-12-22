@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { schemaErrors, validateSchema } from '../extensions/schema.mts';
+import { schemaErrors, validateSchema } from '../src/schema.mts';
 
 const nested = (levels) => { let schema = { type: 'string' }; for (let i = 0; i < levels; i++) schema = { type: 'array', items: schema }; return schema; };
 

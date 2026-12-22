@@ -1,11 +1,14 @@
 // A task's model override (docs/watcher/start-order.md#model-override): the vendor (agent), model or grade, and effort its build, review and
 // verify steps run on instead of what its risk class picks. Pure: the watcher reads the labels and who added them, and records what
 // resolveRunModels gives in the run's start (run.started.models), which each step's start reads.
-import { AGENTS, CODEX_EFFORTS, EFFORTS, rank, type Agent, workerOf } from '../providers/agent/contract.mts';
-import type { Candidate } from '../shared/account-usage.mts';
-import { EFFORT_ORDER, rankOf } from '../shared/ranks.mts';
-import { escaped } from './child.mts';
-import { type AgentFlowStep, type FlowStep, isAgentStep, type MergeFlowStep, type Risk } from './flow.mts';
+import { AGENTS, type Agent, workerOf } from '@cedarloom/hosts/registry';
+import { CODEX_EFFORTS } from '@cedarloom/hosts/codex';
+import { EFFORTS, rank } from '@cedarloom/hosts/claude';
+import type { Candidate } from './account-usage.mts';
+import { EFFORT_ORDER, rankOf } from '@cedarloom/shared/ranks';
+import { escaped } from '@cedarloom/shared/child';
+import { type AgentFlowStep, type FlowStep, isAgentStep, type MergeFlowStep } from './flow.mts';
+import { type Risk } from '@cedarloom/shared/ranks';
 
 const GRADE_ORDER = ['fast', 'standard', 'frontier'] as const;
 type Grade = (typeof GRADE_ORDER)[number];
@@ -105,7 +108,7 @@ function picksOf(texts: { kind: Kind; value: string; what: string }[]): { asked:
 
 // An issue's label as a record shows it: control and format characters replaced, cut at 100 characters.
 const shownLabel = (name: string) => escaped(name).slice(0, 100);
-// A refusal as a record shows it, within run.started.models' 300 characters a text (core/journal.mts).
+// A refusal as a record shows it, within run.started.models' 300 characters a text (packages/flow/src/journal.mts).
 export const shownIgnored = ({ what, why }: { what: string; why: string }) => ({ what: escaped(what).slice(0, 300), why: escaped(why).slice(0, 300) });
 
 // The override labels among an issue's labels: each named <prefix>:<value> of the model, effort or vendor prefix (labels.model,
@@ -125,7 +128,7 @@ export function labelSources(labels: string[], prefixes: Record<Kind, string>, a
     const last = added.filter((e) => e.label.toLowerCase() === name.toLowerCase()).at(-1);
     if (!last) { ignored.push({ what, why: 'its addition is not in the label history read' }); continue; }
     // A provider that cannot date a label's change (GitLab, Gitea, Forgejo) gives a time after any addition: a rename by someone
-    // without write access could have made it, so it counts for nothing (providers/tracker/contract.mts LabelHistory).
+    // without write access could have made it, so it counts for nothing (packages/contracts/src/tracker.mts LabelHistory).
     if (Date.parse(last.labelUpdatedAt) > Date.parse(last.at)) { ignored.push({ what, why: 'the label was changed after its addition, as a rename to it would' }); continue; }
     if (last.actor === null || !trusted(last.actor)) { ignored.push({ what, why: `added by ${shownLabel(last.actor ?? 'no actor')}, who has no write access` }); continue; }
     if (ran(last.at)) { ignored.push({ what, why: 'added while a job of its task ran, as a worker could have' }); continue; }

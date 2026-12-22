@@ -12,24 +12,26 @@ import { appendFileSync, chmodSync, closeSync, existsSync, lstatSync, mkdirSync,
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { parseArgs } from 'node:util';
-import { levelAt } from '../core/config.mts';
-import { workerHost, workerTools } from '../providers/session/registry.mts';
-import { imageRepository } from '../providers/sandbox/registry.mts';
-import { PROVIDERS, type SessionLink, type Status } from '../providers/session/contract.mts';
-import type { Kept as Refused } from '../providers/session/contract.mts';
-import { hookFreeGit } from '../core/git.mts';
-import { parseQuestion, QUESTION } from '../core/question.mts';
-import { budget, calls, onRateLimit } from '../core/registry.mts';
+import { levelAt } from '@cedarloom/config/config';
+import { workerHost, workerTools } from '@cedarloom/providers/session/registry';
+import { imageRepository } from '@cedarloom/providers/sandbox/registry';
+import { PROVIDERS, type SessionLink, type Status } from '@cedarloom/contracts/session';
+import type { Kept as Refused } from '@cedarloom/contracts/session';
+import { hookFreeGit } from '@cedarloom/shared/git';
+import { parseQuestion, QUESTION } from '@cedarloom/shared/question';
+import { budget, calls, onRateLimit } from '@cedarloom/providers/registry';
 import { DEFAULTS as HOST_DEFAULTS, endContainers, followUpThrottle, idleJobs, measureMachine, readMachine, type HostConfig, type Machine } from './capacity.mts';
 import { keepPoll, pastReadings, readResources, type Resources } from './resources.mts';
-import { BRANCH, escaped, watcherEnv } from '../core/policy.mts';
-import { guardProblem } from '../hooks/guard/probe.mts';
-import { LEVELS, logLines, readLog, rotate, stamp, type Level, type LogLevel } from '../shared/log.mts';
-import { extensionNotify } from '../extensions/notify.mts';
-import { notify, notifyUrl, send } from '../providers/notify/registry.mts';
+import { BRANCH } from '@cedarloom/config/policy';
+import { escaped, watcherEnv } from '@cedarloom/shared/child';
+import { guardProblem } from '@cedarloom/guard/probe';
+import { LEVELS, logLines, readLog, rotate, stamp, type Level, type LogLevel } from '@cedarloom/shared/log';
+import { extensionNotify } from '@cedarloom/extensions/notify';
+import { notify, notifyUrl, send } from '@cedarloom/providers/notify/registry';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, expiredRuns, finished, heldPaths, jobsAt, mergedLookup, nextCleanup, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepCompileCache, sweepRuns, sweepSessions, unlisted, unlistedKept, walk } from './cleanup.mts';
-import { actionCounts, actionNotices } from '../hooks/guard/action-log.mts';
+import { actionCounts, actionNotices } from '@cedarloom/guard/action-log';
 import { prober, waker } from './events.mts';
 import { ANSWERS, dockerReadings, readings, step, type Incident } from './machine.mts';
 import { ENTRY_ID, isMarks, marked } from './attention-marks.mts';
@@ -37,32 +39,33 @@ import { ENTRY, entryOf, queued, refOf, resolve, type Place, type QueueEdit } fr
 import { PLANNED_REASONS, runsOf, supervise, took, type PlannedReason } from './supervisor.mts';
 import { load, manager, unload } from './service.mts';
 import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps, VALUE, type Caps } from './caps.mts';
-import { CAPS as DEFAULT_CAPS, measure as usageOf, NAMES, onOf, type Metric } from '../shared/metrics.mts';
-import { since as sinceOf, within, type Outcome } from './tasks.mts';
+import { CAPS as DEFAULT_CAPS, measure as usageOf, NAMES, onOf, type Metric } from '@cedarloom/shared/metrics';
+import { since as sinceOf, within } from './tasks.mts';
+import { type Outcome } from '@cedarloom/shared/task-record';
 import { TOOK, capDefault, withoutBots, defaultComment, capStopped, labelComment, NO_TRY, OUT_OF_TIME, POLL, questionComment, QUICK_MINUTES, heldFiles, pace, workerEnd, type Budget, type OwnerLists, type Pr } from './watch.mts';
-import { acquireClaim, activeClaims, appendEvent, checkSummary, effectiveClaimKeys, isStage, listRuns, readJournal, reduceRun, releaseClaim, runsRoot, type GateState, type RunState } from '../core/journal.mts';
-import { requireProgram, withLock } from '../core/lock.mts';
-import { signalGroup } from '../core/process-group.mts';
-import { OWNER_KIND_NAMES } from '../core/owner-paths.mts';
-import { NEEDS_HUMAN } from '../shared/order.mts';
+import { acquireClaim, activeClaims, appendEvent, checkSummary, effectiveClaimKeys, isStage, listRuns, readJournal, reduceRun, releaseClaim, runsRoot, type GateState, type RunState } from '@cedarloom/flow/journal';
+import { requireProgram, withLock } from '@cedarloom/shared/lock';
+import { signalGroup } from '@cedarloom/shared/process-group';
+import { OWNER_KIND_NAMES } from '@cedarloom/contracts/owner-paths';
+import { NEEDS_HUMAN } from '@cedarloom/shared/ranks';
 import { claimRun, isTakeRun, takeMoved, unsandboxed } from './run-journal.mts';
 import { askOf, ATTENTION, CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, isClone, rememberAll, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, homeOf, POLL_STATE, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, mappedOf, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserConfig, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, VERSION, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson, configFileOf } from './common.mts';
 import { capabilitiesOf, ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, expireRefusals, GONE, limitOf, markStopped, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, spent, startAll, timesOf } from './starts.mts';
-import { agentPost } from '../core/thread.mts';
+import { agentPost } from '@cedarloom/shared/thread';
 import { closeDone, continueLimited, defaulted, isTaken, labelTimes, late, limitEnd, setAside, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
 import { markRed } from './red.mts';
 import { noPools, reapIdle, serverIdOf, serversUp, stopServer, syncPools } from './model-servers.mts';
 import { flowHooks, holdRunSlots, openBlockers, resolveClass, settleFlowRuns, taskRisk } from './issues.mts';
-import { gradeModels, storedSources } from '../core/model-override.mts';
+import { gradeModels, storedSources } from '@cedarloom/config/model-override';
 import { expired, OVERRIDES, readOverrides, type Stored, storedOf } from './overrides.mts';
 import { noteOwnerSettings } from './owner-settings.mts';
 import { advanceFlowRuns, endFlowRun, flowOverrideSteps, flowStepEnded, mayEndDone, openFlowRuns, pickAt, queueFlowSteps, stepRuns, stopFlowRun } from './flow-runner.mts';
 import { endAnalysis, fileHealthIssues, pollLeftover, stopLeftover } from './runs.mts';
 import { ALERT_POLL, counted, countJob, pollRepo, retireClosed } from './poll.mts';
 import { batchCommand, BATCH_USAGE } from './batch-command.mts';
-import { refreshViews } from '../extensions/views.mts';
-import { startTime } from '../core/lock.mts';
-import { sameRepo } from '../shared/repository.mts';
+import { refreshViews } from '@cedarloom/extensions/views';
+import { startTime } from '@cedarloom/shared/lock';
+import { sameRepo } from '@cedarloom/shared/repository';
 const { result: RESULT, jobContainers, removeContainers } = workerTools;
 
 // The least time between the end of a poll and one a change or `poll` wakes early, so they cost at most a poll a minute (docs/watcher/index.md#change-probe).
@@ -1169,7 +1172,7 @@ export async function checkMachine(machine: { incident: Incident | null }) {
 }
 
 // The guard's newest failure to run on this host, which hooks/guard/guard.mts keeps in guard-failure.json, and, at the watcher's start
-// and hourly after, a guard hook of the watcher's own plugin copy that does not run (hooks/guard/probe.mts): each logged as an error
+// and hourly after, a guard hook of the watcher's own plugin copy that does not run (packages/guard/src/probe.mts): each logged as an error
 // and returned as the owner's notice, once per cause a day, which guard-noticed.json keeps for each. A file that holds no failure throws.
 let probed = 0;
 type Noticed = { at: string; cause: string; sent: number };
@@ -1852,7 +1855,7 @@ function stop() {
 function resources(self?: number[]): Resources {
   const w = readJson<Watcher | null>(WATCHER, null);
   const jobs = readJson<Job[]>(JOBS, []).filter((j) => !j.handled).map((j) => ({ job: j.job, repo: j.repo, number: j.pr ?? j.issue ?? null, agent: j.agent ?? null, model: j.model ?? null, started: j.started, worktree: j.worktree ?? null }));
-  return readResources({ jobs, supervisor: isUp(w?.supervisor) ? w.supervisor.pid : null, run: isUp(w) ? w.pid : null, plugin: fileURLToPath(new URL('..', import.meta.url)), self, folder: DIR });
+  return readResources({ jobs, supervisor: isUp(w?.supervisor) ? w.supervisor.pid : null, run: isUp(w) ? w.pid : null, plugin: PLUGIN, self, folder: DIR });
 }
 
 // Whether the watcher runs, the process `start` started (its supervisor), when its last poll ended, each scope's use against its

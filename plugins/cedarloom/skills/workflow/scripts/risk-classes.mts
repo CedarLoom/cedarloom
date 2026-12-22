@@ -3,8 +3,8 @@
 // Usage: node risk-classes.mts [--help]
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { help } from '../../../core/help.mts';
-import { loadRiskClasses, skillsVersion } from '../../../core/skills.mts';
+import { help } from '@cedarloom/shared/help';
+import { loadRiskClasses, skillsVersion } from '@cedarloom/shared/skills';
 
 function isMain(url: string): boolean {
   if (!process.argv[1]) return false;

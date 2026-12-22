@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { hookConfig } from '../core/hook-config.mts';
-import { runGuard } from '../hooks/guard/guard-core.mts';
+import { hookConfig } from '@cedarloom/config/hook-config';
+import { runGuard } from '../src/guard-core.mts';
 
 let cachedDefault;
 let cachedKey;

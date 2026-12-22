@@ -4,10 +4,10 @@ import { appendFileSync, mkdirSync, realpathSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
-import { stateFolder } from '../core/state.mts';
+import { stateFolder } from '@cedarloom/shared/state';
 
-await import('./compile-cache.mts').catch(() => {});
-const { hookConfig } = await import('../core/hook-config.mts');
+await import('@cedarloom/shared/compile-cache').catch(() => {});
+const { hookConfig } = await import('@cedarloom/config/hook-config');
 const loaded = await hookConfig('monitor');
 const monitor = 'warning' in loaded ? undefined : loaded.settings.monitor;
 if (monitor && !monitor.scripts) process.exit(0);

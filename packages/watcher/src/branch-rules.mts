@@ -3,7 +3,7 @@
 // list, what the login may read). A read takes them from there while younger than a day, and reads the host again once they are older,
 // read in the future of this clock, or none are kept. A failed read keeps nothing and throws, so the next read tries again.
 import { join } from 'node:path';
-import { type BranchRules, noRules, type RepositoryProvider } from '../providers/tracker/contract.mts';
+import { type BranchRules, noRules, type RepositoryProvider } from '@cedarloom/contracts/tracker';
 import { DIR, edited, readJson, writeJson } from './common.mts';
 
 const BRANCH_RULES = join(DIR, 'branch-rules.json');

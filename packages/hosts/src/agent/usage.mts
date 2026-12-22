@@ -4,7 +4,8 @@ import { execFile, spawn } from 'node:child_process';
 import { homedir } from 'node:os';
 import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
-import type { Account, AgentUsage, Windows, Agent } from './contract.mts';
+import type { Account, AgentUsage, Windows } from './contract.mts';
+import type { Agent } from '../registry.mts';
 
 // Each usage call ends within CALL_MS. A model list ends within LIST_MS, below config.mts's 15 seconds, so the listing process ends
 // its child itself before config.mts kills it.

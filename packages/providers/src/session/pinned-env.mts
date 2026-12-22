@@ -5,7 +5,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
-import { hookFreeGit } from '../../core/git.mts';
+import { hookFreeGit } from '@cedarloom/shared/git';
 
 /** The file of the project's values, in the job's folder. */
 export const ENV_FILE = 'env.sh';

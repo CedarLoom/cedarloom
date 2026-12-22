@@ -1,30 +1,31 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { DIR } from '../watcher/common.mts';
-import { guardFailures } from '../watcher/cedarloom.mts';
+import { DIR } from '@cedarloom/watcher/common';
+import { guardFailures } from '@cedarloom/watcher/cedarloom';
+import { copyPlugin } from '../../shared/test/bundled.mts';
 
-const PLUGIN = fileURLToPath(new URL('..', import.meta.url));
+const PLUGIN = fileURLToPath(new URL('../../../plugins/cedarloom/', import.meta.url));
 const BROKEN = {
   'throws at import': "throw new Error('no import\\nsecond line');",
   'throws while deciding': "export const runGuard = async () => { throw new Error('no decision\\nsecond line'); };",
 };
 const FIRST = { 'throws at import': 'no import', 'throws while deciding': 'no decision' };
 
-// A copy of the plugin without its tests and evals, with a guard module that is broken as given.
+// The plugin's folder in a copy of the checkout, with a guard module that is broken as given; files: other files of the checkout, by path.
 const copies = new Map();
 function broken(how, files = {}) {
   if (!Object.keys(files).length && copies.has(how)) return copies.get(how);
   const root = mkdtempSync(join(tmpdir(), 'guard-closed-'));
-  if (!Object.keys(files).length) copies.set(how, root);
-  cpSync(PLUGIN, root, { recursive: true, filter: (from) => !/^\/(test|evals|bench)$/.test(from.slice(PLUGIN.length - 1)) });
-  writeFileSync(join(root, 'hooks/guard/guard-core.mts'), BROKEN[how]);
+  const plugin = copyPlugin(root);
+  if (!Object.keys(files).length) copies.set(how, plugin);
+  writeFileSync(join(root, 'packages/guard/src/guard-core.mts'), BROKEN[how]);
   for (const [f, text] of Object.entries(files)) writeFileSync(join(root, f), text);
-  return root;
+  return plugin;
 }
 const input = { hook_event_name: 'PreToolUse', session_id: 's', cwd: tmpdir(), tool_name: 'Bash', tool_input: { command: 'echo hi' } };
 const run = (script, args, stdin) => spawnSync(process.execPath, [script, ...args], { input: JSON.stringify(stdin), encoding: 'utf8' });
@@ -104,7 +105,7 @@ for (const how of Object.keys(BROKEN)) {
   });
 }
 test('opencode: a core module that fails to load refuses the guarded call and keeps the hook registered', async () => {
-  await assert.rejects(opencodeCall(broken('throws at import', { 'core/git.mts': "throw new Error('no git module');" })), /no git module/);
+  await assert.rejects(opencodeCall(broken('throws at import', { 'packages/shared/src/git.mts': "throw new Error('no git module');" })), /no git module/);
 });
 
 test('guard failure: the watcher notices a kept failure once per cause a day', () => {
@@ -123,8 +124,8 @@ test('guard failure: the watcher notices a kept failure once per cause a day', (
 });
 
 test('guard probe: a guard hook that does not start or cannot decide is a problem, a working one none', async () => {
-  const probe = async (root) => (await import(pathToFileURL(join(root, 'hooks/guard/probe.mts')).href)).guardProblem();
+  const probe = async (root) => (await import(pathToFileURL(join(root, '../../packages/guard/src/probe.mts')).href)).guardProblem();
   assert.equal(await probe(PLUGIN), null);
   assert.notEqual(await probe(broken('throws at import')), null);
-  assert.notEqual(await probe(broken('throws at import', { 'hooks/guard/guard.mts': 'not javascript (' })), null);
+  assert.notEqual(await probe(broken('throws at import', { 'plugins/cedarloom/hooks/guard/guard.mts': 'not javascript (' })), null);
 });

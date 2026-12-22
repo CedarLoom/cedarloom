@@ -11,25 +11,25 @@
 import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { claimComment, claimOf, OWNER, releaseComment } from '../../core/claim.mts';
-import { hookSettings, originRepo, ownerOnlyLabel, readyClass, removalOkFor, riskLabel, resolveConfig, type Guarded, type OwnerLabels } from '../../core/config.mts';
-import { help } from '../../core/help.mts';
-import { logReady, readyDecision } from '../../core/ready-label.mts';
-import { bodyChange, KEEPS_TEXT, logBodyEdit, logRemoval } from '../../core/removal-log.mts';
-import { REPO_NAME } from '../../core/names.mts';
-import { hosted, runner } from '../../core/registry.mts';
-import { ownerLabels, quickCategory } from '../../core/guard-calls.mts';
-import { passingFor, RELAXED } from '../../core/guard-names.mts';
-import type { IssueProvider } from './contract.mts';
-import { fold } from '../../shared/fold.mts';
-import { sameRepo } from '../../shared/repository.mts';
+import { claimComment, claimOf, OWNER, releaseComment } from '@cedarloom/shared/claim';
+import { hookSettings, originRepo, ownerOnlyLabel, readyClass, removalOkFor, riskLabel, resolveConfig, type Guarded, type OwnerLabels } from '@cedarloom/config/config';
+import { help } from '@cedarloom/shared/help';
+import { logReady, readyDecision } from '@cedarloom/config/ready-label';
+import { bodyChange, KEEPS_TEXT, logBodyEdit, logRemoval } from '@cedarloom/config/removal-log';
+import { REPO_NAME } from '@cedarloom/contracts/names';
+import { hosted, runner } from '../registry.mts';
+import { ownerLabels, quickCategory } from '@cedarloom/config/guard-calls';
+import { passingFor, RELAXED } from '@cedarloom/config/guard-names';
+import type { IssueProvider } from '@cedarloom/contracts/tracker';
+import { fold } from '@cedarloom/shared/fold';
+import { sameRepo } from '@cedarloom/shared/repository';
 
 type IssueRef = { repo: string; number: number; keyForm: boolean };
 // session: the label that marks an issue claimed.
 type LoadedProvider = { name: string; issues: IssueProvider; session: string };
-// owners: the owner's labels (core/config.mts hookSettings), which issue edit and split never add; null where the config was not
+// owners: the owner's labels (packages/config/src/config.mts hookSettings), which issue edit and split never add; null where the config was not
 // read, so they add no label. removalOk: resolves the target repository's own consent label (never another repository's). removals:
-// whether actions.removals passes removals in every watched repository (core/config.mts hookSettings): there a body edit needs no consent;
+// whether actions.removals passes removals in every watched repository (packages/config/src/config.mts hookSettings): there a body edit needs no consent;
 // removed and edited record each one in the watcher log.
 type GuardPolicy = { guard: boolean; passes: (action: Guarded) => boolean; ready?: ReturnType<typeof hookSettings>['ready']; owners: OwnerLabels | null; removalOk?: (repo: string) => string | null; removed?: (repo: string, number: number, command: string) => void; edited?: (repo: string, number: number, change: string) => void };
 type RunDeps = {

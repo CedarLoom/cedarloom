@@ -8,12 +8,12 @@ import { realpathSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { resolveProviders } from '../../../core/config.mts';
-import { REPO_NAME } from '../../../core/names.mts';
-import { hosted, hostProgram, runner } from '../../../core/registry.mts';
-import type { Check, RepositoryProvider } from '../../../providers/tracker/contract.mts';
-import { escaped } from '../../../core/child.mts';
-import { help } from '../../../core/help.mts';
+import { resolveProviders } from '@cedarloom/config/config';
+import { REPO_NAME } from '@cedarloom/contracts/names';
+import { hosted, hostProgram, runner } from '@cedarloom/providers/registry';
+import type { Check, RepositoryProvider } from '@cedarloom/contracts/tracker';
+import { escaped } from '@cedarloom/shared/child';
+import { help } from '@cedarloom/shared/help';
 
 const USAGE = 'usage: node wait-checks.mts <pr> [-R <owner/repo>]';
 const INTERVAL = 30_000;

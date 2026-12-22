@@ -1,11 +1,11 @@
 // Background work: a schedule or merges trigger's run (trigger-runner.mts) and the weekly analysis (runs.mts), which wait for the
 // repository's ready issues and run one at a time there.
-import type { RunState } from '../core/journal.mts';
-import { TRIGGER_EVENTS } from '../core/trigger-events.mts';
-import type { TriggerSpec } from '../core/triggers.mts';
+import type { RunState } from '@cedarloom/flow/journal';
+import { TRIGGER_EVENTS } from '@cedarloom/contracts/trigger-events';
+import type { TriggerSpec } from '@cedarloom/config/triggers';
 import type { Config } from './common.mts';
 import { openFlowRuns } from './flow-runner.mts';
-import { sameRepo } from '../shared/repository.mts';
+import { sameRepo } from '@cedarloom/shared/repository';
 
 // The hours a schedule or merges trigger's open run holds background work: one open longer, waiting on a gate nobody can name, holds
 // it no more.

@@ -36,12 +36,12 @@ import {
   releaseClaim,
   runDir,
   runsRoot,
-} from '../core/journal.mts';
-import { dismissProposal, foldProposalEvents, fingerprintOf, listProposals, proposalIdOf, readProposalEvents, recordProposals } from '../watcher/proposals.mts';
-import { fold as foldTasks, read as readTasks } from '../watcher/tasks.mts';
+} from '../src/journal.mts';
+import { dismissProposal, foldProposalEvents, fingerprintOf, listProposals, proposalIdOf, readProposalEvents, recordProposals } from '@cedarloom/watcher/proposals';
+import { fold as foldTasks, read as readTasks } from '@cedarloom/watcher/tasks';
 
-const JOURNAL_URL = fileURLToPath(new URL('../core/journal.mts', import.meta.url));
-const LOCK_URL = fileURLToPath(new URL('../core/lock.mts', import.meta.url));
+const JOURNAL_URL = fileURLToPath(new URL('../src/journal.mts', import.meta.url));
+const LOCK_URL = fileURLToPath(new URL('../../shared/src/lock.mts', import.meta.url));
 
 const SHA_A = 'a'.repeat(40);
 const SHA_B = 'b'.repeat(40);

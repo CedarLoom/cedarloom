@@ -1,16 +1,16 @@
 // The Azure DevOps repository provider (../contract.mts), for Azure DevOps Services (dev.azure.com) and Azure DevOps Server
 // (collection URL in AZURE_DEVOPS_ORG_URL). Keeps its contract against Azure DevOps REST API 7.1 (test/fixtures/azure/repo-*.json).
 import { createHash } from 'node:crypto';
-import { gitProgram, hookFreeGit } from '../../../core/git.mts';
-import { checkStates } from '../../../core/merge.mts';
-import { AZURE_FIRST, AZURE_SEGMENT, type AzureConfig, azureConfig, azureOrigin, azurePair, azureRest, azureSegments, azureTriple } from '../../../core/origins.mts';
-import { byAgent } from '../../../core/thread.mts';
-import { SEVERITIES } from '../../../shared/order.mts';
-import type { Post } from '../contract.mts';
-import { conditionalGet, httpError, httpRunner, isNotFound, json, text as httpText } from '../http.mts';
-import type { AlertKind, Check, CheckState, CiRun, ComparedFile, DefaultBranch, ListedPullRequest, OpenPullRequest, OpenPullRequests, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, ReviewComment, RepositoryProvider, Ruleset, Run, RunJob, RunStep, Thread } from '../contract.mts';
-import { mayBeNamed, noRules } from '../contract.mts';
-import { PER_POLL, type PullEventItem, type PullEventKind, repositoryEvents } from '../repository-events.mts';
+import { gitProgram, hookFreeGit } from '@cedarloom/shared/git';
+import { checkStates } from '@cedarloom/config/merge';
+import { AZURE_FIRST, AZURE_SEGMENT, type AzureConfig, azureConfig, azureOrigin, azurePair, azureRest, azureSegments, azureTriple } from '@cedarloom/contracts/origins';
+import { byAgent } from '@cedarloom/shared/thread';
+import { SEVERITIES } from '@cedarloom/shared/order';
+import type { Post } from '@cedarloom/contracts/tracker';
+import { conditionalGet, httpError, httpRunner, isNotFound, json, text as httpText } from '@cedarloom/providers/tracker/http';
+import type { AlertKind, Check, CheckState, CiRun, ComparedFile, DefaultBranch, ListedPullRequest, OpenPullRequest, OpenPullRequests, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, ReviewComment, RepositoryProvider, Ruleset, Run, RunJob, RunStep, Thread } from '@cedarloom/contracts/tracker';
+import { mayBeNamed, noRules } from '@cedarloom/contracts/tracker';
+import { PER_POLL, type PullEventItem, type PullEventKind, repositoryEvents } from '@cedarloom/providers/tracker/repository-events';
 
 const API_VERSION = '7.1';
 const POLICY_EVAL_VERSION = '7.1-preview.1';

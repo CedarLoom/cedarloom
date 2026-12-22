@@ -2,11 +2,11 @@
 // it. The guard logs what changes; an issue edit whose texts this cannot read, and one that names a lower risk class, stays refused.
 import { accessSync, closeSync, constants, existsSync, fstatSync, openSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
-import { removalOkFor } from '../../core/config.mts';
-import { ownersRead } from '../../core/guard-calls.mts';
-import { type BodyEdit, fill, program } from '../../core/guard-names.mts';
-import { githubHost } from '../../core/origins.mts';
-import { bodyChange } from '../../core/removal-log.mts';
+import { removalOkFor } from '@cedarloom/config/config';
+import { ownersRead } from '@cedarloom/config/guard-calls';
+import { type BodyEdit, fill, program } from '@cedarloom/config/guard-names';
+import { githubHost } from '@cedarloom/contracts/origins';
+import { bodyChange } from '@cedarloom/config/removal-log';
 import { runGh } from './github.mts';
 import { enters, readShell } from './read-shell.mts';
 import { ghReadyRefs } from './ready.mts';

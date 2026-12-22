@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { BadInput, numberFromUrl, parseBlockerRef, parseIssueFile, parseRef, runIssue } from '../providers/tracker/issue.mts';
+import { BadInput, numberFromUrl, parseBlockerRef, parseIssueFile, parseRef, runIssue } from '../src/tracker/issue.mts';
 
-const GUARD = fileURLToPath(new URL('../hooks/guard/guard.mts', import.meta.url));
+const GUARD = fileURLToPath(new URL('../../../plugins/cedarloom/hooks/guard/guard.mts', import.meta.url));
 
 test('issue cli: parseRef and parseBlockerRef accept all provider reference shapes and refuse invalid refs', () => {
   assert.deepEqual(parseRef('acme/site#42'), { repo: 'acme/site', number: 42, keyForm: false });

@@ -1,18 +1,19 @@
-// The flow.points steps the watcher runs as it starts a worker (core/flow.mts POINTS, docs/watcher/config.md#flowpoints), each through
-// core/point-step.mts in a new temporary folder of its own, never in a clone: ready.before before a ready issue's worker starts, where the
+// The flow.points steps the watcher runs as it starts a worker (packages/config/src/flow.mts POINTS, docs/watcher/config.md#flowpoints), each through
+// packages/flow/src/point-step.mts in a new temporary folder of its own, never in a clone: ready.before before a ready issue's worker starts, where the
 // first step that does not pass holds the start; followUp.redCi before a follow-up on red checks starts, where the text of each step that
 // passes goes to the follow-up's brief and every step's output, once the worker runs, to its job's run journal as an artifact.
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { recordArtifact } from '../core/journal.mts';
-import type { PointName, PointStep, Risk } from '../core/flow.mts';
-import { runStep, type StepVerdict } from '../core/point-step.mts';
+import { recordArtifact } from '@cedarloom/flow/journal';
+import type { PointName, PointStep } from '@cedarloom/config/flow';
+import type { Risk } from '@cedarloom/shared/ranks';
+import { runStep, type StepVerdict } from '@cedarloom/flow/point-step';
 import { message } from './common.mts';
 import type { StepLog } from './watch.mts';
 
 // The most characters of a step's text the follow-up's brief takes, and the most bytes of a red check's input as JSON: room within what an
-// extension's check takes as one argument (core/point-step.mts).
+// extension's check takes as one argument (packages/flow/src/point-step.mts).
 const MAX_CONTEXT = 4000;
 const MAX_RED_INPUT = 100_000;
 

@@ -1,21 +1,21 @@
 // The accounts providers of approved extensions (docs/providers/accounts.md#extension-providers), run as a command of their own so
-// providers/accounts/extension.mts reaches them as a child process, never by import: runs one subcommand of <extension id>/<provider>
+// packages/providers/src/accounts/extension.mts reaches them as a child process, never by import: runs one subcommand of <extension id>/<provider>
 // with its one JSON argument through runExtensionProvider, which checks the answer against core's schema
-// (providers/accounts/extension.schema.json), then checks it against the input and prints it with core's reader or provider added.
+// (packages/providers/src/accounts/extension.schema.json), then checks it against the input and prints it with core's reader or provider added.
 // A failure prints its reason on stderr and exits 1.
 // Usage: node accounts.mts <read | check | pick | wrap> <extension id>/<provider> <JSON>
 import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { help } from '../core/help.mts';
-import { stateFolder } from '../core/state.mts';
-import { parseExtensionProvider } from './manifest.mts';
+import { help } from '@cedarloom/shared/help';
+import { stateFolder } from '@cedarloom/shared/state';
+import { parseExtensionProvider } from '@cedarloom/contracts/names';
 import { escapeLines, runExtensionProvider } from './run.mts';
 
 const USAGE = 'usage: node accounts.mts <read | check | pick | wrap> <extension id>/<provider> <JSON>';
 const SUBCOMMANDS = ['read', 'check', 'pick', 'wrap'];
-// A read or check ends within the 20 seconds of the whole accounts reading (providers/accounts/run.mts); a pick or wrap, which a
-// start waits for, within PICK_MS. providers/accounts/extension.mts gives each 5 seconds more, for this process's start and the
+// A read or check ends within the 20 seconds of the whole accounts reading (packages/providers/src/accounts/run.mts); a pick or wrap, which a
+// start waits for, within PICK_MS. packages/providers/src/accounts/extension.mts gives each 5 seconds more, for this process's start and the
 // extension's approval check, which run before its timer.
 export const READ_MS = 13_000;
 export const PICK_MS = 10_000;

@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { writeFileAtomic } from '../shared/atomic-write.mts';
+import { writeFileAtomic } from '../src/atomic-write.mts';
 
 const folder = () => mkdtempSync(join(tmpdir(), 'cedarloom-atomic-'));
 

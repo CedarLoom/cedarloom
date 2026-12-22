@@ -5,12 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { reasonOf } from '../watcher/starts.mts';
-import { quick } from './quick.mjs';
-import { closing, fixesAfter, fold, medians, modelMismatch, reverts, score, scoreParts, tokenParts, tokensOf, waits } from '../watcher/tasks.mts';
+import { reasonOf } from '../src/starts.mts';
+import { quick } from '../../shared/test/quick.mts';
+import { closing, fixesAfter, fold, medians, modelMismatch, reverts, score, scoreParts, tokenParts, tokensOf, waits } from '../src/tasks.mts';
 
-const SCRIPT = fileURLToPath(new URL('../watcher/tasks.mts', import.meta.url));
-const SCAN = fileURLToPath(new URL('../monitor/scan.mts', import.meta.url));
+const SCRIPT = fileURLToPath(new URL('../src/tasks.mts', import.meta.url));
+const SCAN = fileURLToPath(new URL('../../monitor/src/scan.mts', import.meta.url));
 const t = (hhmm) => `2026-12-01T${hhmm}:00.000Z`;
 
 test('tasks: one record per task from its queue to its merge, a pull request\'s events joined to its issue\'s, --since leaving out older ends', () => {

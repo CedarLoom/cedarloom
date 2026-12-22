@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { initRepo } from './git-repo.mjs';
-import { nextDue } from '../core/schedule-time.mts';
-import { inActiveHours, mergeTriggers, validateTrigger, withinRunWindow } from '../core/triggers.mts';
+import { initRepo } from '../../shared/test/git-repo.mts';
+import { nextDue } from '@cedarloom/shared/schedule-time';
+import { inActiveHours, mergeTriggers, validateTrigger, withinRunWindow } from '../src/triggers.mts';
 
 const ready = { enabled: true, trigger: 'issue.labeled', filter: { labels: ['ready', 'go'] }, flow: 'builtin/build', activeHours: '08:00-20:00', maxRunsPerWindow: { runs: 5, minutes: 60 } };
 const weekly = { enabled: true, trigger: 'schedule', at: 'Mon 04:00', flow: 'audit', step: 'scan' };
@@ -238,7 +238,7 @@ test('triggers run starts a flow run: cedarloom triggers run starts the trigger\
   mkdirSync(join(config, 'cedarloom'), { recursive: true });
   writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify({ sandbox: 'none', watch: { repos: { 'acme/app': { path: clone } } }, flow: { triggers: { nightly: { enabled: true, trigger: 'schedule', at: 'Mon 04:00', flow: 'builtin/build' } } } }));
   const env = { ...process.env, HOME: root, XDG_CONFIG_HOME: config, XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` };
-  const out = spawnSync(process.execPath, [fileURLToPath(new URL('../watcher/triggers-cli.mts', import.meta.url)), 'run', 'nightly', '--json'], { cwd: clone, env, encoding: 'utf8' });
+  const out = spawnSync(process.execPath, [fileURLToPath(new URL('../../watcher/src/triggers-cli.mts', import.meta.url)), 'run', 'nightly', '--json'], { cwd: clone, env, encoding: 'utf8' });
   assert.equal(out.status, 0, out.stderr);
   const ran = JSON.parse(out.stdout);
   assert.equal(ran.started, true);

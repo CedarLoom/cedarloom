@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { AGY_INSTALL, PLUGIN_AGENTS } from '../../../cli/src/plugin.mts';
 import { AGENTS, HOSTS } from '../src/registry.mts';
@@ -27,10 +27,10 @@ test('the guard runs on each host\'s shell and file tools, and away on Codex\'s 
   assert.equal(HOSTS.codex.hooks.events.UserPromptSubmit, true);
 });
 
-test('a change to the package counts as sensitive, and only the owner merges it', () => {
+test('a change to the package counts as sensitive, and only the owner merges one to the host facts', () => {
   const { sensitivePaths, ownerPaths } = JSON.parse(readFileSync(new URL('../../../cedarloom.json', import.meta.url), 'utf8')) as { sensitivePaths: string[]; ownerPaths: { gatePaths: { block: string[] } } };
   assert.ok(sensitivePaths.includes('packages/hosts'));
-  assert.ok(ownerPaths.gatePaths.block.includes('packages/hosts'));
+  for (const file of readdirSync(new URL('../src/', import.meta.url)).filter((f) => f.endsWith('.mts'))) assert.ok(ownerPaths.gatePaths.block.includes(`packages/hosts/src/${file}`), file);
 });
 
 // The command cannot import a package yet, so its own install commands are held to these.

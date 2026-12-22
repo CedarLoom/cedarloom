@@ -1,7 +1,8 @@
-// What the accounts' usage allows (capacity.mts): takes each agent's reading of providers/accounts/run.mts, keeps paired readings per agent in
+// What the accounts' usage allows (capacity.mts): takes each agent's reading of packages/providers/src/accounts/run.mts, keeps paired readings per agent in
 // usage-samples.json to measure how many points one worker burns per hour, and gives the usage terms of the host limit for one
 // candidate of the run's role.
-import { AGENTS, type Account, type AgentUsage, type Lines, type Window, type Windows, type Agent } from '../providers/agent/contract.mts';
+import { AGENTS, type Agent } from '@cedarloom/hosts/registry';
+import { type Account, type AgentUsage, type Lines, type Window, type Windows } from '@cedarloom/hosts/agent/contract';
 
 // A worker started now must be able to finish within this look-ahead; a reading older than STALE_S does not count.
 export const LOOK_AHEAD_MS = 2 * 3_600_000;

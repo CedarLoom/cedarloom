@@ -1,10 +1,10 @@
 // The names a config, a flow or a trigger gives: a provider of each capability with its status and its events, a repository, a tracker's key,
-// an extension and its providers, and a git URL. No provider's code loads here: core/registry.mts makes the providers these name.
-import { ACCOUNTS_PROVIDERS } from '../providers/accounts/contract.mts';
-import { AGENTS } from '../providers/agent/contract.mts';
-import { SANDBOXES } from '../providers/sandbox/contract.mts';
-import { PROVIDERS } from '../providers/session/contract.mts';
-import { ISSUE_PROVIDERS, REPOSITORY_PROVIDERS } from '../providers/tracker/contract.mts';
+// an extension and its providers, and a git URL. No provider's code loads here: packages/providers/src/registry.mts makes the providers these name.
+import { ACCOUNTS_PROVIDERS } from './accounts.mts';
+import { AGENTS } from '@cedarloom/hosts/registry';
+import { SANDBOXES } from './sandbox.mts';
+import { PROVIDERS } from './session.mts';
+import { ISSUE_PROVIDERS, REPOSITORY_PROVIDERS } from './tracker.mts';
 import { azureOrigin, giteaOrigin, githubOrigin, gitlabOrigin } from './origins.mts';
 import type { TriggerEvent } from './trigger-events.mts';
 
@@ -73,7 +73,7 @@ export type ProviderEnv = { token: (host: string | undefined) => string; host: s
 // means of its host (note: how); host, its host lacks it (note: why); unbuilt, its host has it and the provider does not use it yet;
 // none, the row does not apply to it. source: the host's documentation that shows it; issue: the issue that tracks the gap.
 export type Support = { level: 'emulated' | 'host' | 'unbuilt' | 'none'; note: string; source?: string; issue?: number };
-// A repository or issue provider as its capability's folder lists it, with the trigger events of the catalog (core/trigger-events.mts)
+// A repository or issue provider as its capability's folder lists it, with the trigger events of the catalog (packages/contracts/src/trigger-events.mts)
 // it reports, and each matrix row (an operation, an event it leaves out or a feature) it does not support natively.
 export type HostedProvider<Row extends string = string> = ProviderStatus & { env: ProviderEnv; supportedEvents: readonly TriggerEvent[]; support: Partial<Record<Row, Support>> };
 const STATUSES = { repository: REPOSITORY_PROVIDERS, issues: ISSUE_PROVIDERS };

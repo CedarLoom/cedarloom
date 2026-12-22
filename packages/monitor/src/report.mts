@@ -7,12 +7,13 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { hosted, runner } from '../core/registry.mts';
-import { hookSettings, resolveConfig, USAGE_REPO } from '../core/config.mts';
-import { stateFolder } from '../core/state.mts';
-import { holds, readLog } from '../shared/log.mts';
-import { fold, hoursToMerge, medians, read, rounds, score, shares, tokensKnown, total, type Shares, type Tokens } from '../watcher/tasks.mts';
-import { writeFileAtomic } from '../shared/atomic-write.mts';
+import { hosted, runner } from '@cedarloom/providers/registry';
+import { hookSettings, resolveConfig, USAGE_REPO } from '@cedarloom/config/config';
+import { stateFolder } from '@cedarloom/shared/state';
+import { holds, readLog } from '@cedarloom/shared/log';
+import { fold, hoursToMerge, medians, read, rounds, score, shares, tokensKnown, total, type Shares } from '@cedarloom/watcher/tasks';
+import { type Tokens } from '@cedarloom/shared/task-record';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 
 const HELP = `Usage report data: the usage scan, the mishap log, the watcher's tasks and held starts as one JSON document.
 

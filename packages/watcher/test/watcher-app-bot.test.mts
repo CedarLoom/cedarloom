@@ -7,11 +7,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { installSessionProvider } from './ext-provider.mjs';
-import { clonedRepo, gitAt } from './git-repo.mjs';
+import { installSessionProvider } from '../../shared/test/ext-provider.mts';
+import { clonedRepo, gitAt } from '../../shared/test/git-repo.mts';
 
-const WATCHER = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
-const ENDS = fileURLToPath(new URL('../watcher/ends.mts', import.meta.url));
+const WATCHER = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
+const ENDS = fileURLToPath(new URL('../src/ends.mts', import.meta.url));
 const CLIENT = 'Iv23liWATCHER1';
 const LOW_BODY = [
   'Implemented feature.',

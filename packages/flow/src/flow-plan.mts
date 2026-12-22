@@ -4,7 +4,8 @@
 // recheck step at recheck never or without fix rounds. Review 0 also leaves out the security review, fix and recheck, as review.mts refuses
 // them. Each transition to such a step goes to that step's approved target, else its ok target; steps no transition reaches then drop.
 // Every kept step must still reach an end, and the plan is checked as 0010's dominance rule asks for that risk class.
-import { type Flow, FLOW, type FlowStep, type FlowTemplate, FlowValidationError, type Gate, effectiveGateFor, planHashOf, skipsReview, stepAt, type Points, type Risk, verifyWriteDominance } from './flow.mts';
+import { type Flow, FLOW, type FlowStep, type FlowTemplate, FlowValidationError, type Gate, effectiveGateFor, planHashOf, skipsReview, stepAt, type Points, verifyWriteDominance } from '@cedarloom/config/flow';
+import { type Risk } from '@cedarloom/shared/ranks';
 
 export type FlowPlan = {
   template: string;

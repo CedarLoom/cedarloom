@@ -1,19 +1,19 @@
 // Plan issues (docs/plugins/questions.md#plan-issues): an automated backlog, maintain or kaizen run files at most one issue for the owner, a numbered
 // checklist of its proposals; the owner accepts items, and `accept`, a script with no model, files only those as ordinary issues.
-// Usage: node watcher/plan.mts accept <owner/repo> <number> [--ready]
+// Usage: node packages/watcher/src/plan.mts accept <owner/repo> <number> [--ready]
 // Exit 0 ok, 1 refused or failed, 2 usage error.
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { agentPost, byAgent } from '../core/thread.mts';
-import { ownImages } from '../core/images.mts';
-import { escaped } from '../core/child.mts';
-import { trusts, writers } from '../core/precheck.mts';
-import type { Run } from '../providers/tracker/contract.mts';
-import { resolveConfig, type Labels, type LabelRole } from '../core/config.mts';
-import { REPO_NAME } from '../core/names.mts';
-import { hosted, standalone } from '../core/registry.mts';
-import { ready } from '../shared/issue-text.mts';
+import { agentPost, byAgent } from '@cedarloom/shared/thread';
+import { ownImages } from '@cedarloom/shared/images';
+import { escaped } from '@cedarloom/shared/child';
+import { trusts, writers } from '@cedarloom/shared/precheck';
+import type { Run } from '@cedarloom/contracts/tracker';
+import { resolveConfig, type Labels, type LabelRole } from '@cedarloom/config/config';
+import { REPO_NAME } from '@cedarloom/contracts/names';
+import { hosted, standalone } from '@cedarloom/providers/registry';
+import { ready } from '@cedarloom/shared/issue-text';
 import { message } from './common.mts';
 import { PLAN_TITLE } from './watch.mts';
 
@@ -107,7 +107,7 @@ export function planBody(list: (Stored & { ticked?: boolean })[], labels: Labels
   const head = [
     `Proposals of automated runs. Nothing changed yet, and nothing is filed for an item until you accept it.`,
     '',
-    `To accept: tick the items you accept, or comment \`accept 1,3\` or \`accept all\`; then add the label \`${labels.planAccepted}\`. The watcher (or \`node watcher/plan.mts accept\`) then files each accepted item as its own issue and closes this plan as completed; the other items are dropped and not proposed again. To drop them all, close this issue.`,
+    `To accept: tick the items you accept, or comment \`accept 1,3\` or \`accept all\`; then add the label \`${labels.planAccepted}\`. The watcher (or \`node packages/watcher/src/plan.mts accept\`) then files each accepted item as its own issue and closes this plan as completed; the other items are dropped and not proposed again. To drop them all, close this issue.`,
     '',
     `An item marked removal closes issues or drops Done when items: its issue still needs your \`${labels.removalOk}\` on each issue it removes.`,
   ];
@@ -214,7 +214,7 @@ const issueBody = (repo: string, plan: number, i: Stored, removalOk: string, own
 // Runs an accepted plan: plan n of repo must be open and carry a source label and planAccepted. The label counts when added last by a
 // login with write access or of trustedAuthors, after the plan was filed, and the body holds all its items; else the plan gets one
 // comment saying why and loses the label, so the owner fixes it and adds the label again. Its accepted items are the ticked ones and those an `accept` answer of a
-// trusted author (core/precheck.mts), no agent's text, names among the items it was posted after. Each becomes an ordinary issue,
+// trusted author (packages/shared/src/precheck.mts), no agent's text, names among the items it was posted after. Each becomes an ordinary issue,
 // labelled ready where ready holds (the default trigger build on) and its body passes the ready check, else plan; the plan records its number at once, so a rerun
 // files none twice. Then the plan closes as completed, with a comment naming what was filed and what was dropped.
 export function acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors = [], filers = trustedAuthors }: { repo: string; n: number; gh: Run; ready: boolean; trustedAuthors?: string[]; filers?: string[] }) {
@@ -379,7 +379,7 @@ export function pollPlans({ repo, gh, ready: readyOn, trustedAuthors, ownTrusted
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain()) {
-  const usage = 'usage: node watcher/plan.mts accept <owner/repo> <number> [--ready]';
+  const usage = 'usage: node packages/watcher/src/plan.mts accept <owner/repo> <number> [--ready]';
   try {
     const { values, positionals: [command, repo, number] } = parseArgs({ allowPositionals: true, options: { ready: { type: 'boolean' } } });
     if (command !== 'accept' || !repo || !REPO_NAME.test(repo) || !/^[1-9]\d*$/.test(number ?? '')) { console.error(usage); process.exit(2); }

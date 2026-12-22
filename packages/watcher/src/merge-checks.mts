@@ -1,7 +1,7 @@
 // The path checks of the watcher's merge (docs/watcher/follow-ups.md#sensitive-paths): which changed files are the owner's, which no command could quote, and
 // which package.json files change what runs on install and in CI.
 import { isDeepStrictEqual } from 'node:util';
-import { fold } from '../shared/fold.mts';
+import { fold } from '@cedarloom/shared/fold';
 
 // [path, read] pairs of a tree's links, read() giving the link's target.
 type Tree = [path: string, read: () => string][];

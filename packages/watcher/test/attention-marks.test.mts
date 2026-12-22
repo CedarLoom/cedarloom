@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { marked } from '../watcher/attention-marks.mts';
+import { marked } from '../src/attention-marks.mts';
 
 const AT = '2026-12-18T12:00:00.000Z';
 

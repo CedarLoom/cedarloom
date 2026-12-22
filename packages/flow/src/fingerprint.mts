@@ -4,10 +4,10 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { resolveConfig } from './config.mts';
+import { PLUGIN } from '@cedarloom/shared/plugin-folder';
+import { resolveConfig } from '@cedarloom/config/config';
 
-const SKILLS = fileURLToPath(new URL('../skills', import.meta.url));
+const SKILLS = join(PLUGIN, 'skills');
 
 // The hash of each file under folder by its path, in path order.
 function filesOf(folder: string, prefix = ''): string[] {

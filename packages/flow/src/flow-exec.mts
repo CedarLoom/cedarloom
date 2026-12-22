@@ -5,6 +5,7 @@
 import { lstatSync, mkdtempSync, readlinkSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, parse, sep } from 'node:path';
+import type { TerminalOutcome } from '@cedarloom/contracts/trigger-events';
 import {
   BRANCH_SUCCESS_OUTCOMES,
   effectiveGateFor,
@@ -27,13 +28,12 @@ import {
   type ParallelFlowStep,
   type ScriptFlowStep,
   type StepRole,
-  type TerminalOutcome,
   type TransitionOutcome,
   type ValidateFlowOptions,
   type WriteAccess,
-} from './flow.mts';
-import { diskFold } from '../shared/fold.mts';
-import type { Agent } from '../providers/agent/contract.mts';
+} from '@cedarloom/config/flow';
+import { diskFold } from '@cedarloom/shared/fold';
+import type { Agent } from '@cedarloom/hosts/registry';
 import type { FlowPlan } from './flow-plan.mts';
 
 const TRANSITION_SET = new Set<string>(TRANSITION_OUTCOMES);
@@ -757,7 +757,7 @@ export async function executeFlow(rawTemplate: unknown, opts: ExecuteFlowOptions
   }
 }
 
-// Advances a run of a compiled plan (core/flow-plan.mts compileFlow) as far as it can, from entry, or the plan's entry, replaying the
+// Advances a run of a compiled plan (packages/flow/src/flow-plan.mts compileFlow) as far as it can, from entry, or the plan's entry, replaying the
 // completed steps of earlier calls. A step that waits stops its branch, the other branches and targets run as far as they can, and the
 // call returns the steps that wait; the next call runs their handlers again. A completed step that does not fit the walk, as of
 // another plan, throws. The fix rounds count every fix step reached, replayed or run, as in one call.

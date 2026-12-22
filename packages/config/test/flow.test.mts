@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { loadChainById, loadFlowAtRef, loadFlowById } from '../core/flows.mts';
+import { loadChainById, loadFlowAtRef, loadFlowById } from '@cedarloom/flow/flows';
 import {
   deleteFlowTemplate,
   effectiveGateFor,
@@ -36,13 +36,12 @@ import {
   validateFlowTemplate,
   verifyTightenOnly,
   verifyWriteDominance,
-} from '../core/flow.mts';
+} from '../src/flow.mts';
 
 // FLOW with the gates of some risk classes changed, as a user config may set them.
 const floorWith = (gates) => ({ ...FLOW, gates: Object.fromEntries(Object.entries(FLOW.gates).map(([risk, gate]) => [risk, { ...gate, ...gates[risk] }])) });
 
-const PLUGIN_ROOT = fileURLToPath(new URL('..', import.meta.url));
-const SCHEMA_FILE = fileURLToPath(new URL('../core/flow-template.schema.json', import.meta.url));
+const SCHEMA_FILE = fileURLToPath(new URL('../src/flow-template.schema.json', import.meta.url));
 
 function makeDir(t) {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-flow-'));
@@ -105,7 +104,7 @@ test('flow: flow-template.schema.json targets real plugin scripts and validates 
   const schema = JSON.parse(readFileSync(SCHEMA_FILE, 'utf8'));
   for (const id of STATIC_SCRIPT_IDS) {
     const desc = resolveStaticScript(id);
-    const target = join(PLUGIN_ROOT, desc.scriptPath);
+    const target = desc.scriptPath;
     const fd = openSync(target, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
     try {
       assert.equal(fstatSync(fd).isFile(), true);
@@ -487,7 +486,7 @@ test('flow: a user or project template with its own per-step models validates; a
   const withSteps = (id, steps) => readOnlyTriageTemplate({ id, steps: [readOnlyTriageTemplate().steps[0], ...steps, ...readOnlyTriageTemplate().steps.slice(2)] });
   const triage = (over) => ({ id: 'triage', kind: 'skill', writeAccess: 'read-only', role: 'triage', skill: 'backlog', transitions: { ok: 'done', fail: 'failed' }, ...over });
   const own = withSteps('own-models', [triage({ modelRole: 'light', agent: 'claude', model: 'opus', effort: 'max' })]);
-  // The owner's model of each role a project template's steps are held to (core/config.mts modelFloors).
+  // The owner's model of each role a project template's steps are held to (packages/config/src/config.mts modelFloors).
   const modelFloor = { build: { model: 'opus', effort: 'high' }, review: { model: 'opus', effort: 'high' }, verify: { model: 'opus', effort: 'xhigh' }, light: { model: 'sonnet', effort: 'medium' } };
   for (const layer of ['user', 'project']) {
     assert.deepEqual(['modelRole', 'agent', 'model', 'effort'].map((k) => validateFlowTemplate(own, { layer, modelFloor }).steps[1][k]), ['light', 'claude', 'opus', 'max'], layer);

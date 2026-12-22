@@ -2,7 +2,7 @@
 // trigger that started it. No import, so every folder can read them.
 
 // The folder of a checkout where a session's point steps leave their output, one JSON file each, which the watcher records as artifacts
-// of the job's run (watcher/run-journal.mts). It stays out of commits as the verdicts file does.
+// of the job's run (packages/watcher/src/run-journal.mts). It stays out of commits as the verdicts file does.
 export const POINT_FILES = '.cedarloom/points';
 // Where gate.mts keeps its last gate log in a checkout, out of commits, which the watcher records as an artifact of the job's run.
 export const GATE_LOG = '.cedarloom/gate.log';

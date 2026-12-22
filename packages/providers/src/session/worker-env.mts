@@ -1,5 +1,5 @@
 // The environment and the git the session providers and the dev container script run a worker's programs with.
-import { hookFreeGit } from '../../core/git.mts';
+import { hookFreeGit } from '@cedarloom/shared/git';
 import { REPO_VARS } from './pinned-env.mts';
 
 // The caller's GIT_* variables would point the worker at another repository; inside a git hook its -c settings go too.

@@ -6,7 +6,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const SCRIPT = fileURLToPath(new URL('../monitor/report.mts', import.meta.url));
+const SCRIPT = fileURLToPath(new URL('../src/report.mts', import.meta.url));
 const FIXTURES = fileURLToPath(new URL('fixtures', import.meta.url));
 // tasks.jsonl lines: a pull request of repo merged or closed at at, and a worker without one that ended at at.
 const closed = (repo, pr, at, state = 'merged') => ({ event: 'closed', at, repo, issue: null, pr, state, pushed: at, opened: at, ci: [], reviews: [], questions: 0, owner: [] });

@@ -5,12 +5,12 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from 'node:os';
 import { basename, delimiter, join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { jobContainers, removeContainers } from '../providers/session/containers.mts';
-import { hookFreeGit } from '../core/git.mts';
-import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, jobsAt, mergedLookup, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepCompileCache, sweepSessions } from '../watcher/cleanup.mts';
-import { readLog, rotate } from '../shared/log.mts';
-import { decide, salvage } from '../providers/session/salvage.mts';
-import { clonedRepo, gitAt, initRepo, plainJob } from './git-repo.mjs';
+import { jobContainers, removeContainers } from '@cedarloom/providers/session/containers';
+import { hookFreeGit } from '@cedarloom/shared/git';
+import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, jobsAt, mergedLookup, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepCompileCache, sweepSessions } from '../src/cleanup.mts';
+import { readLog, rotate } from '@cedarloom/shared/log';
+import { decide, salvage } from '@cedarloom/providers/session/salvage';
+import { clonedRepo, gitAt, initRepo, plainJob } from '../../shared/test/git-repo.mts';
 
 test('watcher cleanup: deletes a branch only when its tip is in a merged head and no worktree holds it', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-cleanup-')));
@@ -285,7 +285,7 @@ test('watcher cleanup: ended job frees disk: the plain provider salvages a workt
   const before = files.map((f) => readFileSync(join(worktree, f)));
 
   const folder = join(state, 'cedarloom', 'salvage', id);
-  const run = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, '..', 'providers', 'session', 'plain.mts'), 'cleanup', id, ...args], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
+  const run = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, '../../providers/src/session/plain.mts'), 'cleanup', id, ...args], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
   // The dry run writes no object to the repository: its salvage checks only read.
   const objects = () => gitAt(clone)('count-objects').toString();
   const stored = objects();
@@ -403,7 +403,7 @@ test('watcher cleanup: an unlisted job folder goes through the provider once day
   const dirty = folder('00000000-0000-4000-8000-000000000002', 8, true);
   const young = folder('00000000-0000-4000-8000-000000000003', 6);
   const listed = folder('00000000-0000-4000-8000-000000000004', 8);
-  const remove = (id) => JSON.parse(spawnSync(process.execPath, [join(import.meta.dirname, '..', 'providers', 'session', 'plain.mts'), 'cleanup', id], { env: { ...process.env, XDG_STATE_HOME: join(root, 'state') }, encoding: 'utf8' }).stdout);
+  const remove = (id) => JSON.parse(spawnSync(process.execPath, [join(import.meta.dirname, '../../providers/src/session/plain.mts'), 'cleanup', id], { env: { ...process.env, XDG_STATE_HOME: join(root, 'state') }, encoding: 'utf8' }).stdout);
   const result = cleanUnlisted(jobs, new Set([listed]), now, 7, remove);
   assert.deepEqual(result.removed, [clean]);
   assert.deepEqual(result.kept.map((k) => k.job), [dirty]);
@@ -585,7 +585,7 @@ test('watcher cleanup: a watched repository whose path is a linked worktree keep
   t.after(() => { for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v; });
   Object.assign(process.env, { XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), PATH: join(root, 'bin'), HOME: root, CLAUDE_CODE_TMPDIR: join(root, 'scratch') });
   mkdirSync(join(root, 'state', 'cedarloom', 'watcher'), { recursive: true });
-  const { cleanup } = await import('../watcher/cedarloom.mts');
+  const { cleanup } = await import('../src/cedarloom.mts');
   cleanup([['o/app', join(root, 'linked')]], 7, false, 'podman');
   assert.deepEqual([readFileSync(`${state}.rmi`, 'utf8'), readFileSync(`${state}.volume`, 'utf8')], ['localhost/cedarloom-gone-0000abcd:k\n', 'cedarloom-gone-0000abcd-packages\n']);
 });
@@ -627,7 +627,7 @@ test('watcher cleanup: the daily detect records the mishaps of the watcher\'s fi
   const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
   t.after(() => { for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v; });
   Object.assign(process.env, { XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), PATH: join(root, 'bin'), HOME: root, CLAUDE_CODE_TMPDIR: join(root, 'scratch') });
-  const { cleanup } = await import('../watcher/cedarloom.mts');
+  const { cleanup } = await import('../src/cedarloom.mts');
   cleanup([], 7, false, null);
   assert.equal(existsSync(mishaps), false);
   cleanup([], 7, true, null);

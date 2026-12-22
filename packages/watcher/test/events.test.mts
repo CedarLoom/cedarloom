@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { byRepo, prober, waker } from '../watcher/events.mts';
+import { byRepo, prober, waker } from '../src/events.mts';
 
 test('events: pull requests group by repository in lower case, each number once', () => {
   const repos = byRepo([{ repo: 'O/R', number: 1 }, { repo: 'o/r', number: 2 }, { repo: 'o/r', number: 1 }, { repo: 'o/s', number: 7 }]);

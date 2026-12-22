@@ -1,16 +1,16 @@
 // The batch providers of approved extensions (docs/providers/models.md#extension-batch-providers), run as a command of their own so
-// providers/batch/extension.mts reaches them as a child process, never by import: reads { "model", "prompts" } as JSON on stdin, runs
+// packages/providers/src/batch/extension.mts reaches them as a child process, never by import: reads { "model", "prompts" } as JSON on stdin, runs
 // the run subcommand of <extension id>/<provider> through runExtensionProvider, which checks the input and the answer against core's
-// schema (providers/batch/extension.schema.json), refuses answers whose count is not the prompts', and prints { "answers" }. A failure
+// schema (packages/providers/src/batch/extension.schema.json), refuses answers whose count is not the prompts', and prints { "answers" }. A failure
 // prints its reason on stderr and exits 1.
 // Usage: node batch.mts run <extension id>/<provider> (JSON on stdin)
 import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
-import { help } from '../core/help.mts';
-import { stateFolder } from '../core/state.mts';
-import { parseExtensionProvider } from './manifest.mts';
+import { help } from '@cedarloom/shared/help';
+import { stateFolder } from '@cedarloom/shared/state';
+import { parseExtensionProvider } from '@cedarloom/contracts/names';
 import { escapeLines, runExtensionProvider, stopExtensionRuns } from './run.mts';
 
 const USAGE = 'usage: node batch.mts run <extension id>/<provider> (JSON on stdin)';

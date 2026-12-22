@@ -14,12 +14,12 @@ import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, rmSync } from 'node:fs';
 import { devNull, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { FlowAccessError, type WriteAccess } from '../core/flow.mts';
-import { hookFreeGit } from '../core/git.mts';
-import { SANDBOXES } from '../providers/sandbox/contract.mts';
-import { sandbox } from '../providers/sandbox/registry.mts';
-import { workerTools } from '../providers/session/registry.mts';
-import { OWN, settings } from '../core/policy.mts';
+import { FlowAccessError, type WriteAccess } from '@cedarloom/config/flow';
+import { hookFreeGit } from '@cedarloom/shared/git';
+import { SANDBOXES } from '@cedarloom/contracts/sandbox';
+import { sandbox } from '@cedarloom/providers/sandbox/registry';
+import { workerTools } from '@cedarloom/providers/session/registry';
+import { OWN, settings } from '@cedarloom/shared/child';
 const { excluded: EXCLUDED } = workerTools;
 
 export type WorktreeSnapshot = { head: string; ref: string; index: string; rules: string; paths: Record<string, string> };

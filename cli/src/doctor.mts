@@ -32,20 +32,20 @@ export function copilotSkillsInstalled(pin: SkillsPin): boolean {
   const names = new Set([...entries(join(base, pin.marketplace)), ...entries(join(base, '_direct'))]);
   return names.has(pin.bundle);
 }
-// The watcher starts no worker at or below this free disk (DISK_FLOOR in the plugin's watcher/starts.mts).
+// The watcher starts no worker at or below this free disk (DISK_FLOOR in the plugin's packages/watcher/src/starts.mts).
 const DISK_FLOOR = 20 * 2 ** 30;
-// The cswap usage states that need a login, as the plugin's shared/account-usage.mts names them.
+// The cswap usage states that need a login, as the plugin's packages/config/src/account-usage.mts names them.
 const LOGIN_STATES = ['relogin_required', 'no_credentials'];
 export const gib = (bytes: number) => `${(bytes / 2 ** 30).toFixed(1)} GiB`;
 export const LIMITS = { timeout: 5_000, killSignal: 'SIGKILL' } as const;
-// The worker agents with a signed-in account to note, of the plugin's providers/agent/contract.mts: OpenCode's API keys are no
+// The worker agents with a signed-in account to note, of the plugin's packages/hosts/src/agent/contract.mts: OpenCode's API keys are no
 // sign-in. The CLI imports no plugin code.
 const WORKER_AGENTS = ['claude', 'codex', 'antigravity'];
 type Check = { id: string; status: 'pass' | 'fail' | 'skipped' | 'advice'; text: string; directory?: { source: string | null; installedCommit: string | null; rating: Rating | null } };
-// Claude's usage lines through the cswap accounts provider, as the watcher reads them: the plugin's providers/accounts/run.mts
+// Claude's usage lines through the cswap accounts provider, as the watcher reads them: the plugin's packages/providers/src/accounts/run.mts
 // prints each cswap account's lines, from cswap's settings and the account's own threshold, or why they are unreadable, which holds Claude starts.
 async function usageLinesOfAccounts(plugin: Install, line: (id: string, ok: boolean | null, text: string) => Check): Promise<Check> {
-  const out = await started(process.execPath, [scriptIn(plugin.folder, 'providers', 'accounts', 'run.mts'), 'read', '--provider', 'claude=cswap', 'claude'], { timeout: 30_000, killSignal: 'SIGKILL' });
+  const out = await started(process.execPath, [scriptIn(plugin.folder, 'packages/providers/src/accounts/run.mts'), 'read', '--provider', 'claude=cswap', 'claude'], { timeout: 30_000, killSignal: 'SIGKILL' });
   let reading: Doc | undefined;
   try { reading = JSON.parse(out.stdout)?.[0]; } catch { /* reported below */ }
   if (!isObject(reading)) return line('usage-lines:claude', false, `claude usage lines not read: the plugin's accounts reader ${out.status === 127 ? out.stderr : `exited with status ${out.status}`}`);
@@ -100,7 +100,7 @@ export async function doctor(json: boolean) {
     const resolved = await resolving;
     const claudeAccount = resolved?.accounts?.['claude'];
     if (claudeAccount?.layer === 'user' && claudeAccount.provider !== 'cswap') return [line('cswap', null, `accounts.claude is ${printable(String(claudeAccount.provider))}`)];
-    const out = await started(process.execPath, [scriptIn(own.folder, 'providers', 'accounts', 'run.mts'), 'check', '--provider', 'claude=cswap', 'claude'], { timeout: 15_000, killSignal: 'SIGKILL' });
+    const out = await started(process.execPath, [scriptIn(own.folder, 'packages/providers/src/accounts/run.mts'), 'check', '--provider', 'claude=cswap', 'claude'], { timeout: 15_000, killSignal: 'SIGKILL' });
     let checked: Doc | undefined;
     try { checked = JSON.parse(out.stdout); } catch { /* reported below */ }
     if (!isObject(checked)) return [line('cswap', false, out.status === 127 ? out.stderr : `accounts check exited with status ${out.status}`)];
@@ -118,7 +118,7 @@ export async function doctor(json: boolean) {
   };
   const installed = async (plugin: Install): Promise<Check[]> => {
     let min: number[] | undefined;
-    try { min = versionOf(String(JSON.parse(readFileSync(join(plugin.folder, 'core', 'release.json'), 'utf8'))?.claudeCode ?? '')); } catch { /* reported below */ }
+    try { min = versionOf(String(JSON.parse(readFileSync(join(plugin.folder, 'release.json'), 'utf8'))?.claudeCode ?? '')); } catch { /* reported below */ }
     const claude = onPath('claude');
     const [cc, cfg, watching] = await Promise.all([
       claude ? started(claude, ['--version'], LIMITS) : { status: 127, stdout: '', stderr: 'claude is not on the PATH' },
@@ -191,7 +191,7 @@ export async function doctor(json: boolean) {
     const missing = WORKER_AGENTS.filter((a) => !resolved.agents.includes(a));
     if (!missing.length) return [];
     const flags = missing.flatMap((a) => (resolved.accounts?.[a]?.provider ? ['--provider', `${a}=${resolved.accounts[a].provider}`] : []));
-    const out = await started(process.execPath, [scriptIn(plugin.folder, 'providers', 'accounts', 'run.mts'), 'read', ...flags, ...missing], { timeout: 30_000, killSignal: 'SIGKILL' });
+    const out = await started(process.execPath, [scriptIn(plugin.folder, 'packages/providers/src/accounts/run.mts'), 'read', ...flags, ...missing], { timeout: 30_000, killSignal: 'SIGKILL' });
     let read: unknown;
     try { read = JSON.parse(out.stdout); } catch { /* none read: none noted */ }
     const signedIn = (Array.isArray(read) ? read : []).filter((r): r is Doc => isObject(r) && r['state'] === 'read' && Array.isArray(r['accounts'])
@@ -277,7 +277,7 @@ async function usageScan(plugin: Install | undefined): Promise<Doc[] | string> {
   let kept: unknown;
   try { kept = JSON.parse(readFileSync(file, 'utf8')); } catch { /* none yet, or scanned again below */ }
   if (isObject(kept) && kept['day'] === day && kept['version'] === plugin.version && Array.isArray(kept['usage'])) return kept['usage'].filter(isObject);
-  const scan = await started(process.execPath, [scriptIn(plugin.folder, 'monitor', 'scan.mts'), '--since', `${UNUSED_DAYS}d`, '--json'], { timeout: 120_000, killSignal: 'SIGKILL' });
+  const scan = await started(process.execPath, [scriptIn(plugin.folder, 'packages/monitor/src/scan.mts'), '--since', `${UNUSED_DAYS}d`, '--json'], { timeout: 120_000, killSignal: 'SIGKILL' });
   let rows: unknown;
   try { rows = JSON.parse(scan.stdout)?.usage; } catch { /* reported below */ }
   if (scan.status !== 0 || !Array.isArray(rows)) return scan.stderr.split('\n')[0] || `the usage scan exited with status ${scan.status}`;
@@ -653,7 +653,7 @@ const urlIdOf = (url: string) => {
 // with its Directory rating from doctor's cache (or none when unlisted/unavailable). Never installs or approves anything.
 export async function extensionFindings(folder: string, requested: string[]): Promise<Check[]> {
   if (!requested.length) return [];
-  const extScript = scriptIn(folder, 'extensions', 'ext.mts');
+  const extScript = scriptIn(folder, 'packages/extensions/src/ext.mts');
   const [listRes, catRes] = await Promise.all([
     started(process.execPath, [extScript, 'list', '--json'], LIMITS),
     started(process.execPath, [extScript, 'list', '--catalog', '--json'], LIMITS),
@@ -800,7 +800,7 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
     const enabled = tables.get(`plugins."${id}"`)?.['enabled'];
     // The plugin's trust check, run from the plugin agent's install, whose watcher runs the session providers, else from Codex's; a reply of
     // another shape reads as not read.
-    const checking = started(process.execPath, [scriptIn(installOf(active)?.folder ?? folders.codex, 'providers', 'agent', 'codex.mts')], { timeout: 30_000, killSignal: 'SIGKILL' });
+    const checking = started(process.execPath, [scriptIn(installOf(active)?.folder ?? folders.codex, 'packages/hosts/src/agent/codex.mts')], { timeout: 30_000, killSignal: 'SIGKILL' });
     agentRows.push(Promise.all([releasing, checking]).then(([{ latest, versionFix }, check]) => {
       let trust: { trusted?: unknown; fix?: unknown } = {};
       try { trust = JSON.parse(check.stdout) ?? {}; } catch { /* not read */ }
@@ -853,7 +853,7 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
     const version = (readJson(join(openFolder, 'package.json')) as Doc)['version'];
     agentRows.push(releasing.then(({ latest, versionFix }) => [
       compared('opencode', 'installed', true, true, ''),
-      compared('opencode', 'version', latest, typeof version === 'string' ? version : null, versionFix(`git -C ${quoted(openFolder)} pull && node ${quoted(scriptIn(openFolder, 'opencode', 'install.mts'))}`)),
+      compared('opencode', 'version', latest, typeof version === 'string' ? version : null, versionFix(`git -C ${quoted(openFolder)} pull && node ${quoted(scriptIn(openFolder, 'opencode/install.mts'))}`)),
       compared('opencode', 'enabled', true, on, `add "${PLUGIN}" after the last "-" entry that matches it in plugins in ${openFile}`),
     ]));
   }

@@ -1,12 +1,12 @@
 // The GitHub issue provider (../contract.mts), through gh. It owns no runner and no budget: it runs on a runner of
-// providers/tracker/github/repository.mts. In the watcher that is the one budget, which counts and gates issue and repository calls alike.
-import { escaped } from '../../../core/child.mts';
-import { RATE_LIMIT } from '../../../core/policy.mts';
+// packages/providers/src/tracker/github/repository.mts. In the watcher that is the one budget, which counts and gates issue and repository calls alike.
+import { escaped } from '@cedarloom/shared/child';
+import { RATE_LIMIT } from '@cedarloom/config/policy';
 import { conditional, parsed } from './repository.mts';
-import type { Run } from '../contract.mts';
+import type { Run } from '@cedarloom/contracts/tracker';
 import { githubIssueEvents } from './issue-events.mts';
-import type { ClosingPullRequest, Editor, Issue, IssueInventory, IssueProvider, Item, ListedIssue, QuestionRead, SolvedIssue, SolvedPullRequest } from '../contract.mts';
-import { UNKNOWN_EDITOR } from '../contract.mts';
+import type { ClosingPullRequest, Editor, Issue, IssueInventory, IssueProvider, Item, ListedIssue, QuestionRead, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
+import { UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
 
 // The path of an issue's or pull request's list of comments, events or blockers.
 const LIST = (repo: string, n: number, list: string) => `repos/${repo}/issues/${n}/${list}`;

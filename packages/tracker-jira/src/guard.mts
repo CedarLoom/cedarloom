@@ -1,8 +1,8 @@
 // The guard's judge of Jira (guard.mts): of Atlassian's acli and of requests to Jira's REST API (http.mts), Cloud's /rest/api/3 and
 // Data Center's /rest/api/2. Jira has no consent label, so a removal or description edit needs actions.removals to pass it; a transition's target the
 // guard cannot read (a REST transition id) counts as one that may close the work item as Won't Do.
-import { type ApiRequest, decode, holdsOwnerLabel, optionValues, ownerLabel, positionals, riskLabelIn } from '../../core/guard-calls.mts';
-import { FILLED, JR_ADMIN, JR_BODY, JR_REMOVAL, JR_TOKEN, LABEL } from '../../core/guard-names.mts';
+import { type ApiRequest, decode, holdsOwnerLabel, optionValues, ownerLabel, positionals, riskLabelIn } from '@cedarloom/config/guard-calls';
+import { FILLED, JR_ADMIN, JR_BODY, JR_REMOVAL, JR_TOKEN, LABEL } from '@cedarloom/config/guard-names';
 
 // Whether a value is one the guard cannot read: filled in by the shell.
 const unread = (value: string) => /[$`]/.test(value) || value.includes(FILLED);

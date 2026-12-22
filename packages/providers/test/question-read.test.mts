@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { UNKNOWN_EDITOR } from '../providers/tracker/contract.mts';
-import { azureViewer } from '../providers/tracker/azure/viewer.mts';
-import { giteaIssues } from '../providers/tracker/gitea/issues.mts';
-import { gitlabIssues } from '../providers/tracker/gitlab/issues.mts';
-import { jiraIssues } from '../providers/tracker/jira/issues.mts';
-import { linearIssues } from '../providers/tracker/linear/issues.mts';
-import { questionReadOf } from '../providers/tracker/question-read.mts';
+import { UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
+import { azureViewer } from '@cedarloom/tracker-azure/viewer';
+import { giteaIssues } from '@cedarloom/tracker-gitea/issues';
+import { gitlabIssues } from '@cedarloom/tracker-gitlab/issues';
+import { jiraIssues } from '@cedarloom/tracker-jira/issues';
+import { linearIssues } from '@cedarloom/tracker-linear/issues';
+import { questionReadOf } from '../src/tracker/question-read.mts';
 
 const AGENT = '<!-- cedarloom: agent -->';
 const post = (author, body, at, editors = []) => ({ author, association: 'NONE', editors, body, at, url: `https://host/${at}` });

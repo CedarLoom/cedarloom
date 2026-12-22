@@ -7,16 +7,16 @@
 // cannot load fails closed: the guard runs as if on, lets no dispatch through and says why. It stops a mistaken session, not one that works around it. Off while the feature guard is off.
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { hookConfig } from '../../core/hook-config.mts';
-import { type Guarded, ownerSetting, readyClass } from '../../core/config.mts';
-import { logReady, readyDecision, type ReadyTarget } from '../../core/ready-label.mts';
-import { logBodyEdit, logRemoval } from '../../core/removal-log.mts';
+import { hookConfig } from '@cedarloom/config/hook-config';
+import { type Guarded, ownerSetting, readyClass } from '@cedarloom/config/config';
+import { logReady, readyDecision, type ReadyTarget } from '@cedarloom/config/ready-label';
+import { logBodyEdit, logRemoval } from '@cedarloom/config/removal-log';
 import { type Edited, type Old, readEdits, sentText } from './body-edit.mts';
 import { actionOf, type ActionEntry, logActions } from './action-log.mts';
-import { OPERATIONS } from '../../providers/call.mts';
-import { PROVIDERS } from '../../providers/session/contract.mts';
-import { criticalLabel, optionValues, ownerLabel, ownerLabels, ownersRead, readyLabel, riskLabelIn } from '../../core/guard-calls.mts';
-import { CALL_WRITE, CLI_EXT_APPROVE, CLI_FILES, CLI_MERGE, CLI_MODEL, CLI_PACKAGE, CLI_SETTINGS, CONFIG_EDIT, HOST_SWITCH, OVER, OWNER_FILE, FILLED, GIT_ALIAS, PLAN_UNREAD, LABEL, LABEL_UNREAD, NEXT, READY, RELAXED, RELEASE, REMOVAL, REMOVALS, BODY, type BodyEdit, collectingEdits, RUNNERS, SCRIPT_EXTENSIONS, SHELL_UNREAD, SPLIT, TOKEN, held, passingFor, program, shown } from '../../core/guard-names.mts';
+import { OPERATIONS } from '@cedarloom/providers/call';
+import { PROVIDERS } from '@cedarloom/contracts/session';
+import { criticalLabel, optionValues, ownerLabel, ownerLabels, ownersRead, readyLabel, riskLabelIn } from '@cedarloom/config/guard-calls';
+import { CALL_WRITE, CLI_EXT_APPROVE, CLI_FILES, CLI_MERGE, CLI_MODEL, CLI_PACKAGE, CLI_SETTINGS, CONFIG_EDIT, HOST_SWITCH, OVER, OWNER_FILE, FILLED, GIT_ALIAS, PLAN_UNREAD, LABEL, LABEL_UNREAD, NEXT, READY, RELAXED, RELEASE, REMOVAL, REMOVALS, BODY, type BodyEdit, collectingEdits, RUNNERS, SCRIPT_EXTENSIONS, SHELL_UNREAD, SPLIT, TOKEN, held, passingFor, program, shown } from '@cedarloom/config/guard-names';
 import { consented, dispatchAllowed, firstRefused, ghCategory, REPLY, runGh } from './github.mts';
 import { folder, pushFolders, pushedTags } from './git-push.mts';
 import { backlogCategory, backlogLabelRefs, unreadPlan } from './backlog.mts';
@@ -24,10 +24,10 @@ import { switchedByFile, switchedByShell } from './host-switches.mts';
 import { known } from './known-values.mts';
 import { disk, namesOwnerFile, writesOwnerFile, writeTargets } from './owner-files.mts';
 import { cedarloomReadyRefs, ghReadyRefs, UNREAD_REF, type ReadyRef } from './ready.mts';
-import { azCategory } from './azure.mts';
-import { fjCategory, gtCategory, teaCategory } from './gitea.mts';
-import { acliCategory } from './jira.mts';
-import { glabCategory } from './gitlab.mts';
+import { azCategory } from '@cedarloom/tracker-azure/guard';
+import { fjCategory, gtCategory, teaCategory } from '@cedarloom/tracker-gitea/guard';
+import { acliCategory } from '@cedarloom/tracker-jira/guard';
+import { glabCategory } from '@cedarloom/tracker-gitlab/guard';
 import { azRestCategory, CLIENTS, httpCategory } from './http.mts';
 
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
@@ -858,7 +858,7 @@ function cliCategory(args: string[], _command: string, allow: boolean) {
   return null;
 }
 // The targets of a call that adds the ready label, as the judge read it (ready.mts); record: whether the guard records the pass,
-// which cedarloom issue edit and split do themselves once their own checks pass (providers/tracker/issue.mts checkReady).
+// which cedarloom issue edit and split do themselves once their own checks pass (packages/providers/src/tracker/issue.mts checkReady).
 function readyCall(words: string[]): { refs: ReadyRef[]; record: boolean } {
   const [name = '', ...args] = words;
   if (program(name) === 'gh') return { refs: ghReadyRefs(args), record: true };
@@ -971,7 +971,7 @@ const anyJudge: Judge = (args, command, allow) => firstRefused(PROGRAMS.map((jud
 const SECRET_OPTION = /^(?:-[HuabU]|--(?:header|user|auth|cookie|proxy-user|proxy-header|oauth2-bearer))$/;
 const logged = (words: string[]) => shown(words.map((w, i) => (SECRET_OPTION.test(words[i - 1] ?? '') ? '[redacted]' : w.replace(/^(-[HuabU]|--(?:header|user|auth|cookie|proxy-user|proxy-header|oauth2-bearer)=).+/s, '$1[redacted]'))).join(' '));
 
-// The action log's entries of a command's calls (hooks/guard/action-log.mts), once each: every shell reading gives the calls again.
+// The action log's entries of a command's calls (packages/guard/src/action-log.mts), once each: every shell reading gives the calls again.
 function actions(calls: string[][], command: string, refused: boolean): ActionEntry[] {
   const seen = new Set<string>();
   const entries: ActionEntry[] = [];
@@ -1012,7 +1012,7 @@ async function refusal(command: string, ...[allow, consent, ready, read, env = p
 type Tail<F extends (first: string, ...rest: never[]) => unknown> = Parameters<F> extends [string, ...infer R] ? R : never;
 
 // The refusal for one text of a tool command, or null, and each removal it lets through because allow passes its action (guard-names.mts RELAXED;
-// actions.<action> in every watched repository, core/config.mts hookSettings). consent: whether the owner consented to the command's
+// actions.<action> in every watched repository, packages/config/src/config.mts hookSettings). consent: whether the owner consented to the command's
 // removal. read: gets the command's calls, for the action log. until: when the lookups of old texts end; olds: those read.
 async function textRefusal(command: string, allow: (action: Guarded, thing?: string | null) => boolean, consent: (calls: string[][]) => Promise<boolean>, ready: (words: string[], sent: Sent) => ReturnType<typeof readyDecision>, read: string[][], env: NodeJS.ProcessEnv = process.env, cwd = '.', until = Infinity, olds = new Map<string, Old>()) {
   const removals = new Set<string>();

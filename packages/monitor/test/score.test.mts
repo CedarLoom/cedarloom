@@ -5,17 +5,17 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { installSessionProvider } from './ext-provider.mjs';
-import { initRepo } from './git-repo.mjs';
-import { scorerOf } from '../monitor/scorer-file.mts';
-import { condense, score, scoreReport } from '../monitor/score.mts';
-import * as efficiency from '../monitor/scorers/efficiency.mts';
-import * as procedureCompliance from '../monitor/scorers/procedure-compliance.mts';
-import { untouched } from '../monitor/scorers/redundant-tests.mts';
-import { judgeOf, judges } from '../watcher/judges.mts';
+import { installSessionProvider } from '../../shared/test/ext-provider.mts';
+import { initRepo } from '../../shared/test/git-repo.mts';
+import { scorerOf } from '../src/scorer-file.mts';
+import { condense, score, scoreReport } from '../src/score.mts';
+import * as efficiency from '../src/scorers/efficiency.mts';
+import * as procedureCompliance from '../src/scorers/procedure-compliance.mts';
+import { untouched } from '../src/scorers/redundant-tests.mts';
+import { judgeOf, judges } from '@cedarloom/watcher/judges';
 
 const FIXTURES = fileURLToPath(new URL('fixtures/score', import.meta.url));
-const SCORE = fileURLToPath(new URL('../monitor/score.mts', import.meta.url));
+const SCORE = fileURLToPath(new URL('../src/score.mts', import.meta.url));
 const SINCE = '2026-01-01T00:00:00.000Z';
 const now = () => new Date('2026-12-12T10:00:00.000Z');
 const ended = (job, sessions, more = {}) => ({ at: '2026-12-11T09:00:00.000Z', repo: 'acme/app', issue: 7, pr: 8, event: 'ended', job, kind: 'build', start: '2026-12-11T08:00:00.000Z', exitAt: null, outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions, calls: null, ...more });
@@ -48,7 +48,7 @@ const graded = (rows) => rows.map((r) => [r.job, r.scorer, r.label]);
 
 function scoringProcess(env, judge) {
   return spawnSync(process.execPath, ['--input-type=module', '--eval', `
-import { score } from ${JSON.stringify(new URL('../monitor/score.mts', import.meta.url).href)};
+import { score } from ${JSON.stringify(new URL('../src/score.mts', import.meta.url).href)};
 try {
   score({ since: ${JSON.stringify(SINCE)}, judge: ${judge} });
 } catch (error) {

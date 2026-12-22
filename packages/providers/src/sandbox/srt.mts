@@ -7,13 +7,13 @@ import { spawnSync } from 'node:child_process';
 import { accessSync, constants, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { posix } from 'node:path';
-import { executable } from '../../core/git.mts';
-import { HOST_NAME } from '../../core/origins.mts';
+import { executable } from '@cedarloom/shared/git';
+import { HOST_NAME } from '@cedarloom/contracts/origins';
 import { ENV_FILE } from '../session/pinned-env.mts';
-import { PROVIDER_ENV } from '../../core/policy.mts';
-import { REPOSITORY_PROVIDERS } from '../tracker/contract.mts';
-import type { Command, SandboxJob, SandboxProvider, Tokens } from './contract.mts';
-import { writeFileAtomic } from '../../shared/atomic-write.mts';
+import { PROVIDER_ENV } from '@cedarloom/config/policy';
+import { REPOSITORY_PROVIDERS } from '@cedarloom/contracts/tracker';
+import type { Command, SandboxJob, SandboxProvider, Tokens } from '@cedarloom/contracts/sandbox';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 
 const { basename, dirname, isAbsolute, join, normalize } = posix;
 
@@ -366,7 +366,7 @@ function linuxRefusal(root: string) {
 // Where root lies in or holds one of folders, the first such folder.
 const overlap = (root: string, folders: string[]) => folders.find((folder) => within(root, folder) || within(folder, root));
 
-// A flow run's command step in the run's srt sandbox (watcher/flow-runner.mts runCommand): command runs with no token and no network,
+// A flow run's command step in the run's srt sandbox (packages/watcher/src/flow-runner.mts runCommand): command runs with no token and no network,
 // writes the worktree, which the runner then checks as a read-only step's, and the step's own home and temp folders in dir, and reads as
 // a worker reads; programs: the files it runs besides command's own, whose install folders it reads too. dir: a new folder of the step's
 // own, which the caller removes. Throws where srt cannot run, as check finds it.

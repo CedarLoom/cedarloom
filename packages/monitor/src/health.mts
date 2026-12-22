@@ -5,18 +5,20 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { parseArgs } from 'node:util';
-import { type Check, type Status } from '../core/health-check.mts';
-import { activeClaims } from '../core/journal.mts';
-import { startTime, withLock } from '../core/lock.mts';
-import { checkStates } from '../core/merge.mts';
-import { stateFolder } from '../core/state.mts';
-import { writeFileAtomic } from '../shared/atomic-write.mts';
-import { parsed, readLog } from '../shared/log.mts';
-import { releaseOf, type Pr } from '../watcher/watch.mts';
-import { type Machine, readHost, readMachine } from '../watcher/capacity.mts';
-import { readResources } from '../watcher/resources.mts';
-import { continued, fold, hoursToMerge, median, read, rounds, tokensKnown, total, type Task } from '../watcher/tasks.mts';
+import { type Check, type Status } from '@cedarloom/shared/health-check';
+import { activeClaims } from '@cedarloom/flow/journal';
+import { startTime, withLock } from '@cedarloom/shared/lock';
+import { checkStates } from '@cedarloom/config/merge';
+import { stateFolder } from '@cedarloom/shared/state';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
+import { parsed, readLog } from '@cedarloom/shared/log';
+import { releaseOf, type Pr } from '@cedarloom/watcher/watch';
+import { type Machine, readHost, readMachine } from '@cedarloom/watcher/capacity';
+import { readResources } from '@cedarloom/watcher/resources';
+import { continued, fold, hoursToMerge, median, read, rounds, tokensKnown, total } from '@cedarloom/watcher/tasks';
+import { type Task } from '@cedarloom/shared/task-record';
 
 export type Health = { schema_version: 1; at: string; checks: Check[] };
 
@@ -67,7 +69,7 @@ const defaults = (): Sources => {
       const w = json<{ pid?: number; started?: string; supervisor?: { pid: number; started: string } }>(join(folder, 'watcher.json'));
       const up = (p?: { pid?: number; started?: string } | null) => (p?.pid !== undefined && startTime(p.pid) === p.started ? p.pid : null);
       const jobs = liveJobs(folder).map((j) => ({ job: j.job, repo: j.repo ?? '', number: j.pr ?? j.issue ?? null, agent: j.agent ?? null, model: j.model ?? null, started: j.started ?? '', worktree: j.worktree ?? null }));
-      const rs = readResources({ jobs, supervisor: up(w?.supervisor), run: up(w), plugin: fileURLToPath(new URL('..', import.meta.url)), folder });
+      const rs = readResources({ jobs, supervisor: up(w?.supervisor), run: up(w), plugin: PLUGIN, folder });
       return rs.components.find((c) => c.id === 'other')?.processes ?? 0;
     },
   };

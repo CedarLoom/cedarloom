@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { runExtensionProvider } from '../extensions/run.mts';
-import { command } from '../providers/session/run.mts';
-import { installSessionProvider } from './ext-provider.mjs';
+import { runExtensionProvider } from '@cedarloom/extensions/run';
+import { command } from '../src/session/run.mts';
+import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 
-const SCRIPT = fileURLToPath(new URL('../providers/session/run.mts', import.meta.url));
+const SCRIPT = fileURLToPath(new URL('../src/session/run.mts', import.meta.url));
 
 test('a session provider name that ships no provider file fails', () => {
   const run = spawnSync(process.execPath, [SCRIPT, 'cswap', 'status', 'job-1'], { encoding: 'utf8' });
@@ -104,7 +104,7 @@ if (sub === 'capabilities') {
     settingsValues: { region: 'eu-west' },
   });
   assert.equal(ref, 'cloud-ext/sandbox');
-  // command() must route through providers/session/run.mts, never returning the raw extension executable.
+  // command() must route through packages/providers/src/session/run.mts, never returning the raw extension executable.
   assert.deepEqual(command(ref), [process.execPath, [SCRIPT, ref]]);
 
   const capRes = run(ref, 'capabilities', '--agent', 'claude');

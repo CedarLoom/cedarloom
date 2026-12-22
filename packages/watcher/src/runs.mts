@@ -4,31 +4,31 @@ import { spawn } from 'node:child_process';
 import { closeSync, openSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { running as workerRuns, startTime } from '../core/lock.mts';
-import { signalGroup } from '../core/process-group.mts';
-import { AGENTS, type Agent } from '../providers/agent/contract.mts';
-import { budget } from '../core/registry.mts';
-import { burn, parseUsageSamples } from '../shared/account-usage.mts';
-import { sameRepo } from '../shared/repository.mts';
+import { running as workerRuns, startTime } from '@cedarloom/shared/lock';
+import { signalGroup } from '@cedarloom/shared/process-group';
+import { AGENTS, type Agent } from '@cedarloom/hosts/registry';
+import { budget } from '@cedarloom/providers/registry';
+import { burn, parseUsageSamples } from '@cedarloom/config/account-usage';
+import { sameRepo } from '@cedarloom/shared/repository';
 import { HARD_MAX, measure, readings as hostReadings } from './capacity.mts';
-import { escaped } from '../core/child.mts';
-import { agentPost } from '../core/thread.mts';
-import { accountsMap, hookSettings } from '../core/config.mts';
+import { escaped } from '@cedarloom/shared/child';
+import { agentPost } from '@cedarloom/shared/thread';
+import { accountsMap, hookSettings } from '@cedarloom/config/config';
 import { begun, claudeModels, keptOf, leftover, nextRun, withModels, type Kind as LeftoverKind } from './leftover.mts';
 import { diffReviewers, ofSplit, userSuite, withModel, type Suite } from './bench-suite.mts';
 import { CHILD_ARGS, judges as judgesOf } from './judges.mts';
 import { fileRunPlan } from './schedules.mts';
 import { ANALYZE_AT, ANALYZE_REPO, analyzeBrief, analyzeDue, analyzes, draftBody, skipped, toFile, type Cause } from './analyze.mts';
-import { mishapFolder } from '../core/mishap-folder.mts';
+import { mishapFolder } from '@cedarloom/config/mishap-folder';
 import { PAUSED } from './watch.mts';
-import type { Check } from '../core/health-check.mts';
+import type { Check } from '@cedarloom/shared/health-check';
 import { healthIssues } from './health-issues.mts';
 import { type Candidate, cloneOf, type Config, DIR, exec, isPaused, type Job, HEALTH, KAIZEN, labelsOf, LEFTOVER, LEFTOVER_LOG, LEFTOVER_SUITE, live, loader, log, type Memory, message, MISHAP, note, noteHeld, ownerStep, ownRepository, type Poll, readJson, repositoryOf, type Role, SCHEDULES, trackerOf, watched, writeJson } from './common.mts';
 import { admitted, MIN_ROOM, queue, scopeHeld, startWorker } from './starts.mts';
-import { listRuns } from '../core/journal.mts';
+import { listRuns } from '@cedarloom/flow/journal';
 import { isFlowRun } from './flow-runner.mts';
 import { backgroundRun } from './background.mts';
-import type { Status } from '../providers/session/contract.mts';
+import type { Status } from '@cedarloom/contracts/session';
 
 // Queues the start of the analysis of repo (pollAnalyze), after the ready issues: while no pickable ready issue of repo waits
 // (readyWaits), no background trigger's run of it is open (backgroundRun), build's Claude candidates have room under the cap, the candidate's usage room is above MIN_ROOM (unknown room counts as room) and its
@@ -154,8 +154,8 @@ export function filedPlan(repo: string, drafts: unknown[]): string {
 // A leftover run as leftover.json records it: its kind, the suite and model of a bench run and its process (pid and start time, as
 // plain.mts reads them).
 type LeftoverRun = { kind: LeftoverKind; suite: string | null; model: string | null; pid: number; started: string };
-const MODELS = fileURLToPath(new URL('../core/models.json', import.meta.url));
-const BENCH = fileURLToPath(new URL('../bench/bench.mts', import.meta.url)), SCORE = fileURLToPath(new URL('../monitor/score.mts', import.meta.url));
+const MODELS = fileURLToPath(new URL('../../config/src/models.json', import.meta.url));
+const BENCH = fileURLToPath(new URL('../../bench/src/bench.mts', import.meta.url)), SCORE = fileURLToPath(new URL('../../monitor/src/score.mts', import.meta.url));
 // The wrapper of a leftover run, which stops it at its 7-day reset, and the last line of leftover.log, which it writes with the
 // script's exit status.
 const LEFTOVER_RUN = fileURLToPath(new URL('leftover-run.mts', import.meta.url));

@@ -1,9 +1,11 @@
-// The approved extension catalog (plugins/cedarloom/core/extension-catalog.json): fails closed on missing, corrupt or invalid
+// The approved extension catalog (packages/extensions/src/extension-catalog.json): fails closed on missing, corrupt or invalid
 // entries, and classifies an installed extension's repository and commit against the catalog.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { escaped } from '../core/policy.mts';
-import { descriptionRule, FULL_SHA, ID, isObject, parseUrl } from './manifest.mts';
+import { escaped } from '@cedarloom/shared/child';
+import { descriptionRule, FULL_SHA } from '@cedarloom/contracts/manifest';
+import { ID, parseUrl } from '@cedarloom/contracts/names';
+import { isObject } from '@cedarloom/contracts/schema';
 
 export type CatalogEntry = {
   id: string;
@@ -14,7 +16,7 @@ export type CatalogEntry = {
 
 export type CatalogStatus = 'match' | 'different-commit' | 'unlisted';
 
-export const DEFAULT_CATALOG = fileURLToPath(new URL('../core/extension-catalog.json', import.meta.url));
+export const DEFAULT_CATALOG = fileURLToPath(new URL('./extension-catalog.json', import.meta.url));
 
 const TOP_KEYS = ['extensions'] as const;
 const ENTRY_KEYS = ['id', 'repository', 'commit', 'description'] as const;

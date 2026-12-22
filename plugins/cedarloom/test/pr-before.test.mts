@@ -4,14 +4,14 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { initRepo } from './git-repo.mjs';
+import { initRepo } from '../../../packages/shared/test/git-repo.mts';
 
 // The watcher reads XDG_STATE_HOME once, on import; the user config is the test environment's (plugin-test-env.mjs).
 const root = mkdtempSync(join(process.env.TMPDIR, 'pr-before-'));
 process.env.XDG_STATE_HOME = join(root, 'state');
 mkdirSync(join(root, 'state', 'cedarloom', 'watcher'), { recursive: true, mode: 0o700 });
-const { readJournal } = await import('../core/journal.mts');
-const { runEnded, runStarted } = await import('../watcher/run-journal.mts');
+const { readJournal } = await import('@cedarloom/flow/journal');
+const { runEnded, runStarted } = await import('@cedarloom/watcher/run-journal');
 
 const gate = fileURLToPath(new URL('../skills/workflow/scripts/gate.mts', import.meta.url));
 // A pr.before step: pass passes where the input lists the branch's change, fail fails.

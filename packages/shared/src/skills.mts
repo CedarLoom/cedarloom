@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { PLUGIN } from './plugin-folder.mts';
 
 export type SkillsPin = {
   package: string;
@@ -19,8 +19,7 @@ export type ResolveOptions = {
   env?: NodeJS.ProcessEnv | undefined;
 };
 
-const PLUGIN_ROOT = fileURLToPath(new URL('..', import.meta.url));
-const PIN_PATH = new URL('./skills-version.json', import.meta.url);
+const PIN_PATH = join(PLUGIN, 'skills-version.json');
 export const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 let cachedPin: SkillsPin | undefined;
@@ -74,7 +73,7 @@ export function resolveSkillsPackageRoot(opts: ResolveOptions = {}): string | nu
   const explicit = explicitSkillsRoot(opts);
   if (explicit !== undefined) return explicit;
   const pkgParts = skillsVersion().package.split('/');
-  let dir = opts.startDir ?? PLUGIN_ROOT;
+  let dir = opts.startDir ?? PLUGIN;
   for (;;) {
     const candidate = join(dir, 'node_modules', ...pkgParts);
     if (readText(join(candidate, 'package.json')) !== null) return candidate;

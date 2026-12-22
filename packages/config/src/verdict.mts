@@ -1,11 +1,12 @@
 // A review's verdict as the workflow's review.mts writes it, one JSON line each, to .cedarloom/verdicts.jsonl in the checkout, and the
-// watcher reads it at a job's end into the job's run journal (watcher/run-journal.mts). The file is the worker's: the watcher parses
+// watcher reads it at a job's end into the job's run journal (packages/watcher/src/run-journal.mts). The file is the worker's: the watcher parses
 // each line here and checks its rule and commits before it records one. Those checks catch a stale or mistaken line, not a worker that
 // writes a line itself: a recorded verdict is the worker's report, never proof that a review ran.
 import { createHash } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import { devNull } from 'node:os';
-import { GATE_FIELDS, type Gate, type Risk } from './flow.mts';
+import { GATE_FIELDS, type Gate } from './flow.mts';
+import { type Risk } from '@cedarloom/shared/ranks';
 
 // Its path in the checkout, with / as git's exclude files and the session providers name it.
 export const VERDICTS = '.cedarloom/verdicts.jsonl';
@@ -79,7 +80,7 @@ export function parseVerdict(line: string): Verdict | string {
 // resolution), when those files' changed lines are at most recheckShare of the pull request's changed lines outside lockfiles, each is a regular text file
 // with its mode kept, every conflicted file is among them and sensitive names none of them; review, in any other case, also at
 // recheckShare 0, with a repository's own attributes file, or where git cannot read a commit or tree. git runs git in a clone that
-// holds all four (core/git.mts hookFreeGit) and throws as execFileSync does, with status and stdout on its error.
+// holds all four (packages/shared/src/git.mts hookFreeGit) and throws as execFileSync does, with status and stdout on its error.
 export type Freshness = { result: 'carry' } | { result: 'recheck'; files: string[] } | { result: 'review'; reason: string };
 export function freshness(git: (...args: string[]) => string, reviewed: Pick<Verdict, 'treeSha' | 'baseSha'>, head: Pick<Verdict, 'headSha' | 'baseSha'>, rule: { recheckShare: number; sensitive: (files: string[]) => string[] }): Freshness {
   const ids = [reviewed.treeSha, reviewed.baseSha, head.headSha, head.baseSha];
@@ -131,7 +132,7 @@ export function freshness(git: (...args: string[]) => string, reviewed: Pick<Ver
 }
 
 // Lockfiles by name, in any folder: their lines do not count in the share of freshness, nor do they make a later change a fix
-// (watcher/tasks.mts fixesAfter).
+// (packages/watcher/src/tasks.mts fixesAfter).
 const LOCKFILES = new Set(['pnpm-lock.yaml', 'package-lock.json', 'yarn.lock', 'bun.lock', 'Cargo.lock', 'poetry.lock', 'uv.lock', 'Gemfile.lock', 'composer.lock', 'go.sum']);
 export const isLockfile = (path: string): boolean => LOCKFILES.has(path.slice(path.lastIndexOf('/') + 1));
 
@@ -197,7 +198,7 @@ export function ownerAnswerOf(events: { event: string; label: string; at: string
   return { labelled: of.filter((e) => e.event === 'labeled' && Date.parse(e.at) <= Date.parse(removed)).at(-1)?.at ?? null, unlabelled: removed };
 }
 
-// A verdict as the run journal holds it (core/journal.mts VerdictState): who gave it, on which tree and base, and when.
+// A verdict as the run journal holds it (packages/flow/src/journal.mts VerdictState): who gave it, on which tree and base, and when.
 // headSha: the commit the review ran on, which events recorded before it was kept lack.
 type Recorded = { reason?: string; reviewer: string; verdict: Verdict['verdict']; treeSha: string; baseSha: string; headSha?: string | undefined; recordedAt: string };
 // Where a pull request's head stands with its verdicts (standing): valid, else whether a verdict failed on it (failed: the findings

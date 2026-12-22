@@ -10,10 +10,10 @@
 // gitlab, gitea, forgejo and azure). A repository is the provider's repository or tracker path (owner/repo, team key, project key, or
 // org/project/repo). A pull request's labels and comments are the repository provider's. With cached, supported REST reads use conditional ETag requests. Each operation throws on a failed call, with "HTTP 404" in the error on
 // missing labels or resources. A state is OPEN or CLOSED.
-import { REPOSITORY_VARS } from '../../core/child.mts';
-import type { HostedProvider, ProviderEnv, Support } from '../../core/names.mts';
-import type { AnswerInput } from '../../core/question.mts';
-import type { EventReader, TriggerEvent } from '../../core/trigger-events.mts';
+import { REPOSITORY_VARS } from '@cedarloom/shared/child';
+import type { HostedProvider, ProviderEnv, Support } from './names.mts';
+import type { AnswerInput } from '@cedarloom/shared/question';
+import type { EventReader, TriggerEvent } from './trigger-events.mts';
 
 // One call of the provider's command line tool by its arguments and stdin: its stdout; a failed call throws with the tool's status,
 // stdout and stderr. GitHub's is gh. of: the runner of another provider's tool by its program name, under the same environment, limits
@@ -348,7 +348,7 @@ export type RepositoryProvider = RepositoryLinks & {
   folderFiles(repo: string, path: string): string[];
   rawFile(repo: string, path: string): string;
 
-  // The trigger events of repo (core/trigger-events.mts EventReader), for each event supportedEvents names.
+  // The trigger events of repo (packages/contracts/src/trigger-events.mts EventReader), for each event supportedEvents names.
   triggerEvents: EventReader;
   // The pull requests of repo in state, newest first; head and author filter them (author as app/<slug> filters by a GitHub App), limit
   // caps them. And the newest limit open ones in full.
@@ -546,7 +546,7 @@ export type SolvedPullRequest = {
 // An issue with the pull requests that close it, for bench tasks.
 export type SolvedIssue = { title: string; body: string; closedBy: SolvedPullRequest[] };
 
-// An issue or pull request with its question posts: the answer input (core/question.mts) without the owner's choice, and its repository.
+// An issue or pull request with its question posts: the answer input (packages/shared/src/question.mts) without the owner's choice, and its repository.
 export type QuestionRead = Omit<AnswerInput, 'letter' | 'text' | 'question'> & { repo: string };
 
 export type IssueProvider = {
@@ -604,12 +604,12 @@ export type IssueProvider = {
   // The comments of an issue or pull request, oldest first; a comment on an issue, returning its link.
   comments(repo: string, n: number, cached: boolean): IssuePost[];
   comment(repo: string, n: number, body: string): string;
-  // An issue or pull request as cedarloom answer reads it again before it posts the owner's choice (core/question.mts): repo the
+  // An issue or pull request as cedarloom answer reads it again before it posts the owner's choice (packages/shared/src/question.mts): repo the
   // repository that holds it now, label with its last addition and removal as needsHuman, its newest 100 comments and label events, older
   // pages too while it is open, carries label and the viewer can push. The other providers build it from their own operations
   // (question-read.mts), which names no author for a post that anyone but the viewer edited.
   questionRead(repo: string, n: number, label: string): QuestionRead;
-  // The trigger events of repo (core/trigger-events.mts EventReader), for each event supportedEvents names.
+  // The trigger events of repo (packages/contracts/src/trigger-events.mts EventReader), for each event supportedEvents names.
   triggerEvents: EventReader;
   // The events and the timeline events of an issue or pull request, oldest first.
   events(repo: string, n: number, cached: boolean): IssueEvent[];

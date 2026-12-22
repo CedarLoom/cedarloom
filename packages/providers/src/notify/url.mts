@@ -1,8 +1,8 @@
 // A notify value of the user config, and one request to a notify URL: the ntfy and command providers' and the watcher's heartbeat.
 import { readFileSync } from 'node:fs';
-import { secretUrl } from '../../core/config.mts';
-import { escaped } from '../../core/policy.mts';
-import type { Log } from './contract.mts';
+import { secretUrl } from '@cedarloom/config/config';
+import { escaped } from '@cedarloom/shared/child';
+import type { Log } from '@cedarloom/contracts/notify';
 
 // The first line of an error, its stderr first, with no control character.
 export const failure = (e: unknown) => escaped(String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0] ?? '');

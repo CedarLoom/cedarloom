@@ -14,11 +14,12 @@ import { createHash } from 'node:crypto';
 import { basename, join, relative } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { codex as host } from '@cedarloom/hosts/codex';
-import { PLUGIN_ID as ID } from '@cedarloom/hosts/host';
-import { program } from '../../core/git.mts';
+import { codex as host } from '../codex.mts';
+import { PLUGIN_ID as ID } from '../host.mts';
+import { program } from '@cedarloom/shared/git';
 import { guardProblem } from './guard-probe.mts';
-import type { Account, AgentUsage, Windows, Worker, WorkerProvider } from './contract.mts';
+import type { Account, AgentUsage, Windows, WorkerProvider } from './contract.mts';
+import type { Worker } from '../registry.mts';
 import { blank, boundedReset, call, converse, env, isObject, json, lastJson, LIST_MS, percent, reading, seconds, text, TEXT_PREFIX, nextClock, unknown } from './usage.mts';
 
 // trusted: null where the plugin or its hooks file is not read. fix: what to do, empty when trusted.

@@ -1,14 +1,14 @@
-// The guard's comparison of names as the disk and the hosts make it: the files only the owner writes (hooks/guard/owner-files.mts),
+// The guard's comparison of names as the disk and the hosts make it: the files only the owner writes (packages/guard/src/owner-files.mts),
 // programs and labels.
 import assert from 'node:assert/strict';
 import { linkSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { consented } from '../hooks/guard/github.mts';
-import { expand, writeTargets } from '../hooks/guard/owner-files.mts';
-import { decideHook, guardCommand } from './guard-helper.mjs';
-import { quick } from './quick.mjs';
+import { consented } from '../src/github.mts';
+import { expand, writeTargets } from '../src/owner-files.mts';
+import { decideHook, guardCommand } from './guard-helper.mts';
+import { quick } from '../../shared/test/quick.mts';
 
 const REFUSED = /refused a write of a file only the owner writes/;
 // Whether the disk takes a look-alike letter in a name as the letter: macOS' and Windows' do by default, Linux's do not.

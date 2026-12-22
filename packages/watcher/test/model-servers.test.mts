@@ -3,8 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { installSessionProvider } from './ext-provider.mjs';
-import { emptyPool, noPools, planRoutine, provisionRoutine, reapIdle, syncPools } from '../watcher/model-servers.mts';
+import { installSessionProvider } from '../../shared/test/ext-provider.mts';
+import { emptyPool, noPools, planRoutine, provisionRoutine, reapIdle, syncPools } from '../src/model-servers.mts';
 
 const LAB_MODEL = { agent: 'opencode', model: 'lab/Qwen/Qwen3.8-27B-FP8' };
 const GPU_MODEL = { agent: 'opencode', model: 'gpu/Qwen/Qwen3.8-27B-FP8' };
@@ -112,7 +112,7 @@ test('an extension\'s model server starts through up, holds the job while status
   const state = join(root, 'server.json');
   writeFileSync(state, JSON.stringify({ state: 'down' }));
   installSessionProvider(server(state), { id: 'gpu-ext', provider: 'vllm', capability: 'model', env: { ...process.env } });
-  const { ensureServer, serversUp, stopServer } = await import('../watcher/model-servers.mts');
+  const { ensureServer, serversUp, stopServer } = await import('../src/model-servers.mts');
 
   const ensure = (pool, model = 'Qwen/Qwen3.8-27B-FP8') => ensureServer(pool, 'gpu', model);
   const pool = emptyPool('gpu-ext/vllm');

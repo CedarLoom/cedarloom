@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FLOW } from '../core/flow.mts';
-import { groupBatches, sizeOfAll } from '../watcher/batch.mts';
+import { FLOW } from '@cedarloom/config/flow';
+import { groupBatches, sizeOfAll } from '../src/batch.mts';
 
 const batch = { ...FLOW.batch, enabled: true };
 const issue = (number, files, extra = {}) => ({ number, labels: [], milestone: null, files, risk: 'routine', blockers: [], ...extra });

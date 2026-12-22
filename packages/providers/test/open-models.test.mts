@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
-import { pickReviewer } from '../core/config.mts';
+import { pickReviewer } from '@cedarloom/config/config';
 import { readFileSync } from 'node:fs';
-import { MODEL_PROVIDERS, routes } from '../providers/model/registry.mts';
-import { hosted } from '../providers/model/hosted.mts';
-import { openaiCompatible } from '../providers/model/openai-compatible.mts';
+import { MODEL_PROVIDERS, routes } from '../src/model/registry.mts';
+import { hosted } from '../src/model/hosted.mts';
+import { openaiCompatible } from '../src/model/openai-compatible.mts';
 
 // A local server whose paths answer [status, listed ids]; any other path 404. Its base URL, and close.
 async function server(paths) {
@@ -88,7 +88,7 @@ test('a route sends credentials only over https or loopback http, rejects non-ht
 });
 
 test('the default grade table names each model at one grade per agent, and every model provider maps only models it lists', () => {
-  const { grades } = JSON.parse(readFileSync(new URL('../core/models.json', import.meta.url), 'utf8'));
+  const { grades } = JSON.parse(readFileSync(new URL('../../config/src/models.json', import.meta.url), 'utf8'));
   const modelsOf = (row) => (Array.isArray(row) ? row : [row]).map((r) => r.model);
   for (const [agent, rows] of Object.entries(grades)) {
     const all = Object.values(rows).flatMap(modelsOf);

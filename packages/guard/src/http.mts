@@ -1,14 +1,14 @@
 // The guard's judge of HTTP clients (guard.mts): each request a curl, wget or HTTPie (http, https) call sends to a provider's API
 // host is judged by that provider's API judge, as its CLI judge judges its own API calls; a request to any other host passes. A
 // body the guard cannot read as fields (a file, stdin, form or URL encoding, a word the shell fills in) counts as unread input.
-import { positionals } from '../../core/guard-calls.mts';
-import { FILLED, filledWrite, methodOverride, PATH_UNREAD, READY, SHELL_UNREAD, withOverride } from '../../core/guard-names.mts';
-import { azOption, azureApiCategory, azureEndpoint } from './azure.mts';
+import { positionals } from '@cedarloom/config/guard-calls';
+import { FILLED, filledWrite, methodOverride, PATH_UNREAD, READY, SHELL_UNREAD, withOverride } from '@cedarloom/config/guard-names';
+import { azOption, azureApiCategory, azureEndpoint } from '@cedarloom/tracker-azure/guard';
 import { apiCategory, githubEndpoint } from './github.mts';
-import { giteaApiCategory, giteaEndpoint } from './gitea.mts';
-import { gitlabApiCategory, gitlabEndpoint } from './gitlab.mts';
-import { jiraApiCategory, jiraEndpoint } from './jira.mts';
-import { linearApiCategory, linearEndpoint } from './linear.mts';
+import { giteaApiCategory, giteaEndpoint } from '@cedarloom/tracker-gitea/guard';
+import { gitlabApiCategory, gitlabEndpoint } from '@cedarloom/tracker-gitlab/guard';
+import { jiraApiCategory, jiraEndpoint } from '@cedarloom/tracker-jira/guard';
+import { linearApiCategory, linearEndpoint } from '@cedarloom/tracker-linear/guard';
 
 // The API judges: a provider's endpoint for a URL's host, path and query string, null where the host is not its API's, and its
 // category of a request there. alone: a URL the provider claims is judged by its rules alone (GitHub names its API hosts); the

@@ -2,9 +2,10 @@
 // with the most remaining quota per hour until reset among the models its risk level lists. A limited candidate is skipped, a level
 // never uses a model only a lower level lists, and a full Fable bucket follows models.fableFallback (wait by default, else a model
 // allowed for that level). Antigravity's model families (Gemini Models, Claude and GPT models) are tracked as separate buckets.
-import type { Account, Agent, Lines, Window } from '../providers/agent/contract.mts';
-import type { Pick } from '../providers/accounts/contract.mts';
-import { rankOf, RISKS, type Risk } from './ranks.mts';
+import type { Account, Lines, Window } from '@cedarloom/hosts/agent/contract';
+import type { Agent } from '@cedarloom/hosts/registry';
+import type { Pick } from '@cedarloom/contracts/accounts';
+import { rankOf, RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { counted, LOOK_AHEAD_MS, type Candidate, type Usage } from './account-usage.mts';
 
 const WEEK_HOURS = 7 * 24;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { limitsOf, order, priorityOf, scopeRoom, startInOrder } from '../shared/order.mts';
+import { limitsOf, order, priorityOf, scopeRoom, startInOrder } from '../src/order.mts';
 
 const start = (name, work, priority, tier = 0, age = '') => ({ name, work, priority, tier, age });
 

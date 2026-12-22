@@ -16,16 +16,18 @@ import {
   unlinkSync,
 } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import type { LayeredRule } from './flow-select.mts';
-import { withLock } from './lock.mts';
-import { SKILL_NAME } from './skills.mts';
-import { rank, workerOf, type Agent } from '../providers/agent/contract.mts';
+import { TERMINAL_OUTCOMES, type TerminalOutcome } from '@cedarloom/contracts/trigger-events';
+import { withLock } from '@cedarloom/shared/lock';
+import { PLUGIN } from '@cedarloom/shared/plugin-folder';
+import { SKILL_NAME } from '@cedarloom/shared/skills';
+import { rank } from '@cedarloom/hosts/claude';
+import { workerOf, type Agent } from '@cedarloom/hosts/registry';
 import type { TriggerSpec } from './triggers.mts';
-import { writeFileAtomic } from '../shared/atomic-write.mts';
-import { rankOf, RECHECKS, RISKS, type Risk } from '../shared/ranks.mts';
-
-export { RECHECKS, RISKS, type Risk };
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
+import { rankOf, RECHECKS, RISKS, type Risk } from '@cedarloom/shared/ranks';
 
 export type Gate = { review: number; fixRounds: number; recheck: (typeof RECHECKS)[number]; spec: boolean; securityReview: boolean };
 // The highest risk class an issue's body names (`Risk: routine|elevated|critical`, also in Markdown emphasis); defaults to elevated
@@ -35,10 +37,10 @@ export function issueRisk(body: string): Risk {
   const found = [...body.matchAll(ISSUE_RISK)].map((m) => (m[1] ?? '').toLowerCase() as Risk);
   return found.length ? RISKS[Math.max(...found.map((r) => rankOf(r, RISKS)))]! : 'elevated';
 }
-// default: the flow template a run follows when no selection rule picks another (core/flow-plan.mts compiles it); select: those
-// rules, the later layer's first (core/flow-select.mts). recheckShare: the most of a pull request's changed lines, lockfiles left out, a
-// new head may move and still get a recheck of the moved files in place of a review (core/verdict.mts freshness).
-// batch: the watcher's grouping of related ready issues into one flow run and one pull request (watcher/batch.mts). enabled: whether it
+// default: the flow template a run follows when no selection rule picks another (packages/flow/src/flow-plan.mts compiles it); select: those
+// rules, the later layer's first (packages/config/src/flow-select.mts). recheckShare: the most of a pull request's changed lines, lockfiles left out, a
+// new head may move and still get a recheck of the moved files in place of a review (packages/config/src/verdict.mts freshness).
+// batch: the watcher's grouping of related ready issues into one flow run and one pull request (packages/watcher/src/batch.mts). enabled: whether it
 // groups; flow: the template or chain id each batch's run follows, per class of the batch (its highest, never critical: a critical issue
 // keeps its own run); issues: the most issues in a batch; softFiles: where a batch stops taking issues, by the files its issues name; hardFiles:
 // the most files a batch's diff may change before its run stops with no pull request. A label cl:batch:<name> (BATCH_LABEL) names a batch.
@@ -104,21 +106,17 @@ export type MergeStrategy = (typeof MERGE_STRATEGIES)[number];
 const STEP_ROLES = ['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate', 'triage', 'judge', 'analyze'] as const;
 export type StepRole = (typeof STEP_ROLES)[number];
 
-// The config's model roles (core/models.json) a step may name: the grade or candidates that role resolves to run the step.
+// The config's model roles (packages/config/src/models.json) a step may name: the grade or candidates that role resolves to run the step.
 // The monitor's roles: judge (the rubric scorers of score.mts), improve (the kaizen skill's improvement step) and analyze (the watcher's
 // weekly analysis). Each spends this machine's usage, so only the defaults, the user or the local config set one.
 export const MONITOR_ROLES = ['judge', 'improve', 'analyze'] as const;
 export const MODEL_ROLES = ['build', 'review', 'verify', 'light', ...MONITOR_ROLES] as const;
 type ModelRole = (typeof MODEL_ROLES)[number];
-// The Claude model each role the owner set ranks at least, for a project template's steps (core/config.mts modelFloors).
+// The Claude model each role the owner set ranks at least, for a project template's steps (packages/config/src/config.mts modelFloors).
 export type ModelFloor = Partial<Record<ModelRole, { model: string; effort?: string | undefined }>>;
 
 const GATE_KINDS = ['owner', 'checks', 'review', 'spec', 'merged'] as const;
 type GateKind = (typeof GATE_KINDS)[number];
-
-// not-ready: the issue fails the ready check.
-export const TERMINAL_OUTCOMES = ['done', 'merged', 'stopped', 'failed', 'escalated', 'proposals-only', 'not-ready'] as const;
-export type TerminalOutcome = (typeof TERMINAL_OUTCOMES)[number];
 
 const SHIPPING_OUTCOMES: ReadonlySet<TerminalOutcome> = new Set(['done', 'merged']);
 export const BRANCH_SUCCESS_OUTCOMES: ReadonlySet<TerminalOutcome> = new Set(['done', 'merged', 'proposals-only']);
@@ -127,7 +125,7 @@ export const TRANSITION_OUTCOMES = ['ok', 'fail', 'findings', 'approved', 'rejec
 export type TransitionOutcome = (typeof TRANSITION_OUTCOMES)[number];
 
 // What a script step needs of its run, which the watcher's flow runner passes after the fixed and the template's args
-// (watcher/flow-runner.mts): issue, the run's issue as <owner/repo#n>; issue-body, a file holding the issue's body; pr, the run's pull
+// (packages/watcher/src/flow-runner.mts): issue, the run's issue as <owner/repo#n>; issue-body, a file holding the issue's body; pr, the run's pull
 // request as <n> -R <owner/repo>; repo, <owner/repo>; base, --changed and the commit the run's worktree started at, which the watcher
 // fetched from its own clone, once the worktree's objects give it the clone's tree; agent-output, a file an agent step writes, which no
 // runner passes yet.
@@ -155,19 +153,22 @@ function validateProposalsListArgs(args: readonly string[]): string | null {
   return null;
 }
 
+// Child processes: this package never imports the watcher's.
+const BACKLOG = fileURLToPath(new URL('../../watcher/src/backlog.mts', import.meta.url));
+const PROPOSALS = fileURLToPath(new URL('../../watcher/src/proposals.mts', import.meta.url));
 // Static allowlist of executable plugin CLI scripts: every entry pins its subcommand via fixedArgs, requires an exact
 // writeAccess matching its real capability, and validates any template-supplied args.
 export const STATIC_SCRIPTS = Object.freeze({
-  'risk-classes': Object.freeze({ scriptPath: 'skills/workflow/scripts/risk-classes.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: NO_ARGS, context: null, exits: Object.freeze({ 0: 'ok' }) }),
-  'ready-check': Object.freeze({ scriptPath: 'skills/workflow/scripts/text.mts', fixedArgs: Object.freeze(['ready']), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'issue-body', exits: Object.freeze({ 0: 'ok', 1: 'rejected' }) }),
-  'stale-check': Object.freeze({ scriptPath: 'skills/workflow/scripts/stale.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'issue', exits: Object.freeze({ 0: 'ok', 1: 'rejected' }) }),
-  'behavior-free': Object.freeze({ scriptPath: 'skills/workflow/scripts/behavior-free.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'base', exits: Object.freeze({ 0: 'approved', 1: 'ok' }) }),
-  'wait-checks': Object.freeze({ scriptPath: 'skills/workflow/scripts/wait-checks.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: NO_ARGS, context: 'pr', exits: Object.freeze({ 0: 'approved', 1: 'rejected' }) }),
-  'threads-list': Object.freeze({ scriptPath: 'skills/workflow/scripts/threads.mts', fixedArgs: Object.freeze(['list']), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: NO_ARGS, context: 'pr', exits: Object.freeze({ 0: 'ok' }) }),
-  'review-prep': Object.freeze({ scriptPath: 'skills/workflow/scripts/review.mts', fixedArgs: Object.freeze(['run']), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'agent-output', exits: Object.freeze({ 0: 'ok' }) }),
-  'backlog-fetch': Object.freeze({ scriptPath: 'watcher/backlog.mts', fixedArgs: Object.freeze(['fetch']), requiredWriteAccess: 'workspace', watcherSafe: false, validateArgs: NO_ARGS, context: 'repo', exits: Object.freeze({ 0: 'ok' }) }),
-  'backlog-propose': Object.freeze({ scriptPath: 'watcher/backlog.mts', fixedArgs: Object.freeze(['propose']), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'agent-output', exits: Object.freeze({ 0: 'ok' }) }),
-  'proposals-list': Object.freeze({ scriptPath: 'watcher/proposals.mts', fixedArgs: Object.freeze(['list']), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: validateProposalsListArgs, context: null, exits: Object.freeze({ 0: 'ok' }) }),
+  'risk-classes': Object.freeze({ scriptPath: join(PLUGIN, 'skills/workflow/scripts/risk-classes.mts'), fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: NO_ARGS, context: null, exits: Object.freeze({ 0: 'ok' }) }),
+  'ready-check': Object.freeze({ scriptPath: join(PLUGIN, 'skills/workflow/scripts/text.mts'), fixedArgs: Object.freeze(['ready']), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'issue-body', exits: Object.freeze({ 0: 'ok', 1: 'rejected' }) }),
+  'stale-check': Object.freeze({ scriptPath: join(PLUGIN, 'skills/workflow/scripts/stale.mts'), fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'issue', exits: Object.freeze({ 0: 'ok', 1: 'rejected' }) }),
+  'behavior-free': Object.freeze({ scriptPath: join(PLUGIN, 'skills/workflow/scripts/behavior-free.mts'), fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'base', exits: Object.freeze({ 0: 'approved', 1: 'ok' }) }),
+  'wait-checks': Object.freeze({ scriptPath: join(PLUGIN, 'skills/workflow/scripts/wait-checks.mts'), fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: NO_ARGS, context: 'pr', exits: Object.freeze({ 0: 'approved', 1: 'rejected' }) }),
+  'threads-list': Object.freeze({ scriptPath: join(PLUGIN, 'skills/workflow/scripts/threads.mts'), fixedArgs: Object.freeze(['list']), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: NO_ARGS, context: 'pr', exits: Object.freeze({ 0: 'ok' }) }),
+  'review-prep': Object.freeze({ scriptPath: join(PLUGIN, 'skills/workflow/scripts/review.mts'), fixedArgs: Object.freeze(['run']), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'agent-output', exits: Object.freeze({ 0: 'ok' }) }),
+  'backlog-fetch': Object.freeze({ scriptPath: BACKLOG, fixedArgs: Object.freeze(['fetch']), requiredWriteAccess: 'workspace', watcherSafe: false, validateArgs: NO_ARGS, context: 'repo', exits: Object.freeze({ 0: 'ok' }) }),
+  'backlog-propose': Object.freeze({ scriptPath: BACKLOG, fixedArgs: Object.freeze(['propose']), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'agent-output', exits: Object.freeze({ 0: 'ok' }) }),
+  'proposals-list': Object.freeze({ scriptPath: PROPOSALS, fixedArgs: Object.freeze(['list']), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: validateProposalsListArgs, context: null, exits: Object.freeze({ 0: 'ok' }) }),
 } satisfies Record<string, StaticScriptDescriptor>);
 
 export type StaticScriptId = keyof typeof STATIC_SCRIPTS;
@@ -208,7 +209,7 @@ export type ScriptFlowStep = {
   | { run: string[]; exits?: Partial<Record<string, TransitionOutcome>> | undefined; script?: undefined; args?: undefined }
 );
 // A program's name, which git.mts looks up on PATH (no folder, no leading - or .): the first word of a run step, a flow point's run step
-// (core/config.mts) and a trigger's precheck.
+// (packages/config/src/config.mts) and a trigger's precheck.
 export const PROGRAM = /^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$/;
 // The words a run step gives at most, each at most MAX_RUN_WORD characters, and the exit codes its exits name at most.
 const MAX_RUN_WORDS = 64;
@@ -1805,7 +1806,7 @@ function placeholderTexts(step: FlowStep): [where: 'text' | 'run' | 'args', text
 // none; an untrusted one sits in a worker step's text alone; and a step variable names a step that always runs before, in its own graph or, under a parallel step,
 // one that always runs before that step (outer). files: an instruction file's text by its step's place, checked as its step's text.
 // place: the steps' place as instructionFilesOf names it, <parallel>/<branch>/ under a parallel step. outer: the kind of each step that
-// always runs before, by id. A run checks its compiled plan from its own entry again (watcher/flow-runner.mts planOf), as risk drops steps.
+// always runs before, by id. A run checks its compiled plan from its own entry again (packages/watcher/src/flow-runner.mts planOf), as risk drops steps.
 export function verifyPlaceholders(steps: readonly FlowStep[], entry: string, prefix: string, outer: ReadonlyMap<string, string>, files: ReadonlyMap<string, string> = new Map(), place = ''): void {
   const byId = new Map(steps.map((s) => [s.id, s]));
   for (const step of steps) {
@@ -2042,7 +2043,7 @@ export type RunStep = { run: string[]; files?: string[] };
 // change no tracked file.
 type ContainerStep = { container: string };
 export type Conflict = { steps: ContainerStep[]; gate: ContainerStep };
-// A step of a point core/point-step.mts runs: run, a program on PATH and its arguments, or ext, an approved extension's check
+// A step of a point packages/flow/src/point-step.mts runs: run, a program on PATH and its arguments, or ext, an approved extension's check
 // (<extension id>/<check>), with the layer that set it.
 export type PointStep = ({ run: string[] } | { ext: string }) & { layer: PointLayer };
 // A merge.before step's atNever: at needsHuman never, whether its hold keeps the pull request open (hold) or the merge goes past it (merge).

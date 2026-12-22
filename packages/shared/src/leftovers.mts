@@ -2,7 +2,7 @@
 // killing a test's or a bench trial's child group does not reach them. Found by the folder in their environment or command line, which
 // every process started from that sandbox carries (HOME, XDG_*, TMPDIR). Only node processes count: a program a test or trial starts that
 // keeps a daemon (git's fsmonitor, gpg-agent, a container engine's helper) is the user's. Used by the plugin and CLI tests
-// (test/leftovers.mjs, the test env) and by the bench harness; Windows has no such listing and reports none.
+// (packages/shared/test/leftovers.mts, the test env) and by the bench harness; Windows has no such listing and reports none.
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { basename } from 'node:path';

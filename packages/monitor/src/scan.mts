@@ -7,8 +7,8 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { parseArgs } from 'node:util';
 import { accountHash } from './account.mts';
 import { ContextScan, contextMarkdown, resultChars, type ContextRows } from './context.mts';
-import { hookSettings, USAGE_REPO, usageRepo } from '../core/config.mts';
-import { antigravityFolders, claudeProjects, codexSessions, stateFolder } from '../core/state.mts';
+import { hookSettings, USAGE_REPO, usageRepo } from '@cedarloom/config/config';
+import { antigravityFolders, claudeProjects, codexSessions, stateFolder } from '@cedarloom/shared/state';
 
 const HELP = `Usage scan: counts what your agents used, from the session transcripts of Claude Code in \${CLAUDE_CONFIG_DIR:-~/.claude}/projects,
 each sandboxed job's private home and each cswap session profile's own projects folder, Codex in \${CODEX_HOME:-~/.codex}/sessions and Antigravity in ~/.gemini/antigravity-cli, both also in each job's private home.

@@ -1,16 +1,16 @@
 // The session providers of approved extensions (docs/providers/session.md#other-providers), run as a command of their own so
-// providers/session/run.mts reaches them as a child process, never by import: runs one subcommand of <extension id>/<provider> with its
-// arguments through runExtensionProvider, which checks the answer against core's schema (providers/session/extension.schema.json), and
+// packages/providers/src/session/run.mts reaches them as a child process, never by import: runs one subcommand of <extension id>/<provider> with its
+// arguments through runExtensionProvider, which checks the answer against core's schema (packages/providers/src/session/extension.schema.json), and
 // prints it. It exits 1 with the answer of a cleanup that refuses, 3 with the reason on stderr where a start or continue refuses, and
 // 2 with the reason on stderr where the provider fails.
 // Usage: node session.mts <extension id>/<provider> <subcommand> [arguments]
 import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { help } from '../core/help.mts';
-import { stateFolder } from '../core/state.mts';
-import { parseCapabilities } from '../providers/session/contract.mts';
-import { parseExtensionProvider } from './manifest.mts';
+import { help } from '@cedarloom/shared/help';
+import { stateFolder } from '@cedarloom/shared/state';
+import { parseCapabilities } from '@cedarloom/contracts/session';
+import { parseExtensionProvider } from '@cedarloom/contracts/names';
 import { escapeLines, runExtensionProvider, safeJson } from './run.mts';
 
 const USAGE = 'usage: node session.mts <extension id>/<provider> <subcommand> [arguments]';

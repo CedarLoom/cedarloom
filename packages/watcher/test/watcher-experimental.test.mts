@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { initRepo } from './git-repo.mjs';
-import { linkBundled } from './bundled.mjs';
-import { buildFirst } from './flow-start.mjs';
+import { initRepo } from '../../shared/test/git-repo.mts';
+import { copyPlugin } from '../../shared/test/bundled.mts';
+import { buildFirst } from './flow-start.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-experimental-'));
@@ -18,11 +17,9 @@ mkdirSync(process.env.HOME, { recursive: true });
 
 // A copy of the plugin whose plain provider records each command line and answers as a running worker; the watcher reaches it by its
 // name, plain, and imports the real provider's exports through it.
-const plugin = join(root, 'plugin');
-const source = fileURLToPath(new URL('..', import.meta.url));
-cpSync(source, plugin, { recursive: true, filter: (path) => path !== join(source, 'test') });
-linkBundled(plugin);
-const session = join(plugin, 'providers', 'session');
+const checkout = join(root, 'checkout');
+copyPlugin(checkout);
+const session = join(checkout, 'packages', 'providers', 'src', 'session');
 renameSync(join(session, 'plain.mts'), join(session, 'plain-real.mts'));
 const calls = join(root, 'plain.log');
 writeFileSync(calls, '');
@@ -37,11 +34,11 @@ if (realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url
 }
 `);
 // The copy's GitHub issue provider is experimental.
-const contract = join(plugin, 'providers', 'tracker', 'contract.mts');
+const contract = join(checkout, 'packages', 'contracts', 'src', 'tracker.mts');
 const text = readFileSync(contract, 'utf8'), issues = text.indexOf('export const ISSUE_PROVIDERS');
 writeFileSync(contract, text.slice(0, issues) + text.slice(issues).replace('github: { experimental: false, guarded: true,', 'github: { experimental: true, guarded: true,'));
 assert.match(readFileSync(contract, 'utf8'), /experimental: true/);
-const WATCHER = join(plugin, 'watcher', 'cedarloom.mts');
+const WATCHER = join(checkout, 'packages', 'watcher', 'src', 'cedarloom.mts');
 
 const clone = join(root, 'a');
 mkdirSync(clone);
@@ -88,8 +85,8 @@ const settings = { session: 'plain', merge: false, flow: { select: [{ when: {}, 
 writeFileSync(userConfig, JSON.stringify({ ...settings, watch: { repos: { 'o/a': { path: clone } } } }));
 
 const { cycle } = await import(WATCHER);
-const { listRuns } = await import(join(plugin, 'core', 'journal.mts'));
-const { advanceFlowRun } = await import(join(plugin, 'watcher', 'flow-runner.mts'));
+const { listRuns } = await import(join(checkout, 'packages', 'flow', 'src', 'journal.mts'));
+const { advanceFlowRun } = await import(join(checkout, 'packages', 'watcher', 'src', 'flow-runner.mts'));
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 // The watcher's log lines.
 const lines = [];

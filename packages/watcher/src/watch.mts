@@ -1,31 +1,33 @@
 // The watcher's decisions for one open pull request, without I/O (docs/watcher/follow-ups.md): whose text counts, how many follow-ups ran,
 // whether to start one, hand the pull request to the owner, merge it or wait, and the brief a follow-up worker gets.
-import { fileURLToPath } from 'node:url';
-import { checkKey, checkStates, FAILED } from '../core/merge.mts';
-import type { Check, ComparedFile, LabelHistory, OpenPullRequest, OwnedRepository, RequiredReviewer, RunJob, RunStep, Thread } from '../providers/tracker/contract.mts';
+import { join } from 'node:path';
+import { PLUGIN } from '@cedarloom/shared/plugin-folder';
+import { checkKey, checkStates, FAILED } from '@cedarloom/config/merge';
+import type { Check, ComparedFile, LabelHistory, OpenPullRequest, OwnedRepository, RequiredReviewer, RunJob, RunStep, Thread } from '@cedarloom/contracts/tracker';
 import { linkedManifests, ownerOnly, unsafe } from './merge-checks.mts';
-import { CHECK_DEFINITION_NAMES, CHECK_DEFINITIONS, OWNER_ONLY, OWNER_ONLY_NAMES } from '../core/policy.mts';
-import { authorLogin, trusts } from '../core/precheck.mts';
-import { AGENT_LINE, byAgent } from '../core/thread.mts';
+import { CHECK_DEFINITION_NAMES, CHECK_DEFINITIONS, OWNER_ONLY, OWNER_ONLY_NAMES } from '@cedarloom/config/policy';
+import { authorLogin, trusts } from '@cedarloom/shared/precheck';
+import { AGENT_LINE, byAgent } from '@cedarloom/shared/thread';
 import { CHECKS, CONTAINER, PUBLIC } from './alerts.mts';
 import type { Kind } from './choices.mts';
-import type { NeedsHuman } from '../shared/ranks.mts';
-import { LOCKFILES } from '../providers/sandbox/registry.mts';
-import { FLOW, RISKS, type Risk } from '../core/flow.mts';
-import { choiceIn, formatQuestion, parseQuestion, QUESTION, QUESTION_SHAPE, quote, type Choice, type Question } from '../core/question.mts';
-import { globMatcher } from '../core/glob.mts';
-import { REPO_NAME } from '../core/names.mts';
-import { TEST_FILE } from '../core/test-files.mts';
-import type { RepositoryLinks } from '../providers/tracker/contract.mts';
-import { inScope, type Action, type ActionScope, type Labels, type Thing } from '../core/config.mts';
-import { OWNER_KIND_NAMES, OWNER_KINDS, type OwnerKind } from '../core/owner-paths.mts';
-import type { Standing } from '../core/verdict.mts';
-import { sameRepo } from '../shared/repository.mts';
+import type { NeedsHuman } from '@cedarloom/shared/ranks';
+import { LOCKFILES } from '@cedarloom/providers/sandbox/registry';
+import { FLOW } from '@cedarloom/config/flow';
+import { RISKS, type Risk } from '@cedarloom/shared/ranks';
+import { choiceIn, formatQuestion, parseQuestion, QUESTION, QUESTION_SHAPE, quote, type Choice, type Question } from '@cedarloom/shared/question';
+import { globMatcher } from '@cedarloom/shared/glob';
+import { REPO_NAME } from '@cedarloom/contracts/names';
+import { TEST_FILE } from '@cedarloom/shared/test-files';
+import type { RepositoryLinks } from '@cedarloom/contracts/tracker';
+import { inScope, type Action, type ActionScope, type Labels, type Thing } from '@cedarloom/config/config';
+import { OWNER_KIND_NAMES, OWNER_KINDS, type OwnerKind } from '@cedarloom/contracts/owner-paths';
+import type { Standing } from '@cedarloom/config/verdict';
+import { sameRepo } from '@cedarloom/shared/repository';
 
 // A script of the plugin as a shell word in single quotes: the plugin's path may hold a space, and the shell expands nothing in it.
-const script = (path: string) => `'${fileURLToPath(new URL(path, import.meta.url)).replaceAll("'", `'\\''`)}'`;
-const THREADS_SCRIPT = script('../skills/workflow/scripts/threads.mts');
-const REVIEW_SCRIPT = script('../skills/workflow/scripts/review.mts');
+const script = (path: string) => `'${join(PLUGIN, path).replaceAll("'", `'\\''`)}'`;
+const THREADS_SCRIPT = script('skills/workflow/scripts/threads.mts');
+const REVIEW_SCRIPT = script('skills/workflow/scripts/review.mts');
 // The start of a plan issue's title: `Plan: <kind> <date>`.
 export const PLAN_TITLE = 'Plan: ';
 export const PAUSED = 'paused (watch.paused)';
@@ -887,7 +889,7 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
 export const sensitiveFiles = (files: string[], sensitivePaths: string[], tree: [string, () => string][]) =>
   [...new Set([...ownerOnly({ merge: { ownerOnlyPaths: [...OWNER_ONLY, ...sensitivePaths], ownerOnlyNames: OWNER_ONLY_NAMES } }, files, tree), ...unsafe(files)])];
 
-// Each kind of the built-in owner-only list (owner-paths.mts): the level its row reaches (core/config.mts levelFor) and the
+// Each kind of the built-in owner-only list (owner-paths.mts): the level its row reaches (packages/config/src/config.mts levelFor) and the
 // config's allow and block paths for it (ownerPaths).
 export type OwnerLists = Record<OwnerKind, { level: NeedsHuman; allow: string[]; block: string[] }>;
 const listed = (files: string[], tree: [string, () => string][], paths: string[], names: string[] = [], containers = false) =>
@@ -915,7 +917,7 @@ export function heldFiles(files: string[], sensitivePaths: string[], owned: Owne
 // owner, the reason it goes to the owner (needs-human), else null; taken, the config's sensitive paths where the sensitivePaths row
 // reaches never, the built-in owner-only kinds whose row reaches never (levels.owned, ownerFiles), the weakened tests where the merge
 // row does and the dependencies it adds (added, merge-checks.mts addedDependencies) where the dependencies row does and each is in its
-// lists' scope (levels.dependencyScope; one no plain registry name gives is not), which it merges past, else null; took, the actions of those it merges past. levels: those rows' levels (core/config.mts levelFor). Paths no command
+// lists' scope (levels.dependencyScope; one no plain registry name gives is not), which it merges past, else null; took, the actions of those it merges past. levels: those rows' levels (packages/config/src/config.mts levelFor). Paths no command
 // could quote go to the owner at every level.
 // pass: the watcher's own fix of a red default branch whose checks hold every check failing there (decide), which merges past every
 // sensitive path but an unquotable one and one that defines the checks (CHECK_DEFINITIONS, CHECK_DEFINITION_NAMES) at every level, named in passed; weakened

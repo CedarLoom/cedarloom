@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { statusLine } from '../watcher/status-line.mts';
+import { statusLine } from '../src/status-line.mts';
 
 test('status line: running jobs, waiting owner steps, the next start and each red default branch, or none waiting, and the age of old counts', () => {
   const file = join(mkdtempSync(join(tmpdir(), 'status-line-')), 'status-line.json');

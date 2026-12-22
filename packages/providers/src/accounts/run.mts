@@ -5,9 +5,10 @@
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { help } from '../../core/help.mts';
-import { AGENTS, type AgentUsage, type Agent } from '../agent/contract.mts';
-import { AGENT_ACCOUNTS_PROVIDERS, pickAccountsProvider, type AccountLoginCheck, type AccountProviderName, type AccountsConfig } from './contract.mts';
+import { help } from '@cedarloom/shared/help';
+import { AGENTS, type Agent } from '@cedarloom/hosts/registry';
+import { type AgentUsage } from '@cedarloom/hosts/agent/contract';
+import { AGENT_ACCOUNTS_PROVIDERS, pickAccountsProvider, type AccountLoginCheck, type AccountProviderName, type AccountsConfig } from '@cedarloom/contracts/accounts';
 import { accountsProvider } from './registry.mts';
 
 const USAGE = 'usage: node run.mts read [--provider <agent>=<name>]... <claude | codex | antigravity>... | node run.mts check [--provider <agent>=<name>]... <claude | codex | antigravity>';
@@ -35,7 +36,7 @@ function parseCli(argv: string[]): { command: 'read' | 'check'; configured: Acco
     const a = value.slice(0, eq) as Agent;
     const p = value.slice(eq + 1) as AccountProviderName;
     if (!(AGENTS as readonly string[]).includes(a)) return null;
-    // An extension's <extension id>/<provider>, which extensions/accounts.mts checks, or a built-in one the agent supports.
+    // An extension's <extension id>/<provider>, which packages/extensions/src/accounts.mts checks, or a built-in one the agent supports.
     if (!p.includes('/') && !(AGENT_ACCOUNTS_PROVIDERS[a] as readonly string[]).includes(p)) return null;
     if (Object.hasOwn(configured, a)) return null;
     configured[a] = p;

@@ -4,7 +4,7 @@
 // extensions, approves an extension after showing its source, commit, catalog status and contributions, updates an extension
 // (clearing approval and grants when changed), stores schema-checked settings, grants or revokes running an action from the app
 // without asking (grants.json), runs an approved extension command or action with a scrubbed
-// environment, timeout, output cap and schema check, or a check at a flow point (core/point-step.mts), prints a view's data (views.mts),
+// environment, timeout, output cap and schema check, or a check at a flow point (packages/flow/src/point-step.mts), prints a view's data (views.mts),
 // or removes one. Only ext run and ext view execute extension code.
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync } from 'node:fs';
@@ -14,20 +14,22 @@ import { createInterface } from 'node:readline';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
-import { gitProgram, hookFreeGit } from '../core/git.mts';
-import { POINTS, type PointName } from '../core/flow.mts';
-import { help } from '../core/help.mts';
-import { withLock } from '../core/lock.mts';
-import { stateFolder } from '../core/state.mts';
-import { dashValues } from '../shared/dash-values.mts';
-import { escaped, sh } from '../core/policy.mts';
+import { gitProgram, hookFreeGit } from '@cedarloom/shared/git';
+import { POINTS, type PointName } from '@cedarloom/config/flow';
+import { help } from '@cedarloom/shared/help';
+import { withLock } from '@cedarloom/shared/lock';
+import { stateFolder } from '@cedarloom/shared/state';
+import { dashValues } from '@cedarloom/shared/dash-values';
+import { escaped, sh } from '@cedarloom/shared/child';
 import { catalogStatus, DEFAULT_CATALOG, loadCatalog } from './catalog.mts';
-import { contributions, FULL_SHA, ID, isObject, manifestErrors, NAME, parseUrl, type Scheme } from './manifest.mts';
+import { contributions, FULL_SHA, manifestErrors } from '@cedarloom/contracts/manifest';
+import { ID, NAME, parseUrl, type Scheme } from '@cedarloom/contracts/names';
+import { isObject } from '@cedarloom/contracts/schema';
 import { escapeLines, runExtensionCommand, safeJson } from './run.mts';
 import { forgetViews, hasKeptViews, viewData } from './views.mts';
-import { hasNonFiniteNumber, hasSecretSchema, schemaErrors, validateSchema } from './schema.mts';
+import { hasNonFiniteNumber, hasSecretSchema, schemaErrors, validateSchema } from '@cedarloom/contracts/schema';
 import { MAX_JSON_FILE_BYTES, readRegularJsonFile, storeLock, verifyStoreDir } from './verify.mts';
-import { writeFileAtomic } from '../shared/atomic-write.mts';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 
 const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> [--commit <sha>] | revoke <id> <action> | run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>';
 const VIEW_USAGE = 'ext view <id> <view> [--json]';
@@ -1019,7 +1021,7 @@ async function runExtension(args: string[], rt: Runtime): Promise<void> {
       ...(row === undefined ? {} : { row }),
       ...(commit === undefined ? {} : { commit }),
       ...(point === undefined ? {} : { point }),
-      // A check gets its point's timeout (core/flow.mts POINTS); point-step.mts waits longer, so this one kills the check's group.
+      // A check gets its point's timeout (packages/config/src/flow.mts POINTS); point-step.mts waits longer, so this one kills the check's group.
       ...(rt.timeoutMs !== undefined ? { timeoutMs: rt.timeoutMs } : point !== undefined && Object.hasOwn(POINTS, point) ? { timeoutMs: POINTS[point as PointName].timeout * 1000 } : {}),
       ...(rt.maxOutputBytes !== undefined ? { maxOutputBytes: rt.maxOutputBytes } : {}),
       replies: () => (replies ??= createInterface({ input: rt.stdin, crlfDelay: Infinity })),

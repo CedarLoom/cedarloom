@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { appInput } from '../providers/tracker/github/app.mts';
+import { appInput } from '../src/tracker/github/app.mts';
 
 const good = { client: 'Iv23liTEST0001', privateKeyPem: 'pem', api: 'https://api.github.com', ownerRepo: 'acme/widgets', permissions: { contents: 'write', pull_requests: 'write' } };
 

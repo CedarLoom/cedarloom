@@ -2,14 +2,14 @@
 // text takes time linear in its length. The expected values are those of the patterns before they were made linear.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { githubOrigin, gitlabOrigin } from '../core/origins.mts';
-import { ID } from '../core/question.mts';
-import { TEST_FILE } from '../core/test-files.mts';
-import { nextLink } from '../providers/tracker/http.mts';
-import { holds } from '../shared/log.mts';
-import { uncommented } from '../shared/prose.mts';
-import { changedOwners, codeOwners, generatedOnly } from '../watcher/watch.mts';
-import { quick } from './quick.mjs';
+import { githubOrigin, gitlabOrigin } from '@cedarloom/contracts/origins';
+import { ID } from '@cedarloom/shared/question';
+import { TEST_FILE } from '@cedarloom/shared/test-files';
+import { nextLink } from '@cedarloom/providers/tracker/http';
+import { holds } from '@cedarloom/shared/log';
+import { uncommented } from '@cedarloom/shared/prose';
+import { changedOwners, codeOwners, generatedOnly } from '../src/watch.mts';
+import { quick } from '../../shared/test/quick.mts';
 
 test('test files: named *.test.* or *.spec.*, or under a test folder, and quick on a long path', () => {
   const tests = ['a.test.ts', 'src/a.spec.jsx', 'src/a.test.d.mts', 'x.test.browser.tsx', 'test/a.js', 'pkg/tests/deep/a.cjs', '__tests__/b.tsx', 'a/test/.ts', 'new\nline/test/a.ts'];

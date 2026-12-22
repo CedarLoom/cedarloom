@@ -3,10 +3,12 @@
 // symlink escapes, git redirects, or corrupt store metadata fail closed.
 import { lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
-import { program } from '../core/git.mts';
-import { stateFolder } from '../core/state.mts';
-import { escaped } from '../core/policy.mts';
-import { FULL_SHA, ID, inFolder, isObject, manifestErrors, parseUrl } from './manifest.mts';
+import { program } from '@cedarloom/shared/git';
+import { stateFolder } from '@cedarloom/shared/state';
+import { escaped } from '@cedarloom/shared/child';
+import { FULL_SHA, inFolder, manifestErrors } from '@cedarloom/contracts/manifest';
+import { ID, parseUrl } from '@cedarloom/contracts/names';
+import { isObject } from '@cedarloom/contracts/schema';
 import { gitStderr, readRegularJsonFile, verifyApprovedFolder, verifyStoreDir } from './verify.mts';
 
 const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);

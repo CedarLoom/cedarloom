@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { AGY_LISTS, unmet } from './fake-claude.mjs';
+import { AGY_LISTS, unmet } from '../../shared/test/fake-claude.mts';
 
-const SCRIPT = fileURLToPath(new URL('../providers/session/orca.mts', import.meta.url));
-const FAKE = fileURLToPath(new URL('./fake-orca.mjs', import.meta.url));
+const SCRIPT = fileURLToPath(new URL('../src/orca.mts', import.meta.url));
+const FAKE = fileURLToPath(new URL('./fake-orca.mts', import.meta.url));
 const PANE = 'ce762b9f:ee50f848';
 
 // A repository with an origin, the fake orca on PATH (orca-ide on Linux) and one job started through it.

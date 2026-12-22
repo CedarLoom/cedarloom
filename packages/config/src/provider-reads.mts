@@ -1,13 +1,14 @@
 // What a synchronous caller reads from the accounts and the model providers: each reading runs the provider's own command as a process
-// (providers/accounts/run.mts, providers/model/run.mts), so nothing here imports a provider's code.
+// (packages/providers/src/accounts/run.mts, packages/providers/src/model/run.mts), so nothing here imports a provider's code.
 import { execFileSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import type { AccountsConfig } from '../providers/accounts/contract.mts';
-import type { Agent, AgentUsage } from '../providers/agent/contract.mts';
+import type { AccountsConfig } from '@cedarloom/contracts/accounts';
+import type { Agent } from '@cedarloom/hosts/registry';
+import type { AgentUsage } from '@cedarloom/hosts/agent/contract';
 
-const ACCOUNTS = fileURLToPath(new URL('../providers/accounts/run.mts', import.meta.url));
-const MODEL = fileURLToPath(new URL('../providers/model/run.mts', import.meta.url));
+const ACCOUNTS = fileURLToPath(new URL('../../providers/src/accounts/run.mts', import.meta.url));
+const MODEL = fileURLToPath(new URL('../../providers/src/model/run.mts', import.meta.url));
 // The whole reading of the accounts ends within READ_MS.
 const READ_MS = 20_000;
 // The whole search of the routes ends within ROUTES_MS: they answer in parallel within 5 s.
@@ -24,7 +25,7 @@ export function readAccounts(agents: Agent[], configured?: AccountsConfig): Agen
     if (Array.isArray(read) && read.length === agents.length) return read as AgentUsage[];
   } catch { /* each agent reads unknown below */ }
   // An agent on an extension's accounts provider holds its starts, as a failed read of that provider does (extension.mts).
-  return agents.map((a) => ({ agent: a, reader: 'providers/accounts/run.mts', state: 'unknown', why: 'the accounts readers failed', ...(configured?.[a]?.includes('/') ? { hold: true as const } : {}) }));
+  return agents.map((a) => ({ agent: a, reader: 'packages/providers/src/accounts/run.mts', state: 'unknown', why: 'the accounts readers failed', ...(configured?.[a]?.includes('/') ? { hold: true as const } : {}) }));
 }
 
 // Each open model's OpenCode model on the route that takes it now, null where none does. Never throws: a failed search leaves every model

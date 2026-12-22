@@ -1,12 +1,12 @@
-// Whether a call writes a file only the owner writes (core/state.mts ownerFiles and ownerFolders). A path is compared by identity: the
+// Whether a call writes a file only the owner writes (packages/shared/src/state.mts ownerFiles and ownerFolders). A path is compared by identity: the
 // device and inode of each folder on its way that exists, with the names after it as the disk compares them (diskFold), so no link,
 // spelling or .. hides the file. A shell command is also read as text, for a path inside a script or a word the guard does not split.
 import { lstatSync, readlinkSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
-import { ownerFiles, ownerFolders } from '../../core/state.mts';
-import { diskFold } from '../../shared/fold.mts';
-import { OVER, program, shown } from '../../core/guard-names.mts';
+import { ownerFiles, ownerFolders } from '@cedarloom/shared/state';
+import { diskFold } from '@cedarloom/shared/fold';
+import { OVER, program, shown } from '@cedarloom/config/guard-names';
 
 export const home = (env: NodeJS.ProcessEnv) => env['HOME'] || homedir();
 // A word's ~, $NAME, ${NAME}, ${NAME:-other} and ${NAME:+other} as the shell fills them in from env; a name env does not hold stays as

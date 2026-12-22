@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { LABELS } from '../core/config.mts';
-import { withLock } from '../core/lock.mts';
-import { ENTRY, entryOf, queued, resolve } from '../watcher/queue.mts';
+import { LABELS } from '@cedarloom/config/config';
+import { withLock } from '@cedarloom/shared/lock';
+import { ENTRY, entryOf, queued, resolve } from '../src/queue.mts';
 
-const WATCHER = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
+const WATCHER = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 
 // Issues by owner/repo#number: open or not, labels, and open blockers.
 const issues = {

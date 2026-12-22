@@ -10,27 +10,32 @@
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { parseArgs } from 'node:util';
-import { stateFolder } from '../core/state.mts';
-import { byAgent } from '../core/thread.mts';
-import { checkItem, filePlan, items, plans, publicProblem, type Item } from '../watcher/plan.mts';
-import { childEnv } from '../core/policy.mts';
-import { hosted, runner, standalone } from '../core/registry.mts';
-import type { Run } from '../providers/tracker/contract.mts';
-import { findings, read, since, type Event } from '../watcher/tasks.mts';
-import type { Text } from '../watcher/watch.mts';
-import { resolveConfig } from '../core/config.mts';
-import { CHILD_ARGS, type Candidate } from '../watcher/judges.mts';
+import { stateFolder } from '@cedarloom/shared/state';
+import { byAgent } from '@cedarloom/shared/thread';
+import { checkItem, filePlan, items, plans, publicProblem, type Item } from '@cedarloom/watcher/plan';
+import { childEnv } from '@cedarloom/shared/child';
+import { hosted, runner, standalone } from '@cedarloom/providers/registry';
+import type { Run } from '@cedarloom/contracts/tracker';
+import { findings, read, since } from '@cedarloom/watcher/tasks';
+import { type Event } from '@cedarloom/shared/task-record';
+import type { Text } from '@cedarloom/watcher/watch';
+import { resolveConfig } from '@cedarloom/config/config';
+import { CHILD_ARGS, type Candidate } from '@cedarloom/watcher/judges';
 import { condense, runChild, transcriptOf, type Tokens } from './score.mts';
-import { help } from '../core/help.mts';
+import { help } from '@cedarloom/shared/help';
 
-const PLUGIN = fileURLToPath(new URL('..', import.meta.url));
 // Where the plan of the proposals goes (plan.mts), labelled where it came from and needsHuman. Labels on a new issue need triage
 // access there: the step is for the repository's maintainers.
 const REPO = 'CedarLoom/cedarloom';
-// The folders of the plugin a cause may name: its instruction surfaces, Markdown files only. instructions/agents/ is the source of the
+// The folders a cause may name: the instruction surfaces of the plugin, by path from its folder, and the agent notes of the hosts
+// package, by path from the repository. Markdown files only. instructions/agents/ is the source of the
 // agents.
-const SURFACES = ['skills/', 'instructions/', 'providers/agent/'];
+const SURFACES = ['skills/', 'instructions/', 'packages/hosts/src/agent/'];
+const inPackages = (surface: string) => surface.startsWith('packages/');
+const fileOf = (surface: string) => (inPackages(surface) ? fileURLToPath(new URL(`../../${surface.slice('packages/'.length)}`, import.meta.url)) : join(PLUGIN, surface));
+const repositoryPath = (surface: string) => (inPackages(surface) ? surface : `plugins/cedarloom/${surface}`);
 // The review agent's definition, the surface the owner's replies to its reviews give feedback on.
 const REVIEW_AGENT = 'instructions/agents/review.md';
 // The severity of a failure by its source: a failed job lost its work, an owner's reply to a review corrected it, a rubric score below
@@ -52,7 +57,7 @@ type Ranked = { cause: string; surface: string; runs: number; severity: number; 
 type Issue = { number: number; url: string; state: 'open' | 'closed' };
 
 // Whether path is a Markdown file of the plugin that exists under an instruction surface, written as it is.
-const onSurface = (path: unknown): path is string => typeof path === 'string' && normalize(path) === path && path.endsWith('.md') && SURFACES.some((s) => path.startsWith(s)) && !!statSync(join(PLUGIN, path), { throwIfNoEntry: false })?.isFile();
+const onSurface = (path: unknown): path is string => typeof path === 'string' && normalize(path) === path && path.endsWith('.md') && SURFACES.some((s) => path.startsWith(s)) && !!statSync(fileOf(path), { throwIfNoEntry: false })?.isFile();
 // The cause in kebab case, so causes that differ only in case or punctuation are one, and the title of its issue, which names its surface.
 const slugOf = (cause: string) => cause.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 const titleOf = (cause: string, surface: string) => `improve: ${slugOf(cause)} in ${surface}`;
@@ -72,7 +77,7 @@ export function feedback(texts: Text[], self: string): { review: string; reply: 
   return out;
 }
 
-// The texts of pull request n, as the watcher reads them (watcher/ends.mts texts).
+// The texts of pull request n, as the watcher reads them (packages/watcher/src/ends.mts texts).
 function texts(run: Run, repo: string, n: number): Text[] {
   const { repository } = hosted(resolveConfig({ project: null, repo }).providers, run);
   return [
@@ -118,16 +123,16 @@ const mechanical = (f: Failure) => f.source === 'job' && MECHANICAL.includes(Str
 
 const isString = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
 
-// Every Markdown file under SURFACES in the plugin folder, sorted by path.
-function surfaceFiles(root = PLUGIN): { path: string; text: string }[] {
+// Every Markdown file under SURFACES, sorted by path.
+function surfaceFiles(): { path: string; text: string }[] {
   const out: { path: string; text: string }[] = [];
   const walk = (rel: string) => {
     let entries;
-    try { entries = readdirSync(join(root, rel), { withFileTypes: true }); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return; throw e; }
+    try { entries = readdirSync(fileOf(rel), { withFileTypes: true }); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return; throw e; }
     for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
       const next = `${rel}${entry.name}`;
       if (entry.isDirectory()) walk(`${next}/`);
-      else if (entry.isFile() && next.endsWith('.md')) out.push({ path: next, text: readFileSync(join(root, next), 'utf8') });
+      else if (entry.isFile() && next.endsWith('.md')) out.push({ path: next, text: readFileSync(fileOf(next), 'utf8') });
     }
   };
   for (const folder of SURFACES) walk(folder);
@@ -297,8 +302,8 @@ function planItems(ranked: Ranked[], hidden: string[]): { items: Item[]; unfit: 
         key: r.title, title: r.title, removal: false,
         why: r.cause,
         impact: `${r.runs} runs at severity ${r.severity}, score ${r.score}`,
-        evidence: `${r.reason}, in the failures of the kaizen skill's improvement step; surface \`plugins/cedarloom/${r.surface}\``,
-        body: [`**Goal:** ${r.change}`, '', `**Why:** ${r.cause}: ${r.reason}.`, '', `**Surface:** \`plugins/cedarloom/${r.surface}\``].join('\n'),
+        evidence: `${r.reason}, in the failures of the kaizen skill's improvement step; surface \`${repositoryPath(r.surface)}\``,
+        body: [`**Goal:** ${r.change}`, '', `**Why:** ${r.cause}: ${r.reason}.`, '', `**Surface:** \`${repositoryPath(r.surface)}\``].join('\n'),
       }, r.title));
     } catch (e) { unfit.push({ title: r.title, why: `not proposed: ${(e as Error).message}` }); }
   }

@@ -44,8 +44,8 @@ if (args[0] === 'api' && args[1] === 'graphql') { console.log(JSON.stringify({ d
 `, { mode: 0o755 });
 process.env.PATH = `${bin}:${process.env.PATH}`;
 
-const { flowEnded, flowHooks, settleFlowRuns } = await import('../watcher/issues.mts');
-const { appendEvent, readJournal, recordArtifact, reduceRun } = await import('../core/journal.mts');
+const { flowEnded, flowHooks, settleFlowRuns } = await import('../src/issues.mts');
+const { appendEvent, readJournal, recordArtifact, reduceRun } = await import('@cedarloom/flow/journal');
 
 test('flow run settle: a flow run end whose tracker call fails settles its issue on a later poll, with one owner comment', () => {
   const runId = 'flow-settle-7';

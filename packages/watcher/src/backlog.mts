@@ -2,25 +2,27 @@
 // .cedarloom/backlog/; `apply` previews or applies approved actions of a plan (dry-run unless --apply); `propose` records
 // local backlog proposals in $XDG_STATE_HOME/cedarloom/watcher/proposals.jsonl, skipping suppressed fingerprints and creating
 // zero tracker issues.
-// Usage: node watcher/backlog.mts fetch <owner/repo> [--state open|closed|all] [--trusted-only]
-//        node watcher/backlog.mts apply --plan <file> [--apply]
-//        node watcher/backlog.mts propose <file> [--dry-run]
+// Usage: node packages/watcher/src/backlog.mts fetch <owner/repo> [--state open|closed|all] [--trusted-only]
+//        node packages/watcher/src/backlog.mts apply --plan <file> [--apply]
+//        node packages/watcher/src/backlog.mts propose <file> [--dry-run]
 // Exit 0 ok, 1 something was not done (refused ledger, failed or skipped action, rate limit), 2 bad input, 3 other failure.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, chmodSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { resolveConfig } from '../core/config.mts';
-import { gitProgram } from '../core/git.mts';
-import { help } from '../core/help.mts';
-import { hosted, REPO_NAME, runner } from '../core/registry.mts';
-import type { Issue, IssueProvider, Post } from '../providers/tracker/contract.mts';
-import type { Run } from '../providers/tracker/contract.mts';
-import { childEnv, RATE_LIMIT } from '../core/policy.mts';
+import { resolveConfig } from '@cedarloom/config/config';
+import { gitProgram } from '@cedarloom/shared/git';
+import { help } from '@cedarloom/shared/help';
+import { hosted, runner } from '@cedarloom/providers/registry';
+import { REPO_NAME } from '@cedarloom/contracts/names';
+import type { Issue, IssueProvider, Post } from '@cedarloom/contracts/tracker';
+import type { Run } from '@cedarloom/contracts/tracker';
+import { childEnv } from '@cedarloom/shared/child';
+import { RATE_LIMIT } from '@cedarloom/config/policy';
 import { checkProposal, ProposalBadInput, recordProposals, type ProposalInput } from './proposals.mts';
-import { ownImages } from '../core/images.mts';
-import { writeFileAtomic } from '../shared/atomic-write.mts';
+import { ownImages } from '@cedarloom/shared/images';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 
 type Gh = Run;
 type Kind = 'comment' | 'edit' | 'labels' | 'defer' | 'milestone' | 'close' | 'reopen' | 'blocked-by';
@@ -400,7 +402,7 @@ const writers = (repo: string) => {
 const printable = (value: unknown) => JSON.stringify(value, null, 2).replace(/[\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
 function run(argv: string[], cwd: string, print: (s: string) => void): number {
-  const usage = 'usage: node watcher/backlog.mts fetch <owner/repo> [--state open|closed|all] [--trusted-only] | apply --plan <file> [--apply] | propose <file> [--dry-run]';
+  const usage = 'usage: node packages/watcher/src/backlog.mts fetch <owner/repo> [--state open|closed|all] [--trusted-only] | apply --plan <file> [--apply] | propose <file> [--dry-run]';
   let parsed;
   try {
     parsed = parseArgs({

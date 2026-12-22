@@ -1,11 +1,11 @@
 // The Linear issue provider (../contract.mts), over Linear's GraphQL API (https://linear.app/developers/graphql).
 // A repository is a Linear team key (for example ENG); issues are addressed as <TEAM>-<n>.
-import type { Run } from '../contract.mts';
-import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest, UpdatedIssue } from '../contract.mts';
-import { issueMatch, trackerEvents } from '../issue-events.mts';
-import { named, questionReadOf } from '../question-read.mts';
-import { UNKNOWN_EDITOR, type Editor } from '../contract.mts';
-import { firstErrorLine, httpError, httpRunner, json, parseSearch } from '../http.mts';
+import type { Run } from '@cedarloom/contracts/tracker';
+import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest, UpdatedIssue } from '@cedarloom/contracts/tracker';
+import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
+import { named, questionReadOf } from '@cedarloom/providers/tracker/question-read';
+import { UNKNOWN_EDITOR, type Editor } from '@cedarloom/contracts/tracker';
+import { firstErrorLine, httpError, httpRunner, json, parseSearch } from '@cedarloom/providers/tracker/http';
 
 type LinearUser = { displayName?: string | null; name?: string | null; email?: string | null; admin?: boolean | null } | null;
 type LinearState = { id: string; name: string; type: string };

@@ -1,7 +1,7 @@
 // The plain session provider (docs/providers/session.md#the-plain-provider): runs one headless worker per job (`claude -p`, `codex exec` or `agy -p`) in a
 // detached git worktree, with no app of its own.
 // The terminal provider (terminal.mts) shares its worktree setup and cleanup, exported here; the worker's files, processes and
-// containers every provider shares are in worker-files.mts, process.mts (job records), core/process-group.mts and containers.mts.
+// containers every provider shares are in worker-files.mts, process.mts (job records), packages/shared/src/process-group.mts and containers.mts.
 // Usage: node plain.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] [--worktree <path>] --brief-file <path> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--account <id> --accounts-provider <name>] --sandbox none|srt|podman|docker [--worktrees-beside-clone] [--read <folder>]... | regenerate --repo <path> --branch <name> --merge <commit> --spec-file <path> [--worktrees-beside-clone] | status <job> | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>]
 // | continue <job> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--account <id> --accounts-provider <name>] --sandbox none|srt|podman|docker [--brief-file <path>]
 // (run <output file> <cli> <worker> <sandbox> <sandbox job> [<account> <accounts provider>]: the job's own process, which start launches)
@@ -11,34 +11,36 @@ import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync,
 import { devNull, homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { parseArgs } from 'node:util';
-import { executable, hookFreeGit } from '../../core/git.mts';
-import { requireProgram, running, startTime } from '../../core/lock.mts';
-import { claudeDependencyPluginDirs } from '../../core/skills.mts';
-import { stateFolder, userFolder } from '../../core/state.mts';
-import { PROVIDER_ENV } from '../../core/policy.mts';
-import { links, originMatch } from '../../core/registry.mts';
-import { configHome, containerLine, resolveConfig } from '../../core/config.mts';
-import { MAX_STEPS } from '../../core/flow.mts';
-import { ACCOUNT_ID, type AccountProviderName, type WrappedCommand } from '../accounts/contract.mts';
+import { executable, hookFreeGit } from '@cedarloom/shared/git';
+import { requireProgram, running, startTime } from '@cedarloom/shared/lock';
+import { claudeDependencyPluginDirs } from '@cedarloom/shared/skills';
+import { stateFolder, userFolder } from '@cedarloom/shared/state';
+import { PROVIDER_ENV } from '@cedarloom/config/policy';
+import { links, originMatch } from '../registry.mts';
+import { configHome, containerLine, resolveConfig } from '@cedarloom/config/config';
+import { MAX_STEPS } from '@cedarloom/config/flow';
+import { ACCOUNT_ID, type AccountProviderName, type WrappedCommand } from '@cedarloom/contracts/accounts';
 import { CSWAP_ACCOUNT } from '../accounts/cswap.mts';
 import { accountsProvider } from '../accounts/registry.mts';
-import { agent, workerOf, type Worker, type Agent, type WorkerProvider } from '../agent/contract.mts';
-import { hostPlugin } from '../agent/installs.mts';
+import { agent, type WorkerProvider } from '@cedarloom/hosts/agent/contract';
+import { workerOf, type Worker, type Agent } from '@cedarloom/hosts/registry';
+import { hostPlugin } from '@cedarloom/hosts/agent/installs';
 import { DEV_CONFIGS, ENGINE_VARS } from '../sandbox/container.mts';
-import { CONTAINER_SANDBOXES, type SandboxJob, type SandboxProvider, type Tokens } from '../sandbox/contract.mts';
+import { CONTAINER_SANDBOXES, type SandboxJob, type SandboxProvider, type Tokens } from '@cedarloom/contracts/sandbox';
 import { proxyThread, startProxy } from '../sandbox/proxy.mts';
 import { sandbox } from '../sandbox/registry.mts';
 import { removeAppToken, tokenEnv, writeAppToken } from '../sandbox/srt.mts';
 import { apiBase, appSync, mintInChild, normalizeHost } from '../tracker/github/app.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
-import type { Capabilities, RegenerateSpec, SessionLink, Status } from './contract.mts';
-import { groupAlive, othersInGroup, signalGroup } from '../../core/process-group.mts';
+import type { Capabilities, RegenerateSpec, SessionLink, Status } from '@cedarloom/contracts/session';
+import { groupAlive, othersInGroup, signalGroup } from '@cedarloom/shared/process-group';
 import { JOB_ID, readJob, writeJob } from './process.mts';
 import { createdSince, engine, firstLine, jobContainers, removeContainers, stopContainers } from './containers.mts';
 import { git, workerEnv } from './worker-env.mts';
 import { BRIEF, clearRun, EXCLUDED, PROMPT, readBrief, readResult, RESULT, writeBrief, type Result } from './worker-files.mts';
-import { sameRepo } from '../../shared/repository.mts';
+import { sameRepo } from '@cedarloom/shared/repository';
 import { ENV_FILE, pinEnv, quoted, repinEnv } from './pinned-env.mts';
 
 // A worker's job names its agent, the sandbox it runs in and the account it runs on with its accounts provider, where it runs on one;
@@ -560,9 +562,6 @@ function refuseHooksOff(worker: Worker, box = 'none') {
   try { agent(worker.agent).refuseHooksOff?.(); } catch (e) { throw refusal(`refused start: ${(e as Error).message}, then restart the watcher`); }
 }
 
-// This plugin's folder, which a sandboxed or cswap-isolated worker's CLI loads with --plugin-dir.
-const PLUGIN = fileURLToPath(new URL('../../', import.meta.url));
-
 // A sandboxed worker's credentials: its tokens and signing key, held in memory only, and gh with the owner's git identity. Read with
 // them from the user config: the hosts its sandboxDomains adds, the network its sandboxNetwork names, and the real folders a worker
 // writes (workerFolders). app: what run renews a GitHub App's token with, for a workers.tokens.github of the app form.
@@ -614,7 +613,7 @@ function secretFile(path: string) {
 }
 
 // The time one secret command may take, and the time the commands and a GitHub App's mint may take together: the watcher gives a start
-// 120 seconds (watcher/common.mts exec), and its fetch and launch need the rest.
+// 120 seconds (packages/watcher/src/common.mts exec), and its fetch and launch need the rest.
 const COMMAND_MS = 10_000;
 const COMMANDS_MS = 20_000;
 
@@ -912,7 +911,7 @@ export function stageKey(dir: string, key: Buffer) {
   try { writeFileSync(fd, key); } finally { closeSync(fd); }
 }
 
-// The watcher kills a start or continue at 120 s (watcher/common.mts exec). The timed calls of a sandboxed one: the credentials, 20 s
+// The watcher kills a start or continue at 120 s (packages/watcher/src/common.mts exec). The timed calls of a sandboxed one: the credentials, 20 s
 // together (COMMANDS_MS); ssh -G for an SSH origin rewrite, 10 s (COMMAND_MS); srt's version, 10 s; claude --version, VERSION_MS; both claude plugin lists (prepareClaude), PLUGINS_MS together; and the probe, 15 s twice,
 // so 100 s at most. The probe also stops at START_MS from this process's start, so its rollback runs before the kill, with git's own
 // calls in the rest. Under none, which runs none of the others, the Claude calls keep their own timeouts.
@@ -967,14 +966,14 @@ const RUN_VARS = /^(PATH|HOME|USER|LOGNAME|LANG|LC_[A-Z_]+|TERM|TMPDIR|COMPOSE_P
 const PROVIDER_HOSTS = new Set(Object.values(PROVIDER_ENV).flatMap((env) => [env.host, ...(env.extra ?? [])]));
 export const runEnv = (k: string) => RUN_VARS.test(k) || ENGINE_VARS.has(k) || PROVIDER_HOSTS.has(k);
 
-// A Claude Code below the plugin's Claude Code minimum (core/release.json claudeCode, as engines.claude-code of its Claude Code manifest) stalls subagents, and its -p stops before resuming a session of another
+// A Claude Code below the plugin's Claude Code minimum (release.json claudeCode, as engines.claude-code of its Claude Code manifest) stalls subagents, and its -p stops before resuming a session of another
 // account, as the one resume of run may be after an account switch. An unreadable version refuses too.
 function refuseOldClaude(cli: string, worker: Worker, dir: string, ms = 20_000) {
   if (worker.agent !== 'claude') return;
   const version = (text: string) => /(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1).map(Number);
-  const release = JSON.parse(readFileSync(new URL('../../core/release.json', import.meta.url), 'utf8')) as { claudeCode?: unknown };
+  const release = JSON.parse(readFileSync(join(PLUGIN, 'release.json'), 'utf8')) as { claudeCode?: unknown };
   const min = version(String(release.claudeCode ?? ''));
-  if (!min) throw new Error('the plugin\'s core/release.json names no Claude Code minimum in claudeCode');
+  if (!min) throw new Error('the plugin\'s release.json names no Claude Code minimum in claudeCode');
   const probe = spawnSync(cli, ['--version'], { cwd: dir, env: workerEnv(), encoding: 'utf8', timeout: ms, killSignal: 'SIGKILL', windowsHide: true });
   if (probe.error) throw probe.error;
   const have = probe.status === 0 ? version(probe.stdout) : undefined;

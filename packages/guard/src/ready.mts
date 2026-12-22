@@ -1,7 +1,7 @@
 // The issues a call that adds the ready label names (docs/plugins/github.md#the-ready-label), for the guard to decide each at its class
-// (core/ready-label.mts). A repository the call does not show as one plain owner/name, and an issue it does not show as one plain
+// (packages/config/src/ready-label.mts). A repository the call does not show as one plain owner/name, and an issue it does not show as one plain
 // number or issue URL, are unread: the guard counts them as critical and as no repository, whatever else the call says.
-import { optionValues, positionals } from '../../core/guard-calls.mts';
+import { optionValues, positionals } from '@cedarloom/config/guard-calls';
 import { ghRequest, operandsOf, pathParts } from './github.mts';
 
 // repo, n: the repository and issue number, null where unread; created: a new issue; unread: the labels the issue has cannot be read

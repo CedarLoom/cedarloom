@@ -2,8 +2,9 @@
 // bench.suites in turn, of a suite's configurations on one agent, or a scoring batch (score.mts) on one judge agent, on usage room that
 // the signed-in account's next 7-day reset of the run's agent would discard,
 // and a Claude bench run for each Claude model that models.json gains, which waits for such room too. A leftover run never takes room the build workers could use before that reset.
-import { counted, type Burn, type Usage } from '../shared/account-usage.mts';
-import { AGENTS, type Lines, type Agent } from '../providers/agent/contract.mts';
+import { counted, type Burn, type Usage } from '@cedarloom/config/account-usage';
+import { AGENTS, type Agent } from '@cedarloom/hosts/registry';
+import { type Lines } from '@cedarloom/hosts/agent/contract';
 
 // The hours one task run of a bench takes at most: its worker stops after 60 minutes (bench.mts), and its checks run after it.
 const BENCH_RUN_HOURS = 1.5;

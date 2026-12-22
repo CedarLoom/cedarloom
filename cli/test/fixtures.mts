@@ -1,10 +1,10 @@
 // The CLI tests' fixtures: a home with this repository's plugin installed, a faked repository and issue provider, and a faked latest release.
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { stagedSkills } from '../../plugins/cedarloom/test/bundled.mjs';
+import { copyPlugin, stagedSkills } from '../../packages/shared/test/bundled.mts';
 
 const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
@@ -27,18 +27,31 @@ export function setup(user) {
   return { home, file, env, cli: Object.assign(run({}), { env: run }) };
 }
 
-// Points setup's install at a plugin folder whose providers/call.mts answers each repository and issue provider call by
+// A copy of this repository's plugin as version in Codex's cache, since Codex loads no linked version folder, with its packages where a
+// checkout has them; returns its folder.
+export function codexPlugin(codex, version) {
+  const cache = join(codex, 'plugins', 'cache', 'cedarloom'), folder = join(cache, 'cedarloom', version);
+  mkdirSync(join(cache, 'cedarloom'), { recursive: true });
+  const copy = copyPlugin(cache);
+  renameSync(copy, folder);
+  symlinkSync(folder, copy);
+  return folder;
+}
+
+// Points setup's install at a plugin folder whose packages/providers/src/call.mts answers each repository and issue provider call by
 // answer(capability, operation, repo, args, data), data from host.json: a value, an Error as the call's error, undefined as one not
-// faked. It logs each call to calls.log; the rest of the folder links to this repository's plugin. host(data) writes host.json,
+// faked. It logs each call to calls.log; the rest of the checkout links to this one. host(data) writes host.json,
 // calls() reads the log.
 export function fakeHost(home, answer, data = {}) {
-  const plugin = join(home, 'plugin');
-  const own = join(PLUGINS, 'cedarloom');
-  mkdirSync(join(plugin, 'providers'), { recursive: true });
-  for (const entry of readdirSync(own)) if (entry !== 'providers') symlinkSync(join(own, entry), join(plugin, entry));
-  for (const entry of readdirSync(join(own, 'providers'))) if (entry !== 'call.mts') symlinkSync(join(own, 'providers', entry), join(plugin, 'providers', entry));
+  const plugin = join(home, 'host', 'plugins', 'cedarloom');
+  const own = fileURLToPath(new URL('../../packages/', import.meta.url)), packages = join(home, 'host', 'packages');
+  mkdirSync(join(home, 'host', 'plugins'), { recursive: true });
+  symlinkSync(join(PLUGINS, 'cedarloom'), plugin);
+  mkdirSync(join(packages, 'providers', 'src'), { recursive: true });
+  for (const entry of readdirSync(own)) if (entry !== 'providers') symlinkSync(join(own, entry), join(packages, entry));
+  for (const entry of readdirSync(join(own, 'providers', 'src'))) if (entry !== 'call.mts') symlinkSync(join(own, 'providers', 'src', entry), join(packages, 'providers', 'src', entry));
   const file = join(home, 'host.json'), log = join(home, 'calls.log');
-  writeFileSync(join(plugin, 'providers', 'call.mts'), `import { appendFileSync, readFileSync } from 'node:fs';
+  writeFileSync(join(packages, 'providers', 'src', 'call.mts'), `import { appendFileSync, readFileSync } from 'node:fs';
 const [capability, operation] = process.argv.slice(2);
 const data = JSON.parse(readFileSync(${JSON.stringify(file)}, 'utf8'));
 const answer = ${answer.toString()};

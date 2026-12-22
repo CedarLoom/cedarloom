@@ -6,12 +6,12 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { terminalStatus } from '../providers/session/terminal.mts';
-import { pluginList, unmet } from './fake-claude.mjs';
-import { clonedRepo, initRepo } from './git-repo.mjs';
-import { killGroup } from './leftovers.mjs';
+import { terminalStatus } from '../src/session/terminal.mts';
+import { pluginList, unmet } from '../../shared/test/fake-claude.mts';
+import { clonedRepo, initRepo } from '../../shared/test/git-repo.mts';
+import { killGroup } from '../../shared/test/leftovers.mts';
 
-const SCRIPT = fileURLToPath(new URL('../providers/session/terminal.mts', import.meta.url));
+const SCRIPT = fileURLToPath(new URL('../src/session/terminal.mts', import.meta.url));
 
 test('terminal provider: the status follows the result file first, then the recorded worker and the hooks\' state', () => {
   const result = (reason) => ({ pr: null, summary: 's', followUps: [], question: null, reason });

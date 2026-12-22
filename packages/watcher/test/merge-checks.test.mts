@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addedDependencies, linkedManifests, manifestChanges, ownerOnly, unsafe } from '../watcher/merge-checks.mts';
-import { OWNER_ONLY, OWNER_ONLY_NAMES } from '../core/policy.mts';
+import { addedDependencies, linkedManifests, manifestChanges, ownerOnly, unsafe } from '../src/merge-checks.mts';
+import { OWNER_ONLY, OWNER_ONLY_NAMES } from '@cedarloom/config/policy';
 
 // By code point, so that no editor or tool recomposes them: e with acute in one character, the combining acute, the long s, Escape and the line separator.
 const [E_ACUTE, ACUTE, LONG_S, ESC, LINE_SEPARATOR] = [0xe9, 0x301, 0x17f, 0x1b, 0x2028].map((code) => String.fromCodePoint(code));
@@ -28,7 +28,7 @@ test('merge checks: paths are compared as a file system that ignores case and fo
 });
 
 test('merge checks: a file a sensitive path reaches through a link of the base tree, or one that would send it elsewhere, is the owner\'s', () => {
-  const policy = { merge: { ownerOnlyPaths: [...OWNER_ONLY, 'plugins/cedarloom/core'], ownerOnlyNames: OWNER_ONLY_NAMES } };
+  const policy = { merge: { ownerOnlyPaths: [...OWNER_ONLY, 'packages/config/src'], ownerOnlyNames: OWNER_ONLY_NAMES } };
   const tree = Object.entries({
     'cedarloom.json': 'lnk/../cl.json', lnk: 'deep/dir', '.github': 'gh', 'pkg/.claude': '../conf/claude', 'docs/agents/x.md': '../n.md',
     'orca.yaml': 'CONFIG/orca.yaml', '.release-please-manifest.json': `${String.fromCodePoint(0x2025)}/m.json`,
@@ -39,7 +39,7 @@ test('merge checks: a file a sensitive path reaches through a link of the base t
   const others = ['README.md', 'deep/dir/cl.json', 'gh/ISSUE_TEMPLATE/bug.md', 'conf/other.md', 'docs/n.md', 'pkg/notes.md', 'docs/y.md', 'm.json', 'elsewhere/x', 'src/out.ts', 'decoy/notes.md', 'repo/real/mcp.json', 'etc/x'];
   assert.deepEqual(ownerOnly(policy, [...others, ...owners], tree), owners);
   // A tree without links: replacing .github by a link, or a sensitive folder's parent by a file, sends the lookup elsewhere.
-  assert.deepEqual(ownerOnly(policy, ['.github', 'plugins/cedarloom', 'plugins/other.md', 'meta/copilot-instructions.md'], []), ['.github', 'plugins/cedarloom']);
+  assert.deepEqual(ownerOnly(policy, ['.github', 'packages/config', 'packages/other.md', 'meta/copilot-instructions.md'], []), ['.github', 'packages/config']);
 });
 
 test('merge checks: links whose paths fold alike are each followed', () => {

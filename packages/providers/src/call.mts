@@ -9,8 +9,8 @@
 // 2 usage error.
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { help } from '../core/help.mts';
-import type { Hosted } from '../core/registry.mts';
+import { help } from '@cedarloom/shared/help';
+import type { Hosted } from '@cedarloom/contracts/names';
 
 // The operations of each capability the command makes, the reads and the writes apart.
 export const OPERATIONS = {
@@ -29,7 +29,7 @@ const isCall = (c: unknown): c is Call => typeof c === 'object' && c !== null &&
 
 // The answers to calls of operation, in order; a call that fails answers its error and the others still run.
 async function answer(capability: Hosted, operation: string, calls: Call[]): Promise<({ value: unknown } | { error: string })[]> {
-  const [{ resolveConfig }, { hosted, runner }] = await Promise.all([import('../core/config.mts'), import('../core/registry.mts')]);
+  const [{ resolveConfig }, { hosted, runner }] = await Promise.all([import('@cedarloom/config/config'), import('./registry.mts')]);
   const names = new Map<string, Record<Hosted, string>>();
   const run = runner();
   return calls.map(({ repo, args }) => {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { root, advanceFlowRun, startFlowRun, appendEvent, readJournal, watcher, start, built } from './flow-runner-env.mjs';
+import { root, advanceFlowRun, startFlowRun, appendEvent, readJournal, watcher, start, built } from './flow-runner-env.mts';
 
 
 test('flow runner post-diff escalation: a build that changes a sensitive path raises the run to critical, whose security review then runs; one that does not keeps its class', async () => {

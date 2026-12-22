@@ -1,12 +1,12 @@
 // The watcher's ready issues (docs/watcher/start-order.md#ready-issues), without I/O: which issues start a build worker, and the brief each
 // worker gets, with only the issue text whose author trusted(item) accepts.
-import { RISKS, type Risk } from '../core/flow.mts';
-import { UNKNOWN_EDITOR, type Editor, type Post } from '../providers/tracker/contract.mts';
-import { DEVCONTAINER_SCRIPT as SCRIPT } from '../providers/sandbox/registry.mts';
-import { byAgent } from '../core/thread.mts';
-import { ready, startsAfter } from '../shared/issue-text.mts';
-import { SHARED, sourceOf, type Area } from '../shared/order.mts';
-import type { Labels } from '../core/config.mts';
+import { RISKS, type Risk } from '@cedarloom/shared/ranks';
+import { UNKNOWN_EDITOR, type Editor, type Post } from '@cedarloom/contracts/tracker';
+import { DEVCONTAINER_SCRIPT as SCRIPT } from '@cedarloom/providers/sandbox/registry';
+import { byAgent } from '@cedarloom/shared/thread';
+import { ready, startsAfter } from '@cedarloom/shared/issue-text';
+import { SHARED, sourceOf, type Area } from '@cedarloom/shared/order';
+import type { Labels } from '@cedarloom/config/config';
 import { fnmatch } from './watch.mts';
 
 // An open issue with the ready label, the login of whoever last added that label (from its timeline), or null when no event names one,

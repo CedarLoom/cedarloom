@@ -1,8 +1,8 @@
 // Opt-in decision records under docs/decisions/ (CedarLoom/cedarloom#2321, ADR 0013): numbering, group matching across blocked-by links
 // and cl:plan issues, safe git blob reads, ADR rendering, step brief lines, and decision-change checks.
-import type { DecisionTarget } from './config.mts';
-import type { Answer } from '../shared/ranks.mts';
-import type { Risk } from './flow.mts';
+import type { DecisionTarget } from '@cedarloom/config/config';
+import type { Answer } from '@cedarloom/shared/ranks';
+import type { Risk } from '@cedarloom/shared/ranks';
 
 const DECISIONS_DIR = 'docs/decisions';
 export const DECISION_FILE = /^docs\/decisions\/(\d{4})-[a-z0-9][a-z0-9-]*\.md$/;

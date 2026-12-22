@@ -3,9 +3,9 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { gitProgram } from '../core/git.mts';
-import { installSessionProvider } from './ext-provider.mjs';
-import { root, gh, calls, status, advanceFlowRun, flowWorktree, openFlowRuns, RERUN_ASKED, startFlowRun, stopFlowRun, resolveConfig, cycle, ruleHashOf, VERDICTS, flowEnded, watcher, n, clone, start, stateOf, drop, memory, poll, starts, jobs, startedIn, queuedTracker } from './flow-runner-env.mjs';
+import { gitProgram } from '@cedarloom/shared/git';
+import { installSessionProvider } from '../../shared/test/ext-provider.mts';
+import { root, gh, calls, status, advanceFlowRun, flowWorktree, openFlowRuns, RERUN_ASKED, startFlowRun, stopFlowRun, resolveConfig, cycle, ruleHashOf, VERDICTS, flowEnded, watcher, n, clone, start, stateOf, drop, memory, poll, starts, jobs, startedIn, queuedTracker } from './flow-runner-env.mts';
 
 
 test('flow runner parallel: each branch runs at once, a read-only one in a side worktree at the run\'s head, and the side worktrees go with the run', async () => {

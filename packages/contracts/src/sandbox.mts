@@ -10,7 +10,7 @@ export type Command = { file: string; args: string[]; env: NodeJS.ProcessEnv };
 // What a sandbox needs to know of a job, each path absolute on the host: the job folder, the worktree, the clone the job was made from
 // (repo), whose default branch a container sandbox's dev container config comes from, the CedarLoom plugin folder the worker loads (its host's), the folder whose scripts its brief names (scripts: the
 // watcher's own, read only), the install folder of each other plugin the worker loads, more folders and files it reads only, and the host's config home
-// (core/config.mts configHome). domains: the user config's sandboxDomains. port: that of the proxy the runner hosts for the job's open
+// (packages/config/src/config.mts configHome). domains: the user config's sandboxDomains. port: that of the proxy the runner hosts for the job's open
 // network (proxy.mts), when proxied. network: the user config's sandboxNetwork, the engine network a container joins instead of the
 // engine's own. program: the real file of the sandbox's own program, which check found. git: what a sandboxed
 // worker commits and pushes with, none of it a secret: gh, git's credential helper on GitHub, the owner's git identity, and the repository provider with the scheme and host of its clone URLs (origin), the one host the worker pushes to; none under none. It

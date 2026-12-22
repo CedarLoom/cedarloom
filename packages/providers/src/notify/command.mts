@@ -1,9 +1,9 @@
 // The command notify provider: with notify.command in the user config, that program gets each notice as one JSON line on stdin,
 // { "title": "CedarLoom", "body": <the notice> }, so a tool such as Apprise or curl reaches any service with no code per service.
 import { execFile } from 'node:child_process';
-import { isNotifyCommand } from '../../core/config.mts';
-import { watcherEnv } from '../../core/policy.mts';
-import type { NotifyProvider } from './contract.mts';
+import { isNotifyCommand } from '@cedarloom/config/config';
+import { watcherEnv } from '@cedarloom/shared/child';
+import type { NotifyProvider } from '@cedarloom/contracts/notify';
 import { userNotify } from './url.mts';
 
 const WHAT = 'command notification';

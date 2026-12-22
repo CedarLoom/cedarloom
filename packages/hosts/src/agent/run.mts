@@ -1,4 +1,4 @@
-// The command of the agent providers (contract.mts), as providers/session/run.mts is the session providers' command: prints the
+// The command of the agent providers (contract.mts), as packages/providers/src/session/run.mts is the session providers' command: prints the
 // model names an agent lists from its program file.
 // Usage: node run.mts models <codex | antigravity> <program file>   prints the model names the agent lists as one JSON array, and
 //        exits 1 when the list cannot be read or is empty.

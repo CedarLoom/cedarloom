@@ -9,12 +9,12 @@
 // or a failed gh or git call.
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { resolveConfig } from '../../../core/config.mts';
-import { hookFreeGit } from '../../../core/git.mts';
-import { help } from '../../../core/help.mts';
-import { REPO_NAME } from '../../../core/names.mts';
-import { hosted, standalone } from '../../../core/registry.mts';
-import type { ClosingPullRequest } from '../../../providers/tracker/contract.mts';
+import { resolveConfig } from '@cedarloom/config/config';
+import { hookFreeGit } from '@cedarloom/shared/git';
+import { help } from '@cedarloom/shared/help';
+import { REPO_NAME } from '@cedarloom/contracts/names';
+import { hosted, standalone } from '@cedarloom/providers/registry';
+import type { ClosingPullRequest } from '@cedarloom/contracts/tracker';
 
 const ISSUE = new RegExp(`^(${REPO_NAME.source.slice(1, -1)})#([1-9]\\d*)$`);
 // An outside tracker's issue by its key, as Jira's PROJ-12.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseArgs } from 'node:util';
-import { dashValues } from '../shared/dash-values.mts';
+import { dashValues } from '../src/dash-values.mts';
 
 const options = { input: { type: 'string' }, json: { type: 'boolean' } };
 const read = (...args) => parseArgs({ args: dashValues(args, options), options, allowPositionals: true });

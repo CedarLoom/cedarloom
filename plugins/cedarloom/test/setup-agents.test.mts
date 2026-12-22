@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { cswapRoom } from '../providers/accounts/cswap.mts';
+import { cswapRoom } from '@cedarloom/providers/accounts/cswap';
 import { propose } from '../skills/setup/scripts/agents.mts';
 
 const claude = (model, effort) => ({ agent: 'claude', model, effort });

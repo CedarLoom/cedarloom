@@ -1,7 +1,7 @@
 // The plan's measures of one window, as JSON, from the watcher's tasks.jsonl, watcher.log and run journals (docs/monitor.md#kaizen-measures).
 // Reads only; every measure but the window's two times is a number or an object of numbers, 0 where the window holds nothing to measure.
 // --by prints them per UTC day or week, --rows one row per job instead; --repo and --owner narrow either to those repositories.
-// --propose instead records a local fence-prune proposal (watcher/proposals.mts) for each flow point step that ran in the last
+// --propose instead records a local fence-prune proposal (packages/watcher/src/proposals.mts) for each flow point step that ran in the last
 // kaizen.unusedFenceDays days without a hold, and ran before them too; it files no issue.
 // Usage: node kaizen.mts [--since <n>m|h|d | <date>] [--until <n>m|h|d | <date>] [--by day|week | --rows] [--repo <owner/repo>]...
 //        [--owner <owner>]...   (default: the last 7 days)
@@ -10,16 +10,17 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { hookSettings, resolveConfig } from '../core/config.mts';
-import { POINT_NAMES } from '../core/flow.mts';
-import { listRuns } from '../core/journal.mts';
-import { recordProposals, type ProposalInput } from '../watcher/proposals.mts';
-import { holds, readLog } from '../shared/log.mts';
-import { builder } from '../core/grade.mts';
-import { footprintThreshold } from '../watcher/footprint.mts';
-import { continued, firstTry, fold, medians, read, scope, score, since, tasksFile, total, type Task } from '../watcher/tasks.mts';
-import { help } from '../core/help.mts';
-import { sameRepo } from '../shared/repository.mts';
+import { hookSettings, resolveConfig } from '@cedarloom/config/config';
+import { POINT_NAMES } from '@cedarloom/config/flow';
+import { listRuns } from '@cedarloom/flow/journal';
+import { recordProposals, type ProposalInput } from '@cedarloom/watcher/proposals';
+import { holds, readLog } from '@cedarloom/shared/log';
+import { builder } from '@cedarloom/config/grade';
+import { footprintThreshold } from '@cedarloom/watcher/footprint';
+import { continued, firstTry, fold, medians, read, scope, score, since, tasksFile, total } from '@cedarloom/watcher/tasks';
+import { type Task } from '@cedarloom/shared/task-record';
+import { help } from '@cedarloom/shared/help';
+import { sameRepo } from '@cedarloom/shared/repository';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -34,7 +35,7 @@ type Held = ReturnType<typeof holds>;
 
 // A flow point step's verdict in a run journal: its repository, point and step, by its name without its place in the list, when, whether
 // it held and its run time (0 where its run did not record one). merge.before journals each run's verdict; pr.before only each job's last
-// gate run (watcher/run-journal.mts points), so a hold a later run passed is not there; the other points journal no verdict.
+// gate run (packages/watcher/src/run-journal.mts points), so a hold a later run passed is not there; the other points journal no verdict.
 type PointRun = { repo: string; point: string; step: string; at: string; held: boolean; ms: number };
 function pointRuns(): { points: PointRun[]; unreadable: string[] } {
   const { runs, unreadable } = listRuns();

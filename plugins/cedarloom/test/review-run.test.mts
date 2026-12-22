@@ -7,13 +7,13 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { initRepo } from './git-repo.mjs';
+import { initRepo } from '../../../packages/shared/test/git-repo.mts';
 
 const execFileAsync = promisify(execFile);
 
 const script = fileURLToPath(new URL('../skills/workflow/scripts/review.mts', import.meta.url));
 
-const limitFixture = (agent) => fileURLToPath(new URL(`./fixtures/limit/${agent}.jsonl`, import.meta.url));
+const limitFixture = (agent) => fileURLToPath(new URL(`../../../packages/shared/test/fixtures/limit/${agent}.jsonl`, import.meta.url));
 // agy's recorded output, and its error line, when headless it denied the command a reviewer asked for and so gave no review.
 const DENIED = fileURLToPath(new URL('./fixtures/review/antigravity-denied.json', import.meta.url));
 const UNOFFERED = fileURLToPath(new URL('./fixtures/review/antigravity-unoffered.json', import.meta.url));

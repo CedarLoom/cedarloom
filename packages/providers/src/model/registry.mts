@@ -1,6 +1,6 @@
 // The model providers' registry: the routes, the one each open model runs on now, which decides where an API key goes.
 import { alibaba } from './alibaba.mts';
-import type { Env, ModelProvider } from './contract.mts';
+import type { Env, ModelProvider } from '@cedarloom/contracts/model';
 import { deepseek } from './deepseek.mts';
 import { minimax } from './minimax.mts';
 import { mistral } from './mistral.mts';

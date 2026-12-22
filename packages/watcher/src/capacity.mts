@@ -3,12 +3,13 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, statfsSync, statSync } from 'node:fs';
 import { availableParallelism, cpus, freemem, homedir, loadavg, totalmem } from 'node:os';
 import { isAbsolute, join } from 'node:path';
-import { workerTools } from '../providers/session/registry.mts';
-import { burn, nextUsageSamples, parseUsageSamples, snapshotOf, usageNumbers, usageTerms, type Burn, type Candidate, type Usage, type UsageSamples, type UsageTerm } from '../shared/account-usage.mts';
-import type { AccountsConfig } from '../providers/accounts/contract.mts';
-import { readAccounts } from '../core/provider-reads.mts';
-import type { AgentUsage, Lines, Agent } from '../providers/agent/contract.mts';
-import { writeFileAtomic } from '../shared/atomic-write.mts';
+import { workerTools } from '@cedarloom/providers/session/registry';
+import { burn, nextUsageSamples, parseUsageSamples, snapshotOf, usageNumbers, usageTerms, type Burn, type Candidate, type Usage, type UsageSamples, type UsageTerm } from '@cedarloom/config/account-usage';
+import type { AccountsConfig } from '@cedarloom/contracts/accounts';
+import { readAccounts } from '@cedarloom/config/provider-reads';
+import type { AgentUsage, Lines } from '@cedarloom/hosts/agent/contract';
+import type { Agent } from '@cedarloom/hosts/registry';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 const { jobContainers, stopContainers } = workerTools;
 
 // The most workers host.json's maxWorkers may allow, and the clamp of "auto".

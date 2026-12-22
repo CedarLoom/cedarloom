@@ -3,8 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { gitProgram } from '../core/git.mts';
-import { advanceFlowRun, clone, end, pickAt, pickTemplate, resolveConfig, start, startFlowRun } from './flow-runner-env.mjs';
+import { gitProgram } from '@cedarloom/shared/git';
+import { advanceFlowRun, clone, end, pickAt, pickTemplate, resolveConfig, start, startFlowRun } from './flow-runner-env.mts';
 
 // A repository whose main holds the flow template .cedarloom/flows/<id>.flow.json, which its clone has not fetched yet.
 function withProjectFlow(id, gates, link = false) {

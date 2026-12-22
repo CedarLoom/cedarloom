@@ -1,25 +1,26 @@
 // CLI backend for `cedarloom triggers list|events|preview|test|run` (enable/disable mutate config through cli/src/cedarloom.mts write()).
-// Usage: node watcher/triggers-cli.mts list [--json]
-//        node watcher/triggers-cli.mts events [--json]
-//        node watcher/triggers-cli.mts preview <file|-> [--json]
-//        node watcher/triggers-cli.mts test <name> [--json]
-//        node watcher/triggers-cli.mts run <name> [--json]
-//        node watcher/triggers-cli.mts show <name> [--json]
+// Usage: node packages/watcher/src/triggers-cli.mts list [--json]
+//        node packages/watcher/src/triggers-cli.mts events [--json]
+//        node packages/watcher/src/triggers-cli.mts preview <file|-> [--json]
+//        node packages/watcher/src/triggers-cli.mts test <name> [--json]
+//        node packages/watcher/src/triggers-cli.mts run <name> [--json]
+//        node packages/watcher/src/triggers-cli.mts show <name> [--json]
 // Exit 0 ok, 1 unknown trigger, missing repo, unsupported event, a failed read or readyHold refusal, 2 bad input or an invalid draft.
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { originRepo, resolveConfig } from '../core/config.mts';
-import { loadChainById, loadFlowById } from '../core/flows.mts';
-import { listRuns, TRIGGER_NAME } from '../core/journal.mts';
-import { nextDue } from '../core/schedule-time.mts';
-import { hosted, standalone } from '../core/registry.mts';
-import { type EventMatch, TRIGGER_EVENTS, TRIGGER_KINDS, type TriggerEvent } from '../core/trigger-events.mts';
-import { DEFAULT_TRIGGERS, eventSupport, LABEL_TRIGGERS, inActiveHours, type TriggerLayer, type TriggerSpec, validateTrigger, withinRunWindow } from '../core/triggers.mts';
-import type { Candidate } from '../shared/account-usage.mts';
+import { originRepo, resolveConfig } from '@cedarloom/config/config';
+import { loadChainById, loadFlowById } from '@cedarloom/flow/flows';
+import { listRuns } from '@cedarloom/flow/journal';
+import { TRIGGER_NAME } from '@cedarloom/shared/run-files';
+import { nextDue } from '@cedarloom/shared/schedule-time';
+import { hosted, standalone } from '@cedarloom/providers/registry';
+import { type EventMatch, TRIGGER_EVENTS, TRIGGER_KINDS, type TriggerEvent } from '@cedarloom/contracts/trigger-events';
+import { DEFAULT_TRIGGERS, eventSupport, LABEL_TRIGGERS, inActiveHours, type TriggerLayer, type TriggerSpec, validateTrigger, withinRunWindow } from '@cedarloom/config/triggers';
+import type { Candidate } from '@cedarloom/config/account-usage';
 import { mergesSince } from './schedules.mts';
-import { help } from '../core/help.mts';
-import { escaped, printableJson } from '../core/policy.mts';
+import { help } from '@cedarloom/shared/help';
+import { escaped, printableJson } from '@cedarloom/shared/child';
 import { readyHold } from './start-points.mts';
 import { dropUnstarted, startTriggered, triggerCursor } from './trigger-state.mts';
 import { cloneOf, watchEntries } from './common.mts';
@@ -27,7 +28,7 @@ import { newFlowRunId, startFlowRun } from './flow-runner.mts';
 import { flowHooks } from './issues.mts';
 import { backedOff, countFrom, failedRow, runsEnded } from './trigger-runner.mts';
 
-const USAGE = 'usage: node watcher/triggers-cli.mts list|events [--json] | preview <file|-> [--json] | show|test|run <name> [--json]';
+const USAGE = 'usage: node packages/watcher/src/triggers-cli.mts list|events [--json] | preview <file|-> [--json] | show|test|run <name> [--json]';
 
 class BadInput extends Error {}
 

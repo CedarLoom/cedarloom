@@ -1,11 +1,11 @@
-// Synchronous HTTP transport over Run (providers/tracker/contract.mts) for HTTP-based issue providers.
+// Synchronous HTTP transport over Run (packages/contracts/src/tracker.mts) for HTTP-based issue providers.
 // Secrets stay in stdin (input), never in argv; redirect: 'error' keeps credentials from crossing hosts.
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { watcherEnv } from '../../core/child.mts';
-import { keep } from '../../core/policy.mts';
-import type { Run } from './contract.mts';
+import { watcherEnv } from '@cedarloom/shared/child';
+import { keep } from '@cedarloom/config/policy';
+import type { Run } from '@cedarloom/contracts/tracker';
 
 export type HttpResponse = { status: number; headers: Record<string, string>; body: string };
 type Payload = { headers?: Record<string, string>; body?: string };

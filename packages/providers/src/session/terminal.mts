@@ -12,22 +12,22 @@ import { open } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { agent } from '../agent/contract.mts';
-import { configDir } from '../agent/opencode.mts';
+import { agent } from '@cedarloom/hosts/agent/contract';
+import { configDir } from '@cedarloom/hosts/agent/opencode';
 import { accountOf, boxJobOf, capabilitiesAgent, composeProject, credentialsInput, pluginDirs, pluginFolders, pluginsOf, prepareClaude, probe, refusal, removeJob, renewal, runEnv, sandboxOf, stageKey, startJob, stateDir, tokensOf, workerPlugin, wrapped, type WorkerAccount } from './plain.mts';
 import { quoted, repinEnv } from './pinned-env.mts';
 import { git, workerEnv } from './worker-env.mts';
 import { EXCLUDED, PROMPT, readResult, writeBrief, type Result } from './worker-files.mts';
-import { groupAlive, signalGroup } from '../../core/process-group.mts';
+import { groupAlive, signalGroup } from '@cedarloom/shared/process-group';
 import { readJob, writeJob } from './process.mts';
-import type { Command, SandboxJob } from '../sandbox/contract.mts';
+import type { Command, SandboxJob } from '@cedarloom/contracts/sandbox';
 import { startProxy } from '../sandbox/proxy.mts';
 import { sandbox } from '../sandbox/registry.mts';
 import { removeAppToken, writeAppToken } from '../sandbox/srt.mts';
-import type { Worker } from '../agent/contract.mts';
-import type { Capabilities, Status } from './contract.mts';
+import type { Worker } from '@cedarloom/hosts/registry';
+import type { Capabilities, Status } from '@cedarloom/contracts/session';
 import { cleanupMode, readSmall, type Mode } from './salvage.mts';
-import { requireProgram, startTime } from '../../core/lock.mts';
+import { requireProgram, startTime } from '@cedarloom/shared/lock';
 
 // pid and started: the worker's process, which the launch script records before start returns. A sandboxed job's (sandbox, box): its
 // sandbox, the worker, the sandbox job and the command its runner wraps, none of it a secret; its pid is the runner's, which leads the
@@ -42,7 +42,7 @@ const LAUNCH_WAIT = 30_000;
 const jobsDir = () => stateDir('session/terminal');
 // The FIFO in a sandboxed job's folder that start writes the tokens to once its runner opens it.
 const TOKENS = 'tokens';
-// The watcher kills a start at 120 s (watcher/common.mts exec): a sandboxed start's wait ends 95 s after this process began, if not
+// The watcher kills a start at 120 s (packages/watcher/src/common.mts exec): a sandboxed start's wait ends 95 s after this process began, if not
 // sooner, so ending its runner (10 s at most) and its rollback run first. Its runner waits as long for its tokens, then ends.
 const START_LIMIT = 95_000;
 const BEGAN = Date.now() - process.uptime() * 1000;

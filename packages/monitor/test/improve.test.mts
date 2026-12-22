@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { initRepo } from './git-repo.mjs';
+import { initRepo } from '../../shared/test/git-repo.mts';
 
-const IMPROVE = fileURLToPath(new URL('../monitor/improve.mts', import.meta.url));
+const IMPROVE = fileURLToPath(new URL('../src/improve.mts', import.meta.url));
 const WINDOW = { since: '2026-11-01T00:00:00.000Z', until: '2026-11-08T00:00:00.000Z' };
 const FAILURES = {
   window: WINDOW,

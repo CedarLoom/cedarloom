@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { brokenConfig } from './broken-config.mjs';
-import { initRepo } from './git-repo.mjs';
+import { brokenConfig } from '../../../packages/shared/test/broken-config.mts';
+import { initRepo } from '../../../packages/shared/test/git-repo.mts';
 
 const HOOK = fileURLToPath(new URL('../hooks/monitor.mts', import.meta.url));
 

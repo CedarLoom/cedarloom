@@ -6,12 +6,12 @@ import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { runExt as runExtDirect } from '../extensions/ext.mts';
-import { approvedAgentPlugins } from '../extensions/plugins.mts';
-import { manifestErrors } from '../extensions/manifest.mts';
-import { refreshViews, viewData } from '../extensions/views.mts';
+import { runExt as runExtDirect } from '../src/ext.mts';
+import { approvedAgentPlugins } from '../src/plugins.mts';
+import { manifestErrors } from '@cedarloom/contracts/manifest';
+import { refreshViews, viewData } from '../src/views.mts';
 
-const EXT = fileURLToPath(new URL('../extensions/ext.mts', import.meta.url));
+const EXT = fileURLToPath(new URL('../src/ext.mts', import.meta.url));
 
 function git(cwd, ...args) {
   return execFileSync('git', ['-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], {

@@ -4,9 +4,9 @@ import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
 import { devNull } from 'node:os';
 import { join } from 'node:path';
-import { hookFreeGit } from '../core/git.mts';
-import { stateFolder } from '../core/state.mts';
-import { escaped } from '../core/policy.mts';
+import { hookFreeGit } from '@cedarloom/shared/git';
+import { stateFolder } from '@cedarloom/shared/state';
+import { escaped } from '@cedarloom/shared/child';
 
 export const MAX_JSON_FILE_BYTES = 1024 * 1024;
 const MAX_MANIFEST_BYTES = 64 * 1024;
@@ -26,7 +26,7 @@ export function gitStderr(error: unknown): string {
   return escaped(text.trim());
 }
 
-// The lock that every change to the extension store, and every run of a view, holds (extensions/ext.mts, views.mts).
+// The lock that every change to the extension store, and every run of a view, holds (packages/extensions/src/ext.mts, views.mts).
 export const storeLock = (realStore: string) => join(realStore, 'extensions.lock');
 
 // Reads a regular JSON file without following symlinks or blocking on FIFOs, capped at maxBytes. Returns undefined on ENOENT.

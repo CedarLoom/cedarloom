@@ -4,9 +4,9 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { installSessionProvider } from './ext-provider.mjs';
-import { gitAt, initRepo } from './git-repo.mjs';
-import { SPEC } from './spec.mjs';
+import { installSessionProvider } from '../../shared/test/ext-provider.mts';
+import { gitAt, initRepo } from '../../shared/test/git-repo.mts';
+import { SPEC } from '../../shared/test/spec.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-override-'));
@@ -56,10 +56,10 @@ esac
 process.env.PATH = `${bin}:${process.env.PATH}`;
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 
-const { cycle } = await import('../watcher/cedarloom.mts');
-const { logAt } = await import('../watcher/common.mts');
-const { openFlowRuns, stopFlowRun } = await import('../watcher/flow-runner.mts');
-const { gitProgram } = await import('../core/git.mts');
+const { cycle } = await import('../src/cedarloom.mts');
+const { logAt } = await import('../src/common.mts');
+const { openFlowRuns, stopFlowRun } = await import('../src/flow-runner.mts');
+const { gitProgram } = await import('@cedarloom/shared/git');
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 // The log lines of one cycle with no job running, and the issues it started a build worker for.
 const run = () => {
@@ -132,7 +132,7 @@ test('model override: the owner\'s stored override replaces the issue\'s labels,
 
 test('model set: refuses a review below the elevated issue\'s floor and keeps none; takes a build override and clear drops it; choices offer no review below it', () => {
   configure({ host: { maxWorkers: 3 }, repo: {} });
-  const model = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, '..', 'watcher', 'cedarloom.mts'), 'model', ...args], { env: process.env, encoding: 'utf8' });
+  const model = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, '../src/cedarloom.mts'), 'model', ...args], { env: process.env, encoding: 'utf8' });
   const low = model('set', 'o/a#2', 'cli', 'model:review:fast');
   assert.equal(low.status, 2, low.stderr);
   assert.match(low.stderr, /o\/a#2 \(elevated\): review: model:review:fast: .*the floor of review at elevated/);
@@ -150,7 +150,7 @@ test('model set: refuses a review below the elevated issue\'s floor and keeps no
 
 test('model set: a vendor is one of the agents, set beside a model and an effort of its step, and refused with a model it does not serve; choices list the flow\'s steps and the active vendors', () => {
   configure({ host: { maxWorkers: 3, agents: ['claude', 'codex'] }, repo: {} });
-  const model = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, '..', 'watcher', 'cedarloom.mts'), 'model', ...args], { env: process.env, encoding: 'utf8' });
+  const model = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, '../src/cedarloom.mts'), 'model', ...args], { env: process.env, encoding: 'utf8' });
   const { steps, choices, efforts } = JSON.parse(model('choices', 'o/a#2').stdout);
   assert.deepEqual(steps, ['build', 'review', 'verify']);
   assert.deepEqual(efforts['effort:build:high'], { alone: true, vendors: ['claude', 'codex'] });
@@ -167,7 +167,7 @@ test('model set: a vendor is one of the agents, set beside a model and an effort
 
 test('model set and clear: --expect refuses a write when the override changed since it was read, and leaves it as it is', () => {
   configure({ host: { maxWorkers: 3 }, repo: {} });
-  const model = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, '..', 'watcher', 'cedarloom.mts'), 'model', ...args], { env: process.env, encoding: 'utf8' });
+  const model = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, '../src/cedarloom.mts'), 'model', ...args], { env: process.env, encoding: 'utf8' });
   const first = model('set', 'o/a#2', 'app', 'model:build:fast', '--expect', 'none');
   assert.equal(first.status, 0, first.stderr);
   const at = JSON.parse(first.stdout).overrides['o/a#2'].at;

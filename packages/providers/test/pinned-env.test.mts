@@ -1,11 +1,11 @@
-// The pinned environment of a Claude Code worker (providers/session/pinned-env.mts): what a project's settings cannot set for its hooks.
+// The pinned environment of a Claude Code worker (packages/providers/src/session/pinned-env.mts): what a project's settings cannot set for its hooks.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { pinEnv, repinEnv } from '../providers/session/pinned-env.mts';
+import { pinEnv, repinEnv } from '../src/session/pinned-env.mts';
 
 // A repository with a linked worktree, a home folder with user settings, and each given settings file.
 function project(files) {

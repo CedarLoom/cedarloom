@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { hosted, status } from '../core/registry.mts';
-import { forgejoIssues, giteaIssues } from '../providers/tracker/gitea/issues.mts';
+import { hosted } from '@cedarloom/providers/registry';
+import { status } from '@cedarloom/contracts/names';
+import { forgejoIssues, giteaIssues } from '../src/issues.mts';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/gitea', import.meta.url));
 const load = (name) => {

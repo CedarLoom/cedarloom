@@ -9,7 +9,7 @@
 // SessionStart hook's JSON, its context holding the active capability line, the model roles line, the gates line of each risk class and the agent notes: a refused user config or project config is named in one warning and left out, and the other layers apply. On Claude Code it also appends export CEDARLOOM_ACTIVE=1 to CLAUDE_ENV_FILE when set.
 // --capabilities prints the active plugin's version, features, providers and active skills as JSON with zero network or model calls.
 // --agent (claude, codex, antigravity or opencode) names the models the hook's agent runs: a graded role's row on that agent, else its
-// first candidate there, and each reviewer as pickReviewer() picks it; the hook adds that agent's notes (providers/agent/<agent>-notes.md).
+// first candidate there, and each reviewer as pickReviewer() picks it; the hook adds that agent's notes (packages/hosts/src/agent/<agent>-notes.md).
 // --schema prints one JSON Schema of every key of the three layers, with the scopes and effects of each (configSchema).
 import { execFileSync } from 'node:child_process';
 import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync, writeFileSync } from 'node:fs';
@@ -17,32 +17,39 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { gitProgram, hookFreeGit, program } from './git.mts';
-import { escaped } from './child.mts';
-import { OWNER_KIND_NAMES, OWNER_KINDS, type OwnerKind } from './owner-paths.mts';
-import { PROVIDERS } from '../providers/session/contract.mts';
-import { CONTAINER_SANDBOXES, NETWORK, SANDBOXES } from '../providers/sandbox/contract.mts';
-import { EXTENSION_PROVIDER, HOSTED, ID, isExtensionProvider, names, originRepository, parseUrl, refusal, REPO_NAME, status, TRACKER_KEY, type Hosted } from './names.mts';
-import { githubHost, HOST_NAME } from './origins.mts';
+import { gitProgram, hookFreeGit, program } from '@cedarloom/shared/git';
+import { escaped } from '@cedarloom/shared/child';
+import { PLUGIN } from '@cedarloom/shared/plugin-folder';
+import { OWNER_KIND_NAMES, OWNER_KINDS, type OwnerKind } from '@cedarloom/contracts/owner-paths';
+import { PROVIDERS, type GithubApp, type Secret } from '@cedarloom/contracts/session';
+import { CONTAINER_SANDBOXES, NETWORK, SANDBOXES } from '@cedarloom/contracts/sandbox';
+import { EXTENSION_PROVIDER, HOSTED, ID, isExtensionProvider, names, originRepository, parseUrl, refusal, REPO_NAME, status, TRACKER_KEY, type Hosted } from '@cedarloom/contracts/names';
+import { githubHost, HOST_NAME } from '@cedarloom/contracts/origins';
 import { openRoutes, readAccounts } from './provider-reads.mts';
 import { DEFAULT_TRIGGERS, defaultTriggerErrors, defaultTriggers, mergeTriggers, TRIGGERS_SCHEMA, triggerShapeErrors, type TriggerLayer, type TriggerSpec } from './triggers.mts';
 import { RULES, styleBody, withSharedRiskClasses } from './hook-config.mts';
-import { roomOf, urgencyOf, type Usage } from '../shared/account-usage.mts';
-import { fold } from '../shared/fold.mts';
-import { onlyInLowerLevel } from '../shared/model-pick.mts';
-import { AGENT_ACCOUNTS_PROVIDERS, pickAccountsProvider, type AccountProviderName, type AccountsConfig } from '../providers/accounts/contract.mts';
-import { AGENTS, agent, CODEX_EFFORTS, EFFORTS, LOW, MODELS, OPENCODE_MODEL, rank, VENDOR_MODEL, WORKER_MODES, type Agent, type AgentUsage } from '../providers/agent/contract.mts';
-import { CAPS, METRICS, WAIT_HOURS, type Metric } from '../shared/metrics.mts';
+import { roomOf, urgencyOf, type Usage } from './account-usage.mts';
+import { fold } from '@cedarloom/shared/fold';
+import { onlyInLowerLevel } from './model-pick.mts';
+import { AGENT_ACCOUNTS_PROVIDERS, pickAccountsProvider, type AccountProviderName, type AccountsConfig } from '@cedarloom/contracts/accounts';
+import { AGENTS, type Agent } from '@cedarloom/hosts/registry';
+import { agent, type AgentUsage } from '@cedarloom/hosts/agent/contract';
+import { CODEX_EFFORTS } from '@cedarloom/hosts/codex';
+import { EFFORTS, MODELS, rank, WORKER_MODES } from '@cedarloom/hosts/claude';
+import { LOW, VENDOR_MODEL } from '@cedarloom/hosts/host';
+import { OPENCODE_MODEL } from '@cedarloom/hosts/opencode';
+import { CAPS, METRICS, WAIT_HOURS, type Metric } from '@cedarloom/shared/metrics';
 import { HOURS, MERGE_HOURS } from './grade.mts';
-import { LEVELS, type LogLevel } from '../shared/log.mts';
-import { actionsOf, HOST_OPEN, limitsOf, needsHumanOf, PRIORITY, sessionOf, SHARED, type Limits, type Priority, type Watch as Watched } from '../shared/order.mts';
-import { ANSWERS, NEEDS_HUMAN, rankOf, REPO_LEVELS, SIZES, type Answer, type Level, type NeedsHuman } from '../shared/ranks.mts';
+import { LEVELS, type LogLevel } from '@cedarloom/shared/log';
+import { actionsOf, HOST_OPEN, limitsOf, needsHumanOf, PRIORITY, sessionOf, SHARED, type Limits, type Priority, type Watch as Watched } from '@cedarloom/shared/order';
+import { ANSWERS, NEEDS_HUMAN, rankOf, REPO_LEVELS, SIZES, type Answer, type Level, type NeedsHuman } from '@cedarloom/shared/ranks';
 import { mergeSelectRules, SELECT_SCHEMA, type LayeredRule, type SelectLayer } from './flow-select.mts';
-import { globMatcher } from './glob.mts';
-import { AT_NEVER, FLOW, FLOW_RANGES, GATE_FIELDS, issueRisk, looser, MAX_STEPS, MODEL_ROLES, MONITOR_ROLES, POINT_NAMES, POINTS, PROGRAM, RECHECKS, RISKS, POINT_STEP_KINDS, BATCH_RISKS, BUILTIN_TEMPLATES, TEMPLATE_ID, type Batch, type Conflict, type Flow, type MergeStep, type ModelFloor, type PointLayer, type PointStep, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
+import { globMatcher } from '@cedarloom/shared/glob';
+import { AT_NEVER, FLOW, FLOW_RANGES, GATE_FIELDS, issueRisk, looser, MAX_STEPS, MODEL_ROLES, MONITOR_ROLES, POINT_NAMES, POINTS, PROGRAM, POINT_STEP_KINDS, BATCH_RISKS, BUILTIN_TEMPLATES, TEMPLATE_ID, type Batch, type Conflict, type Flow, type MergeStep, type ModelFloor, type PointLayer, type PointStep, type PointName, type Points, type RunStep } from './flow.mts';
+import { RECHECKS, RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { served, skippedNotice } from './skipped-candidates.mts';
-import { configHome, userFolder } from './state.mts';
-import { sameRepo } from '../shared/repository.mts';
+import { configHome, userFolder } from '@cedarloom/shared/state';
+import { sameRepo } from '@cedarloom/shared/repository';
 
 // A role's grade, weakest first: the grade table maps each to a model and effort per agent.
 export const GRADES = ['fast', 'standard', 'frontier'] as const;
@@ -61,9 +68,9 @@ const AGENT_NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravit
 export const defaultModel = (agent: Agent) => `the ${AGENT_NAMES[agent]} default model`;
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 // The plugin's version, the same in every host's bundle (release.json, which the release bumps).
-const PLUGIN_VERSION = (JSON.parse(readFileSync(new URL('release.json', import.meta.url), 'utf8')) as { version: string }).version;
-const SKILLS_DIR = fileURLToPath(new URL('../skills', import.meta.url));
-const AGENT_RUN = fileURLToPath(new URL('../providers/agent/run.mts', import.meta.url));
+const PLUGIN_VERSION = (JSON.parse(readFileSync(join(PLUGIN, 'release.json'), 'utf8')) as { version: string }).version;
+const SKILLS_DIR = join(PLUGIN, 'skills');
+const AGENT_RUN = fileURLToPath(new URL('../../hosts/src/agent/run.mts', import.meta.url));
 // The label of each role by default (docs/watcher/config.md#labels): ready marks an issue a build worker may start, session an item a
 // worker holds, needsHuman one that waits for the owner, decision an issue whose question waits for the owner's answer, triage one
 // filed through the issue template, shape one a shape run may plan and refine, plan one CedarLoom may plan but not start, planAccepted the owner's acceptance of a plan, deferred
@@ -160,7 +167,7 @@ const REPO_KEYS = ['models', 'rules', ...REPO_SETTINGS];
 // An owner section holds a repos section's keys but rules: a local rules file belongs to one repository.
 const OWNER_KEYS = REPO_KEYS.filter((k) => k !== 'rules');
 // The project config holds only these keys; priority, needsHuman, actions and limits, its repository's watcher limits, only there, as the user
-// config's watch entry sets them on this machine. Which layer may set which step at a flow point is POINTS' (core/flow.mts).
+// config's watch entry sets them on this machine. Which layer may set which step at a flow point is POINTS' (packages/config/src/flow.mts).
 const PROJECT_KEYS = ['$schema', 'priority', 'needsHuman', 'actions', 'extensions', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
 // The keys sources names: each feature and each setting, labels by their fields; the model roles carry their own layer.
 const SOURCE_KEYS = [
@@ -193,9 +200,9 @@ const APP_KEYS = Object.keys(APP_THRESHOLDS) as (keyof AppThresholds)[];
 // The agents whose plugin install the cedarloom command runs (pluginAgent), claude by default.
 const PLUGIN_AGENTS = ['claude', 'codex', 'antigravity'];
 // The used percent of an account's 5-hour and weekly windows at which the watcher starts no more workers on it, by default, for each
-// agent with a usage reader (AGENTS of providers/agent/contract.mts).
+// agent with a usage reader (AGENTS of packages/hosts/src/agent/contract.mts).
 const USAGE_LINES = { fiveHour: 90, weekly: 95 };
-// The most workers maxWorkers may allow: HARD_MAX of watcher/capacity.mts.
+// The most workers maxWorkers may allow: HARD_MAX of packages/watcher/src/capacity.mts.
 const MAX_WORKERS = 64;
 // The most open pull requests a maxOpenPullRequests may allow.
 const MAX_OPEN = 1000;
@@ -204,12 +211,10 @@ const NEEDS_OWNER_MAX = 10;
 // The range of each bounded number, which the loader checks and --schema prints: [lowest, highest].
 const RANGE = { ...FLOW_RANGES, unusedFenceDays: [1, 365], sample: [0, 100], gateMinutes: [1, 1440], benchK: [1, 99], daysKept: [0, 365], retainTrials: [0, 1000], usageLine: [1, 100], hours: [1, 168], logDays: [7, 365], maxTokens: [1, Number.MAX_SAFE_INTEGER], positive: [1, Number.MAX_SAFE_INTEGER] } as const;
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
-// The credentials a sandboxed worker gets (providers/session/plain.mts), each named by a file or a command, never given as the secret:
+// The credentials a sandboxed worker gets (packages/providers/src/session/plain.mts), each named by a file or a command, never given as the secret:
 // these, and workers.tokens, the token of each repository and issue provider by its name (TOKEN_PROVIDERS).
 export const SECRETS = ['signingKey', 'claudeToken', 'codexToken', 'antigravityToken'] as const;
 const TOKEN_PROVIDERS = [...new Set(HOSTED.flatMap((c) => names(c)))];
-type Secret = { file: string } | { command: string[] };
-export type GithubApp = { client: string; key: Secret };
 type AppSource = { app: GithubApp };
 type TokenSource = Secret | AppSource;
 const APP_CLIENT = /^Iv[0-9A-Za-z.]{2,64}$/;
@@ -260,7 +265,7 @@ export type EffortRange = { low: string; high: string };
 // against its own quota group of `agy usage`. OpenCode's lists open models, each by its Hugging Face repo id, which a pick runs on the
 // route it finds (rowsOn).
 export type Grades = { [A in Agent]?: Record<Grade, A extends 'opencode' | 'antigravity' ? Row[] : Row> };
-// The OpenCode model of each open model, null where no route takes it now (providers/model/run.mts).
+// The OpenCode model of each open model, null where no route takes it now (packages/providers/src/model/run.mts).
 export type Routes = (models: string[]) => Record<string, string | null>;
 type Layer = 'default' | 'user' | 'owner' | 'local' | 'project';
 // A role named by a grade keeps it beside its candidates, one per agent of the user config's agents. sized: build's candidates for one
@@ -308,7 +313,7 @@ type Resolved = {
   // Opt-in decision records: target "off" (default) or "repo" (docs/decisions/).
   decisions: { target: DecisionTarget };
   sensitivePaths: string[];
-  // The built-in owner-only list's allow and block paths by kind, added up over the layers (core/owner-paths.mts).
+  // The built-in owner-only list's allow and block paths by kind, added up over the layers (packages/contracts/src/owner-paths.mts).
   ownerPaths: OwnerPaths;
   // Path globs of the files a conflict follow-up regenerates without an agent, besides the built-in generated files.
   generated: string[];
@@ -316,12 +321,12 @@ type Resolved = {
   // The review bots whose threads and texts the watcher's follow-ups fix, and whether they do at each risk class of a pull request.
   reviewBots: { logins: string[]; fix: Record<Risk, boolean> };
   dispatchWorkflows: string[];
-  // The review gates per risk class and the follow-up cap (core/flow.mts), field by field from the last layer that sets it; the steps
+  // The review gates per risk class and the follow-up cap (packages/config/src/flow.mts), field by field from the last layer that sets it; the steps
   // of each point, each with its layer: gate.before's from every layer in order, followUp.conflict's from the project config alone.
   flow: Flow;
-  // The repository and issue providers of the repository (core/names.mts), each from the last layer that sets it, else github.
+  // The repository and issue providers of the repository (packages/contracts/src/names.mts), each from the last layer that sets it, else github.
   providers: Record<Hosted, string>;
-  // providers.issueMap: each key of an outside tracker with its issue provider (core/names.mts) and the watched repository its
+  // providers.issueMap: each key of an outside tracker with its issue provider (packages/contracts/src/names.mts) and the watched repository its
   // issues build in, as the last layer that sets a key gives the map; none by default.
   issueMap: Record<string, TrackerEntry>;
   // The capabilities whose provider is experimental, untested against a live account.
@@ -335,7 +340,7 @@ type Resolved = {
   pluginAgent: string;
   accounts: Record<Agent, { provider: AccountProviderName; layer: 'user' | 'default' }>;
   usage: { lines: Record<Agent, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> };
-  // The usage metrics whose caps stop a watcher's job (shared/metrics.mts), each switched on or off, waits, the hours of waits
+  // The usage metrics whose caps stop a watcher's job (packages/shared/src/metrics.mts), each switched on or off, waits, the hours of waits
   // after which the watcher sets a job aside (false: never), and progress, whether a worker without progress stalls.
   caps: Record<Metric, boolean> & { waits: number | false; progress: boolean };
   maxWorkers: number | 'auto';
@@ -1023,7 +1028,7 @@ export type OwnerPaths = Record<OwnerKind, { allow: string[]; block: string[] }>
 // The actions a needsHuman level answers for (docs/watcher/config.md#needs-human). Each is judged at the risk class of its check: questions
 // (worker defaults at the class their level lets a worker decide; the retry of a failed build worker at routine; every other stop at
 // critical), merge (a high-grade merge and merge.before holds, critical), sensitivePaths (critical), the six kinds of the built-in owner-only list (ciPaths, hookPaths,
-// gatePaths, trustPaths, providerPaths and supplyChainPaths, core/owner-paths.mts: critical, asked at every built-in level), closes (as completed on passing
+// gatePaths, trustPaths, providerPaths and supplyChainPaths, packages/contracts/src/owner-paths.mts: critical, asked at every built-in level), closes (as completed on passing
 // checks, critical), removals (the guard, critical), cappedStop (routine without a red check, critical with one), release (the guard's
 // releases and tags and the watcher's merge of a release pull request, critical, asked at every built-in level), dispatch (the guard's workflow and pipeline runs outside dispatchWorkflows, critical), dependencies (a
 // merge that adds a package.json dependency, critical), configEdits (the guard's cedarloom config set of a key that is no owner
@@ -1698,7 +1703,7 @@ export function localRules(repo: () => string | undefined, env: Env = process.en
 function instructionLayers(features: Features, env: Env, repo: string | undefined): { name: string; file: string; error?: string }[] {
   if (!features.rules) return [];
   const extra = ([['organization', organizationRules(env)], ['local', localRules(() => repo, env)]] as const).filter(([, layer]) => layer);
-  return [{ name: 'working rules', file: fileURLToPath(RULES) }, ...extra.map(([name, layer]) => ({ name, file: layer!.file, ...('error' in layer! ? { error: layer.error } : {}) }))];
+  return [{ name: 'working rules', file: RULES }, ...extra.map(([name, layer]) => ({ name, file: layer!.file, ...('error' in layer! ? { error: layer.error } : {}) }))];
 }
 
 // The layers in order; a file that does not exist is left out, and so are the user config without env, the local section
@@ -1779,7 +1784,7 @@ function skippedIn(user: Record<string, unknown>, modelServers: Record<string, s
 }
 
 const firstClaude = (list: Candidate[]) => list.find((c) => c.agent === 'claude');
-// The floor of each model role a project flow template's step may run on (core/flow.mts verifyProjectModels): the role's strongest Claude
+// The floor of each model role a project flow template's step may run on (packages/config/src/flow.mts verifyProjectModels): the role's strongest Claude
 // candidate over the risk classes, a review role's over its reviewers, as a template's step runs in every class. A role with no Claude
 // candidate has none.
 export function modelFloors(models: Resolved['models']): ModelFloor {
@@ -2484,7 +2489,7 @@ export function configFacts(result: Facts, agent: Agent, usage: Usage): string {
     ? `${r.grade ? `${r.grade}: ` : ''}${r.candidates.map((c) => `${described(c)} ${c.run && c.agent !== agent ? `by run line \`${c.run.join(' ')}\`` : 'as review agent'}`).join(' or ')}`
     : `${commandLabel(r)} by run line \`${r.run}\``);
   return [
-    'Config facts, from the user config and the default branch\'s `cedarloom.json`; `node <workflow skill folder>/../../core/config.mts . --get <key>` prints any other value:',
+    'Config facts, from the user config and the default branch\'s `cedarloom.json`; `node <workflow skill folder>/../../hooks/config.mts . --get <key>` prints any other value:',
     `- ${modelLine(result, agent, read)}`,
     `- ${gatesLine(result.flow)}`,
     ...result.models.review.map((r) => `- Reviewer ${reviewer(r)}`),
@@ -2519,7 +2524,7 @@ function leftOut(project: string, env: Env = process.env): { result: Resolved; w
   }
 }
 
-// The owner's labels by role, folded (shared/fold.mts): each name the defaults, the user config or any of its owners and repos sections give the
+// The owner's labels by role, folded (packages/shared/src/fold.mts): each name the defaults, the user config or any of its owners and repos sections give the
 // role, so a session cannot add one in any repository whatever folder it runs in.
 // model, effort and vendor hold prefixes: any label <prefix>:<value> is the owner's (overrideLabel). risk holds prefixes too: a label
 // <prefix>:<class> sets a task's risk class (riskLabel), so a session may add only <prefix>:critical, which lowers nothing, and remove none.
@@ -2749,7 +2754,7 @@ function main() {
     const envWarning = name === 'claude' ? writeClaudeEnv(process.env) : undefined;
     const roles = modelLine(result, name as Agent);
     // The agent notes: what differs per agent, which the shared rules, skills and agents leave out.
-    const notes = readFileSync(fileURLToPath(new URL(`../providers/agent/${name}-notes.md`, import.meta.url)), 'utf8').trim();
+    const notes = readFileSync(fileURLToPath(new URL(`../../hosts/src/agent/${name}-notes.md`, import.meta.url)), 'utf8').trim();
     const additionalContext = [...warnings.map(({ layer }) => `CedarLoom config: the ${layer} config was refused and left out.`), activeLine(result), roles, gatesLine(result.flow), notes].join('\n');
     const messages = [...warnings.map(({ shown }) => shown), ...(envWarning ? [envWarning] : []), ...result.errors.map((e) => `CedarLoom config: ${e}`), ...(result.ignored.length ? [ignoredLine(result)] : [])];
     return console.log(JSON.stringify({ ...(messages.length ? { systemMessage: messages.join('\n') } : {}), hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
@@ -2925,8 +2930,8 @@ const EFFECTS: Record<string, Effect[]> = {
 };
 // The settings only the owner changes, as dotted paths: what CedarLoom may do without the owner, what it spends, whose work it takes and
 // what steers its sessions; EFFECTS's keys but models, monitor, rules (a rules file only adds instructions) and the flows a session picks. The guard refuses a session's cedarloom
-// config set of one, or of a key above one, in the user, owner and local scopes (hooks/guard/guard-core.mts); a project config, a file
-// the owner merges unless actions.trustPaths passes it (core/owner-paths.mts), may change them only through a pull request. The watcher notes each change.
+// config set of one, or of a key above one, in the user, owner and local scopes (packages/guard/src/guard-core.mts); a project config, a file
+// the owner merges unless actions.trustPaths passes it (packages/contracts/src/owner-paths.mts), may change them only through a pull request. The watcher notes each change.
 export const OWNER_SETTINGS = ['needsHuman', 'levels', 'actions', 'merge', 'mergeHours', 'trustedAuthors', 'reviewBots', 'resumeOnReply', 'stacks', 'sensitivePaths', 'generated', 'ownerPaths', 'dispatchWorkflows', 'reviewFindings', 'labels', 'providers', 'agents', 'session', 'extensions', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'workers', 'notify', 'caps', 'usage', 'watch', 'features.guard', 'features.rules', 'features.kaizen', 'flow.gates', 'flow.points'];
 const OWNER_PATHS = OWNER_SETTINGS.map((s) => s.split('.'));
 // A path below a repos or owners entry, from its first repository-level key: a repository name may hold dots.
@@ -3071,7 +3076,7 @@ export function configSchema(): Schema {
         }, 'The merge step\'s points.'),
         review: fields(Object.fromEntries((['before', 'findings'] as const).map((point) => [point, { type: 'array', maxItems: MAX_STEPS, items: { ...fields({ run: { type: 'array', minItems: 1, prefixItems: [pattern(PROGRAM, 'A program\'s name on PATH.')], items: { type: 'string' }, description: 'The program and its arguments, which reads the review as JSON on stdin and prints its verdict.' }, ext: pattern(EXTENSION_PROVIDER, 'An approved extension\'s check, <extension id>/<check>.') }, 'A run or ext step.'), oneOf: [{ required: ['run'] }, { required: ['ext'] }] }, description: point === 'before' ? `Checks review.mts before runs before the reviewers, whose text goes to them as context; each stops after ${POINTS['review.before'].timeout / 60} minutes. One that fails is a warning, and stops the review of a critical change.` : `Checks review.mts findings runs after the reviewers, which may raise a finding to Important or Blocking, never lower one; each stops after ${POINTS['review.findings'].timeout / 60} minutes. One that fails is a warning, and fails the call for a critical change.` }])), 'The review step\'s points.'),
         pr: fields({ before: { type: 'array', maxItems: MAX_STEPS, items: { ...fields({ run: { type: 'array', minItems: 1, prefixItems: [pattern(PROGRAM, 'A program\'s name on PATH.')], items: { type: 'string' }, description: 'The program and its arguments, which reads the branch as JSON on stdin and prints its verdict.' }, ext: pattern(EXTENSION_PROVIDER, 'An approved extension\'s check, <extension id>/<check>.') }, 'A run or ext step.'), oneOf: [{ required: ['run'] }, { required: ['ext'] }] }, description: `Checks gate.mts runs after the gate passed, on the committed head; each stops after ${POINTS['pr.before'].timeout / 60} minutes. One that does not pass fails the gate, so the session opens no pull request.` } }, 'The pull request step\'s points.'),
-      }, 'Steps at the flow\'s hook points (core/flow.mts POINTS); followUp.conflict is the project config\'s alone.'),
+      }, 'Steps at the flow\'s hook points (packages/config/src/flow.mts POINTS); followUp.conflict is the project config\'s alone.'),
     }, 'The review gates per risk class, the follow-up cap and the hook points\' steps; a project config may only tighten the gates and add steps.'),
     alerts: fields({
       enabled: bool('false keeps the watcher from reading the repository\'s security alerts.', d.alerts.enabled),
@@ -3182,7 +3187,8 @@ export function configSchema(): Schema {
 
 // Compared as real paths, so the command line also runs through a symlinked folder.
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain()) {
+/** The loader's command line, over this process's arguments. */
+export function runCommand() {
   try {
     main();
   } catch (error) {
@@ -3191,3 +3197,4 @@ if (isMain()) {
     process.exitCode = 1;
   }
 }
+if (isMain()) runCommand();

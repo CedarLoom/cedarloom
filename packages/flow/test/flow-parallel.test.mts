@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { FlowValidationError } from '../core/flow.mts';
-import { executeFlow, WorkerLimiter } from '../core/flow-exec.mts';
+import { FlowValidationError } from '@cedarloom/config/flow';
+import { executeFlow, WorkerLimiter } from '../src/flow-exec.mts';
 
 function deferred() {
   let resolve;

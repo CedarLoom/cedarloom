@@ -23,9 +23,9 @@ esac
 `, { mode: 0o755 });
 process.env.PATH = `${bin}${delimiter}${process.env.PATH}`;
 
-const { mergedAtNever } = await import('../watcher/poll.mts');
-const { defaulted } = await import('../watcher/ends.mts');
-const { readChoices, rowOfTaken } = await import('../watcher/choices.mts');
+const { mergedAtNever } = await import('../src/poll.mts');
+const { defaulted } = await import('../src/ends.mts');
+const { readChoices, rowOfTaken } = await import('../src/choices.mts');
 
 // The lines choices.jsonl holds, each without its time.
 const lines = () => readChoices(file).map(({ at, ...line }) => {

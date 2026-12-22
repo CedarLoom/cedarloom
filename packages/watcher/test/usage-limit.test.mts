@@ -6,18 +6,19 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { agent, workerOf } from '../providers/agent/contract.mts';
-import { heldBy, resetOf, routed, snapshotOf, unpaused } from '../shared/account-usage.mts';
-import { accountsReport } from '../watcher/accounts-report.mts';
-import { codexHome } from './codex-home.mjs';
-import { pluginList } from './fake-claude.mjs';
-import { initRepo } from './git-repo.mjs';
+import { agent } from '@cedarloom/hosts/agent/contract';
+import { workerOf } from '@cedarloom/hosts/registry';
+import { heldBy, resetOf, routed, snapshotOf, unpaused } from '@cedarloom/config/account-usage';
+import { accountsReport } from '../src/accounts-report.mts';
+import { codexHome } from '../../shared/test/codex-home.mts';
+import { pluginList } from '../../shared/test/fake-claude.mts';
+import { initRepo } from '../../shared/test/git-repo.mts';
 
 // Each agent's output of a run that stopped at its usage limit, as the plain provider keeps it in output.jsonl. Reconstructed from each
 // agent's source and docs (Codex: codex-rs/protocol/src/error.rs; Claude Code: its error texts; Antigravity: Gemini CLI's JSON error;
 // OpenCode: packages/core/src/session/to-session-error.ts),
 // not captured from a live run.
-const fixture = (agent) => readFileSync(fileURLToPath(new URL(`./fixtures/limit/${agent}.jsonl`, import.meta.url)), 'utf8');
+const fixture = (agent) => readFileSync(fileURLToPath(new URL(`../../shared/test/fixtures/limit/${agent}.jsonl`, import.meta.url)), 'utf8');
 // Local times, as the agents print them.
 const at = new Date(2026, 11, 3, 13, 0).getTime();
 const two = new Date(2026, 11, 3, 14, 0).getTime();
@@ -124,7 +125,7 @@ const report = (samples, config) => {
   if (samples) writeFileSync(join(watcher, 'usage-samples.json'), JSON.stringify(samples));
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify(config));
-  const script = fileURLToPath(new URL('../watcher/usage-report.mts', import.meta.url));
+  const script = fileURLToPath(new URL('../src/usage-report.mts', import.meta.url));
   return spawnSync(process.execPath, [script], { cwd: root, env: { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
 };
 
@@ -216,7 +217,7 @@ test('plain provider: a run at its usage limit reports limit, and continue runs 
   writeFileSync(limit, fixture('claude'));
   for (const cli of ['claude', 'codex']) writeFileSync(join(bin, cli), FAKE(limit), { mode: 0o755 });
   const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME: codexHome() };
-  const script = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
+  const script = fileURLToPath(new URL('../../providers/src/session/plain.mts', import.meta.url));
   const provider = (...args) => spawnSync(process.execPath, [script, ...args], { env, encoding: 'utf8' });
   const ended = async (job) => {
     for (let i = 0; i < 100; i++) {

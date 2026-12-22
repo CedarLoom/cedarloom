@@ -1,14 +1,14 @@
 // The Gitea and Forgejo repository provider (../contract.mts), over the shared REST API v1 (/api/v1).
 // One implementation serves both names: `gitea` (GITEA_HOST default gitea.com, GITEA_TOKEN) and `forgejo` (FORGEJO_HOST default
 // codeberg.org, FORGEJO_TOKEN). Experimental: tested against documented Gitea/Forgejo REST API v1 responses in test/fixtures/gitea/.
-import { gitProgram, hookFreeGit } from '../../../core/git.mts';
-import { GITEA_PART, giteaBase, giteaOrigin, giteaVars, isGiteaName, type GiteaFlavor } from '../../../core/origins.mts';
-import { AGENT_LINE } from '../../../core/thread.mts';
-import { after } from '../../../core/trigger-events.mts';
-import { httpError, httpRunner, isNotFound, json, nextLink, text as httpText } from '../http.mts';
-import type { AlertKind, Check, CheckState, CiRun, ComparedFile, DefaultBranch, ListedPullRequest, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run, RunJob, Thread } from '../contract.mts';
-import { mayBeNamed, noRules } from '../contract.mts';
-import { PER_POLL, type PullEventItem, repositoryEvents } from '../repository-events.mts';
+import { gitProgram, hookFreeGit } from '@cedarloom/shared/git';
+import { GITEA_PART, giteaBase, giteaOrigin, giteaVars, isGiteaName, type GiteaFlavor } from '@cedarloom/contracts/origins';
+import { AGENT_LINE } from '@cedarloom/shared/thread';
+import { after } from '@cedarloom/contracts/trigger-events';
+import { httpError, httpRunner, isNotFound, json, nextLink, text as httpText } from '@cedarloom/providers/tracker/http';
+import type { AlertKind, Check, CheckState, CiRun, ComparedFile, DefaultBranch, ListedPullRequest, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run, RunJob, Thread } from '@cedarloom/contracts/tracker';
+import { mayBeNamed, noRules } from '@cedarloom/contracts/tracker';
+import { PER_POLL, type PullEventItem, repositoryEvents } from '@cedarloom/providers/tracker/repository-events';
 
 
 type GtUser = { id?: number; login: string; is_admin?: boolean } | null;
@@ -254,7 +254,7 @@ const decodeBase64 = (content: string | undefined): string =>
 const isBotLogin = (login: string | null | undefined): boolean =>
   Boolean(login && /\[bot\]$|^gitea-actions$|^forgejo-actions$/i.test(login));
 
-// Resolves the current checkout's origin repository using hookFreeGit without importing core/config.mts.
+// Resolves the current checkout's origin repository using hookFreeGit without importing packages/config/src/config.mts.
 function originFromCwd(links: RepositoryLinks): string {
   const git = gitProgram();
   if (!git) throw new Error('git is not on PATH to resolve the current repository');

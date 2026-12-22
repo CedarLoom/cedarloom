@@ -1,17 +1,17 @@
-// The flow.points.merge.before steps of a pull request (core/flow.mts POINTS, docs/watcher/follow-ups.md#merge): run after the watcher's
-// built-in merge checks and before its merge, each through core/point-step.mts. Each verdict is a verdict.recorded event in the run
+// The flow.points.merge.before steps of a pull request (packages/config/src/flow.mts POINTS, docs/watcher/follow-ups.md#merge): run after the watcher's
+// built-in merge checks and before its merge, each through packages/flow/src/point-step.mts. Each verdict is a verdict.recorded event in the run
 // journal of the pull request's merge checks (mergeRun), bound to the head's tree, the base's tip and the hash of the steps with the commit
 // each extension is approved at and its settings, under the step's place and name: a pass or a hold is reused until one of them changes; a step with no verdict (a crash, a timeout, an
 // unapproved extension) holds, is not recorded and runs again.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { devNull, tmpdir } from 'node:os';
-import { gitProgram, hookFreeGit } from '../core/git.mts';
-import { approvalOf } from '../extensions/verify.mts';
-import { childEnv } from '../core/policy.mts';
-import { appendEvent, readJournal, reduceRun } from '../core/journal.mts';
-import type { MergeStep } from '../core/flow.mts';
-import { runStep, stepName } from '../core/point-step.mts';
+import { gitProgram, hookFreeGit } from '@cedarloom/shared/git';
+import { approvalOf } from '@cedarloom/extensions/verify';
+import { childEnv } from '@cedarloom/shared/child';
+import { appendEvent, readJournal, reduceRun } from '@cedarloom/flow/journal';
+import type { MergeStep } from '@cedarloom/config/flow';
+import { runStep, stepName } from '@cedarloom/flow/point-step';
 import { TEMPLATE } from './run-journal.mts';
 
 const POINT = 'merge.before';

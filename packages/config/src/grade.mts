@@ -3,8 +3,8 @@
 // its build ran as critical work, and the revert rate of the agent that built it. Pure: the watcher
 // reads the inputs, and the config loader and text.mts read its forms. A sensitive path (policy.mts OWNER_ONLY), so that no pull
 // request lowers its own grade.
-import { MERGE_GRADES, rankOf } from '../shared/ranks.mts';
-import type { Task } from '../shared/task-record.mts';
+import { MERGE_GRADES, rankOf } from '@cedarloom/shared/ranks';
+import type { Task } from '@cedarloom/shared/task-record';
 
 type Grade = (typeof MERGE_GRADES)[number];
 const highest = (grades: Grade[]): Grade => MERGE_GRADES[Math.max(0, ...grades.map((g) => rankOf(g, MERGE_GRADES)))] ?? 'high';
@@ -74,7 +74,7 @@ export function mergeRisk(body: string): { grade: Grade; lines: string[] } | { p
   return { grade: highest(grades), lines: section };
 }
 
-// The Risk mentions of an issue body, as `Risk: <class>` and also in Markdown emphasis (as issueRisk in core/flow.mts reads them):
+// The Risk mentions of an issue body, as `Risk: <class>` and also in Markdown emphasis (as issueRisk in packages/config/src/flow.mts reads them):
 // the highest class, as a grade; null for none.
 const RISK = /\bRisk\W{0,6}(routine|elevated|critical)\b/gi;
 const CLASS: Record<string, Grade> = { routine: 'low', elevated: 'medium', critical: 'high' };

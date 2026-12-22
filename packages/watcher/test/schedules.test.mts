@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { LABELS } from '../core/config.mts';
-import { fileRunPlan, issueChange, mergesSince } from '../watcher/schedules.mts';
+import { LABELS } from '@cedarloom/config/config';
+import { fileRunPlan, issueChange, mergesSince } from '../src/schedules.mts';
 
 test('schedules: the merge count leaves out an app\'s commits and counts down to the stored head', () => {
   const history = [{ oid: 'c', bot: false }, { oid: 'b', bot: true }, { oid: 'a', bot: false }, { oid: 'z', bot: false }];

@@ -21,45 +21,46 @@
 //        node bench.mts report [<suite>] [--since <n>m|h|d | <date>] [--latest]
 import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { writeFileAtomic } from '../shared/atomic-write.mts';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { appendFileSync, closeSync, existsSync, constants, fstatSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { runGroup, runGroupLine } from '../core/process-group.mts';
-import { accountHash } from '../monitor/account.mts';
-import { runChild, type Judge } from '../monitor/score.mts';
-import type { Candidate } from '../watcher/judges.mts';
-import { agent, runs, workerOf, type Worker, type Agent } from '../providers/agent/contract.mts';
-import { approvedAgentPlugins } from '../extensions/plugins.mts';
-import { CEDARLOOM, composeProject, INLINE, refuseFallback, unloaded, workerSettings } from '../providers/session/plain.mts';
-import { git, workerEnv } from '../providers/session/worker-env.mts';
-import { ENV_FILE, pinEnv } from '../providers/session/pinned-env.mts';
-import { REPO_NAME } from '../core/names.mts';
-import { hosted, runner } from '../core/registry.mts';
-import type { SolvedIssue } from '../providers/tracker/contract.mts';
-import { hookFreeGit } from '../core/git.mts';
-import { escaped } from '../core/child.mts';
-import { ENTRY } from '../watcher/queue.mts';
-import { riskClass } from '../watcher/watch.mts';
-import { firstTry, fold, median, medians, read, score, since as sinceOf, tasksFile } from '../watcher/tasks.mts';
-import { configHome, GRADES, type Grade, type Grades, hookSettings, originRepo, plainFile, projectFolder, resolveConfig, rowsOn, type Routes, SUITE_NAME } from '../core/config.mts';
-import { openRoutes } from '../core/provider-reads.mts';
-import { redact } from '../core/redact.mts';
-import { RISKS, type Risk } from '../core/flow.mts';
-import { advanceFlowRun, flowWorktree, type FlowHooks, localSteps, startFlowRun } from '../watcher/flow-runner.mts';
-import { readResult } from '../providers/session/worker-files.mts';
-import type { Status } from '../providers/session/contract.mts';
-import { stateFolder } from '../core/state.mts';
-import { benchLines, changes, clears, currentModel, flowRefusal, isObject, labelOf, MARGIN, MODEL_ID, modelLabel, report, reportByRisk, rowOf, rowsOf, SCORERS, SIGN_TASKS, spent, text, VERSION, type Configuration, type Reviewer, type Run, type Scorer, type Tokens, type Variant } from '../watcher/bench-lines.mts';
-import { reap } from '../core/leftovers.mts';
-import { requireProgram, withLockAsync } from '../core/lock.mts';
-import { CHECK, doneItems, size } from '../shared/issue-text.mts';
+import { runGroup, runGroupLine } from '@cedarloom/shared/process-group';
+import { accountHash } from '@cedarloom/monitor/account';
+import { runChild, type Judge } from '@cedarloom/monitor/score';
+import type { Candidate } from '@cedarloom/watcher/judges';
+import { agent } from '@cedarloom/hosts/agent/contract';
+import { runs, workerOf, type Worker, type Agent } from '@cedarloom/hosts/registry';
+import { approvedAgentPlugins } from '@cedarloom/extensions/plugins';
+import { CEDARLOOM, composeProject, INLINE, refuseFallback, unloaded, workerSettings } from '@cedarloom/providers/session/plain';
+import { git, workerEnv } from '@cedarloom/providers/session/worker-env';
+import { ENV_FILE, pinEnv } from '@cedarloom/providers/session/pinned-env';
+import { REPO_NAME } from '@cedarloom/contracts/names';
+import { hosted, runner } from '@cedarloom/providers/registry';
+import type { SolvedIssue } from '@cedarloom/contracts/tracker';
+import { hookFreeGit } from '@cedarloom/shared/git';
+import { escaped } from '@cedarloom/shared/child';
+import { ENTRY } from '@cedarloom/watcher/queue';
+import { riskClass } from '@cedarloom/watcher/watch';
+import { firstTry, fold, median, medians, read, score, since as sinceOf, tasksFile } from '@cedarloom/watcher/tasks';
+import { configHome, GRADES, type Grade, type Grades, hookSettings, originRepo, plainFile, projectFolder, resolveConfig, rowsOn, type Routes, SUITE_NAME } from '@cedarloom/config/config';
+import { openRoutes } from '@cedarloom/config/provider-reads';
+import { redact } from '@cedarloom/shared/redact';
+import { RISKS, type Risk } from '@cedarloom/shared/ranks';
+import { advanceFlowRun, flowWorktree, type FlowHooks, localSteps, startFlowRun } from '@cedarloom/watcher/flow-runner';
+import { readResult } from '@cedarloom/providers/session/worker-files';
+import type { Status } from '@cedarloom/contracts/session';
+import { stateFolder } from '@cedarloom/shared/state';
+import { benchLines, changes, clears, currentModel, flowRefusal, isObject, labelOf, MARGIN, MODEL_ID, modelLabel, report, reportByRisk, rowOf, rowsOf, SCORERS, SIGN_TASKS, spent, text, VERSION, type Configuration, type Reviewer, type Run, type Scorer, type Tokens, type Variant } from '@cedarloom/watcher/bench-lines';
+import { reap } from '@cedarloom/shared/leftovers';
+import { requireProgram, withLockAsync } from '@cedarloom/shared/lock';
+import { CHECK, doneItems, size } from '@cedarloom/shared/issue-text';
 import { graded } from './screen.mts';
-import { sameRepo } from '../shared/repository.mts';
-import { diffReviewers, ofSplit, sameConfiguration, SPLITS, suiteDoc, suiteOf, userSuites, VERSION_RULE, type Split, type Suite, type Task } from '../watcher/bench-suite.mts';
+import { sameRepo } from '@cedarloom/shared/repository';
+import { diffReviewers, ofSplit, sameConfiguration, SPLITS, suiteDoc, suiteOf, userSuites, VERSION_RULE, type Split, type Suite, type Task } from '@cedarloom/watcher/bench-suite';
 
 type Env = Record<string, string | undefined>;
 type Doc = Record<string, unknown>;
@@ -697,7 +698,7 @@ async function work(argv: string[], clone: string, env: Env, cap: number, timeou
   return { tokens: total === null ? tokens() : total.reduce(sumOf, usageOf({})), account: accountOf(env, session), capped, timedOut, error, halt, calls, transcript, models: [...models] };
 }
 
-const SCAN = fileURLToPath(new URL('../monitor/scan.mts', import.meta.url));
+const SCAN = fileURLToPath(new URL('../../monitor/src/scan.mts', import.meta.url));
 // How often a run on Codex or Antigravity reads its tokens: their output names a turn's tokens only when it ends, too late for the
 // cap, so the usage scan reads them from the session files the agent writes as it works.
 const SCAN_MS = 30_000;

@@ -1,4 +1,4 @@
-// Agent text (core/thread.mts agentPost, skills/workflow/scripts/text.mts) embeds no image from an outside host: a viewer's browser
+// Agent text (packages/shared/src/thread.mts agentPost, skills/workflow/scripts/text.mts) embeds no image from an outside host: a viewer's browser
 // fetches an embedded image whenever the page is viewed, so its URL is an outbound channel. An image stays when its URL is on the forge's
 // attachment hosts or relative to the forge.
 // shortcut: GitHub's attachment hosts only; an absolute upload URL of another forge becomes a link. Add its host when an agent posts one.

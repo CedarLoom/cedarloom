@@ -1,0 +1,22 @@
+{
+  "name": "@cedarloom/contracts",
+  "private": true,
+  "description": "The types and names of each provider kind, the trigger events, the owner-only paths and the extension manifest, without an implementation.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./accounts": "./src/accounts.mts",
+    "./batch": "./src/batch.mts",
+    "./manifest": "./src/manifest.mts",
+    "./model": "./src/model.mts",
+    "./names": "./src/names.mts",
+    "./notify": "./src/notify.mts",
+    "./origins": "./src/origins.mts",
+    "./owner-paths": "./src/owner-paths.mts",
+    "./sandbox": "./src/sandbox.mts",
+    "./schema": "./src/schema.mts",
+    "./session": "./src/session.mts",
+    "./tracker": "./src/tracker.mts",
+    "./trigger-events": "./src/trigger-events.mts"
+  }
+}

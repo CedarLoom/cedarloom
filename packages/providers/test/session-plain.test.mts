@@ -6,16 +6,16 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { groupAlive } from '../core/process-group.mts';
-import { codexHome } from './codex-home.mjs';
-import { AGY_LISTS, pluginList, unmet } from './fake-claude.mjs';
-import { clonedRepo, gitAt, initRepo, plainJob } from './git-repo.mjs';
-import { killGroup } from './leftovers.mjs';
+import { groupAlive } from '@cedarloom/shared/process-group';
+import { codexHome } from '../../shared/test/codex-home.mts';
+import { AGY_LISTS, pluginList, unmet } from '../../shared/test/fake-claude.mts';
+import { clonedRepo, gitAt, initRepo, plainJob } from '../../shared/test/git-repo.mts';
+import { killGroup } from '../../shared/test/leftovers.mts';
 
-const SCRIPT = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
-const { boxJobOf, cloneOriginUrl, pluginDirs } = await import('../providers/session/plain.mts');
-const { readResult } = await import('../providers/session/worker-files.mts');
-const { running, startTime } = await import('../core/lock.mts');
+const SCRIPT = fileURLToPath(new URL('../src/session/plain.mts', import.meta.url));
+const { boxJobOf, cloneOriginUrl, pluginDirs } = await import('../src/session/plain.mts');
+const { readResult } = await import('../src/session/worker-files.mts');
+const { running, startTime } = await import('@cedarloom/shared/lock');
 
 // A stand-in for each agent's CLI: it prints Claude Code's lowest version a worker takes and the plugins of $FAKE_PLUGINS (none when unset), else its arguments and its Compose project to its output and a line to stderr, reads the brief from the worktree, commits a file when the brief says so, and writes the result file.
 const FAKE_CLAUDE = `#!/bin/sh
@@ -183,7 +183,7 @@ test('plain provider: start runs the agent\'s CLI in the permission mode, model 
   // OpenCode's global config, which loads this plugin folder.
   const openDir = join(root, 'opencode');
   mkdirSync(openDir);
-  writeFileSync(join(openDir, 'opencode.json'), JSON.stringify({ plugins: [fileURLToPath(new URL('..', import.meta.url))] }));
+  writeFileSync(join(openDir, 'opencode.json'), JSON.stringify({ plugins: [fileURLToPath(new URL('../../../plugins/cedarloom/', import.meta.url))] }));
   const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME, OPENCODE_CONFIG_DIR: openDir };
   const provider = (...args) => {
     const r = spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' });

@@ -1,5 +1,5 @@
-import type { IssueProvider } from '../contract.mts';
-import { named, questionReadOf } from '../question-read.mts';
+import type { IssueProvider } from '@cedarloom/contracts/tracker';
+import { named, questionReadOf } from '@cedarloom/providers/tracker/question-read';
 // The authenticated account of the Azure DevOps issue provider and its permission on a project, over the organization's REST API.
 type Identity = { displayName?: string; uniqueName?: string; id?: string } | null;
 type Get = <T>(url: string) => T;

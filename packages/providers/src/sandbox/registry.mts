@@ -2,7 +2,7 @@
 // sandboxes besides it: the dev container sandbox's script, the lockfiles and config files it reads and the image repository of a
 // workspace, and srt's sandbox of a flow step.
 import { docker, podman } from './container.mts';
-import { SANDBOXES, type SandboxProvider } from './contract.mts';
+import { SANDBOXES, type SandboxProvider } from '@cedarloom/contracts/sandbox';
 import { none } from './none.mts';
 import { srt } from './srt.mts';
 

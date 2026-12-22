@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { analyzeBrief, analyzeDue, skipped, toFile } from '../watcher/analyze.mts';
+import { analyzeBrief, analyzeDue, skipped, toFile } from '../src/analyze.mts';
 
 // Machine time; 12 December 2026 is a Saturday.
 const at = (day, hours, minutes = 0) => new Date(2026, 11, day, hours, minutes).getTime();
@@ -30,7 +30,7 @@ test('analyze brief: it holds the mishap list, each cause file, the measures and
   assert.ok(redacted.includes('"merges": 4'));
 });
 
-const spec = (goal) => `**Goal:** ${goal}\n\n**Why:** Seen 4 times this week.\n\n**Done when:**\n- The guard lets a heredoc pass. Check: \`node --test plugins/cedarloom/test/guard.test.mjs\`\n\n**Size:** S`;
+const spec = (goal) => `**Goal:** ${goal}\n\n**Why:** Seen 4 times this week.\n\n**Done when:**\n- The guard lets a heredoc pass. Check: \`node --test packages/guard/test/guard.test.mts\`\n\n**Size:** S`;
 const draft = (slug, goal = 'The guard accepts a quoted heredoc.') => ({ slug, title: `fix: ${slug}`, body: spec(goal) });
 
 test('analyze skips: a known cause is left out, and a fourth, unready, private or unknown draft is not filed', () => {

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { installSessionProvider } from './ext-provider.mjs';
+import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 
 // An accounts provider script: answers each subcommand from answers, by name, with its JSON argument as input.
 const provider = (answers) => `const [sub, input] = process.argv.slice(2);
@@ -24,9 +24,9 @@ test('an extension accounts provider reads, picks and wraps through core\'s sche
   installSessionProvider(provider(`${reading}, pick: () => ({ account: { id: 'elsewhere', active: false } }), wrap: () => ({ file: 'relative', args: [] })`), { id: 'rogue', provider: 'acc', capability: 'accounts', env });
   installSessionProvider(provider(`read: () => ({ agent: 'codex', state: 'unknown', why: 'wrong agent' }), wrap: () => ({ file: '/usr/bin/env\\u0000x', args: [] })`), { id: 'other', provider: 'acc', capability: 'accounts', env });
   installSessionProvider(provider(`read: (a) => ({ agent: a.agent, state: 'read', accounts: [{ agent: 'codex', id: 'a1', active: false, disabled: false, status: 'ok', age: 1, models: {}, five: null, seven: null }] })`), { id: 'mixed', provider: 'acc', capability: 'accounts', env });
-  const { checkAccounts } = await import('../providers/accounts/run.mts');
-  const { readAccounts } = await import('../core/provider-reads.mts');
-  const { accountsProvider, pickAccount } = await import('../providers/accounts/registry.mts');
+  const { checkAccounts } = await import('../src/accounts/run.mts');
+  const { readAccounts } = await import('@cedarloom/config/provider-reads');
+  const { accountsProvider, pickAccount } = await import('../src/accounts/registry.mts');
 
   const [usage] = readAccounts(['claude'], { claude: 'pool/acc' });
   assert.equal(usage.state, 'read');

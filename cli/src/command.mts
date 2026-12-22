@@ -5,11 +5,11 @@ import { parseArgs } from 'node:util';
 
 // As the loader checks them (the plugin's registry.mts REPO_NAME): owner/repo or org/project/repo (without .git), a GitHub login.
 export const REPO = /^(?!.*\.[Gg][Ii][Tt]$)[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:\/|$))[A-Za-z0-9._-]+){1,2}$/;
-// An issue as owner/repo#number or org/project/repo#number (ENTRY of the plugin's watcher/queue.mts).
+// An issue as owner/repo#number or org/project/repo#number (ENTRY of the plugin's packages/watcher/src/queue.mts).
 const ISSUE = /^(?!.*\.[Gg][Ii][Tt]#)[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}#[1-9]\d{0,9}$/;
-// A queue entry: an issue as above, or an outside tracker's KEY-number (the plugin's watcher/queue.mts entryOf).
+// A queue entry: an issue as above, or an outside tracker's KEY-number (the plugin's packages/watcher/src/queue.mts entryOf).
 const ENTRY = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}-[1-9]\d{0,9}$/;
-// An attention entry's id (ENTRY_ID of the plugin's watcher/attention-marks.mts): its kind, then its subject; never a flag or a space.
+// An attention entry's id (ENTRY_ID of the plugin's packages/watcher/src/attention-marks.mts): its kind, then its subject; never a flag or a space.
 const ENTRY_ID = /^[a-z][a-z-]*(?::[\x21-\x7E]{1,200})?$/;
 export const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 export const HOUR = 3_600_000;
@@ -490,12 +490,12 @@ export function parse(argv: string[]): Command {
       return { name: 'overview', json: flags.has('json'), since: since ? Number(since[1]) * { m: HOUR / 60, h: HOUR, d: 24 * HOUR }[since[2] as 'm' | 'h' | 'd'] : 24 * HOUR };
     }
     case 'tasks': case 'choices': {
-      // The plugin's watcher/tasks.mts and watcher/choices.mts check the --since value.
+      // The plugin's packages/watcher/src/tasks.mts and packages/watcher/src/choices.mts check the --since value.
       const many = { multiple: true } as const;
       return { name: first, args: scan(argv.slice(1), { json: many, since: { value: 'text', ...many } }, `${first} [--json] [--since <number>m|h|d or a date]`).forwarded() };
     }
     case 'history': {
-      // The plugin's watcher/history.mts checks the --since and --repo values.
+      // The plugin's packages/watcher/src/history.mts checks the --since and --repo values.
       return { name: 'history', args: scan(argv.slice(1), { json: {}, since: { value: 'text' }, repo: { value: 'text' } }, 'history [--json] [--since <number>m|h|d or a date] [--repo <owner/repo>]').forwarded() };
     }
     case 'lint': {
@@ -742,9 +742,9 @@ function proposalsArgs(args: string[]): Command {
   throw new Usage('proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen] [--json], proposals file <id> [--json], proposals dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json] or proposals restore <id> [--json]');
 }
 const FLOW_USAGE = 'flow list|catalog [--json], flow show|resolve <id> [--json], flow validate|preview <file|-> [--scope user|project] [--json], flow save <file|-> --expect <planHash|none> [--scope user|project] [--json] or flow delete <id> --expect <planHash> [--scope user|project] [--json]';
-// A flow template id, as the plugin's core/flow.mts checks it: a builtin/ one is refused there, as read-only.
+// A flow template id, as the plugin's packages/config/src/flow.mts checks it: a builtin/ one is refused there, as read-only.
 const TEMPLATE_ID = /^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
-// flow's arguments, forwarded to the plugin's core/flows.mts, which checks the ids, files and templates: a file as an absolute path.
+// flow's arguments, forwarded to the plugin's packages/flow/src/flows.mts, which checks the ids, files and templates: a file as an absolute path.
 function flowArgs(args: string[]): Command {
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
   const [sub = '', ...rest] = args;
@@ -763,7 +763,7 @@ function flowArgs(args: string[]): Command {
 }
 
 const TRIGGERS_USAGE = 'triggers list|events [--json], triggers preview <file|-> [--json], triggers enable|disable|remove <name> [--scope user|owner|local|project] [--json] or triggers run|test <name> [--json]';
-// A trigger name, as the plugin's core/journal.mts checks it: 2 to 64 lowercase letters, digits and -, from a letter to a letter or digit.
+// A trigger name, as the plugin's packages/flow/src/journal.mts checks it: 2 to 64 lowercase letters, digits and -, from a letter to a letter or digit.
 const TRIGGER_NAME = /^[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 function triggersArgs(args: string[]): Command {
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
@@ -782,7 +782,7 @@ function triggersArgs(args: string[]): Command {
 }
 
 // run's arguments: show <runId> [--json], list [--since <t>] [--json] or artifact <runId> <artifactId>, forwarded to the plugin's
-// watcher/run-show.mts, which checks the run id and the time; log <runId> [--step <id>] [--from <byte>] [--json], to watcher/log-tail.mts, which checks its flags.
+// packages/watcher/src/run-show.mts, which checks the run id and the time; log <runId> [--step <id>] [--from <byte>] [--json], to packages/watcher/src/log-tail.mts, which checks its flags.
 function runArgs(args: string[]): Command {
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
   const [sub, id, ...rest] = args, usage = 'run show <runId> [--json], run list [--since <t>] [--json], run artifact <runId> <artifactId> or run log <runId> [--step <id>] [--from <byte>] [--json]';
@@ -796,7 +796,7 @@ function runArgs(args: string[]): Command {
   if (sub !== 'show' || !id || id.startsWith('-') || rest.length > 1 || (rest.length === 1 && rest[0] !== '--json')) throw new Usage(usage);
   return { name: 'run', args: ['show', id, ...rest] };
 }
-// issue's arguments: new <owner/repo> <file>, or view|edit|split|block forwarded to the plugin's providers/tracker/issue.mts.
+// issue's arguments: new <owner/repo> <file>, or view|edit|split|block forwarded to the plugin's packages/providers/src/tracker/issue.mts.
 function issueArgs(args: string[]): Command {
   const [sub, ...rest] = args;
   if ((sub === '--help' || sub === '-h') && !rest.length) return { name: 'help' };
@@ -818,7 +818,7 @@ function readyCheckArgs(args: string[]): Command {
   const redFirst = s.has('red-first');
   return { name: 'ready-check', file: resolve(file), redFirst };
 }
-// kaizen improve <read|group|rank|file> [args...]: forwarded to the plugin's monitor/improve.mts.
+// kaizen improve <read|group|rank|file> [args...]: forwarded to the plugin's packages/monitor/src/improve.mts.
 function kaizenArgs(args: string[]): Command {
   const [sub, action, ...rest] = args;
   if ((sub === '--help' || sub === '-h') && !action) return { name: 'help' };
@@ -837,7 +837,7 @@ function configSet(args: string[]): Command {
   if (!key || key.split('.').some((k) => !k || k === '__proto__')) throw new Usage(`not a key: ${key || '(none)'}`);
   return { name: 'config set', scope: scope as ConfigScope, key: keyPath(key), value: valueOf(value) };
 }
-// The keys of a repository's section, as the loader names them (the plugin's core/config.mts).
+// The keys of a repository's section, as the loader names them (the plugin's packages/config/src/config.mts).
 const REPO_KEYS = ['models', 'rules', 'features', 'mode', 'merge', 'reviewSpecs', 'reviewFindings', 'decisions', 'sensitivePaths', 'generated', 'ownerPaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'stacks', 'daysKept', 'labels', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'flow', 'gate'];
 // The keys of a repository's watch entry, under watch.repos or an owner's watch.owners.<login>.repos.
 const WATCH_KEYS = ['path', 'priority', 'needsHuman', 'actions', 'enabled', 'session', 'maxWorkers', 'maxOpenPullRequests', 'areas'];

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { applyPlan, fetchIssues, parsePlan, parseProposals, preview, trustedOnly } from '../watcher/backlog.mts';
+import { applyPlan, fetchIssues, parsePlan, parseProposals, preview, trustedOnly } from '../src/backlog.mts';
 import {
   dismissProposal,
   fileProposal,
@@ -15,10 +15,10 @@ import {
   readProposalEvents,
   recordProposals,
   restoreProposal,
-} from '../watcher/proposals.mts';
+} from '../src/proposals.mts';
 
-const BACKLOG_SCRIPT = fileURLToPath(new URL('../watcher/backlog.mts', import.meta.url));
-const PROPOSALS_SCRIPT = fileURLToPath(new URL('../watcher/proposals.mts', import.meta.url));
+const BACKLOG_SCRIPT = fileURLToPath(new URL('../src/backlog.mts', import.meta.url));
+const PROPOSALS_SCRIPT = fileURLToPath(new URL('../src/proposals.mts', import.meta.url));
 
 const card = (issues, overrides = {}) => ({
   title: `Handle issues ${issues.join(',')}`,
@@ -198,7 +198,7 @@ test('proposals.jsonl rejects malformed proposal events on read and empty URLs o
   assert.throws(() => fileProposal({ id, file: goodFile, gh: () => '' }), /returned no issue URL/);
 });
 
-test('watcher/backlog.mts fetch stops on RATE_LIMIT without retry and --trusted-only strips untrusted text', () => {
+test('packages/watcher/src/backlog.mts fetch stops on RATE_LIMIT without retry and --trusted-only strips untrusted text', () => {
   let calls = 0;
   const limited = () => { calls++; throw Object.assign(new Error('failed'), { stderr: 'gh: API rate limit exceeded for user ID 1' }); };
   const inv = fetchIssues('acme/app', 'open', limited, () => new Date('2026-12-16T09:00:00Z'));
@@ -216,7 +216,7 @@ test('watcher/backlog.mts fetch stops on RATE_LIMIT without retry and --trusted-
   assert.equal(filtered[1].body, null);
 });
 
-test('watcher/backlog.mts preview and applyPlan handle dry-run and defer (cl:deferred)', () => {
+test('packages/watcher/src/backlog.mts preview and applyPlan handle dry-run and defer (cl:deferred)', () => {
   const PLANNED = '2026-11-30T09:00:00Z';
   const p = parsePlan({
     id: 'p1',

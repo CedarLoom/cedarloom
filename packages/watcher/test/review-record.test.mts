@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, utimesSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { handedOver, inFull, pruneRecords, publish, recorded } from '../watcher/review-record.mts';
+import { handedOver, inFull, pruneRecords, publish, recorded } from '../src/review-record.mts';
 
 const HEAD = 'a'.repeat(40);
 const finding = (over = {}) => ({ id: 'opus-1', severity: 'Blocking', file: 'src/a.ts', line: 3, security: false, text: 'Evidence one.', ...over });

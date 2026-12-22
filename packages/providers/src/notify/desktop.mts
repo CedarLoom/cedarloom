@@ -1,8 +1,8 @@
 // The desktop notify provider: osascript on macOS, notify-send elsewhere, where installed; without one it shows nothing.
 import { execFileSync } from 'node:child_process';
-import { executable } from '../../core/git.mts';
-import { watcherEnv } from '../../core/policy.mts';
-import type { NotifyProvider } from './contract.mts';
+import { executable } from '@cedarloom/shared/git';
+import { watcherEnv } from '@cedarloom/shared/child';
+import type { NotifyProvider } from '@cedarloom/contracts/notify';
 import { failure } from './url.mts';
 
 export const desktop: NotifyProvider = {

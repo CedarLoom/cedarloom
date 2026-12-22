@@ -6,20 +6,21 @@ import { randomUUID } from 'node:crypto';
 import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { agent, workerOf, type Agent, type Worker } from '../agent/contract.mts';
-import { MAX_RESET_MS } from '../agent/usage.mts';
-import { capabilitiesAgent, checkReads, continuedBrief, inside, otherHolder, realOr, mergeArg, mergeInto, NUDGE, refuseUnloaded, stateDir, workerSettings } from './plain.mts';
-import { ENV_FILE, envOf, pinEnv, quoted, settingsOf } from './pinned-env.mts';
-import { git, workerEnv } from './worker-env.mts';
-import { clearRun, FLOW_DRAFT, PR_FIELDS, readBrief, readResult, RESULT, type Result } from './worker-files.mts';
-import { createdSince, jobContainers, removeContainers } from './containers.mts';
-import { JOB_ID } from './process.mts';
-import { requireProgram } from '../../core/lock.mts';
-import type { Capabilities, Limit, SessionLink, Status } from './contract.mts';
-import { cleanupMode, decide, type Mode } from './salvage.mts';
-import { VERDICTS } from '../../core/verdict.mts';
-import { GATE_LOG, GATE_RUN, POINT_FILES } from '../../core/run-files.mts';
-import { writeFileAtomic } from '../../shared/atomic-write.mts';
+import { agent } from '@cedarloom/hosts/agent/contract';
+import { workerOf, type Agent, type Worker } from '@cedarloom/hosts/registry';
+import { MAX_RESET_MS } from '@cedarloom/hosts/agent/usage';
+import { capabilitiesAgent, checkReads, continuedBrief, inside, otherHolder, realOr, mergeArg, mergeInto, NUDGE, refuseUnloaded, stateDir, workerSettings } from '@cedarloom/providers/session/plain';
+import { ENV_FILE, envOf, pinEnv, quoted, settingsOf } from '@cedarloom/providers/session/pinned-env';
+import { git, workerEnv } from '@cedarloom/providers/session/worker-env';
+import { clearRun, FLOW_DRAFT, PR_FIELDS, readBrief, readResult, RESULT, type Result } from '@cedarloom/providers/session/worker-files';
+import { createdSince, jobContainers, removeContainers } from '@cedarloom/providers/session/containers';
+import { JOB_ID } from '@cedarloom/providers/session/process';
+import { requireProgram } from '@cedarloom/shared/lock';
+import type { Capabilities, Limit, SessionLink, Status } from '@cedarloom/contracts/session';
+import { cleanupMode, decide, type Mode } from '@cedarloom/providers/session/salvage';
+import { VERDICTS } from '@cedarloom/config/verdict';
+import { GATE_LOG, GATE_RUN, POINT_FILES } from '@cedarloom/shared/run-files';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 
 // nudged: nudge sent the worker its one nudge.
 // given: the worktree is its caller's (start --worktree), when the job took it (ISO): cleanup closes the worker's terminal, removes the

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type { Planned } from './batch.mts';
 import { DIR, edited, readJson, repoConfig, writeJson } from './common.mts';
 import { entryOf, refOf } from './queue.mts';
-import { sameRepo } from '../shared/repository.mts';
+import { sameRepo } from '@cedarloom/shared/repository';
 
 const PLANNED = join(DIR, 'batches.json');
 const HAND = join(DIR, 'batch-hand.json');

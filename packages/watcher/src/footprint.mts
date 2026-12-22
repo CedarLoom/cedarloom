@@ -3,9 +3,10 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { devNull } from 'node:os';
 import { join } from 'node:path';
-import { hookFreeGit } from '../core/git.mts';
+import { hookFreeGit } from '@cedarloom/shared/git';
 import { cloneOf, DIR, watchedClones, writeJson } from './common.mts';
-import { fold, read, tasksFile, type Event, type Task } from './tasks.mts';
+import { fold, read, tasksFile } from './tasks.mts';
+import { type Event, type Task } from '@cedarloom/shared/task-record';
 
 const DAY = 86_400_000;
 const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;

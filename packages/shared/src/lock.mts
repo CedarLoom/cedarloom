@@ -1,5 +1,5 @@
-// One holder at a time across processes: the scoring run's lock (monitor/score.mts) and the watcher's state files that the cedarloom
-// command edits too (queue.json, caps.json), and the extension store, which a view's run holds too (extensions/views.mts). Also the
+// One holder at a time across processes: the scoring run's lock (packages/monitor/src/score.mts) and the watcher's state files that the cedarloom
+// command edits too (queue.json, caps.json), and the extension store, which a view's run holds too (packages/extensions/src/views.mts). Also the
 // processes behind them: a process's start time, whether a recorded one still runs, and a program lookup that throws when it is missing.
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';

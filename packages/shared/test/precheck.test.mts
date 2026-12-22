@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { trusts, validLogin, writers } from '../core/precheck.mts';
+import { trusts, validLogin, writers } from '../src/precheck.mts';
 
 test('precheck: writers and trusts accept email-shaped, dotted, and single-character logins and propagate lookup errors without caching', () => {
   const roles = {

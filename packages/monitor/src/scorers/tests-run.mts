@@ -1,5 +1,5 @@
 // The tests-run scorer, a script scorer: grades a finished job by whether its worker ran the repository's tests after its last edit, from the
-// Claude Code transcripts of the job's sessions in order, with no model call (monitor/score.mts runs it beside the rubric scorers).
+// Claude Code transcripts of the job's sessions in order, with no model call (packages/monitor/src/score.mts runs it beside the rubric scorers).
 // version: part of a row's scoreId, so a changed grade reads as a new one.
 export const name = 'tests-run';
 export const version = 1;

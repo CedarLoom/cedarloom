@@ -6,16 +6,17 @@ import { closeSync, constants, linkSync, mkdirSync, openSync, readFileSync, read
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { originRepo, Refused } from '../core/config.mts';
-import { withLock } from '../core/lock.mts';
-import { mishapFolder } from '../core/mishap-folder.mts';
-import { REPO_NAME } from '../core/registry.mts';
-import { stateFolder } from '../core/state.mts';
-import { holds, parsed, readLog } from '../shared/log.mts';
-import { type Check, healthSlug } from '../core/health-check.mts';
+import { originRepo, Refused } from '@cedarloom/config/config';
+import { withLock } from '@cedarloom/shared/lock';
+import { mishapFolder } from '@cedarloom/config/mishap-folder';
+import { REPO_NAME } from '@cedarloom/contracts/names';
+import { stateFolder } from '@cedarloom/shared/state';
+import { holds, parsed, readLog } from '@cedarloom/shared/log';
+import { type Check, healthSlug } from '@cedarloom/shared/health-check';
 import { health } from './health.mts';
-import { read, type Event } from '../watcher/tasks.mts';
-import { writeFileAtomic } from '../shared/atomic-write.mts';
+import { read } from '@cedarloom/watcher/tasks';
+import { type Event } from '@cedarloom/shared/task-record';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 
 const KINDS = ['failure', 'correction', 'rule blocked work', 'waste'];
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -97,7 +98,7 @@ function add(args: string[]) {
 }
 
 // Runs fn holding <file>.lock, which add, detect and status take, so none loses another's write to the cause file. A run waits up
-// to LOCK_WAIT for a live holder, then refuses; a lock whose holder no longer runs is taken over (core/lock.mts).
+// to LOCK_WAIT for a live holder, then refuses; a lock whose holder no longer runs is taken over (packages/shared/src/lock.mts).
 function locked<T>(file: string, fn: () => T): T {
   const lock = `${file}.lock`;
   let held = false;

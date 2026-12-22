@@ -5,14 +5,14 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { initRepo } from './git-repo.mjs';
+import { initRepo } from '../../../packages/shared/test/git-repo.mts';
 
 // The watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'review-before-'));
 process.env.XDG_STATE_HOME = join(root, 'state');
 mkdirSync(join(root, 'state', 'cedarloom', 'watcher'), { recursive: true, mode: 0o700 });
-const { readJournal } = await import('../core/journal.mts');
-const { runEnded, runStarted } = await import('../watcher/run-journal.mts');
+const { readJournal } = await import('@cedarloom/flow/journal');
+const { runEnded, runStarted } = await import('@cedarloom/watcher/run-journal');
 
 const script = fileURLToPath(new URL('../skills/workflow/scripts/review.mts', import.meta.url));
 // A review.before step: pass gives the changed files and the round as context, fail a reason with a line of its own.

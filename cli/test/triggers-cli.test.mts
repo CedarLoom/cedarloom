@@ -6,8 +6,8 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse, Usage } from '../src/command.mts';
-import { eventSupport } from '../../plugins/cedarloom/core/triggers.mts';
-import { fakeHost } from './fixtures.mjs';
+import { eventSupport } from '@cedarloom/config/triggers';
+import { fakeHost } from './fixtures.mts';
 
 const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
@@ -132,7 +132,7 @@ test('triggers run and test: dry-run starts no run, and run enforces supportedEv
   assert.equal(heldRun.status, 1);
   assert.match(heldRun.stderr, /freeze/);
 
-  // Every built-in provider declares its capability's event (registry.test.mjs), so config rejects invalid provider names;
+  // Every built-in provider declares its capability's event (registry.test.mts), so config rejects invalid provider names;
   // verify eventSupport fails closed on an unknown provider name.
   const unsup = eventSupport({ enabled: true, trigger: 'pr.merged', flow: 'builtin/build' }, { issues: 'github', repository: 'none' });
   assert.equal(unsup.supported, false);

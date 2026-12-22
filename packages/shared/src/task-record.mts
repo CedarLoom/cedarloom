@@ -1,4 +1,4 @@
-// The types of the watcher's task records (docs/monitor.md#task-records), which watcher/tasks.mts writes and folds: an event of
+// The types of the watcher's task records (docs/monitor.md#task-records), which packages/watcher/src/tasks.mts writes and folds: an event of
 // tasks.jsonl, and the record of one task. The merge grade and the usage metrics read them too.
 
 export type Outcome = 'merged' | 'closed' | 'failed' | 'question' | 'refused' | 'stopped' | 'timed out' | 'stalled' | 'capped' | 'limit' | 'taken';
@@ -22,9 +22,9 @@ export type Review = { start: string; end: string; findings: Findings };
 // What a job waited for: owner, an answer; limit, its continue after a usage limit; unwatched, a watcher; ci, CI in a foreground call
 // (docs/watcher/start-order.md#active-time).
 export type WaitCause = 'owner' | 'limit' | 'unwatched' | 'ci';
-// A review bot thread of a merged pull request, and whether a later change addressed it (watcher/tasks.mts botThreads).
+// A review bot thread of a merged pull request, and whether a later change addressed it (packages/watcher/src/tasks.mts botThreads).
 export type BotThread = { bot: string; addressed: boolean };
-// The round gate's shadow counts of a follow-up (watcher/tasks.mts roundGate).
+// The round gate's shadow counts of a follow-up (packages/watcher/src/tasks.mts roundGate).
 export type RoundGate = { wouldStart: number; wouldSkip: number };
 // queued: the start order first held the issue; claimed: a build worker started for it; ended: one of the watcher's jobs ended
 // (exitAt: its newest Claude Code transcript write, null without one and when the watcher stopped it out of time; active and waits: its

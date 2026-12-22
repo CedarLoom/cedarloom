@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { installSessionProvider, linkGit } from './ext-provider.mjs';
+import { installSessionProvider, linkGit } from '../../shared/test/ext-provider.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-red-'));
@@ -104,11 +104,11 @@ const run = (red, given) => {
   try { cycle(mem); } finally { console.log = log; }
   return { lines, gh: readFileSync(calls, 'utf8'), mem };
 };
-const { cycle } = await import('../watcher/cedarloom.mts');
-const { logAt, notes } = await import('../watcher/common.mts');
-const { flowEnded } = await import('../watcher/issues.mts');
-const { RERUN_ASKED } = await import('../watcher/flow-runner.mts');
-const { appendEvent, readJournal, recordArtifact, reduceRun, runDir } = await import('../core/journal.mts');
+const { cycle } = await import('../src/cedarloom.mts');
+const { logAt, notes } = await import('../src/common.mts');
+const { flowEnded } = await import('../src/issues.mts');
+const { RERUN_ASKED } = await import('../src/flow-runner.mts');
+const { appendEvent, readJournal, recordArtifact, reduceRun, runDir } = await import('@cedarloom/flow/journal');
 // The journal of runId, an ended red fix's flow run for RED, without a pull request; asked: its build's reason.
 const redRun = (runId, ended, asked) => {
   appendEvent(runId, { event: 'run.started', repo: 'o/r', template: 'builtin/build', risk: 'critical', issue: null, pr: null, branch: 'cedarloom/red-bbbbbbb', taskKeys: [] });

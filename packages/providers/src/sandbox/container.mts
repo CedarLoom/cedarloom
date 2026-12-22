@@ -10,11 +10,11 @@ import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { executable, hookFreeGit } from '../../core/git.mts';
-import type { SandboxProvider } from './contract.mts';
+import { executable, hookFreeGit } from '@cedarloom/shared/git';
+import type { SandboxProvider } from '@cedarloom/contracts/sandbox';
 import { ENV_FILE, repinEnv } from '../session/pinned-env.mts';
 import { appGh, configFiles, configReads, gitEnv, hostVars, outputReads, tokenEnv, writeAppGh } from './srt.mts';
-import { PROVIDER_ENV } from '../../core/policy.mts';
+import { PROVIDER_ENV } from '@cedarloom/config/policy';
 
 const { dirname, join } = posix;
 

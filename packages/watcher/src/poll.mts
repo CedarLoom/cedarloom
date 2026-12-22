@@ -2,35 +2,36 @@
 // jobs, review requests, count comments and merges, its security alerts, plans and reverts, and the tasks its closed pull requests end.
 import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
-import { type RegenerateSpec } from '../providers/session/contract.mts';
-import { DEV_CONFIGS } from '../providers/sandbox/registry.mts';
-import { ALERT_KINDS, type AlertKind, type BranchRules, type CiRun, type ComparedFile, type PullRequest, type RequiredReviewer, type SecurityAlert, type Thread } from '../providers/tracker/contract.mts';
+import { type RegenerateSpec } from '@cedarloom/contracts/session';
+import { DEV_CONFIGS } from '@cedarloom/providers/sandbox/registry';
+import { ALERT_KINDS, type AlertKind, type BranchRules, type CiRun, type ComparedFile, type PullRequest, type RequiredReviewer, type SecurityAlert, type Thread } from '@cedarloom/contracts/tracker';
 import { addedDependencies, isManifest, manifestChanges } from './merge-checks.mts';
-import { FlowValidationError, RISKS, type PointStep, type Risk } from '../core/flow.mts';
-import { type Selected } from '../core/flow-select.mts';
-import { inActiveHours } from '../core/triggers.mts';
-import { gitSigns, hookFreeGit } from '../core/git.mts';
-import { listRuns, readJournal, reduceRun, type RunState } from '../core/journal.mts';
-import { freshness, holdsHuman, ruleHashOf, standing, ownerCleared, type Standing } from '../core/verdict.mts';
-import { budget, unguarded } from '../core/registry.mts';
-import { type Usage } from '../shared/account-usage.mts';
-import { checkStates } from '../core/merge.mts';
-import { BRANCH, keep, RATE_LIMIT } from '../core/policy.mts';
-import { authorLogin, writers } from '../core/precheck.mts';
-import { agentPost } from '../core/thread.mts';
-import { inScope, levelAt, levelFor, type Action, type LabelRole } from '../core/config.mts';
-import { blockedPaths, OWNER_KIND_NAMES, type OwnerKind } from '../core/owner-paths.mts';
+import { FlowValidationError, type PointStep } from '@cedarloom/config/flow';
+import { RISKS, type Risk } from '@cedarloom/shared/ranks';
+import { type Selected } from '@cedarloom/config/flow-select';
+import { inActiveHours } from '@cedarloom/config/triggers';
+import { gitSigns, hookFreeGit } from '@cedarloom/shared/git';
+import { listRuns, readJournal, reduceRun, type RunState } from '@cedarloom/flow/journal';
+import { freshness, holdsHuman, ruleHashOf, standing, ownerCleared, type Standing } from '@cedarloom/config/verdict';
+import { budget, unguarded } from '@cedarloom/providers/registry';
+import { type Usage } from '@cedarloom/config/account-usage';
+import { checkStates } from '@cedarloom/config/merge';
+import { BRANCH, keep, RATE_LIMIT } from '@cedarloom/config/policy';
+import { authorLogin, writers } from '@cedarloom/shared/precheck';
+import { agentPost } from '@cedarloom/shared/thread';
+import { inScope, levelAt, levelFor, type Action, type LabelRole } from '@cedarloom/config/config';
+import { blockedPaths, OWNER_KIND_NAMES, type OwnerKind } from '@cedarloom/contracts/owner-paths';
 import { alertTask, issueText, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type OpenPr } from './alerts.mts';
 import { type Taken } from './choices.mts';
-import { limitsOf, sessionOf } from '../shared/order.mts';
+import { limitsOf, sessionOf } from '@cedarloom/shared/order';
 import { applied, capOf, keysOf } from './caps.mts';
 import { claimRun, gateDecision, type GateHolder, ownerGate, takeMoved, unsandboxed } from './run-journal.mts';
 import { alertsOf, isFlowRun, issueHome, mergeHead, openFlowRuns, pickAt, pickTemplate, redOf, runsNoReviews, stackParent, startFlowRun } from './flow-runner.mts';
 import { holdLine, mergeHolds, MERGE_HELD, verifiedTree, type Hold } from './merge-before.mts';
-import { onOf } from '../shared/metrics.mts';
-import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from '../core/grade.mts';
+import { onOf } from '@cedarloom/shared/metrics';
+import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from '@cedarloom/config/grade';
 import { botThreads, closing, FIX_DAYS, fixesAfter, fold, read as readTasks, REVERT_DAYS, reverts, roundGate } from './tasks.mts';
-import type { BotThread, Event, RoundGate } from '../shared/task-record.mts';
+import type { BotThread, Event, RoundGate } from '@cedarloom/shared/task-record';
 import { pollPlans } from './plan.mts';
 import { brief, isOwnAuthor, mergeable, withoutBots, movedReviews, reviewAfterOf, reviewBrief, reviewLine, riskClass, sensitiveFiles, type OwnerLists, TOOK, conflictedFiles, mergeConflicts, generatedOnly, moreOf, namedHead, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, PAUSED, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun, type Release, releaseCause, releaseOf, releasePasses, labelsAddedBy } from './watch.mts';
 import { keptBranchRules } from './branch-rules.mts';
@@ -46,7 +47,7 @@ import { labelRisk } from './ready.mts';
 import { stacksOn } from './stack.mts';
 import { fireTriggers } from './trigger-runner.mts';
 import { pollAnalyze } from './runs.mts';
-import { sameRepo } from '../shared/repository.mts';
+import { sameRepo } from '@cedarloom/shared/repository';
 
 export const ALERT_POLL = 10 * 60_000;
 // The risk class of an alert fix's flow run: a security fix, critical.
@@ -66,7 +67,7 @@ function prTaken(poll: Pick<Poll, 'jobs' | 'takes'>, repo: string, n: number, br
   if (poll.takes.partial && mine.length > 0 && (poll.takes.allUnreadable || mine.some((j) => poll.takes.unreadable.includes(claimRun(j.job))))) return true;
   return false;
 }
-// The kinds of the built-in owner-only list (core/owner-paths.mts) with the level each row reaches and the config's paths for each.
+// The kinds of the built-in owner-only list (packages/contracts/src/owner-paths.mts) with the level each row reaches and the config's paths for each.
 const isOwnerKind = (a: Action): a is OwnerKind => (OWNER_KIND_NAMES as readonly string[]).includes(a);
 const ownerListsOf = (cfg: Pick<Config, 'answers' | 'ownerPaths'>): OwnerLists => Object.fromEntries(OWNER_KIND_NAMES.map((kind) => [kind, { level: levelFor(cfg.answers, kind), ...cfg.ownerPaths[kind] }])) as OwnerLists;
 // A default taken by a merge at never, said after the merge in one comment and recorded; the merge stands without its comment, so a
@@ -329,7 +330,7 @@ function postFindings(repo: string, pr: Pr, cfg: Config, poll: Poll) {
 }
 // The review gate of pr at risk (decide's review), null where required, the class it needs a review at (reviewAfter), is null and no needs-human verdict holds: the standing of its head by
 // the verdicts the runs of its pull request recorded (a run without one: of its branch; a needs-human one the owner answered by removing the label counts as a pass, ownerCleared) under the gates of risk or a higher class
-// (core/verdict.mts), judged in the clone against the tip of its base. A head that moved since the list was read throws, and the pull
+// (packages/config/src/verdict.mts), judged in the clone against the tip of its base. A head that moved since the list was read throws, and the pull
 // request waits for the next poll. A recheck since a commit that is no ancestor of the head, as after a force push, takes a full review.
 // shortcut: the head's merge base comes from the clone, which workers share; take it from the repository provider once one offers it.
 function reviewGate(repo: string, clone: () => string, pr: Pr, cfg: Config, poll: Poll, risk: Risk, required: Risk | null, answered: () => { labelled: string | null; unlabelled: string | null }): { standing: Standing; fixRounds: number } | null {

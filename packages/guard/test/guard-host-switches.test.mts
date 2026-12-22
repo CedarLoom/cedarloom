@@ -1,11 +1,11 @@
-// The guard on what would stop it or change what it reads: a move of a folder that holds an owner file (hooks/guard/owner-files.mts),
-// and a host's own switches of hooks and plugins (hooks/guard/host-switches.mts).
+// The guard on what would stop it or change what it reads: a move of a folder that holds an owner file (packages/guard/src/owner-files.mts),
+// and a host's own switches of hooks and plugins (packages/guard/src/host-switches.mts).
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { decideHook } from './guard-helper.mjs';
+import { decideHook } from './guard-helper.mts';
 
 const OWNER = /refused a write of a file only the owner writes/;
 const SWITCH = /refused a change that turns CedarLoom's hooks or plugin off/;

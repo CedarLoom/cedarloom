@@ -1,5 +1,5 @@
 // The guard's refusal categories, which every judge names, and what a session does instead of each.
-import { fold } from '../shared/fold.mts';
+import { fold } from '@cedarloom/shared/fold';
 
 // What a reading of a command throws past its limit of length or nesting: the guard refuses the command.
 export const OVER = new Error('over budget');
@@ -23,22 +23,22 @@ export const GIT_ALIAS = 'a git alias the guard cannot read: from an environment
 export const REMOVAL = "a removal of an issue without the owner's consent (a close as not planned or as a duplicate, or a delete)";
 export const BODY = 'an issue body edit the guard cannot read or that names a lower risk class';
 export const LABEL = "a change that sets an owner's label";
-// READY: an addition of the ready label, which actions.ready passes at the class of the issue (core/config.mts hookSettings ready).
+// READY: an addition of the ready label, which actions.ready passes at the class of the issue (packages/config/src/config.mts hookSettings ready).
 export const READY = 'an addition of the ready label, which starts work on an issue';
 // LABEL as the guard names it while it could not read the owner's labels (no config loaded, or the user config left out): every label counts.
 export const LABEL_UNREAD = 'a label change while the CedarLoom config could not be read';
 export const CLI_MERGE = "cedarloom merge or a cedarloom gate decision, the owner's merge or approval of a pull request";
 export const PLAN_UNREAD = 'cedarloom backlog apply of a plan the guard cannot read';
 export const CLI_MODEL = "cedarloom model, the owner's model override of a task, which may raise its spend";
-// A write of the cedarloom command's host call script (providers/call.mts), whose merge, labels and texts come on stdin.
-export const CALL_WRITE = "a write through the cedarloom command's providers/call.mts, which merges, labels or files what the guard cannot read";
+// A write of the cedarloom command's host call script (packages/providers/src/call.mts), whose merge, labels and texts come on stdin.
+export const CALL_WRITE = "a write through the cedarloom command's packages/providers/src/call.mts, which merges, labels or files what the guard cannot read";
 export const CLI_EXT_APPROVE = "cedarloom ext approve, ext grant or ext run --confirm, the owner's approval of outside extension code or of running one of its actions without asking";
-// The owner's settings (core/config.mts OWNER_SETTINGS) and files (core/state.mts ownerFiles and ownerFolders): a session changes neither.
+// The owner's settings (packages/config/src/config.mts OWNER_SETTINGS) and files (packages/shared/src/state.mts ownerFiles and ownerFolders): a session changes neither.
 export const CLI_SETTINGS = "a change of the owner's settings (cedarloom config set of an owner setting, ext set, merge on, watch add, resume, cap, or flow save or delete of a user template)";
 // Any other setting a session writes in the user or local config: actions.configEdits passes it.
 export const CONFIG_EDIT = 'a change of a user or local config setting (cedarloom config set, or triggers enable, disable or remove, outside the project scope)';
 export const OWNER_FILE = "a write of a file only the owner writes (the user config, the watcher's overrides.json, a file of the user's flow templates, or a file of the extension store, whose approvals and grants the owner writes)";
-// A host's switch of CedarLoom's hooks or plugin (hooks/guard/host-switches.mts).
+// A host's switch of CedarLoom's hooks or plugin (packages/guard/src/host-switches.mts).
 export const HOST_SWITCH = "a change that turns CedarLoom's hooks or plugin off, a worker's change of a settings file's env, or a shell write of a host's settings file, which the guard cannot read";
 // GitLab's (gitlab.mts): no consent path, so a removal or description edit needs actions.removals to pass it. GL_UNREAD: a text GitLab may run quick
 // actions from (a description or note) or a request body that may set labels, which the guard cannot read.
@@ -70,7 +70,7 @@ export const JR_REMOVAL = "a removal of a Jira work item without the owner's con
 export const JR_BODY = 'a Jira work item description edit that may drop Done when items';
 // Each category of a removal or of a refused body edit, on every tracker: what actions.removals lets a session do.
 export const REMOVALS = new Set([REMOVAL, BODY, GL_REMOVAL, GL_BODY, GT_REMOVAL, GT_BODY, AZ_REMOVAL, AZ_BODY, LN_REMOVAL, LN_BODY, JR_REMOVAL, JR_BODY]);
-// The action (core/config.mts GUARDED) that passes each category a level may relax besides the removals (REMOVALS, which a judge's allow
+// The action (packages/config/src/config.mts GUARDED) that passes each category a level may relax besides the removals (REMOVALS, which a judge's allow
 // passes); every other category stays refused at every level.
 export const RELAXED: Record<string, 'release' | 'dispatch' | 'configEdits'> = { [RELEASE]: 'release', [DISPATCH]: 'dispatch', [CONFIG_EDIT]: 'configEdits' };
 // The RELAXED categories the judging under way lets through: guard-core.mts refusal sets it around one judge call (passingFor). A judge
@@ -86,7 +86,7 @@ export function passingFor<T>(pass: (category: string, thing?: string) => boolea
 // An edit of a GitHub issue's or pull request's text (pull): the items it names, null where unread, or the words of the gh edit call that name them, and its new
 // text: in a word of the call (texts), in a file (files) or as sent (exact).
 export type BodyEdit = { pull?: boolean; refs: { repo: string | null; n: string | null }[] | string[]; texts?: string[]; files?: string[]; exact?: string[] };
-// The edits of the judging under way, which guard-core.mts reads after it (hooks/guard/body-edit.mts); null outside it, where a judge names each edit's category.
+// The edits of the judging under way, which guard-core.mts reads after it (packages/guard/src/body-edit.mts); null outside it, where a judge names each edit's category.
 let edits: BodyEdit[] | null = null;
 export const heldEdit = (edit: BodyEdit) => edits === null || edits.push(edit) === 0;
 export function collectingEdits<T>(into: BodyEdit[], judge: () => T): T {

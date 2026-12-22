@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { FLOW, FlowValidationError } from '../core/flow.mts';
-import { mergeSelectRules, normalizeLabels, selectTemplate } from '../core/flow-select.mts';
+import { FLOW, FlowValidationError } from '../src/flow.mts';
+import { mergeSelectRules, normalizeLabels, selectTemplate } from '../src/flow-select.mts';
 
 // Templates by id, as loadFlowById gives them: what selectTemplate reads is the id, the steps, the gates and followUps.
 const routine = { recheck: 'always', spec: true };

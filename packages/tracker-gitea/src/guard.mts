@@ -1,8 +1,8 @@
 // The guard's judge of Gitea and Forgejo (guard.mts): of the CLIs gt (Gitea's), fj (forgejo-cli) and tea, and of requests to the
 // REST API below /api/v1 from gt api, tea api or an HTTP client (http.mts). Neither host runs quick actions, so a comment's text is not
 // read; a label or issue body the guard cannot read is refused where it is set.
-import { type ApiRequest, decode, optionValues, ownerLabel, positionals, riskLabelIn } from '../../core/guard-calls.mts';
-import { DISPATCH, FILLED, filledWrite, GT_ADMIN, headerMethods, withOverride, GT_BODY, GT_REMOVAL, GT_TOKEN, LABEL, MERGE, PATH_UNREAD, RELEASE, held } from '../../core/guard-names.mts';
+import { type ApiRequest, decode, optionValues, ownerLabel, positionals, riskLabelIn } from '@cedarloom/config/guard-calls';
+import { DISPATCH, FILLED, filledWrite, GT_ADMIN, headerMethods, withOverride, GT_BODY, GT_REMOVAL, GT_TOKEN, LABEL, MERGE, PATH_UNREAD, RELEASE, held } from '@cedarloom/config/guard-names';
 
 // Whether label values set an owner's label or one the guard cannot read: a value the shell fills in ($ or a backtick), a label by
 // id, which the guard cannot resolve to a name, or a name of ownerLabel's. gt reads a label list as one CSV record and drops a repo:

@@ -1,7 +1,8 @@
 // Batches (docs/watcher/batch.md), without I/O: which ready issues the watcher builds together as one flow run and one pull request.
-import { BATCH_LABEL, RISKS, type Batch, type Risk } from '../core/flow.mts';
+import { BATCH_LABEL, type Batch } from '@cedarloom/config/flow';
+import { RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { inAreas } from './ready.mts';
-import { SHARED, type Area } from '../shared/order.mts';
+import { SHARED, type Area } from '@cedarloom/shared/order';
 
 // An issue that may batch: its labels and milestone (null for none), the files its text names, its risk class, and its open blockers
 // as the watcher reads them (`#12` in the repository, `owner/repo#12` in another). group: the batch the owner named for it by hand
