@@ -27,6 +27,12 @@ test('the guard runs on each host\'s shell and file tools, and away on Codex\'s 
   assert.equal(HOSTS.codex.hooks.events.UserPromptSubmit, true);
 });
 
+test('a change to the package counts as sensitive, and only the owner merges it', () => {
+  const { sensitivePaths, ownerPaths } = JSON.parse(readFileSync(new URL('../../../cedarloom.json', import.meta.url), 'utf8')) as { sensitivePaths: string[]; ownerPaths: { gatePaths: { block: string[] } } };
+  assert.ok(sensitivePaths.includes('packages/hosts'));
+  assert.ok(ownerPaths.gatePaths.block.includes('packages/hosts'));
+});
+
 // The command cannot import a package yet, so its own install commands are held to these.
 test('the cedarloom command installs the plugin with each host\'s commands', () => {
   for (const agent of ['claude', 'codex', 'antigravity'] as const) for (const command of HOSTS[agent].install('stable')) assert.ok(PLUGIN_AGENTS[agent].install.split(' && ').includes(command), command);

@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { codex as host } from '@cedarloom/hosts/codex';
 import { PLUGIN_ID as ID } from '@cedarloom/hosts/host';
 import { program } from '../../core/git.mts';
-import { guardProblem } from '../../hooks/guard/probe.mts';
+import { guardProblem } from './guard-probe.mts';
 import type { Account, AgentUsage, Windows, Worker, WorkerProvider } from './contract.mts';
 import { blank, boundedReset, call, converse, env, isObject, json, lastJson, LIST_MS, percent, reading, seconds, text, TEXT_PREFIX, nextClock, unknown } from './usage.mts';
 
