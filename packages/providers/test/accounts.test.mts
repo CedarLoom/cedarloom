@@ -11,6 +11,7 @@ import { pickAccount } from '../src/accounts/registry.mts';
 import { parseCswap } from '../src/accounts/cswap.mts';
 import { readAccounts } from '@cedarloom/config/provider-reads';
 import { checkAccounts, readAccount } from '../src/accounts/run.mts';
+import type { Account, AgentUsage, Lines } from '@cedarloom/hosts/agent/contract';
 import { readings } from '@cedarloom/watcher/capacity';
 import { codexHome } from '../../shared/test/codex-home.mts';
 import { AGY_LISTS, pluginList, unmet } from '../../shared/test/fake-claude.mts';
@@ -24,7 +25,7 @@ const PLAIN = fileURLToPath(new URL('../src/session/plain.mts', import.meta.url)
 const TERMINAL = fileURLToPath(new URL('../src/session/terminal.mts', import.meta.url));
 const PLUGIN_ROOT = fileURLToPath(new URL('../../../plugins/cedarloom/', import.meta.url));
 
-function makeBin(root) {
+function makeBin(root: string) {
   const bin = join(root, 'bin');
   mkdirSync(bin, { recursive: true });
   const cswapList = {
@@ -97,12 +98,16 @@ function makeBin(root) {
   return bin;
 }
 
-function userCfg(root, doc) {
+function userCfg(root: string, doc: object) {
   const cfgHome = join(root, 'config');
   mkdirSync(join(cfgHome, 'cedarloom'), { recursive: true });
   writeFileSync(join(cfgHome, 'cedarloom', 'cedarloom.json'), JSON.stringify(doc));
   return cfgHome;
 }
+
+// What a test sets of a Claude account's reading: its 5-hour (p5, r5) and weekly (p7, r7) use and reset.
+type Reading = { active?: boolean; disabled?: boolean; status?: string; age?: number; p5?: number; r5?: number; p7?: number; r7?: number; models?: Account['models']; lines?: Lines | null };
+const usage = (...accounts: Account[]): AgentUsage => ({ agent: 'claude', reader: 'cswap', state: 'read', accounts });
 
 test('accounts config picks the provider', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-accounts-'));
@@ -126,9 +131,9 @@ test('accounts config picks the provider', async (t) => {
   const resolvedSignedIn = resolveConfig({ project: null, skipProject: true, env: { XDG_CONFIG_HOME: cfgSignedIn, PATH: bin } });
   assert.deepEqual(resolvedSignedIn.accounts.claude, { provider: 'signed-in', layer: 'user' });
 
-  const oldPath = process.env.PATH;
+  const oldPath = process.env['PATH'];
   try {
-    process.env.PATH = bin;
+    process.env['PATH'] = bin;
     const bySignedIn = await readAccount('claude', accountsMap(resolvedSignedIn.accounts));
     assert.equal(bySignedIn.reader, 'claude get_usage');
     assert.equal(bySignedIn.state, 'read');
@@ -171,7 +176,7 @@ test('accounts config picks the provider', async (t) => {
     const skippedCheck = await checkAccounts('claude', { claude: 'signed-in' });
     assert.equal(skippedCheck.state, 'skipped');
   } finally {
-    process.env.PATH = oldPath;
+    process.env['PATH'] = oldPath;
   }
 
   // 3. Invalid accounts provider, project config, and local config are refused.
@@ -210,7 +215,7 @@ test('worker runs on its own account', async (t) => {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const H = 3_600_000;
   const NOW = Date.parse('2026-12-16T10:00:00Z');
-  const acct = (id, { active = false, disabled = false, status = 'ok', age = 30, p5 = 10, r5 = NOW + 4 * H, p7 = 40, r7 = NOW + 24 * H, models = {}, lines = { fiveHour: 90, weekly: 95 } } = {}) => ({
+  const acct = (id: number, { active = false, disabled = false, status = 'ok', age = 30, p5 = 10, r5 = NOW + 4 * H, p7 = 40, r7 = NOW + 24 * H, models = {}, lines = { fiveHour: 90, weekly: 95 } }: Reading = {}): Account => ({
     agent: 'claude',
     id: String(id),
     active,
@@ -222,7 +227,6 @@ test('worker runs on its own account', async (t) => {
     models,
     ...(lines === null ? {} : { lines }),
   });
-  const usage = (...accounts) => ({ agent: 'claude', reader: 'cswap', state: 'read', accounts });
 
   // 1. Pace picking: weekly room divided by hours to reset among accounts under 5-hour line.
   // Slot 1 active: 55/120 = 0.458/h; Slot 2: 45/10 = 4.5/h; Slot 3: over 5h line (excluded); Slot 4: 75/25 = 3.0/h; Slot 5: disabled (excluded).
@@ -317,7 +321,7 @@ esac
 
   const clone = clonedRepo(root);
   const stateHome = join(root, 'state-plain');
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: stateHome, CLAUDE_CONFIG_DIR: join(root, 'preset-claude'), CODEX_HOME: codexHome(), CEDARLOOM_LINGER_MS: '50' };
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}`, XDG_STATE_HOME: stateHome, CLAUDE_CONFIG_DIR: join(root, 'preset-claude'), CODEX_HOME: codexHome(), CEDARLOOM_LINGER_MS: '50' };
   const brief = join(root, 'brief.md');
   writeFileSync(brief, 'nudge-me\n');
 
@@ -344,18 +348,18 @@ esac
 
   const calls = readFileSync(cswapLog, 'utf8').trim().split('\n').map((l) => l.split('\t'));
   assert.equal(calls.length, 4, `expected plugin list + check + initial + resume, got: ${JSON.stringify(calls)}`);
-  assert.equal(calls[0][0], '2');
-  assert.equal(calls[0][1], 'UNSET');
-  assert.match(calls[0][2], /^plugin list --json$/);
+  assert.equal(calls[0]?.[0], '2');
+  assert.equal(calls[0]?.[1], 'UNSET');
+  assert.match(calls[0]?.[2] ?? '', /^plugin list --json$/);
   // The check gets the worker's own options.
-  assert.match(calls[1][2], / plugin list --json$/);
+  assert.match(calls[1]?.[2] ?? '', / plugin list --json$/);
   for (const runCall of calls.slice(1)) {
     assert.equal(runCall[0], '2');
     assert.equal(runCall[1], 'UNSET');
-    assert.ok(runCall[2].includes('--settings '), runCall[2]);
-    assert.ok(runCall[2].includes(`--plugin-dir ${PLUGIN_ROOT}`), runCall[2]);
+    assert.ok(runCall[2]?.includes('--settings '), runCall[2]);
+    assert.ok(runCall[2]?.includes(`--plugin-dir ${PLUGIN_ROOT}`), runCall[2]);
   }
-  assert.ok(calls[3][2].includes('--resume 11111111-1111-4111-8111-111111111111'));
+  assert.ok(calls[3]?.[2]?.includes('--resume 11111111-1111-4111-8111-111111111111'));
 
   // Ensure the lingering runner process exited before continue (status reports done as soon as GRACE is written).
   execFileSync(process.execPath, [PLAIN, 'stop', started.job], { env, encoding: 'utf8' });
@@ -372,7 +376,7 @@ esac
   assert.equal(st.status, 'done');
   assert.equal(st.session.open, `cd '${cont.worktree}' && cswap run 4 -- --resume 22222222-2222-4222-8222-222222222222`);
   const afterCont = readFileSync(cswapLog, 'utf8').trim().split('\n').slice(4).map((l) => l.split('\t'));
-  assert.ok(afterCont.some((c) => c[0] === '4' && c[2].includes(`--plugin-dir ${PLUGIN_ROOT}`)));
+  assert.ok(afterCont.some((c) => c[0] === '4' && c[2]?.includes(`--plugin-dir ${PLUGIN_ROOT}`)));
   execFileSync(process.execPath, [PLAIN, 'stop', cont.job], { env, encoding: 'utf8' });
 
   // The plugin folders of an account's worker must load too.
@@ -388,7 +392,7 @@ esac
 
   // --account validation refusals (invalid slot, leading-dash flag injection, non-claude, sandbox srt before credentials).
   writeFileSync(join(bin, 'agy'), `#!/bin/sh\n${AGY_LISTS}\n`, { mode: 0o755 });
-  for (const [extra, pattern] of [
+  const refusals: [extra: string[], pattern: RegExp][] = [
     [['--agent', 'claude', '--account=-2', '--accounts-provider', 'cswap', '--sandbox', 'none'], /usage: --account must be an account id/],
     [['--agent', 'claude', '--account=--help', '--accounts-provider', 'cswap', '--sandbox', 'none'], /usage: --account must be an account id/],
     [['--agent', 'claude', '--account', '2', '--sandbox', 'none'], /usage: --account and --accounts-provider go together/],
@@ -396,7 +400,8 @@ esac
     [['--agent', 'codex', '--account', '2', '--accounts-provider', 'cswap', '--sandbox', 'none'], /usage: --account is for claude only/],
     [['--agent', 'antigravity', '--account', '2', '--accounts-provider', 'cswap', '--sandbox', 'none'], /usage: --account is for claude only/],
     [['--agent', 'claude', '--account', '2', '--accounts-provider', 'cswap', '--sandbox', 'srt'], /usage: --account requires --sandbox none, not srt/],
-  ]) {
+  ];
+  for (const [extra, pattern] of refusals) {
     const r = spawnSync(process.execPath, [PLAIN, 'start', '--repo', clone, '--branch', 'feat/bad', '--base', 'main', '--brief-file', brief2, '--permission-mode', 'auto', ...extra], { env, encoding: 'utf8' });
     assert.equal(r.status, 2, `${extra.join(' ')}: ${r.stderr}`);
     assert.match(r.stderr, pattern, extra.join(' '));
@@ -427,7 +432,7 @@ esac
   assert.ok(termStarted.job);
 
   // 3. End-to-end watcher poll: picks highest-pace non-active slot, spreads second start to next slot, runs active-best slot without --account, and clears stale account on continueLimited.
-  const runWatcherPoll = ({ listAccounts, issues, initialJobs = [], extraCfg = {} }) => {
+  const runWatcherPoll = ({ listAccounts, issues, initialJobs, extraCfg = {} }: { listAccounts: object[]; issues: number[]; initialJobs?: (provider: string) => object[]; extraCfg?: object }) => {
     const wRoot = mkdtempSync(join(root, 'watcher-'));
     const wState = join(wRoot, 'state');
     const wCfg = join(wRoot, 'cfg');
@@ -447,7 +452,7 @@ esac
     writeFileSync(join(wBin, 'claude'), fakeClaude, { mode: 0o755 });
     const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
     const listed = issues.map((n, i) => ({ number: n, title: `Issue ${n}`, labels: [{ name: LABELS.ready }], createdAt: `2026-12-0${i + 1}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }));
-    const full = (n, i) => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: LABELS.ready }], repo: 'o/r', pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: `2026-12-0${i + 1}T00:00:00Z`, url: `https://github.com/o/r/issues/${n}` });
+    const full = (n: number, i: number) => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: LABELS.ready }], repo: 'o/r', pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: `2026-12-0${i + 1}T00:00:00Z`, url: `https://github.com/o/r/issues/${n}` });
     writeFileSync(join(wBin, 'gh'), `#!/bin/sh
 cat > /dev/null
 case "$*" in
@@ -461,7 +466,7 @@ case "$*" in
   *--slurp*) echo '[[]]' ;;
   *matching-refs*) echo '[]' ;;
 ${issues.map((n, i) => `  "api repos/o/r/issues/${n} --jq"*) printf '%s\\n' '${JSON.stringify(full(n, i)).replaceAll("'", "'\\''")}' ;;`).join('\n')}
-  "pr list"*) echo '${initialJobs.length || typeof initialJobs === 'function' ? '[{"number":7,"headRefName":"feat/7-x","isCrossRepository":false}]' : '[]'}' ;;
+  "pr list"*) echo '${initialJobs ? '[{"number":7,"headRefName":"feat/7-x","isCrossRepository":false}]' : '[]'}' ;;
   *) ;;
 esac
 `, { mode: 0o755 });
@@ -487,7 +492,7 @@ console.log(JSON.stringify({ job: args[1], status: 'running', result: null }));
       matched: [],
       samples: [1, 2, 3, 4, 5].map((pid) => ({ pid, bytes: 1024, at: nowMs - 60_000 })),
     }));
-    const init = typeof initialJobs === 'function' ? initialJobs(prov) : initialJobs;
+    const init = initialJobs?.(prov) ?? [];
     if (init.length) writeFileSync(join(wState, 'cedarloom', 'watcher', 'jobs.json'), JSON.stringify(init));
     writeFileSync(join(wCfg, 'cedarloom', 'cedarloom.json'), JSON.stringify({
       maxWorkers: 4,
@@ -500,7 +505,7 @@ console.log(JSON.stringify({ job: args[1], status: 'running', result: null }));
     }));
     // Ready issues start flow runs, whose build steps start a cycle later.
     const run = spawnSync(process.execPath, ['-e', cycles(issues.length ? 1 : 0)], {
-      env: { ...process.env, ...ssh, HOME: join(wRoot, 'home'), XDG_CONFIG_HOME: wCfg, XDG_STATE_HOME: wState, XDG_DATA_HOME: join(wRoot, 'data'), PATH: `${wBin}${delimiter}${process.env.PATH}` },
+      env: { ...process.env, ...ssh, HOME: join(wRoot, 'home'), XDG_CONFIG_HOME: wCfg, XDG_STATE_HOME: wState, XDG_DATA_HOME: join(wRoot, 'data'), PATH: `${wBin}${delimiter}${process.env['PATH']}` },
       encoding: 'utf8',
       timeout: 30_000,
     });
@@ -514,7 +519,7 @@ console.log(JSON.stringify({ job: args[1], status: 'running', result: null }));
     };
   };
 
-  const isoFromNow = (hours) => new Date(Date.now() + hours * H).toISOString();
+  const isoFromNow = (hours: number) => new Date(Date.now() + hours * H).toISOString();
   // Two ready issues: slot 2 (45/10 = 4.5/h) wins first, then slot 4 (75/25 = 3.0/h > 4.5/2 = 2.25/h) wins second.
   const spread = runWatcherPoll({
     issues: [101, 102],
@@ -529,7 +534,7 @@ console.log(JSON.stringify({ job: args[1], status: 'running', result: null }));
   assert.equal(spreadStarts[0][spreadStarts[0].indexOf('--account') + 1], '2');
   assert.equal(spreadStarts[1][spreadStarts[1].indexOf('--account') + 1], '4');
   assert.equal(spreadStarts[0][spreadStarts[0].indexOf('--accounts-provider') + 1], 'cswap');
-  assert.deepEqual(spread.jobs.map((j) => j.account), ['2', '4']);
+  assert.deepEqual(spread.jobs.map((j: { account?: string }) => j.account), ['2', '4']);
 
   // Active slot 1 has highest pace (85/10 = 8.5/h vs slot 2 20/100 = 0.2/h): watcher omits --account so plain claude runs directly, while recording account '1'.
   const activeBest = runWatcherPoll({
@@ -541,7 +546,7 @@ console.log(JSON.stringify({ job: args[1], status: 'running', result: null }));
   });
   const [activeStart] = activeBest.calls.filter((c) => c[0] === 'start');
   assert.equal(activeStart.includes('--account'), false, activeStart.join(' '));
-  assert.deepEqual(activeBest.jobs.map((j) => j.account), ['1']);
+  assert.deepEqual(activeBest.jobs.map((j: { account?: string }) => j.account), ['1']);
 
   // continueLimited onto codex clears stale Claude account '2' and passes no --account.
   const contPoll = runWatcherPoll({
@@ -577,7 +582,7 @@ console.log(JSON.stringify({ job: args[1], status: 'running', result: null }));
 test('pick skips an account past its own line', () => {
   const H = 3_600_000;
   const NOW = Date.parse('2026-12-16T10:00:00Z');
-  const acct = (id, { active = false, p5, r5, p7 = 30, r7 = NOW + 24 * H, lines }) => ({
+  const acct = (id: number, { active = false, p5, r5, p7 = 30, r7 = NOW + 24 * H, lines }: Reading & { p5: number; r5: number; lines: Lines }): Account => ({
     agent: 'claude',
     id: String(id),
     active,
@@ -589,7 +594,6 @@ test('pick skips an account past its own line', () => {
     models: {},
     lines,
   });
-  const usage = (...accounts) => ({ agent: 'claude', reader: 'cswap', state: 'read', accounts });
 
   // Account 1 is at its 90% line; account 2 has its own 60% line at 85% resetting in 90 minutes (within the 2h look-ahead). Neither qualifies.
   const allPastOwnLine = usage(
@@ -618,5 +622,6 @@ test('accounts: a cswap api-key account parses to kind api-key without windows, 
     { number: 2, active: false, usageStatus: 'api_key' },
   ] });
   const [subscription, key] = parseCswap(list, { threshold: 90, weeklyThreshold: 95 });
+  assert.ok(subscription && key);
   assert.deepEqual([subscription.kind, key.kind, key.five, key.seven], [undefined, 'api-key', null, null]);
 });

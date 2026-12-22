@@ -6,8 +6,8 @@ import { join, relative } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { sandbox } from '../src/sandbox/registry.mts';
-import { runEnv } from '../src/session/plain.mts';
-import { workerEnv } from '../src/session/worker-env.mts';
+import { runEnv } from '../src/session/start.mts';
+import { workerEnv } from '../src/session/worker.mts';
 import { jobContainers, removeContainers, stopContainers } from '../src/session/containers.mts';
 import { requireProgram } from '@cedarloom/shared/lock';
 import { hookFreeGit } from '@cedarloom/shared/git';
@@ -16,14 +16,14 @@ import { initRepo } from '../../shared/test/git-repo.mts';
 // The container sandbox against a real engine, Podman here and Docker Engine in the devcontainer job of CI's ci.yml: the shared image of a pinned config, the pinned tools downloaded into the engine's
 // tools volume, the CLI run in the job's container, and its stop and removal. It downloads the pinned Claude Code, Codex, gh and Node.js the
 // first time, starts a container of its own and removes it; the tools volume and the shared image stay for the next run. It runs only when asked.
-const ENGINE = process.env.CEDARLOOM_ENGINE_TEST;
+const ENGINE = process.env['CEDARLOOM_ENGINE_TEST'] ?? '';
 const skip = ENGINE ? false : 'run it alone against an engine: CEDARLOOM_ENGINE_TEST=podman node --test packages/providers/test/container-engine.test.mts';
 const PLUGIN = realpathSync(fileURLToPath(new URL('../../../plugins/cedarloom/', import.meta.url)));
 const IMAGE = 'mirror.gcr.io/library/buildpack-deps:bookworm-scm@sha256:c1074fbc2283024832adb97a9dab3f7717bbbb49e606cd00ccbfcdcb4ca92c8d';
 
-// A job as plain.mts launch leaves it, in root: an origin whose default branch holds the config, the user's clone of it, the job's
+// A job as start.mts launch leaves it, in root: an origin whose default branch holds the config, the user's clone of it, the job's
 // worktree with its brief, and the private job folder with the settings and the staged key; the sandbox and the job it wraps.
-function jobIn(root) {
+function jobIn(root: string) {
   const box = sandbox(ENGINE);
   const worktree = join(root, 'worktree'), dir = join(root, 'job');
   // An origin whose default branch holds the config, the user's clone of it, and the job's.
@@ -32,7 +32,7 @@ function jobIn(root) {
   const seedGit = initRepo(seed);
   // The container runs as the user CEDARLOOM_ENGINE_TEST_USER names, where set (the Docker CI step: on Docker Engine, which runs as
   // root, the container's root would leave files the runner cannot remove).
-  const user = process.env.CEDARLOOM_ENGINE_TEST_USER;
+  const user = process.env['CEDARLOOM_ENGINE_TEST_USER'];
   writeFileSync(join(seed, '.devcontainer', 'devcontainer.json'), JSON.stringify({ image: IMAGE, ...(user ? { containerUser: user, remoteUser: user, updateRemoteUserUID: false } : {}) }));
   seedGit('add', '-A');
   seedGit('commit', '-qm', 'dev container');
@@ -40,7 +40,7 @@ function jobIn(root) {
   for (const to of [clone, worktree]) execFileSync('git', ['clone', '-q', seed, to]);
   mkdirSync(join(worktree, '.cedarloom'));
   writeFileSync(join(worktree, '.cedarloom', 'brief.md'), 'do it');
-  // The job folder as plain.mts launch leaves it: private, with the settings and the staged key.
+  // The job folder as start.mts launch leaves it: private, with the settings and the staged key.
   mkdirSync(join(dir, 'signing'), { recursive: true, mode: 0o700 });
   execFileSync('/usr/bin/ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', join(dir, 'signing', 'key')]);
   writeFileSync(join(dir, 'settings.json'), '{}\n');
@@ -56,7 +56,7 @@ function jobIn(root) {
 }
 
 // The engine's own exec of script in the started container of job, as its user.
-const inside = (program, dir, script) => {
+const inside = (program: string, dir: string, script: string) => {
   const started = JSON.parse(readFileSync(join(dir, 'container.json'), 'utf8'));
   return spawnSync(program, ['exec', '--user', started.user, started.id, 'sh', '-c', script], { encoding: 'utf8' });
 };
@@ -116,7 +116,7 @@ test('container sandbox on a real engine: the pinned Codex runs in the job\'s co
     const codex = `/cedarloom-tools/codex-0.178.0-${arch}/vendor/${arch === 'x64' ? 'x86_64' : 'aarch64'}-unknown-linux-musl/bin/codex`;
     const rpc = ['{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"test","version":"1"}}}', '{"jsonrpc":"2.0","method":"initialized"}', `{"jsonrpc":"2.0","id":2,"method":"hooks/list","params":{"cwds":["${worktree}"]}}`];
     const listed = inside(engine, dir, `(printf '%s\\n' ${rpc.map((l) => `'${l}'`).join(' ')}; sleep 10) | CODEX_HOME='${home}' HOME='${join(dir, 'home')}' ${codex} app-server`);
-    const hooks = listed.stdout.split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).find((m) => m?.id === 2)?.result?.data?.[0]?.hooks ?? [];
+    const hooks: { pluginId: string; eventName: string; enabled: boolean }[] = listed.stdout.split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).find((m) => m?.id === 2)?.result?.data?.[0]?.hooks ?? [];
     const ours = hooks.filter((h) => h.pluginId === 'cedarloom@cedarloom');
     assert.ok(ours.some((h) => h.eventName === 'preToolUse') && ours.every((h) => h.enabled), listed.stdout.slice(-4000) + listed.stderr.slice(-2000));
   } finally {
@@ -143,7 +143,8 @@ test('container sandbox on a real engine: the pinned Antigravity CLI runs in the
     // The pinned agy itself loads it there, enabled, with its hooks.
     const { arch } = JSON.parse(readFileSync(join(dir, 'container.json'), 'utf8'));
     const listed = inside(engine, dir, `HOME='${join(dir, 'home')}' AGY_CLI_DISABLE_AUTO_UPDATE=true /cedarloom-tools/antigravity-1.5.32-${arch}/antigravity plugin list --json`);
-    const ours = (() => { try { return JSON.parse(listed.stdout); } catch { return []; } })().find((p) => p.name === 'cedarloom');
+    const plugins: { name: string; enabled: boolean; path: string; hooks?: string[] }[] = (() => { try { return JSON.parse(listed.stdout); } catch { return []; } })();
+    const ours = plugins.find((p) => p.name === 'cedarloom');
     assert.ok(ours?.enabled && ours.path === plugin && ours.hooks?.includes('cedarloom'), listed.stdout.slice(-4000) + listed.stderr.slice(-2000));
   } finally {
     const left = removeContainers(jobContainers([worktree], [ENGINE]), undefined, new Set());
@@ -155,21 +156,22 @@ test('container sandbox on a real engine: the pinned Antigravity CLI runs in the
 // An opt-in headless Antigravity worker on a real Gemini API key, which it bills: the key comes from CEDARLOOM_TEST_GEMINI_KEY, and every
 // failure message passes through hide. Both tests share the one run, which the first of them to run starts. The key leaves this process's
 // environment at once, so no helper it starts (git, ssh-keygen, the engine) inherits it: only the runner gets it, on its stdin.
-const KEY = process.env.CEDARLOOM_TEST_GEMINI_KEY?.trim();
-delete process.env.CEDARLOOM_TEST_GEMINI_KEY;
+const KEY = process.env['CEDARLOOM_TEST_GEMINI_KEY']?.trim() ?? '';
+delete process.env['CEDARLOOM_TEST_GEMINI_KEY'];
 const keySkip = skip || (KEY ? false : 'set CEDARLOOM_TEST_GEMINI_KEY to a Gemini API key for workers, beside CEDARLOOM_ENGINE_TEST, to run it');
 const PLAIN = fileURLToPath(new URL('../src/session/plain.mts', import.meta.url));
 const BRIEF = 'Create the file hello.txt in this folder holding the single line hello. Then commit it on the current branch: git add hello.txt, then git commit -m "Add hello". Do not push, and change nothing else.\n';
-const hide = (text) => String(text).replaceAll(KEY, '<key>');
-let headless;
+const hide = (text: string) => text.replaceAll(KEY, '<key>');
+type HeadlessRun = { root: string; job: ReturnType<typeof jobIn>['job']; engine: string; before: string; ended: string; runner: string };
+let headless: { root: string; run?: HeadlessRun; error?: Error } | undefined;
 
-// The job's runner as plain.mts launch hands it the job, without the start's probe: in the job folder, with the variables launch passes,
+// The job's runner as start.mts launch hands it the job, without the start's probe: in the job folder, with the variables launch passes,
 // the tokens on its stdin, the CLI's output in output.jsonl and its stderr in worker.log, where the runner logs how the CLI ended (ended,
 // its last such line; runner, how the runner itself ended). The worker's branch head before it. The job's containers are stopped
 // before anything reads what the worker left: no process of the worker changes it during the checks.
-function headlessRun() {
+function headlessRun(): HeadlessRun {
   if (headless?.error) throw headless.error;
-  if (headless) return headless;
+  if (headless?.run) return headless.run;
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'container-')));
   headless = { root };
   try {
@@ -188,18 +190,18 @@ function headlessRun() {
     const left = stopContainers(jobContainers([job.worktree], [ENGINE])).kept;
     if (left.length) throw new Error(`the job's container still runs: ${left.join('; ')}`);
     const ended = hide(readFileSync(join(job.dir, 'worker.log'), 'utf8').split('\n').filter((l) => l.includes(' worker ended: ')).at(-1) ?? '');
-    return Object.assign(headless, { job, engine, before, ended, runner: ran.error ? hide(ran.error.message) : `exit ${ran.status ?? ran.signal}` });
+    return (headless.run = { root, job, engine, before, ended, runner: ran.error ? hide(ran.error.message) : `exit ${ran.status ?? ran.signal}` });
   } catch (error) {
-    headless.error = new Error(hide(error.message));
+    headless.error = new Error(hide((error as Error).message));
     throw headless.error;
   }
 }
 
 // The end of the worker's log, the key hidden, and how the runner ended, for a failure message.
-const logTail = (run) => `${hide(readFileSync(join(run.job.dir, 'worker.log'), 'utf8')).slice(-4000)}\nrunner: ${run.runner}`;
+const logTail = (run: HeadlessRun) => `${hide(readFileSync(join(run.job.dir, 'worker.log'), 'utf8')).slice(-4000)}\nrunner: ${run.runner}`;
 // git in the worker's worktree, whose config the worker wrote: through hookFreeGit, with its errors' key hidden.
-const workerGit = (run, ...args) => {
-  try { return hookFreeGit(run.job.worktree)(...args).trim(); } catch (error) { throw new Error(hide(error.message)); }
+const workerGit = (run: HeadlessRun, ...args: string[]) => {
+  try { return hookFreeGit(run.job.worktree)(...args).trim(); } catch (error) { throw new Error(hide((error as Error).message)); }
 };
 
 after(() => {
@@ -231,7 +233,7 @@ test('container antigravity key stays private: after the headless run the key is
   assert.ok(existsSync(join(run.job.dir, 'container.json')), `the container never started, so the key never reached it\n${logTail(run)}`);
   const key = Buffer.from(KEY);
   // Each regular file below folder, through no link: a worker's FIFO or link out of its job is never opened.
-  const files = (folder) => readdirSync(folder, { withFileTypes: true }).flatMap((d) => d.isDirectory() ? files(join(folder, d.name)) : d.isFile() ? [join(folder, d.name)] : []);
+  const files = (folder: string): string[] => readdirSync(folder, { withFileTypes: true }).flatMap((d) => d.isDirectory() ? files(join(folder, d.name)) : d.isFile() ? [join(folder, d.name)] : []);
   // worker.log and output.jsonl, the run's log lines, are files of the job folder.
   const holding = [run.job.dir, run.job.worktree].flatMap(files).filter((f) => readFileSync(f).includes(key)).map((f) => hide(relative(run.root, f)));
   assert.deepEqual(holding, []);

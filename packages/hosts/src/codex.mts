@@ -40,4 +40,16 @@ export const codex = {
   agents: { file: (agent) => `codex/agents/cedarloom-${agent}.toml`, tools: null },
   install: (ref) => [`codex plugin marketplace add ${REPOSITORY}@${ref}`, `codex plugin add ${PLUGIN_ID}`],
   stateFolder: (env) => env['CODEX_HOME'] || join(env['HOME'] || homedir(), '.codex'),
+  stateVar: 'CODEX_HOME',
+  workerSettings: false,
+  ownSandbox: true,
+  minimum: null,
+  container: {
+    // The cache folder Codex loads the plugin from, `local` before any version. The config turns it on, and Codex runs its hooks without
+    // stored trust (agent/codex.mts flags).
+    plugin: '.codex/plugins/cache/cedarloom/cedarloom/local',
+    config: { path: '.codex/config.toml', text: `[plugins."${PLUGIN_ID}"]\nenabled = true\n` },
+    env: (home) => ({ CODEX_HOME: join(home, '.codex') }),
+    args: [],
+  },
 } satisfies Host;

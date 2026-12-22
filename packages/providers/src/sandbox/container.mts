@@ -12,11 +12,12 @@ import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { executable, hookFreeGit } from '@cedarloom/shared/git';
 import type { SandboxProvider } from '@cedarloom/contracts/sandbox';
+import { AGENTS, HOSTS, type Agent } from '@cedarloom/hosts/registry';
 import { ENV_FILE, repinEnv } from '../session/pinned-env.mts';
 import { appGh, configFiles, configReads, gitEnv, hostVars, outputReads, tokenEnv, writeAppGh } from './srt.mts';
 import { PROVIDER_ENV } from '@cedarloom/config/policy';
 
-const { dirname, join } = posix;
+const { dirname, extname, join } = posix;
 
 const SCRIPT = fileURLToPath(import.meta.url);
 const DEVCONTAINER = fileURLToPath(new URL('devcontainer.mts', import.meta.url));
@@ -54,20 +55,14 @@ const toolBin = (tool: Tool, arch: Arch) => {
   return join(toolDir(tool, arch), typeof bin === 'string' ? bin : bin(arch)).replace(/\/$/, '');
 };
 
-// The agent CLIs a container runs, by the name of the host program wrap is given.
-const AGENTS: Record<string, Tool> = { claude: 'claude', codex: 'codex', agy: 'antigravity' };
-// Where a Codex worker's CODEX_HOME holds the CedarLoom plugin: the cache folder Codex loads it from, `local` before any version. The
-// config.toml beside it turns the plugin on, and Codex runs its hooks without stored trust (codex.mts flags).
-const CODEX_PLUGIN = 'plugins/cache/cedarloom/cedarloom/local';
-const CODEX_CONFIG = '[plugins."cedarloom@cedarloom"]\nenabled = true\n';
-// Where Antigravity loads a global plugin from, below HOME, and the session setting that signs it in with GEMINI_API_KEY, never saved.
-const AGY_PLUGIN = '.gemini/config/plugins/cedarloom';
-const AGY_SETTINGS = JSON.stringify({ modelProvider: 'gemini' });
+// An agent whose CLI a container runs: one with a pinned build here and its container facts in packages/hosts.
+type BoxedAgent = Agent & Tool;
+const isBoxed = (agent: Agent): agent is BoxedAgent => HOSTS[agent].container !== null && agent in TOOLS;
 
 // What the runner gets from wrap, none of it a secret: the engine's real file, the job folder, the worktree, the clone the job came
 // from, the mounts and network of the container, the CLI's variables but its tokens, the names of its tokens, which it takes from its own environment, the tool of
 // the agent and its arguments. app: where the github token is a GitHub App's, the variable the job's gh puts it in (srt.mts appGh).
-type Spec = { engine: string; dir: string; worktree: string; repo: string; mounts: string[]; network?: string; env: Record<string, string>; secrets: string[]; agent: Tool; args: string[]; app?: string };
+type Spec = { engine: string; dir: string; worktree: string; repo: string; mounts: string[]; network?: string; env: Record<string, string>; secrets: string[]; agent: BoxedAgent; args: string[]; app?: string };
 // The job's container, as the first run's start found it, kept in the job folder for the resume: its id, user, folder and processor.
 type Started = { id: string; user: string; folder: string; arch: Arch };
 
@@ -154,36 +149,36 @@ function provider(engine: string): SandboxProvider {
       return { program: file };
     },
     // A Claude Code, Codex or Antigravity worker on its configured tokens, gh, identity and signing key, which it refuses without, and
-    // with an engine that is no longer the real file check found. Claude Code loads each plugin from its install folder (--plugin-dir)
-    // with the job's settings; Codex loads CedarLoom from its CODEX_HOME, whose plugin folder and config.toml are mounted; Antigravity
-    // from its global plugin folder in HOME, with the Gemini API and no self-update; all read-only.
+    // with an engine that is no longer the real file check found. A CLI that takes worker settings loads each plugin from its install
+    // folder (--plugin-dir) with the job's settings; another loads CedarLoom from the folder its container facts name, mounted with the
+    // config file they give; all read-only.
     wrap(command, job, tokens) {
       if (!job.git || !tokens?.agent.value || !Object.keys(tokens.providers).length || Object.values(tokens.providers).some((t) => !t)) throw new Error(`${engine}: a worker needs its agent's token, a token for each of its providers, gh and git identity`);
       if (!job.program || real(job.program) !== job.program) throw new Error(`${engine}: ${job.program ?? 'no program'} is not the real engine file the start checked`);
-      const agent = AGENTS[command.file.split('/').at(-1) ?? ''];
-      if (!agent) throw new Error(`${engine}: runs Claude Code, Codex and Antigravity workers only`);
+      const agent = AGENTS.filter(isBoxed).find((a) => HOSTS[a].program === command.file.split('/').at(-1));
+      const host = agent && HOSTS[agent].container;
+      if (!host) throw new Error(`${engine}: runs Claude Code, Codex and Antigravity workers only`);
       const { dir, worktree } = job;
       must(worktree);
       const key = join(dir, 'signing', 'key');
       if (!lstatSync(key, { throwIfNoEntry: false })?.isFile()) throw new Error(`${engine}: the signing key ${key} is no file`);
-      const home = join(dir, 'home'), tmp = join(dir, 'tmp'), codexHome = join(home, '.codex');
+      const home = join(dir, 'home'), tmp = join(dir, 'tmp');
       const plugins = [must(job.plugin), ...job.plugins.map(must)];
-      const points = agent === 'codex' ? [{ path: join(codexHome, CODEX_PLUGIN), folder: true }, { path: join(codexHome, 'config.toml'), folder: false }]
-        : agent === 'antigravity' ? [{ path: join(home, AGY_PLUGIN), folder: true }] : [];
-      prepare(dir, points);
-      if (agent === 'codex') writeFileSync(join(dir, 'codex.toml'), CODEX_CONFIG, { mode: 0o644 });
-      const own = agent === 'claude'
-        ? { mounts: [join(dir, 'settings.json'), join(dir, ENV_FILE), ...plugins].map((p) => at(p, true)), env: { CLAUDE_CONFIG_DIR: join(home, '.claude'), DISABLE_AUTOUPDATER: '1' }, args: plugins.flatMap((d) => ['--plugin-dir', d]) }
-        : agent === 'codex'
-          ? { mounts: [bind(plugins[0] as string, join(codexHome, CODEX_PLUGIN), true), bind(must(join(dir, 'codex.toml')), join(codexHome, 'config.toml'), true)], env: { CODEX_HOME: codexHome }, args: [] }
-          : { mounts: [bind(plugins[0] as string, join(home, AGY_PLUGIN), true)], env: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' }, args: ['--settings', AGY_SETTINGS] };
+      const { plugin, config } = host;
+      // The CLI's config file and its source in the job folder, as codex.toml.
+      const file = config && { source: join(dir, `${agent}${extname(config.path)}`), at: join(home, config.path), text: config.text };
+      prepare(dir, [...(plugin === null ? [] : [{ path: join(home, plugin), folder: true }]), ...(file ? [{ path: file.at, folder: false }] : [])]);
+      if (file) writeFileSync(file.source, file.text, { mode: 0o644 });
+      const own = plugin === null
+        ? { mounts: [join(dir, 'settings.json'), join(dir, ENV_FILE), ...plugins].map((p) => at(p, true)), args: plugins.flatMap((d) => ['--plugin-dir', d]) }
+        : { mounts: [bind(plugins[0] as string, join(home, plugin), true), ...(file ? [bind(must(file.source), file.at, true)] : [])], args: host.args };
       // A GitHub App's token reaches gh and git through the job's own gh, which the runner writes for the container's gh.
       const app = appGh(dir, tokens);
       const mounts = [
         at(home, false), at(tmp, false), ...(app ? [at(app, true)] : []),
         ...[key, join(worktree, '.cedarloom', 'brief.md')].map((p) => at(p, true)), ...own.mounts,
         // The scripts the brief names by the watcher's plugin folder, at that path, where the worker's own plugin is not mounted there.
-        ...(agent === 'claude' && plugins.includes(must(job.scripts)) ? [] : [at(must(job.scripts), true)]),
+        ...(plugin === null && plugins.includes(must(job.scripts)) ? [] : [at(must(job.scripts), true)]),
         ...configFiles(job.configHome).map((f) => bind(f.real, f.at, true)),
         ...outputReads(job).map((o) => bind(o.real, o.at, true)),
       ];
@@ -192,7 +187,7 @@ function provider(engine: string): SandboxProvider {
       const secrets = tokenEnv(command.env, tokens);
       const env = {
         ...hostVars(command.env),
-        HOME: home, TMPDIR: tmp, ...own.env, XDG_CONFIG_HOME: job.configHome, ...git, CEDARLOOM_SANDBOX: engine,
+        HOME: home, TMPDIR: tmp, ...host.env(home), XDG_CONFIG_HOME: job.configHome, ...git, CEDARLOOM_SANDBOX: engine,
       };
       const spec: Spec = { engine: job.program, dir, worktree, repo: job.repo, mounts, ...(job.network ? { network: job.network } : {}), env, secrets: Object.keys(secrets), agent, args: [...own.args, ...command.args], ...(app ? { app: PROVIDER_ENV['github']!.token(command.env['GH_HOST'] || undefined) } : {}) };
       return { file: process.execPath, args: [SCRIPT, 'run', JSON.stringify(spec)], env: { ...engineEnv(command.env), ...secrets } };
@@ -278,8 +273,8 @@ async function run(spec: Spec) {
   const path = [...(spec.app ? [join(spec.dir, 'app')] : []), toolBin(spec.agent, started.arch), toolBin('gh', started.arch), toolBin('node', started.arch)].join(':');
   const vars = [...Object.entries(spec.env).flatMap(([k, v]) => ['--env', `${k}=${v}`]), ...spec.secrets.flatMap((k) => ['--env', k])];
   const inside = (command: string[], stdout: 'inherit' | 'pipe') => spawnSync(spec.engine, ['exec', '--user', started.user, '--workdir', started.folder, ...vars, started.id, '/bin/sh', '-c', 'PATH="$0:$PATH" exec "$@"', path, ...command], { env: { ...engineEnv(process.env), ...Object.fromEntries(spec.secrets.map((k) => [k, process.env[k]])) }, encoding: 'utf8', stdio: ['ignore', stdout, 'inherit'] });
-  if (spec.agent === 'claude') {
-    // A Claude Code worker's settings pin its environment to the one in the container, which its image and these variables make.
+  if (HOSTS[spec.agent].workerSettings) {
+    // The worker's settings pin its environment to the one in the container, which its image and these variables make.
     const seen = inside(['node', '-e', 'process.stdout.write(JSON.stringify(process.env))'], 'pipe');
     if (seen.status !== 0) throw new Error('the environment in the container was not read');
     repinEnv(join(spec.dir, 'settings.json'), spec.worktree, JSON.parse(seen.stdout) as NodeJS.ProcessEnv, { user: false });

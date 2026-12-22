@@ -10,7 +10,7 @@ import { ABSOLUTE, bool, type Effect, entries, fields, isObject, isStrings, type
 
 // The agents whose plugin install the cedarloom command runs (pluginAgent), claude by default.
 const PLUGIN_AGENTS = ['claude', 'codex', 'antigravity'];
-// The credentials a sandboxed worker gets (packages/providers/src/session/plain.mts), each named by a file or a command, never given as the secret:
+// The credentials a sandboxed worker gets (packages/providers/src/session/credentials.mts), each named by a file or a command, never given as the secret:
 // these, and workers.tokens, the token of each repository and issue provider by its name (TOKEN_PROVIDERS).
 export const SECRETS = ['signingKey', 'claudeToken', 'codexToken', 'antigravityToken'] as const;
 const TOKEN_PROVIDERS = [...new Set(HOSTED.flatMap((c) => names(c)))];

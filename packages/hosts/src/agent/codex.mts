@@ -20,7 +20,7 @@ import { program } from '@cedarloom/shared/git';
 import { guardProblem } from './guard-probe.mts';
 import type { Account, AgentUsage, Windows, WorkerProvider } from './contract.mts';
 import type { Worker } from '../registry.mts';
-import { blank, boundedReset, call, converse, env, isObject, json, lastJson, LIST_MS, percent, reading, seconds, text, TEXT_PREFIX, nextClock, unknown } from './usage.mts';
+import { blank, boundedReset, call, converse, env, firstSession, isObject, json, lastJson, LIST_MS, percent, reading, seconds, SESSION_ID, text, TEXT_PREFIX, nextClock, unknown } from './usage.mts';
 
 // trusted: null where the plugin or its hooks file is not read. fix: what to do, empty when trusted.
 type Trust = { trusted: boolean | null; fix: string };
@@ -375,6 +375,9 @@ export const codex = {
   },
   limitInText: (output, at) => limitMessage(output, at, false),
   readUsage,
+  // The thread of its thread.started event. A container worker's session and key are in the container's CODEX_HOME, which Codex on this
+  // machine cannot resume.
+  session: { id: (output) => firstSession(output, (v) => (v['type'] === 'thread.started' ? v['thread_id'] : undefined), SESSION_ID), open: (id) => ['resume', id], container: false },
   refuseBranchHooks,
   // Throws while Codex would run no CedarLoom hook, even with --dangerously-bypass-hook-trust, or its guard hook would not run.
   refuseHooksOff: () => {

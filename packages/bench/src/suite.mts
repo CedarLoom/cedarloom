@@ -5,7 +5,7 @@ import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { linkSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type Agent, runs, workerOf } from '@cedarloom/hosts/registry';
-import { git } from '@cedarloom/providers/session/worker-env';
+import { git } from '@cedarloom/providers/session/worker';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { hosted, runner } from '@cedarloom/providers/registry';
 import type { SolvedIssue } from '@cedarloom/contracts/tracker';

@@ -36,7 +36,12 @@ type Common = { program: string; models?: (file: string) => Promise<string[]>; r
 // providers reading terminal output), where the agent prints a text limit message. readUsage: the agent's usage reading, which never throws. refuseBranchHooks
 // and refuseUntrustedHooks throw where a worker on the agent would run hooks of the branch or the main checkout (branch: its worktree,
 // or its commit and a git ls-tree -z lister; main: the main checkout), or would run without the CedarLoom hooks. refuseHooksOff
-// throws where a worker started with the agent's flags would run without the CedarLoom hooks. token: the user config key under workers
+// throws where a worker started with the agent's flags would run without the CedarLoom hooks; boxed: it runs in a sandbox. session: how
+// to open the worker's own session on this machine: its id in the worker's output (null when it names none) and the program's arguments;
+// container: whether a container worker's session opens here too. turns: the runs in a worker's output, each with its session id (null
+// when it names none of the CLI's form) and whether the run ended its turn while a subagent still ran, which stopped the subagent.
+// resume: the arguments that go on with such a session. modeCheck: a command that shows whether the signed-in account has the worker's
+// mode, without a model turn, and why not from its stderr (null: it has it); null for a mode that needs no check. token: the user config key under workers
 // of a sandboxed worker's token and the variable its CLI reads it from (experimental: true when untested live); an agent without one runs in no sandbox but none.
 export type WorkerProvider = Common & {
   flags: (w: Worker) => string[];
@@ -47,7 +52,11 @@ export type WorkerProvider = Common & {
   readUsage: (now: number) => Promise<AgentUsage>;
   refuseBranchHooks: (branch: string | { commit: string; lsTree: (tree: string) => string }, main: string) => void;
   refuseUntrustedHooks?: () => void;
-  refuseHooksOff?: () => void;
+  refuseHooksOff?: (boxed?: boolean) => void;
+  session?: { id: (output: string) => string | null; open: (id: string) => string[]; container: boolean };
+  turns?: (output: string) => { session: string | null; stopped: boolean }[];
+  resume?: (session: string) => string[];
+  modeCheck?: (w: Worker) => { args: string[]; problem: (stderr: string) => string | null } | null;
   token?: NonNullable<Host['token']>;
 };
 

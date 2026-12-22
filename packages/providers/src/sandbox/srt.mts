@@ -1,6 +1,6 @@
 // The srt sandbox provider: runs a Claude Code worker under a pinned srt (@anthropic-ai/sandbox-runtime), an outside program the owner
 // installs, as gh is. srt applies the job's settings file, <job>/srt.json, which the host writes before each run: reads denied but
-// for the system, the job's own files, the toolchain, the plugins and the user config; writes only to the worker's clone (plain.mts
+// for the system, the job's own files, the toolchain, the plugins and the user config; writes only to the worker's clone (worktree.mts
 // prepareJob), its private home and its temp folder. The network is open through CedarLoom's proxy (proxy.mts), or with a list of
 // hosts (sandboxDomains) only those, through srt's own proxy.
 import { spawnSync } from 'node:child_process';
@@ -54,7 +54,7 @@ if [ "$OPTIND" -gt "$#" ]; then exec /usr/bin/mktemp -p "\${TMPDIR:?}" "$@"; fi
 exec /usr/bin/mktemp "$@"
 `;
 
-// A GitHub App's token of a sandboxed job (Tokens app), which the runner on the host renews (plain.mts renewal): <job>/app/token,
+// A GitHub App's token of a sandboxed job (Tokens app), which the runner on the host renews (credentials.mts renewal): <job>/app/token,
 // and beside it <job>/app/gh, which the worker runs as gh, first on its PATH, and git as its credential helper. The worker reads the
 // folder and writes nothing in it. Each file is written to a new file opened without following a link, then renamed into place, so gh
 // never reads half a token.

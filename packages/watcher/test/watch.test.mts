@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { mergeInto } from '@cedarloom/providers/session/plain';
+import { mergeInto } from '@cedarloom/providers/session/worker';
 import { superseded } from '@cedarloom/config/merge';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import { buildFirst, cycles, sshOrigin } from './flow-start.mts';

@@ -23,7 +23,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { git } from '@cedarloom/providers/session/worker-env';
+import { git } from '@cedarloom/providers/session/worker';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { escaped } from '@cedarloom/shared/child';
 import { ENTRY } from '@cedarloom/watcher/queue';

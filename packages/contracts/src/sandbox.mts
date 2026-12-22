@@ -24,7 +24,7 @@ export type SandboxJob = { dir: string; worktree: string; repo: string; plugin: 
 export type Tokens = { agent: { env: string; value: string }; providers: Record<string, string>; app?: true };
 // check: why the sandbox cannot run here, given the real folders a worker writes, or else the real file of its program, if it has one.
 // wrap: the command to run in place of command, for job, with tokens; it throws rather than return a command that would run outside
-// the sandbox. A sandbox other than none signs with <job>/signing/key, which plain.mts writes before the worker runs. reach: the host
+// the sandbox. A sandbox other than none signs with <job>/signing/key, which credentials.mts stageKey writes before the worker runs. reach: the host
 // folders and files its worker reads beside its job, for env (its PATH), the programs it runs and the config home, real paths; none
 // for none, whose worker reaches everything. proxied: whether job's network goes through the proxy its runner hosts (job's port).
 // excluded: the paths in the worktree its job's clone keeps out of git (info/exclude), which the sandbox may leave behind. remove: drops

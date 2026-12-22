@@ -9,7 +9,7 @@ import { opencode as host } from '../opencode.mts';
 import type { Account, AgentUsage, WorkerProvider } from './contract.mts';
 import type { Worker } from '../registry.mts';
 import { servesHost } from './installs.mts';
-import { isObject, lastJson, reading, text } from './usage.mts';
+import { firstSession, isObject, lastJson, reading, text } from './usage.mts';
 
 // The session errors of a usage limit (packages/core/src/session/to-session-error.ts); OpenCode retries a passing rate limit itself,
 // so one that ends the run is no passing one.
@@ -38,7 +38,7 @@ function refuseBranchHooks(branch: string | { commit: string; lsTree: (tree: str
 }
 
 // OpenCode's global config folder.
-export const configDir = host.stateFolder;
+const configDir = host.stateFolder;
 
 // What keeps an OpenCode worker from the CedarLoom hooks, or null: the global opencode.json must list the plugin's OpenCode folder (this
 // one, or the OpenCode bundle beside another host's) in plugins,
@@ -81,6 +81,8 @@ export const opencode = {
     return { resetsAt: typeof wait === 'number' && Number.isFinite(wait) && wait >= 0 ? at + wait : null };
   },
   readUsage,
+  // The sessionID of its first event, in the form a shell word may hold.
+  session: { id: (output) => firstSession(output, (v) => v['sessionID'], /^ses_[A-Za-z0-9]{1,64}$/), open: (id) => ['--session', id], container: true },
   refuseBranchHooks,
   refuseHooksOff: () => {
     const fix = hooksOff(process.env);

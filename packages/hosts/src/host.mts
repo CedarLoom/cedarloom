@@ -54,6 +54,18 @@ export type Host = {
   install: (ref: string) => string[];
   // The folder the CLI keeps its settings and plugins in.
   stateFolder: (env: NodeJS.ProcessEnv) => string;
+  // The variable that names stateFolder; null: none moves it.
+  stateVar: string | null;
+  // Whether the CLI takes a worker's settings and plugin folders as options (--settings, --plugin-dir). Such a worker runs with settings
+  // CedarLoom writes, its hooks and pinned environment among them, loads extension agent plugins, and can run on another account.
+  workerSettings: boolean;
+  // Whether the CLI starts a sandbox of its own around its commands, which does not start inside another one.
+  ownSandbox: boolean;
+  // The key of the plugin's release.json that names the oldest version of the CLI a worker runs on; null: any version.
+  minimum: string | null;
+  // What a worker's container gives the CLI, its paths below the worker's HOME: the folder it loads the plugin from (null: the worker's
+  // options name it), a config file with its text, its variables and its first arguments; null: the host runs in no container.
+  container: { plugin: string | null; config: { path: string; text: string } | null; env: (home: string) => Record<string, string>; args: string[] } | null;
 };
 
 export const REPOSITORY = 'CedarLoom/cedarloom';
