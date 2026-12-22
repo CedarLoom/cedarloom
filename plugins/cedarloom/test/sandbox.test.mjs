@@ -799,6 +799,9 @@ test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\
   const secrets = ['.ssh', '.config/gh', '.config/glab-cli', '.config/tea', '.config/gt', '.config/gitea', '.config/gitea-cli', '.config/forgejo-cli', '.local/share/forgejo-cli', '.azure', '.codex', '.claude', '.gnupg', '.aws', '.kube', '.docker', '.colima', '.lima', '.rd', '.local/share/containers', '.config/containers', ...(MAC ? ['Library/Keychains', 'Library/Application Support/glab-cli', 'Library/Application Support/tea', 'Library/Application Support/gt', 'Library/Application Support/gitea', 'Library/Application Support/gitea-cli', 'Library/Application Support/forgejo-cli', 'Library/Application Support/Cyborus.forgejo-cli', '.orbstack'] : ['.local/share/keyrings', '.password-store'])];
   const own = [join(dir, 'signing', 'key'), worktree, home, tmp, join(dir, 'bin'), join(dir, 'job.json'), join(dir, 'settings.json')];
   const beside = [PLUGIN, other, config, rules, local, join(root, 'tools'), dirname(realpathSync(process.execPath))];
+  // A full Xcode, as on GitHub's macOS runners, lies outside the system roots and opens its Contents folder; the command line tools do not.
+  const selected = MAC ? realpathSync(execFileSync('/usr/bin/xcode-select', ['-p'], { env: {}, encoding: 'utf8' }).trim()) : '';
+  if (selected.endsWith('.app/Contents/Developer')) beside.push(dirname(selected));
   assert.deepEqual(settings, {
     network: { allowedDomains: ['models.example.com'], deniedDomains: [], strictAllowlist: true },
     filesystem: {

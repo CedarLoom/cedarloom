@@ -70,7 +70,7 @@ git(join(root, 'a'), 'remote', 'add', 'origin', 'git@github.com:o/a.git');
 
 // gh: pull request #7 of o/r is green (no checks at head bare) and clean at the head in head.txt, and merged once a merge ran; at a head
 // starting with queue its base requires a merge queue, whose entry holds that head (another one at queue-other) and leaves it open; o/a's open pull requests are
-// those in the file prs, and #10 of o/a has no inline comments. Each call's arguments are logged on one line, and its input, if any, on the next (only shell builtins and git: PATH holds bin and git's folder).
+// those in the file prs, and #10 of o/a has no inline comments. Each call's arguments are logged on one line, and its input, if any, on the next (PATH holds bin, git's folder, which need not hold grep, and the system folders).
 // #21 of o/a merged an hour ago, #22 before watch.logDays.
 const recent = new Date(Date.now() - 3_600_000).toISOString();
 const bin = join(root, 'bin');
@@ -160,7 +160,7 @@ case "$*" in
 esac
 `, { mode: 0o755 });
 writeFileSync(headFile, '\n');
-process.env.PATH = `${bin}${delimiter}${dirname(execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim())}`;
+process.env.PATH = [bin, dirname(execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim()), '/usr/bin', '/bin'].join(delimiter);
 
 const providerScript = installSessionProvider(`const [cmd, id] = process.argv.slice(2);
 console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', result: null } : { job: id, stopped: true }));

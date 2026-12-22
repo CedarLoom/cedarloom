@@ -223,14 +223,14 @@ function pluginList(worktree: string, ms: number, account?: WorkerAccount, args:
 }
 
 // A Claude Code worker's settings, passed with --settings, which outranks the user's, project's and local settings key by key: DENY,
-// and each plugin claude plugin list knows in worktree switched off but CedarLoom, its dependencies and any extraEnabled ids bench passes.
+// its hooks on, whatever their disableAllHooks says, and each plugin claude plugin list knows in worktree switched off but CedarLoom, its dependencies and any extraEnabled ids bench passes.
 // On an account every plugin of its profile is off, because CedarLoom, its dependencies and extension agent plugins load via --plugin-dir
 // (pluginFolders). Claude Code's own plugins (@builtin) stay as they are.
 // reads: the folders of earlier flow steps' outputs (start --read): a Read allow rule and an Edit deny rule of each, and no working folder.
 export function workerSettings(worktree: string, extraEnabled: string[] = [], ms = PLUGIN_LIST_MS, account?: WorkerAccount, reads: string[] = []) {
   const off = pluginList(worktree, ms, account).map((p) => p.id).filter((id) => !id.endsWith('@builtin'));
   const on = account !== undefined ? [] : [CEDARLOOM, ...dependencies(), ...extraEnabled];
-  return { permissions: { deny: [...DENY, ...reads.map((folder) => `Edit(/${folder}/**)`)], ...(reads.length ? { allow: reads.map((folder) => `Read(/${folder}/**)`) } : {}) }, enabledPlugins: Object.fromEntries([...off.map((id) => [id, false]), ...on.map((id) => [id, true])]) };
+  return { disableAllHooks: false, permissions: { deny: [...DENY, ...reads.map((folder) => `Edit(/${folder}/**)`)], ...(reads.length ? { allow: reads.map((folder) => `Read(/${folder}/**)`) } : {}) }, enabledPlugins: Object.fromEntries([...off.map((id) => [id, false]), ...on.map((id) => [id, true])]) };
 }
 
 /** The folders a Claude Code worker loads with --plugin-dir: those of extension agent plugins (dirs) and, on an account or in a sandbox,
