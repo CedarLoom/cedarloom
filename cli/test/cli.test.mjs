@@ -1544,6 +1544,19 @@ if [ "$2" = update ]; then echo '${JSON.stringify(list)}' > '${join(home, 'claud
 // The command line of process pid.
 const argsOf = (pid) => spawnSync('ps', ['-o', 'args=', '-p', String(pid)], { encoding: 'utf8' }).stdout;
 
+test('cli: start names what a broken plugin lacks and how to install it again', () => {
+  const { home, cli } = setup('{}\n');
+  // A copy without its packages.
+  const folder = join(home, 'broken');
+  cpSync(join(PLUGINS, 'cedarloom'), folder, { recursive: true });
+  const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
+  writeFileSync(list, readFileSync(list, 'utf8').replace(JSON.stringify(join(PLUGINS, 'cedarloom')), JSON.stringify(folder)));
+  const out = cli('start');
+  assert.equal(out.status, 1);
+  assert.match(out.stderr, /the plugin in Claude Code is broken: Cannot find package '[^']+' imported from .+\. Install it again: claude plugin uninstall cedarloom@cedarloom --scope user && claude plugin install cedarloom@cedarloom --scope user\n$/);
+  assert.doesNotMatch(out.stderr, /node:internal/);
+});
+
 test('cli: update restarts the watcher on the new version, and its running worker keeps running and stays the watcher\'s', (t) => {
   const { home, cli } = setup('{}\n');
   stopAfter(t, home);
