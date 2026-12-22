@@ -1,5 +1,5 @@
 // The owner's settings as the watcher last saw them (docs/plugins/github.md#guard): each owner setting of the user config
-// (packages/config/src/config.mts OWNER_SETTINGS) and overrides.json, in owner-settings.json in the watcher's state folder. The guard refuses a session's
+// (packages/config/src/settings-guard.mts OWNER_SETTINGS) and overrides.json, in owner-settings.json in the watcher's state folder. The guard refuses a session's
 // change of them that it reads; this notes any change, its own included, so one through a route the guard cannot read reaches the owner.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

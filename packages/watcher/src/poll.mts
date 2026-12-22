@@ -712,7 +712,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   const worker = (pr: Pick<Pr, 'number' | 'headRefName' | 'isCrossRepository'>) => !pr.isCrossRepository
     && (poll.jobs.some((j) => sameRepo(j.repo, repo) && !j.followUp && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number)) || poll.running.has(branchKey(repo, pr.headRefName)));
   // A full list may leave out some of the workers' own: besides it, the watcher's (and its configured GitHub App bot's) are read on
-  // their own, up to 1000, the highest maxOpenPullRequests (MAX_OPEN in config.mts), each as the list's object where it has one, so a
+  // their own, up to 1000, the highest maxOpenPullRequests (MAX_OPEN in settings-watch.mts), each as the list's object where it has one, so a
   // label this poll changes on it counts.
   const earlyAppBot = namesOf(repo).repository === 'github' ? poll.appBot ?? null : null;
   const appSlug = earlyAppBot?.endsWith('[bot]') ? earlyAppBot.slice(0, -5) : null;

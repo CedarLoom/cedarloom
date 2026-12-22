@@ -1,9 +1,7 @@
 // A task's model override (docs/watcher/start-order.md#model-override): the vendor (agent), model or grade, and effort its build, review and
 // verify steps run on instead of what its risk class picks. Pure: the watcher reads the labels and who added them, and records what
 // resolveRunModels gives in the run's start (run.started.models), which each step's start reads.
-import { AGENTS, type Agent, workerOf } from '@cedarloom/hosts/registry';
-import { CODEX_EFFORTS } from '@cedarloom/hosts/codex';
-import { EFFORTS, rank } from '@cedarloom/hosts/claude';
+import { AGENTS, type Agent, HOSTS, workerOf } from '@cedarloom/hosts/registry';
 import type { Candidate } from './account-usage.mts';
 import { EFFORT_ORDER, rankOf } from '@cedarloom/shared/ranks';
 import { escaped } from '@cedarloom/shared/child';
@@ -154,9 +152,9 @@ export function storedSources(texts: string[], from: 'cli' | 'app' = 'cli'): Sou
 export const gradeModels = ({ agents, grades }: { agents: Agent[]; grades: Table }): Record<string, Record<string, string[]>> =>
   Object.fromEntries(agents.map((a) => [a, Object.fromEntries(Object.entries(grades[a] ?? {}).map(([g, rows]) => [g, [rows].flat().map((r) => r?.model ?? '')]))]));
 
-// A grade's rows on agent, each a candidate; OpenCode's grade names none, as a role's grade does (config.mts graded).
+// A grade's rows on agent, each a candidate; OpenCode's grade names none, as a role's grade does (settings-roles.mts graded).
 const rowsOf = (table: Table, agent: Agent, grade: Grade): Model[] => {
-  if (agent === 'opencode') return [];
+  if (HOSTS[agent].grade === 'openModels') return [];
   const row = table[agent]?.[grade];
   return (row === undefined ? [] : Array.isArray(row) ? row : [row]).map((r) => ({ agent, model: r.model, ...(r.effort === undefined ? {} : { effort: r.effort }) }));
 };
@@ -164,8 +162,8 @@ const rowsOf = (table: Table, agent: Agent, grade: Grade): Model[] => {
 const gradeIndex = (table: Table, c: Candidate) => GRADE_ORDER.reduce((best, g, i) => (rowsOf(table, c.agent, g).some((r) => r.model.toLowerCase() === c.model.toLowerCase()) ? i : best), -1);
 const effortIndex = (c: { effort?: string | undefined }) => rankOf(c.effort ?? '', EFFORT_ORDER);
 // Whether an agent's candidates carry an effort of their own: Antigravity's and OpenCode's carry it in the model name.
-const takesEffort = (agent: Agent) => agent === 'claude' || agent === 'codex';
-const effortOn = (agent: Agent, effort: string) => (agent === 'claude' ? EFFORTS : agent === 'codex' ? CODEX_EFFORTS : []).includes(effort);
+const takesEffort = (agent: Agent) => HOSTS[agent].efforts !== null;
+const effortOn = (agent: Agent, effort: string) => HOSTS[agent].efforts?.includes(effort) ?? false;
 // Whether the agent's worker takes the model by its own rule (contract.mts workerOf), for a model no grade row lists.
 const fits = (agent: Agent, model: string) => {
   try {
@@ -197,7 +195,7 @@ function resolvePick(pick: Pick, base: Model[], { agents, grades }: { agents: Ag
     // A model another agent's grade row lists, and none of this agent's, is one this agent does not serve.
     const serves = pick.agent === undefined || listed.length || own || (fits(pick.agent, pick.model) && !agents.some((a) => a !== pick.agent && GRADE_ORDER.some((g) => rowsOf(grades, a, g).some((r) => r.model.toLowerCase() === model))));
     if (!serves) return `${pick.agent} does not serve ${pick.model}`;
-    found = found.map((c) => (c.effort !== undefined || !takesEffort(c.agent) ? c : { ...c, effort: base.find((b) => b.agent === c.agent)?.effort ?? (c.agent === 'claude' ? 'high' : 'medium') }));
+    found = found.map((c) => (c.effort !== undefined || !takesEffort(c.agent) ? c : { ...c, effort: base.find((b) => b.agent === c.agent)?.effort ?? HOSTS[c.agent].defaultEffort ?? 'medium' }));
   } else if (pick.agent !== undefined) {
     const there = base.filter((c) => c.agent === pick.agent);
     const known = Math.max(-1, ...base.map((c) => gradeIndex(grades, c)));
@@ -211,19 +209,19 @@ function resolvePick(pick: Pick, base: Model[], { agents, grades }: { agents: Ag
   return kept.length ? kept : `effort ${effort} is not one ${[...new Set(found.map((c) => c.agent))].join(' or ')} takes`;
 }
 
-// Why candidates run below base, or null: each must rank at least base's strongest of its kind. A Claude candidate by rank (model,
-// then effort) against base's Claude candidates; any other, and a Claude one where base has none, by the grade table (the highest grade
+// Why candidates run below base, or null: each must rank at least base's strongest of its kind. A candidate of an agent with a rank
+// (Claude's: model, then effort) against base's of that agent; any other, and one where base has none, by the grade table (the highest grade
 // whose row names its model), then, at base's top grade, by effort where both carry one. A model in no grade row has no known level and
 // runs below any floor.
 function belowFloor(candidates: Model[], base: Model[], grades: Table): string | null {
-  const claude = base.filter((c) => c.agent === 'claude');
-  const topRank = Math.max(...claude.map((c) => rank(c)));
   const topGrade = Math.max(-1, ...base.map((c) => gradeIndex(grades, c)));
   const top = base.filter((c) => gradeIndex(grades, c) === topGrade);
   const topEffort = Math.max(-1, ...top.map(effortIndex));
   const shown = (c: Model) => [c.agent, c.model, c.effort].filter(Boolean).join(' ');
   for (const c of candidates) {
-    if (c.agent === 'claude' && claude.length) { if (rank(c) < topRank) return `${shown(c)} ranks below ${shown(claude.find((b) => rank(b) === topRank)!)}`; continue; }
+    const { rank } = HOSTS[c.agent];
+    const strongest = rank && base.filter((b) => b.agent === c.agent).sort((a, b) => rank(b) - rank(a))[0];
+    if (strongest) { if (rank(c) < rank(strongest)) return `${shown(c)} ranks below ${shown(strongest)}`; continue; }
     const g = gradeIndex(grades, c);
     if (g < 0) return `${shown(c)} is in no grade row, so its level is not known`;
     if (g < topGrade || (g === topGrade && c.effort !== undefined && effortIndex(c) < topEffort)) return `${shown(c)} ranks below ${shown(top.find((b) => effortIndex(b) === topEffort) ?? top[0]!)}`;

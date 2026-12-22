@@ -51,7 +51,7 @@ export async function runAsk(rawInput: string | (() => Promise<string>), options
   // Claude Code's prompt hook acts only in the process that set the machine-wide away: every other prompt ends before the config loads.
   // Not Codex's: with the mode away each Codex prompt carries the away line, and only the config tells it, as no file holds that away.
   if (event === 'UserPromptSubmit' && agent === 'claude' && machineText('process', env) !== processId(env)) return { stdout: '', stderr: '', status: 0 };
-  const settings = (await import('@cedarloom/config/config')).hookSettings('.', env);
+  const settings = (await import('@cedarloom/config/hook-settings')).hookSettings('.', env);
   // Off while the feature away is off: no state, no refusal.
   if (!settings.features.away) return { stdout: '', stderr: '', status: 0 };
 

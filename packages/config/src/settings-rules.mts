@@ -1,0 +1,128 @@
+// The instruction files (rules): the organization's rules file and a repository's local one.
+import { readFileSync } from 'node:fs';
+import { isAbsolute } from 'node:path';
+import { sameRepo } from '@cedarloom/shared/repository';
+import { readFile, userFile } from './files.mts';
+import { RULES, styleBody, withSharedRiskClasses } from './hook-config.mts';
+import { ABSOLUTE, codeOf, type Effect, type Env, fields, isObject, pattern, Refused, type Schema, shown, unknownKeys } from './values.mts';
+
+export const RULES_EFFECTS: Record<string, Effect[]> = { rules: ['security'] };
+
+// The errors of rules in the user config or a repos section: { extra }, the absolute path of the organization's or that repository's rules file.
+export function rulesErrors(rules: unknown): string[] {
+  const bad = unknownKeys(rules, 'rules', ['extra']);
+  if (bad.length || !isObject(rules)) return bad;
+  return rules['extra'] === undefined || (typeof rules['extra'] === 'string' && isAbsolute(rules['extra'])) ? [] : ['rules.extra: must be the absolute path of a rules file'];
+}
+
+export const rulesForms = (): Record<string, Schema> => ({
+  rules: fields({ extra: pattern(ABSOLUTE, 'The absolute path of a rules file outside any clone: in the user config the organization\'s, added to each session; in a repos section that repository\'s local one, added to its sessions alone.') }, 'The organization\'s or a repository\'s local rules.'),
+});
+
+// Claude Code replaces a SessionStart context above 10,000 characters with a preview (https://code.claude.com/docs/en/hooks), so the
+// working rules, the heading and the organization's file together stay below it, with room for the hook's notice line. Counted in
+// bytes, which is stricter than characters for text outside ASCII.
+const CONTEXT_CAP = 9_500;
+// The headings the working rules hook puts before the organization's file and the repository's local file, so the model reads each as that file.
+export const ORGANIZATION_HEADING = '# Organization rules\n\n';
+export const LOCAL_HEADING = '# Local rules\n\n';
+type RulesLayer = { file: string; text: string } | { file: string; error: string } | undefined;
+
+// The user config's text, parsed: undefined where it does not exist, else the document or the error that keeps it from being read.
+function userRulesDoc(user: string): { doc: unknown } | { error: string; raw?: string } | undefined {
+  let raw: string;
+  try {
+    raw = readFile(user);
+  } catch (error) {
+    if (codeOf(error) === 'ENOENT') return undefined;
+    return { error: error instanceof Refused ? error.message : `${shown(user)}: cannot be read: ${codeOf(error) ?? (error as Error).message}` };
+  }
+  try {
+    return { doc: JSON.parse(raw) };
+  } catch {
+    return { error: `${shown(user)}: not valid JSON, so its rules.extra cannot be read`, raw };
+  }
+}
+
+// The text of a rules file, or the error that keeps it out: one that cannot be read, or one longer than room bytes.
+function rulesText(file: string, room: number): RulesLayer {
+  let text: string;
+  try {
+    text = readFile(file);
+  } catch (error) {
+    return { file, error: error instanceof Refused ? error.message : `${shown(file)}: cannot be read: ${codeOf(error) ?? (error as Error).message}` };
+  }
+  const size = Buffer.byteLength(text);
+  if (size > room) return { file, error: `${shown(file)}: has ${size} bytes, more than the ${room} the session context has room for beside the working rules` };
+  return { file, text };
+}
+
+// The room in the session context for the rules files and their headings: the cap less the working rules as the hook adds them (with
+// the shared risk classes) and Write for the reader, which the hook adds wherever Claude Code's settings select no output style.
+function rulesRoom(): number {
+  let room = CONTEXT_CAP - 1;
+  try { room -= Buffer.byteLength(withSharedRiskClasses(readFileSync(RULES, 'utf8'))) + 1 + Buffer.byteLength(styleBody()); } catch { /* the working rules hook warns of its own files */ }
+  return room;
+}
+
+// The organization layer: rules.extra of the user config with its text, read alone as mishap.mts reads monitor.folder, so a user
+// config refused for another key still loads it. None when there is no user config, or none that sets rules.extra. A user
+// config that cannot be read, or no JSON that names "rules", a malformed setting (file: the user config), a file that cannot be
+// read or one too long for the session context gives the error instead of the text, so a broken layer is never skipped unseen.
+export function organizationRules(env: Env = process.env): RulesLayer {
+  const user = userFile(env);
+  const read = userRulesDoc(user);
+  if (!read) return undefined;
+  if ('error' in read) {
+    if (read.raw === undefined) return { file: user, error: read.error };
+    // The key may be cut off before its colon or spelled with \u escapes; decoding them catches every spelling of "rules".
+    const namesRules = /"rules"/.test(read.raw.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16))));
+    return namesRules ? { file: user, error: read.error } : undefined;
+  }
+  const rules = isObject(read.doc) ? read.doc['rules'] : undefined;
+  if (rules === undefined) return undefined;
+  const errors = rulesErrors(rules);
+  if (errors.length) return { file: user, error: `${shown(user)}: ${errors.join('; ')}` };
+  const file = (rules as { extra?: string }).extra;
+  return file === undefined ? undefined : rulesText(file, rulesRoom() - Buffer.byteLength(ORGANIZATION_HEADING));
+}
+
+// The local layer: rules.extra of the user config's repos section for the repository repo() names (owner/repo, matched without case,
+// as the local config is), for sessions in that repository alone. repo runs only where a section sets rules, so a session elsewhere
+// reads no git; a repo() that throws is this layer's error, as a section's rules may be the ones it keeps out. None without a
+// repository, a user config, a section or the key; a user config that cannot be read is the organization layer's error. Its room is
+// what the working rules and the organization file leave.
+export function localRules(repo: () => string | undefined, env: Env = process.env): RulesLayer {
+  const user = userFile(env);
+  const read = userRulesDoc(user);
+  if (!read || 'error' in read || !isObject(read.doc) || !isObject(read.doc['repos'])) return undefined;
+  const repos = read.doc['repos'];
+  if (!Object.entries(repos).some(([k, entry]) => !k.startsWith('//') && isObject(entry) && entry['rules'] !== undefined)) return undefined;
+  let name: string | undefined;
+  try {
+    name = repo();
+  } catch (error) {
+    return { file: user, error: `the repository's origin could not be read, so its local rules file cannot be picked: ${(error as Error).message.split('\n')[0] ?? ''}` };
+  }
+  if (!name) return undefined;
+  const key = Object.keys(repos).find((k) => !k.startsWith('//') && sameRepo(k, name));
+  const entry = key === undefined ? undefined : repos[key];
+  const rules = isObject(entry) ? entry['rules'] : undefined;
+  if (rules === undefined) return undefined;
+  const at = `repos[${JSON.stringify(key)}]`;
+  const errors = rulesErrors(rules);
+  if (errors.length) return { file: user, error: `${shown(user)}: ${errors.map((e) => `${at}.${e}`).join('; ')}` };
+  const file = (rules as { extra?: string }).extra;
+  if (file === undefined) return undefined;
+  const org = organizationRules(env);
+  const used = org && 'text' in org ? Buffer.byteLength(ORGANIZATION_HEADING) + Buffer.byteLength(org.text) + 1 : 0;
+  return rulesText(file, rulesRoom() - used - Buffer.byteLength(LOCAL_HEADING));
+}
+
+// The instruction layers the working rules hook adds for repo, each with its file, and an organization or local layer's error that
+// keeps it out; none with the rules feature off.
+export function instructionLayers(features: { rules: boolean }, env: Env, repo: string | undefined): { name: string; file: string; error?: string }[] {
+  if (!features.rules) return [];
+  const extra = ([['organization', organizationRules(env)], ['local', localRules(() => repo, env)]] as const).filter(([, layer]) => layer);
+  return [{ name: 'working rules', file: RULES }, ...extra.map(([name, layer]) => ({ name, file: layer!.file, ...('error' in layer! ? { error: layer.error } : {}) }))];
+}
