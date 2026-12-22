@@ -4,7 +4,7 @@
 
 Commands run on the host. The dev container in `.devcontainer/` is an option for a contributor who wants the toolchain isolated: `devcontainer up --docker-path podman --workspace-folder .`, then `devcontainer exec --docker-path podman --workspace-folder . <command>`; git still runs on the host, since the container mounts the git metadata read-only.
 
-The plugin and its packages (after `pnpm install` and `node .github/scripts/agent-files.mjs`, which writes the host files git does not hold): `node --import ./.github/scripts/plugin-test-env.mjs --test packages/*/test/*.test.mts plugins/cedarloom/test/*.test.mts`.
+The plugin and its packages (after `pnpm install` and `node .github/scripts/agent-files.mjs`, which writes the host files git leaves out): `node --import ./.github/scripts/plugin-test-env.mjs --test packages/*/test/*.test.mts plugins/cedarloom/test/*.test.mts`.
 
 The CLI (in `cli/`, after the same two): `node --import ./.github/scripts/plugin-test-env.mjs --test cli/test/*.test.mts`.
 

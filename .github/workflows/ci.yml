@@ -218,7 +218,7 @@ jobs:
           "$RUNNER_TEMP/prefix/bin/cedarloom" --help
 
   # The CLI's programs on Windows, on the release pull request only (its branch starts with release-please--; handbook decision 0018): a .cmd program such as npm.cmd found on PATH and run, and one past its time limit ended with
-  # the program it started (cli/test/windows-programs.test.mjs).
+  # the program it started (cli/test/windows-programs.test.mts).
   cli-windows:
     if: startsWith(github.head_ref, 'release-please--')
     runs-on: windows-latest
@@ -233,7 +233,7 @@ jobs:
         with:
           node-version: 26.13.0
       - name: Tests
-        run: node --import ./.github/scripts/plugin-test-env.mjs --test cli/test/windows-programs.test.mjs
+        run: node --import ./.github/scripts/plugin-test-env.mjs --test cli/test/windows-programs.test.mts
 
   # The plugin tests on macOS, which the README supports, on the release pull request (its branch starts with release-please--), also
   # when it is light: a macOS break holds the release. Also where the change reaches this file or a test that needs a Mac (`macos` of
@@ -349,7 +349,7 @@ jobs:
           fi
 
   # The shared dev container images, the package cache volume and their cleanup (packages/providers/src/sandbox/devcontainer.mts and
-  # packages/providers/src/session/plain.mts, containers.mts, process.mts, worker-env.mts and worker-files.mts of plugins/cedarloom) on Docker Engine with the dev
+  # packages/providers/src/session/plain.mts, containers.mts, process.mts, worker-env.mts and worker-files.mts beside it) on Docker Engine with the dev
   # container CLI: packages/providers/test/devcontainer-engine.test.mts, alone, which the plugin tests skip; and the docker container
   # sandbox (packages/providers/src/sandbox/container.mts): packages/providers/test/container-engine.test.mts. On a change that reaches them
   # (changes.mjs), in the pull request and the merge queue.

@@ -263,7 +263,7 @@ The job's first run of the CLI starts its container. A failure here ends the run
 
 Container-sandboxed Antigravity workers are experimental and untested live. A live run reached Gemini and kept the key private, but the full headless run to a commit was never confirmed because it needs a billed Gemini API key (the free tier allows no requests for the model it uses).
 
-For anyone with a billed key, an opt-in real-engine test in [container-engine.test.mjs](../../packages/providers/test/container-engine.test.mts) runs a headless Antigravity worker on a real Gemini API key:
+For anyone with a billed key, an opt-in real-engine test in [container-engine.test.mts](../../packages/providers/test/container-engine.test.mts) runs a headless Antigravity worker on a real Gemini API key:
 
 - `container antigravity headless run` runs the job's runner as `start` hands it the job, without the start's probe, with the key as the worker's token, on a brief that has the worker commit one file. It passes when the CLI exits 0 and the commit is on the worker's branch.
 - In the container `XDG_CONFIG_HOME` is your user config folder, of which only CedarLoom's config files are mounted, read-only. The same test fails when the CLI changed anything else under that folder, by the engine's diff of the stopped container: a pass shows that the pinned CLI writes nothing there.

@@ -18,7 +18,7 @@ import { initRepo } from '../../shared/test/git-repo.mts';
 // agent's source and docs (Codex: codex-rs/protocol/src/error.rs; Claude Code: its error texts; Antigravity: Gemini CLI's JSON error;
 // OpenCode: packages/core/src/session/to-session-error.ts),
 // not captured from a live run.
-const fixture = (agent) => readFileSync(fileURLToPath(new URL(`./fixtures/limit/${agent}.jsonl`, import.meta.url)), 'utf8');
+const fixture = (agent) => readFileSync(fileURLToPath(new URL(`../../shared/test/fixtures/limit/${agent}.jsonl`, import.meta.url)), 'utf8');
 // Local times, as the agents print them.
 const at = new Date(2026, 11, 3, 13, 0).getTime();
 const two = new Date(2026, 11, 3, 14, 0).getTime();

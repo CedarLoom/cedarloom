@@ -197,7 +197,7 @@ test('srt sandbox refuses instead of running unsandboxed', () => {
     ]),
   ];
   // srt's temp folders on Linux, outside the job folder: a refused start or continue leaves none, the failing probe's included. Only
-  // those of real job ids: proxy.test.mjs, which may run meanwhile, makes one for a job folder named job.
+  // those of real job ids: proxy.test.mts, which may run meanwhile, makes one for a job folder named job.
   const temps = () => (MAC ? [] : readdirSync('/tmp').filter((name) => /^cedarloom-srt-[0-9a-f]{8}-/.test(name)).sort());
   const before = temps();
   for (const [what, PATH, reason] of cases) {

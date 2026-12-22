@@ -132,7 +132,7 @@ test('triggers run and test: dry-run starts no run, and run enforces supportedEv
   assert.equal(heldRun.status, 1);
   assert.match(heldRun.stderr, /freeze/);
 
-  // Every built-in provider declares its capability's event (registry.test.mjs), so config rejects invalid provider names;
+  // Every built-in provider declares its capability's event (registry.test.mts), so config rejects invalid provider names;
   // verify eventSupport fails closed on an unknown provider name.
   const unsup = eventSupport({ enabled: true, trigger: 'pr.merged', flow: 'builtin/build' }, { issues: 'github', repository: 'none' });
   assert.equal(unsup.supported, false);
