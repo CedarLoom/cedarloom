@@ -1362,8 +1362,8 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
       const prunable = git('worktree', 'list', '--porcelain', '-z').split('\0\0').map((record) => record.split('\0'))
         .filter((lines) => lines.some((l) => l.startsWith('prunable'))).map((lines) => lines[0]?.slice('worktree '.length));
       if (prunable.length) { git('worktree', 'prune'); log(`${at}: pruned worktrees ${prunable.join(', ')}`); }
-      // shortcut: the newest 1000 merged pull requests; a branch merged before them stays, so raise the limit if such branches pile up.
-      const mergedOf = mergedLookup(() => repositoryOf(repo).pullRequests(repo, { state: 'merged', limit: 1000 })
+      // shortcut: the newest 5000 merged pull requests; a branch merged before them stays, so raise the limit if such branches pile up.
+      const mergedOf = mergedLookup(() => repositoryOf(repo).pullRequests(repo, { state: 'merged', limit: 5000 })
         .filter((pr) => !pr.isCrossRepository && COMMIT.test(pr.headRefOid)));
       try {
         const agents = cleanAgentWorktrees(hookFreeGit, clone, mergedOf, cwds);
