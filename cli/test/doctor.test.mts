@@ -74,7 +74,9 @@ test('cli: status and doctor warn of runaway memory with the process and the nex
   writeFileSync(list, readFileSync(list, 'utf8').replace(JSON.stringify(join(PLUGINS, 'cedarloom')), JSON.stringify(folder)));
   const use = { totalBytes: 36 * 2 ** 30, swapBytes: 79 * 2 ** 30, largest: { pid: 412, name: 'hogd', bytes: 96 * 2 ** 30 } };
   const warning = 'hogd (process 412) holds 96.0 GiB; quit or restart hogd';
-  const reads = (value: object) => writeFileSync(join(home, 'copy', 'packages', 'watcher', 'src', 'memory-use.mts'), `export const memory = () => (${JSON.stringify(value)});\n`);
+  const src = join(home, 'copy', 'packages', 'watcher', 'src');
+  writeFileSync(join(src, 'memory-use.mts'), "import { readFileSync } from 'node:fs';\nexport const memory = () => JSON.parse(readFileSync(new URL('./use.json', import.meta.url), 'utf8'));\n");
+  const reads = (value: object) => writeFileSync(join(src, 'use.json'), JSON.stringify(value));
   const run = cli.env({ PATH: '/usr/bin:/bin' });
   const check = () => JSON.parse(run('doctor', '--json').stdout).checks.find((c: { id: string }) => c.id === 'memory-use');
   reads({ ...use, warning });
