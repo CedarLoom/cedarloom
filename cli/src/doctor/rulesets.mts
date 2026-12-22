@@ -1,7 +1,8 @@
 // The rulesets of each repository the user config names that the watcher polls: a watch entry, or a section of a watched owner's
 // repository; the rest of watch.owners need discovery, which the watcher does.
+import { enabledOf } from '@cedarloom/shared/order';
 import { type Check, type CheckModule, line } from '../doctor.mts';
-import { enabledOf, entryNames, hostEach, type Resolved, userFile } from '../plugin.mts';
+import { entryNames, hostEach, type Resolved, userFile } from '../plugin.mts';
 import { userDoc } from '../user-config.mts';
 import { isObject, same } from '../values.mts';
 
@@ -19,7 +20,7 @@ const gone = (repo: string, resolved: Resolved, sections: string[], why: string)
 };
 async function checks(resolved: Resolved): Promise<Check[]> {
   const { repos: named } = userDoc(), sections = Object.keys(isObject(named) ? named : {});
-  const repos = [...new Set([...entryNames(resolved), ...sections.filter((r) => ownerOf(resolved, r) !== undefined && enabledOf(resolved, r))].filter((r) => !r.startsWith('//')))];
+  const repos = [...new Set([...entryNames(resolved), ...sections.filter((r) => ownerOf(resolved, r) !== undefined && enabledOf(resolved.watch, r))].filter((r) => !r.startsWith('//')))];
   const read = await hostEach<unknown[]>('repository', 'rulesets', repos.map((repo) => ({ repo, args: [repo] })));
   return repos.map((repo, i): Check => {
     const rulesets = read[i];

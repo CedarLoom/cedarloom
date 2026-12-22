@@ -1,14 +1,11 @@
 // The arguments of a command: the flags and positionals it takes, checked, and the names of repositories, issues and logins.
 import { parseArgs } from 'node:util';
+import { REPO_NAME } from '@cedarloom/contracts/names';
+import { ENTRY, entryOf } from '@cedarloom/watcher/queue';
 
-// As the loader checks them (the plugin's registry.mts REPO_NAME): owner/repo or org/project/repo (without .git), a GitHub login.
-export const REPO = /^(?!.*\.[Gg][Ii][Tt]$)[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:\/|$))[A-Za-z0-9._-]+){1,2}$/;
-// An issue as owner/repo#number or org/project/repo#number (ENTRY of the plugin's packages/watcher/src/queue.mts).
-export const ISSUE = /^(?!.*\.[Gg][Ii][Tt]#)[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}#[1-9]\d{0,9}$/;
-// A queue entry: an issue as above, or an outside tracker's KEY-number (the plugin's packages/watcher/src/queue.mts entryOf).
-export const ENTRY = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}-[1-9]\d{0,9}$/;
 // An attention entry's id (ENTRY_ID of the plugin's packages/watcher/src/attention-marks.mts): its kind, then its subject; never a flag or a space.
 export const ENTRY_ID = /^[a-z][a-z-]*(?::[\x21-\x7E]{1,200})?$/;
+// An owner's login.
 export const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 
 export class Usage extends Error {}
@@ -49,7 +46,7 @@ export function scan(argv: string[], spec: Spec, usage: string, { max = 0, liter
 }
 
 export const repoArg = (value: string | undefined) => {
-  if (!value || !REPO.test(value) || /\.git$/i.test(value)) throw new Usage(`not a repository as owner/repo: ${value ?? '(none)'}`);
+  if (!value || !REPO_NAME.test(value)) throw new Usage(`not a repository as owner/repo: ${value ?? '(none)'}`);
   return value;
 };
 
@@ -57,11 +54,11 @@ export const repoArg = (value: string | undefined) => {
 export const exactly = (args: string[], n: number, command: string) => { if (args.length !== n) throw new Usage(`${command}: wrong number of arguments`); };
 // An issue or a task as owner/repo#number.
 export const issueArg = (value: string | undefined, what = 'an issue') => {
-  if (!value || !ISSUE.test(value)) throw new Usage(`not ${what} as owner/repo#number: ${value ?? '(none)'}`);
+  if (!value || !ENTRY.test(value)) throw new Usage(`not ${what} as owner/repo#number: ${value ?? '(none)'}`);
   return value;
 };
 // The same, or an outside tracker's KEY-number.
 export const entryArg = (value: string | undefined, what = 'an issue') => {
-  if (!value || !(ISSUE.test(value) || ENTRY.test(value))) throw new Usage(`not ${what} as owner/repo#number or KEY-number: ${value ?? '(none)'}`);
+  if (!value || !entryOf(value)) throw new Usage(`not ${what} as owner/repo#number or KEY-number: ${value ?? '(none)'}`);
   return value;
 };

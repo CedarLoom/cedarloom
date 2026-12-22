@@ -1,14 +1,16 @@
 // The open pull requests the watcher's last poll read, from pulls.json in its state folder.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { LOGIN, REPO } from './arguments.mts';
+import { REPO_NAME } from '@cedarloom/contracts/names';
+import { type Check } from '@cedarloom/contracts/tracker';
+import { LOGIN } from './arguments.mts';
 import { stateFolder } from './plugin.mts';
 import { isObject } from './values.mts';
 
 // A check of a pull request's head as the repository provider gives it (the plugin's repository contract): workflow null for a commit
 // status, conclusion null while pending.
 // by: who wrote it, read where the provider says (the plugin's Check); pulls.json's list read leaves it out.
-export type PrCheck = { name: string; workflow: string | null; state: 'pending' | 'completed'; conclusion: string | null; runId: number | null; startedAt: string; completedAt: string; url: string; by?: string | null };
+export type PrCheck = Check;
 // A pull request as todo reads it: files, the paths of its changed files the read gives, of changedFiles in all.
 export type Pr = { number: number; url: string; state: string; isDraft: boolean; isCrossRepository: boolean; headRefName: string; baseRefName: string; labels: { name: string }[]; mergeStateStatus: string; reviewDecision: string; checks: PrCheck[]; headRefOid: string; files: { path: string }[]; changedFiles: number; createdAt?: string | null };
 
@@ -41,7 +43,7 @@ export function readPolledPulls(): PolledPulls | null {
   const fresh = new Map<string, PolledBucket>();
   const known: string[] = [];
   for (const [repo, entry] of Object.entries(doc['repos'])) {
-    if (!REPO.test(repo) || !isObject(entry) || typeof entry['polled'] !== 'string') continue;
+    if (!REPO_NAME.test(repo) || !isObject(entry) || typeof entry['polled'] !== 'string') continue;
     known.push(repo);
     const age = now - Date.parse(entry['polled']);
     if (!(age >= 0 && age < PULLS_TTL)) continue;
@@ -55,7 +57,7 @@ export function readPolledPulls(): PolledPulls | null {
   const invalid = new Set<string>();
   for (const [k, v] of Object.entries(doc['pulls'])) {
     const m = /^(.+)#(\d+)$/.exec(k);
-    if (!m?.[1] || !REPO.test(m[1])) continue;
+    if (!m?.[1] || !REPO_NAME.test(m[1])) continue;
     const lower = m[1].toLowerCase();
     const bucket = fresh.get(lower);
     if (!bucket || invalid.has(lower)) continue;

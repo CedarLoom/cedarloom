@@ -1,5 +1,6 @@
 // cedarloom gate: resolves a task's open owner gate.
-import { ISSUE, scan, Usage } from '../arguments.mts';
+import { ENTRY } from '@cedarloom/watcher/queue';
+import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { watcher } from '../plugin.mts';
 import { wake } from '../wake.mts';
@@ -22,7 +23,7 @@ function gate(args: string[], json: boolean) {
 // gate: approve or reject, the task, then --head, --reason and --json, each once.
 function gateArgs(argv: string[]): Gate {
   const [verb = '', task = '', ...flags] = argv, usage = 'gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>] [--json]';
-  if (!['approve', 'reject'].includes(verb) || !ISSUE.test(task)) throw new Usage(usage);
+  if (!['approve', 'reject'].includes(verb) || !ENTRY.test(task)) throw new Usage(usage);
   const s = scan(flags, { head: { value: 'text' }, reason: { value: 'text' }, json: {} }, usage);
   return { name: 'gate', args: [verb, task, ...s.forwarded(['json'], true)], ...(s.has('json') ? { json: true as const } : {}) };
 }

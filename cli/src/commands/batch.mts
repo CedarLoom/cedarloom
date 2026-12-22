@@ -1,5 +1,6 @@
 // cedarloom batch: the batches the watcher planned and those started by hand.
-import { exactly, ISSUE, issueArg, Usage } from '../arguments.mts';
+import { ENTRY } from '@cedarloom/watcher/queue';
+import { exactly, issueArg, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { watcher } from '../plugin.mts';
 import { printable } from '../values.mts';
@@ -30,7 +31,7 @@ export default command({
     const [verb, ...issues] = args;
     if (verb === undefined || (verb === '--json' && !issues.length)) return { name: 'batch', json: verb === '--json' };
     if (verb === 'drop' && issues.length) { exactly(args, 2, 'batch'); return { name: 'batch drop', issue: issueArg(issues[0]) }; }
-    if (verb !== 'start' || issues.length < 2 || !issues.every((i) => ISSUE.test(i))) throw new Usage('batch [--json] | batch start <owner/repo#n> <owner/repo#n>... | batch drop <owner/repo#n>');
+    if (verb !== 'start' || issues.length < 2 || !issues.every((i) => ENTRY.test(i))) throw new Usage('batch [--json] | batch start <owner/repo#n> <owner/repo#n>... | batch drop <owner/repo#n>');
     return { name: 'batch start', issues };
   },
   run(c) { batch(c); },

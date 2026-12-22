@@ -1,13 +1,17 @@
 // cedarloom overview: the watcher's health, work in progress, open and merged pull requests and what starts next.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { REPO, scan, Usage } from '../arguments.mts';
+import { checkStates } from '@cedarloom/config/merge';
+import { REPO_NAME } from '@cedarloom/contracts/names';
+import { type Scope } from '@cedarloom/shared/order';
+import { authorLogin } from '@cedarloom/shared/precheck';
+import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { inProgress, type Job, usage } from '../jobs.mts';
-import { host, hostEach, type Labels, labelsOf, pluginScript, resolved, stateFolder, watcher } from '../plugin.mts';
+import { host, hostEach, type Labels, labelsOf, PLUGIN_AGENTS, pluginScript, resolved, stateFolder, watcher } from '../plugin.mts';
 import { type PrCheck, readPolledPulls } from '../polled-pulls.mts';
 import { run } from '../process.mts';
-import { allGreen, GOOD, labelled } from '../pulls.mts';
+import { allGreen, labelled } from '../pulls.mts';
 import { watchedRepos } from '../repositories.mts';
 import { startOrder, type StartRow, startTable, whatOf } from '../starts.mts';
 import { ago, table } from '../table.mts';
@@ -31,7 +35,7 @@ function readyBoard(): { repo: string; read: string; issues: ReadyIssue[] }[] {
     && texts(i['labels']) && texts(i['assignees']) && ['routine', 'elevated', 'critical'].includes(i['risk'] as string)
     && textOrNull(i['goal']) && texts(i['done']);
   const entries = isObject(board) ? Object.values(board) : null;
-  if (!entries?.every((e) => isObject(e) && text(e['repo']) && REPO.test(e['repo']) && text(e['read']) && Array.isArray(e['issues']) && e['issues'].every(isIssue))) {
+  if (!entries?.every((e) => isObject(e) && text(e['repo']) && REPO_NAME.test(e['repo']) && text(e['read']) && Array.isArray(e['issues']) && e['issues'].every(isIssue))) {
     throw new Error(`${file}: not the ready issues by repository; the watcher writes it again on its next read`);
   }
   return entries as { repo: string; read: string; issues: ReadyIssue[] }[];
@@ -51,15 +55,11 @@ function ownerReasons(): Map<string, Owned> {
 
 // The follow-up comment the watcher posts and counts (countLine and COUNT in the plugin's packages/watcher/src/merge/comments.mts).
 const FOLLOW_UP = /^CedarLoom follow-up \d+ of \d+\b/;
+// The checks of a review bot (reviewBots.logins), which the watcher never waits on: a check outside a workflow that one of them wrote.
+const isBotCheck = (bots: string[]) => (c: PrCheck) => !c.workflow && !!c.by && bots.some((b) => authorLogin(b) === authorLogin(c.by));
 // The state of a pull request head's checks: none, success (allGreen), failure where a run ended not green, else pending.
 // shortcut: an older failed run of a check that runs again reads as failure; pick the newest run of each, as allGreen does, if that misleads.
-// A login as the plugin's watcher compares it (authorLogin in its packages/shared/src/precheck.mts): an app's app/<slug> is <slug>[bot], any case.
-const loginKey = (login: string) => login.replace(/^app\/(.+)$/i, '$1[bot]').toLowerCase();
-// The checks of a review bot (reviewBots.logins), which the watcher never waits on: a check outside a workflow that one of them wrote.
-const isBotCheck = (bots: string[]) => (c: PrCheck) => !c.workflow && !!c.by && bots.some((b) => loginKey(b) === loginKey(c.by!));
-const checksState = (checks: PrCheck[]) => (!checks.length ? 'none' : allGreen(checks) ? 'success' : checks.some((c) => c.state === 'completed' && !GOOD.includes(c.conclusion ?? '')) ? 'failure' : 'pending');
-// A scope's use against its limits after the watcher's last poll (Scope in the plugin's packages/shared/src/order.mts): the host has no maxWorkers there.
-type Scope = { name: string; maxWorkers?: number; maxOpenPullRequests: number; workers: number; open: number; starting: number };
+const checksState = (checks: PrCheck[]) => (!checks.length ? 'none' : allGreen(checks) ? 'success' : checks.some((c) => checkStates([c])[0]?.state === 'red') ? 'failure' : 'pending');
 type Overview = Awaited<ReturnType<typeof overview>>;
 // The causes a task waits for, as the plugin's packages/watcher/src/tasks.mts gives them (docs/monitor.md#task-records).
 const CAUSES = ['queue', 'owner', 'ci', 'limit'] as const;
@@ -79,7 +79,7 @@ async function overview(since: number) {
   // While the watcher runs, status gives no end: the newest run of status's runs that ended gives it.
   const lastRun = ((s['runs'] as { end: string | null; cause: string | null; planned?: boolean | null }[] | undefined) ?? []).findLast((r) => r.end !== null);
   let permissions: string | undefined;
-  const probeAgent = cfg.models?.build?.candidates?.find((c) => c.agent !== 'opencode')?.agent ?? 'claude';
+  const probeAgent = cfg.models?.build?.candidates?.find((c) => Object.hasOwn(PLUGIN_AGENTS, c.agent))?.agent ?? 'claude';
   const probed = run(process.execPath, [pluginScript('packages/providers/src/session/run.mts'), cfg.session, 'capabilities', '--agent', probeAgent], { timeout: 15_000, killSignal: 'SIGKILL' });
   if (probed.status !== 0) warn(`session provider capabilities not read: ${printable(probed.stderr.split('\n')[0] || `exit status ${probed.status}`)}`);
   else {
@@ -103,14 +103,14 @@ async function overview(since: number) {
   // The hold text of each ready issue and follow-up the last poll held, from the start order: while a hold keeps its reason class, the
   // log holds its changed text at level debug only. Only these starts log under what they start (whatOf); an alert's number is the alert's.
   const current = new Map(order.flatMap((r) => (r.held !== null && r.number !== null && ['ready', 'follow-up'].includes(r.class) ? [[whatOf(r).toLowerCase(), r.held] as const] : [])));
-  const itemOf = (key: string) => { const m = /^(\S+)#(\d+)$/.exec(key); return m?.[1] && REPO.test(m[1]) ? { repo: m[1], n: Number(m[2]) } : null; };
-  const redRepo = (l: Note) => (l.hold === 'merges' && REPO.test(l.key.split(' ')[0] ?? '') ? l.key.split(' ')[0] : undefined);
+  const itemOf = (key: string) => { const m = /^(\S+)#(\d+)$/.exec(key); return m?.[1] && REPO_NAME.test(m[1]) ? { repo: m[1], n: Number(m[2]) } : null; };
+  const redRepo = (l: Note) => (l.hold === 'merges' && REPO_NAME.test(l.key.split(' ')[0] ?? '') ? l.key.split(' ')[0] : undefined);
 
   // The items whose titles and states are read, of each repository: its jobs' and held items and, for a red default branch line, that
   // branch's checks now (head); the names come from jobs.json and the log and are checked first.
   const refs = new Map<string, { repo: string; numbers: Set<number>; head: boolean }>();
   const ref = (repo: string) => refs.get(repo.toLowerCase()) ?? refs.set(repo.toLowerCase(), { repo, numbers: new Set(), head: false }).get(repo.toLowerCase())!;
-  for (const j of jobs) if (REPO.test(j.repo)) numbersOf(j).forEach((n) => ref(j.repo).numbers.add(n));
+  for (const j of jobs) if (REPO_NAME.test(j.repo)) numbersOf(j).forEach((n) => ref(j.repo).numbers.add(n));
   // The ready issues read their state and how many open issues they block.
   let board: ReturnType<typeof readyBoard> = [];
   try { board = readyBoard(); } catch (e) { warn((e as Error).message); }

@@ -17,6 +17,7 @@ function logs(follow: boolean, lines: number) {
 
 const LOGS_USAGE = 'logs --json [--since <t>] [--level <level>] [-n <lines>]';
 
+// The logs arguments; the plugin's watcher script checks the --since and --level values.
 function logsArgs(argv: string[]): Logs {
   const usage = `logs [-f] [-n <lines>] | ${LOGS_USAGE}`;
   const s = scan(argv, { f: { short: true, multiple: true }, n: { short: true, value: 'plain', multiple: true }, json: {}, since: { value: 'plain', multiple: true }, level: { value: 'plain', multiple: true } }, usage);

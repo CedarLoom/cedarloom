@@ -1,16 +1,13 @@
 // A worker agent signed in here (an active account read ok by the plugin's accounts reader) but not in the user config's agents, where no
 // graded role runs.
 import { type Check, type CheckModule } from '../doctor.mts';
-import { type Install, type Resolved, scriptIn } from '../plugin.mts';
+import { type Install, PLUGIN_AGENTS, type Resolved, scriptIn } from '../plugin.mts';
 import { started } from '../process.mts';
 import { type Doc, isObject } from '../values.mts';
 
-// The worker agents with a signed-in account to note, of the plugin's packages/hosts/src/agent/contract.mts: OpenCode's API keys are no
-// sign-in. The CLI imports no plugin code.
-const WORKER_AGENTS = ['claude', 'codex', 'antigravity'];
-
 async function checks(plugin: Install, resolved: Resolved): Promise<Check[]> {
-  const missing = WORKER_AGENTS.filter((a) => !resolved.agents.includes(a));
+  // OpenCode's API keys are no sign-in.
+  const missing = Object.keys(PLUGIN_AGENTS).filter((a) => !resolved.agents.includes(a));
   if (!missing.length) return [];
   const flags = missing.flatMap((a) => (resolved.accounts?.[a]?.provider ? ['--provider', `${a}=${resolved.accounts[a].provider}`] : []));
   const out = await started(process.execPath, [scriptIn(plugin.folder, 'packages/providers/src/accounts/run.mts'), 'read', ...flags, ...missing], { timeout: 30_000, killSignal: 'SIGKILL' });

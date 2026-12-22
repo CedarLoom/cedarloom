@@ -1,5 +1,6 @@
 // cedarloom score: grades tasks with the rubric scorers.
-import { ISSUE, repoArg, scan, Usage } from '../arguments.mts';
+import { ENTRY } from '@cedarloom/watcher/queue';
+import { repoArg, scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { pluginScript } from '../plugin.mts';
 import { run } from '../process.mts';
@@ -14,7 +15,7 @@ export default command({
     const flags = scan(args, { unscored: {}, since: { value: 'text' }, repo: { value: 'text' }, 'dry-run': {}, json: {} }, usage, { max: 50 });
     const targets = flags.positionals, unscored = flags.has('unscored'), repo = flags.one('repo');
     // A list of tasks or --unscored, not both; --since and --repo narrow --unscored only.
-    if (unscored === targets.length > 0 || targets.some((t) => !ISSUE.test(t)) || (!unscored && (flags.has('since') || flags.has('repo')))) throw new Usage(usage);
+    if (unscored === targets.length > 0 || targets.some((t) => !ENTRY.test(t)) || (!unscored && (flags.has('since') || flags.has('repo')))) throw new Usage(usage);
     if (repo !== undefined) repoArg(repo);
     return { name: 'score', targets, unscored, since: flags.one('since'), repo, dryRun: flags.has('dry-run'), json: flags.has('json') };
   },

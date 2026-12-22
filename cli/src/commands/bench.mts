@@ -1,5 +1,6 @@
 // cedarloom bench: runs and compares the bench suites. The plugin's bench prints its progress as it goes.
-import { ISSUE, scan, type Spec, Usage } from '../arguments.mts';
+import { ENTRY } from '@cedarloom/watcher/queue';
+import { scan, type Spec, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { forward } from '../forward.mts';
 import { pluginScript } from '../plugin.mts';
@@ -13,7 +14,7 @@ function bench(args: string[]): Bench {
   // The options of rest, each once, and at most max names.
   const only = (spec: Spec, max = 0, usage = `bench ${sub}: not an argument here`) => { scan(rest, spec, usage, { max }); return { name: 'bench', args } as const; };
   if (sub === 'add' || sub === 'remove') {
-    if (!issue || !ISSUE.test(issue)) throw new Usage(`not an issue as owner/repo#number: ${issue ?? '(none)'}`);
+    if (!issue || !ENTRY.test(issue)) throw new Usage(`not an issue as owner/repo#number: ${issue ?? '(none)'}`);
     scan(args.slice(2), { suite: plain, scope: plain, ...(sub === 'add' ? { 'dry-run': {}, json: {} } : {}) }, `bench ${sub}: not an argument here`);
     return { name: 'bench', args };
   }

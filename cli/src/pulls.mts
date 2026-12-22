@@ -1,13 +1,15 @@
 // The owner's open pull requests: read from the watcher's last poll or the host, and what each waits for.
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { REPO, Usage } from './arguments.mts';
-import { writeFileAtomic } from './atomic.mts';
+import { checkStates, ownChecks } from '@cedarloom/config/merge';
+import { REPO_NAME } from '@cedarloom/contracts/names';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
+import { Usage } from './arguments.mts';
 import { configIn, configsOf, host, hostEach, type Labels, labelsFor, labelsOf, repoConfigOf, type Resolved, resolving, stateFolder, watcherAsync } from './plugin.mts';
 import { type PolledBucket, type Pr, type PrCheck, readPolledPulls } from './polled-pulls.mts';
 import { gate } from './process.mts';
 import { cedarloomFile, cedarloomFiles, watchedRepos } from './repositories.mts';
-import { HOUR, isObject, printable, same, warn } from './values.mts';
+import { HOUR, isObject, printable, warn } from './values.mts';
 
 // The head branch of a release pull request of release-please or changesets (RELEASE_PROVIDERS in the plugin's packages/watcher/src/merge/release.mts): the
 // watcher leaves it to the owner unless actions.release passes it, whatever repository config the provider has.
@@ -122,7 +124,7 @@ function knownHeads(): Map<number, RunHead> {
   try { doc = JSON.parse(readFileSync(runHeadsFile(), 'utf8')); } catch { /* none yet, or written again below */ }
   const since = Date.now() - RUN_HEADS_KEPT;
   runHeads = new Map(Object.entries(isObject(doc) ? doc : {}).flatMap(([id, e]): [number, RunHead][] => (
-    Number(id) > 0 && isObject(e) && typeof e['repo'] === 'string' && (e['repo'] === '' || REPO.test(e['repo'])) && typeof e['at'] === 'string' && Date.parse(e['at']) > since ? [[Number(id), { repo: e['repo'], at: e['at'] }]] : [])));
+    Number(id) > 0 && isObject(e) && typeof e['repo'] === 'string' && (e['repo'] === '' || REPO_NAME.test(e['repo'])) && typeof e['at'] === 'string' && Date.parse(e['at']) > since ? [[Number(id), { repo: e['repo'], at: e['at'] }]] : [])));
   return runHeads;
 }
 function keepHeads(heads: Map<number, RunHead>) {
@@ -130,33 +132,28 @@ function keepHeads(heads: Map<number, RunHead>) {
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   writeFileAtomic(file, JSON.stringify(Object.fromEntries(heads)));
 }
-// The checks that repo's own CI runs report, as the watcher reads them (ownChecks in the plugin's packages/config/src/merge.mts): a fork pull
-// request's runs at the same commit are left out; a run whose head repository cannot be read counts as pending, and a check that
-// names no run stays as reported. The head comes from run-heads.json, else from the host's run; a new one goes into run-heads.json, so
-// todo --check reads none again.
-const runReads = new Map<number, Promise<string | undefined>>();
-async function ownChecks(repo: string, checks: PrCheck[]): Promise<PrCheck[]> {
+// ownChecks of the package, with each run's head repository from run-heads.json, else from the host's run; a new one goes into
+// run-heads.json, so todo --check reads none again.
+const runReads = new Map<number, Promise<string | null>>();
+async function readOwnChecks(repo: string, checks: PrCheck[]): Promise<PrCheck[]> {
   const heads = knownHeads();
+  const wanted = [...new Set(checks.flatMap((c) => (c.workflow && c.runId !== null && !heads.has(c.runId) ? [c.runId] : [])))];
   // The runs the host is asked for, at once; one read per run, though several pull requests report it.
-  const unread = [...new Set(checks.flatMap((c) => (c.workflow && c.runId !== null && !heads.has(c.runId) && !runReads.has(c.runId) ? [c.runId] : [])))];
+  const unread = wanted.filter((id) => !runReads.has(id));
   const reading = unread.length ? hostEach<string>('repository', 'runHeadRepository', unread.map((id) => ({ repo, args: [repo, id] }))) : null;
-  unread.forEach((id, i) => runReads.set(id, reading!.then((all) => { const head = all[i]; return head instanceof Error ? undefined : head; })));
+  unread.forEach((id, i) => runReads.set(id, reading!.then((all) => { const head = all[i]; return head === undefined || head instanceof Error ? null : head; })));
   let added = false;
-  const own = await Promise.all(checks.map(async (c): Promise<PrCheck[]> => {
-    if (!c.workflow || c.runId === null) return [c];
-    const head = heads.get(c.runId)?.repo ?? await runReads.get(c.runId);
-    if (head === undefined) return [{ ...c, state: 'pending', conclusion: null }];
-    if (!heads.has(c.runId)) {
-      heads.set(c.runId, { repo: head, at: new Date().toISOString() });
-      added = true;
-    }
-    return same(head, repo) ? [c] : [];
-  }));
+  for (const id of wanted) {
+    const head = await runReads.get(id);
+    if (typeof head !== 'string') continue;
+    heads.set(id, { repo: head, at: new Date().toISOString() });
+    added = true;
+  }
   // A failed write costs the next run its reads again, not this one its steps.
   if (added) try { keepHeads(heads); } catch (e) { console.error(`warning: ${runHeadsFile()}: not written: ${(e as Error).message}`); }
-  return own.flat();
+  return ownChecks(checks, repo, (run) => heads.get(run)?.repo ?? null);
 }
-// A pull request as owner/repo#number: the listing's, or the one the script checks, with only its repository's own checks (ownChecks;
+// A pull request as owner/repo#number: the listing's, or the one the script checks, with only its repository's own checks (readOwnChecks;
 // a fork's own runs have the fork as head, so its checks stay). Read once per run: the kinds share it.
 const prReads = new Map<string, Promise<[string, number, Pr]>>();
 export function prOf(target: string): Promise<[string, number, Pr]> {
@@ -166,7 +163,7 @@ export function prOf(target: string): Promise<[string, number, Pr]> {
 }
 async function readPr(target: string): Promise<[string, number, Pr]> {
   const m = /^(.+)#(\d+)$/.exec(target);
-  if (!m?.[1] || !REPO.test(m[1])) throw new Usage(`not a pull request as owner/repo#number: ${target}`);
+  if (!m?.[1] || !REPO_NAME.test(m[1])) throw new Usage(`not a pull request as owner/repo#number: ${target}`);
   const repo = m[1], n = Number(m[2]);
   let pr = prs.get(target);
   if (!pr) {
@@ -178,23 +175,14 @@ async function readPr(target: string): Promise<[string, number, Pr]> {
     pr = { ...read, checks, files: paths.map((path) => ({ path })), changedFiles: paths.length };
   // The listing gives the first 100 checks only.
   } else if (pr.checks.length >= 100) pr = { ...pr, checks: await host<PrCheck[]>('repository', 'pullRequestChecks', repo, String(n), repo) };
-  if (!pr.isCrossRepository) pr = { ...pr, checks: await ownChecks(repo, pr.checks) };
+  if (!pr.isCrossRepository) pr = { ...pr, checks: await readOwnChecks(repo, pr.checks) };
   return [repo, n, pr];
 }
 export const labelled = (item: Pick<Pr, 'labels'>, name: string) => item.labels.some((l) => l.name.toLowerCase() === name.toLowerCase());
-// Green as the watcher reads checks (checkStates in the plugin's packages/config/src/merge.mts): only the newest run of each check counts, a commit
-// status by its name and any other check by its name and workflow, and of runs that started in the same second one that is not green.
-export const GOOD = ['SUCCESS', 'SKIPPED', 'NEUTRAL'];
+// Green as the watcher reads checks: the newest run of each.
 export function allGreen(checks: PrCheck[]) {
-  const startOf = (c: PrCheck) => [c.startedAt, c.completedAt].map(Date.parse).find((at) => at > 0) ?? Infinity;
-  const green = (c: PrCheck) => c.state === 'completed' && GOOD.includes(c.conclusion ?? '');
-  const newest = new Map<string, PrCheck>();
-  for (const c of checks) {
-    const key = c.workflow === null ? `status\n${c.name}` : `run\n${c.name}\n${c.workflow}`;
-    const kept = newest.get(key);
-    if (!kept || startOf(kept) < startOf(c) || (startOf(kept) === startOf(c) && green(kept))) newest.set(key, c);
-  }
-  return newest.size > 0 && [...newest.values()].every(green);
+  const states = checkStates(checks);
+  return states.length > 0 && states.every((c) => c.state === 'green');
 }
 // As the watcher merges: open, no draft, no session label on it, every check green (a head with none passes) and the host's merge state CLEAN.
 export const mergeable = (pr: Pr, l: Labels) => pr.state === 'OPEN' && !pr.isDraft && !labelled(pr, l.session) && pr.mergeStateStatus === 'CLEAN' && (!pr.checks.length || allGreen(pr.checks));

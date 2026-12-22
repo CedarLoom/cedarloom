@@ -1,7 +1,7 @@
 // The plugin's usage scan of the last 30 days, kept for a day.
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { writeFileAtomic } from './atomic.mts';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { type Install, MARKETPLACE, PLUGIN, scriptIn, stateFolder } from './plugin.mts';
 import { started } from './process.mts';
 import { type Doc, isObject } from './values.mts';
@@ -25,7 +25,7 @@ export async function usageScan(plugin: Install | undefined): Promise<Doc[] | st
   // A failed write costs the next doctor a scan, not this one its checks.
   try {
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-    writeFileAtomic(file, JSON.stringify({ day, version: plugin.version, usage }), 0o600);
+    writeFileAtomic(file, JSON.stringify({ day, version: plugin.version, usage }));
   } catch (e) { console.error(`warning: ${file}: not written: ${(e as Error).message}`); }
   return usage;
 }

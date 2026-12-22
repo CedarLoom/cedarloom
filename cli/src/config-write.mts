@@ -2,8 +2,8 @@
 import { closeSync, constants, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { changeOf, type ConfigChange } from './actions.mts';
-import { writeFileAtomic } from './atomic.mts';
 import { type Edit, edit, keyOf } from './config-edit.mts';
 import { agentIn, loaderPath, userFile } from './plugin.mts';
 import { run } from './process.mts';
@@ -100,8 +100,9 @@ export function write(c: Edit | Edit[], planned?: Buffer | null, quiet = false) 
   // The new file keeps that mode too, so a config the user made private (it can hold tokens and a signing key) stays private; a
   // user config written for the first time is the user's alone, in a folder created for them alone.
   const backup = (!one || one.name === 'config set') && old ? `${target}.bak` : undefined;
-  if (backup && old) writeFileAtomic(backup, old.bytes, old.mode);
-  writeFileAtomic(target, next, old?.mode ?? (scope === 'project' ? undefined : 0o600));
+  if (backup && old) writeFileAtomic(backup, old.bytes, { mode: old.mode });
+  // A new cedarloom.json is a repository's file, with the usual mode of one; a new user config is its owner's alone.
+  writeFileAtomic(target, next, { mode: old?.mode ?? (scope === 'project' ? 0o666 & ~process.umask() : 0o600) });
   configChange = changeOf(scope, c, before, edited, section, repo);
   if (!quiet) {
     console.log(`written: ${file}`);

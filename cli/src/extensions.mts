@@ -1,11 +1,11 @@
 // The extensions a project asks for that are missing or not approved.
+import { ID } from '@cedarloom/contracts/names';
 import { directoryFile, directoryIndex, githubRepo, type IndexItem, type Rating, ratingOf } from './directory.mts';
 import { type Check } from './doctor.mts';
 import { scriptIn } from './plugin.mts';
 import { started } from './process.mts';
 import { isObject, LIMITS, printable, same } from './values.mts';
 
-const EXT_ID = /^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 const SAFE_SHELL_ARG = /^[A-Za-z0-9._:/@-]+$/;
 const shellArg = (s: string) => (SAFE_SHELL_ARG.test(s) ? s : `'${s.replaceAll("'", `'\\''`)}'`);
 const normGitUrl = (u: string) => {
@@ -20,9 +20,9 @@ const normGitUrl = (u: string) => {
 };
 const urlIdOf = (url: string) => {
   const raw = url.trim().replace(/\/+$/, '').replace(/\.git$/i, '').split(/[/:]/).pop()?.toLowerCase() ?? '';
-  if (EXT_ID.test(raw)) return raw;
+  if (ID.test(raw)) return raw;
   const cleaned = raw.replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64);
-  return EXT_ID.test(cleaned) ? cleaned : 'extension';
+  return ID.test(cleaned) ? cleaned : 'extension';
 };
 // Doctor and setup advice for extensions requested by a project's cedarloom.json: reports each missing or unapproved extension
 // with its Directory rating from doctor's cache (or none when unlisted/unavailable). Never installs or approves anything.
@@ -50,7 +50,7 @@ export async function extensionFindings(folder: string, requested: string[]): Pr
   } catch { /* offline or uncached Directory leaves extensions with no rating */ }
 
   const checks = await Promise.all(requested.map(async (req): Promise<Check | null> => {
-    const isId = EXT_ID.test(req);
+    const isId = ID.test(req);
     const match = isId
       ? installedExts.find((e) => e.id === req)
       : installedExts.find((e) => normGitUrl(e.source) === normGitUrl(req));
