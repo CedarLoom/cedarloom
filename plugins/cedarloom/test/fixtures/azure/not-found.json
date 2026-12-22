@@ -1,6 +1,0 @@
-{
-  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/work-items/get-work-item?view=azure-devops-rest-7.1",
-  "status": 404,
-  "headers": { "content-type": "application/json" },
-  "body": { "message": "TF401232: Work item 999 does not exist, or you do not have permissions to read it." }
-}

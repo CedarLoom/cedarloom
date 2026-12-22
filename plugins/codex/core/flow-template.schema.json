@@ -1,0 +1,381 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/flow-template.json",
+  "title": "CedarLoom Flow Template",
+  "description": "Canonical JSON schema for *.flow.json workflow templates (ADR 0013).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "id", "name", "description", "entry", "steps"],
+  "properties": {
+    "$schema": { "type": "string", "minLength": 1 },
+    "schemaVersion": { "const": 1 },
+    "id": {
+      "type": "string",
+      "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "^(?=.*\\S)[^\\r\\n]+$"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "pattern": "\\S"
+    },
+    "entry": {
+      "$ref": "#/$defs/stepId"
+    },
+    "gates": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "routine": { "$ref": "#/$defs/partialGate" },
+        "elevated": { "$ref": "#/$defs/partialGate" },
+        "critical": { "$ref": "#/$defs/partialGate" }
+      }
+    },
+    "followUps": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10
+    },
+    "noReviews": {
+      "const": true,
+      "description": "The template runs no review, security review, fix or recheck step at any risk class, and the watcher's review follow-up reviews none of its pull requests. Builtin and user templates only."
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 128,
+      "items": { "$ref": "#/$defs/flowStep" }
+    }
+  },
+  "$defs": {
+    "stepId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$"
+    },
+    "writeAccess": {
+      "type": "string",
+      "enum": ["read-only", "workspace"]
+    },
+    "staticScriptId": {
+      "type": "string",
+      "enum": [
+        "risk-classes",
+        "ready-check",
+        "stale-check",
+        "behavior-free",
+        "wait-checks",
+        "threads-list",
+        "review-prep",
+        "backlog-fetch",
+        "backlog-propose",
+        "proposals-list"
+      ]
+    },
+    "partialGate": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "review": { "type": "integer", "minimum": 0, "maximum": 1 },
+        "fixRounds": { "type": "integer", "minimum": 0, "maximum": 5 },
+        "recheck": { "type": "string", "enum": ["never", "blocking", "always"] },
+        "spec": { "type": "boolean" },
+        "securityReview": { "type": "boolean" }
+      }
+    },
+    "transitions": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "ok": { "$ref": "#/$defs/stepId" },
+        "fail": { "$ref": "#/$defs/stepId" },
+        "findings": { "$ref": "#/$defs/stepId" },
+        "approved": { "$ref": "#/$defs/stepId" },
+        "rejected": { "$ref": "#/$defs/stepId" },
+        "escalated": { "$ref": "#/$defs/stepId" },
+        "retry": { "$ref": "#/$defs/stepId" }
+      }
+    },
+    "skillStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "writeAccess", "skill", "transitions"],
+      "dependentRequired": { "agent": ["model"], "model": ["agent"], "effort": ["model"] },
+      "properties": {
+        "id": { "$ref": "#/$defs/stepId" },
+        "kind": { "const": "skill" },
+        "writeAccess": { "$ref": "#/$defs/writeAccess" },
+        "role": {
+          "type": "string",
+          "enum": ["spec", "build", "review", "recheck", "securityReview", "fix", "triage", "judge", "analyze"]
+        },
+        "skill": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "text": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "modelRole": {
+          "description": "The config's model role the step runs on; the step's own agent, model and effort win over it.",
+          "type": "string",
+          "enum": ["build", "review", "verify", "light", "judge", "improve", "analyze"]
+        },
+        "agent": { "type": "string", "enum": ["claude", "codex", "antigravity", "opencode"] },
+        "model": { "description": "A model the agent's workers take.", "type": "string", "minLength": 1 },
+        "effort": { "description": "An effort the agent's workers take; Antigravity takes none.", "type": "string", "minLength": 1 },
+        "transitions": { "$ref": "#/$defs/transitions" }
+      }
+    },
+    "instructionStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "writeAccess", "transitions"],
+      "oneOf": [{ "required": ["text"] }, { "required": ["file"] }],
+      "dependentRequired": { "agent": ["model"], "model": ["agent"], "effort": ["model"] },
+      "properties": {
+        "id": { "$ref": "#/$defs/stepId" },
+        "kind": { "const": "instruction" },
+        "writeAccess": { "$ref": "#/$defs/writeAccess" },
+        "role": {
+          "type": "string",
+          "enum": ["spec", "build", "fix", "triage", "judge", "analyze"]
+        },
+        "text": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "file": {
+          "description": "A markdown file below the instructions folder of the template's own layer's flows folder, read at the run's start.",
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*/){0,7}[A-Za-z0-9_][A-Za-z0-9_.-]*\\.md$"
+        },
+        "modelRole": {
+          "description": "The config's model role the step runs on; the step's own agent, model and effort win over it.",
+          "type": "string",
+          "enum": ["build", "review", "verify", "light", "judge", "improve", "analyze"]
+        },
+        "agent": { "type": "string", "enum": ["claude", "codex", "antigravity", "opencode"] },
+        "model": { "description": "A model the agent's workers take.", "type": "string", "minLength": 1 },
+        "effort": { "description": "An effort the agent's workers take; Antigravity takes none.", "type": "string", "minLength": 1 },
+        "transitions": { "$ref": "#/$defs/transitions" }
+      }
+    },
+    "scriptStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "writeAccess", "transitions"],
+      "oneOf": [{ "required": ["script"], "not": { "anyOf": [{ "required": ["run"] }, { "required": ["exits"] }] } }, { "required": ["run"], "not": { "anyOf": [{ "required": ["script"] }, { "required": ["args"] }] } }],
+      "properties": {
+        "id": { "$ref": "#/$defs/stepId" },
+        "kind": { "const": "script" },
+        "writeAccess": { "$ref": "#/$defs/writeAccess" },
+        "role": {
+          "type": "string",
+          "enum": ["triage", "judge", "analyze"]
+        },
+        "script": { "$ref": "#/$defs/staticScriptId" },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[^\\u0000]*$"
+          }
+        },
+        "run": {
+          "description": "The owner's own command, in a builtin or user template only: a program on PATH, then its arguments, which no shell splits.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "prefixItems": [{ "type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$" }],
+          "items": { "type": "string", "maxLength": 4096, "pattern": "^[^\\u0000]*$" }
+        },
+        "exits": {
+          "description": "The transition of each exit code of run; by default 0 is ok, and any code not named fails the step.",
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 16,
+          "propertyNames": { "pattern": "^(?:0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])$" },
+          "additionalProperties": { "enum": ["ok", "fail", "findings", "approved", "rejected", "escalated", "retry"] }
+        },
+        "transitions": { "$ref": "#/$defs/transitions" }
+      }
+    },
+    "gateStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "writeAccess", "gateKind", "transitions"],
+      "properties": {
+        "id": { "$ref": "#/$defs/stepId" },
+        "kind": { "const": "gate" },
+        "writeAccess": { "const": "read-only" },
+        "role": { "const": "gate" },
+        "gateKind": {
+          "type": "string",
+          "enum": ["owner", "checks", "review", "spec", "merged"]
+        },
+        "transitions": { "$ref": "#/$defs/transitions" }
+      }
+    },
+    "endStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "writeAccess", "outcome"],
+      "properties": {
+        "id": { "$ref": "#/$defs/stepId" },
+        "kind": { "const": "end" },
+        "writeAccess": { "const": "read-only" },
+        "role": {
+          "type": "string",
+          "enum": ["triage", "judge", "analyze"]
+        },
+        "outcome": {
+          "type": "string",
+          "enum": ["done", "merged", "stopped", "failed", "escalated", "proposals-only", "refine"]
+        }
+      }
+    },
+    "flowStep": {
+      "oneOf": [
+        { "$ref": "#/$defs/skillStep" },
+        { "$ref": "#/$defs/instructionStep" },
+        { "$ref": "#/$defs/scriptStep" },
+        { "$ref": "#/$defs/gateStep" },
+        { "$ref": "#/$defs/endStep" },
+        { "$ref": "#/$defs/parallelStep" },
+        { "$ref": "#/$defs/fanOutStep" },
+        { "$ref": "#/$defs/mergeStep" }
+      ]
+    },
+    "flowBranch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "entry", "steps"],
+      "properties": {
+        "id": { "$ref": "#/$defs/stepId" },
+        "entry": { "$ref": "#/$defs/stepId" },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 128,
+          "items": { "$ref": "#/$defs/flowStep" }
+        }
+      }
+    },
+    "aggregateTransitions": {
+      "type": "object",
+      "required": ["ok"],
+      "additionalProperties": false,
+      "properties": {
+        "ok": { "$ref": "#/$defs/stepId" },
+        "fail": { "$ref": "#/$defs/stepId" }
+      }
+    },
+    "parallelStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "writeAccess", "branches", "transitions"],
+      "properties": {
+        "id": { "$ref": "#/$defs/stepId" },
+        "kind": { "const": "parallel" },
+        "writeAccess": { "$ref": "#/$defs/writeAccess" },
+        "role": {
+          "type": "string",
+          "enum": ["triage", "judge", "analyze"]
+        },
+        "branches": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/flowBranch" }
+        },
+        "transitions": { "$ref": "#/$defs/aggregateTransitions" }
+      }
+    },
+    "fanOutTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agent", "model"],
+      "properties": {
+        "agent": {
+          "type": "string",
+          "enum": ["claude", "codex", "antigravity", "opencode"]
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 193,
+          "pattern": "^\\S+$"
+        },
+        "effort": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^\\S+$"
+        }
+      }
+    },
+    "fanOutStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "writeAccess", "targets", "transitions"],
+      "properties": {
+        "id": { "$ref": "#/$defs/stepId" },
+        "kind": { "const": "fanOut" },
+        "writeAccess": { "$ref": "#/$defs/writeAccess" },
+        "role": {
+          "type": "string",
+          "enum": ["spec", "build", "review", "recheck", "securityReview", "fix", "triage", "judge", "analyze"]
+        },
+        "skill": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "text": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "targets": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/fanOutTarget" }
+        },
+        "transitions": { "$ref": "#/$defs/aggregateTransitions" }
+      }
+    },
+    "mergeStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "writeAccess", "from", "strategy", "transitions"],
+      "dependentRequired": { "agent": ["model"], "model": ["agent"], "effort": ["model"] },
+      "properties": {
+        "id": { "$ref": "#/$defs/stepId" },
+        "kind": { "const": "merge" },
+        "writeAccess": { "$ref": "#/$defs/writeAccess" },
+        "role": {
+          "type": "string",
+          "enum": ["spec", "build", "review", "recheck", "securityReview", "fix", "triage", "judge", "analyze"]
+        },
+        "from": { "$ref": "#/$defs/stepId" },
+        "strategy": {
+          "type": "string",
+          "enum": ["pick", "combine"]
+        },
+        "modelRole": {
+          "description": "The config's model role the step runs on; the step's own agent, model and effort win over it.",
+          "type": "string",
+          "enum": ["build", "review", "verify", "light", "judge", "improve", "analyze"]
+        },
+        "agent": { "type": "string", "enum": ["claude", "codex", "antigravity", "opencode"] },
+        "model": { "description": "A model the agent's workers take.", "type": "string", "minLength": 1 },
+        "effort": { "description": "An effort the agent's workers take; Antigravity takes none.", "type": "string", "minLength": 1 },
+        "skill": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "text": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "transitions": { "$ref": "#/$defs/transitions" }
+      }
+    }
+  }
+}

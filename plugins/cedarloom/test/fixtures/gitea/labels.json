@@ -1,9 +1,0 @@
-{
-  "source": "https://docs.gitea.com/api/1.22/#tag/issue/operation/issueListLabels",
-  "status": 200,
-  "headers": { "content-type": "application/json" },
-  "body": [
-    { "id": 314, "name": "kind/bug", "color": "ee0701", "description": "Something is not working" },
-    { "id": 512, "name": "cl:ready", "color": "006b75", "description": "Ready for work" }
-  ]
-}

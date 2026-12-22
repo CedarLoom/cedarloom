@@ -1,6 +1,0 @@
-{
-  "source": "https://docs.gitea.com/api/1.22/#tag/issue/operation/issueGetIssue",
-  "status": 404,
-  "headers": { "content-type": "application/json" },
-  "body": { "message": "Not Found" }
-}

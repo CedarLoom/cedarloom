@@ -1,8 +1,0 @@
-{
-  "source": "https://docs.gitea.com/api/1.22/#tag/repository/operation/repoGetRawFile",
-  "status": 200,
-  "headers": {
-    "content-type": "text/plain"
-  },
-  "body": "raw file text\n"
-}

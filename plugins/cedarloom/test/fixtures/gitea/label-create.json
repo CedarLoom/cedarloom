@@ -1,6 +1,0 @@
-{
-  "source": "https://docs.gitea.com/api/1.22/#tag/issue/operation/issueCreateLabel",
-  "status": 201,
-  "headers": { "content-type": "application/json" },
-  "body": { "id": 600, "name": "duplicate", "color": "#428bca", "description": "Duplicate issue" }
-}

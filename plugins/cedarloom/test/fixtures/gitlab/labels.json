@@ -1,8 +1,0 @@
-{
-  "source": "https://docs.gitlab.com/api/labels/#list-labels",
-  "status": 200,
-  "headers": { "content-type": "application/json" },
-  "body": [
-    { "id": 1, "name": "bug", "color": "#d9534f", "description": "Bug reported by user" }
-  ]
-}

@@ -1,8 +1,0 @@
-{
-  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/git/blobs/get-blob?view=azure-devops-rest-7.1",
-  "status": 200,
-  "headers": {
-    "content-type": "text/plain"
-  },
-  "body": "../README.md"
-}

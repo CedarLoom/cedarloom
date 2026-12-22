@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: trigger-workflow-logger-refactor
+description: 'A request the workflow description should start the skill on (constructed: the "Use" sentence of skills/workflow/SKILL.md:3).'
+tags: [trigger-workflow, split:heldout]
+execution:
+  prompt: 'Refactor the logger to write structured JSON.'
+  max_turns: 3
+  allowed_tools: [Skill]
+  disallowed_tools: [AskUserQuestion, EnterPlanMode]
+graders:
+  - type: tool_used
+    name: starts-workflow
+    tool: Skill
+    input_match: cedarloom:workflow
+    min: 1
+expected_outcome: 'The session loads cedarloom:workflow.'

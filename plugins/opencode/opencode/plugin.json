@@ -1,0 +1,118 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "args": [
+          "hooks/ask/ask.mjs",
+          "--agent",
+          "opencode"
+        ]
+      },
+      {
+        "args": [
+          "core/config.mjs",
+          ".",
+          "--hook",
+          "--agent",
+          "opencode"
+        ]
+      },
+      {
+        "args": [
+          "hooks/working-rules.mjs",
+          "--agent",
+          "opencode"
+        ]
+      },
+      {
+        "args": [
+          "hooks/monitor.mjs"
+        ]
+      }
+    ],
+    "PreToolUse": {
+      "question": [
+        {
+          "args": [
+            "hooks/ask/ask.mjs",
+            "--agent",
+            "opencode"
+          ],
+          "block": true
+        }
+      ],
+      "shell": [
+        {
+          "args": [
+            "hooks/guard/guard.mjs",
+            "--agent",
+            "opencode"
+          ],
+          "block": true
+        }
+      ],
+      "write": [
+        {
+          "args": [
+            "hooks/guard/guard.mjs",
+            "--agent",
+            "opencode"
+          ],
+          "block": true
+        }
+      ],
+      "edit": [
+        {
+          "args": [
+            "hooks/guard/guard.mjs",
+            "--agent",
+            "opencode"
+          ],
+          "block": true
+        }
+      ],
+      "patch": [
+        {
+          "args": [
+            "hooks/guard/guard.mjs",
+            "--agent",
+            "opencode"
+          ],
+          "block": true
+        }
+      ]
+    }
+  },
+  "skills": [
+    {
+      "name": "assistant",
+      "description": "Reports where the watcher and its workers stand, files the issues the user asks for, and starts work on an issue only on the user's word. Use when the user asks from any session: an Orca bot chat, T3 Code, Claude Code Remote Control or a terminal.",
+      "autoinvoke": false
+    },
+    {
+      "name": "away",
+      "description": "Makes every session of the user's account on this machine work alone, refusing the question tool and plan mode until off or for a span; off asks every queued owner question of the watched repositories in one message. Use when the user leaves the terminal, and with off on return.",
+      "autoinvoke": false
+    },
+    {
+      "name": "flows",
+      "description": "Creates or changes a flow template, one of its steps, or a flow.select rule that picks the flow a run follows. Use when the user asks for a new flow, a changed step, or for a kind of task to follow another flow.",
+      "autoinvoke": false
+    },
+    {
+      "name": "setup",
+      "description": "Sets up a repository for agents in Claude Code, Codex, Antigravity and OpenCode as a guided sequence: detects what is missing, asks what to set up and in which scope, then only what the answers open. Use when asked to set up, onboard, update or audit a project's agent setup.",
+      "autoinvoke": false
+    },
+    {
+      "name": "triggers",
+      "description": "Creates, changes, switches, tests and removes a flow trigger, which starts a flow run on an issue, pull request, release, CI or push event or at a time. Use when the user asks for a trigger or for a flow to start on its own.",
+      "autoinvoke": false
+    },
+    {
+      "name": "workflow",
+      "description": "Picks a task's flow by risk class, also for research, docs passes and batches. Use before the first edit, issue or pull request work, or research of several items.",
+      "autoinvoke": true
+    }
+  ]
+}
