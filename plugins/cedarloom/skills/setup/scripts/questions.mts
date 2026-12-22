@@ -11,6 +11,7 @@
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { configSchema } from '@cedarloom/config/config';
+import { AGENTS, HOSTS } from '@cedarloom/hosts/registry';
 import { help } from '@cedarloom/shared/help';
 import { userFolder } from '@cedarloom/shared/state';
 
@@ -27,7 +28,6 @@ type Answers = Record<string, string>;
 type Question = { topic: string; question: string; context: string; options?: Record<string, string>; recommended: string; reason: string; confidence: 'high' | 'medium' };
 type Decision = { id: string; topic: string; title: string; decision: string; reason: string; confidence: 'high' };
 
-const AGENTS = ['claude', 'codex', 'agy', 'opencode'];
 const LISTS = new Set(['areas', 'agents']);
 const SCOPES: Record<string, string> = {
   user: 'every repository on this machine',
@@ -52,7 +52,7 @@ function scopesOf(area: Area, schema: { properties: Record<string, { 'x-scopes':
 
 function round(data: Data, facts: Record<string, unknown>, given: Answers) {
   const schema = configSchema() as never;
-  const installed = AGENTS.filter((a) => fact(facts, `agents/${a}`) === true);
+  const installed = AGENTS.map((a) => HOSTS[a].program).filter((a) => fact(facts, `agents/${a}`) === true);
   const answers: Answers = { ...given };
   const decisions: (Decision & { level: number })[] = [];
   const asks: (Question & { id: string; level: number; keys?: string[] })[] = [];

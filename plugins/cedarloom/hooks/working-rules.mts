@@ -5,17 +5,19 @@
 // the hook adds it after the rules. At SubagentStart (Claude Code and Codex) it adds the SUBAGENT_SECTIONS of the rules to each subagent but the plugin's own, which
 // carry their own lines; a subagent's brief carries the rest.
 import { readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { text as read } from 'node:stream/consumers';
 import { parseArgs } from 'node:util';
+import type { Agent } from '@cedarloom/hosts/registry';
 
 const { hook_event_name: event, agent_type: agent, cwd } = JSON.parse(await read(process.stdin));
 const subagent = event === 'SubagentStart';
 const { values: { agent: named } } = parseArgs({ args: process.argv.slice(2), options: { agent: { type: 'string' } }, strict: false });
-const agentName = typeof named === 'string' ? named : 'claude';
-// The plugin's own agents: cedarloom:<agent> in Claude Code, cedarloom-<agent> in Codex.
-if (subagent && String(agent).startsWith(agentName === 'codex' ? 'cedarloom-' : 'cedarloom:')) process.exit(0);
+await import('@cedarloom/shared/compile-cache').catch(() => {});
+const { DEFAULT_AGENT, HOSTS } = await import('@cedarloom/hosts/registry');
+const host = HOSTS[(typeof named === 'string' ? named : DEFAULT_AGENT) as Agent];
+// The plugin's own agents: cedarloom-<agent> on a host whose agent files carry that name, else cedarloom:<agent>.
+if (subagent && String(agent).startsWith(basename(host.agents.file('')).startsWith('cedarloom-') ? 'cedarloom-' : 'cedarloom:')) process.exit(0);
 // The sections of the rules a subagent gets, by heading, in the rules' order: those no request loosens.
 const SUBAGENT_SECTIONS = ['Safe by default', 'Claims carry evidence'];
 
@@ -26,7 +28,7 @@ function styleSelected(): boolean {
   // Claude Code reads the project settings in the folder it started in, which CLAUDE_PROJECT_DIR names; the session may have moved since.
   const project = join(process.env['CLAUDE_PROJECT_DIR'] || cwd || process.cwd(), '.claude');
   let style: unknown;
-  for (const file of [join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'settings.json'), join(project, 'settings.json'), join(project, 'settings.local.json')]) {
+  for (const file of [join(host.stateFolder(process.env), 'settings.json'), join(project, 'settings.json'), join(project, 'settings.local.json')]) {
     try {
       style = JSON.parse(readFileSync(file, 'utf8')).outputStyle ?? style;
     } catch {}
@@ -34,7 +36,6 @@ function styleSelected(): boolean {
   return style === 'cedarloom:CedarLoom';
 }
 
-await import('@cedarloom/shared/compile-cache').catch(() => {});
 const { hookConfig, RULES, STYLE, styleBody, withSharedRiskClasses } = await import('@cedarloom/config/hook-config');
 const loaded = await hookConfig('working rules');
 // A config that cannot load leaves the rules on, their default, so an unattended worker keeps them.
@@ -54,7 +55,7 @@ try {
     text = sections.map((s) => s.trimEnd()).join('\n\n');
   }
   file = STYLE;
-  const style = subagent || agentName === 'antigravity' || (agentName === 'claude' && styleSelected()) ? [] : [styleBody()];
+  const style = subagent || host.style === 'file' || (host.style === 'setting' && styleSelected()) ? [] : [styleBody()];
   context.push(text, ...style);
 } catch (error) {
   const warning = `cedarloom: cannot read ${file} (${(error as NodeJS.ErrnoException).code ?? (error as Error).message}), the working rules were not added`;

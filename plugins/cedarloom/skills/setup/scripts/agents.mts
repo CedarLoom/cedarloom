@@ -11,9 +11,8 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { program } from '@cedarloom/shared/git';
-import { AGENTS, type Agent } from '@cedarloom/hosts/registry';
+import { AGENTS, HOSTS, type Agent } from '@cedarloom/hosts/registry';
 import { agent } from '@cedarloom/hosts/agent/contract';
-import { rank } from '@cedarloom/hosts/claude';
 import { cswapRoom } from '@cedarloom/providers/accounts/registry';
 import { GRADES, listedModels, resolveConfig, withEffort } from '@cedarloom/config/config';
 import { help } from '@cedarloom/shared/help';
@@ -31,6 +30,8 @@ type Models = { build: Value; review: Reviewer[]; light: Value } & Partial<Recor
 // OpenCode's grade lists open models, each run on the route a pick finds at run time.
 type Table = Partial<Record<string, Record<Grade, { model: string; effort?: string } | { model: string }[]>>>;
 
+const hostOf = (name: string) => HOSTS[name as Agent];
+const openModels = (name: string) => hostOf(name).grade === 'openModels';
 const described = (c: Candidate) => [c.agent, c.model, c.effort].filter(Boolean).join(' ');
 const plain = ({ agent, model, effort }: { agent: string; model: string; effort?: string | undefined }): Candidate => (effort === undefined ? { agent, model } : { agent, model, effort });
 const isGrade = (v: unknown): v is Grade | Spec => GRADES.includes(v as Grade) || (typeof v === 'object' && v !== null && !Array.isArray(v) && 'grade' in v);
@@ -43,22 +44,23 @@ const rows = (agent: string, grade: Grade, table: Table) => {
   return (Array.isArray(found) ? found : found ? [found] : []).map((r) => plain({ ...r, agent }));
 };
 
-// The weakest grade whose Claude row ranks at least the list's first Claude candidate without a size, so a list never moves to a
-// weaker model; undefined where no grade does or the list names no such candidate.
+// The weakest grade whose row ranks at least the list's first candidate without a size on a host that ranks its models, so a list never
+// moves to a weaker model; undefined where no grade does or the list names no such candidate.
 function gradeOf(list: Candidate[], table: Table): Grade | undefined {
-  const first = list.find((c) => c.agent === 'claude' && c.size === undefined);
-  return first && GRADES.find((g) => rows('claude', g, table).some((c) => rank(c) >= rank(first)));
+  const first = list.find((c) => hostOf(c.agent).rank && c.size === undefined);
+  const rank = first && hostOf(first.agent).rank;
+  return first && rank ? GRADES.find((g) => rows(first.agent, g, table).some((c) => rank(c) >= rank(first))) : undefined;
 }
 
 // A role in each mode: balanced its grade (a list without one, with a candidate on an agent outside agents or with a size's candidate,
 // stays), strict its list with its grade's row on each agent its candidates without a size lack.
 const balanced = (v: Value, agents: string[], table: Table): Value => (isGrade(v) || v.some((c) => !agents.includes(c.agent) || c.size !== undefined) ? v : (gradeOf(v, table) ?? v));
-// A list gains no OpenCode row: its open models get their route only when a grade runs them.
+// A list gains no row of open models: they get their route only when a grade runs them.
 function strict(v: Value, agents: string[], table: Table): Candidate[] {
   const list = isGrade(v) ? [] : v;
   const grade = isGrade(v) ? gradeName(v) : gradeOf(v, table);
   const effort = isGrade(v) ? startEffort(v) : undefined;
-  return grade ? [...list, ...agents.filter((h) => h !== 'opencode' && !list.some((c) => c.agent === h && c.size === undefined)).flatMap((h) => rows(h, grade, table).map((c) => (effort ? withEffort(c as Candidate & { agent: Agent }, effort) : c)))] : list;
+  return grade ? [...list, ...agents.filter((h) => !openModels(h) && !list.some((c) => c.agent === h && c.size === undefined)).flatMap((h) => rows(h, grade, table).map((c) => (effort ? withEffort(c as Candidate & { agent: Agent }, effort) : c)))] : list;
 }
 
 // The proposed roles of a mode; command reviewers stay, and a reviewer equal to an earlier one merges with it on reload, so it drops.
@@ -77,10 +79,13 @@ const version = (file: string) => {
   try { return /\d+(?:\.\d+)+/.exec(output(file, ['--version']))?.[0] ?? 'unknown'; } catch { return 'unknown'; }
 };
 
+// The account switcher setup knows of an agent.
+const SWITCHERS: Partial<Record<Agent, 'cswap' | 'codex-auth'>> = { claude: 'cswap', codex: 'codex-auth' };
+
 // room is unknown where no usage reader exists for the agent yet.
 function agentRow(agent: Agent, file: string) {
   const row = { agent, version: version(file), switcher: 'none', room: ['unknown'] };
-  const switcher = agent === 'claude' ? 'cswap' : agent === 'codex' ? 'codex-auth' : undefined;
+  const switcher = SWITCHERS[agent];
   const found = switcher && program(switcher);
   if (!found) return row;
   if (switcher === 'codex-auth') return { ...row, switcher: 'codex-auth, accounts not read' };
@@ -115,7 +120,7 @@ function main() {
     if (!file) continue;
     const r = agentRow(name, file);
     r.room.forEach((room, i) => lines.push(i ? ` ${''.padEnd(52)}${room}` : ` ${r.agent.padEnd(12)}${r.version.padEnd(10)}${r.switcher.padEnd(30)}${room}`));
-    if (name !== 'claude' && name !== 'opencode' && selected.includes(name)) others.push({ agent: name, names: listedModels(name, process.env) });
+    if (agent(name).models && selected.includes(name)) others.push({ agent: name, names: listedModels(name, process.env) });
   }
   // The table comes first, so a refused user config still shows the agents.
   console.log(lines.join('\n'));
@@ -134,9 +139,9 @@ function main() {
     else if (missing.length) notProposed.push(`${agent} (lists no model ${missing.join(', ')} of its grade rows; set grades.${agent} in the user config)`);
     else proposable.push(agent);
   }
-  if (selected.includes('opencode') && program('opencode') && !(config.agents as string[]).includes('opencode')) notProposed.push('opencode (no model list read; its sessions run the open models of each grade where a model provider is configured)');
-  // The current agents stay in their order, Codex and Antigravity only where proposable; OpenCode, on which setup proposes no roles, stays.
-  const agents = [...config.agents.filter((h) => h === 'claude' || h === 'opencode' || proposable.includes(h)), ...proposable.filter((h) => !(config.agents as string[]).includes(h))];
+  for (const name of AGENTS.filter(openModels)) if (selected.includes(name) && program(hostOf(name).program) && !config.agents.includes(name)) notProposed.push(`${name} (no model list read; its sessions run the open models of each grade where a model provider is configured)`);
+  // The current agents stay in their order, one with a model list only where proposable; OpenCode, on which setup proposes no roles, stays.
+  const agents = [...config.agents.filter((h) => !agent(h).models || proposable.includes(h)), ...proposable.filter((h) => !(config.agents as string[]).includes(h))];
   for (const h of config.agents) if (!agents.includes(h)) notProposed.push(`${h} (leaves agents: not selected, or its list does not hold its grade rows)`);
   // A role the user config leaves to the defaults stays unwritten unless it changes, so later defaults still reach it, and so does a
   // role whose every candidate (without a size) the loader skipped, as the loader refuses such a list.
@@ -151,7 +156,7 @@ function main() {
     return { mode, models, doc: { ...(withAgents ? { agents } : {}), ...(Object.keys(written).length ? { models: written } : {}) } };
   });
 
-  const shown = (v: Value) => (isGrade(v) ? [`${gradeName(v)}${typeof v === 'string' ? '' : ` at ${[v.effort].flat().join(' to ')}`}: ${agents.flatMap((h) => (h === 'opencode' ? [`opencode, the first of its ${gradeName(v)} open models a route takes`] : rows(h, gradeName(v), grades).map((c) => described(c.effort !== undefined ? { ...c, effort: startEffort(v) ?? c.effort } : c)))).join(', ')}`] : v.map((c, i) => `${i + 1} ${described(c)}`));
+  const shown = (v: Value) => (isGrade(v) ? [`${gradeName(v)}${typeof v === 'string' ? '' : ` at ${[v.effort].flat().join(' to ')}`}: ${agents.flatMap((h) => (openModels(h) ? [`${h}, the first of its ${gradeName(v)} open models a route takes`] : rows(h, gradeName(v), grades).map((c) => described(c.effort !== undefined ? { ...c, effort: startEffort(v) ?? c.effort } : c)))).join(', ')}`] : v.map((c, i) => `${i + 1} ${described(c)}`));
   for (const { mode, models, doc } of modes) {
     lines.push('', mode === 'balanced' ? `Proposed roles, balanced: each role a grade, its rows on each agent; a run goes to the agent whose room resets soonest, ties in this order: ${agents.join(', ')}` : 'Proposed roles, strict: each role a candidate list, first with room wins');
     const role = (name: string, v: Value) => shown(v).forEach((line, i) => lines.push(` ${(i ? '' : name).padEnd(10)}${line}`));

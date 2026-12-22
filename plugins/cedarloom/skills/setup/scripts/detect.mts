@@ -8,13 +8,14 @@ import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { organizationRules, originRepo, resolveConfig } from '@cedarloom/config/config';
+import { AGENTS, HOSTS } from '@cedarloom/hosts/registry';
 import { program } from '@cedarloom/shared/git';
 import { help } from '@cedarloom/shared/help';
 
 // The programs setup branches on: the agents by the names cedarloom setup --agents takes, the container tools, the sandbox
 // runtime and the repository providers' CLIs.
-const AGENTS = ['claude', 'codex', 'agy', 'opencode'] as const;
-const PROGRAMS = [...AGENTS, 'podman', 'docker', 'devcontainer', 'srt', 'gh', 'glab', 'tea', 'fj', 'az'] as const;
+const AGENT_PROGRAMS = AGENTS.map((a) => HOSTS[a].program);
+const TOOLS = ['podman', 'docker', 'devcontainer', 'srt', 'gh', 'glab', 'tea', 'fj', 'az'] as const;
 // The Node.js version managers, in the order setup prefers them: the part of a Node.js path each owns, its command to install the
 // current LTS release and make it the default, and for one that installs Node.js as a package, its command to update it (the
 // formula name follows).
@@ -38,7 +39,7 @@ type Facts = {
   app: string | null;
   appLatest: string | null;
   managers: string[];
-  programs: Record<(typeof PROGRAMS)[number], boolean>;
+  programs: Record<(typeof TOOLS)[number], boolean> & Record<string, boolean>;
   devcontainer: string | null;
   files: Record<(typeof FILES)[number], boolean>;
   config: Config;
@@ -101,7 +102,7 @@ export function report(f: Facts) {
     node: { version: f.node, ranges: f.ranges, meets, ...(meets.cli === false ? { install: nodeCommand } : {}) },
     cli: { version: f.cli, plugin: f.plugin, ...(cliInstall ? { install: cliInstall } : {}) },
     app: { version: f.app, latest: f.appLatest, ...(appInstall ? { install: appInstall } : {}), ...(meets.app === false ? { nodeInstall: nodeCommand } : {}) },
-    agents: Object.fromEntries(AGENTS.map((a) => [a, f.programs[a]])),
+    agents: Object.fromEntries(AGENT_PROGRAMS.map((a) => [a, f.programs[a]])),
     containers: { podman: f.programs.podman, docker: f.programs.docker, devcontainerCli: f.programs.devcontainer, config: f.devcontainer },
     sandbox: 'error' in f.config ? null : { value: f.config.sandbox, srt: f.programs.srt },
     tracker: 'error' in f.config ? null : { ...f.config.providers, cli: { gh: f.programs.gh, glab: f.programs.glab, tea: f.programs.tea, fj: f.programs.fj, az: f.programs.az } },
@@ -162,7 +163,7 @@ function gather(root: string): Facts {
     app,
     appLatest: view('@cedarloom/app', 'version'),
     managers: MANAGERS.map((m) => m.name).filter((name) => (name === 'nvm' ? Boolean(nvm && existsSync(join(nvm, 'nvm.sh'))) : Boolean(program(name)))),
-    programs: Object.fromEntries(PROGRAMS.map((p) => [p, Boolean(program(p))])) as Facts['programs'],
+    programs: Object.fromEntries([...AGENT_PROGRAMS, ...TOOLS].map((p) => [p, Boolean(program(p))])) as Facts['programs'],
     devcontainer: devcontainerConfig(root),
     files: Object.fromEntries(FILES.map((f) => [f, existsSync(join(root, f))])) as Facts['files'],
     config,
