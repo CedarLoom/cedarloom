@@ -6,12 +6,12 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 
 const script = new URL('./docs-check.mjs', import.meta.url).pathname;
-const USAGE = 'export const USAGE = `usage: cedarloom <command>\\n\\n  start | stop      start or stop\\n  merge on | off <r>\\n  --help | --version`;\n';
+const USAGE = 'export const usageText = async () => `usage: cedarloom <command>\\n\\n  start | stop      start or stop\\n  merge on | off <r>\\n  --help | --version`;\n';
 const README = '# cedarloom\n\n## Commands\n\n### `cedarloom start`\n\nx\n\n### `cedarloom stop`\n\nx\n\n### `cedarloom merge on | off <r>`\n\nx\n';
 const clean = {
-  'cli/src/command.mts': USAGE,
+  'cli/src/commands.mts': USAGE,
   'cli/README.md': README,
-  'README.md': 'See [the guide](docs/guide.md) and `cli/src/command.mts`, not `owner/repo` or `.cedarloom/result.json`.\n',
+  'README.md': 'See [the guide](docs/guide.md) and `cli/src/commands.mts`, not `owner/repo` or `.cedarloom/result.json`.\n',
   'docs/guide.md': '# Guide\n\n```sh\nnode tools/gone.mjs\n```\n',
 };
 
@@ -43,7 +43,7 @@ test('a backticked repository path that names no tracked file fails with its fil
 });
 
 test('a path is read without its line, fragment or closing punctuation', () => {
-  assert.equal(check({ 'docs/guide.md': '# Guide\n\n`cli/src/command.mts:3` `cli/README.md#commands` `cli/src/command.mts:3-9.`\n' }).status, 0);
+  assert.equal(check({ 'docs/guide.md': '# Guide\n\n`cli/src/commands.mts:3` `cli/README.md#commands` `cli/src/commands.mts:3-9.`\n' }).status, 0);
   const r = check({ 'docs/guide.md': '# Guide\n\n`cli/src/old.mts:3-9`\n`cli/old.md#x`\n' });
   assert.match(r.out, /docs\/guide\.md:3: `cli\/src\/old\.mts` /);
   assert.match(r.out, /docs\/guide\.md:4: `cli\/old\.md` /);
@@ -56,7 +56,7 @@ test('a skill file names its paths from the skill root', () => {
 });
 
 test('a usage command the README does not list fails with the Commands heading line', () => {
-  const r = check({ 'cli/src/command.mts': USAGE.replace('start | stop', 'start | stop | status') });
+  const r = check({ 'cli/src/commands.mts': USAGE.replace('start | stop', 'start | stop | status') });
   assert.equal(r.status, 1);
   assert.match(r.out, /cli\/README\.md:3: .*cedarloom status/);
 });

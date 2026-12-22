@@ -21,7 +21,7 @@ Overlapping work starts in parallel. Only Blocked by and Starts after order issu
 
 Freshness comes from merging the default branch in, never from a rebase. A pull request gets at most 3 conflict workers, then `cl:needs-human`.
 
-To reduce conflicts on the two hottest entry files (CedarLoom/cedarloom#1549), `cli/src/cedarloom.mts` split into `cli/src/command.mts`, `cli/src/plugin.mts`, `cli/src/todo.mts` and `cli/src/doctor.mts`, and `packages/watcher/src/cedarloom.mts` split into `packages/watcher/src/common.mts`, `starts.mts`, `ends.mts`, `red.mts`, `runs.mts`, `issues.mts` and `poll.mts`.
+To reduce conflicts on the two hottest entry files (CedarLoom/cedarloom#1549), `cli/src/cedarloom.mts` split into one file per command in `cli/src/commands/` and one per doctor check in `cli/src/doctor/`, and `packages/watcher/src/cedarloom.mts` split into `packages/watcher/src/common.mts`, `starts.mts`, `ends.mts`, `red.mts`, `runs.mts`, `issues.mts` and `poll.mts`.
 
 ## Later options and their triggers
 

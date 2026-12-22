@@ -97,8 +97,8 @@ if (isMain(import.meta.url)) {
   // A tracked file deleted in the working tree is gone for the docs too.
   const tracked = git.stdout.split('\0').filter((f) => f && existsSync(join(root, f)));
   const read = (f) => readFileSync(join(root, f), 'utf8');
-  const { USAGE } = await import(pathToFileURL(join(root, 'cli/src/command.mts')).href);
-  const findings = [...pathFindings(tracked, read), ...commandFindings(USAGE, read('cli/README.md')), ...orphanFindings(tracked, read)];
+  const { usageText } = await import(pathToFileURL(join(root, 'cli/src/commands.mts')).href);
+  const findings = [...pathFindings(tracked, read), ...commandFindings(await usageText(), read('cli/README.md')), ...orphanFindings(tracked, read)];
   for (const f of findings) console.log(`::error::${f}`);
   if (!findings.length) console.log('docs: every backticked path, CLI command and docs page checks out');
   process.exit(findings.length ? 1 : 0);
