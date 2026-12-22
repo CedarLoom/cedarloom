@@ -2,13 +2,14 @@
   "messages": {
     "ui.accounts.group": [["name"], " (", ["count"], ")"],
     "ui.accounts.legend": [
-      "The tick on each bar marks its line: from there, no new work starts on that window, and work already running goes on until 100%. Hover over or focus a bar for its line."
+      "The tick on each bar marks its line: from there, no new work starts on that window, and work already running goes on until ",
+      ["end"],
+      ". Hover over or focus a bar for its line."
     ],
     "ui.accounts.limit-line": [
       ["window", "select", { "fiveHour": ["5-hour"], "other": ["7-day"] }],
       ": new work stops at ",
-      ["line"],
-      "%"
+      ["line"]
     ],
     "ui.accounts.limits": ["Limits"],
     "ui.accounts.limits-of": ["Limits of ", ["id"]],
@@ -723,8 +724,8 @@
           "level": ["Level"],
           "line": ["Line"],
           "repeats": ["Times"],
-          "five_hour": ["5-hour use"],
-          "seven_day": ["7-day use"],
+          "five_hour": ["5-hour window"],
+          "seven_day": ["7-day window"],
           "sessions": ["Sessions"],
           "name": ["Name"],
           "calls": ["Calls"],
@@ -3056,7 +3057,7 @@
       ]
     ],
     "ui.top.start": ["Start"],
-    "ui.top.usage": [["name"], " 5h ", ["five"], "% · 7d ", ["week"], "%"],
+    "ui.top.usage": [["name"], " 5h ", ["five"], " · 7d ", ["week"]],
     "ui.top.watcher": [
       [
         "light",
@@ -3288,17 +3289,21 @@
     "ui.usage.calls-sort": [
       ["sort", "select", { "calls": ["Most calls first"], "tokens": ["Most tokens first"], "other": [["sort"]] }]
     ],
-    "ui.usage.chart": ["5-hour use, last 24 hours"],
+    "ui.usage.chart": [
+      "5-hour window, percent ",
+      ["shows", "select", { "left": ["left"], "other": ["used"] }],
+      ", last 24 hours"
+    ],
     "ui.usage.intro": [
       "From cedarloom report: what your agents did in the window, across Claude Code, Codex and Antigravity. The held starts and mishaps name no repository, so the filter leaves them whole. The first read takes a minute or more."
     ],
-    "ui.usage.line": ["Line ", ["line"], "%"],
+    "ui.usage.line": ["Line at ", ["line"]],
     "ui.usage.meter": [
       ["agent"],
       " account ",
       ["account"],
       ": ",
-      ["window", "select", { "fiveHour": ["5-hour use"], "other": ["7-day use"] }]
+      ["window", "select", { "fiveHour": ["5-hour window"], "other": ["7-day window"] }]
     ],
     "ui.usage.no-repo": ["No repository"],
     "ui.usage.none": ["The watcher has read no usage yet."],
@@ -3320,13 +3325,18 @@
       ]
     ],
     "ui.usage.series": [["agent"], " account ", ["account"]],
+    "ui.usage.share": [["shows", "select", { "left": [["pct"], "% left"], "other": [["pct"], "% used"] }]],
+    "ui.usage.shows": [["shows", "select", { "left": ["% left"], "other": ["% used"] }]],
     "ui.usage.since": ["The chart holds the readings this app took while Home or Health was open."],
-    "ui.usage.stop": ["New work stops at ", ["line"], "%"],
+    "ui.usage.stop": ["New work stops at ", ["line"]],
     "ui.usage.stop-tip": [
       "From ",
       ["line"],
-      "%, the watcher starts no new work that uses this window. Work already running goes on until the limit at 100%."
+      ", the watcher starts no new work that uses this window. Work already running goes on until the limit at ",
+      ["end"],
+      "."
     ],
+    "ui.usage.switch": ["Show usage as"],
     "ui.usage.tag": [["tag", "select", { "active": ["Active"], "other": ["At line"] }]],
     "ui.usage.tile": [
       [
@@ -3344,7 +3354,8 @@
       ]
     ],
     "ui.usage.title": ["Usage against the lines"],
-    "ui.usage.value": [["pct"], "%, new work stops at ", ["line"], "%"],
+    "ui.usage.unknown": ["unknown"],
+    "ui.usage.value": [["use"], ", new work stops at ", ["line"]],
     "ui.usage.window": [["window", "select", { "fiveHour": ["5h"], "other": ["7d"] }]],
     "ui.view": [
       [

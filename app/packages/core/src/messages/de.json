@@ -52,15 +52,23 @@
       ["agent"],
       "-Konto ",
       ["account"],
-      " hat ",
+      ": ",
       ["pct"],
-      " % seiner ",
+      " % ",
+      ["shows", "select", { "left": ["frei"], "other": ["belegt"] }],
+      " im ",
       ["window", "select", { "fiveHour": ["5-Stunden"], "other": ["7-Tage"] }],
-      "-Nutzung verbraucht, ",
-      ["over", "select", { "true": ["an oder über"], "other": ["nahe"] }],
-      " seiner Linie von ",
+      "-Fenster, ",
+      [
+        "over",
+        "select",
+        { "true": [["shows", "select", { "left": ["an oder unter"], "other": ["an oder über"] }]], "other": ["nahe"] }
+      ],
+      " seiner Linie bei ",
       ["line"],
-      " %."
+      " % ",
+      ["shows", "select", { "left": ["frei"], "other": ["belegt"] }],
+      "."
     ],
     "attention.verdict": [
       ["problems", "plural", { "0": ["Keine Probleme"], "one": ["#", " Problem"], "other": ["#", " Probleme"] }],

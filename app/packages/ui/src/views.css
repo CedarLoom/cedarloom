@@ -407,6 +407,9 @@ main:focus {
 }
 
 .drawer-footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-2xs);
   padding-top: var(--cl-space-sm);
   border-top: 1px solid var(--cl-line);
 }
@@ -459,6 +462,13 @@ main:focus {
   .shell .mantine-Radio-label {
     display: inline-flex;
     align-items: center;
+  }
+
+  .usage-switch .mantine-SegmentedControl-label {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--cl-size-target-coarse);
   }
 
   [data-combobox-option] {

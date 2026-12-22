@@ -2,8 +2,8 @@ import './usage-card.css';
 import type { AccountUsage, UsageMeter } from '@cedarloom/core';
 import type { ReactNode } from 'react';
 import { text } from './message.ts';
-import { percentText } from './task-format.ts';
 import { Resets, UsageBar } from './usage-lines.tsx';
+import { usageText, useUsageShows } from './usage-shows.tsx';
 import { room, type VendorUsage } from './vendor-usage.ts';
 
 /** An agent as the usage chip and card show it: its state as text, and whether its accounts show in numbers. */
@@ -21,7 +21,7 @@ const Window = ({ label, window, meter }: { label: string; window: 'fiveHour' | 
     <span aria-hidden>{text('ui.usage.window', { window })}</span>
     <UsageBar label={label} meter={meter} />
     <span className="usage-window-pct" aria-hidden>
-      {percentText(meter.pct / 100)}
+      {usageText(meter.pct, useUsageShows())}
     </span>
     <span className="usage-window-reset">
       <Resets at={meter.resetsAt} />

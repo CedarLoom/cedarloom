@@ -7,7 +7,7 @@ import { choiceEntry, entryState, GAVE_UP, type Marks, taskRef } from './attenti
 import type { ChoiceMade } from './choices.ts';
 import type { Code, Finding, Params } from './finding.ts';
 import { failureReason } from './task-reason.ts';
-import { usageMeters } from './usage.ts';
+import { shownPct, type UsageShows, usageMeters } from './usage.ts';
 import { lastRestart } from './watcher-runs.ts';
 
 /** The reads Home rests on, each null until it answers or when it failed. */
@@ -19,6 +19,8 @@ export interface AttentionReads {
   steps: OwnerSteps | null;
   thresholds: AttentionThresholds | null;
   usage: UsageReport | null;
+  /** Whether a usage warning says the part used or the part left. */
+  usageShows: UsageShows;
   runs: WatcherRuns | null;
   choices: readonly ChoiceMade[] | null;
   /** The owner's seen and resolved marks. */
@@ -112,8 +114,20 @@ const cappedItems = ({ inProgress }: NonNullable<AttentionReads['overview']>): F
       amber('attention.job-capped', { job, at: [repo, ...numbers.map((n) => `#${String(n)}`)].join(' ') }),
     );
 
+/**
+ * A usage warning in the words of `shows`, from the used percents it keeps beside the shown ones, so a warning held from
+ * an earlier read follows the choice; any other item as it is.
+ */
+export const itemShowing = (item: Finding, shows: UsageShows): Finding => {
+  if (item.code !== 'attention.usage-near') return item;
+  const { used, usedLine } = item.params;
+  const pct = shownPct(Number(used), shows);
+  const line = shownPct(Number(usedLine), shows, 1);
+  return { ...item, params: { ...item.params, pct, line, shows } };
+};
+
 // Each account's window within the near points of its usage line, or past it.
-const usageItems = (usage: UsageReport | null, thresholds: AttentionThresholds | null, now: number): Finding[] =>
+const usageItems = ({ usage, thresholds, usageShows: shows }: AttentionReads, now: number): Finding[] =>
   usage === null || thresholds === null
     ? []
     : usageMeters(usage, thresholds.usageNearPoints, now).flatMap(({ agent, account, ...windows }) =>
@@ -121,7 +135,8 @@ const usageItems = (usage: UsageReport | null, thresholds: AttentionThresholds |
           .filter((window) => windows[window].near)
           .map((window) => {
             const { pct, line } = windows[window];
-            return amber('attention.usage-near', { agent, account, window, pct, line, over: pct >= line });
+            const params = { agent, account, window, used: pct, usedLine: line, over: pct >= line };
+            return itemShowing(amber('attention.usage-near', params), shows);
           }),
       );
 
@@ -168,7 +183,7 @@ const choiceItems = (reads: Pick<AttentionReads, 'choices' | 'marks'>, now: numb
  * milliseconds.
  */
 export const attentionItems = (reads: AttentionReads, now: number): Finding[] => {
-  const { overview, setup, health, tasks, steps, thresholds, usage, runs } = reads;
+  const { overview, setup, health, tasks, steps, thresholds, runs } = reads;
   const stopped = overview !== null && !overview.health.running;
   const watcher = overview === null ? [] : watcherItems(overview, thresholds, now);
   return [
@@ -182,7 +197,7 @@ export const attentionItems = (reads: AttentionReads, now: number): Finding[] =>
     ...healthItems(health, 'warn', watcher.length > 0),
     ...(overview === null ? [] : cappedItems(overview)),
     ...(overview === null ? [] : setAsideItems(overview)),
-    ...usageItems(usage, thresholds, now),
+    ...usageItems(reads, now),
     ...restartItems(runs, now),
     ...choiceItems(reads, now, false),
   ];

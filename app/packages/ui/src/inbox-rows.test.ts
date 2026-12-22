@@ -11,6 +11,7 @@ const EMPTY_READS: AttentionReads = {
   steps: null,
   thresholds: null,
   usage: null,
+  usageShows: 'used',
   runs: null,
   choices: null,
   marks: null,

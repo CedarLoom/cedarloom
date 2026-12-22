@@ -20,6 +20,7 @@ import { clockText } from './task-format.ts';
 import { TopChip } from './top-chip.tsx';
 import { type ShownVendor, USAGE_TONE, UsageCard } from './usage-card.tsx';
 import { useUsage } from './usage-lines.tsx';
+import { usageText, useUsageShows } from './usage-shows.tsx';
 import { type VendorUsage, vendorUsage } from './vendor-usage.ts';
 import type { WatchedRepos } from './watched-repos.ts';
 import { endOf } from './watcher-end.ts';
@@ -223,6 +224,7 @@ const shownVendors = (usage: UsageReport, nearPoints: number, now: number): Show
  */
 const UsageGauge = ({ client }: { client: Api }): ReactNode => {
   const now = useNow();
+  const shows = useUsageShows();
   const usage = dataOf(useUsage(client).answered);
   const thresholds = dataOf(useAnswer(['thresholds'], () => client.GET('/api/thresholds')).answered);
   const vendors = usage === null || thresholds === null ? [] : shownVendors(usage, thresholds.usageNearPoints, now);
@@ -234,7 +236,8 @@ const UsageGauge = ({ client }: { client: Api }): ReactNode => {
     ...vendor.accounts.flatMap(({ account, fiveHour, sevenDay }) =>
       (['fiveHour', 'sevenDay'] as const).map((window) => {
         const { pct, line } = window === 'fiveHour' ? fiveHour : sevenDay;
-        return `${text('ui.usage.meter', { agent: vendor.agent, account, window })}: ${text('ui.usage.value', { pct: Math.round(pct), line })}`;
+        const value = text('ui.usage.value', { use: usageText(pct, shows), line: usageText(line, shows, 1) });
+        return `${text('ui.usage.meter', { agent: vendor.agent, account, window })}: ${value}`;
       }),
     ),
   ]);
@@ -243,11 +246,15 @@ const UsageGauge = ({ client }: { client: Api }): ReactNode => {
       tone={USAGE_TONE[tone]}
       label={
         numbers
-          ? text('ui.top.usage', { name: nameOf(agent), five: best.fiveHour.pct, week: best.sevenDay.pct })
+          ? text('ui.top.usage', {
+              name: nameOf(agent),
+              five: usageText(best.fiveHour.pct, shows),
+              week: usageText(best.sevenDay.pct, shows),
+            })
           : state
       }
       tip={<UsageCard vendors={vendors} />}
-      tipWidth={480}
+      tipWidth={560}
       position="bottom-end"
       tipClass="usage-card"
       link={{ to: '/cost', search: { tab: 'usage' } }}

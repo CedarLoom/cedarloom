@@ -28,9 +28,10 @@
   background: var(--cl-ink);
 }
 
-/* The use beside its meter: wide enough for 100 percent, so a new reading never moves the row. */
+/* The use beside its meter: wide enough for 100 percent either way, so neither a new reading nor the switch moves the row. */
 .usage-pct {
-  min-width: 5ch;
+  min-width: 10ch;
+  white-space: nowrap;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }

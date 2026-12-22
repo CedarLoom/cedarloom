@@ -65,7 +65,7 @@
 /* A window: its name, the meter and its use on one line, its reset below the meter. */
 .usage-window {
   display: grid;
-  grid-template-columns: 1.5rem minmax(0, 1fr) 2.5rem;
+  grid-template-columns: 1.5rem minmax(0, 1fr) 10ch;
   column-gap: var(--cl-space-xs);
   align-items: center;
 }
@@ -80,6 +80,7 @@
 
 .usage-window-pct {
   text-align: end;
+  white-space: nowrap;
 }
 
 .usage-window[data-over="true"] .usage-window-pct {
@@ -90,4 +91,15 @@
 .usage-window-reset {
   grid-column: 2 / 4;
   color: var(--cl-ink-2);
+}
+
+/* Two windows beside the name leave the meters no width on a narrow screen: each window takes a line of its own. */
+@media (max-width: 48em) {
+  .usage-account {
+    grid-template-columns: 6rem minmax(0, 1fr);
+  }
+
+  .usage-window {
+    grid-column: 2;
+  }
 }

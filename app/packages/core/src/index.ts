@@ -28,7 +28,7 @@ export {
   TriggerToggleBody,
 } from './triggers.ts';
 export { History, HistoryDocument, HistoryQuery, HistoryRevert, revertable } from './history.ts';
-export { type AttentionReads, attentionItems, attentionVerdict, newChoices } from './attention.ts';
+export { type AttentionReads, attentionItems, attentionVerdict, itemShowing, newChoices } from './attention.ts';
 export {
   choiceEntry,
   type Entry,
@@ -218,7 +218,15 @@ export {
   printableLines,
   printableStack,
 } from './message-text.ts';
-export { type AccountUsage, type UsageMeter, usageMeter, usageMeters, usagePast } from './usage.ts';
+export {
+  type AccountUsage,
+  shownPct,
+  type UsageMeter,
+  type UsageShows,
+  usageMeter,
+  usageMeters,
+  usagePast,
+} from './usage.ts';
 export { type ResourceReading, mergeResourceHistory } from './resources-history.ts';
 export { flowWaits } from './flow-waits.ts';
 export { restartedAt, type Uptime, uptimeOf } from './watcher-runs.ts';
