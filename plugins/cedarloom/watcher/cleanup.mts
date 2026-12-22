@@ -1,7 +1,7 @@
 // The watcher's daily cleanup (docs/watcher/scheduled.md#daily-cleanup), without gh or the session provider: which ended worker goes, when a
 // worker of a closed pull request goes with its work salvaged, which local branch of a merged pull request goes, which agent worktree
 // goes, which job folder no jobs.json record lists, which dependency folders of a kept worker, which worker containers and which old
-// session scratch folders go, which run journals go, and when the next run is due. It deletes work that only this machine holds only through a salvage.
+// session scratch folders go, which run journals go, the hooks' compiled code of another plugin version, and when the next run is due. It deletes work that only this machine holds only through a salvage.
 import { type Dirent, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve, sep } from 'node:path';
 import { foldRunToIndexes, listRuns, runDir } from '../core/journal.mts';
@@ -71,6 +71,17 @@ export function retire(job: { started: string; handled?: boolean; count?: string
 export function salvageDue(job: { pr?: number }, state: string | null, closedAt: string | null, now: number, daysKept: number): boolean {
   const closed = Date.parse(closedAt ?? '');
   return job.pr !== undefined && (state === 'MERGED' || state === 'CLOSED') && !Number.isNaN(closed) && now - closed >= daysKept * DAY;
+}
+
+// The mergedOf of one repository: list, the read of its merged pull requests, runs once, when the first branch is asked for. A branch
+// the read does not cover has none, so it is kept, and a failed read throws for every branch, with no second try.
+export function mergedLookup(list: () => (Merged & { headRefName: string })[]) {
+  let read: { prs: ReturnType<typeof list> } | { error: unknown } | undefined;
+  return (branch: string): Merged[] => {
+    if (!read) try { read = { prs: list() }; } catch (error) { read = { error }; }
+    if ('error' in read) throw read.error;
+    return read.prs.filter((pr) => pr.headRefName === branch);
+  };
 }
 
 // Deletes each local branch other than base whose tip is in the head of a merged pull request of this repository (mergedOf), unless a
@@ -341,6 +352,19 @@ export function staleContainers(found: Containers, now: number, plain: string, j
   // Judged once: a job's state read twice could put a container in both lists.
   const judged = found.containers.map((c) => ({ c, why: why(c) }));
   return { containers: judged.filter((j) => !j.why).map((j) => j.c), kept: [...found.kept, ...judged.filter((j) => j.why).map((j) => `${j.c.name} ${j.why}, kept`)] };
+}
+
+// Empties folder, the hooks' compiled code (hooks/compile-cache.mts), once version is not the plugin version of the last call: its file
+// names tell no version, and the next hook fills it again. It follows no link, and what another process holds or replaces stays.
+export function sweepCompileCache(folder: string, version: string): boolean {
+  if (!lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) return false;
+  const marker = join(folder, 'plugin-version');
+  let last: string | undefined;
+  try { last = readFileSync(marker, 'utf8'); } catch { /* none yet: the folder's version is unknown */ }
+  if (last === version) return false;
+  for (const name of readdirSync(folder)) try { rmSync(join(folder, name), { recursive: true, force: true }); } catch { /* it stays */ }
+  writeFileAtomic(marker, version);
+  return true;
 }
 
 // The first time of day time (HH:MM, local) after last (ms).
