@@ -13,7 +13,7 @@ import { initRepo } from './git-repo.mjs';
 import { SPEC } from './spec.mjs';
 import { adoptRed, brief, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, heldFiles, mergeConflicts, mergeHold, moreOf, pace, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd, releaseCause, releaseOf, releasePasses, labelsAddedBy, releaseThing, RELEASE_PROVIDERS, skipReason } from '../watcher/watch.mts';
 import { trusts } from '../core/precheck.mts';
-import { labelRisk, workerBrief } from '../watcher/ready.mts';
+import { labelRisk } from '../watcher/ready.mts';
 import { acceptPlan } from '../watcher/plan.mts';
 import { claimOf, staleClaim } from '../core/claim.mts';
 import { inScope, LABELS } from '../core/config.mts';
@@ -838,15 +838,6 @@ test('review after merge off: with merge off no review follow-up runs, so no wor
   assert.equal(reviewAfterOf('critical', { merge: true, flow: { gates: { ...gates, critical: { review: 0 } } } }), null);
 });
 
-test('build brief review after ci: an elevated or critical build worker skips its review and fix steps; a routine one runs them', () => {
-  const template = readFileSync(fileURLToPath(new URL('../instructions/worker.md', import.meta.url)), 'utf8');
-  const item = { author: 'owner', association: 'OWNER', body: 'Goal: add the flag.', at: '2026-12-01T00:00:00Z', url: 'https://github.com/o/r/issues/7' };
-  const text = (reviewAfter) => workerBrief({ repo: 'o/r', number: 7, title: 'Add a flag', labels: [], base: 'main', issue: item, comments: [], trusted: () => true, template, facts, reviewAfter }).text;
-  for (const risk of ['elevated', 'critical']) assert.match(text(risk), new RegExp(`At the issue's risk class, ${risk}, skip its review and fix steps`));
-  assert.doesNotMatch(text(null), /skip its review/);
-  assert.doesNotMatch(text(null), /\{review\}/);
-});
-
 test('watch: the owner\'s change request before a conflict follow-up still counts once the owner removes cl:needs-human', () => {
   const ask = say('me', 'OWNER', 'Rename foo to bar.', '2026-12-01T12:30:00Z');
   const merged = say('me', 'OWNER', `CedarLoom conflict follow-up at main ${'b'.repeat(40)}: a merge conflict with main. A worker is on it.${AGENT}`, '2026-12-01T13:00:00Z');
@@ -1563,8 +1554,9 @@ test('app bot counts as the owner: decide, red-main fixes and precheck issue tru
 // One cycle on o/r#7, green or red at its head, with a take of it recorded by the gh call that matches at (a shell case pattern): its
 // log, gh calls and session provider calls. origin is the bare repository o/r.git under root, which ssh to GitHub reaches; #7's head holds main's tip.
 // With handback, job a, whose worker a take stopped, was handed back with its options: a follow-up on #7, or with build a build worker
-// on issue #9, whose take and handback both landed after the last poll.
-function takeFence(color, at, handback, noPr = handback?.stage === 'build', reviewed = false) {
+// on issue #9, whose take and handback both landed after the last poll. flow: the user config's, by default one that reviews no critical
+// work. brief: the brief of the worker it started.
+function takeFence(color, at, handback, noPr = handback?.stage === 'build', flow = { gates: { critical: { review: 0 } } }) {
   const root = mkdtempSync(join(tmpdir(), 'watcher-fence-'));
   const state = join(root, 'state');
   const configHome = join(root, 'config');
@@ -1594,12 +1586,14 @@ function takeFence(color, at, handback, noPr = handback?.stage === 'build', revi
   writeFileSync(gitConfig, `[core]\n\tsshCommand = ${ssh}\n[ssh]\n\tvariant = simple\n`);
   const calls = join(root, 'provider.log');
   const ghCalls = join(root, 'gh.log');
+  const briefFile = join(root, 'brief.md');
   writeFileSync(calls, '');
   writeFileSync(ghCalls, '');
-  const provider = installSessionProvider(`import { appendFileSync } from 'node:fs';
+  const provider = installSessionProvider(`import { appendFileSync, copyFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
 if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: false, limit: false, link: false, account: false })); process.exit(0); }
+if (args[0] === 'start') copyFileSync(args[args.indexOf('--brief-file') + 1], ${JSON.stringify(briefFile)});
 console.log(JSON.stringify(args[0] === 'start' || args[0] === 'continue' ? { job: 'w', worktree: '/w' } : { job: args[1], status: args[1] === 'a' ? 'failed' : 'running', result: null }));
 `, { id: `fence-${color}`, provider: 'p', env: { ...process.env, XDG_STATE_HOME: state } });
   if (handback) {
@@ -1610,7 +1604,7 @@ console.log(JSON.stringify(args[0] === 'start' || args[0] === 'continue' ? { job
     appendEvent('a.take', { event: 'claim.taken', generation }, { env: journalEnv });
     releaseClaim('a.take', { holder: 'owner', reason: 'handback', ...handback }, { env: journalEnv });
   }
-  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, merge: true, caps: { progress: false }, ...(reviewed ? {} : { flow: { gates: { critical: { review: 0 } } } }), models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone, ...(noPr ? { needsHuman: 'elevated' } : {}) } } } }));
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, merge: true, caps: { progress: false }, flow, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone, ...(noPr ? { needsHuman: 'elevated' } : {}) } } } }));
   const take = join(root, 'take.mjs');
   writeFileSync(take, `import { existsSync, writeFileSync } from 'node:fs';
 import { acquireClaim } from ${JSON.stringify(new URL('../core/journal.mts', import.meta.url).href)};
@@ -1659,7 +1653,7 @@ esac
   `], { encoding: 'utf8', env });
   assert.equal(out.status, 0, out.stderr);
   const read = (file) => readFileSync(file, 'utf8').trim().split('\n').filter(Boolean);
-  return { log: out.stdout, gh: read(ghCalls), provider: read(calls), taken: existsSync(`${take}.done`), tasks: existsSync(join(dir, 'tasks.jsonl')) ? read(join(dir, 'tasks.jsonl')).map((l) => JSON.parse(l)) : [], jobs: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')) };
+  return { log: out.stdout, gh: read(ghCalls), provider: read(calls), brief: existsSync(briefFile) ? readFileSync(briefFile, 'utf8') : '', taken: existsSync(`${take}.done`), tasks: existsSync(join(dir, 'tasks.jsonl')) ? read(join(dir, 'tasks.jsonl')).map((l) => JSON.parse(l)) : [], jobs: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')) };
 }
 
 test('watcher: take fences merge: a take recorded after the poll read takes and before its merge skips the merge', () => {
@@ -1672,6 +1666,12 @@ test('watcher: take fences merge: a take recorded after the poll read takes and 
     assert.deepEqual(held.gh.filter((c) => c.startsWith('pr merge')), [], held.log);
     assert.match(held.log, /o\/r#7: skip: taken/);
   }
+});
+
+test('watcher: a follow-up on a pull request no flow run built leaves its recheck to a review follow-up only where the flow picked for it reviews', () => {
+  assert.ok(takeFence('red', 'never', undefined, false, {}).brief.includes(RECHECK));
+  const { brief: reviewedLater } = takeFence('red', 'never', undefined, false, { default: 'builtin/build' });
+  assert.ok(reviewedLater && !reviewedLater.includes(RECHECK), reviewedLater);
 });
 
 test('watcher: take fences follow-up: a take recorded after the poll queued a follow-up holds its start', () => {
@@ -1688,7 +1688,7 @@ test('watcher: handback stage: a handback at review starts a review follow-up on
   assert.deepEqual(reviewed.gh.filter((c) => c.startsWith('pr merge')), [], reviewed.log);
   assert.match(reviewed.log, /o\/r#7: .*no valid verdicts at [0-9a-f]{40}: a full review, review follow-up started/);
   // At merge, a head without valid verdicts gets no review follow-up either: the owner does.
-  const unreviewed = takeFence('green', 'never', { stage: 'merge' }, false, true);
+  const unreviewed = takeFence('green', 'never', { stage: 'merge' }, false, { default: 'builtin/build' });
   assert.deepEqual(unreviewed.provider.filter((c) => c.startsWith('start ')), [], unreviewed.log);
   assert.match(unreviewed.log, /o\/r#7: needs-human: handed back at merge, it needs a review follow-up: no valid verdicts/);
   const merging = takeFence('red', 'never', { stage: 'merge' });

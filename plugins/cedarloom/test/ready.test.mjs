@@ -135,21 +135,21 @@ test('ready: outside edit: an outside tracker\'s text counts only when its creat
     post('owner', 'Edited by none known.', 3, [account(null)]),
     post('collab', 'Name it --dry.', 4, [account('owner'), account('collab')]),
     post('owner', 'Never edited.', 5),
-  ], trusted: trust, template: '{thread}', facts: '', reviewAfter: null });
+  ], trusted: trust, template: '{thread}', facts: '' });
   assert.equal(out.text, [
     'Issue body, owner, 2026-12-01T00:00:00Z, https://acme.atlassian.net/browse/PROJ-7#1', '', '> Goal: add the flag.', '',
     'Comment, collab, 2026-12-04T00:00:00Z, https://acme.atlassian.net/browse/PROJ-7#4', '', '> Name it --dry.', '',
     'Comment, owner, 2026-12-05T00:00:00Z, https://acme.atlassian.net/browse/PROJ-7#5', '', '> Never edited.', '',
     'Comments left out: 2',
   ].join('\n'));
-  const base = { repo: 'o/r', number: 7, outside: { tracker: 'PROJ', ref: 'PROJ-7' }, title: 'T', labels: [], base: 'main', comments: [], trusted: trust, template: '{thread}', facts: '', reviewAfter: null };
+  const base = { repo: 'o/r', number: 7, outside: { tracker: 'PROJ', ref: 'PROJ-7' }, title: 'T', labels: [], base: 'main', comments: [], trusted: trust, template: '{thread}', facts: '' };
   assert.equal(workerBrief({ ...base, issue: post('owner', 'Goal.', 1, [account('stranger')]) }), null);
   assert.equal(workerBrief({ ...base, issue: { ...post('owner', 'Goal.', 1), editors: undefined } }), null);
 });
 
 test('ready: an outside tracker\'s issue gets a branch of its tracker\'s slug and a brief that names it in the pull request, with no closing line of the repository', () => {
   const body = { author: 'owner', association: 'NONE', body: 'Goal: add the flag.', at: '2026-12-01T00:00:00Z', url: 'https://acme.atlassian.net/browse/PROJ-7' };
-  const out = workerBrief({ repo: 'o/r', number: 7, outside: { tracker: 'PROJ', ref: 'PROJ-7' }, title: 'Add a flag', labels: [], base: 'main', issue: body, comments: [], trusted: () => true, template: 'Issue: {issue}: {title}\nOpen it {closing}.', facts: '', reviewAfter: null });
+  const out = workerBrief({ repo: 'o/r', number: 7, outside: { tracker: 'PROJ', ref: 'PROJ-7' }, title: 'Add a flag', labels: [], base: 'main', issue: body, comments: [], trusted: () => true, template: 'Issue: {issue}: {title}\nOpen it {closing}.', facts: '' });
   assert.equal(out.branch, 'feat/proj-7-add-a-flag');
   assert.ok(out.text.startsWith('Issue: PROJ-7: Add a flag\n') && !/o\/r#7|Closes/.test(out.text), out.text);
 });
