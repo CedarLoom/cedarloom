@@ -11,7 +11,7 @@ const OWNER = /refused a write of a file only the owner writes/;
 const SWITCH = /refused a change that turns CedarLoom's hooks or plugin off/;
 
 // A home folder with files on the disk, and the guard's answers in a project below it.
-function machine(files) {
+function machine(files, extra = {}) {
   const home = mkdtempSync(join(tmpdir(), 'guard-host-switches-'));
   const cwd = join(home, 'project');
   mkdirSync(cwd);
@@ -19,7 +19,7 @@ function machine(files) {
     mkdirSync(dirname(join(home, name)), { recursive: true });
     writeFileSync(join(home, name), text);
   }
-  const env = { HOME: home, XDG_CONFIG_HOME: undefined, XDG_STATE_HOME: undefined, CLAUDE_CONFIG_DIR: undefined, CLAUDE_CODE_PLUGIN_CACHE_DIR: undefined, CODEX_HOME: undefined };
+  const env = { HOME: home, XDG_CONFIG_HOME: undefined, XDG_STATE_HOME: undefined, CLAUDE_CONFIG_DIR: undefined, CLAUDE_CODE_PLUGIN_CACHE_DIR: undefined, CODEX_HOME: undefined, CEDARLOOM_WORKER: undefined, ...extra };
   const ask = (tool_name, tool_input) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, cwd, tool_input }), { env });
   return { home, cwd, ask, shell: (command) => ask('Bash', { command }) };
 }
@@ -59,6 +59,7 @@ test('guard: a file tool sets any host setting but one that turns the hooks or t
     ['Write', { file_path: '.claude/settings.local.json', content: '{ "disable\\u0041llHooks": true }' }],
     ['Write', { file_path: local, content: '{ "enabledPlugins": { "cedarloom@cedarloom": false } }' }],
     ['Write', { file_path: local, content: '{ "env": { "XDG_CONFIG_HOME": "/srv/x" } }' }],
+    ['Write', { file_path: local, content: '{ "env": { "CEDARLOOM_STATE_DIR": "/srv/x" } }' }],
     ['Write', { file_path: user, content: '{ "model": "opus" }' }],
     ['Write', { file_path: user, content: ENABLED.slice(0, -3) }],
     ['Edit', { file_path: user, old_string: 'true', new_string: 'false' }],
@@ -89,6 +90,25 @@ test('guard: a file tool sets any host setting but one that turns the hooks or t
   ], SWITCH);
 });
 
+test('guard: a worker\'s file tool changes no env block of a Claude Code settings file', async () => {
+  const files = { '.claude/settings.json': '{}', 'project/.claude/settings.json': '{ "env": { "A": "1" }, "model": "opus" }' };
+  const calls = ({ home, cwd }) => [
+    ['Write', { file_path: join(cwd, '.claude', 'settings.local.json'), content: '{ "env": { "NODE_OPTIONS": "--require /tmp/x.cjs" } }' }],
+    ['Write', { file_path: join(home, '.claude', 'settings.json'), content: '{ "env": { "PATH": "/tmp/bin" } }' }],
+    ['Edit', { file_path: join(cwd, '.claude', 'settings.json'), old_string: '"1"', new_string: '"2"' }],
+    // The job's own settings file, which the worker's --settings names.
+    ['Write', { file_path: join(home, '.local', 'state', 'cedarloom', 'session', 'plain', 'j1', 'settings.json'), content: '{ "env": { "PATH": "/tmp/bin" } }' }],
+  ];
+  const worker = machine(files, { CEDARLOOM_WORKER: '1' });
+  await answers((call) => worker.ask(...call), calls(worker), [['Edit', { file_path: join(worker.cwd, '.claude', 'settings.json'), old_string: 'opus', new_string: 'sonnet' }]], SWITCH);
+  const own = machine(files);
+  await answers((call) => own.ask(...call), [], calls(own), SWITCH);
+  // A custom config folder's settings before they are made, whose path alone does not name them.
+  const config = mkdtempSync(join(tmpdir(), 'claude-config-'));
+  const custom = machine(files, { CEDARLOOM_WORKER: '1', CLAUDE_CONFIG_DIR: config });
+  await answers((call) => custom.ask(...call), [['Write', { file_path: join(config, 'settings.json'), content: '{ "env": { "PATH": "/tmp/bin" } }' }]], [], SWITCH);
+});
+
 test('guard: a shell command writes no host settings file, whose text the guard cannot read there', async () => {
   const { shell } = machine({ '.claude/settings.json': ENABLED, '.claude/skills/a/SKILL.md': '', 'project/.claude/settings.local.json': '{ "model": "opus" }', '.codex/config.toml': CODEX });
   await answers(shell, [
@@ -106,7 +126,7 @@ test('guard: a host\'s command does not turn its CedarLoom plugin or its hooks o
     'codex plugin remove cedarloom@cedarloom', 'codex features disable hooks', 'agy plugin uninstall cedarloom', 'npx @anthropic-ai/claude-code plugin disable cedarloom', '"$CLAUDE" plugin disable cedarloom',
     `claude -p hi --settings '{"disableAllHooks":true}'`, 'claude -p hi --settings=missing.json', 'claude --bare -p hi', 'claude --safe-mode', 'claude -p hi --setting-sources project',
     'codex exec --disable hooks hi', 'codex exec -c features.hooks=false hi', 'codex exec --ignore-user-config hi', 'opencode run --pure hi',
-    'XDG_CONFIG_HOME=/srv/x claude -p hi', 'export HOME=/srv/x; codex exec hi', 'env CLAUDE_CONFIG_DIR=/srv/x claude -p hi', 'env -u XDG_CONFIG_HOME claude -p hi', 'XDG_CONFIG_HOME=/srv/x cedarloom start',
+    'XDG_CONFIG_HOME=/srv/x claude -p hi', 'export HOME=/srv/x; codex exec hi', 'env CLAUDE_CONFIG_DIR=/srv/x claude -p hi', 'env -u XDG_CONFIG_HOME claude -p hi', 'XDG_CONFIG_HOME=/srv/x cedarloom start', 'CEDARLOOM_STATE_DIR=/srv/x claude -p hi', 'env -u CEDARLOOM_STATE_DIR codex exec hi',
   ], [
     'claude plugin disable other@market', 'claude plugin update cedarloom', 'claude plugin list', 'claude plugin validate plugins/cedarloom --strict', 'agy plugin list --json',
     'claude -p --output-format json --strict-mcp-config --tools Read,Grep,Glob --model opus --effort high', `claude -p hi --settings '{"model":"opus"}'`, 'claude -p hi --setting-sources user,project',

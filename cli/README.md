@@ -678,7 +678,7 @@ Prints the merged tasks of the current clone's repository (or of `--repo`) in th
 
 ### `cedarloom ext add <git url | catalog id> [--commit <sha>]`
 
-Fetches one commit of an extension repository into the user-scope store (`$XDG_STATE_HOME/cedarloom/extensions/<id>`) via the plugin's `ext.mts`, validates `cedarloom-extension.json` from git's object database, and records it in `extensions.json` as not approved.
+Fetches one commit of an extension repository into the user-scope store (`$XDG_STATE_HOME/cedarloom/extensions/<id>`, or `extensions/<id>` of an absolute `$CEDARLOOM_STATE_DIR`) via the plugin's `ext.mts`, validates `cedarloom-extension.json` from git's object database, and records it in `extensions.json` as not approved.
 
 - Accepts `https://`, `ssh://`, `file://` or scp-like URLs without embedded credentials, or an extension `id` from the approved catalog (`plugins/cedarloom/core/extension-catalog.json`).
 - Without `--commit`, pins the catalog entry's commit (for a catalog id) or the remote `HEAD` (for a URL); with `--commit`, requires a full 40- or 64-character hex commit id. A given commit, the catalog's included, installs only when a branch or tag of the source holds it: GitHub serves any commit of a repository's fork network by its id, and a commit only a fork holds is refused with exit 1. A commit that is no branch or tag tip has the source's branches and tags fetched once, with their whole history, into a temporary repository in the store that is removed after.

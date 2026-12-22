@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { health } from '../monitor/health.mts';
+import { stateFolder } from '../core/state.mts';
 import { healthIssues } from '../watcher/health-issues.mts';
 import { startTime } from '../core/lock.mts';
 
@@ -69,7 +70,11 @@ test('health app: the app area reports its startup, p95 render and route latency
     line(2, { kind: 'startup', ms: 6000 }), line(2, { kind: 'render', view: '/changes', ms: 300 }), line(1, { kind: 'error', message: 'boom' }),
     ...routes, 'not json',
   ].join('\n') + '\n');
-  const by = Object.fromEntries(health({ folder, now: NOW, machine: () => null, containers: () => null, orphans: () => null }).checks.map((c) => [c.id, c]));
+  // The folder health is given holds the app's file, whatever CEDARLOOM_STATE_DIR names in this process.
+  const before = process.env.CEDARLOOM_STATE_DIR;
+  process.env.CEDARLOOM_STATE_DIR = mkdtempSync(join(tmpdir(), 'health-other-'));
+  let by;
+  try { by = Object.fromEntries(health({ folder, now: NOW, machine: () => null, containers: () => null, orphans: () => null }).checks.map((c) => [c.id, c])); } finally { if (before === undefined) delete process.env.CEDARLOOM_STATE_DIR; else process.env.CEDARLOOM_STATE_DIR = before; }
   assert.deepEqual([by['app-startup'].value, by['app-startup'].status], [6000, 'warn']);
   assert.deepEqual([by['app-render-p95'].value, by['app-render-p95'].status], [300, 'ok']);
   assert.deepEqual([by['app-route-p95'].value, by['app-route-p95'].status], [1900, 'warn']);
@@ -80,6 +85,13 @@ test('health app: an app that never ran reads unknown', () => {
   const folder = state();
   const by = Object.fromEntries(health({ folder, now: NOW, machine: () => null, containers: () => null, orphans: () => null }).checks.map((c) => [c.id, c.status]));
   assert.deepEqual([by['app-startup'], by['app-route-p95'], by['app-client-errors']], ['unknown', 'unknown', 'unknown']);
+});
+
+test('state folder: an absolute CEDARLOOM_STATE_DIR first, else XDG_STATE_HOME, else ~/.local/state; a relative one is ignored', () => {
+  assert.equal(stateFolder({ CEDARLOOM_STATE_DIR: '/state', XDG_STATE_HOME: '/xdg', HOME: '/home/u' }), '/state');
+  assert.equal(stateFolder({ CEDARLOOM_STATE_DIR: 'state', HOME: '/home/u' }), '/home/u/.local/state/cedarloom');
+  assert.equal(stateFolder({ CEDARLOOM_STATE_DIR: '', XDG_STATE_HOME: '/xdg', HOME: '/home/u' }), '/xdg/cedarloom');
+  assert.equal(stateFolder({ XDG_STATE_HOME: 'relative', HOME: '/home/u' }), '/home/u/.local/state/cedarloom');
 });
 
 const check = (id, status, fix, value = 2) => ({ id, area: 'resources', status, value, threshold: '0', command: 'cedarloom resources', since: '2026-12-20T10:00:00.000Z', fix });

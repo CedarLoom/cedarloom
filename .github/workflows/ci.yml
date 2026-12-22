@@ -43,7 +43,8 @@ jobs:
       # The license policy of .github/dependency-review-config.json, which the app's licenses check reads too: change both places together.
       license-allow-list: 0BSD, Apache-2.0, BlueOak-1.0.0, BSD-2-Clause, BSD-3-Clause, CC0-1.0, ISC, MIT, MIT-0, MPL-2.0, LGPL-2.1-or-later, LGPL-3.0-or-later, OFL-1.1, Unlicense
       # @cedarloom/brand passes by name, not by LicenseRef-Brand (its CedarLoom logos, beside MIT tokens and OFL fonts) in the allow-list: a LicenseRef names terms only within its own package, so listing it would pass any package that uses the name. This organization owns the brand package.
-      license-allow-packages: pkg:pypi/typing-extensions, pkg:npm/%40cedarloom/brand, pkg:npm/argparse, pkg:npm/caniuse-lite
+      # Claude Code's nine packages pass by name: the owner allows its license for them, as CI runs them and nothing ships them.
+      license-allow-packages: pkg:pypi/typing-extensions, pkg:npm/%40cedarloom/brand, pkg:npm/argparse, pkg:npm/caniuse-lite, pkg:npm/%40anthropic-ai/claude-code, pkg:npm/%40anthropic-ai/claude-code-darwin-arm64, pkg:npm/%40anthropic-ai/claude-code-darwin-x64, pkg:npm/%40anthropic-ai/claude-code-linux-arm64, pkg:npm/%40anthropic-ai/claude-code-linux-arm64-musl, pkg:npm/%40anthropic-ai/claude-code-linux-x64, pkg:npm/%40anthropic-ai/claude-code-linux-x64-musl, pkg:npm/%40anthropic-ai/claude-code-win32-arm64, pkg:npm/%40anthropic-ai/claude-code-win32-x64
 
   # CodeQL stays on every pull request, release pull requests included.
   codeql:
@@ -645,3 +646,11 @@ jobs:
         with:
           jobs: ${{ toJSON(needs) }}
           allowed-skips: ${{ steps.skips.outputs.list }}
+  # A failed weekly run keeps one open issue (LandinHaus/workflows docs/ci-conventions.md, Scheduled run failures).
+  failure-issue:
+    needs: [check, codeql]
+    if: ${{ !cancelled() && github.event_name == 'schedule' }}
+    permissions: { issues: write }
+    uses: LandinHaus/workflows/.github/workflows/failure-issue.yml@54adaf0502e1f8dc2228813b2672b05fba7ab2d7 # v0.17.0
+    with:
+      failed: ${{ contains(needs.*.result, 'failure') }}

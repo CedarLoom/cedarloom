@@ -303,14 +303,13 @@ const flowRunsOf = (poll: Poll, repo: string, pr: { number: number; headRefName:
   const runs = runsOf(poll).filter((r) => isFlowRun(r.runId) && sameRepo(r.repo, repo) && (r.pr === pr.number || (r.pr === null && r.status === 'open' && !pr.isCrossRepository && r.branch === pr.headRefName))).sort((a, b) => (a.startedAt ?? '').localeCompare(b.startedAt ?? ''));
   return Object.assign(runs, { critical: runs.some((r) => r.risk === 'critical') });
 };
-// The review gate of pr at risk (decide's review), null where risk is routine or its gates review nothing: the standing of its head by
+// The review gate of pr at risk (decide's review), null where required, the class it needs a review at (reviewAfter), is null and no needs-human verdict holds: the standing of its head by
 // the verdicts the runs of its pull request recorded (a run without one: of its branch; a needs-human one the owner answered by removing the label counts as a pass, ownerCleared) under the gates of risk or a higher class
 // (core/verdict.mts), judged in the clone against the tip of its base. A head that moved since the list was read throws, and the pull
 // request waits for the next poll. A recheck since a commit that is no ancestor of the head, as after a force push, takes a full review.
 // shortcut: the head's merge base comes from the clone, which workers share; take it from the repository provider once one offers it.
-function reviewGate(repo: string, clone: () => string, pr: Pr, cfg: Config, poll: Poll, risk: Risk, answered: () => { labelled: string | null; unlabelled: string | null }): { standing: Standing; fixRounds: number } | null {
+function reviewGate(repo: string, clone: () => string, pr: Pr, cfg: Config, poll: Poll, risk: Risk, required: Risk | null, answered: () => { labelled: string | null; unlabelled: string | null }): { standing: Standing; fixRounds: number } | null {
   const gate = cfg.flow.gates[risk];
-  const required = reviewAfterOf(risk, cfg);
   const rules = new Set(RISKS.slice(RISKS.indexOf(risk)).map((r) => ruleHashOf(r, cfg.flow.gates[r])));
   const verdicts = ((v) => (holdsHuman(v) ? ownerCleared(v, answered().labelled, answered().unlabelled) : v))(runsOf(poll).filter((r) => sameRepo(r.repo, repo) && (r.pr === null ? r.branch === pr.headRefName : r.pr === pr.number)).flatMap((r) => r.verdicts).filter((v) => rules.has(v.ruleHash)));
   if (!required && !holdsHuman(verdicts)) return null;
@@ -347,7 +346,7 @@ function shadowGate(repo: string, pr: Pr, f: Extract<Decision, { action: 'follow
 }
 // d.signed: the rules of the base require signed commits; d.logs: the failed steps of the head's runs; d.facts: the config facts;
 // d.redCi: the followUp.redCi steps, which run where checks failed (start-points.mts); d.reviewAfter: the class the review follow-up
-// reviews the pull request at once green (reviewAfterOf), null where none does.
+// reviews the pull request at once green (reviewAfter), null where none does.
 function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }> & { signed: boolean; logs: StepLog[]; facts: string; redCi: PointStep[]; reviewAfter: Risk | null }, room: { candidate: AnyCandidate | null; role: Role; usage?: Usage; modelServer?: string }, poll: Poll) {
   // The provider's start fetches the head only: a conflict's merge needs origin's base as it is now, also in a clone made just before. Its
   // continue fetches nothing: a worker that continues a capped run (cappedRun) merges in the head as it is now.
@@ -946,6 +945,17 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       };
       // The watcher's own pull request, which its review gate holds (reviewGate).
       const ours = isOwnAuthor(pr.author?.login, poll.self ?? '', repoBot);
+      // The class the review follow-up reviews it at once green, else null: the one place that decides it. Where no flow run built it,
+      // the template picked for it decides, with no changed paths, as for a ready issue. A pick that fails keeps the review, and so does
+      // one asked for by a handback at review, whose findings then hold the merge.
+      const reviewAfter = (): Risk | null => {
+        const risk = ours && !noReviews ? reviewAfterOf(riskOf(), cfg) : null;
+        if (risk === null || flowRuns.length || poll.jobs.some((j) => ofRepo(j) && j.pr === pr.number && j.stage === 'review')) return risk;
+        try { return runsNoReviews(pickTemplate(cfg.flow, { risk, repo, paths: [], labels: pr.labels.map((l) => l.name) }, pickAt(clone(), base, repo))) ? null : risk; } catch (e) {
+          note(poll, `${at} flow`, `not picked, its review stays: ${message(e)}`, 'warn');
+          return risk;
+        }
+      };
       // A review follow-up whose head moved reviews a head that is gone: it stops, counts nothing, and the new head gets its own.
       for (const j of movedReviews(poll.jobs, repo, pr)) {
         // A take that landed since the poll's read stops the worker itself.
@@ -1034,7 +1044,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         const built = poll.jobs.find((j) => ofRepo(j) && j.pr === pr.number && j.issue !== undefined && !j.followUp);
         // The review gate holds the watcher's own pull requests (reviewGate), read once its checks are green; one handed back at review
         // gets a full review whatever its verdicts say.
-        const review = stage === 'review' ? () => ({ standing: { valid: false, failed: false, recheck: null }, fixRounds: cfg.flow.gates[riskOf()].fixRounds }) : ours && !noReviews ? () => reviewGate(repo, clone, pr, cfg, poll, riskOf(), ownerAnswered) : undefined;
+        const review = stage === 'review' ? () => ({ standing: { valid: false, failed: false, recheck: null }, fixRounds: cfg.flow.gates[riskOf()].fixRounds }) : ours && !noReviews ? () => reviewGate(repo, clone, pr, cfg, poll, riskOf(), reviewAfter(), ownerAnswered) : undefined;
         d = decide(judged, { threads: openThreads, fixBots: () => fixesBots(cfg.reviewBots.fix, flowRuns.critical || labelledCritical, () => (built?.issue !== undefined ? trackerOf(homeOf(built)).issue(homeOf(built), built.issue)?.body ?? null : flowIssue?.issue != null ? trackerOf(issueHome(flowIssue)).issue(issueHome(flowIssue), flowIssue.issue)?.body ?? null : null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, needsHuman: levelAt(levelFor(cfg.answers, 'questions'), riskOf()), release, followUps: cfg.flow.followUps, redHeads: () => redHeads(pr.headRefName, pr.headRefOid), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, authored: () => repositoryOf(repo).commitChecks(repo, pr.headRefOid), requiredChecks: () => rulesOf(pr.baseRefName).requiredChecks, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
         // Handed back at merge, it gets no follow-up: only the merge checks decide, and one it needs goes to the owner, which ends the stage.
         if (stage === 'merge' && (d.action === 'follow-up' || d.action === 'review')) {
@@ -1146,7 +1156,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
               ownerLift(repo, pr.number, 'pull request');
               pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.needsHuman));
             }
-            if (!regenerating && resolvedRoom) startFollowUp(repo, clone(), pr, { ...f, signed: signs(pr.baseRefName), logs: failedLogs(withLogs(repo, runs)), facts: factsOf(cfg, resolvedRoom), redCi: cfg.flow.points.followUp.redCi, reviewAfter: ours && !noReviews ? reviewAfterOf(riskOf(), cfg) : null }, resolvedRoom, poll);
+            if (!regenerating && resolvedRoom) startFollowUp(repo, clone(), pr, { ...f, signed: signs(pr.baseRefName), logs: failedLogs(withLogs(repo, runs)), facts: factsOf(cfg, resolvedRoom), redCi: cfg.flow.points.followUp.redCi, reviewAfter: reviewAfter() }, resolvedRoom, poll);
             poll.running.add(key(repo, pr.number));
             if (merges) poll.merging.add(repo.toLowerCase());
             note(poll, at, regenerating ? `conflict follow-up: regenerate job ${regenerating.job} started for ${regenerating.regenerate?.files.join(', ')}, no worker` : startedLine(f, conflicts));

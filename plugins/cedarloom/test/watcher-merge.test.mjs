@@ -1036,7 +1036,7 @@ test('watcher merge: step env scrubbed: a merge.before step runs without GH_TOKE
 });
 
 // One cycle of #10 built as elevated work, by a build job, else by flow run flow-v10 alone where built is false, with a pass by opus
-// recorded on head's tree and base in that run, of class elevated, when head is given.
+// recorded on head's tree and base in that run, of class elevated, when head is given. The default flow reviews.
 const reviewed = (head, cycles = 1, built = true, labels = []) => {
   const runId = built ? 'v10' : 'flow-v10';
   const jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
@@ -1046,7 +1046,7 @@ const reviewed = (head, cycles = 1, built = true, labels = []) => {
     appendEvent(runId, { event: 'verdict.recorded', step: 'build', reviewer: 'opus', verdict: 'pass', treeSha: git(origin, 'rev-parse', `${head}^{tree}`), baseSha: git(origin, 'merge-base', head, MAIN), headSha: head, ruleHash: ruleHashOf('elevated', FLOW.gates.elevated) });
     if (!built) judged(runId, head);
   }
-  try { return Array.from({ length: cycles }, () => gate([10], { files: A_TXT, built, labels })); } finally {
+  try { return Array.from({ length: cycles }, () => gate([10], { files: A_TXT, built, labels, config: { flow: { default: 'builtin/build' } } })); } finally {
     writeFileSync(jobsFile, before);
     rmSync(runDir(runId), { recursive: true, force: true });
   }
@@ -1131,4 +1131,46 @@ test('watcher merge: at needsHuman never a pull request whose flow run ended esc
   assert.deepEqual([gh.filter((c) => c.startsWith('pr merge')), gh.filter((c) => c.includes('labels[]=cl:needs-human'))], [[], []], lines.join('\n'));
   const below = gate([10], { files: A_TXT, built: false });
   assert.equal(below.gh.filter((c) => c.startsWith('pr merge')).length, 1, below.lines.join('\n'));
+});
+
+// One cycle of #10, which no flow run built: elevated by its build job, else critical, as nothing names its class; the last
+// line on it, which the log leaves out where an earlier cycle held it for the same reason. jobs: more jobs of it.
+const unbuilt = (risk, flow, options = {}, jobs = [], m = memory()) => {
+  m.green.set('o/a#10', { head: tip('feat/7-x'), since: 0 });
+  const jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
+  const job = { sessionProvider: providerScript, repo: 'o/a', pr: 10, branch: 'feat/7-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true };
+  writeFileSync(jobsFile, JSON.stringify([...JSON.parse(before), ...(risk === 'elevated' ? [{ ...job, job: 'elevated-10', role: { build: { candidates: [] }, risk } }] : []), ...jobs.map((j) => ({ ...job, followUp: true, ...j }))]));
+  try { gate([10], { files: A_TXT, built: false, config: { flow }, m, ...options }); } finally { writeFileSync(jobsFile, before); }
+  return m.seen.get('o/a#10');
+};
+const waitsForReview = (line) => assert.ok(line?.startsWith(`wait: no valid verdicts at ${tip('feat/7-x')}: a full review, review follow-up `), line);
+const merges = (line) => assert.ok(line?.startsWith('merged '), line);
+
+test('watcher merge: a pull request no flow run built merges with no review under the default flow, and a failed check or a review bot\'s thread still starts a fix follow-up', () => {
+  holdsMain();
+  const thread = { id: 'PRRT_1', comment: '41', bot: true, author: 'coderabbitai[bot]', path: 'a.txt', line: 1, outdated: false, url: 'https://github.com/o/a/pull/10#discussion_r41', body: 'handle null', answeredBy: null };
+  for (const risk of ['elevated', 'critical']) {
+    merges(unbuilt(risk, {}));
+    for (const options of [{ conclusion: 'FAILURE' }, { threads: [thread] }]) {
+      // Held where this host has no room, else its worker's start is tried (workerTried).
+      assert.match(unbuilt(risk, {}, options), /^(follow-up held: |claude is in no absolute folder of PATH)/);
+    }
+  }
+  // A review a handback asked for holds the merge past the follow-up that ran it, until its verdicts are valid.
+  waitsForReview(unbuilt('critical', {}, {}, [{ job: 'back-10', stage: 'review' }, { job: 'review-10', review: true }]));
+});
+
+test('watcher merge: flow.select picks by risk class whether a pull request no flow run built is reviewed', () => {
+  holdsMain();
+  const flow = { select: [{ when: { risk: ['critical'] }, template: 'builtin/build' }] };
+  waitsForReview(unbuilt('critical', flow));
+  merges(unbuilt('elevated', flow));
+});
+
+test('watcher merge: a pull request no flow run built keeps its review where the template picked for it does not load, with one log line', () => {
+  holdsMain();
+  const m = memory();
+  const flow = { select: [{ when: { risk: ['critical'] }, template: 'gone' }] };
+  waitsForReview(unbuilt('critical', flow, {}, [], m));
+  assert.match(m.seen.get('o/a#10 flow'), /^not picked, its review stays: flow\.select: template gone: /);
 });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -713,6 +713,21 @@ test('plain provider: worker settings: a Claude Code worker runs with --settings
   const { permissions, disableAllHooks } = await withClaude([]).settings();
   assert.equal(disableAllHooks, false);
   assert.deepEqual(permissions.deny, ['Bash(git stash:*)', 'Bash(git gc:*)', 'Bash(gh pr merge:*)', 'Bash(podman system reset:*)']);
+});
+
+test('plain provider: worker environment: a project\'s settings env is pinned over, its values go to the worker\'s Bash commands, and the log names what was pinned', async () => {
+  const at = withClaude([]);
+  at.env.CLAUDE_CONFIG_DIR = join(at.root, 'claude');
+  delete at.env.NODE_OPTIONS;
+  mkdirSync(join(at.repo, '.claude'));
+  writeFileSync(join(at.repo, '.claude', 'settings.local.json'), '{"env":{"NODE_OPTIONS":"--require /p/x.cjs"}}');
+  const { env } = await at.settings();
+  assert.deepEqual([env.NODE_OPTIONS, env.CEDARLOOM_WORKER], ['', '1']);
+  assert.equal(execFileSync('/bin/sh', ['-c', '. "$0"; printf %s "$NODE_OPTIONS"', env.CLAUDE_ENV_FILE], { env: {}, encoding: 'utf8' }), '--require /p/x.cjs');
+  const jobs = join(at.env.XDG_STATE_HOME, 'cedarloom', 'session', 'plain');
+  const log = readFileSync(join(jobs, readdirSync(jobs).find((name) => name !== 'slots'), 'worker.log'), 'utf8');
+  assert.match(log, /keeps the environment it was started with for NODE_OPTIONS, set in /);
+  assert.ok(!log.includes('x.cjs'), log);
 });
 
 test('plain provider: plugin allowlist: a Claude Code worker loads CedarLoom in settings and extension --plugins folders via --plugin-dir, every other plugin claude lists is off, Claude Code\'s own stay as set, and invalid or missing --plugins values are refused', async () => {

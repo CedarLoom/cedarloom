@@ -61,7 +61,7 @@ In depth: [Watcher config](../../docs/watcher/config.md#keys)
 
 ## host.json
 
-The watcher's capacity check, `capacity.mts`, reads `host.json` in the watcher's state folder: `$XDG_STATE_HOME/cedarloom/watcher/host.json`. Every setting is optional. While the file is invalid, no worker starts.
+The watcher's capacity check, `capacity.mts`, reads `host.json` in the watcher's state folder: `$XDG_STATE_HOME/cedarloom/watcher/host.json` (`watcher/host.json` of an absolute `$CEDARLOOM_STATE_DIR` where that is set). Every setting is optional. While the file is invalid, no worker starts.
 
 | Setting | Type | Default |
 |---|---|---|

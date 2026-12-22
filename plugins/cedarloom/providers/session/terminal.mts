@@ -14,7 +14,8 @@ import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agent } from '../agent/contract.mts';
 import { configDir } from '../agent/opencode.mts';
-import { accountOf, boxJobOf, capabilitiesAgent, composeProject, credentialsInput, git, pluginDirs, pluginFolders, pluginsOf, prepareClaude, probe, quoted, refusal, removeJob, renewal, runEnv, sandboxOf, stageKey, startJob, stateDir, tokensOf, workerEnv, workerPlugin, wrapped, type WorkerAccount } from './plain.mts';
+import { accountOf, boxJobOf, capabilitiesAgent, composeProject, credentialsInput, git, pluginDirs, pluginFolders, pluginsOf, prepareClaude, probe, refusal, removeJob, renewal, runEnv, sandboxOf, stageKey, startJob, stateDir, tokensOf, workerEnv, workerPlugin, wrapped, type WorkerAccount } from './plain.mts';
+import { quoted, repinEnv } from './pinned-env.mts';
 import { EXCLUDED, PROMPT, readResult, writeBrief, type Result } from './worker-files.mts';
 import { groupAlive, signalGroup } from '../../core/process-group.mts';
 import { readJob, writeJob } from './process.mts';
@@ -31,7 +32,7 @@ import { requireProgram, startTime } from '../../core/lock.mts';
 // window's process group with the sandboxed CLI in it.
 type Boxed = { worker: Worker; job: SandboxJob; run: Command };
 // given: the worktree is its caller's (start --worktree), which cleanup keeps: when the job took it (ISO).
-type Job = { job: string; repo: string; worktree: string; gitDir: string; branch: string; given?: string; pid?: number; started?: string; sandbox?: string; box?: Boxed };
+type Job = { job: string; repo: string; worktree: string; gitDir: string; branch: string; given?: string; pid?: number; started?: string; sandbox?: string; box?: Boxed; account?: true };
 
 const SELF = fileURLToPath(import.meta.url);
 // The time a window gets to record its worker before start fails.
@@ -87,7 +88,7 @@ function start(argv: string[]) {
     const launcher = isAbsolute(first) ? first : requireProgram(first);
     const cli = requireProgram(agent(worker.agent).program);
     writeBrief(worktree, brief);
-    const record: Job = { job, repo, worktree, gitDir, branch, ...(given ? { given } : {}), ...(boxed ? { sandbox: boxed.box.name } : {}) };
+    const record: Job = { job, repo, worktree, gitDir, branch, ...(given ? { given } : {}), ...(boxed ? { sandbox: boxed.box.name } : {}), ...(account ? { account: true as const } : {}) };
     const states = stateFolder(dir, record);
     if (boxed) mkdirSync(states, { mode: 0o700 });
     // Hooks of a Claude Code worker's session: a notification that it waits for a person (a permission prompt, an idle prompt, a form) means
@@ -108,7 +109,7 @@ function start(argv: string[]) {
     // With the deny rules and plugin allowlist of a plain worker; extension agent plugins (and CedarLoom on an --account)
     // load via --plugin-dir after --settings, and under srt its wrap passes them.
     const folders = worker.agent !== 'claude' ? [] : boxed ? pluginFolders(boxed.plugin, boxed.dirs, account, true) : pluginFolders(account ? workerPlugin('claude') : '', dirs, account, false);
-    if (worker.agent === 'claude') prepareClaude(worktree, join(dir, 'settings.json'), folders, account, boxed !== undefined, reads, settings);
+    const note = worker.agent === 'claude' ? prepareClaude(worktree, join(dir, 'settings.json'), folders, account, boxed ? { name: boxed.box.name, tokens: boxed.credentials!.tokens } : undefined, reads, settings) : null;
     const extra = worker.agent === 'claude' ? ['--settings', join(dir, 'settings.json'), ...(boxed ? [] : folders.flatMap((d) => ['--plugin-dir', d]))] : [];
     const cliArgs = agent(worker.agent).args(worker, 'session', PROMPT, extra);
     const execArgv = account ? (() => { const w = wrapped(account, cliArgs); return [w.file, ...w.args]; })() : [cli, ...cliArgs];
@@ -162,11 +163,13 @@ function start(argv: string[]) {
       // Returns once the window recorded its worker, and a sandboxed one's runner took its tokens, so a terminal that opens nothing fails
       // the start and costs no follow-up.
       const pause = new Int32Array(new SharedArrayBuffer(4));
-      // The launcher's first output line, or a sandboxed runner's refusal, which it adds last.
+      // The launcher's first output line, or the window's or a sandboxed runner's refusal, which is added last.
       const said = (line: 'first' | 'last') => readFileSync(join(dir, 'launch.log'), 'utf8').trim().split('\n').at(line === 'first' ? 0 : -1) || 'nothing';
       const until = Math.min(Date.now() + LAUNCH_WAIT, boxed ? BEGAN + START_LIMIT : Infinity);
       for (runner = readJob<Job>(jobsDir(), job); runner.pid === undefined || !handed; runner = readJob<Job>(jobsDir(), job)) {
         if (runner.pid === undefined) {
+          const last = said('last');
+          if (last.startsWith('refused start: ')) throw refusal(last);
           if (Date.now() > until) throw new Error(`no worker started in a terminal window in time: check terminalCommand; the launcher said: ${said('first')}`);
         } else {
           if (!alive(runner)) throw new Error(`the terminal window's worker ended before it took its credentials: ${said('last')}`);
@@ -175,6 +178,8 @@ function start(argv: string[]) {
         }
         if (runner.pid === undefined || !handed) Atomics.wait(pause, 0, 0, 250);
       }
+      // After the launcher's lines, which the refusals above quote. The worker runs by now: a log that cannot be written is no failed start.
+      try { if (note) appendFileSync(join(dir, 'launch.log'), `${note}\n`); } catch (e) { console.error(`${note} (launch.log: ${(e as Error).message})`); }
     } catch (e) {
       try { if (!handed && runner?.pid !== undefined && alive(runner)) end(runner); } catch { /* the start's error says more */ }
       try { boxed?.box.remove?.(dir); } catch { /* the start's error says more */ }
@@ -282,6 +287,8 @@ async function boxed(folder: string) {
     // The window's terminal type and locale, which the watcher's own environment may lack.
     const shown = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(TERM|LANG|LC_[A-Z_]+)$/.test(k)));
     const c = box.wrap({ ...job.box.run, env: { ...job.box.run.env, ...shown } }, boxJob, tokens);
+    const settings = join(folder, 'settings.json');
+    if (existsSync(settings)) repinEnv(settings, job.worktree, c.env, { user: false, elsewhere: job.account === true, srt: true });
     const child = spawn(c.file, c.args, { cwd: job.worktree, env: c.env, stdio: 'inherit', windowsHide: true });
     const code = await new Promise<number>((done) => {
       child.on('error', () => done(1));
@@ -302,6 +309,17 @@ function record(folder: string, pidText: string) {
   if (!isAbsolute(folder) || !Number.isInteger(pid) || pid !== process.ppid) throw new Error('usage: record takes the job folder and the process id of the launch script that runs it');
   const job = readJob<Job>(dirname(folder), basename(folder));
   if (job.pid !== undefined) throw new Error('the job recorded its worker already');
+  // The window's environment, not the start's, is the worker's: its settings are pinned to it. A sandbox's runner pins its own.
+  const settings = join(folder, 'settings.json');
+  if (!job.sandbox && existsSync(settings)) {
+    try {
+      repinEnv(settings, job.worktree, process.env, { user: !job.account, elsewhere: job.account === true });
+    } catch (e) {
+      // For the waiting start: a terminal app's window keeps its own output.
+      appendFileSync(join(folder, 'launch.log'), `${(e as Error).message}\n`);
+      throw e;
+    }
+  }
   writeJob(dirname(folder), { ...job, pid, started: startTime(pid) ?? '' });
   return { job: job.job, pid };
 }
