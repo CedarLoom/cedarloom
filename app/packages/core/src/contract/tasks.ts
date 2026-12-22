@@ -1,3 +1,3 @@
-import { TaskRecords } from '../measures.ts';
+import { AttributedTasks } from '../run-records.ts';
 
-export const readers = [TaskRecords];
+export const readers = [AttributedTasks];

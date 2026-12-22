@@ -1,3 +1,3 @@
-import { ReportData } from '../measures.ts';
+import { ReportWithInventories } from '../run-records.ts';
 
-export const readers = [ReportData];
+export const readers = [ReportWithInventories];
