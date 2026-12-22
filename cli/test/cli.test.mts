@@ -4132,8 +4132,12 @@ if [ "$2" = list ]; then echo "$FAKE_AGY_PLUGINS"; else echo "agy $*" >> '${call
   const log = readFileSync(calls, 'utf8').trim().split('\n');
   assert.ok(log.includes('codex plugin add cedarloom-skills@cedarloom-skills'));
   assert.ok(log.includes('agy plugin install https://github.com/CedarLoom/skills/tree/cedarloom-skills--v0.8.0'));
-  assert.ok(log.includes('copilot plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.8.0'));
-  assert.ok(log.includes('copilot plugin install cedarloom-skills@cedarloom-skills'));
+  // Copilot keys a marketplace by its name and refuses a second add, so the one at the old tag goes first.
+  assert.deepEqual(log.filter((l) => l.startsWith('copilot ')), [
+    'copilot plugin marketplace remove cedarloom-skills --force',
+    'copilot plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.8.0',
+    'copilot plugin install cedarloom-skills@cedarloom-skills',
+  ]);
 
   // Without cedarloom-skills installed on Copilot CLI, update skips Copilot, and a marketplace pin bump on Claude Code resolves the new skills tag before updating cedarloom@cedarloom.
   rmSync(calls, { force: true });

@@ -999,10 +999,18 @@ async function updateSteps(step: Step) {
   if (copilotBin) {
     const activePin = readSkillsPin(installOf(active)?.folder);
     if (copilotSkillsInstalled(activePin)) {
-      for (const args of [['plugin', 'marketplace', 'add', `${activePin.repo}#${skillsTag(activePin)}`], ['plugin', 'install', `${activePin.bundle}@${activePin.marketplace}`]]) {
-        Object.assign(step, { at: 'updating cedarloom-skills in the Copilot CLI', next: `copilot ${args.join(' ')} to see and fix why it fails` });
+      // Copilot refuses to add a marketplace name it has registered, so the old one goes first; --force takes its plugin with it.
+      const add = ['plugin', 'marketplace', 'add', `${activePin.repo}#${skillsTag(activePin)}`];
+      const install = ['plugin', 'install', `${activePin.bundle}@${activePin.marketplace}`];
+      const cmds: { args: string[]; optional?: true }[] = [
+        { args: ['plugin', 'marketplace', 'remove', activePin.marketplace, '--force'], optional: true },
+        { args: add },
+        { args: install },
+      ];
+      for (const { args, optional } of cmds) {
+        Object.assign(step, { at: 'updating cedarloom-skills in the Copilot CLI', next: `${args === install ? '' : `copilot ${add.join(' ')} && `}copilot ${install.join(' ')} to see and fix why it fails` });
         const out = run(copilotBin, args, { stdio: 'inherit', ...NPM_LIMITS });
-        if (out.status !== 0) throw new Error(`copilot ${args.join(' ')} failed`);
+        if (out.status !== 0 && !optional) throw new Error(`copilot ${args.join(' ')} failed`);
       }
     }
   }
