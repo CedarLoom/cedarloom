@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { candidatesAt, resolveConfig } from '../core/config.mts';
+import { appendEvent, readJournal, recordArtifact, reduceRun } from '../core/journal.mts';
 import { raisedWhy } from '../watcher/flow-runner.mts';
 
 // A lookup whose user config holds models.
@@ -61,4 +62,15 @@ test('effort range: each signal names why a step starts one effort up, and none 
   assert.notEqual(why({ steps: [{ step: 'recheck', branchPath: [], status: 'ok', transition: 'findings' }] }), null);
   assert.notEqual(why({ verdicts: [{ step: 'review', reviewer: 'a', findings: { blocking: 1, important: 0, minor: 0 } }] }), null);
   assert.equal(why({ verdicts: [{ step: 'review', reviewer: 'a', findings: { blocking: 1, important: 0, minor: 0 } }, { step: 'review', reviewer: 'a', findings: { blocking: 0, important: 0, minor: 0 } }] }), null);
+});
+
+test('effort range: a step of an issue of size M or L starts one effort up, one of size S at the low end', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'effort-size-')), 'issue.md');
+  const raised = (runId, body) => {
+    writeFileSync(file, body);
+    appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/plain', risk: 'routine', issue: 7, pr: null, branch: 'feat/7-x', taskKeys: ['o/a#7'] });
+    recordArtifact(runId, { sourcePath: file, name: 'issue.md', kind: 'issue-body' });
+    return raisedWhy({ state: reduceRun(runId, readJournal(runId).events), step: build, place }, () => plan);
+  };
+  assert.deepEqual([raised('flow-s', '**Size:** S\n'), raised('flow-m', '**Size:** M\n'), raised('flow-l', '**Size:** L\n')], [null, "the issue's Size is M", "the issue's Size is L"]);
 });

@@ -51,19 +51,19 @@ test('fill puts a Before / After table with screenshots in the Summary of a pull
 
 test('fill refuses missing, unknown and too many fields', () => {
   assert.deepEqual(problems('comment', { points: ['One.'], extra: 'x' }), ['extra: unknown field', 'summary: missing']);
-  assert.deepEqual(problems('goal', { summary: 'Ship it.', done: ['Check: `true`'], size: 'XL' }), ['size: one of S, M, L']);
+  assert.deepEqual(problems('goal', { summary: 'Ship it.', done: ['Check: `true`'], size: 'XL', risk: 'low' }), ['size: one of S, M, L', 'risk: one of routine, elevated, critical']);
 });
 
 test('goal fields: no approach, a Goal of at most 40 words, 1 to 8 done items with a command check, at most 200 words', () => {
   const done = 'The tests pass. Check: `node --test plugins/cedarloom/test/text.test.mjs`';
-  const goal = { summary: `${'word '.repeat(39)}\`a long command span\`.`, done: [done], size: 'S' };
+  const goal = { summary: `${'word '.repeat(39)}\`a long command span\`.`, done: [done], size: 'S', risk: 'routine' };
   assert.deepEqual(problems('goal', goal), []);
   assert.deepEqual(problems('goal', { ...goal, approach: ['Edit the file.'] }), ['approach: unknown field']);
   assert.deepEqual(problems('goal', { ...goal, summary: `${'word '.repeat(41).trim()}.` }), ['summary: 41 words, over 40']);
   assert.deepEqual(problems('goal', { ...goal, done: [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `Step ${n} works. Check: \`test ${n}\``) }), ['done: 9 items, not 1 to 8']);
   assert.deepEqual(problems('goal', { ...goal, done: ['The tests pass.', done] }), ['done[0]: no Check: with the command in a code span']);
   const long = { ...goal, why: `${'why '.repeat(59)}now.`, done: [1, 2, 3, 4].map((n) => `${'item '.repeat(35)}${n}. Check: \`test ${n}\``) };
-  assert.deepEqual(problems('goal', long), ['body: 258 words, over 200']);
+  assert.deepEqual(problems('goal', long), ['body: 260 words, over 200']);
 });
 
 test('lint checks no sentence lengths or sentence counts, only the word caps of fields', () => {
@@ -176,7 +176,7 @@ test('a done count other than the issue\'s exits 1 naming both counts, in pr and
 });
 
 test('a done item or row over several lines stays one item, in the issue and in the pull request', () => {
-  const issue = fill('goal', { summary: 'Dark theme.', done: ['Dark. Check: `a`\nMore detail.', 'Logo. Check: `b`'], size: 'S' }).text;
+  const issue = fill('goal', { summary: 'Dark theme.', done: ['Dark. Check: `a`\nMore detail.', 'Logo. Check: `b`'], size: 'S', risk: 'routine' }).text;
   const row = (item, evidence) => ({ status: 'met', item, evidence });
   const pr = fill('pr', { ...closingPr, done: [row('Dark.', 'Checks:\n- `a` passed.\n- `c` passed.'), row('Logo.', '`b` passed.')] }).text;
   assert.ok(pr.includes('- **Met:** Dark. Checks:\n  - `a` passed.\n  - `c` passed.\n- **Met:** Logo.'));
@@ -291,8 +291,8 @@ const readyExit = (body) => {
   return status;
 };
 const item = 'The tests pass. Check: `node --test plugins/cedarloom/test/text.test.mjs`';
-// 31 words as prose counts them: a code span is one word.
-const spec = (done = [item], size = 'M', extra = '') => `**Goal:** The ready check passes this body.\n\n**Why:** A spec within every rule starts a worker.\n\n**Done when:**\n${done.map((d) => `- ${d}`).join('\n')}\n\n**Size:** ${size}\n\n**Not in scope:**\n\n- Running the checks.\n${extra}`;
+// 33 words as prose counts them: a code span is one word.
+const spec = (done = [item], size = 'M', extra = '') => `**Goal:** The ready check passes this body.\n\n**Why:** A spec within every rule starts a worker.\n\n**Done when:**\n${done.map((d) => `- ${d}`).join('\n')}\n\n**Size:** ${size}\n\n**Risk:** routine\n\n**Not in scope:**\n\n- Running the checks.\n${extra}`;
 const span = '`node a b c d e f g h i j k l m n o p`';
 
 test('ready size: Size XL, 201 words and seven done items (nine for L) exit 1; Size L, six done items and 200 words with long code spans exit 0', () => {
@@ -303,8 +303,14 @@ test('ready size: Size XL, 201 words and seven done items (nine for L) exit 1; S
   assert.equal(readyExit(spec(Array(7).fill(item), 'M')), 1);
   assert.equal(readyExit(spec(Array(8).fill(item), 'L')), 0);
   assert.equal(readyExit(spec(Array(9).fill(item), 'L')), 1);
-  assert.equal(readyExit(spec([item], 'M', `\n${span} ${'word '.repeat(169)}\n`)), 1);
-  assert.equal(readyExit(spec([item], 'M', `\n${span} ${'word '.repeat(168)}\n`)), 0);
+  assert.equal(readyExit(spec([item], 'M', `\n${span} ${'word '.repeat(167)}\n`)), 1);
+  assert.equal(readyExit(spec([item], 'M', `\n${span} ${'word '.repeat(166)}\n`)), 0);
+});
+
+test('ready risk: a body without a Risk line that names its class exits 1, also where only taking out a comment gives it one; a line, a list item and a form field name it', () => {
+  const body = (risk) => `**Goal:** The check runs.\n\n**Done when:**\n- ${item}\n\n**Size:** S\n\n${risk}\n`;
+  for (const none of ['', '**Risk:**', '**Risk:** low', 'The Risk: elevated of this is clear.', '`Risk: critical`', '## Risk\n\n<!-- The class. -->\n\ncritical']) assert.equal(readyExit(body(none)), 1, none);
+  for (const named of ['**Risk:** elevated (it changes a shared file)', '- Risk: critical', '### Risk\n\nroutine']) assert.equal(readyExit(body(named)), 0, named);
 });
 
 test('ready refuses an item without a check and an open question, and reads an HTML comment, such as the agent marker, as no text', () => {
@@ -329,7 +335,7 @@ test('ready passes a body within every rule', () => {
 
 // GitHub renders an issue form field as a heading, then its value, or _No response_ for an empty optional field.
 test('ready reads the Size and Starts after fields of a GitHub issue form', () => {
-  const form = (after) => `### Goal\n\nThe ready check passes this body.\n\n### Done when\n\n- ${item}\n\n### Size\n\nS\n\n### Starts after\n\n${after}\n`;
+  const form = (after) => `### Goal\n\nThe ready check passes this body.\n\n### Done when\n\n- ${item}\n\n### Size\n\nS\n\n### Risk\n\nroutine\n\n### Starts after\n\n${after}\n`;
   assert.equal(readyExit(form('_No response_')), 0);
   assert.equal(readyExit(form('2026-12-13T18:16Z, acme/lib#3')), 0);
   assert.equal(readyExit(form('release 304')), 1);

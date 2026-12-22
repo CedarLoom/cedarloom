@@ -55,7 +55,7 @@ const NONBLOCK = constants.O_NONBLOCK ?? 0;
 const STEP_OUTCOMES = ['ok', 'failed', 'skipped', 'stopped'] as const;
 const GATE_DECISIONS = ['approved', 'rejected', 'deferred'] as const;
 const PROPOSAL_ORIGINS = ['backlog', 'kaizen'] as const;
-const TASK_KINDS = ['build', 'follow-up', 'conflict', 'review', 'fix', 'schedule'] as const;
+const TASK_KINDS = ['build', 'follow-up', 'conflict', 'review', 'fix', 'check', 'schedule'] as const;
 const TASK_OUTCOMES = ['closed', 'failed', 'question', 'refused', 'stopped', 'timed out', 'stalled', 'capped', 'limit', 'taken'] as const;
 const WAIT_CAUSES = ['owner', 'limit', 'unwatched', 'ci'] as const;
 
@@ -130,6 +130,8 @@ export type JournalEventPayload =
       event: 'step.started';
       step: string;
       kind: string;
+      // The step's role, recorded for a class check alone: a plan the run escalates to may hold no such step.
+      role?: 'risk' | undefined;
       agent?: string | undefined;
       model?: string | undefined;
       effort?: string | undefined;
@@ -327,6 +329,7 @@ export const atPlace = (s: StepPlace, place: StepPlace): boolean => (s.target ??
 type StepState = StepPlace & {
   step: string;
   kind: string;
+  role?: 'risk' | undefined;
   status: 'running' | StepOutcome;
   startedAt: string;
   endedAt: string | null;
@@ -950,6 +953,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
     case 'step.started': {
       if (!isNonEmptyString(raw['step'])) throw new Error('step.started.step must be non-empty');
       if (!isNonEmptyString(raw['kind'])) throw new Error('step.started.kind must be non-empty');
+      if (raw['role'] !== undefined && raw['role'] !== 'risk') throw new Error('step.started.role is recorded for a class check alone');
       for (const k of ['agent', 'model', 'effort', 'skill']) checkOptionalString(raw, k);
       checkPlace(raw, 'step.started');
       return raw as JournalEvent;
@@ -1260,6 +1264,7 @@ function applyEvent(state: RunState, event: JournalEvent): RunState {
         status: 'running',
         startedAt: event.at,
         endedAt: null,
+        ...(event.role !== undefined ? { role: event.role } : {}),
         ...(event.agent !== undefined ? { agent: event.agent } : {}),
         ...(event.model !== undefined ? { model: event.model } : {}),
         ...(event.effort !== undefined ? { effort: event.effort } : {}),

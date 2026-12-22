@@ -101,7 +101,8 @@ const STEP_KINDS = ['skill', 'instruction', 'script', 'gate', 'end', 'parallel',
 const MERGE_STRATEGIES = ['pick', 'combine'] as const;
 export type MergeStrategy = (typeof MERGE_STRATEGIES)[number];
 
-const STEP_ROLES = ['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate', 'triage', 'judge', 'analyze'] as const;
+// risk: the class check, whose worker may only raise the run's risk class (watcher/flow-runner.mts classChecked).
+const STEP_ROLES = ['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate', 'risk', 'triage', 'judge', 'analyze'] as const;
 export type StepRole = (typeof STEP_ROLES)[number];
 
 // The config's model roles (core/models.json) a step may name: the grade or candidates that role resolves to run the step.
@@ -116,8 +117,8 @@ export type ModelFloor = Partial<Record<ModelRole, { model: string; effort?: str
 const GATE_KINDS = ['owner', 'checks', 'review', 'spec', 'merged'] as const;
 type GateKind = (typeof GATE_KINDS)[number];
 
-// refine: the issue goes back to shaping.
-export const TERMINAL_OUTCOMES = ['done', 'merged', 'stopped', 'failed', 'escalated', 'proposals-only', 'refine'] as const;
+// not-ready: the issue fails the ready check.
+export const TERMINAL_OUTCOMES = ['done', 'merged', 'stopped', 'failed', 'escalated', 'proposals-only', 'not-ready'] as const;
 export type TerminalOutcome = (typeof TERMINAL_OUTCOMES)[number];
 
 const SHIPPING_OUTCOMES: ReadonlySet<TerminalOutcome> = new Set(['done', 'merged']);
@@ -604,6 +605,9 @@ function validateStep(raw: unknown, idx: number, prefix: string, depth: number, 
       throw new FlowValidationError(`${at}.role: invalid step role`);
     }
     role = raw['role'] as StepRole;
+    if (role === 'risk' && (kind !== 'instruction' || writeAccess !== 'read-only' || depth > 0)) {
+      throw new FlowValidationError(`${at}.role: only a read-only instruction step outside parallel branches may declare role=risk`);
+    }
   }
 
   switch (kind) {

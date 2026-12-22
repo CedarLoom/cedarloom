@@ -51,10 +51,11 @@ const quantile = (sorted: number[], q: number) => {
 // one the watcher stopped at a cap, stalled or out of time did not finish.
 const LEFT_OUT: (string | null)[] = ['limit', 'taken', 'capped', 'stalled', 'timed out'];
 type Kind = Extract<Event, { event: 'ended' }>['kind'];
-// A worker kind's minutes cap: at most MAX_MINUTES, and START_MINUTES (build its own) below 10 ended jobs with active time.
+// A worker kind's minutes cap: at most MAX_MINUTES, and START_MINUTES (build and check their own) below 10 ended jobs with active time.
 const MAX_MINUTES = 120;
 const START_MINUTES = 60;
 const START_BUILD_MINUTES = 90;
+const START_CHECK_MINUTES = 10;
 // A worker kind's stall minutes (stallOf): at least MIN_STALL, and START_STALL below 10 ended jobs with a maxGap.
 const MIN_STALL = 30;
 const START_STALL = 60;
@@ -80,7 +81,7 @@ export function capsOf(events: Event[], kind: Kind, on: readonly Metric[]): Metr
   const ends = endsOf(events, kind);
   const read = ends.flatMap((e) => (Array.isArray(e.tokens) ? [measure(e.tokens)] : []));
   return Object.fromEntries(on.flatMap((m): [Metric, number][] => {
-    if (m === 'minutes') return kind === 'schedule' ? [] : [[m, timeOf(ends.map((e) => e.active), kind === 'build' ? START_BUILD_MINUTES : START_MINUTES, 0, MAX_MINUTES)]];
+    if (m === 'minutes') return kind === 'schedule' ? [] : [[m, timeOf(ends.map((e) => e.active), kind === 'build' ? START_BUILD_MINUTES : kind === 'check' ? START_CHECK_MINUTES : START_MINUTES, 0, MAX_MINUTES)]];
     const n = lastOf(read.map((r) => r[m]));
     return n.length < 10 ? [] : [[m, smooth(Math.max(1.5 * quantile(n, 0.99), 4 * quantile(n, 0.5)))]];
   }));

@@ -115,7 +115,7 @@ test('plan accept: only with the label of a writer; files the ticked and the ans
 });
 
 test('plan accept: a body that passes the ready check gets the ready label; a rerun files no item twice', () => {
-  const spec = '**Goal:** Fix x.\n\n**Done when:**\n- x works. Check: `true`\n\n**Size:** S';
+  const spec = '**Goal:** Fix x.\n\n**Done when:**\n- x works. Check: `true`\n\n**Size:** S\n\n**Risk:** routine (a local test)';
   const body = planBody([stored(1, undefined, { body: spec }), { ...stored(2, undefined, { body: spec }), issue: 50 }], LABELS).replace('- [ ] 1.', '- [x] 1.').replace('- [ ] 2.', '- [x] 2.');
   const { gh, issues } = github({ 7: { state: 'OPEN', title: 'Plan: kaizen 2026-12-14', body, labels: ['cl:from-improve', 'cl:plan-accepted'], events: [['owner']], comments: [] } });
   assert.deepEqual(acceptPlan({ repo: 'acme/app', n: 7, gh, ready: true }).filed, [{ n: 1, issue: 101 }, { n: 2, issue: 50 }]);
@@ -124,7 +124,7 @@ test('plan accept: a body that passes the ready check gets the ready label; a re
 });
 
 test('plan own acceptance: an open backlog or maintain plan of a trusted account files every item as agent text, never ready, and closes; any other plan is left', () => {
-  const spec = '**Goal:** Fix x.\n\n**Done when:**\n- x works. Check: `true`\n\n**Size:** S';
+  const spec = '**Goal:** Fix x.\n\n**Done when:**\n- x works. Check: `true`\n\n**Size:** S\n\n**Risk:** routine (a local test)';
   const body = planBody([stored(1, undefined, { body: spec }), stored(2, undefined, { removal: true })], LABELS);
   const plan = (labels, more = {}) => ({ state: 'OPEN', title: 'Plan: backlog 2026-12-14', body, labels, comments: [], ...more });
   const { gh, issues } = github({
@@ -161,7 +161,7 @@ test('plan own acceptance: an open backlog or maintain plan of a trusted account
 });
 
 test('plan own acceptance: items a run added while it filed keep the plan open, and an issue filed but not recorded is found again, not filed twice', () => {
-  const spec = '**Goal:** Fix x.\n\n**Done when:**\n- x works. Check: `true`\n\n**Size:** S';
+  const spec = '**Goal:** Fix x.\n\n**Done when:**\n- x works. Check: `true`\n\n**Size:** S\n\n**Risk:** routine (a local test)';
   const plan = (list) => ({ state: 'OPEN', title: 'Plan: backlog 2026-12-14', body: planBody(list, LABELS), labels: ['cl:from-backlog', 'cl:needs-human'], comments: [] });
   const { gh, issues } = github({ 7: plan([stored(1, undefined, { body: spec }), stored(2, undefined, { body: spec })]) });
   // A run adds item 3 to the plan as the first issue is filed.
@@ -198,7 +198,7 @@ test('plan own acceptance: items a run added while it filed keep the plan open, 
 });
 
 test('plan own acceptance: a plan the owner accepts or a stranger edits while its items are filed stops the run', () => {
-  const spec = '**Goal:** Fix x.\n\n**Done when:**\n- x works. Check: `true`\n\n**Size:** S';
+  const spec = '**Goal:** Fix x.\n\n**Done when:**\n- x works. Check: `true`\n\n**Size:** S\n\n**Risk:** routine (a local test)';
   for (const [name, change, error] of [['accepted', (plan) => plan.labels.push('cl:plan-accepted'), /was accepted by its owner/], ['edited', (plan) => { plan.editors = ['stranger']; }, /not trusted/]]) {
     const { gh, issues } = github({ 7: { state: 'OPEN', title: 'Plan: backlog 2026-12-14', body: planBody([stored(1, undefined, { body: spec })], LABELS), labels: ['cl:from-backlog', 'cl:needs-human'], comments: [] } });
     let changed = false;
@@ -229,7 +229,7 @@ test('plan: a run that finds the open plan changed since it read it adds nothing
 });
 
 test('plan poll: the owner\'s accepted plans run first, then the plans of the kinds in scope when actions.plans does not ask, each once and named', () => {
-  const spec = '**Goal:** Fix x.\n\n**Done when:**\n- x works. Check: `true`\n\n**Size:** S';
+  const spec = '**Goal:** Fix x.\n\n**Done when:**\n- x works. Check: `true`\n\n**Size:** S\n\n**Risk:** routine (a local test)';
   const body = planBody([stored(1, undefined, { body: spec })], LABELS);
   const plan = (labels, more = {}) => ({ state: 'OPEN', title: 'Plan: backlog 2026-12-14', body, labels, comments: [], ...more });
   const setup = () => github({

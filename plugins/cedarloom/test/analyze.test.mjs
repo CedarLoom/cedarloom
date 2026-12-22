@@ -30,7 +30,7 @@ test('analyze brief: it holds the mishap list, each cause file, the measures and
   assert.ok(redacted.includes('"merges": 4'));
 });
 
-const spec = (goal) => `**Goal:** ${goal}\n\n**Why:** Seen 4 times this week.\n\n**Done when:**\n- The guard lets a heredoc pass. Check: \`node --test plugins/cedarloom/test/guard.test.mjs\`\n\n**Size:** S`;
+const spec = (goal) => `**Goal:** ${goal}\n\n**Why:** Seen 4 times this week.\n\n**Done when:**\n- The guard lets a heredoc pass. Check: \`node --test plugins/cedarloom/test/guard.test.mjs\`\n\n**Size:** S\n\n**Risk:** routine (a local test)`;
 const draft = (slug, goal = 'The guard accepts a quoted heredoc.') => ({ slug, title: `fix: ${slug}`, body: spec(goal) });
 
 test('analyze skips: a known cause is left out, and a fourth, unready, private or unknown draft is not filed', () => {

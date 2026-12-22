@@ -89,11 +89,11 @@ test('ready check skip: a Starts after item that is neither a UTC time nor a pul
 });
 
 test('ready check skip: an issue whose body fails the ready check waits with its problems, also a queued one; a claimed issue goes unchecked', () => {
-  const issues = [issue(1, 'owner', [], [], [], '**Goal:** Add it?\n\n**Size:** XL\n'), { ...issue(2, null, [], [], [], ''), queued: 0 }, issue(3, 'owner', ['cl:session'], [], [], ''), issue(4, 'owner')];
+  const issues = [issue(1, 'owner', [], [], [], '**Goal:** Add it?\n\n**Size:** XL\n\n**Risk:** routine\n'), { ...issue(2, null, [], [], [], ''), queued: 0 }, issue(3, 'owner', ['cl:session'], [], [], ''), issue(4, 'owner')];
   const { picked, skipped } = pick(issues, { trusted, labels: LABELS, waits: 'room', room: 5 });
   assert.deepEqual(picked, [4]);
   assert.deepEqual(skipped, [
-    { number: 2, reason: 'its body fails the ready check: size: no Size line, not S, M or L; done: 0 items, not 1 to 6', problems: ['size: no Size line, not S, M or L', 'done: 0 items, not 1 to 6'] },
+    { number: 2, reason: 'its body fails the ready check: size: no Size line, not S, M or L; risk: no Risk line that names routine, elevated or critical; done: 0 items, not 1 to 6', problems: ['size: no Size line, not S, M or L', 'risk: no Risk line that names routine, elevated or critical', 'done: 0 items, not 1 to 6'] },
     { number: 1, reason: 'its body fails the ready check: size: XL, not S, M or L; done: 0 items, not 1 to 6; open question (decide it before ready): "**Goal:** Add it?..."', problems: ['size: XL, not S, M or L', 'done: 0 items, not 1 to 6', 'open question (decide it before ready): "**Goal:** Add it?..."'] },
     { number: 3, reason: 'a worker holds it (cl:session)' },
   ]);

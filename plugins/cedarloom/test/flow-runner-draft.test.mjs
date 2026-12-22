@@ -246,7 +246,7 @@ test('flow draft builtin/shape split: parts proposed by split reach ready-check,
   });
   const badState = await advanceFlowRun(badRunId);
   assert.equal(badState.steps.find((s) => s.step === 'ready')?.transition, 'rejected');
-  assert.equal(badState.outcome, 'refine');
+  assert.equal(badState.outcome, 'not-ready');
 });
 
 test('flow draft builtin/shape refine: refine Done when items reach file without an interim tracker write', async (t) => {
