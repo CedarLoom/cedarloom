@@ -40,11 +40,17 @@ const API_VALUES = new Set(['-H', '--header', '-q', '--jq', '-t', '--template', 
 
 // Whether the shell fills only values into a GraphQL text whose words show what it does: each plain variable stands where an argument
 // does, in quotes or after a colon, or declares a GraphQL variable; and the text reads, or writes to a review thread alone.
-const THREAD_MUTATION = /^query=\s*mutation\b[^{]*\{\s*(?:\w+\s*:\s*)?(?:resolveReviewThread|unresolveReviewThread|addPullRequestReviewThreadReply)\s*\((?:(?!\bmutation\b)[\s\S])*$/;
-const OTHER_MUTATION = /\}\s*(?:\w+\s*:\s*)?(?!resolveReviewThread|unresolveReviewThread|addPullRequestReviewThreadReply)\w+\s*\(/;
+const THREAD_WRITES = new Set(['resolveReviewThread', 'unresolveReviewThread', 'addPullRequestReviewThreadReply']);
+function writesThreads(text: string) {
+  // Without its strings, comments and commas, a mutation without fragments names each field it calls before a bracket.
+  const bare = text.replace(/"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"/g, '0').replace(/#[^\n]*/g, ' ').replaceAll(',', ' ');
+  const [, fields] = /^query=\s*mutation\b\s*\w*\s*(?:\([^(){}]*\)\s*)?(\{[\s\S]*)$/.exec(bare) ?? [];
+  const called = [...(fields ?? '').matchAll(/(\w+)\s*\(/g)].map((m) => m[1]!);
+  return fields !== undefined && !/"|\.\.\.|@|\b(?:mutation|fragment)\b/i.test(fields) && called.length > 0 && called.every((name) => THREAD_WRITES.has(name));
+}
 const valuesOnly = (text: string) =>
   !/`|\$\(|\$\{(?!\w+\})/.test(text) && [...text.matchAll(/\$/g)].every((m) => /(?:"|:\s*)$/.test(text.slice(0, m.index)) || (/[(,]\s*$/.test(text.slice(0, m.index)) && /^\$\w+\s*:/.test(text.slice(m.index))))
-  && (MUTATION.test(text) ? THREAD_MUTATION.test(text) && !OTHER_MUTATION.test(text) : /^query=\s*(?:query\b|\{)/.test(text));
+  && (MUTATION.test(text) ? writesThreads(text) : /^query=\s*(?:query\b|\{)/.test(text));
 
 // The request of a gh api call: a query field the guard cannot read is --input, a query a command substitution fills in, or a typed
 // query field from a file or with a placeholder gh fills in. Its own text is the call's words, so quotes that split a name hide nothing.
@@ -56,6 +62,7 @@ export function ghRequest(args: string[]): ApiRequest {
   let labelsUnread = false;
   let endpoint = '';
   const fields: string[] = [];
+  const bodyFiles: string[] = [];
   for (let i = 0; i < args.length; i++) {
     // -i, the one switch of gh api with a short name, may stand bundled before another short option.
     const a = (args[i] ?? '').replace(/^-i+(?=[A-Za-z])/, '-');
@@ -66,6 +73,7 @@ export function ghRequest(args: string[]): ApiRequest {
       body = true;
       const value = field[2] ?? args[++i] ?? '';
       if (field[1] === '--input') input = labelsUnread = true;
+      else if (/^(?:-F|--field)$/.test(field[1]!) && value.startsWith('body=@')) bodyFiles.push(value.slice('body=@'.length));
       else fields.push(value);
       // -F key=@file reads the value from a file or stdin, which the guard does not read.
       // A field with no key, where the shell filled the key in, may read a file too.
@@ -81,7 +89,7 @@ export function ghRequest(args: string[]): ApiRequest {
     } else if (API_VALUES.has(a)) i++;
     else if (!a.startsWith('-') && !endpoint) endpoint = a;
   }
-  return { method: method || (body ? 'POST' : 'GET'), endpoint, fields, input, unread, own: args.join(' '), labelsUnread };
+  return { method: method || (body ? 'POST' : 'GET'), endpoint, fields, input, unread, own: args.join(' '), labelsUnread, bodyFiles };
 }
 
 // The words of args that are no option and no option's value, or null where an option is none of values (which take a value) or bools:
@@ -149,7 +157,7 @@ export function pathParts(endpoint: string, fold = true) {
   if (parts[0] === 'repositories' && parts.length > 1) parts.splice(0, 2, 'repos', '', '');
   return parts;
 }
-function routeCategory({ method, endpoint, fields, input, unread, own: sentText, labelsUnread = input }: ApiRequest, command: string, allow: boolean) {
+function routeCategory({ method, endpoint, fields, input, unread, own: sentText, labelsUnread = input, bodyFiles = [] }: ApiRequest, command: string, allow: boolean) {
   // No #fragment is sent; GitHub Enterprise Server serves REST at /api/v3, GraphQL at /api/graphql and uploads at /api/uploads.
   // Each part decoded as GitHub reads it, so %36 is 6; repositories/<id>/ serves what repos/<owner>/<repo>/ does.
   const parts = pathParts(endpoint);
@@ -180,10 +188,11 @@ function routeCategory({ method, endpoint, fields, input, unread, own: sentText,
   if (parts[0] === 'repos' && parts[3] === 'labels' && parts.length > 4 && riskLabelIn([nameFrom(4)])) return LABEL;
   // The text of an issue or a pull request: -F body=@file names its file, and one in an --input body is not read.
   const itemRef = [{ repo: `${parts[1]}/${parts[2]}`, n: /^[1-9]\d*$/.test(parts[4]!) && !endpoint.includes(FILLED) ? parts[4]! : null }];
-  const text = (body: string[]) => (input && labelsUnread ? {} : input && body[0]?.startsWith('@') ? { files: body.map((b) => b.slice(1)) } : { texts: body });
+  const bodyUnread = input && labelsUnread;
+  const text = (body: string[]) => (bodyUnread ? {} : { texts: body, files: bodyFiles });
   if (parts[0] === 'repos' && parts[3] === 'pulls' && parts.length === 5 && item(parts[4])) {
     const body = fields.filter((f) => f.startsWith('body=')).map((f) => f.slice('body='.length));
-    if (input || body.length) heldEdit({ pull: true, refs: itemRef, ...text(body) });
+    if (bodyUnread || body.length || bodyFiles.length) heldEdit({ pull: true, refs: itemRef, ...text(body) });
   }
   // repos/<owner>/<repo>/issues[/<n>[/labels]]: a field's key and value, the value in lower case as GitHub matches label names.
   if (parts[0] === 'repos' && parts[3] === 'issues' && parts.length <= 6) {
@@ -191,7 +200,7 @@ function routeCategory({ method, endpoint, fields, input, unread, own: sentText,
     const issue = parts.length === 5 && item(parts[4]);
     if (!allow && issue && sent.some((f) => f.key === 'state_reason' && !['completed', 'reopened'].includes(f.value))) return REMOVAL;
     const body = sent.filter((f) => f.key === 'body').map((f) => f.value);
-    if (issue && (input || body.length) && heldEdit({ refs: itemRef, ...text(body) }) && !allow) return BODY;
+    if (issue && (bodyUnread || body.length || bodyFiles.length) && heldEdit({ refs: itemRef, ...text(body) }) && !allow) return BODY;
     // A new issue's labels may be in a body the guard cannot read, which may name an owner's label or the ready label: refused as an owner's
     // label is. Closing an issue a session just filed removes nothing of the owner's, so the removals above still pass for it.
     if ((parts.length === 4 || issue || parts[5] === 'labels') && (labelsUnread || ownerLabel(sent.map((f) => f.value)))) return LABEL;

@@ -10,7 +10,7 @@ import { hookConfig } from '../../core/hook-config.mts';
 import { type Guarded, ownerSetting, readyClass } from '../../core/config.mts';
 import { logReady, readyDecision, type ReadyTarget } from '../../core/ready-label.mts';
 import { logBodyEdit, logRemoval } from '../../core/removal-log.mts';
-import { type Edited, readEdits } from './body-edit.mts';
+import { type Edited, type Old, readEdits } from './body-edit.mts';
 import { actionOf, type ActionEntry, logActions } from './action-log.mts';
 import { OPERATIONS } from '../../providers/call.mts';
 import { optionValues, ownerLabel, ownerLabels, ownersRead, readyLabel, riskLabelIn } from '../../core/guard-calls.mts';
@@ -107,8 +107,12 @@ const SAFE = new Set(['cat', 'tee', 'gh', 'git', 'jq', 'node', 'python', 'python
   'perl', 'awk', 'sed', 'sort', 'uniq', 'cut', 'tr', 'rg', 'cmp', 'curl', 'ln', 'stat', 'file', 'basename', 'dirname', 'realpath', 'readlink', 'pwd', 'mktemp', 'date', 'sleep', 'seq', 'shasum', '[', '[[', ':', 'for', 'done', 'fi', 'export', 'set', 'unset', 'wait', 'exit', 'break', 'continue', 'return', 'shift', 'local',
   'sha256sum', 'base64', 'od', 'ps', 'which', 'type', 'tar', 'tsc', 'actionlint', 'orca', 'npx', 'pnpm', 'npm', 'uv', 'uvx',
   'ruby', 'claude', 'find', 'uptime', 'pgrep', 'kill', 'ruff', 'typos']);
-// A program by a path the line itself does not write: an installed one, as venv/bin/python.
-const INSTALLED = /(?:^|\/)\.?bin\/[^/]+$/;
+// A program by a path that names an installed one: below a bin folder named from the root, or a project's own packages or Python. Not one the
+// command itself may have put there: with a redirection, or a copy, move or link that names it, a bin folder or what the shell fills in.
+const INSTALLED = /^(?:\/|~\/)(?:[^/]+\/)*\.?bin\/[^/]+$|(?:^|\/)(?:node_modules\/\.bin\/[^/]+|\.?venv\/bin\/python[\d.]*)$/;
+const PLACES = new Set(['cp', 'ln', 'mv']);
+const installed = (path: string, before: string[][]) => INSTALLED.test(path) && !redirects.includes(path)
+  && !before.some((c) => c.some((w) => PLACES.has(program(w))) && c.some((w) => program(w) === program(path) || /(?:^|\/)\.?bin\/?$/.test(w) || filled(w)));
 // An assignment that chooses which program a name runs, how a shell splits a word or what a program loads or runs beside its work.
 const STEERS = /^(?:(?:f|cd|module_)?path|IFS|ENV|HOME|ZDOTDIR|PS4|PROMPT_COMMAND|XDG_\w*|BASH_\w*|LD_\w*|DYLD_\w*|GIT_\w*|NODE_\w*|PYTHON\w*|PERL\w*|AWK\w*|LESS\w*|\w*(?:SHELL|PAGER|EDITOR|VISUAL|BROWSER|OPTS|OPTIONS))\+?=/i;
 // How a shell reads a redirection: what may stand before its < or > (descriptor digits, {name}, the & of &>), whether & before >
@@ -317,10 +321,10 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
       const run = unwrap(words);
       const lead = typeof run === 'string' ? words : words.slice(0, words.length - run.filter((w) => w !== RUN_FILL).length);
       const head = typeof run === 'string' ? '' : run[0] ?? '';
-      if (lead.some((w) => w.startsWith('-')) || words.some((w) => STEERS.test(w)) || (head.includes('/') && (!INSTALLED.test(head) || redirects.includes(head))) || typeof run === 'string' || !(SAFE.has(program(head)) || (!head && lead.length))) code = true;
+      if (lead.some((w) => w.startsWith('-')) || words.some((w) => STEERS.test(w)) || (head.includes('/') && !installed(head, out)) || typeof run === 'string' || !(SAFE.has(program(head)) || (!head && lead.length))) code = true;
       if (typeof run !== 'string') {
         const sub = run.findIndex((w, k) => k > 0 && !w.startsWith('-') && !GIT_VALUES.has(run[k - 1]!));
-        if (program(head) === 'git' && run.slice(0, sub < 0 ? undefined : sub).some((w) => w === '-c' || w.startsWith('--config-env'))) code = true;
+        if (program(head) === 'git' && run.slice(0, sub < 0 ? undefined : sub).some((w) => w.startsWith('-c') || w.startsWith('--config-env'))) code = true;
         if (program(head) === 'find' && run.some((w) => /^-(?:exec|ok)/.test(w))) code = true;
         if (['npx', 'pnpm', 'npm', 'uv', 'uvx'].includes(program(head)) && run.some((w) => SHELLS.has(program(w)) || /^(?:-c|--call|--shell-mode)/.test(w))) code = true;
       }
@@ -652,11 +656,11 @@ function guarded(words: string[], depth: number): string[][] {
     }
     // node and its like run the first script file; a bare cedarloom after it, as in an organization or repository name, is an argument, unless
     // that file is a package runner's own.
-    const script = npmLike || ['npx', 'pnpm', 'yarn', 'bunx'].includes(name) ? -1 : rest.findIndex((w, k) => k > 0 && /\.[cm]?[jt]s$/.test(w) && !rest[k - 1]!.startsWith('-'));
+    const script = npmLike || ['npx', 'pnpm', 'yarn', 'bunx'].includes(name) ? -1 : rest.findIndex((w, k) => k > 0 && /^[^-].*\.[cm]?[jt]s$/.test(w) && !rest[k - 1]!.startsWith('-'));
     const runner = /^(?:p?np[mx]|yarn|bunx?|corepack|tsx)\b/.test(program(rest[script] ?? ''));
     for (let k = 1; k < rest.length; k++) {
       const w = rest[k]!;
-      if (script > 0 && k > script && !runner && program(w) === 'cedarloom') continue;
+      if (script > 0 && k > script && !runner && w.toLowerCase() === 'cedarloom') continue;
       // A word that names a call script (CALL_FILES) hides neither the script the runner runs nor a cedarloom command (node --title call.mts <call.mts>
       // ..., node --import <call.mts> cedarloom.mts merge): each reading is judged.
       if (CALL_FILES.includes(program(w))) out.push(rest.slice(k));
@@ -918,7 +922,7 @@ const WITHIN = /^[\w./:@][^$`]*(?:\$(?:\w+|\{\w+\})[^$`]*)+$/;
 const namedWrite = (args: string[]) => (args.includes('graphql') || args.some((w) => REPLY.test(shown(w)))) && args.every((w) => !w.includes(SPLIT) || REPLY.test(shown(w)) || (/^(?!query=)\w+=/.test(w) && WITHIN.test(shown(w))));
 const GH_WRITES = /^-(?:i*[XfF]|-(?:method|field|raw-field|input))/;
 // curl's options that send a method, a body, a file or a request the guard does not see, also bundled after switches.
-const CURL_WRITES = /^(?:-[A-Za-z]*[XdFTK]|--(?:req|data|json|form|upload|config|url-query|next|variable|expand))/;
+const CURL_WRITES = /^(?:-[A-Za-z0-9#]*[XdFTK]|--(?:req|data|json|form|upload|config|url-query|next|variable|expand))/;
 
 // The judge of each program the guard reads, by its name: the category of a call's words after the program, or null. command: the
 // whole tool command, read for GraphQL mutations so a query in a here-document counts too; allow: whether actions.removals passes the
@@ -975,20 +979,21 @@ async function refusal(command: string, ...[allow, consent, ready, read, env = p
   const found = [];
   // Agents give a hook 30 seconds or more, and one lookup may take 10.
   const until = Date.now() + 15_000;
+  const olds = new Map<string, Old>();
   for (const text of known(command, env)) {
-    const one = await textRefusal(text, allow, consent, ready, read, env, cwd, until);
+    const one = await textRefusal(text, allow, consent, ready, read, env, cwd, until, olds);
     if (one.reason) return one;
     found.push(one);
   }
-  const edited = new Map(found.flatMap((f) => f.edited ?? []).map((e) => [JSON.stringify(e), e]));
-  return { reason: null, removals: [...new Set(found.flatMap((f) => f.removals))], readied: found.flatMap((f) => f.readied), edited: [...edited.values()] };
+  const once = <T,>(things: T[]) => [...new Map(things.map((t) => [JSON.stringify(t), t])).values()];
+  return { reason: null, removals: once(found.flatMap((f) => f.removals)), readied: once(found.flatMap((f) => f.readied)), edited: once(found.flatMap((f) => f.edited ?? [])) };
 }
 type Tail<F extends (first: string, ...rest: never[]) => unknown> = Parameters<F> extends [string, ...infer R] ? R : never;
 
 // The refusal for one text of a tool command, or null, and each removal it lets through because allow passes its action (guard-names.mts RELAXED;
 // actions.<action> in every watched repository, core/config.mts hookSettings). consent: whether the owner consented to the command's
-// removal. read: gets the command's calls, for the action log. until: when the lookups of old texts end.
-async function textRefusal(command: string, allow: (action: Guarded, thing?: string | null) => boolean, consent: (calls: string[][]) => Promise<boolean>, ready: (words: string[]) => ReturnType<typeof readyDecision>, read: string[][], env: NodeJS.ProcessEnv = process.env, cwd = '.', until = Infinity) {
+// removal. read: gets the command's calls, for the action log. until: when the lookups of old texts end; olds: those read.
+async function textRefusal(command: string, allow: (action: Guarded, thing?: string | null) => boolean, consent: (calls: string[][]) => Promise<boolean>, ready: (words: string[]) => ReturnType<typeof readyDecision>, read: string[][], env: NodeJS.ProcessEnv = process.env, cwd = '.', until = Infinity, olds = new Map<string, Old>()) {
   const removals = new Set<string>();
   // The calls that edit an issue's or a pull request's text, each with its edits (heldEdit).
   const edits: { words: string[]; held: BodyEdit[] }[] = [];
@@ -1051,7 +1056,7 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
   // Last, as it asks GitHub for each item's old text.
   const edited = new Map<string, Edited>();
   for (const { words, held } of edits) {
-    const read = await readEdits(held, { command, calls, written, reads, cwd, until });
+    const read = readEdits(held, { command, calls, reads, cwd, olds, until });
     if (read) for (const e of read) edited.set(JSON.stringify(e), e);
     else if (allow('removals')) removals.add(logged(words));
     else return { reason: `CedarLoom guard refused ${BODY}: \`${shown(words.join(' ')).slice(0, 120)}\`. ${NEXT[BODY]}`, removals: [], readied: [] };

@@ -1,57 +1,74 @@
 // Reads the edits of a GitHub issue's or pull request's text a command makes: the new text from the call, the old one from GitHub, which keeps
 // it. The guard logs what changes; an issue edit whose texts this cannot read, and one that names a lower risk class, stays refused.
-import { readFileSync, statSync } from 'node:fs';
-import { isAbsolute, resolve } from 'node:path';
+import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { removalOkFor } from '../../core/config.mts';
 import { ownersRead } from '../../core/guard-calls.mts';
 import { type BodyEdit, fill, program } from '../../core/guard-names.mts';
 import { bodyChange } from '../../core/removal-log.mts';
 import { runGh } from './github.mts';
+import { readShell } from './read-shell.mts';
 import { ghReadyRefs } from './ready.mts';
 
-// The command an edit stands in: its text, its calls, the targets its redirects write, whether a call only reads, its folder, and until when to look
-// old texts up: a later item counts as unread.
-export type Shell = { command: string; calls: string[][]; written: string[]; reads: (words: string[]) => boolean; cwd: string; until: number };
+// The command an edit stands in: its text, its calls, whether a call only reads, its folder, the old texts read for it so far, and until when to
+// look more up: a later item counts as unread.
+type Shell = { command: string; calls: string[][]; reads: (words: string[]) => boolean; cwd: string; olds: Map<string, Old>; until: number };
 export type Edited = { repo: string; n: string; change: string };
-type Old = { labels: { name: string }[]; body: string };
+export type Old = { labels: { name: string }[]; body: string };
 
 // The rows of a here-document as the shell gives them: a quoted delimiter's as written, an unquoted one's where it fills in nothing.
-const rows = (quote: string, body: string) => (quote || !/[$`\\]/.test(body) ? body : null);
-// "$(cat <<'EOF' ...)" as a call's word, and cat > <file> <<'EOF' ... as a call.
+const rows = (quoted: boolean, body: string) => (quoted || !/[$`\\]/.test(body) ? body : null);
+// "$(cat <<'EOF' ...)" as a call's word.
 const WORD_DOC = /^\$\(\s*cat\s*<<(['"]?)([\w.-]+)\1[ \t]*\n([\s\S]*?)\n\2\s*\)$/;
-const FILE_DOC = /(?:^|[\n;&|])[ \t]*cat[ \t]*>[ \t]*(["']?)([^\s"'<>]+)\1[ \t]*<<(["']?)([\w.-]+)\3[^\n]*\n([\s\S]*?)\n\4[ \t]*(?=\n|$)/g;
-// The programs besides the readers that may stand beside an edit from a file: they write no file its text comes from.
-const BESIDE = new Set(['gh', 'curl', 'cd']);
+// Whether a call beside an edit from a file writes no file: a gh call that downloads and checks out nothing, or a curl call that saves nothing.
+const CURL_SAVES = /^(?:-[A-Za-z0-9#]*[oOJDcK]|--(?:output|remote|dump|cookie-jar|trace|config|stderr|libcurl|etag-save|hsts|alt-svc))/;
+const GH_KEEPS = new Set(['issue', 'pr', 'label', 'search', 'api', 'run']);
+const savesNone = ([first = '', sub = '', verb = '', ...rest]: string[]) => (program(first) === 'gh' && GH_KEEPS.has(sub) && !['checkout', 'develop', 'download'].includes(verb))
+  || (program(first) === 'curl' && ![sub, verb, ...rest].some((w) => CURL_SAVES.test(w)));
 
 // The text a call's word gives, or null where the shell fills it in in a form this does not read.
 function worded(word: string, shell: Shell): string | null {
   if (!fill(word) || (shell.command.includes(`'${word}'`) && shell.command.split(word).length === shell.command.split(`'${word}'`).length)) return word;
-  const [, quote = '', , body] = WORD_DOC.exec(word) ?? [];
-  if (body !== undefined) return rows(quote, body);
+  const [, quote = '', delimiter = '', body] = WORD_DOC.exec(word) ?? [];
+  if (body !== undefined) return body.split('\n').includes(delimiter) ? null : rows(quote !== '', body);
   const file = /^\$\(\s*cat\s+(["']?)([^\s"'$`<>|;&()]+)\1\s*\)$/.exec(word)?.[2];
   return file === undefined ? null : filed(file, shell);
 }
 
-// The text a file holds when the edit reads it, or null where this cannot tell: the rows the command itself puts in it, else what it
-// holds now where nothing else in the command may write it.
-function filed(path: string, { command, calls, written, reads, cwd }: Shell): string | null {
+// The same file has the same place: its real folder and its name, or the file itself where a link leads to it.
+function places(path: string): string[] {
+  const found = [resolve(path)];
+  try { found.push(join(realpathSync(dirname(path)), basename(path)).toLowerCase()); } catch { /* no such folder yet */ }
+  try { const { dev, ino } = statSync(path); found.push(`${dev}:${ino}`); } catch { /* no such file yet */ }
+  return found;
+}
+
+// The text a file holds when the edit reads it, or null where this cannot tell: the rows the command itself surely put in it before with
+// cat > <file> <<'EOF', else what it holds now where nothing in the command may write it.
+function filed(path: string, { command, calls, reads, cwd }: Shell): string | null {
+  const statements = readShell(command)?.statements;
+  if (!statements || path === '-' || /[$`~*?]/.test(path) || !calls.every((c) => !c.length || reads(c) || savesNone(c))) return null;
   // A relative path counts from the folder of the one cd the command starts with; after any other it is unread.
-  const moves = new Set(calls.filter((c) => program(c[0] ?? '') === 'cd').map((c) => c.slice(1).join(' ')));
-  const [to = '.'] = moves;
-  const known = !moves.size || (moves.size === 1 && program(calls[0]?.[0] ?? '') === 'cd' && /^[^-$`~*?][^$`~*?]*$/.test(to));
-  if (path === '-' || /[$`~*?]/.test(path) || (!isAbsolute(path) && !known)) return null;
-  const at = known ? resolve(cwd, to) : cwd;
-  const same = (other: string) => resolve(at, other) === resolve(at, path);
-  if (!calls.every((c) => !c.length || reads(c) || BESIDE.has(program(c[0] ?? '')))) return null;
-  const docs = [...command.matchAll(FILE_DOC)].filter((m) => same(m[2]!));
-  if (docs.length) return docs.length === 1 && new Set(written.filter(same)).size === 1 ? rows(docs[0]![3]!, docs[0]![5]!) : null;
-  return written.some(same) || !statSync(resolve(at, path)).isFile() ? null : readFileSync(resolve(at, path), 'utf8');
+  const moves = statements.filter((s) => ['cd', 'pushd', 'popd'].includes(s.words[0] ?? ''));
+  const to = moves[0]?.words[1] ?? '';
+  const moved = moves.length === 1 && moves[0] === statements[0] && moves[0]!.words.length === 2 && /^[^-$`~*?][^$`~*?]*$/.test(to) && statements.slice(1).every((s) => s.before.has(0)) && statSync(resolve(cwd, to)).isDirectory();
+  const at = (p: string | null) => (p !== null && !/[$`~*?]/.test(p) && (isAbsolute(p) || !moves.length || moved) ? resolve(cwd, moved ? to : '', p) : null);
+  const file = at(path);
+  const written = statements.flatMap((s, n) => s.redirects.filter((r) => r.op.includes('>') && r.to !== '/dev/null' && !(r.op === '>&' && /^(?:\d+|-)$/.test(r.to ?? ''))).map((r) => ({ s, n, op: r.op, to: at(r.to) })));
+  if (file === null || written.some((w) => w.to === null)) return null;
+  const own = places(file);
+  const here = written.filter((w) => places(w.to!).some((p) => own.includes(p)));
+  if (!here.length) return statSync(file).isFile() ? readFileSync(file, 'utf8') : null;
+  const [{ s, n, op }] = here as [(typeof here)[0]];
+  const doc = s.redirects.find((r) => r.doc)?.doc;
+  const after = statements.every((o) => o === s || o.before.has(n) || !o.words.some((w) => w?.includes(basename(file)) ?? ['gh', 'curl'].includes(o.words[0] ?? '')));
+  return here.length === 1 && op === '>' && doc && !doc.strip && s.words.length === 1 && s.words[0] === 'cat' && s.redirects.length === 2 && after ? rows(doc.quoted, doc.body) : null;
 }
 
 // The issues and pull requests a call's edits change and how, or null where one of an issue stays refused; a pull request's text is the
 // session's own, so an edit of it always passes. Every shell reading gives an edit again: an item is read once.
-export async function readEdits(edits: BodyEdit[], shell: Shell): Promise<Edited[] | null> {
-  const olds = new Map<string, Old>();
+export function readEdits(edits: BodyEdit[], shell: Shell): Edited[] | null {
+  const { olds } = shell;
   const out: Edited[] = [];
   for (const { pull = false, refs, texts = [], files = [], exact = [] } of edits) {
     let text: string | null = null;

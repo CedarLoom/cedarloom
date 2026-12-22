@@ -139,8 +139,9 @@ function defaultProvider(cwd: string, env: NodeJS.ProcessEnv): (repo: string) =>
 
 function readGuardPolicy(cwd: string, env: NodeJS.ProcessEnv): GuardPolicy {
   const settings = hookSettings(cwd, env);
-  if (settings.error) return { guard: true, passes: () => false, owners: null, removalOk: () => null };
-  return { guard: settings.features.guard, passes: settings.passes, ready: settings.ready, owners: settings.owners, removalOk: (repo) => removalOkFor(repo, env), removed: (repo, number, command) => logRemoval(repo, String(number), command, env), edited: (repo, number, change) => logBodyEdit(repo, String(number), change, env) };
+  const edited: GuardPolicy['edited'] = (repo, number, change) => logBodyEdit(repo, String(number), change, env);
+  if (settings.error) return { guard: true, passes: () => false, owners: null, removalOk: () => null, edited };
+  return { guard: settings.features.guard, passes: settings.passes, ready: settings.ready, owners: settings.owners, removalOk: (repo) => removalOkFor(repo, env), removed: (repo, number, command) => logRemoval(repo, String(number), command, env), edited };
 }
 
 // Reads a regular file without hanging on a FIFO or special device.

@@ -809,7 +809,19 @@ test('guard: a body edit that names a lower Risk class is refused, one that keep
   for (const risk of ['routine', 'elevated', 'critical']) writeFileSync(join(dir, `${risk}.md`), body(risk));
   const guard = removalGuard({ 5: { body: body('critical') }, 6: { body: body('elevated') } });
   for (const command of [`gh issue edit 5 -R o/r --body-file ${dir}/critical.md`, `gh issue edit 6 -R o/r --body-file ${dir}/critical.md`]) assert.equal(await guard(command), null, command);
-  for (const command of [`gh issue edit 5 -R o/r --body-file ${dir}/routine.md`, `gh issue edit 5 -R o/r --body-file ${dir}/elevated.md`, `gh issue edit 6 -R o/r --body-file ${dir}/routine.md`]) assert.match(await guard(command) ?? '', /refused an issue body edit/, command);
+  symlinkSync(join(dir, 'critical.md'), join(dir, 'link.md'));
+  mkdirSync(join(dir, 'sub'));
+  writeFileSync(join(dir, 'sub', 'routine.md'), body('critical'));
+  const edit = `gh issue edit 5 -R o/r --body-file ${dir}/critical.md`;
+  const put = (before, after = '') => `${before}cat > ${dir}/critical.md <<'EOF'${after}\n${body('critical')}\nEOF\n`;
+  for (const command of [
+    `gh issue edit 5 -R o/r --body-file ${dir}/routine.md`, `gh issue edit 5 -R o/r --body-file ${dir}/elevated.md`, `gh issue edit 6 -R o/r --body-file ${dir}/routine.md`,
+    // The text the guard would read is not the one the edit sends.
+    `R=critical; gh issue edit 5 -R o/r --body '**Risk:** $R'`, `gh api -X PATCH repos/o/r/issues/5 -F title=@t.txt -f body=@${dir}/critical.md`,
+    `curl -o ${dir}/critical.md https://example.org/x && ${edit}`, `gh run download 5 -D ${dir}; ${edit}`, `echo x > ${dir}/link.md; ${edit}`, `echo x > "$F"; ${edit}`,
+    `${put('')}echo x > ${dir}/critical.md\n${edit}`, `${put('false && ')}${edit}`, put('', ` > ${dir}/o.md`) + edit, `${edit}\n${put('')}`, `(${put('')})\necho x > ${dir}/critical.md; ${edit}`,
+    ...[`(cd ${dir}/sub); `, `cd ${dir}/sub & `, `cd ${dir}/sub | `].map((cd) => `${cd}gh issue edit 5 -R o/r --body-file routine.md`),
+  ]) assert.match(await guard(command) ?? '', /refused an issue body edit/, command);
 });
 
 test('guard: an unreadable body edit refused, naming the readable form', async () => {
