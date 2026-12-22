@@ -685,7 +685,9 @@ test('cli: config compare finds a Codex install from a branch checkout with untr
   // Codex's cache holds this repository's plugin, whose hooks/codex.json has more hooks than the one trusted below.
   mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom'), { recursive: true });
   // A copy, as Codex installs it: Codex loads no linked version folder.
-  cpSync(join(PLUGINS, 'cedarloom'), join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.9.0'), { recursive: true });
+  const plugin = join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.9.0');
+  cpSync(join(PLUGINS, 'cedarloom'), plugin, { recursive: true });
+  linkBundled(plugin);
   writeFileSync(join(codex, 'config.toml'), [
     '[marketplaces.cedarloom]', 'source_type = "local"', 'source = "/src/cedarloom"', '',
     '[plugins."cedarloom@cedarloom"]', 'enabled = true', '',

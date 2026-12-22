@@ -599,11 +599,15 @@ function pluginAt(source: string, version: string, dir: string): { folder: strin
   if (!release) {
     const writer = join(checkout, '.github', 'scripts', 'agent-files.mjs');
     if (!existsSync(writer)) throw new Error(`${version} has no .github/scripts/agent-files.mjs to write its host files`);
-    // It reads front matter with yaml, which the checkout has not installed: it gets the folder this plugin loads yaml from.
+    // It reads front matter with yaml, which the checkout has not installed: it gets the npm packages of the folder this plugin loads
+    // yaml from. The packages of CedarLoom that its plugin imports are its own.
     const yaml = fileURLToPath(import.meta.resolve('yaml'));
     const at = yaml.lastIndexOf(`${sep}node_modules${sep}`);
     if (at < 0) throw new Error(`${version}: yaml, which its agent-files.mjs reads, is in no node_modules folder of this plugin (${yaml})`);
-    symlinkSync(yaml.slice(0, at + `${sep}node_modules`.length), join(checkout, 'node_modules'));
+    const from = yaml.slice(0, at + `${sep}node_modules`.length), to = join(checkout, 'node_modules'), own = join(checkout, 'packages');
+    mkdirSync(join(to, '@cedarloom'), { recursive: true });
+    for (const name of readdirSync(from)) if (name !== '@cedarloom') symlinkSync(join(from, name), join(to, name));
+    if (existsSync(own)) for (const name of readdirSync(own)) symlinkSync(join(own, name), join(to, '@cedarloom', name));
     try {
       execFileSync(process.execPath, [writer], { cwd: checkout, env: { PATH: process.env['PATH'] ?? '' }, stdio: ['ignore', 'ignore', 'pipe'], timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true });
     } catch (e) {

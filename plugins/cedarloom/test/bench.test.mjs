@@ -88,7 +88,11 @@ function cedarloom() {
   mkdirSync(join(plugin, 'lib'), { recursive: true });
   mkdirSync(join(plugin, 'hooks'));
   writeFileSync(join(plugin, 'hooks', 'claude-code.json'), JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/lib/config.mts', '.', '--hook'] }] }] } }));
-  writeFileSync(join(plugin, 'lib', 'config.mts'), 'process.stdout.write(\'{"features":{"rules":true}}\');\n');
+  // The loader imports a package of the version itself, which this plugin's own @cedarloom/hosts does not have.
+  mkdirSync(join(source, 'packages', 'hosts'), { recursive: true });
+  writeFileSync(join(source, 'packages', 'hosts', 'package.json'), '{"name":"@cedarloom/hosts","type":"module","exports":{"./rules":"./rules.mts"}}\n');
+  writeFileSync(join(source, 'packages', 'hosts', 'rules.mts'), 'export const rules = true;\n');
+  writeFileSync(join(plugin, 'lib', 'config.mts'), 'import { rules } from \'@cedarloom/hosts/rules\';\nprocess.stdout.write(JSON.stringify({ features: { rules } }));\n');
   for (const version of ['one', 'two']) {
     writeFileSync(join(plugin, 'VERSION'), version);
     writeFileSync(join(plugin, '.claude-plugin', 'plugin.json'), `{"name":"cedarloom","version":"${version === 'one' ? '1.0.0' : '2.0.0'}"}\n`);
