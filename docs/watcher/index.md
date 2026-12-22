@@ -18,7 +18,7 @@ The watcher polls every 3 minutes, sooner after a change on a pull request it ha
 1. A red default branch gets a fix flow run ([Red default branch](follow-ups.md#red-default-branch)).
 2. A security alert gets a fix, by a flow run, or an issue for you ([Security alerts](scheduled.md#security-alerts)).
 3. An open pull request with a failed check, a merge conflict or a trusted request for changes gets a follow-up worker on its branch ([Follow-ups](follow-ups.md#follow-ups)).
-4. An issue you mark ready gets a [flow run](#flow-runs) of `builtin/plain`, or `builtin/build` for critical work, or of the template another `flow.select` rule picks, where the default trigger `build` is on, as it is unless you switch it off ([Ready issues](start-order.md#ready-issues)), and one you label `cl:shape` a flow run of `builtin/shape`, where `shape` is on ([Flow runs](#flow-runs)).
+4. An issue you mark ready gets a [flow run](#flow-runs) of `builtin/plain` at every risk class, or of the template another `flow.select` rule picks, where the default trigger `build` is on, as it is unless you switch it off ([Ready issues](start-order.md#ready-issues)), and one you label `cl:shape` a flow run of `builtin/shape`, where `shape` is on ([Flow runs](#flow-runs)).
 5. An audit that the default trigger `maintain` or `backlog` starts runs at its time ([Maintain and backlog runs](scheduled.md#maintain-and-backlog-runs)).
 6. Once nothing else waits, usage room that the next 7-day reset would discard goes to a bench run or a scoring batch, where `bench.auto` with `features.bench` or `scoring.auto` with `features.judge` is on ([Leftover runs](scheduled.md#leftover-runs)).
 

@@ -1347,10 +1347,10 @@ function issuesOf(repo: string, numbers: number[]): { name: string; found: Map<n
 }
 
 // The configurations of a new suite, in the full harness: on each agent that runs a worker in workerPermissionMode, the build role's
-// first candidate there without a size (models.build.candidates), in the role's order.
+// first candidate there without a size (models.build.routine), in the role's order.
 function buildConfigurations(env: Env): Configuration[] {
   const config = resolveConfig({ env });
-  const candidates = config.models.build.candidates.filter((m) => runs(m.agent, config.workerPermissionMode));
+  const candidates = config.models.levels.build.routine.candidates.filter((m) => runs(m.agent, config.workerPermissionMode));
   if (!candidates.length) throw new Error(`the build role names no candidate whose agent runs a worker in workerPermissionMode ${config.workerPermissionMode}: write the suite file by hand`);
   return candidates.filter((m, i) => candidates.findIndex((o) => o.agent === m.agent) === i).map((m) => ({ agent: m.agent, model: m.model, ...(m.effort === undefined ? {} : { effort: m.effort }), variant: 'full' }));
 }
