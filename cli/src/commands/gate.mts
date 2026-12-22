@@ -1,0 +1,38 @@
+// cedarloom gate: resolves a task's open owner gate.
+import { ISSUE, scan, Usage } from '../arguments.mts';
+import { command } from '../command.mts';
+import { watcher } from '../plugin.mts';
+import { wake } from '../wake.mts';
+
+// Resolves a task's open owner gate through the watcher's gate command and wakes the watcher, so its next poll merges an approved
+// pull request, or goes on with the flow run whose gate it was (run and gate, no pr). A refusal exits 2.
+function gate(args: string[], json: boolean) {
+  let out: { task: string; pr?: number; run?: string; gate?: string; head: string; decision: string };
+  try {
+    out = watcher('gate', ...args);
+  } catch (e) {
+    console.error((e as Error).message.trim());
+    process.exitCode = 2;
+    return;
+  }
+  console.log(json ? JSON.stringify(out) : `${out.task}: ${out.run === undefined ? `owner gate of #${out.pr}` : `gate ${out.gate} of flow run ${out.run}`} ${out.decision} at ${out.head}`);
+  wake(json ? console.error : console.log);
+}
+
+// gate: approve or reject, the task, then --head, --reason and --json, each once.
+function gateArgs(argv: string[]): Gate {
+  const [verb = '', task = '', ...flags] = argv, usage = 'gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>] [--json]';
+  if (!['approve', 'reject'].includes(verb) || !ISSUE.test(task)) throw new Usage(usage);
+  const s = scan(flags, { head: { value: 'text' }, reason: { value: 'text' }, json: {} }, usage);
+  return { name: 'gate', args: [verb, task, ...s.forwarded(['json'], true)], ...(s.has('json') ? { json: true as const } : {}) };
+}
+
+type Gate = { name: 'gate'; args: string[]; json?: true };
+export default command({
+  help: { order: 110, text: `  gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>] [--json]
+                                   resolve the open owner gate of a task's pull request at its current head; refused when a
+                                   worker of the task ran without a sandbox` },
+  parse: gateArgs,
+  run(c) { gate(c.args, c.json === true); },
+  action: (c) => ({ command: `gate ${c.args[0] ?? ''}`, target: c.args[1] ?? '' }),
+});

@@ -1,0 +1,65 @@
+// The repositories the watcher works in, from the user config and the host.
+import { REPO } from './arguments.mts';
+import { enabledOf, entryNames, host, hostEach, type Resolved } from './plugin.mts';
+import { type PolledPulls } from './polled-pulls.mts';
+import { same, warn } from './values.mts';
+
+// A repository an owner owns, as the repository provider lists it.
+export type Listed = { nameWithOwner: string; isArchived: boolean; isFork: boolean; viewerPermission: string | null };
+export const ownerRepositories = (owner: string) => host<Listed[]>('repository', 'ownerRepositories', null, owner);
+
+export const PUSH = ['ADMIN', 'MAINTAIN', 'WRITE'];
+// Whether the watcher polls r: a repository with a watch entry, else one of a watch.owners login it would list (watchable in the
+// plugin's packages/watcher/src/watch.mts): not archived or a fork, one it can push to, switched on.
+export const watched = (cfg: Resolved, r: Listed) => entryNames(cfg).some((k) => same(k, r.nameWithOwner))
+  || (Object.keys(cfg.watch.owners).some((o) => same(o, r.nameWithOwner.split('/')[0] ?? '')) && !r.isArchived && !r.isFork
+    && PUSH.includes(r.viewerPermission ?? '') && enabledOf(cfg, r.nameWithOwner));
+// The watched repositories: those with a watch entry, and each switched-on watch.owners login's own ones, not archived or forks, that
+// it can push to; of them those switched on. When polled holds a fresh discovery entry in pulls.json for a switched-on owner, all of
+// that owner's entries in pulls.json stand for its listing without calling the host, so any stale repository among them still reads live.
+export async function watchedRepos(cfg: Resolved, polled?: PolledPulls | null): Promise<string[]> {
+  const { watch } = cfg;
+  const all = new Map<string, string>();
+  const owners = Object.keys(watch.owners).filter((o) => watch.owners[o]?.enabled !== false);
+  const uncached: string[] = [];
+  const cachedByOwner = new Map<string, string[]>();
+  for (const owner of owners) {
+    if (polled?.owners.has(owner.toLowerCase())) cachedByOwner.set(owner, polled.known.filter((r) => same(r.split('/')[0] ?? '', owner) && enabledOf(cfg, r)));
+    else uncached.push(owner);
+  }
+  // Each uncached owner's listing at once; one not listed is left out.
+  const listed = new Map<string, Listed[]>();
+  await Promise.all(uncached.map(async (owner) => {
+    try { listed.set(owner, await ownerRepositories(owner)); } catch (e) { warn(`${owner}: repositories not listed: ${(e as Error).message}`); }
+  }));
+  for (const owner of owners) {
+    const fromFile = cachedByOwner.get(owner);
+    if (fromFile) {
+      for (const repo of fromFile) all.set(repo.toLowerCase(), repo);
+      continue;
+    }
+    for (const r of listed.get(owner) ?? []) {
+      if (REPO.test(r.nameWithOwner) && same(r.nameWithOwner.split('/')[0] ?? '', owner) && watched(cfg, r)) all.set(r.nameWithOwner.toLowerCase(), r.nameWithOwner);
+    }
+  }
+  for (const repo of entryNames(cfg)) all.set(repo.toLowerCase(), repo);
+  return [...all.values()];
+}
+
+// The cedarloom.json of each repository's default branch, as the watcher reads it: null where it has none or the repository has no
+// commits; an Error where it is not read, or the host gives no whole text of it.
+export async function cedarloomFiles(repos: string[]): Promise<Map<string, string | null | Error>> {
+  const read = await hostEach<{ files: (string | null | false)[] } | null>('repository', 'defaultBranch', repos.map((repo) => ({ repo, args: [repo, ['cedarloom.json']] })));
+  return new Map(repos.map((repo, i) => {
+    const branch = read[i];
+    if (branch instanceof Error || branch === undefined) return [repo, new Error(`${repo}: cedarloom.json not read: ${branch?.message ?? 'no answer'}`)];
+    const file = branch?.files[0] ?? null;
+    return [repo, file === false ? new Error(`${repo}: cedarloom.json not read: no text file, or one the host cuts`) : file];
+  }));
+}
+// One repository's cedarloom.json (cedarloomFiles), its failure thrown.
+export async function cedarloomFile(repo: string): Promise<string | null> {
+  const file = (await cedarloomFiles([repo])).get(repo) ?? null;
+  if (file instanceof Error) throw file;
+  return file;
+}

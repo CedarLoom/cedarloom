@@ -1,0 +1,85 @@
+// cedarloom bench: runs and compares the bench suites. The plugin's bench prints its progress as it goes.
+import { ISSUE, scan, type Spec, Usage } from '../arguments.mts';
+import { command } from '../command.mts';
+import { forward } from '../forward.mts';
+import { pluginScript } from '../plugin.mts';
+
+// bench's arguments: init; run [<suite>] [--task <t>]... [--config <c>]... [--grade <g>] [--effort <e>[,<e>]...] [--mode <m>] [--flow <f>] [--k <n>] [--split <split>] [--risk <class>] [--compare <version>] [--dry-run [--json]]; add or remove <owner/repo#n> [--suite <name>]
+// [--scope <scope>], add also [--dry-run] [--json]; list [--json]; suggest [--repo <owner/repo>] [--pick <n>]; report [<suite>]
+// [--since <t>]; clean; screen [<suite>]; rescore [<suite>] [--missing] [--scorer <name>]. bench.mts checks the suite, the split, the version and the option values.
+function bench(args: string[]): Bench {
+  const [sub, issue] = args, rest = args.slice(1);
+  const plain = { value: 'plain' } as const;
+  // The options of rest, each once, and at most max names.
+  const only = (spec: Spec, max = 0, usage = `bench ${sub}: not an argument here`) => { scan(rest, spec, usage, { max }); return { name: 'bench', args } as const; };
+  if (sub === 'add' || sub === 'remove') {
+    if (!issue || !ISSUE.test(issue)) throw new Usage(`not an issue as owner/repo#number: ${issue ?? '(none)'}`);
+    scan(args.slice(2), { suite: plain, scope: plain, ...(sub === 'add' ? { 'dry-run': {}, json: {} } : {}) }, `bench ${sub}: not an argument here`);
+    return { name: 'bench', args };
+  }
+  if ((sub === 'init' || sub === 'clean') && args.length === 1) return { name: 'bench', args };
+  if (sub === 'list') return only({ json: {} });
+  if (sub === 'suggest') return only({ repo: plain, pick: plain });
+  if (sub === 'rescore') return only({ missing: {}, scorer: plain }, 1, 'bench rescore: not an argument here; bench rescore [<suite>] [--missing] [--scorer checks|findings]');
+  if (sub === 'screen') return only({}, 1, 'bench screen: not an argument here; bench screen [<suite name or file>]');
+  if (sub === 'promote') return only({ json: {} }, 1, 'bench promote: not an argument here; bench promote [<suite name or file>] [--json]');
+  if (sub === 'report') return only({ since: plain, latest: {} }, 1, 'bench report: not an argument here; bench report [<suite>] [--since <number>m|h|d or a date] [--latest]');
+  if (sub !== 'run') throw new Usage('bench init, bench run [<suite>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade <grade>] [--effort <level>[,<level>]...] [--mode replay|flow] [--flow <template>] [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>] [--dry-run [--json]], bench add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], bench remove <owner/repo#n> [--suite <name>] [--scope user|project], bench list [--json], bench suggest [--repo <owner/repo>] [--pick <n>], bench rescore [<suite>] [--missing] [--scorer checks|findings], bench screen [<suite name or file>], bench promote [<suite name or file>] [--json], bench clean or bench report [<suite>] [--since <t>]');
+  // --task and --config repeat; every other option once.
+  const many = { value: 'plain', multiple: true } as const;
+  const s = scan(rest, { task: many, config: many, split: plain, risk: plain, compare: plain, grade: plain, effort: plain, mode: plain, flow: plain, k: plain, 'dry-run': {}, json: {} },
+    'bench run: not an argument here; --k takes 1 to 99, --task a task title or owner/repo#n, --config <agent>:<model>[:<effort>], --grade fast, standard or frontier', { max: 1 });
+  if (s.has('k') && !/^[1-9]\d?$/.test(s.one('k') ?? '')) throw new Usage('bench run: --k takes 1 to 99');
+  if (s.has('json') && !s.has('dry-run')) throw new Usage('bench run --json prints the plan: give --dry-run with it');
+  return { name: 'bench run', args: rest };
+}
+
+type Bench = { name: 'bench' | 'bench run'; args: string[] };
+export default command({
+  help: { order: 490, text: `  bench init                       write your default suite of this clone's repository: 12 tasks bench suggest --pick 12 picks, with
+                                   the build role's first candidate of each agent that runs a worker in workerPermissionMode; prints
+                                   the planned runs; refuses to replace one
+  bench run [<suite>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade fast|standard|frontier]
+            [--effort <level>[,<level>]...] [--mode replay|flow] [--flow <template>] [--k <n>] [--split dev|heldout|all]
+            [--risk routine|elevated|critical] [--compare <version>] [--dry-run [--json]]
+                                   run each task of a suite (a suite name, as bench list names it, or a suite file; the first of
+                                   bench.suites without one) in the split (dev), of one risk class with --risk, in each of its
+                                   configurations k times (bench.k), graded by its checks, and print a matrix of tasks by
+                                   configurations; --task runs only the named tasks (a title or owner/repo#n, any split, no --split), --config
+                                   runs these configurations instead of the suite's, --grade the grades rows of the suite's
+                                   agents, --effort each listed effort on each agent that takes it; --mode replay runs each as one
+                                   worker session, --mode flow as a flow run of --flow (builtin/build without it) through the flow
+                                   runner, without a forge; --dry-run prints the planned runs and starts
+                                   none, --json as JSON; --compare adds each Claude Code configuration pinned to a CedarLoom tag,
+                                   branch, commit or pull/<n>; needs features.bench; works with bench.auto off
+  bench add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json]
+                                   add a merged issue to a suite (default) as a task: its body, its Check: commands, its pull
+                                   request's base and merge commits and test files, its kind and size; user (the default): your suite folder, project: .cedarloom/bench;
+                                   --dry-run writes nothing; --json prints the suite file, the task and the reason bench suggest gives it
+  bench remove <owner/repo#n> [--suite <name>] [--scope user|project]
+                                   take a task out of a suite
+  bench list [--json]              the suites of your and this repository's suite folders, with their tasks; --json: each with its scope
+                                   and file
+  bench suggest [--repo <owner/repo>] [--pick <n>]
+                                   merged tasks of this clone's repository (or --repo) in the watcher's task log that bench add takes
+                                   and no suite holds, several tries and low task scores first, each with why; --pick n picks a set
+                                   of n, kinds and sizes in proportion; adds none
+  bench rescore [<suite>] [--missing] [--scorer checks|findings]
+                                   grade the suite's retained runs (bench.retainTrials) again by their checks and review, with no
+                                   worker run: where a scorer has no grade yet, and without --missing where its checks or review
+                                   changed since; a second call changes nothing; needs features.bench
+  bench screen [<suite name or file>]
+                                   list each task of the suite whose prompt does not state what its reference tests check; exits 1 with
+                                   one; reads the reference files in this clone
+  bench clean                      remove the kept trials (bench.retainTrials) last written more than 14 days ago
+  bench report [<suite>] [--since <t>] [--latest]
+                                   each configuration's solve rate in bench.jsonl per model it ran, with its 95% interval clustered
+                                   by task, and the paired difference of two on the same tasks (--since: m, h, d or a date; --latest:
+                                   each suite's newest suite run per repository alone)
+  bench promote [<suite>] [--json]
+                                   per risk class of the suite's held-out runs: each configuration's solve rate with its 95%
+                                   interval, tokens and minutes per solved task, the cheapest one not significantly worse than the
+                                   best, or what would decide it, and the models.build and models.review changes it suggests; applies nothing` },
+  parse: bench,
+  run(c) { forward(pluginScript('packages/bench/src/bench.mts'), c.name === 'bench run' ? ['run', ...c.args] : c.args); },
+});

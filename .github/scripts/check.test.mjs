@@ -43,7 +43,7 @@ test('check: --changed runs the test groups whose area a file is in', () => {
 const TEST_ROWS = [
   ['plugin', 'packages/providers/test/sandbox.test.mts'],
   ['plugin', 'plugins/cedarloom/test/gate.test.mts'],
-  ['cli', 'cli/test/cli.test.mts'],
+  ['cli', 'cli/test/commands.test.mts'],
 ];
 test('check: each test group finds the test files of its folders', () => {
   for (const [group, file] of TEST_ROWS) assert.ok(testFiles(TEST_DIRS[group]).includes(file), file);

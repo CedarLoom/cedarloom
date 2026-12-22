@@ -1,0 +1,132 @@
+// The one write of a config file: checked by the plugin's loader, then replaced in one step.
+import { closeSync, constants, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { changeOf, type ConfigChange } from './actions.mts';
+import { writeFileAtomic } from './atomic.mts';
+import { type Edit, edit, keyOf } from './config-edit.mts';
+import { agentIn, loaderPath, userFile } from './plugin.mts';
+import { run } from './process.mts';
+import { type Doc, isObject } from './values.mts';
+import { wake } from './wake.mts';
+
+// Changes the config file of c's scope (the user config for any other command or a list of them, as setup writes) by c, after the
+// watcher's own loader accepted the result, through a temporary file and a rename, config set and setup keeping the file it replaces
+// as <file>.bak, and wakes a running watcher so it reads it.
+// planned: for setup, the user config's bytes its plan was made from, null for none.
+let configChange: ConfigChange | undefined;
+export function write(c: Edit | Edit[], planned?: Buffer | null, quiet = false) {
+  const one = Array.isArray(c) ? undefined : c;
+  const scope = one?.name === 'config set' ? one.scope : 'user';
+  // The repository here: the owner and local scopes' section, and the layers a project value is checked over.
+  const repo = scope === 'user' ? null : repoHere();
+  if ((scope === 'local' || scope === 'owner') && !repo) throw new Error(`--scope ${scope}: no origin here names a supported repository`);
+  // The project config is the repository's own file: only its top folder, where git keeps .git, holds it.
+  if (scope === 'project' && !existsSync(join(process.cwd(), '.git'))) throw new Error('--scope project: run it in the top folder of a git repository');
+  const file = scope === 'project' ? join(process.cwd(), 'cedarloom.json') : userFile();
+  // The file's bytes and mode. The project config is the repository's own file: a link there, which a clone can hold, would read or
+  // write a file elsewhere, and a FIFO would hang the read.
+  const read = () => {
+    const fd = openSync(file, scope === 'project' ? constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0) : 'r');
+    try {
+      const stat = fstatSync(fd);
+      if (scope === 'project' && !stat.isFile()) throw new Error(`${file}: is no regular file, so nothing is written`);
+      return { bytes: readFileSync(fd), mode: stat.mode & 0o777 };
+    } finally {
+      closeSync(fd);
+    }
+  };
+  let old: ReturnType<typeof read> | undefined;
+  try { old = read(); } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === 'ELOOP') throw new Error(`${file}: is a link, so nothing is written; --scope project writes only the repository's own file`);
+    if (code !== 'ENOENT') throw e;
+  }
+  // Another write since the plan may have set what it plans, which setup never changes once set: a new plan decides.
+  if (planned !== undefined && !(old && planned ? old.bytes.equals(planned) : !old && !planned)) throw new Error(`nothing written: ${file} changed since the plan; run cedarloom setup again`);
+  let doc: unknown;
+  // Its place only: the parser's message can quote the text, which may hold a secret put there by mistake.
+  try { doc = JSON.parse(old?.bytes.toString('utf8') ?? '{}'); } catch (e) { throw new Error(`${file}: not valid JSON${/ at position \d+(?: \(line \d+ column \d+\))?/.exec((e as Error).message)?.[0] ?? ''}, fix it first`); }
+  if (!isObject(doc)) throw new Error(`${file}: not a JSON object, fix it first`);
+  // The local scope writes the repository's repos section, the owner scope its owner's owners section, each found ignoring case.
+  const sectionOf = (name: 'repos' | 'owners', key: string) => [name, keyOf(isObject(doc[name]) ? doc[name] : {}, key)];
+  const section = repo && scope === 'local' ? sectionOf('repos', repo) : repo && scope === 'owner' ? sectionOf('owners', repo.split('/')[0]!) : [];
+  // edit changes doc in place.
+  const before = structuredClone(doc);
+  let edited: Doc;
+  try { edited = edit(doc, one?.name === 'config set' && section.length ? { ...one, key: [...section, ...one.key] } : c); } catch (e) { throw new Error(`${file}: ${(e as Error).message}`); }
+  const next = `${JSON.stringify(edited, null, 2)}\n`;
+  // The agent the result names checks it, so a change of pluginAgent needs only the new agent's install.
+  const loader = loaderPath(scope === 'project' ? undefined : agentIn(edited, file));
+  const check = mkdtempSync(join(tmpdir(), 'cedarloom-'));
+  try {
+    const candidate = join(check, 'cedarloom', 'cedarloom.json');
+    mkdirSync(dirname(candidate));
+    writeFileSync(candidate, next);
+    const named = repo ? ['--repo', repo] : [];
+    // Checked with the other layers of the folder here, as the hooks read them: a project config over the user config and the local
+    // section, a user config under the project config.
+    const loaded = () => (scope === 'project'
+      ? run(process.execPath, [loader, '--repository', candidate, ...named, '--json'], { cwd: check })
+      : run(process.execPath, [loader, ...(scope === 'local' || scope === 'owner' ? ['--repository', join(process.cwd(), 'cedarloom.json')] : []), ...named, '--json'], { cwd: check, env: { ...process.env, XDG_CONFIG_HOME: check } }));
+    const out = loaded();
+    if (out.status !== 0) {
+      // A write that repairs a config already refused goes through: it takes a refusal away and adds none, or removes a key, which
+      // can show the refusal of a later check.
+      const refusals = (stderr: string) => stderr.replaceAll(candidate, file).split('\n').filter(Boolean);
+      const now = refusals(out.stderr);
+      let before: string[] = [];
+      if (old) {
+        writeFileSync(candidate, old.bytes);
+        const was = loaded();
+        if (was.status !== 0) before = refusals(was.stderr);
+      }
+      const removes = one?.name === 'config set' && one.value === null;
+      if (!before.some((line) => !now.includes(line)) || (!removes && now.some((line) => !before.includes(line)))) throw new Error(`not written: the loader refuses the result:\n${now.join('\n')}`);
+      console.error(`warning: ${file}: still refused:\n${now.join('\n')}`);
+    } else {
+      // A project key this plugin version does not know is written, as a newer version's may be, and named.
+      const { ignored } = JSON.parse(out.stdout) as { ignored: string[] };
+      if (ignored.length) console.error(`warning: ${file}: keys this plugin version does not know, ignored: ${ignored.join(', ')}`);
+    }
+  } finally {
+    rmSync(check, { recursive: true, force: true });
+  }
+  // Onto a link's target, so a linked user config (dotfiles, say) stays a link. The project config is replaced in place, so a link
+  // the clone holds there is replaced, not followed.
+  let target = file;
+  if (scope !== 'project') try { target = realpathSync(file); } catch { mkdirSync(dirname(file), { recursive: true, mode: 0o700 }); }
+  // config set and setup keep the file they replace, as read above, beside it with its mode; a crash leaves the older backup whole.
+  // The new file keeps that mode too, so a config the user made private (it can hold tokens and a signing key) stays private; a
+  // user config written for the first time is the user's alone, in a folder created for them alone.
+  const backup = (!one || one.name === 'config set') && old ? `${target}.bak` : undefined;
+  if (backup && old) writeFileAtomic(backup, old.bytes, old.mode);
+  writeFileAtomic(target, next, old?.mode ?? (scope === 'project' ? undefined : 0o600));
+  configChange = changeOf(scope, c, before, edited, section, repo);
+  if (!quiet) {
+    console.log(`written: ${file}`);
+    if (backup) console.log(`backup: ${backup}`);
+  }
+  wake(quiet ? () => undefined : console.log);
+}
+
+// The repository here, as the loader finds it from origin; null without one. Where the config here is refused, it is read again
+// without the user config, so the command that repairs that one still names the repository.
+export function repoHere(): string | null {
+  const read = (env: NodeJS.ProcessEnv) => run(process.execPath, [loaderPath(), process.cwd(), '--json'], { env });
+  let here = read(process.env);
+  if (here.status !== 0) {
+    const empty = mkdtempSync(join(tmpdir(), 'cedarloom-'));
+    try {
+      const alone = read({ ...process.env, XDG_CONFIG_HOME: empty });
+      if (alone.status === 0) here = alone;
+    } finally { rmSync(empty, { recursive: true, force: true }); }
+  }
+  if (here.status !== 0) throw new Error(`not written: the config here is refused, fix it first:\n${here.stderr}`);
+  const { repo } = JSON.parse(here.stdout) as { repo?: string | null };
+  if (repo === undefined) throw new Error('the installed plugin names no repository here; update both to one version: cedarloom update');
+  return repo;
+}
+
+// The change write made, for the history; none before a write.
+export const lastChange = () => configChange;

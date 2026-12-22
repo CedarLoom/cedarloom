@@ -1,15 +1,18 @@
 // The CLI tests' fixtures: a home with this repository's plugin installed, a faked repository and issue provider, and a faked latest release.
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { Usage } from '../src/arguments.mts';
+import { parse } from '../src/commands.mts';
 import { copyPlugin, stagedSkills } from '../../packages/shared/test/bundled.mts';
 
-const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
-const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
+export const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
+export const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
 // The installed plugin's version in the fixtures: the command's own, which it requires.
-const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+export const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
 // A Claude Code config whose installed plugin list names this repository's cedarloom plugin, a user config holding user,
 // and an empty watcher state, where CedarLoom's latest release is v0.0.0 (released); returns a run of the command line.
@@ -82,4 +85,96 @@ globalThis.fetch = async (url, init) => {
 };
 `);
   return { NODE_OPTIONS: `--import=${stub}` };
+}
+
+// A git repository whose origin is Acme/Site on GitHub, and config set run in it.
+export function inRepository(env) {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'cli-repo-')));
+  for (const args of [['init', '--quiet'], ['remote', 'add', 'origin', 'https://github.com/Acme/Site.git']]) assert.equal(spawnSync('git', ['-C', folder, ...args]).status, 0);
+  return { folder, project: join(folder, 'cedarloom.json'), set: (...args) => spawnSync(process.execPath, [CLI, 'config', 'set', ...args], { cwd: folder, env, encoding: 'utf8' }) };
+}
+
+// A check of a CI run of repo's workflow w, as the repository provider gives it.
+export const ranCheck = (repo, run, conclusion = 'SUCCESS', startedAt = '2026-01-01T00:00:00Z') => ({ name: 'ci', workflow: 'w', state: 'completed', conclusion, runId: run, startedAt, completedAt: '', url: `https://github.com/${repo}/actions/runs/${run}/job/1` });
+
+// An open pull request of repo labelled cl:needs-human, its check run n green, as the repository provider lists it; paths: its changed files.
+export const openPr = (repo, n, mergeStateStatus, more = {}) => ({
+  number: n, url: `https://github.com/${repo}/pull/${n}`, title: `p${n}`, headRefName: `b${n}`, headRefOid: 'abc', baseRefName: 'main', isDraft: false, isCrossRepository: false,
+  labels: [{ name: 'cl:needs-human' }], mergeable: 'MERGEABLE', mergeStateStatus, checks: [ranCheck(repo, n)], createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
+  reviewDecision: '', author: { login: 'me' }, paths: [], ...more,
+});
+
+// A fakeHost answer from data: the open pull requests by repository (open), with a later state by owner/repo#n (state); each run's
+// head repository (heads); a default branch's file by repo/path (files); the issues a pull request closes (closing) and those an issue
+// blocks (blocking) by owner/repo#n; the open issues of a repository by label (issues) and an issue read alone by owner/repo#n (items);
+// the unresolved review threads by owner/repo#n (threads) and the base's rules (rules); the merged pull requests by
+// repository (merged), the comments by owner/repo#n (comments) and the checks state of a default branch's head by repository (branch).
+// The repositories of an owner (owned), the login's permission by repository (permission, else WRITE), and the link of a filed issue
+// (created). loggedOut fails the login, unread each call on its repositories, offline every call.
+export function hostAnswer(capability, operation, repo, args, data) {
+  if (data.offline || data.unread?.includes(repo)) return new Error('gh: GraphQL: Something went wrong');
+  const open = (r) => data.open?.[r] ?? [];
+  const pr = (n) => open(repo).find((p) => p.number === Number(n));
+  const at = (n) => data[{ closingIssues: 'closing', blocking: 'blocking', read: 'items', view: 'items', unresolvedThreads: 'threads', comments: 'comments' }[operation]]?.[`${repo}#${n}`];
+  switch (operation) {
+    case 'login': return data.loggedOut ? new Error('gh: To get started with GitHub CLI, please run:  gh auth login') : 'me';
+    case 'openPullRequests': return args[0].map((ask) => ({ count: open(ask.repo).length, prs: open(ask.repo), head: null }));
+    case 'defaultBranch': return { name: 'main', head: data.branch?.[repo] ? { oid: 'head', state: data.branch[repo], history: [] } : null, files: args[1].map((path) => data.files?.[`${repo}/${path}`] ?? null) };
+    case 'pullRequest': return pr(args[1]) ? { body: '', autoMerge: false, closedAt: null, mergedAt: null, mergeCommit: null, ...pr(args[1]), state: data.state?.[`${repo}#${args[1]}`] ?? 'OPEN' } : new Error('gh: not found');
+    case 'pullRequestChecks': return pr(args[0])?.checks ?? new Error('gh: not found');
+    case 'pullRequestFiles': return pr(args[1])?.paths ?? new Error('gh: not found');
+    case 'runHeadRepository': return data.heads?.[args[1]] ?? new Error('gh: not found');
+    case 'list': return data.issues?.[repo]?.[args[1].label] ?? [];
+    case 'pullRequests': return data.merged?.[repo] ?? [];
+    case 'closingIssues': case 'blocking': case 'unresolvedThreads': case 'comments': return at(args[1]) ?? [];
+    case 'read': case 'view': return at(args[1]) ?? new Error('gh: not found');
+    case 'ownerRepositories': return data.owned?.[args[0]] ?? [];
+    case 'viewerPermission': return data.permission?.[repo] ?? 'WRITE';
+    case 'addLabel': case 'removeLabel': return null;
+    case 'create': return data.created;
+    case 'branchRules': return data.rules ?? { approvals: 0, resolvedThreads: false, requiredChecks: [], signedCommits: false, unread: [] };
+    case 'questionRead': return data.questions?.[`${repo}#${args[1]}`] ?? new Error('gh: not found');
+    default: return undefined;
+  }
+}
+
+// A fake claude that records its arguments, and whose plugin update installs the plugin at folder, a new version's.
+export function updatingClaude(home, folder) {
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const calls = join(home, 'calls');
+  const list = { version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: folder, version: VERSION }] } };
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'npm'), `#!/bin/sh
+if [ "$1" = view ]; then echo '${VERSION}'; fi
+`, { mode: 0o755 });
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh
+echo "claude $*" >> '${calls}'
+if [ "$2" = update ]; then echo '${JSON.stringify(list)}' > '${join(home, 'claude', 'plugins', 'installed_plugins.json')}'; fi
+`, { mode: 0o755 });
+  // No service manager answers, so start runs the supervisor itself.
+  for (const name of ['launchctl', 'systemctl']) writeFileSync(join(bin, name), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  return { bin, calls };
+}
+
+// A user config with the default trigger build on that watches acme/site and owner me, and a fake host: acme/site's issue 5 is ready and 6 has
+// cl:needs-human; acme/other, where the login is an admin, is not watched; the login only reads me/dots of the watched owner me. writes()
+// lists the labels added and the issues filed.
+export function filing() {
+  const { home, cli } = setup(JSON.stringify({ flow: { triggers: { build: { enabled: true } } }, watch: { owners: { me: {} }, repos: { 'acme/site': { path: '/srv/site' } } } }));
+  const issue = (labels) => ({ state: 'OPEN', stateReason: null, title: 't', body: '', labels: labels.map((name) => ({ name })), milestone: null, createdAt: '', updatedAt: '' });
+  const host = fakeHost(home, hostAnswer, {
+    items: { 'acme/site#5': issue([]), 'acme/site#6': issue(['cl:needs-human']), 'acme/site#9': issue(['cl:deferred']), 'acme/site#10': { ...issue([]), state: 'CLOSED' }, 'acme/other#7': issue([]), 'me/dots#8': issue([]) },
+    permission: { 'acme/other': 'ADMIN', 'me/dots': 'READ' },
+    owned: { me: [{ nameWithOwner: 'me/dots', isArchived: false, isFork: false, viewerPermission: 'READ' }] },
+    created: 'https://github.com/acme/site/issues/41',
+  });
+  const writes = () => host.calls().filter(([, operation]) => ['addLabel', 'removeLabel', 'create'].includes(operation)).map(([, operation, , args]) => [operation, args]);
+  return { home, cli: cli.env({ PATH: '/usr/bin:/bin' }), writes };
+}
+
+// Each argument list of taken parses to its command, and each of refused is a usage error.
+export async function parses(taken, refused) {
+  for (const [argv, command] of taken) assert.deepEqual((await parse(argv)).command, command, argv.join(' '));
+  for (const argv of refused) await assert.rejects(parse(argv), Usage, argv.join(' '));
 }

@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { setup } from './fixtures.mts';
+
+test('cli: history lists each write command after it ran, with a config write\'s values before and after, a secret never shown', () => {
+  const { home, cli } = setup('{"daysKept": 5, "notify": {"ntfy": "https://ntfy.sh/abc"}}');
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(state, { recursive: true });
+  writeFileSync(join(state, 'choices.jsonl'), `${JSON.stringify({ at: '2026-12-01T09:00:00.000Z', task: 'o/a#10', reason: 'why', ask: 'never', asks: 'critical', choice: 'merge', url: null, risk: 'critical' })}\n`);
+  assert.equal(cli('config', 'set', 'daysKept', '7').status, 0);
+  assert.equal(cli.env({ CEDARLOOM_ACTOR: 'app' })('config', 'set', 'notify.ntfy', '"https://ntfy.sh/new"').status, 0);
+  assert.equal(cli('config', 'set', 'daysKept', '9999').status, 1);
+  const out = cli('history', '--json', '--since', '1h');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout).map((e) => [e.kind, e.actor, e.command, e.target, e.outcome, e.config]), [
+    ['action', 'cli', 'config set', 'user daysKept', 'refused', null],
+    ['action', 'app', 'config set', 'user notify.ntfy', 'ok', { scope: 'user', key: 'notify.ntfy', before: null, after: null, redacted: true }],
+    ['action', 'cli', 'config set', 'user daysKept', 'ok', { scope: 'user', key: 'daysKept', before: 5, after: 7, redacted: false }],
+  ]);
+  assert.deepEqual(JSON.parse(cli('history', '--json').stdout).at(-1).kind, 'choice');
+  assert.equal(JSON.parse(cli('history', '--json', '--repo', 'o/a').stdout).length, 1);
+});

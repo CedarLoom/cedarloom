@@ -4,12 +4,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { parse } from '../src/command.mts';
+import { pathToFileURL } from 'node:url';
+import { CLI, parses, PLUGINS, VERSION } from './fixtures.mts';
 
-const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
-const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
-const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 const GIT = ['/Library/Developer/CommandLineTools/usr/bin/git', '/Applications/Xcode.app/Contents/Developer/usr/bin/git', '/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find((p) => existsSync(p));
 
 const quote = (s) => `'${s.replaceAll("'", "'\\''")}'`;
@@ -88,11 +85,10 @@ exit(2);
   return { home, watcherDir, provider: 'cancel-ext/p', cli };
 }
 
-test('cli cancel: parses valid task references and rejects malformed arguments', () => {
-  assert.deepEqual(parse(['cancel', 'acme/app#42']), { name: 'cancel', task: 'acme/app#42' });
-  for (const bad of [['cancel'], ['cancel', 'acme/app'], ['cancel', 'acme/app#0'], ['cancel', 'acme/app#1', 'extra']]) {
-    assert.throws(() => parse(bad), Error, bad.join(' '));
-  }
+test('cli cancel: parses valid task references and rejects malformed arguments', async () => {
+  await parses([
+    [['cancel', 'acme/app#42'], { name: 'cancel', task: 'acme/app#42' }],
+  ], [['cancel'], ['cancel', 'acme/app'], ['cancel', 'acme/app#0'], ['cancel', 'acme/app#1', 'extra']]);
 });
 
 test('cli cancel: ends running, limit-waiting and set-aside jobs, records run history, leaves siblings running, and rejects invalid states', (t) => {

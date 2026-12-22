@@ -1,0 +1,12 @@
+// cedarloom choices: the defaults the watcher took in place of asking.
+import { command } from '../command.mts';
+import { outputOf } from '../forward.mts';
+import { pluginScript } from '../plugin.mts';
+import { recordArgs } from '../record-args.mts';
+
+export default command({
+  help: { order: 370, text: `  choices [--since <t>] [--json]   the defaults the watcher took in place of asking you, newest first: when, the task, why, the level that
+                                   took it and the loosest that still asks, the choice, its comment and risk class (--since: m, h, d or a date)` },
+  parse: (args) => ({ name: 'choices', args: recordArgs('choices', args) }),
+  run(c) { process.stdout.write(outputOf(pluginScript('packages/watcher/src/choices.mts'), c.args, 'the watcher\'s choices failed')); },
+});

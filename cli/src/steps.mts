@@ -1,0 +1,235 @@
+// The owner's open steps across the watched repositories: pull requests to merge or to look at, owner issues and the machine's own.
+import { REPO, Usage } from './arguments.mts';
+import { below, configuredHosts, host, hostEach, installOf, type Labels, labelsFor, labelsOf, MARKETPLACE, otherIssueHosts, PLUGIN, PLUGIN_AGENTS, type PluginAgent, pluginInstall, REPO_SOURCE, resolving, scriptIn, VERSION, versionOf, watcherAsync } from './plugin.mts';
+import { readPolledPulls } from './polled-pulls.mts';
+import { onPath, started } from './process.mts';
+import { backText, blocked, comesBack, labelled, mergeable, mergeOn, openPrs, ownersMerge, prOf, prs, scriptGate, UNMERGEABLE } from './pulls.mts';
+import { releasedTag } from './release.mts';
+import { watchedRepos } from './repositories.mts';
+import { isObject, printable, warn } from './values.mts';
+import { endedByUpdate, watcherNotes } from './watcher-state.mts';
+
+// The owner's steps: each kind finds its open steps from live state and checks one again when the script runs it. A kind with a
+// command runs in the script after a y/N, one of the merge kind in cedarloom merge instead; one with a page is printed at the script's
+// end. A new kind is one entry of TODO_KINDS.
+type OpenQuestion = { id: string; recommended?: string; options: { letter: string; label: string; recommended?: boolean }[] };
+export type Step = { kind: string; target: string; reason: string; command?: string[]; page?: string; sensitive?: string[]; unblocks?: number; createdAt?: string | null; question?: OpenQuestion };
+type Kind = { id: string; targets: (notRead: (text: string) => void, refresh?: boolean) => Promise<string[]>; open: (target: string) => Promise<string | null>; command?: (target: string) => Promise<string[] | null>; page?: (target: string) => Promise<string | null>; sensitive?: (target: string) => Promise<string[]>; createdAt?: (target: string) => Promise<string | null>; question?: (target: string) => Promise<OpenQuestion | null> };
+
+export const TODO_KINDS: Kind[] = [
+  {
+    // The repository host's login, as doctor checks it; the user logs in with the host's own CLI, as the page of the providers says.
+    id: 'login', targets: async () => [''],
+    open: async () => { try { await host<string>('repository', 'login', null); return null; } catch (e) { return printable((e as Error).message); } },
+    page: async () => 'https://github.com/CedarLoom/cedarloom/blob/main/docs/providers/index.md#support',
+  },
+  {
+    // The login of each issue provider whose host is not the repository provider's, by its providers.issueMap key where it has one; doctor checks it too.
+    id: 'issue-login', targets: async () => (otherIssueHosts(await resolving())).map(({ name, key }) => key ?? name),
+    open: async (t) => { try { await host<string>('issues', 'login', (await resolving()).issueMap?.[t] ? t : null); return null; } catch (e) { return printable((e as Error).message); } },
+    page: async () => 'https://github.com/CedarLoom/cedarloom/blob/main/docs/providers/index.md#support',
+  },
+  {
+    // A plugin that is not installed is doctor's.
+    id: 'plugin-update', targets: async () => (pluginInstall() ? [''] : []), command: async () => ['cedarloom', 'update'],
+    open: async () => {
+      const own = pluginInstall();
+      const latest = versionOf(await releasedTag(60_000));
+      if (!own || !latest) throw new Error(own ? `no version in the latest release tag of ${REPO_SOURCE}` : `${PLUGIN}@${MARKETPLACE} is not installed`);
+      const have = versionOf(own.version);
+      return !have || below(have, latest) ? `${PLUGIN} ${own.version} is installed, ${latest.join('.')} is released` : null;
+    },
+  },
+  {
+    // A host the user config's agents name, with its CLI, whose install is missing or at another version: its workers load it.
+    id: 'host-plugin', targets: async () => configuredHosts().filter((h) => onPath(PLUGIN_AGENTS[h].program)), command: async () => ['cedarloom', 'update'],
+    open: async (h) => {
+      if (!Object.hasOwn(PLUGIN_AGENTS, h)) throw new Usage(`no host ${printable(h)}: one of ${Object.keys(PLUGIN_AGENTS).join(', ')}`);
+      const at = installOf(h as PluginAgent)?.version; return at === VERSION ? null : `${PLUGIN} ${VERSION} is not installed in ${PLUGIN_AGENTS[h as PluginAgent].name}${at ? ` (${at} is)` : ''}, which the agents of your config name`;
+    },
+  },
+  {
+    id: 'watcher', targets: async () => (pluginInstall() ? [''] : []), command: async () => ['cedarloom', 'start'],
+    open: async () => {
+      const status = await watcherAsync('status');
+      if (status['running'] === true) return null;
+      return endedByUpdate(status) ? 'the watcher is not running: an update ended it and did not start it again' : 'the watcher is not running';
+    },
+  },
+  {
+    // A green pull request the watcher leaves to the owner: cedarloom merge merges it, or, with the needs-human label, the owner by hand.
+    id: 'merge', targets: openPrs,
+    open: async (t) => {
+      const [repo, , pr] = await prOf(t);
+      const l = await labelsFor(repo);
+      const why = !mergeable(pr, l) ? null : ownersMerge(pr, l) ?? ((await mergeOn(repo)) ? null : 'merge is off');
+      return why && printable(`${pr.checks.length ? 'green and clean' : 'clean, no checks'}, ${why}${await backText(repo, pr)}: ${pr.url}`);
+    },
+    sensitive: async (t) => { const [repo, , pr] = await prOf(t); return (await comesBack(repo, pr)) ?? []; },
+    command: async (t) => { const [repo, , pr] = await prOf(t); return labelled(pr, (await labelsFor(repo)).needsHuman) ? null : ['cedarloom', 'merge']; },
+    page: async (t) => { const [repo, , pr] = await prOf(t); return labelled(pr, (await labelsFor(repo)).needsHuman) ? pr.url : null; },
+    createdAt: async (t) => { const [, , pr] = await prOf(t); return typeof pr.createdAt === 'string' && pr.createdAt ? pr.createdAt : null; },
+    question: async (t) => { const [repo, , pr] = await prOf(t); return labelled(pr, (await labelsFor(repo)).needsHuman) && (await resolving()).providers?.['issues'] === 'github' ? readOpenQuestion(t) : null; },
+  },
+  {
+    id: 'needs-human', targets: openPrs,
+    open: async (t) => {
+      const [repo, n, pr] = await prOf(t);
+      const l = await labelsFor(repo);
+      if (pr.state !== 'OPEN' || !labelled(pr, l.needsHuman) || labelled(pr, l.session) || mergeable(pr, l)) return null;
+      return `labelled ${printable(l.needsHuman)}: ${pr.mergeStateStatus === 'BLOCKED' ? await blocked(repo, n, pr) : UNMERGEABLE[pr.mergeStateStatus] ?? 'not mergeable yet'}${printable(await backText(repo, pr))}`;
+    },
+    sensitive: async (t) => { const [repo, , pr] = await prOf(t); return (await comesBack(repo, pr)) ?? []; },
+    page: async (t) => { const [, , pr] = await prOf(t); return pr.url; },
+    createdAt: async (t) => { const [, , pr] = await prOf(t); return typeof pr.createdAt === 'string' && pr.createdAt ? pr.createdAt : null; },
+    question: readOpenQuestion,
+  },
+  {
+    // A step the running watcher left to the owner (its note held for the owner), as a failed push-only run on a default branch, with
+    // the first page its line links.
+    id: 'owner', targets: async () => [...watcherNotes().values()].filter((n) => n.hold === 'owner').map((n) => n.key),
+    open: async (t) => { const n = watcherNotes().get(t.toLowerCase()); return n?.hold === 'owner' ? n.text : null; },
+    page: async (t) => /https:\/\/[^\s,]+/.exec(watcherNotes().get(t.toLowerCase())?.text ?? '')?.[0] ?? '',
+  },
+  {
+    // An open issue that waits for the owner's answer, with its page; one with the deferred label the owner put off.
+    id: 'owner-issue', targets: (notRead) => (listedIssues ??= readOwnerIssues(notRead)),
+    open: async (t) => {
+      const [repo, , issue] = await issueOf(t);
+      const l = await labelsFor(repo);
+      const on = ownerIssueLabels(l).filter((name) => issue.labels.includes(name.toLowerCase()));
+      return issue.state === 'OPEN' && on.length && !issue.labels.includes(l.deferred.toLowerCase()) ? printable(`labelled ${on.join(', ')}: ${issue.title}`) : null;
+    },
+    page: async (t) => { const [, , issue] = await issueOf(t); return issue.url; },
+    createdAt: async (t) => { const [, , issue] = await issueOf(t); return issue.createdAt; },
+    question: readOpenQuestion,
+  },
+];
+
+// Best-effort read of the active structured CedarLoom question on target through the installed plugin's question.mts open.
+async function readOpenQuestion(target: string): Promise<OpenQuestion | null> {
+  const m = /^(.+)#(\d+)$/.exec(target);
+  const folder = pluginInstall()?.folder;
+  if (!m?.[1] || !REPO.test(m[1]) || !folder) return null;
+  try {
+    const repo = m[1], n = Number(m[2]);
+    const { needsHuman } = await labelsFor(repo);
+    const read = await host<Record<string, unknown>>('issues', 'questionRead', repo, repo, n, needsHuman);
+    const out = await scriptGate(() => started(process.execPath, [scriptIn(folder, 'packages/shared/src/question.mts'), 'open'], { input: JSON.stringify(read) }));
+    if (out.status !== 0 || !out.stdout.trim()) return null;
+    const parsed = JSON.parse(out.stdout) as OpenQuestion | null;
+    return isObject(parsed) && typeof parsed['id'] === 'string' && Array.isArray(parsed['options']) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+// The labels of an issue that waits for the owner.
+const ownerIssueLabels = (l: Labels) => [l.needsHuman, l.decision];
+type Issue = { title: string; state: string; labels: string[]; url: string; createdAt: string | null };
+type ListedIssue = { number: number; title: string; state: string; url: string; labels: { name: string }[]; createdAt?: string | null };
+// Issues by owner/repo#number: the listing's, read once per run.
+const issues = new Map<string, Issue>();
+let listedIssues: Promise<string[]> | undefined;
+// The open issues of the watched repositories labelled with one of ownerIssueLabels, newest first, in the repositories' order: one
+// read per repository and label, the reads at once. A repository not read is named to notRead and left out.
+// shortcut: the newest 100 issues of a repository with each label; page when one holds more.
+async function readOwnerIssues(notRead: (text: string) => void): Promise<string[]> {
+  const repos = await watchedRepos(await resolving(), readPolledPulls());
+  const resolvedLabels = await labelsOf(repos);
+  const ok: [string, string[]][] = [];
+  for (const repo of repos) {
+    const own = resolvedLabels.get(repo);
+    if (!own || own instanceof Error) notRead(`${repo}: owner issues not read: ${own instanceof Error ? own.message : 'no config printed'}`);
+    else ok.push([repo, ownerIssueLabels(own)]);
+  }
+  const asks = ok.flatMap(([repo, labels]) => labels.map((label) => ({ repo, args: [repo, { state: 'open', label, limit: 100 }] })));
+  const read = await hostEach<ListedIssue[]>('issues', 'list', asks);
+  return ok.flatMap(([repo, labels], r) => {
+    const lists = labels.map((_, l) => read[r * labels.length + l]);
+    const failed = lists.find((list) => list instanceof Error || list === undefined);
+    if (failed !== undefined) {
+      notRead(`${repo}: owner issues not read: ${(failed as Error | undefined)?.message ?? 'no answer'}`);
+      return [];
+    }
+    const found = new Map((lists as ListedIssue[][]).flat().map((i) => [i.number, i]));
+    return [...found.values()].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '')).map((i) => {
+      const target = `${repo}#${i.number}`;
+      issues.set(target, { title: i.title, state: i.state, url: i.url, labels: i.labels.map((l) => l.name.toLowerCase()), createdAt: typeof i.createdAt === 'string' && i.createdAt ? i.createdAt : null });
+      return target;
+    });
+  });
+}
+// An issue as owner/repo#number: the listing's, or the one the script checks.
+async function issueOf(target: string): Promise<[string, number, Issue]> {
+  const m = /^(.+)#(\d+)$/.exec(target);
+  if (!m?.[1] || !REPO.test(m[1])) throw new Usage(`not an issue as owner/repo#number: ${target}`);
+  const repo = m[1], n = Number(m[2]);
+  const listed = issues.get(target);
+  if (listed) return [repo, n, listed];
+  const read = await host<{ title: string; state: string; url: string; labels: { name: string }[]; createdAt?: string }>('issues', 'read', repo, repo, n);
+  return [repo, n, { title: read.title, state: read.state, url: read.url, labels: read.labels.map((l) => l.name.toLowerCase()), createdAt: typeof read.createdAt === 'string' && read.createdAt ? read.createdAt : null }];
+}
+const isItemTarget = (target: string) => { const m = /^(.+)#(\d+)$/.exec(target); return Boolean(m?.[1] && REPO.test(m[1])); };
+// Every kind of kinds and target reads at once; the steps keep the order of TODO_KINDS and of each kind's targets.
+export async function openSteps(notRead = warn, refresh = false, kinds = TODO_KINDS, includeQuestions = false): Promise<Step[]> {
+  const found = await Promise.all(kinds.map(async (kind): Promise<Step[]> => {
+    let targets: string[];
+    try { targets = await kind.targets(notRead, refresh); } catch (e) { notRead(`${kind.id}: not read: ${(e as Error).message}`); return []; }
+    const steps = await Promise.all(targets.map(async (target): Promise<Step[]> => {
+      try {
+        const reason = await kind.open(target);
+        if (reason === null) return [];
+        const sensitive = (await kind.sensitive?.(target)) ?? [];
+        const command = (await kind.command?.(target)) ?? null, page = (await kind.page?.(target)) ?? null;
+        const createdAt = kind.createdAt ? await kind.createdAt(target) : undefined;
+        const question = includeQuestions ? ((await kind.question?.(target)) ?? null) : null;
+        return [{ kind: kind.id, target, reason, ...(command ? { command } : {}), ...(page ? { page } : {}), ...(sensitive.length ? { sensitive } : {}), ...(createdAt !== undefined ? { createdAt } : {}), ...(question ? { question } : {}) }];
+      } catch (e) { notRead(`${kind.id} ${target}: not read: ${(e as Error).message}`); return []; }
+    }));
+    return steps.flat();
+  }));
+  // Resolve createdAt for item targets of kinds without their own createdAt callback after all concurrent listings settle.
+  const cachedCreated = new Map<string, string | null>();
+  for (const [k, pr] of prs) cachedCreated.set(k.toLowerCase(), typeof pr.createdAt === 'string' && pr.createdAt ? pr.createdAt : null);
+  for (const [k, issue] of issues) if (!cachedCreated.has(k.toLowerCase())) cachedCreated.set(k.toLowerCase(), issue.createdAt);
+  return found.flat().map((step) => (step.createdAt === undefined && isItemTarget(step.target)
+    ? { ...step, createdAt: cachedCreated.get(step.target.toLowerCase()) ?? null }
+    : step));
+}
+// steps with the open issues each one's issue or pull request blocks (unblocks: an issue's own, a pull request's summed over the issues
+// it closes), those that unblock the most first; steps without a target (setup) stay ahead, and equal ones keep their order. The reads
+// run at once; an item not read is named to notRead and its step counts none.
+export async function byUnblocked(steps: Step[], notRead: (text: string) => void): Promise<Step[]> {
+  const items = new Map<string, { repo: string; n: number; pr: boolean }>();
+  for (const s of steps) {
+    const m = /^(.+)#(\d+)$/.exec(s.target);
+    if (m?.[1] && REPO.test(m[1])) items.set(s.target, { repo: m[1], n: Number(m[2]), pr: s.kind === 'merge' || s.kind === 'needs-human' });
+  }
+  const prs = [...items].filter(([, i]) => i.pr);
+  const closing = await hostEach<{ repo: string; number: number }[]>('repository', 'closingIssues', prs.map(([, i]) => ({ repo: i.repo, args: [i.repo, i.n] })));
+  // Each step's issues: its own, or those its pull request closes.
+  const owned = new Map<string, { repo: string; number: number }[]>();
+  for (const [target, i] of items) if (!i.pr) owned.set(target, [{ repo: i.repo, number: i.n }]);
+  prs.forEach(([target], k) => {
+    const found = closing[k];
+    if (found instanceof Error || found === undefined) notRead(`${target}: blocked issues not read: ${found?.message ?? 'no answer'}`);
+    else owned.set(target, found);
+  });
+  const asked = [...owned.values()].flat();
+  const read = await hostEach<{ state: string }[]>('issues', 'blocking', asked.map((i) => ({ repo: i.repo, args: [i.repo, i.number] })));
+  const blocking = new Map(asked.map((i, k) => [`${i.repo}#${i.number}`.toLowerCase(), read[k]]));
+  const blocks = new Map<string, number>();
+  for (const [target, list] of owned) {
+    let sum = 0;
+    for (const i of list) {
+      const found = blocking.get(`${i.repo}#${i.number}`.toLowerCase());
+      if (found instanceof Error || found === undefined) notRead(`${target}: blocked issues not read: ${found?.message ?? 'no answer'}`);
+      else sum += found.filter((b) => b.state === 'OPEN').length;
+    }
+    blocks.set(target, sum);
+  }
+  const rank = (s: Step) => (s.target ? s.unblocks ?? 0 : Number.MAX_SAFE_INTEGER);
+  return steps.map((s) => { const n = blocks.get(s.target) ?? 0; return n ? { ...s, unblocks: n } : s; }).sort((a, b) => rank(b) - rank(a));
+}
+// A step that cedarloom merge takes, not the script.
+export const forMergeCommand = (s: Step) => s.kind === 'merge' && s.command !== undefined;
