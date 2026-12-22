@@ -15,6 +15,9 @@
     "app/packages/ui/src/openapi.d.ts": [
       "types"
     ],
+    "app/packages/{core,use-cases}/src/contract/*.ts": [
+      "exports"
+    ],
     "cli/src/{commands,doctor}/*.mts": [
       "exports"
     ]
@@ -66,6 +69,16 @@
         "src/history.mts",
         "src/run-show.mts",
         "test/*.test.mts"
+      ]
+    },
+    "app/packages/core": {
+      "entry": [
+        "src/contract/*.ts"
+      ]
+    },
+    "app/packages/use-cases": {
+      "entry": [
+        "src/contract/*.ts"
       ]
     },
     "app/packages/ui": {
