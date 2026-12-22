@@ -52,7 +52,7 @@ function hooksOff(env: NodeJS.ProcessEnv): string | null {
   let plugins: unknown;
   try { plugins = listed.status === 0 ? JSON.parse(listed.stdout) : undefined; } catch { plugins = undefined; }
   const own: unknown = Array.isArray(plugins) ? plugins.find((p) => isObject(p) && p['name'] === 'cedarloom' && p['marketplace'] === 'cedarloom') : undefined;
-  if (!isObject(own)) return 'copilot plugin list --json names no cedarloom plugin of the marketplace cedarloom: install it with cedarloom setup';
+  if (!isObject(own)) return `copilot plugin list --json names no cedarloom plugin of the marketplace cedarloom: ${host.install('stable').join(' && ')}`;
   if (own['enabled'] !== true) return 'turn the plugin on with copilot plugin enable cedarloom';
   const file = join(host.stateFolder(env), 'settings.json'), off = hooksDisabled(env);
   return off === null ? `make ${file} readable as plain JSON without comments` : off ? `remove disableAllHooks from ${file}` : null;

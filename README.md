@@ -165,7 +165,7 @@ Copilot CLI 1.0.119 ([changelog](https://github.com/github/copilot-cli/blob/main
 ```sh
 copilot plugin marketplace add CedarLoom/cedarloom#stable
 copilot plugin install cedarloom@cedarloom
-copilot plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.8.0
+copilot plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.9.0
 copilot plugin install cedarloom-skills@cedarloom-skills
 ```
 
