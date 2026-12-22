@@ -9,6 +9,8 @@ export type Resources = {
   total: Use;
   components: (Use & { id: string; vmBytes?: number | null; shared?: boolean | null; children: (Use & { id?: string; job?: string; repo?: string; number?: number | null; agent?: string | null; model?: string | null })[] })[];
 };
+// The watcher script's memory: the plugin's packages/watcher/src/memory-use.mts.
+export type MemoryUse = { totalBytes: number; swapBytes: number | null; largest: { pid: number; name: string; bytes: number } | null; warning: string | null };
 export const size = (bytes: number) => (bytes >= 2 ** 30 ? gib(bytes) : `${Math.round(bytes / 2 ** 20)} MiB`);
 const cpu = (u: Use) => `${u.cpuPercent.toFixed(1)}% CPU`;
 export const totalLine = (r: Resources) => `total cedarloom: ${size(r.total.rssBytes)}, ${cpu(r.total)}, ${r.total.processes} processes`;
