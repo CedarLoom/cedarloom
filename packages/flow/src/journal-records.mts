@@ -103,7 +103,7 @@ export type JournalEventPayload =
       // The summary a worker step's worker wrote, as checkSummary takes it: untrusted, a later step's text takes it as data.
       summary?: string | undefined;
       // The issues of the run's repository a worker step's worker says it filed, as checkFiled takes them, as a chain's next run takes them once
-      // the watcher checked each (packages/watcher/src/issues.mts followChains).
+      // the watcher checked each (packages/watcher/src/select/chains.mts followChains).
       filed?: number[] | undefined;
     } & StepPlace)
   | {

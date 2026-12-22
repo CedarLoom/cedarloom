@@ -7,7 +7,7 @@ import type { ProviderEnv } from '@cedarloom/contracts/names';
 // The built-in owner-only paths of packages/contracts/src/owner-paths.mts, every kind together, and the config's sensitivePaths add to them and cannot shorten them. Text agents only read, such as AGENTS.md, CLAUDE.md or docs/agents, and Dependabot's update settings merge on green.
 export const OWNER_ONLY: string[] = OWNER_KIND_NAMES.flatMap((kind) => OWNER_KINDS[kind].paths);
 // The paths that define a repository's CI checks: a pull request that changes them could make its own checks pass, so no check result
-// takes one past the owner (watch.mts mergeHold); so do the dev container files, at any depth, which CI may build its checks in.
+// takes one past the owner (merge/hold.mts mergeHold); so do the dev container files, at any depth, which CI may build its checks in.
 export const CHECK_DEFINITIONS: string[] = ['.github/workflows', '.github/actions', '.gitlab-ci.yml', '.gitlab', '.gitea/workflows', '.gitea/actions', '.forgejo/workflows', '.forgejo/actions', 'azure-pipelines.yml', 'azure-pipelines.yaml', '.azuredevops'];
 export const CHECK_DEFINITION_NAMES: string[] = ['.devcontainer', '.devcontainer.json'];
 // The names of packages/contracts/src/owner-paths.mts, every kind together: a path with one as a segment is the owner's at any depth.

@@ -7,7 +7,8 @@ import { plainFile } from '@cedarloom/config/config';
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { COMMIT, DIR } from './common.mts';
-import { FINDINGS, type Text } from './watch.mts';
+import { FINDINGS } from './merge/comments.mts';
+import { type Text } from './records/pull-request.mts';
 
 const SEVERITIES = ['Blocking', 'Important', 'Minor'];
 export type Finding = { id: string; severity: string; file: string; line: number | null; security: boolean; text: string };

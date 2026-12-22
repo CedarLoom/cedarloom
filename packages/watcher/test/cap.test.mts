@@ -87,7 +87,7 @@ const spend = (id, tokens) => {
   appendFileSync(join(folder, 's1.jsonl'), `${JSON.stringify({ cwd: `/w/${id}`, timestamp: new Date().toISOString(), type: 'assistant', message: { id: `m${Math.random()}`, model: 'claude-opus-5-5', content: [], usage: { input_tokens: tokens, output_tokens: 1 } } })}\n`);
 };
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
-const { cycle } = await import('../src/cedarloom.mts');
+const { cycle } = await import('../src/poll/cycle.mts');
 // One poll, over jobs when given, else over jobs.json as it is; returns jobs.json after it.
 const poll = (jobs) => {
   if (jobs) writeFileSync(join(dir, 'jobs.json'), JSON.stringify(jobs));

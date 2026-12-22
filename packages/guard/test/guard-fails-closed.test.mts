@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DIR } from '@cedarloom/watcher/common';
-import { guardFailures } from '@cedarloom/watcher/cedarloom';
+import { guardFailures } from '../../watcher/src/poll/machine-checks.mts';
 import { copyPlugin } from '../../shared/test/bundled.mts';
 
 const PLUGIN = fileURLToPath(new URL('../../../plugins/cedarloom/', import.meta.url));

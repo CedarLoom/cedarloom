@@ -7,7 +7,7 @@ import { byAgent } from '@cedarloom/shared/thread';
 import { ready, startsAfter } from '@cedarloom/shared/issue-text';
 import { SHARED, sourceOf, type Area } from '@cedarloom/shared/order';
 import type { Labels } from '@cedarloom/config/config';
-import { fnmatch } from './watch.mts';
+import { fnmatch } from './merge/code-owners.mts';
 
 // An open issue with the ready label, the login of whoever last added that label (from its timeline), or null when no event names one,
 // its open blocking issues (`#12`, or `owner/repo#12` in another repository), the repository's files it names (filesOf) and its body.

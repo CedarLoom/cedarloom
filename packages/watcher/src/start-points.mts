@@ -10,7 +10,7 @@ import type { PointName, PointStep } from '@cedarloom/config/flow';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { runStep, type StepVerdict } from '@cedarloom/flow/point-step';
 import { message } from './common.mts';
-import type { StepLog } from './watch.mts';
+import type { StepLog } from './starts/failed-runs.mts';
 
 // The most characters of a step's text the follow-up's brief takes, and the most bytes of a red check's input as JSON: room within what an
 // extension's check takes as one argument (packages/flow/src/point-step.mts).

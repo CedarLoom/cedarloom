@@ -58,7 +58,7 @@ const run = (open) => {
   try { cycle(memory()); } finally { console.log = log; }
   return { lines, gh: readFileSync(calls, 'utf8') };
 };
-const { cycle } = await import('../src/cedarloom.mts');
+const { cycle } = await import('../src/poll/cycle.mts');
 
 test('watcher resume: a default taken is posted on the pull request without cl:needs-human looser than always, and as a question with cl:needs-human at always', () => {
   const user = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');

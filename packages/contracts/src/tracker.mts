@@ -36,14 +36,11 @@ const FORGEJO_ENV: ProviderEnv = { token: () => 'FORGEJO_TOKEN', host: 'FORGEJO_
 const AZURE_ENV: ProviderEnv = { token: () => 'AZURE_DEVOPS_EXT_PAT', host: 'AZURE_DEVOPS_ORG_URL', config: ['AZURE_CONFIG_DIR'], repo: [] };
 
 // The trigger events each repository provider reports, which its triggerEvents reads.
-const GITHUB_REPOSITORY_EVENTS: readonly TriggerEvent[] = [
+const REPOSITORY_EVENTS: readonly TriggerEvent[] = [
   'pr.opened', 'pr.ready', 'pr.review-requested', 'pr.reviewed', 'pr.checks-failed', 'pr.checks-passed', 'pr.conflicted', 'pr.merged', 'pr.closed',
   'release.published', 'workflow.completed', 'branch.pushed',
 ];
 const PULL_EVENTS: readonly TriggerEvent[] = ['pr.opened', 'pr.ready', 'pr.review-requested', 'pr.reviewed', 'pr.checks-failed', 'pr.checks-passed', 'pr.merged', 'pr.closed', 'branch.pushed'];
-const GITLAB_EVENTS: readonly TriggerEvent[] = [...PULL_EVENTS, 'pr.conflicted', 'release.published', 'workflow.completed'];
-const GITEA_EVENTS: readonly TriggerEvent[] = [...PULL_EVENTS, 'release.published', 'workflow.completed'];
-const FORGEJO_EVENTS: readonly TriggerEvent[] = [...PULL_EVENTS, 'release.published'];
 const AZURE_EVENTS: readonly TriggerEvent[] = [...PULL_EVENTS, 'pr.conflicted', 'workflow.completed'];
 
 // The matrix rows of a repository provider beside its operations and events (docs/providers/matrix.md), each by its description.
@@ -84,7 +81,6 @@ const STACK_OP = (note: string, source?: string) => ({ level: 'unbuilt', note, .
 const NO_STACK_OP = (note: string) => ({ level: 'host', note }) as const;
 const RULES_LATER = (note: string) => ({ level: 'unbuilt', note, issue: 2575 }) as const;
 const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Support>> => ({
-  'pr.conflicted': { level: 'unbuilt', note: "the list's mergeable is false for a draft and while the host tests the merge too, so it tells no conflict", source: api, issue: 2521 },
   requiredReviewers: { level: 'host', note: 'CODEOWNERS requests reviews and requires none', source: 'https://docs.gitea.com/usage/code-owners' },
   codeOwners: { level: 'host', note: 'CODEOWNERS requests reviews and requires none', source: 'https://docs.gitea.com/usage/code-owners' },
   linearHistory: { level: 'host', note: 'no linear history rule (unverified)', source: api },
@@ -105,11 +101,11 @@ const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Su
 // The repository providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), the variables
 // of its CLI, the trigger events it reports and the matrix rows it does not support natively.
 export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>> = {
-  github: { experimental: false, guarded: true, env: GH_ENV, supportedEvents: GITHUB_REPOSITORY_EVENTS, support: {
+  github: { experimental: false, guarded: true, env: GH_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     bypass: { level: 'emulated', note: "a ruleset's bypass list; classic branch protection's admin exemption is not named" },
     mergeMethods: { level: 'emulated', note: "a ruleset's allowed merge methods; the repository's merge settings are not read" },
   } },
-  gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: GITLAB_EVENTS, support: {
+  gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     requiredChecks: { level: 'emulated', note: 'a required pipeline shows in the merge state, not as named checks' },
     linearHistory: { level: 'emulated', note: "the project's fast-forward merge method" },
     mergeMethods: RULES_LATER("the project's merge method and squash option"),
@@ -122,7 +118,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     stackPullRequest: STACK_OP('a merge request that targets another one\'s source branch is a stack, which glab stack (an experiment) manages', 'https://docs.gitlab.com/user/project/merge_requests/reviews/stacked_merge_requests/'),
     mergeStack: STACK_OP('a merge train takes the merge requests of a stack in order (Premium)', 'https://docs.gitlab.com/ci/pipelines/merge_trains/'),
   } },
-  gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: GITEA_EVENTS, support: {
+  gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     ...GITEA_REPOSITORY_SUPPORT(GITEA_API),
     enqueuePullRequest: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
     dequeuePullRequest: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
@@ -130,9 +126,8 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     stackPullRequest: NO_STACK_OP('no stack feature: a pull request on another one\'s branch retargets once that one merges (unverified)'),
     mergeStack: NO_STACK_OP('no stack feature'),
   } },
-  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: FORGEJO_EVENTS, support: {
+  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     ...GITEA_REPOSITORY_SUPPORT(FORGEJO_API),
-    'workflow.completed': { level: 'unbuilt', note: "the host lists Actions runs (/actions/runs) with fields of its own (updated, title, is_fork_pull_request), which the Gitea reader does not map", source: FORGEJO_API, issue: 2521 },
     mergeQueue: { level: 'host', note: 'no merge queue', source: FORGEJO_API },
     enqueuePullRequest: { level: 'host', note: 'no merge queue', source: FORGEJO_API },
     dequeuePullRequest: { level: 'host', note: 'no merge queue', source: FORGEJO_API },

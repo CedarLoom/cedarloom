@@ -17,7 +17,7 @@ export type LayeredRule = FlowSelectRule & { layer: SelectLayer };
 export type SelectInput = { risk: Risk; repo: string; paths: readonly string[]; labels: readonly string[] };
 export type Selected = { template: string; step?: string; layer: SelectLayer | 'default' };
 // The floor a pick is held to: the config's flow.gates and followUps, and the template of an id as the run that follows it loads it
-// (packages/watcher/src/flow-runner.mts pickTemplate: a builtin one, else the repository's or the user's), for a project rule's pick as for the owner's.
+// (packages/watcher/src/runs/plan.mts pickTemplate: a builtin one, else the repository's or the user's), for a project rule's pick as for the owner's.
 export type SelectFloor = { flow: FlowFloor; load: (id: string) => FlowTemplate };
 const MAX_RULES = 50;
 const MAX_LIST = 50;

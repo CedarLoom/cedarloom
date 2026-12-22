@@ -1,7 +1,7 @@
 services:
   app:
     build:
-      # The repository root, for .github/tools; .dockerignore keeps the rest out of the build context.
+      # The repository root, for ci/tools; .dockerignore keeps the rest out of the build context.
       context: ..
       dockerfile: .devcontainer/Dockerfile
     # rootless podman: map the host user to the container user node (uid 1000) so the bind mount is writable

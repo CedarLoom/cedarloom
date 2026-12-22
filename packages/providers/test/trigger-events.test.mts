@@ -276,7 +276,6 @@ test('forge events: GitLab, Gitea and Azure DevOps read their pull request, conf
     assert.deepEqual([fromTea('pr.ready'), fromTea('pr.review-requested'), fromTea('pr.reviewed')], [['ready:1'], ['review-requested:3'], ['review:9', 'review:11']]);
     assert.deepEqual(keys(tea('acme/app', 'pr.reviewed', { states: ['changes-requested'] }, SINCE)), ['review:11']);
     assert.deepEqual(keys(tea('acme/app', 'workflow.completed', { conclusions: ['failure'] }, SINCE)), ['run:30:1']);
-    assert.throws(() => giteaRepository(http({}).run, 'forgejo').triggerEvents('acme/app', 'workflow.completed', {}, SINCE), /not a repository event the Forgejo provider reports/);
   });
 
   withEnv({ AZURE_DEVOPS_EXT_PAT: 'pat', AZURE_DEVOPS_ORG_URL: undefined }, () => {

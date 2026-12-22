@@ -17,10 +17,10 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 107 | 98 | 88 | 87 | 87 |
+| native | 107 | 98 | 89 | 89 | 87 |
 | emulated | 2 | 4 | 1 | 1 | 4 |
 | host lacks | 0 | 2 | 13 | 16 | 14 |
-| not built | 0 | 5 | 7 | 5 | 4 |
+| not built | 0 | 5 | 6 | 3 | 4 |
 | n/a | 0 | 0 | 0 | 0 | 0 |
 
 ### Repository operations
@@ -137,16 +137,14 @@ Each cell says how the provider supports the row:
 | `pr.reviewed` | native | native | native | native | native |
 | `pr.checks-failed` | native | native | native | native | native |
 | `pr.checks-passed` | native | native | native | native | native |
-| `pr.conflicted` | native | native | not built ([#2521](https://github.com/CedarLoom/cedarloom/issues/2521)) | not built ([#2521](https://github.com/CedarLoom/cedarloom/issues/2521)) | native |
+| `pr.conflicted` | native | native | native | native | native |
 | `pr.merged` | native | native | native | native | native |
 | `pr.closed` | native | native | native | native | native |
 | `release.published` | native | native | native | native | host lacks |
-| `workflow.completed` | native | native | native | not built ([#2521](https://github.com/CedarLoom/cedarloom/issues/2521)) | native |
+| `workflow.completed` | native | native | native | native | native |
 | `branch.pushed` | native | native | native | native | native |
 
-- `pr.conflicted` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): not built, the list's mergeable is false for a draft and while the host tests the merge too, so it tells no conflict, [#2521](https://github.com/CedarLoom/cedarloom/issues/2521).
 - `release.published` on Azure DevOps: host lacks, Azure Repos has no releases.
-- `workflow.completed` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)): not built, the host lists Actions runs (/actions/runs) with fields of its own (updated, title, is_fork_pull_request), which the Gitea reader does not map, [#2521](https://github.com/CedarLoom/cedarloom/issues/2521).
 
 ### Repository features
 

@@ -4,7 +4,8 @@
 import type { Labels } from '@cedarloom/config/config';
 import type { Run as Runner } from '@cedarloom/contracts/tracker';
 import { checkItem, filePlan, publicProblem, type Item } from './plan.mts';
-import { isOwnAuthor, PLAN_TITLE } from './watch.mts';
+import { isOwnAuthor } from './records/pull-request.mts';
+import { PLAN_TITLE } from './watch.mts';
 
 // The most drafts of one run's result the watcher files (fileRunPlan).
 export const MAX_DRAFTS = 10;

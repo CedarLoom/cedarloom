@@ -47,8 +47,8 @@ function licenseFiles(folder) {
 export async function bundle({ root, out }) {
   if (existsSync(out) && readdirSync(out).length) throw new Error(`${out} is not empty`);
   let esbuild;
-  try { esbuild = createRequire(new URL('../tools/package.json', import.meta.url))('esbuild'); } catch (error) {
-    throw new Error(`esbuild is not installed: run npm ci --prefix .github/tools (${error.message})`);
+  try { esbuild = createRequire(new URL('../../ci/tools/package.json', import.meta.url))('esbuild'); } catch (error) {
+    throw new Error(`esbuild is not installed: run npm ci --prefix ci/tools (${error.message})`);
   }
   const { build, version: esbuildVersion } = esbuild;
   const rootJson = readJson(join(root, 'package.json'));

@@ -18,7 +18,7 @@ import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 const { basename, dirname, isAbsolute, join, normalize } = posix;
 
 // The one srt release CedarLoom runs, and how to install it.
-const SRT_VERSION = '0.0.83';
+const SRT_VERSION = '0.0.84';
 const INSTALL = `npm install -g @anthropic-ai/sandbox-runtime@${SRT_VERSION}`;
 
 // srt wraps a worker in macOS's Seatbelt or, on Linux, in bubblewrap: the platform picks the read roots and the secret paths.
@@ -34,7 +34,7 @@ const DEVICES = LINUX ? [] : ['/dev/null', '/dev/zero', '/dev/random', '/dev/ura
 // container engines, whose sockets would be a way out. In the home folder, then elsewhere.
 const SECRET_HOME = ['.ssh', '.config/gh', '.config/glab-cli', '.config/tea', '.config/gt', '.config/gitea', '.config/gitea-cli', '.config/forgejo-cli', '.local/share/forgejo-cli', '.azure', '.codex', '.claude', '.gnupg', '.aws', '.kube', '.docker', '.colima', '.lima', '.rd', '.local/share/containers', '.config/containers', ...(LINUX ? ['.local/share/keyrings', '.password-store'] : ['Library/Keychains', 'Library/Application Support/glab-cli', 'Library/Application Support/tea', 'Library/Application Support/gt', 'Library/Application Support/gitea', 'Library/Application Support/gitea-cli', 'Library/Application Support/forgejo-cli', 'Library/Application Support/Cyborus.forgejo-cli', '.orbstack'])];
 const SECRET_PATHS = LINUX ? ['/run/docker.sock', '/var/run/docker.sock', '/run/podman', '/run/user'] : ['/private/tmp/podman', '/private/var/run/docker.sock'];
-// The names srt 0.0.83 denies writes to in the worker's checkout, on both platforms (DANGEROUS_FILES and getDangerousDirectories() of
+// The names srt 0.0.84 denies writes to in the worker's checkout, on both platforms (DANGEROUS_FILES and getDangerousDirectories() of
 // its dist/sandbox/sandbox-utils.js). On Linux it puts a placeholder at each missing one, which a SIGKILL leaves on the host.
 const PROTECTED = ['.gitconfig', '.gitmodules', '.bashrc', '.bash_profile', '.zshrc', '.zprofile', '.profile', '.ripgreprc', '.mcp.json', '.vscode', '.idea', '.claude/commands', '.claude/agents'];
 // The brief the worker reads and must not change, in its checkout (worker-files.mts BRIEF).
@@ -366,7 +366,7 @@ function linuxRefusal(root: string) {
 // Where root lies in or holds one of folders, the first such folder.
 const overlap = (root: string, folders: string[]) => folders.find((folder) => within(root, folder) || within(folder, root));
 
-// A flow run's command step in the run's srt sandbox (packages/watcher/src/flow-runner.mts runCommand): command runs with no token and no network,
+// A flow run's command step in the run's srt sandbox (packages/watcher/src/runs/scripts.mts runCommand): command runs with no token and no network,
 // writes the worktree, which the runner then checks as a read-only step's, and the step's own home and temp folders in dir, and reads as
 // a worker reads; programs: the files it runs besides command's own, whose install folders it reads too. dir: a new folder of the step's
 // own, which the caller removes. Throws where srt cannot run, as check finds it.
