@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -52,6 +52,15 @@ Its details are in the local review record.
 The details of security findings are not posted here. They are kept on the machine that runs the watcher, where the owner reads them in \`watcher/reviews/o%2Fr/7-${HEAD}.md\` of the CedarLoom state folder (\`$CEDARLOOM_STATE_DIR\`, by default \`~/.local/state/cedarloom\`).`);
 });
 
+test('review record: a summary leaves out the details of a finding whose path is a link to a sensitive file, a link out of the worktree or a folder', () => {
+  const root = worktree();
+  symlinkSync('login.ts', join(root, 'src', 'link.ts'));
+  symlinkSync(join(worktree(), 'src', 'a.ts'), join(root, 'src', 'out.ts'));
+  const body = publishAs(review({ pr: 14, worktree: root }), ['src/link.ts', 'src/out.ts', 'src'].map((file) => finding({ file })), true, (files) => files.filter((f) => f === 'src/login.ts'));
+  assert.equal(body.includes('Evidence one.'), false, body);
+  assert.match(body, /`src\/link\.ts`/);
+});
+
 test('review record: a worker gets a summary comment in full from the record of its repository, pull request and head, and the comment itself without one', () => {
   const posted = comment(publishAs(review({ pr: 8 }), [finding({ security: true })], true));
   const [full] = inFull('o/R', 8, [posted]);
@@ -60,10 +69,11 @@ test('review record: a worker gets a summary comment in full from the record of 
   assert.deepEqual(inFull('o/other', 8, [posted]), [posted]);
 });
 
-test('review record: a job\'s findings are posted once, and a failed post leaves no record, so the next poll posts them', () => {
+test('review record: a job\'s findings count as posted only after their post, and a failed one keeps the text for the comment that may have landed', () => {
   const d = review({ pr: 10 });
   assert.throws(() => publish(d, [finding()], true, () => [], () => { throw new Error('gh failed'); }), /gh failed/);
   assert.equal(recorded(d), false);
+  assert.match(readFileSync(recordFile('o%2Fr', 10), 'utf8'), /Evidence one\./);
   publishAs(d, [finding()], true);
   assert.equal(recorded(d), true);
   assert.equal(recorded({ ...d, job: 'j2' }), false);
@@ -78,11 +88,11 @@ test('review record: a malformed finding is refused whole, and one without a sec
     assert.throws(() => handedOver(worktree({ findings: [finding(), finding(over)] })), /findings/, JSON.stringify(over).slice(0, 80));
 });
 
-test('review record: a record goes once its pull request closed and it is past the days kept', () => {
-  for (const pr of [11, 12, 13]) publishAs(review({ repo: 'o/prune', pr }), [finding()], false);
+test('review record: a record goes once its pull request closed and it is past the days kept, whatever another\'s lookup answers', () => {
+  for (const pr of [10, 11, 12, 13]) publishAs(review({ repo: 'o/prune', pr }), [finding()], false);
   const old = new Date(Date.now() - 8 * 86_400_000);
-  for (const pr of [11, 12]) utimesSync(recordFile('o%2Fprune', pr), old, old);
-  pruneRecords('o/prune', 7, (pr) => pr !== 12);
-  assert.deepEqual([11, 12, 13].map((pr) => existsSync(recordFile('o%2Fprune', pr))), [false, true, true]);
+  for (const pr of [10, 11, 12]) utimesSync(recordFile('o%2Fprune', pr), old, old);
+  assert.throws(() => pruneRecords('o/prune', 7, (pr) => { if (pr === 10) throw new Error('404'); return pr !== 12; }), /404/);
+  assert.deepEqual([10, 11, 12, 13].map((pr) => existsSync(recordFile('o%2Fprune', pr))), [true, false, true, true]);
   assert.match(readFileSync(recordFile('o%2Fprune', 12), 'utf8'), /Evidence one\./);
 });
