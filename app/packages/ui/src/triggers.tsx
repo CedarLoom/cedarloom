@@ -39,6 +39,12 @@ import type { WatchedRepos } from './watched-repos.ts';
 
 type Feedback = { tone: 'ok' | 'bad' | 'info'; message: string } | null;
 
+// What a card shows for a call's result: the error of a failed one, else what `done` makes of its data.
+const feedbackOf = <T,>(
+  res: { ok: true; data: T } | { ok: false; error: string },
+  done: (data: T) => Feedback,
+): Feedback => (res.ok ? done(res.data) : { tone: 'bad', message: res.error });
+
 const TriggerCloneChoice = ({
   watched,
   clone,
@@ -85,6 +91,13 @@ interface CardProps {
   onChanged: () => void;
 }
 
+const dryRunFeedback = (d: { wouldRun: boolean; readyChecks: number; reasons: string[] }): Feedback => ({
+  tone: d.wouldRun ? 'ok' : 'info',
+  message: d.wouldRun
+    ? text('ui.triggers.test-ok', { checks: d.readyChecks })
+    : text('ui.triggers.test-blocked', { reasons: d.reasons.join('; ') }),
+});
+
 const useCardActions = ({ client, clone, scope, row, onChanged }: CardProps) => {
   const [busy, setBusy] = useState<'toggle' | 'test' | 'run' | 'delete' | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -94,33 +107,28 @@ const useCardActions = ({ client, clone, scope, row, onChanged }: CardProps) => 
     setFeedback(null);
     const res = await toggleTrigger(client, clone, row.name, { enabled, scope });
     setBusy(null);
-    if (!res.ok) return setFeedback({ tone: 'bad', message: res.error });
-    setFeedback({
-      tone: 'info',
-      message: text('ui.triggers.toggled', { scope, state: res.data.effective ? 'on' : 'off' }),
-    });
-    onChanged();
+    setFeedback(
+      feedbackOf(res, ({ effective }) => ({
+        tone: 'info',
+        message: text('ui.triggers.toggled', { scope, state: effective ? 'on' : 'off' }),
+      })),
+    );
+    if (res.ok) onChanged();
   };
   const runDry = async (): Promise<void> => {
     setBusy('test');
     setFeedback(null);
     const res = await testTrigger(client, clone, row.name);
     setBusy(null);
-    if (!res.ok) return setFeedback({ tone: 'bad', message: res.error });
-    const d = res.data;
-    const message = d.wouldRun
-      ? text('ui.triggers.test-ok', { checks: d.readyChecks })
-      : text('ui.triggers.test-blocked', { reasons: d.reasons.join('; ') });
-    setFeedback({ tone: d.wouldRun ? 'ok' : 'info', message });
+    setFeedback(feedbackOf(res, dryRunFeedback));
   };
   const runNow = async (): Promise<void> => {
     setBusy('run');
     setFeedback(null);
     const res = await runTrigger(client, clone, row.name);
     setBusy(null);
-    if (!res.ok) return setFeedback({ tone: 'bad', message: res.error });
-    setFeedback({ tone: 'ok', message: text('ui.triggers.run-started', { runId: res.data.runId }) });
-    onChanged();
+    setFeedback(feedbackOf(res, ({ runId }) => ({ tone: 'ok', message: text('ui.triggers.run-started', { runId }) })));
+    if (res.ok) onChanged();
   };
   // Deletes the entry of the layer the card names; where a lower layer still sets the trigger, the card stays, naming that layer.
   // A default trigger no layer changed has none, and its card shows no Delete button.
@@ -131,9 +139,11 @@ const useCardActions = ({ client, clone, scope, row, onChanged }: CardProps) => 
     const res = await removeTrigger(client, clone, row.name, row.layer);
     setBusy(null);
     setConfirming(false);
-    if (!res.ok) return setFeedback({ tone: 'bad', message: res.error });
-    setFeedback({ tone: 'ok', message: text('ui.triggers.deleted', { name: row.name, layer: row.layer }) });
-    onChanged();
+    const { layer } = row;
+    setFeedback(
+      feedbackOf(res, () => ({ tone: 'ok', message: text('ui.triggers.deleted', { name: row.name, layer }) })),
+    );
+    if (res.ok) onChanged();
   };
   return { busy, feedback, confirming, setConfirming, runToggle, runDry, runNow, runDelete };
 };
@@ -392,21 +402,24 @@ const useTriggerEditor = (client: Api, clone: string | undefined) => {
   const tokenRef = useRef(0);
   const cloneRef = useRef(clone);
   cloneRef.current = clone;
-  useEffect(() => {
-    tokenRef.current += 1;
-    setState(EMPTY_EDITOR);
-  }, [clone]);
-  const refresh = () => void queries.invalidateQueries({ queryKey: ['triggers'] });
   const reset = () => {
     tokenRef.current += 1;
     setState(EMPTY_EDITOR);
   };
+  useEffect(reset, [clone]);
+  const refresh = () => void queries.invalidateQueries({ queryKey: ['triggers'] });
   const submit = async (): Promise<void> => {
     if (state.draft === null || state.busy) return;
-    if (state.clone !== cloneRef.current) return reset();
+    if (state.clone !== cloneRef.current) {
+      reset();
+      return;
+    }
     const owner = state.clone;
     const prepared = prepareSubmit(queries, owner, state.draft);
-    if (!prepared.ok) return setState((s) => ({ ...s, error: prepared.error }));
+    if (!prepared.ok) {
+      setState((s) => ({ ...s, error: prepared.error }));
+      return;
+    }
     const token = ++tokenRef.current;
     setState((s) => ({ ...s, busy: true, error: null }));
     const res = await saveTrigger(client, owner, prepared.name, prepared.body);

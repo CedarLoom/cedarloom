@@ -1,5 +1,6 @@
 {
   "threshold": 0,
+  "minLines": 6,
   "gitignore": true,
   "ignore": [
     "**/node_modules/**",

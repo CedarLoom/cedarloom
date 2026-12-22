@@ -290,7 +290,10 @@ const useCanvasEvents = (p: DiagramProps, edges: readonly PlacedEdge[]) => {
   const onConnectEnd = (event: MouseEvent | TouchEvent, state: FinalConnectionState): void => {
     const link = linkOf(state);
     if (link === null) return;
-    if (link.outcome !== ADD_HANDLE) return p.onConnect(link.from, link.outcome, link.to);
+    if (link.outcome !== ADD_HANDLE) {
+      p.onConnect(link.from, link.outcome, link.to);
+      return;
+    }
     const box = wrapRef.current?.getBoundingClientRect();
     const { clientX, clientY } = pointerOf(event);
     setPicking({ from: link.from, to: link.to, x: clientX - (box?.left ?? 0), y: clientY - (box?.top ?? 0) });
