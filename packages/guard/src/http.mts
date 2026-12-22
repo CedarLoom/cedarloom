@@ -1,19 +1,23 @@
 // The guard's judge of HTTP clients (guard.mts): each request a curl, wget or HTTPie (http, https) call sends to a provider's API
 // host is judged by that provider's API judge, as its CLI judge judges its own API calls; a request to any other host passes. A
 // body the guard cannot read as fields (a file, stdin, form or URL encoding, a word the shell fills in) counts as unread input.
-import { positionals } from '@cedarloom/config/guard-calls';
+import { type ApiRequest, positionals } from '@cedarloom/config/guard-calls';
 import { FILLED, filledWrite, methodOverride, PATH_UNREAD, READY, SHELL_UNREAD, withOverride } from '@cedarloom/config/guard-names';
-import { azOption, azureApiCategory, azureEndpoint } from '@cedarloom/tracker-azure/guard';
+import { type Forge, forge } from './forges.mts';
 import { apiCategory, githubEndpoint } from './github.mts';
-import { giteaApiCategory, giteaEndpoint } from '@cedarloom/tracker-gitea/guard';
-import { gitlabApiCategory, gitlabEndpoint } from '@cedarloom/tracker-gitlab/guard';
-import { jiraApiCategory, jiraEndpoint } from '@cedarloom/tracker-jira/guard';
-import { linearApiCategory, linearEndpoint } from '@cedarloom/tracker-linear/guard';
 
-// The API judges: a provider's endpoint for a URL's host, path and query string, null where the host is not its API's, and its
-// category of a request there. alone: a URL the provider claims is judged by its rules alone (GitHub names its API hosts); the
-// others claim paths on any host, so each that claims a URL judges it.
-const APIS = [{ endpoint: githubEndpoint, category: apiCategory, alone: true }, { endpoint: gitlabEndpoint, category: gitlabApiCategory, alone: false }, { endpoint: giteaEndpoint, category: giteaApiCategory, alone: false }, { endpoint: azureEndpoint, category: azureApiCategory, alone: false }, { endpoint: linearEndpoint, category: linearApiCategory, alone: false }, { endpoint: jiraEndpoint, category: jiraApiCategory, alone: false }];
+// The API judges but GitHub's: a provider's endpoint for a URL's host, path and query string, null where the host is not its API's, and its
+// category of a request there. They claim paths on any host, so each that claims a URL judges it. may: whether the provider may claim
+// the URL, read before its module loads: every URL its endpoint takes, and any path with an escape, which only the module decodes.
+type Endpoint = (host: string, path: string, query?: string) => string | null;
+type Category = (request: ApiRequest, command: string, allow: boolean) => string | null;
+const APIS: { name: Forge; may: (host: string, path: string) => boolean; judge: () => { endpoint: Endpoint; category: Category } }[] = [
+  { name: 'gitlab', may: (_, path) => /\/api\/(?:v4|graphql)|%/i.test(path), judge: () => { const m = forge('gitlab'); return { endpoint: m.gitlabEndpoint, category: m.gitlabApiCategory }; } },
+  { name: 'gitea', may: (_, path) => /\/api\/v1|%/i.test(path), judge: () => { const m = forge('gitea'); return { endpoint: m.giteaEndpoint, category: m.giteaApiCategory }; } },
+  { name: 'azure', may: (_, path) => /\/_apis|%/i.test(path), judge: () => { const m = forge('azure'); return { endpoint: m.azureEndpoint, category: m.azureApiCategory }; } },
+  { name: 'linear', may: (host) => host === 'api.linear.app', judge: () => { const m = forge('linear'); return { endpoint: m.linearEndpoint, category: m.linearApiCategory }; } },
+  { name: 'jira', may: (_, path) => /\/rest\/api|%/i.test(path), judge: () => { const m = forge('jira'); return { endpoint: m.jiraEndpoint, category: m.jiraApiCategory }; } },
+];
 
 // A request as a client sends it: method in upper case, the URL as written, the key=value fields read from its body, whether a body
 // part stays unread, its GraphQL query where the body names one, and the body's raw texts.
@@ -282,6 +286,7 @@ function httpie(args: string[]): Parsed {
 // unread) and --uri-parameters added to the query string, each by any prefix of its name as az reads it; a method override among
 // --headers (Name=value words or a JSON object; @file unread) too.
 function azRest(args: string[]): Request[] {
+  const { azOption } = forge('azure');
   const last = (long: string, short = '') => azOption(args, long, short).flat().at(-1);
   const url = last('url', 'u') ?? last('uri');
   if (url === undefined) return [];
@@ -322,11 +327,12 @@ function target(url: string): { host: string; path: string; query: string } | nu
   }
 }
 
+const parsedCall = (program: string, args: string[]): Parsed => CLIENTS[program]?.(args) ?? { requests: [], config: false };
 // The category of an HTTP client call (its program and words after it), or null: the first refused request's, each judged by GitHub's
 // API alone where it claims the URL, else by each API whose endpoint the URL is. command: the whole tool command; allow: whether actions.removals passes the call.
 // A call that reads a config file the command names (-K, --config) or points to (CURL_HOME, WGETRC) is unread.
 export function httpCategory(program: string, args: string[], command: string, allow: boolean) {
-  const parsed = CLIENTS[program]?.(args) ?? { requests: [], config: false };
+  const parsed = parsedCall(program, args);
   if (parsed.config || CONFIG_VARIABLES[program]?.test(command)) return SHELL_UNREAD;
   return judged(parsed.requests, command, allow);
 }
@@ -350,20 +356,32 @@ function judged(requests: Request[], command: string, allow: boolean) {
     }
     const at = target(request.url);
     if (!at) continue;
-    for (const api of APIS) {
-      const endpoint = api.endpoint(at.host, at.path, at.query);
-      if (endpoint === null) continue;
+    // GitHub names its API hosts: a URL it claims is judged by its rules alone.
+    const github = githubEndpoint(at.host, at.path);
+    const claims = github !== null ? [{ endpoint: github, category: apiCategory }] : APIS.filter((api) => api.may(at.host, at.path)).flatMap((api) => {
+      const { endpoint, category } = api.judge();
+      const found = endpoint(at.host, at.path, at.query);
+      return found === null ? [] : [{ endpoint: found, category }];
+    });
+    for (const { endpoint, category } of claims) {
       // A method the shell fills in, or a header file's, may be any.
       if (/[$`]/.test(request.method) || request.method.includes(FILLED)) return PATH_UNREAD;
       // A URL whose query= the shell fills in carries the mark FILLED, which the URL parser encodes away.
       const unread = request.input || request.url.includes(FILLED) || (request.raw.length > 0 && request.query === null);
-      const found = api.category({ method: request.method, endpoint, fields: request.fields, input: request.input, unread, own: [request.query ?? '', ...request.raw].join(' '), query: request.query }, command, allow);
+      const found = category({ method: request.method, endpoint, fields: request.fields, input: request.input, unread, own: [request.query ?? '', ...request.raw].join(' '), query: request.query }, command, allow);
       if (found === READY) ready = found;
       else if (found) return found;
       // A write whose path or method the shell fills in, on every API the guard judges.
       if (filledWrite(request.method, request.url)) return PATH_UNREAD;
-      if (api.alone) break;
     }
   }
   return ready;
+}
+
+/** The forges whose API a client's or an az rest call's requests may reach; an az call needs azure's module loaded. */
+export function forgesOf(program: string, args: string[]): Forge[] {
+  const { words, rest } = program === 'az' ? positionals(args, false) : { words: [], rest: [] };
+  const requests = words[0] === 'rest' ? azRest(rest) : parsedCall(program, args).requests;
+  const urls = requests.flatMap((request) => target(request.url) ?? []).filter((at) => githubEndpoint(at.host, at.path) === null);
+  return APIS.filter(({ may }) => urls.some((at) => may(at.host, at.path))).map(({ name }) => name);
 }

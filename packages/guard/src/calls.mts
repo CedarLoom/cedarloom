@@ -1,0 +1,223 @@
+// The calls a shell command makes, each as the words the judges read: behind wrappers, in sh -c, eval, substitutions, git aliases and
+// package runners.
+import { CLI_FILES, CLI_PACKAGE, program, RUNNERS, SCRIPT_EXTENSIONS, shown, SPLIT } from '@cedarloom/config/guard-names';
+import { commands, forgetRedirects, GIT_VALUES, OVER, READINGS, redirects, SHELLS, type Sub, written } from './commands.mts';
+import { filled, RUN_FILL, unwrap } from './unwrap.mts';
+
+// Programs that run their words as a command line.
+const EVALS = new Set(['eval', 'iex', 'invoke-expression']);
+// The cedarloom command's host call script, which a runner runs by its path (callCategory).
+export const CALL_FILES = SCRIPT_EXTENSIONS.map((e) => `call${e}`);
+const EXT_FILES = new Set(SCRIPT_EXTENSIONS.map((e) => `ext${e}`));
+// npm/npx boolean flags that take no following value word when npm strips its own options before --.
+const NPM_BOOL = new Set(['-y', '--yes', '--no', '-s', '--silent', '-q', '--quiet', '--verbose', '--offline', '--prefer-offline', '--prefer-online', '--ws', '--workspaces', '--include-workspace-root']);
+// The call aliased gives for an alias past its depth limit, which gitCategory refuses as GIT_ALIAS.
+export const DEEP_ALIAS = '\0alias';
+
+// The words of a call a judge reads (JUDGES) after its keywords, wrappers and assignments, the text of sh -c, env -S, eval or
+// npx/npm -c/--call read again; [] for any other program. A RUNNERS call reads every word that names cedarloom (CLI_FILES or
+// @cedarloom/cli) or ext.mts (EXT_FILES) as a candidate cedarloom call, skipping runner options (including npm/npx options placed
+// before --). A credential helper run as git-credential[-<name>] reads as git credential[-<name>]. A text read again reads every
+// here-document body as commands, since its output may run. find -exec, parallel and gh alias set read the command they run or
+// store too, a program the shell fills in also the call after it, as a wrapper's.
+function guarded(words: string[], depth: number): string[][] {
+  const rest = unwrap(words);
+  if (typeof rest === 'string') return guardLine(rest, depth + 1, false);
+  const name = program(rest[0] ?? '');
+  if (EVALS.has(name)) return guardLine(rest.slice(1).join(' '), depth + 1, false);
+  // A program the shell fills in may be a wrapper, a shell or eval.
+  if (filled(rest[0] ?? '')) return [rest, ...guarded(rest.slice(1), depth + 1), ...guarded(['sh', ...rest.slice(1)], depth), ...guarded(['eval', ...rest.slice(1)], depth)];
+  // find runs each -exec, -execdir, -ok and -okdir command up to ; or +, a path in place of each {}.
+  if (name === 'find') return [rest, ...rest.flatMap((w, k) => {
+    if (!/^-(?:exec|execdir|ok|okdir)$/.test(w)) return [];
+    const end = rest.findIndex((e, j) => j > k && (e === ';' || e === '+'));
+    return guarded(rest.slice(k + 1, end < 0 ? rest.length : end).map((e) => (e.includes('{}') ? e.replaceAll('{}', '$') + SPLIT : e)), depth + 1);
+  })];
+  // parallel runs its command up to ::: through a shell, an input in place of each {...} or after it, or the input itself without
+  // a command; read from each word that may start it, as the guard does not know every option of parallel's that takes a value.
+  if (name === 'parallel') {
+    const end = rest.findIndex((w) => /^:::[:+]*$/.test(w));
+    const command = rest.slice(1, end < 0 ? rest.length : end);
+    const first = command.findIndex((w) => !w.startsWith('-'));
+    if (first < 0) return [rest, [RUN_FILL]];
+    return [rest, ...command.flatMap((w, k) => {
+      if (w.startsWith('-') || k < first || (k > first && /^\{[^{}\s]*\}$/.test(w))) return [];
+      const line = command.slice(k).join(' ');
+      const placed = line.replace(/\{[^{}\s]*\}/g, '$P');
+      return guardLine(placed === line ? `${line} $P` : placed, depth + 1, false);
+    })];
+  }
+  // gh alias set stores a command that gh expands later: its words, or with --shell or ! a shell line; one from stdin, and gh alias
+  // import's, the guard cannot read (a RUN_FILL program).
+  if (name === 'gh' && rest[1] === 'alias' && (rest[2] === 'set' || rest[2] === 'import')) {
+    const [, expansion] = rest.slice(3).filter((w) => !w.startsWith('-'));
+    if (rest[2] === 'import' || expansion === undefined || expansion === '-') return [rest, [RUN_FILL]];
+    const shell = expansion.startsWith('!') || rest.some((w) => w === '--shell' || /^-[A-Za-z]*s[A-Za-z]*$/.test(w));
+    return [rest, ...(shell ? guardLine(expansion.replace(/^!/, ''), depth + 1, false) : guarded(['gh', ...aliasWords(expansion)], depth + 1))];
+  }
+  if (name === 'pwsh' || name === 'powershell') {
+    // pwsh runs every word after -Command as the command.
+    const flag = rest.findIndex((w, k) => k > 0 && /^-c(o(m(m(a(n(d)?)?)?)?)?)?$/i.test(w));
+    return flag > 0 ? guardLine(rest.slice(flag + 1).join(' '), depth + 1, false) : [rest];
+  }
+  if (SHELLS.has(name)) {
+    // Letters, then includes: one regex with c between two letter runs backtracks quadratically on a long word.
+    const flag = rest.findIndex((w, k) => k > 0 && /^-[A-Za-z]*$/.test(w) && w.includes('c'));
+    const script = rest[flag + 1] === '--' ? rest[flag + 2] : rest[flag + 1];
+    return flag > 0 && script !== undefined ? guardLine(script, depth + 1, false) : [rest];
+  }
+  if (/^git-credential(-|$)/.test(name)) return [['git', name.slice(4), ...rest.slice(1)]];
+  if (CLI_FILES.has(name)) return [['cedarloom', ...rest.slice(1)]];
+  if (EXT_FILES.has(name)) return [['cedarloom', 'ext', ...rest.slice(1)]];
+  if (RUNNERS.has(name)) {
+    const out: string[][] = [];
+    const npmLike = name === 'npm' || name === 'npx';
+    const dash = npmLike ? rest.indexOf('--') : -1;
+    const npmEnd = npmLike ? (dash > 0 ? dash : rest.length) : 0;
+    const pushWithNpmVariants = (prefix: string[], tail: string[], beforeDash: number) => {
+      out.push([...prefix, ...tail]);
+      if (!npmLike || beforeDash < 0) return;
+      const head = tail.slice(0, beforeDash);
+      const hasDash = tail[beforeDash] === '--';
+      if (!hasDash && !head.some((w) => w.startsWith('-'))) return;
+      const after = hasDash ? tail.slice(beforeDash + 1) : tail.slice(beforeDash);
+      let variants: string[][] = [[]];
+      for (let j = 0; j < head.length; j++) {
+        const w = head[j]!;
+        if (!w.startsWith('-')) {
+          variants = variants.map((v) => [...v, w]);
+          continue;
+        }
+        const unambiguousBool = w.includes('=') || w.startsWith('--no-') || NPM_BOOL.has(w) || /^-[ysqdvgl]+$/.test(w);
+        if (unambiguousBool || j + 1 >= head.length || head[j + 1]!.startsWith('-')) continue;
+        // Ambiguous npm flag without '=': emit both 0-arg (keep next word) and 1-arg (consume next word), capped at 16.
+        const nextWord = head[j + 1]!;
+        const expanded: string[][] = [];
+        for (const v of variants) {
+          expanded.push(v);
+          if (expanded.length < 16) expanded.push([...v, nextWord]);
+        }
+        variants = expanded;
+        j += 1;
+      }
+      for (const v of variants) out.push([...prefix, ...v, ...after]);
+    };
+    if (npmLike) {
+      for (let k = 1; k < npmEnd; k++) {
+        const w = rest[k]!;
+        if ((w === '--call' || /^-[A-Za-z]*c$/.test(w)) && rest[k + 1] !== undefined) {
+          out.push(...guardLine(rest[k + 1]!, depth + 1, false));
+        } else if (/^(?:--call|-[A-Za-z]*c)=/.test(w)) {
+          out.push(...guardLine(w.slice(w.indexOf('=') + 1), depth + 1, false));
+        }
+      }
+    }
+    // node and its like run the first script file; CedarLoom after it, written as the organization's name, is an argument, unless that file is
+    // a package runner's own.
+    const script = npmLike || ['npx', 'pnpm', 'yarn', 'bunx'].includes(name) ? -1 : rest.findIndex((w, k) => k > 0 && /^[^-].*\.[cm]?[jt]s$/.test(w) && !rest[k - 1]!.startsWith('-'));
+    const runner = /^(?:p?np[mx]|yarn|bunx?|corepack|tsx)\b/.test(program(rest[script] ?? ''));
+    for (let k = 1; k < rest.length; k++) {
+      const w = rest[k]!;
+      if (script > 0 && k > script && !runner && w === 'CedarLoom') continue;
+      // A word that names a call script (CALL_FILES) hides neither the script the runner runs nor a cedarloom command (node --title call.mts <call.mts>
+      // ..., node --import <call.mts> cedarloom.mts merge): each reading is judged.
+      if (CALL_FILES.includes(program(w))) out.push(rest.slice(k));
+      // A package given by -p or --package names no command: the command is the later word that names cedarloom or ext.mts.
+      // A package given as the command, as in npx @cedarloom/cli merge, runs with the words after it.
+      const isPkg = CLI_PACKAGE.test(shown(w)) && !/^(-p|--package)$/.test(rest[k - 1] ?? '');
+      if (CLI_FILES.has(program(w)) || isPkg) {
+        let next = k + 1;
+        while (rest[next]?.startsWith('-') || CLI_FILES.has(program(rest[next] ?? ''))) next += 1;
+        pushWithNpmVariants(['cedarloom'], rest.slice(next), npmEnd - next);
+        if (npmLike && k < npmEnd && next > k + 1) pushWithNpmVariants(['cedarloom'], rest.slice(k + 1), npmEnd - (k + 1));
+      }
+      if (EXT_FILES.has(program(w))) {
+        let next = k + 1;
+        while (rest[next]?.startsWith('-')) next += 1;
+        pushWithNpmVariants(['cedarloom', 'ext'], rest.slice(next), npmEnd - next);
+        if (npmLike && k < npmEnd && next > k + 1) pushWithNpmVariants(['cedarloom', 'ext'], rest.slice(k + 1), npmEnd - (k + 1));
+      }
+    }
+    // The runner call itself too: node -e or npx may write a file the owner's-file check looks for.
+    return [rest, ...out];
+  }
+  // Every call returns, judged or not: the owner's-file check asks whether each one only reads.
+  return [rest, ...(name === 'git' ? aliased(rest, depth) : [])];
+}
+
+// The words of a git alias value as git splits it (split_cmdline): at blanks outside quotes, ' and " grouping, a backslash outside
+// single quotes taking the next character as is. An unclosed quote, which git refuses, gives the words read so far.
+function aliasWords(value: string): string[] {
+  const out: string[] = [];
+  let word: string | null = null;
+  let quote = '';
+  for (let i = 0; i < value.length; i++) {
+    const c = value[i]!;
+    if (!quote && /\s/.test(c)) { if (word !== null) out.push(word); word = null; continue; }
+    if (!quote && (c === "'" || c === '"')) quote = c;
+    else if (c === quote) quote = '';
+    else word = (word ?? '') + (c === '\\' && quote !== "'" ? (value[++i] ?? '') : c);
+    word ??= '';
+  }
+  return word === null ? out : [...out, word];
+}
+
+// The calls of the git aliases a git call runs or stores: the -c alias.<name>=<value> set for its subcommand, or each word after
+// git config that names an alias key with the word after it (an option's value may name one too), judged as if run. A value's words
+// with the call's arguments, or its text after ! read as a shell line; [] for none. Past the depth limit an alias is DEEP_ALIAS.
+function aliased(words: string[], depth: number): string[][] {
+  const set = new Map<string, string>();
+  let i = 1;
+  for (; (words[i] ?? '').startsWith('-'); i += GIT_VALUES.has(words[i] ?? '') ? 2 : 1) {
+    const [key = '', ...value] = words[i] === '-c' ? (words[i + 1] ?? '').split('=') : [];
+    if (/^alias\./i.test(key)) set.set(key.slice(6).toLowerCase(), value.join('='));
+  }
+  const sub = (words[i] ?? '').toLowerCase();
+  // A chain of -c aliases that comes back to one of its names makes git stop with an alias loop: nothing runs.
+  for (let name = sub, seen = new Set<string>(); set.has(name); ) {
+    if (seen.has(name)) return [];
+    seen.add(name);
+    const value = set.get(name)!;
+    if (value.startsWith('!')) break;
+    name = (aliasWords(value)[0] ?? '').toLowerCase();
+  }
+  const runs: [string, string[], string[]][] = sub === 'config'
+    ? words.flatMap((w, k) => (k > i && /^alias\./i.test(w) && words[k + 1] !== undefined ? [[words[k + 1]!, [], []] as [string, string[], string[]]] : []))
+    : set.has(sub) ? [[set.get(sub)!, words.slice(1, i), words.slice(i + 1)]] : [];
+  if (runs.length && depth > 3) return [['git', DEEP_ALIAS]];
+  return runs.flatMap(([value, options, args]) => value.startsWith('!') ? guardLine([value.slice(1), ...args].join(' '), depth + 1, false) : guarded(['git', ...options, ...aliasWords(value), ...args], depth + 1));
+}
+
+// The substitutions $((...)) runs, in place of its text, which is a sum and no command: numbers, names and brackets with an operator
+// between any two, so a subshell's command there stays one.
+function arithmetic(sub: Sub): Sub[] {
+  if (!/^\([\s\S]*\)$/.test(sub.text)) return [sub];
+  const inner: Sub[] = [];
+  const sum = sub.text.slice(1, -1).replace(/\$\(([^()]*)\)|\$\{?\w+\}?/g, (_, text?: string) => { if (text !== undefined) inner.push({ text, skip: false }); return '0'; });
+  return /^[\w\s()+*/%<>=!&|^~?:,-]*$/.test(sum) && !/[\w)]\s+[\w(]|\w\(/.test(sum) ? inner : [sub];
+}
+
+// skip: a here-document body may read as data.
+function guardLine(line: string, depth: number, skip: boolean): string[][] {
+  // Past the depth limit the line cannot be read: refuse it, since its calls may be any judge's.
+  if (depth > 6) throw OVER;
+  // A call refused in any shell's reading is refused, and a substitution reads its bodies as data only where every reading lets it.
+  const found: Sub[] = [];
+  // bash and zsh drop a backslash-newline outside single quotes before they expand, so $\<newline>( is $(: a second reading drops them all.
+  const lines = line.includes('\\\n') ? [line, line.replaceAll('\\\n', '')] : [line];
+  const calls = lines.flatMap((text) => READINGS.flatMap((shell) => commands(text, found, shell, skip))).flatMap((words) => guarded(words, depth));
+  const subs = new Map<string, boolean>();
+  for (const sub of found.flatMap(arithmetic)) subs.set(sub.text, (subs.get(sub.text) ?? true) && sub.skip);
+  return [...calls, ...[...subs].flatMap(([text, free]) => guardLine(text, depth + 1, free))];
+}
+
+/** The calls of a tool command, each word with the SPLIT marks, and the targets of its redirections (written: those it may write); null where it is too long or nested too deep to read. */
+export function readCalls(command: string): { calls: string[][]; redirects: string[]; written: string[] } | null {
+  forgetRedirects();
+  try {
+    return { calls: guardLine(command, 0, true), redirects, written };
+  } catch (error) {
+    if (error !== OVER) throw error;
+    return null;
+  }
+}
