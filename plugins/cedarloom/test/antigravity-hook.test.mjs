@@ -38,6 +38,20 @@ test('antigravity adapter: write_file and edit_file of an owner\'s file are refu
   assert.deepEqual(answer('hooks/guard/guard.mts', write('write_file', join(config, 'notes.md')), {}, config), { decision: 'allow' });
 });
 
+test('antigravity adapter: write_file and edit_file of a host settings file are judged by the text they give', () => {
+  const Path = join('.claude', 'settings.local.json');
+  const write = (name, args) => answer('hooks/guard/guard.mts', { hookEventName: 'PreToolUse', toolCall: { id: 't5', name, args: { Path, ...args } } }).decision;
+  assert.equal(write('write_file', { Content: '{ "model": "opus" }' }), 'allow');
+  assert.equal(write('write_file', { Content: '{ "disableAllHooks": true }' }), 'deny');
+  assert.equal(write('write_file', { Content: '{ "model": "opus" }', Append: true }), 'deny');
+  const cwd = mkdtempSync(join(tmpdir(), 'agy-project-'));
+  mkdirSync(join(cwd, '.claude'));
+  writeFileSync(join(cwd, Path), '{ "model": "opus", "disableAllHooks": false }');
+  const edit = (Target, Replacement) => answer('hooks/guard/guard.mts', { cwd, hookEventName: 'PreToolUse', toolCall: { id: 't6', name: 'edit_file', args: { Path, Target, Replacement } } }).decision;
+  assert.equal(edit('opus', 'sonnet'), 'allow');
+  assert.equal(edit('false', 'true'), 'deny');
+});
+
 test('antigravity adapter: the working rules arrive as an injected system message, and nothing while the feature is off', () => {
   const [step] = answer('hooks/working-rules.mts', { hookEventName: 'SessionStart' }).injectSteps;
   assert.ok(step.systemMessage.systemMessage.length > 0);

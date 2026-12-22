@@ -12,11 +12,12 @@ import { logReady, readyDecision, type ReadyTarget } from '../../core/ready-labe
 import { logRemoval } from '../../core/removal-log.mts';
 import { actionOf, type ActionEntry, logActions } from './action-log.mts';
 import { OPERATIONS } from '../../providers/call.mts';
-import { CALL_WRITE, CLI_EXT_APPROVE, CLI_FILES, CLI_MERGE, CLI_MODEL, CLI_PACKAGE, CLI_SETTINGS, CONFIG_EDIT, OWNER_FILE, FILLED, GIT_ALIAS, PLAN_UNREAD, LABEL, LABEL_UNREAD, NEXT, READY, RELAXED, RELEASE, REMOVAL, REMOVALS, BODY, RUNNERS, SCRIPT_EXTENSIONS, SHELL_UNREAD, SPLIT, TOKEN, held, passingFor, program, shown } from './categories.mts';
+import { CALL_WRITE, CLI_EXT_APPROVE, CLI_FILES, CLI_MERGE, CLI_MODEL, CLI_PACKAGE, CLI_SETTINGS, CONFIG_EDIT, HOST_SWITCH, OWNER_FILE, FILLED, GIT_ALIAS, PLAN_UNREAD, LABEL, LABEL_UNREAD, NEXT, READY, RELAXED, RELEASE, REMOVAL, REMOVALS, BODY, RUNNERS, SCRIPT_EXTENSIONS, SHELL_UNREAD, SPLIT, TOKEN, held, passingFor, program, shown } from './categories.mts';
 import { consented, dispatchAllowed, firstRefused, ghCategory, optionValues, ownerLabel, ownerLabels, ownersRead, readyLabel, riskLabelIn, runGh } from './github.mts';
 import { folder, pushFolders, pushedTags } from './git-push.mts';
 import { backlogCategory, backlogReadyRefs, unreadPlan } from './backlog.mts';
-import { namesOwnerFile, writesOwnerFile, writeTargets } from './owner-files.mts';
+import { switchedByFile, switchedByShell } from './host-switches.mts';
+import { disk, namesOwnerFile, writesOwnerFile, writeTargets } from './owner-files.mts';
 import { cedarloomReadyRefs, ghReadyRefs, UNREAD_REF, type ReadyRef } from './ready.mts';
 import { azCategory } from './azure.mts';
 import { fjCategory, gtCategory, teaCategory } from './gitea.mts';
@@ -126,8 +127,9 @@ const GIT_VALUES = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace
 // exhaust the memory or the hook's time.
 const BUDGET = 2_000_000;
 let scanned = 0;
-// The targets of the command's redirections, which its calls do not hold (namesOwnerFile).
+// The targets of the command's redirections, which its calls do not hold (namesOwnerFile); written: those an operator with > may write.
 let redirects: string[] = [];
+let written: string[] = [];
 const OVER = new Error('over budget');
 const charge = (n: number) => {
   if ((scanned += n) > BUDGET) throw OVER;
@@ -221,6 +223,7 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
   // tail: the last three characters of the word's operator run, all that open reads: a test of the whole word copies it each time.
   let tail = '';
   let target = false;
+  let writing = false;
   let delimiter = false;
   let strip = false;
   // code: a command here may run a here-document body or another command's output. keep: a shell may end a body elsewhere than
@@ -260,20 +263,25 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
     if (dollar || !/^[\w.-]+$/.test(delim)) keep = true;
     else pending.push({ delim, strip: dash, quoted, body: '' });
   };
+  const redirect = (to: string) => {
+    redirects.push(to);
+    if (writing) written.push(to);
+  };
   const end = () => {
     if (redirection) {
+      writing = word.slice(0, operator).includes('>');
       target = !quoted && operator === word.length;
       const op = /(^|[^<])<<(-?)$/.exec(word.slice(0, operator));
       delimiter = op !== null && target;
       strip = op?.[2] === '-';
       if (op && !target) heredoc(word.slice(operator), strip);
-      if (!target) redirects.push(word.slice(operator));
+      if (!target) redirect(word.slice(operator));
     } else if (word || quoted) {
       const kept = word.includes(CUT) ? word.slice(0, word.indexOf(CUT)) : word;
       // Only a query field (query=, HTTPie's query:=) or a JSON body's query member ("query") carries the mark: the judges read it there alone.
       if (!target) words.push((filled && (/query:?=|"query"/.test(kept) || words.some((w) => CLI_FILES.has(program(w)) || CLI_PACKAGE.test(shown(w)))) ? kept + FILLED : kept) + (split ? SPLIT : ''));
       else if (delimiter) heredoc(word, strip);
-      else redirects.push(kept);
+      else redirect(kept);
       target = false;
     }
     word = '';
@@ -928,6 +936,7 @@ async function refusal(command: string, allow: (action: Guarded, thing?: string 
   // marked: each call's words with the SPLIT marks, which shellCategory reads; calls: as the judges read them.
   let marked: string[][];
   redirects = [];
+  written = [];
   try {
     marked = guardLine(command, 0, true);
   } catch (error) {
@@ -939,8 +948,12 @@ async function refusal(command: string, allow: (action: Guarded, thing?: string 
   const writes = WRITE_REDIRECT.test(command.replace(QUIET_REDIRECT, ''));
   const plan = unreadPlan(command, marked, reads, writes);
   if (plan) return { reason: `CedarLoom guard refused ${PLAN_UNREAD}: \`${shown(plan.join(' ')).slice(0, 120)}\`. ${NEXT[PLAN_UNREAD]}`, removals: [], readied: [] };
-  if (namesOwnerFile(command, calls, redirects, cwd, env) && (writes || calls.some((words) => !reads(words)))) {
+  const keys = disk();
+  if (namesOwnerFile(command, calls, redirects, cwd, env, keys) && (writes || calls.some((words) => !reads(words)))) {
     return { reason: `CedarLoom guard refused ${OWNER_FILE}: \`${shown(command).slice(0, 120)}\`. ${NEXT[OWNER_FILE]}`, removals: [], readied: [] };
+  }
+  if (switchedByShell(command, calls, written, cwd, env, keys)) {
+    return { reason: `CedarLoom guard refused ${HOST_SWITCH}: \`${shown(command).slice(0, 120)}\`. ${NEXT[HOST_SWITCH]}`, removals: [], readied: [] };
   }
   for (const [n, words] of calls.entries()) {
     const judge = JUDGES[program(words[0] ?? '')] ?? (filled(marked[n]![0] ?? '') ? anyJudge : undefined);
@@ -1025,8 +1038,10 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
       for (const pass of found.readied) logReady(pass, options.env);
     } else if (typeof command === 'string') calls.push(command.trim().split(/ +/));
     const tool = input?.tool_input;
-    if (typeof command !== 'string' && tool !== null && typeof tool === 'object' && writesOwnerFile(writeTargets(input?.tool_name, tool), folder, env)) {
-      reason = `CedarLoom guard refused ${OWNER_FILE}. ${NEXT[OWNER_FILE]}`;
+    if (typeof command !== 'string' && tool !== null && typeof tool === 'object') {
+      const keys = disk();
+      const refused = writesOwnerFile(writeTargets(input?.tool_name, tool), folder, env, keys) ? OWNER_FILE : switchedByFile(input?.tool_name, tool, folder, env, keys) ? HOST_SWITCH : null;
+      if (refused) reason = `CedarLoom guard refused ${refused}. ${NEXT[refused]}`;
     }
   } catch (error) {
     // Fails closed: a call the guard could not check is refused.

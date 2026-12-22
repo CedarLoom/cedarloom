@@ -1,0 +1,203 @@
+// Whether a call turns CedarLoom's hooks or plugin off on its host, now or in the next session: a host's own command or option, a session
+// started with another config, a write of the installed plugin, or a host settings file. A file tool's write of settings is judged by
+// what it changes, as the guard reads its text; a shell command's is refused, as its text may come from anywhere.
+import { existsSync, lstatSync, readFileSync, statSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
+import { userFolder } from '../../core/state.mts';
+import { diskFold } from '../../shared/fold.mts';
+import { fill, program, shown } from './categories.mts';
+import { cdTarget, commandFolders, expand, from, home, identity, type Keys, PATCH_FILE, places, toolPath, whole, writeTargets } from './owner-files.mts';
+
+const claudeFolder = (env: NodeJS.ProcessEnv) => env['CLAUDE_CONFIG_DIR'] || join(home(env), '.claude');
+const codexFolder = (env: NodeJS.ProcessEnv) => env['CODEX_HOME'] || join(home(env), '.codex');
+const pluginsFolder = (env: NodeJS.ProcessEnv) => env['CLAUDE_CODE_PLUGIN_CACHE_DIR'] || join(claudeFolder(env), 'plugins');
+const link = (path: string) => { try { return lstatSync(path).isSymbolicLink(); } catch { return false; } };
+
+// The user's settings of each host, which switch its plugins on, and the plugin as the hosts installed it. A link there leads to a
+// contributor's checkout, which a session edits: linked judges the link itself, which it may not remove or replace.
+const settings = (env: NodeJS.ProcessEnv, keys: Keys) => identity([join(claudeFolder(env), 'settings.json'), join(codexFolder(env), 'config.toml'), ...['opencode.json', 'opencode.jsonc'].map((name) => join(userFolder(env), '..', 'opencode', name))].filter((path) => existsSync(path)), [], keys);
+const plugins = (env: NodeJS.ProcessEnv) => [join(pluginsFolder(env), 'cache', 'cedarloom', 'cedarloom'), join(pluginsFolder(env), 'marketplaces', 'cedarloom'), join(codexFolder(env), 'plugins', 'cache', 'cedarloom', 'cedarloom'), join(home(env), '.gemini', 'antigravity', 'plugins', 'cedarloom'), join(home(env), '.gemini', 'config', 'plugins', 'cedarloom')];
+const installed = (env: NodeJS.ProcessEnv, keys: Keys) => identity([join(pluginsFolder(env), 'installed_plugins.json')].filter((path) => existsSync(path)), plugins(env).filter((path) => existsSync(path) && !link(path)), keys);
+// A path's own keys where its last name is not followed.
+const entry = (path: string, keys: Keys) => keys(dirname(path)).map((key) => `${key}/${diskFold(basename(path))}`);
+function linked(env: NodeJS.ProcessEnv, keys: Keys): (path: string) => boolean {
+  const links = plugins(env).filter(link).flatMap((path) => entry(path, keys));
+  return (path) => links.length > 0 && (entry(path, keys).some((key) => links.includes(key)) || keys(path).some((key) => links.some((l) => l.startsWith(`${key}/`))));
+}
+// A host settings file of any project, by its name.
+const PROJECT = /\/(?:\.claude\/settings(?:\.local)?\.json|\.codex\/config\.toml|opencode\.jsonc?)$/;
+const projectSettings = (path: string) => [resolve(path), whole(path)].some((p) => PROJECT.test(diskFold(p)));
+
+// The variables that lead a host to its settings and plugins, or the guard to the owner's config.
+const VARIABLES = 'HOME|XDG_CONFIG_HOME|XDG_STATE_HOME|CLAUDE_CONFIG_DIR|CLAUDE_CODE_PLUGIN_CACHE_DIR|CODEX_HOME|OPENCODE_CONFIG|OPENCODE_CONFIG_DIR';
+// What a settings text turns off: no new one of these may come in.
+const OFF = [/disableAllHooks"?\s*[:=]\s*true/, /"cedarloom@[^"]*"\s*:\s*false/, /\b(?:hooks|plugins)"?\s*[:=]\s*false/, /cedarloom@[^[]*?enabled"?\s*[:=]\s*false/, new RegExp(`"(?:${VARIABLES})"\\s*:`)];
+// What keeps the plugin on: none of these may go.
+const ON = [/"cedarloom@[^"]*"\s*:(?!\s*false)/, /plugins\.["']?cedarloom@/, /cedarloom/i];
+// A JSON text, also with comments and trailing commas (OpenCode's), as its reader takes it, or undefined.
+function json(text: string): unknown {
+  const bare = text.replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[^]*?\*\//g, '$1').replace(/("(?:\\.|[^"\\])*")|,(?=\s*[}\]])/g, '$1');
+  try { return JSON.parse(bare); } catch { return undefined; }
+}
+// The text without its comments, a JSON text with each escape read too: a comment switches nothing.
+const canon = (text: string) => { const value = json(text); return value === undefined ? text.replace(/("(?:\\.|[^"\\\n])*"|'[^'\n]*')|#[^\n]*/g, '$1') : JSON.stringify(value); };
+// The entries of OpenCode's plugin list that name CedarLoom.
+const entries = (text: string) => { const list = (json(text) as { plugin?: unknown } | null | undefined)?.plugin; return (Array.isArray(list) ? list : []).map((e) => JSON.stringify(e)).filter((e) => /cedarloom/i.test(e)); };
+function turnsOff(before: string, after: string): boolean {
+  const [was, is] = [canon(before), canon(after)], kept = entries(after);
+  return OFF.some((rule) => rule.test(is) && !rule.test(was)) || ON.some((rule) => rule.test(was) && !rule.test(is)) || entries(before).some((e) => !kept.includes(e))
+    // A settings file that no longer parses switches nothing on.
+    || (/cedarloom/i.test(was) && json(before) !== undefined && json(after) === undefined);
+}
+const read = (path: string) => { try { return readFileSync(path, 'utf8'); } catch { return ''; } };
+
+// A file's text after the hunks of a patch's Update section, or null where one does not fit it as written. A hunk starts at @@, with a
+// line to look for first, and stands at the first place after the last one that holds its lines (*** End of File: the last); one that
+// only adds stands at the end.
+function hunked(text: string, body: string[]): string | null {
+  const lines = text.split('\n');
+  if (lines.at(-1) === '') lines.pop();
+  const hunks: { seek: string; old: string[]; next: string[]; last: boolean }[] = [];
+  for (const line of body) {
+    if (line.startsWith('@@') || !hunks.length) hunks.push({ seek: line.startsWith('@@') ? line.slice(3) : '', old: [], next: [], last: false });
+    const hunk = hunks.at(-1)!;
+    if (line.startsWith('@@')) continue;
+    if (line.startsWith('***')) { hunk.last ||= line.startsWith('*** End of File'); continue; }
+    if (!/^[ +-]|^$/.test(line)) return null;
+    if (!line.startsWith('+')) hunk.old.push(line.slice(1));
+    if (!line.startsWith('-')) hunk.next.push(line.slice(1));
+  }
+  let at = 0;
+  const find = (wanted: string[], start: number) => { for (let i = start; i + wanted.length <= lines.length; i++) if (wanted.every((line, k) => lines[i + k] === line)) return i; return -1; };
+  for (const { seek, old, next, last } of hunks) {
+    if (seek) {
+      const found = find([seek], at);
+      if (found < 0 || !old.length) return null;
+      at = found + 1;
+    }
+    const place = old.length ? find(old, last ? Math.max(at, lines.length - old.length) : at) : lines.length;
+    if (place < 0) return null;
+    lines.splice(place, old.length, ...next);
+    at = place + next.length;
+  }
+  return `${lines.join('\n')}\n`;
+}
+// The text of each file a patch touches after it, by its real path (whole), null where the guard cannot tell.
+function patched(patch: string, at: (file: string) => string): Map<string, string | null> {
+  const after = new Map<string, string | null>();
+  const sections: { kind: string; file: string; to?: string; body: string[] }[] = [];
+  for (const line of patch.split('\n')) {
+    const [, kind, file] = [...line.matchAll(PATCH_FILE)][0] ?? [];
+    // Behind a blank, the host may take a header for a line of the file, or the other way round.
+    if (kind && file && !line.startsWith('***')) return new Map();
+    if (kind === 'Move to' && file) { if (sections.length) sections.at(-1)!.to = at(file); } else if (kind && file) sections.push({ kind, file: at(file), body: [] });
+    else sections.at(-1)?.body.push(line);
+  }
+  const text = (file: string) => { const known = after.get(file); return known === undefined ? read(file) : known; };
+  for (const { kind, file, to, body } of sections) {
+    const before = text(file);
+    const next = kind === 'Delete File' ? '' : kind === 'Add File' ? body.filter((l) => l.startsWith('+')).map((l) => `${l.slice(1)}\n`).join('') : before === null ? null : hunked(before, body);
+    after.set(file, to === undefined ? next : '');
+    if (to !== undefined) after.set(to, next);
+  }
+  return after;
+}
+// A file tool's text of the file before and after its call, or null where the input does not show it.
+type Edit = { old_string?: unknown; new_string?: unknown; replace_all?: unknown; oldString?: unknown; newString?: unknown; replaceAll?: unknown };
+function change(input: Record<string, unknown>, path: string, cwd: string, env: NodeJS.ProcessEnv): [string, string] | null {
+  const before = read(path);
+  const patch = [input['patchText'], input['command']].find((p): p is string => typeof p === 'string');
+  if (patch !== undefined) {
+    const after = patched(patch, (file) => whole(toolPath(file, cwd, env))).get(whole(path)) ?? null;
+    return after === null ? null : [before, after];
+  }
+  if (typeof input['content'] === 'string') return [before, input['content']];
+  let after = before;
+  for (const edit of (Array.isArray(input['edits']) ? input['edits'] : [input]) as Edit[]) {
+    const old = edit.old_string ?? edit.oldString, next = edit.new_string ?? edit.newString;
+    if (typeof old !== 'string' || typeof next !== 'string' || !after.includes(old)) return null;
+    const all = edit.replace_all ?? edit.replaceAll;
+    // Which of several places an edit takes is the host's to say.
+    if (!all && old !== '' && after.split(old).length > 2) return null;
+    after = all ? after.replaceAll(old, () => next) : after.replace(old, () => next);
+  }
+  return [before, after];
+}
+
+/** Whether a file tool's call writes the installed plugin, or turns the hooks or the plugin off in a host settings file. */
+export function switchedByFile(toolName: unknown, input: Record<string, unknown>, cwd: string, env: NodeJS.ProcessEnv, keys: Keys): boolean {
+  const [user, plugin] = [settings(env, keys), installed(env, keys)];
+  return writeTargets(toolName, input).map((target) => toolPath(target, cwd, env)).some((path) => {
+    if (plugin.is(path)) return true;
+    if (!user.is(path) && !projectSettings(path)) return false;
+    const changed = change(input, path, cwd, env);
+    return changed === null || turnsOff(...changed);
+  });
+}
+
+const HOSTS = new Set(['claude', 'claude-code', 'codex', 'agy', 'antigravity', 'opencode', 'opencode-ai']);
+const RUNS = new Set(['npx', 'bunx', 'pnpm', 'npm', 'yarn', 'bun']);
+const PLUGIN_OFF = new Set(['disable', 'uninstall', 'remove', 'rm']);
+// Whether a host's plugin command turns CedarLoom's plugin off: it names it, all plugins, none, or one the shell fills in.
+function pluginOff(args: string[]): boolean {
+  const words = args.filter((w) => !w.startsWith('-'));
+  const at = words.findIndex((w) => w === 'plugin' || w === 'plugins');
+  const verb = words[at + 1] === 'marketplace' ? at + 2 : at + 1;
+  if (at < 0 || !PLUGIN_OFF.has(words[verb] ?? '')) return false;
+  const names = words.slice(verb + 1);
+  return names.length === 0 || names.some((w) => fill(w) || /^cedarloom(?:@|$)/i.test(w)) || args.some((w) => w === '--all' || w === '-a');
+}
+// The value of each --name value or --name=value.
+const values = (args: string[], name: string) => args.flatMap((w, i) => (w === name ? [args[i + 1] ?? ''] : w.startsWith(`${name}=`) ? [w.slice(name.length + 1)] : []));
+// Whether a host's option or command runs it without its hooks, or without the settings that switch the plugin on.
+const HOOKS_OFF = /\bfeatures\.(?:hooks|plugins)\s*=\s*false|\bplugins\..*cedarloom.*false/;
+function hostOff(host: string, args: string[], settingsText: (path: string) => string[]): boolean {
+  if (host.startsWith('claude')) {
+    return args.some((w) => w === '--bare' || w === '--safe-mode') || values(args, '--setting-sources').some((v) => !v.split(',').includes('user'))
+      || values(args, '--settings').some((v) => { const texts = v.trim().startsWith('{') ? [v] : settingsText(v); return !texts.length || texts.some((text) => turnsOff('', text)); });
+  }
+  if (host === 'codex') {
+    const off = [...values(args, '--disable'), ...(args[0] === 'features' && args[1] === 'disable' ? args.slice(2) : [])];
+    return args.some((w) => w === '--ignore-user-config' || HOOKS_OFF.test(w)) || off.some((w) => w === 'hooks' || w === 'plugins');
+  }
+  return host.startsWith('opencode') && args.includes('--pure');
+}
+// A variable of VARIABLES the command sets, or takes from the call's environment.
+const OTHER_CONFIG = new RegExp(`(?:^|[\\s;&|("'])(?:(?:${VARIABLES})\\+?=|(?:-u\\s*|--unset[= ]|unset\\s+)(?:${VARIABLES})\\b)`);
+
+// An option that starts a command in another folder.
+const ELSEWHERE = /\s(?:-C|-D|--chdir|--cwd|--dir)(?![a-z-])/;
+const isFolder = (path: string) => { try { return statSync(path).isDirectory(); } catch { return false; } };
+// The texts of the settings file a host reads by path: a relative one in each folder the command's cd calls lead to that holds it, as
+// calls repeats the calls per shell and does not tell which cd stands before the host. None where there is no such file, or the folder
+// is one the guard cannot tell.
+function startedWith(path: string, calls: string[][], command: string, start: string, env: NodeJS.ProcessEnv): string[] {
+  const file = expand(path, env);
+  if (isAbsolute(file)) return [read(file)].filter(Boolean);
+  const folders = commandFolders(calls, start, env);
+  const lost = ELSEWHERE.test(command) || calls.some((call) => { const to = cdTarget(call, env); return to !== null && !folders.some((folder) => isFolder(from(folder, to))); });
+  return lost ? [] : folders.map((folder) => read(from(folder, file))).filter(Boolean);
+}
+
+/** Whether a shell command turns the hooks or the plugin off: a host's command, or a write of its settings or of the installed plugin. written: the targets its redirects write. */
+export function switchedByShell(command: string, calls: string[][], written: string[], cwd: string, env: NodeJS.ProcessEnv, keys: Keys): boolean {
+  const elsewhere = OTHER_CONFIG.test(command), start = resolve(home(env), expand(cwd, env));
+  for (const [name = '', ...rest] of calls) {
+    let run = program(name), args = rest.map(shown);
+    const at = RUNS.has(run) ? args.findIndex((w) => HOSTS.has(program(w.replace(/(?<=.)@[^/@]*$/, '')))) : -1;
+    if (at >= 0) { run = program(args[at]!.replace(/(?<=.)@[^/@]*$/, '')); args = args.slice(at + 1); }
+    if ((HOSTS.has(run) || fill(name)) && pluginOff(args)) return true;
+    if (HOSTS.has(run) && (elsewhere || hostOff(run, args, (path) => startedWith(path, calls, command, start, env)))) return true;
+    // A watcher started with another config merges by that one.
+    if (elsewhere && run === 'cedarloom' && ['start', 'poll'].includes(args[0] ?? '')) return true;
+  }
+  const folders = commandFolders(calls, start, env);
+  const [user, plugin, isLinked] = [settings(env, keys), installed(env, keys), linked(env, keys)];
+  const moved = calls.map((call) => places(call, folders, env));
+  const gone = moved.flatMap((m) => m.gone), made = [...moved.flatMap((m) => m.made), ...written.flatMap((r) => folders.map((folder) => from(folder, expand(shown(r), env))))];
+  return [...gone, ...made].some((path) => plugin.is(path) || plugin.holds(path) || user.holds(path))
+    // Behind a / the link is followed, into the checkout.
+    || [...gone, ...made.filter((path) => !path.endsWith('/'))].some(isLinked)
+    || made.some((path) => user.is(path) || projectSettings(path))
+    || gone.some((path) => (user.is(path) || projectSettings(path)) && turnsOff(read(path), ''));
+}
