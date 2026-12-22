@@ -1,7 +1,7 @@
 // The judge of a run: the agents a child run uses, and the candidate of the judge role that grades a run.
 import { readFileSync } from 'node:fs';
 import { resolveConfig } from '../core/config.mts';
-import { batchOf } from '../providers/batch/contract.mts';
+import { batchOf } from '../providers/batch/registry.mts';
 
 type Env = Record<string, string | undefined>;
 export type Candidate = { agent: string; model: string; effort?: string };

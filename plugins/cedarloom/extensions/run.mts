@@ -2,11 +2,12 @@
 // a process-group timeout and output cap, extension settings on stdin, a check's input in a file only the user reads, and JSON Schema
 // validation on stdout.
 // These limits are not a sandbox: the process runs as the user with their files and network.
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
 import { lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { devNull, tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { program } from '../core/git.mts';
 import { killGroup } from '../core/process-group.mts';
 import { stateFolder } from '../core/state.mts';
@@ -387,6 +388,22 @@ function grantedCommit(realStore: string, id: string, action: string): string | 
   return typeof commit === 'string' ? commit : undefined;
 }
 
+const CLONES = fileURLToPath(new URL('../watcher/clones.mts', import.meta.url));
+// The watched repositories with their clones that a command with repos gets, from watcher/clones.mts as a child process: this layer never
+// imports the watcher.
+function watchedClones(): { repo: string; clone: string }[] {
+  let out: string;
+  try {
+    out = execFileSync(process.execPath, [CLONES], { encoding: 'utf8', env: process.env, stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true });
+  } catch (e) {
+    throw new Error(`the watched repositories were not read: ${escaped(String((e as { stderr?: unknown }).stderr ?? '').trim().split('\n').at(-1) || String((e as { code?: unknown }).code ?? 'it ended without a reason'))}`);
+  }
+  let clones: unknown;
+  try { clones = JSON.parse(out); } catch { /* refused below */ }
+  if (!Array.isArray(clones) || !clones.every((c) => isObject(c) && typeof c['repo'] === 'string' && typeof c['clone'] === 'string')) throw new Error('the watched repositories were not read: no list of repositories and clones');
+  return clones as { repo: string; clone: string }[];
+}
+
 // Verifies approval, folder integrity, input/output schemas, and settings, then runs one declared command or action and returns its validated JSON.
 export async function runExtensionCommand(store: string, id: string, commandName: string, opts: RunOptions = {}): Promise<unknown> {
   if (!ID.test(id)) throw new Error(`invalid extension id: ${escaped(id)}`);
@@ -434,8 +451,7 @@ export async function runExtensionCommand(store: string, id: string, commandName
   if (kind === 'command') {
     if (hasInput) throw new Error(`extension ${id} command ${commandName} takes no --input`);
     if (opts.row !== undefined) throw new Error(`extension ${id} command ${commandName} takes no --row`);
-    // Imported here: the watcher's common module leads back to this one through the provider registry.
-    if (own(entry, 'repos') === true) extraArgs.push(JSON.stringify({ repos: (await import('../watcher/common.mts')).watchedClones() }));
+    if (own(entry, 'repos') === true) extraArgs.push(JSON.stringify({ repos: watchedClones() }));
   } else {
     if (rowColumn === undefined && opts.row !== undefined) throw new Error(`extension ${id} action ${commandName} acts on no row`);
     if (rowColumn !== undefined && opts.row === undefined) throw new Error(`extension ${id} action ${commandName} requires --row`);

@@ -47,6 +47,8 @@
         "plugins/cedarloom/shared/repository.mts",
         "plugins/cedarloom/shared/dash-values.mts",
         "plugins/cedarloom/providers/session/plain.mts",
+        "plugins/cedarloom/providers/session/pinned-env.mts",
+        "plugins/cedarloom/providers/session/worker-env.mts",
         "plugins/cedarloom/providers/session/worker-files.mts",
         "cli/src/atomic.mts"
       ]
@@ -62,6 +64,7 @@
       "block": [
         "plugins/cedarloom/providers/call.mts",
         "plugins/cedarloom/providers/model/contract.mts",
+        "plugins/cedarloom/providers/model/registry.mts",
         "plugins/cedarloom/providers/tracker/contract.mts",
         "plugins/cedarloom/providers/tracker/github/repository.mts",
         "plugins/cedarloom/providers/tracker/github/app.mts",
