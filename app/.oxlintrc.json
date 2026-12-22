@@ -94,7 +94,7 @@
                   "**/app/**",
                   "**/ui/**"
                 ],
-                "message": "core is the bottom layer and imports no other workspace package."
+                "message": "core is the bottom layer and imports no other package of the app."
               }
             ]
           }
@@ -117,7 +117,7 @@
                   "**/app/**",
                   "**/ui/**"
                 ],
-                "message": "core's tests and scripts run on Node and import no other workspace package."
+                "message": "core's tests and scripts run on Node and import no other package of the app."
               }
             ]
           }

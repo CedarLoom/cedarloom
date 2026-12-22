@@ -1,10 +1,11 @@
+import { AGENTS } from '@cedarloom/hosts/agents';
 import { z } from 'zod';
 import { ChoiceRisk } from './choices.ts';
 import { ConfigLayer, type ConfigScope } from './config.ts';
 import type { Refusal } from './finding.ts';
 
 /** The agents cedarloom's config schema names. */
-export const KnownAgent = z.enum(['claude', 'codex', 'antigravity', 'opencode']);
+export const KnownAgent = z.enum(AGENTS);
 
 /** The effort levels, the least first. */
 export const Effort = z.enum(['low', 'medium', 'high', 'xhigh', 'max']);

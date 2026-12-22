@@ -22,44 +22,52 @@ const SELF = ['.github/workflows/ci.yml', '.github/scripts/changes.mjs', '.githu
 const SETUP = '.github/actions/setup/';
 const INSTALL = [SETUP, '.github/tools/', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml'];
 
-// The area of each test group of check.mjs, as path prefixes; its core group always runs.
-export const AREAS = {
-  plugin: ['plugins/', 'packages/', ...TEST_ENV],
-  cli: ['cli/', 'plugins/', 'packages/', ...TEST_ENV],
-  contract: ['cli/', 'plugins/', 'packages/', '.github/scripts/contract', '.github/scripts/main.mjs', 'package.json', 'pnpm-lock.yaml', ...TEST_ENV.slice(0, 2)],
-  app: ['app/', 'cli/contract/', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', '.github/tools/', '.github/dependency-review-config.json', '.github/scripts/check.mjs'],
-};
-
-// The live srt tests and what they import, statically or by import(), through the packages and the plugin's own files: a file they reach only as a
-// spawned program or a hook of the Claude Code they start is missed here, and the merge queue, which always runs srt-linux, holds it.
-const SRT_TESTS = ['packages/providers/test/sandbox.test.mts', 'packages/providers/test/proxy.test.mts'];
-function reach(graph, from) {
-  const seen = new Set();
-  const walk = (f) => {
-    if (seen.has(f)) return;
-    seen.add(f);
-    const edges = graph.get(f);
-    if (edges) for (const t of [...edges.static, ...edges.dynamic]) walk(t);
-  };
-  from.forEach(walk);
-  return [...seen].sort((a, b) => a.localeCompare(b));
-}
-
 function git(...args) {
   const r = spawnSync(GIT, args, { cwd: root, encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${r.error?.message ?? r.stderr.trim()}`);
   return r.stdout.split('\0').filter(Boolean);
 }
 
-let srt;
-function srtFiles() {
-  if (srt) return srt;
-  const files = git('ls-files', '-z', '--', 'packages', 'plugins/cedarloom').filter((f) => f.endsWith('.mts'));
+let graph;
+// The imports of the packages, the plugin and the app.
+function sourceGraph() {
+  if (graph) return graph;
+  const files = git('ls-files', '-z', '--', 'packages', 'plugins/cedarloom', 'app/packages').filter((f) => /\.(?:mts|tsx?)$/.test(f));
   // The graph reads relative imports, so a package's name becomes the path from the file.
   const byPath = (f) => (_, name, module) => posix.relative(posix.dirname(f), `packages/${name}/src/${module}.mts`);
-  const graph = importGraph(files, (f) => readFileSync(join(root, f), 'utf8').replace(/@cedarloom\/([\w-]+)\/([\w/-]+)/g, byPath(f)));
-  for (const t of SRT_TESTS) if (!graph.has(t)) throw new Error(`${t} is gone: name the live srt tests in SRT_TESTS`);
-  return (srt = reach(graph, SRT_TESTS));
+  return (graph = importGraph(files, (f) => readFileSync(join(root, f), 'utf8').replace(/@cedarloom\/([\w-]+)\/([\w/-]+)/g, byPath(f))));
+}
+function reach(from) {
+  const seen = new Set();
+  const walk = (f) => {
+    if (seen.has(f)) return;
+    seen.add(f);
+    const edges = sourceGraph().get(f);
+    if (edges) for (const t of [...edges.static, ...edges.dynamic]) walk(t);
+  };
+  from.forEach(walk);
+  return [...seen].sort((a, b) => a.localeCompare(b));
+}
+// The files of packages/ the app imports, with the package.json that exports each.
+function appImports() {
+  const files = reach([...sourceGraph().keys()].filter((f) => f.startsWith('app/'))).filter((f) => f.startsWith('packages/'));
+  return [...files, ...new Set(files.map((f) => `${f.split('/', 2).join('/')}/package.json`))];
+}
+
+// The area of each test group of check.mjs, as path prefixes; its core group always runs.
+export const AREAS = {
+  plugin: ['plugins/', 'packages/', ...TEST_ENV],
+  cli: ['cli/', 'plugins/', 'packages/', ...TEST_ENV],
+  contract: ['cli/', 'plugins/', 'packages/', '.github/scripts/contract', '.github/scripts/main.mjs', 'package.json', 'pnpm-lock.yaml', ...TEST_ENV.slice(0, 2)],
+  app: ['app/', ...appImports(), 'cli/contract/', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', '.github/tools/', '.github/dependency-review-config.json', '.github/scripts/check.mjs'],
+};
+
+// The live srt tests and what they import, statically or by import(), through the packages and the plugin's own files: a file they reach only as a
+// spawned program or a hook of the Claude Code they start is missed here, and the merge queue, which always runs srt-linux, holds it.
+const SRT_TESTS = ['packages/providers/test/sandbox.test.mts', 'packages/providers/test/proxy.test.mts'];
+function srtFiles() {
+  for (const t of SRT_TESTS) if (!sourceGraph().has(t)) throw new Error(`${t} is gone: name the live srt tests in SRT_TESTS`);
+  return reach(SRT_TESTS);
 }
 
 /** The path prefixes of each path-scoped job of ci.yml. */
