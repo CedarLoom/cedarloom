@@ -281,10 +281,8 @@ export {
   countsOf,
   type Filter as TaskFilter,
   FILTER_NAMES as TASK_FILTERS,
-  modelsOf,
   pickedBy,
   type Picks,
   rounds as roundsOf,
-  STATUSES,
   statusOf,
 } from '@cedarloom/shared/task-filters';

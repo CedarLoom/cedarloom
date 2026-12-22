@@ -15,7 +15,7 @@ export type Filterable = {
 const UNKNOWN = 'unknown';
 const NONE = 'none';
 const GROUPS = { team: 'team', outside: 'outside', bot: 'bots' } as const;
-export const STATUSES = ['queued', 'running', 'owner', ...OUTCOMES] as const;
+const STATUSES = ['queued', 'running', 'owner', ...OUTCOMES] as const;
 // The fix rounds from which on a task counts as a problem.
 const MANY_ROUNDS = 3;
 
@@ -29,7 +29,7 @@ export function statusOf(t: Pick<Filterable, 'outcome' | 'phases'> & { jobs: unk
   return t.phases.claimed === null && t.phases.build === null && t.jobs.length === 0 ? 'queued' : 'running';
 }
 // The models whose tokens a task's workers spent.
-export const modelsOf = (t: { jobs: Pick<Filterable['jobs'][number], 'tokens'>[] }): string[] => [...new Set(t.jobs.flatMap((j) => j.tokens?.map((r) => r.model) ?? []))];
+const modelsOf = (t: { jobs: Pick<Filterable['jobs'][number], 'tokens'>[] }): string[] => [...new Set(t.jobs.flatMap((j) => j.tokens?.map((r) => r.model) ?? []))];
 // A person as a value of created-by: the @ keeps a login apart from a group of that name.
 const person = (login: string) => `@${login.toLowerCase()}`;
 const some = (values: (string | null)[]): string[] => {
@@ -42,7 +42,7 @@ type Spec = {
   fixed: readonly string[];
   of: (t: Filterable) => string[];
 };
-export const FILTERS = {
+const FILTERS = {
   'created-by': { fixed: [...Object.values(GROUPS), UNKNOWN], of: (t) => [t.authorGroup === null ? UNKNOWN : GROUPS[t.authorGroup], ...(t.author === null ? [] : [person(t.author)])] },
   status: { fixed: STATUSES, of: (t) => [statusOf(t)] },
   model: { fixed: [], of: (t) => some(modelsOf(t)) },

@@ -357,7 +357,8 @@ export const githubIssues = (run: Run): IssueProvider => {
       const found = aliased(repo, numbers.map((n) => `i${n}: issueOrPullRequest(number: ${n}) { ... on Issue { ${ORIGIN} } ... on PullRequest { ${ORIGIN} } }`).join(' '));
       return new Map(numbers.flatMap((n) => {
         const o = found[`i${n}`] as RawOrigin | null | undefined;
-        return o ? [[n, { title: o.title, author: actorLogin(o.author), association: o.authorAssociation, bot: o.author?.__typename === 'Bot', labels: (o.labels?.nodes ?? []).map((l) => l.name), body: o.body }] as const] : [];
+        const author = o ? actorLogin(o.author) : null;
+        return o ? [[n, { title: o.title, author, association: o.authorAssociation, bot: author?.endsWith('[bot]') === true, labels: (o.labels?.nodes ?? []).map((l) => l.name), body: o.body }] as const] : [];
       }));
     },
     id: (repo, n) => gh('api', `repos/${repo}/issues/${n}`, '--jq', '.id').trim(),
