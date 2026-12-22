@@ -1,4 +1,4 @@
-// The values a tool command itself gives its variables, so the guard judges the words the shell will run (guard-core.mts).
+// The values a tool command itself gives its variables, so the guard judges the words the shell will run (refusal.mts).
 import { enters, NAMED, type Piece, readShell, type Ref, type Word } from './read-shell.mts';
 
 // A value that no shell splits, expands or reads as syntax once it stands in the command, but at its blanks.
