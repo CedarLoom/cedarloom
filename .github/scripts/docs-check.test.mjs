@@ -42,6 +42,13 @@ test('a backticked repository path that names no tracked file fails with its fil
   assert.match(r.out, /docs\/ci\.md:1: .*\.github\/old\.mjs/);
 });
 
+test('a path is read without its line, fragment or closing punctuation', () => {
+  assert.equal(check({ 'docs/guide.md': '# Guide\n\n`cli/src/command.mts:3` `cli/README.md#commands` `cli/src/command.mts:3-9.`\n' }).status, 0);
+  const r = check({ 'docs/guide.md': '# Guide\n\n`cli/src/old.mts:3-9`\n`cli/old.md#x`\n' });
+  assert.match(r.out, /docs\/guide\.md:3: `cli\/src\/old\.mts` /);
+  assert.match(r.out, /docs\/guide\.md:4: `cli\/old\.md` /);
+});
+
 test('a skill file names its paths from the skill root', () => {
   const skill = { 'plugins/p/skills/s/SKILL.md': '# S\n', 'plugins/p/skills/s/scripts/run.mts': '', 'docs/guide.md': '# Guide\n\nSee [s](../plugins/p/skills/s/SKILL.md).\n' };
   assert.equal(check({ ...skill, 'plugins/p/skills/s/references/r.md': 'Run `scripts/run.mts`.\n' }).status, 0);

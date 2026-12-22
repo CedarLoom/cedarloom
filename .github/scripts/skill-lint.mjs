@@ -3,7 +3,7 @@
 // Usage: node .github/scripts/skill-lint.mjs   (every own skill, agent and rules file), exit 1 on any error; over a soft word
 // or description budget, it warns.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,15 +13,34 @@ import { budget, lint } from './skills-audit.mjs';
 import { splitDescription } from './skills-doc.mjs';
 import { isMain } from './main.mjs';
 
-const { agentFindings, refFindings, skillFindings } = lint;
-const { links, linesOf, loadConfig } = budget;
+const { lint: lintFolder, skillFindings } = lint;
+const { deadRefs, links, linesOf, loadConfig } = budget;
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 // A finding of the skills linter as an error line; its file is relative to base.
 const message = (base) => (f) => `${join(base, f.file)}${f.line === null ? '' : `:${f.line}`}: ${f.message}`;
-// The dead links and anchors of Markdown files under base.
-const deadLinks = (base, files) => refFindings(base, loadConfig(root), files.map((f) => relative(base, f).split(sep).join('/'))).filter((f) => f.level === 'error').map(message(base));
+// The dead links, anchors and imports of Markdown files under base.
+const DEAD = { link: 'link target', anchor: 'anchor of', import: 'import' };
+const deadLinks = (base, files) => deadRefs(base, loadConfig(root), files.map((f) => relative(base, f).split(sep).join('/'))).filter((r) => r.level === 'error')
+  .map((r) => message(base)({ ...r, message: `${DEAD[r.kind]} ${r.target} not found` }));
+
+// The skills linter's findings of one plugin agent, its file by name. The linter checks agents only as part of a folder, at
+// plugins/<plugin>/agents/, so the agent is linted as a copy there.
+function agentFindings(file) {
+  const folder = mkdtempSync(join(tmpdir(), 'agent-lint-'));
+  const path = `plugins/own/agents/${basename(file)}`;
+  try {
+    mkdirSync(dirname(join(folder, path)), { recursive: true });
+    copyFileSync(file, join(folder, path));
+    const { files, findings } = lintFolder(folder);
+    // A copy the linter does not list, such as under a temporary folder git ignores, would pass unread.
+    if (files === 0) throw new Error(`the skills linter did not read the copy of ${file} in ${folder}`);
+    return findings.filter((f) => f.file === path && /^(front-matter$|agent-)/.test(f.rule)).map((f) => ({ ...f, file: basename(file) }));
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
 
 // CedarLoom's own front matter holds one-line scalars, apart from the metadata map: agent-files.mjs reads an agent's tools as a comma list.
 const NESTED = ['MAP', 'SEQ', 'BLOCK_FOLDED', 'BLOCK_LITERAL'];
@@ -162,7 +181,7 @@ export function lintSkill(dir) {
 // A plugin agent; links resolve from its plugin folder, the one above instructions/agents/.
 export function lintAgent(file) {
   const text = readFileSync(file, 'utf8');
-  const errors = agentFindings(basename(file), text, true).map(message(dirname(file)));
+  const errors = agentFindings(file).map(message(dirname(file)));
   const fm = readFrontMatter(text);
   if (!('error' in fm)) {
     errors.push(...nested(file, fm));
