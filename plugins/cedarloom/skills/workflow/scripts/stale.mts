@@ -12,7 +12,8 @@ import { fileURLToPath } from 'node:url';
 import { resolveConfig } from '../../../core/config.mts';
 import { hookFreeGit } from '../../../core/git.mts';
 import { help } from '../../../core/help.mts';
-import { hosted, REPO_NAME, standalone } from '../../../core/registry.mts';
+import { REPO_NAME } from '../../../core/names.mts';
+import { hosted, standalone } from '../../../core/registry.mts';
 import type { ClosingPullRequest } from '../../../providers/tracker/contract.mts';
 
 const ISSUE = new RegExp(`^(${REPO_NAME.source.slice(1, -1)})#([1-9]\\d*)$`);

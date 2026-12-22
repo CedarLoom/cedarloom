@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { hookSettings, LOGIN } from '../core/config.mts';
 import { QUESTION } from '../core/question.mts';
-import { REPO_NAME } from '../core/registry.mts';
+import { REPO_NAME } from '../core/names.mts';
 import { stateFolder } from '../core/state.mts';
 import { isLockfile } from '../core/verdict.mts';
 import { NOT_PASSED, type Text } from './watch.mts';

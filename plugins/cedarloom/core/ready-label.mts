@@ -7,7 +7,7 @@ import { stamp } from '../shared/log.mts';
 import { NEEDS_HUMAN, rankOf, type Level, type NeedsHuman } from '../shared/order.mts';
 import type { Answer, Thing } from './config.mts';
 import type { Risk } from './flow.mts';
-import { escaped } from './policy.mts';
+import { escaped } from './child.mts';
 import { redact } from './redact.mts';
 import { stateFolder } from './state.mts';
 

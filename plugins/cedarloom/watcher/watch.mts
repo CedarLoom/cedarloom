@@ -14,7 +14,7 @@ import { LOCKFILES } from '../providers/sandbox/registry.mts';
 import { FLOW, RISKS, type Risk } from '../core/flow.mts';
 import { choiceIn, formatQuestion, parseQuestion, QUESTION, QUESTION_SHAPE, quote, type Choice, type Question } from '../core/question.mts';
 import { globMatcher } from '../core/glob.mts';
-import { REPO_NAME } from '../core/registry.mts';
+import { REPO_NAME } from '../core/names.mts';
 import { TEST_FILE } from '../core/test-files.mts';
 import type { RepositoryLinks } from '../providers/tracker/contract.mts';
 import { inScope, type Action, type ActionScope, type Labels, type Thing } from '../core/config.mts';

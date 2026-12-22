@@ -3,7 +3,7 @@
 // files past watch.logDays, counts them for the overview and notes each new unclassified kind to the owner once.
 import { appendFileSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { escaped } from '../../core/policy.mts';
+import { escaped } from '../../core/child.mts';
 import { CLI_MERGE, CLI_SETTINGS, CONFIG_EDIT, DISPATCH, LABEL, MERGE, READY, RELEASE, REMOVALS, program } from './categories.mts';
 import { CLIENTS } from './http.mts';
 import { redact } from '../../core/redact.mts';

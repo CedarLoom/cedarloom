@@ -34,10 +34,11 @@ import { CHILD_ARGS, judgeOf, runChild, type Candidate, type Judge } from '../mo
 import { agent, runs, AGENTS, workerOf, type Worker, type Agent } from '../providers/agent/contract.mts';
 import { approvedAgentPlugins } from '../extensions/plugins.mts';
 import { CEDARLOOM, composeProject, git, INLINE, refuseFallback, unloaded, workerEnv, workerSettings } from '../providers/session/plain.mts';
-import { hosted, REPO_NAME, runner } from '../core/registry.mts';
+import { REPO_NAME } from '../core/names.mts';
+import { hosted, runner } from '../core/registry.mts';
 import type { SolvedIssue } from '../providers/tracker/contract.mts';
 import { hookFreeGit } from '../core/git.mts';
-import { escaped } from '../core/policy.mts';
+import { escaped } from '../core/child.mts';
 import { ENTRY } from '../watcher/queue.mts';
 import { riskClass } from '../watcher/watch.mts';
 import { firstTry, fold, median, medians, read, score, since as sinceOf, tasksFile } from '../watcher/tasks.mts';

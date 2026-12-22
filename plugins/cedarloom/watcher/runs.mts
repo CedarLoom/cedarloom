@@ -10,7 +10,7 @@ import { AGENTS, type Agent } from '../providers/agent/contract.mts';
 import { budget } from '../core/registry.mts';
 import { burn, parseUsageSamples } from '../shared/account-usage.mts';
 import { HARD_MAX, measure, readings as hostReadings } from './capacity.mts';
-import { escaped } from '../core/policy.mts';
+import { escaped } from '../core/child.mts';
 import { agentPost } from '../core/thread.mts';
 import { accountsMap, hookSettings } from '../core/config.mts';
 import { begun, claudeModels, keptOf, leftover, nextRun, withModels, type Kind as LeftoverKind } from './leftover.mts';

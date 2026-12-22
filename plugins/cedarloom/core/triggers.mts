@@ -8,7 +8,7 @@
 // its event.
 import { PROGRAM, STEP_ID, TEMPLATE_ID } from './flow.mts';
 import { TRIGGER_NAME } from './journal.mts';
-import { supportsEvent } from './registry.mts';
+import { supportsEvent } from './names.mts';
 import { FILTER_KEYS, type FilterField, type FilterKey, TRIGGER_EVENTS, TRIGGER_KINDS, type TriggerKind } from './trigger-events.mts';
 import { isTimezone, SCHEDULE_AT, SCHEDULE_AT_RULE, sooner, wallClock } from './schedule-time.mts';
 import { HOURS, inHours } from './grade.mts';
@@ -33,7 +33,7 @@ export type TriggerSpec = {
 };
 type TriggerModel = { agent: string; model: string; effort?: string };
 export type TriggerLayer = 'user' | 'owner' | 'local' | 'project';
-// The provider of each capability, whose supportedEvents (core/registry.mts) say which events it reports.
+// The provider of each capability, whose supportedEvents (core/names.mts) say which events it reports.
 export type EventProviders = { issues: string; repository: string };
 
 const FIELDS = ['enabled', 'trigger', 'at', 'count', 'filter', 'flow', 'step', 'activeHours', 'timezone', 'maxRunsPerWindow', 'models', 'precheck'];

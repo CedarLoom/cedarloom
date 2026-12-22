@@ -18,22 +18,19 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gitProgram, hookFreeGit, program } from './git.mts';
-import { escaped } from './policy.mts';
+import { escaped } from './child.mts';
 import { OWNER_KIND_NAMES, OWNER_KINDS, type OwnerKind } from './owner-paths.mts';
-import { EXTENSION_PROVIDER, ID, isExtensionProvider, parseUrl } from '../extensions/manifest.mts';
 import { PROVIDERS } from '../providers/session/contract.mts';
 import { CONTAINER_SANDBOXES, NETWORK, SANDBOXES } from '../providers/sandbox/contract.mts';
-import { HOST_NAME } from '../providers/sandbox/srt.mts';
-import { host as githubHost } from '../providers/tracker/github/repository.mts';
-import { HOSTED, names, originRepository, refusal, REPO_NAME, status, TRACKER_KEY, type Hosted } from './registry.mts';
+import { EXTENSION_PROVIDER, HOST_NAME, HOSTED, ID, isExtensionProvider, names, originRepository, parseUrl, refusal, REPO_NAME, status, TRACKER_KEY, type Hosted } from './names.mts';
+import { githubHost } from './origins.mts';
+import { openRoutes, readAccounts } from './provider-reads.mts';
 import { DEFAULT_TRIGGERS, defaultTriggerErrors, defaultTriggers, mergeTriggers, TRIGGERS_SCHEMA, triggerShapeErrors, type TriggerLayer, type TriggerSpec } from './triggers.mts';
 import { RULES, styleBody, withSharedRiskClasses } from './hook-config.mts';
 import { roomOf, urgencyOf, type Usage } from '../shared/account-usage.mts';
 import { fold } from '../shared/fold.mts';
 import { onlyInLowerLevel } from '../shared/model-pick.mts';
 import { AGENT_ACCOUNTS_PROVIDERS, pickAccountsProvider, type AccountProviderName, type AccountsConfig } from '../providers/accounts/contract.mts';
-import { readAccounts } from '../providers/accounts/run.mts';
-import { openRoutes } from '../providers/model/run.mts';
 import { AGENTS, agent, CODEX_EFFORTS, EFFORTS, LOW, MODELS, OPENCODE_MODEL, rank, VENDOR_MODEL, WORKER_MODES, type Agent, type AgentUsage } from '../providers/agent/contract.mts';
 import { CAPS, METRICS, WAIT_HOURS, type Metric } from '../shared/metrics.mts';
 import { LEVELS, type LogLevel } from '../shared/log.mts';
@@ -309,9 +306,9 @@ type Resolved = {
   // The review gates per risk class and the follow-up cap (core/flow.mts), field by field from the last layer that sets it; the steps
   // of each point, each with its layer: gate.before's from every layer in order, followUp.conflict's from the project config alone.
   flow: Flow;
-  // The repository and issue providers of the repository (core/registry.mts), each from the last layer that sets it, else github.
+  // The repository and issue providers of the repository (core/names.mts), each from the last layer that sets it, else github.
   providers: Record<Hosted, string>;
-  // providers.issueMap: each key of an outside tracker with its issue provider (core/registry.mts) and the watched repository its
+  // providers.issueMap: each key of an outside tracker with its issue provider (core/names.mts) and the watched repository its
   // issues build in, as the last layer that sets a key gives the map; none by default.
   issueMap: Record<string, TrackerEntry>;
   // The capabilities whose provider is experimental, untested against a live account.

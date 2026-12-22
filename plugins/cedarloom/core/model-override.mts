@@ -3,7 +3,7 @@
 // resolveRunModels gives in the run's start (run.started.models), which each step's start reads.
 import { AGENTS, CODEX_EFFORTS, EFFORTS, rank, type Agent, workerOf } from '../providers/agent/contract.mts';
 import type { Candidate } from '../shared/account-usage.mts';
-import { escaped } from './policy.mts';
+import { escaped } from './child.mts';
 import { type AgentFlowStep, type FlowStep, isAgentStep, type MergeFlowStep, type Risk } from './flow.mts';
 
 const GRADE_ORDER = ['fast', 'standard', 'frontier'] as const;

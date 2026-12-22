@@ -16,7 +16,8 @@ import { hookSettings, originRepo, ownerOnlyLabel, readyClass, removalOkFor, ris
 import { help } from '../../core/help.mts';
 import { logReady, readyDecision } from '../../core/ready-label.mts';
 import { logRemoval } from '../../core/removal-log.mts';
-import { hosted, REPO_NAME, runner } from '../../core/registry.mts';
+import { REPO_NAME } from '../../core/names.mts';
+import { hosted, runner } from '../../core/registry.mts';
 import { ownerLabels } from '../../hooks/guard/github.mts';
 import { quickCategory } from '../../hooks/guard/gitlab.mts';
 import { passingFor, RELAXED } from '../../hooks/guard/categories.mts';

@@ -5,7 +5,7 @@
 // for the same run, and it names no step, so a cloned repository never starts a run past its reviews.
 import { effectiveGateFor, FlowValidationError, GATE_FIELDS, looser, RISKS, STEP_ID, TEMPLATE_ID, type FlowFloor, type FlowTemplate, type Risk } from './flow.mts';
 import { globMatcher } from './glob.mts';
-import { REPO_NAME } from './registry.mts';
+import { REPO_NAME } from './names.mts';
 import { sameRepo } from '../shared/repository.mts';
 
 export type SelectLayer = 'user' | 'owner' | 'local' | 'project';

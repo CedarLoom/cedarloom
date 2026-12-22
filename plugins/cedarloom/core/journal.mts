@@ -25,7 +25,7 @@ import { basename, dirname, join, sep } from 'node:path';
 import { RISKS, TEMPLATE_ID, TRANSITION_OUTCOMES, type Risk, type TransitionOutcome } from './flow.mts';
 import { OVERRIDE_SOURCES, OVERRIDE_STEPS, type RunModels } from './model-override.mts';
 import { withLock } from './lock.mts';
-import { REPO_NAME, TRACKER_KEY } from './registry.mts';
+import { REPO_NAME, TRACKER_KEY } from './names.mts';
 import { REVIEWER, VERDICT_VALUES as VERDICTS } from './verdict.mts';
 import { stateFolder } from './state.mts';
 import { writeFileAtomic } from '../shared/atomic-write.mts';

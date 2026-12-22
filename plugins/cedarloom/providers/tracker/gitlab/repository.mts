@@ -1,8 +1,9 @@
 // The GitLab repository provider (../contract.mts), through glab api, which brings the login and the host: GITLAB_HOST, a host or a base
-// URL, else gitlab.com. A repository is group/project (PROJECT_NAME): a project in a subgroup is not read. Experimental: it keeps the
+// URL, else gitlab.com. A repository is group/project (GITLAB_NAME): a project in a subgroup is not read. Experimental: it keeps the
 // contract against the responses GitLab's API docs record (test/fixtures/gitlab/, https://docs.gitlab.com/api/rest/).
 // shortcut: REST reads one merge request, pipeline or commit at a time, without conditional requests; move the polled reads to GraphQL before GitLab leaves experimental.
 import { executable } from '../../../core/git.mts';
+import { gitlabBase, gitlabOrigin, GITLAB_NAME } from '../../../core/origins.mts';
 import { validLogin } from '../../../core/precheck.mts';
 import { AGENT_LINE } from '../../../core/thread.mts';
 import type { AlertKind, Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from '../contract.mts';
@@ -33,7 +34,7 @@ type Reviewer = { user: User; state: string; created_at: string };
 type Finding = { id: number | null; report_type: string; severity: string; state?: string; location?: { file?: string; dependency?: { package?: { name?: string } } } | null };
 
 // A group/project path as GitLab names them: letters, digits, _, - and ., neither part starting with - or ., nor ending in .git or .atom.
-const PROJECT_NAME = /^(?!.*\.(git|atom)(\/|$))[A-Za-z0-9_][A-Za-z0-9_.-]*\/[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
+
 const MR_NUMBER = /^[1-9]\d*$/;
 const CODEOWNERS_FILES = ['CODEOWNERS', 'docs/CODEOWNERS', '.gitlab/CODEOWNERS'];
 // The entries of a CODEOWNERS file that need approval: a path pattern as fnmatch patterns and the @owners of its line, else of its section's
@@ -71,17 +72,8 @@ const DISCUSSION_ID = /^projects\/(?:[A-Za-z0-9_.~%-]+|:fullpath)\/merge_request
 // glab as an executable file in an absolute folder of PATH, undefined where none is.
 export const glabProgram = () => executable('glab');
 
-// GitLab's base URL, without a slash at its end, and its host as glab takes it. GITLAB_SUBFOLDER supplies a subpath when GITLAB_HOST has none.
-const baseUrl = () => {
-  const named = process.env['GITLAB_HOST'] || 'gitlab.com';
-  const url = new URL((/^https?:\/\//i.test(named) ? named : `https://${named}`).replace(/\/+$/, ''));
-  const sub = (process.env['GITLAB_SUBFOLDER'] ?? '').replace(/^\/+|\/+$/g, '');
-  const pathname = url.pathname.replace(/\/+$/, '') || (sub ? `/${sub}` : '');
-  url.pathname = pathname || '/';
-  return { url, base: `${url.origin}${pathname}` };
-};
-const base = () => baseUrl().base;
-const host = () => baseUrl().url.host;
+const base = () => gitlabBase().base;
+const host = () => gitlabBase().url.host;
 
 // A text GitLab runs no quick action from: it runs a line that starts with a command (/merge, /approve, /label) from a description or
 // note with the rights of whoever posts it, so a worker's text must not carry one through the watcher's token. The backslash does not
@@ -104,34 +96,14 @@ const path = (page: Page) => {
 export const gitlabLinks: RepositoryLinks = {
   webUrl: (repo, page) => `${base()}/${repo}/-/${path(page)}`,
   cloneUrl: (repo) => `${base()}/${repo}.git`,
-  origin: () => baseUrl().url.origin,
+  origin: () => gitlabBase().url.origin,
   // GitLab closes an issue of another project by its full path too.
   closingLine: (repo, n) => `Closes ${repo}#${n}`,
-  // A URL with a scheme or the scp form [user@]host:path on GitLab's host, whose path below the base URL's is group/project.
-  parseRepository: (url) => {
-    let own: URL;
-    try { own = baseUrl().url; } catch { return undefined; }
-    const scheme = /^(https?|ssh|git|git\+ssh|git\+https):\/\/(?:[^@/?#\\\s]*@)?([^@/:?#\\\s]+)(?::(\d+))?\/([^?#\s]*)$/i.exec(url);
-    const scp = scheme ? null : /^(?:[^@/:\s]+@)?([^@/:\s]+):(?!\/\/)([^?#\s]*)$/.exec(url);
-    const matchedHost = (scheme?.[2] ?? scp?.[1])?.toLowerCase();
-    if (!matchedHost || matchedHost !== own.hostname.toLowerCase()) return undefined;
-    const proto = scheme?.[1]?.toLowerCase() ?? '';
-    const isHttp = proto === 'http' || proto === 'https' || proto === 'git+https';
-    if (isHttp) {
-      const port = scheme?.[3] ?? '';
-      const norm = (proto === 'http' && port === '80') || ((proto === 'https' || proto === 'git+https') && port === '443') ? '' : port;
-      if (norm !== own.port) return undefined;
-    }
-    const root = own.pathname.replace(/^\/+|\/+$/g, '');
-    const below = (scheme?.[4] ?? scp?.[2] ?? '').replace(/^\/+|\/+$/g, '');
-    if (isHttp && root && !below.startsWith(`${root}/`)) return undefined;
-    const name = (isHttp && root ? below.slice(root.length + 1) : below).replace(/\.git$/, '');
-    return PROJECT_NAME.test(name) ? name : undefined;
-  },
+  parseRepository: gitlabOrigin,
   parseWebUrl: (url) => {
     let parsed: URL;
     let own: URL;
-    try { parsed = new URL(url); own = baseUrl().url; } catch { return undefined; }
+    try { parsed = new URL(url); own = gitlabBase().url; } catch { return undefined; }
     if (parsed.origin.toLowerCase() !== own.origin.toLowerCase()) return undefined;
     const prefix = `${own.pathname.replace(/\/+$/, '')}/`;
     if (!parsed.pathname.startsWith(prefix)) return undefined;
@@ -139,7 +111,7 @@ export const gitlabLinks: RepositoryLinks = {
     const [, repo = '', kind, n, run] = /^([^/?#]+\/[^/?#]+)\/-\/(?:(issues|work_items|merge_requests)\/([1-9][0-9]{0,15})$|pipelines\/([1-9][0-9]{0,15})(?:\/|$))/.exec(rest) ?? [];
     if (!run && (parsed.search || parsed.hash)) return undefined;
     const number = Number(n ?? run);
-    if (!PROJECT_NAME.test(repo) || !Number.isSafeInteger(number)) return undefined;
+    if (!GITLAB_NAME.test(repo) || !Number.isSafeInteger(number)) return undefined;
     return { repo, kind: run ? 'run' : kind === 'merge_requests' ? 'pullRequest' : 'issue', number };
   },
 };
