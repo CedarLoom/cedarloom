@@ -311,7 +311,7 @@ export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, issue: 
 // review thread itself. At never a pull request without needs-human never gets
 // it here: a safety stop gets one more follow-up, and what would go to the owner after it leaves the pull request open (no merge
 // while it holds), said once per head.
-export function decide(pr: Pr, c: Parameters<typeof decided>[1]): Decision {
+export function decide(pr: Pr, c: Context): Decision {
   const d = decided(pr, c);
   // A release pull request that actions.release passes only merges, once green: no follow-up, review or comment of its own.
   if (c.release?.passes && d.action !== 'merge' && d.action !== 'skip') return { action: 'skip', reason: `a ${c.release.provider.name} pull request: merges only once green (${'reason' in d ? d.reason : d.action})` };
@@ -333,10 +333,11 @@ export function withoutBots(checks: Check[], bots: () => string[], authored: () 
 }
 // GitHub's merge state lets a merge through: CLEAN, or UNSTABLE where only review bots' checks (bots) are not green.
 export const mergeable = (state: string, bots: string[]) => state === 'CLEAN' || (state === 'UNSTABLE' && bots.length > 0);
-// decide's rules, before an approved head's label (decide).
-function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; redHeads: () => string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; needsHuman?: NeedsHuman; release?: Release; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; approved?: (head: string) => boolean; authored?: () => Check[]; requiredChecks?: () => string[]; queueFailed?: string[] }): Decision {
-  const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...(c.appBot ? [c.appBot] : []), ...c.trust.trustedAuthors, ...c.codeOwners], c.labels, c.release);
-  if (skipped) return { action: 'skip', reason: skipped };
+// What decide and changesAsked read of a pull request (decide).
+type Context = { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; redHeads: () => string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; needsHuman?: NeedsHuman; release?: Release; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; approved?: (head: string) => boolean; authored?: () => Check[]; requiredChecks?: () => string[]; queueFailed?: string[] };
+// The trusted text no session and no follow-up has answered (requested), and what it is read from: the follow-ups that ran, less those
+// whose worker ended quickly, and whose text counts.
+function unanswered(c: Context) {
   // A review bot's text and threads count only where follow-ups fix its findings (fixBots), asked only once one would count. Where
   // they do not, its login loses its trust, also where trustedAuthors lists it too.
   let fixes: boolean | undefined;
@@ -347,36 +348,6 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
   const kept = followUps(c.texts, unfixed, c.noTries ?? []);
   const counts = kept.filter((t) => COUNT.test(t.body));
   const counted = counts.map((t) => Date.parse(t.at));
-  // A pull request with the needsHuman label gets every follow-up within the same caps, keeps the label and never merges; where a follow-up would
-  // add the label, it waits. A label set for review threads goes once they are resolved (lift). While its question waits for a reply,
-  // only a conflict follow-up starts. A reply to the question that set the label lifts it and brings the change requests along (held
-  // let it through).
-  const needsHuman = c.labels.needsHuman;
-  // An owner gate approved at the head (approved) lifts the label's hold for that head only: every other hold still applies.
-  const owner = hasLabel(pr, needsHuman) && !c.approved?.(pr.headRefOid);
-  const question = c.resume && owner ? labelComment(c.texts, c.self, c.needsOwner, QUESTION) : null;
-  const answer = question ? replies(c.texts, c.trust, question) : [];
-  const choice = [...answer].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).flatMap((reply) => {
-    const chosen = question && choiceIn(question.body, reply.body);
-    return chosen ? [{ ...chosen, reply }] : [];
-  })[0];
-  const waits = `it waits for the owner (${needsHuman})`;
-  const ask = c.needsHuman ?? 'always';
-  const atNever = ask === 'never';
-  // Said, and so recorded, once per head and kind: another kind's default at that head gets its comment too.
-  const open = (why: string, kind: Kind = 'left open'): Decision => {
-    const heading = `${OPEN} ${pr.headRefOid}${kind === 'left open' ? '' : ` (${kind})`}:`;
-    const said = lastPost(c.texts, c.self, heading);
-    return { action: 'wait', reason: `left open by needsHuman never: ${why}`, took: { kind, reason: why }, ...(said ? {} : { comment: `${heading} ${why}. It gets no \`${needsHuman}\` and no follow-up for that, and merges by its usual rules once nothing holds it. To take it yourself, add \`${needsHuman}\`.` }) };
-  };
-  // Only a reply's follow-up goes past a worker that waits for an answer, and it stops that worker.
-  if (c.running && !(answer.length && counted.length < c.followUps)) return { action: 'skip', reason: waits };
-  // A question newer than the last counted follow-up that no reply resumes (also one asked while the label was on for another
-  // reason, which a reply does not lift) holds the counted follow-ups: the owner answers it first.
-  const asking = owner && !answer.length && Date.parse(lastPost(c.texts, c.self, QUESTION)?.at ?? '') > Math.max(0, ...counted);
-  // A merge conflict with the default branch alone has its own count (conflicts); one with another base counts as the other reasons.
-  const own = pr.baseRefName === c.defaultBranch;
-  const at = `${c.defaultBranch} ${c.defaultHead?.oid ?? ''}`.trimEnd();
   const conflicts = kept.filter((t) => t.body.startsWith(`${CONFLICT} `));
   // Text a session or an earlier follow-up could have seen is answered; an unreadable date leaves no text after the baseline.
   // After a follow-up its comment is the baseline, not the head: text posted while its worker ran is newer than the worker's brief.
@@ -412,9 +383,52 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
     const during = window ? requests(c.texts, trust, Date.parse(window.from)).filter((t) => Date.parse(t.at) <= Date.parse(window.to)) : [];
     return c.texts.filter((t) => (after.includes(t) || during.includes(t)) && !resolved(t));
   };
-  const full = since(c.trust, baseline);
-  const requested = full.some((t) => listed(t.author)) && !fixing() ? since(unfixed, baseline) : full;
-  const asked = answer.length ? c.texts.filter((t) => requested.includes(t) || answer.includes(t)) : requested;
+  const requested = () => {
+    const full = since(c.trust, baseline);
+    return full.some((t) => listed(t.author)) && !fixing() ? since(unfixed, baseline) : full;
+  };
+  return { listed, fixing, kept, counts, counted, conflicts, session, raised, since, requested };
+}
+// Whether a trusted text that no follow-up has answered asks for changes: a review that requests them or an inline comment, never a
+// plain comment, which may say anything.
+export const changesAsked = (c: Context) => unanswered(c).requested().some((t) => t.kind === 'review comment' || t.state === 'CHANGES_REQUESTED');
+// decide's rules, before an approved head's label (decide).
+function decided(pr: Pr, c: Context): Decision {
+  const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...(c.appBot ? [c.appBot] : []), ...c.trust.trustedAuthors, ...c.codeOwners], c.labels, c.release);
+  if (skipped) return { action: 'skip', reason: skipped };
+  const { listed, fixing, kept, counts, counted, conflicts, session, raised, since, requested } = unanswered(c);
+  // A pull request with the needsHuman label gets every follow-up within the same caps, keeps the label and never merges; where a follow-up would
+  // add the label, it waits. A label set for review threads goes once they are resolved (lift). While its question waits for a reply,
+  // only a conflict follow-up starts. A reply to the question that set the label lifts it and brings the change requests along (held
+  // let it through).
+  const needsHuman = c.labels.needsHuman;
+  // An owner gate approved at the head (approved) lifts the label's hold for that head only: every other hold still applies.
+  const owner = hasLabel(pr, needsHuman) && !c.approved?.(pr.headRefOid);
+  const question = c.resume && owner ? labelComment(c.texts, c.self, c.needsOwner, QUESTION) : null;
+  const answer = question ? replies(c.texts, c.trust, question) : [];
+  const choice = [...answer].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).flatMap((reply) => {
+    const chosen = question && choiceIn(question.body, reply.body);
+    return chosen ? [{ ...chosen, reply }] : [];
+  })[0];
+  const waits = `it waits for the owner (${needsHuman})`;
+  const ask = c.needsHuman ?? 'always';
+  const atNever = ask === 'never';
+  // Said, and so recorded, once per head and kind: another kind's default at that head gets its comment too.
+  const open = (why: string, kind: Kind = 'left open'): Decision => {
+    const heading = `${OPEN} ${pr.headRefOid}${kind === 'left open' ? '' : ` (${kind})`}:`;
+    const said = lastPost(c.texts, c.self, heading);
+    return { action: 'wait', reason: `left open by needsHuman never: ${why}`, took: { kind, reason: why }, ...(said ? {} : { comment: `${heading} ${why}. It gets no \`${needsHuman}\` and no follow-up for that, and merges by its usual rules once nothing holds it. To take it yourself, add \`${needsHuman}\`.` }) };
+  };
+  // Only a reply's follow-up goes past a worker that waits for an answer, and it stops that worker.
+  if (c.running && !(answer.length && counted.length < c.followUps)) return { action: 'skip', reason: waits };
+  // A question newer than the last counted follow-up that no reply resumes (also one asked while the label was on for another
+  // reason, which a reply does not lift) holds the counted follow-ups: the owner answers it first.
+  const asking = owner && !answer.length && Date.parse(lastPost(c.texts, c.self, QUESTION)?.at ?? '') > Math.max(0, ...counted);
+  // A merge conflict with the default branch alone has its own count (conflicts); one with another base counts as the other reasons.
+  const own = pr.baseRefName === c.defaultBranch;
+  const at = `${c.defaultBranch} ${c.defaultHead?.oid ?? ''}`.trimEnd();
+  const changes = requested();
+  const asked = answer.length ? c.texts.filter((t) => changes.includes(t) || answer.includes(t)) : changes;
   // The newest default a worker took, by the watcher's login; a person's text after it overrules it.
   const taken = lastPost(c.texts, c.self, DEFAULT);
   const overrules = taken && asked.some((t) => trustOf(t, c.trust) === 'person' && Date.parse(t.at) > Date.parse(taken.at)) ? taken : undefined;

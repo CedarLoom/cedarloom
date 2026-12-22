@@ -39,7 +39,7 @@ function ownFailures({ repo, rulesOf, clone }: RepoPoll, pr: Pr, { commit }: Que
   for (let i = 0; i < own && under !== undefined; i++) under = repositoryOf(repo).commitParents(repo, under)[0];
   return under !== undefined && ['ahead', 'identical'].includes(repositoryOf(repo).compareStatus(repo, under, pr.baseRefName, true)) ? runs : [];
 }
-// How long after the watcher's comment on its own removal the host may date that removal.
+// How long after the watcher's record of its own removal the host may date that removal.
 const LEFT_SLACK = 60_000;
 // pr's standing to its base's queue, read from the host. A removal is of the current head where the watcher enqueued that head, or where a
 // run of that head started before the removal: commit dates tell no push. The watcher's own removal at that head for a finding
@@ -47,30 +47,47 @@ const LEFT_SLACK = 60_000;
 export function queueState(r: RepoPoll, pr: Pr): QueueState {
   const { repo, poll } = r;
   const { required, queued, removed } = repositoryOf(repo).mergeQueue(repo, pr.number);
+  const bases = (poll.queueless ??= new Map());
+  if (required) bases.delete(`${repo} ${pr.baseRefName}`); else bases.set(`${repo} ${pr.baseRefName}`, Date.now());
   let away: Away | null | undefined;
   const read = (): Away | null => {
     if (!required || queued) return null;
     const here = poll.enqueued?.get(`${repo}#${pr.number}`) === pr.headRefOid || (removed !== null && repositoryOf(repo).headRuns(repo, pr.headRefOid).some((r) => Date.parse(r.createdAt) < Date.parse(removed.at)));
-    if (!here || (removed && Date.parse(lastPost(texts(repo, pr.number), poll.self ?? '', `${QUEUE_LEFT} ${pr.headRefOid}:`)?.at ?? '') + LEFT_SLACK >= Date.parse(removed.at))) return null;
+    if (!here) return null;
+    if (removed) {
+      // The watcher's own removal, by its record, or by its comment after a restart.
+      const left = poll.left?.get(`${repo}#${pr.number}`);
+      const own = [left?.head === pr.headRefOid ? left.at : NaN, Date.parse(lastPost(texts(repo, pr.number), poll.self ?? '', `${QUEUE_LEFT} ${pr.headRefOid}:`)?.at ?? '')];
+      if (own.some((at) => at + LEFT_SLACK >= Date.parse(removed.at))) return null;
+    }
     return { reason: removed?.reason ?? null, runs: removed ? ownFailures(r, pr, removed) : [] };
   };
   return { required, queued, away: () => (away === undefined ? (away = read()) : away) };
 }
+// How long a base read without a queue counts as one for the check of a finding, which would else read it for each pull request and poll.
+const QUEUELESS = 10 * 60_000;
+export const mayQueue = ({ repo, poll }: RepoPoll, pr: Pr) => Date.now() - (poll.queueless?.get(`${repo} ${pr.baseRefName}`) ?? 0) >= QUEUELESS;
 // The jobs of runs that failed, by name.
 export const failedJobs = (runs: WorkflowRun[]) => [...new Set(runs.flatMap((r) => r.jobs.filter(failedStep).map((j) => j.name)))].sort();
-// Takes a queued pull request out of its base's queue or train for a finding at its head, and says so on it. One it cannot take out is
-// said once per head and goes to the owner, and each later poll tries again, as the queue would merge it.
+// Takes a queued pull request out of its base's queue or train for a finding at its head, and says so on it. One the host keeps in is
+// said once per head and goes to the owner with that reason, and each later poll tries again, as the queue would merge it.
 export function leaveQueue(a: PullAct, d: On<'dequeue'>): string {
   const { r: { repo, poll, names }, pr, at, fence } = a;
   const head = pr.headRefOid, queue = `the merge queue of ${pr.baseRefName}`;
   fence();
   try { repositoryOf(repo).dequeuePullRequest(repo, pr.number); } catch (e) {
+    // The queue may have merged it or taken it out since this poll read it.
+    if (!repositoryOf(repo).mergeQueue(repo, pr.number).queued) return `wait: it left ${queue} before the watcher took it out`;
     const line = `not taken out of ${queue}, though ${d.reason}: ${message(e)}`;
-    if (!lastPost(texts(repo, pr.number), poll.self ?? '', `${QUEUE_KEPT} ${head}:`)) comment(repo, pr.number, `${QUEUE_KEPT} ${head}: ${d.reason}. Take it out by hand, or it merges with that finding, then remove \`${names.needsHuman}\` and its follow-up starts.`);
-    if (!hasLabel(pr, names.needsHuman)) ownerTakes(a, line);
+    const said = lastPost(texts(repo, pr.number), poll.self ?? '', `${QUEUE_KEPT} ${head}:`);
+    // Labelled first, so a comment that fails is posted by the next poll. The label may be on for another reason.
+    if (!said || !hasLabel(pr, names.needsHuman)) ownerTakes(a, line);
+    if (!said) comment(repo, pr.number, `${QUEUE_KEPT} ${head}: ${d.reason}. Take it out by hand, or it merges with that finding, then remove \`${names.needsHuman}\` and its follow-up starts.`);
     return line;
   }
   poll.enqueued?.delete(at);
-  comment(repo, pr.number, `${QUEUE_LEFT} ${head}: ${d.reason}. It is queued again once that is fixed or answered.${hasLabel(pr, names.needsHuman) ? ` Remove \`${names.needsHuman}\` to let its follow-up start.` : ''}`);
+  (poll.left ??= new Map()).set(at, { head, at: Date.now() });
+  const label = d.by === 'verdict' && hasLabel(pr, names.needsHuman) ? ` Remove \`${names.needsHuman}\` to let its follow-up start.` : '';
+  comment(repo, pr.number, `${QUEUE_LEFT} ${head}: ${d.reason}. It is queued again once that is fixed or answered.${label} To merge it as it is, first take it with \`cedarloom take ${at}\`.`);
   return `taken out of ${queue}: ${d.reason}`;
 }

@@ -224,6 +224,8 @@ export function cycle(memory: Memory) {
   // Kept in memory before the poll copies it, else a map the poll makes ends with it.
   memory.enqueued ??= new Map();
   memory.stale ??= new Map();
+  memory.left ??= new Map();
+  memory.queueless ??= new Map();
   const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, configs: new Map(), runFiles: new Map(), jobs, caps, takes, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(listedRepos, memory) : new Map(), started: {}, handled: [], pulls: new Map(), serverPools: pools };
   readRuns(poll, listedRepos);
   // The repositories whose poll failed, which the change probe keeps reading, and those of them the last poll logged no such error for.

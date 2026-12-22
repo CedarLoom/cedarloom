@@ -151,7 +151,7 @@ function landMerge(a: PullAct, { queue, stacked }: MergeWay, { hold, graded, why
   if (line === 'skip: taken' || line.startsWith('queued ')) r.merged = false;
   // Queued, the merge is the queue's: what is said after a merge is said now; the pull request stays open until it lands.
   const entered = line.startsWith('queued ') || line.startsWith('pending ');
-  if (entered) enqueued.set(at, pr.headRefOid);
+  if (line.startsWith('queued ')) enqueued.set(at, pr.headRefOid);
   if (line.startsWith('merged ')) {
     r.mergedNumbers.add(pr.number);
     r.scoped.mine = r.scoped.mine.filter((p) => p !== pr);
