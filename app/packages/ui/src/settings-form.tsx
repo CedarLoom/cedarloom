@@ -7,11 +7,11 @@ import {
   settingSection,
 } from '@cedarloom/core';
 import {
+  Anchor,
   Button,
   Code,
   Group,
   Paper,
-  SegmentedControl,
   Stack,
   Switch,
   Text,
@@ -20,6 +20,7 @@ import {
   UnstyledButton,
 } from '@mantine/core';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { type ReactNode, use, useState } from 'react';
 import type { Api } from './api.ts';
@@ -28,7 +29,9 @@ import { StatusBadge } from './badge.tsx';
 import { inTurn } from './in-turn.ts';
 import { Failed, focused, type Received, refusalText } from './load.tsx';
 import { text } from './message.ts';
-import { type FieldDraft, knownModelsFromValues, SettingControl } from './setting-control.tsx';
+import { Refused, useRequest } from './request.ts';
+import { ScopePick } from './scope-pick.tsx';
+import { type FieldDraft, SettingControl } from './setting-control.tsx';
 import {
   booleanDraftOf,
   draftKind,
@@ -39,23 +42,18 @@ import {
   mapDraftOf,
   mapDraftValue,
   mapOf,
-  roleDraftOf,
-  roleDraftValue,
   settingActions,
   settingSections,
   stringDraftValue,
 } from './setting-draft.ts';
 
-type Step = 'idle' | { asked: JsonValue } | 'sending' | { saved: JsonValue } | { failed: string };
-
 /** A setting's control state from the value its scope holds. */
 export const initialDraft = (field: SettingField): FieldDraft => {
   const map = mapOf(field.node);
   if (map !== null) return { kind: 'map', map, entries: mapDraftOf(map, field.value) };
-  const kind = draftKind(field.node, field.path);
+  const kind = draftKind(field.node);
   if (kind === 'boolean') return { kind, value: booleanDraftOf(field.value) };
   if (kind === 'list') return { kind, items: listDraftOf(field.value) };
-  if (kind === 'role') return { kind, role: roleDraftOf(field.path, field.value) };
   if (kind === 'string') return { kind, text: field.value === undefined ? undefined : draftOf(kind, field.value) };
   return { kind, text: draftOf(kind, field.value) };
 };
@@ -64,7 +62,6 @@ export const initialDraft = (field: SettingField): FieldDraft => {
 export const currentDraftValue = (field: SettingField, draft: FieldDraft): JsonValue | undefined => {
   if (draft.kind === 'boolean') return draft.value;
   if (draft.kind === 'list') return draft.items;
-  if (draft.kind === 'role') return roleDraftValue(field.path, draft.role);
   if (draft.kind === 'map') return mapDraftValue(draft.map, draft.entries);
   if (draft.kind === 'string') return stringDraftValue(field.node, draft.text);
   return draftValue(draft.kind, draft.text);
@@ -152,23 +149,6 @@ export const saveSetting = (
     return null;
   });
 
-// Sends a setting's value, or null to remove it, stepping `step` through it.
-const useSet = (client: Api, field: SettingField, scope: ConfigScope, step: (step: Step) => void) => {
-  const queries = useQueryClient();
-  const clone = use(CloneContext);
-  return async (value: JsonValue): Promise<boolean> => {
-    step('sending');
-    try {
-      const failed = await saveSetting(client, queries, { path: field.path, scope, value }, clone);
-      step(failed === null ? { saved: value } : { failed });
-      return failed === null;
-    } catch (error) {
-      step({ failed: refusalText(undefined) });
-      throw error;
-    }
-  };
-};
-
 // Save appears only when the value changed; Remove stays for keys set in this config.
 const Actions = ({
   field,
@@ -200,12 +180,22 @@ const Actions = ({
 };
 
 // The refusal of the last change, or the line that says it is made, which takes the focus from the button.
-const Outcome = ({ step, field, scope }: { step: Step; field: SettingField; scope: ConfigScope }): ReactNode => {
-  if (typeof step !== 'object' || 'asked' in step) return null;
-  if ('failed' in step) return <Failed message={step.failed} focus />;
+const Outcome = ({
+  saved,
+  failed,
+  field,
+  scope,
+}: {
+  saved: JsonValue | undefined;
+  failed: string | null;
+  field: SettingField;
+  scope: ConfigScope;
+}): ReactNode => {
+  if (failed !== null) return <Failed message={failed} focus />;
+  if (saved === undefined) return null;
   return (
     <Text size="sm" role="status" tabIndex={-1} ref={focused}>
-      {text('ui.settings.saved', { key: field.path.join('.'), scope, removed: String(step.saved === null) })}
+      {text('ui.settings.saved', { key: field.path.join('.'), scope, removed: String(saved === null) })}
     </Text>
   );
 };
@@ -214,43 +204,50 @@ interface SettingProps {
   client: Api;
   field: SettingField;
   scope: ConfigScope;
-  knownModels: Record<string, readonly string[]>;
 }
 
 // A setting of the scope: its typed control, what the scope holds, Save (when changed) and Remove; security/merging asks first.
-const Setting = ({ client, field, scope, knownModels }: SettingProps): ReactNode => {
+const Setting = ({ client, field, scope }: SettingProps): ReactNode => {
   const [draft, setDraft] = useState<FieldDraft>(() => initialDraft(field));
-  const [step, setStep] = useState<Step>('idle');
-  const set = useSet(client, field, scope, setStep);
+  // The value a change that affects security or merging asks about before it is sent.
+  const [asked, setAsked] = useState<{ value: JsonValue } | null>(null);
+  const queries = useQueryClient();
+  const clone = use(CloneContext);
+  const saving = useRequest(async (next: JsonValue) => {
+    const failed = await saveSetting(client, queries, { path: field.path, scope, value: next }, clone);
+    if (failed !== null) throw new Refused(failed);
+    return next;
+  });
   const value = currentDraftValue(field, draft);
-  const sending = step === 'sending';
+  const { sending } = saving;
   const send = async (next: JsonValue) => {
-    if ((await set(next)) && next === null) setDraft(initialDraft({ ...field, value: undefined }));
+    setAsked(null);
+    if ((await saving.send(next)) && next === null) setDraft(initialDraft({ ...field, value: undefined }));
   };
-  const start = (next: JsonValue) => (field.effects.length > 0 ? setStep({ asked: next }) : void send(next));
-  const asked = typeof step === 'object' && 'asked' in step;
+  const start = (next: JsonValue) => {
+    if (field.effects.length === 0) {
+      void send(next);
+      return;
+    }
+    saving.reset();
+    setAsked({ value: next });
+  };
   return (
     <Stack gap={4} align="stretch" role="group" aria-label={field.path.join('.')}>
-      <SettingControl
-        field={field}
-        draft={draft}
-        knownModels={knownModels}
-        disabled={sending || asked}
-        onChange={setDraft}
-      />
+      <SettingControl field={field} draft={draft} disabled={sending || asked !== null} onChange={setDraft} />
       <Held field={field} />
-      {typeof step === 'object' && 'asked' in step ? (
+      {asked !== null ? (
         <Ask
           field={field}
           scope={scope}
-          value={step.asked}
-          send={() => void send(step.asked)}
-          cancel={() => setStep('idle')}
+          value={asked.value}
+          send={() => void send(asked.value)}
+          cancel={() => setAsked(null)}
         />
       ) : (
         <Actions field={field} value={value} sending={sending} start={start} />
       )}
-      <Outcome step={step} field={field} scope={scope} />
+      <Outcome saved={saving.data} failed={saving.error} field={field} scope={scope} />
     </Stack>
   );
 };
@@ -262,12 +259,21 @@ interface SectionProps {
   fields: SettingField[];
   setCount: number;
   scope: ConfigScope;
-  knownModels: Record<string, readonly string[]>;
   forceOpen: boolean;
 }
 
+// The Agents tab is the one editor of models; the link keeps the picked clone.
+const ModelsLink = (): ReactNode => (
+  <Anchor
+    size="sm"
+    renderRoot={(props) => <Link to="/settings" search={(previous) => ({ ...previous, tab: 'agents' })} {...props} />}
+  >
+    {text('ui.settings.models-link')}
+  </Anchor>
+);
+
 // Collapsible section for one top-level key, with its count, effects, description and fields.
-const Section = ({ client, read, name, fields, setCount, scope, knownModels, forceOpen }: SectionProps): ReactNode => {
+const Section = ({ client, read, name, fields, setCount, scope, forceOpen }: SectionProps): ReactNode => {
   const [open, setOpen] = useState(true);
   const expanded = forceOpen || open;
   const id = `settings-${name}`;
@@ -298,61 +304,17 @@ const Section = ({ client, read, name, fields, setCount, scope, knownModels, for
         {expanded && (
           <Stack gap="md" id={panelId}>
             {top?.description !== undefined && fields.length > 1 && <Text size="sm">{top.description}</Text>}
-            {fields.map((field) => (
-              <Setting
-                key={`${scope} ${field.path.join('.')}`}
-                client={client}
-                field={field}
-                scope={scope}
-                knownModels={knownModels}
-              />
-            ))}
+            {name === 'models' ? (
+              <ModelsLink />
+            ) : (
+              fields.map((field) => (
+                <Setting key={`${scope} ${field.path.join('.')}`} client={client} field={field} scope={scope} />
+              ))
+            )}
           </Stack>
         )}
       </Stack>
     </Paper>
-  );
-};
-
-// Compact segmented config layer picker, disabling unavailable layers with a short note.
-const CompactScopePick = ({
-  read,
-  scope,
-  pick,
-}: {
-  read: SettingsRead;
-  scope: ConfigScope;
-  pick: (scope: ConfigScope) => void;
-}): ReactNode => {
-  const data = ConfigScope.options.map((option) => ({
-    value: option,
-    label: text('ui.settings.scope-short', { scope: option }),
-    disabled: option !== 'user' && read.repo === null,
-  }));
-  const unavailableNotes = read.repo === null ? [text('ui.settings.unavailable')] : [];
-  return (
-    <Stack gap={4}>
-      <Group gap="sm" align="center" wrap="wrap">
-        <Text size="sm" fw={500} id="settings-scope-label">
-          {text('ui.settings.scopes')}
-        </Text>
-        <SegmentedControl
-          aria-labelledby="settings-scope-label"
-          size="xs"
-          data={data}
-          value={scope}
-          onChange={(value) => {
-            const parsed = ConfigScope.safeParse(value);
-            if (parsed.success) pick(parsed.data);
-          }}
-        />
-      </Group>
-      {unavailableNotes.map((note) => (
-        <Text key={note} size="xs" c="dimmed">
-          {note}
-        </Text>
-      ))}
-    </Stack>
   );
 };
 
@@ -370,8 +332,8 @@ interface SettingsFormProps {
 }
 
 /**
- * The All settings tab: schema-driven typed inputs (toggle, enum, number, text, list, model role candidate editor),
- * searchable and collapsible sections, a set-only filter, a compact segmented config picker, and Save shown only when
+ * The All settings tab: schema-driven typed inputs (toggle, enum, number, text, list),
+ * searchable and collapsible sections, a set-only filter, the config layer picker, and Save shown only when
  * changed, writing through `cedarloom config set` with security/merge confirmations.
  */
 export const SettingsForm = ({ client, read, field }: SettingsFormProps): ReactNode => {
@@ -380,11 +342,10 @@ export const SettingsForm = ({ client, read, field }: SettingsFormProps): ReactN
   const [setOnly, setSetOnly] = useState(false);
   const visible = filterSettingFields(settingFields(read, scope), { query, setOnly });
   const sections = settingSections(visible);
-  const knownModels = knownModelsFromValues(read.values.user);
   return (
     <Stack gap="md">
       <Text>{text('ui.settings.all')}</Text>
-      <CompactScopePick read={read} scope={scope} pick={setScope} />
+      <ScopePick repo={read.repo} scope={scope} pick={setScope} />
       <Group gap="md" align="flex-end" wrap="wrap">
         <TextInput
           label={text('ui.settings.search')}
@@ -413,7 +374,6 @@ export const SettingsForm = ({ client, read, field }: SettingsFormProps): ReactN
             fields={fields}
             setCount={setCount}
             scope={scope}
-            knownModels={knownModels}
             forceOpen={query.trim() !== ''}
           />
         ))

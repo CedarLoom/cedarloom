@@ -7,8 +7,9 @@ import { StatusBadge } from './badge.tsx';
 import { extensionField } from './extension-field.ts';
 import { inTurn } from './in-turn.ts';
 import { Empty } from './listing.tsx';
-import { Failed, focused, Load, received, refusalText } from './load.tsx';
+import { Failed, focused, Load, received } from './load.tsx';
 import { text } from './message.ts';
+import { accepted, useRequest } from './request.ts';
 import { type FieldDraft, SettingControl } from './setting-control.tsx';
 import { settingActions } from './setting-draft.ts';
 import { currentDraftValue, initialDraft } from './settings-form.tsx';
@@ -16,7 +17,6 @@ import { currentDraftValue, initialDraft } from './settings-form.tsx';
 const listed = (client: Api) => client.GET('/api/extensions');
 // An extension as the client reads it, whose schemas and values are any JSON.
 type Extension = NonNullable<Awaited<ReturnType<typeof listed>>['data']>[number];
-type Step = 'idle' | 'sending' | 'saved' | { failed: string };
 type SettingProps = { client: Api; id: string; field: SettingField };
 
 /**
@@ -25,46 +25,36 @@ type SettingProps = { client: Api; id: string; field: SettingField };
  */
 const ExtensionSetting = ({ client, id, field }: SettingProps): ReactNode => {
   const [draft, setDraft] = useState<FieldDraft>(() => initialDraft(field));
-  const [step, setStep] = useState<Step>('idle');
   const queries = useQueryClient();
   const value = currentDraftValue(field, draft);
   const setting = field.path.join('.');
-  const save = async (next: JsonValue): Promise<void> => {
-    setStep('sending');
-    await inTurn('extensions', async () => {
-      try {
-        const params = { path: { id, setting } };
-        const answer = await client.POST('/api/extensions/{id}/settings/{setting}', { params, body: { value: next } });
-        if (answer.data === undefined) {
-          setStep({ failed: refusalText(answer.error) });
-          return;
-        }
-        setStep('saved');
-        // A read that started before the save would answer the settings before it.
-        await queries.cancelQueries({ queryKey: ['extensions'], exact: true });
-        queries.setQueryData(['extensions'], received(answer));
-      } catch (error) {
-        setStep({ failed: refusalText(undefined) });
-        throw error;
-      }
-    });
-  };
+  const saving = useRequest((next: JsonValue) =>
+    inTurn('extensions', async () => {
+      const params = { path: { id, setting } };
+      const answer = await client.POST('/api/extensions/{id}/settings/{setting}', { params, body: { value: next } });
+      accepted(answer);
+      // A read that started before the save would answer the settings before it.
+      await queries.cancelQueries({ queryKey: ['extensions'], exact: true });
+      queries.setQueryData(['extensions'], received(answer));
+      return true;
+    }),
+  );
   return (
     <Stack gap={4} align="stretch" role="group" aria-label={setting}>
-      <SettingControl field={field} draft={draft} knownModels={{}} disabled={step === 'sending'} onChange={setDraft} />
+      <SettingControl field={field} draft={draft} disabled={saving.sending} onChange={setDraft} />
       {settingActions(field, value).showSave && value !== undefined && (
         <Group>
-          <Button size="xs" loading={step === 'sending'} onClick={() => void save(value)}>
+          <Button size="xs" loading={saving.sending} onClick={() => void saving.send(value)}>
             {text('ui.settings.save')}
           </Button>
         </Group>
       )}
-      {step === 'saved' && (
+      {saving.data === true && (
         <Text size="sm" role="status" tabIndex={-1} ref={focused}>
           {text('ui.extension.saved', { setting })}
         </Text>
       )}
-      {typeof step === 'object' && <Failed message={step.failed} focus />}
+      {saving.error !== null && <Failed message={saving.error} focus />}
     </Stack>
   );
 };

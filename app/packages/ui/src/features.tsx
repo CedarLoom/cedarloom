@@ -1,13 +1,13 @@
 import './features.css';
 import {
-  ConfigScope,
+  type ConfigScope,
   type FeatureStates,
   type FeatureSwitched,
   partRefusal,
   type Refusal,
   scopeRefusal,
 } from '@cedarloom/core';
-import { Box, Code, Group, Paper, Radio, Stack, Switch, Text } from '@mantine/core';
+import { Box, Code, Group, Paper, Stack, Switch, Text } from '@mantine/core';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
@@ -17,40 +17,12 @@ import { type FeatureRow, featureGroups, needsSecurityConfirm } from './feature-
 import { WithFindings } from './findings.tsx';
 import { Failed, focused } from './load.tsx';
 import { text } from './message.ts';
+import { useRequest } from './request.ts';
+import { ScopePick } from './scope-pick.tsx';
 import { Section } from './section.tsx';
 
-type Step = 'idle' | 'confirming' | 'sending' | 'sending-confirm' | { failed: string };
 // The last completed change: its findings, count (to refocus on repeat changes) and whether focus should move to its line.
 type Changed = { feature: string; findings: FeatureSwitched['findings']; count: number; focus: boolean };
-
-// Compact scope selector at the top of the Features tab, with a one-line note naming the target config.
-const ScopeBar = ({
-  states,
-  scope,
-  pick,
-}: {
-  states: FeatureStates;
-  scope: ConfigScope;
-  pick: (scope: ConfigScope) => void;
-}): ReactNode => (
-  <Stack gap={4}>
-    <Radio.Group<ConfigScope> label={text('ui.settings.scopes')} value={scope} onChange={pick}>
-      <Group gap="lg" mt={4}>
-        {ConfigScope.options.map((option) => (
-          <Radio
-            key={option}
-            value={option}
-            label={text('ui.settings.scope-short', { scope: option })}
-            disabled={option !== 'user' && states.repo === null}
-          />
-        ))}
-      </Group>
-    </Radio.Group>
-    <Text size="xs" c="dimmed">
-      {text('ui.settings.scope-note', { scope, file: states.user, repo: states.repo ?? '' })}
-    </Text>
-  </Stack>
-);
 
 // Inline confirmation before turning off a feature marked as affecting security.
 const SecurityConfirm = ({
@@ -122,23 +94,25 @@ const RowInfo = ({ id, reasonId, name, row, description, refusal }: InfoProps): 
   </div>
 );
 
-// The error of a failed switch, or its status line once switched.
+// The error of a failed switch, or its status line once switched and no switch is asked or sent.
 const SwitchResult = ({
-  step,
+  error,
+  busy,
   findings,
   children,
 }: {
-  step: Step;
+  error: string | null;
+  busy: boolean;
   findings: FeatureSwitched['findings'] | undefined;
   children: ReactNode;
 }): ReactNode => (
   <>
-    {typeof step === 'object' && (
+    {error !== null && (
       <Box mt="xs">
-        <Failed message={step.failed} focus />
+        <Failed message={error} focus />
       </Box>
     )}
-    {step === 'idle' && findings !== undefined && (
+    {!busy && error === null && findings !== undefined && (
       <Box mt="xs">
         <WithFindings findings={findings}>{children}</WithFindings>
       </Box>
@@ -152,7 +126,9 @@ const RowFooter = ({
   configKey,
   on,
   scope,
-  step,
+  confirming,
+  sending,
+  error,
   changed,
   confirm,
   cancel,
@@ -161,23 +137,25 @@ const RowFooter = ({
   configKey: string;
   on: boolean;
   scope: ConfigScope;
-  step: Step;
+  confirming: boolean;
+  sending: boolean;
+  error: string | null;
   changed: Changed | null;
   confirm: () => void;
   cancel: () => void;
 }): ReactNode => (
   <>
-    {on && (step === 'confirming' || step === 'sending-confirm') && (
+    {on && confirming && (
       <SecurityConfirm
         feature={feature}
         configKey={configKey}
         scope={scope}
-        sending={step === 'sending-confirm'}
+        sending={sending}
         confirm={confirm}
         cancel={cancel}
       />
     )}
-    <SwitchResult step={step} findings={changed?.findings}>
+    <SwitchResult error={error} busy={confirming || sending} findings={changed?.findings}>
       {/* Focus moves here when a confirmation box closed so focus is never lost. */}
       <Text key={changed?.count} size="xs" c="dimmed" tabIndex={-1} ref={changed?.focus ? focused : undefined}>
         {text('ui.feature.on', { feature, on: String(on) })}
@@ -198,49 +176,53 @@ const useRowToggle = ({
   scope: ConfigScope;
   onChanged: (data: FeatureSwitched, focus: boolean) => void;
 }) => {
-  const [step, setStep] = useState<Step>('idle');
+  const [confirming, setConfirming] = useState(false);
   const switchRef = useRef<HTMLInputElement>(null);
   const refocus = useRef(false);
   const run = useFeatureSwitch(client);
-  const nextOn = !row.on;
+  const switching = useRequest(async ({ on, confirmed }: { on: boolean; confirmed: boolean }) => {
+    onChanged(await run(row.feature, scope, on), confirmed);
+  });
 
   // Focus the switch after React commits `disabled={false}` when cancelling confirmation.
   useEffect(() => {
-    if (step === 'idle' && refocus.current) {
+    if (!confirming && refocus.current) {
       refocus.current = false;
       switchRef.current?.focus();
     }
-  }, [step]);
+  }, [confirming]);
 
-  const send = async (on: boolean, fromConfirm: boolean): Promise<void> => {
-    setStep(fromConfirm ? 'sending-confirm' : 'sending');
-    const result = await run(row.feature, scope, on);
-    if (!result.ok) {
-      setStep({ failed: result.message });
-      return;
-    }
-    setStep('idle');
-    onChanged(result.data, fromConfirm);
+  const send = async (on: boolean, confirmed: boolean): Promise<void> => {
+    await switching.send({ on, confirmed });
+    setConfirming(false);
   };
 
   const toggle = (): void => {
-    if (needsSecurityConfirm(row, nextOn)) {
-      setStep('confirming');
+    if (needsSecurityConfirm(row, !row.on)) {
+      switching.reset();
+      setConfirming(true);
       return;
     }
-    void send(nextOn, false);
+    void send(!row.on, false);
   };
 
   const cancel = (): void => {
     refocus.current = true;
-    setStep('idle');
+    setConfirming(false);
   };
 
-  return { step, switchRef, toggle, confirm: () => void send(false, true), cancel };
+  return {
+    confirming,
+    sending: switching.sending,
+    error: switching.error,
+    switchRef,
+    toggle,
+    confirm: () => void send(false, true),
+    cancel,
+  };
 };
 
 type Part = FeatureRow['parts'][number];
-type PartStep = 'idle' | 'sending' | { failed: string };
 type PartChanged = { findings: FeatureSwitched['findings']; count: number };
 
 // One part of a feature, indented under it, with a Switch. No part affects security, so none asks first.
@@ -252,21 +234,14 @@ type PartProps = {
   scope: ConfigScope;
 };
 const PartItem = ({ client, feature, part, states, scope }: PartProps): ReactNode => {
-  const [step, setStep] = useState<PartStep>('idle');
   const [changed, setChanged] = useState<PartChanged | null>(null);
   const run = useFeatureSwitch(client);
   const refusal = partRefusal(states, { feature, part: part.key, scope, on: !part.on });
   const id = `setting-${part.key.replaceAll('.', '-')}`;
-  const toggle = async (): Promise<void> => {
-    setStep('sending');
-    const result = await run(feature, scope, !part.on, part.key);
-    if (!result.ok) {
-      setStep({ failed: result.message });
-      return;
-    }
-    setStep('idle');
-    setChanged((now) => ({ findings: result.data.findings, count: (now?.count ?? 0) + 1 }));
-  };
+  const switching = useRequest(async () => {
+    const { findings } = await run(feature, scope, !part.on, part.key);
+    setChanged((now) => ({ findings, count: (now?.count ?? 0) + 1 }));
+  });
   return (
     <div className="feature-part" role="group" aria-labelledby={id}>
       <div className="feature-row-main">
@@ -281,14 +256,14 @@ const PartItem = ({ client, feature, part, states, scope }: PartProps): ReactNod
         <div className="feature-row-control">
           <Switch
             checked={part.on}
-            disabled={step === 'sending' || refusal !== null}
+            disabled={switching.sending || refusal !== null}
             aria-labelledby={id}
             aria-describedby={refusal === null ? undefined : `${id}-reason`}
-            onChange={() => void toggle()}
+            onChange={() => void switching.send()}
           />
         </div>
       </div>
-      <SwitchResult step={step} findings={changed?.findings}>
+      <SwitchResult error={switching.error} busy={switching.sending} findings={changed?.findings}>
         <Text key={changed?.count} size="xs" c="dimmed">
           {text('ui.feature.part-on', { key: part.key, on: String(part.on) })}
         </Text>
@@ -324,11 +299,11 @@ type ItemProps = {
   onChanged: (data: FeatureSwitched, focus: boolean) => void;
 };
 const FeatureItem = ({ client, row, states, scope, changed, onChanged }: ItemProps): ReactNode => {
-  const { step, switchRef, toggle, confirm, cancel } = useRowToggle({ client, row, scope, onChanged });
+  const { switchRef, toggle, ...footer } = useRowToggle({ client, row, scope, onChanged });
   const refusal = row.key === null ? null : scopeRefusal(states, row.feature, scope, !row.on);
   const id = `setting-${row.feature}`;
   const reasonId = `${id}-reason`;
-  const busy = step === 'sending' || step === 'sending-confirm' || step === 'confirming';
+  const busy = footer.sending || footer.confirming;
 
   return (
     <div className="feature-row" role="group" aria-labelledby={id}>
@@ -355,16 +330,7 @@ const FeatureItem = ({ client, row, states, scope, changed, onChanged }: ItemPro
         )}
       </div>
       {row.key !== null && (
-        <RowFooter
-          feature={row.feature}
-          configKey={row.key}
-          on={row.on}
-          scope={scope}
-          step={step}
-          changed={changed}
-          confirm={confirm}
-          cancel={cancel}
-        />
+        <RowFooter feature={row.feature} configKey={row.key} on={row.on} scope={scope} changed={changed} {...footer} />
       )}
       <Parts client={client} row={row} states={states} scope={scope} />
     </div>
@@ -384,7 +350,10 @@ export const Features = ({ client, states }: { client: Api; states: FeatureState
     <Stack gap="lg">
       <Stack gap="sm">
         <Text>{text('ui.settings.intro')}</Text>
-        <ScopeBar states={states} scope={scope} pick={setScope} />
+        <ScopePick repo={states.repo} scope={scope} pick={setScope} />
+        <Text size="xs" c="dimmed">
+          {text('ui.settings.scope-note', { scope, file: states.user, repo: states.repo ?? '' })}
+        </Text>
       </Stack>
       {groups.map(({ area, rows }) => (
         <Section key={area} title={text('ui.settings.area', { area })}>

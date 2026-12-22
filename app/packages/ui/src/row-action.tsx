@@ -1,10 +1,11 @@
 import { Button, Code, Stack } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
-import { SentAnswer, useSent } from './action.tsx';
+import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
 import { CliUpdateButton } from './cli-update.tsx';
 import { text } from './message.ts';
 import type { RowFix } from './row-actions.ts';
+import { accepted, useRequest } from './request.ts';
 
 const CliFixButton = ({
   client,
@@ -15,23 +16,13 @@ const CliFixButton = ({
   fix: Extract<NonNullable<RowFix>, { kind: 'cli' }>['fix'];
   label: string;
 }): ReactNode => {
-  const { sent, send } = useSent();
+  const running = useRequest(async () => accepted(await client.POST('/api/fix', { body: fix })).output);
   return (
     <Stack gap={4} align="flex-start">
-      <Button
-        size="compact-xs"
-        variant="default"
-        loading={sent === 'sending'}
-        onClick={() =>
-          void send(
-            () => client.POST('/api/fix', { body: fix }),
-            ({ output }) => output,
-          )
-        }
-      >
+      <Button size="compact-xs" variant="default" loading={running.sending} onClick={() => void running.send()}>
         {label}
       </Button>
-      <SentAnswer sent={sent} />
+      <SentAnswer shown={running.data} failed={running.error} />
     </Stack>
   );
 };
