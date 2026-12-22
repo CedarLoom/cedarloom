@@ -32,7 +32,7 @@ export async function refusal(command: string, ...[allow, consent, ready, read, 
 type Tail<F extends (first: string, ...rest: never[]) => unknown> = Parameters<F> extends [string, ...infer R] ? R : never;
 
 // The refusal for one text of a tool command, or null, and each removal it lets through because allow passes its action (guard-names.mts RELAXED;
-// actions.<action> in every watched repository, packages/config/src/config.mts hookSettings). consent: whether the owner consented to the command's
+// actions.<action> in every watched repository, packages/config/src/hook-settings.mts hookSettings). consent: whether the owner consented to the command's
 // removal. read: gets the command's calls, for the action log. until: when the lookups of old texts end; olds: those read.
 async function textRefusal(command: string, allow: (action: Guarded, thing?: string | null) => boolean, consent: (calls: string[][]) => Promise<boolean>, ready: (words: string[]) => ReturnType<typeof readyDecision>, read: string[][], env: NodeJS.ProcessEnv = process.env, cwd = '.', until = Infinity, olds = new Map<string, Old>()) {
   const removals = new Set<string>();

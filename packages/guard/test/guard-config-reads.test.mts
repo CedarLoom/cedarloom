@@ -6,8 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { runGuard } from '../src/guard-core.mts';
 
-// Skipped until hookSettings answers its actions from the config it resolved first (#2751).
-test('guard: a call that asks for several actions resolves the config once', { skip: 'hookSettings resolves the config again for the first action' }, async (t) => {
+test('guard: a call that asks for several actions resolves the config once', async (t) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'guard-reads-')));
   const cwd = join(root, 'project'), config = join(cwd, 'cedarloom.json');
   mkdirSync(cwd);

@@ -1,5 +1,5 @@
 // The guard's judge of the cedarloom command and of its host call script (call.mts).
-import { ownerSetting } from '@cedarloom/config/config';
+import { ownerSetting } from '@cedarloom/config/settings-guard';
 import { optionValues, ownerLabel, readyLabel, riskLabelIn } from '@cedarloom/config/guard-calls';
 import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, CLI_SETTINGS, CONFIG_EDIT, FILLED, held, LABEL, READY } from '@cedarloom/config/guard-names';
 import { OPERATIONS } from '@cedarloom/providers/call';

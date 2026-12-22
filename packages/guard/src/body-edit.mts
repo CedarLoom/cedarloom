@@ -2,7 +2,7 @@
 // it. The guard logs what changes; an issue edit whose texts this cannot read, and one that names a lower risk class, stays refused.
 import { accessSync, closeSync, constants, existsSync, fstatSync, openSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
-import { removalOkFor } from '@cedarloom/config/config';
+import { removalOkFor } from '@cedarloom/config/hook-settings';
 import { ownersRead } from '@cedarloom/config/guard-calls';
 import { type BodyEdit, fill, program } from '@cedarloom/config/guard-names';
 import { githubHost } from '@cedarloom/contracts/origins';

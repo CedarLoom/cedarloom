@@ -8,7 +8,8 @@
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { hookConfig } from '@cedarloom/config/hook-config';
-import { type Guarded, readyClass } from '@cedarloom/config/config';
+import type { Guarded } from '@cedarloom/config/config';
+import { readyClass } from '@cedarloom/config/settings-guard';
 import { logReady, readyDecision } from '@cedarloom/config/ready-label';
 import { logBodyEdit, logRemoval } from '@cedarloom/config/removal-log';
 import { ownerLabels } from '@cedarloom/config/guard-calls';
