@@ -391,7 +391,7 @@ function issueStart(item: Item, repo: string, home: string, n: number, closed: b
 
 // Pull request n of repo, pr as read again as the run starts. Only an open one the watcher's login opened into the default branch base
 // from another branch, without cl:session or cl:needs-human: its run continues the pull request's head branch, which the run's pushes go
-// to, as they go only to a pull request that login opened into its base (flow-runner.mts pushPullRequest).
+// to, as they go only to a pull request that login opened into its base (runs/push.mts pushPullRequest).
 function pullStart(pr: PullRequest, repo: string, n: number, base: string, poll: Pick<Poll, 'self' | 'jobs'>): Found {
   if (pr.number !== n) return { skip: `#${n} is no pull request of ${repo}` };
   if (pr.state !== 'OPEN') return { skip: `#${n} is not open` };

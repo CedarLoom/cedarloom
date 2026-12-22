@@ -29,7 +29,7 @@ const revertOf = (agent: string) => {
 // shortcut: read again on every poll a medium grade waits outside mergeHours; keep it per head in memory once those reads add up.
 // Whether job is a build job of pr of repo (no follow-up, regenerate or schedule), by its pull request, else its branch.
 const buildOf = (repo: string, pr: Pr) => (j: Job) => sameRepo(j.repo, repo) && !j.followUp && !j.regenerate && !j.schedule && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number);
-// Whether run is a red fix's (flow-runner.mts redOf), false where its start cannot be read.
+// Whether run is a red fix's (runs/facts.mts redOf), false where its start cannot be read.
 const redFix = (run: RunState) => { try { return redOf(run) !== null; } catch { return false; } };
 export function mergeGrade(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<typeof flowRunsOf>, labelledCritical: boolean, self: string, appBot?: string | null): Graded {
   const built = jobs.findLast((j) => buildOf(repo, pr)(j) && j.agent !== undefined);

@@ -367,7 +367,7 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
   if (!broken && transition === 'fail') {
     try { seedDraft(step.tree, runDraft(state), false); } catch (e) { log(`${state.repo} flow run ${runId} step ${id}: ${FLOW_DRAFT} not restored: ${message(e)}`, 'warn'); }
   }
-  // A worker that failed outside its work, as a build worker can, earns the run's issue its one retry (issues.mts flowEnded).
+  // A worker that failed outside its work, as a build worker can, earns the run's issue its one retry (ended.mts flowEnded).
   const failure = transition === 'fail' && !broken && !job.stopped && !job.refused ? workerFailure(job, s) : null;
   ended({ outcome: transition === 'fail' ? 'failed' : 'ok', transition, ...(reason ? { reason } : {}), ...(selectedIndex === undefined ? {} : { selectedIndex }), ...(failure ? { failure } : {}) });
   if (!handed && authors(state, step.step, step.tree)) dropFields(step.tree);

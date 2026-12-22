@@ -22,7 +22,7 @@ import { type Config, message, repositoryOf } from '../common.mts';
 import { refOf } from '../queue.mts';
 
 export const ISSUE_BODY = 'issue-body';
-// A step's drafts, its result's drafts list, which the end of a builtin/maintain run files (issues.mts flowEnded).
+// A step's drafts, its result's drafts list, which the end of a builtin/maintain run files (ended.mts flowEnded).
 export const DRAFTS = 'drafts';
 // The other issues of a batch run, each with its title and body as the start read them.
 export const BATCH_ISSUES = 'batch-issues';
@@ -106,7 +106,7 @@ export function redOf(state: RunState): { oid: string } | null {
 // in the code (a red fix's build: red.mts redRunEnded). A worker's own text that starts so is headed otherwise (transitionOf).
 export const RERUN_ASKED = 'its worker asked for a rerun: ';
 // The alert keys an alert fix's run fixes, none for another run or one whose start was not recorded, and the owner issue of a failed fix
-// it retries (poll.mts pollAlerts). A recorded start that cannot be read throws, so no caller takes the run for one that fixes nothing.
+// it retries (select/alert-runs.mts pollAlerts). A recorded start that cannot be read throws, so no caller takes the run for one that fixes nothing.
 export function alertsOf(state: RunState): { alerts: string[]; retries: number | null } {
   const art = state.artifacts.find((a) => a.name === START);
   if (!art) return { alerts: [], retries: null };

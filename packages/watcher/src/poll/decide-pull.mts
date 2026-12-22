@@ -76,13 +76,13 @@ export function decidePull(p: PullPoll, h: PullHold): Decided {
       d = { action: 'needs-human', reason: why, comment: `CedarLoom leaves this pull request to you: it was ${why}, and \`--stage merge\` starts none. Push a fix or remove \`${names.needsHuman}\`, and its follow-ups go on by the usual rules.` };
     }
     // A pull request an open flow run holds merges, and takes a review or review fix follow-up, only at the head the run's gates judged
-    // to stand by its verdicts (flow-runner.mts mergeHead): another head is the run's to judge or review again. Its review gate holds
+    // to stand by its verdicts (runs/facts.mts mergeHead): another head is the run's to judge or review again. Its review gate holds
     // the merge as for any pull request, and a head it still fails gets the poll's review follow-ups, which end with you.
     const holder = flowRuns.find((r) => r.status === 'open');
     runHeld = holder !== undefined && mergeHead(holder) !== pr.headRefOid && (d.action === 'merge' || d.action === 'review' || (d.action === 'follow-up' && 'review' in d && d.review));
     if (runHeld) d = { action: 'skip', reason: `its flow run ${holder!.runId} judges ${pr.headRefOid}` };
     // At needsHuman never a run that ended escalated, or on a failing verdict, leaves its pull request open without needs-human
-    // (issues.mts leavePullRequest), as the safety stop does: no merge and no follow-up at the head it last pushed; one you push goes on
+    // (runs/ended.mts leavePullRequest), as the safety stop does: no merge and no follow-up at the head it last pushed; one you push goes on
     // by the usual rules. Below never its needs-human label holds it.
     const left = flowRuns.at(-1);
     if (d.action !== 'skip' && left?.status === 'ended' && left.prHead === pr.headRefOid && (left.outcome === 'escalated' || (left.outcome === 'failed' && (left.verdicts.at(-1)?.verdict === 'fail' || holdsHuman(ownerCleared(left.verdicts.filter((v) => v.headSha === left.prHead), ownerAnswered().labelled, ownerAnswered().unlabelled))))) && askOf(repo, 'questions') === 'never') d = { action: 'skip', reason: `its flow run ${left.runId} ended ${left.outcome} at this head, left open by needsHuman never` };

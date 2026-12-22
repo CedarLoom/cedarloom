@@ -187,13 +187,13 @@ export function fixRed(repo: string, base: string, oid: string, failed: string[]
   });
   return null;
 }
-// A red fix's flow run and the commit it fixes (flow-runner.mts redOf).
+// A red fix's flow run and the commit it fixes (runs/facts.mts redOf).
 export type RedFix = { run: RunState; red: { oid: string } };
 // The newest commit of repo's default branch, or null for a repository with no commits.
 const newestOid = (repo: string) => repositoryOf(repo).defaultBranchHead(repo);
 // The cause outside the code that state's build worker gave when it asked for a rerun (RERUN_ASKED), else null; none once the run opened a pull request.
 const causeOf = (state: RunState) => (state.pr === null ? state.steps.findLast((x) => x.reason?.startsWith(RERUN_ASKED))?.reason?.slice(RERUN_ASKED.length) || null : null);
-// The end of a red fix's flow run (fixRed), red its start's commit (flow-runner.mts redOf). Where the run's build worker found no cause
+// The end of a red fix's flow run (fixRed), red its start's commit (runs/facts.mts redOf). Where the run's build worker found no cause
 // in the code and asked for a rerun, the commit's failed runs still on their first attempt are rerun, so none runs a second time, while
 // the commit is still the newest of the default branch, read now: a newer commit's runs may have deployed. A commit still red after it
 // is the owner's (redRun).

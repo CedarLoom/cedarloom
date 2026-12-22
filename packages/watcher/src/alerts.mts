@@ -100,7 +100,7 @@ export function retry(alerts: Alert[], handled: Handled, closed: (issue: number)
   });
 }
 
-// The task of an alert fix's flow run, its body (poll.mts pollAlerts), from the structured fields of one group only: a run's own steps
+// The task of an alert fix's flow run, its body (select/alert-runs.mts pollAlerts), from the structured fields of one group only: a run's own steps
 // push and open its pull request.
 export function alertTask(group: Alert[]): string {
   const fix = group[0]?.fix;

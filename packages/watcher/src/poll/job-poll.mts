@@ -256,7 +256,7 @@ function goesOn(p: JobsPoll, job: Job, s: Status, now: number): boolean {
   return false;
 }
 // A follow-up on a pull request other than a review that ended done, with no question, reason or rerun in its result, left its
-// worktree's head on its branch, which becomes its flow run's (flow-runner.mts adoptHead).
+// worktree's head on its branch, which becomes its flow run's (runs/checks-gate.mts adoptHead).
 function noteHead(job: Job, s: Status) {
   const what = whatOf(job);
   const clean = s.result !== null && !s.result.question && !s.result.reason && !s.result.rerun;
