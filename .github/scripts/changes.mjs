@@ -18,16 +18,16 @@ const GIT = '/usr/bin/git';
 const TEST_ENV = ['.github/scripts/plugin-test-env.mjs', '.github/scripts/ts-strip-cache.mjs', '.github/scripts/agent-files.mjs'];
 // A change to how CI picks its jobs runs them all.
 const SELF = ['.github/workflows/ci.yml', '.github/scripts/changes.mjs', '.github/scripts/e2e-affected.mjs'];
-// What every Node.js job installs, and the action that does it: pnpm from .github/tools, then the workspace's packages.
+// What every Node.js job installs, and the action that does it: pnpm from ci/tools, then the workspace's packages.
 const SETUP = '.github/actions/setup/';
-const INSTALL = [SETUP, '.github/tools/', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml'];
+const INSTALL = [SETUP, 'ci/tools/', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml'];
 
 // The area of each test group of check.mjs, as path prefixes; its core group always runs.
 export const AREAS = {
   plugin: ['plugins/', 'packages/', ...TEST_ENV],
   cli: ['cli/', 'plugins/', 'packages/', ...TEST_ENV],
   contract: ['cli/', 'plugins/', 'packages/', '.github/scripts/contract', '.github/scripts/main.mjs', 'package.json', 'pnpm-lock.yaml', ...TEST_ENV.slice(0, 2)],
-  app: ['app/', 'cli/contract/', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', '.github/tools/', '.github/dependency-review-config.json', '.github/scripts/check.mjs'],
+  app: ['app/', 'cli/contract/', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', 'ci/tools/', '.github/dependency-review-config.json', '.github/scripts/check.mjs'],
 };
 
 // The live srt tests and what they import, statically or by import(), through the packages and the plugin's own files: a file they reach only as a
@@ -66,7 +66,7 @@ function srtFiles() {
 const JOBS = {
   app: () => [...AREAS.app, SETUP, '.github/actions/playwright-browser/', ...SELF],
   cli: () => [...AREAS.cli, ...INSTALL, '.github/scripts/check.mjs', ...SELF],
-  srt: () => [...srtFiles(), ...TEST_ENV, ...INSTALL, '.github/srt/', '.github/claude-code/', ...SELF],
+  srt: () => [...srtFiles(), ...TEST_ENV, ...INSTALL, 'ci/srt/', '.github/claude-code/', ...SELF],
   // The dev container and container sandbox engine tests and the code they build, start and clean up.
   devcontainer: () => [
     ...['sandbox/devcontainer.mts', 'sandbox/container.mts', 'sandbox/registry.mts', 'sandbox/srt.mts', 'session/plain.mts', 'session/worker-env.mts', 'session/containers.mts', 'session/process.mts', 'session/worker-files.mts'].map((f) => `packages/providers/src/${f}`),

@@ -19,7 +19,7 @@ const AREA_ROWS = [
   ['package.json', ['contract', 'app']],
   ['pnpm-lock.yaml', ['contract', 'app']],
   ['pnpm-workspace.yaml', ['app']],
-  ['.github/tools/package-lock.json', ['app']],
+  ['ci/tools/package-lock.json', ['app']],
   ['.github/dependency-review-config.json', ['app']],
   ['.github/scripts/check.mjs', ['app']],
   ['.github/scripts/contract-bump.mjs', ['contract']],
