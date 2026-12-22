@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { escaped } from '@cedarloom/shared/child';
 import { program } from '@cedarloom/shared/git';
 import { AGENTS, HOSTS, type Agent } from '@cedarloom/hosts/registry';
 import { agent, type AgentUsage, type Lines, type Window, type Windows } from '@cedarloom/hosts/agent/contract';
@@ -116,7 +117,7 @@ function main() {
   const unknown = selected.filter((a) => !(AGENTS as readonly string[]).includes(a));
   if (!selected.length || unknown.length) throw new Error(`usage: node agents.mts <agent>..., each of ${AGENTS.join(', ')}${unknown.length ? `; unknown: ${unknown.join(', ')}` : ''}`);
   const others: { agent: string; names: string[] | undefined }[] = [];
-  const lines = ['CedarLoom setup: agents on this machine', '', ` ${'agent'.padEnd(12)}${'version'.padEnd(10)}${'accounts'.padEnd(30)}room now`];
+  const lines = ['CedarLoom setup: agents on this machine', '', ` ${'agent'.padEnd(12)}${'version'.padEnd(10)}${'accounts'.padEnd(32)}room now`];
   const found = AGENTS.flatMap((name) => { const file = program(agent(name).program); return file ? [{ name, file }] : []; });
   // The user layer over the defaults: the accounts providers and the roles setup writes, without a repository's layers. The table comes
   // first, so a refused user config still shows the agents.
@@ -128,10 +129,11 @@ function main() {
     const usage = usages[i];
     const { accounts, room } = config && usage ? accountsRoom(usage, config.usage.lines[name]) : { accounts: 'accounts not read', room: ['unknown'] };
     const provider = config ? `${config.accounts[name].provider}, ` : '';
-    room.forEach((line, n) => lines.push(n ? ` ${''.padEnd(52)}${line}` : ` ${name.padEnd(12)}${version(file).padEnd(10)}${`${provider}${accounts}`.padEnd(30)}${line}`));
+    room.forEach((line, n) => lines.push(n ? ` ${''.padEnd(54)}${line}` : ` ${name.padEnd(12)}${version(file).padEnd(10)}${`${provider}${accounts}`.padEnd(31)} ${line}`));
     if (agent(name).models && selected.includes(name)) others.push({ agent: name, names: listedModels(name, process.env) });
   }
-  console.log(lines.join('\n'));
+  // An extension's accounts provider words why it read nothing.
+  console.log(lines.map((line) => escaped(line)).join('\n'));
   lines.length = 0;
   if (!config) throw refused;
   const { models: resolved, grades } = config;

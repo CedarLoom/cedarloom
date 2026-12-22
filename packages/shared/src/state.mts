@@ -54,9 +54,11 @@ const jobChains = (env: NodeJS.ProcessEnv, sub: string[]) => {
 // (packages/providers/src/accounts/profiles.mts writes them).
 export type AccountProfiles = Record<string, { provider: string; folders: string[] }>;
 export const accountProfilesFile = (env: NodeJS.ProcessEnv = process.env) => join(stateFolder(env), 'account-profiles.json');
-// A missing or unreadable file names none: the next good reading writes it anew.
+// A missing or unreadable file, or an entry of another shape, names none: the next good reading writes it anew.
 export function accountProfiles(env: NodeJS.ProcessEnv = process.env): AccountProfiles {
-  try { return JSON.parse(readFileSync(accountProfilesFile(env), 'utf8')) as AccountProfiles; } catch { return {}; }
+  let kept: unknown;
+  try { kept = JSON.parse(readFileSync(accountProfilesFile(env), 'utf8')); } catch { return {}; }
+  return Object.fromEntries(Object.entries(kept ?? {}).filter(([, of]) => typeof of?.provider === 'string' && Array.isArray(of.folders) && of.folders.every((folder: unknown) => typeof folder === 'string')));
 }
 // Why the usage scan does not read a folder an accounts provider named, null when it does. The folder comes from an extension: it must
 // be a plain absolute path to a real folder, never a link, that belongs to the user.

@@ -122,10 +122,11 @@ export const withoutClaudeConfigDir = (env: NodeJS.ProcessEnv): NodeJS.ProcessEn
 // The account a worker runs on (--account) and the accounts provider whose wrap launches it there (--accounts-provider).
 export type WorkerAccount = { id: string; provider: AccountProviderName };
 
-// The command that runs args on account through its accounts provider; a wrap that fails refuses the start.
-export function wrapped(account: WorkerAccount, args: string[]): WrappedCommand {
+// The command that runs args on account through its accounts provider, interactive for one a person runs later; a wrap that fails
+// refuses the start.
+export function wrapped(account: WorkerAccount, args: string[], interactive = false): WrappedCommand {
   try {
-    return accountsProvider(account.provider).wrap!(account.id, args);
+    return accountsProvider(account.provider).wrap!(account.id, args, interactive);
   } catch (e) {
     throw refusal(`refused start: accounts provider ${account.provider} wrap failed: ${(e as Error).message}`);
   }

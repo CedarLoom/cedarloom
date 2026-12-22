@@ -15,7 +15,7 @@ An extension is an owner-approved, pinned package declared by `cedarloom-extensi
 - **The app is the view layer.** It draws an extension's views from the data its process prints, either on the extension's own tab or inside named built-in page slots ([0015](0015-app-extension-slots.md)). It runs no extension HTML or JavaScript.
 - **Provider or extension.** A provider is a runtime role of the core: a capability of [0009](0009-providers-by-capability.md) such as an agent, a session or a sandbox, or the accounts capability this decision adds. An extension is how outside code reaches this machine and earns trust. An extension may bring a provider; the provider still keeps its capability's contract.
 - **Skills and hooks.** They ship only as agent plugins inside an extension, replacing the separate worker plugin list.
-- **Accounts.** Reading account usage is a capability of the `accounts` providers, with `cswap` and `signed-in`, not an extension special case.
+- **Accounts.** Reading account usage is a capability of the `accounts` providers, `signed-in` built in and any other from an extension, not an extension special case.
 
 This supersedes the rule of 0001 that no app ships. The rest of 0001 holds: the plugin and the CLI need no server, database or account, and the app is optional.
 

@@ -32,7 +32,8 @@ export type AccountsProvider = {
   read: (agent: Agent, now: number) => Promise<AccountReading>;
   check?: (agent: Agent) => Promise<AccountLoginCheck>;
   pick?: (usage: AgentUsage, options?: PickOptions) => Pick | null;
-  wrap?: (account: string, args: string[]) => WrappedCommand;
+  // interactive: a person runs the command later, when account may be the active one.
+  wrap?: (account: string, args: string[], interactive?: boolean) => WrappedCommand;
 };
 
 // The effective accounts provider for agent: the user config's choice when set, else signed-in.

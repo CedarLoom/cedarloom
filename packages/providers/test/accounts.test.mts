@@ -77,7 +77,7 @@ function userCfg(root: string, doc: object) {
 // A Claude account of the pool as its provider gives it: used, the percent of its 5-hour and weekly windows.
 const poolAccount = (id: string, [five, seven]: [five: number, seven: number], active = false) => ({ agent: 'claude' as const, id, active, disabled: false, status: 'ok', age: 10, five: { pct: five, resetsAt: null }, seven: { pct: seven, resetsAt: null }, models: {}, lines: { fiveHour: 90, weekly: 95 } });
 // The accounts provider pool/acc, an approved extension's: it reads accounts, picks the one with the fewest workers and the most weekly
-// room, and wraps a command as "<program> run <account> -- <args>"; it refuses account 0.
+// room, and wraps a command as "<program> run <account> -- <args>", with --later before the -- for an interactive one; it refuses account 0.
 const installPool = (env: NodeJS.ProcessEnv, accounts: object[], program = '/usr/bin/false') => installSessionProvider(`const [sub, input] = process.argv.slice(2);
 const asked = JSON.parse(input);
 const answers = {
@@ -90,7 +90,7 @@ const answers = {
   },
   wrap: () => {
     if (asked.account === '0') throw new Error('no account 0');
-    return { file: ${JSON.stringify(program)}, args: ['run', asked.account, '--', ...asked.args] };
+    return { file: ${JSON.stringify(program)}, args: ['run', asked.account, ...(asked.interactive ? ['--later'] : []), '--', ...asked.args] };
   },
 };
 console.log(JSON.stringify(answers[sub]()));
@@ -259,7 +259,7 @@ esac
   }
   assert.equal(st.status, 'done');
   assert.equal(st.result.summary, 'resumed');
-  assert.equal(st.session.open, `cd '${started.worktree}' && '${pool}' 'run' '2' '--' '--resume' '11111111-1111-4111-8111-111111111111'`);
+  assert.equal(st.session.open, `cd '${started.worktree}' && '${pool}' 'run' '2' '--later' '--' '--resume' '11111111-1111-4111-8111-111111111111'`);
   // A job whose record holds no command for its account shows no link.
   const record = join(stateHome, 'cedarloom', 'session', 'plain', started.job, 'job.json');
   const whole = readFileSync(record, 'utf8');
@@ -300,7 +300,7 @@ esac
     await sleep(100);
   }
   assert.equal(st.status, 'done');
-  assert.equal(st.session.open, `cd '${cont.worktree}' && '${pool}' 'run' '4' '--' '--resume' '22222222-2222-4222-8222-222222222222'`);
+  assert.equal(st.session.open, `cd '${cont.worktree}' && '${pool}' 'run' '4' '--later' '--' '--resume' '22222222-2222-4222-8222-222222222222'`);
   const afterCont = readFileSync(poolLog, 'utf8').trim().split('\n').slice(4).map((l) => l.split('\t'));
   assert.ok(afterCont.some((c) => c[0] === '4' && c[2]?.includes(`--plugin-dir ${PLUGIN_ROOT}`)));
   execFileSync(process.execPath, [PLAIN, 'stop', cont.job], { env, encoding: 'utf8' });

@@ -159,7 +159,7 @@ function launch(job: string, dir: string, worktree: string, gitDir: string, repo
   const note = HOSTS[worker.agent].workerSettings ? prepareClaude(worktree, join(dir, 'settings.json'), pluginFolders(plugin, dirs, account, credentials !== null), account, credentials ? { name: box.name, tokens: credentials.tokens } : undefined, reads) : null;
   if (note) appendFileSync(join(dir, 'worker.log'), `${note}\n`, { mode: 0o600 });
   if (credentials) stageKey(dir, credentials.key);
-  const open = account && wrapped(account, agent(worker.agent).session?.open(ANY_SESSION) ?? []);
+  const open = account && wrapped(account, agent(worker.agent).session?.open(ANY_SESSION) ?? [], true);
   const boxJob = boxJobOf(dir, worktree, repo, { plugin, dirs, credentials, ...(boxProgram ? { program: boxProgram } : {}) }, reads);
   mkdirSync(tempOf(job), { recursive: true, mode: 0o700 });
   const env = { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: tempOf(job) };

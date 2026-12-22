@@ -85,6 +85,14 @@ test('the session profile folders of a reading replace the ones before, stay aft
   assert.deepEqual(kept(), { claude: { provider: 'pool/acc', folders: [second] } });
   assert.equal((await read({ state: 'broken' })).state, 'unknown');
   assert.deepEqual(kept(), { claude: { provider: 'pool/acc', folders: [second] } });
+  // A damaged list names no folder, and the next good reading replaces it.
+  const { claudeProjects } = await import('@cedarloom/shared/state');
+  for (const damaged of ['null', '{"claude":{}}', '{"claude":{"provider":"pool/acc"}}']) {
+    writeFileSync(join(root, 'state', 'cedarloom', 'account-profiles.json'), damaged);
+    assert.equal(claudeProjects({ XDG_STATE_HOME: join(root, 'state'), HOME: root }).length, 1);
+    await read({ profiles: [first] });
+    assert.deepEqual(kept(), { claude: { provider: 'pool/acc', folders: [first] } });
+  }
   // No claude program on PATH: the signed-in reading fails, and still drops the other provider's folders.
   process.env['PATH'] = root;
   await read({}, 'signed-in');

@@ -63,5 +63,5 @@ export const extensionAccounts = (name: AccountProviderName): AccountsProvider =
   // The resolved config's lines also name their config layer, which the schema's lines do not hold.
   pick: (usage: AgentUsage, { lines, ...options }: PickOptions = {}) =>
     usage.state === 'read' && usage.reader === name ? picked(name, { usage, options: { ...options, ...(lines ? { lines: { fiveHour: lines.fiveHour, weekly: lines.weekly } } : {}) } }) : null,
-  wrap: (account: string, argv: string[]) => runSync('wrap', name, { account, args: argv }) as WrappedCommand,
+  wrap: (account: string, argv: string[], interactive = false) => runSync('wrap', name, { account, args: argv, ...(interactive ? { interactive } : {}) }) as WrappedCommand,
 });
