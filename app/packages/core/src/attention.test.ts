@@ -98,6 +98,7 @@ const calm: AttentionReads = {
   steps: { steps: [] },
   thresholds,
   usage: usageOf(40, 60),
+  usageShows: 'used',
   runs,
   choices: [],
   marks: [],
@@ -148,6 +149,7 @@ const troubled: AttentionReads = {
   },
   thresholds,
   usage: usageOf(40, 60),
+  usageShows: 'used',
   runs,
   choices: [],
   marks: [],
@@ -296,7 +298,7 @@ describe('usage thresholds', () => {
       {
         code: 'attention.usage-near',
         severity: 'warning',
-        params: { agent: 'claude', account: 1, window: 'sevenDay', pct: 87, line: 95, over: false },
+        params: { agent: 'claude', account: 1, window: 'sevenDay', pct: 87, line: 95, shows: 'used', over: false },
       },
     ]);
     expect(attentionItems({ ...near, thresholds: ConfigThresholds.parse(shown({})) }, NOW)).toEqual([]);
@@ -305,7 +307,7 @@ describe('usage thresholds', () => {
       {
         code: 'attention.usage-near',
         severity: 'warning',
-        params: { agent: 'claude', account: 1, window: 'fiveHour', pct: 96, line: 95, over: true },
+        params: { agent: 'claude', account: 1, window: 'fiveHour', pct: 96, line: 95, shows: 'used', over: true },
       },
     ]);
     // Once its window reset, a reading from before it holds no use.

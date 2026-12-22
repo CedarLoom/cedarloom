@@ -62,6 +62,7 @@ import type { components } from './openapi.d.ts';
 import { type Offer, type ScopeSearch, scopeOf, searchOf } from './repo-filter.ts';
 import { OfferContext, RepoFilter } from './repo-scope.tsx';
 import { ThemeSwitch, useThemeToggle } from './theme-switch.tsx';
+import { UsageSwitch } from './usage-shows.tsx';
 import { BrandMark } from './brand-mark.tsx';
 import { AccountsToolbar } from './accounts-slot.tsx';
 import { BoardToolbar } from './extension-slot.tsx';
@@ -570,7 +571,10 @@ const Sidebar = ({
               <>
                 {filter}
                 {nav(picked)}
-                <div className="drawer-footer">{links}</div>
+                <div className="drawer-footer">
+                  {links}
+                  <UsageSwitch />
+                </div>
               </>
             )}
             main={main}
@@ -582,6 +586,7 @@ const Sidebar = ({
           <div className="side-scroll">{nav()}</div>
           <div className="side-footer">
             {links}
+            <UsageSwitch />
             <ThemeSwitch className="theme" />
           </div>
         </>

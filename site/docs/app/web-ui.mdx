@@ -16,6 +16,7 @@ npx @cedarloom/app
 - The server listens on `127.0.0.1` and runs until you press Ctrl+C.
 - It prints its URL with a one-time token and opens it in your default browser. The token in the link lets your browser in.
 - The UI reaches only this local server. It follows the light or dark theme of your system.
+- Usage shows as the part used (`62% used`), its default, or the part left (`38% left`): the `% used` and `% left` switch at the foot of the sidebar, in the menu on a phone, sets every usage meter, chart, the top bar and the usage warnings at once. The choice is kept in your browser; `cedarloom` output and your settings keep used percent.
 
 ## The cedarloom command
 
@@ -278,7 +279,7 @@ At `/accounts`, from `cedarloom accounts`, read again every minute, one table pe
 
 - A row per account and quota bucket. An account's own windows take one row; models that share a quota, such as Antigravity's model groups, take one row that names the group and its model count, with the models on hover; a model with its own limit, such as a cswap account's Fable window, takes its own row.
 - Each account by its name in its provider (cswap's alias, never an email address) and its opaque id; whether it is the one in use (Active), held out by the switcher (Off) or neither, with the provider's status where it is not `ok`.
-- The 5-hour and 7-day use as meters with a whole-number percent, when each window resets, and the usage line as "New work stops at 90%": from the line the watcher starts no new work that uses the window, and work already running goes on until the limit at 100%. Amber within `app.usageNearPoints` of the line.
+- The 5-hour and 7-day use as meters with a whole-number percent, when each window resets, and the usage line as "New work stops at 90% used": from the line the watcher starts no new work that uses the window, and work already running goes on until the limit at 100% used. Under `% left` they read "38% left" and "New work stops at 10% left", and each bar and its tick follow. Amber within `app.usageNearPoints` of the line either way. A window the reading does not hold shows "unknown".
 - The row actions of approved extensions whose `when` matches the account's agent, provider or vendor, in an Action column that shows only where one matches; each runs `cedarloom ext run` with the account's id as `--row`.
 - An agent whose reading is unknown says why.
 

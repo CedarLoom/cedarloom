@@ -20,7 +20,7 @@
 /* A meter on one line, its columns fixed so a new reading never moves the row; a bucket's is smaller, under a name. */
 .account-meter {
   display: grid;
-  grid-template-columns: 6rem 5ch 4ch;
+  grid-template-columns: 6rem 9ch 4ch;
   align-items: center;
   gap: var(--cl-space-xs);
 }
@@ -30,7 +30,7 @@
 }
 
 .account-meter[data-sub="true"] {
-  grid-template-columns: 6rem 5ch 4ch;
+  grid-template-columns: 6rem 9ch 4ch;
   grid-template-areas: "name name name" "bar pct resets";
   row-gap: 0;
 }

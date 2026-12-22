@@ -65,7 +65,7 @@
 /* A window: its name, the meter and its use on one line, its reset below the meter. */
 .usage-window {
   display: grid;
-  grid-template-columns: 1.5rem minmax(0, 1fr) 2.5rem;
+  grid-template-columns: 1.5rem minmax(0, 1fr) 9ch;
   column-gap: var(--cl-space-xs);
   align-items: center;
 }

@@ -20,13 +20,14 @@ import type { Api } from './api.ts';
 import { ActionDialog } from './extension-actions.tsx';
 import { contextOf, rowContexts, useAccounts } from './accounts-slot.tsx';
 import { ExtensionSlotSection, ON_SCREEN } from './extension-slot.tsx';
-import { Empty, None } from './listing.tsx';
+import { Empty } from './listing.tsx';
 import { dataOf, Shown, useAnswer } from './load.tsx';
 import { language, text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
-import { percentText, timeText } from './task-format.ts';
+import { timeText } from './task-format.ts';
 import { FOCUS_TOO, UsageBar } from './usage-lines.tsx';
+import { usageText, useUsageShows } from './usage-shows.tsx';
 import { relativeText, useNow } from './when.tsx';
 
 type Report = components['schemas']['Accounts'];
@@ -82,10 +83,11 @@ const Meter = ({
   near: number;
 }): ReactNode => {
   const now = useNow();
+  const shows = useUsageShows();
   const meter = usageMeter(window, line, near, now);
   // The line on hover and on focus; screen readers read it in the meter's value.
   return (
-    <Tooltip label={text('ui.usage.stop', { line })} events={FOCUS_TOO}>
+    <Tooltip label={text('ui.usage.stop', { line: usageText(line, shows, 1) })} events={FOCUS_TOO}>
       <div className="account-meter" data-sub={name !== null} tabIndex={0}>
         {name !== null && (
           <Text span size="xs" c="dimmed" className="account-meter-name">
@@ -94,7 +96,7 @@ const Meter = ({
         )}
         <UsageBar label={label} meter={meter} />
         <Text span size={name === null ? 'sm' : 'xs'} className="usage-pct">
-          {percentText(meter.pct / 100)}
+          {usageText(meter.pct, shows)}
         </Text>
         <Text span size="xs" c="dimmed">
           {meter.resetsAt !== null && <ResetsShort at={meter.resetsAt} now={now} />}
@@ -120,7 +122,7 @@ const bucketsOf = (account: Account): Bucket[] =>
     },
   );
 
-// An account's use of a window: its own meter, then a smaller one per bucket with that window; a dash where it has none.
+// An account's use of a window: its own meter, then a smaller one per bucket with that window; unknown where it has none.
 const WindowCell = ({
   agent,
   account,
@@ -135,9 +137,15 @@ const WindowCell = ({
   near: number;
 }): ReactNode => {
   const line = span === 'fiveHour' ? account.lines.fiveHour : account.lines.weekly;
+  const shows = useUsageShows();
   const own = account[span];
   const shown = buckets.flatMap(({ name, [span]: window }) => (window === null ? [] : [{ name, window }]));
-  if (own === null && shown.length === 0) return <None />;
+  if (own === null && shown.length === 0)
+    return (
+      <Text span size="sm" c="dimmed">
+        {usageText(null, shows)}
+      </Text>
+    );
   const label = (name: string) => text('ui.usage.meter', { agent, account: name, window: span });
   return (
     <Stack gap={4}>
@@ -201,31 +209,41 @@ const LimitsBody = ({
   set,
   reset,
   onOpen,
-}: Open & { label: string; set: Found | undefined; reset: Found | undefined }): ReactNode => (
-  <Stack gap="xs" maw={280}>
-    <Text size="sm" fw={600}>
-      {label}
-    </Text>
-    <Text size="sm">{text('ui.accounts.limit-line', { window: 'fiveHour', line: account.lines.fiveHour })}</Text>
-    <Text size="sm">{text('ui.accounts.limit-line', { window: 'sevenDay', line: account.lines.weekly })}</Text>
-    <Group gap="xs">
-      {[set, reset].map(
-        (found) =>
-          found && (
-            <Button
-              key={found.action.name}
-              size="xs"
-              variant={found === set ? 'filled' : 'default'}
-              title={found.action.description}
-              onClick={() => onOpen(found)}
-            >
-              {found.action.name}
-            </Button>
-          ),
-      )}
-    </Group>
-  </Stack>
-);
+}: Open & { label: string; set: Found | undefined; reset: Found | undefined }): ReactNode => {
+  const shows = useUsageShows();
+  const stops = [
+    ['fiveHour', account.lines.fiveHour],
+    ['sevenDay', account.lines.weekly],
+  ] as const;
+  return (
+    <Stack gap="xs" maw={280}>
+      <Text size="sm" fw={600}>
+        {label}
+      </Text>
+      {stops.map(([window, line]) => (
+        <Text key={window} size="sm">
+          {text('ui.accounts.limit-line', { window, line: usageText(line, shows, 1) })}
+        </Text>
+      ))}
+      <Group gap="xs">
+        {[set, reset].map(
+          (found) =>
+            found && (
+              <Button
+                key={found.action.name}
+                size="xs"
+                variant={found === set ? 'filled' : 'default'}
+                title={found.action.description}
+                onClick={() => onOpen(found)}
+              >
+                {found.action.name}
+              </Button>
+            ),
+        )}
+      </Group>
+    </Stack>
+  );
+};
 
 // The account's limits in a popover, which closes as one of its actions opens.
 const Limits = ({ account, set, reset, onOpen }: Open & { set: Found | undefined; reset: Found | undefined }) => {
@@ -437,6 +455,7 @@ const AgentAccounts = ({
   const metered = meteredOf(accounts);
   // Where the lines come from, only where a window has one.
   const from = metered ? accounts[0]?.lines.from : undefined;
+  const shows = useUsageShows();
   if (state === 'unknown') {
     return (
       <Section title={name}>
@@ -453,7 +472,7 @@ const AgentAccounts = ({
       {metered && (
         <Text size="xs" c="dimmed" className="account-legend">
           <span className="account-legend-tick" aria-hidden />
-          {text('ui.accounts.legend')}
+          {text('ui.accounts.legend', { end: usageText(100, shows) })}
         </Text>
       )}
       {accounts.length === 0 ? (

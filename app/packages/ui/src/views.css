@@ -407,6 +407,9 @@ main:focus {
 }
 
 .drawer-footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-2xs);
   padding-top: var(--cl-space-sm);
   border-top: 1px solid var(--cl-line);
 }

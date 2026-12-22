@@ -1410,6 +1410,7 @@ const unread: AttentionReads = {
   steps: null,
   thresholds: { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 },
   usage: null,
+  usageShows: 'used',
   runs: null,
   choices: null,
   marks: null,
@@ -1441,7 +1442,7 @@ describe('the usage and runs of the watcher', () => {
       {
         code: 'attention.usage-near',
         severity: 'warning',
-        params: { agent: 'claude', account: 2, window: 'fiveHour', pct: 93, line: 95, over: false },
+        params: { agent: 'claude', account: 2, window: 'fiveHour', pct: 93, line: 95, shows: 'used', over: false },
       },
     ]);
   });

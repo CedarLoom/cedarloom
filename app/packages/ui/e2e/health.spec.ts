@@ -139,12 +139,17 @@ test('the health view lists the failing checks first, meters each scope against 
     'aria-label',
     'Watcher runs of the last 7 days: 167 h running, 1 h down, 1 restart',
   );
-  const fiveHour = panel.getByRole('meter', { name: 'claude account 1: 5-hour use' });
+  const fiveHour = panel.getByRole('meter', { name: 'claude account 1: 5-hour window' });
   await expect(fiveHour).toHaveAttribute('aria-valuenow', '92');
   await expect(fiveHour).toHaveAttribute('data-near', 'true');
-  await expect(panel.getByRole('meter', { name: 'claude account 1: 7-day use' })).toHaveAttribute('data-near', 'false');
+  await expect(panel.getByRole('meter', { name: 'claude account 1: 7-day window' })).toHaveAttribute(
+    'data-near',
+    'false',
+  );
   await expect(table(2).locator('tbody tr')).toHaveText([/^claude1.*Resets in 2 hours.*Resets in 3 days/]);
-  await expect(panel.getByRole('img', { name: /^5-hour use, last 24 hours; claude account 1 92%$/ })).toHaveCount(1);
+  await expect(
+    panel.getByRole('img', { name: /^5-hour window, percent used, last 24 hours; claude account 1 92% used$/ }),
+  ).toHaveCount(1);
   await expect(table(3).locator('tbody tr')).toHaveText(['Worker cap3', 'Blocked by an issue1']);
   await expect(table(4).locator('tbody tr')).toHaveText(['2026-11-19unclassified3', '2026-11-19merge1']);
   await expect(table(5).getByRole('row')).toHaveText([/^Check/, /^disk/, /^cswap/]);

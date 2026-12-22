@@ -17,6 +17,7 @@ import {
   type SetupChecks,
   type TaskList,
   type UsageReport,
+  type UsageShows,
   type WatcherRuns,
 } from '@cedarloom/core';
 import { Anchor, Button, Group, Loader, Stack, Text, Title } from '@mantine/core';
@@ -43,6 +44,7 @@ import type { components } from './openapi.d.ts';
 import { GuideButton, RowAction } from './row-action.tsx';
 import { attentionFix } from './row-actions.ts';
 import { useUsage } from './usage-lines.tsx';
+import { useUsageShows } from './usage-shows.tsx';
 import { useNow } from './when.tsx';
 
 // cedarloom overview reads GitHub once per run, so a minute keeps it current without spending the API quota.
@@ -197,7 +199,7 @@ const anyFailed = (answers: AttentionAnswers): boolean =>
   Object.values(answers).some(({ answered }) => problemOf(answered) !== null);
 
 // The data of each answer that arrived without a refusal.
-const readsOf = (answers: AttentionAnswers): AttentionReads => {
+const readsOf = (answers: AttentionAnswers, usageShows: UsageShows): AttentionReads => {
   const tasks = dataOf(answers.tasks.answered);
   return {
     overview: dataOf(answers.overview.answered),
@@ -207,6 +209,7 @@ const readsOf = (answers: AttentionAnswers): AttentionReads => {
     steps: dataOf(answers.steps.answered),
     thresholds: dataOf(answers.thresholds.answered),
     usage: dataOf(answers.usage.answered),
+    usageShows,
     runs: dataOf(answers.runs.answered),
     choices: dataOf(answers.choices.answered)?.choices ?? null,
     marks: dataOf(answers.marks.answered)?.marks ?? null,
@@ -264,7 +267,7 @@ const markedState = (item: Finding, reads: AttentionReads): EntryState => {
 /** What waits for the owner, reading GitHub only where `lists` asks, as `useAttentionAnswers` does. */
 export const useAttention = (client: Api, lists: boolean): Attention => {
   const answers = useAttentionAnswers(client, lists);
-  const reads = readsOf(answers);
+  const reads = readsOf(answers, useUsageShows());
   const now = useNow();
   const items = attentionItems(reads, now);
   const keyOf = (item: Finding): string => itemEntry(item, reads)?.id ?? item.code;
