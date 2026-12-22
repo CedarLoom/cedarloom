@@ -22,6 +22,6 @@
   },
   "homepage": "https://github.com/CedarLoom/cedarloom/tree/main/cli#readme",
   "scripts": {
-    "prepack": "tsc -p ."
+    "prepack": "node build.mts"
   }
 }
