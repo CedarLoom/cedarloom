@@ -14,7 +14,7 @@ export const quoted = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 export const REPO_VARS = /^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX)$/;
 
 // Pinned whatever a file sets at the start, as a checkout or the worker may add one during the run: what steers node, git, gh or a
-// shell, or where Claude Code sends the session.
+// shell, where Claude Code sends the session, and what a hook reads of CedarLoom's own.
 const ALWAYS = [
   'PATH', 'SHELL', 'BASH_ENV', 'NODE_OPTIONS', 'NODE_PATH', 'NODE_EXTRA_CA_CERTS', 'NODE_TLS_REJECT_UNAUTHORIZED', 'NODE_COMPILE_CACHE',
   'LD_PRELOAD', 'LD_LIBRARY_PATH', 'LD_AUDIT', 'DYLD_INSERT_LIBRARIES', 'DYLD_LIBRARY_PATH', 'DYLD_FRAMEWORK_PATH', 'DYLD_FALLBACK_LIBRARY_PATH',
@@ -23,7 +23,7 @@ const ALWAYS = [
   'GH_HOST', 'GH_CONFIG_DIR', 'GH_TOKEN', 'GH_ENTERPRISE_TOKEN',
   'CLAUDE_CODE_SHELL', 'CLAUDE_CODE_SHELL_PREFIX', 'CLAUDE_CODE_SIMPLE', 'CLAUDE_CODE_SAFE_MODE', 'CLAUDE_CODE_USE_BEDROCK',
   'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_BEDROCK_BASE_URL', 'ANTHROPIC_VERTEX_BASE_URL',
-  'ANTHROPIC_FOUNDRY_BASE_URL', 'ANTHROPIC_CUSTOM_HEADERS',
+  'ANTHROPIC_FOUNDRY_BASE_URL', 'ANTHROPIC_CUSTOM_HEADERS', 'CEDARLOOM_SANDBOX', 'CEDARLOOM_SKILLS_DIR', 'CEDARLOOM_STATE_DIR',
 ];
 // git, Node.js or OpenSSL reads an empty value as a value: these are pinned only where the worker is started with one.
 const VALUE_ONLY = new Set(['SSL_CERT_FILE', 'SSL_CERT_DIR', 'OPENSSL_CONF', 'OPENSSL_MODULES', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_CONFIG_GLOBAL',
@@ -32,8 +32,8 @@ const VALUE_ONLY = new Set(['SSL_CERT_FILE', 'SSL_CERT_DIR', 'OPENSSL_CONF', 'OP
 const DROPPED = /^(HOME|TMPDIR|TMP|TEMP|XDG_.*|CLAUDE_CONFIG_DIR|CLAUDE_CODE_TMPDIR|CLAUDE_PLUGIN_.*|CLAUDE_PROJECT_DIR)$/;
 // Set by CedarLoom in every worker: the guard's sign that it runs in one, and the file of the project's values.
 const OWN = ['CEDARLOOM_WORKER', 'CLAUDE_ENV_FILE'];
-// What points gh or git at another repository than the guard reads for a command: not given back to Bash either.
-const ELSEWHERE = /^(GH_REPO|GH_HOST|GIT_CONFIG_COUNT|GIT_CONFIG_PARAMETERS)$/;
+// What points gh or git at another config or repository than the guard reads for a command: not given back to Bash either.
+const ELSEWHERE = /^(GH_REPO|GH_HOST|GH_CONFIG_DIR|GIT_CONFIG(_\w+)?)$/;
 // The srt sandbox sets these inside, with a port and a token of each run: no pin can name them.
 const SRT_OWN = /^(GIT_CONFIG_PARAMETERS|GIT_CONFIG_COUNT|GIT_SSH_COMMAND|(HTTPS?|ALL|NO|FTP|GRPC|RSYNC)_PROXY)$/i;
 // The account and provider variables, which a terminal or an account's profile may set where the caller does not.
@@ -69,13 +69,15 @@ export type Pins = {
   local?: boolean;
   /** Set where a terminal or an account's profile sets variables too: no account variable is emptied unless a project file sets it. */
   elsewhere?: boolean;
+  /** Set for a sandboxed job's start, whose run sets git config of its own. */
+  boxed?: boolean;
   /** Set inside srt, which sets variables of its own. */
   srt?: boolean;
 };
 
 /** The env block of a worker's settings in worktree, its ENV_FILE written, and what its start says of it. env: what the worker is
  * started with. Refuses a value no pin can keep out. */
-export function pinEnv(worktree: string, env: Env, { envFile, user = true, local = true, elsewhere = false, srt = false }: Pins): { env: Record<string, string>; note: string | null } {
+export function pinEnv(worktree: string, env: Env, { envFile, user = true, local = true, elsewhere = false, boxed = false, srt = false }: Pins): { env: Record<string, string>; note: string | null } {
   const trusted: Env = { ...env, ...(user ? envOf(join(env['CLAUDE_CONFIG_DIR'] || join(env['HOME'] || homedir(), '.claude'), 'settings.json')) : {}) };
   // By precedence, lowest first: project, local, and the main checkout's local settings, which a linked worktree reads too.
   const main = dirname(hookFreeGit(worktree)('rev-parse', '--path-format=absolute', '--git-common-dir').trim());
@@ -85,7 +87,7 @@ export function pinEnv(worktree: string, env: Env, { envFile, user = true, local
   const shown = (file: string) => (file.startsWith(join(worktree, '.claude')) ? relative(worktree, file) : file);
   for (const [name, { value, file }] of project) {
     const kept = trusted[name];
-    if ((srt && SRT_OWN.test(name)) || (value !== kept && (kept === undefined ? VALUE_ONLY.has(name) : secret(name, kept)))) {
+    if ((boxed && /^GIT_CONFIG_VALUE_\d+$/.test(name)) || (srt && SRT_OWN.test(name)) || (value !== kept && (kept === undefined ? VALUE_ONLY.has(name) : secret(name, kept)))) {
       throw Object.assign(new Error(`refused start: ${shown(file)} sets ${name}, which a worker's settings cannot keep from its hooks: remove it there${user ? ', or set it in your user settings' : ''}`), { refused: true });
     }
   }

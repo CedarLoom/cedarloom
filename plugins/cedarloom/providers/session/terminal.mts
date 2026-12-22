@@ -109,7 +109,7 @@ function start(argv: string[]) {
     // With the deny rules and plugin allowlist of a plain worker; extension agent plugins (and CedarLoom on an --account)
     // load via --plugin-dir after --settings, and under srt its wrap passes them.
     const folders = worker.agent !== 'claude' ? [] : boxed ? pluginFolders(boxed.plugin, boxed.dirs, account, true) : pluginFolders(account ? workerPlugin('claude') : '', dirs, account, false);
-    const note = worker.agent === 'claude' ? prepareClaude(worktree, join(dir, 'settings.json'), folders, account, boxed !== undefined, reads, settings, boxed?.box.name === 'srt') : null;
+    const note = worker.agent === 'claude' ? prepareClaude(worktree, join(dir, 'settings.json'), folders, account, boxed ? { name: boxed.box.name, tokens: boxed.credentials!.tokens } : undefined, reads, settings) : null;
     const extra = worker.agent === 'claude' ? ['--settings', join(dir, 'settings.json'), ...(boxed ? [] : folders.flatMap((d) => ['--plugin-dir', d]))] : [];
     const cliArgs = agent(worker.agent).args(worker, 'session', PROMPT, extra);
     const execArgv = account ? (() => { const w = wrapped(account, cliArgs); return [w.file, ...w.args]; })() : [cli, ...cliArgs];
@@ -163,11 +163,13 @@ function start(argv: string[]) {
       // Returns once the window recorded its worker, and a sandboxed one's runner took its tokens, so a terminal that opens nothing fails
       // the start and costs no follow-up.
       const pause = new Int32Array(new SharedArrayBuffer(4));
-      // The launcher's first output line, or a sandboxed runner's refusal, which it adds last.
+      // The launcher's first output line, or the window's or a sandboxed runner's refusal, which is added last.
       const said = (line: 'first' | 'last') => readFileSync(join(dir, 'launch.log'), 'utf8').trim().split('\n').at(line === 'first' ? 0 : -1) || 'nothing';
       const until = Math.min(Date.now() + LAUNCH_WAIT, boxed ? BEGAN + START_LIMIT : Infinity);
       for (runner = readJob<Job>(jobsDir(), job); runner.pid === undefined || !handed; runner = readJob<Job>(jobsDir(), job)) {
         if (runner.pid === undefined) {
+          const last = said('last');
+          if (last.startsWith('refused start: ')) throw refusal(last);
           if (Date.now() > until) throw new Error(`no worker started in a terminal window in time: check terminalCommand; the launcher said: ${said('first')}`);
         } else {
           if (!alive(runner)) throw new Error(`the terminal window's worker ended before it took its credentials: ${said('last')}`);
@@ -309,7 +311,15 @@ function record(folder: string, pidText: string) {
   if (job.pid !== undefined) throw new Error('the job recorded its worker already');
   // The window's environment, not the start's, is the worker's: its settings are pinned to it. A sandbox's runner pins its own.
   const settings = join(folder, 'settings.json');
-  if (!job.sandbox && existsSync(settings)) repinEnv(settings, job.worktree, process.env, { user: !job.account, elsewhere: job.account === true });
+  if (!job.sandbox && existsSync(settings)) {
+    try {
+      repinEnv(settings, job.worktree, process.env, { user: !job.account, elsewhere: job.account === true });
+    } catch (e) {
+      // For the waiting start: a terminal app's window keeps its own output.
+      appendFileSync(join(folder, 'launch.log'), `${(e as Error).message}\n`);
+      throw e;
+    }
+  }
   writeJob(dirname(folder), { ...job, pid, started: startTime(pid) ?? '' });
   return { job: job.job, pid };
 }

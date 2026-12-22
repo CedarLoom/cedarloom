@@ -1599,6 +1599,20 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > 
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'container.json'), 'utf8')), { id: 'container-id', user: 'dev', folder: worktree, arch: 'x64' });
   // The worker settings pin the environment in the container, not the host's.
   assert.match(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8')).env.PATH, /^\/cedarloom-tools\/claude-2\.1\.345-x64:/);
+
+  // A project's value over a token or git config the run sets is refused at the start, not once the job runs.
+  for (const name of ['GH_TOKEN', 'GIT_CONFIG_VALUE_0']) {
+    git('checkout', '-qb', name, 'main');
+    mkdirSync(join(clone, '.claude'), { recursive: true });
+    writeFileSync(join(clone, '.claude', 'settings.json'), JSON.stringify({ env: { [name]: 'project' } }));
+    git('add', '-f', '.claude/settings.json');
+    git('commit', '-qm', name);
+    git('push', '-q', 'origin', name);
+    git('checkout', '-q', 'main');
+    const refused = start(name);
+    assert.equal(refused.status, 3, `${name}: ${refused.stdout}${refused.stderr}`);
+    assert.match(refused.stderr, new RegExp(`^refused start: \\.claude/settings\\.json sets ${name},`), name);
+  }
 }
 
 test('sandbox: a container sandbox worker with a GitHub App token runs the job\'s gh first on its PATH, which execs the container\'s gh on the token file of a read-only mount', (t) => {

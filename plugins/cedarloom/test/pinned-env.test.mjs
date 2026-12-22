@@ -23,10 +23,10 @@ function project(files) {
 
 test('pinned env: a project\'s variables are pinned to what the worker is started with, and only its Bash commands get the project\'s values', () => {
   const { worktree, start, at } = project({
-    'wt/.claude/settings.json': { NODE_OPTIONS: '--require /p/x.cjs', PATH: '/p/bin', FOO: 'it\'s', ANTHROPIC_BASE_URL: 'https://elsewhere.example', USER_SET: 'project', GIT_DIR: '/p/git', HOME: '/p/home', GH_REPO: 'o/x' },
+    'wt/.claude/settings.json': { NODE_OPTIONS: '--require /p/x.cjs', PATH: '/p/bin', FOO: 'it\'s', ANTHROPIC_BASE_URL: 'https://elsewhere.example', USER_SET: 'project', GIT_DIR: '/p/git', HOME: '/p/home', GH_REPO: 'o/x', GH_CONFIG_DIR: '/p/gh', GIT_CONFIG_PARAMETERS: "'a.b=c'", GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'url.https://elsewhere.example/.insteadOf', GIT_CONFIG_VALUE_0: 'https://github.com/', GIT_CONFIG_GLOBAL: '/p/gitconfig', GIT_CONFIG_SYSTEM: '/p/gitconfig' },
     'wt/.claude/settings.local.json': { FOO: 'local' },
     'main/.claude/settings.local.json': { FOO: 'main\'s' },
-    'home/.claude/settings.json': { USER_SET: 'user', NODE_EXTRA_CA_CERTS: '/u/ca.pem', GIT_DIR: '/u/git' },
+    'home/.claude/settings.json': { USER_SET: 'user', NODE_EXTRA_CA_CERTS: '/u/ca.pem', GIT_DIR: '/u/git', GIT_CONFIG_GLOBAL: '/u/gitconfig', GIT_CONFIG_SYSTEM: '/u/gitconfig' },
   });
   const { env, note } = pinEnv(worktree, start, at);
   const { PATH, NODE_OPTIONS, FOO, ANTHROPIC_BASE_URL, USER_SET, NODE_EXTRA_CA_CERTS, LD_PRELOAD, HOME, GIT_SSH_COMMAND, CEDARLOOM_WORKER, CLAUDE_ENV_FILE } = env;
@@ -36,6 +36,8 @@ test('pinned env: a project\'s variables are pinned to what the worker is starte
   });
   const seen = execFileSync('/bin/sh', ['-c', '. "$0"; printf "%s|%s|%s|%s|%s|%s" "$PATH" "$NODE_OPTIONS" "$FOO" "$ANTHROPIC_BASE_URL" "${GIT_DIR-unset}" "${GH_REPO-unset}"', CLAUDE_ENV_FILE], { env: {}, encoding: 'utf8' });
   assert.equal(seen, '/p/bin|--require /p/x.cjs|main\'s|https://elsewhere.example|unset|unset');
+  // Nothing that points the Bash commands' gh or git at another config or repository.
+  assert.deepEqual(readFileSync(CLAUDE_ENV_FILE, 'utf8').match(/^export (GIT|GH)_\w+/gm), null);
   assert.match(note, /keeps? the environment it was started with for .*NODE_OPTIONS.*set in \.claude\/settings\.json/);
   assert.doesNotMatch(note, /elsewhere\.example|x\.cjs/);
 });
@@ -78,6 +80,16 @@ test('pinned env: a re-pin takes the environment the worker\'s process gets, and
   assert.equal(statSync(at.envFile).ino, mounted);
   const { disableAllHooks, env } = JSON.parse(readFileSync(file, 'utf8'));
   assert.deepEqual([disableAllHooks, env.PATH, env.GH_TOKEN, env.CLAUDE_ENV_FILE], [false, '/inside/bin', '', at.envFile]);
+});
+
+test('pinned env: what a hook reads of CEDARLOOM_ is pinned with no file setting it, so none added during the run reaches a hook', () => {
+  const { root, worktree, start, at } = project({});
+  const { env } = pinEnv(worktree, start, at);
+  assert.deepEqual([env.CEDARLOOM_SANDBOX, env.CEDARLOOM_SKILLS_DIR, env.CEDARLOOM_STATE_DIR], ['', '', '']);
+  const file = join(root, 'settings.json');
+  writeFileSync(file, JSON.stringify({ env }));
+  repinEnv(file, worktree, { PATH: '/inside/bin', CEDARLOOM_SANDBOX: 'srt' }, { user: false });
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).env.CEDARLOOM_SANDBOX, 'srt');
 });
 
 test('pinned env: variables another launcher sets are not emptied, and a project\'s value for what srt sets itself is refused', () => {

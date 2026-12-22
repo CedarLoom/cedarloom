@@ -27,7 +27,7 @@ import { hostPlugin } from '../agent/installs.mts';
 import { DEV_CONFIGS, ENGINE_VARS } from '../sandbox/container.mts';
 import { CONTAINER_SANDBOXES, sandbox, type SandboxJob, type SandboxProvider, type Tokens } from '../sandbox/contract.mts';
 import { proxyThread, startProxy } from '../sandbox/proxy.mts';
-import { removeAppToken, writeAppToken } from '../sandbox/srt.mts';
+import { removeAppToken, tokenEnv, writeAppToken } from '../sandbox/srt.mts';
 import { apiBase, appSync, mintInChild, normalizeHost } from '../tracker/github/app.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 import type { Capabilities, RegenerateSpec, SessionLink, Status } from './contract.mts';
@@ -265,9 +265,12 @@ export function refuseUnloaded(worktree: string, file: string | null, folders: s
 /** Writes a Claude Code worker's settings (workerSettings, with more over them, and the pinned environment, pinEnv) to file and
  * refuses a start that would not load CedarLoom with them (refuseUnloaded). Both listings together keep to the time of one. Returns
  * the line that names the variables pinned, null where no project file sets one. */
-export function prepareClaude(worktree: string, file: string, folders: string[], account: WorkerAccount | undefined, boxed: boolean, reads: string[], more: object = {}, srt = false) {
+export function prepareClaude(worktree: string, file: string, folders: string[], account: WorkerAccount | undefined, box: { name: string; tokens: Tokens } | undefined, reads: string[], more: object = {}) {
+  const boxed = box !== undefined;
   const ms = boxed ? PLUGINS_MS : PLUGIN_LIST_MS, until = Date.now() + ms;
-  const pinned = pinEnv(worktree, account ? withoutClaudeConfigDir(workerEnv()) : workerEnv(), { envFile: join(dirname(file), ENV_FILE), user: !boxed && !account, elsewhere: account !== undefined, srt });
+  const env = account ? withoutClaudeConfigDir(workerEnv()) : workerEnv();
+  // A sandbox's run sets the tokens: a project's value over one refuses the start, not the run.
+  const pinned = pinEnv(worktree, box ? { ...env, ...tokenEnv(env, box.tokens) } : env, { envFile: join(dirname(file), ENV_FILE), user: !boxed && !account, elsewhere: account !== undefined, boxed, srt: box?.name === 'srt' });
   writeFileSync(file, `${JSON.stringify({ ...workerSettings(worktree, [], ms, account, reads), ...more, env: pinned.env }, null, 2)}\n`);
   refuseUnloaded(worktree, file, folders, { account, boxed, ms: Math.max(1, until - Date.now()) });
   return pinned.note;
@@ -1182,7 +1185,7 @@ export const boxJobOf = (dir: string, worktree: string, repo: string, { plugin, 
 // the start.
 function launch(job: string, dir: string, worktree: string, gitDir: string, repo: string, branch: string, worker: Worker, { box, plugin, dirs, credentials, program: boxProgram }: ReturnType<typeof sandboxOf>, account: WorkerAccount | undefined, given: string | undefined, reads: string[]) {
   const cli = requireProgram(agent(worker.agent).program);
-  const note = worker.agent === 'claude' ? prepareClaude(worktree, join(dir, 'settings.json'), pluginFolders(plugin, dirs, account, credentials !== null), account, credentials !== null, reads, {}, box.name === 'srt') : null;
+  const note = worker.agent === 'claude' ? prepareClaude(worktree, join(dir, 'settings.json'), pluginFolders(plugin, dirs, account, credentials !== null), account, credentials ? { name: box.name, tokens: credentials.tokens } : undefined, reads) : null;
   if (note) appendFileSync(join(dir, 'worker.log'), `${note}\n`, { mode: 0o600 });
   if (credentials) stageKey(dir, credentials.key);
   const boxJob = boxJobOf(dir, worktree, repo, { plugin, dirs, credentials, ...(boxProgram ? { program: boxProgram } : {}) }, reads);

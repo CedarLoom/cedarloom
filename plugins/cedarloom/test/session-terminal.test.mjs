@@ -137,6 +137,13 @@ test('terminal provider: worker environment: a Claude Code worker\'s settings pi
   const { job } = provider('start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/usr/bin/env","GH_HOST=window.example","/bin/sh"]').out;
   for (let i = 0; i < 100 && !existsSync(join(root, 'args')); i++) await sleep(100);
   assert.equal(JSON.parse(readFileSync(join(state, 'cedarloom', 'session', 'terminal', job, 'settings.json'), 'utf8')).env.GH_HOST, 'window.example');
+
+  // A variable the window alone holds, over which a project file sets a value: the start says why the worker never began.
+  mkdirSync(join(repo, '.claude'), { recursive: true });
+  writeFileSync(join(repo, '.claude', 'settings.local.json'), '{"env":{"API_KEY":"project"}}');
+  const refused = spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/usr/bin/env","API_KEY=window","/bin/sh"]'], { env: provider.env, encoding: 'utf8' });
+  assert.equal(refused.status, 3, refused.stderr);
+  assert.match(refused.stderr, /^refused start: .*sets API_KEY,/);
 }));
 
 test('terminal provider: a test that fails while its worker waits leaves no fake agent running', async () => {
