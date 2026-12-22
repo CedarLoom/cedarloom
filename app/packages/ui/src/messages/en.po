@@ -109,7 +109,7 @@ msgstr "{status, select, pass {Passed} warn {Warning} fail {Failed} skipped {Ski
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.plugin"
-msgstr "CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigravity and OpenCode:"
+msgstr "CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigravity, OpenCode and Copilot CLI:"
 
 #. js-lingui-explicit-id
 msgid "ui.column"
@@ -689,7 +689,7 @@ msgstr "{view} not read"
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.source"
-msgstr "{reader, select, opencode {OpenCode's API keys have no usage windows to read.} other {From the {reader} command on this machine.}}"
+msgstr "{reader, select, opencode {OpenCode's API keys have no usage windows to read.} copilot {Copilot CLI has no command that prints its usage.} other {From the {reader} command on this machine.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.lines"
@@ -3494,7 +3494,7 @@ msgstr "{kind, select, model {{scope}: {value}} effort {{scope} effort: {value}}
 
 #. js-lingui-explicit-id
 msgid "ui.model.vendor-name"
-msgstr "{vendor, select, claude {Claude} codex {Codex} antigravity {Antigravity} opencode {OpenCode} other {{vendor}}}"
+msgstr "{vendor, select, claude {Claude} codex {Codex} antigravity {Antigravity} opencode {OpenCode} copilot {Copilot CLI} other {{vendor}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.model.grade-name"

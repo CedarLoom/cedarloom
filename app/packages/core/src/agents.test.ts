@@ -18,7 +18,7 @@ describe('agents setup mapping', () => {
   it('collects known agents and models per agent from grades and configured candidates', () => {
     const setup = agentSetupOf(fixture('config-show-full.json'));
     expect(setup.repo).toBe('acme/app');
-    expect(setup.agents).toEqual(['claude', 'codex', 'antigravity', 'opencode']);
+    expect(setup.agents).toEqual(['claude', 'codex', 'antigravity', 'opencode', 'copilot']);
     expect(setup.knownModels['claude']).toEqual(['opus', 'sonnet', 'haiku']);
     expect(setup.knownModels['codex']).toEqual(['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna']);
     expect(setup.knownModels['antigravity']).toEqual([

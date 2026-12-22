@@ -32,6 +32,7 @@
         "select",
         {
           "opencode": ["OpenCode's API keys have no usage windows to read."],
+          "copilot": ["Copilot CLI has no command that prints its usage."],
           "other": ["From the ", ["reader"], " command on this machine."]
         }
       ]
@@ -1076,7 +1077,9 @@
         }
       ]
     ],
-    "ui.doctor.plugin": ["CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigravity and OpenCode:"],
+    "ui.doctor.plugin": [
+      "CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigravity, OpenCode and Copilot CLI:"
+    ],
     "ui.doctor.status": [
       [
         "status",
@@ -2096,6 +2099,7 @@
           "codex": ["Codex"],
           "antigravity": ["Antigravity"],
           "opencode": ["OpenCode"],
+          "copilot": ["Copilot CLI"],
           "other": [["vendor"]]
         }
       ]
