@@ -9,4 +9,4 @@ export const HANDBACK_USAGE = 'handback <owner/repo#n> [--push | --discard] [--s
 export const GATE_USAGE = 'gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>]';
 export const CANCEL_USAGE = 'cancel <owner/repo#n>';
 export const BATCH_USAGE = 'batch [list] | batch start <owner/repo#n> <owner/repo#n>... | batch drop <owner/repo#n>';
-export const USAGE = `usage: cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | ${CAP_USAGE} | ${QUEUE_USAGE} | ${BATCH_USAGE} | ${MODEL_USAGE} | ${ATTENTION_USAGE} | ${TAKE_USAGE} | ${HANDBACK_USAGE} | ${GATE_USAGE} | ${CANCEL_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | clean [--dry-run] | actions --since <t>`;
+export const USAGE = `usage: cedarloom.mts start [--debug] | stop | end | status [--full] | resources [--since <t>] | list | poll | ${CAP_USAGE} | ${QUEUE_USAGE} | ${BATCH_USAGE} | ${MODEL_USAGE} | ${ATTENTION_USAGE} | ${TAKE_USAGE} | ${HANDBACK_USAGE} | ${GATE_USAGE} | ${CANCEL_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | clean [--dry-run] | actions --since <t>`;

@@ -311,6 +311,25 @@ test('status runs: each run of the last 7 days from its start line to its first 
   assert.deepEqual([s.running, s.started, s.supervisor, s.runs], [false, null, null, []]);
 });
 
+test('watcher status --full: adds the resources and the count of the workers that run, null for a count it cannot read', () => {
+  const root = mkdtempSync(join(tmpdir(), 'status-full-'));
+  const dir = join(root, 'state', 'cedarloom', 'watcher');
+  mkdirSync(dir, { recursive: true });
+  const job = (id, more) => ({ job: id, sessionProvider: 'claude', repo: 'o/r', branch: `fix/${id}`, started: '2026-01-01T00:00:00.000Z', ...more });
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([job('a'), job('b'), job('c', { stopped: true }), job('d', { handled: true })]));
+  const status = (...args) => spawnSync(process.execPath, [WATCHER, 'status', ...args], { env: { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
+  const full = status('--full');
+  assert.equal(full.status, 0, full.stderr);
+  const s = JSON.parse(full.stdout);
+  assert.deepEqual([s.running, s.runningWorkers, s.resources.components.map((c) => c.id)], [false, 2, ['workers', 'watcher', 'app', 'sandbox', 'other']]);
+  assert.deepEqual(Object.keys(JSON.parse(status().stdout)).filter((k) => k === 'resources' || k === 'runningWorkers'), []);
+  writeFileSync(join(dir, 'jobs.json'), '{');
+  const unread = status('--full');
+  assert.equal(unread.status, 1);
+  assert.match(unread.stderr, /^warning: running workers: /m);
+  assert.equal(JSON.parse(unread.stdout).runningWorkers, null);
+});
+
 test('watcher status: exits 1 with a warning and still prints JSON when watcher.log or user config cannot be read', () => {
   const root = mkdtempSync(join(tmpdir(), 'status-unread-'));
   const state = join(root, 'state');

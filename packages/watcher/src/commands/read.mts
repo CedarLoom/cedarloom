@@ -46,6 +46,21 @@ export function status() {
   };
 }
 
+// `status --full`: the status with what CedarLoom uses now and how many workers run, taken ones included; each null with a warning and
+// exit 1 when it is not read. A flag of its own, as the working folders of all processes can take seconds to read.
+export function fullStatus() {
+  const orNull = <T,>(what: string, read: () => T): T | null => { try { return read(); } catch (e) { process.exitCode = 1; console.error(`warning: ${what}: ${message(e)}`); return null; } };
+  return {
+    ...status(),
+    resources: orNull('resources', resources),
+    runningWorkers: orNull('running workers', () => {
+      const { jobs } = readJobs();
+      const takes = readActiveTakes((line) => console.error(line));
+      return jobs.filter((j) => !j.handled && ['running', 'taken'].includes(statusOf(j, jobs, takes))).length;
+    }),
+  };
+}
+
 // `logs [--since <t>] [--level <level>] [-n <lines>]`: the log's lines since --since (sinceOf), at --level or above it (debug: all), the
 // last n of them (all), with the log file, its size and the log level of the watcher's last start (null before one).
 export function logs(args: string[]) {
@@ -76,6 +91,9 @@ export function metricsOn(): Metric[] {
   }
 }
 
+const statusOf = (j: Job, jobs: Job[], takes: ReturnType<typeof readActiveTakes>) =>
+  takenOf(takes, j, jobs) !== null ? 'taken' : j.stopped ? 'stopped' : j.waitedOut ? 'waited out' : j.outOfTime ? (j.capped ? 'capped' : j.stalled ? 'stalled' : 'out of time') : j.ended ? 'ended' : j.paused ? 'paused' : waitsOn(j, 'owner') ? 'needs-you' : 'running';
+
 // The workers of jobs.json the watcher has not handled yet, as its last poll left them, each with its metrics (metricsOf), its active
 // time and waits until now (timesOf), its last progress (null: none read) and its worktree as its provider last reported it, at its start or in a status (null: none yet).
 export function list() {
@@ -87,7 +105,7 @@ export function list() {
   return jobs.filter((j) => !j.handled).map((j) => ({
     job: j.job, sessionProvider: j.sessionProvider, repo: j.repo, branch: j.branch, started: j.started,
     ...(j.pr === undefined ? {} : { pr: j.pr }), ...(j.followUp ? { followUp: true } : {}), ...(j.issue === undefined ? {} : { issue: j.issue }), ...(j.schedule ? { schedule: j.schedule } : {}),
-    status: takenOf(takes, j, jobs) !== null ? 'taken' : j.stopped ? 'stopped' : j.waitedOut ? 'waited out' : j.outOfTime ? (j.capped ? 'capped' : j.stalled ? 'stalled' : 'out of time') : j.ended ? 'ended' : j.paused ? 'paused' : waitsOn(j, 'owner') ? 'needs-you' : 'running',
+    status: statusOf(j, jobs, takes),
     metrics: metricsOf(j, caps, jobs, on), ...timesOf(j, now), lastProgress: j.lastProgress ?? null, worktree: j.worktree ?? null, session: j.session ?? null,
   }));
 }

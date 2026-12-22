@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ENTRY = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
-const READS = [['status'], ['resources'], ['resources', '--since', '1h'], ['list'], ['logs'], ['sensitive', '{"files":[],"sensitivePaths":[],"ownerPaths":{}}'], ['clones', '[]'], ['actions', '--since', '1h']];
+const READS = [['status'], ['status', '--full'], ['resources'], ['resources', '--since', '1h'], ['list'], ['logs'], ['sensitive', '{"files":[],"sensitivePaths":[],"ownerPaths":{}}'], ['clones', '[]'], ['actions', '--since', '1h']];
 
 test('a subcommand that only reads loads no module of the poll', () => {
   const root = mkdtempSync(join(tmpdir(), 'entry-loads-'));
