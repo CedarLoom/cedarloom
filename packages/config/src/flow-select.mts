@@ -21,6 +21,7 @@ export type Selected = { template: string; step?: string; layer: SelectLayer | '
 export type SelectFloor = { flow: FlowFloor; load: (id: string) => FlowTemplate };
 const MAX_RULES = 50;
 const MAX_LIST = 50;
+const RULES = `must be a list of at most ${MAX_RULES} rules`;
 // A paths glob: from the repository root, no leading /, no \, control or format character.
 const GLOB = /^(?!\/)[^\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,200}$/u;
 const LABEL = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,100}$/u;
@@ -37,7 +38,7 @@ const WHEN: Record<keyof FlowSelectRule['when'], Schema> = {
   paths: list('a path glob from the repository root (* within a folder, ** across), without a leading /', { pattern: GLOB.source }, 'Path globs from the repository root: the rule picks for a change to a path one matches.'),
   labels: list(A_LABEL, { pattern: LABEL.source }, 'Labels: the rule picks for an issue or pull request with one of them, compared in lowercase.'),
 };
-export const SELECT_SCHEMA = ownRule(`must be a list of at most ${MAX_RULES} rules`, {
+export const SELECT_SCHEMA = ownRule(RULES, {
   type: 'array',
   maxItems: MAX_RULES,
   items: {
@@ -66,8 +67,11 @@ function ruleErrors(rule: unknown, path: string, layer: SelectLayer): string[] {
 // ignored takes the project config's unknown keys (packages/config/src/values.mts unknownKeys).
 export function mergeSelectRules(base: readonly LayeredRule[], override: unknown, layer: SelectLayer, ignored?: string[], path = 'flow.select'): { rules: LayeredRule[]; errors: string[] } {
   if (override === undefined) return { rules: [...base], errors: [] };
-  const errors = formErrors('flow.select', SELECT_SCHEMA, override, path, { ignored });
-  if (Array.isArray(override)) errors.push(...override.flatMap((rule, i) => ruleErrors(rule, `${path}[${i}]`, layer)));
+  if (Array.isArray(override) && override.length > MAX_RULES) return { rules: [...base], errors: [`${path}: ${RULES}`] };
+  const errors = [...new Set([
+    ...(Array.isArray(override) ? override.flatMap((rule, i) => ruleErrors(rule, `${path}[${i}]`, layer)) : []),
+    ...formErrors('flow.select', SELECT_SCHEMA, override, path, { ignored }),
+  ])];
   if (errors.length) return { rules: [...base], errors };
   // A rule with a key this version does not know, which the project config sets aside, picks no run: its condition may narrow it.
   const known = (o: object, allowed: string[]) => Object.keys(o).every((k) => k.startsWith('//') || allowed.includes(k));

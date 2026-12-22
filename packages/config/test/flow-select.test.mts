@@ -54,6 +54,9 @@ void test('flow select: labels compare normalized, the first matching rule picks
   // A layer with a malformed rule adds none of its rules.
   const bad = mergeSelectRules(owner, [{ when: {}, template: 'strict' }, { when: { risk: ['urgent'] }, template: 'strict' }], 'project');
   assert.deepEqual([bad.rules, bad.errors.length], [owner, 1]);
+  // A list of a rule holds each value once, whatever its name, and a list over the cap is named once, not each of its rules.
+  assert.equal(mergeSelectRules([], [{ when: { labels: ['__proto__', '__proto__'] }, template: 'strict' }], 'user').errors.length, 1);
+  assert.deepEqual(mergeSelectRules([], Array(51).fill({ when: 1 }), 'project').errors, ['flow.select: must be a list of at most 50 rules']);
   // A project rule names no step: a run started past its reviews would skip them.
   assert.equal(mergeSelectRules([], [{ when: {}, template: 'builtin/build', step: 'review' }], 'project').errors.length, 1);
 });

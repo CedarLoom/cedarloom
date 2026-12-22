@@ -115,8 +115,11 @@ function validatorsModule() {
   const exported = new Map([...code.matchAll(/export const (form\d+) = (validate\d+);/g)].map(([, id, name]) => [id, name]));
   const body = code.replaceAll(/export const form\d+ = validate\d+;/g, '').replace(/^"use strict";/, '')
     // Of a failure, check.mts reads its place and the key it names.
-    .replaceAll(/schemaPath:"(?:[^"\\]|\\.)*",keyword:"\w+",/g, '').replaceAll(/params:\{(?!additionalProperty|missingProperty)(?:"(?:[^"\\]|\\.)*"|[^"{}])*\}/g, 'params:{}');
-  const foreign = body.match(/\brequire\(|\bimport\b|\bexport\b|ucs2length|\bequal\b/)?.[0];
+    .replaceAll(/schemaPath:"(?:[^"\\]|\\.)*",keyword:"\w+",/g, '')
+    .replaceAll(/params:\{(?!additionalProperty|missingProperty)(?:"(?:[^"\\]|\\.)*"|[^"{}])*\}/g, 'params:{}')
+    // ajv copies all failures so far for each value that fails, and takes a list's second "__proto__" for its first.
+    .replaceAll(/vErrors === null \? (validate\d+\.errors) : vErrors\.concat\(\1\)/g, 'joined(vErrors, $1)').replaceAll(/(const indices\d+ = )\{\};/g, '$1Object.create(null);');
+  const foreign = body.match(/\brequire\(|\bimport\b|\bexport\b|ucs2length|\bequal\b|\.concat\(|indices\d+ = \{/)?.[0];
   if (foreign || exported.size !== forms.length) throw new Error(`the validators need code of ajv (${foreign ?? 'an export is missing'}): write the form without it, as with a type for the items of a uniqueItems list`);
   return `/* oxlint-disable */
 // @ts-nocheck
@@ -126,6 +129,11 @@ type Validator = { form: string; check: { (value: unknown): boolean; errors?: Fa
 export const validators: Record<string, Validator | undefined> = {
 ${forms.map(([name, form], i) => `  ${JSON.stringify(name)}: { form: '${formHash(form)}', check: ${exported.get(`form${i}`)} },`).join('\n')}
 };
+function joined(all, more) {
+  if (all === null) return more;
+  for (const failure of more) all.push(failure);
+  return all;
+}
 ${body}
 `;
 }

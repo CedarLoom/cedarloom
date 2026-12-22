@@ -34,8 +34,8 @@ const formsErrors = (section: Record<string, unknown>, prefix: string, keys: str
 // ignored takes its unknown keys (unknownKeys).
 function settingErrors(section: Record<string, unknown>, prefix: string, layer: Layer, ignored?: string[]): string[] {
   const refused = layer === 'project' ? NOT_PROJECT.filter((key) => section[key] !== undefined) : [];
+  const unfit = formsErrors(section, prefix, layer === 'project' ? PROJECT_KEYS : REPO_SETTINGS, ignored);
   return [
-    ...formsErrors(section, prefix, layer === 'project' ? PROJECT_KEYS : REPO_SETTINGS, ignored),
     ...featureErrors(section, prefix, layer, ignored),
     ...ownerPathErrors(section, layer),
     ...(section['flow'] === undefined ? [] : flowErrors(section['flow'], `${prefix}flow`, layer as PointLayer, ignored)),
@@ -44,6 +44,8 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
     ...(layer === 'project' ? [] : labelErrors(section['labels'], prefix)),
     ...benchErrors(section, prefix, layer),
     ...refused.map((key) => `${key}: ${USER_ONLY.includes(key) ? 'user-only, set it in the user config' : 'set it in the user or local config'}`),
+    // Last, so a key the layer may not set is named as such before what its value lacks.
+    ...unfit,
   ];
 }
 

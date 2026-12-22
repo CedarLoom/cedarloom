@@ -82,12 +82,17 @@ const VALIDATORS = `${root}/packages/config/src/validators.mts`;
 async function main() {
   const { values: { check } } = parseArgs({ options: { check: { type: 'boolean' } } });
   const fail = (text) => { console.log(`::error::${text}`); process.exitCode = 1; };
-  // The loader imports the validators this script writes: an empty module first, so a missing or broken one never keeps it from running.
-  if (!check) writeFileSync(VALIDATORS, 'export const validators = {};\n');
-  // Imported here, so the site, which imports sources from this file, loads no loader.
-  const { configErrors, configFiles } = await import('./skills-doc-config.mjs');
   // A missing copy reads as empty: --check then fails and the write creates it.
   const textOf = (file) => { try { return readFileSync(file, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; return ''; } };
+  // The loader imports the validators this script writes: an empty module first, so a missing or broken one never keeps it from running.
+  // A run that fails before it writes them puts the former ones back.
+  if (!check) {
+    const former = textOf(VALIDATORS), none = 'export const validators = {};\n';
+    writeFileSync(VALIDATORS, none);
+    process.once('exit', () => { if (former && textOf(VALIDATORS) === none) writeFileSync(VALIDATORS, former); });
+  }
+  // Imported here, so the site, which imports sources from this file, loads no loader.
+  const { configErrors, configFiles } = await import('./skills-doc-config.mjs');
   /** @type {[string, string, () => string][]} */
   const table = [['docs/skills.md', 'the skill front matter', () => update(textOf(`${root}/docs/skills.md`), sources())]];
   for (const [name, source, made] of [...table, ...configFiles()]) {
