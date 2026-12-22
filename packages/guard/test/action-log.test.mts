@@ -9,8 +9,8 @@ import { guardCommand } from './guard-helper.mts';
 
 const TOKEN = `ghp_${'a'.repeat(36)}`;
 const stateHome = () => mkdtempSync(join(tmpdir(), 'action-log-'));
-const watcherDir = (home) => join(home, 'cedarloom', 'watcher');
-const lines = (home) => readdirSync(watcherDir(home)).filter((n) => n.startsWith('actions-')).flatMap((n) => readFileSync(join(watcherDir(home), n), 'utf8').trim().split('\n').map((l) => JSON.parse(l)));
+const watcherDir = (home: string) => join(home, 'cedarloom', 'watcher');
+const lines = (home: string) => readdirSync(watcherDir(home)).filter((n) => n.startsWith('actions-')).flatMap((n) => readFileSync(join(watcherDir(home), n), 'utf8').trim().split('\n').map((l) => JSON.parse(l)));
 
 test('action log: the guard records each outward call with its action, kind and refusal, masked, and skips reads', async () => {
   const home = stateHome();
@@ -35,7 +35,7 @@ test('action log: a new unclassified kind is noticed once, with its examples', a
   await guardCommand('gh issue comment 1 --body one', env);
   await guardCommand('gh issue comment 2 --body two', env);
   await guardCommand('npm install left-pad', env);
-  const [notice, ...more] = actionNotices(env);
+  const [notice, ...more] = actionNotices(env) as [string, ...string[]];
   assert.deepEqual(more, []);
   assert.ok(notice.includes('`gh issue comment … --body …`'), notice);
   assert.ok(!/one|two/.test(notice), notice);
@@ -51,9 +51,9 @@ test('action log: a secret-setting call leaves only its shape in the log and the
   assert.deepEqual(lines(home).map(({ action, kind, refused, command }) => ({ action, kind, refused, command })), [
     { action: 'unclassified', kind: 'gh secret set', refused: true, command: 'gh secret set … --body …' },
   ]);
-  const [notice] = actionNotices(env);
+  const [notice] = actionNotices(env) as [string];
   assert.ok(!notice.includes('hunter2'), notice);
-  const file = readdirSync(watcherDir(home)).find((n) => n.startsWith('actions-'));
+  const file = readdirSync(watcherDir(home)).find((n) => n.startsWith('actions-'))!;
   assert.equal(statSync(join(watcherDir(home), file)).mode & 0o777, 0o600);
   assert.equal(statSync(join(watcherDir(home), 'action-kinds.json')).mode & 0o777, 0o600);
   assert.equal(statSync(watcherDir(home)).mode & 0o777, 0o700);
@@ -90,7 +90,7 @@ test('action log: the watcher deletes the files of days before watch.logDays and
 test('history: the watcher deletes the recorded actions before watch.logDays and keeps the others', () => {
   const dir = watcherDir(stateHome());
   mkdirSync(dir, { recursive: true });
-  const line = (at) => `${JSON.stringify({ at, actor: 'cli', command: 'cap', target: 'o/r#1', outcome: 'ok' })}\n`;
+  const line = (at: string) => `${JSON.stringify({ at, actor: 'cli', command: 'cap', target: 'o/r#1', outcome: 'ok' })}\n`;
   writeFileSync(join(dir, 'actions.jsonl'), `${line('2026-05-31T09:00:00.000Z')}${line('2026-06-02T09:00:00.000Z')}`);
   assert.deepEqual(retain(dir, join(dir, '..'), '2026-06-01T12:00:00.000Z'), ['1 recorded actions']);
   assert.equal(readFileSync(join(dir, 'actions.jsonl'), 'utf8'), line('2026-06-02T09:00:00.000Z'));

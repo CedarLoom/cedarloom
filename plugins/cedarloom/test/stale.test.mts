@@ -7,12 +7,14 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const script = fileURLToPath(new URL('../skills/workflow/scripts/stale.mts', import.meta.url));
-const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' });
-const commit = (cwd, file, text) => { writeFileSync(join(cwd, file), text); git(cwd, 'add', file); git(cwd, 'commit', '-qm', `change ${file}`); };
+const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' });
+const commit = (cwd: string, file: string, text: string) => { writeFileSync(join(cwd, file), text); git(cwd, 'add', file); git(cwd, 'commit', '-qm', `change ${file}`); };
 
 // Runs stale.mts o/r#7 in a clone on the branch feat, with a fake gh on PATH that answers the closing query with issue, or with what
 // issue returns for the clone. main runs in origin before the clone branches off; ahead runs in origin after it, and changes runs on feat.
-function stale(issue, { main = () => {}, ahead = () => {}, changes = () => {}, ref = 'o/r#7' } = {}) {
+type Issue = { state: string; labels: { nodes: unknown[] }; closedByPullRequestsReferences: { nodes: unknown[] } };
+type Step = (cwd: string) => void;
+function stale(issue: Issue | ((clone: string) => Issue), { main = () => {}, ahead = () => {}, changes = () => {}, ref = 'o/r#7' }: { main?: Step; ahead?: Step; changes?: Step; ref?: string } = {}) {
   const bin = mkdtempSync(join(tmpdir(), 'stale-bin-'));
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncat "${bin}/answer.json"\n`, { mode: 0o755 });
   const origin = mkdtempSync(join(tmpdir(), 'stale-origin-'));
@@ -25,11 +27,11 @@ function stale(issue, { main = () => {}, ahead = () => {}, changes = () => {}, r
   changes(clone);
   ahead(origin);
   writeFileSync(join(bin, 'answer.json'), JSON.stringify({ data: { repository: { issue: typeof issue === 'function' ? issue(clone) : issue } } }));
-  return spawnSync(process.execPath, [script, ref], { cwd: clone, encoding: 'utf8', env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` } });
+  return spawnSync(process.execPath, [script, ref], { cwd: clone, encoding: 'utf8', env: { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}` } });
 }
 
-const pr = (number, state, headRefName, isCrossRepository = false, headRefOid = '0'.repeat(40)) => ({ number, state, headRefName, headRefOid, isCrossRepository });
-const open = (closedBy) => ({ state: 'OPEN', labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: closedBy } });
+const pr = (number: number, state: string, headRefName: string, isCrossRepository = false, headRefOid = '0'.repeat(40)) => ({ number, state, headRefName, headRefOid, isCrossRepository });
+const open = (closedBy: ReturnType<typeof pr>[]) => ({ state: 'OPEN', labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: closedBy } });
 
 test('stale work closed issue: a closed issue exits 1 and says so', () => {
   const { status, stdout, stderr } = stale({ ...open([]), state: 'CLOSED' });
@@ -38,7 +40,7 @@ test('stale work closed issue: a closed issue exits 1 and says so', () => {
 });
 
 test('stale work outside tracker: an issue of a key providers.issueMap names reads through its provider', () => {
-  const dir = join(process.env.XDG_CONFIG_HOME, 'cedarloom');
+  const dir = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom');
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'cedarloom.json'), JSON.stringify({ providers: { issueMap: { PROJ: { issues: 'github', repo: 'o/r' } } } }));
   try {

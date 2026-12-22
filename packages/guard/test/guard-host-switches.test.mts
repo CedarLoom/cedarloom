@@ -9,9 +9,10 @@ import { decideHook } from './guard-helper.mts';
 
 const OWNER = /refused a write of a file only the owner writes/;
 const SWITCH = /refused a change that turns CedarLoom's hooks or plugin off/;
+type Call = [string, object];
 
 // A home folder with files on the disk, and the guard's answers in a project below it.
-function machine(files, extra = {}) {
+function machine(files: Record<string, string>, extra: NodeJS.ProcessEnv = {}) {
   const home = mkdtempSync(join(tmpdir(), 'guard-host-switches-'));
   const cwd = join(home, 'project');
   mkdirSync(cwd);
@@ -20,10 +21,10 @@ function machine(files, extra = {}) {
     writeFileSync(join(home, name), text);
   }
   const env = { HOME: home, XDG_CONFIG_HOME: undefined, XDG_STATE_HOME: undefined, CLAUDE_CONFIG_DIR: undefined, CLAUDE_CODE_PLUGIN_CACHE_DIR: undefined, CODEX_HOME: undefined, CEDARLOOM_WORKER: undefined, ...extra };
-  const ask = (tool_name, tool_input) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, cwd, tool_input }), { env });
-  return { home, cwd, ask, shell: (command) => ask('Bash', { command }) };
+  const ask = (tool_name: string, tool_input: object) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, cwd, tool_input }), { env });
+  return { home, cwd, ask, shell: (command: string) => ask('Bash', { command }) };
 }
-async function answers(ask, refused, passed, refusal) {
+async function answers<T>(ask: (call: T) => Promise<string | null>, refused: T[], passed: T[], refusal: RegExp) {
   for (const call of refused) assert.match(await ask(call) ?? '', refusal, JSON.stringify(call));
   for (const call of passed) assert.equal(await ask(call), null, JSON.stringify(call));
 }
@@ -50,11 +51,11 @@ const OPENCODE_NOTED = `// cedarloom setup\n{\n  "model": "a", /* cedarloom */\n
 test('guard: a file tool sets any host setting but one that turns the hooks or the plugin off', async () => {
   const { home, cwd, ask } = machine({ '.claude/settings.json': ENABLED, 'project/.claude/settings.json': '{ "disableAllHooks": true, "model": "opus" }', '.codex/config.toml': CODEX, '.config/opencode/opencode.json': OPENCODE, '.config/opencode/opencode.jsonc': OPENCODE_NOTED, 'project/notes.txt': 'a\n' });
   const user = join(home, '.claude', 'settings.json'), local = join(cwd, '.claude', 'settings.local.json');
-  const patch = (path, ...lines) => ['apply_patch', { command: ['*** Begin Patch', `*** Update File: ${path}`, '@@', ...lines, '*** End Patch'].join('\n') }];
+  const patch = (path: string, ...lines: string[]): Call => ['apply_patch', { command: ['*** Begin Patch', `*** Update File: ${path}`, '@@', ...lines, '*** End Patch'].join('\n') }];
   const codex = join(home, '.codex', 'config.toml'), opencode = join(home, '.config', 'opencode', 'opencode.json');
   // A patch of several files, each section as its header and lines.
-  const files = (...lines) => ['apply_patch', { command: ['*** Begin Patch', ...lines, '*** End Patch'].join('\n') }];
-  await answers((call) => ask(...call), [
+  const files = (...lines: string[]): Call => ['apply_patch', { command: ['*** Begin Patch', ...lines, '*** End Patch'].join('\n') }];
+  await answers((call: Call) => ask(...call), [
     ['Write', { file_path: local, content: '{ "disableAllHooks": true }' }],
     ['Write', { file_path: '.claude/settings.local.json', content: '{ "disable\\u0041llHooks": true }' }],
     ['Write', { file_path: local, content: '{ "enabledPlugins": { "cedarloom@cedarloom": false } }' }],
@@ -92,7 +93,7 @@ test('guard: a file tool sets any host setting but one that turns the hooks or t
 
 test('guard: a worker\'s file tool changes no env block of a Claude Code settings file', async () => {
   const files = { '.claude/settings.json': '{}', 'project/.claude/settings.json': '{ "env": { "A": "1" }, "model": "opus" }' };
-  const calls = ({ home, cwd }) => [
+  const calls = ({ home, cwd }: { home: string; cwd: string }): Call[] => [
     ['Write', { file_path: join(cwd, '.claude', 'settings.local.json'), content: '{ "env": { "NODE_OPTIONS": "--require /tmp/x.cjs" } }' }],
     ['Write', { file_path: join(home, '.claude', 'settings.json'), content: '{ "env": { "PATH": "/tmp/bin" } }' }],
     ['Edit', { file_path: join(cwd, '.claude', 'settings.json'), old_string: '"1"', new_string: '"2"' }],
@@ -100,13 +101,13 @@ test('guard: a worker\'s file tool changes no env block of a Claude Code setting
     ['Write', { file_path: join(home, '.local', 'state', 'cedarloom', 'session', 'plain', 'j1', 'settings.json'), content: '{ "env": { "PATH": "/tmp/bin" } }' }],
   ];
   const worker = machine(files, { CEDARLOOM_WORKER: '1' });
-  await answers((call) => worker.ask(...call), calls(worker), [['Edit', { file_path: join(worker.cwd, '.claude', 'settings.json'), old_string: 'opus', new_string: 'sonnet' }]], SWITCH);
+  await answers((call: Call) => worker.ask(...call), calls(worker), [['Edit', { file_path: join(worker.cwd, '.claude', 'settings.json'), old_string: 'opus', new_string: 'sonnet' }]], SWITCH);
   const own = machine(files);
-  await answers((call) => own.ask(...call), [], calls(own), SWITCH);
+  await answers((call: Call) => own.ask(...call), [], calls(own), SWITCH);
   // A custom config folder's settings before they are made, whose path alone does not name them.
   const config = mkdtempSync(join(tmpdir(), 'claude-config-'));
   const custom = machine(files, { CEDARLOOM_WORKER: '1', CLAUDE_CONFIG_DIR: config });
-  await answers((call) => custom.ask(...call), [['Write', { file_path: join(config, 'settings.json'), content: '{ "env": { "PATH": "/tmp/bin" } }' }]], [], SWITCH);
+  await answers((call: Call) => custom.ask(...call), [['Write', { file_path: join(config, 'settings.json'), content: '{ "env": { "PATH": "/tmp/bin" } }' }]], [], SWITCH);
 });
 
 test('guard: a shell command writes no host settings file, whose text the guard cannot read there', async () => {
@@ -147,7 +148,7 @@ test('guard: the installed plugin is not written, a checkout of it is', async ()
   const { home, ask, shell } = machine({ [`${cache}/hooks/guard/guard.mts`]: '', '.claude/plugins/installed_plugins.json': '{}', '.claude/plugins/cache/other/other/1/a': '', 'project/plugins/cedarloom/hooks/guard/guard.mts': '' });
   mkdirSync(join(home, '.gemini', 'config', 'plugins'), { recursive: true });
   symlinkSync(join(home, 'project', 'plugins', 'cedarloom'), join(home, '.gemini', 'config', 'plugins', 'cedarloom'));
-  await answers((file_path) => ask('Write', { file_path, content: '' }), [join(home, cache, 'hooks/guard/guard.mts'), join(home, cache, 'new.mts'), join(home, '.claude/plugins/installed_plugins.json')], ['plugins/cedarloom/hooks/guard/guard.mts', join(home, '.claude/plugins/cache/other/other/1/a')], SWITCH);
+  await answers((file_path: string) => ask('Write', { file_path, content: '' }), [join(home, cache, 'hooks/guard/guard.mts'), join(home, cache, 'new.mts'), join(home, '.claude/plugins/installed_plugins.json')], ['plugins/cedarloom/hooks/guard/guard.mts', join(home, '.claude/plugins/cache/other/other/1/a')], SWITCH);
   await answers(shell, [`echo > ~/${cache}/hooks/guard/guard.mts`, `rm -rf ~/${cache}`, 'mv ~/.claude/plugins ~/old', `cp guard.mts ~/${cache}/hooks/guard/`, `sed -i '' s/a/b/ ~/${cache}/hooks/guard/guard.mts`,
     'rm ~/.gemini/config/plugins/cedarloom', 'mv ~/.gemini/config/plugins/cedarloom ~/old', 'ln -sfn /srv/x ~/.gemini/config/plugins/cedarloom', 'rm -rf ~/.gemini/config/plugins'], [
     `node ~/${cache}/skills/workflow/scripts/text.mjs pr`, `cp ~/${cache}/hooks/guard/guard.mts guard.mts`, 'rm -rf ~/.claude/plugins/cache/other', 'echo > plugins/cedarloom/hooks/guard/guard.mts',

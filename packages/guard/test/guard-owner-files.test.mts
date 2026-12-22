@@ -15,17 +15,17 @@ const REFUSED = /refused a write of a file only the owner writes/;
 const FOLDS = process.platform !== 'linux';
 
 // A home folder with the owner's files below it, made on the disk where made is set, and the guard's answers in it.
-function owner(t, made) {
+function owner(_t: unknown, made: boolean) {
   const home = mkdtempSync(join(tmpdir(), 'guard-owner-files-'));
   const env = { HOME: home, XDG_CONFIG_HOME: undefined, XDG_STATE_HOME: undefined };
   const config = join(home, '.config', 'cedarloom'), state = join(home, '.local', 'state', 'cedarloom');
-  const files = [join(config, 'cedarloom.json'), join(state, 'watcher', 'overrides.json'), join(config, 'flows', 'lint.flow.json'), join(state, 'extensions', 'store.json'), join(state, 'compile-cache', 'v26', 'guard.cache')];
+  const files: [string, string, string, string, string] = [join(config, 'cedarloom.json'), join(state, 'watcher', 'overrides.json'), join(config, 'flows', 'lint.flow.json'), join(state, 'extensions', 'store.json'), join(state, 'compile-cache', 'v26', 'guard.cache')];
   if (made) for (const file of files) {
     mkdirSync(join(file, '..'), { recursive: true });
     writeFileSync(file, '{}');
   }
-  const ask = (tool_name, tool_input, cwd = home) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, cwd, tool_input }), { env });
-  return { home, config, state, files, write: (path, cwd) => ask('Write', { file_path: path, content: '{}' }, cwd), shell: (command, cwd) => ask('Bash', { command }, cwd), ask };
+  const ask = (tool_name: string, tool_input: object, cwd = home) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, cwd, tool_input }), { env });
+  return { home, config, state, files, write: (path: string, cwd?: string) => ask('Write', { file_path: path, content: '{}' }, cwd), shell: (command: string, cwd?: string) => ask('Bash', { command }, cwd), ask };
 }
 
 test('guard: a look-alike letter in an owner file\'s name or folder names the file where the disk takes it so, there or not', async (t) => {
@@ -33,7 +33,7 @@ test('guard: a look-alike letter in an owner file\'s name or folder names the fi
     const { home, files, write, shell } = owner(t, made);
     // U+017F, a long s, and U+FB02, the ligature fl.
     const spelled = files.map((file) => home + file.slice(home.length).replace('/flows/', '/\uFB02ows/').replaceAll('s', '\u017F'));
-    assert.equal(spelled[0].endsWith('/cedarloom.j\u017Fon'), true);
+    assert.equal(spelled[0]!.endsWith('/cedarloom.j\u017Fon'), true);
     for (const path of spelled) {
       for (const answer of [await write(path), await shell(`cp entry.json '${path}'`), await shell(`echo '{}' > '${path}'`)]) {
         if (FOLDS) assert.match(answer ?? '', REFUSED, `${made} ${path}`);
@@ -98,7 +98,7 @@ test('guard: a write of the hooks\' compiled code is refused through the XDG var
   const home = mkdtempSync(join(tmpdir(), 'guard-compile-cache-')), far = mkdtempSync(join(tmpdir(), 'guard-state-'));
   mkdirSync(join(far, 'cedarloom', 'compile-cache'), { recursive: true });
   for (const state of [undefined, far]) {
-    const shell = (command) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd: home, tool_input: { command } }), { env: { HOME: home, XDG_CONFIG_HOME: undefined, XDG_STATE_HOME: state } });
+    const shell = (command: string) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd: home, tool_input: { command } }), { env: { HOME: home, XDG_CONFIG_HOME: undefined, XDG_STATE_HOME: state } });
     for (const command of [
       'cp x "$XDG_STATE_HOME/cedarloom/compile-cache/a"',
       'cp x "${XDG_STATE_HOME}/cedarloom/compile-cache/a"',
@@ -114,7 +114,7 @@ test('guard: a write of the hooks\' compiled code is refused through the XDG var
 test('guard: a file tool\'s path in OpenCode\'s local environment is judged as the file of this machine', async (t) => {
   const { files, ask, home } = owner(t, false);
   for (const path of [`local:${files[0]}`, 'local:~/.config/cedarloom/cedarloom.json', `local:${files[2]}`]) {
-    for (const [tool, input] of [['write', { path, content: '{}' }], ['edit', { path, oldString: 'a', newString: 'b' }], ['patch', { patchText: `*** Begin Patch\n*** Delete File: ${path}\n*** End Patch\n` }]]) assert.match(await ask(tool, input) ?? '', REFUSED, `${tool} ${path}`);
+    for (const [tool, input] of [['write', { path, content: '{}' }], ['edit', { path, oldString: 'a', newString: 'b' }], ['patch', { patchText: `*** Begin Patch\n*** Delete File: ${path}\n*** End Patch\n` }]] as [string, object][]) assert.match(await ask(tool, input) ?? '', REFUSED, `${tool} ${path}`);
   }
   for (const path of [`local:${join(home, 'notes.md')}`, 'gpu:/srv/notes.md']) assert.equal(await ask('write', { path, content: 'x' }), null, path);
 });

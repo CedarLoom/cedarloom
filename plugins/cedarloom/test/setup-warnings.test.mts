@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { rosettaWarnings, sandboxWarnings, warnings } from '../skills/setup/scripts/warnings.mts';
+import { rosettaWarnings, sandboxWarnings, warnings, type Facts } from '../skills/setup/scripts/warnings.mts';
 
-const ruleset = (target, include, types, extra = {}) => ({ target, active: true, bypassed: false, include, exclude: [], rules: types, ...extra });
+const ruleset = (target: Facts['rulesets'][number]['target'], include: string[], types: Facts['rulesets'][number]['rules'], extra = {}) => ({ target, active: true, bypassed: false, include, exclude: [], rules: types, ...extra });
 const base = { repo: 'acme/app', admin: false, defaultBranch: 'main', rulesets: [], stable: true, tag: 'app-v1.2.0' };
-const kinds = (lines) => lines.map((l) => (l.startsWith('Your gh login') ? 'admin' : l.includes('release tag') ? 'tag' : l.includes('branch stable') ? 'stable' : l));
+const kinds = (lines: string[]) => lines.map((l) => (l.startsWith('Your gh login') ? 'admin' : l.includes('release tag') ? 'tag' : l.includes('branch stable') ? 'stable' : l));
 
 test('setup warnings: an admin login and missing tag and stable rulesets each warn', () => {
   assert.deepEqual(kinds(warnings({ ...base, admin: true })), ['admin', 'tag', 'stable']);
@@ -49,13 +49,13 @@ test('setup warnings: no release tag and no branch stable check neither', () => 
 test('setup warnings: a Podman machine without Rosetta names the missing Rosetta and the setting that turns it on', () => {
   const lines = rosettaWarnings([{ Name: 'podman-machine-default', Rosetta: false }, { Name: 'arm', Rosetta: true }]);
   assert.equal(lines.length, 1);
-  assert.match(lines[0], /podman-machine-default runs without Rosetta/);
-  assert.match(lines[0], /rosetta = true under \[machine\]/);
+  assert.match(lines[0]!, /podman-machine-default runs without Rosetta/);
+  assert.match(lines[0]!, /rosetta = true under \[machine\]/);
 });
 
 test('setup warnings: workers.antigravityToken warns that container Antigravity workers are experimental, and stays quiet when unset', () => {
   assert.deepEqual(sandboxWarnings({ sandbox: 'podman', workers: { antigravityToken: null } }), []);
   const lines = sandboxWarnings({ sandbox: 'podman', workers: { antigravityToken: { file: '/s/gemini' } } });
   assert.equal(lines.length, 1);
-  assert.match(lines[0], /podman sandbox \(workers\.antigravityToken\) are experimental/);
+  assert.match(lines[0]!, /podman sandbox \(workers\.antigravityToken\) are experimental/);
 });

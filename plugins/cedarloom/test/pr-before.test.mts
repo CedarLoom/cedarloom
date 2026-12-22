@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { initRepo } from '../../../packages/shared/test/git-repo.mts';
 
 // The watcher reads XDG_STATE_HOME once, on import; the user config is the test environment's (plugin-test-env.mjs).
-const root = mkdtempSync(join(process.env.TMPDIR, 'pr-before-'));
-process.env.XDG_STATE_HOME = join(root, 'state');
+const root = mkdtempSync(join(process.env['TMPDIR']!, 'pr-before-'));
+process.env['XDG_STATE_HOME'] = join(root, 'state');
 mkdirSync(join(root, 'state', 'cedarloom', 'watcher'), { recursive: true, mode: 0o700 });
 const { readJournal } = await import('@cedarloom/flow/journal');
 const { runEnded, runStarted } = await import('@cedarloom/watcher/run-journal');
@@ -19,9 +19,9 @@ const STEP = `#!${process.execPath}
 const input = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
 console.log(JSON.stringify(process.argv[2] === 'pass' ? { pass: input.files.includes('README.md') } : { pass: false, text: 'no changelog line' }));
 `;
-const config = (steps) => {
-  mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ flow: { points: { pr: { before: steps } } } }));
+const config = (steps: object[]) => {
+  mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
+  writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ flow: { points: { pr: { before: steps } } } }));
 };
 
 // A repository with one commit on a branch past main; runs gate.mts with a gate that passes.
@@ -33,7 +33,7 @@ function run() {
   git('commit', '-qam', 'change');
   const bin = mkdtempSync(join(root, 'bin-'));
   writeFileSync(join(bin, 'pr-step'), STEP, { mode: 0o755 });
-  const r = () => spawnSync(process.execPath, [gate, '--risk', 'routine', '--changed', 'main', '--', process.execPath, '-e', '0'], { cwd: repo, encoding: 'utf8', env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` } });
+  const r = () => spawnSync(process.execPath, [gate, '--risk', 'routine', '--changed', 'main', '--', process.execPath, '-e', '0'], { cwd: repo, encoding: 'utf8', env: { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}` } });
   return { r, repo, git };
 }
 
@@ -45,8 +45,8 @@ test("pr before: a failing step fails the gate, and its verdict, bound to the he
   assert.equal(status, 1, stdout);
   const tree = git('rev-parse', 'HEAD^{tree}').toString().trim();
   assert.equal(git('status', '--porcelain').toString(), '');
-  const job = { job: 'p', sessionProvider: 'plain', repo: 'o/r', branch: 'feature', issue: 5, started, agent: 'claude', model: 'opus', worktree: repo };
-  runStarted(job, 'build', [job]);
+  const job: Parameters<typeof runStarted>[0] = { job: 'p', sessionProvider: 'plain', repo: 'o/r', branch: 'feature', issue: 5, started, agent: 'claude', model: 'opus', worktree: repo };
+  runStarted(job, 'build', [job], undefined!);
   assert.ok(runEnded(job, { event: 'ended', at: new Date().toISOString(), repo: 'o/r', issue: 5, pr: null, job: 'p', kind: 'build', start: started, exitAt: null, active: 1, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: null, tokens: 'unreadable', sessions: 'unreadable', calls: null }, false));
   const verdicts = readJournal('p').events.filter((e) => e.event === 'verdict.recorded');
   assert.deepEqual(verdicts.map((v) => [v.step, v.reviewer, v.verdict, v.treeSha]), [['pr.before', '1. run pr-step pass (user)', 'pass', tree], ['pr.before', '2. run pr-step fail (user)', 'fail', tree]]);

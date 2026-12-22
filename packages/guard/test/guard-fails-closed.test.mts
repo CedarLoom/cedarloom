@@ -17,9 +17,9 @@ const BROKEN = {
 const FIRST = { 'throws at import': 'no import', 'throws while deciding': 'no decision' };
 
 // The plugin's folder in a copy of the checkout, with a guard module that is broken as given; files: other files of the checkout, by path.
-const copies = new Map();
-function broken(how, files = {}) {
-  if (!Object.keys(files).length && copies.has(how)) return copies.get(how);
+const copies = new Map<string, string>();
+function broken(how: keyof typeof BROKEN, files: Record<string, string> = {}) {
+  if (!Object.keys(files).length && copies.has(how)) return copies.get(how)!;
   const root = mkdtempSync(join(tmpdir(), 'guard-closed-'));
   const plugin = copyPlugin(root);
   if (!Object.keys(files).length) copies.set(how, plugin);
@@ -28,9 +28,9 @@ function broken(how, files = {}) {
   return plugin;
 }
 const input = { hook_event_name: 'PreToolUse', session_id: 's', cwd: tmpdir(), tool_name: 'Bash', tool_input: { command: 'echo hi' } };
-const run = (script, args, stdin) => spawnSync(process.execPath, [script, ...args], { input: JSON.stringify(stdin), encoding: 'utf8' });
+const run = (script: string, args: string[], stdin: object) => spawnSync(process.execPath, [script, ...args], { input: JSON.stringify(stdin), encoding: 'utf8' });
 
-for (const how of Object.keys(BROKEN)) {
+for (const how of Object.keys(BROKEN) as (keyof typeof BROKEN)[]) {
   for (const args of [[], ['--agent', 'codex']]) {
     test(`guard ${how}: ${args[1] ?? 'claude'} gets a deny in its hook format`, () => {
       const out = run(join(broken(how), 'hooks/guard/guard.mts'), args, input);
@@ -61,15 +61,24 @@ for (const how of Object.keys(BROKEN)) {
 test('guard: the repair it names is its host\'s own: cedarloom update, and for OpenCode, which that does not touch, its clone', () => {
   // Its real path, as the guard names its own folder.
   const root = realpathSync(broken('throws at import'));
-  const reason = (args) => JSON.parse(run(join(root, 'hooks/guard/guard.mts'), args, input).stdout).hookSpecificOutput.permissionDecisionReason;
+  const reason = (args: string[]) => JSON.parse(run(join(root, 'hooks/guard/guard.mts'), args, input).stdout).hookSpecificOutput.permissionDecisionReason;
   for (const args of [[], ['--agent', 'codex'], ['--agent', 'antigravity']]) assert.match(reason(args), /Run `cedarloom update` to repair it\.$/);
   const opencode = reason(['--agent', 'opencode']);
   assert.ok(opencode.endsWith(`Run \`git -C "${root}" restore . && git -C "${root}" pull\` to repair it.`), opencode);
   assert.ok(!opencode.includes('cedarloom update'), opencode);
 });
 
+test('guard: a forge whose module cannot load refuses the calls that reach that forge, and no other', () => {
+  const root = mkdtempSync(join(tmpdir(), 'guard-forge-'));
+  const script = join(copyPlugin(root), 'hooks/guard/guard.mts');
+  writeFileSync(join(root, 'packages/tracker-gitlab/src/guard.mts'), "throw new Error('no gitlab module');");
+  const answer = (command: string) => run(script, [], { ...input, tool_input: { command } }).stdout;
+  for (const command of ['echo hi', 'gh pr view 1', 'curl https://api.github.com/repos/o/r']) assert.equal(answer(command), '', command);
+  for (const command of ['glab mr view 1', 'curl https://gitlab.com/api/v4/projects/1']) assert.match(answer(command), /"deny".*no gitlab module/, command);
+});
+
 test('guard: its compiled code goes to a folder only the user opens, never in a sandbox, and a cache that fails changes no answer', () => {
-  const guard = (command, { blocked, sandbox = '' } = {}) => {
+  const guard = (command: string, { blocked, sandbox = '' }: { blocked?: boolean; sandbox?: string } = {}) => {
     const state = mkdtempSync(join(tmpdir(), 'guard-cache-state-'));
     const cache = join(state, 'cedarloom', 'compile-cache');
     if (blocked) {
@@ -84,24 +93,24 @@ test('guard: its compiled code goes to a folder only the user opens, never in a 
   assert.equal(statSync(cache).mode & 0o777, 0o700);
   assert.ok(readdirSync(cache).length > 0);
   assert.equal(existsSync(guard('echo hi', { sandbox: 'srt' }).cache), false);
-  for (const [command, refused] of [['echo hi', false], ['gh pr merge 1', true]]) assert.equal(guard(command, { blocked: true }).refused, refused, command);
+  for (const [command, refused] of [['echo hi', false], ['gh pr merge 1', true]] as [string, boolean][]) assert.equal(guard(command, { blocked: true }).refused, refused, command);
 });
 
 // The refusal of one shell call through OpenCode's shim, copied with the plugin's other parts.
-async function opencodeCall(root) {
-  const hooks = {};
+async function opencodeCall(root: string) {
+  const hooks: Record<string, (event: object) => Promise<unknown>> = {};
   const shim = (await import(pathToFileURL(join(root, 'hooks/opencode.mts')).href)).default;
   await shim.setup({
     location: { directory: tmpdir() },
     skill: { transform: async () => {} },
-    tool: { hook: async (name, fn) => { hooks[name] = fn; } },
+    tool: { hook: async (name: string, fn: (event: object) => Promise<unknown>) => { hooks[name] = fn; } },
     session: { hook: async () => {} },
   });
-  return hooks['execute.before']({ tool: 'shell', input: { command: 'echo hi' }, sessionID: 's1' });
+  return hooks['execute.before']!({ tool: 'shell', input: { command: 'echo hi' }, sessionID: 's1' });
 }
-for (const how of Object.keys(BROKEN)) {
+for (const how of Object.keys(BROKEN) as (keyof typeof BROKEN)[]) {
   test(`guard ${how}: opencode refuses the call by a throw`, async () => {
-    await assert.rejects(opencodeCall(broken(how)), (error) => error.message.includes(FIRST[how]));
+    await assert.rejects(opencodeCall(broken(how)), (error) => (error as Error).message.includes(FIRST[how]));
   });
 }
 test('opencode: a core module that fails to load refuses the guarded call and keeps the hook registered', async () => {
@@ -110,7 +119,7 @@ test('opencode: a core module that fails to load refuses the guarded call and ke
 
 test('guard failure: the watcher notices a kept failure once per cause a day', () => {
   mkdirSync(DIR, { recursive: true });
-  const keep = (at, cause) => writeFileSync(join(DIR, 'guard-failure.json'), JSON.stringify({ at, agent: 'codex', cause }));
+  const keep = (at: string, cause: string) => writeFileSync(join(DIR, 'guard-failure.json'), JSON.stringify({ at, agent: 'codex', cause }));
   const now = Date.parse('2026-12-21T05:00:00.000Z'), day = 24 * 3_600_000;
   keep('2026-12-21T04:00:00.000Z', 'no import');
   assert.equal(guardFailures(now).length, 1);
@@ -124,7 +133,7 @@ test('guard failure: the watcher notices a kept failure once per cause a day', (
 });
 
 test('guard probe: a guard hook that does not start or cannot decide is a problem, a working one none', async () => {
-  const probe = async (root) => (await import(pathToFileURL(join(root, '../../packages/guard/src/probe.mts')).href)).guardProblem();
+  const probe = async (root: string) => (await import(pathToFileURL(join(root, '../../packages/guard/src/probe.mts')).href)).guardProblem();
   assert.equal(await probe(PLUGIN), null);
   assert.notEqual(await probe(broken('throws at import')), null);
   assert.notEqual(await probe(broken('throws at import', { 'plugins/cedarloom/hooks/guard/guard.mts': 'not javascript (' })), null);

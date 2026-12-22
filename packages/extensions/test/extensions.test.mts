@@ -6,14 +6,14 @@ import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { runExt as runExtDirect } from '../src/ext.mts';
+import { runExt as runExtDirect, type ExtOptions } from '../src/ext.mts';
 import { approvedAgentPlugins } from '../src/plugins.mts';
 import { manifestErrors } from '@cedarloom/contracts/manifest';
 import { refreshViews, viewData } from '../src/views.mts';
 
 const EXT = fileURLToPath(new URL('../src/ext.mts', import.meta.url));
 
-function git(cwd, ...args) {
+function git(cwd: string, ...args: string[]) {
   return execFileSync('git', ['-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], {
     cwd,
     env: {
@@ -29,7 +29,7 @@ function git(cwd, ...args) {
   }).trim();
 }
 
-function makeEnv(root, extra = {}) {
+function makeEnv(root: string, extra: NodeJS.ProcessEnv = {}) {
   const state = join(root, 'state');
   return {
     env: { ...process.env, HOME: root, XDG_STATE_HOME: state, ...extra },
@@ -37,16 +37,16 @@ function makeEnv(root, extra = {}) {
   };
 }
 
-function runExt(env, ...args) {
+function runExt(env: NodeJS.ProcessEnv, ...args: string[]) {
   return spawnSync(process.execPath, [EXT, ...args], { env, encoding: 'utf8' });
 }
 
-function initRepo(dir) {
+function initRepo(dir: string) {
   mkdirSync(dir, { recursive: true });
   git(dir, 'init', '-q', '-b', 'main');
 }
 
-function commitAll(dir, message) {
+function commitAll(dir: string, message: string) {
   git(dir, 'add', '-A');
   git(dir, 'commit', '-q', '-m', message);
   return git(dir, 'rev-parse', 'HEAD');
@@ -161,7 +161,7 @@ test('ext add pins and validates', (t) => {
   assert.equal(oldRecords['sample-ext'].manifest.version, '1.0.0');
 
   // 5. Manifest contract rejections leave nothing in store.
-  const badCases = [
+  const badCases: [string, Record<string, unknown> & { id?: unknown }, RegExp][] = [
     ['unknown-key', { ...validManifest(), extraKey: 1 }, /extraKey/],
     ['bad-id', validManifest({ id: 'Bad_ID' }), /id:/],
     ['device-id', validManifest({ id: 'nul' }), /id:/],
@@ -238,7 +238,7 @@ test('ext add pins and validates', (t) => {
   assert.equal(existsSync(marker), false);
 
   // 10. Corrupt and non-object extensions.json fail cleanly on add, list, and remove without overwriting or creating an orphan folder.
-  for (const [label, body] of [['corrupt', '{not-json'], ['array', '[]']]) {
+  for (const [label, body] of [['corrupt', '{not-json'], ['array', '[]']] as [string, string][]) {
     const { env: badJsonEnv, store: badJsonStore } = makeEnv(join(root, `state-${label}`));
     mkdirSync(badJsonStore, { recursive: true, mode: 0o700 });
     writeFileSync(join(badJsonStore, 'extensions.json'), body);
@@ -446,7 +446,7 @@ test('ext remove', (t) => {
   assert.equal(existsSync(join(store, 'orphan-ext')), false);
 });
 
-async function invokeExt(argv, opts = {}) {
+async function invokeExt(argv: string[], opts: ExtOptions = {}) {
   let stdout = '';
   let stderr = '';
   const status = await runExtDirect(argv, {
@@ -643,7 +643,7 @@ test('ext approve catalog entry', async (t) => {
     ['unknown-key', JSON.stringify({ extensions: [], extra: true })],
     ['bad-sha', JSON.stringify({ extensions: [{ id: 'sample-ext', repository: repoUrl, commit: 'abc' }] })],
     ['dup-id', JSON.stringify({ extensions: [{ id: 'sample-ext', repository: repoUrl, commit: v1 }, { id: 'sample-ext', repository: repoUrl, commit: v2 }] })],
-  ]) {
+  ] as [string, string][]) {
     const badFile = join(root, `bad-${label}.json`);
     writeFileSync(badFile, body);
     assert.equal((await invokeExt(['list', '--catalog'], { env, catalogFile: badFile })).status, 1, label);
@@ -736,7 +736,7 @@ test('ext grant lets the app run an action without asking until the extension ch
   const v1 = commitAll(repo, 'v1');
   assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
   const granted = async () =>
-    Object.fromEntries(JSON.parse((await invokeExt(['list', '--json'], { env })).stdout)[0].actions.map((a) => [a.name, a.granted]));
+    Object.fromEntries(JSON.parse((await invokeExt(['list', '--json'], { env })).stdout)[0].actions.map((a: { name: string; granted: boolean }) => [a.name, a.granted]));
 
   // No grant before the extension is approved, and none on approval.
   assert.equal((await invokeExt(['grant', 'sample-ext', 'refresh'], { env })).status, 1);
@@ -961,13 +961,13 @@ test('approvedAgentPlugins enforces approval, git integrity and symlink boundari
   assert.throws(() => approvedAgentPlugins(linkJsonEnv), /must be a regular file, not a symbolic link/);
 });
 
-function writeExecutable(filePath, body) {
+function writeExecutable(filePath: string, body: string) {
   mkdirSync(join(filePath, '..'), { recursive: true });
   writeFileSync(filePath, body);
   chmodSync(filePath, 0o755);
 }
 
-function makeRunnableExtension(root, id, scriptBody, manifestFields) {
+function makeRunnableExtension(root: string, id: string, scriptBody: string, manifestFields: object) {
   const repo = join(root, `repo-${id}`);
   initRepo(repo);
   writeExecutable(join(repo, 'bin', 'run.mjs'), scriptBody);
@@ -1308,7 +1308,7 @@ test('ext run scrubs the environment', async (t) => {
 
 test('ext run limits', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-run-limits-'));
-  const orphanPids = [];
+  const orphanPids: number[] = [];
   t.after(() => {
     for (const pid of orphanPids) {
       try { process.kill(pid, 'SIGKILL'); } catch { /* already dead */ }
@@ -1402,7 +1402,7 @@ test('ext run limits', async (t) => {
     }
     assert.equal(alive, false, 'grandchild in process group must be killed on timeout');
   } catch (e) {
-    if (e?.code !== 'ENOENT') throw e;
+    if ((e as NodeJS.ErrnoException | null)?.code !== 'ENOENT') throw e;
   }
 
   // 2. Detached setsid grandchild inheriting stdout does not hang runner past timeout.
@@ -1412,7 +1412,7 @@ test('ext run limits', async (t) => {
   try {
     orphanPids.push(Number(readFileSync(setsidPidFile, 'utf8').trim()));
   } catch (e) {
-    if (e?.code !== 'ENOENT') throw e;
+    if ((e as NodeJS.ErrnoException | null)?.code !== 'ENOENT') throw e;
   }
   assert.equal(setsidRes.status, 1);
   assert.match(setsidRes.stderr, /timed out/);
@@ -1478,7 +1478,7 @@ test('ext set checks the schema', async (t) => {
     ['x-secret', { type: 'string', 'x-secret': true }],
     ['password format', { type: 'string', format: 'password' }],
     ['nested writeOnly', { type: 'object', properties: { token: { type: 'string', writeOnly: true } } }],
-  ]) {
+  ] as [string, object][]) {
     const secRepo = join(root, `sec-${label.replaceAll(' ', '-')}`);
     initRepo(secRepo);
     writeFileSync(join(secRepo, 'cedarloom-extension.json'), JSON.stringify(validManifest({
@@ -1619,8 +1619,8 @@ test('a view with refresh is refreshed by the watcher, and ext view prints what 
   );
   assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
   const t0 = Date.parse('2026-12-18T10:00:00Z');
-  const minutes = (n) => t0 + n * 60_000;
-  const logged = [];
+  const minutes = (n: number) => t0 + n * 60_000;
+  const logged: string[] = [];
   await refreshViews(env, t0, (line) => logged.push(line), Infinity);
   assert.equal(existsSync(runs), false, 'an extension not approved is not refreshed');
 
@@ -1665,11 +1665,11 @@ test('a view whose output cannot be kept still goes after a view that ran before
   // A folder where the first view's output goes: it is never kept.
   mkdirSync(join(root, 'state', 'cedarloom', 'extension-views', 'order-ext', 'first.json', 'x'), { recursive: true });
   const t0 = Date.parse('2026-12-18T10:00:00Z');
-  const logged = [];
+  const logged: string[] = [];
   await refreshViews(env, t0, (line) => logged.push(line), Infinity);
   await refreshViews(env, t0 + 60_000, (line) => logged.push(line), Infinity);
   await refreshViews(env, t0 + 10 * 60_000, (line) => logged.push(line), Infinity);
-  assert.equal(readFileSync(runs, 'utf8'), '12' + '1' + '21');
+  assert.equal(readFileSync(runs, 'utf8'), '12121');
   assert.equal(logged.length, 3);
 });
 
@@ -1690,10 +1690,10 @@ test('a view that printed 1 MiB of numbers keeps it, and ext view shows it witho
   assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
   assert.equal((await invokeExt(['approve', 'large-ext', '--confirm', 'large-ext'], { env })).status, 0);
   const t0 = Date.parse('2026-12-18T10:00:00Z');
-  const logged = [];
+  const logged: string[] = [];
   await refreshViews(env, t0, (line) => logged.push(line), Infinity);
-  assert.deepEqual(logged, []);
-  assert.equal((await viewData(env, 'large-ext', 'numbers', t0 + 60_000, (line) => logged.push(line))).runs, 1);
+  assert.deepEqual(logged, [] as string[]);
+  assert.equal((await viewData(env, 'large-ext', 'numbers', t0 + 60_000, (line) => logged.push(line)) as { runs: number }).runs, 1);
 });
 
 test('action input in the manifest', async (t) => {
@@ -1742,7 +1742,7 @@ test('action input in the manifest', async (t) => {
     ['non-object input', [{ name: 'act', description: 'A.', view: 'accounts', argv: ['bin/run.mjs'], input: 'string', output: { type: 'object' } }], /actions\[0\]\.input: must be a JSON Schema object/],
     ['unsupported $ref', [{ name: 'act', description: 'A.', view: 'accounts', argv: ['bin/run.mjs'], input: { $ref: '#/$defs/x' }, output: { type: 'object' } }], /unsupported JSON Schema keyword \$ref/],
     ['collides with command', [{ name: 'status', description: 'A.', view: 'accounts', argv: ['bin/run.mjs'], output: { type: 'object' } }], /collides with a command/],
-  ]) {
+  ] as [string, object[], RegExp][]) {
     const badRepo = join(root, `bad-${label.replaceAll(' ', '-')}`);
     initRepo(badRepo);
     writeFileSync(join(badRepo, 'cedarloom-extension.json'), JSON.stringify({
@@ -1816,7 +1816,7 @@ test('ext run passes action input', async (t) => {
     ['invalid json', ['run', 'act-run-ext', 'set-limit', '--confirm', '--input', '{bad'], /must be valid JSON/],
     ['input for action without schema', ['run', 'act-run-ext', 'refresh', '--confirm', '--input', '{}'], /declares no input schema/],
     ['input for command', ['run', 'act-run-ext', 'status', '--input', '{}'], /takes no --input/],
-  ]) {
+  ] as [string, string[], RegExp][]) {
     const res = await invokeExt(args, { env });
     assert.equal(res.status, 1, label);
     assert.match(res.stderr, pattern, label);
@@ -1858,7 +1858,7 @@ test('extension row action manifest', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-row-manifest-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const { env } = makeEnv(root);
-  const manifest = (actions) => ({
+  const manifest = (actions: object[]) => ({
     id: 'row-ext',
     version: '1.0.0',
     description: 'Row action test.',
@@ -1890,7 +1890,7 @@ test('extension row action manifest', async (t) => {
     ['row on a stat view', { view: 'summary', row: 'Account' }, /actions\[0\]\.row: must name a column of a table view/],
     ['empty row', { view: 'accounts', row: '' }, /actions\[0\]\.row: must name a column of a table view/],
     ['non-string row', { view: 'accounts', row: 1 }, /actions\[0\]\.row: must name a column of a table view/],
-  ]) {
+  ] as [string, object, RegExp][]) {
     const badRepo = join(root, `bad-${label.replaceAll(' ', '-')}`);
     initRepo(badRepo);
     writeFileSync(join(badRepo, 'cedarloom-extension.json'), JSON.stringify(manifest([
@@ -1935,7 +1935,7 @@ test('extension row action run', async (t) => {
     ['row key past a finite number', ['run', 'row-run-ext', 'use', '--confirm', '--row', '1e309'], /--row must be a JSON string or finite number/],
     ['row key that is not JSON', ['run', 'row-run-ext', 'use', '--confirm', '--row', '{bad'], /--row must be valid JSON/],
     ['row action input past its schema', ['run', 'row-run-ext', 'set-limit', '--confirm', '--row', '2', '--input', '101'], /input failed schema/],
-  ]) {
+  ] as [string, string[], RegExp][]) {
     const res = await invokeExt(args, { env });
     assert.equal(res.status, 1, label);
     assert.match(res.stderr, pattern, label);
@@ -2046,7 +2046,7 @@ test('extension UI slots and when filters in manifest, list, and approve', async
   assert.equal(minRes.status, 0, minRes.stderr);
 
   // 3. Invalid slots, disallowed view kinds, invalid targets, bad row keys, and unsafe when predicates fail closed at add.
-  const base = (overrides) => ({
+  const base = (overrides: object) => ({
     id: 'bad-slot-ext',
     version: '1.0.0',
     description: 'Bad slot test.',
@@ -2055,7 +2055,7 @@ test('extension UI slots and when filters in manifest, list, and approve', async
     ...overrides,
   });
   const protoWhen = JSON.parse('{"__proto__":{"provider":"cswap"}}');
-  const badCases = [
+  const badCases: [string, object, RegExp][] = [
     ['unknown view slot', base({ views: [{ name: 'v', kind: 'stat', command: 'status', slot: 'unknown.slot' }] }), /views\[0\]\.slot: must be one of/],
     ['proto view slot', base({ views: [{ name: 'v', kind: 'stat', command: 'status', slot: '__proto__' }] }), /views\[0\]\.slot: must be one of/],
     ['view in accounts.row', base({ views: [{ name: 'v', kind: 'stat', command: 'status', slot: 'accounts.row' }] }), /views\[0\]\.slot: must be one of/],
@@ -2136,7 +2136,7 @@ test('ext run validates --row and --input identically for slot actions', async (
     ['accounts.header action with --row', ['run', 'slot-run-ext', 'apply-limits', '--confirm', '--row', '"2"'], /acts on no row/],
     ['accounts.header input action with --row', ['run', 'slot-run-ext', 'set-global', '--confirm', '--row', '"2"', '--input', '80'], /acts on no row/],
     ['accounts.header input action failing schema', ['run', 'slot-run-ext', 'set-global', '--confirm', '--input=-1'], /input failed schema/],
-  ]) {
+  ] as [string, string[], RegExp][]) {
     const res = await invokeExt(args, { env });
     assert.equal(res.status, 1, label);
     assert.match(res.stderr, pattern, label);
@@ -2162,7 +2162,7 @@ test('ext run validates --row and --input identically for slot actions', async (
 });
 
 // Whether pid ends within ms, as the kernel reaps a killed process.
-async function ends(pid, ms = 1000) {
+async function ends(pid: number, ms = 1000) {
   for (let i = 0; i < ms / 25; i++) {
     try { process.kill(pid, 0); } catch { return true; }
     await new Promise((r) => setTimeout(r, 25));
@@ -2172,7 +2172,7 @@ async function ends(pid, ms = 1000) {
 
 test('extension long-running action: runs under its declared limit, prints its lines, takes a reply on stdin, and its group dies at the limit or when ext run is stopped', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-long-'));
-  const pids = [];
+  const pids: number[] = [];
   t.after(() => {
     for (const pid of pids) { try { process.kill(pid, 'SIGKILL'); } catch { /* ended */ } }
     rmSync(root, { recursive: true, force: true });
@@ -2239,7 +2239,7 @@ if (process.argv[2] === 'login') {
   const limited = await invokeExt(['run', 'long-ext', 'wait', '--confirm'], { env, stdin: new PassThrough() });
   assert.equal(limited.status, 1);
   assert.match(limited.stderr, /timed out after 1000ms/);
-  const [own, grandchild] = readFileSync(pidFile, 'utf8').split(' ').map(Number);
+  const [own, grandchild] = readFileSync(pidFile, 'utf8').split(' ').map(Number) as [number, number];
   pids.push(own, grandchild);
   assert.equal(await ends(grandchild), true, 'the grandchild dies with its group at the limit');
 
@@ -2249,7 +2249,7 @@ if (process.argv[2] === 'login') {
   const running = spawn(process.execPath, [EXT, 'run', 'long-ext', 'wait-long', '--confirm'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
   const asked = await new Promise((resolve) => running.stdout.on('data', (chunk) => { if (String(chunk).includes('"ask"')) resolve(true); }));
   assert.equal(asked, true);
-  const [ownLong, grandchildLong] = readFileSync(pidFile, 'utf8').split(' ').map(Number);
+  const [ownLong, grandchildLong] = readFileSync(pidFile, 'utf8').split(' ').map(Number) as [number, number];
   pids.push(ownLong, grandchildLong);
   const exited = new Promise((resolve) => running.on('exit', (code, signal) => resolve(code ?? signal)));
   running.kill('SIGTERM');
@@ -2261,7 +2261,7 @@ if (process.argv[2] === 'login') {
   rmSync(pidFile);
   const killed = spawn(process.execPath, [EXT, 'run', 'long-ext', 'wait-long', '--confirm'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
   await new Promise((resolve) => killed.stdout.on('data', (chunk) => { if (String(chunk).includes('"ask"')) resolve(true); }));
-  const [ownKilled, grandchildKilled] = readFileSync(pidFile, 'utf8').split(' ').map(Number);
+  const [ownKilled, grandchildKilled] = readFileSync(pidFile, 'utf8').split(' ').map(Number) as [number, number];
   pids.push(ownKilled, grandchildKilled);
   killed.kill('SIGKILL');
   assert.equal(await ends(ownKilled, 5000), true, 'the action dies when ext run is killed');
@@ -2287,7 +2287,7 @@ if (process.argv[2] === 'login') {
 });
 
 test('a long-running action\'s manifest: timeout is 1 to 3600 seconds, and reply is a JSON Schema that needs timeout', () => {
-  const action = (fields) => manifestErrors(validManifest({
+  const action = (fields: object) => manifestErrors(validManifest({
     commands: [{ name: 'status', description: 'Status.', argv: ['bin/run.mjs'], output: { type: 'object' } }],
     views: [{ name: 'accounts', kind: 'table', command: 'status' }],
     actions: [{ name: 'login', description: 'Sign in.', view: 'accounts', argv: ['bin/run.mjs'], output: { type: 'object' }, ...fields }],
@@ -2301,7 +2301,7 @@ test('a long-running action\'s manifest: timeout is 1 to 3600 seconds, and reply
 });
 
 test('a secret mark (writeOnly) is allowed only in a long-running action\'s reply: an input reaches the command line and an output is shown', () => {
-  const action = (fields) => manifestErrors(validManifest({
+  const action = (fields: object) => manifestErrors(validManifest({
     commands: [{ name: 'status', description: 'Status.', argv: ['bin/run.mjs'], output: { type: 'object' } }],
     views: [{ name: 'accounts', kind: 'table', command: 'status' }],
     actions: [{ name: 'add-key', description: 'Add a key.', view: 'accounts', argv: ['bin/run.mjs'], output: { type: 'object' }, ...fields }],
@@ -2319,11 +2319,11 @@ test('a secret mark (writeOnly) is allowed only in a long-running action\'s repl
 });
 
 test('a cards view mounts on its own tab and in the section slots, not in a header or toolbar, and a command takes repos only as true', () => {
-  const errors = (fields) => manifestErrors(validManifest(fields)).map((e) => e.split(':')[0]);
-  const card = (slot) => errors({ views: [{ name: 'overview', kind: 'cards', command: 'status', ...(slot ? { slot } : {}) }] });
+  const errors = (fields: object) => manifestErrors(validManifest(fields)).map((e) => e.split(':')[0]);
+  const card = (slot: string | undefined) => errors({ views: [{ name: 'overview', kind: 'cards', command: 'status', ...(slot ? { slot } : {}) }] });
   for (const slot of [undefined, 'accounts.section', 'home.widgets', 'task.detail', 'settings.section']) assert.deepEqual(card(slot), [], slot);
   for (const slot of ['accounts.header', 'board.toolbar']) assert.deepEqual(card(slot), ['views[0].slot'], slot);
-  const command = (repos) => errors({ commands: [{ name: 'status', description: 'Status.', argv: ['bin/run.mjs'], output: { type: 'object' }, repos }] });
+  const command = (repos: unknown) => errors({ commands: [{ name: 'status', description: 'Status.', argv: ['bin/run.mjs'], output: { type: 'object' }, repos }] });
   assert.deepEqual(command(true), []);
   assert.deepEqual(command(false), ['commands[0].repos']);
   assert.deepEqual(command('all'), ['commands[0].repos']);
@@ -2333,7 +2333,7 @@ test('a command with repos gets each enabled watched repository that has a clone
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'cedarloom-ext-repos-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const { env } = makeEnv(root, { XDG_CONFIG_HOME: join(root, 'config'), XDG_DATA_HOME: join(root, 'data') });
-  const clone = (dir, repo) => {
+  const clone = (dir: string, repo: string) => {
     initRepo(dir);
     git(dir, 'remote', 'add', 'origin', `https://github.com/${repo}.git`);
     return dir;
@@ -2364,7 +2364,7 @@ test('a command with repos gets each enabled watched repository that has a clone
 
   const scan = runExt(env, 'run', 'repos-ext', 'scan', '--json');
   assert.equal(scan.status, 0, scan.stderr);
-  assert.deepEqual(JSON.parse(scan.stdout).args.map((a) => JSON.parse(a)), [{ repos: [{ repo: 'acme/app', clone: app }, { repo: 'acme/polled', clone: polled }] }]);
+  assert.deepEqual(JSON.parse(scan.stdout).args.map((a: string) => JSON.parse(a)), [{ repos: [{ repo: 'acme/app', clone: app }, { repo: 'acme/polled', clone: polled }] }]);
   const plain = runExt(env, 'run', 'repos-ext', 'plain', '--json');
   assert.equal(plain.status, 0, plain.stderr);
   assert.deepEqual(JSON.parse(plain.stdout).args, []);
@@ -2433,7 +2433,7 @@ test('corrupt grants.json: ext list still lists the extensions with no action gr
     assert.match(listed.stdout, /sample-ext/);
   }
   const rows = JSON.parse((await invokeExt(['list', '--json'], { env })).stdout);
-  assert.deepEqual(rows[0].actions.map((a) => a.granted), [false]);
+  assert.deepEqual(rows[0].actions.map((a: { granted: boolean }) => a.granted), [false]);
   for (const args of [['grant', 'sample-ext', 'refresh'], ['revoke', 'sample-ext', 'refresh'], ['update', 'sample-ext'], ['remove', 'sample-ext']]) {
     assert.equal((await invokeExt(args, { env })).status, 1, args.join(' '));
   }

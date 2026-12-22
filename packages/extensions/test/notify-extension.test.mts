@@ -10,9 +10,9 @@ test('notify.providers: each approved extension notify provider gets the notice;
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const env = { ...process.env, XDG_STATE_HOME: join(root, 'state') };
   // extensionNotify reads the extension store of this process's state folder.
-  const before = process.env.XDG_STATE_HOME;
-  t.after(() => { if (before === undefined) delete process.env.XDG_STATE_HOME; else process.env.XDG_STATE_HOME = before; });
-  process.env.XDG_STATE_HOME = env.XDG_STATE_HOME;
+  const before = process.env['XDG_STATE_HOME'];
+  t.after(() => { if (before === undefined) delete process.env['XDG_STATE_HOME']; else process.env['XDG_STATE_HOME'] = before; });
+  process.env['XDG_STATE_HOME'] = env.XDG_STATE_HOME;
   const got = join(root, 'got.json');
   const unapprovedRan = join(root, 'unapproved-ran');
   installSessionProvider('console.log(JSON.stringify({ sent: false, reason: "no channel" }));\n', { id: 'fails', provider: 'p', capability: 'notify', env });
@@ -22,11 +22,11 @@ test('notify.providers: each approved extension notify provider gets the notice;
   writeFileSync(user, JSON.stringify({ notify: { providers: ['fails/p', 'unapproved/p', 'chat/post'] } }));
   const { extensionNotify } = await import('../src/notify.mts');
 
-  const logged = [];
+  const logged: [string | undefined, string][] = [];
   await extensionNotify.send('acme/widget#7 needs you', user, (line, level) => logged.push([level, line]));
 
   assert.deepEqual(JSON.parse(readFileSync(got, 'utf8')), ['send', JSON.stringify({ title: 'CedarLoom', body: 'acme/widget#7 needs you' })]);
   assert.throws(() => readFileSync(unapprovedRan), { code: 'ENOENT' });
   assert.deepEqual(logged.map(([level, line]) => [level, line.split(':')[0]]), [['warn', 'fails/p notification not sent'], ['warn', 'unapproved/p notification not sent']]);
-  assert.match(logged[0][1], /no channel$/);
+  assert.match(logged[0]![1], /no channel$/);
 });

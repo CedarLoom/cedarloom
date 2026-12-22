@@ -6,10 +6,11 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { initRepo } from '../../../packages/shared/test/git-repo.mts';
+import type { JournalEvent } from '@cedarloom/flow/journal';
 
 // The watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'review-before-'));
-process.env.XDG_STATE_HOME = join(root, 'state');
+process.env['XDG_STATE_HOME'] = join(root, 'state');
 mkdirSync(join(root, 'state', 'cedarloom', 'watcher'), { recursive: true, mode: 0o700 });
 const { readJournal } = await import('@cedarloom/flow/journal');
 const { runEnded, runStarted } = await import('@cedarloom/watcher/run-journal');
@@ -23,7 +24,7 @@ console.log(JSON.stringify(process.argv[2] === 'pass' ? { pass: true, text: 'fil
 
 // A repository with one commit on a branch past main and a user config with the given review.before steps; runs review.mts before main
 // with a brief at risk.
-function before(steps, risk, models = {}) {
+function before(steps: object[], risk: string, models: Record<string, unknown> = {}) {
   const repo = mkdtempSync(join(root, 'repo-'));
   const git = initRepo(repo);
   git('checkout', '-qb', 'feature');
@@ -36,7 +37,7 @@ function before(steps, risk, models = {}) {
   writeFileSync(join(bin, 'ctx-step'), STEP, { mode: 0o755 });
   const brief = join(home, 'brief.md');
   writeFileSync(brief, 'Review the README change.\n');
-  const r = spawnSync(process.execPath, [script, 'before', 'main', brief, '--risk', risk], { cwd: repo, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home, PATH: `${bin}${delimiter}${process.env.PATH}` } });
+  const r = spawnSync(process.execPath, [script, 'before', 'main', brief, '--risk', risk], { cwd: repo, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home, PATH: `${bin}${delimiter}${process.env['PATH']}` } });
   return { ...r, repo, git, brief };
 }
 
@@ -45,18 +46,18 @@ test("review before: a passing step's text joins the brief, and its output is re
   const { status, stdout, stderr, repo, git } = before([{ run: ['ctx-step', 'pass'] }], 'critical');
   assert.equal(status, 0, stderr);
   const brief = /^brief: (.+)$/m.exec(stdout)?.[1];
-  assert.equal(readFileSync(brief, 'utf8'), 'Review the README change.\n\n## Context from review.before\n\n### run ctx-step pass (user)\n\nfiles README.md at round 0\n');
+  assert.equal(readFileSync(brief!, 'utf8'), 'Review the README change.\n\n## Context from review.before\n\n### run ctx-step pass (user)\n\nfiles README.md at round 0\n');
   // The output stays out of commits.
   assert.equal(git('status', '--porcelain').toString(), '');
   // A file an earlier job left is not this job's.
   writeFileSync(join(repo, '.cedarloom', 'points', 'review.before.0.2.json'), '{}\n');
   utimesSync(join(repo, '.cedarloom', 'points', 'review.before.0.2.json'), new Date('2026-01-01'), new Date('2026-01-01'));
-  const job = { job: 'b', sessionProvider: 'plain', repo: 'o/r', branch: 'feature', issue: 5, started, agent: 'claude', model: 'opus', worktree: repo };
-  runStarted(job, 'build', [job]);
+  const job: Parameters<typeof runStarted>[0] = { job: 'b', sessionProvider: 'plain', repo: 'o/r', branch: 'feature', issue: 5, started, agent: 'claude', model: 'opus', worktree: repo };
+  runStarted(job, 'build', [job], undefined!);
   assert.ok(runEnded(job, { event: 'ended', at: new Date().toISOString(), repo: 'o/r', issue: 5, pr: null, job: 'b', kind: 'build', start: started, exitAt: null, active: 1, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: null, tokens: 'unreadable', sessions: 'unreadable', calls: null }, false));
-  const artifacts = readJournal('b').events.filter((e) => e.event === 'artifact.recorded' && e.kind === 'point');
+  const artifacts = readJournal('b').events.filter((e): e is Extract<JournalEvent, { event: 'artifact.recorded' }> => e.event === 'artifact.recorded' && e.kind === 'point');
   assert.deepEqual(artifacts.map((a) => [a.name, a.step]), [['review.before.0.1.json', 'build']]);
-  assert.deepEqual(JSON.parse(readFileSync(join(root, 'state', 'cedarloom', 'watcher', 'runs', 'b', artifacts[0].path), 'utf8')), { point: 'review.before', round: 0, step: 'run ctx-step pass (user)', verdict: 'pass', text: 'files README.md at round 0' });
+  assert.deepEqual(JSON.parse(readFileSync(join(root, 'state', 'cedarloom', 'watcher', 'runs', 'b', artifacts[0]!.path), 'utf8')), { point: 'review.before', round: 0, step: 'run ctx-step pass (user)', verdict: 'pass', text: 'files README.md at round 0' });
 });
 
 test('review before: a failing step leaves the brief to the reviewers at routine and stops the review at critical', () => {

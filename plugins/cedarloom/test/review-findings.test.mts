@@ -17,7 +17,7 @@ console.log(JSON.stringify(process.argv[2] === 'raise' ? { pass: true, raise: [{
 
 // A repository with one commit on a branch past main and a user config with the given review.findings steps; runs review.mts findings
 // main on a reviews file at risk.
-function findings(steps, risk) {
+function findings(steps: object[], risk: string) {
   const root = mkdtempSync(join(tmpdir(), 'review-findings-'));
   const repo = join(root, 'repo');
   mkdirSync(repo);
@@ -29,7 +29,7 @@ function findings(steps, risk) {
   writeFileSync(join(root, 'cedarloom', 'cedarloom.json'), JSON.stringify({ flow: { points: { review: { findings: steps } } } }));
   writeFileSync(join(root, 'ctx-step'), STEP, { mode: 0o755 });
   writeFileSync(join(root, 'reviews.md'), 'claude-1 README.md:2 Important: touches the auth list\nclaude-2 README.md:1 Important: heading\n');
-  const r = spawnSync(process.execPath, [script, 'findings', 'main', join(root, 'reviews.md'), '--risk', risk], { cwd: repo, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: root, HOME: root, PATH: `${root}${delimiter}${process.env.PATH}` } });
+  const r = spawnSync(process.execPath, [script, 'findings', 'main', join(root, 'reviews.md'), '--risk', risk], { cwd: repo, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: root, HOME: root, PATH: `${root}${delimiter}${process.env['PATH']}` } });
   return { ...r, repo, git };
 }
 

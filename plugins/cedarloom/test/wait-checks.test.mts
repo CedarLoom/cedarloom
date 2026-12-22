@@ -9,16 +9,16 @@ import { fileURLToPath } from 'node:url';
 const script = fileURLToPath(new URL('../skills/workflow/scripts/wait-checks.mts', import.meta.url));
 
 // Runs wait-checks.mts 7 -R o/r with a fake gh on PATH that prints checks as gh pr checks --json does, and its arguments to a file.
-function wait(checks) {
+function wait(checks: ReturnType<typeof check>[]) {
   const bin = mkdtempSync(join(tmpdir(), 'wait-checks-bin-'));
   writeFileSync(join(bin, 'checks.json'), JSON.stringify(checks));
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "$*" > "${bin}/args"\ncat "${bin}/checks.json"\n`, { mode: 0o755 });
   // A wait that never ends stops at the timeout with status null.
-  const r = spawnSync(process.execPath, [script, '7', '-R', 'o/r'], { encoding: 'utf8', timeout: 20_000, env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` } });
+  const r = spawnSync(process.execPath, [script, '7', '-R', 'o/r'], { encoding: 'utf8', timeout: 20_000, env: { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}` } });
   return { ...r, args: readFileSync(join(bin, 'args'), 'utf8') };
 }
 
-const check = (name, bucket, link, workflow = 'Checks', state = '') => ({ name, bucket, state, link, workflow });
+const check = (name: string, bucket: string, link: string, workflow = 'Checks', state = '') => ({ name, bucket, state, link, workflow });
 
 test('wait checks: of a failed and a passed check, only the failed one prints, with its run id, and the call exits 1', () => {
   const { status, stdout, stderr, args } = wait([

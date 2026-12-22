@@ -12,8 +12,8 @@ import { decideHook, guardCommand } from './guard-helper.mts';
 const HOOK = fileURLToPath(new URL('../../../plugins/cedarloom/hooks/guard/guard.mts', import.meta.url));
 
 // The hook's answer to one hook input: the deny reason, or null when it lets the call through.
-const decide = (input) => decideHook(input);
-const guard = (command, tool = 'Bash') => guardCommand(command, undefined, tool);
+const decide = (input: string) => decideHook(input) as Promise<string>;
+const guard = (command: string, tool = 'Bash') => guardCommand(command, undefined, tool) as Promise<string>;
 
 test('guard: each category refuses its command and names it', async () => {
   assert.match(await guard('gh pr merge 12 --squash'), /refused a merge outside the merge path: `gh pr merge 12 --squash`/);
@@ -33,7 +33,7 @@ test('guard: each category refuses its command and names it', async () => {
 test('guard: an owner label any repository section of the user config renames is refused in every repository, and every label while the user config is refused', () => {
   const home = mkdtempSync(join(tmpdir(), 'guard-labels-'));
   mkdirSync(join(home, 'cedarloom'));
-  const run = (config, command) => {
+  const run = (config: object, command: string) => {
     writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify(config));
     const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }), env: { ...process.env, XDG_CONFIG_HOME: home }, cwd: home, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
@@ -51,7 +51,7 @@ test('guard: an owner label any repository section of the user config renames is
 
 test('guard: a call whose program, command, route, method or options the shell hides is refused, the literal call passes', async () => {
   const UNREAD = /refused a call whose program, command, options or request the shell supplies/;
-  const forms = [
+  const forms: [string, string, RegExp | null][] = [
     // An unquoted substitution.
     ['gh api -X DELETE $(echo repos/o/r/issues/6/labels/cl:risk:critical)', 'gh api -X DELETE repos/o/r/issues/6/labels/bug', /refused/],
     ['gh api -X PUT $(echo repos/o/r/pulls/6/merge)', 'gh api repos/o/r/pulls/6', /refused/],
@@ -162,7 +162,7 @@ test('guard: lets every call through while the user config turns the feature gua
 
 test('guard: a config that cannot be resolved fails closed and warns, even with the feature guard off', () => {
   const { env } = brokenConfig({ guard: false });
-  const run = (command) => {
+  const run = (command: string) => {
     const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }), env, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stderr, /could not load its config: .*git could not read origin's URL/);
@@ -177,7 +177,7 @@ test('guard: a config that cannot be resolved fails closed and warns, even with 
 
 test('guard: label change on an unread config names the config, not an owner\'s label', async () => {
   const { env } = brokenConfig({});
-  const reason = (command) => {
+  const reason = (command: string) => {
     const { permissionDecision, permissionDecisionReason } = JSON.parse(spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }), env, encoding: 'utf8' }).stdout).hookSpecificOutput;
     assert.equal(permissionDecision, 'deny', command);
     return permissionDecisionReason;
@@ -455,7 +455,7 @@ test('guard: it fails closed on input it cannot read', async () => {
 
 // A repository of o/r with main as origin/HEAD, the pushed branch feat/x and the tag v1, whose user config allows snapshots.yml; returns
 // its folder, git runner, and the hook's answer to a command run there with the input's other fields and the hook's environment changes given.
-function dispatchRepo(machine = { repos: { 'o/r': { dispatchWorkflows: ['snapshots.yml'] } } }) {
+function dispatchRepo(machine: object | string = { repos: { 'o/r': { dispatchWorkflows: ['snapshots.yml'] } } }) {
   const dir = mkdtempSync(join(tmpdir(), 'guard-dispatch-'));
   const git = initRepo(dir);
   git('remote', 'add', 'origin', 'https://github.com/o/r.git');
@@ -466,7 +466,7 @@ function dispatchRepo(machine = { repos: { 'o/r': { dispatchWorkflows: ['snapsho
   mkdirSync(join(home, 'cedarloom'));
   writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), typeof machine === 'string' ? machine : JSON.stringify(machine));
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(GH_REPO|GH_HOST|GIT_.*)$/.test(k)));
-  const run = (command, input = {}, extra = {}, args = []) =>
+  const run = (command: string, input: object = {}, extra: NodeJS.ProcessEnv = {}, args: string[] = []) =>
     decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command, ...input } }), { cwd: dir, env: { ...env, ...extra, XDG_CONFIG_HOME: home }, replaceEnv: true, argv: args });
   return { dir, git, run, env: { ...env, XDG_CONFIG_HOME: home } };
 }
@@ -530,7 +530,7 @@ test('guard: every other workflow dispatch stays refused', async () => {
 // A gh on PATH that shows the issues given ({ "<n>": { labels, body } }) for gh issue view <n> and fails for any other call, and a
 // user config of machine; returns the hook's answer to a command, whose log() is the watcher log it wrote (in a folder of its own,
 // run from one that is no git repository).
-function removalGuard(issues = {}, machine = {}, origin = null) {
+function removalGuard(issues: Record<string, { labels?: string[]; body?: string; title?: string }> = {}, machine: object = {}, origin: string | null = null) {
   const bin = mkdtempSync(join(tmpdir(), 'guard-gh-'));
   writeFileSync(join(bin, 'issues.json'), JSON.stringify(issues));
   writeFileSync(join(bin, 'gh'), [
@@ -547,15 +547,15 @@ function removalGuard(issues = {}, machine = {}, origin = null) {
   const state = mkdtempSync(join(tmpdir(), 'guard-removal-state-'));
   const folder = mkdtempSync(join(tmpdir(), 'guard-removal-folder-'));
   if (origin) { execFileSync('git', ['init', '--quiet', folder]); execFileSync('git', ['-C', folder, 'remote', 'add', 'origin', `https://github.com/${origin}.git`]); }
-  const run = (command, input = {}) =>
-    decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd: folder, tool_input: { command, ...input } }), { env: { PATH: `${bin}:${process.env.PATH}`, XDG_CONFIG_HOME: home, XDG_STATE_HOME: state } });
+  const run = (command: string, input: object = {}) =>
+    decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd: folder, tool_input: { command, ...input } }), { env: { PATH: `${bin}:${process.env['PATH']}`, XDG_CONFIG_HOME: home, XDG_STATE_HOME: state } });
   run.folder = folder;
   run.log = () => { try { return readFileSync(join(state, 'cedarloom', 'watcher', 'watcher.log'), 'utf8'); } catch { return ''; } };
   run.choices = () => { try { return readFileSync(join(state, 'cedarloom', 'watcher', 'choices.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
   return run;
 }
 const REMOVED = /refused a removal of an issue without the owner's consent/;
-const done = (...items) => `**Goal:** x\n\n**Done when:**\n${items.map((i) => `- ${i}`).join('\n')}\n\n**Size:** S\n`;
+const done = (...items: string[]) => `**Goal:** x\n\n**Done when:**\n${items.map((i) => `- ${i}`).join('\n')}\n\n**Size:** S\n`;
 
 test('guard: a removal refused without consent, in each form', async () => {
   const guard = removalGuard({ 5: { body: done('a') } });
@@ -706,7 +706,7 @@ test('guard: on GitHub a session adds cl:risk:critical alone of the risk labels 
 });
 
 test('guard: actions.removals, by default passing at needsHuman never alone, passes each tracker\'s removal where every watch entry passes it and logs it once; ask refuses it', async () => {
-  const removals = [
+  const removals: [string, RegExp][] = [
     ['gh issue close 5 -R o/r --reason "not planned"', REMOVED],
     ['glab issue delete 7 -R g/p', /refused a removal of a GitLab issue/],
     ['gt issue delete 3', /refused a removal of a Gitea or Forgejo issue/],
@@ -740,13 +740,13 @@ test('guard: actions.removals, by default passing at needsHuman never alone, pas
   assert.equal(await never(`sh -c 'gh issue close 8 -R o/r --reason duplicate'`), null);
   const lines = never.log().trim().split('\n');
   assert.equal(lines.length, removals.length + 1);
-  assert.match(lines[0], / warn o\/r#5: .*: gh issue close 5 -R o\/r --reason not planned$/);
-  assert.match(lines[1], / warn g\/p#7: .*: glab issue delete 7 -R g\/p$/);
-  assert.match(lines[5], / warn \?#ENG-12: .*: acli jira workitem delete --key ENG-12$/);
-  assert.match(lines[6], / warn o\/r#8: .*: gh issue close 8 -R o\/r --reason duplicate$/);
+  assert.match(lines[0]!, / warn o\/r#5: .*: gh issue close 5 -R o\/r --reason not planned$/);
+  assert.match(lines[1]!, / warn g\/p#7: .*: glab issue delete 7 -R g\/p$/);
+  assert.match(lines[5]!, / warn \?#ENG-12: .*: acli jira workitem delete --key ENG-12$/);
+  assert.match(lines[6]!, / warn o\/r#8: .*: gh issue close 8 -R o\/r --reason duplicate$/);
   // A token in a header or a user option stays out of the log.
   assert.equal(await never(`curl -X POST https://api.linear.app/graphql -H 'Authorization: lin_api_0123456789abcdef' -ume:hunter2 -d '{"query":"mutation { issueDelete(id: \\"A-1\\") { success } }"}'`), null);
-  const last = never.log().trim().split('\n').pop();
+  const last = never.log().trim().split('\n').pop()!;
   assert.match(last, /curl -X POST https:\/\/api\.linear\.app\/graphql -H \[redacted\] -u\[redacted\] -d/);
   assert.doesNotMatch(last, /lin_api|hunter2/);
   // What is no removal leaves no line.
@@ -800,7 +800,7 @@ test('guard: an edit of an issue or pull request text passes and the log names t
     // The owner's consent label passes a text the guard cannot read, and a pull request's text is the session's own.
     ['gh issue edit 6 -R o/r --body "$X"', / info o\/r#6: .*could not read both texts$/],
     ['gh pr edit --body "$X"', / info \?#\?: .*could not read both texts$/],
-  ]) {
+  ] as [string, RegExp][]) {
     const guard = removalGuard(issues);
     assert.equal(await guard(command), null, command);
     assert.match(guard.log().trimEnd(), line, command);
@@ -809,7 +809,7 @@ test('guard: an edit of an issue or pull request text passes and the log names t
 
 test('guard: a body edit that names a lower Risk class is refused, one that keeps or raises it passes', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'guard-risk-'));
-  const body = (risk) => `${done('a. Check: `true`')}\n**Risk:** ${risk} (the guard)\n`;
+  const body = (risk: string) => `${done('a. Check: `true`')}\n**Risk:** ${risk} (the guard)\n`;
   for (const risk of ['routine', 'elevated', 'critical']) writeFileSync(join(dir, `${risk}.md`), body(risk));
   const guard = removalGuard({ 5: { body: body('critical') }, 6: { body: body('elevated') } });
   for (const command of [`gh issue edit 5 -R o/r --body-file ${dir}/critical.md`, `gh issue edit 6 -R o/r --body-file ${dir}/critical.md`]) assert.equal(await guard(command), null, command);
@@ -818,7 +818,7 @@ test('guard: a body edit that names a lower Risk class is refused, one that keep
   symlinkSync(join(dir, 'sub'), join(dir, 'linked'));
   writeFileSync(join(dir, 'sub', 'routine.md'), body('critical'));
   const edit = `gh issue edit 5 -R o/r --body-file ${dir}/critical.md`;
-  const put = (before, after = '') => `${before}cat > ${dir}/critical.md <<'EOF'${after}\n${body('critical')}\nEOF\n`;
+  const put = (before: string, after = '') => `${before}cat > ${dir}/critical.md <<'EOF'${after}\n${body('critical')}\nEOF\n`;
   for (const command of [
     `gh issue edit 5 -R o/r --body-file ${dir}/routine.md`, `gh issue edit 5 -R o/r --body-file ${dir}/elevated.md`, `gh issue edit 6 -R o/r --body-file ${dir}/routine.md`,
     // The text the guard would read is not the one the edit sends.
@@ -953,7 +953,7 @@ test('guard: a session writes neither the extension approvals nor its grants, by
     'cp -r /tmp/forged/. ~/.local/state/cedarloom/extensions/',
   ]) assert.match(await guardCommand(command, env) ?? '', /refused a write of a file only the owner writes/, command);
   assert.equal(await guardCommand('cat ~/.local/state/cedarloom/extensions/grants.json', env), null);
-  const tool = (tool_name, tool_input) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, cwd: home, tool_input }), { env });
+  const tool = (tool_name: string, tool_input: object) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, cwd: home, tool_input }), { env });
   for (const file of ['grants.json', 'extensions.json', 'settings.json']) assert.match(await tool('Write', { file_path: join(store, file), content: '{}' }) ?? '', /refused a write of a file only the owner writes/, file);
 });
 
@@ -1088,7 +1088,7 @@ test('guard: an HTTP client\'s GraphQL mutation, unread query, removal and owner
 });
 
 test('guard: requests to the API of gh\'s host, GitHub Enterprise Server or Cloud, are judged too', () => {
-  const run = (command, host) => {
+  const run = (command: string, host: string) => {
     const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }), env: { ...process.env, GH_HOST: host }, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason : null;
@@ -1149,7 +1149,7 @@ test('guard: a session changes no owner setting: config set of one outside the p
 test('guard: the ready label passes only where every layer answers other than ask at the issue\'s class, and the pass is recorded', async () => {
   const READY = /refused an addition of the ready label/;
   const issues = { 5: { labels: ['bug', 'cl:risk:routine'], body: '**Risk:** routine' }, 6: { labels: ['cl:risk:elevated', 'security'], body: 'Risk: elevated' }, 7: { labels: ['cl:risk:critical'] }, 8: { labels: ['bug'], body: 'Risk: routine' }, 9: { labels: ['cl:risk:routine'], body: 'Risk: critical' }, 10: { labels: ['cl:risk:routine'] } };
-  const add = (n) => `gh issue edit ${n} -R o/r --add-label cl:ready-for-agent`;
+  const add = (n: number) => `gh issue edit ${n} -R o/r --add-label cl:ready-for-agent`;
   // Every level asks until the owner sets it: the ready label no longer passes always.
   const strict = removalGuard(issues, {});
   assert.match(await strict(add(5)) ?? '', READY);
@@ -1194,19 +1194,19 @@ test('guard: the ready label passes only where every layer answers other than as
   for (const command of forms) assert.match(await strict(command) ?? '', /refused (an addition of the ready label|a call)/, command);
   // An option that takes the next word, even one that starts with -, hides no label option after it.
   for (const command of ['gh issue edit 5 -R o/r -t --add-label --add-label cl:ready-for-agent', 'gh issue edit 5 -R o/r -m -- --add-label cl:ready-for-agent', 'gh issue create -R o/r -t -l -l cl:ready-for-agent']) assert.match(await strict(command) ?? '', /refused an addition of the ready label/, command);
-  assert.equal(await critical(forms[0]), null);
+  assert.equal(await critical(forms[0]!), null);
   assert.equal(await critical('cedarloom ready o/r#5'), null);
   for (const command of ['cedarloom ready o/r#7', 'cedarloom ready 5', 'cedarloom issue split o/r#5 a.md --label cl:ready-for-agent', 'cedarloom ready o/r#5 --now']) assert.match(await critical(command) ?? '', READY, command);
   assert.equal(await critical('cedarloom ready --help'), null);
   // A backlog plan's approved actions name the issues.
-  const planned = (...actions) => {
+  const planned = (...actions: [number, ...string[]][]) => {
     const file = join(mkdtempSync(join(tmpdir(), 'guard-plan-')), 'plan.json');
     writeFileSync(file, JSON.stringify({ id: 'p', repo: 'o/r', actions: actions.map(([issue, ...add], i) => ({ id: `a${i}`, issue, kind: 'labels', add, approved: true })) }));
     return `cedarloom backlog apply --plan ${file} --apply`;
   };
   for (const command of [planned([5, ready, risk]), planned([5, risk], [5, ready])]) assert.match(await critical(command) ?? '', READY);
   assert.equal(await critical(planned([6, risk], [5, ready])), null);
-  const applied = (...found) => {
+  const applied = (...found: (number | string)[]) => {
     const file = join(mkdtempSync(join(tmpdir(), 'guard-plan-')), 'plan.json');
     writeFileSync(file, JSON.stringify({ id: 'p', repo: 'o/r', actions: found.map((issue) => ({ id: `a${issue}`, issue, kind: 'labels', add: ['cl:ready-for-agent'], approved: issue !== 7 || found.length === 1 })) }));
     return `cedarloom backlog apply --plan ${file} --apply`;
@@ -1215,7 +1215,7 @@ test('guard: the ready label passes only where every layer answers other than as
   for (const command of [applied(7), applied(5, 8), applied('5')]) assert.match(await critical(command) ?? '', READY, command);
   // The hook records the pass of a command it lets through once; cedarloom issue edit and split record their own after their checks.
   const once = removalGuard(issues, { needsHuman: 'never' });
-  assert.equal(await once(forms[0]), null);
+  assert.equal(await once(forms[0]!), null);
   assert.equal(await once('cedarloom issue edit o/r#5 --add-label cl:ready-for-agent'), null);
   assert.equal(once.choices().length, 1);
   // At never every class notifies, a new issue too; allow records the pass in watcher.log and lists nothing in the choices.
@@ -1311,8 +1311,8 @@ test('guard: a release, a run and a config edit pass only where every layer answ
 });
 
 test('guard: a tag push or a tag ref write is a release, and actions.release scopes tags by allow and block lists', async () => {
-  const withTags = (guard, ...tags) => {
-    const git = (...args) => execFileSync('git', ['-C', guard.folder, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgSign=false', '-c', 'tag.gpgSign=false', ...args]);
+  const withTags = (guard: ReturnType<typeof removalGuard>, ...tags: string[]) => {
+    const git = (...args: string[]) => execFileSync('git', ['-C', guard.folder, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgSign=false', '-c', 'tag.gpgSign=false', ...args]);
     git('commit', '--allow-empty', '-qm', 'x');
     for (const tag of tags) git('tag', tag);
     return guard;
@@ -1340,7 +1340,7 @@ test('guard: a tag push or a tag ref write is a release, and actions.release sco
   for (const command of ['git push origin refs/tags/v2.0.0', 'git push origin v2.0.0', 'git push origin rc-1', 'git push origin refs/tags/v1.0.0 refs/tags/v2.0.0', 'gh release create v2.0.0', 'gh release create rc-1', 'gh release create', 'gh release create "$TAG"', 'gh release delete v2.0.0 --yes', 'gh api -X DELETE repos/o/r/git/refs/tags/v2.0.0', 'gh api repos/o/r/git/refs -f ref=refs/tags/rc-1 -f sha=abc', 'gh api repos/o/r/releases -f tag_name=rc-1', 'git push --tags', 'git push origin refs/tags/"$TAG"', 'git push -f origin HEAD:v2.0.0', 'git push origin tags/v2.0.0', 'gh api -X PATCH repos/o/r/releases/5 -f tag_name=v1.0.0', 'glab release create v1.0.0', 'tea releases create --tag v1.0.0']) assert.match(await listed(command) ?? '', /refused a release/, command);
   // An entry of release pull request fields scopes no tag: a block of one leaves the tag's lists as they are, and an allow list of only
   // pull request entries leaves every tag out.
-  const pulls = (row) => withTags(removalGuard({}, { needsHuman: 'never', actions: { release: { routine: 'allow', elevated: 'allow', critical: 'allow', ...row } } }, 'o/r'), 'v1.0.0');
+  const pulls = (row: object) => withTags(removalGuard({}, { needsHuman: 'never', actions: { release: { routine: 'allow', elevated: 'allow', critical: 'allow', ...row } } }, 'o/r'), 'v1.0.0');
   assert.equal(await pulls({ block: [{ provider: 'changesets' }] })('git push origin v1.0.0'), null);
   assert.match(await pulls({ block: [{ provider: 'changesets' }, { tag: 'v1.*' }] })('git push origin v1.0.0') ?? '', /refused a release/);
   assert.match(await pulls({ allow: [{ provider: 'changesets' }] })('git push origin v1.0.0') ?? '', /refused a release/);
@@ -1350,8 +1350,8 @@ test('guard: a tag push or a tag ref write is a release, and actions.release sco
 
 test('guard: a push reads tags past a cd or GIT_DIR, a tag only the remote has, and the repository config\'s push settings', async () => {
   const REFUSED = /refused a release/;
-  const git = (folder, ...args) => execFileSync('git', ['-C', folder, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgSign=false', '-c', 'tag.gpgSign=false', ...args], { encoding: 'utf8' });
-  const repo = (...tags) => {
+  const git = (folder: string, ...args: string[]) => execFileSync('git', ['-C', folder, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgSign=false', '-c', 'tag.gpgSign=false', ...args], { encoding: 'utf8' });
+  const repo = (...tags: string[]) => {
     const guard = removalGuard({}, {}, 'o/r');
     git(guard.folder, 'commit', '--allow-empty', '-qm', 'x');
     for (const tag of tags) git(guard.folder, 'tag', tag);
@@ -1417,7 +1417,7 @@ test('guard: a push reads tags past a cd or GIT_DIR, a tag only the remote has, 
   // A remote it cannot reach may hold the tag.
   assert.match(await pushed('git push /nonexistent/remote.git --delete topic') ?? '', REFUSED);
   // The repository's config files: push.followTags, a remote's mirror and its push refspecs name tags no refspec does.
-  const configured = (...settings) => {
+  const configured = (...settings: [string, string][]) => {
     const guard = repo('v1.0.0');
     for (const [key, value] of settings) git(guard.folder, 'config', '--add', key, value);
     return guard;
@@ -1428,13 +1428,13 @@ test('guard: a push reads tags past a cd or GIT_DIR, a tag only the remote has, 
     [[['remote.origin.mirror', 'true']], 'git push origin'],
     [[['remote.origin.push', 'refs/tags/*:refs/tags/*']], 'git push origin'],
     [[['remote.origin.push', 'refs/heads/main'], ['remote.origin.push', 'v1.0.0']], 'git push'],
-  ]) assert.match(await configured(...settings)(command) ?? '', REFUSED, `${JSON.stringify(settings)} ${command}`);
+  ] as [[string, string][], string][]) assert.match(await configured(...settings)(command) ?? '', REFUSED, `${JSON.stringify(settings)} ${command}`);
   for (const [settings, command] of [
     [[['push.followTags', 'false']], 'git push origin main'],
     [[['remote.origin.mirror', 'false']], 'git push origin'],
     [[['remote.origin.push', 'refs/heads/main']], 'git push origin'],
     [[['remote.origin.push', 'refs/tags/*:refs/tags/*']], 'git push origin main'],
-  ]) assert.equal(await configured(...settings)(command), null, `${JSON.stringify(settings)} ${command}`);
+  ] as [[string, string][], string][]) assert.equal(await configured(...settings)(command), null, `${JSON.stringify(settings)} ${command}`);
   // A remote's name may hold a space, and git reads any number but 0 as true.
   const spaced = configured(['remote.a b.mirror', 'true']);
   assert.match(await spaced('git push "a b"') ?? '', REFUSED);
@@ -1485,7 +1485,7 @@ test('guard: a session writes neither the user config nor overrides.json, by she
   // Where CEDARLOOM_STATE_DIR names the state folder, the overrides file below it is the owner's.
   const kept = join(home, 'kept');
   assert.match(await guardCommand(`printf '{}' > ${kept}/watcher/overrides.json`, { ...env, CEDARLOOM_STATE_DIR: kept }) ?? '', /refused a write of a file only the owner writes/);
-  const inFolder = (command, cwd) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd, tool_input: { command } }), { env });
+  const inFolder = (command: string, cwd: string) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd, tool_input: { command } }), { env });
   assert.match(await inFolder(`sed -i '' s/always/critical/ cedarloom.json`, folder) ?? '', /refused a write of a file only the owner writes/);
   assert.equal(await inFolder(`sed -i '' s/a/b/ cedarloom.json`, home), null);
   for (const command of [
@@ -1495,17 +1495,17 @@ test('guard: a session writes neither the user config nor overrides.json, by she
   ]) assert.equal(await guardCommand(command, env), null, command);
   const link = join(home, 'link');
   symlinkSync(folder, link);
-  const tool = (tool_name, tool_input) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, cwd: home, tool_input }), { env });
+  const tool = (tool_name: string, tool_input: object) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, cwd: home, tool_input }), { env });
   for (const [name, input] of [
     ['Write', { file_path: config, content: '{}' }],
     ['Edit', { file_path: '.config/cedarloom/cedarloom.json', old_string: 'a', new_string: 'b' }],
     ['MultiEdit', { file_path: '~/.local/state/cedarloom/watcher/overrides.json', edits: [] }],
     ['Write', { file_path: join(link, 'cedarloom.json'), content: '{}' }],
     ['NotebookEdit', { notebook_path: config, new_source: '' }],
-  ]) assert.match(await tool(name, input) ?? '', /refused a write of a file only the owner writes/, `${name} ${JSON.stringify(input)}`);
+  ] as [string, object][]) assert.match(await tool(name, input) ?? '', /refused a write of a file only the owner writes/, `${name} ${JSON.stringify(input)}`);
   assert.equal(await tool('Write', { file_path: join(home, 'notes.md'), content: 'x' }), null);
   // Codex's apply_patch and OpenCode's write, edit and patch: the path they name, and each file a patch's header names.
-  const patch = (header, path) => `*** Begin Patch\n*** ${header}: ${path}\n@@\n-a\n+b\n*** End Patch\n`;
+  const patch = (header: string, path: string) => `*** Begin Patch\n*** ${header}: ${path}\n@@\n-a\n+b\n*** End Patch\n`;
   for (const [name, input] of [
     ['apply_patch', { command: patch('Update File', '.config/cedarloom/cedarloom.json') }],
     ['apply_patch', { command: `*** Begin Patch\n*** Update File: notes.md\n*** Move to: ${config}\n*** End Patch\n` }],
@@ -1519,7 +1519,7 @@ test('guard: a session writes neither the user config nor overrides.json, by she
     ['apply_patch', { command: `*** Begin Patch\n\u0085*** Update File: ${config}\u0085\n*** End Patch\n` }],
     // A header without a path does not swallow the next one.
     ['patch', { patchText: `*** Begin Patch\n*** Add File: \r\n*** Update File: ${config}\r\n*** End Patch\n` }],
-  ]) assert.match(await tool(name, input) ?? '', /refused a write of a file only the owner writes/, `${name} ${JSON.stringify(input)}`);
+  ] as [string, object][]) assert.match(await tool(name, input) ?? '', /refused a write of a file only the owner writes/, `${name} ${JSON.stringify(input)}`);
   // A patch is no shell command, so one of another file passes.
   assert.equal(await tool('apply_patch', { command: patch('Update File', 'notes.md') }), null);
   assert.equal(await tool('patch', { patchText: patch('Add File', join(home, 'notes.md')) }), null);
@@ -1553,7 +1553,7 @@ test('guard: a session writes no user flow template or instruction file, by shel
     assert.match(await guardCommand(command, env) ?? '', /refused a change of the owner's settings/, command);
   }
   for (const command of ['cat ~/.config/cedarloom/flows/lint.flow.json', 'cedarloom flow save lint.flow.json --expect none', 'cedarloom flow list --json']) assert.equal(await guardCommand(command, env), null, command);
-  const tool = (tool_name, tool_input) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, cwd: home, tool_input }), { env });
+  const tool = (tool_name: string, tool_input: object) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, cwd: home, tool_input }), { env });
   for (const input of [{ file_path: join(flows, 'lint.flow.json'), content: '{}' }, { file_path: '.config/cedarloom/flows/instructions/look.md', content: 'x' }]) {
     assert.match(await tool('Write', input) ?? '', /refused a write of a file only the owner writes/, input.file_path);
   }
@@ -1561,7 +1561,7 @@ test('guard: a session writes no user flow template or instruction file, by shel
 });
 
 test('guard: a GraphQL label mutation, a REST label rename to an owner label and gh label edit to one are refused', async () => {
-  const query = (body) => `gh api graphql -f query='mutation { ${body} }'`;
+  const query = (body: string) => `gh api graphql -f query='mutation { ${body} }'`;
   for (const command of [
     query('addLabelsToLabelable(input: {labelableId: "I_1", labelIds: ["LA_1"]}) { clientMutationId }'),
     query('updateIssue(input: {id: "I_1", labelIds: ["LA_1"]}) { issue { id } }'),
@@ -1578,7 +1578,7 @@ test('guard: a GraphQL label mutation, a REST label rename to an owner label and
 test('guard: a session may not remove a risk label or add one below critical on GitLab, Gitea, Azure DevOps, Jira and Linear', async () => {
   const ado = 'https://dev.azure.com/o/p/_apis';
   const jira = 'https://s.atlassian.net/rest/api/3';
-  const linear = (query) => `curl -X POST https://api.linear.app/graphql -H 'Content-Type: application/json' -d '${JSON.stringify({ query })}'`;
+  const linear = (query: string) => `curl -X POST https://api.linear.app/graphql -H 'Content-Type: application/json' -d '${JSON.stringify({ query })}'`;
   for (const command of [
     // GitLab
     'glab issue update 3 --unlabel cl:risk:routine',

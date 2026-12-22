@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -13,7 +14,7 @@ const execFileAsync = promisify(execFile);
 
 const script = fileURLToPath(new URL('../skills/workflow/scripts/review.mts', import.meta.url));
 
-const limitFixture = (agent) => fileURLToPath(new URL(`../../../packages/shared/test/fixtures/limit/${agent}.jsonl`, import.meta.url));
+const limitFixture = (agent: string) => fileURLToPath(new URL(`../../../packages/shared/test/fixtures/limit/${agent}.jsonl`, import.meta.url));
 // agy's recorded output, and its error line, when headless it denied the command a reviewer asked for and so gave no review.
 const DENIED = fileURLToPath(new URL('./fixtures/review/antigravity-denied.json', import.meta.url));
 const UNOFFERED = fileURLToPath(new URL('./fixtures/review/antigravity-unoffered.json', import.meta.url));
@@ -21,7 +22,7 @@ const DENIED_LINE = 'jetski: no output produced \u2014 a tool required the "comm
 // A fake agent CLI: its model list prints the listed models, else fails, so the config takes model names as they are; at its usage
 // limit it prints the agent's recorded limit output and exits 1; where its --model is unoffered, agy's recorded refusal of the model;
 // where denied, agy's recorded output without a review, exiting 0; else it answers in the agent's JSON with its arguments and its stdin.
-const fake = (name, limited, answer, denied = false, unoffered = '', listed = []) => `#!${process.execPath}
+const fake = (name: string, limited: boolean, answer: string, denied = false, unoffered = '', listed: string[] = []) => `#!${process.execPath}
 const { readFileSync } = require('node:fs');
 const args = process.argv.slice(2);
 if (args[0] === 'models' && ${listed.length > 0}) { console.log(${JSON.stringify(listed.map((m) => `${m}\t${m}`).join('\n'))}); process.exit(0); }
@@ -37,7 +38,8 @@ console.log(JSON.stringify(${answer}));
 // at its usage limit where limited names it, agy without a review where denied, refusing the unoffered model and listing the listed
 // ones; runs review.mts run main with the brief (a text, or a function of the repository's path that returns it) and the given
 // options, with env last.
-function setup(reviewers, user = {}, limited = [], { denied = false, unoffered = '', listed = [], brief: text = 'Review the README change.\n', env = {} } = {}) {
+type Extra = { denied?: boolean; unoffered?: string; listed?: string[]; brief?: string | ((repo: string) => string); env?: NodeJS.ProcessEnv };
+function setup(reviewers: unknown[], user: object = {}, limited: string[] = [], { denied = false, unoffered = '', listed = [], brief: text = 'Review the README change.\n', env = {} }: Extra = {}) {
   const repo = mkdtempSync(join(tmpdir(), 'review-run-repo-'));
   const git = initRepo(repo);
   git('checkout', '-qb', 'feature');
@@ -52,20 +54,21 @@ function setup(reviewers, user = {}, limited = [], { denied = false, unoffered =
   writeFileSync(join(bin, 'agy'), fake('antigravity', limited.includes('antigravity'), "{ status: 'SUCCESS', response: text }", denied, unoffered, listed), { mode: 0o755 });
   const brief = join(home, 'brief.md');
   writeFileSync(brief, typeof text === 'function' ? text(repo) : text);
-  return { repo, brief, env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home, PATH: `${bin}${delimiter}${process.env.PATH}`, ...env } };
+  return { repo, brief, env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home, PATH: `${bin}${delimiter}${process.env['PATH']}`, ...env } };
 }
 
-function review(reviewers, options = ['--risk', 'routine'], user = {}, limited = [], extra = {}) {
+function review(reviewers: unknown[], options = ['--risk', 'routine'], user: object = {}, limited: string[] = [], extra: Extra = {}) {
   const { repo, brief, env } = setup(reviewers, user, limited, extra);
   return spawnSync(process.execPath, [script, 'run', 'main', brief, ...options], { cwd: repo, encoding: 'utf8', env });
 }
 
-async function reviewAsync(reviewers, options = ['--risk', 'routine'], user = {}, limited = [], extra = {}) {
+async function reviewAsync(reviewers: unknown[], options = ['--risk', 'routine'], user: object = {}, limited: string[] = [], extra: Extra = {}) {
   const { repo, brief, env } = setup(reviewers, user, limited, extra);
   try {
     const { stdout, stderr } = await execFileAsync(process.execPath, [script, 'run', 'main', brief, ...options], { cwd: repo, encoding: 'utf8', env });
     return { status: 0, stdout, stderr };
-  } catch (e) {
+  } catch (error) {
+    const e = error as { code?: number; stdout?: string; stderr?: string };
     return { status: e.code ?? 1, stdout: e.stdout ?? '', stderr: e.stderr ?? '' };
   }
 }
@@ -76,8 +79,8 @@ test('review run: a command and a Codex candidate review the brief and the diff,
   const blocks = stdout.split(/^== /m).slice(1);
   const command = blocks.find((b) => b.startsWith('command'));
   const codex = blocks.find((b) => b.startsWith('codex'));
-  assert.match(command, /^command `echo from command; cat`: exit 0\nfrom command\nReview the README change\.\n\ndiff --git a\/README\.md b\/README\.md\n[\s\S]*\n\+changed line\n$/);
-  assert.match(codex, /^codex gpt-x high: exit 0\ncodex exec [^\n]*-m gpt-x [^\n]*\nReview the README change\.\n\ndiff --git [\s\S]*\+changed line\n$/);
+  assert.match(command!, /^command `echo from command; cat`: exit 0\nfrom command\nReview the README change\.\n\ndiff --git a\/README\.md b\/README\.md\n[\s\S]*\n\+changed line\n$/);
+  assert.match(codex!, /^codex gpt-x high: exit 0\ncodex exec [^\n]*-m gpt-x [^\n]*\nReview the README change\.\n\ndiff --git [\s\S]*\+changed line\n$/);
 });
 
 test('review run skip: --skip codex hands a reviewer to its next candidate; a reviewer with none left exits 2', () => {
@@ -153,12 +156,12 @@ test('review run skip: a synthesized session grade row is accepted and excluded 
 });
 
 test('review run skip: an OpenCode routed grade pick round-trips through --skip', async () => {
-  const server = createServer((req, res) => {
+  const server = createServer((_req, res) => {
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ data: [{ id: 'moonshotai/Kimi-K3.1-Pro' }] }));
   });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const { port } = server.address();
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
   const env = {
     OPENROUTER_API_KEY: '', DEEPSEEK_API_KEY: '', MOONSHOT_API_KEY: '', ZHIPU_API_KEY: '', MINIMAX_API_KEY: '', DASHSCOPE_API_KEY: '', MISTRAL_API_KEY: '',
     OPENAI_COMPATIBLE_BASE_URL: `http://127.0.0.1:${port}/v1`,
@@ -253,7 +256,7 @@ test('review run: fix rounds by risk: a second routine or elevated fix round exi
 
 test('review run: the gates come from flow.gates of the config: more rounds, a recheck never, no review at all', () => {
   const reviewers = [{ command: 'echo reviewed; cat >/dev/null' }];
-  const gates = (routine) => ({ flow: { gates: { routine } } });
+  const gates = (routine: object) => ({ flow: { gates: { routine } } });
   assert.equal(review(reviewers, ['--risk', 'routine', '--round', '2', '--blocking-fixed'], gates({ fixRounds: 2 })).status, 0);
   const never = review(reviewers, ['--risk', 'routine', '--round', '1', '--blocking-fixed'], gates({ recheck: 'never' }));
   assert.deepEqual([never.status, never.stdout], [2, '']);
@@ -279,11 +282,11 @@ test('empty gemini review fails the step: agy that ends headless without a revie
 
 // The real agy on this machine, signed in, which the run bills: only when CEDARLOOM_AGY_TEST names its model. A hung agy waits for
 // the run's interrupt, which stops review.mts's process group, agy too: a timeout here would stop review.mts alone.
-const AGY_MODEL = process.env.CEDARLOOM_AGY_TEST;
+const AGY_MODEL = process.env['CEDARLOOM_AGY_TEST'];
 test('gemini reviewer reads its brief headless: a brief that asks for a file of the repository and a command still gets a review', { skip: AGY_MODEL ? false : 'set CEDARLOOM_AGY_TEST to a Gemini model, such as gemini-4-neon-high, with agy signed in, to run it' }, () => {
   // As a session's brief does: it names the repository, whose files lie outside the review's folder, and a command to run there.
-  const brief = (repo) => `Review brief. Repository: ${repo}. Step 1: read README.md in that repository in full. Step 2: run \`git -C ${repo} log -1 --format=%s\` and quote its output. Step 3: quote the line the diff adds.\n`;
-  const { status, stdout, stderr } = review([[{ agent: 'antigravity', model: AGY_MODEL }]], ['--risk', 'routine'], {}, [], { brief, env: { HOME: process.env.HOME, PATH: process.env.PATH } });
+  const brief = (repo: string) => `Review brief. Repository: ${repo}. Step 1: read README.md in that repository in full. Step 2: run \`git -C ${repo} log -1 --format=%s\` and quote its output. Step 3: quote the line the diff adds.\n`;
+  const { status, stdout, stderr } = review([[{ agent: 'antigravity', model: AGY_MODEL }]], ['--risk', 'routine'], {}, [], { brief, env: { HOME: process.env['HOME'], PATH: process.env['PATH'] } });
   assert.equal(status, 0, stdout + stderr);
   const block = stdout.split(/^== /m).find((b) => b.startsWith(`antigravity ${AGY_MODEL}: exit 0\n`));
   assert.ok(block, stdout);

@@ -11,7 +11,7 @@ import { copyPlugin } from '../../../packages/shared/test/bundled.mts';
 const HOOK = fileURLToPath(new URL('../hooks/working-rules.mts', import.meta.url));
 const ENV = process.env;
 // A user config that holds features, as XDG_CONFIG_HOME for the hook.
-const config = (features) => {
+const config = (features: object) => {
   const home = mkdtempSync(join(tmpdir(), 'working-rules-config-'));
   mkdirSync(join(home, 'cedarloom'));
   writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ features }));
@@ -30,7 +30,7 @@ test('working rules hook: the session start prints the gates line of flow.gates 
   const lines = JSON.parse(r.stdout).hookSpecificOutput.additionalContext.split('\n');
   assert.ok(lines.includes('CedarLoom gates: routine review 1, fixRounds 3, recheck never; elevated review 1, fixRounds 1, recheck blocking; critical review 1, fixRounds 2, recheck always, spec, securityReview.'), lines.join('\n'));
 });
-const run = (input, { env = {}, args = [] } = {}) => {
+const run = (input: object, { env = {}, args = [] }: { env?: NodeJS.ProcessEnv; args?: string[] } = {}) => {
   const r = spawnSync(process.execPath, [HOOK, ...args], { input: JSON.stringify(input), env: { ...ENV, ...env }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   return r.stdout === '' ? null : JSON.parse(r.stdout).hookSpecificOutput;
@@ -59,7 +59,7 @@ test('working rules hook: adds Write for the reader after the rules, in Claude C
 });
 
 test('working rules hook: gives a subagent Safe by default and Claims carry evidence alone, a cedarloom agent nothing, and nothing when the feature rules is off', () => {
-  const subagent = (agent_type) => ({ hook_event_name: 'SubagentStart', agent_id: 'agent-1', agent_type });
+  const subagent = (agent_type: string) => ({ hook_event_name: 'SubagentStart', agent_id: 'agent-1', agent_type });
   const out = run(subagent('Explore'), { env: organization('Org rule: none.\n').env });
   assert.equal(out.hookEventName, 'SubagentStart');
   assert.ok(out.additionalContext.startsWith('## Safe by default\n'));
@@ -93,7 +93,7 @@ test('working rules hook: a config that cannot be resolved still adds the rules 
 });
 
 // A user config whose rules.extra names a file in its folder, with text when given, and other keys; or the config's raw text.
-const organization = (text, other = {}, raw) => {
+const organization = (text: string | undefined, other: object = {}, raw?: string) => {
   const home = mkdtempSync(join(tmpdir(), 'working-rules-org-'));
   mkdirSync(join(home, 'cedarloom'));
   const file = join(home, 'org.md');
@@ -101,7 +101,7 @@ const organization = (text, other = {}, raw) => {
   writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), raw ?? JSON.stringify({ rules: { extra: file }, ...other }));
   return { file, env: { XDG_CONFIG_HOME: home } };
 };
-const start = (env) => {
+const start = (env: NodeJS.ProcessEnv) => {
   const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify(SESSION), env: { ...ENV, ...env }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   return JSON.parse(r.stdout);
@@ -126,7 +126,7 @@ test('working rules hook: an organization rules file that is missing or too long
 });
 
 // A user config whose repos section for Acme/App (matched without case) names a local rules file with text when given, and a git repository whose origin is origin.
-const local = (text, origin) => {
+const local = (text: string | undefined, origin: string) => {
   const home = mkdtempSync(join(tmpdir(), 'working-rules-local-'));
   mkdirSync(join(home, 'cedarloom'));
   const file = join(home, 'app-rules.md');
