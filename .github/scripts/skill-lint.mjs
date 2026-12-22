@@ -33,7 +33,10 @@ function agentFindings(file) {
   try {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
     copyFileSync(file, join(folder, path));
-    return lintFolder(folder).findings.filter((f) => f.file === path && /^(front-matter$|agent-)/.test(f.rule)).map((f) => ({ ...f, file: basename(file) }));
+    const { files, findings } = lintFolder(folder);
+    // A copy the linter does not list, such as under a temporary folder git ignores, would pass unread.
+    if (files === 0) throw new Error(`the skills linter did not read the copy of ${file} in ${folder}`);
+    return findings.filter((f) => f.file === path && /^(front-matter$|agent-)/.test(f.rule)).map((f) => ({ ...f, file: basename(file) }));
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

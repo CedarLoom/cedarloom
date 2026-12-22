@@ -36,7 +36,7 @@ Kaizen (改善) is Japanese for "change for the better", usually rendered as con
 | `/cedarloom-skills:maintain recurring` | A small conservative pass over what changed since the last pass. |
 | `/cedarloom-skills:maintain resume` | Continues the work the local ledger lists as left, skipping components already inspected. |
 
-The categories are `cleanup`, `architecture`, `dependencies`, `pins`, `debt`, `performance`, `hardening` (security and reliability), `build` (build, tooling and CI), `docs`, `instructions`, `tests` and `hygiene`. The ledger, the baseline and the verdicts stay in `.cedarloom/knowledge/`, which git ignores locally, so a large repository runs across several sessions.
+The categories are `cleanup`, `architecture`, `dependencies`, `pins`, `debt`, `performance`, `hardening` (security and reliability), `build` (build, tooling and CI), `forge` (the code host's settings and rules, changed as code), `docs`, `instructions`, `tests` and `hygiene`. The ledger, the baseline and the verdicts stay in `.cedarloom/knowledge/`, which git ignores locally, so a large repository runs across several sessions.
 
 ## The assistant
 
