@@ -1,13 +1,20 @@
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { get, type IncomingMessage } from 'node:http';
 import { tmpdir } from 'node:os';
 import { connect } from 'node:net';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it, onTestFinished } from 'vitest';
+import { watchWatcher } from '@cedarloom/use-cases';
+import { afterAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { Measure } from './metrics.ts';
 import { buildServer } from './server.ts';
 import { portOf, Session } from './session.ts';
 import { idleMachine } from './idle-machine.ts';
+
+// The watch is the real one unless a test drives it.
+vi.mock('@cedarloom/use-cases', async (load) => {
+  const real = await load<typeof import('@cedarloom/use-cases')>();
+  return { ...real, watchWatcher: vi.fn(real.watchWatcher) };
+});
 
 // Not listening, the server's port is 0: its Host is 127.0.0.1:0 and its cookie cedarloom_session_0.
 const HOST = '127.0.0.1:0';
@@ -574,21 +581,21 @@ describe('the event stream', () => {
     expect([response.statusCode, JSON.parse(body)]).toEqual([401, { code: 'session.cookie', params: {} }]);
   });
 
-  it('events guard: a missing runs folder still opens the stream, which sends the run made later', async () => {
+  it('events guard: the stream watches the watcher folder and sends a change of a run', async () => {
+    // Driven by hand: when macOS starts a real watch is the system's, a few milliseconds to many seconds.
+    let send: Parameters<typeof watchWatcher>[1] | undefined;
+    vi.mocked(watchWatcher).mockImplementationOnce((_folder, sender) => {
+      send = sender;
+      return () => undefined;
+    });
     const watcher = folder();
     const open = await listening(watcher);
     const response = await open();
     expect([response.statusCode, response.headers['content-type']]).toEqual([200, 'text/event-stream']);
-    const sent = until(response, 'event: run.changed\ndata: {"runId":"run-');
-    // A new run every 100 ms until one is sent: macOS starts the watch a moment after the stream opens, and a folder made
-    // before it is not reported again.
-    let made = 0;
-    const write = setInterval(() => {
-      const run = join(watcher, 'runs', `run-${String((made += 1))}`);
-      mkdirSync(run, { recursive: true });
-      appendFileSync(join(run, 'journal.jsonl'), '{"seq":1}\n');
-    }, 100);
-    onTestFinished(() => clearInterval(write));
+    // The watcher's folder itself, which exists before its runs folder does.
+    expect(vi.mocked(watchWatcher).mock.lastCall?.[0]).toBe(watcher);
+    const sent = until(response, 'event: run.changed\ndata: {"runId":"run-1"}');
+    send?.({ type: 'run.changed', runId: 'run-1' });
     await expect(sent).resolves.toContain('event: run.changed');
   });
 

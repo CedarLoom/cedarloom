@@ -637,7 +637,7 @@ msgstr "{reader, select, opencode {OpenCode's API keys have no usage windows to 
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.lines"
-msgstr "{from, select, account {cswap sets each account's lines.} user {The lines come from usage.lines in your user config.} other {Default lines: usage.lines in your user config changes them.}}"
+msgstr "{from, select, account {The accounts provider sets each account's lines.} user {The lines come from usage.lines in your user config.} other {Default lines: usage.lines in your user config changes them.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.group"
