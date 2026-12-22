@@ -36,6 +36,8 @@ export const UsageSwitch = (): ReactNode => (
     className="usage-switch"
     fullWidth
     size="xs"
+    // A label fading between the two themes' colors is below text contrast on the way.
+    transitionDuration={0}
     value={useUsageShows()}
     data={(['used', 'left'] as const).map((shows) => ({ value: shows, label: text('ui.usage.shows', { shows }) }))}
     onChange={(shows) => {
