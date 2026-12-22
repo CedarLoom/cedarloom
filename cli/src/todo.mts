@@ -426,6 +426,8 @@ export async function releasedTag(limit: number): Promise<string> {
   if (typeof tag !== 'string') throw new Error(`the latest release of ${REPO_SOURCE} names no tag`);
   return tag;
 }
+// Whether an update ended the watcher that status describes, and none has started it since.
+export const endedByUpdate = (status: Record<string, unknown>) => status['running'] !== true && /\bended: planned \(update\)/.test(String(status['ended']));
 const TODO_KINDS: Kind[] = [
   {
     // The repository host's login, as doctor checks it; the user logs in with the host's own CLI, as the page of the providers says.
@@ -460,7 +462,11 @@ const TODO_KINDS: Kind[] = [
   },
   {
     id: 'watcher', targets: async () => (pluginInstall() ? [''] : []), command: async () => ['cedarloom', 'start'],
-    open: async () => ((await watcherAsync('status'))['running'] === true ? null : 'the watcher is not running'),
+    open: async () => {
+      const status = await watcherAsync('status');
+      if (status['running'] === true) return null;
+      return endedByUpdate(status) ? 'the watcher is not running: an update ended it and did not start it again' : 'the watcher is not running';
+    },
   },
   {
     // A green pull request the watcher leaves to the owner: cedarloom merge merges it, or, with the needs-human label, the owner by hand.

@@ -1193,7 +1193,8 @@ export function guardFailures(now = Date.now()): string[] {
   for (const f of found) {
     const cause = escaped(String(f.cause).slice(0, 200)), last = noticed[f.source];
     if (cause === last?.cause && now - last.sent < 24 * HOUR) continue;
-    const line = `the guard could not run on ${escaped(String(f.agent).slice(0, 40))} at ${escaped(f.at.slice(0, 40))} (${cause}): run cedarloom update, then cedarloom doctor`;
+    const repair = f.agent === 'opencode' ? 'run git restore . and git pull in the clone of its plugin' : 'run cedarloom update';
+    const line = `the guard could not run on ${escaped(String(f.agent).slice(0, 40))} at ${escaped(f.at.slice(0, 40))} (${cause}): ${repair}, then cedarloom doctor`;
     log(`guard: ${line}`, 'error');
     notices.push(`CedarLoom: ${line}.`);
     noticed[f.source] = { at: f.at, cause, sent: now };
