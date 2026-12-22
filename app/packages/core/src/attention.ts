@@ -114,6 +114,18 @@ const cappedItems = ({ inProgress }: NonNullable<AttentionReads['overview']>): F
       amber('attention.job-capped', { job, at: [repo, ...numbers.map((n) => `#${String(n)}`)].join(' ') }),
     );
 
+/**
+ * A usage warning in the words of `shows`, from the used percents it keeps beside the shown ones, so a warning held from
+ * an earlier read follows the choice; any other item as it is.
+ */
+export const itemShowing = (item: Finding, shows: UsageShows): Finding => {
+  if (item.code !== 'attention.usage-near') return item;
+  const { used, usedLine } = item.params;
+  const pct = shownPct(Number(used), shows);
+  const line = shownPct(Number(usedLine), shows, 1);
+  return { ...item, params: { ...item.params, pct, line, shows } };
+};
+
 // Each account's window within the near points of its usage line, or past it.
 const usageItems = ({ usage, thresholds, usageShows: shows }: AttentionReads, now: number): Finding[] =>
   usage === null || thresholds === null
@@ -123,15 +135,8 @@ const usageItems = ({ usage, thresholds, usageShows: shows }: AttentionReads, no
           .filter((window) => windows[window].near)
           .map((window) => {
             const { pct, line } = windows[window];
-            return amber('attention.usage-near', {
-              agent,
-              account,
-              window,
-              pct: shownPct(pct, shows),
-              line: shownPct(line, shows, 1),
-              shows,
-              over: pct >= line,
-            });
+            const params = { agent, account, window, used: pct, usedLine: line, over: pct >= line };
+            return itemShowing(amber('attention.usage-near', params), shows);
           }),
       );
 

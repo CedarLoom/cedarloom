@@ -7,7 +7,20 @@ import { text } from './message.ts';
 const STORED = 'cedarloom.usage';
 const changed = new Set<() => void>();
 
-const stored = (): UsageShows => (localStorage.getItem(STORED) === 'left' ? 'left' : 'used');
+// The choice a full or blocked storage did not keep, which holds until the page reloads.
+let unkept: UsageShows | null = null;
+const stored = (): UsageShows => unkept ?? (localStorage.getItem(STORED) === 'left' ? 'left' : 'used');
+
+const choose = (shows: UsageShows): void => {
+  try {
+    localStorage.setItem(STORED, shows);
+    unkept = null;
+  } catch (error) {
+    console.warn('The usage choice was not saved.', error);
+    unkept = shows;
+  }
+  for (const listener of changed) listener();
+};
 
 // `storage` tells of a change in another tab, `changed` of one in this tab.
 const subscribe = (listener: () => void): (() => void) => {
@@ -36,11 +49,10 @@ export const UsageSwitch = (): ReactNode => (
     className="usage-switch"
     fullWidth
     size="xs"
+    // A label fading between the two themes' colors is below text contrast on the way.
+    transitionDuration={0}
     value={useUsageShows()}
     data={(['used', 'left'] as const).map((shows) => ({ value: shows, label: text('ui.usage.shows', { shows }) }))}
-    onChange={(shows) => {
-      localStorage.setItem(STORED, shows);
-      for (const listener of changed) listener();
-    }}
+    onChange={choose}
   />
 );

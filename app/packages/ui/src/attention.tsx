@@ -11,6 +11,7 @@ import {
   entryState,
   type Finding,
   itemEntry,
+  itemShowing,
   newChoices,
   type OwnerSteps,
   type HealthReport,
@@ -283,10 +284,12 @@ export const useAttention = (client: Api, lists: boolean): Attention => {
       : markedState(item, reads);
   };
   // A held item a refresh dropped, such as a choices row once its choices are seen, keeps its slot at the end.
-  const dropped = [...held.values()].filter(({ item }) => !items.some((one) => keyOf(one) === keyOf(item)));
+  const dropped = [...held.values()]
+    .filter(({ item }) => !items.some((one) => keyOf(one) === keyOf(item)))
+    .map(({ item }) => itemShowing(item, reads.usageShows));
   const shown = (keep: (state: EntryState) => boolean): AttentionLayout =>
     attentionLayout(
-      [...items, ...dropped.map(({ item }) => item)].filter((item) => keep(stateOf(item)) || held.has(keyOf(item))),
+      [...items, ...dropped].filter((item) => keep(stateOf(item)) || held.has(keyOf(item))),
       reads,
     );
   const asked: Asked<unknown>[] = Object.values(answers);
