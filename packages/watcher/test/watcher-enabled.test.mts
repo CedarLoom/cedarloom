@@ -40,7 +40,7 @@ const [cmd, id] = process.argv.slice(2);
 appendFileSync(${JSON.stringify(calls)}, cmd + ' ' + id + '\\n');
 console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'done', result: null } : { job: id, removed: true }));
 `);
-const { cycle } = await import('../src/cedarloom.mts');
+const { cycle } = await import('../src/poll/cycle.mts');
 
 test('watcher poll: a switched-off repository is not polled, a switched-on one under a switched-off owner is, and the switched-off one\'s merged pull request frees its job', () => {
   writeFileSync(calls, '');

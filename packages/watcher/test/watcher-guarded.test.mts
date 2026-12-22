@@ -35,7 +35,7 @@ const contract = join(checkout, 'packages', 'contracts', 'src', 'tracker.mts');
 const text = readFileSync(contract, 'utf8'), repositories = text.indexOf('export const REPOSITORY_PROVIDERS');
 writeFileSync(contract, text.slice(0, repositories) + text.slice(repositories).replace('github: { experimental: false, guarded: true,', 'github: { experimental: false, guarded: false,'));
 assert.match(readFileSync(contract, 'utf8'), /guarded: false/);
-const WATCHER = join(checkout, 'packages', 'watcher', 'src', 'cedarloom.mts');
+const WATCHER = join(checkout, 'packages', 'watcher', 'src', 'poll', 'cycle.mts');
 
 const clone = join(root, 'a');
 mkdirSync(clone);

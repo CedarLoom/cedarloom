@@ -30,7 +30,7 @@ export function buildFirst(configHome: string) {
 // A child process's script: a watcher cycle that starts a flow run per picked ready issue, then rounds times the runs advanced and a cycle,
 // the first of which starts each run's build step.
 export const cycles = (rounds = 1) => `
-    const { cycle } = await import(${JSON.stringify(fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url)))});
+    const { cycle } = await import(${JSON.stringify(fileURLToPath(new URL('../src/poll/cycle.mts', import.meta.url)))});
     const { listRuns } = await import(${JSON.stringify(fileURLToPath(new URL('../../flow/src/journal.mts', import.meta.url)))});
     const { advanceFlowRun } = await import(${JSON.stringify(fileURLToPath(new URL('../src/flow-runner.mts', import.meta.url)))});
     const memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } };

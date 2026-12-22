@@ -69,7 +69,7 @@ esac
 `, { mode: 0o755 });
 process.env.PATH = `${bin}:${process.env.PATH}`;
 
-const { cycle } = await import('../src/cedarloom.mts');
+const { cycle } = await import('../src/poll/cycle.mts');
 const { logAt } = await import('../src/common.mts');
 const { listRuns } = await import('@cedarloom/flow/journal');
 const { advanceFlowRun, alertsOf } = await import('../src/flow-runner.mts');

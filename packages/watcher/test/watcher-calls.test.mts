@@ -49,7 +49,7 @@ Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data') });
 writeFileSync(join(root, 'state', 'cedarloom', 'watcher', 'jobs.json'), '[]');
 
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
-const { cycle } = await import('../src/cedarloom.mts');
+const { cycle } = await import('../src/poll/cycle.mts');
 const { budget, conditional } = await import('@cedarloom/providers/tracker/github/repository');
 // The gh calls of fn, its log kept out of the test output.
 const traced = (fn) => {

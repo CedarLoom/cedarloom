@@ -1,0 +1,152 @@
+// The watcher process: it polls, cleans up daily, advances its flow runs and waits for the next poll or a change.
+import { unlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import { extensionNotify } from '@cedarloom/extensions/notify';
+import { refreshViews } from '@cedarloom/extensions/views';
+import { actionNotices } from '@cedarloom/guard/action-log';
+import { notify } from '@cedarloom/providers/notify/registry';
+import { budget, calls } from '@cedarloom/providers/registry';
+import { startTime } from '@cedarloom/shared/lock';
+import { type LogLevel, rotate } from '@cedarloom/shared/log';
+import { nextCleanup, retain } from '../cleanup.mts';
+import { CLEAN_NOW, configFileOf, DIR, HOUR, isUp, log, logAt, type Memory, message, note, ownRepository, pending, POLL_STATE, readJobs, readJson, repositoryOf, RESOURCES, STOP_REASON, type Watcher, WATCHER, writeJson } from '../common.mts';
+import { prober, waker } from '../events.mts';
+import { advanceFlowRuns } from '../flow-runner.mts';
+import { heartbeat, writeNotes } from '../records/pulls.mts';
+import { alive, isStopIntent, matchesTargets, resources, SUPERVISOR, takeStopIntent, type TargetProc } from '../records/watcher-process.mts';
+import { keepPoll } from '../resources.mts';
+import { unsandboxed } from '../run-journal.mts';
+import { fileHealthIssues } from '../runs.mts';
+import { flowHooks } from '../runs/ended.mts';
+import { took } from '../supervisor.mts';
+import { type Budget, pace, POLL } from '../watch.mts';
+import { cycle, refusedBy } from './cycle.mts';
+import { cleanup } from './daily-cleanup.mts';
+import { checkMachine, guardFailures } from './machine-checks.mts';
+
+// The least time between the end of a poll and one a change or `poll` wakes early, so they cost at most a poll a minute (docs/watcher/index.md#change-probe).
+const HINT_GAP = 60_000;
+// Sends the queued notices through the notify providers.
+export async function sendNotices(userFile: string | undefined) {
+  for (const text of pending.splice(0)) await notify(text, userFile, log, extensionNotify);
+}
+
+type RateLimits = Record<'core' | 'graphql', { limit: number; remaining: number; reset: number }>;
+// The account's core and GraphQL rate limits, reset in epoch ms; null when the read fails. GitHub does not count this read.
+function rateLimits(): RateLimits | null {
+  try {
+    const r = ownRepository().rateLimits();
+    return { core: { ...r.core, reset: r.core.reset * 1000 }, graphql: { ...r.graphql, reset: r.graphql.reset * 1000 } };
+  } catch { return null; }
+}
+// Each rate limit at a poll's end with what the poll's own calls spent of it: REST calls less those answered 304, and GraphQL calls.
+const budgetsOf = (after: RateLimits): Budget[] => [{ ...after.core, spent: calls.rest - calls.unchanged }, { ...after.graphql, spent: calls.graphql }];
+
+export async function run(level: LogLevel) {
+  logAt(level);
+  // Its supervisor names itself and when it started, and is recorded only while it is still the parent: an orphan's parent is another process.
+  const [named = '', supAt = ''] = (process.env[SUPERVISOR] ?? '').split(' ');
+  const sup = Number(named);
+  const self: Watcher = { pid: process.pid, started: startTime(process.pid) ?? '', at: new Date().toISOString(), level, ...(sup === process.ppid ? { supervisor: { pid: sup, started: startTime(sup) ?? '', at: supAt } } : {}) };
+  const selfTargets: TargetProc[] = [{ pid: process.pid, started: self.started ?? '' }, ...(self.supervisor ? [{ pid: self.supervisor.pid, started: self.supervisor.started }] : [])];
+  // Drop any leftover stop intent whose targets are no longer alive (or corrupt) while keeping one targeting this run or its supervisor.
+  try {
+    const existing = readJson<unknown>(STOP_REASON, null);
+    if (existing !== null && (!isStopIntent(existing) || (!matchesTargets(existing, selfTargets) && !existing.targets.some((t) => isUp(t))))) unlinkSync(STOP_REASON);
+  } catch { /* absent or unreadable */ }
+  // One line for every end the process sees (all but SIGKILL and a power loss), in the log at every level but off and in watcher.json
+  // for `status`.
+  let ended = false;
+  const end = (why: string) => {
+    if (ended) return;
+    ended = true;
+    const line = log(`ended: ${why} after ${took(process.uptime() * 1000)}, ${alive()}`, 'error');
+    try { writeJson(WATCHER, { ...self, ended: line }); } catch { /* the log holds it */ }
+  };
+  process.on('exit', (code) => end(`exit code ${code}`));
+  // Before Node prints the stack and exits; an unhandled rejection arrives here too.
+  process.on('uncaughtExceptionMonitor', (e, origin) => end(`${origin === 'unhandledRejection' ? 'unhandled rejection' : 'uncaught exception'}: ${message(e instanceof Error ? e : new Error(String(e)))}`));
+  // The polls run synchronously, so a signal ends the watcher between two of them. Only SIGTERM carries a planned stop intent.
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => {
+    const planned = signal === 'SIGTERM' ? takeStopIntent(selfTargets) : null;
+    end(planned ? `planned (${planned})` : `signal ${signal}`);
+    process.exit(0);
+  });
+  const wake = waker();
+  const probe = prober((repo, numbers) => repositoryOf(repo).pullRequestDigest(repo, numbers), (line) => log(line, 'warn'), budget.paused);
+  const memory: Memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), sessionSeen: new Map(), machine: { incident: null } };
+  // The last poll of the watcher before stays in watcher.json until this one ends a poll, so a crash before then loses no unwatched time.
+  const last = readJson<Watcher | null>(WATCHER, null)?.polled;
+  const polled = Date.parse(last ?? '');
+  if (last !== undefined && !Number.isNaN(polled)) { memory.polled = polled; self.polled = last; }
+  // `poll` wakes it as a change does, and its poll reads the ready issues too; with a handler Node also opens no inspector on the signal.
+  process.on('SIGUSR1', () => { memory.asked = true; wake.hint(); });
+  try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
+  writeNotes();
+  // At level error with the end lines, so a log at every level but off marks where each run starts.
+  log('started', 'error');
+  // When the last poll ended, for `status`: once its cycle ends, before the cleanup, which can take long, or once it failed. The record
+  // names this process and its supervisor, as its start wrote them.
+  let pollDone = false;
+  let pollBegan = Date.now();
+  const pollEnded = (failed = false) => {
+    pollDone = true;
+    // A failed poll observed no branch, so it leaves the last record and its time, and health reads the branches as stale in time; a record that cannot be read is logged.
+    try {
+      if (!failed) {
+        const before = readJson<{ red?: Record<string, { oid: string; since: string }> } | null>(POLL_STATE, null);
+        writeJson(POLL_STATE, { at: new Date().toISOString(), ms: Date.now() - pollBegan, red: Object.fromEntries([...memory.red].flatMap(([repo, r]) => (r.since === undefined ? [] : [[repo, { oid: r.oid, since: before?.red?.[repo]?.oid === r.oid ? before.red[repo].since : new Date(r.since).toISOString() }]]))) });
+      }
+    } catch (e) { log(`poll.json not written: ${message(e)}`, 'error'); }
+    self.polled = new Date().toISOString();
+    try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
+    writeNotes();
+  };
+  for (;;) {
+    pollDone = false;
+    pollBegan = Date.now();
+    try {
+      try { await checkMachine(memory.machine); } catch (e) { log(`machine check failed: ${message(e)}`, 'error'); }
+      const { cfg, repos, handled, unread, scopes, machine } = cycle(memory);
+      self.scopes = scopes;
+      self.machine = machine;
+      pollEnded();
+      probe.watch(handled, unread);
+      await advanceFlowRuns({ ...flowHooks, untrusted: (run) => unsandboxed(readJobs().jobs, run.startedAt ?? '') }, (line) => log(line, 'warn'));
+      // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.
+      // clean asks for it at once; its request goes as it is read, so that one request runs one cleanup.
+      let asked = false;
+      try { unlinkSync(CLEAN_NOW); asked = true; } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') log(`cleanup: ${CLEAN_NOW} not read: ${message(e)}`, 'warn'); }
+      if (asked || memory.cleaned === undefined || Date.now() >= nextCleanup(memory.cleaned, cfg.watch.cleanupTime)) {
+        memory.cleaned = Date.now();
+        try { cleanup(repos, cfg.daysKept, cfg.monitor.scripts, cfg.containerEngine); } catch (e) { log(`cleanup failed: ${message(e)}`, 'error'); }
+        if (cfg.monitor.issues) try { log(`health notices: ${fileHealthIssues(cfg, memory)}`); } catch (e) { log(`health notices not filed: ${message(e)}`, 'warn'); }
+        try {
+          const gone = retain(DIR, join(DIR, '..'), new Date(Date.now() - cfg.watch.logDays * 24 * HOUR).toISOString());
+          if (gone.length) log(`cleanup: older than watch.logDays: ${gone.join(', ')}`);
+        } catch (e) { log(`cleanup: records older than watch.logDays not deleted: ${message(e)}`, 'warn'); }
+      }
+      try { rotate(DIR); } catch (e) { log(`watcher.log not rotated: ${message(e)}`, 'warn'); }
+      try { pending.push(...actionNotices()); } catch (e) { log(`action log: new kinds not noticed: ${message(e)}`, 'warn'); }
+      try { pending.push(...guardFailures()); } catch (e) { log(`guard check: ${message(e)}`, 'warn'); }
+      await sendNotices(cfg.files.user);
+      await heartbeat(cfg.files.user, memory.machine.incident !== null);
+      // A minute for the views due, so a slow extension delays the poll only so long; the rest run at the next poll.
+      try { await refreshViews(process.env, Date.now(), (line) => log(line, 'warn'), Date.now() + 60_000); } catch (e) { log(`extension views not refreshed: ${message(e)}`, 'warn'); }
+      log(`poll done: ${repos.length} repositories`, 'debug');
+    } catch (e) {
+      // A user config the cycle cannot read at its start: one owner step by that file, as for a repository's config file.
+      const file = configFileOf(message(e));
+      if (file) { if (!refusedBy.has(file)) refusedBy.set(file, new Set()); note(memory, file, message(e).slice(file.length + 2), 'error', 'owner'); } else log(`poll failed: ${message(e)}`, 'error');
+    }
+    if (!pollDone) pollEnded(true);
+    keepPoll(RESOURCES, () => resources([]), (line) => log(line, 'warn'));
+    // A budget short of its reset holds every GitHub call for the wait pace gives, for workers and the owner; the polls go on, so
+    // workers are still checked and stopped, and the machine check and heartbeat run.
+    const after = rateLimits();
+    const wait = after ? pace(budgetsOf(after), Date.now()) : POLL;
+    if (after) log(`GitHub budget: core ${after.core.remaining} of ${after.core.limit} left, GraphQL ${after.graphql.remaining} of ${after.graphql.limit}`, 'debug');
+    if (after && wait > POLL && budget.hold(Date.now() + wait)) log(`GitHub budget short: no GitHub call for ${Math.ceil(wait / 60_000)} minutes, core ${after.core.remaining} of ${after.core.limit} left until ${new Date(after.core.reset).toISOString()}, GraphQL ${after.graphql.remaining} of ${after.graphql.limit} until ${new Date(after.graphql.reset).toISOString()}`, 'warn');
+    await wake.sleep(POLL, HINT_GAP, probe.changed);
+  }
+}

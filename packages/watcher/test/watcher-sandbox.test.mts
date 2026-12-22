@@ -81,9 +81,10 @@ mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 buildFirst(process.env.XDG_CONFIG_HOME);
 writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: 'plain', sandbox: SANDBOX, merge: false, flow: { select: [{ when: {}, template: 'build-first' }] }, caps: { minutes: false }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/a': { path: clone } } } }));
 
-const { cycle } = await import(WATCHER);
+const { cycle } = await import(join(checkout, 'packages', 'watcher', 'src', 'poll', 'cycle.mts'));
 const { listRuns } = await import(join(checkout, 'packages', 'flow', 'src', 'journal.mts'));
-const { advanceFlowRun, redOf } = await import(join(checkout, 'packages', 'watcher', 'src', 'flow-runner.mts'));
+const { advanceFlowRun } = await import(join(checkout, 'packages', 'watcher', 'src', 'flow-runner.mts'));
+const { redOf } = await import(join(checkout, 'packages', 'watcher', 'src', 'runs', 'facts.mts'));
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 // One poll over jobs, then rounds times the flow runs advanced and a poll, the first of which starts a new run's build step; the plain
 // provider's start and continue command lines in them.

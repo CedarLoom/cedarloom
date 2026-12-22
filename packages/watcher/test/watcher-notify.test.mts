@@ -24,7 +24,7 @@ test('watcher owner step notifies once: one notice per kind and number to the de
   const posted = [];
   t.mock.method(globalThis, 'fetch', async (url, init) => { posted.push(`${init.method} ${url} ${init.body}`); return new Response('OK'); });
   t.mock.method(console, 'log', () => {});
-  const { sendNotices } = await import('../src/cedarloom.mts');
+  const { sendNotices } = await import('../src/poll/loop.mts');
   const { ownerStep } = await import('../src/common.mts');
 
   ownerStep('needs-human', 'acme/widget', 7, 'issue');
@@ -42,7 +42,7 @@ test('watcher owner step notifies once: one notice per kind and number to the de
 });
 
 test('watcher heartbeat keeps the last ping: its time and whether it was sent in heartbeat.json, without the URL', async (t) => {
-  const { heartbeat } = await import('../src/cedarloom.mts');
+  const { heartbeat } = await import('../src/records/pulls.mts');
   const user = join(root, 'heartbeat.json');
   writeFileSync(user, JSON.stringify({ notify: { heartbeat: 'https://hc-ping.com/secret-uuid' } }));
   t.mock.method(console, 'log', () => {});

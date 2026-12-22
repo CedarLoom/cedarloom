@@ -20,7 +20,7 @@ test('watcher machine check: with containerEngine podman, a Podman that does not
   // The desktop notifiers record the text, their last argument.
   for (const name of ['osascript', 'notify-send']) script(name, `for a; do last="$a"; done\necho "$last" >> '${notes}'`);
   process.env.PATH = `${bin}:${process.env.PATH}`;
-  const { checkMachine } = await import('../src/cedarloom.mts');
+  const { checkMachine } = await import('../src/poll/machine-checks.mts');
   const machine = { incident: null };
   // Without containerEngine the failing Podman is not this machine's engine: nothing is checked.
   await checkMachine(machine);
@@ -55,7 +55,7 @@ test('watcher machine check: with containerEngine docker, a Podman incident ends
   process.env.PATH = `${bin}:${process.env.PATH}`;
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ containerEngine: 'docker' }));
-  const { checkMachine } = await import('../src/cedarloom.mts');
+  const { checkMachine } = await import('../src/poll/machine-checks.mts');
   // An incident Podman left open, before containerEngine named Docker, ends.
   const machine = { incident: { reading: { check: 'Podman VM disk', ok: false, value: '97% used', command: 'podman machine list, then podman machine ssh <running machine> df -h /' }, started: true } };
   await checkMachine(machine);
@@ -70,7 +70,7 @@ test('watcher heartbeat: one GET to notify.heartbeat, to <url>/fail during a mac
   const root = mkdtempSync(join(tmpdir(), 'watcher-heartbeat-'));
   process.env.XDG_STATE_HOME = join(root, 'state');
   process.env.XDG_CONFIG_HOME = join(root, 'config');
-  const { heartbeat } = await import('../src/cedarloom.mts');
+  const { heartbeat } = await import('../src/records/pulls.mts');
   const file = join(root, 'cedarloom.json');
   const sent = [];
   let answer = () => new Response('OK');

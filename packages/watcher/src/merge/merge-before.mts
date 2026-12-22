@@ -6,13 +6,13 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { devNull, tmpdir } from 'node:os';
-import { gitProgram, hookFreeGit } from '@cedarloom/shared/git';
-import { approvalOf } from '@cedarloom/extensions/verify';
-import { childEnv } from '@cedarloom/shared/child';
-import { appendEvent, readJournal, reduceRun } from '@cedarloom/flow/journal';
 import type { MergeStep } from '@cedarloom/config/flow';
+import { approvalOf } from '@cedarloom/extensions/verify';
+import { appendEvent, readJournal, reduceRun } from '@cedarloom/flow/journal';
 import { runStep, stepName } from '@cedarloom/flow/point-step';
-import { TEMPLATE } from './run-journal.mts';
+import { childEnv } from '@cedarloom/shared/child';
+import { gitProgram, hookFreeGit } from '@cedarloom/shared/git';
+import { TEMPLATE } from '../run-journal.mts';
 
 const POINT = 'merge.before';
 // The comment that names the steps holding a head at needsHuman never, once per head.
@@ -20,7 +20,7 @@ export const MERGE_HELD = 'CedarLoom merge.before held';
 
 // What the steps see of the merge: the pull request, its head and the head's tree, the base's branch and tip, and the files the merge
 // lands. Not the watcher's clone: a worker shares its git folder (docs/agents/git-and-processes.md).
-export type MergeInput = { repo: string; pr: number; head: string; tree: string; base: { ref: string; sha: string }; files: string[] };
+type MergeInput = { repo: string; pr: number; head: string; tree: string; base: { ref: string; sha: string }; files: string[] };
 export type Hold = { step: MergeStep; name: string; text: string };
 
 // The run that holds the merge checks of repo's pull request n, one per pull request.
