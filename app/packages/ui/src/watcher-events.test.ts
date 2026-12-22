@@ -1,8 +1,16 @@
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
+import { taskRunsKey } from './task-runs.tsx';
 import { followEvents, sharedEvents } from './watcher-events.tsx';
 
-const READS = ['proposals', 'journal', 'task-runs', 'config'];
+// Each read under the first part of its key; the runs of a task under the key their view uses.
+const KEYS: Record<string, (string | null)[]> = {
+  proposals: ['proposals'],
+  journal: ['journal'],
+  'task-runs': taskRunsKey({ repo: 'acme/site', issue: null, pr: 71, start: '2026-12-09T09:00:00.000Z', end: null }),
+  config: ['config'],
+};
+const READS = Object.keys(KEYS);
 
 describe('following the watcher events', () => {
   it.each([
@@ -19,7 +27,7 @@ describe('following the watcher events', () => {
       return seen;
     };
     const unwatch = READS.map((key) =>
-      new QueryObserver(queries, { queryKey: [key], queryFn: read }).subscribe(() => {}),
+      new QueryObserver(queries, { queryKey: KEYS[key] ?? [], queryFn: read }).subscribe(() => {}),
     );
     const events = new EventTarget();
     const stop = followEvents(events, queries);
@@ -27,7 +35,7 @@ describe('following the watcher events', () => {
     events.dispatchEvent(new Event(type));
     held.resolve();
     await vi.waitFor(() =>
-      expect(READS.map((key) => queries.getQueryData([key]))).toEqual(
+      expect(READS.map((key) => queries.getQueryData(KEYS[key] ?? []))).toEqual(
         READS.map((key) => (changed.includes(key) ? 'after' : 'before')),
       ),
     );

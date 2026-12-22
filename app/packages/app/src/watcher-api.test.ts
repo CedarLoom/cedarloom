@@ -1220,17 +1220,20 @@ describe('the scope of the cost and api metrics routes', () => {
 
 describe('the api metrics route', () => {
   it('passes a window of the flow to cedarloom as --since, and runs nothing for another', async () => {
-    const { send, ran } = await served({});
+    const { send, ran } = await served({
+      'cedarloom measures --json --since 30d': JSON.stringify(
+        measuresOf('2026-11-09T00:00:00.000Z', '2026-12-09T00:00:00.000Z'),
+      ),
+      'cedarloom measures --json --since 30d --by day': '[]',
+      'cedarloom measures --json --since 30d --rows': '[]',
+      'cedarloom tasks --json': '[]',
+    });
     expect(await send('GET', '/api/metrics?since=1y')).toEqual([
       400,
       { code: 'api.bad-fields', params: { issues: ['since'] } },
     ]);
     expect(ran).toEqual([]);
-    expect(await send('GET', '/api/metrics?since=30d')).toEqual([
-      503,
-      { code: 'command.missing', params: { command: 'cedarloom' } },
-    ]);
-    expect(commands(ran)).toContain('measures');
+    expect((await send('GET', '/api/metrics?since=30d'))[0]).toBe(200);
   });
 });
 
