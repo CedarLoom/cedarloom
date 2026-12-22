@@ -140,6 +140,8 @@ export const giteaReads = (api: GiteaApi) => {
         steps: (j.steps ?? []).map((s) => ({ name: s.name, conclusion: s.conclusion ?? null, startedAt: s.started_at ?? null, completedAt: s.completed_at ?? null })),
       }));
     }),
+    // Neither host tells a job no runner took from one a person cancelled.
+    stoppedJobs: () => [],
     jobLog: (repo, id) => http.text(`/repos/${repoPath(repo)}/actions/jobs/${positiveId(id, 'job id')}/logs`),
 
     // Neither Gitea nor Forgejo exposes a security-alerts API.

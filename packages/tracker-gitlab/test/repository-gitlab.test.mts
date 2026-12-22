@@ -185,6 +185,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
       { id: 6, name: 'rspec:other', conclusion: 'failure', startedAt: '2015-12-24T17:54:24.729Z', completedAt: '2015-12-24T17:54:24.921Z', steps: [] },
       { id: 7, name: 'teaspoon', conclusion: 'failure', startedAt: '2015-12-24T17:54:27.722Z', completedAt: '2015-12-24T17:54:27.895Z', steps: [{ name: 'script', conclusion: 'failure', startedAt: null, completedAt: null }] },
     ]],
+    ['stoppedJobs', ['o/r', 287], []],
     ['jobLog', ['o/r', 6], 'log'],
     ['ownerRepositories', ['Diaspora'], [{ nameWithOwner: 'diaspora/diaspora-client', isArchived: false, isFork: false, viewerPermission: null }]],
     ['defaultBranch', ['o/r', ['a/b.md']], { name: 'main', head: { oid: 'ed899a2f4b50b4370feeea94676502b42383c746', state: 'PENDING', history: [{ oid: 'ed899a2f4b50b4370feeea94676502b42383c746', bot: false }, { oid: '6104942438c14ec7bd21c6cd5bd995272b3faff6', bot: false }] }, files: ['text'] }],
@@ -346,6 +347,24 @@ test('gitlab runs: a fork\'s merge request pipeline belongs to the fork, and a r
     ...changed(MR, { source_project_id: 7 }),
   });
   assert.deepEqual(on.headRuns('o/r', SHA).map((r) => [r.event, r.status, r.conclusion, r.attempt, r.headRepository]), [['pull_request', 'completed', 'failure', 2, 'diaspora/diaspora-project-site']]);
+});
+
+test('gitlab stoppedJobs: the failure reason of a job that never started tells a wait for a runner that ran out from one no runner takes, and a cancelled job counts as a person\'s', () => {
+  const [job] = API['projects/:id/pipelines/:n/jobs'];
+  const lost = { ...job, started_at: null, finished_at: '2026-12-22T18:00:00Z', allow_failure: false, status: 'failed' };
+  const { on } = provider({ 'projects/:id/pipelines/:n/jobs': [
+    { ...lost, name: 'mac', failure_reason: 'stuck_or_timeout_failure' },
+    { ...lost, name: 'gpu', failure_reason: 'no_matching_runner' },
+    { ...lost, name: 'began', started_at: '2026-12-22T17:59:00Z', failure_reason: 'stuck_or_timeout_failure' },
+    { ...lost, name: 'may fail', allow_failure: true, failure_reason: 'stuck_or_timeout_failure' },
+    { ...lost, name: 'test', failure_reason: 'script_failure' },
+    { ...lost, name: 'ended', status: 'canceled', failure_reason: undefined },
+  ] });
+  assert.deepEqual(on.stoppedJobs('o/r', 287), [
+    { name: 'mac', endedAt: '2026-12-22T18:00:00Z', by: 'runner', why: 'no runner was free' },
+    { name: 'gpu', endedAt: '2026-12-22T18:00:00Z', by: 'blocked', why: 'no runner matches its tags' },
+    { name: 'ended', endedAt: '2026-12-22T18:00:00Z', by: 'person', why: 'a person cancelled it' },
+  ]);
 });
 
 test('gitlab alerts: none below Ultimate, only open numbered findings (detected/confirmed) with it', () => {

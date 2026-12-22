@@ -6,7 +6,7 @@ import { gitlabBase, gitlabOrigin, GITLAB_NAME } from '@cedarloom/contracts/orig
 import { validLogin } from '@cedarloom/shared/precheck';
 import { AGENT_LINE } from '@cedarloom/shared/thread';
 import { SEVERITIES } from '@cedarloom/shared/order';
-import type { AlertKind, Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run, RunStep } from '@cedarloom/contracts/tracker';
+import type { AlertKind, Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run, RunStep, StoppedJob } from '@cedarloom/contracts/tracker';
 import { mayBeNamed, noRules } from '@cedarloom/contracts/tracker';
 import { PER_POLL, type PullEventItem, type PullEventKind, repositoryEvents } from '@cedarloom/providers/tracker/repository-events';
 import { httpError } from '@cedarloom/providers/tracker/http';
@@ -123,6 +123,20 @@ export const permissionOf = (n: number) => (n >= OWNER ? 'ADMIN' : n >= MAINTAIN
 // GitLab lists no steps: a job whose script failed holds that as its one failed step, without times, as any other failure (a lost runner,
 // a time-out) ended outside its code.
 const scriptStep = (j: Job): RunStep[] => (j.failure_reason === 'script_failure' && !j.allow_failure ? [{ name: 'script', conclusion: 'failure', startedAt: null, completedAt: null }] : []);
+// Why no runner took a job, by its failure_reason (https://docs.gitlab.com/api/jobs/, CommitStatus.failure_reasons): one GitLab gave up
+// waiting for, which a retry may start, or one no runner takes until a person changes something.
+const NO_RUNNER = ['stuck_pending_with_matching_runners', 'stuck_or_timeout_failure'];
+const NEVER_RUNS: Record<string, string> = {
+  stuck_pending_no_matching_runners: 'no runner matches its tags', no_matching_runner: 'no runner matches its tags', runner_unsupported: 'no runner supports it',
+  ci_quota_exceeded: 'the compute minutes are used up', user_blocked: 'the user who started it is blocked', builds_disabled: 'CI/CD is off for the project',
+};
+const stoppedOf = (j: Job): StoppedJob[] => {
+  const of = (by: StoppedJob['by'], why: string) => [{ name: j.name, endedAt: j.finished_at, by, why }];
+  if (j.status === 'canceled') return of('person', 'a person cancelled it');
+  if (j.status !== 'failed' || j.allow_failure || j.started_at !== null || j.failure_reason === undefined) return [];
+  if (NO_RUNNER.includes(j.failure_reason)) return of('runner', 'no runner was free');
+  return Object.hasOwn(NEVER_RUNS, j.failure_reason) ? of('blocked', NEVER_RUNS[j.failure_reason]!) : [];
+};
 // A job's or commit status' state as a check's: one that waits for a manual start is skipped where it may, else it needs an action.
 const ended = (status: string, allowFailure: boolean): string | null => {
   switch (status) {
@@ -550,6 +564,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
     activeWorkflows: () => [WORKFLOW],
     runJobs: (repo, id) => all<Job>(`${at(repo)}/pipelines/${encodeURIComponent(String(id))}/jobs`).map((j) => ({ id: j.id, name: j.name, conclusion: ended(j.status, j.allow_failure)?.toLowerCase() ?? null, startedAt: j.started_at, completedAt: j.finished_at, steps: scriptStep(j) })),
     jobLog: (repo, id) => glab(`${at(repo)}/jobs/${encodeURIComponent(String(id))}/trace`),
+    stoppedJobs: (repo, id) => all<Job>(`${at(repo)}/pipelines/${encodeURIComponent(String(id))}/jobs`).flatMap(stoppedOf),
     rerunFailed: (repo, id) => { glab(`${at(repo)}/pipelines/${encodeURIComponent(String(id))}/retry`, ['-X', 'POST']); },
     // Below Ultimate GitLab answers 403 or 404. A finding without an id has no page.
     // shortcut: vulnerability_findings REST is deprecated in favor of GraphQL project.vulnerabilities; move with the polled reads before GitLab leaves experimental.

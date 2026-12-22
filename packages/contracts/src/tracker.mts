@@ -95,6 +95,7 @@ const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Su
   bypass: RULES_LATER('the push and merge allowlists'),
   testMerge: { level: 'host', note: 'no test merge commit of an open pull request (unverified)' },
   rateLimits: { level: 'host', note: 'no rate limit endpoint; a 429 answer holds the calls' },
+  stoppedJobs: { level: 'host', note: 'a job no runner took ends cancelled, as one a person cancelled does, and the API gives no reason', source: api },
   alerts: { level: 'host', note: 'no security alert API', source: api },
   stacks: STACKS,
 });
@@ -115,6 +116,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     pathLimits: RULES_LATER("the push rule's file name pattern and largest file"),
     bypass: { level: 'host', note: 'protected branches name who may push and merge; no rule has a bypass list' },
     rateLimits: { level: 'host', note: 'limits come in response headers alone; a 429 answer holds the calls' },
+    stoppedJobs: { level: 'emulated', note: "a job's failure_reason; each cancelled job counts as a person's, as the API names nobody", source: 'https://docs.gitlab.com/api/jobs/' },
     activeWorkflows: { level: 'emulated', note: "a project's pipeline counts as its one workflow" },
     stacks: STACKS,
     stackPullRequest: STACK_OP('a merge request that targets another one\'s source branch is a stack, which glab stack (an experiment) manages', 'https://docs.gitlab.com/user/project/merge_requests/reviews/stacked_merge_requests/'),
@@ -156,6 +158,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     commitVerifications: { level: 'host', note: 'no commit signature verification; each commit reads unverified (unverified)' },
     pullRequestLabelEvents: { level: 'host', note: 'a pull request label keeps no history, as far as the labels API shows (names alone; unverified), so a cap stop is not lifted by its label and a reply resumes no question', source: `${AZURE_GIT}pull-request-labels/list?view=azure-devops-rest-7.1` },
     rateLimits: { level: 'emulated', note: 'from the rate limit headers of earlier answers' },
+    stoppedJobs: { level: 'emulated', note: "a job's errors that name no parallel job or no matching agent (unverified); no wait for an agent that ran out, nor who cancelled a job", source: 'https://learn.microsoft.com/en-us/azure/devops/pipelines/troubleshooting/troubleshoot-start?view=azure-devops' },
     teamSlug: { level: 'emulated', note: "a team's id stands for its slug" },
     stacks: STACKS,
     stackPullRequest: NO_STACK_OP('no stack feature: the target branch of a pull request changes by hand'),
@@ -234,6 +237,10 @@ export type CiRun = { id: number; name: string; path: string; workflowId: number
 // A job of a run and its steps, each with its conclusion and times, null before they are set.
 export type RunStep = { name: string; conclusion: string | null; startedAt: string | null; completedAt: string | null };
 export type RunJob = { id: number; name: string; conclusion: string | null; startedAt: string | null; completedAt: string | null; steps: RunStep[] };
+// A job that ended outside its code, by the host's own word, and when: no runner was free, which a later run may meet (runner); no
+// runner takes it until a person changes something, as its labels, the billing or a policy (blocked), both only for a job that ran no
+// step; or a person cancelled it (person). why: that in a few words of the provider's own, none of the host's or the workflow's but labels.
+export type StoppedJob = { name: string; endedAt: string | null; by: 'runner' | 'blocked' | 'person'; why: string };
 
 // The kinds of security alert, and an open alert of a kind: severity (low, medium, high, critical; null for none, as a code quality
 // finding or a secret has); for a dependency alert the package, its ecosystem, the manifest that names it and the first patched
@@ -418,12 +425,14 @@ export type RepositoryProvider = RepositoryLinks & {
   // The head repository of a run, '' where it was deleted.
   runHeadRepository(repo: string, id: number): string;
   // The runs of a head commit, every run of a branch, the newest 100 completed runs of a branch (cached), the ids of the active
-  // workflows (cached), a run's jobs, a job's log, and a rerun of a run's failed jobs.
+  // workflows (cached), a run's jobs, those of them the host says ended outside their code (none where it does not say), a job's log, and
+  // a rerun of a run's failed jobs.
   headRuns(repo: string, head: string): CiRun[];
   branchRuns(repo: string, branch: string): CiRun[];
   completedRuns(repo: string, branch: string): CiRun[];
   activeWorkflows(repo: string): number[];
   runJobs(repo: string, id: number): RunJob[];
+  stoppedJobs(repo: string, id: number): StoppedJob[];
   jobLog(repo: string, id: number): string;
   rerunFailed(repo: string, id: number): void;
   // The open alerts of a kind in repo (cached).

@@ -6,12 +6,15 @@ const GOOD = ['SUCCESS', 'SKIPPED', 'NEUTRAL'];
 // The conclusions of a check that failed; a cancelled, stale or action-required one is red too, but leaves nothing to fix.
 export const FAILED: string[] = ['FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE', 'ERROR'];
 type CheckColor = 'green' | 'red' | 'pending';
+const stateOf = (c: Check): CheckColor => (c.state === 'pending' ? 'pending' : GOOD.includes(c.conclusion ?? '') ? 'green' : 'red');
 // { name, state, conclusion } of each check of a head (packages/contracts/src/tracker.mts Check), state 'green', 'red' or 'pending'.
+export const checkStates = (checks: Check[]): { name: string; state: CheckColor; conclusion: string }[] => newestChecks(checks).map((c) => ({ name: c.name, state: stateOf(c), conclusion: c.conclusion ?? '' }));
+// The red checks of a head, as checkStates tells them.
+export const redChecks = (checks: Check[]): Check[] => newestChecks(checks).filter((c) => stateOf(c) === 'red');
 // The checks list every run of a check; as gh pr checks does, only the newest of each (by checkKey) counts.
-export function checkStates(checks: Check[]): { name: string; state: CheckColor; conclusion: string }[] {
+function newestChecks(checks: Check[]): Check[] {
   // A missing time may come as the zero time. A skipped run has an end but no start; a run that has not started has neither and is newer than every other.
   const startOf = (c: Check): number => [c.startedAt, c.completedAt].map(Date.parse).find((at) => at > 0) ?? Infinity;
-  const stateOf = (c: Check): CheckColor => (c.state === 'pending' ? 'pending' : GOOD.includes(c.conclusion ?? '') ? 'green' : 'red');
   const RANK: Record<CheckColor, number> = { green: 0, pending: 1, red: 2 };
   const rank = (c: Check): number => (stateOf(c) === 'red' && FAILED.includes(c.conclusion ?? '') ? 3 : RANK[stateOf(c)]);
   const newest = new Map<string, Check>();
@@ -21,7 +24,7 @@ export function checkStates(checks: Check[]): { name: string; state: CheckColor;
     // Of runs that started in the same second the list order says nothing: the one furthest from green counts, a failed one before another red one.
     if (!kept || startOf(kept) < startOf(c) || (startOf(kept) === startOf(c) && rank(kept) < rank(c))) newest.set(key, c);
   }
-  return [...newest.values()].map((c) => ({ name: c.name, state: stateOf(c), conclusion: c.conclusion ?? '' }));
+  return [...newest.values()];
 }
 
 // A check's identity, as checkStates tells runs apart: a commit status by its name, any other check by its name and workflow.

@@ -16,8 +16,8 @@ import { reviewBrief } from './brief.mts';
 import { reruns, type WorkflowRun } from './failed-runs.mts';
 import { cappedRun, counted, countJob, startFollowUp, startRegenerate } from './follow-up.mts';
 
-// A follow-up: the base merged in code, a rerun of the failed runs, else a worker the start order starts. null: the start order logs it.
-export function followUpPull(a: PullAct, f: On<'follow-up'>): string | null {
+// The base merged into a conflicted head in code, and the line that says so; else the files that conflict, none where the merge failed.
+export function mergedInCode(a: PullAct, f: On<'follow-up'>): string | string[] {
   const { r: { repo, poll, clone, signs }, pr, at, fence } = a;
   // A conflict alone is merged in code first, so only a real conflict takes a worker; a merge that fails (a moved head, a refused
   // push or signature) leaves it to the worker too.
@@ -39,6 +39,13 @@ export function followUpPull(a: PullAct, f: On<'follow-up'>): string | null {
     counted(repo, pr.number, countLine(f, [], pushed), true);
     return `conflict follow-up: merged ${pr.baseRefName} in code and pushed ${pushed}, no worker`;
   }
+  return conflicts;
+}
+// A follow-up: the base merged in code, a rerun of the failed runs, else a worker the start order starts. null: the start order logs it.
+export function followUpPull(a: PullAct, f: On<'follow-up'>): string | null {
+  const { r: { repo, poll }, pr, at, fence } = a;
+  const conflicts = mergedInCode(a, f);
+  if (typeof conflicts === 'string') return conflicts;
   // Runs that cannot be read (a token without Actions access, say) leave the worker without logs.
   let runs: WorkflowRun[] = f.runs ?? [];
   // Logs are read here only where a rerun can follow (CI red alone), else once the worker starts.

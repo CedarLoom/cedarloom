@@ -222,6 +222,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
     ['runHeadRepository', ['acme/app', 50], 'acme/app'],
     ['activeWorkflows', ['acme/app'], [9]],
     ['runJobs', ['acme/app', 50], [{ id: 70, name: 'test', conclusion: 'failure', startedAt: '2026-12-15T10:01:10Z', completedAt: '2026-12-15T10:02:10Z', steps: [{ name: 'unit', conclusion: 'failure', startedAt: '2026-12-15T10:01:20Z', completedAt: '2026-12-15T10:02:00Z' }] }]],
+    ['stoppedJobs', ['acme/app', 50], []],
     ['jobLog', ['acme/app', 70], 'step failed: exit 1\n'],
     ['alerts', ['acme/app', 'code-scanning'], []],
     ['ownerRepositories', ['acme'], [{ nameWithOwner: 'acme/app', isArchived: false, isFork: false, viewerPermission: 'ADMIN' }]],

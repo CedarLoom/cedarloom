@@ -13,8 +13,9 @@ import { prKeys, prTaken } from '../records/takes.mts';
 import { takeMoved } from '../run-journal.mts';
 import { issueHome, mergeHead } from '../runs/facts.mts';
 import { holdsRed } from '../select/red.mts';
+import { lostRunner } from '../starts/lost-runner.mts';
 import { changesAsked, decide, fixesBots, held, sessionEnd } from '../watch.mts';
-import { isJobOf, type PullHold, type PullPoll } from './pull-poll.mts';
+import { isJobOf, type On, type PullHold, type PullPoll } from './pull-poll.mts';
 
 // The pull request's unresolved review threads, each by its opening comment; one without a readable author counts as a person's.
 export const reviewThreads = (repo: string, n: number) => repositoryOf(repo).unresolvedThreads(repo, n);
@@ -23,6 +24,11 @@ export const reviewThreads = (repo: string, n: number) => repositoryOf(repo).unr
 function unverified(repo: string, n: number) {
   const verified = repositoryOf(repo).commitVerifications(repo, n);
   return verified.length >= 250 || verified.includes('false');
+}
+// What a pull request handed back at merge gets in place of a follow-up or review d.
+export function handedBack(d: On<'follow-up' | 'review'>, needsHuman: string): On<'needs-human'> {
+  const why = `handed back at merge, it needs ${d.action === 'review' ? `a review follow-up: ${d.reason}` : `a follow-up for ${d.reasons.join('; ')}`}`;
+  return { action: 'needs-human', reason: why, comment: `CedarLoom leaves this pull request to you: it was ${why}, and \`--stage merge\` starts none. Push a fix or remove \`${needsHuman}\`, and its follow-ups go on by the usual rules.` };
 }
 type Decided = { d: Decision; runHeld: boolean; all: Text[] };
 // What the watcher does with the pull request (watch.mts decide), and its texts.
@@ -66,7 +72,10 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     if (!COMMIT.test(pr.headRefOid)) throw new Error('no head commit');
     // The list holds the first 100 checks only, commitChecks all of them. Keep pr.checks as read for pulls.json so a transient
     // run-head lookup failure never persists a synthetic pending check there.
-    const judged: Pr = { ...pr, checks: headChecks(repo, pr.headRefOid, pr.checks.length < 100 ? pr.checks : repositoryOf(repo).commitChecks(repo, pr.headRefOid)) };
+    const listed: Pr = { ...pr, checks: headChecks(repo, pr.headRefOid, pr.checks.length < 100 ? pr.checks : repositoryOf(repo).commitChecks(repo, pr.headRefOid)) };
+    // A job that never got a runner says nothing of the code: its check counts as pending, and what follows is decided by why it got none.
+    const lost = lostRunner(repo, listed, poll);
+    const judged: Pr = lost ? { ...listed, checks: listed.checks.map((c) => (c.runId !== null && lost.runs.includes(c.runId) && lost.names.includes(c.name) ? { ...c, state: 'pending' as const, conclusion: null } : c)) } : listed;
     // Once per job that names an issue, before any merge: a failed check throws and holds the pull request until the next poll. So
     // does a bot's pull request while the App bot login is not read this poll: it may be the App's, which would merge without its
     // closing reference or lose the check for good. An outside tracker's issue has no closing reference here: its merge closes it (closeOutside).
@@ -77,7 +86,7 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
       job.closesIssue = true;
       if (added) log(`${at}: ${added}`);
     }
-    const context = contextOf();
+    const context = { ...contextOf(), lost };
     d = decide(judged, context);
     if (d.action === 'merge' || d.action === 'follow-up') {
       const { queued, away } = queueOf();
@@ -91,10 +100,8 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
       }
     }
     // Handed back at merge, it gets no follow-up: only the merge checks decide, and one it needs goes to the owner, which ends the stage.
-    if (stage === 'merge' && (d.action === 'follow-up' || d.action === 'review')) {
-      const why = `handed back at merge, it needs ${d.action === 'review' ? `a review follow-up: ${d.reason}` : `a follow-up for ${d.reasons.join('; ')}`}`;
-      d = { action: 'needs-human', reason: why, comment: `CedarLoom leaves this pull request to you: it was ${why}, and \`--stage merge\` starts none. Push a fix or remove \`${names.needsHuman}\`, and its follow-ups go on by the usual rules.` };
-    }
+    // A conflict alone waits for the merge in code, which needs no worker (actOn).
+    if (stage === 'merge' && (d.action === 'review' || (d.action === 'follow-up' && !('conflict' in d)))) d = handedBack(d, names.needsHuman);
     // A pull request an open flow run holds merges, and takes a review or review fix follow-up, only at the head the run's gates judged
     // to stand by its verdicts (runs/facts.mts mergeHead): another head is the run's to judge or review again. Its review gate holds
     // the merge as for any pull request, and a head it still fails gets the poll's review follow-ups, which end with you.
@@ -118,7 +125,7 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
   if (mine && COMMIT.test(pr.headRefOid) && mayQueue(r, pr)) try {
     const { queued } = queueOf();
     const left = poll.left?.get(at);
-    const since = left?.head === pr.headRefOid ? left.at : -Infinity;
+    const since = left?.head === pr.headRefOid ? left.read : -Infinity;
     const asks = queued && changesAsked(contextOf(), since);
     const failed = () => {
       if (!queued || !ours || noReviews || !verdictsOf(poll, repo, pr).some((v) => v.verdict === 'fail' && Date.parse(v.recordedAt) > since)) return false;

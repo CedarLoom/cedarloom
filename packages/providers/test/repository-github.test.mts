@@ -307,3 +307,24 @@ test('github stacks: the asynchronous merge pins the head, reads a pending resul
   assert.throws(merge({ status: 'pending', details: { uuid: 'u1' } }, { status: 'failed', details: { message: 'not linear' } }).result, /merge of #5 failed: not linear/);
   assert.throws(merge(Object.assign(new Error('gh failed'), { stderr: 'gh: Forbidden (HTTP 403)' })).result, /gh failed/);
 });
+
+test('github stoppedJobs: the annotations tell a job no runner took, one a person has to change something for and one a person cancelled, and a job that ran a step is no lost one', () => {
+  const said = (jobs) => github((args) => {
+    const id = /check-runs\/(\d+)\/annotations/.exec(args.join(' '))?.[1];
+    return id ? JSON.stringify(jobs[Number(id)].says) : jobs.map((job, i) => JSON.stringify({ id: i, name: `job-${i}`, labels: ['macos-latest'], endedAt: '2026-12-22T18:00:00Z', ran: false, ...job })).join('\n');
+  }).stoppedJobs('o/r', 41);
+  const LOST = 'The job was not acquired by Runner of type hosted even after multiple attempts';
+  const at = '2026-12-22T18:00:00Z';
+  assert.deepEqual(said([
+    { says: LOST },
+    { says: 'The job was not started because recent account payments have failed or your spending limit needs to be increased.' },
+    { says: LOST, ran: true },
+    { says: 'Process completed with exit code 1.' },
+  ]), [
+    { name: 'job-0', endedAt: at, by: 'runner', why: 'no macos-latest runner was free' },
+    { name: 'job-1', endedAt: at, by: 'blocked', why: 'GitHub refused to start it, for billing or a policy: its page gives the reason' },
+  ]);
+  assert.deepEqual(said([{ says: 'The run was canceled by @octocat.', ran: true }]), [{ name: 'job-0', endedAt: at, by: 'person', why: 'a person cancelled it' }]);
+  assert.deepEqual(said([{ says: "Canceling since a higher priority waiting request for 'ci' exists" }]), []);
+  assert.deepEqual(said([{ says: LOST, labels: ['x`@octocat`\n<b>'] }])[0].why, 'no xoctocatb runner was free');
+});

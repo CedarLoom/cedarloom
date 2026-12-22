@@ -26,9 +26,10 @@ import { openFlowRuns, runsNoReviews } from '../runs/facts.mts';
 import { pickAt, pickTemplate } from '../runs/plan.mts';
 import { markStopped, provider } from '../starts.mts';
 import { movedReviews, reviewAfterOf } from '../starts/brief.mts';
-import { followUpPull, reviewPull } from '../starts/pull-follow-up.mts';
+import { rerunLost } from '../starts/lost-runner.mts';
+import { followUpPull, mergedInCode, reviewPull } from '../starts/pull-follow-up.mts';
 import { greenWait, held, releaseComment, staleSession, withoutBots, WORKTREE_MINUTES } from '../watch.mts';
-import { decidePull, reviewThreads } from './decide-pull.mts';
+import { decidePull, handedBack, reviewThreads } from './decide-pull.mts';
 import { isJobOf, ownerTakes, type PullAct, type PullHold, type PullPoll } from './pull-poll.mts';
 import type { RepoPoll } from './repo.mts';
 
@@ -158,9 +159,17 @@ function pullHold(p: PullPoll): PullHold {
   return { running, waiting, waits, releaseFor, release, newest, stage, capRaised, redo, openThreads, state, skipped };
 }
 // Acts on the decision: the line it logs, or null where the start order logs it (startAll).
-function actOn(a: PullAct, d: Decision, wait: ReturnType<typeof greenWait>): string | null {
+function actOn(a: PullAct, decided: Decision, wait: ReturnType<typeof greenWait>): string | null {
   const { r, pr, stage, newest, fence } = a;
   const { repo, poll, names } = r;
+  let d = decided;
+  // Handed back at merge, a conflict that merges cleanly needs nobody; any other goes to the owner.
+  if (stage === 'merge' && d.action === 'follow-up') {
+    const merged = mergedInCode(a, d);
+    if (typeof merged === 'string') return merged;
+    d = handedBack(d, names.needsHuman);
+  }
+  if (d.action === 'rerun') return rerunLost(a, d);
   if (d.action === 'dequeue') return leaveQueue(a, d);
   if (d.action === 'follow-up') return followUpPull(a, d);
   if (d.action === 'review') {

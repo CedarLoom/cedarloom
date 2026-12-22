@@ -11,7 +11,8 @@ import { choiceIn, parseQuestion, type Question, QUESTION } from '@cedarloom/sha
 import { type NeedsHuman, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { byAgent } from '@cedarloom/shared/thread';
 import type { Kind } from './choices.mts';
-import { BOT_TEXTS_LEFT, CAP_MORE, CAP_STOP, CONFLICT, COUNT, DEFAULT, DEFAULT_HOLD, FINDINGS, MAX_NO_TRIES, MORE, namedHead, NO_LABEL, ON_HEAD, OPEN, OUT_OF_TIME, PAUSED, PUSHED, RAISED, type Restart, RESTART_SLACK, REVIEW, REVIEW_FIX, REVIEW_TRIES, STARTED, stop, stopComment, THREADS_LEFT, UNSIGNED, WORKER } from './merge/comments.mts';
+import type { Lost } from './starts/lost-runner.mts';
+import { BOT_TEXTS_LEFT, CAP_MORE, CAP_STOP, CONFLICT, COUNT, DEFAULT, DEFAULT_HOLD, FINDINGS, MAX_NO_TRIES, MORE, namedHead, NO_LABEL, NO_RUNNER, ON_HEAD, OPEN, OUT_OF_TIME, PAUSED, PUSHED, RAISED, type Restart, RESTART_SLACK, REVIEW, REVIEW_FIX, REVIEW_TRIES, STARTED, stop, stopComment, THREADS_LEFT, UNSIGNED, WORKER } from './merge/comments.mts';
 import { type Release, releaseOf } from './merge/release.mts';
 import { authorOf, type Decision, hasLabel, isOwnAuthor, type NeedsOwner, type Pr, type Text, type Trust } from './records/pull-request.mts';
 
@@ -313,8 +314,8 @@ export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, issue: 
 // while it holds), said once per head.
 export function decide(pr: Pr, c: Context): Decision {
   const d = decided(pr, c);
-  // A release pull request that actions.release passes only merges, once green: no follow-up, review or comment of its own.
-  if (c.release?.passes && d.action !== 'merge' && d.action !== 'skip') return { action: 'skip', reason: `a ${c.release.provider.name} pull request: merges only once green (${'reason' in d ? d.reason : d.action})` };
+  // A release pull request that actions.release passes only merges, once green, and its lost jobs run again: no follow-up, review or comment of its own.
+  if (c.release?.passes && !['merge', 'rerun', 'skip'].includes(d.action)) return { action: 'skip', reason: `a ${c.release.provider.name} pull request: merges only once green (${'reason' in d ? d.reason : d.action})` };
   // An approved head keeps the label: a hold that hands an unlabelled pull request to the owner waits without a word, as the label
   // already says so.
   return d.action === 'needs-human' && hasLabel(pr, c.labels.needsHuman) && c.approved?.(pr.headRefOid) ? { action: 'skip', reason: `it waits for the owner (${c.labels.needsHuman}): ${d.reason}` } : d;
@@ -334,7 +335,7 @@ export function withoutBots(checks: Check[], bots: () => string[], authored: () 
 // GitHub's merge state lets a merge through: CLEAN, or UNSTABLE where only review bots' checks (bots) are not green.
 export const mergeable = (state: string, bots: string[]) => state === 'CLEAN' || (state === 'UNSTABLE' && bots.length > 0);
 // What decide and changesAsked read of a pull request (decide).
-type Context = { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; redHeads: () => string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; needsHuman?: NeedsHuman; release?: Release; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; approved?: (head: string) => boolean; authored?: () => Check[]; requiredChecks?: () => string[]; queueFailed?: string[] };
+type Context = { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; redHeads: () => string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; needsHuman?: NeedsHuman; release?: Release; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; approved?: (head: string) => boolean; authored?: () => Check[]; requiredChecks?: () => string[]; queueFailed?: string[]; lost?: Lost | null };
 // The trusted text no session and no follow-up has answered (requested), and what it is read from: the follow-ups that ran, less those
 // whose worker ended quickly, and whose text counts.
 function unanswered(c: Context) {
@@ -598,6 +599,13 @@ function decided(pr: Pr, c: Context): Decision {
     return open ? { action: 'wait', reason: `${waits}: ${open} review thread(s) open, it goes once they are resolved` } : { action: 'lift', reason: `${needsHuman} removed: the review threads left at ${from} are resolved, the checks are green and the head moved` };
   }
   if (owner) return { action: 'skip', reason: waits };
+  // The red checks whose jobs never got a runner, which pr holds as pending (lostRunner): they run again, or the owner gets the reason.
+  if (c.lost?.stop) return atNever ? open(c.lost.why) : { action: 'needs-human', reason: c.lost.why, comment: `${NO_RUNNER} ${pr.headRefOid}: ${c.lost.why}. Nothing in the code failed, so no worker starts. Start the failed jobs again once that is settled, or push, and remove \`${needsHuman}\`.` };
+  if (c.lost) {
+    const { why, runs, due, n } = c.lost;
+    if (c.paused) return { action: 'wait', reason: `${PAUSED}, no rerun: ${why}` };
+    return due <= (c.now ?? Date.now()) ? { action: 'rerun', reason: why, runs, n } : { action: 'wait', reason: `${why}, started again after ${new Date(due).toISOString()}` };
+  }
   // At elevated, a default taken waits DEFAULT_HOLD for the owner to overrule it.
   const until = ask === 'elevated' ? Date.parse(taken?.at ?? '') + DEFAULT_HOLD : NaN;
   if (until > (c.now ?? Date.now())) return { action: 'wait', reason: `a default was taken, it merges after ${new Date(until).toISOString()} unless you overrule it` };

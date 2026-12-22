@@ -96,6 +96,8 @@ export type AzureTimelineRecord = {
   startTime?: string | null;
   finishTime?: string | null;
   log?: { id?: number; url?: string } | null;
+  workerName?: string | null;
+  issues?: { type?: string; message?: string }[] | null;
 };
 
 type Target = { base: string; project: string; gitRepo: string; repoWeb: string; gitApi: string; projectApi: string };

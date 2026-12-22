@@ -28,6 +28,8 @@ export type Decision =
   // Taken out of its base's merge queue, for the finding reason names, a trusted text's or a failed verdict's, before its follow-up
   // starts on a later poll.
   | { action: 'dequeue'; by: 'text' | 'verdict'; reason: string }
+  // The runs whose jobs never got a runner are started again, the n-th time, for reason: no worker and no follow-up.
+  | { action: 'rerun'; reason: string; runs: number[]; n: number }
   | ({ action: 'follow-up' } & FollowUp)
   // A review follow-up on head: a recheck of files since a reviewed commit, else a full review (null); findings: the findings comment of
   // the review before it, which a recheck checks again.

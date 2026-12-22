@@ -12,7 +12,7 @@ import { type AccountProviderName } from '@cedarloom/contracts/accounts';
 import { type Agent } from '@cedarloom/hosts/registry';
 import { type Lines } from '@cedarloom/hosts/agent/contract';
 import type { SessionLink } from '@cedarloom/contracts/session';
-import { type Check, type OwnedRepository } from '@cedarloom/contracts/tracker';
+import { type Check, type OwnedRepository, type StoppedJob } from '@cedarloom/contracts/tracker';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { type Flow } from '@cedarloom/config/flow';
 import { type Risk } from '@cedarloom/shared/ranks';
@@ -123,6 +123,8 @@ export const NOTES = join(DIR, 'notes.json'), HEARTBEAT = join(DIR, 'heartbeat.j
 const OWNED = join(DIR, 'owner.json'), NOTICES = join(DIR, 'notices.json');
 // restarts.json: the heads the watcher's conflict follow-ups named (Restart), by key(repo, n), for 90 days.
 const RESTARTS = join(DIR, 'restarts.json');
+// reruns.json: each rerun of a pull request's head whose jobs never got a runner (starts/lost-runner.mts), by key(repo, n), for 90 days.
+const RERUNS = join(DIR, 'reruns.json');
 // unsettled.json: each flow run whose end did not settle its issue's labels, run id to when the end was first tried; each poll settles it
 // again (runs/ended.mts settleFlowRuns) until the tracker answers, and an entry goes once its run's journal is gone.
 export const UNSETTLED = join(DIR, 'unsettled.json');
@@ -478,7 +480,7 @@ export function ownState(repo: string, oid: string, state: string | null): { sta
 // default branch was red at its last read, with that commit, checked: its rerun was decided, adopted: the open pull request adopted as its fix, contains: which pull request heads contain oid, and fixed: its fix flow run started; empty: the repositories logged as having no commits;
 // reviewsAsked: the head each pull request last had its reviews requested at (requestReviews); enqueued: the head the watcher last
 // enqueued of each pull request whose base requires a merge queue, by <repo>#<n>; stale: the head of each such pull request that a stale test merge
-// holds, and since when (merge-pull.mts); left: the head the watcher last took each out of the queue at, and when (merge-queue.mts); queueless: when each base, by <repo> <branch>, was last read to require no merge queue; prFiles: the files each open pull request
+// holds, and since when (merge-pull.mts); left: the head the watcher last took each out of the queue at, when, and when the poll that did had begun to read (merge-queue.mts); queueless: when each base, by <repo> <branch>, was last read to require no merge queue; stopped: per pull request, by <repo>#<n>, its red checks whose jobs got no runner and why (starts/lost-runner.mts); prFiles: the files each open pull request
 // changes, by key(repo, n), and the head they were read at; trees: the files of each repository with areas, by its name in lower case,
 // and the default branch's head they were read at; scoped: each watched repository at its last read, by its name in lower case:
 // the open pull requests the watcher's workers opened (mine), which count toward maxOpenPullRequests while they lack needs-human, read as a
@@ -490,7 +492,7 @@ export function ownState(repo: string, oid: string, state: string | null): { sta
 // pull request whose branch has a worktree on this machine, by key(repo, n), when a process was last seen in it, or since when the
 // worktree is known (staleSession's seen); polled: when the last poll of the watcher before this start ended, from watcher.json (unwatched);
 // lastReady: the source of the last ready issue whose worker started (startAll), unset until one starts in this watcher run.
-export type Memory = { open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; asked: number }>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: OwnedRepository[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; retried: Map<string, { updatedAt: string; retry: boolean }>; red: Map<string, { oid: string; since?: number; checked?: true; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; enqueued?: Map<string, string>; stale?: Map<string, { head: string; since: number }>; left?: Map<string, { head: string; at: number }>; queueless?: Map<string, number>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Map<Agent, { why: string; at: number | null }>; sessionSeen: Map<string, number>; noResult?: Map<Agent, { ends: number; until: number }>; idle?: Map<string, number>; unread?: number; serverPools?: ServerPools; clock?: { wall: number; mono: number }; polled?: number; cleaned?: number; self?: string; appBotCache?: { key: string; login: string; at: number }; appBotRetry?: { key: string; at: number }; lastReady?: Source; machine: { incident: Incident | null } };
+export type Memory = { open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; asked: number }>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: OwnedRepository[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; retried: Map<string, { updatedAt: string; retry: boolean }>; red: Map<string, { oid: string; since?: number; checked?: true; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; enqueued?: Map<string, string>; stale?: Map<string, { head: string; since: number }>; left?: Map<string, { head: string; at: number; read: number }>; queueless?: Map<string, number>; stopped?: Map<string, { id: string; jobs: StoppedJob[] }>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Map<Agent, { why: string; at: number | null }>; sessionSeen: Map<string, number>; noResult?: Map<Agent, { ends: number; until: number }>; idle?: Map<string, number>; unread?: number; serverPools?: ServerPools; clock?: { wall: number; mono: number }; polled?: number; cleaned?: number; self?: string; appBotCache?: { key: string; login: string; at: number }; appBotRetry?: { key: string; at: number }; lastReady?: Source; machine: { incident: Incident | null } };
 // CODEOWNERS file precedence by repository provider: GitHub checks .github/ first; GitLab, Gitea and Forgejo check root and docs/ first.
 const CODEOWNERS_BY_PROVIDER: Record<string, readonly string[]> = {
   gitlab: ['CODEOWNERS', 'docs/CODEOWNERS', '.gitlab/CODEOWNERS'],
@@ -551,6 +553,19 @@ export function restarted(repo: string, n: number, named: Omit<Restart, 'at'>) {
   } catch (e) {
     log(`restarts.json not written, ${k} lost a restart record: ${message(e)}`, 'error');
   }
+}
+type Rerun = { head: string; at: string };
+// How often the watcher started the lost jobs of head, of pull request n of repo, again. A file it cannot read throws, as too few
+// counted would start them without end.
+export const rerunsOf = (repo: string, n: number, head: string): number => (readJson<Record<string, Rerun[]>>(RERUNS, {})[key(repo, n)] ?? []).filter((r) => r.head === head).length;
+// Records one more, before it runs. A write that fails throws, so nothing is started.
+export function rerunRecorded(repo: string, n: number, head: string) {
+  const since = new Date(Date.now() - 90 * 24 * HOUR).toISOString();
+  edited(RERUNS, () => {
+    const all = readJson<Record<string, Rerun[]>>(RERUNS, {});
+    all[key(repo, n)] = [...(all[key(repo, n)] ?? []), { head, at: new Date().toISOString() }];
+    writeJson(RERUNS, Object.fromEntries(Object.entries(all).map(([id, list]) => [id, list.filter((r) => r.at >= since)] as const).filter(([, list]) => list.length)));
+  });
 }
 type NoTried = { job: string; count: string; at: string };
 // The count comments of pull request n of repo's follow-ups whose worker ended quickly, oldest first (decide's followUps); null where
