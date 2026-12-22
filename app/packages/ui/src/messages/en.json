@@ -2,13 +2,14 @@
   "messages": {
     "ui.accounts.group": [["name"], " (", ["count"], ")"],
     "ui.accounts.legend": [
-      "The tick on each bar marks its line: from there, no new work starts on that window, and work already running goes on until 100%. Hover over or focus a bar for its line."
+      "The tick on each bar marks its line: from there, no new work starts on that window, and work already running goes on until ",
+      ["end"],
+      ". Hover over or focus a bar for its line."
     ],
     "ui.accounts.limit-line": [
       ["window", "select", { "fiveHour": ["5-hour"], "other": ["7-day"] }],
       ": new work stops at ",
-      ["line"],
-      "%"
+      ["line"]
     ],
     "ui.accounts.limits": ["Limits"],
     "ui.accounts.limits-of": ["Limits of ", ["id"]],
@@ -17,7 +18,7 @@
         "from",
         "select",
         {
-          "account": ["cswap sets each account's lines."],
+          "account": ["The accounts provider sets each account's lines."],
           "user": ["The lines come from usage.lines in your user config."],
           "other": ["Default lines: usage.lines in your user config changes them."]
         }
@@ -617,7 +618,7 @@
     "ui.choices.since": [
       ["since", "select", { "24h": ["Last 24 hours"], "7d": ["Last 7 days"], "other": ["Last 30 days"] }]
     ],
-    "ui.cli.report": ["Report an issue"],
+    "ui.cli.report": ["Report this issue"],
     "ui.cli.restart-failed": ["CedarLoom did not come back. Start it in a terminal with: ", ["step"]],
     "ui.cli.restart-manual": [
       "This app runs from ",
@@ -723,8 +724,8 @@
           "level": ["Level"],
           "line": ["Line"],
           "repeats": ["Times"],
-          "five_hour": ["5-hour use"],
-          "seven_day": ["7-day use"],
+          "five_hour": ["5-hour window"],
+          "seven_day": ["7-day window"],
           "sessions": ["Sessions"],
           "name": ["Name"],
           "calls": ["Calls"],
@@ -1016,6 +1017,7 @@
     ],
     "ui.empty": ["None."],
     "ui.extension.actions": ["Actions"],
+    "ui.extension.actions-of": [["id"], " actions"],
     "ui.extension.ask": [
       "Run the action ",
       ["action"],
@@ -2680,6 +2682,7 @@
     "ui.settings.map-remove": ["Remove ", ["entry"], " from ", ["key"]],
     "ui.settings.map-value": ["Value of ", ["entry"], " in ", ["key"]],
     "ui.settings.model": ["Calls a model"],
+    "ui.settings.models-link": ["Edit models in the Agents tab"],
     "ui.settings.no-matches": ["No settings match the current filter."],
     "ui.settings.none": ["Not set"],
     "ui.settings.part-description": [
@@ -2717,11 +2720,6 @@
     ],
     "ui.settings.remove": ["Remove"],
     "ui.settings.resolved": ["Resolved: ", ["value"], "."],
-    "ui.settings.role-grade": ["Grade for ", ["key"]],
-    "ui.settings.role-mode": ["Mode for ", ["key"]],
-    "ui.settings.role-mode-option": [
-      ["mode", "select", { "unset": ["Not set"], "grade": ["Grade"], "other": ["Custom candidates"] }]
-    ],
     "ui.settings.save": ["Save"],
     "ui.settings.saved": [
       [
@@ -2744,9 +2742,6 @@
           "other": ["Writes to the repository's cedarloom.json."]
         }
       ]
-    ],
-    "ui.settings.scope-short": [
-      ["scope", "select", { "user": ["User"], "owner": ["Organization"], "local": ["Local"], "other": ["Project"] }]
     ],
     "ui.settings.scopes": ["The config to show and change"],
     "ui.settings.search": ["Search settings"],
@@ -3063,7 +3058,7 @@
       ]
     ],
     "ui.top.start": ["Start"],
-    "ui.top.usage": [["name"], " 5h ", ["five"], "% · 7d ", ["week"], "%"],
+    "ui.top.usage": [["name"], " 5h ", ["five"], " · 7d ", ["week"]],
     "ui.top.watcher": [
       [
         "light",
@@ -3295,17 +3290,21 @@
     "ui.usage.calls-sort": [
       ["sort", "select", { "calls": ["Most calls first"], "tokens": ["Most tokens first"], "other": [["sort"]] }]
     ],
-    "ui.usage.chart": ["5-hour use, last 24 hours"],
+    "ui.usage.chart": [
+      "5-hour window, percent ",
+      ["shows", "select", { "left": ["left"], "other": ["used"] }],
+      ", last 24 hours"
+    ],
     "ui.usage.intro": [
       "From cedarloom report: what your agents did in the window, across Claude Code, Codex and Antigravity. The held starts and mishaps name no repository, so the filter leaves them whole. The first read takes a minute or more."
     ],
-    "ui.usage.line": ["Line ", ["line"], "%"],
+    "ui.usage.line": ["Line at ", ["line"]],
     "ui.usage.meter": [
       ["agent"],
       " account ",
       ["account"],
       ": ",
-      ["window", "select", { "fiveHour": ["5-hour use"], "other": ["7-day use"] }]
+      ["window", "select", { "fiveHour": ["5-hour window"], "other": ["7-day window"] }]
     ],
     "ui.usage.no-repo": ["No repository"],
     "ui.usage.none": ["The watcher has read no usage yet."],
@@ -3327,13 +3326,18 @@
       ]
     ],
     "ui.usage.series": [["agent"], " account ", ["account"]],
+    "ui.usage.share": [["shows", "select", { "left": [["pct"], "% left"], "other": [["pct"], "% used"] }]],
+    "ui.usage.shows": [["shows", "select", { "left": ["% left"], "other": ["% used"] }]],
     "ui.usage.since": ["The chart holds the readings this app took while Home or Health was open."],
-    "ui.usage.stop": ["New work stops at ", ["line"], "%"],
+    "ui.usage.stop": ["New work stops at ", ["line"]],
     "ui.usage.stop-tip": [
       "From ",
       ["line"],
-      "%, the watcher starts no new work that uses this window. Work already running goes on until the limit at 100%."
+      ", the watcher starts no new work that uses this window. Work already running goes on until the limit at ",
+      ["end"],
+      "."
     ],
+    "ui.usage.switch": ["Show usage as"],
     "ui.usage.tag": [["tag", "select", { "active": ["Active"], "other": ["At line"] }]],
     "ui.usage.tile": [
       [
@@ -3351,7 +3355,8 @@
       ]
     ],
     "ui.usage.title": ["Usage against the lines"],
-    "ui.usage.value": [["pct"], "%, new work stops at ", ["line"], "%"],
+    "ui.usage.unknown": ["unknown"],
+    "ui.usage.value": [["use"], ", new work stops at ", ["line"]],
     "ui.usage.window": [["window", "select", { "fiveHour": ["5h"], "other": ["7d"] }]],
     "ui.view": [
       [

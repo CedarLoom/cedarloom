@@ -35,7 +35,7 @@ export function positionals(args: string[], values: boolean) {
 // its GraphQL query is unreadable, and the text its GraphQL query is read from (own), judged beside the whole tool command.
 // query: an HTTP client's GraphQL query as it reads it, null for none; undefined for a CLI's request. labelsUnread: whether the labels it
 // sends may be in a body the guard cannot read (a gh api --input or a labels field from a file); undefined where input says so.
-export type ApiRequest = { method: string; endpoint: string; fields: string[]; input: boolean; unread: boolean; own: string; query?: string | null; labelsUnread?: boolean };
+export type ApiRequest = { method: string; endpoint: string; fields: string[]; input: boolean; unread: boolean; own: string; query?: string | null; labelsUnread?: boolean; bodyFiles?: string[] };
 
 // Whether a gh or glab auth status flag, without its =value, shows the token: --show-token, or -t among short flags.
 export const token = (flag: string) => flag === '--show-token' || (/^-[a-z]+$/.test(flag) && flag.includes('t'));
@@ -81,6 +81,8 @@ export const ownerLabel = (values: string[]) => values.some((v) => fold(v.replac
 // Whether label values (each a comma-separated list) name the ready label, which a session adds only where actions.ready passes it. The
 // owner's labels are read here: while they are not, every label counts as one (ownerLabel) and the call is refused before.
 export const readyLabel = (values: string[]) => owners !== null && values.some((v) => fold(v).split(',').some((name) => owners!.ready.includes(name.trim())));
+// Whether a call's words name the critical risk label, as a value of its own or in a list or a field.
+export const criticalLabel = (words: string[]) => owners !== null && words.some((w) => fold(w).split(/[;,="'[\]]/).some((name) => owners!.risk.some((prefix) => name.trim() === `${prefix}:critical`)));
 // Whether label values name a risk label, which a session may not remove, or a name the shell fills in ($, a backtick or FILLED).
 export const riskLabelIn = (values: string[]) => values.some((v) => fold(v).split(',').some((name) => {
   const n = name.trim();

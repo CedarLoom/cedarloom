@@ -12,7 +12,6 @@ if (!process.env['CEDARLOOM_SANDBOX']) {
     const folder = join(stateFolder(), 'compile-cache');
     mkdirSync(folder, { recursive: true, mode: 0o700 });
     chmodSync(folder, 0o700);
-    // shortcut: a plugin update leaves the old version's files; the watcher's daily cleanup can remove them once the folder grows large.
     enableCompileCache(folder);
   } catch { /* the hook compiles its code */ }
 }

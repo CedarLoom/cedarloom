@@ -5,7 +5,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation } from '@tanstack/react-router';
 import { Bell, Play, Search } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { useSent } from './action.tsx';
 import type { Api } from './api.ts';
 import { AttentionFailures, GroupChips, Problems, useAttention, useAttentionCount } from './attention.tsx';
 import { NeverBanner } from './never-banner.tsx';
@@ -21,12 +20,14 @@ import { clockText } from './task-format.ts';
 import { TopChip } from './top-chip.tsx';
 import { type ShownVendor, USAGE_TONE, UsageCard } from './usage-card.tsx';
 import { useUsage } from './usage-lines.tsx';
+import { usageText, useUsageShows } from './usage-shows.tsx';
 import { type VendorUsage, vendorUsage } from './vendor-usage.ts';
 import type { WatchedRepos } from './watched-repos.ts';
 import { endOf } from './watcher-end.ts';
 import { type LightReads, TONE, type WatcherLight, watcherLightOf } from './watcher-light.ts';
 import { LastPoll, watcherText } from './watcher-state.tsx';
 import { useNow, When } from './when.tsx';
+import { accepted, useRequest } from './request.ts';
 
 // The overview and the watcher's runs change with its poll, at least a minute apart.
 const REFRESH_MS = 60_000;
@@ -146,18 +147,12 @@ const WatcherTip = ({
 // Starts the watcher and reads its runs again; the refusal of a start that failed.
 const useStart = (client: Api): { sending: boolean; failed: string | null; start: () => void } => {
   const queries = useQueryClient();
-  const { sent, send } = useSent();
-  const start = (): void =>
-    void send(
-      async () => {
-        const done = await client.POST('/api/fix', { body: { kind: 'watcher-start' } });
-        await queries.invalidateQueries({ queryKey: ['runs'] });
-        return done;
-      },
-      ({ output }) => output,
-    );
-  const failed = sent !== null && sent !== 'sending' && 'failed' in sent ? sent.failed : null;
-  return { sending: sent === 'sending', failed, start };
+  const starting = useRequest(async () => {
+    const done = await client.POST('/api/fix', { body: { kind: 'watcher-start' } });
+    await queries.invalidateQueries({ queryKey: ['runs'] });
+    return accepted(done).output;
+  });
+  return { sending: starting.sending, failed: starting.error, start: () => void starting.send() };
 };
 
 /**
@@ -229,6 +224,7 @@ const shownVendors = (usage: UsageReport, nearPoints: number, now: number): Show
  */
 const UsageGauge = ({ client }: { client: Api }): ReactNode => {
   const now = useNow();
+  const shows = useUsageShows();
   const usage = dataOf(useUsage(client).answered);
   const thresholds = dataOf(useAnswer(['thresholds'], () => client.GET('/api/thresholds')).answered);
   const vendors = usage === null || thresholds === null ? [] : shownVendors(usage, thresholds.usageNearPoints, now);
@@ -240,7 +236,8 @@ const UsageGauge = ({ client }: { client: Api }): ReactNode => {
     ...vendor.accounts.flatMap(({ account, fiveHour, sevenDay }) =>
       (['fiveHour', 'sevenDay'] as const).map((window) => {
         const { pct, line } = window === 'fiveHour' ? fiveHour : sevenDay;
-        return `${text('ui.usage.meter', { agent: vendor.agent, account, window })}: ${text('ui.usage.value', { pct: Math.round(pct), line })}`;
+        const value = text('ui.usage.value', { use: usageText(pct, shows), line: usageText(line, shows, 1) });
+        return `${text('ui.usage.meter', { agent: vendor.agent, account, window })}: ${value}`;
       }),
     ),
   ]);
@@ -249,11 +246,15 @@ const UsageGauge = ({ client }: { client: Api }): ReactNode => {
       tone={USAGE_TONE[tone]}
       label={
         numbers
-          ? text('ui.top.usage', { name: nameOf(agent), five: best.fiveHour.pct, week: best.sevenDay.pct })
+          ? text('ui.top.usage', {
+              name: nameOf(agent),
+              five: usageText(best.fiveHour.pct, shows),
+              week: usageText(best.sevenDay.pct, shows),
+            })
           : state
       }
       tip={<UsageCard vendors={vendors} />}
-      tipWidth={480}
+      tipWidth={560}
       position="bottom-end"
       tipClass="usage-card"
       link={{ to: '/cost', search: { tab: 'usage' } }}

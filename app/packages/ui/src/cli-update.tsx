@@ -1,9 +1,11 @@
-import { APP_ISSUES_URL, type AppRestart, Refusal } from '@cedarloom/core';
+import { type AppRestart, type CliCompat, issueUrl, Refusal } from '@cedarloom/core';
 import { Anchor, Button, Code, Group, Loader, Stack, Text } from '@mantine/core';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
+import { useMatches } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { useOptionalClient } from './client-context.ts';
+import { detectOs } from './github-page.ts';
 import { text } from './message.ts';
 
 const refusalActionKind = (refusal: Refusal): 'update' | 'report' | null => {
@@ -135,17 +137,28 @@ export const CliUpdateButton = ({ client }: { client: Api }): ReactNode => {
   );
 };
 
+/** A link to a new GitHub issue that names the document the app could not read. */
+export const ReportLink = ({ params }: { params: Refusal['params'] }): ReactNode => {
+  // The route's pattern, as its address may name a repository.
+  const page = useMatches({ select: (matches) => matches.at(-1)?.routeId ?? '/' });
+  // As the banner asked for it, since the version of a `gh` document's refusal is that of `gh`.
+  const compat = useQueryClient().getQueryData<{ answer: { data?: CliCompat } }>(['cli-compat']);
+  const cli = params['program'] === 'cedarloom' ? params['version'] : compat?.answer.data?.version;
+  return (
+    <Anchor
+      href={issueUrl({ app: String(params['app']), cli: String(cli ?? 'unknown'), os: detectOs() }, { params, page })}
+      target="_blank"
+      rel="noreferrer"
+    >
+      {text('ui.cli.report')}
+    </Anchor>
+  );
+};
+
 /** The action for a version mismatch or parse-shape refusal: an update button or an issue report link. */
 export const RefusalAction = ({ refusal }: { refusal: Refusal }): ReactNode => {
   const client = useOptionalClient();
   const kind = refusalActionKind(refusal);
   if (kind === 'update') return client === null ? null : <CliUpdateButton client={client} />;
-  if (kind === 'report') {
-    return (
-      <Anchor href={APP_ISSUES_URL} target="_blank" rel="noreferrer">
-        {text('ui.cli.report')}
-      </Anchor>
-    );
-  }
-  return null;
+  return kind === 'report' ? <ReportLink params={refusal.params} /> : null;
 };

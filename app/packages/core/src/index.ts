@@ -7,6 +7,7 @@ export {
   ConfigShow,
   EFFORT_LEVELS,
   formatCandidates,
+  KnownAgent,
   removeCandidate,
   reorderCandidates,
   type RoleGroup,
@@ -27,7 +28,7 @@ export {
   TriggerToggleBody,
 } from './triggers.ts';
 export { History, HistoryDocument, HistoryQuery, HistoryRevert, revertable } from './history.ts';
-export { type AttentionReads, attentionItems, attentionVerdict, newChoices } from './attention.ts';
+export { type AttentionReads, attentionItems, attentionVerdict, itemShowing, newChoices } from './attention.ts';
 export {
   choiceEntry,
   type Entry,
@@ -194,7 +195,6 @@ export {
 } from './kaizen.ts';
 export { JsonValue } from './canonical-json.ts';
 export {
-  APP_ISSUES_URL,
   APP_RELEASES_URL,
   APP_REPO_URL,
   AppRestart,
@@ -208,6 +208,7 @@ export {
   extractCliVersion,
 } from './cli-compat.ts';
 export { Code, Finding, Params, Refusal } from './finding.ts';
+export { type IssueInfo, issueUrl } from './issue-link.ts';
 export { type Language, languageOf, localeLanguage } from './language.js';
 export {
   type CompiledMessage,
@@ -217,7 +218,15 @@ export {
   printableLines,
   printableStack,
 } from './message-text.ts';
-export { type AccountUsage, type UsageMeter, usageMeter, usageMeters, usagePast } from './usage.ts';
+export {
+  type AccountUsage,
+  shownPct,
+  type UsageMeter,
+  type UsageShows,
+  usageMeter,
+  usageMeters,
+  usagePast,
+} from './usage.ts';
 export { type ResourceReading, mergeResourceHistory } from './resources-history.ts';
 export { flowWaits } from './flow-waits.ts';
 export { restartedAt, type Uptime, uptimeOf } from './watcher-runs.ts';

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { type AttentionReads, attentionItems, TaskRecords, uptimeOf, usageMeters } from '@cedarloom/core';
+import { type AttentionReads, attentionItems, issueUrl, TaskRecords, uptimeOf, usageMeters } from '@cedarloom/core';
 import { describe, expect, it } from 'vitest';
 import { agentRoleSet, agentSetup, configCompare } from './settings.ts';
 import { benchAdd, benchCandidate, benchSuites } from './bench.ts';
@@ -30,6 +30,7 @@ import {
   watcherRuns,
   watcherState,
 } from './watcher-control.ts';
+import { flowList } from './flows.ts';
 import { costReport, flow, report } from './reports.ts';
 import {
   extensionApprove,
@@ -564,9 +565,52 @@ describe('a document of another shape', () => {
       command: 'cedarloom config compare',
       program: 'cedarloom',
       field: '$.rows.0.key',
+      expected: 'string',
+      received: 'missing',
       version: '0.48.0',
     };
     expect(await configCompare(exec)).toEqual({ ok: false, refusal: { code: 'command.shape', params } });
+  });
+
+  it('links an issue that names the command, field, types and versions, and no value of the command line or its output', async () => {
+    const line = 'cedarloom measures --json --since 30d --by week --repo acme/hidden';
+    const { exec } = fake({
+      [line]: printed('[{"tokensPerMerge": 1, "tokensPerMergeByAgent": {"acme/hidden": "/Users/octocat/hidden"}}]'),
+      'cedarloom measures --json --since 30d --rows': printed('[]'),
+      'cedarloom tasks --json': printed('[]'),
+      'cedarloom capabilities --json': printed('{"version": "0.48.0"}'),
+    });
+    const read = await costReport(exec, { since: '30d', by: 'week' }, { repos: ['acme/hidden'], owners: [] });
+    const params = read.ok ? {} : read.refusal.params;
+    const url = issueUrl({ app: '0.48.0', cli: '0.48.0', os: 'macOS' }, { params, page: '/tasks/$taskId' });
+    const command = 'cedarloom measures --json --since --by --repo';
+    expect(Object.fromEntries(new URL(url).searchParams)).toEqual({
+      template: 'bug.yml',
+      title: `fix(app): the app cannot read $.0.tokensPerMergeByAgent.* of ${command}`,
+      plain: `The app shows an error in place of data, since it cannot read what \`${command}\` printed.`,
+      steps: `1. Open the page \`/tasks/$taskId\` of the app, which runs \`${command}\`.`,
+      expected: '`$.0.tokensPerMergeByAgent.*`: number',
+      actual: '`$.0.tokensPerMergeByAgent.*`: string',
+      done: `- The app reads \`$.0.tokensPerMergeByAgent.*\` of \`${command}\`. Check: open \`/tasks/$taskId\` in the app`,
+      version: '0.48.0',
+      environment: '- App: 0.48.0\n- CedarLoom: 0.48.0\n- OS: macOS',
+    });
+    expect(url).not.toMatch(/hidden|octocat|Users/);
+  });
+});
+
+describe('a union no shape of which fits', () => {
+  it('says what each shape misses first', async () => {
+    const { exec } = fake({
+      'cedarloom flow list --json': printed('{"templates": [{"id": "hidden"}]}'),
+      'cedarloom capabilities --json': printed('{"version": "0.48.0"}'),
+    });
+    const read = await flowList(exec);
+    expect(!read.ok && read.refusal.params).toMatchObject({
+      field: '$.templates.0',
+      expected: 'name string or layer builtin | user | project',
+      received: 'object',
+    });
   });
 });
 
@@ -1410,6 +1454,7 @@ const unread: AttentionReads = {
   steps: null,
   thresholds: { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 },
   usage: null,
+  usageShows: 'used',
   runs: null,
   choices: null,
   marks: null,
@@ -1422,6 +1467,23 @@ const account = (number: number, fiveHour: object, sevenDay: object) => ({
   fiveHour: { line: 95, near: false, ...fiveHour },
   sevenDay: { line: 95, near: false, ...sevenDay },
 });
+
+// The warning of account 2's 5-hour window at 93 of its line at 95.
+const nearOfAccount2 = {
+  code: 'attention.usage-near',
+  severity: 'warning',
+  params: {
+    agent: 'claude',
+    account: 2,
+    window: 'fiveHour',
+    used: 93,
+    usedLine: 95,
+    over: false,
+    pct: 93,
+    line: 95,
+    shows: 'used',
+  },
+};
 
 describe('the usage and runs of the watcher', () => {
   it('usage meters: each account against its lines, the one within 5 points of its 5-hour line near', async () => {
@@ -1437,13 +1499,7 @@ describe('the usage and runs of the watcher', () => {
       account(3, { pct: 0, resetsAt: null }, { pct: 83, resetsAt: '2026-12-17T12:00:00.234Z' }),
       account(6, { pct: 22, resetsAt: '2026-12-14T18:10:00.048Z' }, { pct: 85, resetsAt: '2026-12-19T09:00:00.048Z' }),
     ]);
-    expect(attentionItems({ ...unread, usage: read.value }, now)).toEqual([
-      {
-        code: 'attention.usage-near',
-        severity: 'warning',
-        params: { agent: 'claude', account: 2, window: 'fiveHour', pct: 93, line: 95, over: false },
-      },
-    ]);
+    expect(attentionItems({ ...unread, usage: read.value }, now)).toEqual([nearOfAccount2]);
   });
 
   it('watcher runs warned: status --json with exit code 1 gives its runs and a partial warning', async () => {

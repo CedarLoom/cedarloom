@@ -1,6 +1,8 @@
 // The guard's refusal categories, which every judge names, and what a session does instead of each.
 import { fold } from '../shared/fold.mts';
 
+// What a reading of a command throws past its limit of length or nesting: the guard refuses the command.
+export const OVER = new Error('over budget');
 export const MERGE = 'a merge outside the merge path';
 // A release, a tag or a publish, and a workflow or pipeline run outside dispatchWorkflows: actions.release and actions.dispatch pass them.
 export const RELEASE = 'a release';
@@ -15,11 +17,11 @@ export const PATH_UNREAD = 'a write to an API path the shell fills in, which the
 export const SHELL_UNREAD = 'a call whose program, command, options or request the shell supplies in a form the guard cannot read';
 export const GIT_ALIAS = 'a git alias the guard cannot read: from an environment variable, or in a chain of aliases too long';
 // Removals, which need the owner's consent unless actions.removals passes them: closing an issue as not planned or as a duplicate, deleting it,
-// and an issue body edit that drops Done when items. BODY: a body edit the guard cannot show keeps them.
+// and an issue body edit. BODY: one the guard cannot read, or that names a lower risk class; it logs any other (heldEdit).
 // LABEL: an owner's label set by a session (github.mts ownerLabel): the consent label (removalOk), the labels that accept a plan
 // (planAccepted), lift a task's usage caps (uncapped) and override its models (the model and effort prefixes), at every needsHuman level.
 export const REMOVAL = "a removal of an issue without the owner's consent (a close as not planned or as a duplicate, or a delete)";
-export const BODY = 'an issue body edit that may drop Done when items';
+export const BODY = 'an issue body edit the guard cannot read or that names a lower risk class';
 export const LABEL = "a change that sets an owner's label";
 // READY: an addition of the ready label, which actions.ready passes at the class of the issue (core/config.mts hookSettings ready).
 export const READY = 'an addition of the ready label, which starts work on an issue';
@@ -49,7 +51,7 @@ export const GL_UNREAD = 'a GitLab text or request body the guard cannot read fo
 export const GT_ADMIN = 'a Gitea or Forgejo admin operation';
 export const GT_TOKEN = 'a command that prints or changes a Gitea or Forgejo token or a runner registration token';
 export const GT_REMOVAL = "a removal of a Gitea or Forgejo issue without the owner's consent (a delete)";
-export const GT_BODY = 'a Gitea or Forgejo issue body edit that may drop Done when items';
+export const GT_BODY = 'a Gitea or Forgejo issue body edit outside `cedarloom issue edit`';
 // Azure DevOps' (azure.mts): no consent path either, so a work item removal or description edit needs actions.removals to pass it. AZ_UNREAD: a value
 // or request body that may complete a pull request, remove a work item or set its tags, which the guard cannot read.
 export const AZ_ADMIN = 'an Azure DevOps admin operation';
@@ -60,13 +62,13 @@ export const AZ_UNREAD = 'an Azure DevOps value or request body the guard cannot
 // Linear's (linear.mts): no consent path either.
 export const LN_ADMIN = 'a Linear admin operation or token (webhooks, integrations, teams, members, workflow states, API keys, OAuth)';
 export const LN_REMOVAL = "a removal of a Linear issue without the owner's consent (a delete, an archive, a duplicate relation or a state change)";
-export const LN_BODY = 'a Linear issue description edit that may drop Done when items';
+export const LN_BODY = 'a Linear issue description edit outside `cedarloom issue edit`';
 // Jira's (jira.mts): no consent path either.
 export const JR_ADMIN = 'a Jira admin operation';
 export const JR_TOKEN = 'a command that changes an Atlassian sign-in';
 export const JR_REMOVAL = "a removal of a Jira work item without the owner's consent (a delete, an archive, a transition that may close it as Won't Do, or a Duplicate link)";
 export const JR_BODY = 'a Jira work item description edit that may drop Done when items';
-// Each category of a removal or of a body edit that may drop Done when items, on every tracker: what actions.removals lets a session do.
+// Each category of a removal or of a refused body edit, on every tracker: what actions.removals lets a session do.
 export const REMOVALS = new Set([REMOVAL, BODY, GL_REMOVAL, GL_BODY, GT_REMOVAL, GT_BODY, AZ_REMOVAL, AZ_BODY, LN_REMOVAL, LN_BODY, JR_REMOVAL, JR_BODY]);
 // The action (core/config.mts GUARDED) that passes each category a level may relax besides the removals (REMOVALS, which a judge's allow
 // passes); every other category stays refused at every level.
@@ -81,10 +83,21 @@ export function passingFor<T>(pass: (category: string, thing?: string) => boolea
   passing = pass;
   try { return judge(); } finally { passing = was; }
 }
+// An edit of a GitHub issue's or pull request's text (pull): the items it names, null where unread, or the words of the gh edit call that name them, and its new
+// text: in a word of the call (texts), in a file (files) or as sent (exact).
+export type BodyEdit = { pull?: boolean; refs: { repo: string | null; n: string | null }[] | string[]; texts?: string[]; files?: string[]; exact?: string[] };
+// The edits of the judging under way, which guard-core.mts reads after it (hooks/guard/body-edit.mts); null outside it, where a judge names each edit's category.
+let edits: BodyEdit[] | null = null;
+export const heldEdit = (edit: BodyEdit) => edits === null || edits.push(edit) === 0;
+export function collectingEdits<T>(into: BodyEdit[], judge: () => T): T {
+  const was = edits;
+  edits = into;
+  try { return judge(); } finally { edits = was; }
+}
 // What a session does instead of a refused call, by category.
 export const NEXT: Record<string, string> = {
   [REMOVAL]: `Ask the owner: they close it on GitHub, or add their consent label (the removalOk label of the CedarLoom config) to the issue; then \`gh issue close <n> -R <owner/repo> --reason "not planned"\` (or \`--duplicate-of <m>\`) alone passes. A duplicate passes once its canonical issue holds each of its Done when items, else its body, else its title.`,
-  [BODY]: `Edit an issue body only as \`gh issue edit <n> -R <owner/repo> --body-file <absolute path>\` alone: it passes while the new body keeps as many Done when items, or the issue carries the owner's consent label (removalOk).`,
+  [BODY]: `Name the issue and the text so the guard reads both: \`gh issue edit <n> -R <owner/repo> --body-file <absolute path>\`, the file written in an earlier call. Only the owner lowers an issue's risk class, or consents with their label (removalOk).`,
   [LABEL_UNREAD]: "Until the config loads, every label change the guard reads is refused, whichever label it names; an owner's label stays refused after that. Fix the config error `cedarloom doctor` names, or update the CedarLoom plugin where the config holds keys it does not know.",
   [LABEL]: "Only the owner sets the removalOk, planAccepted and uncapped labels of the CedarLoom config and the labels of its model, effort and vendor prefixes, and lowers a task's risk label: a session may add the risk prefix's critical label and remove none. A new issue's labels go in `gh issue create --label` or `-f 'labels[]=<name>'` fields: a body from `--input` or a labels field from a file may hide one, so it is refused too.",
   [READY]: "Ask the owner: they add the ready label, or set actions.ready to notify or allow in the user config for the issue's risk class (the higher of its Risk line and its risk label, critical without a risk label), its repository and its labels; a new issue counts as critical.",
@@ -105,11 +118,11 @@ export const NEXT: Record<string, string> = {
   [PATH_UNREAD]: 'Write the path and method literally, without a shell variable or a backtick; a $ the path itself holds, such as Azure DevOps workitems/$Bug, as %24.',
   [GL_TOKEN]: 'List projects with simple=true; the owner reads and changes tokens and CI secrets themselves.',
   [GT_REMOVAL]: 'Ask the owner: they do it on Gitea or Forgejo, or the owner sets actions.removals to notify or allow in the user config.',
-  [GT_BODY]: 'Ask the owner: they edit it on Gitea or Forgejo, or the owner sets actions.removals to notify or allow in the user config.',
+  [GT_BODY]: 'Edit it with `cedarloom issue edit <owner/repo#n> --body-file <file>`, which reads the old text and logs what changes.',
   [AZ_REMOVAL]: 'Ask the owner: they do it on Azure DevOps, or the owner sets actions.removals to notify or allow in the user config.',
   [AZ_BODY]: 'Ask the owner: they edit it on Azure DevOps, or the owner sets actions.removals to notify or allow in the user config.',
   [LN_REMOVAL]: 'Ask the owner: they do it on Linear, or the owner sets actions.removals to notify or allow in the user config.',
-  [LN_BODY]: 'Ask the owner: they edit it on Linear, or the owner sets actions.removals to notify or allow in the user config.',
+  [LN_BODY]: 'Edit it with `cedarloom issue edit <KEY-n> --body-file <file>`, which reads the old text and logs what changes.',
   [JR_REMOVAL]: 'Ask the owner: they do it on Jira, or the owner sets actions.removals to notify or allow in the user config.',
   [JR_BODY]: 'Ask the owner: they edit it on Jira, or the owner sets actions.removals to notify or allow in the user config.',
   [AZ_UNREAD]: 'Give the values literally, without @file, $ or a backtick.',

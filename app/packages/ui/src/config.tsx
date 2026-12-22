@@ -1,5 +1,5 @@
 import './config.css';
-import type { Finding, JsonValue } from '@cedarloom/core';
+import type { JsonValue } from '@cedarloom/core';
 import { Box, Button, Code, Group, NativeSelect, Paper, Stack, Switch, Tabs, Text, TextInput } from '@mantine/core';
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
@@ -22,6 +22,7 @@ import { WithFindings } from './findings.tsx';
 import { Empty } from './listing.tsx';
 import { Failed, focused, Load } from './load.tsx';
 import { text } from './message.ts';
+import { Refused, useRequest } from './request.ts';
 import { useConfigClone } from './config-clone.ts';
 import { RowAction } from './row-action.tsx';
 import { configRowFix } from './row-actions.ts';
@@ -32,17 +33,6 @@ interface PendingWrite {
   value: JsonValue;
   command: string;
 }
-
-type RowStep =
-  | 'idle'
-  | { confirming: PendingWrite }
-  | 'sending'
-  | { sendingConfirm: PendingWrite }
-  | { saved: string; findings: Finding[]; focus: boolean }
-  | { failed: string };
-
-type BatchStep =
-  'idle' | 'confirming' | 'sending' | { saved: number; findings: Finding[] } | { failed: string; findings: Finding[] };
 
 // cedarloom config compare writes a fix as a command of one of these programs, else as what to do in words.
 const PROGRAMS = new Set(['agy', 'cedarloom', 'claude', 'codex', 'git', 'opencode']);
@@ -250,36 +240,38 @@ const RowDetails = ({ client, id, model }: { client: Api; id: string; model: Con
   );
 };
 
+// The write of one row, which throws its refusal and answers with its findings.
+const useRowRequest = (applyOne: ConfigWriter['applyOne']) =>
+  useRequest(async ({ write }: { write: PendingWrite; confirmed: boolean }) => {
+    const result = await applyOne(write.target, write.value);
+    if (!result.ok) throw new Refused(result.message);
+    return result.findings;
+  });
+
 // Manages single-row write, security confirmation, and focus restoration after Cancel.
-const useRowWrite = (
-  model: ConfigRowModel,
-  applyOne: (target: ConfigWriteTarget, value: JsonValue) => Promise<WriteResult>,
-) => {
-  const [step, setStep] = useState<RowStep>('idle');
+const useRowWrite = (model: ConfigRowModel, applyOne: ConfigWriter['applyOne']) => {
+  const [confirming, setConfirming] = useState<PendingWrite | null>(null);
   const switchRef = useRef<HTMLInputElement>(null);
   const refocus = useRef(false);
+  const writing = useRowRequest(applyOne);
 
   // Restore focus to a toggle switch after React commits disabled={false} on Cancel.
   useEffect(() => {
-    if (step === 'idle' && refocus.current) {
+    if (confirming === null && refocus.current) {
       refocus.current = false;
       switchRef.current?.focus();
     }
-  }, [step]);
+  }, [confirming]);
 
-  const send = async (write: PendingWrite, fromConfirm: boolean): Promise<void> => {
-    setStep(fromConfirm ? { sendingConfirm: write } : 'sending');
-    const result = await applyOne(write.target, write.value);
-    setStep(
-      result.ok
-        ? { saved: shown(write.value), findings: result.findings, focus: fromConfirm }
-        : { failed: result.message },
-    );
+  const send = async (write: PendingWrite, confirmed: boolean): Promise<void> => {
+    await writing.send({ write, confirmed });
+    setConfirming(null);
   };
 
   const submit = (write: PendingWrite, askFirst: boolean): void => {
     if (askFirst) {
-      setStep({ confirming: write });
+      writing.reset();
+      setConfirming(write);
       return;
     }
     void send(write, false);
@@ -296,11 +288,12 @@ const useRowWrite = (
 
   const cancel = (): void => {
     refocus.current = true;
-    setStep('idle');
+    setConfirming(null);
   };
 
   return {
-    step,
+    confirming,
+    writing,
     switchRef,
     requestInput,
     requestRecommended,
@@ -312,45 +305,46 @@ const useRowWrite = (
 // Confirmation, error, or saved line (with findings) below a Config row.
 const RowFeedback = ({
   settingKey,
-  step,
+  confirming,
+  writing,
   blocked,
   confirm,
   cancel,
 }: {
   settingKey: string;
-  step: RowStep;
+  confirming: PendingWrite | null;
+  writing: ReturnType<typeof useRowWrite>['writing'];
   blocked: boolean;
   confirm: (write: PendingWrite) => void;
   cancel: () => void;
 }): ReactNode => {
-  if (typeof step !== 'object') return null;
-  if ('confirming' in step || 'sendingConfirm' in step) {
-    const sending = 'sendingConfirm' in step;
-    const write = sending ? step.sendingConfirm : step.confirming;
+  const { sending, error, data, variables } = writing;
+  if (confirming !== null) {
     return (
       <RowConfirm
         settingKey={settingKey}
-        value={write.value}
-        command={write.command}
+        value={confirming.value}
+        command={confirming.command}
         sending={sending}
         blocked={blocked && !sending}
-        confirm={() => confirm(write)}
+        confirm={() => confirm(confirming)}
         cancel={cancel}
       />
     );
   }
-  if ('failed' in step) {
+  if (error !== null) {
     return (
       <Box mt="xs">
-        <Failed message={step.failed} focus />
+        <Failed message={error} focus />
       </Box>
     );
   }
+  if (data === undefined || variables === undefined) return null;
   return (
     <Box mt="xs">
-      <WithFindings findings={step.findings}>
-        <Text size="xs" c="dimmed" tabIndex={-1} ref={step.focus ? focused : undefined}>
-          {text('ui.config.saved', { key: settingKey, value: step.saved })}
+      <WithFindings findings={data}>
+        <Text size="xs" c="dimmed" tabIndex={-1} ref={variables.confirmed ? focused : undefined}>
+          {text('ui.config.saved', { key: settingKey, value: shown(variables.write.value) })}
         </Text>
       </WithFindings>
     </Box>
@@ -416,10 +410,12 @@ const ConfigRow = ({
   disabled: boolean;
   applyOne: (target: ConfigWriteTarget, value: JsonValue) => Promise<WriteResult>;
 }): ReactNode => {
-  const { step, switchRef, requestInput, requestRecommended, confirm, cancel } = useRowWrite(model, applyOne);
+  const { confirming, writing, switchRef, requestInput, requestRecommended, confirm, cancel } = useRowWrite(
+    model,
+    applyOne,
+  );
   const id = `config-${agent}-${model.row.key}`;
-  const busy =
-    disabled || step === 'sending' || (typeof step === 'object' && ('confirming' in step || 'sendingConfirm' in step));
+  const busy = disabled || writing.sending || confirming !== null;
 
   return (
     <div className="config-row" role="group" aria-labelledby={id}>
@@ -434,7 +430,14 @@ const ConfigRow = ({
           onRecommended={requestRecommended}
         />
       </div>
-      <RowFeedback settingKey={model.row.key} step={step} blocked={disabled} confirm={confirm} cancel={cancel} />
+      <RowFeedback
+        settingKey={model.row.key}
+        confirming={confirming}
+        writing={writing}
+        blocked={disabled}
+        confirm={confirm}
+        cancel={cancel}
+      />
     </div>
   );
 };
@@ -464,24 +467,27 @@ const SetAllList = ({ changes }: { changes: RecommendedChange[] }): ReactNode =>
 // Confirmation box, failure alert, or completion message (with findings) for Set all recommended.
 const BatchFeedback = ({
   tab,
-  batch,
+  confirming,
+  writing,
   blocked,
   confirm,
   cancel,
 }: {
   tab: AgentConfigTab;
-  batch: BatchStep;
+  confirming: boolean;
+  writing: ReturnType<typeof useBatchWrite>['writing'];
   blocked: boolean;
   confirm: () => void;
   cancel: () => void;
 }): ReactNode => {
-  if ((batch === 'confirming' || batch === 'sending') && tab.recommended.length > 0) {
+  const { sending, data } = writing;
+  if (confirming && tab.recommended.length > 0) {
     return (
       <ConfirmBox
         label={text('ui.config.set-all')}
         prompt={text('ui.config.set-all-ask', { agent: tab.agent, count: tab.recommended.length })}
-        sending={batch === 'sending'}
-        disabled={blocked && batch !== 'sending'}
+        sending={sending}
+        disabled={blocked && !sending}
         confirmLabel={text('ui.config.set-all-confirm', { count: tab.recommended.length })}
         onConfirm={confirm}
         onCancel={cancel}
@@ -490,54 +496,50 @@ const BatchFeedback = ({
       </ConfirmBox>
     );
   }
-  if (typeof batch === 'object' && 'failed' in batch) {
-    return (
-      <WithFindings findings={batch.findings}>
-        <Failed message={batch.failed} focus />
-      </WithFindings>
-    );
-  }
-  if (typeof batch === 'object' && 'saved' in batch) {
-    return (
-      <WithFindings findings={batch.findings}>
+  if (data === undefined) return null;
+  return (
+    <WithFindings findings={data.findings}>
+      {data.failed === null ? (
         <Text size="sm" c="dimmed" tabIndex={-1} ref={focused}>
-          {text('ui.config.set-all-done', { count: batch.saved, agent: tab.agent })}
+          {text('ui.config.set-all-done', { count: data.applied, agent: tab.agent })}
         </Text>
-      </WithFindings>
-    );
-  }
-  return null;
+      ) : (
+        <Failed message={data.failed.message} focus />
+      )}
+    </WithFindings>
+  );
 };
 
 // Manages batch Set all recommended confirmation, submission, and focus restoration after Cancel.
 const useBatchWrite = (recommended: RecommendedChange[], applyAll: ConfigWriter['applyAll']) => {
-  const [batch, setBatch] = useState<BatchStep>('idle');
+  const [confirming, setConfirming] = useState(false);
   const setAllRef = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
+  const writing = useRequest(() => applyAll(recommended));
 
   useEffect(() => {
-    if (batch === 'idle' && refocus.current) {
+    if (!confirming && refocus.current) {
       refocus.current = false;
       setAllRef.current?.focus();
     }
-  }, [batch]);
+  }, [confirming]);
 
   const confirm = async (): Promise<void> => {
-    setBatch('sending');
-    const result = await applyAll(recommended);
-    setBatch(
-      result.failed !== null
-        ? { failed: result.failed.message, findings: result.findings }
-        : { saved: result.applied, findings: result.findings },
-    );
+    await writing.send();
+    setConfirming(false);
+  };
+
+  const ask = (): void => {
+    writing.reset();
+    setConfirming(true);
   };
 
   const cancel = (): void => {
     refocus.current = true;
-    setBatch('idle');
+    setConfirming(false);
   };
 
-  return { batch, setAllRef, ask: () => setBatch('confirming'), confirm: () => void confirm(), cancel };
+  return { confirming, writing, setAllRef, ask, confirm: () => void confirm(), cancel };
 };
 
 const rowNeedsSchema = (model: ConfigRowModel): boolean =>
@@ -555,8 +557,8 @@ const AgentPanel = ({
   writer: ConfigWriter;
   schemaPending: boolean;
 }): ReactNode => {
-  const { batch, setAllRef, ask, confirm, cancel } = useBatchWrite(tab.recommended, writer.applyAll);
-  const busy = writer.writing || batch === 'confirming' || batch === 'sending';
+  const { confirming, writing, setAllRef, ask, confirm, cancel } = useBatchWrite(tab.recommended, writer.applyAll);
+  const busy = writer.writing || confirming || writing.sending;
   return (
     <Stack gap="sm" mt="md">
       <Group justify="space-between" align="center" wrap="wrap" gap="xs">
@@ -571,7 +573,8 @@ const AgentPanel = ({
       </Group>
       <BatchFeedback
         tab={tab}
-        batch={batch}
+        confirming={confirming}
+        writing={writing}
         blocked={writer.writing || schemaPending}
         confirm={confirm}
         cancel={cancel}

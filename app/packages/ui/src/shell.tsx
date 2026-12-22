@@ -54,7 +54,7 @@ import { usePaletteEntities } from './palette-entities.tsx';
 import { CountBadge } from './count-badge.tsx';
 import { reportMetrics } from './client-metrics.ts';
 import { ClientContext } from './client-context.ts';
-import { APP_REPO_URL, bugReportInfo, bugReportUrl, detectOs, releaseNotesUrl } from './github-page.ts';
+import { APP_REPO_URL, bugReportInfo, detectOs, issueUrl, releaseNotesUrl } from './github-page.ts';
 import { GitHubMark } from './github-mark.tsx';
 import { type Answer, dataOf, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
@@ -62,6 +62,7 @@ import type { components } from './openapi.d.ts';
 import { type Offer, type ScopeSearch, scopeOf, searchOf } from './repo-filter.ts';
 import { OfferContext, RepoFilter } from './repo-scope.tsx';
 import { ThemeSwitch, useThemeToggle } from './theme-switch.tsx';
+import { UsageSwitch } from './usage-shows.tsx';
 import { BrandMark } from './brand-mark.tsx';
 import { AccountsToolbar } from './accounts-slot.tsx';
 import { BoardToolbar } from './extension-slot.tsx';
@@ -475,7 +476,7 @@ const useFooterLinks = (watched: WatchedRepos): { version: string | null; notesU
   return {
     version: compat?.app ?? null,
     notesUrl: releaseNotesUrl(compat?.app),
-    bugUrl: bugReportUrl(bugReportInfo(compat, useWatcherState(watched))),
+    bugUrl: issueUrl(bugReportInfo(compat, useWatcherState(watched))),
   };
 };
 
@@ -570,7 +571,10 @@ const Sidebar = ({
               <>
                 {filter}
                 {nav(picked)}
-                <div className="drawer-footer">{links}</div>
+                <div className="drawer-footer">
+                  {links}
+                  <UsageSwitch />
+                </div>
               </>
             )}
             main={main}
@@ -582,6 +586,7 @@ const Sidebar = ({
           <div className="side-scroll">{nav()}</div>
           <div className="side-footer">
             {links}
+            <UsageSwitch />
             <ThemeSwitch className="theme" />
           </div>
         </>

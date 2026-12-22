@@ -1,9 +1,9 @@
-import { APP_ISSUES_URL, APP_RELEASES_URL, APP_REPO_URL } from '@cedarloom/core';
+import { APP_RELEASES_URL, APP_REPO_URL, type IssueInfo, issueUrl } from '@cedarloom/core';
 
 /** GitHub, where the watched repositories live. */
 export const GITHUB = 'https://github.com';
 
-export { APP_REPO_URL };
+export { APP_REPO_URL, issueUrl };
 
 /** The owner (organization or user) segment of `owner/repo`, or the whole name when no slash is present. */
 export const ownerOf = (repo: string): string => {
@@ -92,34 +92,14 @@ export const detectOs = (nav?: NavigatorLike | null): 'macOS' | 'Windows' | 'Lin
   return OS_RULES.find(([pattern]) => pattern.test(raw))?.[1] ?? 'unknown';
 };
 
-/** Information prefilled in a bug report: app version, CedarLoom version, OS and watcher state only. */
-export interface BugReportInfo {
-  app: string;
-  cli: string;
-  os: string;
-  watcher: string;
-}
-
 /** Builds safe bug-report fields from CLI compatibility, watcher state and OS without any private context. */
 export const bugReportInfo = (
   compat: { status: string; app: string; version: string | null } | null,
   watcher: string,
   os: string = detectOs(),
-): BugReportInfo => ({
+): IssueInfo => ({
   app: compat === null ? 'unknown' : compat.app,
   cli: compat === null || compat.status === 'unknown' ? 'unknown' : (compat.version ?? 'not installed'),
   os,
   watcher,
 });
-
-/** A bug report form of the app's repository, labeled app, with its version and environment fields prefilled; contains no paths, tokens, accounts or repo names. */
-export const bugReportUrl = ({ app, cli, os, watcher }: BugReportInfo): string => {
-  const environment = [`- App: ${app}`, `- CedarLoom: ${cli}`, `- OS: ${os}`, `- Watcher: ${watcher}`];
-  const params = new URLSearchParams({
-    template: 'bug.yml',
-    labels: 'app',
-    version: app,
-    environment: environment.join('\n'),
-  });
-  return `${APP_ISSUES_URL}/new?${params.toString()}`;
-};

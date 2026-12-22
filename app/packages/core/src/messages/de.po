@@ -77,7 +77,7 @@ msgstr "Diese Optionen können nicht zusammen verwendet werden: {flags}."
 
 #. js-lingui-explicit-id
 msgid "cli.internal"
-msgstr "CedarLoom wurde durch einen unerwarteten Fehler beendet. Bitte melden Sie ihn mit der Ausgabe oben."
+msgstr "CedarLoom wurde durch einen unerwarteten Fehler beendet. Bitte melden Sie ihn mit der Ausgabe oben: {url}"
 
 #. js-lingui-explicit-id
 msgid "command.missing"
@@ -93,7 +93,7 @@ msgstr "{command} hat eine Ausgabe geschrieben, die diese App nicht lesen kann. 
 
 #. js-lingui-explicit-id
 msgid "command.shape"
-msgstr "{command} hat {field} in einer Form geschrieben, die cedarloom-app {app} nicht lesen kann{version, select, null {} other {; installiert ist {program} {version}}}. {version, select, null {Aktualisieren Sie das ältere der beiden Programme und laden Sie diese Seite dann neu; sind beide aktuell, melden Sie es unter https://github.com/CedarLoom/cedarloom/issues.} other {{program, select, cedarloom {Es hat die Version dieser App; melden Sie es unter https://github.com/CedarLoom/cedarloom/issues.} other {Aktualisieren Sie das ältere der beiden Programme und laden Sie diese Seite dann neu; sind beide aktuell, melden Sie es unter https://github.com/CedarLoom/cedarloom/issues.}}}}"
+msgstr "{command} hat {field} in einer Form geschrieben, die cedarloom-app {app} nicht lesen kann{version, select, null {} other {; installiert ist {program} {version}}}. {version, select, null {Aktualisieren Sie das ältere der beiden Programme und laden Sie diese Seite dann neu.} other {{program, select, cedarloom {Es hat die Version dieser App, der Fehler liegt also bei CedarLoom; bitte melden Sie ihn.} other {Aktualisieren Sie das ältere der beiden Programme und laden Sie diese Seite dann neu.}}}}"
 
 #. js-lingui-explicit-id
 msgid "cli.mismatch"
@@ -285,7 +285,7 @@ msgstr "Der Job {job} für {at} wurde an seiner Nutzungsgrenze gestoppt."
 
 #. js-lingui-explicit-id
 msgid "attention.usage-near"
-msgstr "{agent}-Konto {account} hat {pct} % seiner {window, select, fiveHour {5-Stunden} other {7-Tage}}-Nutzung verbraucht, {over, select, true {an oder über} other {nahe}} seiner Linie von {line} %."
+msgstr "{agent}-Konto {account}: {pct} % {shows, select, left {frei} other {belegt}} im {window, select, fiveHour {5-Stunden} other {7-Tage}}-Fenster, {over, select, true {{shows, select, left {an oder unter} other {an oder über}}} other {nahe}} seiner Linie bei {line} % {shows, select, left {frei} other {belegt}}."
 
 #. js-lingui-explicit-id
 msgid "attention.watcher-restarted"

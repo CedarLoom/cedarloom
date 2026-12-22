@@ -11,16 +11,15 @@ import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { useConfigClone } from './config-clone.ts';
 import type { Api } from './api.ts';
-import { type Answer, Failed, focused, Load, type Received, refusalText } from './load.tsx';
+import { Failed, focused, Load, type Received } from './load.tsx';
 import { text } from './message.ts';
+import type { components } from './openapi.d.ts';
+import { accepted, useRequest } from './request.ts';
 import { type CandidateItem, CandidateList } from './role-candidates.tsx';
 import { ScopePick } from './scope-pick.tsx';
 import { Section } from './section.tsx';
 
 type Candidate = CandidateItem;
-type Step = 'idle' | 'sending' | { saved: ConfigScope; count: number } | { failed: string };
-type SetStep = (update: Step | ((now: Step) => Step)) => void;
-
 const sameCandidates = (left: readonly Candidate[], right: readonly Candidate[]): boolean =>
   left.length === right.length &&
   left.every(
@@ -30,13 +29,13 @@ const sameCandidates = (left: readonly Candidate[], right: readonly Candidate[])
       entry.effort === right[index]?.effort,
   );
 
-// Status message or refusal alert shown after a save attempt.
-const SaveStatus = ({ step, savedText }: { step: Step; savedText: (scope: ConfigScope) => string }): ReactNode => {
-  if (typeof step !== 'object') return null;
-  if ('failed' in step) return <Failed message={step.failed} focus />;
+// Status message or refusal alert shown after a save attempt, anew for each.
+const SaveStatus = ({ saving, saved }: { saving: AgentSave; saved: string }): ReactNode => {
+  if (saving.error !== null) return <Failed message={saving.error} focus />;
+  if (saving.data === undefined) return null;
   return (
-    <Text key={step.count} size="sm" role="status" tabIndex={-1} ref={focused}>
-      {savedText(step.saved)}
+    <Text key={saving.submittedAt} size="sm" role="status" tabIndex={-1} ref={focused}>
+      {saved}
     </Text>
   );
 };
@@ -78,35 +77,20 @@ const RoleCard = ({
   </Paper>
 );
 
-const nextSaved =
-  (scope: ConfigScope) =>
-  (now: Step): Step => ({ saved: scope, count: typeof now === 'object' && 'count' in now ? now.count + 1 : 1 });
-
-// Sends an agent config write, updates the cached agents read of the picked clone on success, and reports status.
-const useAgentSave = (scope: ConfigScope, setStep: SetStep) => {
+// Sends a role's candidates and updates the cached agents read of the picked clone, calling `onSaved` with it.
+const useAgentSave = (client: Api, onSaved: (data: AgentSetup) => void) => {
   const queries = useQueryClient();
   const { key, query } = useConfigClone('agents');
-  return async (
-    send: (query: { clone?: string }) => Promise<Answer<AgentSetup>>,
-    onSaved?: (data: AgentSetup) => void,
-  ) => {
-    setStep('sending');
-    try {
-      const { data, error, response } = await send(query);
-      if (data === undefined) {
-        setStep({ failed: refusalText(error) });
-        return;
-      }
-      onSaved?.(data);
-      setStep(nextSaved(scope));
-      await queries.cancelQueries({ queryKey: key });
-      queries.setQueryData<Received<AgentSetup>>(key, { answer: { data, response }, kept: null });
-    } catch (error) {
-      setStep({ failed: refusalText(undefined) });
-      throw error;
-    }
-  };
+  return useRequest(async (body: components['schemas']['AgentRoleEditInput']) => {
+    const answer = await client.POST('/api/agents/role', { params: { query }, body });
+    const data = accepted(answer);
+    onSaved(data);
+    await queries.cancelQueries({ queryKey: key });
+    queries.setQueryData<Received<AgentSetup>>(key, { answer: { data, response: answer.response }, kept: null });
+    return body.scope;
+  });
 };
+type AgentSave = ReturnType<typeof useAgentSave>;
 
 // Action buttons under a model role's candidate list: add agent, save and reset.
 const RoleActions = ({
@@ -180,8 +164,7 @@ const CommandReviewer = ({
 // Editable card for one model role (or one reviewer entry of `review`), writing through `POST /api/agents/role`.
 const RoleEditor = ({ client, setup, group, reviewCount, scope }: RoleEditorProps): ReactNode => {
   const [draft, setDraft] = useState<Candidate[]>(group.candidates);
-  const [step, setStep] = useState<Step>('idle');
-  const save = useAgentSave(scope, setStep);
+  const saving = useAgentSave(client, (data) => setDraft(updatedCandidates(data, group, normalizeCandidates(draft))));
   const title = roleTitle(group, reviewCount);
   const id = `agent-role-${group.role}${group.reviewer === null ? '' : `-${group.reviewer}`}`;
   if (group.command !== null)
@@ -190,11 +173,6 @@ const RoleEditor = ({ client, setup, group, reviewCount, scope }: RoleEditorProp
   const normalized = normalizeCandidates(draft);
   const dirty = !sameCandidates(normalized, group.candidates);
   const body = { role: group.role, reviewer: group.reviewer, scope, candidates: normalized };
-  const submit = () =>
-    void save(
-      (query) => client.POST('/api/agents/role', { params: { query }, body }),
-      (data) => setDraft(updatedCandidates(data, group, normalized)),
-    );
   return (
     <RoleCard id={id} title={title} layer={group.layer} hint={text('ui.agents.order-hint')}>
       <CandidateList
@@ -202,18 +180,18 @@ const RoleEditor = ({ client, setup, group, reviewCount, scope }: RoleEditorProp
         candidates={draft}
         agents={setup.agents}
         knownModels={setup.knownModels}
-        disabled={step === 'sending'}
+        disabled={saving.sending}
         onChange={setDraft}
       />
       <RoleActions
-        sending={step === 'sending'}
+        sending={saving.sending}
         dirty={dirty}
         canSave={dirty && candidatesValid(normalized) && scopeIssue === null}
         add={() => setDraft((list) => addCandidate(list, setup.agents, setup.knownModels))}
-        save={submit}
+        save={() => void saving.send(body)}
         reset={() => {
           setDraft(group.candidates);
-          setStep('idle');
+          saving.reset();
         }}
       />
       {scopeIssue !== null && (
@@ -221,10 +199,7 @@ const RoleEditor = ({ client, setup, group, reviewCount, scope }: RoleEditorProp
           {text(scopeIssue.code, scopeIssue.params)}
         </Text>
       )}
-      <SaveStatus
-        step={step}
-        savedText={(savedScope) => text('ui.agents.role-saved', { role: title, scope: savedScope })}
-      />
+      <SaveStatus saving={saving} saved={text('ui.agents.role-saved', { role: title, scope: saving.data ?? scope })} />
     </RoleCard>
   );
 };

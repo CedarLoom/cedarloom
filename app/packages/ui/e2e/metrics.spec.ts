@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
-import { target, viewWith, accessibleInBoth, inBothSchemes, expectTips, flow } from './fixtures.ts';
+import { target, viewWith, accessibleInBoth, expectTips, flow } from './fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -51,7 +51,7 @@ test('the Metrics view shows the flow tiles and charts of a window, and the refu
     '2026-12-01010010',
     '2026-11-30101000',
   ]);
-  await inBothSchemes(page, 'metrics');
+  await accessibleInBoth(page);
   await panel.getByLabel('Window').selectOption({ label: 'Last 30 days' });
   await expect(panel.getByRole('alert')).toHaveText(
     'cedarloom measures --json --since 30d stopped with exit code 1. Run it in a terminal to see why.Try again',

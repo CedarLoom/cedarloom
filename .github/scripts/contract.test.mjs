@@ -73,6 +73,8 @@ writeFileSync(join(watcher, 'tasks.jsonl'), jsonl([
   claimed(1, ago(20)), ended(1, 'b1', ago(20), ago(19), null), merged(1, 10, ago(19), ago(18)),
   claimed(2, ago(12)), ended(2, 'b2', ago(12), ago(11), 'failed'),
   claimed(3, ago(2)),
+  // An ended event of the first task records, without the fields added since.
+  { event: 'ended', at: ago(22), repo: REPO, issue: 4, pr: null, job: 'b4', kind: 'build', start: ago(23), outcome: 'failed', tokens: null },
 ]));
 writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([{ job: 'b3', sessionProvider: 'plain', flow: { run: 'b3', step: 'build', occurrence: 1 }, repo: REPO, issue: 3, branch: 'feat/3-widget', started: ago(2), agent: 'claude', model: 'm', effort: 'high', worktree: join(home, 'widget-3') }]));
 // The user's default bench suite, one task of the clone's repository, which bench run --dry-run plans.
@@ -195,6 +197,12 @@ const DOCUMENTS = [
   // Last: it deletes the trigger the documents above read.
   ['triggers-remove', () => ['triggers', 'remove', 'nightly', '--scope', 'user', '--json']],
 ];
+
+// The app's tests and its fake CLI read their settings from this copy of the schema.
+test("contract: the app's config-schema.json fixture is what config schema --json prints", () => {
+  const fixture = new URL('../../app/packages/use-cases/src/fixtures/config-schema.json', import.meta.url);
+  assert.deepEqual(JSON.parse(readFileSync(fixture, 'utf8')), JSON.parse(cli('config', 'schema', '--json').stdout));
+});
 
 test('contract: every schema in cli/contract/ has a document checked here', () => {
   const schemas = readdirSync(CONTRACT).filter((f) => f.endsWith('.schema.json')).map((f) => f.slice(0, -'.schema.json'.length));

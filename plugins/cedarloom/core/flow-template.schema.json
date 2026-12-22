@@ -233,7 +233,7 @@
         },
         "outcome": {
           "type": "string",
-          "enum": ["done", "merged", "stopped", "failed", "escalated", "proposals-only", "refine"]
+          "enum": ["done", "merged", "stopped", "failed", "escalated", "proposals-only", "not-ready"]
         }
       }
     },

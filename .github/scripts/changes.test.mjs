@@ -20,7 +20,8 @@ test('changes: a pull request runs the jobs its files reach', () => {
   assert.deepEqual(decide('pull_request', ['.github/workflows/ci.yml']), all);
 });
 
-test('changes: the merge queue always runs cli and srt, the weekly run every job but macos', () => {
+test('changes: the merge queue always runs cli and srt and never macos, the weekly run every job but macos', () => {
   assert.deepEqual(decide('merge_group', ['CONTRIBUTING.md']), { ...none, cli: true, srt: true });
+  assert.deepEqual(decide('merge_group', ['.github/workflows/ci.yml']), { ...all, macos: false });
   assert.deepEqual(decide('schedule', []), { ...all, macos: false });
 });

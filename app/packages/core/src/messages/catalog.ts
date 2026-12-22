@@ -116,7 +116,7 @@ export interface MessagePlaceholders {
   'attention.poll-stale': 'limit' | 'minutes';
   'attention.pull-needs-owner': 'pull' | 'reason';
   'attention.task-gave-up': 'outcome' | 'task';
-  'attention.usage-near': 'account' | 'agent' | 'line' | 'over' | 'pct' | 'window';
+  'attention.usage-near': 'account' | 'agent' | 'line' | 'over' | 'pct' | 'shows' | 'window';
   'attention.verdict': 'complete' | 'problems' | 'waiting';
   'attention.watcher-restarted': 'cause' | 'count';
   'attention.watcher-stopped': never;
@@ -127,7 +127,7 @@ export interface MessagePlaceholders {
   'bench.unreadable': 'line' | 'path';
   'cli.bad-value': 'flag' | 'value';
   'cli.flag-conflict': 'flags';
-  'cli.internal': never;
+  'cli.internal': 'url';
   'cli.mismatch': 'app' | 'version';
   'cli.missing-argument': 'argument' | 'command';
   'cli.surplus-argument': 'argument' | 'command';

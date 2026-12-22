@@ -1,14 +1,16 @@
 import './extension-actions.css';
 import type { JsonValue, SettingField } from '@cedarloom/core';
-import { Button, Checkbox, Code, Group, Modal, Notification, Paper, Portal, Stack, Text } from '@mantine/core';
+import { Button, Checkbox, Code, Group, Menu, Modal, Notification, Paper, Portal, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { type Sent, SentAnswer, useSent } from './action.tsx';
+import { ChevronDown } from 'lucide-react';
+import { type ReactNode, type Ref, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
 import { ConfirmBox } from './confirm-box.tsx';
 import { extensionField } from './extension-field.ts';
 import { RunLines, RunReply, useExtensionRun } from './extension-run.tsx';
 import { text } from './message.ts';
+import { accepted, useRequest } from './request.ts';
 import type { components } from './openapi.d.ts';
 import { type FieldDraft, SettingControl } from './setting-control.tsx';
 import { currentDraftValue, initialDraft } from './settings-form.tsx';
@@ -76,13 +78,7 @@ const ActionInput = ({
 }): ReactNode => (
   <>
     {input.field && input.draft ? (
-      <SettingControl
-        field={input.field}
-        draft={input.draft}
-        knownModels={{}}
-        disabled={disabled}
-        onChange={input.edit}
-      />
+      <SettingControl field={input.field} draft={input.draft} disabled={disabled} onChange={input.edit} />
     ) : (
       row !== undefined && <Text size="sm">{action.description}</Text>
     )}
@@ -156,18 +152,27 @@ const ranStack = (): HTMLElement => {
 
 // A granted action's answer, above the page so a toolbar or card keeps its height: `Ran <action>` and its output, or its
 // refusal without that title, until closed. The answers of several actions stack in one place (ranStack), newest at the bottom.
-const RanToast = ({ action, sent, onClose }: { action: string; sent: Sent; onClose: () => void }): ReactNode =>
-  sent !== null &&
-  sent !== 'sending' && (
+const RanToast = ({
+  action,
+  shown,
+  failed,
+  onClose,
+}: {
+  action: string;
+  shown: string | undefined;
+  failed: string | null;
+  onClose: () => void;
+}): ReactNode =>
+  (shown !== undefined || failed !== null) && (
     <Portal target={ranStack()}>
       <div className="extension-ran">
         <Notification
           role="status"
-          {...('failed' in sent ? { color: 'red' } : { title: text('ui.extension.ran', { action }) })}
+          {...(failed === null ? { title: text('ui.extension.ran', { action }) } : { color: 'red' })}
           closeButtonProps={{ 'aria-label': text('ui.extension.close') }}
           onClose={onClose}
         >
-          <SentAnswer sent={sent} />
+          <SentAnswer shown={shown} failed={failed} />
         </Notification>
       </div>
     </Portal>
@@ -256,9 +261,8 @@ const useRun = ({
   row: Key | undefined;
   done: () => void;
 }) => {
-  const { sent, send } = useSent();
   const queries = useQueryClient();
-  const run = async (input: JsonValue | undefined, how: How): Promise<void> => {
+  const running = useRequest(async ({ input, how }: { input: JsonValue | undefined; how: How }) => {
     const params = { path: { id, action } };
     const body = {
       ...(how === 'granted' ? {} : { confirm: true as const }),
@@ -266,10 +270,10 @@ const useRun = ({
       ...(row === undefined ? {} : { row }),
       ...(input === undefined ? {} : { input }),
     };
-    const answered = await send(
-      () => client.POST('/api/extensions/{id}/actions/{action}', { params, body }),
-      ({ output }) => output,
-    );
+    return accepted(await client.POST('/api/extensions/{id}/actions/{action}', { params, body })).output;
+  });
+  const run = async (input: JsonValue | undefined, how: How): Promise<void> => {
+    const answered = await running.send({ input, how });
     // A grant changes the list; a granted run refused, as after a revoke in a terminal, reads it again so the button asks.
     if (how === 'remember' || (how === 'granted' && !answered))
       await queries.invalidateQueries({ queryKey: ['extensions'], exact: true });
@@ -277,22 +281,24 @@ const useRun = ({
     done();
     await queries.invalidateQueries({ queryKey: refresh });
   };
-  return { sent, run };
+  return { running, run };
 };
 
 // A granted action's run on a click, which sends no confirmation, and its toast; `start` is undefined where the action is
 // not granted. It lives beside the confirmation, so the list reading the grant after a first Run unmounts neither.
 const useGranted = ({ client, id, refresh, action, row }: ActionProps) => {
   const [shown, setShown] = useState(false);
-  const { sent, run } = useRun({ client, id, refresh, action: action.name, row, done: () => undefined });
+  const { running, run } = useRun({ client, id, refresh, action: action.name, row, done: () => undefined });
   const start = (): void => {
     setShown(true);
     void run(undefined, 'granted');
   };
   return {
     start: runsAtOnce(action) ? start : undefined,
-    sending: sent === 'sending',
-    toast: shown && <RanToast action={action.name} sent={sent} onClose={() => setShown(false)} />,
+    sending: running.sending,
+    toast: shown && (
+      <RanToast action={action.name} shown={running.data} failed={running.error} onClose={() => setShown(false)} />
+    ),
   };
 };
 
@@ -302,7 +308,7 @@ const ExtensionAction = ({ client, id, refresh, action, row }: ActionProps) => {
   const [asking, setAsking] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const named = { id, action: action.name, row: String(row) };
-  const { sent, run } = useRun({ client, id, refresh, action: action.name, row, done: () => setAsking(false) });
+  const { running, run } = useRun({ client, id, refresh, action: action.name, row, done: () => setAsking(false) });
   const granted = useGranted({ client, id, refresh, action, row });
   const cancel = (): void => {
     setAsking(false);
@@ -334,14 +340,14 @@ const ExtensionAction = ({ client, id, refresh, action, row }: ActionProps) => {
             row={row}
             named={named}
             offerGrant
-            sending={sent === 'sending'}
+            sending={running.sending}
             onRun={(input, remember) => void run(input, remember ? 'remember' : 'confirm')}
             onCancel={cancel}
           />
         ) : (
           <LongActionAsk {...{ client, id, refresh, action, row }} named={named} onCancel={cancel} />
         ))}
-      <SentAnswer sent={sent} focus />
+      <SentAnswer shown={running.data} failed={running.error} focus />
       {granted.toast}
     </Stack>
   );
@@ -425,8 +431,8 @@ const DialogBody = ({
   onBusy,
 }: DialogProps & { close: () => void; onBusy: (busy: boolean) => void }) => {
   const named = { id, action: action.name, row: row === undefined ? '' : String(row) };
-  const { sent, run } = useRun({ client, id, refresh, action: action.name, row, done: () => undefined });
-  const answered = sent !== null && sent !== 'sending' && 'shown' in sent;
+  const { running, run } = useRun({ client, id, refresh, action: action.name, row, done: () => undefined });
+  const answered = running.data !== undefined;
   if (action.timeout !== undefined)
     return (
       <Stack gap="md">
@@ -444,7 +450,7 @@ const DialogBody = ({
           named={named}
           initial={initial}
           offerGrant={offerGrant}
-          sending={sent === 'sending'}
+          sending={running.sending}
           onRun={(input, remember) => {
             onBusy(true);
             void run(input, remember ? 'remember' : 'confirm').finally(() => onBusy(false));
@@ -452,7 +458,7 @@ const DialogBody = ({
           onCancel={close}
         />
       )}
-      <SentAnswer sent={sent} focus />
+      <SentAnswer shown={running.data} failed={running.error} focus />
     </Stack>
   );
 };
@@ -483,40 +489,121 @@ export const ActionDialog = ({
   );
 };
 
+/** An action's name as words in sentence case, as a manifest has no label: `add-key` reads `Add key`. */
+export const actionLabel = (name: string): string => {
+  const words = name.replaceAll('-', ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+// What a button or menu entry does: `start` runs a granted action at once and else opens its confirmation; `parts` holds
+// that dialog and the toast, so it stays mounted while a menu closes.
+const useDialogAction = ({ client, id, refresh, action }: Omit<ActionProps, 'row'>) => {
+  const [open, setOpen] = useState(false);
+  const granted = useGranted({ client, id, refresh, action });
+  return {
+    start: granted.start ?? (() => setOpen(true)),
+    sending: granted.sending,
+    parts: (
+      <>
+        {granted.toast}
+        <ActionDialog
+          client={client}
+          id={id}
+          refresh={refresh}
+          action={action}
+          offerGrant
+          opened={open}
+          onClose={() => setOpen(false)}
+        />
+      </>
+    ),
+  };
+};
+
 /**
  * An action as a toolbar or card button, labeled with its name or `label`, whose confirmation opens in a dialog, or which runs
  * at once where it is granted, with its answer in a toast.
  */
 export const ExtensionDialogAction = ({
-  client,
-  id,
-  refresh,
-  action,
   label,
+  ...props
 }: Omit<ActionProps, 'row'> & { label?: string }): ReactNode => {
-  const [open, setOpen] = useState(false);
-  const granted = useGranted({ client, id, refresh, action });
+  const { start, sending, parts } = useDialogAction(props);
   return (
     <>
-      <Button
-        variant="default"
-        size="xs"
-        title={action.description}
-        loading={granted.sending}
-        onClick={granted.start ?? (() => setOpen(true))}
-      >
-        {label ?? action.name}
+      <Button variant="default" size="xs" title={props.action.description} loading={sending} onClick={start}>
+        {label ?? props.action.name}
       </Button>
-      {granted.toast}
-      <ActionDialog
-        client={client}
-        id={id}
-        refresh={refresh}
-        action={action}
-        offerGrant
-        opened={open}
-        onClose={() => setOpen(false)}
-      />
+      {parts}
+    </>
+  );
+};
+
+type MenuHost = { start: () => void };
+
+// One menu entry's dialog and toast, outside the dropdown; the menu starts it and learns whether it is running.
+const MenuAction = ({
+  ref,
+  onSending,
+  ...props
+}: Omit<ActionProps, 'row'> & {
+  ref: Ref<MenuHost>;
+  onSending: (name: string, sending: boolean) => void;
+}): ReactNode => {
+  const { start, sending, parts } = useDialogAction(props);
+  useImperativeHandle(ref, () => ({ start }));
+  useEffect(() => {
+    if (sending) onSending(props.action.name, true);
+    return () => onSending(props.action.name, false);
+  }, [sending, onSending, props.action.name]);
+  return parts;
+};
+
+/** Several of an extension's actions behind one menu button, each running as its own button would. */
+export const ExtensionActionMenu = ({
+  actions,
+  ...props
+}: Omit<ActionProps, 'row' | 'action'> & { actions: readonly Action[] }): ReactNode => {
+  const hosts = useRef(new Map<string, MenuHost | null>());
+  const [running, setRunning] = useState<readonly string[]>([]);
+  const onSending = useCallback(
+    (name: string, sending: boolean) =>
+      setRunning((now) => (sending ? [...now, name] : now.filter((one) => one !== name))),
+    [],
+  );
+  return (
+    <>
+      <Menu position="bottom-end" withinPortal>
+        <Menu.Target>
+          <Button
+            variant="default"
+            size="xs"
+            loading={running.length > 0}
+            rightSection={<ChevronDown size={14} aria-hidden />}
+          >
+            {text('ui.extension.actions-of', { id: props.id })}
+          </Button>
+        </Menu.Target>
+        <Menu.Dropdown>
+          {actions.map((action) => (
+            <Menu.Item key={action.name} onClick={() => hosts.current.get(action.name)?.start()}>
+              <Text size="sm">{actionLabel(action.name)}</Text>
+              <Text size="xs" c="dimmed" maw={280}>
+                {action.description}
+              </Text>
+            </Menu.Item>
+          ))}
+        </Menu.Dropdown>
+      </Menu>
+      {actions.map((action) => (
+        <MenuAction
+          key={action.name}
+          {...props}
+          action={action}
+          ref={(host) => void hosts.current.set(action.name, host)}
+          onSending={onSending}
+        />
+      ))}
     </>
   );
 };

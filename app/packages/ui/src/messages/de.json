@@ -2,13 +2,14 @@
   "messages": {
     "ui.accounts.group": [["name"], " (", ["count"], ")"],
     "ui.accounts.legend": [
-      "Der Strich auf jedem Balken markiert seine Grenze: Ab dort startet keine neue Arbeit in diesem Fenster, laufende Arbeit geht bis 100 % weiter. Zeige auf einen Balken oder fokussiere ihn für seine Grenze."
+      "Der Strich auf jedem Balken markiert seine Grenze: Ab dort startet keine neue Arbeit in diesem Fenster, laufende Arbeit geht bis ",
+      ["end"],
+      " weiter. Zeige auf einen Balken oder fokussiere ihn für seine Grenze."
     ],
     "ui.accounts.limit-line": [
       ["window", "select", { "fiveHour": ["5 Stunden"], "other": ["7 Tage"] }],
       ": neue Arbeit stoppt bei ",
-      ["line"],
-      " %"
+      ["line"]
     ],
     "ui.accounts.limits": ["Grenzen"],
     "ui.accounts.limits-of": ["Grenzen von ", ["id"]],
@@ -17,7 +18,7 @@
         "from",
         "select",
         {
-          "account": ["cswap legt die Linien jedes Kontos fest."],
+          "account": ["Der Kontenanbieter legt die Linien jedes Kontos fest."],
           "user": ["Die Linien stammen aus usage.lines Ihrer Benutzerkonfiguration."],
           "other": ["Standardlinien: usage.lines in Ihrer Benutzerkonfiguration ändert sie."]
         }
@@ -661,7 +662,7 @@
     "ui.choices.since": [
       ["since", "select", { "24h": ["Letzte 24 Stunden"], "7d": ["Letzte 7 Tage"], "other": ["Letzte 30 Tage"] }]
     ],
-    "ui.cli.report": ["Problem melden"],
+    "ui.cli.report": ["Dieses Problem melden"],
     "ui.cli.restart-failed": ["CedarLoom kam nicht zurück. Starten Sie es in einem Terminal mit: ", ["step"]],
     "ui.cli.restart-manual": [
       "Diese App läuft aus ",
@@ -767,8 +768,8 @@
           "level": ["Stufe"],
           "line": ["Zeile"],
           "repeats": ["Anzahl"],
-          "five_hour": ["5-Stunden-Nutzung"],
-          "seven_day": ["7-Tage-Nutzung"],
+          "five_hour": ["5-Stunden-Fenster"],
+          "seven_day": ["7-Tage-Fenster"],
           "sessions": ["Sitzungen"],
           "name": ["Name"],
           "calls": ["Aufrufe"],
@@ -1069,6 +1070,7 @@
     ],
     "ui.empty": ["Keine."],
     "ui.extension.actions": ["Aktionen"],
+    "ui.extension.actions-of": ["Aktionen von ", ["id"]],
     "ui.extension.ask": [
       "Die Aktion ",
       ["action"],
@@ -2866,6 +2868,7 @@
     "ui.settings.map-remove": [["entry"], " aus ", ["key"], " entfernen"],
     "ui.settings.map-value": ["Wert von ", ["entry"], " in ", ["key"]],
     "ui.settings.model": ["Ruft ein Modell auf"],
+    "ui.settings.models-link": ["Modelle im Tab „Agenten“ bearbeiten"],
     "ui.settings.no-matches": ["Keine Einstellungen passen zum aktuellen Filter."],
     "ui.settings.none": ["Nicht gesetzt"],
     "ui.settings.part-description": [
@@ -2903,11 +2906,6 @@
     ],
     "ui.settings.remove": ["Entfernen"],
     "ui.settings.resolved": ["Ergibt: ", ["value"], "."],
-    "ui.settings.role-grade": ["Stufe für ", ["key"]],
-    "ui.settings.role-mode": ["Modus für ", ["key"]],
-    "ui.settings.role-mode-option": [
-      ["mode", "select", { "unset": ["Nicht gesetzt"], "grade": ["Stufe"], "other": ["Eigene Kandidaten"] }]
-    ],
     "ui.settings.save": ["Speichern"],
     "ui.settings.saved": [
       [
@@ -2930,9 +2928,6 @@
           "other": ["Schreibt in die cedarloom.json des Repositorys."]
         }
       ]
-    ],
-    "ui.settings.scope-short": [
-      ["scope", "select", { "user": ["Benutzer"], "owner": ["Organisation"], "local": ["Lokal"], "other": ["Projekt"] }]
     ],
     "ui.settings.scopes": ["Die Konfiguration, die angezeigt und geändert wird"],
     "ui.settings.search": ["Einstellungen suchen"],
@@ -3264,7 +3259,7 @@
       ]
     ],
     "ui.top.start": ["Starten"],
-    "ui.top.usage": [["name"], " 5 h ", ["five"], " % · 7 T ", ["week"], " %"],
+    "ui.top.usage": [["name"], " 5 h ", ["five"], " · 7 T ", ["week"]],
     "ui.top.watcher": [
       [
         "light",
@@ -3505,17 +3500,21 @@
         { "calls": ["Meiste Aufrufe zuerst"], "tokens": ["Meiste Tokens zuerst"], "other": [["sort"]] }
       ]
     ],
-    "ui.usage.chart": ["5-Stunden-Nutzung, letzte 24 Stunden"],
+    "ui.usage.chart": [
+      "5-Stunden-Fenster, Prozent ",
+      ["shows", "select", { "left": ["frei"], "other": ["belegt"] }],
+      ", letzte 24 Stunden"
+    ],
     "ui.usage.intro": [
       "Aus cedarloom report: was Ihre Agenten im Zeitraum getan haben, über Claude Code, Codex und Antigravity. Angehaltene Starts und Pannen nennen kein Repository, daher lässt der Filter sie ganz. Das erste Lesen dauert eine Minute oder länger."
     ],
-    "ui.usage.line": ["Linie ", ["line"], " %"],
+    "ui.usage.line": ["Linie bei ", ["line"]],
     "ui.usage.meter": [
       ["agent"],
       "-Konto ",
       ["account"],
       ": ",
-      ["window", "select", { "fiveHour": ["5-Stunden-Nutzung"], "other": ["7-Tage-Nutzung"] }]
+      ["window", "select", { "fiveHour": ["5-Stunden-Fenster"], "other": ["7-Tage-Fenster"] }]
     ],
     "ui.usage.no-repo": ["Kein Repository"],
     "ui.usage.none": ["Der Watcher hat noch keine Nutzung gelesen."],
@@ -3539,15 +3538,20 @@
       ]
     ],
     "ui.usage.series": [["agent"], "-Konto ", ["account"]],
+    "ui.usage.share": [["shows", "select", { "left": [["pct"], " % frei"], "other": [["pct"], " % belegt"] }]],
+    "ui.usage.shows": [["shows", "select", { "left": ["% frei"], "other": ["% belegt"] }]],
     "ui.usage.since": [
       "Das Diagramm enthält die Messwerte, die diese App gelesen hat, während Home oder Health offen war."
     ],
-    "ui.usage.stop": ["Neue Arbeit stoppt bei ", ["line"], " %"],
+    "ui.usage.stop": ["Neue Arbeit stoppt bei ", ["line"]],
     "ui.usage.stop-tip": [
       "Ab ",
       ["line"],
-      " % startet der Watcher keine neue Arbeit, die dieses Fenster nutzt. Laufende Arbeit geht bis zum Limit bei 100 % weiter."
+      " startet der Watcher keine neue Arbeit, die dieses Fenster nutzt. Laufende Arbeit geht bis zum Limit bei ",
+      ["end"],
+      " weiter."
     ],
+    "ui.usage.switch": ["Nutzung anzeigen als"],
     "ui.usage.tag": [["tag", "select", { "active": ["Aktiv"], "other": ["An der Linie"] }]],
     "ui.usage.tile": [
       [
@@ -3565,7 +3569,8 @@
       ]
     ],
     "ui.usage.title": ["Nutzung gegen die Linien"],
-    "ui.usage.value": [["pct"], " %, neue Arbeit stoppt bei ", ["line"], " %"],
+    "ui.usage.unknown": ["unbekannt"],
+    "ui.usage.value": [["use"], ", neue Arbeit stoppt bei ", ["line"]],
     "ui.usage.window": [["window", "select", { "fiveHour": ["5 h"], "other": ["7 T"] }]],
     "ui.view": [
       [

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { reasonOf } from '../watcher/starts.mts';
+import { quick } from './quick.mjs';
 import { closing, fixesAfter, fold, medians, modelMismatch, reverts, score, scoreParts, tokenParts, tokensOf, waits } from '../watcher/tasks.mts';
 
 const SCRIPT = fileURLToPath(new URL('../watcher/tasks.mts', import.meta.url));
@@ -34,7 +35,7 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
   const events = [
     { event: 'queued', at: t('09:00'), repo: 'o/r', issue: 5, pr: null },
     { event: 'claimed', at: t('10:00'), repo: 'o/r', issue: 5, pr: null },
-    { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 5, pr: 9, job: 'b1', kind: 'build', start: t('10:00'), outcome: null, sessionProvider: 'plain', agent: null, effort: null, tokens },
+    { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 5, pr: 9, job: 'b1', kind: 'build', start: t('10:00'), outcome: null, tokens },
     { event: 'ended', at: t('13:00'), repo: 'o/r', issue: null, pr: 9, job: 'f1', kind: 'follow-up', start: t('12:30'), outcome: null, sessionProvider: 'plain', agent: 'codex', effort: null, tokens: 'unreadable' },
     closed,
     // Issue 6's pull request closed unmerged, then a new claim's worker failed: that attempt decides.
@@ -71,8 +72,8 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
     },
     counts: { ciRed: 1, ciGreen: 1, findings: { blocking: 1, important: 1, minor: 1 }, followUps: 1, conflicts: 0, questions: 1 },
     jobs: [
-      { job: 'b1', kind: 'build', start: t('10:00'), end: t('11:00'), outcome: null, sessionProvider: 'plain', agent: null, effort: null, version: null, tokens, reason: null, waits: null, ownerWaits: [], roundGate: null },
-      { job: 'f1', kind: 'follow-up', start: t('12:30'), end: t('13:00'), outcome: null, sessionProvider: 'plain', agent: 'codex', effort: null, version: null, tokens: null, reason: null, waits: null, ownerWaits: [], roundGate: null },
+      { job: 'b1', kind: 'build', start: t('10:00'), end: t('11:00'), outcome: null, sessionProvider: null, agent: null, model: null, effort: null, version: null, tokens, calls: null, reason: null, waits: null, ownerWaits: [], roundGate: null },
+      { job: 'f1', kind: 'follow-up', start: t('12:30'), end: t('13:00'), outcome: null, sessionProvider: 'plain', agent: 'codex', model: null, effort: null, version: null, tokens: null, calls: null, reason: null, waits: null, ownerWaits: [], roundGate: null },
     ],
     // Merged 40, first CI red 0 of 10, one round 6.67 of 10, three owner touches 0 of 10, 2.5 hours to merge 9.38 of 10 (from the
     // claim, less 60 minutes on the owner and 30 in CI); the follow-up's tokens and both jobs' calls unknown, so tokens and efficiency
@@ -194,6 +195,9 @@ test('tasks: modelMismatch: main-session rows on another model than the pin set 
   const row = (model, subagent = false, reviewer = false) => ({ agent: 'claude', model, account: null, subagent, reviewer, input_tokens: 1, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 });
   assert.equal(modelMismatch('opus', [row('claude-opus-5-5'), row('claude-haiku-5-5', true), row('gpt-x', false, true)]), false);
   assert.equal(modelMismatch('claude-opus-5-5[1m]', [row('claude-opus-5-5')]), false);
+  assert.equal(modelMismatch('opus[a][1m]', [row('opus')]), true);
+  assert.equal(modelMismatch('opus[a][1m]', [row('opus[a]')]), false);
+  assert.equal(quick(() => modelMismatch('['.repeat(200_000), [row('opus')])), true);
   assert.equal(modelMismatch('opus', [row('claude-opus-5-5'), row('claude-sonnet-5-5')]), true);
   assert.equal(modelMismatch('gpt-x', [row('gpt-y')]), true);
   // An Antigravity subagent runs as a session of its own, on its own model.

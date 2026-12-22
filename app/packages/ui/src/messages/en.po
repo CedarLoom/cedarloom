@@ -113,7 +113,7 @@ msgstr "CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Check} status {Status} run {Run} action {Action} started {Started} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} variant {Variant} version {CedarLoom version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens per solved task} per_run {Tokens per run} wall {Wall time per run} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} solve_rate {Solve rate} interval {95% interval} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Issue} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour use} seven_day {7-day use} sessions {Sessions} name {Name} calls {Calls} errors {Errors} last_used {Last use} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} age {Age} part {Part} error_rate {Error rate} date {Date} owner_pulls {For you} ready_pulls {Ready to merge} open_issues {Open issues} ready_issues {Ready issues} main {Checks on main} release {Last release} tokens_7d {Tokens, 7 days} links {Open} step {Step} duration {Duration} reviewer {Reviewer} verdict {Verdict} freshness {Freshness} findings {Findings} size {Size} head {Head} bot {Review bot} threads {Threads} addressed {Addressed} actor {Actor} pick {Select} template {Template} failure_rate {Failure rate} average {Average run time} latest_merged {Latest merged pull request} clone {Clone} other {{column}}}"
+msgstr "{column, select, check {Check} status {Status} run {Run} action {Action} started {Started} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} variant {Variant} version {CedarLoom version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens per solved task} per_run {Tokens per run} wall {Wall time per run} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} solve_rate {Solve rate} interval {95% interval} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Issue} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour window} seven_day {7-day window} sessions {Sessions} name {Name} calls {Calls} errors {Errors} last_used {Last use} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} age {Age} part {Part} error_rate {Error rate} date {Date} owner_pulls {For you} ready_pulls {Ready to merge} open_issues {Open issues} ready_issues {Ready issues} main {Checks on main} release {Last release} tokens_7d {Tokens, 7 days} links {Open} step {Step} duration {Duration} reviewer {Reviewer} verdict {Verdict} freshness {Freshness} findings {Findings} size {Size} head {Head} bot {Review bot} threads {Threads} addressed {Addressed} actor {Actor} pick {Select} template {Template} failure_rate {Failure rate} average {Average run time} latest_merged {Latest merged pull request} clone {Clone} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.unreachable"
@@ -637,7 +637,7 @@ msgstr "{reader, select, opencode {OpenCode's API keys have no usage windows to 
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.lines"
-msgstr "{from, select, account {cswap sets each account's lines.} user {The lines come from usage.lines in your user config.} other {Default lines: usage.lines in your user config changes them.}}"
+msgstr "{from, select, account {The accounts provider sets each account's lines.} user {The lines come from usage.lines in your user config.} other {Default lines: usage.lines in your user config changes them.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.group"
@@ -645,11 +645,11 @@ msgstr "{name} ({count})"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.stop"
-msgstr "New work stops at {line}%"
+msgstr "New work stops at {line}"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.stop-tip"
-msgstr "From {line}%, the watcher starts no new work that uses this window. Work already running goes on until the limit at 100%."
+msgstr "From {line}, the watcher starts no new work that uses this window. Work already running goes on until the limit at {end}."
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.unknown"
@@ -665,7 +665,7 @@ msgstr "{state, select, active {Active} off {Off} other {Ready}}"
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.legend"
-msgstr "The tick on each bar marks its line: from there, no new work starts on that window, and work already running goes on until 100%. Hover over or focus a bar for its line."
+msgstr "The tick on each bar marks its line: from there, no new work starts on that window, and work already running goes on until {end}. Hover over or focus a bar for its line."
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.why"
@@ -685,11 +685,15 @@ msgstr "Limits of {id}"
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.limit-line"
-msgstr "{window, select, fiveHour {5-hour} other {7-day}}: new work stops at {line}%"
+msgstr "{window, select, fiveHour {5-hour} other {7-day}}: new work stops at {line}"
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.more"
 msgstr "More actions for {id}"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.actions-of"
+msgstr "{id} actions"
 
 #. js-lingui-explicit-id
 msgid "ui.extension.settings-of"
@@ -1525,11 +1529,11 @@ msgstr "Usage against the lines"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.meter"
-msgstr "{agent} account {account}: {window, select, fiveHour {5-hour use} other {7-day use}}"
+msgstr "{agent} account {account}: {window, select, fiveHour {5-hour window} other {7-day window}}"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.value"
-msgstr "{pct}%, new work stops at {line}%"
+msgstr "{use}, new work stops at {line}"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.account"
@@ -1553,7 +1557,7 @@ msgstr "The watcher has read no usage yet."
 
 #. js-lingui-explicit-id
 msgid "ui.usage.chart"
-msgstr "5-hour use, last 24 hours"
+msgstr "5-hour window, percent {shows, select, left {left} other {used}}, last 24 hours"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.series"
@@ -1561,7 +1565,7 @@ msgstr "{agent} account {account}"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.line"
-msgstr "Line {line}%"
+msgstr "Line at {line}"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.ago"
@@ -1712,18 +1716,6 @@ msgid "ui.settings.map-remove"
 msgstr "Remove {entry} from {key}"
 
 #. js-lingui-explicit-id
-msgid "ui.settings.role-mode"
-msgstr "Mode for {key}"
-
-#. js-lingui-explicit-id
-msgid "ui.settings.role-mode-option"
-msgstr "{mode, select, unset {Not set} grade {Grade} other {Custom candidates}}"
-
-#. js-lingui-explicit-id
-msgid "ui.settings.role-grade"
-msgstr "Grade for {key}"
-
-#. js-lingui-explicit-id
 msgid "ui.settings.remove"
 msgstr "Remove"
 
@@ -1750,10 +1742,6 @@ msgstr "{part, select, scoring_auto {Lets the watcher start scoring batches by i
 #. js-lingui-explicit-id
 msgid "ui.feature.part-on"
 msgstr "{key} is {on, select, true {on} other {off}}."
-
-#. js-lingui-explicit-id
-msgid "ui.settings.scope-short"
-msgstr "{scope, select, user {User} owner {Organization} local {Local} other {Project}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.scope-note"
@@ -2045,7 +2033,7 @@ msgstr "This app runs from {from} and cannot restart itself at {version}. Start 
 
 #. js-lingui-explicit-id
 msgid "ui.cli.report"
-msgstr "Report an issue"
+msgstr "Report this issue"
 
 #. js-lingui-explicit-id
 msgid "ui.factory.title"
@@ -2301,7 +2289,7 @@ msgstr "Start"
 
 #. js-lingui-explicit-id
 msgid "ui.top.usage"
-msgstr "{name} 5h {five}% · 7d {week}%"
+msgstr "{name} 5h {five} · 7d {week}"
 
 #. js-lingui-explicit-id
 msgid "ui.top.free"
@@ -3747,3 +3735,23 @@ msgstr "Live output of step {step}"
 #. js-lingui-explicit-id
 msgid "ui.runs.live-log-waiting"
 msgstr "Waiting for output."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.models-link"
+msgstr "Edit models in the Agents tab"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.share"
+msgstr "{shows, select, left {{pct}% left} other {{pct}% used}}"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.shows"
+msgstr "{shows, select, left {% left} other {% used}}"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.switch"
+msgstr "Show usage as"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.unknown"
+msgstr "unknown"

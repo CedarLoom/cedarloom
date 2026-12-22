@@ -1,4 +1,4 @@
-import { addCandidate, type JsonValue, type SettingField } from '@cedarloom/core';
+import type { SettingField } from '@cedarloom/core';
 import {
   Button,
   Code,
@@ -14,15 +14,12 @@ import {
 } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import { text } from './message.ts';
-import { type CandidateItem, CandidateList } from './role-candidates.tsx';
 import {
   type DraftKind,
   listItemChoices,
-  MODEL_GRADES,
   type MapEntry,
   type MapSchema,
   mapKeyFits,
-  type RoleDraft,
   stringSuggestions,
 } from './setting-draft.ts';
 
@@ -30,37 +27,11 @@ import {
 export type FieldDraft =
   | { kind: 'boolean'; value: boolean | undefined }
   | { kind: 'list'; items: string[] | undefined }
-  | { kind: 'role'; role: RoleDraft }
   | { kind: 'map'; map: MapSchema; entries: MapEntry[] | undefined }
   | { kind: 'string'; text: string | undefined }
   | { kind: 'enum' | 'integer' | 'number' | 'json'; text: string };
 
-const DEFAULT_AGENTS = ['claude', 'codex', 'antigravity', 'opencode'] as const;
-
-const isRecord = (value: JsonValue | undefined): value is Record<string, JsonValue> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const modelsInGradeTable = (table: JsonValue): string[] => {
-  if (!isRecord(table)) return [];
-  // An opencode grade lists several models.
-  const models = Object.values(table)
-    .flatMap((entry) => (Array.isArray(entry) ? entry : [entry]))
-    .flatMap((row) => (isRecord(row) && typeof row['model'] === 'string' ? [row['model']] : []));
-  return [...new Set(models)];
-};
-
-/** Extracts known models per agent from the user scope's `grades` map when present. */
-export const knownModelsFromValues = (values: Record<string, JsonValue>): Record<string, string[]> => {
-  const grades = values['grades'];
-  if (!isRecord(grades)) return {};
-  return Object.fromEntries(
-    Object.entries(grades)
-      .map(([agent, table]) => [agent, modelsInGradeTable(table)] as const)
-      .filter(([, list]) => list.length > 0),
-  );
-};
-
-// Label and optional English schema description for composite controls (list and model role).
+// Label and optional English schema description for composite controls (list and map).
 const FieldHeading = ({ keyName, description }: { keyName: string; description: string | undefined }): ReactNode => (
   <>
     <Text fw={500} size="sm">
@@ -218,136 +189,6 @@ const ListControl = ({
   );
 };
 
-const switchRoleMode = (
-  mode: string,
-  knownModels: Record<string, readonly string[]>,
-  current: RoleDraft,
-): RoleDraft => {
-  if (mode === 'unset') return { mode: 'unset' };
-  if (mode === 'grade') return { mode: 'grade', grade: current.mode === 'grade' ? current.grade : 'frontier' };
-  const candidates: CandidateItem[] =
-    current.mode === 'candidates' ? current.candidates : addCandidate([], DEFAULT_AGENTS, knownModels);
-  return { mode: 'candidates', candidates };
-};
-
-// Candidate list + Add agent button inside a model role setting.
-const RoleCandidatesField = ({
-  idPrefix,
-  candidates,
-  knownModels,
-  disabled,
-  edit,
-}: {
-  idPrefix: string;
-  candidates: readonly CandidateItem[];
-  knownModels: Record<string, readonly string[]>;
-  disabled: boolean;
-  edit: (next: CandidateItem[]) => void;
-}): ReactNode => (
-  <Stack gap="xs">
-    <CandidateList
-      idPrefix={idPrefix}
-      candidates={candidates}
-      agents={DEFAULT_AGENTS}
-      knownModels={knownModels}
-      disabled={disabled}
-      onChange={edit}
-    />
-    <Group>
-      <Button
-        size="xs"
-        variant="default"
-        disabled={disabled}
-        onClick={() => edit(addCandidate(candidates, DEFAULT_AGENTS, knownModels))}
-      >
-        {text('ui.agents.add-agent')}
-      </Button>
-    </Group>
-  </Stack>
-);
-
-// Mode and optional grade selectors for a model role setting.
-const RoleModeBar = ({
-  keyName,
-  role,
-  knownModels,
-  disabled,
-  edit,
-}: {
-  keyName: string;
-  role: Exclude<RoleDraft, { mode: 'json' }>;
-  knownModels: Record<string, readonly string[]>;
-  disabled: boolean;
-  edit: (next: RoleDraft) => void;
-}): ReactNode => {
-  const modeOptions = ['unset', 'grade', 'candidates'] as const;
-  return (
-    <Group gap="xs" align="flex-end" wrap="wrap">
-      <NativeSelect
-        aria-label={text('ui.settings.role-mode', { key: keyName })}
-        size="xs"
-        w={180}
-        disabled={disabled}
-        data={modeOptions.map((mode) => ({ value: mode, label: text('ui.settings.role-mode-option', { mode }) }))}
-        value={role.mode}
-        onChange={(event) => edit(switchRoleMode(event.currentTarget.value, knownModels, role))}
-      />
-      {role.mode === 'grade' && (
-        <NativeSelect
-          aria-label={text('ui.settings.role-grade', { key: keyName })}
-          size="xs"
-          w={140}
-          disabled={disabled}
-          data={MODEL_GRADES.map((grade) => ({ value: grade, label: grade }))}
-          value={role.grade}
-          onChange={(event) => edit({ mode: 'grade', grade: event.currentTarget.value })}
-        />
-      )}
-    </Group>
-  );
-};
-
-interface RoleControlProps {
-  field: SettingField;
-  role: RoleDraft;
-  knownModels: Record<string, readonly string[]>;
-  disabled: boolean;
-  edit: (next: RoleDraft) => void;
-}
-
-// Model role editor: grade selector or the shared candidate list editor (plus JSON fallback for multi-reviewer entries).
-const RoleControl = ({ field, role, knownModels, disabled, edit }: RoleControlProps): ReactNode => {
-  const keyName = field.path.join('.');
-  return (
-    <Stack gap={6}>
-      <FieldHeading keyName={keyName} description={field.node.description} />
-      {role.mode !== 'json' && (
-        <RoleModeBar keyName={keyName} role={role} knownModels={knownModels} disabled={disabled} edit={edit} />
-      )}
-      {role.mode === 'candidates' && (
-        <RoleCandidatesField
-          idPrefix={`setting-${keyName.replaceAll('.', '-')}`}
-          candidates={role.candidates}
-          knownModels={knownModels}
-          disabled={disabled}
-          edit={(candidates) => edit({ mode: 'candidates', candidates })}
-        />
-      )}
-      {role.mode === 'json' && (
-        <Textarea
-          aria-label={keyName}
-          autosize
-          minRows={2}
-          ff="monospace"
-          disabled={disabled}
-          value={role.text}
-          onChange={(event) => edit({ mode: 'json', text: event.currentTarget.value })}
-        />
-      )}
-    </Stack>
-  );
-};
-
 // Text input with optional datalist suggestions for string settings.
 const StringControl = ({
   field,
@@ -499,7 +340,7 @@ const MapControl = ({ field, map, entries, disabled, edit }: MapControlProps): R
 };
 
 interface ScalarControlProps {
-  kind: Exclude<DraftKind, 'boolean' | 'list' | 'role'>;
+  kind: Exclude<DraftKind, 'boolean' | 'list'>;
   field: SettingField;
   value: string;
   disabled: boolean;
@@ -552,13 +393,12 @@ const ScalarControl = ({ kind, field, value, disabled, edit }: ScalarControlProp
 interface SettingControlProps {
   field: SettingField;
   draft: FieldDraft;
-  knownModels: Record<string, readonly string[]>;
   disabled: boolean;
   onChange: (next: FieldDraft) => void;
 }
 
 /** Dispatches a `SettingField` to the typed control matching its schema kind. */
-export const SettingControl = ({ field, draft, knownModels, disabled, onChange }: SettingControlProps): ReactNode => {
+export const SettingControl = ({ field, draft, disabled, onChange }: SettingControlProps): ReactNode => {
   if (draft.kind === 'boolean')
     return (
       <BooleanControl
@@ -575,16 +415,6 @@ export const SettingControl = ({ field, draft, knownModels, disabled, onChange }
         items={draft.items}
         disabled={disabled}
         edit={(items) => onChange({ kind: 'list', items })}
-      />
-    );
-  if (draft.kind === 'role')
-    return (
-      <RoleControl
-        field={field}
-        role={draft.role}
-        knownModels={knownModels}
-        disabled={disabled}
-        edit={(role) => onChange({ kind: 'role', role })}
       />
     );
   if (draft.kind === 'map')

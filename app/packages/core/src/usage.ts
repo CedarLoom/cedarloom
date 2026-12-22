@@ -2,6 +2,16 @@ import type { UsageReading, UsageReport } from './capacity.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** Which share of a window the app shows: the part used, or the part left. */
+export type UsageShows = 'used' | 'left';
+
+/** A used percent as `shows` gives it, rounded to `digits` decimals; the part left is never below 0. */
+export const shownPct = (used: number, shows: UsageShows, digits = 0): number => {
+  const unit = 10 ** digits;
+  const rounded = Math.round(used * unit);
+  return (shows === 'left' ? Math.max(0, 100 * unit - rounded) : rounded) / unit;
+};
+
 /** An account's use of a window against its usage line, in percent; near once it is within the near points of the line. */
 export interface UsageMeter {
   pct: number;

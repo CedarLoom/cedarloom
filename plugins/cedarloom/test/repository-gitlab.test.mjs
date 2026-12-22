@@ -133,6 +133,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
     ['ownerAccount', ['o/r'], { type: 'Organization', id: 3 }],
     ['rateLimits', [], { core: { limit: 0, remaining: 0, reset: 0 }, graphql: { limit: 0, remaining: 0, reset: 0 } }],
     ['repository', ['o/r'], { admin: true, defaultBranch: 'main' }],
+    ['isPublic', ['o/r'], false],
     ['rulesets', ['o/r'], [
       { target: 'branch', active: true, bypassed: false, include: ['refs/heads/main'], exclude: [], rules: ['non_fast_forward', 'deletion'] },
       { target: 'branch', active: true, bypassed: false, include: ['refs/heads/release/*'], exclude: [], rules: ['non_fast_forward', 'deletion'] },

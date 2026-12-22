@@ -3,7 +3,8 @@
 // Usage: node .github/scripts/changes.mjs <event> <base>  prints one `<job>=true|false` line per job of JOBS, for $GITHUB_OUTPUT:
 //   pull_request  each job whose paths the change since <base> reaches
 //   push          the same, for pages.yml's deploy of a site change on main
-//   merge_group   the same for app, devcontainer and site; cli and srt always, since the queue is the full test of what reaches main
+//   merge_group   the same for app, devcontainer and site; cli and srt always, since the queue is the full test of what reaches main;
+//                 macos never, since a job GitHub finds no Mac for would drop the entry
 //   schedule      every job but macos, on unchanged code
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -66,7 +67,7 @@ const JOBS = {
   srt: () => [...srtFiles(), 'packages/', ...TEST_ENV, ...INSTALL, '.github/srt/', '.github/claude-code/', ...SELF],
   // The dev container and container sandbox engine tests and the code they build, start and clean up.
   devcontainer: () => [
-    ...['sandbox/devcontainer.mts', 'sandbox/container.mts', 'sandbox/contract.mts', 'sandbox/srt.mts', 'session/plain.mts', 'session/containers.mts', 'session/process.mts', 'session/worker-files.mts'].map((f) => `plugins/cedarloom/providers/${f}`),
+    ...['sandbox/devcontainer.mts', 'sandbox/container.mts', 'sandbox/contract.mts', 'sandbox/registry.mts', 'sandbox/srt.mts', 'session/plain.mts', 'session/worker-env.mts', 'session/containers.mts', 'session/process.mts', 'session/worker-files.mts'].map((f) => `plugins/cedarloom/providers/${f}`),
     ...['test/devcontainer-engine.test.mjs', 'test/container-engine.test.mjs', 'test/git-repo.mjs', 'core/git.mts', 'core/lock.mts'].map((f) => `plugins/cedarloom/${f}`),
     '.github/scripts/agent-files.mjs', ...INSTALL, ...SELF,
   ],
@@ -86,6 +87,7 @@ const QUEUE_ALWAYS = new Set(['cli', 'srt']);
 export function decide(event, changed) {
   return Object.fromEntries(Object.entries(JOBS).map(([job, paths]) => {
     if (event === 'schedule') return [job, job !== 'macos'];
+    if (event === 'merge_group' && job === 'macos') return [job, false];
     if (event === 'merge_group' && QUEUE_ALWAYS.has(job)) return [job, true];
     const prefixes = paths();
     return [job, changed.some((f) => prefixes.some((p) => f.startsWith(p)))];

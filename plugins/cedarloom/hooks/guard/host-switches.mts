@@ -6,7 +6,7 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { userFolder } from '../../core/state.mts';
 import { diskFold } from '../../shared/fold.mts';
 import { fill, program, shown } from '../../core/guard-names.mts';
-import { cdTarget, commandFolders, expand, from, home, identity, type Keys, PATCH_FILE, places, toolPath, whole, writeTargets } from './owner-files.mts';
+import { cdTarget, commandFolders, expand, from, home, identity, type Keys, patchFiles, places, toolPath, whole, writeTargets } from './owner-files.mts';
 
 const claudeFolder = (env: NodeJS.ProcessEnv) => env['CLAUDE_CONFIG_DIR'] || join(home(env), '.claude');
 const codexFolder = (env: NodeJS.ProcessEnv) => env['CODEX_HOME'] || join(home(env), '.codex');
@@ -90,7 +90,7 @@ function patched(patch: string, at: (file: string) => string): Map<string, strin
   const after = new Map<string, string | null>();
   const sections: { kind: string; file: string; to?: string; body: string[] }[] = [];
   for (const line of patch.split('\n')) {
-    const [, kind, file] = [...line.matchAll(PATCH_FILE)][0] ?? [];
+    const { kind, file }: { kind?: string; file?: string } = patchFiles(line)[0] ?? {};
     // Behind a blank, the host may take a header for a line of the file, or the other way round.
     if (kind && file && !line.startsWith('***')) return new Map();
     if (kind === 'Move to' && file) { if (sections.length) sections.at(-1)!.to = at(file); } else if (kind && file) sections.push({ kind, file: at(file), body: [] });

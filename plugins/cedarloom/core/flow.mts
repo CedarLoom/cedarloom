@@ -116,8 +116,8 @@ export type ModelFloor = Partial<Record<ModelRole, { model: string; effort?: str
 const GATE_KINDS = ['owner', 'checks', 'review', 'spec', 'merged'] as const;
 type GateKind = (typeof GATE_KINDS)[number];
 
-// refine: the issue goes back to shaping.
-export const TERMINAL_OUTCOMES = ['done', 'merged', 'stopped', 'failed', 'escalated', 'proposals-only', 'refine'] as const;
+// not-ready: the issue fails the ready check.
+export const TERMINAL_OUTCOMES = ['done', 'merged', 'stopped', 'failed', 'escalated', 'proposals-only', 'not-ready'] as const;
 export type TerminalOutcome = (typeof TERMINAL_OUTCOMES)[number];
 
 const SHIPPING_OUTCOMES: ReadonlySet<TerminalOutcome> = new Set(['done', 'merged']);

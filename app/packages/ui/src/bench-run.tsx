@@ -1,4 +1,4 @@
-import { BenchGrade, type BenchState } from '@cedarloom/core';
+import { BenchGrade, type BenchState, EFFORT_LEVELS } from '@cedarloom/core';
 import {
   Box,
   Button,
@@ -14,7 +14,7 @@ import {
 } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
-import { type Sent, SentAnswer, useSent } from './action.tsx';
+import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
 import { Choice } from './choice.tsx';
 import { WithFindings } from './findings.tsx';
@@ -23,6 +23,7 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
 import { timeText, tokensText } from './task-format.ts';
+import { accepted, useRequest } from './request.ts';
 
 type Picks = components['schemas']['BenchRunPicks'];
 type Suites = components['schemas']['BenchSuites']['suites'];
@@ -32,8 +33,6 @@ const SOURCES = ['suite', 'grade', 'pick'] as const;
 // How each configuration runs: as the suite sets it, as one session, or as a flow run of a flow.
 const MODES = ['suite', 'replay', 'flow'] as const;
 const FLOWS = ['builtin/build'] as const;
-// The efforts bench run takes; none ticked keeps each configuration's.
-const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 // A configuration as bench run --config takes it.
 // oxlint-disable-next-line no-control-regex -- the range refuses those characters on purpose
 const CONFIG = /^[a-z]+:[^:\s\u0000-\u001f\u007f-\u009f]+(:[\w.-]+)?$/;
@@ -164,10 +163,10 @@ const ConfigFields = ({ suites, form, change }: Part): ReactNode => (
       label={text('ui.bench.run.effort')}
       description={text('ui.bench.run.effort-kept')}
       value={form.efforts}
-      onChange={(efforts) => change({ efforts: EFFORTS.filter((effort) => efforts.includes(effort)) })}
+      onChange={(efforts) => change({ efforts: EFFORT_LEVELS.filter((effort) => efforts.includes(effort)) })}
     >
       <Group gap="sm" mt={6}>
-        {EFFORTS.map((effort) => (
+        {EFFORT_LEVELS.map((effort) => (
           <Checkbox key={effort} value={effort} label={effort} />
         ))}
       </Group>
@@ -218,10 +217,10 @@ const estimateText = ({ configurations, estimate }: components['schemas']['Bench
         unestimated: estimate.unestimated.length,
       });
 
-type Plan = { client: Api; picks: Picks; complete: boolean; waits: boolean; sent: Sent; start: () => void };
+type Plan = { client: Api; picks: Picks; complete: boolean; waits: boolean; sending: boolean; start: () => void };
 
 // The runs the picks plan, in a line that keeps its height while the plan loads so Start does not move, and Start.
-const PlanLine = ({ client, picks, complete, waits, sent, start }: Plan): ReactNode => {
+const PlanLine = ({ client, picks, complete, waits, sending, start }: Plan): ReactNode => {
   const plan = useAnswer(
     ['bench-plan', picks],
     complete ? () => client.POST('/api/bench/plan', { body: picks }) : null,
@@ -247,7 +246,7 @@ const PlanLine = ({ client, picks, complete, waits, sent, start }: Plan): ReactN
           </Shown>
         )}
       </Box>
-      <Button loading={sent === 'sending'} disabled={waits || runs === 0} onClick={start}>
+      <Button loading={sending} disabled={waits || runs === 0} onClick={start}>
         {text('ui.bench.run.start')}
       </Button>
     </Group>
@@ -267,9 +266,14 @@ const firstForm = (suites: Suites): Form => ({
   flow: 'builtin/build',
 });
 
+const useStart = (client: Api) =>
+  useRequest(async (body: ReturnType<typeof picksOf>) => {
+    accepted(await client.POST('/api/bench/run', { body }));
+    return text('ui.bench.run.started');
+  });
+
 type Starting = {
-  sent: Sent;
-  send: ReturnType<typeof useSent>['send'];
+  start: ReturnType<typeof useStart>;
   launching: boolean;
   launched: (at: number) => void;
 };
@@ -277,20 +281,14 @@ type Fields = { client: Api; repo: string; suites: Suites; state: BenchState | n
 
 // The picks of a run, the runs they plan, and Start, which reads the runs again once the run started.
 const RunForm = ({ client, repo, suites, state, starting }: Fields): ReactNode => {
-  const { sent, send, launching, launched } = starting;
+  const { start: request, launching, launched } = starting;
   const queries = useQueryClient();
   const [form, setForm] = useState<Form>(() => firstForm(suites));
   const change: Change = (patch) => setForm((prev) => ({ ...prev, ...patch }));
   const picks = picksOf(repo, form);
   const start = async (): Promise<void> => {
     const at = Date.now();
-    if (
-      await send(
-        () => client.POST('/api/bench/run', { body: picks }),
-        () => text('ui.bench.run.started'),
-      )
-    )
-      launched(at);
+    if (await request.send(picks)) launched(at);
     await queries.invalidateQueries({ queryKey: ['bench'], exact: true });
   };
   return (
@@ -304,11 +302,11 @@ const RunForm = ({ client, repo, suites, state, starting }: Fields): ReactNode =
         client={client}
         picks={picks}
         complete={completeOf(form)}
-        waits={state?.running === true || launching || sent === 'sending'}
-        sent={sent}
+        waits={state?.running === true || launching || request.sending}
+        sending={request.sending}
         start={() => void start()}
       />
-      <SentAnswer sent={sent} />
+      <SentAnswer shown={request.data} failed={request.error} />
     </Stack>
   );
 };
@@ -319,11 +317,11 @@ const InRepo = ({ client, clones, state }: { client: Api; clones: string[]; stat
   const repo = picked ?? clones[0] ?? '';
   // Kept above the repository-keyed form, so a start of one repository holds Start of another. Start waits until the started
   // run's state shows, at most LAUNCH_MS.
-  const { sent, send } = useSent();
+  const start = useStart(client);
   const [at, setAt] = useState<number | null>(null);
   const launching =
     at !== null && Date.now() - at < LAUNCH_MS && (state === null || Date.parse(state.started) < at - 1000);
-  const starting = { sent, send, launching, launched: setAt };
+  const starting = { start, launching, launched: setAt };
   const suites = useAnswer(['bench-suites', repo], () =>
     client.GET('/api/bench/suites', { params: { query: { repo } } }),
   );

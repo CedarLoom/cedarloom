@@ -118,7 +118,7 @@
 
 /* The usage chip, or its empty place while no use shows, keeps one width. */
 .top-usage {
-  width: 13rem;
+  width: 16rem;
   overflow: hidden;
 }
 
@@ -198,6 +198,12 @@
 
   .top-kbd {
     display: none;
+  }
+
+  /* The usage chip's two windows take two lines, so both show between the watcher and the bell. */
+  .top-usage {
+    width: 11rem;
+    white-space: normal;
   }
 
   .top-watcher .top-label,

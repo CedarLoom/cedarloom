@@ -1,5 +1,12 @@
 import './usage-lines.css';
-import { type AccountUsage, type UsageMeter, type UsageResult, usageMeters } from '@cedarloom/core';
+import {
+  type AccountUsage,
+  shownPct,
+  type UsageMeter,
+  type UsageResult,
+  type UsageShows,
+  usageMeters,
+} from '@cedarloom/core';
 import { Group, Stack, Text, Tooltip, VisuallyHidden } from '@mantine/core';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
@@ -11,6 +18,7 @@ import { type Renewed, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { Section } from './section.tsx';
 import { percentText, timeText } from './task-format.ts';
+import { usageText, useUsageShows } from './usage-shows.tsx';
 import { relativeText, useNow } from './when.tsx';
 
 // cedarloom usage reads only local files; the watcher takes a reading every few minutes.
@@ -36,22 +44,28 @@ export const Resets = ({ at }: { at: string | null }): ReactNode => {
 /** Tooltips show on keyboard focus as on hover. */
 export const FOCUS_TOO = { hover: true, focus: true, touch: false };
 
-/** An account's use of a window as a meter up to 100 percent with a tick at its line, amber once near it. */
-export const UsageBar = ({ label, meter: { pct, line, near } }: { label: string; meter: UsageMeter }): ReactNode => (
-  <div
-    className="usage-bar"
-    role="meter"
-    aria-label={label}
-    aria-valuemin={0}
-    aria-valuemax={100}
-    aria-valuenow={Math.min(pct, 100)}
-    aria-valuetext={text('ui.usage.value', { pct: Math.round(pct), line })}
-    data-near={near}
-  >
-    <div className="usage-bar-fill" style={{ width: `${String(Math.min(pct, 100))}%` }} />
-    <div className="usage-bar-line" style={{ left: `${String(Math.min(line, 100))}%` }} />
-  </div>
-);
+/**
+ * An account's window as a meter of the used or left part, with a tick at its line, amber once the use is near it.
+ */
+export const UsageBar = ({ label, meter: { pct, line, near } }: { label: string; meter: UsageMeter }): ReactNode => {
+  const shows = useUsageShows();
+  const shown = Math.min(shownPct(pct, shows), 100);
+  return (
+    <div
+      className="usage-bar"
+      role="meter"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={shown}
+      aria-valuetext={text('ui.usage.value', { use: usageText(pct, shows), line: usageText(line, shows, 1) })}
+      data-near={near}
+    >
+      <div className="usage-bar-fill" style={{ width: `${String(shown)}%` }} />
+      <div className="usage-bar-line" style={{ left: `${String(Math.min(shownPct(line, shows, 1), 100))}%` }} />
+    </div>
+  );
+};
 
 /**
  * An account's meter of a window with its whole-number use beside it, then its reset and its line as a label whose tooltip
@@ -59,13 +73,15 @@ export const UsageBar = ({ label, meter: { pct, line, near } }: { label: string;
  */
 const UsageWindow = ({ label, meter }: { label: string; meter: UsageMeter }): ReactNode => {
   const { pct, line, resetsAt } = meter;
-  const tip = text('ui.usage.stop-tip', { line });
+  const shows = useUsageShows();
+  const stop = usageText(line, shows, 1);
+  const tip = text('ui.usage.stop-tip', { line: stop, end: usageText(100, shows) });
   return (
     <Stack gap={0}>
       <Group gap="xs" wrap="nowrap">
         <UsageBar label={label} meter={meter} />
         <Text size="sm" className="usage-pct">
-          {percentText(pct / 100)}
+          {usageText(pct, shows)}
         </Text>
       </Group>
       <Text size="xs" c="dimmed">
@@ -73,7 +89,7 @@ const UsageWindow = ({ label, meter }: { label: string; meter: UsageMeter }): Re
       </Text>
       <Tooltip label={tip} multiline w={280} events={FOCUS_TOO}>
         <Text size="xs" c="dimmed" className="usage-tip" tabIndex={0}>
-          {text('ui.usage.stop', { line })}
+          {text('ui.usage.stop', { line: stop })}
           <VisuallyHidden>{` ${tip}`}</VisuallyHidden>
         </Text>
       </Tooltip>
@@ -120,16 +136,26 @@ const seriesOf = (usage: UsageResult, now: number): Series[] =>
     }),
   }));
 
-// Each account's line through its readings, and a dashed rule at each 5-hour line.
-const Lines = ({ place, series, lines }: { place: Place; series: Series[]; lines: number[] }): ReactNode => (
+// Each account's line through its readings, and a dashed rule at each 5-hour line, as `shows` plots their used percent.
+const Lines = ({
+  place,
+  series,
+  lines,
+  shows,
+}: {
+  place: Place;
+  series: Series[];
+  lines: number[];
+  shows: UsageShows;
+}): ReactNode => (
   <>
     {lines.map((line) => (
       <line
         key={line}
         x1={place.left}
         x2={place.left + place.plot}
-        y1={place.yOf(line)}
-        y2={place.yOf(line)}
+        y1={place.yOf(shownPct(line, shows, 1))}
+        y2={place.yOf(shownPct(line, shows, 1))}
         stroke="var(--cl-warn-line)"
         strokeWidth={1.5}
         strokeDasharray="6 4"
@@ -141,7 +167,7 @@ const Lines = ({ place, series, lines }: { place: Place; series: Series[]; lines
           d={points
             .map(({ x, pct }, at) => {
               const joined = at > 0 && x - (points[at - 1]?.x ?? x) <= GAP_HOURS;
-              return `${joined ? 'L' : 'M'}${String(place.xOf(x))},${String(place.yOf(pct))}`;
+              return `${joined ? 'L' : 'M'}${String(place.xOf(x))},${String(place.yOf(shownPct(pct, shows, 1)))}`;
             })
             .join('')}
           fill="none"
@@ -150,7 +176,7 @@ const Lines = ({ place, series, lines }: { place: Place; series: Series[]; lines
           strokeLinejoin="round"
         />
         {points.map(({ at, x, pct }) => (
-          <circle key={at} cx={place.xOf(x)} cy={place.yOf(pct)} r={3} fill={color} />
+          <circle key={at} cx={place.xOf(x)} cy={place.yOf(shownPct(pct, shows, 1))} r={3} fill={color} />
         ))}
       </g>
     ))}
@@ -163,14 +189,15 @@ const LineSwatch = (): ReactNode => (
   </svg>
 );
 
-// The 5-hour use of each account over the last 24 hours, against its line; the chart's name holds each use now.
+// The 5-hour window of each account over the last 24 hours, against its line; the chart's name holds each value now.
 const PastDay = ({ usage }: { usage: UsageResult }): ReactNode => {
   const now = useNow();
-  const title = text('ui.usage.chart');
+  const shows = useUsageShows();
+  const title = text('ui.usage.chart', { shows });
   const series = seriesOf(usage, now);
   const lines = [...new Set(usage.agents.flatMap(({ accounts }) => accounts.map((one) => one.lines.fiveHour)))];
-  const top = Math.max(100, ...series.flatMap(({ points }) => points.map(({ pct }) => pct)));
-  const last = series.map(({ name, pct }) => `${name} ${percentText(pct / 100)}`);
+  const top = Math.max(100, ...series.flatMap(({ points }) => points.map(({ pct }) => shownPct(pct, shows, 1))));
+  const last = series.map(({ name, pct }) => `${name} ${usageText(pct, shows)}`);
   return (
     <Stack gap={4}>
       <Text fw={600}>{title}</Text>
@@ -178,7 +205,11 @@ const PastDay = ({ usage }: { usage: UsageResult }): ReactNode => {
         label={[title, ...last].join('; ')}
         legend={[
           ...series.map(({ name, color }) => ({ name, color })),
-          ...lines.map((line) => ({ name: text('ui.usage.line', { line }), color: '', swatch: <LineSwatch /> })),
+          ...lines.map((line) => ({
+            name: text('ui.usage.line', { line: usageText(line, shows, 1) }),
+            color: '',
+            swatch: <LineSwatch />,
+          })),
         ]}
         x={{ ticks: [0, 6, 12, 18, 24], text: (x) => text('ui.usage.ago', { hours: HOURS - x }) }}
         y={{ ticks: ticks(top), text: (pct) => percentText(pct / 100) }}
@@ -187,12 +218,12 @@ const PastDay = ({ usage }: { usage: UsageResult }): ReactNode => {
             points.map(({ at, x, pct }) => ({
               title: timeText(at),
               x,
-              y: pct,
-              values: [{ name, color, value: percentText(pct / 100) }],
+              y: shownPct(pct, shows, 1),
+              values: [{ name, color, value: usageText(pct, shows) }],
             })),
           )
           .toSorted((a, b) => a.x - b.x)}
-        marks={(place) => <Lines place={place} series={series} lines={lines} />}
+        marks={(place) => <Lines place={place} series={series} lines={lines} shows={shows} />}
       />
       <Text size="sm" c="dimmed">
         {text('ui.usage.since')}

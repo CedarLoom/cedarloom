@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   bugReportInfo,
-  bugReportUrl,
   detectOs,
   groupByOwner,
+  issueUrl,
   ownerOf,
   ownerPage,
   pageOf,
@@ -65,7 +65,7 @@ describe('release notes and bug reports', () => {
 
   it('prefills the bug report form with safe version and environment fields only', () => {
     const url = new URL(
-      bugReportUrl(bugReportInfo({ status: 'ok', app: '0.15.0', version: '0.41.0' }, 'running', 'macOS')),
+      issueUrl(bugReportInfo({ status: 'ok', app: '0.15.0', version: '0.41.0' }, 'running', 'macOS')),
     );
     expect(url.searchParams.get('version')).toBe('0.15.0');
     const body = url.searchParams.get('environment') ?? '';
@@ -79,14 +79,14 @@ describe('release notes and bug reports', () => {
 
   it('marks uninstalled CLI and unknown loading state cleanly', () => {
     const missing = new URL(
-      bugReportUrl(bugReportInfo({ status: 'missing', app: '0.15.0', version: null }, 'stopped', 'Linux')),
+      issueUrl(bugReportInfo({ status: 'missing', app: '0.15.0', version: null }, 'stopped', 'Linux')),
     );
     expect(missing.searchParams.get('environment')).toContain('- CedarLoom: not installed');
     const unread = new URL(
-      bugReportUrl(bugReportInfo({ status: 'unknown', app: '0.15.0', version: null }, 'stopped', 'Linux')),
+      issueUrl(bugReportInfo({ status: 'unknown', app: '0.15.0', version: null }, 'stopped', 'Linux')),
     );
     expect(unread.searchParams.get('environment')).toContain('- CedarLoom: unknown');
-    const loading = new URL(bugReportUrl(bugReportInfo(null, 'unknown', 'unknown')));
+    const loading = new URL(issueUrl(bugReportInfo(null, 'unknown', 'unknown')));
     expect(loading.searchParams.get('environment')).toContain('- App: unknown');
     expect(loading.searchParams.get('environment')).toContain('- CedarLoom: unknown');
     expect(loading.searchParams.get('environment')).toContain('- Watcher: unknown');

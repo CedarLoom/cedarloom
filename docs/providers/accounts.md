@@ -49,7 +49,8 @@ Setting `accounts.claude` to `"signed-in"` reads Claude Code's signed-in account
 
 The capability lives in `plugins/cedarloom/providers/accounts/`:
 
-- `contract.mts`: provider list (`ACCOUNTS_PROVIDERS`), allowed built-in providers per agent (`AGENT_ACCOUNTS_PROVIDERS`), provider lookup (`accountsProvider`, which serves an extension's `<extension id>/<provider>` through `extension.mts`), default resolution (`pickAccountsProvider`) and worker account selection (`pickAccount`, which names the provider that picked).
+- `contract.mts`: provider list (`ACCOUNTS_PROVIDERS`), allowed built-in providers per agent (`AGENT_ACCOUNTS_PROVIDERS`) and default resolution (`pickAccountsProvider`). It imports no provider.
+- `registry.mts`: provider lookup (`accountsProvider`, which serves an extension's `<extension id>/<provider>` through `extension.mts`) and worker account selection (`pickAccount`, which names the provider that picked).
 - `cswap.mts`: the `cswap` provider (`read`, `check`, `pick` and `wrap`), plus `CSWAP_ACCOUNT`, `cswapAccount`, `parseCswapConfig`, `parseCswap` and `cswapRoom`. `pick` chooses the eligible account with the highest weekly room divided by hours to reset (among accounts under their 5-hour line, falling back to accounts resetting within the 2-hour look-ahead when none qualifies now, and dividing by one plus live workers already assigned to that account). `wrap` prefixes Claude Code arguments with `cswap run <n> --require-session --` for non-active slots; an active picked slot runs `claude` directly because `cswap run --require-session` refuses the active default login.
 - `signed-in.mts`: the `signed-in` provider, delegating to each agent provider's `readUsage`.
 - `run.mts`: the subprocess entry point (`read [--provider <agent>=<name>]... <agent>...` and `check [--provider <agent>=<name>]... <agent>`) used by the watcher, config reviewer routing, `cedarloom doctor` and `cedarloom accounts`.
@@ -63,7 +64,7 @@ The capability lives in `plugins/cedarloom/providers/accounts/`:
 
 In the CedarLoom app, the built-in Accounts page shows every local account and usage window supplied by `accounts` providers (Claude, Codex, Antigravity and OpenCode). Approved extensions attach provider-specific controls and extra sections directly onto that page through three named UI slots ([decision 0015](../decisions/0015-app-extension-slots.md), [Extensions](../../site/docs/extensions.mdx#ui-slots)):
 
-- `accounts.header`: toolbar actions, `stat` summary views, and global settings (such as `cswap`'s `apply-limits`, `five-hour-limit`, and `weekly-limit`).
+- `accounts.header`: actions, `stat` summary views, and global settings (such as `cswap`'s `apply-limits`, `five-hour-limit`, and `weekly-limit`), beside the page title or, for one provider, in its agent's heading row ([UI slots](../../site/docs/extensions.mdx#ui-slots)).
 - `accounts.section`: extra `table`, `list`, `stat`, `chart`, or `cards` views, actions, and settings sections below the accounts table.
 - `accounts.row`: row-level actions requiring `"row": "id"`, keyed by the account's opaque `id` (`--row <json>` in `cedarloom ext run`) scoped with optional `when` (`provider`, `agent`, `vendor`) and placed in the row by optional `role` ([Account row roles](../../site/docs/extensions.mdx#account-row-roles)), such as `cswap`'s `use`, `set-limit`, `reset-limit`, and `login` with `"when": { "provider": "cswap" }`.
 

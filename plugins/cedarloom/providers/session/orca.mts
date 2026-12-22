@@ -8,8 +8,9 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { agent, workerOf, type Agent, type Worker } from '../agent/contract.mts';
 import { MAX_RESET_MS } from '../agent/usage.mts';
-import { capabilitiesAgent, checkReads, continuedBrief, git, inside, otherHolder, realOr, mergeArg, mergeInto, NUDGE, refuseUnloaded, stateDir, workerEnv, workerSettings } from './plain.mts';
+import { capabilitiesAgent, checkReads, continuedBrief, inside, otherHolder, realOr, mergeArg, mergeInto, NUDGE, refuseUnloaded, stateDir, workerSettings } from './plain.mts';
 import { ENV_FILE, envOf, pinEnv, quoted, settingsOf } from './pinned-env.mts';
+import { git, workerEnv } from './worker-env.mts';
 import { clearRun, FLOW_DRAFT, PR_FIELDS, readBrief, readResult, RESULT, type Result } from './worker-files.mts';
 import { createdSince, jobContainers, removeContainers } from './containers.mts';
 import { JOB_ID } from './process.mts';
@@ -17,7 +18,7 @@ import { requireProgram } from '../../core/lock.mts';
 import type { Capabilities, Limit, SessionLink, Status } from './contract.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 import { VERDICTS } from '../../core/verdict.mts';
-import { GATE_LOG, GATE_RUN, POINT_FILES } from '../../core/point-step.mts';
+import { GATE_LOG, GATE_RUN, POINT_FILES } from '../../core/run-files.mts';
 import { writeFileAtomic } from '../../shared/atomic-write.mts';
 
 // nudged: nudge sent the worker its one nudge.

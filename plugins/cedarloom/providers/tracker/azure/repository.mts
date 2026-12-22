@@ -27,7 +27,7 @@ const stripRef = (ref?: string) => (ref ?? '').replace(/^refs\/heads\//, '');
 const versionType = (ref: string) => (HEX_SHA.test(ref) ? 'commit' : 'branch');
 
 type AzureIdentity = { id?: string; displayName?: string; uniqueName?: string; isContainer?: boolean; vote?: number } | null;
-type AzureRepo = { id: string; name: string; defaultBranch?: string; isDisabled?: boolean; isFork?: boolean; project?: { id?: string; name?: string } };
+type AzureRepo = { id: string; name: string; defaultBranch?: string; isDisabled?: boolean; isFork?: boolean; project?: { id?: string; name?: string; visibility?: string } };
 type AzureCommit = { commitId: string; comment?: string; treeId?: string; author?: { name?: string; email?: string; date?: string }; committer?: { name?: string; email?: string; date?: string }; parents?: string[] };
 type AzureStatus = { id?: number; state?: string; description?: string; targetUrl?: string; creationDate?: string; updatedDate?: string; iterationId?: number; context?: { name?: string; genre?: string } };
 type AzurePolicyEval = {
@@ -691,7 +691,9 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       return '';
     }
     if (!b.repository.name) return null;
-    return b.repository.name.toLowerCase() === t.gitRepo.toLowerCase() ? repo : repo.replace(/[^/]+$/, b.repository.name);
+    const last = /[^/]+/y;
+    last.lastIndex = repo.lastIndexOf('/') + 1;
+    return b.repository.name.toLowerCase() === t.gitRepo.toLowerCase() ? repo : repo.replace(last, b.repository.name);
   };
 
   const toCiRun = (repo: string, b: AzureBuild): CiRun => {
@@ -896,6 +898,8 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       const meta = getRepoMeta(repo);
       return { admin: provider.viewerPermission(repo) === 'ADMIN', defaultBranch: stripRef(meta.defaultBranch) || 'main' };
     },
+    // A repository has its project's visibility.
+    isPublic: (repo) => getRepoMeta(repo).project?.visibility !== 'private',
 
     rulesets: (repo) => getPolicyConfigs(repo).map((cfg): Ruleset => ({
       target: 'branch',
@@ -1105,17 +1109,22 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       }
       items.sort((a, b) => (b.creationDate ?? '').localeCompare(a.creationDate ?? ''));
       if (limit !== undefined) items = items.slice(0, limit);
-      return items.map((pr): PullRequestRef => ({
-        number: pr.pullRequestId,
-        title: pr.title ?? '',
-        url: azureLinks.webUrl(repo, { kind: 'pullRequest', number: pr.pullRequestId }),
-        headRefName: stripRef(pr.sourceRefName),
-        headRefOid: pr.lastMergeSourceCommit?.commitId ?? '',
-        isCrossRepository: Boolean(pr.forkSource),
-        labels: labelsOfPr(repo, pr),
-        createdAt: pr.creationDate ?? '',
-        closedAt: pr.closedDate ?? null,
-      }));
+      return items.map((pr): PullRequestRef => {
+        // Labels are a request of their own where the list holds none. A merged list can be long and its reader may want none, so it waits
+        // until asked; every other list fails here, inside its caller's read.
+        let labels = state === 'merged' ? undefined : labelsOfPr(repo, pr);
+        return {
+          number: pr.pullRequestId,
+          title: pr.title ?? '',
+          url: azureLinks.webUrl(repo, { kind: 'pullRequest', number: pr.pullRequestId }),
+          headRefName: stripRef(pr.sourceRefName),
+          headRefOid: pr.lastMergeSourceCommit?.commitId ?? '',
+          isCrossRepository: Boolean(pr.forkSource),
+          get labels() { return (labels ??= labelsOfPr(repo, pr)); },
+          createdAt: pr.creationDate ?? '',
+          closedAt: pr.closedDate ?? null,
+        };
+      });
     },
 
     openPullRequestList: (repo, limit): ListedPullRequest[] => {

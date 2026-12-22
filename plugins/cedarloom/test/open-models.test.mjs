@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { pickReviewer } from '../core/config.mts';
 import { readFileSync } from 'node:fs';
-import { MODEL_PROVIDERS, routes } from '../providers/model/contract.mts';
+import { MODEL_PROVIDERS, routes } from '../providers/model/registry.mts';
 import { hosted } from '../providers/model/hosted.mts';
 import { openaiCompatible } from '../providers/model/openai-compatible.mts';
 

@@ -1,8 +1,7 @@
-import { formatCandidates, JsonValue, type SchemaNode, type SettingField } from '@cedarloom/core';
-import type { CandidateItem } from './role-candidates.tsx';
+import { JsonValue, type SchemaNode, type SettingField } from '@cedarloom/core';
 
-/** How a setting is entered: toggle, enum choice, number, text, string list, model role editor, or fallback JSON. */
-export type DraftKind = 'boolean' | 'enum' | 'integer' | 'number' | 'string' | 'list' | 'role' | 'json';
+/** How a setting is entered: toggle, enum choice, number, text, string list, or fallback JSON. */
+export type DraftKind = 'boolean' | 'enum' | 'integer' | 'number' | 'string' | 'list' | 'json';
 
 /** A map setting, edited as key-value rows: the one pattern its keys match and the kind and schema of its values. */
 export interface MapSchema {
@@ -16,21 +15,6 @@ export interface MapEntry {
   key: string;
   text: string;
 }
-
-/** Model role editor state: unset, a named grade, ordered candidates, or fallback JSON for multi-reviewer entries. */
-export type RoleDraft =
-  | { mode: 'unset' }
-  | { mode: 'grade'; grade: string }
-  | { mode: 'candidates'; candidates: CandidateItem[] }
-  | { mode: 'json'; text: string };
-
-/** Grades accepted by `models.<role>` keys. */
-export const MODEL_GRADES = ['fast', 'standard', 'frontier'] as const;
-
-const isRolePath = (path: readonly string[] | undefined): boolean =>
-  path !== undefined && path[0] === 'models' && path.length === 2;
-
-const isReviewPath = (path: readonly string[]): boolean => path[0] === 'models' && path[1] === 'review';
 
 const isStringList = (node: SchemaNode): boolean =>
   node.type === 'array' &&
@@ -88,9 +72,8 @@ export const mapOf = (node: SchemaNode): MapSchema | null => {
   return patterns.length !== 1 || only === undefined ? null : patternMap(node, ...only);
 };
 
-/** The control a setting's schema node and optional path take. */
-export const draftKind = (node: SchemaNode, path?: readonly string[]): DraftKind => {
-  if (isRolePath(path)) return 'role';
+/** The control a setting's schema node takes. */
+export const draftKind = (node: SchemaNode): DraftKind => {
   if (node.enum !== undefined) return 'enum';
   if (node.type === 'boolean' || node.type === 'integer' || node.type === 'number' || node.type === 'string')
     return node.type;
@@ -178,47 +161,6 @@ export const booleanDraftOf = (value: JsonValue | undefined): boolean | undefine
 /** Initial string list draft from a scope value (undefined while not set in this scope). */
 export const listDraftOf = (value: JsonValue | undefined): string[] | undefined =>
   Array.isArray(value) && value.every((item): item is string => typeof item === 'string') ? [...value] : undefined;
-
-const parseCandidate = (entry: JsonValue): CandidateItem | null => {
-  if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) return null;
-  const { agent, model, effort } = entry;
-  if (typeof agent !== 'string' || typeof model !== 'string') return null;
-  if (effort !== undefined && typeof effort !== 'string') return null;
-  return { agent, model, effort: effort ?? null };
-};
-
-const parseCandidateList = (value: JsonValue): CandidateItem[] | null => {
-  if (!Array.isArray(value) || value.length === 0) return null;
-  const items: CandidateItem[] = [];
-  for (const entry of value) {
-    const candidate = parseCandidate(entry);
-    if (candidate === null) return null;
-    items.push(candidate);
-  }
-  return items;
-};
-
-/** Initial model role draft from a scope value. */
-export const roleDraftOf = (path: readonly string[], value: JsonValue | undefined): RoleDraft => {
-  if (value === undefined) return { mode: 'unset' };
-  if (typeof value === 'string' && (MODEL_GRADES as readonly string[]).includes(value))
-    return { mode: 'grade', grade: value };
-  const candidateTarget = isReviewPath(path) && Array.isArray(value) && value.length === 1 ? value[0] : value;
-  const candidates = candidateTarget === undefined ? null : parseCandidateList(candidateTarget);
-  if (candidates !== null) return { mode: 'candidates', candidates };
-  return { mode: 'json', text: JSON.stringify(value, null, 2) };
-};
-
-/** Serializes a `RoleDraft` to the JSON value sent to `cedarloom config set`, or undefined when incomplete. */
-export const roleDraftValue = (path: readonly string[], draft: RoleDraft): JsonValue | undefined => {
-  if (draft.mode === 'unset') return undefined;
-  if (draft.mode === 'grade') return draft.grade === '' ? undefined : draft.grade;
-  if (draft.mode === 'json') return draft.text.trim() === '' ? undefined : parsed(draft.text);
-  const cleaned = draft.candidates.map(({ agent, model, effort }) => ({ agent, model: model.trim(), effort }));
-  if (cleaned.length === 0 || cleaned.some(({ agent, model }) => agent === '' || model === '')) return undefined;
-  const formatted = formatCandidates(cleaned);
-  return isReviewPath(path) ? [formatted] : formatted;
-};
 
 /** Filters settings by search query (key and description, case-insensitive) and set-only toggle. */
 export const filterSettingFields = (
