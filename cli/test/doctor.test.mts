@@ -62,6 +62,8 @@ test('cli: doctor checks the logins of an extension\'s accounts, and names the s
   assert.deepEqual([unset?.id, unset?.status, others], ['accounts', 'advice', []]);
   assert.match(unset?.text ?? '', /cedarloom ext approve pool, then cedarloom config set accounts\.claude pool\/acc$/);
   assert.deepEqual(rows('{ "accounts": { "claude": "signed-in" } }'), []);
+  // A provider another agent uses is not proposed for Claude.
+  assert.deepEqual(rows('{ "accounts": { "codex": "pool/acc" } }').map((r) => r.id), ['accounts:codex']);
 });
 
 test('cli: doctor and status name why Claude Code refuses to load the plugin', () => {
