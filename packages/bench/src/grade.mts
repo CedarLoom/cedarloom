@@ -9,7 +9,7 @@ import { runGroupLine } from '@cedarloom/shared/process-group';
 import { type Judge, runChild } from '@cedarloom/monitor/score';
 import type { Candidate } from '@cedarloom/watcher/judges';
 import { agent } from '@cedarloom/hosts/agent/contract';
-import { git, workerEnv } from '@cedarloom/providers/session/worker-env';
+import { git, workerEnv } from '@cedarloom/providers/session/worker';
 import { escaped } from '@cedarloom/shared/child';
 import { resolveConfig } from '@cedarloom/config/config';
 import { redact } from '@cedarloom/shared/redact';

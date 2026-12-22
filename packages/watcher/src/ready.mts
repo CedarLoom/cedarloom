@@ -1,6 +1,6 @@
 // The watcher's ready issues (docs/watcher/start-order.md#ready-issues), without I/O: which issues start a build worker, and the brief each
 // worker gets, with only the issue text whose author trusted(item) accepts.
-import { RISKS, type Risk } from '@cedarloom/shared/ranks';
+import { rankOf, RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { UNKNOWN_EDITOR, type Editor, type Post } from '@cedarloom/contracts/tracker';
 import { DEVCONTAINER_SCRIPT as SCRIPT } from '@cedarloom/providers/sandbox/registry';
 import { byAgent } from '@cedarloom/shared/thread';
@@ -27,10 +27,10 @@ export const tier = (issue: Pick<ReadyIssue, 'labels'>) => Number(priority(issue
 // as that account too and the guard lets them add only <prefix>:critical.
 export function labelRisk(own: Risk, labels: string[], prefix: string, owner: (label: string) => boolean): Risk {
   const start = `${prefix.toLowerCase()}:`;
-  const found = labels.map((l) => l.toLowerCase()).filter((l) => l.startsWith(start)).map((l) => RISKS.indexOf(l.slice(start.length) as Risk)).filter((i) => i >= 0);
+  const found = labels.map((l) => l.toLowerCase()).filter((l) => l.startsWith(start)).map((l) => rankOf(l.slice(start.length), RISKS)).filter((i) => i >= 0);
   if (!found.length) return own;
   const top = Math.max(...found);
-  return top >= RISKS.indexOf(own) || owner(`${start}${RISKS[top]}`) ? RISKS[top]! : own;
+  return top >= rankOf(own, RISKS) || owner(`${start}${RISKS[top]}`) ? RISKS[top]! : own;
 }
 
 // The paths an issue's body names: each word with a / or a file extension, without a leading ./ or / and trailing punctuation, and

@@ -1,5 +1,5 @@
 // A change's diff footprint: the lines it changes in files that carry its logic, and the threshold above which the watcher's own
-// record of merged tasks says a change was fixed again twice as often (kaizen.mts measures, flow-runner.mts escalate).
+// record of merged tasks says a change was fixed again twice as often (kaizen.mts measures, runs/step-ends.mts escalate).
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { devNull } from 'node:os';
 import { join } from 'node:path';

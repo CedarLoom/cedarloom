@@ -1,0 +1,96 @@
+// The record of a plain job and what its status prints: whether it runs, its result, why it failed and the session it can be opened in.
+import { closeSync, existsSync, fstatSync, openSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { CONTAINER_SANDBOXES } from '@cedarloom/contracts/sandbox';
+import type { SessionLink, Status } from '@cedarloom/contracts/session';
+import { agent } from '@cedarloom/hosts/agent/contract';
+import type { Agent } from '@cedarloom/hosts/registry';
+import { running } from '@cedarloom/shared/lock';
+import { CSWAP_ACCOUNT } from '../accounts/cswap.mts';
+import { quoted } from './pinned-env.mts';
+import { readJob } from './process.mts';
+import { git, stateDir } from './worker.mts';
+import { readResult, RESULT, type Result } from './worker-files.mts';
+
+// A worker's job names its agent, the sandbox it runs in and the account it runs on with its accounts provider, where it runs on one;
+// a regenerate job runs regenerate.mts and no agent (script).
+// app: the owner/repo a GitHub App's token was minted for at the start, which a continue mints for alone.
+// given: the worktree is its caller's (start --worktree), which cleanup keeps: when the job took it (ISO), as the containers its worker
+// started there are those created since.
+// reads: the folders of earlier flow steps' outputs its worker reads (start --read), which continue gives it again.
+export type Job = { job: string; pid: number; started: string; repo: string; worktree: string; gitDir: string; branch: string; given?: string } & ({ agent: Agent; sandbox: string; account?: string; accountsProvider?: string; app?: string; reads?: string[] } | { script: true });
+
+export const jobsDir = () => stateDir('session/plain');
+// A job's temporary folder, the worker's TMPDIR: the usage scan finds the sessions of the external reviewers it starts there.
+export const tempOf = (id: string) => join(jobsDir(), id, 'tmp');
+
+// Whether output holds an Antigravity result object with a denied file read: its mode let the worker read no file, as agy's default
+// mode does in a headless run.
+const deniedReads = (output: string) => output.split('\n').some((line) => {
+  let v: { denied_actions?: unknown } | null;
+  try { v = JSON.parse(line) as { denied_actions?: unknown } | null; } catch { return false; }
+  return Array.isArray(v?.denied_actions) && v.denied_actions.some((a) => (a as { action?: unknown } | null)?.action === 'read_file');
+});
+
+// The file in the job folder that run writes once the CLI's last run ended with the result file, before it waits out LINGER_MS.
+export const GRACE = 'grace';
+
+// The worker's own session id and shell command to open it, from output.jsonl as its agent reads it (session): null for an agent without
+// one, a container worker whose session this machine's CLI cannot open, a regenerate job, or before the output names one.
+function sessionOf(id: string, job: Job): SessionLink | null {
+  if ('script' in job) return null;
+  const { program, session } = agent(job.agent);
+  if (!session || (!session.container && CONTAINER_SANDBOXES.includes(job.sandbox))) return null;
+  let output = '';
+  try {
+    output = readFileSync(join(jobsDir(), id, 'output.jsonl'), 'utf8');
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw e;
+  }
+  const sid = session.id(output);
+  // shortcut: a job on an extension's account gets no link, as its wrap runs extension code on each status; give it one once its
+  // owner asks to open such a session from the app.
+  if (sid === null || job.accountsProvider?.includes('/')) return null;
+  const acc = typeof job.account === 'string' && CSWAP_ACCOUNT.test(job.account) ? job.account : undefined;
+  return { id: sid, open: `cd ${quoted(job.worktree)} && ${acc ? `cswap run ${acc} --` : program} ${session.open(sid).join(' ')}` };
+}
+
+// A worker job's status names its session link, its sandbox and the repository it started from.
+export function status(id: string): Status {
+  const job = readJob<Job>(jobsDir(), id);
+  const out = statusOf(id, job);
+  const session = sessionOf(id, job);
+  return 'script' in job ? { ...out, session: null } : { ...out, session, sandbox: job.sandbox, repo: job.repo };
+}
+
+function statusOf(id: string, job: Job): Status {
+  // A run that only waits for the processes its CLI left (endLingering) reports the result; cleanup and continue still refuse it.
+  if (running(job) && !existsSync(join(jobsDir(), id, GRACE))) return { job: id, status: 'running', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null };
+  // A worker that ended without a result (a crash, a stop, a restart) failed. A script job's result is in its job folder, out of reach
+  // of the commands it runs in the worktree.
+  let result: Result | null;
+  try {
+    result = readResult('script' in job ? join(jobsDir(), id) : job.worktree, () => git(job.repo, 'remote', 'get-url', 'origin'));
+  } catch (e) {
+    return { job: id, status: 'failed', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null, reason: (e as Error).message };
+  }
+  if (!result) {
+    if ('script' in job) return { job: id, status: 'failed', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null, reason: `the regenerate job ended without ${RESULT}` };
+    // The output and when it was last written, the time a reset given as a wait counts from.
+    let output = '', at = Date.now();
+    try {
+      const fd = openSync(join(jobsDir(), id, 'output.jsonl'), 'r');
+      try { at = fstatSync(fd).mtimeMs; output = readFileSync(fd, 'utf8'); } finally { closeSync(fd); }
+    } catch { /* none: no agent output to read */ }
+    const { limitOf, turns } = agent(job.agent);
+    const runs = turns?.(output) ?? [];
+    const limit = limitOf(output, at);
+    if (limit) return { job: id, status: 'failed', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null, reason: `the worker stopped at the ${job.agent} usage limit`, limit: { agent: job.agent, resetsAt: limit.resetsAt === null ? null : new Date(limit.resetsAt).toISOString() } };
+    if (deniedReads(output)) return { job: id, status: 'failed', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null, reason: 'refused start: the agent denied the worker its file reads, as its permission mode allows none in a headless run', refused: true };
+    // Its last two runs, the first and run's one resume, each ended that way.
+    const reason = runs.length > 1 && runs.at(-1)?.stopped && runs.at(-2)?.stopped ? 'the worker ended its turn while a subagent still ran, also after its one resume, and the session stopped the subagent' : `the worker ended without ${RESULT}`;
+    return { job: id, status: 'failed', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null, reason };
+  }
+  return { job: id, status: result.reason === null ? 'done' : 'failed', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result };
+}

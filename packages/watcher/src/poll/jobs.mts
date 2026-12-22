@@ -1,8 +1,12 @@
-// A poll's read of the watcher's jobs: the status of each, its waits, caps and time limit, and its end.
+// What the poll of the watcher's jobs shares over its steps (job-poll.mts): what it reads and fills, a job's waits and its outcome.
 import type { Status } from '@cedarloom/contracts/session';
+import type { Metric } from '@cedarloom/shared/metrics';
 import type { Outcome } from '@cedarloom/shared/task-record';
-import { HOUR, type Job } from '../common.mts';
+import { keysOf } from '../caps.mts';
+import { HOUR, type Job, live, log, type Memory, type Poll } from '../common.mts';
 import { wait } from '../ends.mts';
+import { jobAt } from '../records/takes.mts';
+import { takeMoved } from '../run-journal.mts';
 import { endWaits, runStart } from '../starts.mts';
 import { within } from '../tasks.mts';
 
@@ -28,4 +32,40 @@ export function pastWaits(job: Pick<Job, 'started' | 'begun' | 'waited' | 'relea
 // What the poll at now read of job: needs-you opens its owner wait, any other status ends it.
 export function polledStatus(job: Job, status: Status['status'], now: number) {
   if (status === 'needs-you') wait(job, 'owner', now); else endWaits(job, now, 'owner');
+}
+
+// What the poll of the jobs reads and fills: the watcher's config, its jobs with their caps and takes, and the slots, pull requests and
+// repositories (live, repo) they hold for the rest of the poll.
+export type JobsPoll = Pick<Poll, 'cfg' | 'jobs' | 'caps' | 'takes' | 'appBot' | 'running' | 'waiting' | 'aside' | 'merging'> & {
+  memory: Memory;
+  // The usage metrics the user config's caps switches on.
+  on: Metric[];
+  // The poll's time, and the last poll's: a job that one saw running ended since then.
+  wall: number;
+  before: number;
+  // The jobs whose job folder is gone.
+  dropped: Set<Job>;
+  // The status each job ended with this poll, for noResultEnds.
+  ends: Map<Job, Status>;
+};
+export type FlowJob = Job & { flow: NonNullable<Job['flow']> };
+export const inFlow = (job: Job): job is FlowJob => job.flow !== undefined;
+export type PullJob = Job & { pr: number };
+export const onPull = (job: Job): job is PullJob => job.pr !== undefined;
+export const regenerates = (job: PullJob): job is PullJob & { regenerate: NonNullable<Job['regenerate']> } => job.regenerate !== undefined;
+export const whatOf = (job: Pick<Job, 'schedule'>) => (job.schedule ? `${job.schedule} run` : 'worker');
+// A worker's own failure: failed without a result file, and not stopped, out of time, closed, gone or ended by a take of its run.
+export const crashed = ({ dropped }: Pick<JobsPoll, 'dropped'>, job: Job, s: Status) => s.status === 'failed' && s.result === null && !job.stopped && !job.outOfTime && !job.closed && !dropped.has(job) && !(job.takenAt !== undefined && Date.parse(job.takenAt) >= Date.parse(job.begun ?? job.started));
+// The job holds its slot, and a conflict follow-up its repository's merge.
+export function hold({ running, merging }: Pick<JobsPoll, 'running' | 'merging'>, job: Job) {
+  running.add(live(job));
+  if (job.conflict) merging.add(job.repo.toLowerCase());
+}
+// A take that landed since the poll read the takes stops the worker itself: what its status says is not the job's to act on. Its
+// slots and its repository's merge stay held.
+export function takeLanded(p: JobsPoll, job: Job): boolean {
+  if (!takeMoved(p.takes, keysOf(job, p.jobs))) return false;
+  hold(p, job);
+  log(`${jobAt(job)}: skip: taken`);
+  return true;
 }

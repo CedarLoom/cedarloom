@@ -53,4 +53,9 @@ export const opencode = {
     const home = env['XDG_CONFIG_HOME'] && isAbsolute(env['XDG_CONFIG_HOME']) ? env['XDG_CONFIG_HOME'] : join(env['HOME'] || homedir(), '.config');
     return env['OPENCODE_CONFIG_DIR'] || join(home, 'opencode');
   },
+  stateVar: 'OPENCODE_CONFIG_DIR',
+  workerSettings: false,
+  ownSandbox: false,
+  minimum: null,
+  container: null,
 } satisfies Host;

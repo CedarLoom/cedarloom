@@ -1,0 +1,135 @@
+// The follow-up and the review follow-up a decision starts on a pull request, in code where that is enough.
+import { sessionOf } from '@cedarloom/shared/order';
+import type { Risk } from '@cedarloom/shared/ranks';
+import { sameRepo } from '@cedarloom/shared/repository';
+import { comment, type Job, key, log, message, note, ownerLift, type Role, sameLabel } from '../common.mts';
+import { conflicted, countLine, reviewLine, startedLine } from '../merge/comments.mts';
+import { mergeBase, NextPoll } from '../merge/land.mts';
+import type { On, PullAct } from '../poll/pull-poll.mts';
+import { hasLabel } from '../records/pull-request.mts';
+import { inFull } from '../review-record.mts';
+import { factsOf } from '../select/issue-reads.mts';
+import { failedLogs, failedRuns, newestRuns, rerunAll, rerunLogs, withLogs } from '../select/red.mts';
+import { admitted, endWaits, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from '../starts.mts';
+import { heldThreads } from '../watch.mts';
+import { reviewBrief } from './brief.mts';
+import { reruns, type WorkflowRun } from './failed-runs.mts';
+import { cappedRun, counted, countJob, startFollowUp, startRegenerate } from './follow-up.mts';
+
+// A follow-up: the base merged in code, a rerun of the failed runs, else a worker the start order starts. null: the start order logs it.
+export function followUpPull(a: PullAct, f: On<'follow-up'>): string | null {
+  const { r: { repo, poll, clone, signs }, pr, at, fence } = a;
+  // A conflict alone is merged in code first, so only a real conflict takes a worker; a merge that fails (a moved head, a refused
+  // push or signature) leaves it to the worker too.
+  let pushed: string | null = null;
+  let conflicts: string[] = [];
+  if ('conflict' in f) {
+    try {
+      const merged = mergeBase(clone(), pr, signs(pr.baseRefName), fence);
+      if (typeof merged === 'string') pushed = merged;
+      else conflicts = merged;
+    } catch (e) {
+      if (e instanceof NextPoll) throw e;
+      note(poll, `${at} merge`, `${pr.baseRefName} not merged in code: ${message(e)}`, 'warn');
+    }
+  }
+  if (pushed !== null) {
+    fence();
+    // The comment counts it as the conflict follow-up at this head of the default branch, as decide reads one.
+    counted(repo, pr.number, countLine(f, [], pushed), true);
+    return `conflict follow-up: merged ${pr.baseRefName} in code and pushed ${pushed}, no worker`;
+  }
+  // Runs that cannot be read (a token without Actions access, say) leave the worker without logs.
+  let runs: WorkflowRun[] = [];
+  // Logs are read here only where a rerun can follow (CI red alone), else once the worker starts.
+  if (f.failed.length) try {
+    runs = failedRuns(repo, newestRuns(repo, pr.headRefOid));
+    if (f.reasons.length === 1) runs = rerunLogs(repo, runs);
+  } catch (e) { note(poll, `${at} runs`, `not read: ${message(e)}`, 'warn'); }
+  // A rerun GitHub refuses (a startup failure from a broken workflow file, say) leaves the follow-up to a worker.
+  fence();
+  const reran = rerunAll(repo, reruns(f, runs), poll, at);
+  if (reran.length) {
+    fence();
+    counted(repo, pr.number, countLine(f, reran.map((r) => r.name)));
+    return `follow-up${'n' in f ? ` ${f.n}` : ''}: reran ${reran.map((r) => `${r.name} (${r.id})`).join(', ')}, no worker`;
+  }
+  queue(poll, { repo, work: 'follow-up', at, number: pr.number, title: pr.title, age: pr.createdAt }, (hold) => runFollowUp(a, f, runs, conflicts, hold));
+  return null;
+}
+type HoldStart = Parameters<Parameters<typeof queue>[2]>[0];
+// Starts the follow-up's worker, or the job that regenerates its conflicted files, where there is room for it.
+function runFollowUp(a: PullAct, f: On<'follow-up'>, runs: WorkflowRun[], conflicts: string[], hold: HoldStart) {
+  const { r: { repo, poll, cfg, names, base, clone, redFixes, signs }, pr, at, flowRuns, labelledCritical, reviewAfter, waiting, all, takenNow, fence } = a;
+  // The start order runs this later in the poll: a take that landed since holds it.
+  if (takenNow()) return hold('skip: taken');
+  // A pull request that waits for the owner (needs-human) may be critical, so a follow-up there is critical work; a reply lifts a label its question set.
+  // A follow-up on a pull request a critical flow run opened, a red fix's included, is critical work too, and one on a red fix
+  // branch is part of that fix, which goes first (hostRoom).
+  const isCritical = (!f.resume && hasLabel(pr, names.needsHuman)) || flowRuns.critical || labelledCritical;
+  const builtJob = poll.jobs.findLast((j) => !j.followUp && !j.closed && sameRepo(j.repo, repo) && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
+  const prRisk: Risk = isCritical ? 'critical' : builtJob?.role?.risk ?? 'elevated';
+  const prBuild = cfg.models.levels?.build[prRisk] ?? cfg.models.build;
+  const hasCapped = cappedRun(poll.jobs, repo, pr.number) !== null;
+  const prRole: Role = { build: prBuild, risk: prRisk, session: sessionOf(cfg.watch, repo, cfg.session), ...(isCritical ? { critical: true } : {}), ...(redFixes.includes(pr.headRefName) ? { fix: true as const } : {}), ...(hasCapped ? { noModelServer: true as const } : {}) };
+  const room = admitted(poll, prRole);
+  const merges = conflicted(f.reasons);
+  if (merges && poll.merging.has(repo.toLowerCase())) return hold(`follow-up held: a conflict follow-up runs in ${repo}`);
+  // A resume swaps the worker that waits on this pull request for a new one, so it adds no worker to any scope.
+  const why = !room.fits ? room.line : f.resume && waiting ? null : scopeHeld(poll, repo, false);
+  // A take that landed during the reads above holds the comment, the stop, the label and the start.
+  if (takenNow()) return hold('skip: taken');
+  if (why) {
+    // The owner sees on the pull request why its review threads stay open, once per head.
+    const said = heldThreads(f, pr.headRefOid, all, poll.self ?? '');
+    if (said) comment(repo, pr.number, said);
+    return hold(`follow-up held: ${why}`);
+  }
+  // A conflict in generated files alone goes to a regenerate job; one that does not start leaves it to the worker.
+  let regenerating: Job | null = null;
+  if (merges) {
+    try { regenerating = startRegenerate(repo, clone(), pr, f, cfg, poll, base, signs(pr.baseRefName), fence); } catch (e) {
+      if (e instanceof NextPoll) return hold(e.message);
+      note(poll, `${at} regenerate`, `not started, a worker resolves the conflict: ${message(e)}`, 'warn');
+    }
+  }
+  const resolvedRoom = regenerating ? null : resolveRoomBeforeStart(poll, room, prRole);
+  if (!regenerating && takenNow()) return hold('skip: taken');
+  if (!regenerating && (!resolvedRoom || !resolvedRoom.fits)) {
+    const said = heldThreads(f, pr.headRefOid, all, poll.self ?? '');
+    if (said) comment(repo, pr.number, said);
+    return hold(`follow-up held: ${resolvedRoom?.line ?? room.line}`);
+  }
+  // A reply to a question: the worker that still waits for its answer goes, and so does the label.
+  if (f.resume) {
+    if (waiting) { provider(waiting.sessionProvider, 'stop', waiting.job); endWaits(waiting, Date.now(), 'owner'); }
+    if (takenNow()) return hold('skip: taken');
+    ownerLift(repo, pr.number, 'pull request');
+    pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.needsHuman));
+  }
+  if (!regenerating && resolvedRoom) startFollowUp(repo, clone(), pr, { ...f, ...('review' in f && f.review ? { texts: inFull(repo, pr.number, f.texts) } : {}), signed: signs(pr.baseRefName), logs: failedLogs(withLogs(repo, runs)), facts: factsOf(cfg, resolvedRoom), redCi: cfg.flow.points.followUp.redCi, reviewAfter: reviewAfter() }, resolvedRoom, poll);
+  poll.running.add(key(repo, pr.number));
+  if (merges) poll.merging.add(repo.toLowerCase());
+  note(poll, at, regenerating ? `conflict follow-up: regenerate job ${regenerating.job} started for ${regenerating.regenerate?.files.join(', ')}, no worker` : startedLine(f, conflicts));
+}
+// A review follow-up: the merge waits for the verdicts it gives, with no label; the start order logs the line, once per state.
+export function reviewPull(a: PullAct, d: On<'review'>) {
+  const { r: { repo, poll }, pr, at } = a;
+  queue(poll, { repo, work: 'follow-up', at, number: pr.number, title: pr.title, age: pr.createdAt }, (hold) => runReview(a, d, hold));
+}
+function runReview({ r: { repo, poll, cfg, clone, redFixes }, pr, at, riskOf }: PullAct, r: On<'review'>, hold: HoldStart) {
+  const risk = riskOf();
+  // A review of a red fix branch is part of that fix, which goes first (hostRoom).
+  const role: Role = { build: cfg.models.levels?.build[risk] ?? cfg.models.build, risk, ...(risk === 'critical' ? { critical: true as const } : {}), ...(redFixes.includes(pr.headRefName) ? { fix: true as const } : {}) };
+  const admit = admitted(poll, role);
+  const why = !admit.fits ? admit.line : scopeHeld(poll, repo, false);
+  if (why) return hold(`wait: ${r.reason}, review follow-up held: ${why}`);
+  const room = resolveRoomBeforeStart(poll, admit, role);
+  if (!room.fits) return hold(`wait: ${r.reason}, review follow-up held: ${room.line}`);
+  // A start that fails still names the wait it leaves: the start order logs the error.
+  let job: Job;
+  try { job = startWorker(clone(), reviewBrief({ repo, pr, risk, facts: factsOf(cfg, room), head: r.head, recheck: r.recheck, findings: inFull(repo, pr.number, r.findings) }), { repo, pr: pr.number, followUp: true, review: true, branch: pr.headRefName, count: reviewLine(r), head: pr.headRefOid }, undefined, room, poll); } catch (e) { throw new Error(`wait: ${r.reason}, review follow-up not started: ${message(e)}`); }
+  try { countJob(job, poll.jobs); } catch (e) { log(`${at}: review follow-up comment not posted yet: ${message(e)}`, 'warn'); }
+  poll.running.add(key(repo, pr.number));
+  note(poll, at, `wait: ${r.reason}, review follow-up started`);
+}

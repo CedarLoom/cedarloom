@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -16,15 +16,13 @@ Object.assign(process.env, { HOME: join(root, 'home'), XDG_DATA_HOME: join(root,
 mkdirSync(process.env.HOME, { recursive: true });
 
 // A copy of the plugin whose plain provider records each command line and answers as a running worker; the watcher reaches it by its
-// name, plain, and imports the real provider's exports through it.
+// name, plain.
 const checkout = join(root, 'checkout');
 copyPlugin(checkout);
 const session = join(checkout, 'packages', 'providers', 'src', 'session');
-renameSync(join(session, 'plain.mts'), join(session, 'plain-real.mts'));
 const calls = join(root, 'plain.log');
 writeFileSync(calls, '');
-writeFileSync(join(session, 'plain.mts'), `export * from './plain-real.mts';
-import { appendFileSync, realpathSync } from 'node:fs';
+writeFileSync(join(session, 'plain.mts'), `import { appendFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 if (realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const args = process.argv.slice(2);

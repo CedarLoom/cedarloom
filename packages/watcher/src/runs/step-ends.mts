@@ -14,7 +14,7 @@ import { appendEvent, atPlace, MAX_SUMMARY, readArtifact, readJournal, recordArt
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { escaped } from '@cedarloom/shared/child';
 import { hookFreeGit } from '@cedarloom/shared/git';
-import { type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { checkFiled } from '@cedarloom/shared/run-files';
 import { type Job, log, message } from '../common.mts';
 import { cachedThreshold, FOOTPRINT_REASON, footprintBetween } from '../footprint.mts';
@@ -56,7 +56,7 @@ function escalate(runId: string): string | null {
   const lines = sensitive.length || risk === 'critical' || state.escalations.some((e) => e.reason.startsWith(FOOTPRINT_REASON)) ? 0 : footprintBetween(tree, runStart(state).base!, head);
   const threshold = lines ? cachedThreshold() : null;
   const over = threshold !== null && lines > threshold;
-  const toRisk: Risk = sensitive.length ? 'critical' : over ? RISKS[RISKS.indexOf(risk) + 1]! : risk;
+  const toRisk: Risk = sensitive.length ? 'critical' : over ? RISKS[rankOf(risk, RISKS) + 1]! : risk;
   const { flow, models } = resolveConfig({ project: tree, repo, skipProject: true });
   // A pick of no rule, flow.default, leaves the run's own: the run started on its first pick.
   const at = { git: hookFreeGit(tree), ref: `refs/remotes/origin/${runStart(state).baseBranch ?? ''}`, modelFloor: modelFloors(models) };
@@ -367,7 +367,7 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
   if (!broken && transition === 'fail') {
     try { seedDraft(step.tree, runDraft(state), false); } catch (e) { log(`${state.repo} flow run ${runId} step ${id}: ${FLOW_DRAFT} not restored: ${message(e)}`, 'warn'); }
   }
-  // A worker that failed outside its work, as a build worker can, earns the run's issue its one retry (issues.mts flowEnded).
+  // A worker that failed outside its work, as a build worker can, earns the run's issue its one retry (ended.mts flowEnded).
   const failure = transition === 'fail' && !broken && !job.stopped && !job.refused ? workerFailure(job, s) : null;
   ended({ outcome: transition === 'fail' ? 'failed' : 'ok', transition, ...(reason ? { reason } : {}), ...(selectedIndex === undefined ? {} : { selectedIndex }), ...(failure ? { failure } : {}) });
   if (!handed && authors(state, step.step, step.tree)) dropFields(step.tree);

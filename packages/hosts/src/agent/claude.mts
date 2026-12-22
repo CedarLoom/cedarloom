@@ -4,7 +4,7 @@ import { claude as host } from '../claude.mts';
 import { program } from '@cedarloom/shared/git';
 import type { Account, AgentUsage, Window, Windows, WorkerProvider } from './contract.mts';
 import type { Worker } from '../registry.mts';
-import { boundedReset, converse, iso, isObject, lastJson, nextClock, percent, reading, text, TEXT_PREFIX, unknown } from './usage.mts';
+import { boundedReset, converse, iso, isObject, lastJson, nextClock, percent, reading, SESSION_ID, text, TEXT_PREFIX, unknown } from './usage.mts';
 
 const flags = ({ mode, model, effort }: Worker) => [...(mode === undefined ? [] : ['--permission-mode', mode]), ...(model === undefined ? [] : ['--model', model]), ...(effort === undefined ? [] : ['--effort', effort])];
 
@@ -67,6 +67,16 @@ function limitMessage(said: string, at: number, anchored: boolean): { resetsAt: 
   return { resetsAt: boundedReset(parsed, at) };
 }
 
+// One entry per run in output, from its result object.
+type ResultObject = { type?: unknown; session_id?: unknown; subagent_stats?: { killed?: { system?: unknown } } } | null;
+const turns = (output: string) => output.split('\n').flatMap((line) => {
+  let v: ResultObject;
+  try { v = JSON.parse(line) as ResultObject; } catch { return []; }
+  if (v?.type !== 'result') return [];
+  // Only a session id of Claude Code's form reaches --resume: the worker's output names it.
+  return [{ session: typeof v.session_id === 'string' && SESSION_ID.test(v.session_id) ? v.session_id : null, stopped: Number(v.subagent_stats?.killed?.system) > 0 }];
+});
+
 export const claude = {
   program: host.program,
   token: host.token,
@@ -89,4 +99,7 @@ export const claude = {
   readUsage,
   // A branch's hooks refuse a Codex worker only.
   refuseBranchHooks: () => {},
+  session: { id: (output) => turns(output).findLast((r) => r.session !== null)?.session ?? null, open: (id) => ['--resume', id], container: true },
+  turns,
+  resume: (session) => ['--resume', session, '--allow-account-switch'],
 } satisfies WorkerProvider;

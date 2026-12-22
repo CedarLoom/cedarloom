@@ -30,8 +30,8 @@ export function pollIssues(repo: string, clone: () => string, base: string, head
   const trackers = new Map<string, Queued[]>();
   for (const q of queued) if (q.tracker !== undefined) trackers.set(q.tracker.toLowerCase(), [...(trackers.get(q.tracker.toLowerCase()) ?? []), q]);
   poll.readyWaits.delete(repo.toLowerCase());
-  pollTracker(repo, repo, clone, base, head, prs, cfg, writes, poll, queued.filter((q) => q.tracker === undefined), labelled);
-  for (const group of trackers.values()) pollTracker(repo, group[0]?.tracker ?? repo, clone, base, head, prs, cfg, () => false, poll, group, false);
+  pollTracker({ repo, home: repo, clone, base, head, prs, cfg, writes, poll, queued: queued.filter((q) => q.tracker === undefined), labelled });
+  for (const group of trackers.values()) pollTracker({ repo, home: group[0]?.tracker ?? repo, clone, base, head, prs, cfg, writes: () => false, poll, queued: group, labelled: false });
 }
 // Where the default trigger shape is on (flow.triggers.shape): one flow run of its template (builtin/shape) per open issue with its label
 // that a person with write access labelled, claimed as a ready issue's flow run is. No ready check applies, since the run makes the

@@ -1,10 +1,10 @@
 // Local proposals store in the watcher's state folder (proposals.jsonl): list open, filed or dismissed proposals, file an open
 // proposal as an issue through its repository's configured issue provider, dismiss one, or restore a dismissed one to open. A dismissal as wontfix (the default) keeps
 // its fingerprint suppressed; one as fixed or wrong lets the next proposal of that fingerprint open again, as a recurrence of it.
-// Usage: node packages/watcher/src/proposals.mts list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen] [--json]
-//        node packages/watcher/src/proposals.mts file <id> [--json]
-//        node packages/watcher/src/proposals.mts dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json]
-//        node packages/watcher/src/proposals.mts restore <id> [--json]
+// Usage: node proposals.mts list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen] [--json]
+//        node proposals.mts file <id> [--json]
+//        node proposals.mts dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json]
+//        node proposals.mts restore <id> [--json]
 // Exit 0 ok, 1 refused or failed, 2 bad input.
 import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, mkdirSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -575,7 +575,7 @@ export function fileProposal({
 // Issue text reaches the terminal: JSON escapes C0 controls, this DEL, C1 controls and bidirectional marks.
 
 function runCli(argv: string[], print: (s: string) => void): number {
-  const usage = 'usage: node packages/watcher/src/proposals.mts list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen] [--json] | file <id> [--json] | dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json] | restore <id> [--json]';
+  const usage = 'usage: node proposals.mts list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen] [--json] | file <id> [--json] | dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json] | restore <id> [--json]';
   let parsed;
   try {
     parsed = parseArgs({

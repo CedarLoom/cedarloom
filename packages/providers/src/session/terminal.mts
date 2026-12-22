@@ -9,14 +9,15 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { open } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agent } from '@cedarloom/hosts/agent/contract';
-import { configDir } from '@cedarloom/hosts/agent/opencode';
-import { accountOf, boxJobOf, capabilitiesAgent, composeProject, credentialsInput, pluginDirs, pluginFolders, pluginsOf, prepareClaude, probe, refusal, removeJob, renewal, runEnv, sandboxOf, stageKey, startJob, stateDir, tokensOf, workerPlugin, wrapped, type WorkerAccount } from './plain.mts';
+import { removeJob } from './cleanup.mts';
+import { credentialsInput, renewal, stageKey, tokensOf } from './credentials.mts';
+import { accountOf, pluginDirs, pluginFolders, pluginsOf, prepareClaude, workerPlugin } from './settings.mts';
+import { boxJobOf, probe, runEnv, sandboxOf, startJob } from './start.mts';
 import { quoted, repinEnv } from './pinned-env.mts';
-import { git, workerEnv } from './worker-env.mts';
+import { capabilitiesAgent, composeProject, git, refusal, stateDir, workerEnv, wrapped, type WorkerAccount } from './worker.mts';
 import { EXCLUDED, PROMPT, readResult, writeBrief, type Result } from './worker-files.mts';
 import { groupAlive, signalGroup } from '@cedarloom/shared/process-group';
 import { readJob, writeJob } from './process.mts';
@@ -24,7 +25,7 @@ import type { Command, SandboxJob } from '@cedarloom/contracts/sandbox';
 import { startProxy } from '../sandbox/proxy.mts';
 import { sandbox } from '../sandbox/registry.mts';
 import { removeAppToken, writeAppToken } from '../sandbox/srt.mts';
-import type { Worker } from '@cedarloom/hosts/registry';
+import { HOSTS, type Worker } from '@cedarloom/hosts/registry';
 import type { Capabilities, Status } from '@cedarloom/contracts/session';
 import { cleanupMode, readSmall, type Mode } from './salvage.mts';
 import { requireProgram, startTime } from '@cedarloom/shared/lock';
@@ -89,6 +90,7 @@ function start(argv: string[]) {
     const [first = '', ...rest] = launch;
     const launcher = isAbsolute(first) ? first : requireProgram(first);
     const cli = requireProgram(agent(worker.agent).program);
+    const { stateFolder: hostFolder, stateVar, workerSettings } = HOSTS[worker.agent];
     writeBrief(worktree, brief);
     const record: Job = { job, repo, worktree, gitDir, branch, ...(given ? { given } : {}), ...(boxed ? { sandbox: boxed.box.name } : {}), ...(account ? { account: true as const } : {}) };
     const states = stateFolder(dir, record);
@@ -110,9 +112,9 @@ function start(argv: string[]) {
     // worker on them waits unseen.
     // With the deny rules and plugin allowlist of a plain worker; extension agent plugins (and CedarLoom on an --account)
     // load via --plugin-dir after --settings, and under srt its wrap passes them.
-    const folders = worker.agent !== 'claude' ? [] : boxed ? pluginFolders(boxed.plugin, boxed.dirs, account, true) : pluginFolders(account ? workerPlugin('claude') : '', dirs, account, false);
-    const note = worker.agent === 'claude' ? prepareClaude(worktree, join(dir, 'settings.json'), folders, account, boxed ? { name: boxed.box.name, tokens: boxed.credentials!.tokens } : undefined, reads, settings) : null;
-    const extra = worker.agent === 'claude' ? ['--settings', join(dir, 'settings.json'), ...(boxed ? [] : folders.flatMap((d) => ['--plugin-dir', d]))] : [];
+    const folders = !workerSettings ? [] : boxed ? pluginFolders(boxed.plugin, boxed.dirs, account, true) : pluginFolders(account ? workerPlugin(worker.agent) : '', dirs, account, false);
+    const note = workerSettings ? prepareClaude(worktree, join(dir, 'settings.json'), folders, account, boxed ? { name: boxed.box.name, tokens: boxed.credentials!.tokens } : undefined, reads, settings) : null;
+    const extra = workerSettings ? ['--settings', join(dir, 'settings.json'), ...(boxed ? [] : folders.flatMap((d) => ['--plugin-dir', d]))] : [];
     const cliArgs = agent(worker.agent).args(worker, 'session', PROMPT, extra);
     const execArgv = account ? (() => { const w = wrapped(account, cliArgs); return [w.file, ...w.args]; })() : [cli, ...cliArgs];
     // From the probe on, a failed start ends a runner that took no tokens, and what srt made for the job goes with the rollback.
@@ -140,10 +142,8 @@ function start(argv: string[]) {
         // Claude Code's config and plugin folders as the plugin listing of workerSettings read them, which the window's own may differ from.
         // With an --account, unset CLAUDE_CONFIG_DIR so the accounts provider's wrap sets the account profile's own without warning.
         ...CLAUDE_VARS.map((k) => { const v = account && k === 'CLAUDE_CONFIG_DIR' ? undefined : process.env[k]; return v === undefined ? `unset ${k}` : `export ${k}=${quoted(v)}`; }),
-        // The Codex home whose CedarLoom hooks the start checked (refuseHooksOff), which the window's own may differ from.
-        ...(worker.agent === 'codex' ? [`export CODEX_HOME=${quoted(process.env['CODEX_HOME'] || join(homedir(), '.codex'))}`] : []),
-        // The OpenCode config folder whose plugins the start checked (refuseHooksOff).
-        ...(worker.agent === 'opencode' ? [`export OPENCODE_CONFIG_DIR=${quoted(configDir(process.env))}`] : []),
+        // The state folder whose CedarLoom hooks or plugins the start checked (refuseHooksOff), which the window's own may differ from.
+        ...(stateVar !== null && !CLAUDE_VARS.includes(stateVar) ? [`export ${stateVar}=${quoted(hostFolder(process.env))}`] : []),
         `cd ${quoted(worktree)} || exit 1`,
         // A sandboxed job's runner holds its tokens in memory, so no Node.js option of the window's environment loads code into it.
         ...(boxed ? ['unset NODE_OPTIONS'] : []),
@@ -192,7 +192,7 @@ function start(argv: string[]) {
     const name = values['sandbox'] ?? 'none';
     account = accountOf(worker, values['account'], values['accounts-provider'], sandbox(name).name);
     if (name === 'none') {
-      dirs = worker.agent === 'claude' ? pluginDirs(plugins) : [];
+      dirs = HOSTS[worker.agent].workerSettings ? pluginDirs(plugins) : [];
       return false;
     }
     if (name !== 'srt') throw refusal(`refused start: ${name}: runs no terminal worker, which srt alone sandboxes`);
@@ -339,7 +339,8 @@ function status(id: string): Status {
 }
 
 // Sends signal to the worker: a sandboxed job's to its group, whose leader is the runner, and to the groups under it, the CLI's in its
-// own session among them (groupsUnder). False once the worker is gone.
+// own session among them (groupsUnder). False once the worker is gone. One SIGSTOP is enough: only macOS lets a process that is just
+// starting miss a signal to its group (stopGroup), where the one recorded process gets it by its pid.
 function send(job: Job, name: NodeJS.Signals, under = job.sandbox ? groupsUnder(job.pid as number) : []) {
   if (job.sandbox) {
     const sent = signalGroup(job.pid as number, name);
@@ -404,8 +405,8 @@ function cleanup(id: string, mode: Mode) {
 }
 
 function capabilities(argv: string[]): Capabilities {
-  const a = capabilitiesAgent(argv);
-  return { permissionMode: true, plugins: a === 'claude', worktreesBesideClone: true, terminalCommand: true, needsYou: a === 'claude', limit: false, link: false, account: a === 'claude', worktree: true, read: true };
+  const { workerSettings } = HOSTS[capabilitiesAgent(argv)];
+  return { permissionMode: true, plugins: workerSettings, worktreesBesideClone: true, terminalCommand: true, needsYou: workerSettings, limit: false, link: false, account: workerSettings, worktree: true, read: true };
 }
 
 async function main() {

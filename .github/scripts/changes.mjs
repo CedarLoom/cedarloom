@@ -89,10 +89,11 @@ const JOBS = {
   plugin: () => [...AREAS.plugin, ...INSTALL, '.github/scripts/check.mjs', ...SELF],
   app: () => [...AREAS.app, SETUP, '.github/actions/playwright-browser/', ...SELF],
   cli: () => [...AREAS.cli, ...INSTALL, '.github/scripts/check.mjs', ...SELF],
-  srt: () => [...srtFiles(), ...TEST_ENV, ...INSTALL, 'ci/srt/', '.github/claude-code/', ...SELF],
+  srt: () => [...srtFiles(), 'packages/providers/src/session/', ...TEST_ENV, ...INSTALL, 'ci/srt/', '.github/claude-code/', ...SELF],
   // The dev container and container sandbox engine tests and the code they build, start and clean up.
   devcontainer: () => [
-    ...['sandbox/devcontainer.mts', 'sandbox/container.mts', 'sandbox/registry.mts', 'sandbox/srt.mts', 'session/plain.mts', 'session/worker-env.mts', 'session/containers.mts', 'session/process.mts', 'session/worker-files.mts'].map((f) => `packages/providers/src/${f}`),
+    ...['sandbox/devcontainer.mts', 'sandbox/container.mts', 'sandbox/registry.mts', 'sandbox/srt.mts', 'session/'].map((f) => `packages/providers/src/${f}`),
+    ...['antigravity', 'claude', 'codex', 'opencode'].map((host) => `packages/hosts/src/${host}.mts`),
     'packages/contracts/src/sandbox.mts', 'packages/providers/test/devcontainer-engine.test.mts', 'packages/providers/test/container-engine.test.mts', 'packages/shared/test/git-repo.mts', 'packages/shared/src/git.mts', 'packages/shared/src/lock.mts',
     '.github/scripts/agent-files.mjs', ...INSTALL, ...SELF,
   ],

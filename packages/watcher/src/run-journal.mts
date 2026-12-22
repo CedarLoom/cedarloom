@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fingerprintOf } from '@cedarloom/flow/fingerprint';
 import { appendEvent, foldRunToIndexes, readJournal, readTaskGeneration, recordArtifact, reduceRun, type GateDecision, type StepOutcome, taskGeneration } from '@cedarloom/flow/journal';
-import { RISKS, type Risk } from '@cedarloom/shared/ranks';
+import { rankOf, RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { type PointStep } from '@cedarloom/config/flow';
 import { resolveConfig } from '@cedarloom/config/config';
 import { hookFreeGit } from '@cedarloom/shared/git';
@@ -310,7 +310,7 @@ function prVerdict(job: Job, pr: PrCheck, copy: NonNullable<ReturnType<typeof co
   if (ruleHash !== pr.rule) return `rule ${ruleHash} is not the hash of the worktree config's pr.before steps`;
   const step = pr.steps[n - 1];
   if (!step || reviewer !== `${n}. ${stepName(step)}`) return `it names no step ${n} of the worktree config's pr.before steps`;
-  if (RISKS.indexOf(risk as Risk) < RISKS.indexOf(riskOf(job))) return `risk ${risk as string} is below the job's ${riskOf(job)}`;
+  if (rankOf(risk as Risk, RISKS) < rankOf(riskOf(job), RISKS)) return `risk ${risk as string} is below the job's ${riskOf(job)}`;
   // The rule was checked above: unbound checks the commits.
   const why = unbound(pr.git, pr.head, new Set([ruleHash]), { reviewer, verdict, headSha, treeSha, baseSha, ruleHash, at: '', round: 0 } as Verdict, pr.asked);
   if (why) return why;
@@ -330,7 +330,7 @@ function verdicts(job: Job, step: string, say: Say) {
     const git = hookFreeGit(job.worktree, undefined, 10_000);
     const head = git('rev-parse', '--verify', 'HEAD^{commit}').trim();
     const gates = flowOf(job.repo, job.worktree).gates;
-    const rules = new Set(RISKS.slice(RISKS.indexOf(riskOf(job))).map((r) => ruleHashOf(r, gates[r])));
+    const rules = new Set(RISKS.slice(rankOf(riskOf(job), RISKS)).map((r) => ruleHashOf(r, gates[r])));
     const asked = new Map<string, string>();
     const since = Date.parse(job.started);
     const until = Date.now() + VERDICTS_MS;

@@ -1,10 +1,10 @@
 // CLI backend for `cedarloom triggers list|events|preview|test|run` (enable/disable mutate config through cli/src/cedarloom.mts write()).
-// Usage: node packages/watcher/src/triggers-cli.mts list [--json]
-//        node packages/watcher/src/triggers-cli.mts events [--json]
-//        node packages/watcher/src/triggers-cli.mts preview <file|-> [--json]
-//        node packages/watcher/src/triggers-cli.mts test <name> [--json]
-//        node packages/watcher/src/triggers-cli.mts run <name> [--json]
-//        node packages/watcher/src/triggers-cli.mts show <name> [--json]
+// Usage: node triggers-cli.mts list [--json]
+//        node triggers-cli.mts events [--json]
+//        node triggers-cli.mts preview <file|-> [--json]
+//        node triggers-cli.mts test <name> [--json]
+//        node triggers-cli.mts run <name> [--json]
+//        node triggers-cli.mts show <name> [--json]
 // Exit 0 ok, 1 unknown trigger, missing repo, unsupported event, a failed read or readyHold refusal, 2 bad input or an invalid draft.
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -29,7 +29,7 @@ import { startFlowRun } from './runs/start.mts';
 import { flowHooks } from './runs/ended.mts';
 import { backedOff, countFrom, failedRow, runsEnded } from './trigger-runner.mts';
 
-const USAGE = 'usage: node packages/watcher/src/triggers-cli.mts list|events [--json] | preview <file|-> [--json] | show|test|run <name> [--json]';
+const USAGE = 'usage: node triggers-cli.mts list|events [--json] | preview <file|-> [--json] | show|test|run <name> [--json]';
 
 class BadInput extends Error {}
 

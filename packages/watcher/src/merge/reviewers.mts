@@ -18,7 +18,7 @@ export function ownersOf(repo: string, found: { file: string; text: string } | u
   }
   return logins;
 }
-// Requests the reviews pr needs to merge (wantsReview), once per head: the reviewers watch.mts reviewers picks, the code owners' and
+// Requests the reviews pr needs to merge (wantsReview), once per head: the reviewers code-owners.mts reviewers picks, the code owners' and
 // rules' teams only of the repository's own organization. With nobody but its author to ask it logs why, once per head, and posts nothing.
 export function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | undefined, poll: Poll) {
   const at = `${repo}#${pr.number}`;

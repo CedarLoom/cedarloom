@@ -1,7 +1,7 @@
 // The watcher's daily cleanup (docs/watcher/scheduled.md#daily-cleanup), without gh or the session provider: which ended worker goes, when a
 // worker of a closed pull request goes with its work salvaged, which local branch of a merged pull request goes, which agent worktree
 // goes, which job folder no jobs.json record lists, which dependency folders of a kept worker, which worker containers and which old
-// session scratch folders go, which run journals go, the hooks' compiled code of another plugin version, and when the next run is due. It deletes work that only this machine holds only through a salvage.
+// session scratch folders go, which run journals go, the compiled code of another plugin version, and when the next run is due. It deletes work that only this machine holds only through a salvage.
 import { closeSync, constants, type Dirent, existsSync, lstatSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve, sep } from 'node:path';
 import { BRANCH } from '@cedarloom/config/policy';
@@ -358,8 +358,8 @@ export function staleContainers(found: Containers, now: number, plain: string, j
   return { containers: judged.filter((j) => !j.why).map((j) => j.c), kept: [...found.kept, ...judged.filter((j) => j.why).map((j) => `${j.c.name} ${j.why}, kept`)] };
 }
 
-// Empties folder, the hooks' compiled code (packages/shared/src/compile-cache.mts), once version is not the plugin version of the last call: its file
-// names tell no version, and the next hook fills it again. It follows no link, and what another process holds or replaces stays.
+// Empties folder, the compiled code of the hooks and the watcher (packages/shared/src/compile-cache.mts), once version is not the plugin version of the last call: its file
+// names tell no version, and their next start fills it again. It follows no link, and what another process holds or replaces stays.
 export function sweepCompileCache(folder: string, version: string): boolean {
   if (!lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) return false;
   const marker = join(folder, 'plugin-version');

@@ -1,6 +1,6 @@
 // Batches (docs/watcher/batch.md), without I/O: which ready issues the watcher builds together as one flow run and one pull request.
 import { BATCH_LABEL, type Batch } from '@cedarloom/config/flow';
-import { RISKS, type Risk } from '@cedarloom/shared/ranks';
+import { rankOf, RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { inAreas } from './ready.mts';
 import { SHARED, type Area } from '@cedarloom/shared/order';
 
@@ -52,7 +52,7 @@ export function groupBatches(issues: BatchIssue[], batch: Batch, solo: Set<numbe
     }
   }
   return groups.filter((g) => g.members.length > 1).map((g) => {
-    const risk = RISKS[Math.max(...g.members.map((m) => RISKS.indexOf(m.risk)))] as Planned['risk'];
+    const risk = RISKS[Math.max(...g.members.map((m) => rankOf(m.risk, RISKS)))] as Planned['risk'];
     return { issues: g.members.map((m) => m.number), risk, flow: batch.flow[risk], by: why(g), files: [...g.files].sort() };
   });
 }
