@@ -1,4 +1,4 @@
-// The Linear issue provider (../contract.mts), over Linear's GraphQL API (https://linear.app/developers/graphql).
+// The Linear issue provider (packages/contracts/src/tracker.mts), over Linear's GraphQL API (https://linear.app/developers/graphql).
 // A repository is a Linear team key (for example ENG); issues are addressed as <TEAM>-<n>.
 import type { Run } from '@cedarloom/contracts/tracker';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest, UpdatedIssue } from '@cedarloom/contracts/tracker';

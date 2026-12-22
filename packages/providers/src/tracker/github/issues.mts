@@ -1,4 +1,4 @@
-// The GitHub issue provider (../contract.mts), through gh. It owns no runner and no budget: it runs on a runner of
+// The GitHub issue provider (packages/contracts/src/tracker.mts), through gh. It owns no runner and no budget: it runs on a runner of
 // packages/providers/src/tracker/github/repository.mts. In the watcher that is the one budget, which counts and gates issue and repository calls alike.
 import { escaped } from '@cedarloom/shared/child';
 import { RATE_LIMIT } from '@cedarloom/config/policy';
@@ -128,7 +128,7 @@ const QUESTION_TIMELINE_PAGE = `query($owner: String!, $name: String!, $n: Int!,
 }`;
 const questionComment = (c: CommentNode) => ({ id: c.id, databaseId: c.fullDatabaseId ?? null, url: c.url, author: c.author?.login ?? null, association: c.authorAssociation, body: c.body, at: c.createdAt });
 
-// An issue or pull request as cedarloom answer reads it (../contract.mts questionRead), paging back through comments and label events.
+// An issue or pull request as cedarloom answer reads it (packages/contracts/src/tracker.mts questionRead), paging back through comments and label events.
 function questionRead(gh: (...args: string[]) => string, repo: string, n: number, label: string): QuestionRead {
   const [owner = '', name = ''] = repo.split('/');
   const query = (text: string, ...more: string[]) => JSON.parse(gh('api', 'graphql', '-f', `query=${text}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`, ...more)) as unknown;

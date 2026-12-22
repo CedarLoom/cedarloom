@@ -1,4 +1,4 @@
-// The Gitea and Forgejo repository provider (../contract.mts), over the shared REST API v1 (/api/v1).
+// The Gitea and Forgejo repository provider (packages/contracts/src/tracker.mts), over the shared REST API v1 (/api/v1).
 // One implementation serves both names: `gitea` (GITEA_HOST default gitea.com, GITEA_TOKEN) and `forgejo` (FORGEJO_HOST default
 // codeberg.org, FORGEJO_TOKEN). Experimental: tested against documented Gitea/Forgejo REST API v1 responses in test/fixtures/gitea/.
 import type { GiteaFlavor } from '@cedarloom/contracts/origins';

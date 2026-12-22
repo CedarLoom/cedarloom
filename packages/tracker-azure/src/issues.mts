@@ -1,4 +1,4 @@
-// The Azure DevOps Boards issue provider (../contract.mts), for Azure DevOps Services and Server (_apis/wit).
+// The Azure DevOps Boards issue provider (packages/contracts/src/tracker.mts), for Azure DevOps Services and Server (_apis/wit).
 // A repository is "org/project/repo" (or "org/project" / "project" when AZURE_DEVOPS_ORG_URL names the organization or collection).
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
 import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
