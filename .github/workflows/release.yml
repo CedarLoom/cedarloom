@@ -222,7 +222,7 @@ jobs:
           node .github/scripts/build.mjs --out "$RUNNER_TEMP/bundle"
           mv "$RUNNER_TEMP/bundle/sourcemaps" "$RUNNER_TEMP/sourcemaps"
           mkdir "$RUNNER_TEMP/bundle-archive"
-          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$RUNNER_TEMP/bundle" -cf "$RUNNER_TEMP/bundle-archive/plugin-bundle.tar" plugins .claude-plugin .agents
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$RUNNER_TEMP/bundle" -cf "$RUNNER_TEMP/bundle-archive/plugin-bundle.tar" plugins .claude-plugin .agents .github/plugin
           echo "digest=$(sha256sum "$RUNNER_TEMP/bundle-archive/plugin-bundle.tar" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -289,12 +289,12 @@ jobs:
             git fetch --no-tags origin "refs/tags/$TAG:refs/tags/$TAG"
             commit=$(git rev-parse "$TAG^{commit}")
           else
-            # The index holds the release commit's tree, whatever commit this run checked out; below plugins/, .claude-plugin/ and
-            # .agents/ it then holds the bundle's files alone, the plugin's source gone.
+            # The index holds the release commit's tree, whatever commit this run checked out; below plugins/, .claude-plugin/,
+            # .agents/ and .github/plugin/ it then holds the bundle's files alone, the plugin's source gone.
             git read-tree "$RELEASE_SHA"
             mkdir "$RUNNER_TEMP/ref"
             tar -xf "$RUNNER_TEMP/bundle-archive/plugin-bundle.tar" -C "$RUNNER_TEMP/ref"
-            git --work-tree="$RUNNER_TEMP/ref" add -f -A -- plugins .claude-plugin .agents
+            git --work-tree="$RUNNER_TEMP/ref" add -f -A -- plugins .claude-plugin .agents .github/plugin
             tree=$(git write-tree)
             # Stable already holding this release commit, or a later one, stays: this tag then has no second parent.
             parents="-p $RELEASE_SHA"
@@ -304,17 +304,17 @@ jobs:
               git commit-tree "$tree" $parents -m "chore: build the host plugins into $TAG")
           fi
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
-      # The commit, new or found in place, differs from the release commit below plugins/, .claude-plugin/ and .agents/ alone, and holds
+      # The commit, new or found in place, differs from the release commit below plugins/, .claude-plugin/, .agents/ and .github/plugin/ alone, and holds
       # there the checked bundle byte for byte and nothing else.
       - name: Check the generated commit
         env:
           COMMIT: ${{ steps.ref.outputs.commit }}
         run: |
           [ "$(git rev-parse "$COMMIT^1")" = "$RELEASE_SHA" ] || { echo "::error::$COMMIT does not descend from $RELEASE_SHA"; exit 1; }
-          outside=$(git diff --name-only "$RELEASE_SHA" "$COMMIT" | grep -Ev '^(plugins|\.claude-plugin|\.agents)/' || true)
+          outside=$(git diff --name-only "$RELEASE_SHA" "$COMMIT" | grep -Ev '^(plugins|\.claude-plugin|\.agents|\.github/plugin)/' || true)
           [ -z "$outside" ] || { echo "::error::$COMMIT changes more than the bundle: $outside"; exit 1; }
           mkdir "$RUNNER_TEMP/committed" "$RUNNER_TEMP/built"
-          git archive "$COMMIT" plugins .claude-plugin .agents | tar -x -C "$RUNNER_TEMP/committed"
+          git archive "$COMMIT" plugins .claude-plugin .agents .github/plugin | tar -x -C "$RUNNER_TEMP/committed"
           tar -xf "$RUNNER_TEMP/bundle-archive/plugin-bundle.tar" -C "$RUNNER_TEMP/built"
           diff -r "$RUNNER_TEMP/committed" "$RUNNER_TEMP/built"
       - name: Push the tag and move stable
