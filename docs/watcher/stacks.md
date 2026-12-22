@@ -18,7 +18,7 @@ An issue that stacks is not held by the blocker or the line. One that fails any 
 
 ## Building
 
-The worker of a stacked issue starts from the head branch of the pull request below, its flow run opens the pull request ready for review on that branch, and the watcher links it into the stack with GitHub's stacks endpoint (`POST /repos/<owner>/<repo>/stacks`, or `/stacks/<number>/add`). Each part has its own risk class, review and checks, and closes only its own issue (`Closes <owner>/<repo>#<number>`). A link that fails is logged and tried again on the next push: it changes nothing else.
+The worker of a stacked issue starts from the head branch of the pull request below, its flow run opens the pull request ready for review on that branch, and the watcher links it into the stack with GitHub's stacks endpoint (`POST /repos/<owner>/<repo>/stacks`, or `/stacks/<number>/add`). Each part has its own risk class, checks and, where its flow template reviews, review (the default, `builtin/plain`, runs none), and closes only its own issue (`Closes <owner>/<repo>#<number>`). A link that fails is logged and tried again on the next push: it changes nothing else.
 
 ## Restack
 
@@ -28,7 +28,7 @@ A part follows the part below it by a rebase, which the part's own flow run make
 - The part below was squash-merged: the part is rebased onto the default branch with `git rebase --onto <tip> <the merged part's last head>`, which leaves the commits the squash replaced. A part below merged by a merge commit needs nothing.
 - The bottom part keeps following the default branch as any pull request does: the watcher merges the default branch into it before its merge ([Merge](follow-ups.md#merge)), and the parts above it are rebased onto that head.
 
-The new head is the run's push, signed where the base's rules require it or git's config signs, pushed with a lease on the head it read, and reviewed in full again by the review gate (a rebase breaks the range of the earlier verdicts). A conflict fails the run and the owner takes the pull request; so does a part below that closed unmerged. A running follow-up worker or a head that moved holds the restack until the next poll.
+The new head is the run's push, signed where the base's rules require it or git's config signs, pushed with a lease on the head it read, and, where the review gate holds it, reviewed in full again (a rebase breaks the range of the earlier verdicts). A conflict fails the run and the owner takes the pull request; so does a part below that closed unmerged. A running follow-up worker or a head that moved holds the restack until the next poll.
 
 ## Landing
 

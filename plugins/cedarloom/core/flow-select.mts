@@ -10,7 +10,7 @@ import { sameRepo } from '../shared/repository.mts';
 
 export type SelectLayer = 'user' | 'owner' | 'local' | 'project';
 type FlowSelectRule = { when: { risk?: Risk[]; repo?: string[]; paths?: string[]; labels?: string[] }; template: string; step?: string };
-export type LayeredRule = FlowSelectRule & { layer: SelectLayer | 'default' };
+export type LayeredRule = FlowSelectRule & { layer: SelectLayer };
 export type SelectInput = { risk: Risk; repo: string; paths: readonly string[]; labels: readonly string[] };
 export type Selected = { template: string; step?: string; layer: SelectLayer | 'default' };
 // The floor a pick is held to: the config's flow.gates and followUps, and the template of an id as the run that follows it loads it
@@ -67,7 +67,7 @@ export const SELECT_SCHEMA = {
       step: { type: 'string', pattern: STEP_ID.source, description: 'The step of the template the run starts at; not in the project config.' },
     },
   },
-  description: 'Rules that pick the flow template a run follows, the first that matches winning, each layer\'s before the ones of the layers before it, and a shipped rule last that picks builtin/build for critical work; a project rule may pick only a template that runs the same or tighter gates and no more follow-ups than the owner\'s pick, and names no step.',
+  description: 'Rules that pick the flow template a run follows, the first that matches winning, each layer\'s before the ones of the layers before it; a project rule may pick only a template that runs the same or tighter gates and no more follow-ups than the owner\'s pick, and names no step.',
 };
 
 function ruleErrors(rule: unknown, path: string, layer: SelectLayer, keys: KeyCheck): string[] {
@@ -136,7 +136,7 @@ export function selectTemplate(rules: readonly LayeredRule[], defaultFlow: strin
     if (s.step !== undefined && !template.steps.some((step) => step.id === s.step)) throw new FlowValidationError(`flow.select: template ${s.template} has no step ${s.step}`);
     // effectiveGateFor holds the template to the config's floor for each class.
     const gates = Object.fromEntries(RISKS.map((risk) => [risk, effectiveGateFor(template, risk, floor.flow)]));
-    return { gates, followUps: template.followUps ?? floor.flow.followUps, watcherReviews: template.watcherReviews === true };
+    return { gates, followUps: template.followUps ?? floor.flow.followUps, noReviews: template.noReviews === true };
   };
   const own = checked(owner);
   if (!projectRule) return owner;
@@ -147,7 +147,7 @@ export function selectTemplate(rules: readonly LayeredRule[], defaultFlow: strin
       if (problem !== null) throw new FlowValidationError(`flow.select: the project rule picking ${chosen.template}: gates.${risk}.${field}: ${String(mine.gates[risk]![field])} ${problem}`);
     }
   }
-  if (mine.watcherReviews && !own.watcherReviews) throw new FlowValidationError(`flow.select: the project rule picking ${chosen.template}: it leaves its reviews to the watcher, as ${owner.template} does not; a project rule may pick no looser`);
+  if (mine.noReviews && !own.noReviews) throw new FlowValidationError(`flow.select: the project rule picking ${chosen.template}: it runs no reviews, which ${owner.template} does not; a project rule may pick no looser`);
   if (mine.followUps > own.followUps) throw new FlowValidationError(`flow.select: the project rule picking ${chosen.template}: followUps ${mine.followUps} is more than ${own.followUps}, as ${owner.template} runs it; a project rule may pick no more`);
   return chosen;
 }

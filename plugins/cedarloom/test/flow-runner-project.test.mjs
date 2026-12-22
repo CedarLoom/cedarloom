@@ -11,7 +11,7 @@ function withProjectFlow(id, gates, link = false) {
   const dir = clone(), origin = dir.replace('clone-', 'origin-');
   const git = (cwd, ...args) => execFileSync(gitProgram(), ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
   mkdirSync(join(origin, '.cedarloom', 'flows'), { recursive: true });
-  const steps = [{ id: 'look', kind: 'instruction', writeAccess: 'read-only', agent: 'claude', model: 'opus', text: 'List the stale issues by age.', transitions: { ok: 'done', fail: 'failed' } }, end('done', 'done'), end('failed', 'failed')];
+  const steps = [{ id: 'look', kind: 'instruction', writeAccess: 'read-only', agent: 'claude', model: 'opus', effort: 'medium', text: 'List the stale issues by age.', transitions: { ok: 'done', fail: 'failed' } }, end('done', 'done'), end('failed', 'failed')];
   const file = join(origin, '.cedarloom', 'flows', `${id}.flow.json`);
   if (link) symlinkSync('/etc/hosts', file); else writeFileSync(file, JSON.stringify({ schemaVersion: 1, id, name: id, description: id, entry: 'look', steps, ...(gates ? { gates } : {}) }));
   git(origin, 'add', '.');

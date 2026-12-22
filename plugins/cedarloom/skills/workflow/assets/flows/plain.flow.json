@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "id": "builtin/plain",
   "name": "Plain",
-  "description": "For a small, clear ready issue: the ready check, one build worker with the issue's text, the repository's own rules and the pull request template, then the pull request's checks and merge. It runs no spec, review, fix or recheck step: where merge is on, the watcher's review follow-up reviews an elevated or critical pull request.",
+  "description": "For a small, clear ready issue: the ready check, one build worker with the issue's text, the repository's own rules and the pull request template, then the pull request's checks and merge. It runs no spec, review, fix or recheck step at any risk class, and the watcher's review follow-up skips its pull request: the risk class picks the build models alone.",
   "entry": "ready",
-  "watcherReviews": true,
+  "noReviews": true,
   "steps": [
     {"id": "ready", "kind": "script", "writeAccess": "read-only", "script": "ready-check", "transitions": {"ok": "build", "rejected": "refine", "fail": "failed"}},
     {"id": "build", "kind": "instruction", "writeAccess": "workspace", "role": "build", "modelRole": "build", "text": "Do the task in the Thread or Task block above, and nothing else. The repository's own rule files (AGENTS.md, CLAUDE.md, CONTRIBUTING.md and what they link) are part of this step: follow them for how to build, test, check and commit. Run the project's own checks on your change before you finish, and fix what fails. Commit your work.", "transitions": {"ok": "checks", "fail": "failed"}},

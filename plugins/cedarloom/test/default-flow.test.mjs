@@ -128,18 +128,16 @@ test('default flow: a template only tightens the config and must keep its plan u
   assert.throws(() => compileFlow(ungated, FLOW, 'routine'), /dominance \(routine\)/);
 });
 
-test('default flow: builtin/plain leaves its reviews to the watcher at every class, and no template without watcherReviews, or in a project, does', () => {
+test('default flow: builtin/plain runs no reviews at any class, whatever the gates ask, and no template without noReviews, or in a project, does', () => {
   const PLAIN = builtin('plain');
+  const strict = flowWith({ elevated: { securityReview: true }, critical: { review: 2, securityReview: true } });
   for (const risk of ['routine', 'elevated', 'critical']) {
-    assert.deepEqual(compileFlow(PLAIN, FLOW, risk).steps.map((s) => s.id), ['ready', 'build', 'checks', 'merge', 'merged', 'stopped', 'failed', 'refine'], risk);
+    for (const flow of [FLOW, strict]) assert.deepEqual(compileFlow(PLAIN, flow, risk).steps.map((s) => s.id), ['ready', 'build', 'checks', 'merge', 'merged', 'stopped', 'failed', 'refine'], risk);
   }
-  // The watcher makes a security pass at critical only, so a gate that asks for one below it refuses the template there.
-  assert.throws(() => compileFlow(PLAIN, flowWith({ elevated: { securityReview: true } }), 'elevated'), /dominance \(elevated\): template builtin\/plain leaves its reviews to the watcher/);
-  assert.equal(compileFlow(PLAIN, flowWith({ elevated: { securityReview: true } }), 'critical').steps.some((s) => s.role === 'securityReview'), false);
-  const { watcherReviews: _w, ...bare } = PLAIN;
+  const { noReviews: _w, ...bare } = PLAIN;
   assert.throws(() => compileFlow(bare, FLOW, 'routine'), /dominance \(routine\): workspace step build can reach a shipping end step without a passing fresh read-only review step/);
-  assert.throws(() => validateFlowTemplate({ ...PLAIN, id: 'mine' }, { layer: 'project' }), /a project template cannot leave its reviews to the watcher/);
-  assert.throws(() => validateFlowTemplate({ ...PLAIN, watcherReviews: false }, { layer: 'builtin' }), /flow\.watcherReviews: must be true/);
+  assert.throws(() => validateFlowTemplate({ ...PLAIN, id: 'mine' }, { layer: 'project' }), /a project template cannot run no reviews/);
+  assert.throws(() => validateFlowTemplate({ ...PLAIN, noReviews: false }, { layer: 'builtin' }), /flow\.noReviews: must be true/);
 });
 
 test('default flow: a run follows the steps of its risk class, so the verdict skips a review only at routine', async () => {
@@ -264,7 +262,7 @@ test('default flow: builtin/shape and builtin/build name a model role on each sk
   const home = mkdtempSync(join(tmpdir(), 'cedarloom-shape-'));
   try {
     const { models } = resolveConfig({ project: home, skipProject: true, env: { HOME: home, XDG_CONFIG_HOME: join(home, 'config') } });
-    assert.deepEqual(shape.steps.filter((s) => s.kind === 'skill').map((s) => [s.id, models[s.modelRole].grade]), [['plan', 'standard'], ['refine', 'standard'], ['split', 'standard'], ['file', 'standard']]);
+    assert.deepEqual(shape.steps.filter((s) => s.kind === 'skill').map((s) => [s.id, (models.levels[s.modelRole]?.elevated ?? models[s.modelRole]).grade]), [['plan', 'standard'], ['refine', 'standard'], ['split', 'standard'], ['file', 'standard']]);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

@@ -376,6 +376,10 @@ const closingOf = (state: RunState, issue: number) => (state.tracker === null ? 
 const run = promisify(execFile);
 
 export const isFlowRun = (runId: string) => runId.startsWith('flow-');
+// Whether the run follows a builtin or user template that runs no review at any class (noReviews): the review gate and the review follow-up skip its pull request. A template that does not load keeps the gate.
+export const runsNoReviews = (state: RunState): boolean => {
+  try { return loadFlowById(state.template ?? '', { project: null, owner: true }).template.noReviews === true; } catch { return false; }
+};
 // The run's worktree, beside the runs folder, so a worker in it never reaches the run's journal.
 export const flowWorktree = (runId: string) => join(dirname(runsRoot()), 'flow-worktrees', runId);
 // The folder of a run's side worktrees: one per fanOut target and per read-only parallel branch, beside the run's worktree.
@@ -926,7 +930,7 @@ function unsupported(step: FlowStep, inBranch: boolean, sandbox: string | null):
 // The plan of template, a builtin, user or project one (the worktree's, held to the config's gates and the watcher's points: it may only add or tighten steps), for a run of repo at risk under project's config, refused where entry names no step of
 // it, where the runner cannot run a step of it, or where a script or agent step has no transition for an outcome its script or worker
 // gives. Of the worktree it reads the project config alone: a worker of the run writes the rest, as its git folder.
-function planOf(template: string, project: string, repo: string, risk: Risk, entry: string | undefined, sandbox: string | null, instructions = false): { plan: FlowPlan; planHash: string; layer: FlowLayer; instructions: InstructionFile[]; watcherReviews: boolean } {
+function planOf(template: string, project: string, repo: string, risk: Risk, entry: string | undefined, sandbox: string | null, instructions = false): { plan: FlowPlan; planHash: string; layer: FlowLayer; instructions: InstructionFile[] } {
   const loaded = loadFlowById(template, { project, instructions });
   const plan = compileFlow(loaded.template, resolveConfig({ project, repo }).flow, risk);
   if (entry !== undefined && !plan.steps.some((s) => s.id === entry && s.kind !== 'end')) throw new FlowValidationError(`template ${template} has no step ${entry} to start at in a ${risk} run`);
@@ -945,7 +949,7 @@ function planOf(template: string, project: string, repo: string, risk: Risk, ent
   check(plan.steps, false);
   // The placeholders hold for the plan the run follows, from its own entry: its risk drops steps, and a start past the entry skips some.
   verifyPlaceholders(plan.steps, entry ?? plan.entry, `template ${template}: `, new Map(), new Map(loaded.instructions.map((i) => [i.step, i.text])));
-  return { plan, planHash: loaded.planHash, layer: loaded.layer, instructions: loaded.instructions, watcherReviews: loaded.template.watcherReviews === true };
+  return { plan, planHash: loaded.planHash, layer: loaded.layer, instructions: loaded.instructions };
 }
 
 // A new flow run's id, which isFlowRun takes.
@@ -966,10 +970,7 @@ export function startFlowRun(given: FlowStart, hooks: FlowHooks = {}): string {
   try {
     let plan: FlowPlan;
     let layer: FlowLayer;
-    let leavesReviews: boolean;
-    ({ plan, planHash, layer, instructions, watcherReviews: leavesReviews } = planOf(start.template, tree, start.repo, start.risk, start.step, start.sandbox, true));
-    // Critical work starts on a template with its own reviews; a run that rises to critical after its build keeps its template, and the watcher's review follow-up covers it.
-    if (leavesReviews && start.risk === 'critical') throw new FlowValidationError(`template ${start.template} leaves its reviews to the watcher, and critical work starts on the full flow (builtin/build)`);
+    ({ plan, planHash, layer, instructions } = planOf(start.template, tree, start.repo, start.risk, start.step, start.sandbox, true));
     // The pick read a project template from the base branch: a run whose worktree, a continued branch, holds other flow files follows none of them.
     if (layer === 'project') {
       const git = hookFreeGit(tree), flowsAt = (rev: string) => { try { return git('rev-parse', '--verify', `${rev}:.cedarloom/flows`).trim(); } catch { return ''; } };
