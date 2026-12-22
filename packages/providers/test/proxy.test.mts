@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer as createHttpServer, request } from 'node:http';
-import { BlockList, connect, createServer, isIP } from 'node:net';
+import { BlockList, connect, createServer, isIP, type AddressInfo, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { startProxy } from '../src/sandbox/proxy.mts';
 
@@ -14,21 +14,23 @@ const PLUGIN = realpathSync(fileURLToPath(new URL('../../../plugins/cedarloom/',
 // Nothing refused, and a host with no interfaces: the test's own servers listen on loopback.
 const OPEN = new BlockList();
 const NO_INTERFACES = () => ({});
+type Options = NonNullable<Parameters<typeof startProxy>[0]>;
+type Lookup = NonNullable<Options['lookup']>;
 
 // A server on 127.0.0.1 that echoes what it gets, or with reset destroys each socket at its first bytes; its port and close.
-async function echo(t, reset = false) {
+async function echo(t: TestContext, reset = false) {
   const server = createServer((socket) => {
     socket.on('error', () => {});
     socket.on('data', (data) => (reset ? socket.destroy() : socket.write(data)));
   });
-  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   t.after(() => server.close());
-  return server.address().port;
+  return (server.address() as AddressInfo).port;
 }
 
 // A CONNECT to target through the proxy at port: the status line, and the socket after the answer.
-function tunnel(port, target) {
-  return new Promise((resolve) => {
+function tunnel(port: number, target: string) {
+  return new Promise<{ status: string | undefined; socket: Socket }>((resolve) => {
     const socket = connect(port, '127.0.0.1');
     let got = '';
     socket.on('error', () => resolve({ status: 'error', socket }));
@@ -43,22 +45,22 @@ function tunnel(port, target) {
   });
 }
 // What a socket echoes back for text.
-const echoed = (socket, text) => new Promise((resolve) => {
+const echoed = (socket: Socket, text: string) => new Promise((resolve) => {
   socket.once('data', (data) => resolve(String(data)));
   socket.write(text);
 });
 // A request through the proxy at port for path, with headers: its status and body.
-const get = (port, path, headers = {}) => new Promise((resolve) => {
+const get = (port: number, path: string, headers = {}) => new Promise<{ status: number | string | undefined; body: string }>((resolve) => {
   const req = request({ host: '127.0.0.1', port, path, headers }, (res) => {
     let body = '';
     res.on('data', (data) => { body += data; });
     res.on('end', () => resolve({ status: res.statusCode, body }));
   });
-  req.on('error', (e) => resolve({ status: e.code, body: '' }));
+  req.on('error', (e) => resolve({ status: (e as NodeJS.ErrnoException).code, body: '' }));
   req.end();
 });
 // Whether a TCP connection to host and port opens.
-const opens = (host, port) => new Promise((resolve) => {
+const opens = (host: string, port: number) => new Promise((resolve) => {
   const socket = connect(port, host);
   socket.on('connect', () => { socket.destroy(); resolve(true); });
   socket.on('error', () => resolve(false));
@@ -83,11 +85,12 @@ test('proxy: it forwards no plain HTTP: an absolute-form, origin-form or upgrade
   const proxy = await startProxy({ blocked: OPEN, interfaces: NO_INTERFACES });
   t.after(() => proxy.close());
   let reached = 0;
-  const web = createHttpServer((req, res) => res.end('hello'));
+  const web = createHttpServer((_req, res) => res.end('hello'));
   web.on('connection', () => { reached++; });
-  await new Promise((done) => web.listen(0, '127.0.0.1', done));
+  await new Promise<void>((done) => web.listen(0, '127.0.0.1', done));
   t.after(() => web.close());
-  for (const [path, headers] of [[`http://127.0.0.1:${web.address().port}/x`, {}], ['/', {}], [`http://127.0.0.1:${web.address().port}/`, { connection: 'upgrade', upgrade: 'websocket' }]]) {
+  const { port } = web.address() as AddressInfo;
+  for (const [path, headers] of [[`http://127.0.0.1:${port}/x`, {}], ['/', {}], [`http://127.0.0.1:${port}/`, { connection: 'upgrade', upgrade: 'websocket' }]] as const) {
     assert.equal((await get(proxy.port, path, headers)).status, 501, path);
   }
   assert.equal(reached, 0);
@@ -96,7 +99,7 @@ test('proxy: it forwards no plain HTTP: an absolute-form, origin-form or upgrade
 test('proxy: it refuses loopback, private, CGNAT, link-local and ULA destinations after resolving them, and a target with no port', async (t) => {
   // A resolver that gives a public-looking name a private address, and one that gives another name a public and a private one.
   // Each literal resolves to itself with its own family, so each address rule is tested alone; the host's own networks are none.
-  const lookup = (host, options, done) => done(null, isIP(host) ? [{ address: host, family: isIP(host) }] : host === 'inside.example' ? [{ address: '192.168.1.10', family: 4 }] : host === 'mixed.example' ? [{ address: '8.8.8.8', family: 4 }, { address: '10.0.0.1', family: 4 }] : [{ address: '127.0.0.1', family: 4 }]);
+  const lookup: Lookup = (host, _options, done) => done(null, isIP(host) ? [{ address: host, family: isIP(host) }] : host === 'inside.example' ? [{ address: '192.168.1.10', family: 4 }] : host === 'mixed.example' ? [{ address: '8.8.8.8', family: 4 }, { address: '10.0.0.1', family: 4 }] : [{ address: '127.0.0.1', family: 4 }]);
   const proxy = await startProxy({ lookup, interfaces: NO_INTERFACES });
   t.after(() => proxy.close());
   const port = await echo(t);
@@ -111,7 +114,7 @@ test('proxy: it refuses loopback, private, CGNAT, link-local and ULA destination
 
 test('proxy: it refuses this host\'s own public addresses and the neighbours on their links', async (t) => {
   // A host with a public IPv4 address on a /28 and a global IPv6 address on a /64, as a Mac with SLAAC has.
-  const interfaces = () => ({ en0: [{ address: '81.2.69.161', netmask: '255.255.255.240', family: 'IPv4', mac: '00:00:00:00:00:00', internal: false, cidr: '81.2.69.161/28' }, { address: '2a01:4f8:1:2::abcd', netmask: 'ffff:ffff:ffff:ffff::', family: 'IPv6', mac: '00:00:00:00:00:00', internal: false, cidr: '2a01:4f8:1:2::abcd/64', scopeid: 0 }] });
+  const interfaces: NonNullable<Options['interfaces']> = () => ({ en0: [{ address: '81.2.69.161', netmask: '255.255.255.240', family: 'IPv4', mac: '00:00:00:00:00:00', internal: false, cidr: '81.2.69.161/28' }, { address: '2a01:4f8:1:2::abcd', netmask: 'ffff:ffff:ffff:ffff::', family: 'IPv6', mac: '00:00:00:00:00:00', internal: false, cidr: '2a01:4f8:1:2::abcd/64', scopeid: 0 }] });
   const proxy = await startProxy({ interfaces });
   t.after(() => proxy.close());
   for (const target of ['81.2.69.161:22', '81.2.69.174:443', '[2a01:4f8:1:2::abcd]:22', '[2a01:4f8:1:2::1]:443']) {
@@ -120,8 +123,8 @@ test('proxy: it refuses this host\'s own public addresses and the neighbours on 
     assert.equal(status, 'HTTP/1.1 403 Forbidden', target);
   }
   // A VPN interface on 0.0.0.0/0: its own address stays refused, and the prefix is no link, so other hosts pass.
-  const vpn = () => ({ utun4: [{ address: '127.0.0.2', netmask: '0.0.0.0', family: 'IPv4', mac: '00:00:00:00:00:00', internal: false, cidr: '127.0.0.2/0' }] });
-  const lookup = (host, options, done) => done(null, [{ address: isIP(host) ? host : '127.0.0.1', family: 4 }]);
+  const vpn: NonNullable<Options['interfaces']> = () => ({ utun4: [{ address: '127.0.0.2', netmask: '0.0.0.0', family: 'IPv4', mac: '00:00:00:00:00:00', internal: false, cidr: '127.0.0.2/0' }] });
+  const lookup: Lookup = (host, _options, done) => done(null, [{ address: isIP(host) ? host : '127.0.0.1', family: 4 }]);
   const wide = await startProxy({ lookup, blocked: OPEN, interfaces: vpn });
   t.after(() => wide.close());
   const port = await echo(t);
@@ -135,7 +138,7 @@ test('proxy: it refuses this host\'s own public addresses and the neighbours on 
 test('proxy: it connects to the addresses it checked, the next when one refuses, and survives an upstream reset and a client reset in the middle of a tunnel', async (t) => {
   // Names real DNS does not know: a tunnel to one opens only at an address the proxy's own lookup gave. second.invalid resolves to
   // ::1 first, where nothing listens on the test server's port.
-  const lookup = (host, options, done) => done(null, [...(host === 'second.invalid' ? [{ address: '::1', family: 6 }] : []), { address: '127.0.0.1', family: 4 }]);
+  const lookup: Lookup = (host, _options, done) => done(null, [...(host === 'second.invalid' ? [{ address: '::1', family: 6 }] : []), { address: '127.0.0.1', family: 4 }]);
   const proxy = await startProxy({ lookup, blocked: OPEN, interfaces: NO_INTERFACES });
   t.after(() => proxy.close());
   const port = await echo(t), resetting = await echo(t, true);
@@ -193,11 +196,12 @@ case "$*" in *--resume*) mkdir -p .cedarloom && printf '{"pr":null,"summary":"re
   const runner = spawn(process.execPath, [PLAIN, 'run', join(dir, 'output.jsonl'), cli, JSON.stringify({ agent: 'claude', mode: 'auto' }), 'srt', JSON.stringify(job)], { cwd: dir, env: { PATH: '/usr/bin:/bin', HOME: join(root, 'home') }, stdio: ['pipe', output, 'pipe'] });
   closeSync(output);
   let stderr = '';
+  assert.ok(runner.stderr && runner.stdin);
   runner.stderr.on('data', (data) => { stderr += data; });
   runner.stdin.end(JSON.stringify({ agent: { value: 'test-claude-token-XYZ' }, providers: { github: 'test-gh-token-XYZ' } }));
   assert.equal(await new Promise((done) => runner.on('close', done)), 0, stderr);
   const lines = readFileSync(log, 'utf8').trim().split('\n');
-  const [port] = lines[0].split(' ');
+  const [port] = lines[0]?.split(' ') ?? [];
   assert.deepEqual(lines, [`${port} HTTP/1.1 403 Forbidden`, `${port} HTTP/1.1 403 Forbidden`], stderr);
   assert.equal(readFileSync(join(worktree, '.cedarloom', 'result.json'), 'utf8').includes('resumed'), true);
   assert.equal(await opens('127.0.0.1', Number(port)), false);

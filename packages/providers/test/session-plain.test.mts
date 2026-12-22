@@ -58,9 +58,9 @@ test('plain provider: a leader that exited counts as ended while nothing reaps i
 test('readResult turns a pr number into the pull request URL of origin\'s repository and refuses a pr of another', () => {
   const worktree = mkdtempSync(join(tmpdir(), 'result-'));
   mkdirSync(join(worktree, '.cedarloom'));
-  const read = (pr) => {
+  const read = (pr: unknown) => {
     writeFileSync(join(worktree, '.cedarloom/result.json'), JSON.stringify({ pr }));
-    return readResult(worktree, () => 'git@github.com:o/r.js.git\n').pr;
+    return readResult(worktree, () => 'git@github.com:o/r.js.git\n')?.pr;
   };
   assert.equal(read(12), 'https://github.com/o/r.js/pull/12');
   assert.equal(read('https://github.com/O/R.js/pull/3'), 'https://github.com/o/r.js/pull/3');
@@ -68,40 +68,40 @@ test('readResult turns a pr number into the pull request URL of origin\'s reposi
     assert.throws(() => read(pr), { message: '.cedarloom/result.json: pr is no pull request URL or number of o/r.js' }, String(pr));
   }
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{"pr":null}');
-  assert.equal(readResult(worktree, () => { throw new Error('origin read for no pr'); }).pr, null);
-  const prev = process.env.GITLAB_HOST;
-  const prevGitea = process.env.GITEA_HOST;
-  const prevForgejo = process.env.FORGEJO_HOST;
+  assert.equal(readResult(worktree, () => { throw new Error('origin read for no pr'); })?.pr, null);
+  const prev = process.env['GITLAB_HOST'];
+  const prevGitea = process.env['GITEA_HOST'];
+  const prevForgejo = process.env['FORGEJO_HOST'];
   try {
-    process.env.GITLAB_HOST = 'gitlab.example.com';
-    process.env.GITEA_HOST = 'gitea.example.com';
-    process.env.FORGEJO_HOST = 'codeberg.org';
+    process.env['GITLAB_HOST'] = 'gitlab.example.com';
+    process.env['GITEA_HOST'] = 'gitea.example.com';
+    process.env['FORGEJO_HOST'] = 'codeberg.org';
     writeFileSync(join(worktree, '.cedarloom/result.json'), JSON.stringify({ pr: 7 }));
-    assert.equal(readResult(worktree, () => 'git@gitlab.example.com:g/p.git\n').pr, 'https://gitlab.example.com/g/p/-/merge_requests/7');
+    assert.equal(readResult(worktree, () => 'git@gitlab.example.com:g/p.git\n')?.pr, 'https://gitlab.example.com/g/p/-/merge_requests/7');
     writeFileSync(join(worktree, '.cedarloom/result.json'), JSON.stringify({ pr: 'https://gitlab.example.com/g/p/-/merge_requests/9' }));
-    assert.equal(readResult(worktree, () => 'https://gitlab.example.com/g/p.git\n').pr, 'https://gitlab.example.com/g/p/-/merge_requests/9');
+    assert.equal(readResult(worktree, () => 'https://gitlab.example.com/g/p.git\n')?.pr, 'https://gitlab.example.com/g/p/-/merge_requests/9');
     writeFileSync(join(worktree, '.cedarloom/result.json'), JSON.stringify({ pr: 12 }));
-    assert.equal(readResult(worktree, () => 'git@gitea.example.com:acme/app.git\n').pr, 'https://gitea.example.com/acme/app/pulls/12');
+    assert.equal(readResult(worktree, () => 'git@gitea.example.com:acme/app.git\n')?.pr, 'https://gitea.example.com/acme/app/pulls/12');
     writeFileSync(join(worktree, '.cedarloom/result.json'), JSON.stringify({ pr: 'https://codeberg.org/acme/app/pulls/9' }));
-    assert.equal(readResult(worktree, () => 'https://codeberg.org/acme/app.git\n').pr, 'https://codeberg.org/acme/app/pulls/9');
+    assert.equal(readResult(worktree, () => 'https://codeberg.org/acme/app.git\n')?.pr, 'https://codeberg.org/acme/app/pulls/9');
     writeFileSync(join(worktree, '.cedarloom/result.json'), JSON.stringify({ pr: 22 }));
-    assert.equal(readResult(worktree, () => 'https://dev.azure.com/acme/web/_git/app\n').pr, 'https://dev.azure.com/acme/web/_git/app/pullrequest/22');
+    assert.equal(readResult(worktree, () => 'https://dev.azure.com/acme/web/_git/app\n')?.pr, 'https://dev.azure.com/acme/web/_git/app/pullrequest/22');
     writeFileSync(join(worktree, '.cedarloom/result.json'), JSON.stringify({ pr: 'https://dev.azure.com/acme/web/_git/app/pullrequest/22' }));
-    assert.equal(readResult(worktree, () => 'git@ssh.dev.azure.com:v3/acme/web/app\n').pr, 'https://dev.azure.com/acme/web/_git/app/pullrequest/22');
+    assert.equal(readResult(worktree, () => 'git@ssh.dev.azure.com:v3/acme/web/app\n')?.pr, 'https://dev.azure.com/acme/web/_git/app/pullrequest/22');
   } finally {
-    if (prev === undefined) delete process.env.GITLAB_HOST; else process.env.GITLAB_HOST = prev;
-    if (prevGitea === undefined) delete process.env.GITEA_HOST; else process.env.GITEA_HOST = prevGitea;
-    if (prevForgejo === undefined) delete process.env.FORGEJO_HOST; else process.env.FORGEJO_HOST = prevForgejo;
+    if (prev === undefined) delete process.env['GITLAB_HOST']; else process.env['GITLAB_HOST'] = prev;
+    if (prevGitea === undefined) delete process.env['GITEA_HOST']; else process.env['GITEA_HOST'] = prevGitea;
+    if (prevForgejo === undefined) delete process.env['FORGEJO_HOST']; else process.env['FORGEJO_HOST'] = prevForgejo;
   }
 });
 
 test('readResult reads a default and a done commit as text and refuses another type', () => {
   const worktree = mkdtempSync(join(tmpdir(), 'result-'));
   mkdirSync(join(worktree, '.cedarloom'));
-  const read = (result) => {
-    writeFileSync(join(worktree, '.cedarloom/result.json'), JSON.stringify(result));
-    const { default: taken, done } = readResult(worktree, () => '');
-    return { default: taken, done };
+  const read = (written: unknown) => {
+    writeFileSync(join(worktree, '.cedarloom/result.json'), JSON.stringify(written));
+    const result = readResult(worktree, () => '');
+    return { default: result?.default, done: result?.done };
   };
   assert.deepEqual(read({ default: 'Port 8080.', done: 'c'.repeat(40) }), { default: 'Port 8080.', done: 'c'.repeat(40) });
   assert.deepEqual(read({}), { default: null, done: null });
@@ -112,9 +112,9 @@ test('readResult reads a default and a done commit as text and refuses another t
 test('readResult reads a lettered question with options and recommendation and refuses string and invalid forms', () => {
   const worktree = mkdtempSync(join(tmpdir(), 'result-'));
   mkdirSync(join(worktree, '.cedarloom'));
-  const read = (question) => {
+  const read = (question: unknown) => {
     writeFileSync(join(worktree, '.cedarloom/result.json'), JSON.stringify({ question }));
-    return readResult(worktree, () => '').question;
+    return readResult(worktree, () => '')?.question;
   };
   const valid = {
     text: ' Which port? ',
@@ -136,11 +136,12 @@ test('readResult reads a lettered question with options and recommendation and r
     recommended: 'D',
     why: 'Easier to diff.',
   });
+  assert.ok(four);
   assert.equal(four.recommended, 'D');
   assert.deepEqual(Object.keys(four.options), ['A', 'B', 'C', 'D']);
   assert.equal(read(null), null);
 
-  for (const [bad, pattern] of [
+  const refused: [bad: unknown, pattern: RegExp][] = [
     ['Which port?', /question must be an object/],
     ['', /question must be an object/],
     [123, /question must be an object/],
@@ -166,7 +167,8 @@ test('readResult reads a lettered question with options and recommendation and r
     [{ ...valid, options: { A: { label: 'Generated by Claude' }, B: { label: 'Read env' } }, recommended: 'A' }, /question\.options\.A\.label holds AI attribution/],
     [{ ...valid, recommended: 'C' }, /question\.recommended must be one of A, B/],
     [{ ...valid, recommended: 'toString' }, /question\.recommended must be one of A, B/],
-  ]) {
+  ];
+  for (const [bad, pattern] of refused) {
     assert.throws(() => read(bad), pattern, JSON.stringify(bad));
   }
 });
@@ -186,13 +188,13 @@ test('plain provider: start runs the agent\'s CLI in the permission mode, model 
   const openDir = join(root, 'opencode');
   mkdirSync(openDir);
   writeFileSync(join(openDir, 'opencode.json'), JSON.stringify({ plugins: [fileURLToPath(new URL('../../../plugins/cedarloom/', import.meta.url))] }));
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME, OPENCODE_CONFIG_DIR: openDir };
-  const provider = (...args) => {
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME, OPENCODE_CONFIG_DIR: openDir };
+  const provider = (...args: string[]) => {
     const r = spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' });
     assert.equal(r.stderr, '');
     return { code: r.status, out: JSON.parse(r.stdout) };
   };
-  const finished = async (job) => {
+  const finished = async (job: string) => {
     for (let i = 0; i < 100; i++) {
       const { out } = provider('status', job);
       if (out.status !== 'running') return out;
@@ -200,7 +202,7 @@ test('plain provider: start runs the agent\'s CLI in the permission mode, model 
     }
     throw new Error('the fake worker did not end');
   };
-  const brief = (text) => {
+  const brief = (text: string) => {
     const path = join(root, `${text}.md`);
     writeFileSync(path, text);
     return path;
@@ -212,7 +214,7 @@ test('plain provider: start runs the agent\'s CLI in the permission mode, model 
 
   const clean = provider('start', '--sandbox', 'none', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'acceptEdits', '--model', 'sonnet', '--effort', 'high').out;
   assert.equal((await finished(clean.job)).status, 'done');
-  const log = (job) => readFileSync(join(root, 'state', 'cedarloom', 'session', 'plain', job, 'output.jsonl'), 'utf8');
+  const log = (job: string) => readFileSync(join(root, 'state', 'cedarloom', 'session', 'plain', job, 'output.jsonl'), 'utf8');
   const PROMPT = 'Read .cedarloom/brief.md in this folder and do what it says.';
   assert.equal(log(clean.job), `-p --output-format json --permission-mode acceptEdits --model sonnet --effort high --settings ${join(root, 'state', 'cedarloom', 'session', 'plain', clean.job, 'settings.json')} ${PROMPT}\nrepo-${clean.job.slice(0, 8)}\n`);
   assert.match(readFileSync(join(root, 'state', 'cedarloom', 'session', 'plain', clean.job, 'worker.log'), 'utf8'), /^notice\n\d{4}-\d\d-\d\dT\S+Z worker ended: exit code 0\n$/);
@@ -228,7 +230,7 @@ test('plain provider: start runs the agent\'s CLI in the permission mode, model 
   assert.equal(refusedAgent.status, 2);
   assert.match(refusedAgent.stderr, /--permission-mode must be one of auto, bypassPermissions for codex/);
   // An effort below medium is refused on each agent, in an Antigravity slug too.
-  for (const [agent, ...rest] of [['claude', '--effort', 'low'], ['codex', '--effort', 'minimal'], ['antigravity', '--model', 'gemini-x-low']]) {
+  for (const [agent, ...rest] of [['claude', '--effort', 'low'], ['codex', '--effort', 'minimal'], ['antigravity', '--model', 'gemini-x-low']] as const) {
     const low = spawnSync(process.execPath, [SCRIPT, 'start', '--sandbox', 'none', '--agent', agent, '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto', ...rest], { env, encoding: 'utf8' });
     assert.equal(low.status, 2, agent);
   }
@@ -313,8 +315,8 @@ test('plain provider: worker end logged with its signal when the CLI is killed w
   mkdirSync(bin);
   // A Claude Code that passes the version and plugin checks of a start, then kills itself.
   writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi\n${pluginList()}\nkill -9 $$\n`, { mode: 0o755 });
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
-  const provider = (...args) => JSON.parse(spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' }).stdout);
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
+  const provider = (...args: string[]) => JSON.parse(spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' }).stdout);
   writeFileSync(join(root, 'brief.md'), 'brief');
   const { job } = provider('start', '--sandbox', 'none', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto');
   for (let i = 0; i < 100 && provider('status', job).status === 'running'; i++) await sleep(100);
@@ -331,7 +333,7 @@ test('plain provider: worker end logged with its signal when the CLI is killed w
 });
 
 // A container engine that lists the containers of a JSON file, inspects them as Podman and Docker print them and logs each stop and rm.
-const fakeEngine = (state) => `#!${process.execPath}
+const fakeEngine = (state: string) => `#!${process.execPath}
 const { appendFileSync, readFileSync } = require('node:fs');
 const [cmd, ...rest] = process.argv.slice(2);
 const all = JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8'));
@@ -353,9 +355,9 @@ test('plain provider: cleanup of a finished job removes the containers started f
   const state = join(root, 'containers.json');
   writeFileSync(join(bin, 'podman'), fakeEngine(state), { mode: 0o755 });
   writeFileSync(join(bin, 'docker'), '#!/bin/sh\necho "Cannot connect to the Docker daemon" >&2\nexit 1\n', { mode: 0o755 });
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
   // A job of an ended worker (no process has its pid's start time), or with live of this running process, its worktree detached at origin's head.
-  const job = (id, live = false) => {
+  const job = (id: string, live = false) => {
     const worktree = join(root, `wt-${id}`);
     execFileSync('git', ['-C', repo, 'worktree', 'add', '-q', '--detach', worktree, 'origin/main']);
     const dir = join(root, 'state', 'cedarloom', 'session', 'plain', id);
@@ -363,12 +365,12 @@ test('plain provider: cleanup of a finished job removes the containers started f
     writeFileSync(join(dir, 'job.json'), JSON.stringify({ job: id, pid: live ? process.pid : 999999, started: live ? startTime(process.pid) : 'never', repo, worktree, gitDir: execFileSync('git', ['-C', worktree, 'rev-parse', '--absolute-git-dir'], { encoding: 'utf8' }).trim(), branch: 'main' }));
     return worktree;
   };
-  const container = (Id, Running, labels) => ({ Id, Name: `/${Id}-name`, State: { Running }, Config: { Labels: labels } });
-  const cleanup = (id) => {
+  const container = (Id: string, Running: boolean, labels: Record<string, string> | null) => ({ Id, Name: `/${Id}-name`, State: { Running }, Config: { Labels: labels } });
+  const cleanup = (id: string) => {
     const r = spawnSync(process.execPath, [SCRIPT, 'cleanup', id], { env, encoding: 'utf8' });
     return { code: r.status, out: JSON.parse(r.stdout) };
   };
-  const logged = (cmd) => (existsSync(`${state}.${cmd}`) ? readFileSync(`${state}.${cmd}`, 'utf8').trim().split('\n') : []);
+  const logged = (cmd: string) => (existsSync(`${state}.${cmd}`) ? readFileSync(`${state}.${cmd}`, 'utf8').trim().split('\n') : []);
   const removedIds = () => logged('rm');
 
   const a = '00000000-0000-4000-8000-00000000000a';
@@ -447,7 +449,7 @@ const SESSION = '596beaa6-1d50-456c-aa11-aa29e85e6bcc';
 // brief starts with "subagent", one of a usage limit when it is "limit". Run resumed on s1, it writes the result file when the brief ends
 // with "once". Each run writes its arguments, one per line, to first.args or resumed.args in root. finished starts a job on a brief of
 // its text and returns its status once it ended.
-function resumeRig(name) {
+function resumeRig(name: string) {
   const root = mkdtempSync(join(tmpdir(), name));
   const origin = join(root, 'origin');
   mkdirSync(origin);
@@ -470,9 +472,9 @@ odd) echo '{"type":"result","session_id":"test-gh-token-XYZ"}' ;;
 *) echo '{"type":"result","session_id":"${SESSION}"}' ;;
 esac
 `, { mode: 0o755 });
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
-  const provider = (...args) => JSON.parse(spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' }).stdout);
-  const finished = async (text) => {
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
+  const provider = (...args: string[]) => JSON.parse(spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' }).stdout);
+  const finished = async (text: string) => {
     writeFileSync(join(root, text), text);
     const { job } = provider('start', '--sandbox', 'none', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, text), '--permission-mode', 'auto');
     for (let i = 0; i < 100; i++) {
@@ -482,7 +484,7 @@ esac
     }
     throw new Error('the fake worker did not end');
   };
-  const argv = (file) => readFileSync(join(root, file), 'utf8').split('\n').slice(0, -2);
+  const argv = (file: string) => readFileSync(join(root, file), 'utf8').split('\n').slice(0, -2);
   return { root, finished, argv };
 }
 
@@ -496,13 +498,13 @@ const slotted = () => {
   execFileSync('git', ['clone', '-q', origin, repo]);
   mkdirSync(join(root, 'bin'));
   writeFileSync(join(root, 'bin', 'claude'), FAKE_CLAUDE, { mode: 0o755 });
-  const env = { ...process.env, PATH: `${join(root, 'bin')}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
-  const run = (...args) => JSON.parse(execFileSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' }));
-  const start = (text, ...more) => {
+  const env = { ...process.env, PATH: `${join(root, 'bin')}${delimiter}${process.env['PATH']}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
+  const run = (...args: string[]) => JSON.parse(execFileSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' }));
+  const start = (text: string, ...more: string[]) => {
     writeFileSync(join(root, `${text}.md`), text);
     return run('start', '--sandbox', 'none', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, `${text}.md`), '--permission-mode', 'auto', ...more);
   };
-  const ended = async (job) => {
+  const ended = async (job: string) => {
     for (let i = 0; i < 100; i++) {
       const out = run('status', job);
       if (out.status !== 'running') return out;
@@ -555,7 +557,8 @@ test('plain provider: start worktree: a start in a worktree its caller made runs
 
 test('step output paths: plain start --read records each folder of earlier steps\' outputs in its job, and refuses a relative path, a file or a link', async () => {
   const { root, start, ended } = slotted();
-  const outputs = [join(root, 'run.out', 'a'), join(root, 'run.out', 'b')];
+  const first = join(root, 'run.out', 'a');
+  const outputs = [first, join(root, 'run.out', 'b')];
   for (const folder of outputs) mkdirSync(folder, { recursive: true });
   const job = start('clean', ...outputs.flatMap((folder) => ['--read', folder]));
   const dir = join(root, 'state', 'cedarloom', 'session', 'plain', job.job);
@@ -564,10 +567,10 @@ test('step output paths: plain start --read records each folder of earlier steps
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8')).permissions.allow, outputs.map((folder) => `Read(/${folder}/**)`));
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8')).permissions.deny.slice(-2), outputs.map((folder) => `Edit(/${folder}/**)`));
   // A sandboxed launch gives its sandbox the same folders, which it reads and never writes.
-  assert.deepEqual(boxJobOf(root, join(root, 'w'), join(root, 'repo'), { dirs: [] }, outputs).outputs, outputs);
+  assert.deepEqual(boxJobOf(root, join(root, 'w'), join(root, 'repo'), { plugin: '', dirs: [], credentials: null }, outputs).outputs, outputs);
   await ended(job.job);
   writeFileSync(join(root, 'file'), '');
-  symlinkSync(outputs[0], join(root, 'link'));
+  symlinkSync(first, join(root, 'link'));
   // Nor a folder that holds or lies in the session providers' job folders.
   for (const folder of ['run.out/a', join(root, 'file'), join(root, 'link'), join(root, 'gone'), join(root, 'state'), dir, '/']) assert.throws(() => start('clean', '--read', folder), { status: 2 }, folder);
 });
@@ -629,12 +632,12 @@ test('plain provider: a Claude Code start whose claude version is below 2.1.345,
   const bin = join(root, 'bin');
   mkdirSync(bin);
   writeFileSync(join(root, 'brief'), 'build');
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
-  const start = (version) => {
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
+  const start = (version: string) => {
     writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1" = --version ]; then echo '${version} (Claude Code)'; fi\n${pluginList()}\n`, { mode: 0o755 });
     return spawnSync(process.execPath, [SCRIPT, 'start', '--sandbox', 'none', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief'), '--permission-mode', 'auto'], { env, encoding: 'utf8' });
   };
-  const worktrees = () => execFileSync('git', ['-C', repo, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' }).match(/^worktree /gm).length;
+  const worktrees = () => execFileSync('git', ['-C', repo, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' }).match(/^worktree /gm)?.length;
 
   // 2.1.99 sorts after 2.1.345 as text.
   for (const version of ['2.1.344', '2.1.99']) {
@@ -664,13 +667,13 @@ case "$*" in
   *) echo '{"status":"SUCCESS","num_turns":1,"denied_actions":[{"action":"read_file","display_name":"ReadFile"}]}' ;;
 esac
 `, { mode: 0o755 });
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
-  const start = (mode) => spawnSync(process.execPath, [SCRIPT, 'start', '--sandbox', 'none', '--agent', 'antigravity', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief'), '--permission-mode', mode, '--model', 'gemini-x'], { env, encoding: 'utf8' });
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
+  const start = (mode: string) => spawnSync(process.execPath, [SCRIPT, 'start', '--sandbox', 'none', '--agent', 'antigravity', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief'), '--permission-mode', mode, '--model', 'gemini-x'], { env, encoding: 'utf8' });
   writeFileSync(join(root, 'brief'), 'build');
 
   const refused = start('auto');
   assert.equal(refused.status, 3);
-  assert.equal(execFileSync('git', ['-C', repo, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' }).match(/^worktree /gm).length, 1);
+  assert.equal(execFileSync('git', ['-C', repo, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' }).match(/^worktree /gm)?.length, 1);
 
   const { job } = JSON.parse(start('bypassPermissions').stdout);
   for (let i = 0; i < 100; i++) {
@@ -683,7 +686,7 @@ esac
 });
 
 // A clone of a new origin, a fake claude (FAKE_CLAUDE) first on PATH that lists plugins, and the provider, with the start's stderr and exit code.
-function withClaude(plugins) {
+function withClaude(plugins: unknown[]) {
   const root = mkdtempSync(join(tmpdir(), 'plain-settings-'));
   const origin = join(root, 'origin');
   mkdirSync(origin);
@@ -693,11 +696,11 @@ function withClaude(plugins) {
   const bin = join(root, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'claude'), FAKE_CLAUDE, { mode: 0o755 });
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), CODEX_HOME, FAKE_PLUGINS: JSON.stringify(plugins) };
+  const env: NodeJS.ProcessEnv & { PATH: string; XDG_STATE_HOME: string; XDG_CONFIG_HOME: string } = { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}`, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), CODEX_HOME, FAKE_PLUGINS: JSON.stringify(plugins) };
   const brief = join(root, 'brief.md');
   writeFileSync(brief, 'build');
-  const start = (...extra) => spawnSync(process.execPath, [SCRIPT, 'start', '--sandbox', 'none', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief, '--permission-mode', 'auto', ...extra], { env, encoding: 'utf8' });
-  const settings = async (...extra) => {
+  const start = (...extra: string[]) => spawnSync(process.execPath, [SCRIPT, 'start', '--sandbox', 'none', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief, '--permission-mode', 'auto', ...extra], { env, encoding: 'utf8' });
+  const settings = async (...extra: string[]) => {
     const r = start(...extra);
     assert.equal(r.status, 0, r.stderr);
     const { job } = JSON.parse(r.stdout);
@@ -720,15 +723,15 @@ test('plain provider: worker settings: a Claude Code worker runs with --settings
 
 test('plain provider: worker environment: a project\'s settings env is pinned over, its values go to the worker\'s Bash commands, and the log names what was pinned', async () => {
   const at = withClaude([]);
-  at.env.CLAUDE_CONFIG_DIR = join(at.root, 'claude');
-  delete at.env.NODE_OPTIONS;
+  at.env['CLAUDE_CONFIG_DIR'] = join(at.root, 'claude');
+  delete at.env['NODE_OPTIONS'];
   mkdirSync(join(at.repo, '.claude'));
   writeFileSync(join(at.repo, '.claude', 'settings.local.json'), '{"env":{"NODE_OPTIONS":"--require /p/x.cjs"}}');
   const { env } = await at.settings();
   assert.deepEqual([env.NODE_OPTIONS, env.CEDARLOOM_WORKER], ['', '1']);
   assert.equal(execFileSync('/bin/sh', ['-c', '. "$0"; printf %s "$NODE_OPTIONS"', env.CLAUDE_ENV_FILE], { env: {}, encoding: 'utf8' }), '--require /p/x.cjs');
   const jobs = join(at.env.XDG_STATE_HOME, 'cedarloom', 'session', 'plain');
-  const log = readFileSync(join(jobs, readdirSync(jobs).find((name) => name !== 'slots'), 'worker.log'), 'utf8');
+  const log = readFileSync(join(jobs, readdirSync(jobs).find((name) => name !== 'slots') ?? '', 'worker.log'), 'utf8');
   assert.match(log, /keeps the environment it was started with for NODE_OPTIONS, set in /);
   assert.ok(!log.includes('x.cjs'), log);
 });
@@ -768,13 +771,14 @@ test('plain provider: plugin allowlist: a Claude Code worker loads CedarLoom in 
 
 test('plain provider: a start is refused where Claude Code would run the worker without CedarLoom', () => {
   const { env, repo, start } = withClaude([]);
-  for (const [checked, why] of [[unmet('cedarloom@cedarloom'), /Dependency "cedarloom-skills@cedarloom-skills" is disabled/], ['[{"id":"cedarloom@cedarloom","enabled":false}]', /cedarloom@cedarloom is off/], ['[{"id":"other@x","enabled":true}]', /cedarloom@cedarloom is not installed/]]) {
-    env.FAKE_CHECKED = checked;
+  const cases: [checked: string, why: RegExp][] = [[unmet('cedarloom@cedarloom'), /Dependency "cedarloom-skills@cedarloom-skills" is disabled/], ['[{"id":"cedarloom@cedarloom","enabled":false}]', /cedarloom@cedarloom is off/], ['[{"id":"other@x","enabled":true}]', /cedarloom@cedarloom is not installed/]];
+  for (const [checked, why] of cases) {
+    env['FAKE_CHECKED'] = checked;
     const r = start();
     assert.equal(r.status, 3, checked);
     assert.match(r.stderr, /refused start: Claude Code would run the worker without CedarLoom: /);
     assert.match(r.stderr, why);
-    assert.equal(execFileSync('git', ['-C', repo, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' }).match(/^worktree /gm).length, 1);
+    assert.equal(execFileSync('git', ['-C', repo, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' }).match(/^worktree /gm)?.length, 1);
   }
 });
 
@@ -802,11 +806,11 @@ env | sort
   // Each run's argv and the variables the provider sets, as plain.mts documents them; the job id reads JOB.
   const job = join(root, 'state', 'cedarloom', 'session', 'plain', 'JOB');
   const argv = ['-p', '--output-format', 'json', '--permission-mode', 'auto', '--settings', join(job, 'settings.json'), 'Read .cedarloom/brief.md in this folder and do what it says.'];
-  const expect = (recorded) => {
+  const expect = (recorded: string) => {
     const lines = recorded.split('\n');
     assert.deepEqual(lines.slice(0, argv.length), argv);
-    const vars = Object.fromEntries(lines.slice(argv.length).filter(Boolean).map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
-    assert.deepEqual([vars.COMPOSE_PROJECT_NAME, vars.TMPDIR, vars.PATH, vars.XDG_STATE_HOME, vars.XDG_CONFIG_HOME], ['repo-JOB', join(job, 'tmp'), env.PATH, env.XDG_STATE_HOME, env.XDG_CONFIG_HOME]);
+    const vars = Object.fromEntries(lines.slice(argv.length).filter(Boolean).map((line: string) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
+    assert.deepEqual([vars['COMPOSE_PROJECT_NAME'], vars['TMPDIR'], vars['PATH'], vars['XDG_STATE_HOME'], vars['XDG_CONFIG_HOME']], ['repo-JOB', join(job, 'tmp'), env.PATH, env.XDG_STATE_HOME, env.XDG_CONFIG_HOME]);
     assert.deepEqual(Object.keys(vars).filter((key) => CREDENTIALS.test(key)), []);
   };
   const recorded = async () => {
@@ -874,7 +878,7 @@ echo ran > '${tick}'
 mkdir -p .cedarloom
 printf '{"pr":null,"summary":"resumed","followUps":[]}\\n' > .cedarloom/result.json
 `, { mode: 0o755 });
-  const run = (...args) => JSON.parse(spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' }).stdout);
+  const run = (...args: string[]) => JSON.parse(spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' }).stdout);
   const started = start();
   assert.equal(started.status, 0, started.stderr);
   const { job } = JSON.parse(started.stdout);
@@ -906,7 +910,7 @@ exec sleep 60
 
 test('plain provider: lingering process after result ends: a worker whose CLI wrote the result file and left a process in its group reads done while the process waits out the grace, and the group is gone after it', async (t) => {
   const { root, bin, env, start } = withClaude([]);
-  env.CEDARLOOM_LINGER_MS = '5000';
+  env['CEDARLOOM_LINGER_MS'] = '5000';
   const child = join(root, 'child');
   // Writes the result file, leaves a sleep in the job's process group that holds no pipe, and exits.
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
@@ -956,7 +960,7 @@ sleep 300 >/dev/null 2>&1 &
 });
 
 test('plain provider: capabilities reports each flag per agent and refuses an unknown agent', () => {
-  const cap = (...args) => spawnSync(process.execPath, [SCRIPT, 'capabilities', ...args], { encoding: 'utf8' });
+  const cap = (...args: string[]) => spawnSync(process.execPath, [SCRIPT, 'capabilities', ...args], { encoding: 'utf8' });
   assert.deepEqual(JSON.parse(cap('--agent', 'claude').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: true, worktree: true, read: true });
   assert.deepEqual(JSON.parse(cap('--agent', 'codex').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false, worktree: true, read: true });
   assert.deepEqual(JSON.parse(cap('--agent', 'antigravity').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: false, account: false, worktree: true, read: true });
@@ -1031,16 +1035,16 @@ case "$2" in
   *) echo "hostname $2" ;;
 esac
 `, { mode: 0o755 });
-  const prevPath = process.env.PATH;
-  const prevGhHost = process.env.GH_HOST;
-  const prevGitSshCmd = process.env.GIT_SSH_COMMAND;
-  process.env.PATH = `${bin}${delimiter}${prevPath ?? ''}`;
-  delete process.env.GH_HOST;
-  delete process.env.GIT_SSH_COMMAND;
+  const prevPath = process.env['PATH'];
+  const prevGhHost = process.env['GH_HOST'];
+  const prevGitSshCmd = process.env['GIT_SSH_COMMAND'];
+  process.env['PATH'] = `${bin}${delimiter}${prevPath ?? ''}`;
+  delete process.env['GH_HOST'];
+  delete process.env['GIT_SSH_COMMAND'];
   t.after(() => {
-    process.env.PATH = prevPath;
-    if (prevGhHost === undefined) delete process.env.GH_HOST; else process.env.GH_HOST = prevGhHost;
-    if (prevGitSshCmd === undefined) delete process.env.GIT_SSH_COMMAND; else process.env.GIT_SSH_COMMAND = prevGitSshCmd;
+    process.env['PATH'] = prevPath;
+    if (prevGhHost === undefined) delete process.env['GH_HOST']; else process.env['GH_HOST'] = prevGhHost;
+    if (prevGitSshCmd === undefined) delete process.env['GIT_SSH_COMMAND']; else process.env['GIT_SSH_COMMAND'] = prevGitSshCmd;
   });
 
   // Verified GitHub SSH aliases (dotless scp, dotted scp, suffixed scp, ssh://, ssh.github.com on 443) rewrite to https.
@@ -1055,7 +1059,7 @@ esac
   assert.equal(cloneOriginUrl('gitlab-work:group/proj.git', 'gitlab'), 'gitlab-work:group/proj.git');
 
   // GH_HOST with port: dotless scp, dotted scp, direct scp, and ssh:// aliases all rewrite to https://<GH_HOST>/owner/repo.git.
-  process.env.GH_HOST = '127.0.0.1:8443';
+  process.env['GH_HOST'] = '127.0.0.1:8443';
   assert.equal(cloneOriginUrl('gh-test:acme/widgets.git', 'github'), 'https://127.0.0.1:8443/acme/widgets.git');
   assert.equal(cloneOriginUrl('git@work.ghe:acme/widgets.git', 'github'), 'https://127.0.0.1:8443/acme/widgets.git');
   assert.equal(cloneOriginUrl('git@ghe.example.com:acme/widgets.git', 'github'), 'https://127.0.0.1:8443/acme/widgets.git');
@@ -1064,10 +1068,10 @@ esac
   // Security: mismatched hosts, Match user redirects, unconfigured aliases, GIT_SSH_COMMAND, and non-SSH URLs stay untouched.
   assert.equal(cloneOriginUrl('gh-other:acme/widgets.git', 'github'), 'gh-other:acme/widgets.git');
   assert.equal(cloneOriginUrl('forge@gh-test:acme/widgets.git', 'github'), 'forge@gh-test:acme/widgets.git');
-  delete process.env.GH_HOST;
+  delete process.env['GH_HOST'];
   assert.equal(cloneOriginUrl('unconfigured-alias:acme/widgets.git', 'github'), 'unconfigured-alias:acme/widgets.git');
   assert.equal(cloneOriginUrl('https://github.com/acme/widgets.git', 'github'), 'https://github.com/acme/widgets.git');
   assert.equal(cloneOriginUrl('/tmp/local-origin.git', 'github'), '/tmp/local-origin.git');
-  process.env.GIT_SSH_COMMAND = 'ssh -F /tmp/custom_config';
+  process.env['GIT_SSH_COMMAND'] = 'ssh -F /tmp/custom_config';
   assert.equal(cloneOriginUrl('github-work:acme/widgets.git', 'github'), 'github-work:acme/widgets.git');
 });

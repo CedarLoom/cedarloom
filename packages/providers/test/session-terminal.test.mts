@@ -14,8 +14,8 @@ import { killGroup } from '../../shared/test/leftovers.mts';
 const SCRIPT = fileURLToPath(new URL('../src/session/terminal.mts', import.meta.url));
 
 test('terminal provider: the status follows the result file first, then the recorded worker and the hooks\' state', () => {
-  const result = (reason) => ({ pr: null, summary: 's', followUps: [], question: null, reason });
-  const at = (o) => terminalStatus({ alive: true, state: null, result: null, error: null, writing: false, ...o });
+  const result = (reason: string | null) => ({ pr: null, summary: 's', followUps: [], question: null, default: null, done: null, rerun: null, reason });
+  const at = (o: Partial<Parameters<typeof terminalStatus>[0]>) => terminalStatus({ alive: true, state: null, result: null, error: null, writing: false, ...o });
   assert.deepEqual(at({ result: result(null) }), { status: 'done', result: result(null) });
   assert.deepEqual(at({ alive: false, result: result('gave up') }), { status: 'failed', result: result('gave up') });
   assert.equal(at({ state: 'needs-you' }).status, 'needs-you');
@@ -38,10 +38,8 @@ printf '{"pr":null,"summary":"done","followUps":[]}\\n' > .cedarloom/result.json
 exec sleep 30
 `;
 
-// Runs body with a temporary repository, a fake claude first on PATH and the terminal provider, then ends the fake claude and its
-// children even when body throws. The provider starts the launch script detached, so the worker it records before start returns, which
-// becomes the fake claude, leads its own process group.
-async function withFakeClaude(body) {
+// A temporary repository, a fake claude first on PATH and the terminal provider.
+function fakeWorld() {
   const root = mkdtempSync(join(tmpdir(), 'session-terminal-'));
   const origin = join(root, 'origin');
   mkdirSync(origin);
@@ -53,14 +51,14 @@ async function withFakeClaude(body) {
   writeFileSync(join(bin, 'claude'), FAKE_CLAUDE, { mode: 0o755 });
   // A space and a quote in the state folder: every path in the launch script and the hooks is quoted for sh.
   const state = join(root, "st a't'e");
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: state, ARGS_FILE: join(root, 'args'), GO_FILE: join(root, 'go') };
-  const provider = (...args) => {
+  const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}`, XDG_STATE_HOME: state, ARGS_FILE: join(root, 'args'), GO_FILE: join(root, 'go') };
+  const provider = (...args: string[]) => {
     const r = spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' });
     assert.equal(r.stderr, '');
     return { code: r.status, out: JSON.parse(r.stdout) };
   };
   provider.env = env;
-  const until = async (job, wanted) => {
+  const until = async (job: string, wanted: string) => {
     let status;
     for (let i = 0; i < 100 && status?.status !== wanted; i++) {
       status = provider('status', job).out;
@@ -69,10 +67,17 @@ async function withFakeClaude(body) {
     assert.equal(status.status, wanted);
     return status;
   };
+  return { root, repo, state, provider, until };
+}
+
+// Runs body with fakeWorld, then ends the fake claude and its children even when body throws. The provider starts the launch script
+// detached, so the worker it records before start returns, which becomes the fake claude, leads its own process group.
+async function withFakeClaude(body: (world: ReturnType<typeof fakeWorld>) => Promise<void>) {
+  const world = fakeWorld();
   try {
-    await body({ root, repo, state, provider, until });
+    await body(world);
   } finally {
-    const jobs = join(state, 'cedarloom', 'session', 'terminal');
+    const jobs = join(world.state, 'cedarloom', 'session', 'terminal');
     for (const job of existsSync(jobs) ? readdirSync(jobs).filter((name) => name !== 'slots') : []) {
       const { pid } = JSON.parse(readFileSync(join(jobs, job, 'job.json'), 'utf8'));
       killGroup(pid);
@@ -86,7 +91,7 @@ test('terminal provider: start launches the script through the prefix, claude ge
   mkdirSync(extPlugin, { recursive: true });
   const linkPlugin = join(root, 'link-plugin');
   symlinkSync(extPlugin, linkPlugin);
-  const worktrees = () => execFileSync('git', ['-C', repo, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' }).match(/^worktree /gm).length;
+  const worktrees = () => execFileSync('git', ['-C', repo, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' }).match(/^worktree /gm)?.length;
   for (const badDir of [join(root, 'missing-plugin'), linkPlugin, `${linkPlugin}/`]) {
     const refused = spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/bin/sh"]', '--plugins', JSON.stringify([badDir])], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
     assert.equal(refused.status, 2, badDir);
@@ -114,7 +119,7 @@ test('terminal provider: start launches the script through the prefix, claude ge
   // The plain worker's deny rules and plugin allowlist come with the hooks.
   assert.ok(permissions.deny.includes('Bash(git stash:*)'));
   assert.deepEqual(enabledPlugins, { 'other@x': false, 'cedarloom@cedarloom': true, 'cedarloom-skills@cedarloom-skills': true });
-  const hook = (event, input) => assert.equal(spawnSync('/bin/sh', ['-c', hooks[event][0].hooks[0].command], { input, encoding: 'utf8' }).status, 0);
+  const hook = (event: string, input: string) => assert.equal(spawnSync('/bin/sh', ['-c', hooks[event][0].hooks[0].command], { input, encoding: 'utf8' }).status, 0);
   hook('Notification', JSON.stringify({ hook_event_name: 'Notification', notification_type: 'permission_prompt', message: 'Claude needs your permission to use Bash' }));
   // The notification's text is the worker's: the watcher posts the reason, so it never carries that text.
   const waiting = provider('status', job).out;
@@ -133,7 +138,7 @@ test('terminal provider: start launches the script through the prefix, claude ge
 
 test('terminal provider: worker environment: a Claude Code worker\'s settings pin what its terminal window sets, not what the caller has', () => withFakeClaude(async ({ root, repo, state, provider }) => {
   writeFileSync(join(root, 'brief.md'), 'the brief');
-  delete provider.env.GH_HOST;
+  delete provider.env['GH_HOST'];
   const { job } = provider('start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/usr/bin/env","GH_HOST=window.example","/bin/sh"]').out;
   for (let i = 0; i < 100 && !existsSync(join(root, 'args')); i++) await sleep(100);
   assert.equal(JSON.parse(readFileSync(join(state, 'cedarloom', 'session', 'terminal', job, 'settings.json'), 'utf8')).env.GH_HOST, 'window.example');
@@ -147,7 +152,7 @@ test('terminal provider: worker environment: a Claude Code worker\'s settings pi
 }));
 
 test('terminal provider: a test that fails while its worker waits leaves no fake agent running', async () => {
-  let pid;
+  let pid = 0;
   await assert.rejects(withFakeClaude(async ({ root, repo, state, provider }) => {
     writeFileSync(join(root, 'brief.md'), 'the brief');
     const { job } = provider('start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/bin/sh"]').out;
@@ -155,13 +160,13 @@ test('terminal provider: a test that fails while its worker waits leaves no fake
     throw new Error('the test failed');
   }), { message: 'the test failed' });
   // A killed process stays in the process table until its new parent reaps it.
-  const gone = () => { try { process.kill(pid, 0); return false; } catch (e) { return e.code === 'ESRCH'; } };
+  const gone = () => { try { process.kill(pid, 0); return false; } catch (e) { return (e as NodeJS.ErrnoException).code === 'ESRCH'; } };
   for (let i = 0; i < 50 && !gone(); i++) await sleep(100);
   assert.ok(gone(), `the fake claude ${pid} still runs`);
 });
 
 test('terminal provider: capabilities reports plugins and needsYou for claude only and refuses an unknown agent', () => {
-  const cap = (...args) => spawnSync(process.execPath, [SCRIPT, 'capabilities', ...args], { encoding: 'utf8' });
+  const cap = (...args: string[]) => spawnSync(process.execPath, [SCRIPT, 'capabilities', ...args], { encoding: 'utf8' });
   assert.deepEqual(JSON.parse(cap('--agent', 'claude').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: true, needsYou: true, limit: false, link: false, account: true, worktree: true, read: true });
   assert.deepEqual(JSON.parse(cap('--agent', 'codex').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: true, needsYou: false, limit: false, link: false, account: false, worktree: true, read: true });
   assert.deepEqual(JSON.parse(cap('--agent', 'antigravity').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: true, needsYou: false, limit: false, link: false, account: false, worktree: true, read: true });
@@ -199,8 +204,8 @@ function sandboxedWorld(work = `printf '%s\\n%s\\n' "$CLAUDE_CODE_OAUTH_TOKEN" "
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ workers: { claudeToken: { file: join(secrets, 'claude') }, tokens: { github: { file: join(secrets, 'gh') } }, signingKey: { file: join(secrets, 'key') } } }));
   writeFileSync(join(root, 'brief.md'), 'the brief');
   const env = { ...process.env, HOME: join(root, 'home'), PATH: `${bin}${delimiter}/usr/bin${delimiter}/bin`, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: configHome, CLAUDE_CONFIG_DIR: join(root, 'claude') };
-  const start = (path = env.PATH, ...more) => spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', clone, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--terminal-command', '["/bin/sh"]', '--sandbox', 'srt', ...more], { env: { ...env, PATH: path }, encoding: 'utf8' });
-  const call = (...args) => JSON.parse(spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' }).stdout);
+  const start = (path = env.PATH, ...more: string[]) => spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', clone, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--terminal-command', '["/bin/sh"]', '--sandbox', 'srt', ...more], { env: { ...env, PATH: path }, encoding: 'utf8' });
+  const call = (...args: string[]) => JSON.parse(spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' }).stdout);
   const jobs = () => { try { return readdirSync(join(root, 'state', 'cedarloom', 'session', 'terminal')).filter((n) => n !== 'slots'); } catch { return []; } };
   return { root, clone, start, call, jobs };
 }
@@ -225,11 +230,11 @@ test('terminal provider: a terminal worker runs sandboxed: on Linux under srt, i
     const { job } = JSON.parse(started.stdout);
     const dir = join(root, 'state', 'cedarloom', 'session', 'terminal', job);
     for (let i = 0; i < 100 && !existsSync(join(root, 'worker')); i++) await sleep(100);
-    const [token, args] = readFileSync(join(root, 'worker'), 'utf8').split('\n');
+    const [token, args = ''] = readFileSync(join(root, 'worker'), 'utf8').split('\n');
     assert.equal(token, TOKEN);
     assert.match(args, /--permission-mode auto --settings /);
     // srt ran the probe's /usr/bin/true, then the CLI.
-    assert.deepEqual(readFileSync(join(root, 'srt-calls'), 'utf8').trim().split('\n').at(-1).endsWith('claude'), true);
+    assert.deepEqual(readFileSync(join(root, 'srt-calls'), 'utf8').trim().split('\n').at(-1)?.endsWith('claude'), true);
     for (const file of ['run.sh', 'job.json']) assert.ok(!readFileSync(join(dir, file), 'utf8').includes(TOKEN), file);
     assert.equal(existsSync(join(dir, 'tokens')), false);
     for (let i = 0; i < 100 && call('status', job).status !== 'done'; i++) await sleep(100);
@@ -252,7 +257,7 @@ test('step output paths: a sandboxed terminal worker\'s srt reads each folder st
     const { job } = JSON.parse(started.stdout);
     const { filesystem } = JSON.parse(readFileSync(join(root, 'state', 'cedarloom', 'session', 'terminal', job, 'srt.json'), 'utf8'));
     assert.ok(filesystem.allowRead.includes(outputs), JSON.stringify(filesystem.allowRead));
-    assert.equal(filesystem.allowWrite.some((p) => outputs.startsWith(p)), false, JSON.stringify(filesystem.allowWrite));
+    assert.equal(filesystem.allowWrite.some((p: string) => outputs.startsWith(p)), false, JSON.stringify(filesystem.allowWrite));
     for (let i = 0; i < 100 && call('status', job).status !== 'done'; i++) await sleep(100);
     call('cleanup', job);
   } finally {
@@ -263,8 +268,8 @@ test('step output paths: a sandboxed terminal worker\'s srt reads each folder st
 test('terminal provider: pause, resume and stop of a sandboxed terminal worker reach a process in a session of its own, as bubblewrap starts the CLI', { skip: process.platform !== 'linux' }, async () => {
   const { root, call, start, jobs } = sandboxedWorld('setsid sleep 300 &\necho $! > "$WORKER"\nwait\n');
   try {
-    const state = (pid) => { try { return readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1).split(' ')[0]; } catch { return 'gone'; } };
-    const until = async (done) => { for (let i = 0; i < 50 && !done(); i++) await sleep(100); };
+    const state = (pid: number) => { try { return readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1)?.split(' ')[0] ?? ''; } catch { return 'gone'; } };
+    const until = async (done: () => boolean) => { for (let i = 0; i < 50 && !done(); i++) await sleep(100); };
     const started = start();
     assert.equal(started.status, 0, started.stderr);
     const { job } = JSON.parse(started.stdout);

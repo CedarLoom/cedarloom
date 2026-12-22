@@ -9,7 +9,7 @@ import { composeBuildConfig, containerConfig, imageKey, imageRepository, SCRIPT 
 import { initRepo } from '../../shared/test/git-repo.mts';
 
 test('devcontainer: two worktrees with the same config and lockfile share a key; a lockfile or config change makes a new one, a worktree .env does not', () => {
-  const worktree = (env, lock) => {
+  const worktree = (env: string, lock: string) => {
     const dir = mkdtempSync(join(tmpdir(), 'devcontainer-'));
     mkdirSync(join(dir, '.devcontainer'));
     writeFileSync(join(dir, '.devcontainer', 'devcontainer.json'), '{ "build": { "dockerfile": "Dockerfile" } }');
@@ -18,7 +18,7 @@ test('devcontainer: two worktrees with the same config and lockfile share a key;
     writeFileSync(join(dir, 'package-lock.json'), lock);
     return dir;
   };
-  const key = (dir) => imageKey(join(dir, '.devcontainer', 'devcontainer.json'), {}, dir);
+  const key = (dir: string) => imageKey(join(dir, '.devcontainer', 'devcontainer.json'), {}, dir);
   const a = worktree('/a', '{}'), b = worktree('/b', '{}');
   assert.equal(key(a), key(b));
   assert.notEqual(key(worktree('/a', '{"v":2}')), key(a));
@@ -37,25 +37,25 @@ test('devcontainer: two worktrees with the same config and lockfile share a key;
 
 test('devcontainer: an empty dockerComposeFile keys the Compose files the dev container CLI finds: COMPOSE_FILE, else the one the workspace .env names, else docker-compose.yml and its override', (t) => {
   // A COMPOSE_FILE of the caller's shell would win over the defaults and the .env.
-  const saved = process.env.COMPOSE_FILE;
-  t.after(() => { if (saved === undefined) delete process.env.COMPOSE_FILE; else process.env.COMPOSE_FILE = saved; });
-  delete process.env.COMPOSE_FILE;
+  const saved = process.env['COMPOSE_FILE'];
+  t.after(() => { if (saved === undefined) delete process.env['COMPOSE_FILE']; else process.env['COMPOSE_FILE'] = saved; });
+  delete process.env['COMPOSE_FILE'];
   const dir = mkdtempSync(join(tmpdir(), 'devcontainer-'));
   mkdirSync(join(dir, '.devcontainer'));
   for (const file of ['docker-compose.yml', 'docker-compose.override.yml', 'other.yml']) writeFileSync(join(dir, file), 'services: {}\n');
   const key = () => imageKey(join(dir, '.devcontainer', 'devcontainer.json'), { dockerComposeFile: [] }, dir);
   let n = 0;
-  const changes = (file) => { const before = key(); writeFileSync(join(dir, file), `# ${n++}\n`); return key() !== before; };
+  const changes = (file: string) => { const before = key(); writeFileSync(join(dir, file), `# ${n++}\n`); return key() !== before; };
   assert.deepEqual(['docker-compose.yml', 'docker-compose.override.yml', 'other.yml'].map(changes), [true, true, false]);
   writeFileSync(join(dir, '.env'), 'A=1\nCOMPOSE_FILE=other.yml\n');
   assert.deepEqual(['docker-compose.yml', 'other.yml'].map(changes), [false, true]);
-  process.env.COMPOSE_FILE = 'docker-compose.yml';
+  process.env['COMPOSE_FILE'] = 'docker-compose.yml';
   assert.deepEqual(['docker-compose.yml', 'other.yml'].map(changes), [true, false]);
 });
 
 test('devcontainer: the image repository is a valid name that tells two clones of one name apart', () => {
   const root = mkdtempSync(join(tmpdir(), 'devcontainer-clones-'));
-  const clone = (...path) => { const dir = join(root, ...path); mkdirSync(dir, { recursive: true }); initRepo(dir); return dir; };
+  const clone = (...path: string[]) => { const dir = join(root, ...path); mkdirSync(dir, { recursive: true }); initRepo(dir); return dir; };
   assert.match(imageRepository(clone('acme', '.github')), /^cedarloom-github-[0-9a-f]{8}$/);
   assert.notEqual(imageRepository(clone('acme', 'app')), imageRepository(clone('fork', 'app')));
 });
@@ -91,7 +91,7 @@ test('devcontainer: a file the Dockerfile copies from its build context changes 
 });
 
 test('devcontainer: a COPY . . config gives two worktrees of one commit the same key, by what Docker sends: a file .dockerignore leaves out, the .git file and the brief do not change it, an included file does', () => {
-  const worktree = (gitdir) => {
+  const worktree = (gitdir: string) => {
     const dir = mkdtempSync(join(tmpdir(), 'devcontainer-'));
     for (const d of ['.devcontainer', '.cedarloom', 'node_modules/x', 'src/tmp']) mkdirSync(join(dir, d), { recursive: true });
     writeFileSync(join(dir, '.devcontainer', 'Dockerfile'), 'FROM node:22\nCOPY . /app\n');
@@ -101,7 +101,7 @@ test('devcontainer: a COPY . . config gives two worktrees of one commit the same
     writeFileSync(join(dir, 'src', 'app.js'), 'a\n');
     return dir;
   };
-  const key = (dir) => imageKey(join(dir, '.devcontainer', 'devcontainer.json'), { build: { dockerfile: 'Dockerfile', context: '..' } }, dir);
+  const key = (dir: string) => imageKey(join(dir, '.devcontainer', 'devcontainer.json'), { build: { dockerfile: 'Dockerfile', context: '..' } }, dir);
   const a = worktree('/clone/.git/worktrees/a'), b = worktree('/clone/.git/worktrees/b');
   assert.equal(key(a), key(b));
   for (const ignored of ['debug.log', 'node_modules/x/index.js', 'src/tmp/cache']) writeFileSync(join(a, ignored), 'changed');
@@ -137,8 +137,8 @@ test('devcontainer: composeBuildConfig preserves features, forwards Compose user
     postCreateCommand: 'npm ci',
   });
   // An explicit containerUser wins over Compose user, and an empty Compose user is ignored.
-  assert.equal(composeBuildConfig({ containerUser: 'node' }, 'img', 'dev').containerUser, 'node');
-  assert.equal(composeBuildConfig({}, 'img', '').containerUser, undefined);
+  assert.equal(composeBuildConfig({ containerUser: 'node' }, 'img', 'dev')['containerUser'], 'node');
+  assert.equal(composeBuildConfig({}, 'img', '')['containerUser'], undefined);
 });
 
 test('devcontainer: two worktrees of one Compose repository start from one built image per service that builds, on the engine\'s own builder, after the initializeCommand ran once, a service that inherits its build through extends among them; a changed build input builds a new set', () => {
@@ -217,15 +217,15 @@ else if (args.includes('config')) {
   git('add', '-A');
   git('commit', '-qm', 'compose');
   for (const w of ['a', 'b']) git('worktree', 'add', '-q', join(root, w));
-  const up = (w) => {
+  const up = (w: string) => {
     writeFileSync(log, '');
-    const r = spawnSync(process.execPath, [SCRIPT, 'up', '--workspace-folder', join(root, w), '--docker-path', join(bin, 'engine')], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` } });
+    const r = spawnSync(process.execPath, [SCRIPT, 'up', '--workspace-folder', join(root, w), '--docker-path', join(bin, 'engine')], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}` } });
     assert.equal(r.status, 0, r.stderr);
     return readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   };
   // The images each service that builds starts from, by the Dockerfile, or inline Dockerfile, the override's Compose file names.
-  const from = (config) => {
-    const services = JSON.parse(readFileSync(config.dockerComposeFile.at(-1), 'utf8')).services;
+  const from = (config: { dockerComposeFile: string[] }) => {
+    const { services }: { services: Record<string, { build: { dockerfile: string; dockerfile_inline?: string } }> } = JSON.parse(readFileSync(config.dockerComposeFile.at(-1) ?? '', 'utf8'));
     return Object.fromEntries(Object.entries(services).map(([s, { build }]) => [s, build.dockerfile_inline === undefined ? readFileSync(build.dockerfile, 'utf8') : `inline ${build.dockerfile_inline}`]));
   };
 
@@ -278,7 +278,7 @@ else if (args.includes('config')) {
   // the app's build args; a file in the context of the tool's inline Dockerfile; a file in the tool's named build context; the tool's
   // build label, as compose config prints it interpolated; a file the build the heir inherits copies.
   const sets = new Set([app]);
-  for (const [file, text] of [['worker tools/tool.sh', 'echo 2\n'], ['version', '2'], ['tool/a.txt', 'b'], ['assets/v.txt', '2'], ['label', '2'], ['basetool/b.txt', 'c']]) {
+  for (const [file, text] of [['worker tools/tool.sh', 'echo 2\n'], ['version', '2'], ['tool/a.txt', 'b'], ['assets/v.txt', '2'], ['label', '2'], ['basetool/b.txt', 'c']] as const) {
     writeFileSync(join(root, 'b', file), text);
     const changed = up('b');
     assert.equal(changed.length, 3, file);
@@ -342,7 +342,7 @@ else if (args.includes('config')) {
   writeFileSync(join(ws, '.devcontainer', 'Dockerfile'), 'FROM alpine\n');
   const runUp = () => {
     writeFileSync(log, '');
-    const r = spawnSync(process.execPath, [SCRIPT, 'up', '--workspace-folder', ws, '--config', cfgFile, '--docker-path', join(bin, 'engine')], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` } });
+    const r = spawnSync(process.execPath, [SCRIPT, 'up', '--workspace-folder', ws, '--config', cfgFile, '--docker-path', join(bin, 'engine')], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}` } });
     assert.equal(r.status, 0, r.stderr);
     return readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   };
@@ -408,8 +408,8 @@ else if (args.includes('build')) writeFileSync(${JSON.stringify(state)}, JSON.st
   writeFileSync(join(ws, '.env'), 'COMPOSE_FILE=sub/compose.yml\nV=1\n');
   writeFileSync(join(ws, 'sub', 'compose.yml'), 'services: {}\n');
   writeFileSync(join(ws, 'sub', 'Dockerfile'), 'FROM alpine\n');
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` };
-  delete env.COMPOSE_FILE;
+  const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}` };
+  delete env['COMPOSE_FILE'];
   const r = spawnSync(process.execPath, [SCRIPT, 'up', '--workspace-folder', ws, '--docker-path', join(bin, 'engine')], { encoding: 'utf8', env });
   assert.equal(r.status, 0, r.stderr);
   // devcontainer up keeps the empty list, so it passes the .env itself, and finds the Compose files, the start file among them, in COMPOSE_FILE.
