@@ -36,7 +36,7 @@ export const othersInGroup = (pgid: number) => {
   return ps.stdout.split('\n').some((line) => {
     const [pid, group, state] = line.trim().split(/\s+/);
     // E: macOS's exiting, which a process shows before it is a zombie; kill already answers EPERM for it.
-    return Number(pid) !== process.pid && Number(pid) !== ps.pid && group === String(pgid) && !/^Z|E/.test(state ?? '');
+    return Number(pid) !== process.pid && Number(pid) !== ps.pid && group === String(pgid) && !/^(?:Z|.*E)/.test(state ?? '');
   });
 };
 
