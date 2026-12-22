@@ -1,5 +1,5 @@
 name: Setup
-description: Node.js, the tools of .github/tools (pnpm, the dev container CLI, esbuild) and the workspace's packages.
+description: Node.js, the tools of ci/tools (pnpm, the dev container CLI, esbuild) and the workspace's packages.
 inputs:
   node-version:
     description: The Node.js version; the default is the one every job runs but the plugin tests on the README's floor.
@@ -14,8 +14,8 @@ runs:
       with:
         node-version: ${{ inputs.node-version }}
         package-manager-cache: false
-    # Each tool by its hash in .github/tools/package-lock.json.
-    - run: npm ci --prefix .github/tools --no-audit --no-fund && echo "$GITHUB_WORKSPACE/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
+    # Each tool by its hash in ci/tools/package-lock.json.
+    - run: npm ci --prefix ci/tools --no-audit --no-fund && echo "$GITHUB_WORKSPACE/ci/tools/node_modules/.bin" >> "$GITHUB_PATH"
       shell: bash
     - id: store
       if: inputs.cache == 'true'

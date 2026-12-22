@@ -231,7 +231,7 @@ jobs:
       - name: Plugin tests
         run: node .github/scripts/check.mjs --only plugin --shard ${{ matrix.shard }}/3
 
-  # The live srt tests on Linux, which no other job runs: srt pinned by `.github/srt/pnpm-lock.yaml`, which Dependabot moves, at
+  # The live srt tests on Linux, which no other job runs: srt pinned by `ci/srt/pnpm-lock.yaml`, which Dependabot moves, at
   # SRT_VERSION of srt.mts, which follows by hand in the same pull request; bubblewrap, socat and ripgrep from apt, Claude Code as
   # `static` pins it, and the runner's gh. On a pull request whose change reaches the tests' imports (changes.mjs), and always in the
   # merge queue.
@@ -256,7 +256,7 @@ jobs:
       # No install scripts: srt 0.0.83 and its dependencies have none and ship the seccomp helpers. pnpm's .bin/srt is a shell shim,
       # and the sandbox takes srt only as its real dist/cli.js, which a folder on PATH links to.
       - name: Install srt
-        working-directory: .github/srt
+        working-directory: ci/srt
         run: |
           pnpm install --frozen-lockfile --ignore-scripts
           mkdir "$RUNNER_TEMP/srt-bin"

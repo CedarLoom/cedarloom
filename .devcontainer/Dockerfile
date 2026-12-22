@@ -15,8 +15,8 @@ RUN apt-get update \
 # uv at the version and hashes of app/tools/uv-requirements.txt, for typos, which the app's check runs through uvx.
 COPY --from=uv /opt/uv/bin/uv /opt/uv/bin/uvx /usr/local/bin/
 
-# pnpm by the hash in .github/tools/package-lock.json, for the installs of check.mjs and the site.
-COPY .github/tools/package.json .github/tools/package-lock.json /opt/tools/
+# pnpm by the hash in ci/tools/package-lock.json, for the installs of check.mjs and the site.
+COPY ci/tools/package.json ci/tools/package-lock.json /opt/tools/
 # Linked into /usr/local/bin, which a login shell keeps on PATH too.
 RUN npm ci --prefix /opt/tools --no-audit --no-fund && ln -s /opt/tools/node_modules/.bin/* /usr/local/bin/
 # The esbuild of the host plugins (.github/scripts/build.mjs) is a package, not an executable: Node finds it here.

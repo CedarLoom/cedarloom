@@ -60,8 +60,8 @@ const PACKAGES = 'node_modules/@cedarloom';
 const filesOf = (dir) => [...walk(dir), ...walk(join(dir, PACKAGES)).map((path) => `${PACKAGES}/${path}`)];
 
 function esbuildOf() {
-  try { return createRequire(new URL('../tools/package.json', import.meta.url))('esbuild'); } catch (error) {
-    throw new Error(`esbuild is not installed: run npm ci --prefix .github/tools (${error.message})`);
+  try { return createRequire(new URL('../../ci/tools/package.json', import.meta.url))('esbuild'); } catch (error) {
+    throw new Error(`esbuild is not installed: run npm ci --prefix ci/tools (${error.message})`);
   }
 }
 
