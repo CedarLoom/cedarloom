@@ -8,7 +8,7 @@ import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { decideHook, guardCommand } from '../../packages/guard/test/guard-helper.mts';
-import { USAGE } from '../src/command.mts';
+import { usageText } from '../src/commands.mts';
 
 const WATCHER = fileURLToPath(new URL('../../packages/watcher/src/cedarloom.mts', import.meta.url));
 
@@ -58,7 +58,7 @@ const named = (row) => row.replace(/ \| /g, '|').split(/ {2}| ?[<[(]| --?[a-z]/)
   .reduce((names, word) => names.flatMap((name) => word.split('|').map((w) => (name ? `${name} ${w}` : w))), ['']).filter(Boolean);
 
 test('cli: each subcommand is listed here as the owner\'s, which the guard refuses to a session, or as a session\'s', async () => {
-  const commands = new Set(USAGE.split('\n').slice(1).filter((row) => /^ {2}[a-z]/.test(row)).flatMap((row) => named(row.trim())));
+  const commands = new Set((await usageText()).split('\n').slice(1).filter((row) => /^ {2}[a-z]/.test(row)).flatMap((row) => named(row.trim())));
   const listed = [...Object.keys(OWNER), ...SESSION];
   assert.deepEqual({ unlisted: [...commands].filter((name) => !listed.includes(name)), gone: listed.filter((name) => !commands.has(name)) }, { unlisted: [], gone: [] });
   for (const [call, refusal] of Object.values(OWNER)) assert.match(await guardCommand(`cedarloom ${call}`) ?? '', refusal, call);

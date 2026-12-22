@@ -1,0 +1,54 @@
+// cedarloom watch: the repositories and owners the watcher works in.
+import { resolve } from 'node:path';
+import { exactly, LOGIN, repoArg, Usage } from '../arguments.mts';
+import { command } from '../command.mts';
+import { type WatchEdit } from '../config-edit.mts';
+import { write } from '../config-write.mts';
+import { configIn, configsOf, resolved, watcherAsync } from '../plugin.mts';
+import { cedarloomFiles, watchedRepos } from '../repositories.mts';
+import { same } from '../values.mts';
+
+// watch list: each watched repository, by name, with whether it is paused and whether the watcher merges there, as mergeOn reads it:
+// each default branch's cedarloom.json, read at once, then one loader process for all of them.
+async function watchList(json: boolean) {
+  const cfg = resolved();
+  const names = (await watchedRepos(cfg)).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+  // A file not read ends the command.
+  const configs = await configsOf(new Map([...await cedarloomFiles(names)].map(([repo, file]) => { if (file instanceof Error) throw file; return [repo, file]; })));
+  const repos = names.map((repo) => ({ repo, paused: cfg.watch.paused.some((p) => same(p, repo)), merge: configIn(configs, repo).merge }));
+  if (json) {
+    // Where the watcher works in each, as its clones command names it.
+    const folders = await watcherAsync<Record<string, { clone: string; cloned: boolean }>>('clones', JSON.stringify(names));
+    return console.log(JSON.stringify({ repos: repos.map((r) => ({ ...r, ...folders[r.repo] })) }, null, 2));
+  }
+  const width = Math.max(0, ...repos.map((r) => r.repo.length));
+  for (const r of repos) console.log(`${r.repo.padEnd(width)}  merge ${r.merge ? 'on' : 'off'}${r.paused ? '  paused' : ''}`);
+}
+
+type Watch = WatchEdit | { name: 'watch list'; json: boolean };
+export default command({
+  help: { order: 210, text: `  watch add <owner>                watch every repository of a user or organization on the host
+  watch add <owner/repo> [<path>]  watch a repository: its clone's path, or none when its owner is watched
+  watch remove <owner | owner/repo>
+  watch list [--json]              the repositories the watcher polls, with whether each is paused and whether it merges there` },
+  parse(args): Watch {
+    const [verb, target, path] = args;
+    if (verb === 'list' && (args.length === 1 || (args.length === 2 && target === '--json'))) return { name: 'watch list', json: target === '--json' };
+    if (verb !== 'add' && verb !== 'remove') throw new Usage('watch add | remove <owner or owner/repo> | watch list [--json]');
+    const name = `watch ${verb}` as const;
+    if (target !== undefined && LOGIN.test(target)) {
+      exactly(args, 2, 'watch');
+      return { name, target };
+    }
+    const repo = repoArg(target);
+    if (verb === 'remove' || path === undefined) {
+      exactly(args, 2, 'watch');
+      return { name, target: repo };
+    }
+    if (!path) throw new Usage('watch add: the clone path is empty');
+    exactly(args, 3, 'watch');
+    return { name, target: repo, path: resolve(path) };
+  },
+  run: (c) => (c.name === 'watch list' ? watchList(c.json) : write(c)),
+  action: (c) => (c.name === 'watch list' ? undefined : { command: c.name, target: c.target }),
+});

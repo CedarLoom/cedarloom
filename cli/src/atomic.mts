@@ -1,6 +1,5 @@
-// The one atomic file write of the cedarloom command (the plugin has its own, as the command imports no plugin code): the data is
-// written and flushed to a new file beside the target, opened without following a link and never an existing file, then renamed
-// onto the target, so a reader sees the old file or the whole new one. The temporary file is removed when anything fails.
+// The one atomic file write of the cedarloom command: the data is written and flushed to a new file beside the target, opened without
+// following a link and never an existing file, then renamed onto the target, so a reader sees the old file or the whole new one.
 import { randomUUID } from 'node:crypto';
 import { closeSync, constants, fchmodSync, fstatSync, fsyncSync, openSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 

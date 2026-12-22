@@ -2,11 +2,12 @@
 // and the plugin's watcher, config loader and providers run as child processes from that folder.
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
-import { call, calls, type Capability } from './host.mts';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { writeFileAtomic } from './atomic.mts';
-import { run, started } from './process.mts';
-import { type Doc, isObject, same } from './command.mts';
+import { call, calls, type Capability } from './host.mts';
+import { onPath, run, started } from './process.mts';
+import { type Doc, isObject, same } from './values.mts';
 
 export const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
 export const MARKETPLACE = 'cedarloom';
@@ -326,11 +327,7 @@ export const stateFolder = () => {
   const own = process.env['CEDARLOOM_STATE_DIR'], xdg = process.env['XDG_STATE_HOME'];
   return join(own && isAbsolute(own) ? own : join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.local', 'state'), 'cedarloom'), 'watcher');
 };
-// A user tool as the watcher's capacity check finds it: a file in PATH's absolute folders.
-// The file names a program goes by: on Windows its name with each extension in PATHEXT, such as npm.cmd, as Windows looks it up.
-const programFiles = (name: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform) =>
-  platform === 'win32' ? (env['PATHEXT'] ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean).map((ext) => name + ext.toLowerCase()) : [name];
-export const onPath = (name: string, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform) => (env['PATH'] ?? '').split(delimiter).filter((f) => isAbsolute(f)).flatMap((f) => programFiles(name, env, platform).map((file) => join(f, file))).find((p) => { try { return statSync(p).isFile(); } catch { return false; } });
+
 export const versionOf = (text: string) => /(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1).map(Number);
 export const below = (a: number[], b: number[]) => { const i = a.findIndex((n, k) => n !== b[k]); return i >= 0 && (a[i] ?? 0) < (b[i] ?? 0); };
 export const entries = (folder: string) => { try { return readdirSync(folder); } catch { return []; } };
@@ -408,3 +405,6 @@ export function enabledOf({ watch }: Resolved, repo: string): boolean {
 }
 // The repositories with a watch entry, under their owner or in watch.repos, that are switched on.
 export const entryNames = (cfg: Resolved) => [...Object.values(cfg.watch.owners).flatMap((o) => Object.keys(o.repos)), ...Object.keys(cfg.watch.repos)].filter((r) => enabledOf(cfg, r));
+
+// This package's folder, with its package.json and contract/.
+export const PACKAGE_FOLDER = fileURLToPath(new URL('..', import.meta.url));

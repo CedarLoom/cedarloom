@@ -4,8 +4,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { onPath } from '../src/plugin.mts';
-import { invocation, run, SUPERVISOR } from '../src/process.mts';
+import { invocation, onPath, run, SUPERVISOR } from '../src/process.mts';
 
 const folder = (t, prefix) => {
   const path = mkdtempSync(join(tmpdir(), prefix));

@@ -1,7 +1,8 @@
-// The child processes of the cedarloom command: a program run to its end, one started without waiting, each also as a command line
-// for /bin/sh, and a gate on how many run.
-import { spawn, spawnSync, type ChildProcess, type SpawnOptions, type SpawnSyncOptions, type SpawnSyncReturns } from 'node:child_process';
-import { win32 } from 'node:path';
+// The child processes of the cedarloom command: a program found on PATH and run to its end, one started without waiting, each also as
+// a command line for /bin/sh, and a gate on how many run.
+import { type ChildProcess, spawn, type SpawnOptions, spawnSync, type SpawnSyncOptions, type SpawnSyncReturns } from 'node:child_process';
+import { statSync } from 'node:fs';
+import { delimiter, isAbsolute, join, win32 } from 'node:path';
 
 type StartOptions = SpawnOptions & { input?: string | undefined };
 
@@ -106,3 +107,9 @@ export function gate(limit: number) {
     }
   };
 }
+
+// A user tool as the watcher's capacity check finds it: a file in PATH's absolute folders.
+// The file names a program goes by: on Windows its name with each extension in PATHEXT, such as npm.cmd, as Windows looks it up.
+const programFiles = (name: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform) =>
+  platform === 'win32' ? (env['PATHEXT'] ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean).map((ext) => name + ext.toLowerCase()) : [name];
+export const onPath = (name: string, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform) => (env['PATH'] ?? '').split(delimiter).filter((f) => isAbsolute(f)).flatMap((f) => programFiles(name, env, platform).map((file) => join(f, file))).find((p) => { try { return statSync(p).isFile(); } catch { return false; } });
