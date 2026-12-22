@@ -19,7 +19,8 @@ import { branchDiffs, hookFreeGit } from '../../../core/git.mts';
 import { help } from '../../../core/help.mts';
 import { ownerOnly, unsafe } from '../../../watcher/merge-checks.mts';
 import { blockedPaths } from '../../../core/owner-paths.mts';
-import { escaped, OWNER_ONLY, OWNER_ONLY_NAMES } from '../../../core/policy.mts';
+import { escaped } from '../../../core/child.mts';
+import { OWNER_ONLY, OWNER_ONLY_NAMES } from '../../../core/policy.mts';
 
 const PROSE = new Set(['.md', '.markdown', '.rst', '.adoc']);
 // Path segments whose text agents or tools follow, beside the merge gate's own: compared folded, as the merge gate compares them.

@@ -34,17 +34,19 @@ export type Tokens = { input_tokens: number; output_tokens: number; cache_creati
 // cells: that k and the task and configuration of each planned cell, so a cell with no recorded run reads missing. heading: its task's
 // issue title, none for a task without one.
 // plugin: the version in the manifest of the CedarLoom plugin folder the worker loaded (null when unread) and a pinned one's commit;
-// claudeCode: the version claude --version prints, null when unread and on another agent. checks: each check's exit status in order,
+// agentVersion: the version the agent's --version prints before the run, null when unread. models: the models the run's own sessions
+// ran (not their subagents'), as the sessions name them; none where unread. reviewModels: those of a flow run's sessions on another
+// model than the configuration's, its reviewers'. checks: each check's exit status in order,
 // null for one stopped at its time limit; none for a run that was capped, timed out or failed. error: why the worker failed (its error
 // result, no result, its usage limit or its exit). After a run that ended at its agent's usage limit or signed out (halt), the suite
 // runs nothing more on that agent, and stops once no agent is left; it goes on after any other error. account: the hash of the signed-in Claude account, as the
-// usage scan names it; null when unread and on another agent. plugin.version is null on another agent too.
+// usage scan names it; null when unread and on another agent. plugin.version is null on another agent.
 // findings: the valid findings left in its final diff (findingsLeft), null where the review did not run; a line before it has none.
 // contaminated: its worker's tool calls reached a forge or named its task's issue (readsAnswer); bench report leaves it out and counts it.
 // trial: the folder of its retained diff and transcript (bench.retainTrials), under the suite's folder in bench-trials. scored: per
 // scorer, the key of the checks or the review that graded it (scoreKey); bench rescore grades again where the key differs.
 // risk: its task's risk class (riskOf); a line without one, of a task of unknown risk, reports as unknown.
-export type Run = { at: string; repo: string | null; suite: string; started: string; planned: number; k: number; cells: { task: string; configuration: Configuration }[]; task: string; heading?: string; configuration: Configuration; plugin: { version: string | null; commit?: string }; claudeCode: string | null; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number; findings?: number | null; risk?: Risk; contaminated?: true; trial?: string; scored?: Partial<Record<Scorer, string>>; rounds?: number };
+export type Run = { at: string; repo: string | null; suite: string; started: string; planned: number; k: number; cells: { task: string; configuration: Configuration }[]; task: string; heading?: string; configuration: Configuration; plugin: { version: string | null; commit?: string }; agentVersion: string | null; models?: string[]; reviewModels?: string[]; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number; findings?: number | null; risk?: Risk; contaminated?: true; trial?: string; scored?: Partial<Record<Scorer, string>>; rounds?: number };
 
 // The scorers bench rescore grades again: the task's checks (solved, checks) and the review of the final diff (findings).
 export const SCORERS = ['checks', 'findings'] as const;
@@ -75,6 +77,53 @@ export function reviewerOf(v: unknown): Reviewer | undefined {
   return modelOnAgent(reviewer.agent, reviewer, 'review').length ? undefined : reviewer;
 }
 
+// A model as a session names it; any other string is none.
+export const MODEL_ID = /^[A-Za-z0-9][\w.:@/[\]-]*$/;
+// The row of a run in a report or a matrix: its configuration's label, then the models it ran where they were read, so an alias that
+// moved to a new model is not pooled with the old one.
+export const rowOf = (r: Run) => `${labelOf(r.configuration)}${r.models ? ` [${r.models.join('+')}]` : ''}`;
+
+// The row of each of runs: rowOf, and, where a configuration that names a reviewer ran under more than one reviewers' model, that
+// model too, so its alias is not pooled either. Until then a run that reached no review stays in the one row.
+export function rowsOf(runs: Run[]): (r: Run) => string {
+  const reviews = new Map<string, Set<string>>();
+  for (const r of runs) if (r.configuration.review && r.reviewModels) reviews.set(rowOf(r), (reviews.get(rowOf(r)) ?? new Set()).add(r.reviewModels.join('+')));
+  return (r) => ((reviews.get(rowOf(r))?.size ?? 0) > 1 ? `${rowOf(r)} review [${r.reviewModels?.join('+') ?? 'unread'}]` : rowOf(r));
+}
+
+// What bench promote and critical work's start judge: of each configuration whose counted runs name a model, the runs on the models
+// of its newest such run, as its alias now picks those, and the runs since the first of them whose model was not read; each without
+// its models, so report names it by the configuration alone. Older runs that name no model may be of an earlier one and are left out.
+export function currentModel(runs: Run[]): Run[] {
+  const row = rowsOf(runs);
+  // Whether each model the label names was read: the reviewer's too, where it names one.
+  const read = (r: Run) => r.models !== undefined && (r.configuration.review === undefined || r.reviewModels !== undefined);
+  const counted = runs.filter((r) => r.error === null && r.contaminated !== true && read(r));
+  const newest = new Map<string, Run>(), since = new Map<string, string>();
+  for (const r of counted) if (r.at > (newest.get(labelOf(r.configuration))?.at ?? '')) newest.set(labelOf(r.configuration), r);
+  for (const r of counted) {
+    const label = labelOf(r.configuration);
+    if (row(r) === row(newest.get(label)!) && r.at < (since.get(label) ?? '~')) since.set(label, r.at);
+  }
+  return runs.filter((r) => {
+    const last = newest.get(labelOf(r.configuration));
+    return !last || (read(r) ? row(r) === row(last) : r.at >= since.get(labelOf(r.configuration))!);
+  }).map((r) => { const bare = { ...r }; delete bare.models; return bare; });
+}
+
+// One line per configuration whose runs ran more than one model, and per agent that ran at more than one version.
+export function changes(runs: Run[]): string[] {
+  const models = new Map<string, Set<string>>(), reviews = new Map<string, Set<string>>(), versions = new Map<string, Set<string>>();
+  const add = (map: Map<string, Set<string>>, key: string, value: string) => map.set(key, (map.get(key) ?? new Set()).add(value));
+  for (const r of runs) {
+    if (r.models) add(models, labelOf(r.configuration), r.models.join('+'));
+    if (r.reviewModels) add(reviews, labelOf(r.configuration), r.reviewModels.join('+'));
+    if (typeof r.agentVersion === 'string') add(versions, r.configuration.agent, r.agentVersion);
+  }
+  const changed = (map: Map<string, Set<string>>, what: string) => [...map].flatMap(([key, seen]) => (seen.size > 1 ? [`${key}: ${what} changed: ${[...seen].join(', ')}`] : []));
+  return [...changed(models, 'the model'), ...changed(reviews, "the reviewers' model"), ...changed(versions, "the agent's version")];
+}
+
 // The tokens a cap and a cell count: input, output and cache writes.
 export const spent = (t: Tokens) => t.input_tokens + t.output_tokens + t.cache_creation_input_tokens;
 
@@ -96,7 +145,7 @@ function estimate(xs: number[]) {
 // The fewest tasks that the same nonzero difference on each makes separable: the two-sided sign test's p, 2 * 0.5^n, is 0.031 at 6.
 export const SIGN_TASKS = 6;
 
-// The report of bench.jsonl's runs of suite (any without) at or after since, a failed run left out. Per configuration: its tasks, runs
+// The report of bench.jsonl's runs of suite (any without) at or after since, a failed run left out. Per configuration and the models it ran (rowOf): its tasks, runs
 // and solve rate, the mean over tasks of each task's solved share, with its standard error clustered by task (each task's share one
 // value) and 95% interval. Per two configurations, on the tasks both ran: the paired difference, the mean of the per-task differences
 // of the shares, with its error and interval; separable when the interval holds no 0. With the same difference on each task the
@@ -104,18 +153,19 @@ export const SIGN_TASKS = 6;
 export function report(all: Run[], suite?: string, since?: string) {
   const taken = all.filter((r) => r.error === null && (suite === undefined || r.suite === suite) && (since === undefined || r.at >= since));
   const runs = taken.filter((r) => r.contaminated !== true);
+  const row = rowsOf(runs);
   const byConfiguration = new Map<string, Map<string, { solved: number; k: number }>>();
   // Per configuration: its tokens, its valid findings over the runs whose diff was reviewed, and its fix rounds over its flow runs.
   const sums = new Map<string, { tokens: number; wallMs: number; findings: number; reviewed: number; rounds: number; flowed: number }>();
   for (const r of runs) {
-    const sum = sums.get(labelOf(r.configuration)) ?? { tokens: 0, wallMs: 0, findings: 0, reviewed: 0, rounds: 0, flowed: 0 };
-    sums.set(labelOf(r.configuration), { tokens: sum.tokens + spent(r.tokens), wallMs: sum.wallMs + r.wallMs, findings: sum.findings + (r.findings ?? 0), reviewed: sum.reviewed + (typeof r.findings === 'number' ? 1 : 0), rounds: sum.rounds + (r.rounds ?? 0), flowed: sum.flowed + (r.rounds === undefined ? 0 : 1) });
-    const tasks = byConfiguration.get(labelOf(r.configuration)) ?? new Map<string, { solved: number; k: number }>();
+    const sum = sums.get(row(r)) ?? { tokens: 0, wallMs: 0, findings: 0, reviewed: 0, rounds: 0, flowed: 0 };
+    sums.set(row(r), { tokens: sum.tokens + spent(r.tokens), wallMs: sum.wallMs + r.wallMs, findings: sum.findings + (r.findings ?? 0), reviewed: sum.reviewed + (typeof r.findings === 'number' ? 1 : 0), rounds: sum.rounds + (r.rounds ?? 0), flowed: sum.flowed + (r.rounds === undefined ? 0 : 1) });
+    const tasks = byConfiguration.get(row(r)) ?? new Map<string, { solved: number; k: number }>();
     // A task is its repository, a line without one that of its title owner/repo#n, else an unknown one; its suite; and its title.
     const task = JSON.stringify([(r.repo ?? ENTRY.exec(r.task)?.[1])?.toLowerCase() ?? null, r.suite, r.task]);
     const cell = tasks.get(task) ?? { solved: 0, k: 0 };
     tasks.set(task, { solved: cell.solved + (r.solved ? 1 : 0), k: cell.k + 1 });
-    byConfiguration.set(labelOf(r.configuration), tasks);
+    byConfiguration.set(row(r), tasks);
   }
   const shares = new Map([...byConfiguration].map(([label, tasks]) => [label, new Map([...tasks].map(([task, c]) => [task, c.solved / c.k]))]));
   const rates = [...byConfiguration].map(([configuration, tasks]) => {
@@ -151,7 +201,7 @@ export function reportByRisk(all: Run[], suite?: string, since?: string) {
 export function withinMargin(runs: Run[], c: Pick<Configuration, 'agent' | 'model' | 'effort'>, first: Pick<Configuration, 'agent' | 'model' | 'effort'>, margin: number): boolean {
   const label = (x: Pick<Configuration, 'agent' | 'model' | 'effort'>) => labelOf({ agent: x.agent, model: x.model, ...(x.effort === undefined ? {} : { effort: x.effort }), variant: 'full' });
   const [a, b] = [label(c), label(first)];
-  const d = report(runs).differences.find((d) => (d.a === a && d.b === b) || (d.a === b && d.b === a));
+  const d = report(currentModel(runs)).differences.find((d) => (d.a === a && d.b === b) || (d.a === b && d.b === a));
   if (d === undefined || d.tasks < SIGN_TASKS || d.low === null || d.high === null) return false;
   const [low, mean] = d.a === a ? [d.low, d.difference] : [-d.high, -d.difference];
   return clears(low, mean, d.tasks, margin);
@@ -177,6 +227,6 @@ export function benchLines(env: Env): Run[] {
     const c = r['configuration'];
     const worker = () => { try { return isObject(c) && !!workerOf({ agent: c['agent'] as string, model: c['model'] as string, effort: c['effort'] as string | undefined }); } catch { return false; } };
     const configured = isObject(c) && typeof c['agent'] === 'string' && typeof c['model'] === 'string' && (c['effort'] === undefined || typeof c['effort'] === 'string') && worker() && VARIANTS.includes(c['variant'] as Variant) && (c['review'] === undefined || reviewerOf(c['review']) !== undefined) && (c['version'] === undefined || (typeof c['version'] === 'string' && VERSION.test(c['version']))) && flowRefusal(c['flow'], c['variant'], c['version']) === undefined;
-    return typeof r['at'] === 'string' && (r['repo'] === undefined || r['repo'] === null || typeof r['repo'] === 'string') && typeof r['suite'] === 'string' && typeof r['task'] === 'string' && configured && typeof r['solved'] === 'boolean' && isObject(r['tokens']) && ['input_tokens', 'output_tokens', 'cache_creation_input_tokens'].every((k) => typeof (r['tokens'] as Doc)[k] === 'number') && (r['findings'] === undefined || r['findings'] === null || Number.isSafeInteger(r['findings'])) && (r['rounds'] === undefined || (Number.isSafeInteger(r['rounds']) && (r['rounds'] as number) >= 0)) ? [r as Run] : [];
+    return typeof r['at'] === 'string' && (r['repo'] === undefined || r['repo'] === null || typeof r['repo'] === 'string') && typeof r['suite'] === 'string' && typeof r['task'] === 'string' && configured && typeof r['solved'] === 'boolean' && isObject(r['tokens']) && ['input_tokens', 'output_tokens', 'cache_creation_input_tokens'].every((k) => typeof (r['tokens'] as Doc)[k] === 'number') && (r['findings'] === undefined || r['findings'] === null || Number.isSafeInteger(r['findings'])) && (r['rounds'] === undefined || (Number.isSafeInteger(r['rounds']) && (r['rounds'] as number) >= 0)) && [r['models'], r['reviewModels']].every((list) => list === undefined || (Array.isArray(list) && list.every((m) => typeof m === 'string' && MODEL_ID.test(m)))) ? [r as Run] : [];
   });
 }

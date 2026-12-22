@@ -16,7 +16,7 @@ import { read as readTasks } from './tasks.mts';
 import { keysOf } from './caps.mts';
 import { classModels, labelSources, resolveRunModels, shownIgnored, storedSources, type OverrideStep, type RunModels, type Source } from '../core/model-override.mts';
 import { clearExpired, expired, readOverrides, storedOf, type Stored } from './overrides.mts';
-import { doneLines, goal, size, startsAfter } from '../skills/workflow/scripts/text.mts';
+import { doneLines, goal, size, startsAfter } from '../shared/issue-text.mts';
 import { lowerOf, stackOn, stacksOn } from './stack.mts';
 import { fold } from '../shared/fold.mts';
 import { areasOf, scopeRoom, sessionOf } from '../shared/order.mts';
@@ -24,7 +24,7 @@ import { busyServers, planRoutine, serverOf, type AnyCandidate } from './model-s
 import { refOf } from './queue.mts';
 import { branchOf, branchStem, filesOf, labelRisk, paths, pick, outsideTrust, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
 import { claimOf, staleClaim, staleComment } from '../core/claim.mts';
-import { fenced, reviewAfterOf, TOOK, type Pr } from './watch.mts';
+import { fenced, TOOK, type Pr } from './watch.mts';
 import { addLabel, ALERTS, TASKS, askOf, branchKey, comment, type Config, dropLabel, edited, homeOf, key, labelsOf, log, message, note, noteHeld, ownRepository, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repoConfig, repositoryOf, type Role, sameLabel, trackerOf, UNSETTLED, WORKER, writeJson } from './common.mts';
 import { admitted, areaScopes, hostRoom, queue, QUEUE_READ, scopeHeld } from './starts.mts';
 import { defaulted, headOf, labelTimes, ownerAnswer, ownerIssue, RETRY, RETRY_BRANCH, retryOnce, retryPost, toOwner, withBot } from './ends.mts';
@@ -153,7 +153,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
   const stackFor = (i: (typeof issues)[number]) => {
     if (!inside || i.queued !== undefined || !stacksOn(cfg)) return null;
     try {
-      const lower = lowerOf({ repo, blockers: openBlockers(home, i.number), after: startsAfter(i.body) }, (n) => stackRuns.find((r) => r.issue === n && issueHome(r).toLowerCase() === home.toLowerCase())?.pr ?? null);
+      const lower = lowerOf({ repo, blockers: openBlockers(home, i.number), after: startsAfter(i.body) }, (n) => stackRuns.find((r) => r.issue === n && sameRepo(issueHome(r), home))?.pr ?? null);
       const stack = lower === null ? null : stackOn(prs, lower, { def: base, needsHuman: names.needsHuman, owned: (n) => stackRuns.some((r) => r.pr === n), occupied, bots: cfg.reviewBots.logins });
       if (stack) occupied.add(stack.parent);
       return stack;
@@ -311,7 +311,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       const found = leadRisk === 'critical' || !group ? [] : group.issues.slice(1).flatMap((m) => {
         try {
           const it = trackerOf(home).read(home, m, false), h = it.labels.map((l) => l.name.toLowerCase());
-          const ok = !it.pullRequest && it.number === m && it.state === 'OPEN' && it.repo.toLowerCase() === home.toLowerCase() && h.includes(ready.toLowerCase()) && ![names.session, names.needsHuman, names.deferred].some((l) => h.includes(l.toLowerCase())) && trusted(it) && !appPending(it);
+          const ok = !it.pullRequest && it.number === m && it.state === 'OPEN' && sameRepo(it.repo, home) && h.includes(ready.toLowerCase()) && ![names.session, names.needsHuman, names.deferred].some((l) => h.includes(l.toLowerCase())) && trusted(it) && !appPending(it);
           const itRisk = ok ? taskRisk(home, inside, m, it.body, it.labels.map((l) => l.name), poll) : 'critical';
           if (itRisk === 'critical') return [];
           // The owner's ready.before steps hold each issue of the batch, as they hold one that starts alone.
@@ -331,8 +331,6 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       const freshRisky = freshRisk === 'critical';
       const freshLevelBuild = cfg.models.levels?.build[freshRisk] ?? build;
       const freshOwn = freshRisky || retry ? freshLevelBuild : buildFor(freshLevelBuild, sizeOfAll([item.body, ...batched.map((b) => b.item.body)].map(size)));
-      // The review follow-up reviews the pull request at the issue's class once green, so the worker skips its own review there.
-      const reviewAfter = reviewAfterOf(freshRisk, cfg);
       // The task's model override from its labels (runModels): its build starts on the override's candidates alone.
       const models = runModels(home, n, ref(n), item.labels.map((l) => l.name), freshRisk, cfg, (login) => writes(login) || trustedAuthors.some((a) => a.toLowerCase() === login.toLowerCase()), poll);
       if (models === null) {
@@ -356,7 +354,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       // A stacked issue's pull request goes into the head branch of the one below it, which its worker starts from.
       const stack = stacked.get(n);
       const into = stack?.base ?? base;
-      const trustedBrief = workerBrief({ repo, number: n, ...(outside ? { outside } : {}), title: item.title, labels: item.labels.map((l) => l.name), base: into, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8'), kept, facts: '', reviewAfter });
+      const trustedBrief = workerBrief({ repo, number: n, ...(outside ? { outside } : {}), title: item.title, labels: item.labels.map((l) => l.name), base: into, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8'), kept, facts: '' });
       if (!trustedBrief) {
         if (appPending(item)) {
           poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);

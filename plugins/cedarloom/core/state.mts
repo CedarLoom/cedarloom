@@ -1,9 +1,13 @@
-// CedarLoom's state folder: $XDG_STATE_HOME/cedarloom, else ~/.local/state/cedarloom. The XDG spec ignores a relative XDG_STATE_HOME.
+// CedarLoom's state folder: $CEDARLOOM_STATE_DIR, else $XDG_STATE_HOME/cedarloom, else ~/.local/state/cedarloom. A relative value of
+// either is ignored (the XDG spec does so for XDG_STATE_HOME): each process of CedarLoom runs in another folder, which a relative path
+// would lead to another state folder from.
 import { lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 
 export const stateFolder = (env: NodeJS.ProcessEnv = process.env) => {
+  const own = env['CEDARLOOM_STATE_DIR'];
+  if (own && isAbsolute(own)) return resolve(own);
   const set = env['XDG_STATE_HOME'];
   return join(set && isAbsolute(set) ? set : join(env['HOME'] || homedir(), '.local', 'state'), 'cedarloom');
 };
@@ -15,9 +19,9 @@ export const userFolder = (env: Record<string, string | undefined> = process.env
 // The files only the owner writes, which the guard keeps from sessions: the user config and the watcher's model overrides.
 export const ownerFiles = (env: NodeJS.ProcessEnv = process.env) => [join(userFolder(env), 'cedarloom.json'), join(stateFolder(env), 'watcher', 'overrides.json')];
 // The owner's folders, each file below one an owner's file: the user's flow templates, which name commands the watcher runs on this
-// machine (a run step) and the instruction files its workers follow, and the extension store, whose approvals and grants the
-// ext approve and ext grant commands write from their own process.
-export const ownerFolders = (env: NodeJS.ProcessEnv = process.env) => [join(userFolder(env), 'flows'), join(stateFolder(env), 'extensions')];
+// machine (a run step) and the instruction files its workers follow, the extension store, whose approvals and grants the
+// ext approve and ext grant commands write from their own process, and the hooks' compiled code (hooks/compile-cache.mts), which the guard runs.
+export const ownerFolders = (env: NodeJS.ProcessEnv = process.env) => [join(userFolder(env), 'flows'), join(stateFolder(env), 'extensions'), join(stateFolder(env), 'compile-cache')];
 
 const real = (path: string) => { try { return realpathSync(path); } catch { return null; } };
 const isDir = (path: string) => { try { return lstatSync(path).isDirectory(); } catch { return false; } };

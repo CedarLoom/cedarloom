@@ -1,9 +1,10 @@
 // The guard's judge of HTTP clients (guard.mts): each request a curl, wget or HTTPie (http, https) call sends to a provider's API
 // host is judged by that provider's API judge, as its CLI judge judges its own API calls; a request to any other host passes. A
 // body the guard cannot read as fields (a file, stdin, form or URL encoding, a word the shell fills in) counts as unread input.
-import { FILLED, filledWrite, methodOverride, PATH_UNREAD, READY, SHELL_UNREAD, withOverride } from './categories.mts';
+import { positionals } from '../../core/guard-calls.mts';
+import { FILLED, filledWrite, methodOverride, PATH_UNREAD, READY, SHELL_UNREAD, withOverride } from '../../core/guard-names.mts';
 import { azOption, azureApiCategory, azureEndpoint } from './azure.mts';
-import { apiCategory, githubEndpoint, positionals } from './github.mts';
+import { apiCategory, githubEndpoint } from './github.mts';
 import { giteaApiCategory, giteaEndpoint } from './gitea.mts';
 import { gitlabApiCategory, gitlabEndpoint } from './gitlab.mts';
 import { jiraApiCategory, jiraEndpoint } from './jira.mts';

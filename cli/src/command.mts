@@ -186,8 +186,8 @@ export const USAGE = `usage: cedarloom <command>
                                    one; reads the reference files in this clone
   bench clean                      remove the kept trials (bench.retainTrials) last written more than 14 days ago
   bench report [<suite>] [--since <t>] [--latest]
-                                   each configuration's solve rate in bench.jsonl with its 95% interval clustered by task, and the
-                                   paired difference of two configurations on the same tasks (--since: m, h, d or a date; --latest:
+                                   each configuration's solve rate in bench.jsonl per model it ran, with its 95% interval clustered
+                                   by task, and the paired difference of two on the same tasks (--since: m, h, d or a date; --latest:
                                    each suite's newest suite run per repository alone)
   bench promote [<suite>] [--json]
                                    per risk class of the suite's held-out runs: each configuration's solve rate with its 95%
@@ -838,7 +838,7 @@ function configSet(args: string[]): Command {
   return { name: 'config set', scope: scope as ConfigScope, key: keyPath(key), value: valueOf(value) };
 }
 // The keys of a repository's section, as the loader names them (the plugin's core/config.mts).
-const REPO_KEYS = ['models', 'rules', 'features', 'mode', 'merge', 'reviewSpecs', 'decisions', 'sensitivePaths', 'generated', 'ownerPaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'stacks', 'daysKept', 'labels', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'flow'];
+const REPO_KEYS = ['models', 'rules', 'features', 'mode', 'merge', 'reviewSpecs', 'decisions', 'sensitivePaths', 'generated', 'ownerPaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'stacks', 'daysKept', 'labels', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'flow', 'gate'];
 // The keys of a repository's watch entry, under watch.repos or an owner's watch.owners.<login>.repos.
 const WATCH_KEYS = ['path', 'priority', 'needsHuman', 'actions', 'enabled', 'session', 'maxWorkers', 'maxOpenPullRequests', 'areas'];
 // The path of a dotted key. Under repos, watch.repos or watch.owners.<login>.repos, a segment holding a / starts an owner/repo name

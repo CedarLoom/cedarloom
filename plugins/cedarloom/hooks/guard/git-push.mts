@@ -4,7 +4,7 @@ import { devNull, homedir } from 'node:os';
 import { existsSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { gitProgram, hookFreeGit } from '../../core/git.mts';
-import { sh } from '../../core/policy.mts';
+import { sh } from '../../core/child.mts';
 import { plainTag } from './github.mts';
 
 // git push's options that take the next word as their value (git 2.50); others are switches or take theirs after = .

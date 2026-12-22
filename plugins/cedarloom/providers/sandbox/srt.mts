@@ -8,6 +8,8 @@ import { accessSync, constants, lstatSync, mkdirSync, readdirSync, readFileSync,
 import { homedir } from 'node:os';
 import { posix } from 'node:path';
 import { executable } from '../../core/git.mts';
+import { HOST_NAME } from '../../core/origins.mts';
+import { ENV_FILE } from '../session/pinned-env.mts';
 import { PROVIDER_ENV } from '../../core/policy.mts';
 import { REPOSITORY_PROVIDERS } from '../tracker/contract.mts';
 import type { Command, SandboxJob, SandboxProvider, Tokens } from './contract.mts';
@@ -18,9 +20,6 @@ const { basename, dirname, isAbsolute, join, normalize } = posix;
 // The one srt release CedarLoom runs, and how to install it.
 const SRT_VERSION = '0.0.83';
 const INSTALL = `npm install -g @anthropic-ai/sandbox-runtime@${SRT_VERSION}`;
-// A host name srt's allowedDomains takes, in lowercase: labels of letters, digits and -, a dot between them, a letter first in the last
-// one, and srt's own wildcard, *., in front at most. No scheme, port, path or IP address.
-export const HOST_NAME = /^(?=.{1,253}$)(?:\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 // srt wraps a worker in macOS's Seatbelt or, on Linux, in bubblewrap: the platform picks the read roots and the secret paths.
 const LINUX = process.platform === 'linux';
@@ -129,7 +128,7 @@ export function srtSettings(l: Layout) {
   // On Linux srt runs its seccomp helper from its package folder inside the sandbox, and its bridge sockets in its temp folder serve
   // the proxy there. The worker reads both; seccomp keeps it from opening a unix socket.
   const own = LINUX ? [srtTemp(l.dir), l.srt] : [];
-  const read = [...write, join(l.dir, 'bin'), join(l.dir, 'job.json'), join(l.dir, 'settings.json'), ...own, ...l.read];
+  const read = [...write, join(l.dir, 'bin'), join(l.dir, 'job.json'), join(l.dir, 'settings.json'), join(l.dir, ENV_FILE), ...own, ...l.read];
   for (const path of [...SYSTEM, ...read]) if (within(l.hostHome, path) || within(l.dir, path) || within(path, signing)) throw new Error(`srt: ${path} holds the home folder or the job folder, or lies in the signing folder, which no rule opens`);
   const bad = l.domains.find((domain) => !HOST_NAME.test(domain));
   if (bad !== undefined) throw new Error(`srt: sandboxDomains holds ${JSON.stringify(bad)}, which is no host name`);

@@ -1,64 +1,16 @@
 // The check of an extension's cedarloom-extension.json against the contract of site/docs/extensions.mdx: its keys, its id, each
 // contribution point's entries, and settings[].schema / actions[].input JSON Schemas (output schemas are checked at ext run).
+import { EXTENSION_PROVIDER, ID, isExtensionProvider, NAME, parseExtensionProvider, parseUrl, type Scheme } from '../core/names.mts';
 import { escaped } from '../core/policy.mts';
 import { hasSecretSchema, isObject, schemaErrors } from './schema.mts';
-export { isObject };
+export { ID, isExtensionProvider, isObject, NAME, parseExtensionProvider, parseUrl, type Scheme };
 
-// An id is the extension's folder name in the store: 2 to 64 chars, one case, no leading dot, no trailing hyphen, never a Windows device name.
-export const ID = /^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 export const FULL_SHA = /^[0-9a-f]{40}$|^[0-9a-f]{64}$/;
-export const NAME = /^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$/;
-// A provider declared by an approved extension: <extension id>/<provider name>, matching ID and NAME.
-export const EXTENSION_PROVIDER = /^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])\/)[a-z][a-z0-9-]{0,62}[a-z0-9]\/(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$/;
-
-export function parseExtensionProvider(value: string): { id: string; provider: string } | null {
-  const slash = value.indexOf('/');
-  if (slash <= 0 || value.indexOf('/', slash + 1) !== -1) return null;
-  const id = value.slice(0, slash);
-  const provider = value.slice(slash + 1);
-  return ID.test(id) && NAME.test(provider) ? { id, provider } : null;
-}
-
-export const isExtensionProvider = (value: unknown): value is string => typeof value === 'string' && parseExtensionProvider(value) !== null;
 // The capabilities an extension may provide: core holds each one's schemas (providers/<capability>/extension.schema.json).
 export const PROVIDER_CAPABILITIES = ['session', 'notify', 'accounts', 'batch', 'model'] as const;
 export type ProviderCapability = (typeof PROVIDER_CAPABILITIES)[number];
 const VERSION = /^[\x21-\x7e]{1,64}$/;
 const UNSAFE_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
-const UNSAFE_URL = /[\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
-const SCP_URL = /^[A-Za-z0-9._][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9.-]*:[^\s]+$/;
-
-export type Scheme = 'https' | 'ssh' | 'file';
-
-// Validates a git remote URL and returns its protocol scheme, or null. An https or ssh URL may go over either transport (ext.mts
-// transports), after the user's url.<base>.insteadOf rewrites: each must hold for ssh's reading of its authority too.
-export function parseUrl(raw: string): { url: string; scheme: Scheme } | null {
-  if (!raw || raw.includes('\\') || UNSAFE_URL.test(raw)) return null;
-  if (/^(?:https|ssh|file):\/\//.test(raw)) {
-    let parsed: URL;
-    try { parsed = new URL(raw); } catch { return null; }
-    if (parsed.protocol === 'https:') {
-      // A rewrite to ssh hands git's ssh the text up to the first / undecoded, so ? and # would move the host past the one checked
-      // here, and % would differ from it.
-      if (raw.includes('?') || raw.includes('#') || (raw.slice('https://'.length).split('/')[0] ?? '').includes('%')) return null;
-      if (!parsed.hostname || parsed.hostname.startsWith('-') || parsed.username || parsed.password) return null;
-      return { url: raw, scheme: 'https' };
-    }
-    if (parsed.protocol === 'ssh:') {
-      // Git scans for / (not ? or #) to end ssh:// authority, so reject ? and # to prevent authority differential bypasses.
-      if (raw.includes('?') || raw.includes('#') || parsed.search || parsed.hash || parsed.pathname.length <= 1) return null;
-      if (!parsed.hostname || parsed.hostname.startsWith('-') || parsed.hostname.includes('%') || parsed.password || parsed.username.startsWith('-') || parsed.username.includes('%')) return null;
-      return { url: raw, scheme: 'ssh' };
-    }
-    if (parsed.protocol === 'file:') {
-      if ((parsed.hostname !== '' && parsed.hostname !== 'localhost') || parsed.username || parsed.password || parsed.pathname.length <= 1) return null;
-      return { url: raw, scheme: 'file' };
-    }
-    return null;
-  }
-  if (SCP_URL.test(raw) && !raw.includes('::')) return { url: raw, scheme: 'ssh' };
-  return null;
-}
 
 const VIEW_KINDS = ['table', 'list', 'stat', 'chart', 'cards'] as const;
 type ViewKind = (typeof VIEW_KINDS)[number];

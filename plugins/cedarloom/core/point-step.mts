@@ -14,6 +14,9 @@ import { gitEnv, Refused } from './config.mts';
 import { program } from './git.mts';
 import { checkNotAt } from '../extensions/run.mts';
 import { POINT_NAMES, POINTS, type PointName, type Points, type PointStep } from './flow.mts';
+import { GATE_LOG, GATE_RUN, POINT_FILES } from './run-files.mts';
+
+export { GATE_LOG, GATE_RUN, POINT_FILES };
 
 export const MAX_OUTPUT = 64 * 1024;
 // The line GROUP_RUN writes last on its stderr: END_MARK, the run's nonce, and how the command ended (exit <status>, timeout, nostart,
@@ -59,13 +62,6 @@ const MAX_FILES_BYTES = 115_904;
 
 // data: the verdict's whole object, where a point reads more of it (review.findings its raise).
 export type StepVerdict = { step: string; verdict: 'pass' | 'fail' | 'void'; text: string; ms: number; data: Record<string, unknown> };
-// The folder of a checkout where a session's point steps leave their output, one JSON file each, which the watcher records as artifacts
-// of the job's run (watcher/run-journal.mts). It stays out of commits as the verdicts file does.
-export const POINT_FILES = '.cedarloom/points';
-// Where gate.mts keeps its last gate log in a checkout, out of commits, which the watcher records as an artifact of the job's run.
-export const GATE_LOG = '.cedarloom/gate.log';
-// The record of the process group a running gate command leads, which gate.mts --stop reads.
-export const GATE_RUN = '.cedarloom/gate.run';
 
 // The hash of a point's steps that a verdict binds: a verdict of other steps is not theirs.
 export const stepsHash = (steps: PointStep[]) => createHash('sha256').update(JSON.stringify(steps)).digest('hex');
@@ -123,7 +119,7 @@ export function runStep(point: PointName, step: PointStep, input: unknown, cwd: 
       args = [EXT, 'run', id, check, '--point', point];
       // Its temporary files, the check's input file among them, go in the step's folder, which the finally below removes even when the
       // runner was killed.
-      childEnv = { ...own, TMPDIR: gh, ...(env['XDG_STATE_HOME'] ? { XDG_STATE_HOME: env['XDG_STATE_HOME'] } : {}) };
+      childEnv = { ...own, TMPDIR: gh, ...(env['XDG_STATE_HOME'] ? { XDG_STATE_HOME: env['XDG_STATE_HOME'] } : {}), ...(env['CEDARLOOM_STATE_DIR'] ? { CEDARLOOM_STATE_DIR: env['CEDARLOOM_STATE_DIR'] } : {}) };
     } else {
       file = program(step.run[0] ?? '', env['PATH']) ?? undefined;
       args = step.run.slice(1);

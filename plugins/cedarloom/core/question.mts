@@ -4,6 +4,7 @@
 // Usage: node question.mts answer|open (reads JSON from stdin, prints result JSON on stdout; exit 1 on answer refusal)
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { ATTRIBUTION, EM_DASH, EMOJI, EMOTICON, prose, words } from '../shared/prose.mts';
 import { byAgent } from './thread.mts';
 
 // The heading of the comment that posts a worker's question on a pull request.
@@ -24,30 +25,6 @@ export const OPTION_LIMITS = [2, 4] as const;
 export const LABEL_WORDS = 5;
 // An issue or pull request number, a commit id, or a task, dispatch or message id.
 export const ID = /(?:[\w.-]+\/[\w.-]+)?#\d+|\b[0-9a-f]{7,40}\b|\b(?:task|ctx|msg)_[0-9a-z]+\b/;
-
-// The CI's forbidden characters (.github/scripts/check.mjs): the em dash and the emoji blocks.
-export const EM_DASH = /\u2014/u;
-export const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2300}-\u{23FF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}]|\u{FE0F}/u;
-export const EMOTICON = /(^|\s)(?:[:;=]-?[()DPp]|<3|\^_\^)(?=\s|[.,!?]?$)/;
-export const ATTRIBUTION = [
-  /co-authored-by:.*\b(claude|anthropic|codex|openai|chatgpt|gpt|copilot|gemini|cursor|devin)\b/i,
-  /\bgenerated (with|by) \[?(claude|codex|chatgpt|copilot|gemini|ai)\b/i,
-  /\b(claude\.ai\/(code|chat|share)|chatgpt\.com\/(codex|c|share))\//i,
-];
-
-// One word for a code span or URL that keeps its letters and digits, so two lines that differ only there are not the same fact.
-const token = (kind: string, value: string) => `${kind}_${value.replace(/[^\p{L}\p{N}]+/gu, '_')}`;
-// Without HTML comments, also one that a removed comment leaves behind (<!-<!-- -->- x -->).
-export const uncommented = (value: string): string => {
-  const next = value.replace(/<!--[\s\S]*?-->/g, ' ');
-  return next === value ? value : uncommented(next);
-};
-// Prose without fenced code, HTML comments, inline code and URLs: a code span or a URL counts as one word.
-export const prose = (value: string) => uncommented(value)
-  .replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ' ')
-  .replace(/`([^`\n]*)`/g, (_, code: string) => token('code', code))
-  .replace(/https?:\/\/\S+?(?=[.,;:!?)\]]*(?:\s|$))/g, (url) => token('url', url));
-export const words = (value: string) => prose(value).split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word));
 
 // The JSON shape named in worker briefs (watcher/watch.mts, watcher/alerts.mts).
 export const QUESTION_SHAPE = '`{"text": "<question>", "options": {"A": {"label": "<1 to 5 words, no ID>"}, "B": {"label": "..."}}, "recommended": "A", "why": "<reason>"}` (2 to 4 options keyed `A` to `D`)';

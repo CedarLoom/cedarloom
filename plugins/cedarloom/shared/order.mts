@@ -4,6 +4,8 @@
 // tell the order. Each start then needs room under the limits of the host, its owner and its repository, a ready issue's also under those
 // of its areas (docs/watcher/start-order.md#limits-per-scope).
 
+export { NEEDS_HUMAN, rankOf, REPO_LEVELS, type Level, type NeedsHuman } from './ranks.mts';
+
 // The work classes, the first to start first: a red default branch's fix, a security alert's fix, a follow-up on an open pull request,
 // an agent step of a flow run that runs, a ready issue's build worker, a scheduled run.
 export const WORK = ['red', 'alert', 'follow-up', 'flow', 'ready', 'scheduled'] as const;
@@ -11,17 +13,8 @@ export type Work = (typeof WORK)[number];
 // A repository's priority in the user config's watch, the highest first.
 export const PRIORITY = ['high', 'normal', 'low'] as const;
 export type Priority = (typeof PRIORITY)[number];
-// How much the watcher asks the owner, the strictest first (docs/watcher/config.md#needs-human): always for every stop; elevated and
-// critical take a recorded default for a capped worker's pull request without a red check and a failed build run (one retry); never,
-// which only the user config's top-level needsHuman sets for every repository, a default in place of every stop on an owner ask.
-// The built-in level at index i asks from the risk class at index i of RISKS up.
-export const NEEDS_HUMAN = ['always', 'elevated', 'critical', 'never'] as const;
-export type NeedsHuman = (typeof NEEDS_HUMAN)[number];
-// A repository's level: any but never.
-export type Level = Exclude<NeedsHuman, 'never'>;
-export const REPO_LEVELS = NEEDS_HUMAN.filter((l): l is Level => l !== 'never');
-// A level's place in NEEDS_HUMAN: the higher, the less it asks.
-export const rankOf = (level: NeedsHuman) => NEEDS_HUMAN.indexOf(level);
+// The severities of a security alert, the mildest first.
+export const SEVERITIES = ['low', 'medium', 'high', 'critical'] as const;
 
 // queued: a ready issue's position in the owner's queue; head: it starts the queue's first entry (that issue or one of its blockers);
 // tier: a ready issue's place by its priority label (ready.mts tier), 0 for other work; age: when its pull request or issue was opened

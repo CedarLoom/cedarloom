@@ -5,7 +5,7 @@ import { existsSync, lstatSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { userFolder } from '../../core/state.mts';
 import { diskFold } from '../../shared/fold.mts';
-import { fill, program, shown } from './categories.mts';
+import { fill, program, shown } from '../../core/guard-names.mts';
 import { cdTarget, commandFolders, expand, from, home, identity, type Keys, PATCH_FILE, places, toolPath, whole, writeTargets } from './owner-files.mts';
 
 const claudeFolder = (env: NodeJS.ProcessEnv) => env['CLAUDE_CONFIG_DIR'] || join(home(env), '.claude');
@@ -24,12 +24,15 @@ function linked(env: NodeJS.ProcessEnv, keys: Keys): (path: string) => boolean {
   const links = plugins(env).filter(link).flatMap((path) => entry(path, keys));
   return (path) => links.length > 0 && (entry(path, keys).some((key) => links.includes(key)) || keys(path).some((key) => links.some((l) => l.startsWith(`${key}/`))));
 }
+// A Claude Code settings file by its name: a project's, or a session job's own, which its worker's --settings names.
+const CLAUDE_NAMES = '\\.claude\\/settings(?:\\.local)?\\.json|cedarloom\\/session\\/[^/]+\\/[^/]+\\/settings\\.json';
+const CLAUDE_SETTINGS = new RegExp(`\\/(?:${CLAUDE_NAMES})$`);
 // A host settings file of any project, by its name.
-const PROJECT = /\/(?:\.claude\/settings(?:\.local)?\.json|\.codex\/config\.toml|opencode\.jsonc?)$/;
+const PROJECT = new RegExp(`\\/(?:${CLAUDE_NAMES}|\\.codex\\/config\\.toml|opencode\\.jsonc?)$`);
 const projectSettings = (path: string) => [resolve(path), whole(path)].some((p) => PROJECT.test(diskFold(p)));
 
 // The variables that lead a host to its settings and plugins, or the guard to the owner's config.
-const VARIABLES = 'HOME|XDG_CONFIG_HOME|XDG_STATE_HOME|CLAUDE_CONFIG_DIR|CLAUDE_CODE_PLUGIN_CACHE_DIR|CODEX_HOME|OPENCODE_CONFIG|OPENCODE_CONFIG_DIR';
+const VARIABLES = 'HOME|XDG_CONFIG_HOME|XDG_STATE_HOME|CEDARLOOM_STATE_DIR|CLAUDE_CONFIG_DIR|CLAUDE_CODE_PLUGIN_CACHE_DIR|CODEX_HOME|OPENCODE_CONFIG|OPENCODE_CONFIG_DIR';
 // What a settings text turns off: no new one of these may come in.
 const OFF = [/disableAllHooks"?\s*[:=]\s*true/, /"cedarloom@[^"]*"\s*:\s*false/, /\b(?:hooks|plugins)"?\s*[:=]\s*false/, /cedarloom@[^[]*?enabled"?\s*[:=]\s*false/, new RegExp(`"(?:${VARIABLES})"\\s*:`)];
 // What keeps the plugin on: none of these may go.
@@ -124,14 +127,25 @@ function change(input: Record<string, unknown>, path: string, cwd: string, env: 
   return [before, after];
 }
 
-/** Whether a file tool's call writes the installed plugin, or turns the hooks or the plugin off in a host settings file. */
+// The env block of a Claude Code settings text as its reader takes it: none past a byte order mark that is no JSON.
+const envBlock = (text: string) => {
+  try { return JSON.stringify((JSON.parse(text.replace(/^\uFEFF/, '')) as { env?: unknown } | null)?.env); } catch { return undefined; }
+};
+
+/** Whether a file tool's call writes the installed plugin, or turns the hooks or the plugin off in a host settings file; in a worker
+ * CedarLoom started (CEDARLOOM_WORKER), also whether it changes the env block of a Claude Code settings file, which would reach its
+ * own hooks. */
 export function switchedByFile(toolName: unknown, input: Record<string, unknown>, cwd: string, env: NodeJS.ProcessEnv, keys: Keys): boolean {
   const [user, plugin] = [settings(env, keys), installed(env, keys)];
+  // The user's Claude Code settings also before they are made: a custom config folder's path alone does not name them.
+  const claudeUser = identity([join(claudeFolder(env), 'settings.json')], [], keys);
   return writeTargets(toolName, input).map((target) => toolPath(target, cwd, env)).some((path) => {
     if (plugin.is(path)) return true;
-    if (!user.is(path) && !projectSettings(path)) return false;
+    if (!user.is(path) && !claudeUser.is(path) && !projectSettings(path)) return false;
     const changed = change(input, path, cwd, env);
-    return changed === null || turnsOff(...changed);
+    if (changed === null || turnsOff(...changed)) return true;
+    const claude = claudeUser.is(path) || [resolve(path), whole(path)].some((p) => CLAUDE_SETTINGS.test(diskFold(p)));
+    return Boolean(env['CEDARLOOM_WORKER']) && claude && envBlock(changed[0]) !== envBlock(changed[1]);
   });
 }
 

@@ -12,7 +12,9 @@ name: Release
 # not rewrite it after every merge; it runs after the job release, so it finds the newest tag first.
 #
 # The release pull request opens with a GitHub App token, so that its required checks run without approval (a pull request
-# changed with GITHUB_TOKEN starts no runs until someone approves them).
+# changed with GITHUB_TOKEN starts no runs until someone approves them). The App's token also writes the Release and the
+# generated ref: once main has changed a workflow file after the release commit, GitHub refuses them without the Workflows
+# permission, which GITHUB_TOKEN cannot hold.
 on:
   push:
     branches: [main]
@@ -93,13 +95,16 @@ jobs:
   release:
     if: github.repository == 'CedarLoom/cedarloom'
     runs-on: ubuntu-latest
+    # The App's private key is a secret of this environment, which only runs on main (docs/releasing.md).
+    environment: release
     timeout-minutes: 45
     # One group per commit: a push after the release merge never cancels this job, and a rerun waits for a running one.
     concurrency:
       group: ${{ github.workflow }}-release-${{ github.sha }}
       cancel-in-progress: false
+    # The job's own token reads and labels the release pull request; the App token creates the Release.
     permissions:
-      contents: write
+      contents: read
       pull-requests: write
       issues: write
     outputs:
@@ -157,9 +162,18 @@ jobs:
           [ -z "$TAG_INPUT" ] || [ "$version" = "${TAG_INPUT#v}" ] || { echo "::error::$TAG_INPUT is not the version of its commit ($version)"; exit 1; }
           [ -z "$version" ] || echo "version=$version" >> "$GITHUB_OUTPUT"
       # release-please finds the last release by the tag v<x.y.z>, which the Release creates on the merge commit.
+      - id: app-token
+        if: ${{ steps.pr.outputs.number != '' }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-workflows: write
       - if: ${{ steps.pr.outputs.number != '' }}
         name: Tag and create the GitHub Release
         env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
           VERSION: ${{ steps.v.outputs.version }}
         run: |
           # The notes: the first section of CHANGELOG.md, and only when its heading names this version.
@@ -258,6 +272,7 @@ jobs:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           permission-contents: write
+          permission-workflows: write
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: # zizmor: ignore[artipacked] the job pushes the generated ref with these credentials
           fetch-depth: 0
@@ -572,6 +587,6 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: LandinHaus/workflows/actions/finish-release@a411b164bd9182002ef5d04b684e981901f4a320 # v0.11.1
+      - uses: LandinHaus/workflows/actions/finish-release@54adaf0502e1f8dc2228813b2672b05fba7ab2d7 # v0.17.0
         with:
           tag: v${{ needs.release.outputs.version }}
