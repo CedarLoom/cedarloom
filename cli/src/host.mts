@@ -1,4 +1,4 @@
-// The cedarloom command's host calls, through the installed plugin's providers/call.mts: each is one repository or issue provider
+// The cedarloom command's host calls, through the installed plugin's packages/providers/src/call.mts: each is one repository or issue provider
 // operation, JSON in and out, on the providers the repository's config names.
 import { gate, started } from './process.mts';
 

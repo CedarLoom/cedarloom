@@ -1,0 +1,196 @@
+// Whether a call writes a file only the owner writes (packages/shared/src/state.mts ownerFiles and ownerFolders). A path is compared by identity: the
+// device and inode of each folder on its way that exists, with the names after it as the disk compares them (diskFold), so no link,
+// spelling or .. hides the file. A shell command is also read as text, for a path inside a script or a word the guard does not split.
+import { lstatSync, readlinkSync, realpathSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
+import { ownerFiles, ownerFolders } from '@cedarloom/shared/state';
+import { diskFold } from '@cedarloom/shared/fold';
+import { program, shown } from '@cedarloom/config/guard-names';
+
+export const home = (env: NodeJS.ProcessEnv) => env['HOME'] || homedir();
+// A word's ~, $NAME, ${NAME}, ${NAME:-other} and ${NAME:+other} as the shell fills them in from env; a name env does not hold stays as
+// written, and an operator that takes a part off a value (${NAME%/}) leaves it whole here.
+export const expand = (word: string, env: NodeJS.ProcessEnv): string => word.replace(/^~(?=\/|$)/, home(env)).replace(/\$(?:\{(\w+)(?:(:?[-+=])((?:\$\{[^{}]*\}|[^}])*)|[%#/^,:@][^}]*)?\}|(\w+))/g, (text, braced?: string, how?: string, other = '', plain?: string) => {
+  const name = braced ?? plain ?? '';
+  const value = name === 'HOME' ? home(env) : env[name];
+  if (how?.endsWith('+')) return value ? expand(other, env) : '';
+  return value || (how === undefined ? text : expand(other, env));
+});
+// A path from folder on, its .. left for the disk to resolve, which follows a link before it: so does realpathSync.native, while
+// realpathSync takes a .. off the text first on some Node.js versions.
+export const from = (folder: string, path: string) => (isAbsolute(path) ? path : `${folder}/${path}`);
+
+// The links one path is followed through before it gives up (Linux's MAXSYMLINKS) and the longest path read: twice what a disk takes
+// (Linux's PATH_MAX), for a folder and a name below it. A command that leads its cd calls to more folders or names more paths than
+// this is refused, before its reading takes the hook's time.
+const HOPS = 40;
+const LONGEST = 2 * 4096;
+const FOLDERS = 200;
+const LOOKS = 50_000;
+
+// A path as one key per folder on its way that exists, itself included: that folder's device and inode and the names after it. A link to
+// what is not there yet adds the keys of the path it names. Each look at the disk and each path's keys are kept, for one tool call.
+export type Keys = (path: string) => string[];
+export function disk(): Keys {
+  const looks = new Map<string, { id: string | null; to: string | null }>();
+  const look = (path: string) => {
+    let found = looks.get(path);
+    if (!found) {
+      if (looks.size >= LOOKS) throw new Error(`it names more than ${LOOKS} paths`);
+      found = { id: null, to: null };
+      try {
+        const at = statSync(path, { bigint: true, throwIfNoEntry: false });
+        if (at) found.id = `${at.dev}:${at.ino}`;
+        else if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) found.to = readlinkSync(path);
+      } catch { /* not there, as below a file */ }
+      looks.set(path, found);
+    }
+    return found;
+  };
+  const walk = (path: string, rest = '', hops = 0): string[] => {
+    const out: string[] = [];
+    for (let at = path; ; at = dirname(at)) {
+      const { id, to } = look(at);
+      // Above a .. the disk goes on from the folder it leads to, and nowhere from one that is not there.
+      if (basename(at) === '..') {
+        if (id === null) return out;
+        at = realpathSync.native(at);
+      }
+      if (id !== null) out.push(id + rest);
+      else if (to !== null && hops < HOPS) out.push(...walk(from(dirname(at), to), rest, hops + 1));
+      if (dirname(at) === at) return out;
+      if (basename(at) !== '.') rest = `/${diskFold(basename(at))}${rest}`;
+    }
+  };
+  const kept = new Map<string, string[]>();
+  return (path) => {
+    let keys = kept.get(path);
+    if (!keys) kept.set(path, keys = [...new Set([path, resolve(path)])].filter((p) => p.length <= LONGEST).flatMap((p) => walk(p)));
+    return keys;
+  };
+}
+// Two tests of a path against files and folders: is, whether it is one of the files or in one of the folders, and holds, whether it is a
+// folder above one.
+export function identity(files: string[], folders: string[], keys: Keys): { is: (path: string) => boolean; holds: (path: string) => boolean } {
+  // By the path it is known by and, where a folder of that is a link, by the real one.
+  const known = (paths: string[]) => new Set(paths.flatMap((path) => [path, whole(path)]).flatMap(keys));
+  const file = known(files), folder = [...known(folders)], all = [...file, ...folder];
+  return {
+    is: (path) => keys(path).some((key) => file.has(key) || folder.some((f) => key === f || key.startsWith(`${f}/`))),
+    holds: (path) => keys(path).some((key) => all.some((k) => k.startsWith(`${key}/`))),
+  };
+}
+
+// A separator as the shell reads it: repeated slashes and `./` segments name the same path.
+const S = '\\/+(?:\\.\\/+)*';
+// Matched against the command as the disk folds it.
+const XDG_NAMES = [
+  new RegExp(`(?:\\.config|xdg_config_home)\\}?${S}cedarloom${S}cedarloom\\.json`, 'i'),
+  new RegExp(`(?:\\.config|xdg_config_home)\\}?${S}cedarloom${S}flows(?![\\w.-])`, 'i'),
+  new RegExp(`(?:\\.local${S}state|xdg_state_home(?::?-[^}]*)?)\\}?["']?${S}cedarloom${S}watcher${S}overrides\\.json`, 'i'),
+  new RegExp(`(?:\\.local${S}state|xdg_state_home(?::?-[^}]*)?)\\}?["']?${S}cedarloom${S}(?:extensions|compile-cache)(?![\\w.-])`, 'i'),
+  new RegExp(`cedarloom_state_dir(?::?-[^}]*)?\\}?["']?${S}watcher${S}overrides\\.json`, 'i'),
+  new RegExp(`cedarloom_state_dir(?::?-[^}]*)?\\}?["']?${S}(?:extensions|compile-cache)(?![\\w.-])`, 'i'),
+];
+const below = (path: string, folder: string) => { const rel = relative(folder, path); return rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel : null; };
+// The real path of a file, a link resolved too, else of its folder; and the path a link names, as a command would spell it.
+export const whole = (path: string) => { try { return realpathSync.native(path); } catch { try { return resolve(realpathSync.native(dirname(path)), basename(path)); } catch { return path; } } };
+const target = (path: string) => { try { return resolve(dirname(path), readlinkSync(path)); } catch { return null; } };
+// Whether a command's text names an owner's file: the absolute path and the real one (a linked user config), the path below the home
+// folder (which ~/, $HOME/ and a cd to the home folder share), the path below the config or state home as the XDG variables or their
+// defaults reach it, the path from the session's folder, or the path below the home folder split at any folder (cd to the first part,
+// then the rest).
+function spells(text: string, at: string, env: NodeJS.ProcessEnv) {
+  const seen = diskFold(text);
+  return XDG_NAMES.some((name) => name.test(seen)) || [...ownerFiles(env), ...ownerFolders(env)].some((file) => {
+    const rel = below(file, home(env));
+    const names = [file, whole(file), target(file), rel, below(file, at)].map((name) => (name === null ? null : diskFold(name)));
+    const parts = rel === null ? [] : diskFold(rel).split('/');
+    return names.some((name) => name !== null && seen.includes(name)) || parts.slice(1).some((_, i) => seen.includes(parts.slice(0, i + 1).join('/')) && seen.includes(parts.slice(i + 1).join('/')));
+  });
+}
+// What may stand attached after the letters of a short option or of several in one word (-ofile, -uofile).
+const attached = (word: string) => Array.from(/^-(\w+)./.exec(word)?.[1] ?? '', (_, i) => word.slice(i + 2)).filter(Boolean);
+// Whether a shell command names an owner's file: run inside an owner's folder, where any relative name is one of its files, in its text
+// (spells), or by a word of its calls or a redirect's target, whole, after its = or after a short option's letters, from the session's
+// folder or one the command's cd calls lead to; or moves, removes or replaces an owner's file or a folder above one (places).
+export function namesOwnerFile(text: string, calls: string[][], redirects: string[], cwd: string, env: NodeJS.ProcessEnv, keys: Keys): boolean {
+  const owner = identity(ownerFiles(env), ownerFolders(env), keys);
+  const start = resolve(home(env), expand(cwd, env));
+  if (owner.is(start) || spells(text, start, env)) return true;
+  const folders = commandFolders(calls, start, env);
+  const words = new Set([...calls.flat(), ...redirects].flatMap((w) => { const word = shown(w); return [word, word.slice(word.indexOf('=') + 1), ...attached(word)]; }));
+  return [...words].some((word) => { const path = expand(word, env); return path !== '' && folders.some((folder) => owner.is(from(folder, path))); })
+    || calls.some((call) => { const { gone, made } = places(call, folders, env); return [...gone, ...made].some((path) => owner.is(path) || owner.holds(path)); });
+}
+
+// The folder a cd or pushd call names, or null for another program's call.
+export const cdTarget = ([name = '', ...args]: string[], env: NodeJS.ProcessEnv): string | null => {
+  if (!['cd', 'pushd'].includes(program(name))) return null;
+  const dashes = args.indexOf('--');
+  return expand(shown((dashes < 0 ? args.find((a) => !a.startsWith('-')) : args[dashes + 1]) ?? '~'), env);
+};
+// The session's folder and each folder the command's cd calls lead to.
+export function commandFolders(calls: string[][], start: string, env: NodeJS.ProcessEnv): string[] {
+  const folders = new Set([start]);
+  for (const call of calls) {
+    const to = cdTarget(call, env);
+    if (to === null) continue;
+    // cd takes a .. after a link off the path as written, cd -P after following the link: each folder is kept both ways.
+    for (const folder of [...folders].flatMap((f) => [resolve(f, to), from(f, to)])) try { if (statSync(folder).isDirectory()) folders.add(folder).add(realpathSync.native(folder)); } catch { /* cd fails there */ }
+    if (folders.size > FOLDERS) throw new Error(`its cd calls lead to more than ${FOLDERS} folders`);
+  }
+  return [...folders];
+}
+
+// The paths a call moves away or removes (gone), and those it puts or writes something at (made), from each of folders. A move, copy or
+// link puts its source's name in the folder its last operand or -t names, or the source in that path's place: where no folder is there,
+// where it takes the source's contents (src/., ditto, and src/ for rsync and macOS' cp), and with -T or, over a link, ln -n.
+const REMOVES = new Set(['mv', 'rm', 'rmdir', 'unlink', 'trash']);
+const PUTS = new Set(['mv', 'cp', 'ln', 'install', 'rsync', 'ditto']);
+const EDITS = new Set(['tee', 'touch', 'truncate', 'dd', 'sponge', 'patch', 'shred']);
+const IN_PLACE = new Set(['sed', 'gsed', 'perl', 'ruby']);
+export function places([name = '', ...args]: string[], folders: string[], env: NodeJS.ProcessEnv): { gone: string[]; made: string[] } {
+  const run = program(name);
+  const words = args.map((w) => expand(shown(w), env));
+  const operands = words.filter((w) => w !== '' && !w.startsWith('-'));
+  const paths = (list: string[]) => folders.flatMap((folder) => list.map((path) => from(folder, path)));
+  if (EDITS.has(run) || (IN_PLACE.has(run) && words.some((w) => /^(?:-\w*i|--in-place)/.test(w)))) return { gone: [], made: paths(operands.map((w) => (run === 'dd' ? w.replace(/^of=/, '') : w))) };
+  if (!PUTS.has(run)) return { gone: REMOVES.has(run) ? paths(operands) : [], made: [] };
+  const into = words.flatMap((w, i) => (/^(?:-t|--target-directory)$/.test(w) ? [words[i + 1] ?? ''] : /^(?:-t|--target-directory=)(.+)$/.exec(w)?.slice(1) ?? [])).at(-1);
+  const sources = into === undefined ? operands.slice(0, Math.max(1, operands.length - 1)) : operands.filter((w) => w !== into);
+  // ln with one operand links it in the folder it runs in.
+  const to = into ?? (operands.length > 1 ? operands.at(-1) : run === 'ln' ? '.' : undefined);
+  const letter = (letters: RegExp) => words.some((w) => letters.test(w));
+  const instead = run === 'ditto' || (run !== 'rsync' && letter(/^(?:-\w*T|--no-target-directory$)/));
+  const slash = run === 'rsync' || (run === 'cp' && process.platform !== 'linux');
+  const overLink = run === 'ln' && letter(/^(?:-\w*[nh]|--no-dereference$)/);
+  const made = to === undefined ? [] : paths([to]).flatMap((target) => {
+    let folder = false;
+    try { folder = !instead && statSync(target).isDirectory() && !(overLink && lstatSync(target).isSymbolicLink()); } catch { /* not there */ }
+    return sources.flatMap((source) => {
+      const contents = /(?:^|\/)\.{1,2}$/.test(source) || (slash && source.endsWith('/'));
+      return [...(folder && !contents ? [] : [target]), ...(contents ? [] : [`${target}/${basename(source)}`])];
+    });
+  });
+  return { gone: run === 'mv' ? paths(sources) : [], made };
+}
+
+// The files a file-write tool names: Claude Code's file_path or notebook_path (Antigravity's Path, which its adapter maps to file_path),
+// OpenCode's path, and each file of a patch: Codex's apply_patch command or OpenCode's patchText. A patch names a file on an Add, Delete
+// or Update header and a rename's target on Move to. The hosts trim the line and the path, Codex by Rust's whitespace, which holds
+// U+0085, so the guard trims both as widely; between the colon and the path no line break, so an empty header takes no next line.
+export const PATCH_FILE = /^[\s\u0085]*\*\*\* (Add File|Delete File|Update File|Move to):(?:[^\S\r\n\u2028\u2029]|\u0085)*(.+?)[\s\u0085]*$/gm;
+export function writeTargets(toolName: unknown, input: Record<string, unknown>): string[] {
+  const patch = toolName === 'apply_patch' ? input['command'] : input['patchText'];
+  const paths = [input['file_path'], input['notebook_path'], input['path']].filter((p): p is string => typeof p === 'string');
+  return typeof patch === 'string' ? [...paths, ...[...patch.matchAll(PATCH_FILE)].map((m) => m[2]!)] : paths;
+}
+// Whether a file-write tool's target is an owner's file, by its path from the session's folder. OpenCode names this machine's files
+// also as local:/path and local:~/path (its machines flag); a path in another environment is a name in the session's folder here.
+export function writesOwnerFile(targets: string[], cwd: string, env: NodeJS.ProcessEnv, keys: Keys): boolean {
+  const owner = identity(ownerFiles(env), ownerFolders(env), keys);
+  return targets.some((t) => owner.is(toolPath(t, cwd, env)));
+}
+export const toolPath = (target: string, cwd: string, env: NodeJS.ProcessEnv) => from(resolve(cwd), target.replace(/^local:(?=[/~])/, '').replace(/^~(?=\/|$)/, home(env)));

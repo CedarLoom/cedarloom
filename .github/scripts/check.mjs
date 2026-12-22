@@ -43,9 +43,9 @@ const GROUPS = {
     ['Forbidden characters', [noMatch('\\x{2014}|[\\x{1F000}-\\x{1FAFF}\\x{2300}-\\x{23FF}\\x{2600}-\\x{27BF}\\x{2B00}-\\x{2BFF}]|\\x{FE0F}', [':!*pnpm-lock.yaml', ':!*.png', ':!*CHANGELOG.md'])]],
     // One minimum Claude Code version, stated in the README's Requirements: any other 2.1.x version fails. Changelogs, tests, package manifests and lockfiles, workflows (action pin comments), the CI pin and the release tags of the app's sample project are exempt.
     ['Claude Code version', [noMatch('(?<![\\d.])2\\.1\\.(?!345(?!\\d))\\d+', [':!*CHANGELOG.md', ':!.github/claude-code', ':!*.test.*', ':!*/test/*', ':!.github/workflows', ':!*pnpm-lock.yaml', ':!*package.json', ':!*pnpm-workspace.yaml', ':!app/packages/ui/e2e/showcase-data.ts'])]],
-    // The CI pin and the README hold the minimum of core/release.json.
+    // The CI pin and the README hold the minimum of release.json.
     ['Claude Code pin', [node('--test', '.github/scripts/claude-code-version.test.mjs'), node('.github/scripts/claude-code-version.mjs')]],
-    // The rules, skills, agents and hook lines every agent loads hold on every agent: an agent's command prefix, tool or built-in command (NAMES in agent-text.mjs) belongs in its notes, plugins/*/providers/agent/<agent>-notes.md. The agent hook files are exempt; the generated agent folders lie outside the scope.
+    // The rules, skills, agents and hook lines every agent loads hold on every agent: an agent's command prefix, tool or built-in command (NAMES in agent-text.mjs) belongs in its notes, packages/hosts/src/agent/<agent>-notes.md. The agent hook files are exempt; the generated agent folders lie outside the scope.
     ['Agent-neutral text', [noMatch(Object.values(AGENT_NAMES).flat().join('|'), [':!plugins/*/hooks/claude-code.json', ':!plugins/*/hooks/antigravity.mts', ':!plugins/*/hooks/opencode.mts'], [':(glob)plugins/*/instructions/**', ':(glob)plugins/*/skills/**', ':(glob)plugins/*/hooks/**'])]],
     // The text each agent loads names no other agent's tools or commands (agent-text.mjs).
     ['Agent text', [node('--test', '.github/scripts/agent-text.test.mjs'), node('.github/scripts/agent-text.mjs')]],
@@ -53,8 +53,11 @@ const GROUPS = {
     ['pnpm version', [node('-e', "const r = p => require('./' + p); if (r('package.json').packageManager !== 'pnpm@' + r('.github/tools/package.json').dependencies.pnpm) { console.error('packageManager in package.json and pnpm in .github/tools/package.json differ'); process.exit(1); }")]],
     // tsc type-checks the .mts sources Node runs as they are (noEmit), Oxlint lints the packages, the plugin's .mts sources, the CLI and
     // these scripts by oxlint.config.mts; every plugin script is a .mts; every tsconfig is strict, with
-    // noUncheckedIndexedAccess, noImplicitOverride and noFallthroughCasesInSwitch (tsconfig-check.mjs).
-    ['TypeScript check', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node('node_modules/typescript/bin/tsc', '-p', '.'), ['pnpm', 'exec', 'oxlint', 'packages', 'plugins', 'cli', '.github/scripts'], node('.github/scripts/typescript-sources.mjs'), node('--test', '.github/scripts/tsconfig-check.test.mjs'), node('.github/scripts/tsconfig-check.mjs')]],
+    // noUncheckedIndexedAccess, noImplicitOverride and noFallthroughCasesInSwitch (tsconfig-check.mjs). A package's tests are type-checked
+    // once their folder has its own tsconfig.json.
+    ['TypeScript check', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node('node_modules/typescript/bin/tsc', '-p', '.'),
+      ...readdirSync(join(root, 'packages')).map(p => `packages/${p}/test/tsconfig.json`).filter(f => existsSync(join(root, f))).map(f => node('node_modules/typescript/bin/tsc', '-p', f)),
+      ['pnpm', 'exec', 'oxlint', 'packages', 'plugins', 'cli', '.github/scripts'], node('.github/scripts/typescript-sources.mjs'), node('--test', '.github/scripts/tsconfig-check.test.mjs'), node('.github/scripts/tsconfig-check.mjs')]],
     // The release's bundle of the plugin's pinned packages builds from the lockfile (plugin-bundle.mjs), and so does each host's plugin (build.mjs); both need the install above and the esbuild of .github/tools. No source branch holds them.
     ['Plugin bundle', [node('--test', '.github/scripts/plugin-bundle.test.mjs'), node('--test', '.github/scripts/host-bundles.test.mjs'), noMatch('.', [], [':(glob)plugins/*/node_modules/**', ':(glob)dist/**'])]],
     // Own skills: front matter, name, quoted description, size, link targets, Codex policy; then the instruction lint every
@@ -62,7 +65,7 @@ const GROUPS = {
     ['Skill lint', [node('--test', '.github/scripts/skill-lint.test.mjs'), node('.github/scripts/skill-lint.mjs'), node('.github/scripts/skills-audit.mjs')]],
     // No hand-written source file is over 800 lines; each file-size-baseline.json lists the ones waiting for their split.
     ['File size', [node('.github/scripts/file-size.mjs')]],
-    // A test ends a process group through plugins/cedarloom/core/process-group.mts (killGroup in test/leftovers.mjs), never by its own kill(-pid).
+    // A test ends a process group through packages/shared/src/process-group.mts (killGroup in packages/shared/test/leftovers.mts), never by its own kill(-pid).
     ['Process groups', [noMatch('\\bkill\\(\\s*-', [':(glob)**/test/**', ':(glob)**/*.test.*'], [])]],
     ['PR title pattern', [node('--test', '.github/scripts/pr-title.test.mjs')]],
     // The CedarLoom Directory reads cli/capabilities.json from @cedarloom/cli at a pinned version.
@@ -98,7 +101,7 @@ const GROUPS = {
   // bundles): no app.
   plugin: [['Plugin tests', [node('.github/scripts/agent-files.mjs'), tests(
     ...readdirSync(join(root, 'packages')).map(p => `packages/${p}/test`),
-    ...readdirSync(join(root, 'plugins')).flatMap(p => [`plugins/${p}/test`, `plugins/${p}/core`, `plugins/${p}/watcher`]),
+    ...readdirSync(join(root, 'plugins')).map(p => `plugins/${p}/test`),
   )]]],
   // The CLI runs the plugin's scripts, so a plugin change reaches its tests too.
   cli: [['CLI tests', [node('.github/scripts/agent-files.mjs'), tests('cli/test')]]],

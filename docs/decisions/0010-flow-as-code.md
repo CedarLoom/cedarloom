@@ -4,14 +4,14 @@ The fixed spine and the rejection of named flows are superseded by [0013](0013-f
 
 ## Context
 
-CedarLoom checks every change on one path: classify, build, review, fix, gate, pull request, follow-up and merge. The review depth per risk class and the follow-up caps are code in `plugins/cedarloom/core/flow.mts`. Two config keys added commands at two places of that path: one before the gate and one for a conflict follow-up. Projects and extensions ask for checks at further places, and each new place would otherwise become a key of its own.
+CedarLoom checks every change on one path: classify, build, review, fix, gate, pull request, follow-up and merge. The review depth per risk class and the follow-up caps are code in `packages/config/src/flow.mts`. Two config keys added commands at two places of that path: one before the gate and one for a conflict follow-up. Projects and extensions ask for checks at further places, and each new place would otherwise become a key of its own.
 
 ## Decision
 
 The path is a fixed spine, and one `flow` key of `cedarloom.json` sets what varies on it.
 
 - **The spine.** Its steps and their order are code. No config adds, removes, skips or reorders a step.
-- **The key.** `flow` holds the gates per risk class (`flow.gates`), the follow-up caps and the hook points (`flow.points`). `plugins/cedarloom/core/flow.mts` holds the table of defaults and points, and the config loader checks each layer against it.
+- **The key.** `flow` holds the gates per risk class (`flow.gates`), the follow-up caps and the hook points (`flow.points`). `packages/config/src/flow.mts` holds the table of defaults and points, and the config loader checks each layer against it.
 - **Hook points.** A point is `<step>.<point>`, set as `flow.points.<step>.<point>`: a list of steps, each a `run` command, a `container` command or an extension's check. There are 8:
 
 | Point | Runs in | Fails |

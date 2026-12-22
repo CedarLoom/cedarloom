@@ -52,7 +52,7 @@ if (!engineTest) {
 }
 // A test that leaves a watcher or session process running from this folder (a supervisor detaches into a group of its own) fails its file:
 // at the end every process that names the folder is killed, and its ids are reported.
-const { reap } = await import('../../plugins/cedarloom/core/leftovers.mts');
+const { reap } = await import('../../packages/shared/src/leftovers.mts');
 process.on('exit', () => {
   const left = reap(dir, 3000);
   if (left.length) {

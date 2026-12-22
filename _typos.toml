@@ -3,6 +3,7 @@
 extend-exclude = [
   "CHANGELOG.md",
   "app/packages/*/src/messages/de.*",
+  "packages/*/test/fixtures/**",
   "plugins/cedarloom/test/fixtures/**",
 ]
 

@@ -1,0 +1,112 @@
+// The defaults taken in place of an owner ask (docs/monitor.md#choices): the watcher appends one line per default to choices.jsonl
+// in its state folder, as it writes tasks.jsonl, and this script lists them newest first.
+// Usage: node choices.mts [--json] [--since <n>m|h|d | <date>]
+import { realpathSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import type { Action } from '@cedarloom/config/config';
+import { NEEDS_HUMAN, rankOf, REPO_LEVELS, type Level, type NeedsHuman } from '@cedarloom/shared/ranks';
+import { rows, since, tasksFile } from './tasks.mts';
+
+const RISKS = ['routine', 'elevated', 'critical'] as const;
+export type Risk = (typeof RISKS)[number];
+// at: when it was taken (UTC); task: owner/repo#n; ask: the level that took it; asks: the loosest level that still asks the owner;
+// url: the link of the comment that says it, null where none was read.
+export type Choice = { at: string; task: string; reason: string; ask: Exclude<NeedsHuman, 'always'>; asks: Level; choice: string; url: string | null; risk: Risk };
+
+// Each default the watcher takes, by kind: the loosest level that still asks, its risk class and the choice taken. The defaults of
+// elevated (usage cap, retry) are routine; a safety stop at never elevated; outside text, sensitive paths, weakened tests
+// and an issue closed in place of the owner critical. A sensitive merge is a merge taken past sensitive paths alone, an owner-path merge one past built-in owner-only paths alone, a dependency merge
+// one past new dependencies alone.
+const KINDS = {
+  'usage cap': ['always', 'routine', 'go on by the usual rules without the needs-human label'],
+  retry: ['always', 'routine', 'one more build worker'],
+  'out of time': ['critical', 'elevated', 'go on by the usual rules without the needs-human label'],
+  'safety stop': ['critical', 'elevated', 'one more follow-up'],
+  'left open': ['critical', 'elevated', 'leave the pull request open without the needs-human label'],
+  'issue open': ['critical', 'elevated', 'leave the issue open without the needs-human label'],
+  'outside threads': ['critical', 'critical', 'leave the pull request open without the needs-human label'],
+  merge: ['critical', 'critical', 'merge'],
+  'sensitive merge': ['critical', 'critical', 'merge'],
+  'owner-path merge': ['critical', 'critical', 'merge'],
+  'dependency merge': ['critical', 'critical', 'merge'],
+  'release merge': ['critical', 'critical', 'merge'],
+  close: ['critical', 'critical', 'close the issue as completed'],
+  'plan accepted': ['elevated', 'elevated', 'file each item of the plan as its own issue and close the plan'],
+} as const satisfies Record<string, readonly [Level, Risk, string]>;
+// A worker's default counts by the most its level lets it decide: at elevated a reading of the issue's text, at critical a product
+// choice too, at never anything but work the owner alone can do, a critical task among it. The loosest level that still asks is the
+// one before its level (asksOf).
+const WORKER: Record<Choice['ask'], Risk> = { elevated: 'routine', critical: 'elevated', never: 'critical' };
+const asksOf = (ask: Choice['ask']) => NEEDS_HUMAN[rankOf(ask) - 1] as Level;
+export type Kind = keyof typeof KINDS | 'worker';
+// The action each kind's default is taken under and the risk class its row is read at (packages/config/src/config.mts ACTIONS), as its check reads it;
+// a worker's default at the class its level lets the worker decide.
+const ROWS: Record<keyof typeof KINDS, readonly [Action, Risk]> = {
+  'usage cap': ['cappedStop', 'routine'],
+  retry: ['questions', 'routine'],
+  'out of time': ['cappedStop', 'critical'],
+  'safety stop': ['questions', 'critical'],
+  'left open': ['questions', 'critical'],
+  'issue open': ['questions', 'critical'],
+  'outside threads': ['questions', 'critical'],
+  merge: ['merge', 'critical'],
+  'sensitive merge': ['sensitivePaths', 'critical'],
+  // Its action is the owner-only kind the merge was taken past (Taken.action); the row here stands for kinds not named.
+  'owner-path merge': ['gatePaths', 'critical'],
+  'dependency merge': ['dependencies', 'critical'],
+  'release merge': ['release', 'critical'],
+  close: ['closes', 'critical'],
+  'plan accepted': ['plans', 'elevated'],
+};
+// The row, read at the higher of the kind's class and its task's (risk), where the task's is known.
+export const rowOfTaken = (c: Pick<Taken, 'kind' | 'ask' | 'risk' | 'action'>): readonly [Action, Risk] => {
+  const [row, own] = c.kind === 'worker' ? (['questions', WORKER[c.ask]] as const) : ROWS[c.kind];
+  const action = c.action ?? row;
+  return [action, RISKS[Math.max(RISKS.indexOf(own), RISKS.indexOf(c.risk ?? 'routine'))]!];
+};
+export type Taken = { repo: string; n: number; kind: Kind; ask: Choice['ask']; reason: string; choice?: string; risk?: Risk; action?: Action };
+
+// The line of a default taken: choice, a worker's default text, in place of its kind's.
+export function choiceOf(c: Taken, url: string | null, at = new Date().toISOString()): Choice {
+  const [asks, risk, choice] = c.kind === 'worker' ? [asksOf(c.ask), WORKER[c.ask], ''] : KINDS[c.kind];
+  // Its class: the kind's, or its task's where that is higher.
+  return { at, task: `${c.repo}#${c.n}`, reason: c.reason, ask: c.ask, asks, choice: c.choice ?? choice, url, risk: c.risk && RISKS.indexOf(c.risk) > RISKS.indexOf(risk) ? c.risk : risk };
+}
+
+export const choicesFile = () => join(dirname(tasksFile()), 'choices.jsonl');
+
+// The choices of file; a line that is no choice (a write a crash cut off, or a level or risk this version does not name) is skipped.
+// A line written before the level every was named always reads as always.
+export const readChoices = (file: string): Choice[] =>
+  rows<Choice>(file).map((c) => ((c.asks as string) === 'every' ? { ...c, asks: 'always' as const } : c)).filter((c): c is Choice => typeof c.at === 'string' && !Number.isNaN(Date.parse(c.at)) && typeof c.task === 'string' && typeof c.choice === 'string'
+    && Object.hasOwn(WORKER, c.ask ?? '') && (REPO_LEVELS as readonly string[]).includes(c.asks ?? '') && (RISKS as readonly string[]).includes(c.risk ?? ''));
+
+// The choices taken at or after --since, newest first.
+function main(args: string[]) {
+  const { values } = parseArgs({ args, options: { json: { type: 'boolean' }, since: { type: 'string' } } });
+  const from = values.since === undefined ? '' : since(values.since);
+  const list = readChoices(choicesFile()).filter((c) => new Date(c.at).toISOString() >= from).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  if (values.json) return console.log(JSON.stringify(list, null, 2));
+  if (!list.length) return console.log('no defaults taken');
+  const rows = [['TIME', 'TASK', 'RISK', 'LEVEL', 'ASKS', 'CHOICE', 'REASON', 'LINK'], ...list.map((c) => [
+    c.at.slice(0, 16).replace('T', ' '), c.task, c.risk, c.ask, c.asks, cut(c.choice), cut(c.reason), c.url ?? '',
+  ])];
+  const widths = rows[0]!.map((_, i) => Math.max(...rows.map((r) => r[i]!.length)));
+  for (const r of rows) console.log(r.map((c, i) => c.padEnd(widths[i]!)).join('  ').trimEnd());
+}
+
+// A text's first line, at most 60 characters, for the table.
+const cut = (text: string) => {
+  const line = text.trim().split('\n')[0] ?? '';
+  return line.length > 60 ? `${line.slice(0, 57)}...` : line;
+};
+
+const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
+if (isMain()) {
+  try { main(process.argv.slice(2)); } catch (e) {
+    console.error(`choices: ${(e as Error).message}`);
+    process.exitCode = 1;
+  }
+}

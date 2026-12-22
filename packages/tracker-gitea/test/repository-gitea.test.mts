@@ -1,0 +1,362 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, beforeEach, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { forgejoLinks, forgejoRepository, giteaLinks, giteaRepository } from '../src/repository.mts';
+// A branch without rules, as branchRules reads it.
+const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [], bound: [] };
+
+const FIXTURES = fileURLToPath(new URL('./fixtures/gitea', import.meta.url));
+const load = (name) => {
+  const f = JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), 'utf8'));
+  return { status: f.status, headers: f.headers ?? {}, body: typeof f.body === 'string' ? f.body : JSON.stringify(f.body) };
+};
+
+const SHA = 'bbbb2222bbbb2222bbbb2222bbbb2222bbbb2222';
+const BASE_SHA = 'aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111';
+
+// Routes each HTTP request (method + path below /api/v1) to a fixture or custom handler.
+const makeProvider = (overrides = {}, flavor = 'gitea') => {
+  const calls = [];
+  const base = flavor === 'forgejo' ? 'https://forgejo.example.com/api/v1' : 'https://gitea.example.com/api/v1';
+  const routes = {
+    'GET /user': 'repo-user',
+    'GET /repos/acme/app': 'repo-repo',
+    'GET /repos/acme/app/collaborators/owner1/permission': { status: 200, headers: {}, body: JSON.stringify({ permission: 'owner', user: { id: 1, login: 'owner1' } }) },
+    'GET /repos/acme/app/collaborators/alice/permission': 'repo-permission',
+    'GET /repos/acme/app/collaborators': 'repo-collaborators',
+    'GET /orgs/acme/teams': 'repo-teams',
+    'GET /teams/7': 'repo-team',
+    'GET /teams/7/members': 'repo-team-members',
+    'GET /orgs/acme': 'repo-org',
+    'GET /orgs/acme/repos': 'repo-org-repos',
+    'GET /repos/acme/app/branch_protections': 'repo-branch-protections',
+    'GET /repos/acme/app/releases/latest': { status: 200, headers: {}, body: JSON.stringify({ id: 3, tag_name: 'v1.2.0', name: 'v1.2.0', draft: false, prerelease: false }) },
+    'GET /repos/acme/app/branches/main': 'repo-branch',
+    [`GET /repos/acme/app/git/commits/${SHA}`]: 'repo-commit',
+    'GET /repos/acme/app/commits': 'repo-commits',
+    [`GET /repos/acme/app/compare/${BASE_SHA}...${SHA}`]: 'repo-compare',
+    [`GET /repos/acme/app/compare/${SHA}...${BASE_SHA}`]: 'repo-compare-empty',
+    'GET /repos/acme/app/git/trees/main': 'repo-tree',
+    [`GET /repos/acme/app/git/trees/${SHA}`]: 'repo-tree',
+    'GET /repos/acme/app/git/blobs/2222': 'repo-blob',
+    'GET /repos/acme/app/contents/docs': 'repo-contents-dir',
+    'GET /repos/acme/app/contents/cedarloom.json': 'repo-contents-file',
+    'GET /repos/acme/app/raw/README.md': 'repo-raw',
+    'GET /repos/acme/app/pulls': 'repo-pulls',
+    'GET /repos/acme/app/pulls/12': 'repo-pr',
+    'GET /repos/acme/app/pulls/12/commits': 'repo-commits',
+    'GET /repos/acme/app/pulls/12/files': 'repo-pr-files',
+    'GET /repos/acme/app/issues/12/timeline': 'timeline',
+    'GET /repos/acme/app/issues/12/comments': 'comments',
+    'POST /repos/acme/app/pulls': 'repo-pr',
+    'PATCH /repos/acme/app/pulls/12': 'repo-pr',
+    'POST /repos/acme/app/pulls/12/merge': 'no-content',
+    'DELETE /repos/acme/app/pulls/12/merge': 'no-content',
+    [`GET /repos/acme/app/commits/${SHA}/statuses`]: 'repo-statuses',
+    [`GET /repos/acme/app/commits/${BASE_SHA}/status`]: 'repo-combined-status',
+    [`GET /repos/acme/app/commits/${SHA}/status`]: 'repo-combined-status',
+    'GET /repos/acme/app/pulls/12/reviews': 'repo-reviews',
+    'GET /repos/acme/app/pulls/12/reviews/101/comments': 'repo-review-comments',
+    'POST /repos/acme/app/pulls/12/requested_reviewers': 'no-content',
+    'POST /repos/acme/app/pulls/comments/201/replies': 'repo-review-reply',
+    'POST /repos/acme/app/pulls/comments/201/resolve': 'no-content',
+    'GET /repos/acme/app/actions/runs': 'repo-action-runs',
+    'GET /repos/acme/app/actions/runs/50': 'repo-action-run',
+    'GET /repos/acme/app/actions/workflows': 'repo-action-workflows',
+    'GET /repos/acme/app/actions/runs/50/jobs': 'repo-action-jobs',
+    'GET /repos/acme/app/actions/jobs/70/logs': 'repo-job-log',
+    'POST /repos/acme/app/actions/runs/50/rerun-failed-jobs': 'no-content',
+    'POST /repos/acme/app/actions/runs/50/rerun': 'no-content',
+    'GET /repos/acme/app/labels': { status: 200, headers: {}, body: JSON.stringify([{ id: 5, name: 'cl:needs-human' }]) },
+    'GET /repos/acme/app/issues/12/labels': { status: 200, headers: {}, body: JSON.stringify([{ id: 5, name: 'cl:needs-human' }]) },
+    'POST /repos/acme/app/issues/12/labels': { status: 200, headers: {}, body: JSON.stringify([{ id: 5, name: 'cl:needs-human' }]) },
+    'DELETE /repos/acme/app/issues/12/labels/5': 'no-content',
+    'POST /repos/acme/app/issues/12/comments': { status: 201, headers: {}, body: JSON.stringify({ id: 204, html_url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-204' }) },
+  };
+  const run = (args, input) => {
+    const [method, url] = args;
+    assert.ok(url.startsWith(base), `unexpected host url: ${url}`);
+    const parsed = input ? JSON.parse(input) : {};
+    const pathAndQuery = url.slice(base.length);
+    const [pathname] = pathAndQuery.split('?');
+    const key = `${method} ${pathname}`;
+    calls.push({ method, path: pathAndQuery, headers: parsed.headers ?? {}, body: parsed.body ? JSON.parse(parsed.body) : undefined });
+    const handler = Object.hasOwn(overrides, key) ? overrides[key] : routes[key];
+    assert.ok(handler !== undefined, `no fixture for ${key}`);
+    const out = typeof handler === 'function' ? handler(pathAndQuery, parsed) : typeof handler === 'string' ? load(handler) : handler;
+    return JSON.stringify(out);
+  };
+  return { calls, on: flavor === 'forgejo' ? forgejoRepository(run) : giteaRepository(run) };
+};
+
+const envBefore = {
+  GITEA_HOST: process.env.GITEA_HOST,
+  GITEA_TOKEN: process.env.GITEA_TOKEN,
+  FORGEJO_HOST: process.env.FORGEJO_HOST,
+  FORGEJO_TOKEN: process.env.FORGEJO_TOKEN,
+};
+beforeEach(() => {
+  process.env.GITEA_HOST = 'https://gitea.example.com';
+  process.env.GITEA_TOKEN = 'gt-secret';
+  process.env.FORGEJO_HOST = 'https://forgejo.example.com';
+  process.env.FORGEJO_TOKEN = 'fj-secret';
+});
+afterEach(() => {
+  for (const [k, v] of Object.entries(envBefore)) {
+    if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
+});
+
+test('gitea and forgejo links: parse remotes, subpaths, ports, web URLs, and reject malformed hosts', () => {
+  for (const [host, url, repo] of [
+    ['gitea.com', 'git@gitea.com:acme/app.git', 'acme/app'],
+    ['https://git.example.com/gitea/', 'https://git.example.com/gitea/acme/app.git', 'acme/app'],
+    ['https://git.example.com/gitea/', 'https://git.example.com/other/app.git', undefined],
+    ['https://git.example.com/gitea/', 'git@git.example.com:gitea/my-app.git', 'gitea/my-app'],
+    ['https://git.example.com/gitea/', 'git@git.example.com:gitea/sub/app.git', undefined],
+    ['https://git.example.com:8443', 'https://git.example.com:8443/acme/app.git', 'acme/app'],
+    ['https://git.example.com:8443', 'https://git.example.com:9999/acme/app.git', undefined],
+    ['gitea.com', 'https://github.com/acme/app.git', undefined],
+    ['bad host', 'https://gitea.com/acme/app.git', undefined],
+  ]) {
+    process.env.GITEA_HOST = host;
+    assert.equal(giteaLinks.parseRepository(url), repo, `${host} ${url}`);
+  }
+  for (const [host, url, found] of [
+    ['codeberg.org', 'https://codeberg.org/acme/app/issues/5', { repo: 'acme/app', kind: 'issue', number: 5 }],
+    ['Codeberg.ORG', 'https://codeberg.org/acme/app/pulls/12', { repo: 'acme/app', kind: 'pullRequest', number: 12 }],
+    ['https://git.example.com/fj', 'https://git.example.com/fj/acme/app/actions/runs/50/jobs/70', { repo: 'acme/app', kind: 'run', number: 50 }],
+    ['codeberg.org', 'https://codeberg.org/acme/app/pulls/12/files', undefined],
+    ['codeberg.org', 'https://codeberg.org/acme/app/pull/12', undefined],
+    ['bad host', 'https://codeberg.org/acme/app/pulls/12', undefined],
+  ]) {
+    process.env.FORGEJO_HOST = host;
+    assert.deepEqual(forgejoLinks.parseWebUrl(url), found, `${host} ${url}`);
+  }
+  process.env.GITEA_HOST = 'https://git.example.com/gitea';
+  assert.equal(giteaLinks.cloneUrl('acme/app'), 'https://git.example.com/gitea/acme/app.git');
+  assert.equal(giteaLinks.closingLine('acme/app', 7), 'Closes acme/app#7');
+  for (const [page, expected] of [
+    [{ kind: 'issue', number: 3 }, 'https://git.example.com/gitea/acme/app/issues/3'],
+    [{ kind: 'pullRequest', number: 4 }, 'https://git.example.com/gitea/acme/app/pulls/4'],
+    [{ kind: 'run', number: 5 }, 'https://git.example.com/gitea/acme/app/actions/runs/5'],
+    [{ kind: 'commit', sha: SHA }, `https://git.example.com/gitea/acme/app/commit/${SHA}`],
+    [{ kind: 'checks', sha: SHA }, `https://git.example.com/gitea/acme/app/commit/${SHA}`],
+    [{ kind: 'alert', alert: 'code-scanning', number: 6 }, 'https://git.example.com/gitea/acme/app/security/advisories/6'],
+  ]) assert.equal(giteaLinks.webUrl('acme/app', page), expected, page.kind);
+});
+
+test('gitea: every RepositoryProvider operation keeps the contract against documented REST v1 responses', () => {
+  const { on, calls } = makeProvider();
+  const exercised = new Set();
+  const callOp = (op, ...args) => { exercised.add(op); return on[op](...args); };
+
+  for (const [op, args, expected] of [
+    ['webUrl', ['acme/app', { kind: 'pullRequest', number: 12 }], 'https://gitea.example.com/acme/app/pulls/12'],
+    ['cloneUrl', ['acme/app'], 'https://gitea.example.com/acme/app.git'],
+    ['origin', [], 'https://gitea.example.com'],
+    ['closingLine', ['acme/app', 12], 'Closes acme/app#12'],
+    ['parseRepository', ['https://gitea.example.com/acme/app.git'], 'acme/app'],
+    ['parseWebUrl', ['https://gitea.example.com/acme/app/pulls/12'], { repo: 'acme/app', kind: 'pullRequest', number: 12 }],
+    ['login', [], 'gitea-bot'],
+    ['viewerPermission', ['acme/app'], 'ADMIN'],
+    ['permission', ['acme/app', 'alice'], 'write'],
+    ['admins', ['acme/app'], ['owner1']],
+    ['teamMembers', ['acme', 'core'], ['alice', 'bob']],
+    ['teamSlug', [10, 7], 'core'],
+    ['ownerAccount', ['acme/app'], { type: 'Organization', id: 10 }],
+    ['rateLimits', [], { core: { limit: 0, remaining: 0, reset: 0 }, graphql: { limit: 0, remaining: 0, reset: 0 } }],
+    ['repository', ['acme/app'], { admin: true, defaultBranch: 'main' }],
+    ['isPublic', ['acme/app'], false],
+    ['rulesets', ['acme/app'], [
+      { target: 'branch', active: true, bypassed: false, include: ['refs/heads/main'], exclude: [], rules: ['pull_request', 'required_status_checks', 'required_signatures', 'non_fast_forward', 'deletion'] },
+      { target: 'branch', active: true, bypassed: false, include: ['refs/heads/release/*'], exclude: [], rules: ['non_fast_forward', 'deletion'] },
+    ]],
+    ['branchRules', ['acme/app', 'release/v1'], { ...NO_RULES, noDeletion: true, noForcePush: true }],
+    ['branchRules', ['acme/app', 'main'], { ...NO_RULES, signedCommits: true, approvals: 1, requiredChecks: ['ci'], noDeletion: true, noForcePush: true }],
+    ['latestRelease', ['acme/app'], 'v1.2.0'],
+    ['branchTip', ['acme/app', 'main'], BASE_SHA],
+    ['branchHead', ['acme/app', 'main'], BASE_SHA],
+    ['commit', ['acme/app', SHA], { message: 'feat: add cache', date: '2026-12-15T10:00:00Z' }],
+    ['commitDate', ['acme/app', SHA], '2026-12-15T10:00:00Z'],
+    ['commitParents', ['acme/app', SHA], [BASE_SHA]],
+    ['compareStatus', ['acme/app', BASE_SHA, SHA, true], 'ahead'],
+    ['comparedFiles', ['acme/app', BASE_SHA, SHA], [{ path: 'src/app.ts', previousPath: null, status: 'modified', additions: 3, patch: '@@ -1 +1,4 @@\n+a\n+b\n+c' }]],
+    ['treeFiles', ['acme/app', 'main'], ['README.md', 'docs/link']],
+    ['treeLinks', ['acme/app', SHA], { truncated: false, links: [['docs/link', '2222']] }],
+    ['treeBlobs', ['acme/app', SHA, 'readme.md'], { truncated: false, blobs: [['README.md', '1111']] }],
+    ['blobText', ['acme/app', '2222'], '../target'],
+    ['folderFiles', ['acme/app', 'docs'], ['a.md']],
+    ['rawFile', ['acme/app', 'README.md'], 'raw file text\n'],
+    ['pullRequests', ['acme/app', { state: 'open' }], [{ number: 12, title: 'Add feature', url: 'https://gitea.example.com/acme/app/pulls/12', headRefName: 'feat/cache', headRefOid: SHA, isCrossRepository: false, labels: [{ name: 'ready' }], createdAt: '2026-12-15T09:00:00Z', closedAt: null }]],
+    ['pullRequest', ['acme/app', 12], { number: 12, title: 'Add feature', url: 'https://gitea.example.com/acme/app/pulls/12', state: 'OPEN', author: { login: 'alice' }, body: 'Closes #5\nCloses acme/other#9', headRefName: 'feat/cache', headRefOid: SHA, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [{ name: 'ready' }], mergeStateStatus: 'CLEAN', reviewDecision: 'APPROVED', autoMerge: false, createdAt: '2026-12-15T09:00:00Z', closedAt: null, mergedAt: null, mergeCommit: null }],
+    ['pullRequestCommits', ['acme/app', 12], [BASE_SHA, SHA]],
+    ['closingIssues', ['acme/app', 12], [{ repo: 'acme/app', number: 5 }, { repo: 'acme/other', number: 9 }]],
+    ['pullRequestState', ['acme/app', 12], { state: 'open', merged: false }],
+    ['testMerge', ['acme/app', 12], { head: SHA, merge: '' }],
+    ['pullRequestFiles', ['acme/app', 12], ['src/app.ts', 'src/new.ts', 'src/old.ts']],
+    ['commitVerifications', ['acme/app', 12], ['true', 'false']],
+    ['requestedReviewers', ['acme/app', 12], { users: ['bob'], teams: ['core'] }],
+    ['reviewersAt', ['acme/app', 12, SHA], ['bob']],
+    ['reviews', ['acme/app', 12, false], [{ author: 'bob', association: 'NONE', body: 'Looks good', at: '2026-12-15T10:05:00Z', url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-101', state: 'APPROVED' }]],
+    ['reviewComments', ['acme/app', 12, false], [
+      { author: 'bob', association: 'NONE', body: 'Check nil', at: '2026-12-15T10:05:00Z', url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-201', thread: '201', bot: false, path: 'src/app.ts', line: 10, commit: 'bbbb2222bbbb2222bbbb2222bbbb2222bbbb2222' },
+      { author: 'alice', association: 'NONE', body: 'Fixed', at: '2026-12-15T10:06:00Z', url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-202', thread: '202', bot: false, path: 'src/old.ts', line: 4, commit: 'bbbb2222bbbb2222bbbb2222bbbb2222bbbb2222' },
+    ]],
+    ['pullRequestComments', ['acme/app', 12, false], [{ author: 'developer_joe', association: 'NONE', body: 'Reproduced on main.', at: '2026-06-05T12:00:00Z', url: 'https://code.example.org/octocat/Hello-World/issues/42#issuecomment-900' }]],
+    ['pullRequestLabelEvents', ['acme/app', 12, false], [{ event: 'labeled', label: 'cl:ready', at: '2026-06-05T09:00:00Z', by: 'octocat' }, { event: 'unlabeled', label: 'kind/bug', at: '2026-06-05T10:00:00Z', by: 'octocat' }]],
+    ['unresolvedThreads', ['acme/app', 12], [{ id: 'gitea:acme/app#201', comment: '201', bot: false, author: 'bob', path: 'src/app.ts', line: 10, outdated: false, url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-201', body: 'Check nil', answeredBy: null }]],
+    ['runHeadRepository', ['acme/app', 50], 'acme/app'],
+    ['activeWorkflows', ['acme/app'], [9]],
+    ['runJobs', ['acme/app', 50], [{ id: 70, name: 'test', conclusion: 'failure', startedAt: '2026-12-15T10:01:10Z', completedAt: '2026-12-15T10:02:10Z', steps: [{ name: 'unit', conclusion: 'failure', startedAt: '2026-12-15T10:01:20Z', completedAt: '2026-12-15T10:02:00Z' }] }]],
+    ['jobLog', ['acme/app', 70], 'step failed: exit 1\n'],
+    ['alerts', ['acme/app', 'code-scanning'], []],
+    ['ownerRepositories', ['acme'], [{ nameWithOwner: 'acme/app', isArchived: false, isFork: false, viewerPermission: 'ADMIN' }]],
+    ['defaultBranch', ['acme/app', ['cedarloom.json']], { name: 'main', head: { oid: SHA, state: 'SUCCESS', history: [{ oid: SHA, bot: false }, { oid: BASE_SHA, bot: true }] }, files: ['{"merge":true}'] }],
+    ['defaultBranchHead', ['acme/app'], BASE_SHA],
+    ['headFiles', ['acme/app', [12]], [{ number: 12, head: SHA, files: ['src/app.ts', 'src/new.ts'] }]],
+  ]) assert.deepEqual(callOp(op, ...args), expected, op);
+
+  assert.equal(callOp('openPullRequestList', 'acme/app', 5)[0].changedFiles, 2);
+  assert.equal(callOp('createPullRequest', 'acme/app', 'feat/cache', 'main', 'Add feature', 'Body'), 'https://gitea.example.com/acme/app/pulls/12');
+  callOp('editPullRequestBody', 'acme/app', 12, 'Updated');
+  callOp('mergePullRequest', 'acme/app', 12, SHA);
+  assert.deepEqual(callOp('mergeQueue', 'acme/app', 12), { required: false, queued: false, removed: null });
+  assert.throws(() => callOp('enqueuePullRequest', 'acme/app', 12, SHA), /unsupported/);
+  assert.throws(() => callOp('dequeuePullRequest', 'acme/app', 12), /unsupported/);
+  for (const op of ['stackPullRequest', 'mergeStack']) assert.throws(() => callOp(op, 'acme/app', 12, 13), /no stacked pull requests/, op);
+  callOp('disableAutoMerge', 'acme/app', 12);
+  assert.equal(callOp('pullRequestChecks', '12', 'acme/app').length, 2);
+  callOp('requestReviewers', 'acme/app', 12, { users: ['bob'], teams: ['core'] });
+  assert.equal(callOp('replyInThread', 'acme/app', 12, 201, 'Handled'), 'https://gitea.example.com/acme/app/pulls/12#issuecomment-203');
+  callOp('resolveThread', 'gitea:acme/app#201');
+  assert.equal(callOp('headRuns', 'acme/app', SHA)[0].id, 50);
+  assert.equal(callOp('branchRuns', 'acme/app', 'main')[0].id, 50);
+  assert.equal(callOp('completedRuns', 'acme/app', 'main')[0].id, 50);
+  callOp('rerunFailed', 'acme/app', 50);
+  const [open] = callOp('openPullRequests', [{ repo: 'acme/app', list: 1 }]);
+  assert.deepEqual([open.count, open.head, open.prs[0].mergeStateStatus, open.prs[0].checks.length], [1, { oid: BASE_SHA, state: 'SUCCESS' }, 'CLEAN', 2]);
+  assert.deepEqual(callOp('commitChecks', 'acme/app', SHA).map((c) => [c.name, c.conclusion]), [['ci/test', 'SUCCESS'], ['ci/lint', 'NEUTRAL']]);
+  assert.equal(callOp('recentPullRequestChecks', 'acme/app').length, 2);
+  assert.equal(typeof callOp('pullRequestDigest', 'acme/app', [12]), 'string');
+  assert.ok(Array.isArray(callOp('triggerEvents', 'acme/app', 'pr.opened', {}, '2026-01-01T00:00:00Z')));
+  callOp('addPullRequestLabel', 'acme/app', 12, 'cl:needs-human');
+  assert.deepEqual(calls.at(-1).body, { labels: [5] });
+  callOp('removePullRequestLabel', 'acme/app', 12, 'cl:needs-human');
+  assert.throws(() => callOp('removePullRequestLabel', 'acme/app', 12, 'absent'), /HTTP 404/);
+  assert.equal(callOp('commentPullRequest', 'acme/app', 12, 'Note'), 'https://gitea.example.com/acme/app/pulls/12#issuecomment-204');
+
+  // Every single RepositoryProvider operation must be exercised.
+  assert.deepEqual(Object.keys(on).filter((k) => !exercised.has(k)), []);
+  // Auth token goes in headers, never URL.
+  assert.equal(calls[0].headers.Authorization, 'token gt-secret');
+});
+
+test('gitea merge: pins head_commit_id with squash and never sends merge_when_checks_succeed; disableAutoMerge tolerates 404', () => {
+  const { on, calls } = makeProvider({ 'DELETE /repos/acme/app/pulls/12/merge': 'not-found' });
+  on.mergePullRequest('acme/app', 12, SHA);
+  assert.deepEqual(calls[0].body, { Do: 'squash', head_commit_id: SHA });
+  assert.equal('merge_when_checks_succeed' in calls[0].body, false);
+  on.disableAutoMerge('acme/app', 12);
+  assert.equal(calls[1].method, 'DELETE');
+});
+
+test('forgejo flavor: uses FORGEJO_HOST/FORGEJO_TOKEN, falls back from rerun-failed-jobs to rerun, and reports unsupported on 404 resolve/reply', () => {
+  const { on, calls } = makeProvider({
+    'POST /repos/acme/app/pulls/comments/201/resolve': 'not-found',
+    'POST /repos/acme/app/pulls/comments/201/replies': 'not-found',
+    'POST /repos/acme/app/actions/runs/50/rerun-failed-jobs': 'not-found',
+    'GET /repos/acme/app/actions/runs': 'not-found',
+    'GET /repos/acme/app/actions/workflows': 'not-found',
+    'GET /repos/acme/app/actions/runs/50': 'not-found',
+    'GET /repos/acme/app/actions/runs/50/jobs': 'not-found',
+  }, 'forgejo');
+  assert.equal(on.login(), 'gitea-bot');
+  assert.equal(calls[0].headers.Authorization, 'token fj-secret');
+  // Older servers without Actions degrade cleanly.
+  assert.deepEqual(on.headRuns('acme/app', SHA), []);
+  assert.deepEqual(on.activeWorkflows('acme/app'), []);
+  assert.equal(on.runHeadRepository('acme/app', 50), '');
+  assert.deepEqual(on.runJobs('acme/app', 50), []);
+  // Forgejo lacks rerun-failed-jobs and falls back to /rerun.
+  on.rerunFailed('acme/app', 50);
+  assert.equal(calls.some((c) => c.method === 'POST' && c.path === '/repos/acme/app/actions/runs/50/rerun'), true);
+  // Servers without resolve/reply throw unsupported.
+  assert.throws(() => on.resolveThread('forgejo:acme/app#201'), /unsupported/);
+  assert.throws(() => on.replyInThread('acme/app', 12, 201, 'hi'), /unsupported/);
+});
+
+test('gitea pagination, comparedFiles fail-closed, review normalization, and injection guards', () => {
+  const pr = JSON.parse(load('repo-pr').body);
+  const { on } = makeProvider({
+    'GET /repos/acme/app/pulls': (pathAndQuery) => {
+      if (pathAndQuery.includes('page=2')) return { status: 200, headers: {}, body: JSON.stringify([{ ...pr, number: 13 }]) };
+      return { status: 200, headers: { link: '<https://gitea.example.com/api/v1/repos/acme/app/pulls?state=open&page=2>; rel="next"' }, body: JSON.stringify([pr]) };
+    },
+    [`GET /repos/acme/app/compare/${BASE_SHA}...${SHA}`]: 'repo-compare-empty',
+    'GET /repos/acme/app/pulls/12/reviews': {
+      status: 200,
+      headers: {},
+      body: JSON.stringify([
+        { id: 1, user: { login: 'bob' }, state: 'REQUEST_CHANGES', dismissed: false, commit_id: SHA, submitted_at: '2026-12-15T10:00:00Z' },
+        { id: 2, user: { login: 'carol' }, state: 'APPROVED', dismissed: true, commit_id: SHA, submitted_at: '2026-12-15T10:01:00Z' },
+        { id: 3, user: { login: 'dave' }, state: 'COMMENT', dismissed: false, commit_id: SHA, submitted_at: '2026-12-15T10:02:00Z' },
+      ]),
+    },
+  });
+  assert.deepEqual(on.pullRequests('acme/app', { state: 'open' }).map((p) => p.number), [12, 13]);
+  assert.equal(on.comparedFiles('acme/app', BASE_SHA, SHA), null);
+  assert.deepEqual(on.reviews('acme/app', 12, false).map((r) => r.state), ['CHANGES_REQUESTED', 'DISMISSED', 'COMMENTED']);
+  assert.equal(on.pullRequest('acme/app', 12).mergeStateStatus, 'BLOCKED');
+
+  // Injection guards
+  for (const bad of ['forgejo:acme/app#201', 'gitea:../app#201', 'gitea:acme/app#0', 'gitea:acme/app#1/merge', 'PRRT_abc']) {
+    assert.throws(() => on.resolveThread(bad), /Invalid gitea thread id/, bad);
+  }
+  assert.throws(() => on.pullRequestState('../evil', 12), /Invalid Gitea\/Forgejo repository/);
+  assert.throws(() => on.pullRequestState('acme/app', '12/merge'), /Invalid pull request number/);
+  assert.throws(() => on.rawFile('acme/app', '../secret'), /Invalid file path/);
+  assert.throws(() => on.folderFiles('acme/app', 'docs/../../etc'), /Invalid folder path/);
+  assert.throws(() => on.mergePullRequest('acme/app', 12, ''), /Invalid commit sha for pinned merge/);
+  assert.throws(() => on.mergePullRequest('acme/app', 12, 'not-a-sha'), /Invalid commit sha for pinned merge/);
+  assert.throws(() => on.mergePullRequest('acme/app', 12, 'a'.repeat(45)), /Invalid commit sha for pinned merge/);
+  assert.throws(() => on.compareStatus('acme/app', 'a...b', SHA, false), /Invalid base ref/);
+});
+
+test('gitea edge cases: owner permission, @me author filter, stale change requests, empty repo 409, slash branches, and unsafe closingIssues', () => {
+  const pr = JSON.parse(load('repo-pr').body);
+  const { on, calls } = makeProvider({
+    'GET /repos/acme/app/branches/feat/1638-gitea': 'repo-branch',
+    [`GET /repos/acme/app/compare/release/1.0...${SHA}`]: 'repo-compare',
+    [`GET /repos/acme/app/compare/${SHA}...release/1.0`]: 'repo-compare-empty',
+    'GET /repos/acme/app/git/trees/release%2F1.0': 'repo-tree',
+    'GET /repos/acme/app/pulls': { status: 200, headers: {}, body: JSON.stringify([pr, { ...pr, number: 14, user: { login: 'gitea-bot' } }]) },
+    'GET /repos/acme/app/pulls/12': { status: 200, headers: {}, body: JSON.stringify({ ...pr, body: 'Closes ../evil#5\nCloses #5' }) },
+    'GET /repos/acme/app/pulls/12/reviews': {
+      status: 200,
+      headers: {},
+      body: JSON.stringify([
+        { id: 1, user: { login: 'bob' }, state: 'REQUEST_CHANGES', dismissed: false, commit_id: BASE_SHA, submitted_at: '2026-12-15T09:00:00Z' },
+        { id: 2, user: { login: 'carol' }, state: 'REQUEST_CHANGES', dismissed: false, commit_id: SHA, submitted_at: '2026-12-15T10:00:00Z' },
+      ]),
+    },
+  });
+  assert.equal(on.permission('acme/app', 'owner1'), 'admin');
+  assert.deepEqual(on.pullRequests('acme/app', { state: 'open', author: '@me' }).map((p) => p.number), [14]);
+  assert.deepEqual(on.reviewersAt('acme/app', 12, SHA), ['carol']);
+  assert.equal(on.branchHead('acme/app', 'feat/1638-gitea'), BASE_SHA);
+  assert.equal(calls.some((c) => c.path === '/repos/acme/app/branches/feat/1638-gitea'), true);
+  assert.equal(on.compareStatus('acme/app', 'release/1.0', SHA, false), 'ahead');
+  assert.equal(on.comparedFiles('acme/app', 'release/1.0', SHA).length, 1);
+  assert.deepEqual(on.treeFiles('acme/app', 'release/1.0'), ['README.md', 'docs/link']);
+  assert.deepEqual(on.closingIssues('acme/app', 12), [{ repo: 'acme/app', number: 5 }]);
+
+  // Empty repo (both empty: true and HTTP 409 on /commits).
+  const emptyFlag = makeProvider({ 'GET /repos/acme/app': { status: 200, headers: {}, body: JSON.stringify({ full_name: 'acme/app', default_branch: 'main', empty: true }) } }).on;
+  assert.equal(emptyFlag.defaultBranch('acme/app', ['cedarloom.json']), null);
+  assert.equal(emptyFlag.defaultBranchHead('acme/app'), null);
+  const empty409 = makeProvider({ 'GET /repos/acme/app/commits': { status: 409, headers: {}, body: '{"message":"Git Repository is empty."}' } }).on;
+  assert.equal(empty409.defaultBranch('acme/app', ['cedarloom.json']), null);
+});

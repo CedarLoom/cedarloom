@@ -6,7 +6,7 @@
 
 ## Decision
 
-- 0012 holds for every branch that is no part of a stack, and for the bottom part, which follows the default branch by the merge of 0012. A part above another follows the part below it, and the default branch once that merged, by `git rebase`, which only the part's own flow run makes (`watcher/stack.mts`, `restackTo`). The poll and the workers never rebase.
+- 0012 holds for every branch that is no part of a stack, and for the bottom part, which follows the default branch by the merge of 0012. A part above another follows the part below it, and the default branch once that merged, by `git rebase`, which only the part's own flow run makes (`packages/watcher/src/stack.mts`, `restackTo`). The poll and the workers never rebase.
 - The rebase is `git rebase --onto <new base> <the lower head the part was built on>` in a temporary worktree of the clone, with `--no-fork-point`: a squash merge left none of the lower part's commits on the default branch, and a lower part that was rebased itself changed them, so the part leaves exactly the commits it took from below. The heads the lower part's run pushed tell which one it was built on.
   - It signs each commit (`-S`) where the base's rules require signed commits or git has `commit.gpgsign` on, as the merge of the base into a head does ([follow-ups](../watcher/follow-ups.md#merge)). GitHub's web "Rebase stack" is not used: it signs the commits with a key of GitHub's.
   - It pushes with `--force-with-lease` pinned to the head the run read, and the run records the result as its own push, as it does a worker's. A running follow-up worker or a moved head stops it until the next poll.

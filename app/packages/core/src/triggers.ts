@@ -28,7 +28,7 @@ const FilterEntry = z.string().regex(/^[^\s\x00-\x1f\x7f](?:[^\x00-\x1f\x7f]{0,2
 const MergeCount = z.int().min(1).max(100);
 
 // A precheck: a program on PATH and its arguments, which only the user config sets. The plugin checks the program's name
-// (plugins/cedarloom/core/triggers.mts PROGRAM) and refuses another, as the OpenAPI schema states no rule for the first entry alone.
+// (packages/config/src/triggers.mts PROGRAM) and refuses another, as the OpenAPI schema states no rule for the first entry alone.
 const Precheck = z
   .array(
     z
@@ -232,7 +232,7 @@ export type TriggerPreviewBody = z.infer<typeof TriggerPreviewBody>;
 export const TriggerPutBody = z.union([
   TriggerDefinition.extend({ scope: z.enum(['user', 'owner', 'local']) }),
   // A default trigger's override at user, owner or local scope: a label trigger's switch and hours, a run trigger's also its time or
-  // count, zone, run limit and models (plugins/cedarloom/core/triggers.mts).
+  // count, zone, run limit and models (packages/config/src/triggers.mts).
   z.strictObject({
     scope: z.enum(['user', 'owner', 'local']),
     enabled: z.boolean(),

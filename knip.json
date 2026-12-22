@@ -26,16 +26,12 @@
     ".": {
       "entry": [
         "cli/src/cedarloom.mts",
-        "cli/test/*.test.mjs",
-        "plugins/cedarloom/test/*.test.mjs",
+        "cli/test/*.test.mts",
+        "plugins/cedarloom/test/*.test.mts",
         ".github/scripts/*.mjs",
         "plugins/cedarloom/**/scripts/*.mts",
         "plugins/cedarloom/hooks/*.mts",
-        "plugins/cedarloom/hooks/*/*.mts",
-        "plugins/cedarloom/{core,watcher}/*.test.mts",
-        "plugins/cedarloom/core/skill-run.mts",
-        "plugins/cedarloom/watcher/history.mts",
-        "plugins/cedarloom/watcher/run-show.mts"
+        "plugins/cedarloom/hooks/*/*.mts"
       ],
       "project": [
         "cli/**/*.mts",
@@ -43,11 +39,26 @@
         ".github/scripts/**/*.mjs"
       ],
       "ignoreDependencies": [
+        "@cedarloom/bench",
+        "@cedarloom/session-orca",
         "@cedarloom/skills"
       ]
     },
     "packages/*": {
       "entry": [
+        "test/*.test.mts"
+      ]
+    },
+    "packages/shared": {
+      "entry": [
+        "src/skill-run.mts",
+        "test/*.test.mts"
+      ]
+    },
+    "packages/watcher": {
+      "entry": [
+        "src/history.mts",
+        "src/run-show.mts",
         "test/*.test.mts"
       ]
     },

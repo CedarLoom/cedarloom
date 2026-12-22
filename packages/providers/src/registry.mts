@@ -1,0 +1,90 @@
+// The provider registry (docs/decisions/0009-providers-by-capability.md): the core's one lookup of a provider by its capability and
+// name (names.mts).
+import { createRequire } from 'node:module';
+import type { IssueProvider, RepositoryLinks, RepositoryProvider, Run } from '@cedarloom/contracts/tracker';
+import { githubIssues } from './tracker/github/issues.mts';
+import { azureLinks, azureRepository } from '@cedarloom/tracker-azure/repository';
+import { forgejoLinks, forgejoRepository, giteaLinks, giteaRepository } from '@cedarloom/tracker-gitea/repository';
+import { budget, ghProgram, github, githubLinks } from './tracker/github/repository.mts';
+import { glabProgram, gitlab, gitlabLinks } from '@cedarloom/tracker-gitlab/repository';
+import { command } from './session/run.mts';
+import { HOSTED, names, status, type Hosted } from '@cedarloom/contracts/names';
+
+// Why the watcher starts no worker with these providers: one the guard does not cover, null when each is guarded.
+export const unguarded = (providers: Record<Hosted, string>) => {
+  const open = HOSTED.filter((c) => !status(c, providers[c]).guarded).map((c) => `the ${c} provider ${providers[c]}`);
+  return open.length ? `no worker starts: the guard does not cover ${open.join(' or ')}` : null;
+};
+
+// The provider of capability by its name: a session provider's program and leading arguments. Throws on a name the capability does
+// not know.
+const LOOKUP = { session: command };
+export const provider = (capability: keyof typeof LOOKUP, name: string) => LOOKUP[capability](name);
+
+// The repository and issue providers by name, each made over a runner of its tool. Experimental issue providers load lazily on demand
+// so commands and hooks on the default GitHub provider do not parse and strip every optional issue provider module at startup.
+const load = createRequire(import.meta.url);
+const lazyIssues = (file: string, key: string) => (run?: Run): IssueProvider =>
+  (load(file) as Record<string, (run?: Run) => IssueProvider>)[key]!(run);
+const CLI_REPOSITORY_PROVIDERS = new Set(['github', 'gitlab']);
+const HOSTS: { repository: Record<string, (run?: Run) => RepositoryProvider>; issues: Record<string, (run?: Run) => IssueProvider> } = {
+  repository: {
+    github: (run = budget) => github(run),
+    gitlab: (run = budget) => gitlab(run.of?.('glab') ?? run),
+    gitea: (run) => giteaRepository(run),
+    forgejo: (run) => forgejoRepository(run),
+    azure: (run) => azureRepository(run),
+  },
+  issues: {
+    github: (run = budget) => githubIssues(run),
+    linear: lazyIssues('@cedarloom/tracker-linear/issues', 'linearIssues'),
+    jira: lazyIssues('@cedarloom/tracker-jira/issues', 'jiraIssues'),
+    gitlab: lazyIssues('@cedarloom/tracker-gitlab/issues', 'gitlabIssues'),
+    gitea: lazyIssues('@cedarloom/tracker-gitea/issues', 'giteaIssues'),
+    forgejo: lazyIssues('@cedarloom/tracker-gitea/issues', 'forgejoIssues'),
+    azure: lazyIssues('@cedarloom/tracker-azure/issues', 'azureIssues'),
+  },
+};
+const LINKS: Record<string, RepositoryLinks> = { github: githubLinks, gitlab: gitlabLinks, gitea: giteaLinks, forgejo: forgejoLinks, azure: azureLinks };
+const PROGRAMS: Record<string, () => string | undefined> = { github: ghProgram, gitlab: glabProgram, gitea: () => process.execPath, forgejo: () => process.execPath, azure: () => process.execPath };
+const made = <P,>(capability: Hosted, makers: Record<string, (run?: Run) => P>, name: string, run?: Run) => {
+  status(capability, name);
+  const maker = Object.hasOwn(makers, name) ? makers[name] : undefined;
+  if (!maker) throw new Error(`${capability}: ${name} has no provider`);
+  return maker(run);
+};
+// The links of a repository provider by its name (no API call). Throws on a name the capability does not know.
+export const links = (name: string): RepositoryLinks => {
+  status('repository', name);
+  const found = Object.hasOwn(LINKS, name) ? LINKS[name] : undefined;
+  if (!found) throw new Error(`repository: ${name} has no links`);
+  return found;
+};
+// The CLI program of a repository or issue provider by its name, undefined where it is in no absolute folder of PATH.
+export const hostProgram = (capability: Hosted, name: string): string | undefined => {
+  status(capability, name);
+  return Object.hasOwn(PROGRAMS, name) ? PROGRAMS[name]!() : undefined;
+};
+// The repository and provider links an origin URL names on any registered repository provider's host. Non-GitHub providers run first
+// because GitHub's dotless SSH alias rule would otherwise claim another host's remote.
+export const originMatch = (url: string): { repo: string; links: RepositoryLinks } | undefined => {
+  for (const name of names('repository')) if (name !== 'github') { const l = links(name); const repo = l.parseRepository(url); if (repo) return { repo, links: l }; }
+  const repo = githubLinks.parseRepository(url);
+  return repo ? { repo, links: githubLinks } : undefined;
+};
+// The repository and issue providers names picks, as a repository's config gives them, over run: by default each provider's own
+// runner (the watcher's API budget for GitHub, run.of(tool) for other CLI repository providers, HTTP for non-GitHub HTTP providers).
+// A bare Run function is forwarded only to CLI repository providers (github, gitlab) and GitHub issues so CLI runners never reach
+// HTTP providers; pass { repository?, issues? } to inject a custom runner for any provider. Throws on a name the capability does not know.
+export const hosted = (names: Record<Hosted, string>, run?: Run | Partial<Record<Hosted, Run>>) => {
+  const repoRun = typeof run === 'function' ? (CLI_REPOSITORY_PROVIDERS.has(names.repository) ? run : undefined) : run?.repository;
+  const issueRun = typeof run === 'function' ? (names.issues === 'github' ? run : undefined) : run?.issues;
+  return {
+    repository: made('repository', HOSTS.repository, names.repository, repoRun),
+    issues: made('issues', HOSTS.issues, names.issues, issueRun),
+  };
+};
+// The hosted providers' runners: budget, the watcher's API budget that every hosted provider call of its process goes
+// through, paused while a rate limit or a short budget holds calls; calls, its calls this poll by kind; onRateLimit, where its rate
+// limit lines go; runner, a custom runner of the provider's CLI; standalone, the runner of a script run on its own.
+export { budget, calls, onRateLimit, runner, standalone } from './tracker/github/repository.mts';

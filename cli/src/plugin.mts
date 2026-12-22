@@ -64,11 +64,11 @@ export type SkillsPin = { package: string; version: string; constraint: string; 
 export const GITHUB_REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 const SKILLS_SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const SKILLS_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-// Reads and validates core/skills-version.json from an installed plugin folder, falling back to the built-in pin only when absent.
+// Reads and validates skills-version.json from an installed plugin folder, falling back to the built-in pin only when absent.
 export function readSkillsPin(folder?: string): SkillsPin {
   const fallback: SkillsPin = { package: '@cedarloom/skills', version: SKILLS_VERSION_DEFAULT, constraint: `~${SKILLS_VERSION_DEFAULT.replace(/\d+$/, '0')}`, repo: SKILLS_REPO, marketplace: SKILLS_MARKETPLACE, bundle: SKILLS_BUNDLE };
   if (!folder) return fallback;
-  const file = join(folder, 'core', 'skills-version.json');
+  const file = join(folder, 'skills-version.json');
   let raw: Partial<SkillsPin>;
   try {
     raw = JSON.parse(readFileSync(file, 'utf8')) as Partial<SkillsPin>;
@@ -199,7 +199,7 @@ export function agyPlugin(): Doc | undefined {
 export function missingFile(folder: string): string | undefined {
   let listed: unknown;
   try { listed = JSON.parse(readFileSync(join(folder, 'files.json'), 'utf8')); } catch { /* lost or damaged */ }
-  if (!Array.isArray(listed)) return existsSync(join(folder, 'core', 'config.mts')) ? undefined : 'files.json';
+  if (!Array.isArray(listed)) return existsSync(join(folder, 'hooks', 'config.mts')) ? undefined : 'files.json';
   return listed.map(String).find((file) => !existsSync(join(folder, file)));
 }
 // The plugin's install on agent, read at each call: an update moves it.
@@ -264,15 +264,21 @@ export function pluginFolder(agent = pluginAgent()): string {
   if (install.version !== VERSION && !mismatchAllowed) throw new Error(`cedarloom ${VERSION} does not run ${PLUGIN} ${install.version} in ${PLUGIN_AGENTS[agent].name}; bring both to one version: ${versionFix(install.version)}`);
   return install.folder;
 }
-// A script of a plugin folder, by its source path (x.mts): a built host bundle holds it as x.mjs.
-export const scriptIn = (folder: string, ...path: string[]) => join(folder, ...path).replace(/\.mts$/, existsSync(join(folder, 'core', 'config.mjs')) ? '.mjs' : '.mts');
+// A script the plugin in folder runs, by its source path (x.mts) from the plugin folder, or from the repository for one of a package
+// (packages/<name>/src/x.mts). A built host bundle holds it as x.mjs, with the packages in its node_modules.
+export function scriptIn(folder: string, path: string): string {
+  const built = existsSync(join(folder, 'hooks', 'config.mjs'));
+  const inPackage = /^packages\/(.+)$/.exec(path)?.[1];
+  const file = inPackage === undefined ? join(folder, path) : join(folder, built ? 'node_modules/@cedarloom' : '../../packages', inPackage);
+  return built ? file.replace(/\.mts$/, '.mjs') : file;
+}
 // A script of the installed plugin.
-export const pluginScript = (...path: string[]) => scriptIn(pluginFolder(), ...path);
-export const loaderPath = (agent?: PluginAgent) => scriptIn(pluginFolder(agent), 'core', 'config.mts');
+export const pluginScript = (path: string) => scriptIn(pluginFolder(), path);
+export const loaderPath = (agent?: PluginAgent) => scriptIn(pluginFolder(agent), 'hooks/config.mts');
 // A host call of the installed plugin (host.mts): one operation on the providers repo's config names, the user config's for null; and
 // several calls of one operation at once.
-export const host = <T,>(capability: Capability, operation: string, repo: string | null, ...args: unknown[]) => call<T>(pluginScript('providers', 'call.mts'), capability, operation, repo, ...args);
-export const hostEach = <T,>(capability: Capability, operation: string, list: { repo: string | null; args: unknown[] }[]) => calls<T>(pluginScript('providers', 'call.mts'), capability, operation, list);
+export const host = <T,>(capability: Capability, operation: string, repo: string | null, ...args: unknown[]) => call<T>(pluginScript('packages/providers/src/call.mts'), capability, operation, repo, ...args);
+export const hostEach = <T,>(capability: Capability, operation: string, list: { repo: string | null; args: unknown[] }[]) => calls<T>(pluginScript('packages/providers/src/call.mts'), capability, operation, list);
 // A plugin folder's config loader, as its own hooks/claude-code.json starts it on SessionStart (node <script> . --hook), so a folder
 // of any version names its own; undefined when the file names none in the plugin folder.
 export const loaderOf = (plugin: string) => {
@@ -293,11 +299,11 @@ export const loaderOf = (plugin: string) => {
 // end while the watcher still polls, and status when its log or user config could not be read.
 export function watcher<T = Record<string, unknown>>(...args: string[]): T {
   // A whole store, such as attention's marks, can pass spawnSync's default 1 MiB of output.
-  return watcherAnswer<T>(args, run(process.execPath, [pluginScript('watcher', 'cedarloom.mts'), ...args], { maxBuffer: 2 ** 30 }));
+  return watcherAnswer<T>(args, run(process.execPath, [pluginScript('packages/watcher/src/cedarloom.mts'), ...args], { maxBuffer: 2 ** 30 }));
 }
 // watcher, without waiting for the script, so other reads run meanwhile.
 export async function watcherAsync<T = Record<string, unknown>>(...args: string[]): Promise<T> {
-  return watcherAnswer<T>(args, await started(process.execPath, [pluginScript('watcher', 'cedarloom.mts'), ...args]));
+  return watcherAnswer<T>(args, await started(process.execPath, [pluginScript('packages/watcher/src/cedarloom.mts'), ...args]));
 }
 function watcherAnswer<T>(args: string[], out: ReturnType<typeof run>): T {
   // The script did not load: the plugin lacks a file or a package of its own.
@@ -367,7 +373,7 @@ export function configIn(configs: Map<string, Resolved | Error>, repo: string): 
 }
 // The config of one repository (configsOf).
 export const repoConfigOf = async (repo: string, text: string | null) => configIn(await configsOf(new Map([[repo, text]])), repo);
-// The label names by role that the CLI reads (labels in the plugin's core/config.mts).
+// The label names by role that the CLI reads (labels in the plugin's packages/config/src/config.mts).
 export type Labels = Record<'ready' | 'session' | 'needsHuman' | 'decision' | 'deferred', string>;
 // Each repository's labels as the watcher reads them: the user config sets them, never a cedarloom.json, so one loader process reads
 // those of all repositories without the host. A refused repository returns its Error without failing the others. Read once per run.
@@ -394,7 +400,7 @@ export async function labelsFor(repo: string): Promise<Labels> {
 }
 type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
 export type Resolved = { agents: string[]; accounts?: Record<string, { provider: string; layer: 'user' | 'default' }>; extensions?: string[]; models?: { build?: { candidates?: { agent: string }[] } }; providers?: Record<string, string>; issueMap?: Record<string, { issues: string; repo: string }>; experimental?: string[]; merge: boolean; sensitivePaths: string[]; ownerPaths: Record<string, { allow: string[]; block: string[] }>; answers: Record<string, Record<string, string>>; flow: { triggers: { build: { enabled: boolean } } }; labels: Labels; session: string; sandbox?: string; workers?: { antigravityToken?: unknown }; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
-// Whether the watcher touches repo, as enabledOf in the plugin's shared/order.mts decides: its own entry's enabled, else its owner's, else true.
+// Whether the watcher touches repo, as enabledOf in the plugin's packages/shared/src/order.mts decides: its own entry's enabled, else its owner's, else true.
 export function enabledOf({ watch }: Resolved, repo: string): boolean {
   const owner = Object.entries(watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];
   const own = (repos: Record<string, WatchEntry> | undefined) => Object.entries(repos ?? {}).find(([k]) => same(k, repo))?.[1]?.enabled;

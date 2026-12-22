@@ -145,7 +145,7 @@ function marketplaces() {
 const MARKETPLACE_DESCRIPTION = 'CedarLoom: one plugin for Claude Code, Codex, Antigravity and OpenCode with the workflow, repository, orchestration, rules and monitor features and the session provider for Orca.';
 
 // A bundle's README: what it is and where its source and docs are.
-const readme = (host) => `# CedarLoom for ${BUNDLES[host].name}\n\nThe \`cedarloom\` plugin ${JSON.parse(readFileSync(join(root, SOURCE, 'core/release.json'), 'utf8')).version}, built for ${BUNDLES[host].name} from [CedarLoom/cedarloom](https://github.com/CedarLoom/cedarloom) by its release. Its source, docs and license are there; this folder holds the built plugin and the packages it uses, with their licenses in THIRD_PARTY_LICENSES.md.\n`;
+const readme = (host) => `# CedarLoom for ${BUNDLES[host].name}\n\nThe \`cedarloom\` plugin ${JSON.parse(readFileSync(join(root, SOURCE, 'release.json'), 'utf8')).version}, built for ${BUNDLES[host].name} from [CedarLoom/cedarloom](https://github.com/CedarLoom/cedarloom) by its release. Its source, docs and license are there; this folder holds the built plugin and the packages it uses, with their licenses in THIRD_PARTY_LICENSES.md.\n`;
 
 function copyVendored(from, to) {
   for (const path of walk(from)) {
@@ -187,7 +187,7 @@ export function bundleProblems(dir, host) {
     } else {
       const skill = path.match(/^skills\/[^/]+/)?.[0];
       if (skill) for (const [, ref] of text.matchAll(SKILL_PATH)) if (missing(join(dir, skill, ref))) problems.push(`${path}: names ${ref} in ${skill}, which the bundle lacks`);
-      if (!path.startsWith('providers/agent/')) {
+      if (!path.startsWith(`${PACKAGES}/hosts/src/agent/`)) {
         // A ./ path in a package's exports map starts at the package's folder.
         const home = path.match(/^node_modules\/@[^/]+\/[^/]+/)?.[0] ?? '';
         for (const m of text.matchAll(ROOT_PATH)) { const ref = m[1] ?? m[2]; if (missing(join(dir, m[1] ? '' : home, ref))) problems.push(`${path}: names ${ref}, which the bundle lacks`); }

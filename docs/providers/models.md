@@ -93,13 +93,13 @@ The extension's provider declares the `model` capability and keeps core's schema
 
 ## Extension batch providers
 
-An approved extension may provide a batch provider: its manifest declares it with `"capability": "batch"` ([Extensions](../../site/docs/extensions.mdx)), and a judge candidate names it as `{ "agent": "opencode", "model": "<extension id>/<provider>/<Hugging Face repo id>" }`. A four-part model counts as one only where an installed extension's manifest declares that batch provider, so a hosted OpenCode model of four parts stays no batch judge. The judge then sends all of a pass's prompts to its `run` subcommand at once ([Monitor](../monitor.md#rubric-scores)). Core checks what `run` takes and prints against its schema, `providers/batch/extension.schema.json`, published as `cli/contract/providers/batch.schema.json`:
+An approved extension may provide a batch provider: its manifest declares it with `"capability": "batch"` ([Extensions](../../site/docs/extensions.mdx)), and a judge candidate names it as `{ "agent": "opencode", "model": "<extension id>/<provider>/<Hugging Face repo id>" }`. A four-part model counts as one only where an installed extension's manifest declares that batch provider, so a hosted OpenCode model of four parts stays no batch judge. The judge then sends all of a pass's prompts to its `run` subcommand at once ([Monitor](../monitor.md#rubric-scores)). Core checks what `run` takes and prints against its schema, `packages/providers/src/batch/extension.schema.json`, published as `cli/contract/providers/batch.schema.json`:
 
 | Subcommand | Argument | Prints |
 |---|---|---|
 | `run` | the path of a file (mode `600`, removed after the run) holding `{"model", "prompts"}`: the Hugging Face repo id and the prompts | `{"answers"}`: one per prompt, in their order, each `{"text", "tokens"}` (`tokens` as `{"input", "output", "cacheWrite"}`, or `null` where unread) or `{"error"}` |
 
-Core refuses answers whose count is not the prompts'. A run stops after 3 hours and may print up to 64 MiB; an interrupt stops the run, and its input file, which holds the judge's transcripts, goes with it. The judge's transcripts reach the extension's code, in the `ext run` environment. The providers layer reaches it only as a child process: `providers/batch/extension.mts` runs `extensions/batch.mts`, with the prompts on its stdin, which verifies the extension's approval and folder first.
+Core refuses answers whose count is not the prompts'. A run stops after 3 hours and may print up to 64 MiB; an interrupt stops the run, and its input file, which holds the judge's transcripts, goes with it. The judge's transcripts reach the extension's code, in the `ext run` environment. The providers layer reaches it only as a child process: `packages/providers/src/batch/extension.mts` runs `packages/extensions/src/batch.mts`, with the prompts on its stdin, which verifies the extension's approval and folder first.
 
 ## Sources
 

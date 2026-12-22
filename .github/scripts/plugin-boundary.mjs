@@ -1,4 +1,4 @@
-// A plugin installs as its folder alone: no file of a folder under plugins/ reaches outside that folder or keeps another plugin's matcher prefix, and only the orchestration parts of a plugin name Orca.
+// A plugin installs as its folder alone, each package in its node_modules: no file of a folder under plugins/ reaches outside that folder or keeps another plugin's matcher prefix, no file under packages/ reaches outside packages/, and only the orchestration parts name Orca.
 // Usage: node .github/scripts/plugin-boundary.mjs   (exit 1 on any such file, listed with its rule names)
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -37,7 +37,9 @@ const PREFIX = /^\^([\w-]+):/;
 const MANIFEST = '.claude-plugin/plugin.json';
 // Orca's name as a word or inside an identifier (`orca`, `OrcaClient`, `IOrcaClient`, `ORCA_*`, `CEDARLOOM_ORCA_HANDLE`, `isOrcaWorker`, `in_orca`) but not inside a plain word (`Majorca`), and the orchestration parts that may hold it (the owner-path list, which names orca.yaml, the session providers, the Codex agent provider, the watcher, the assistant skill, the worker rules, the tests): the workflow, repository, rules and monitor features work without Orca.
 const ORCA = /(?<![A-Za-z])orca|Orca|(?<![A-Z])ORCA/;
-const ORCA_FILES = /^plugins\/[^/]+\/(?:core\/owner-paths\.mts$|providers\/agent\/codex\.mts$|providers\/session\/|watcher\/|test\/|skills\/assistant\/|instructions\/worker\.md$)/;
+const ORCA_FILES = /^(?:(?:plugins|packages)\/[^/]+\/test\/|plugins\/[^/]+\/(?:skills\/assistant\/|instructions\/worker\.md$)|packages\/(?:session-orca\/|watcher\/|providers\/src\/session\/|contracts\/src\/(?:owner-paths|session)\.mts$|hosts\/src\/agent\/codex\.mts$))/;
+// What reaches outside its folder on purpose: the tests, which no install holds, and the module that finds the plugin's folder.
+const REACHES = /^(?:plugins|packages)\/[^/]+\/test\/|^packages\/shared\/src\/plugin-folder\.mts$/;
 
 // release-please wrote each plugin's changelog up to 0.13.0.
 const GENERATED = /^plugins\/[^/]+\/CHANGELOG\.md$/;
@@ -86,6 +88,7 @@ export function offences(path, text, plugin, name) {
   const found = new Set();
   if (!ORCA_FILES.test(path) && (ORCA.test(path) || ORCA.test(text))) found.add('orca-only-orchestration');
   const outside = (spec) => {
+    if (REACHES.test(path)) return false;
     const target = posix.join(posix.dirname(path), spec);
     return target !== plugin && !target.startsWith(`${plugin}/`);
   };
@@ -123,14 +126,15 @@ export function offences(path, text, plugin, name) {
   return [...found].sort((a, b) => a.localeCompare(b));
 }
 
-// Offending file to its rule names, over every tracked file of every folder under plugins/.
+// Offending file to its rule names, over every tracked file under plugins/ and packages/.
 export function scan(cwd = root) {
-  const files = execFileSync('/usr/bin/git', ['ls-files', '-z', '--', 'plugins'], { cwd, encoding: 'utf8' }).split('\0').filter(Boolean);
+  const files = execFileSync('/usr/bin/git', ['ls-files', '-z', '--', 'plugins', 'packages'], { cwd, encoding: 'utf8' }).split('\0').filter(Boolean);
   const result = {};
   const names = {};
   for (const path of files) {
     if (GENERATED.test(path)) continue;
-    const plugin = path.split('/').slice(0, 2).join('/');
+    // The packages lie beside each other in an install too, so one may name another's file by path.
+    const plugin = path.startsWith('packages/') ? 'packages' : path.split('/').slice(0, 2).join('/');
     names[plugin] ??= existsSync(resolve(cwd, plugin, MANIFEST)) ? parsed(readFileSync(resolve(cwd, plugin, MANIFEST), 'utf8'))?.name : undefined;
     // An image is checked by its path alone. NUL bytes dropped, so UTF-16 text reads as its ASCII letters.
     const text = BINARY.test(path) ? '' : readFileSync(resolve(cwd, path), 'utf8').replaceAll('\0', '');

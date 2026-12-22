@@ -5,7 +5,7 @@
         "matcher": "startup|resume|clear|compact|fork",
         "hooks": [
           { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/ask/ask.mts"] },
-          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/core/config.mts", ".", "--hook"] }
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/config.mts", ".", "--hook"] }
         ]
       },
       {
