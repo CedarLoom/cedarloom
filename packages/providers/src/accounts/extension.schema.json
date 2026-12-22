@@ -17,7 +17,8 @@
             "claude",
             "codex",
             "antigravity",
-            "opencode"
+            "opencode",
+            "copilot"
           ]
         },
         "now": {
@@ -42,7 +43,8 @@
                 "claude",
                 "codex",
                 "antigravity",
-                "opencode"
+                "opencode",
+                "copilot"
               ]
             },
             "state": {
@@ -71,7 +73,8 @@
                       "claude",
                       "codex",
                       "antigravity",
-                      "opencode"
+                      "opencode",
+                      "copilot"
                     ]
                   },
                   "id": {
@@ -270,7 +273,8 @@
                 "claude",
                 "codex",
                 "antigravity",
-                "opencode"
+                "opencode",
+                "copilot"
               ]
             },
             "state": {
@@ -299,7 +303,8 @@
             "claude",
             "codex",
             "antigravity",
-            "opencode"
+            "opencode",
+            "copilot"
           ]
         }
       }

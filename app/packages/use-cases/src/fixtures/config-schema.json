@@ -4620,7 +4620,7 @@
                       "description": "Paths held as hookPaths besides the built-in ones; they add up over the layers, a project config's too."
                     }
                   },
-                  "description": "The built-in owner-only list of the hookPaths kind (1 paths, 15 names): the row actions.hookPaths decides it."
+                  "description": "The built-in owner-only list of the hookPaths kind (7 paths, 16 names): the row actions.hookPaths decides it."
                 },
                 "gatePaths": {
                   "type": "object",
@@ -7511,7 +7511,7 @@
                       "description": "Paths held as hookPaths besides the built-in ones; they add up over the layers, a project config's too."
                     }
                   },
-                  "description": "The built-in owner-only list of the hookPaths kind (1 paths, 15 names): the row actions.hookPaths decides it."
+                  "description": "The built-in owner-only list of the hookPaths kind (7 paths, 16 names): the row actions.hookPaths decides it."
                 },
                 "gatePaths": {
                   "type": "object",
@@ -10491,7 +10491,7 @@
               "description": "Paths held as hookPaths besides the built-in ones; they add up over the layers, a project config's too."
             }
           },
-          "description": "The built-in owner-only list of the hookPaths kind (1 paths, 15 names): the row actions.hookPaths decides it."
+          "description": "The built-in owner-only list of the hookPaths kind (7 paths, 16 names): the row actions.hookPaths decides it."
         },
         "gatePaths": {
           "type": "object",
