@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { awaited, constraintOf, onlyPin, plan, verdict } from './skills-pin.mjs';
+import { awaited, builtRelease, constraintOf, onlyPin, plan, verdict } from './skills-pin.mjs';
 
 const OLD = { version: '0.6.1', constraint: '~0.6.0' };
 const RELEASE = { integrity: 'sha512-new==', node: '>=24' };
@@ -13,9 +13,9 @@ const FILES = {
   'cli/src/plugin.mts': "export const SKILLS_VERSION_DEFAULT = '0.6.1';\n",
   'pnpm-workspace.yaml': "minimumReleaseAgeExclude:\n  - '@cedarloom/skills@0.6.1'\n",
   'pnpm-lock.yaml': "      '@axe-core/playwright':\n        specifier: 0.6.1\n        version: 0.6.1\n      '@cedarloom/skills':\n        specifier: 0.6.1\n        version: 0.6.1\n\n  '@cedarloom/skills@0.6.1':\n    resolution: {integrity: sha512-old==}\n    engines: {node: '>=22'}\n\n  '@cedarloom/skills@0.6.1': {}\n",
-  'README.md': 'claude plugin marketplace add CedarLoom/skills#v0.6.1\\ncodex plugin marketplace add CedarLoom/skills@v0.6.1\\nagy plugin install https://github.com/CedarLoom/skills/tree/v0.6.1\\nCedarLoom/cedarloom#stable stays\\n',
-  'site/docs/index.mdx': 'run `/plugin marketplace add CedarLoom/skills#v0.6.1` and CedarLoom/skills#v0.6.10 stays\\n',
-  'cli/test/cli.test.mjs': "add CedarLoom/skills#v0.6.1\nconstraint: '~0.6.0'\nbut ~0.5.0 and 10.6.12 stay\n",
+  'README.md': 'claude plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.6.1\\ncodex plugin marketplace add CedarLoom/skills@cedarloom-skills--v0.6.1\\nagy plugin install https://github.com/CedarLoom/skills/tree/cedarloom-skills--v0.6.1\\nCedarLoom/cedarloom#stable stays\\n',
+  'site/docs/index.mdx': 'run `/plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.6.1` and CedarLoom/skills#cedarloom-skills--v0.6.10 stays\\n',
+  'cli/test/cli.test.mts': "add CedarLoom/skills#cedarloom-skills--v0.6.1\nconstraint: '~0.6.0'\nbut ~0.5.0 and 10.6.12 stay\n",
 };
 
 test('skills pin: a release moves each pin file to its version, range and integrity, and nothing else', () => {
@@ -28,17 +28,17 @@ test('skills pin: a release moves each pin file to its version, range and integr
     'cli/src/plugin.mts': "export const SKILLS_VERSION_DEFAULT = '0.7.0';\n",
     'pnpm-workspace.yaml': "minimumReleaseAgeExclude:\n  - '@cedarloom/skills@0.7.0'\n",
     'pnpm-lock.yaml': "      '@axe-core/playwright':\n        specifier: 0.6.1\n        version: 0.6.1\n      '@cedarloom/skills':\n        specifier: 0.7.0\n        version: 0.7.0\n\n  '@cedarloom/skills@0.7.0':\n    resolution: {integrity: sha512-new==}\n    engines: {node: '>=24'}\n\n  '@cedarloom/skills@0.7.0': {}\n",
-    'README.md': 'claude plugin marketplace add CedarLoom/skills#v0.7.0\\ncodex plugin marketplace add CedarLoom/skills@v0.7.0\\nagy plugin install https://github.com/CedarLoom/skills/tree/v0.7.0\\nCedarLoom/cedarloom#stable stays\\n',
-    'site/docs/index.mdx': 'run `/plugin marketplace add CedarLoom/skills#v0.7.0` and CedarLoom/skills#v0.6.10 stays\\n',
-    'cli/test/cli.test.mjs': "add CedarLoom/skills#v0.7.0\nconstraint: '~0.7.0'\nbut ~0.5.0 and 10.6.12 stay\n",
+    'README.md': 'claude plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.7.0\\ncodex plugin marketplace add CedarLoom/skills@cedarloom-skills--v0.7.0\\nagy plugin install https://github.com/CedarLoom/skills/tree/cedarloom-skills--v0.7.0\\nCedarLoom/cedarloom#stable stays\\n',
+    'site/docs/index.mdx': 'run `/plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.7.0` and CedarLoom/skills#cedarloom-skills--v0.6.10 stays\\n',
+    'cli/test/cli.test.mts': "add CedarLoom/skills#cedarloom-skills--v0.7.0\nconstraint: '~0.7.0'\nbut ~0.5.0 and 10.6.12 stay\n",
   });
   assert.equal(constraintOf('0.12.3'), '~0.12.0');
   // The pin it wrote moves on to the next minor, and to a patch of its minor, as well.
   const files = (path) => changed[path];
   const minor = plan(files, { version: '0.7.0', constraint: '~0.7.0' }, '0.8.0', NEXT);
-  assert.equal(minor['cli/test/cli.test.mjs'], "add CedarLoom/skills#v0.8.0\nconstraint: '~0.8.0'\nbut ~0.5.0 and 10.6.12 stay\n");
+  assert.equal(minor['cli/test/cli.test.mts'], "add CedarLoom/skills#cedarloom-skills--v0.8.0\nconstraint: '~0.8.0'\nbut ~0.5.0 and 10.6.12 stay\n");
   assert.equal(minor['pnpm-lock.yaml'].includes("'@axe-core/playwright':\n        specifier: 0.6.1"), true);
-  assert.equal(plan(files, { version: '0.7.0', constraint: '~0.7.0' }, '0.7.1', NEXT)['cli/test/cli.test.mjs'], "add CedarLoom/skills#v0.7.1\nconstraint: '~0.7.0'\nbut ~0.5.0 and 10.6.12 stay\n");
+  assert.equal(plan(files, { version: '0.7.0', constraint: '~0.7.0' }, '0.7.1', NEXT)['cli/test/cli.test.mts'], "add CedarLoom/skills#cedarloom-skills--v0.7.1\nconstraint: '~0.7.0'\nbut ~0.5.0 and 10.6.12 stay\n");
 });
 
 test('skills pin: a pin file in another shape fails the plan, naming the file', () => {
@@ -71,4 +71,11 @@ test('skills pin: a release npm lacks is asked for again until the wait runs out
   const pause = async () => {};
   assert.equal(await awaited(async () => answers.shift(), 15, pause), RELEASE);
   assert.equal(await awaited(async () => null, 15, pause), null);
+});
+
+test('skills pin: a release on npm is no release until the skills repository has its built tag', async () => {
+  const pin = { repo: 'CedarLoom/skills', bundle: 'cedarloom-skills' };
+  const tags = (...args) => (args.at(-1) === 'refs/tags/cedarloom-skills--v0.7.0' ? 'aff0\trefs/tags/cedarloom-skills--v0.7.0\n' : '');
+  assert.equal(await builtRelease(pin, '0.7.0', tags, async () => RELEASE), RELEASE);
+  assert.equal(await builtRelease(pin, '0.7.1', tags, async () => RELEASE), null);
 });

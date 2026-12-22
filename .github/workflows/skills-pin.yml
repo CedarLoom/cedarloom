@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     # The release App's private key is a secret of this environment, which only main may deploy to.
     environment: release
-    # The plan waits up to 15 minutes for npm.
+    # The plan waits up to 15 minutes for the release.
     timeout-minutes: 25
     permissions:
       contents: read
@@ -53,7 +53,7 @@ jobs:
           set -euo pipefail
           args=(plan --wait 15 --out "$RUNNER_TEMP/pin.json")
           if [ -n "$VERSION" ]; then args+=(--version "$VERSION"); fi
-          # A release still missing on npm after the wait fails the run: nothing was pinned.
+          # A release still missing on npm or without its built tag after the wait fails the run: nothing was pinned.
           node .github/scripts/skills-pin.mjs "${args[@]}"
           if [ -f "$RUNNER_TEMP/pin.json" ] && ! git diff --quiet; then
             echo "changed=true" >> "$GITHUB_OUTPUT"

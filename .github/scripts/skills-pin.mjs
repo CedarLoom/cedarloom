@@ -4,8 +4,8 @@
 //        node .github/scripts/skills-pin.mjs check <base sha> <head sha>
 // plan: the release (the latest one outside the pin, else --version, which must be above the pin) as the files it changes, printed
 // with --dry-run, else written to the working tree, and to --out as JSON ({ version, additions: [{ path, contents }] }, base64
-// contents) for a commit. It exits 0 and writes no file when the pin takes the latest release, and 3 while the release is not on npm,
-// after asking it again for --wait minutes.
+// contents) for a commit. It exits 0 and writes no file when the pin takes the latest release, and 3 while the release is not on npm
+// or the skills repository lacks its built tag, after asking again for --wait minutes.
 // check: exit 1 unless the pull request from <base> to <head> (commit SHAs, the head read on GitHub with GH_TOKEN) moves the pin up
 // and changes the pin files alone, each to what `plan` writes, and the base changed no pin file since; 2 when it cannot tell (npm,
 // GitHub or git did not answer).
@@ -42,9 +42,9 @@ const FILES = (old, next, release) => [
   rule('pnpm-lock.yaml', new RegExp(`('@cedarloom/skills@)${escaped(old.version)}(':\\n\\s+resolution: \\{integrity: )[^}]+\\}\\n(\\s+)engines: \\{[^}]*\\}`), (m) => `${m[1]}${next.version}${m[2]}${release.integrity}}\n${m[3]}engines: {node: '${release.node}'}`),
   rule('pnpm-lock.yaml', new RegExp(`('@cedarloom/skills@)${escaped(old.version)}(': \\{\\})`), (m) => `${m[1]}${next.version}${m[2]}`),
   // The install commands of the docs name the skills tag of the pin, so a new install never takes a release the plugin refuses.
-  ...['README.md', 'site/docs/index.mdx'].map((path) => rule(path, new RegExp(`(CedarLoom/skills(?:#|@|/tree/)v)${escaped(old.version)}(?![\\d])`, 'g'), (m) => `${m[1]}${next.version}`)),
-  rule('cli/test/cli.test.mjs', new RegExp(`~${escaped(old.constraint.slice(1))}(?![\\d])`, 'g'), () => next.constraint),
-  rule('cli/test/cli.test.mjs', new RegExp(at(old.version), 'g'), () => next.version),
+  ...['README.md', 'site/docs/index.mdx'].map((path) => rule(path, new RegExp(`(CedarLoom/skills(?:#|@|/tree/)cedarloom-skills--v)${escaped(old.version)}(?![\\d])`, 'g'), (m) => `${m[1]}${next.version}`)),
+  rule('cli/test/cli.test.mts', new RegExp(`~${escaped(old.constraint.slice(1))}(?![\\d])`, 'g'), () => next.constraint),
+  rule('cli/test/cli.test.mts', new RegExp(at(old.version), 'g'), () => next.version),
 ];
 
 /** The files `old` (the pin as it stands) takes to `version`, as { path: contents }, from read(path). release: npm's { integrity, node } for it. */
@@ -94,6 +94,12 @@ async function releaseOf(pin, version) {
   if (engines.length !== 1 || engines[0][0] !== 'node' || /'/.test(engines[0][1])) throw new Error(`${pin.package}@${version} has engines other than one node range: move its pin by hand with pnpm install`);
   if (Object.keys({ ...meta.dependencies, ...meta.optionalDependencies, ...meta.peerDependencies }).length > 0) throw new Error(`${pin.package}@${version} has dependencies: move its pin by hand with pnpm install`);
   return { integrity, node: engines[0][1] };
+}
+
+/** npm's release of version once the skills repository also holds its built tag, which the pin's install commands name; else null. */
+export async function builtRelease(pin, version, listTags = git, lookup = releaseOf) {
+  const tag = `refs/tags/${pin.bundle}--v${version}`;
+  return listTags('ls-remote', '--tags', '--refs', `https://github.com/${pin.repo}.git`, tag) === '' ? null : lookup(pin, version);
 }
 
 /** What lookup() gives, asked again every 30 seconds while it gives null, for `minutes`; null when they run out. */
@@ -158,9 +164,9 @@ async function planCommand(args) {
     }
   }
   above(pin, target);
-  const release = await awaited(() => releaseOf(pin, target), wait);
+  const release = await awaited(() => builtRelease(pin, target), wait);
   if (release === null) {
-    console.log(`${pin.package}@${target} is not on npm yet`);
+    console.log(`${pin.package}@${target} is not on npm, or ${pin.repo} has no tag ${pin.bundle}--v${target}, yet`);
     return 3;
   }
   const changes = plan((path) => readFileSync(join(root, path), 'utf8'), pin, target, release);

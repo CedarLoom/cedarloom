@@ -39,7 +39,7 @@ for (const name of marketplace ? marketplace.plugins.map((p) => p.name) : Object
       return out.stdout;
     };
     try {
-      claude('marketplace', 'add', `${skillsPin.repo}#v${skillsPin.version}`);
+      claude('marketplace', 'add', `${skillsPin.repo}#${skillsPin.bundle}--v${skillsPin.version}`);
       claude('marketplace', 'add', root);
       claude('install', `${name}@${marketplace.name}`);
       // The array starts on its own line; a notice a fresh config prints first stays out of the parse.
