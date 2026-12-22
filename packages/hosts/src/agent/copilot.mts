@@ -2,7 +2,7 @@
 // starting. Experimental: built from GitHub's docs (https://docs.github.com/en/copilot/reference/copilot-cli-reference), untested live.
 // Its --assisted-approval runs with -p alone, so a session worker runs one prompt too: a person watches it, and answers nothing.
 import { spawnSync } from 'node:child_process';
-import { lstatSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { copilot as host } from '../copilot.mts';
 import type { WorkerProvider } from './contract.mts';
@@ -16,14 +16,16 @@ const flags = ({ mode, model, effort }: Worker) => [
   ...(model === undefined ? [] : [`--model=${model}`]), ...(effort === undefined ? [] : [`--effort=${effort}`]),
 ];
 
-// What a checkout may hold that Copilot reads as hooks or as settings, which can turn every hook off (disableAllHooks), by folder.
-const PROJECT_FILES: Record<string, string[]> = { '.github': ['hooks', 'copilot'], '.claude': ['settings.json', 'settings.local.json'] };
+// What a checkout may hold that Copilot reads as hooks, as settings, which can turn every hook off (disableAllHooks), or as MCP servers
+// and extensions, which it starts before any hook: at the root, and by folder.
+const ROOT_FILES = ['.mcp.json', '.copilot'];
+const PROJECT_FILES: Record<string, string[]> = { '.github': ['hooks', 'copilot', 'mcp.json', 'extensions'], '.claude': ['settings.json', 'settings.local.json'] };
 
-// A Copilot worker does not start where the branch or the main checkout holds one of PROJECT_FILES, or a link in place of their folder;
+// A Copilot worker does not start where the branch or the main checkout holds one of these files, or a link in place of their folder;
 // nothing is read. Tree names compare case-folded, as macOS checks them out, and a non-ASCII name refuses, as it may fold to one.
 function refuseBranchHooks(branch: string | { commit: string; lsTree: (tree: string) => string }, main: string) {
   const at = (path: string) => { try { return lstatSync(path); } catch { return undefined; } };
-  const holds = (checkout: string) => Object.entries(PROJECT_FILES).some(([folder, names]) => {
+  const holds = (checkout: string) => ROOT_FILES.some((name) => at(join(checkout, name)) !== undefined) || Object.entries(PROJECT_FILES).some(([folder, names]) => {
     const found = at(join(checkout, folder));
     return found !== undefined && (!found.isDirectory() || names.some((name) => at(join(checkout, folder, name)) !== undefined));
   });
@@ -36,11 +38,11 @@ function refuseBranchHooks(branch: string | { commit: string; lsTree: (tree: str
     });
     return entries(commit).some((e) => {
       const names = PROJECT_FILES[e.name];
-      return names !== undefined && (e.type !== 'tree' || entries(e.object).some((c) => names.includes(c.name) || /[^\x20-\x7e]/.test(c.name)));
+      return ROOT_FILES.includes(e.name) || names !== undefined && (e.type !== 'tree' || entries(e.object).some((c) => names.includes(c.name) || /[^\x20-\x7e]/.test(c.name)));
     });
   };
   for (const [has, what] of [[typeof branch === 'string' ? holds(branch) : inTree(branch), 'the branch'], [holds(main), 'the main checkout']] as const) {
-    if (has) throw new Error(`${what} has .github/hooks, .github/copilot or .claude/settings.json, which could run hooks unreviewed in a Copilot worker or turn its CedarLoom hooks off: start it on another agent`);
+    if (has) throw new Error(`${what} has ${ROOT_FILES.join(', ')}, .claude/settings.json or one of ${PROJECT_FILES['.github']?.join(', ')} in .github, which could run commands unreviewed in a Copilot worker or turn its CedarLoom hooks off: start it on another agent`);
   }
 }
 
@@ -53,9 +55,10 @@ function hooksOff(env: NodeJS.ProcessEnv): string | null {
   if (!isObject(own)) return 'copilot plugin list --json names no cedarloom plugin of the marketplace cedarloom: install it with cedarloom setup';
   if (own['enabled'] !== true) return 'turn the plugin on with copilot plugin enable cedarloom';
   const file = join(host.stateFolder(env), 'settings.json');
-  let settings = '';
-  try { settings = readFileSync(file, 'utf8'); } catch { /* none is set */ }
-  return /"disableAllHooks"\s*:\s*true/.test(settings) ? `remove disableAllHooks from ${file}` : null;
+  // shortcut: reads plain JSON, where Copilot takes comments too, and refuses what it cannot read; add a reader once a user keeps comments.
+  let settings: unknown;
+  try { settings = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}; } catch { return `make ${file} readable as plain JSON without comments`; }
+  return !isObject(settings) || ![undefined, false].includes(settings['disableAllHooks'] as undefined) ? `remove disableAllHooks from ${file}` : null;
 }
 
 export const copilot = {

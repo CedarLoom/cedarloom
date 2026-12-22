@@ -160,7 +160,7 @@ After each `git pull`, run `install.mjs` again to refresh the agents. You load a
 
 ### GitHub Copilot CLI
 
-Copilot CLI 1.0.70 or later installs its own build of the plugin. Support is experimental: it is built from GitHub's documentation and untested in a live session ([GitHub Copilot CLI](docs/plugins/copilot.md)).
+Copilot CLI 1.0.119 or later installs its own build of the plugin. Support is experimental: it is built from GitHub's documentation and untested in a live session ([GitHub Copilot CLI](docs/plugins/copilot.md)).
 
 ```sh
 copilot plugin marketplace add CedarLoom/cedarloom#stable

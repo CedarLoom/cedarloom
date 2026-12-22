@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -17,7 +17,7 @@ test('copilot worker: no start where the branch or the main checkout holds hooks
   const clean = folder('.github/workflows/ci.yml', '.claude/skills/a/SKILL.md');
   copilot.refuseBranchHooks(clean, clean);
   copilot.refuseBranchHooks(commit({ root: [['tree', 'g', '.github'], ['tree', 'c', '.claude']], g: [['tree', 'w', 'workflows']], c: [['tree', 's', 'skills']] }), clean);
-  for (const file of ['.github/hooks/a.json', '.github/copilot/settings.json', '.claude/settings.json', '.claude/settings.local.json']) {
+  for (const file of ['.github/hooks/a.json', '.github/copilot/settings.json', '.claude/settings.json', '.claude/settings.local.json', '.mcp.json', '.github/mcp.json', '.github/extensions/a/index.js', '.copilot/mcp-config.json']) {
     assert.throws(() => copilot.refuseBranchHooks(folder(file), clean), /^Error: the branch has/, file);
     assert.throws(() => copilot.refuseBranchHooks(clean, folder(file)), /^Error: the main checkout has/, file);
   }
@@ -27,6 +27,23 @@ test('copilot worker: no start where the branch or the main checkout holds hooks
   // macOS checks the folder out under either case.
   assert.throws(() => copilot.refuseBranchHooks(commit({ root: [['tree', 'g', '.GitHub']], g: [['tree', 'h', 'Hooks']] }), clean), /the branch has/);
   assert.throws(() => copilot.refuseBranchHooks(commit({ root: [['blob', 'g', '.github']] }), clean), /the branch has/);
+  assert.throws(() => copilot.refuseBranchHooks(commit({ root: [['blob', 'm', '.mcp.json']] }), clean), /the branch has/);
+});
+
+test('copilot worker: no start where Copilot\'s settings turn the hooks off, or cannot be read', (t) => {
+  const home = folder('copilot'), { PATH, COPILOT_HOME } = process.env;
+  t.after(() => { process.env['PATH'] = PATH; if (COPILOT_HOME === undefined) delete process.env['COPILOT_HOME']; else process.env['COPILOT_HOME'] = COPILOT_HOME; });
+  writeFileSync(join(home, 'copilot'), `#!/bin/sh\necho '[{"name":"cedarloom","marketplace":"cedarloom","enabled":true}]'\n`);
+  chmodSync(join(home, 'copilot'), 0o755);
+  Object.assign(process.env, { PATH: `${home}:${PATH}`, COPILOT_HOME: home });
+  copilot.refuseHooksOff();
+  const settings = (text: string) => writeFileSync(join(home, 'settings.json'), text);
+  settings('{ "disableAllHooks": false }');
+  copilot.refuseHooksOff();
+  for (const text of ['{ "disableAllHooks": true }', '{ "disable\\u0041llHooks": true }', '{ "disableAllHooks": /* x */ true }', '[]']) {
+    settings(text);
+    assert.throws(() => copilot.refuseHooksOff(), /would run without the CedarLoom hooks/, text);
+  }
 });
 
 test('copilot worker: only the run\'s own usage-limit error counts as its limit', () => {
