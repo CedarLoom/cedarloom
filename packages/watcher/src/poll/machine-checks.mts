@@ -6,11 +6,12 @@ import { guardProblem } from '@cedarloom/guard/probe';
 import { notify } from '@cedarloom/providers/notify/registry';
 import { escaped, watcherEnv } from '@cedarloom/shared/child';
 import { requireProgram } from '@cedarloom/shared/lock';
-import { followUpThrottle, type HostConfig, type Machine } from '../capacity.mts';
-import { DIR, HOUR, type Job, live, loader, log, message, readJson, writeJson } from '../common.mts';
+import { DEFAULTS as HOST_DEFAULTS, endContainers, followUpThrottle, type HostConfig, idleJobs, type Machine, measureMachine } from '../capacity.mts';
+import { DIR, HOUR, type Job, live, loader, log, message, readJson, removals, writeJobs, writeJson } from '../common.mts';
 import { isTaken, wait, waitsOn } from '../ends.mts';
 import { ANSWERS, dockerReadings, type Incident, readings, step } from '../machine.mts';
 import { endWaits, provider } from '../starts.mts';
+import type { JobsPoll } from './jobs.mts';
 
 // How long a follow-up stays paused for machine pressure: it holds its memory while paused, so the readings may not recover without it.
 const PAUSE_LIMIT = 30 * 60_000;
@@ -121,4 +122,28 @@ export function guardFailures(now = Date.now()): string[] {
   }
   if (notices.length) writeJson(join(DIR, 'guard-noticed.json'), noticed);
   return notices;
+}
+
+// The polls in a row whose machine reading failed after which paused follow-ups resume (throttleFollowUps).
+const UNREAD_POLLS = 3;
+// Reads the machine, resumes or pauses follow-ups by it, and stops the containers of jobs that ended or idle.
+export function restContainers({ cfg, memory, jobs, dropped, running, waiting }: JobsPoll, unhandled: Job[]): ReturnType<typeof measureMachine> {
+  const host = measureMachine(DIR);
+  // One unreadable reading, as a vm_stat that fails under the pressure that paused follow-ups, resumes none: UNREAD_POLLS in a row do.
+  memory.unread = host.machine ? 0 : (memory.unread ?? 0) + 1;
+  if ((host.machine || memory.unread >= UNREAD_POLLS) && throttleFollowUps(jobs, running, host)) writeJobs(jobs);
+  // A job that ended this poll stops its containers, so the next workers get their memory; its cleanup removes them later. One whose
+  // job folder is gone may still run: its containers stay.
+  for (const job of unhandled.filter((j) => j.handled && j.worktree && !dropped.has(j))) {
+    const lines = removals({ ...endContainers(job.worktree as string, cfg.containerEngine), removed: [] });
+    if (lines.length) log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job} ended: ${lines.join('; ')}`);
+  }
+  // A job that has waited host.json's containers.idleMinutes, for an answer, its usage limit or set aside, stops its containers too.
+  const unrun = unhandled.filter((j) => !j.handled && j.worktree && !dropped.has(j));
+  for (const id of idleJobs(unrun.map((j) => ({ job: j.job, runs: !(waiting.has(live(j)) || j.limited || j.waitedOut) })), (memory.idle ??= new Map()), Date.now(), (host.config ?? HOST_DEFAULTS).containerIdleMinutes)) {
+    const job = unrun.find((j) => j.job === id) as Job;
+    const lines = removals({ ...endContainers(job.worktree as string, cfg.containerEngine), removed: [] });
+    if (lines.length) log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job} idle: ${lines.join('; ')}`);
+  }
+  return host;
 }
