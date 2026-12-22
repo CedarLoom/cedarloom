@@ -1,7 +1,7 @@
 // What the guard's judges of every forge share: the reading of a call's words and options, the owner's labels, which the guard and the
 // issue script set once per process (ownerLabels), the escapes of a path and a text, and the quick actions of a GitLab text.
 import { fold } from '@cedarloom/shared/fold';
-import { ownerOnlyLabel, riskLabel, type OwnerLabels } from './config.mts';
+import { ownerOnlyLabel, riskLabel, type OwnerLabels } from './settings-guard.mts';
 import { DISPATCH, FILLED, GL_REMOVAL, held, LABEL, MERGE, RELEASE } from './guard-names.mts';
 
 // The positional words of a gh call without its empty words, option values and options; its help flags; and its arguments
