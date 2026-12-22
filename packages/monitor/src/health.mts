@@ -18,7 +18,7 @@ import { releaseOf, type Pr } from '@cedarloom/watcher/watch';
 import { type Machine, readHost, readMachine } from '@cedarloom/watcher/capacity';
 import { readResources } from '@cedarloom/watcher/resources';
 import { continued, fold, hoursToMerge, median, read, rounds, tokensKnown, total } from '@cedarloom/watcher/tasks';
-import { type Task } from '@cedarloom/shared/task-record';
+import { endedInQueue, type Task } from '@cedarloom/shared/task-record';
 
 export type Health = { schema_version: 1; at: string; checks: Check[] };
 
@@ -113,13 +113,14 @@ export function health(src: Sources = defaults()): Health {
   guard('throughput', ['merges-per-day', 'ready-to-merge-hours', 'follow-up-rounds', 'failed-runs'], () => {
     if (week === null) throw new Error('no tasks');
     const merged = week.filter((t) => t.outcome === 'merged');
+    const started = week.some((t) => !endedInQueue(t));
     const hours = median(merged.flatMap((t) => hoursToMerge(t) ?? []));
     const roundsPerTask = merged.length ? merged.reduce((s, t) => s + rounds(t), 0) / merged.length : null;
     const jobs = week.flatMap((t) => t.jobs).filter((j) => !continued(j.outcome));
     const failed = jobs.filter((j) => j.outcome !== null && !['merged', 'closed', 'question'].includes(j.outcome));
     const share = jobs.length ? failed.length / jobs.length : null;
     return [
-      one('merges-per-day', 'throughput', week.length && !merged.length ? 'warn' : 'ok', round(merged.length / 7), '> 0 with work started', 'cedarloom tasks --since 7d'),
+      one('merges-per-day', 'throughput', started && !merged.length ? 'warn' : 'ok', round(merged.length / 7), '> 0 with work started', 'cedarloom tasks --since 7d'),
       one('ready-to-merge-hours', 'throughput', over(merged.length ? hours : null, LIMITS.readyToMergeHours), merged.length ? round(hours) : null, `${LIMITS.readyToMergeHours[0]} hours`, 'cedarloom tasks --since 7d'),
       one('follow-up-rounds', 'throughput', over(roundsPerTask, LIMITS.followUpRounds), roundsPerTask === null ? null : round(roundsPerTask), `${LIMITS.followUpRounds[0]} per merged task`, 'cedarloom tasks --since 7d'),
       one('failed-runs', 'throughput', over(share, LIMITS.failedShare), failed.length, `${LIMITS.failedShare[0] * 100}% of ${jobs.length} runs`, 'cedarloom tasks --since 7d'),

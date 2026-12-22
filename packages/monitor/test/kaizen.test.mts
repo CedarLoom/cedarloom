@@ -96,6 +96,12 @@ test('kaizen: reverted merge counts within 14 days of the merge, and one reverte
   assert.deepEqual([out.merges, out.reverts, out.revertRate], [4, 1, 0.25]);
 });
 
+test('kaizen: a task that ended in the queue counts as no ended task', () => {
+  const left = (event: string, at: string) => ({ event, at, repo: 'acme/widget', issue: 9, pr: null });
+  const out = measures([...build(1, 'claude', 'opus'), left('queued', '2026-11-01T08:00:00.000Z'), { ...left('dequeued', '2026-11-01T09:00:00.000Z'), state: 'closed' }]);
+  assert.deepEqual([out.runs.tasks, out.firstTryRate], [1, 1]);
+});
+
 test('kaizen: fixedAfterRate: the merged tasks a later change fixed within 14 days, over the merges', () => {
   const fixed = (issue: number, at: string) => ({ ...revert(issue, at), event: 'fixed-after' });
   const out = measures([...build(1, 'claude', 'opus'), ...build(2, 'claude', 'opus'), ...build(3, 'claude', 'opus'), ...build(4, 'claude', 'opus'),
