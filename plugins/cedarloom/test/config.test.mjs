@@ -1073,6 +1073,14 @@ test('config: a reviewer of skipped candidates alone leaves the reviewers, and a
   assert.deepEqual(errors.map((e) => e.slice(0, e.indexOf(': every candidate is skipped'))), [`${file}: models.review`, `${file}: repos["owner/repo"].flow.triggers.maintain.models`]);
 });
 
+test('config: a project config is not left as the only reviewer, and its deeply nested unknown key loads as an ignored one', () => {
+  const COLAB = candidate('opencode', 'colab/Qwen/Qwen3.8-27B-FP8');
+  const deep = JSON.parse(`${'['.repeat(5000)}${']'.repeat(5000)}`);
+  const { models, ignored } = resolveConfig({ ...setup({ user: { models: { review: { routine: [[COLAB]] } } }, project: { models: { review: [[candidate('claude', 'haiku', 'medium')]], x: deep } } }), repo: 'owner/repo' });
+  assert.deepEqual([models.levels.review.routine, models.levels.review.critical.length > 0], [[], true]);
+  assert.deepEqual(ignored, ['models.x']);
+});
+
 test('config: modelServers maps an OpenCode provider id to an extension\'s model server, in the user config only', () => {
   assert.deepEqual(resolveConfig({ ...setup({ user: { modelServers: { gpu: 'gpu-ext/vllm' } } }), repo: 'owner/repo' }).modelServers, { gpu: 'gpu-ext/vllm' });
   for (const [files, message] of [

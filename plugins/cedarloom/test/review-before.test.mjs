@@ -23,7 +23,7 @@ console.log(JSON.stringify(process.argv[2] === 'pass' ? { pass: true, text: 'fil
 
 // A repository with one commit on a branch past main and a user config with the given review.before steps; runs review.mts before main
 // with a brief at risk.
-function before(steps, risk) {
+function before(steps, risk, models = {}) {
   const repo = mkdtempSync(join(root, 'repo-'));
   const git = initRepo(repo);
   git('checkout', '-qb', 'feature');
@@ -31,7 +31,7 @@ function before(steps, risk) {
   git('commit', '-qam', 'change');
   const home = mkdtempSync(join(root, 'home-'));
   mkdirSync(join(home, 'cedarloom'));
-  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ flow: { points: { review: { before: steps } } } }));
+  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ models, flow: { points: { review: { before: steps } } } }));
   const bin = mkdtempSync(join(root, 'bin-'));
   writeFileSync(join(bin, 'ctx-step'), STEP, { mode: 0o755 });
   const brief = join(home, 'brief.md');
@@ -67,4 +67,10 @@ test('review before: a failing step leaves the brief to the reviewers at routine
   const critical = before([{ run: ['ctx-step', 'fail'] }, { run: ['ctx-step', 'pass'] }], 'critical');
   assert.equal(critical.status, 2, critical.stdout);
   assert.doesNotMatch(critical.stdout, /^brief:/m);
+});
+
+test('review before: models.review whose every candidate the loader skipped stops the review before it starts', () => {
+  const { status, stdout, stderr } = before([], 'routine', { review: [[{ agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' }]] });
+  assert.equal(status, 2, stdout);
+  assert.match(stderr, /models\.review names no reviewer of routine work/);
 });

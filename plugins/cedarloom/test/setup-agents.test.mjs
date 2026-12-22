@@ -54,8 +54,9 @@ test('setup agents: an OpenCode row with its version, and no roles proposed on i
 
 test('setup agents: a role whose every candidate the loader skipped stays out of the keys to write', () => {
   const home = mkdtempSync(join(tmpdir(), 'setup-agents-')), bin = mkdtempSync(join(tmpdir(), 'setup-agents-'));
+  const skipped = { agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' };
   mkdirSync(join(home, 'cedarloom'));
-  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ models: { judge: [{ agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' }] } }));
+  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ models: { judge: [skipped], build: [skipped, { ...claude('opus', 'high'), size: 'S', bench: 'b' }] } }));
   const out = spawnSync(process.execPath, [fileURLToPath(new URL('../skills/setup/scripts/agents.mts', import.meta.url)), 'claude'], { env: { ...process.env, PATH: bin, XDG_CONFIG_HOME: home }, encoding: 'utf8' });
   assert.equal(out.status, 0, out.stderr);
   assert.match(out.stdout, /balanced: unchanged/);

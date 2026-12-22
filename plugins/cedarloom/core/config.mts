@@ -1910,7 +1910,8 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const user = userFound?.settings ?? {};
   const modelServers = Object.fromEntries(entries((user['modelServers'] as Record<string, string> | undefined) ?? {})) as Record<string, string>;
   const skipped = skippedNotice(userFound?.path ?? '', skippedIn(user, modelServers));
-  const found = read.map((layer) => ({ ...layer, models: served(layer.models, layer.at, modelServers) }));
+  // The project config names Claude candidates only, so it has none to skip, and its unknown keys, any text, are not walked.
+  const found = read.map((layer) => (layer.layer === 'project' ? layer : { ...layer, models: served(layer.models, layer.at, modelServers) }));
   const agents = (user['agents'] as Agent[] | undefined) ?? ['claude'];
   const grades = gradeTable(found[0]?.settings['grades'] as Grades, user['grades']);
   // A checked grade or candidate list as resolved: a grade names its rows on each agent; a reviewer's candidate gets its agent's run line;
@@ -2066,16 +2067,21 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const files: Resolved['files'] = {};
   for (const { layer, path, at } of found) files[layer] = layer === 'owner' || layer === 'local' ? `${path} ${at.replace(/\.models$/, '')}` : path;
   // A checked list names a candidate, so an empty one lost them all to served(): its own work holds, as no default model steps in, and
-  // a reviewer without one leaves the reviewers, as it would review on the agent's default model.
+  // a reviewer without one leaves the reviewers, as it would review on the agent's default model. Where only the project config's reviewers
+  // are left, none is: a repository adds reviewers to the owner's and never reviews alone.
   const holds = 'every candidate is skipped, so CedarLoom starts no work on this list until it names another model';
+  const holdsUnsized = 'every candidate without a size is skipped, so CedarLoom starts only work of the sizes this list still names';
   const isEmpty = (r: Reviewer) => 'candidates' in r && !r.candidates.length;
   const roles: [string, Reviewer][] = [
     ...(['build', 'review', 'verify'] as const).flatMap((role) => RISKS.flatMap((risk) => [models.levels![role][risk]].flat().map((r): [string, Reviewer] => [`${role}${r.byRisk ? `.${risk}` : ''}`, r]))),
     ...LIST_ROLES.filter((r) => r !== 'build').map((r): [string, Reviewer] => [r, models[r]!]),
   ];
-  const emptied = [...new Set(roles.flatMap(([key, r]) => (isEmpty(r) ? [`${files[r.layer]}: models.${key}: ${holds}`] : [])))];
-  for (const risk of RISKS) reviewLevels[risk] = reviewLevels[risk].filter((r) => !isEmpty(r));
-  const merges =found.flatMap(({ layer, settings }) => (typeof settings['merge'] === 'boolean' ? [{ layer, on: settings['merge'] }] : []));
+  const emptied = [...new Set(roles.flatMap(([key, r]) => (isEmpty(r) ? [`${files[r.layer]}: models.${key}: ${'sized' in r && r.sized?.length ? holdsUnsized : holds}`] : [])))];
+  for (const risk of RISKS) {
+    const left = reviewLevels[risk].filter((r) => !isEmpty(r));
+    reviewLevels[risk] = left.length < reviewLevels[risk].length && left.every((r) => r.layer === 'project') ? [] : left;
+  }
+  const merges = found.flatMap(({ layer, settings }) => (typeof settings['merge'] === 'boolean' ? [{ layer, on: settings['merge'] }] : []));
   const merge = merges.some(({ layer, on }) => on && layer !== 'project') && merges.every(({ on }) => on);
   // The watcher's switches and values, field by field over the layers.
   const valueAt = (settings: Record<string, unknown>, keys: string[]) => keys.reduce<unknown>((o, k) => (isObject(o) ? o[k] : undefined), settings);
