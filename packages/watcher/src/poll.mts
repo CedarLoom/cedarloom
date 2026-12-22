@@ -16,6 +16,10 @@ import type { Pr } from './records/pull-request.mts';
 import { pruneRecords } from './review-record.mts';
 import { ALERT_POLL } from './select/alert-runs.mts';
 
+export { merge, mergeBase, mergedAtNever } from './merge/land.mts';
+export { closeLine } from './records/closed.mts';
+export { cappedRun } from './starts/follow-up.mts';
+
 // The experimental provider lines this watcher process logged, once each: a repository and its experimental providers.
 const experimentalLogged = new Set<string>();
 // Reads repo and queues each start it finds (queue), which startAll starts once every repository is read.
