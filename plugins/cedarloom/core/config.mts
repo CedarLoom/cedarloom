@@ -97,7 +97,7 @@ export type LabelRole = keyof typeof LABELS;
 export type Labels = Record<LabelRole, string>;
 const LABEL_ROLES = Object.keys(LABELS) as LabelRole[];
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
-const REPO_SETTINGS = ['features', 'mode', 'merge', 'reviewSpecs', 'decisions', 'sensitivePaths', 'generated', 'ownerPaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'stacks', 'daysKept', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'labels', 'flow', 'gate'];
+const REPO_SETTINGS = ['features', 'mode', 'merge', 'reviewSpecs', 'reviewFindings', 'decisions', 'sensitivePaths', 'generated', 'ownerPaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'stacks', 'daysKept', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'labels', 'flow', 'gate'];
 // workerPermissionMode, workers, session, sandbox, sandboxDomains, sandboxNetwork and terminalCommand are user-only: a project config must
 // not raise what a worker may do, take it out of its sandbox, open its network or name a command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
@@ -109,8 +109,8 @@ const USER_ONLY = ['agents', 'accounts', 'grades', 'pluginAgent', 'usage', 'caps
 // guard lets a session dispatch: a project config, which any merged pull request can change, may set none of them. Of scoring, it
 // sets only scorers: sample decides how much of this machine's usage the judge spends. bench sets what a bench run spends, as
 // features.bench does. providers picks the host the watcher merges on and the tracker whose labels it trusts, and labels the names
-// the guard and the watcher trust as the owner's.
-const NOT_PROJECT = [...USER_ONLY, 'daysKept', 'mode', 'dispatchWorkflows', 'bench', 'providers', 'labels', 'rules'];
+// the guard and the watcher trust as the owner's. reviewFindings decides whether the details of a security finding are published.
+const NOT_PROJECT = [...USER_ONLY, 'daysKept', 'mode', 'reviewFindings', 'dispatchWorkflows', 'bench', 'providers', 'labels', 'rules'];
 // The features each hook (scores: the usage scan and the task score; judge: the rubric scorers of score.mts; bench: bench.mts;
 // kaizen: the kaizen skill's improvement step) checks first, with their defaults and whether they call a model, as config show's
 // featureDetails gives them; parts: the sub switches of what the watcher starts by itself with the feature on, each off by default
@@ -144,6 +144,9 @@ const MONITOR = { scripts: true, mishaps: false, analyze: false, context: true, 
 const UNUSED_FENCE_DAYS = 30;
 // How a session starts: here (the user answers its questions) or away.
 const MODES = ['here', 'away'];
+// How the watcher posts the findings of its review follow-ups: in full, or as a summary that leaves out the details of security findings.
+const REVIEW_FINDINGS = ['full', 'summary'] as const;
+export type ReviewFindings = (typeof REVIEW_FINDINGS)[number];
 // Where opt-in decision records are written: off (default) or repo (docs/decisions/).
 const DECISION_TARGETS = ['off', 'repo'] as const;
 export type DecisionTarget = (typeof DECISION_TARGETS)[number];
@@ -300,6 +303,8 @@ type Resolved = {
   mode: string;
   merge: boolean;
   reviewSpecs: string;
+  // null where no layer sets it: summary on a public repository, full on a private one.
+  reviewFindings: ReviewFindings | null;
   // Opt-in decision records: target "off" (default) or "repo" (docs/decisions/).
   decisions: { target: DecisionTarget };
   sensitivePaths: string[];
@@ -864,6 +869,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   if (section['mode'] !== undefined && !MODES.includes(section['mode'] as string)) found.push(`${prefix}mode: must be one of ${MODES.join(', ')}`);
   if (section['merge'] !== undefined && typeof section['merge'] !== 'boolean') found.push(`${prefix}merge: must be true or false`);
   if (section['reviewSpecs'] !== undefined && (typeof section['reviewSpecs'] !== 'string' || !PATH.test(section['reviewSpecs']))) found.push(`${prefix}reviewSpecs: expected a repository-relative folder`);
+  if (section['reviewFindings'] !== undefined) found.push(...oneOf(section['reviewFindings'], REVIEW_FINDINGS, `${prefix}reviewFindings`));
   const decisions = section['decisions'];
   if (decisions !== undefined) {
     const bad = unknownKeys(decisions, `${prefix}decisions`, ['target'], ignored);
@@ -2292,6 +2298,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     mode,
     merge,
     reviewSpecs: lastOf(found, ['reviewSpecs'], ''),
+    reviewFindings: lastOf<ReviewFindings | null>(found, ['reviewFindings'], null),
     decisions: { target: lastOf<DecisionTarget>(found, ['decisions', 'target'], 'off') },
     sensitivePaths,
     ownerPaths,
@@ -2788,6 +2795,7 @@ function main() {
   console.log(`mode: ${result.mode}`);
   console.log(`merge: ${result.merge ? 'on' : 'off'}`);
   console.log(`decisions: target ${result.decisions.target}`);
+  console.log(`reviewFindings: ${result.reviewFindings ?? 'summary on a public repository, full on a private one'}`);
   console.log(`sensitivePaths, besides the built-in list: ${list(result.sensitivePaths)}`);
   for (const kind of OWNER_KIND_NAMES) console.log(`ownerPaths.${kind}: allow ${list(result.ownerPaths[kind].allow)}; block ${list(result.ownerPaths[kind].block)}`);
   console.log(`generated, besides the built-in list: ${list(result.generated)}`);
@@ -2897,6 +2905,7 @@ const EFFECTS: Record<string, Effect[]> = {
   levels: ['security', 'merging'],
   actions: ['security', 'merging'],
   dispatchWorkflows: ['security'],
+  reviewFindings: ['security'],
   providers: ['security', 'merging'],
   labels: ['security'],
   extensions: ['security'],
@@ -2918,7 +2927,7 @@ const EFFECTS: Record<string, Effect[]> = {
 // what steers its sessions; EFFECTS's keys but models, monitor, rules (a rules file only adds instructions) and the flows a session picks. The guard refuses a session's cedarloom
 // config set of one, or of a key above one, in the user, owner and local scopes (hooks/guard/guard-core.mts); a project config, a file
 // the owner merges unless actions.trustPaths passes it (core/owner-paths.mts), may change them only through a pull request. The watcher notes each change.
-export const OWNER_SETTINGS = ['needsHuman', 'levels', 'actions', 'merge', 'mergeHours', 'trustedAuthors', 'reviewBots', 'resumeOnReply', 'stacks', 'sensitivePaths', 'generated', 'ownerPaths', 'dispatchWorkflows', 'labels', 'providers', 'agents', 'session', 'extensions', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'workers', 'notify', 'caps', 'usage', 'watch', 'features.guard', 'features.rules', 'features.kaizen', 'flow.gates', 'flow.points'];
+export const OWNER_SETTINGS = ['needsHuman', 'levels', 'actions', 'merge', 'mergeHours', 'trustedAuthors', 'reviewBots', 'resumeOnReply', 'stacks', 'sensitivePaths', 'generated', 'ownerPaths', 'dispatchWorkflows', 'reviewFindings', 'labels', 'providers', 'agents', 'session', 'extensions', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'workers', 'notify', 'caps', 'usage', 'watch', 'features.guard', 'features.rules', 'features.kaizen', 'flow.gates', 'flow.points'];
 const OWNER_PATHS = OWNER_SETTINGS.map((s) => s.split('.'));
 // A path below a repos or owners entry, from its first repository-level key: a repository name may hold dots.
 function settingPath(path: string[]): string[] {
@@ -3016,6 +3025,7 @@ export function configSchema(): Schema {
     mode: { enum: [...MODES], default: d.mode, description: 'How a session starts: here (you answer its questions) or away.' },
     merge: bool('true lets the watcher merge where no layer turns it off.', d.merge),
     reviewSpecs: pattern(PATH, 'Folder of intended behavior specs for review.'),
+    reviewFindings: { enum: [...REVIEW_FINDINGS], description: 'How the watcher posts the findings of its review follow-ups: "full", or "summary", which leaves out the details of security findings. Unset: summary on a public repository, full on a private one.' },
     decisions: fields({
       target: { enum: [...DECISION_TARGETS], default: d.decisions.target, description: 'Where flow runs write numbered decision records: "off" (default) or "repo" (docs/decisions/).' },
     }, 'Opt-in decision records for spec steps, critical runs and issue groups.'),

@@ -130,6 +130,7 @@ The worker writes `.cedarloom/result.json` in its worktree before it ends. The b
 | `rerun` | string or null | the cause outside the code that the build worker of a red default branch's fix flow run gives in place of a pull request; its step fails, and the watcher reruns the commit's failed runs once ([Red default branch](../watcher/follow-ups.md#red-default-branch)) |
 | `selectedIndex` | whole number from 0, or null | the target a flow run's pick merge worker picks, by its index ([Flow runs](../watcher/index.md#flow-runs)) |
 | `filed` | list of 1 to 10 issue numbers, or absent | the issues of the run's repository a flow step's worker filed or edited, as the Shape flow's file step names them; a chain's next run starts on each the watcher verified ([Flow chains](../workflow.md#flow-chains)) |
+| `findings` | list | the findings a [review follow-up](../watcher/follow-ups.md#follow-ups) took, which the watcher reads from the file itself and posts |
 | `drafts` | list | the issue drafts of the watcher's [weekly analysis](../monitor.md#weekly-analysis), and the plan items of a [maintain run](../watcher/scheduled.md#maintain-and-backlog-runs)'s step; `status` gives it only where the file holds it |
 
 Other fields are ignored. A result file that is not a JSON object, a field of another type, an invalid `question`, or a `pr` that names no pull request of that repository makes the status `failed` with the parse error as `reason`. `status` reads `origin` when it checks `pr`, and a worker can change it, so the check holds for an honest worker only.

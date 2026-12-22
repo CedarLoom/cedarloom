@@ -34,6 +34,7 @@ import type { BotThread, Event, RoundGate } from '../shared/task-record.mts';
 import { pollPlans } from './plan.mts';
 import { brief, isOwnAuthor, mergeable, withoutBots, movedReviews, reviewAfterOf, reviewBrief, reviewLine, riskClass, sensitiveFiles, type OwnerLists, TOOK, conflictedFiles, mergeConflicts, generatedOnly, moreOf, namedHead, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, PAUSED, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun, type Release, releaseCause, releaseOf, releasePasses, labelsAddedBy } from './watch.mts';
 import { keptBranchRules } from './branch-rules.mts';
+import { handedOver, inFull, pruneRecords, publish, recorded, type Finding } from './review-record.mts';
 import { ALERTS, askOf, branchKey, edited, headChecks, own, homeOf, UNSETTLED, noTried, noTriesOf, restarted, restartsOf, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, key, labelsOf, log, message, namesOf, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, syncCancelled, task, TASKS, trackerOf, VERSION, writeJobs, writeJson } from './common.mts';
 import { type AnyCandidate } from './model-servers.mts';
 import { admitted, ended, endWaits, kindOf, markStopped, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
@@ -303,6 +304,29 @@ const flowRunsOf = (poll: Poll, repo: string, pr: { number: number; headRefName:
   const runs = runsOf(poll).filter((r) => isFlowRun(r.runId) && sameRepo(r.repo, repo) && (r.pr === pr.number || (r.pr === null && r.status === 'open' && !pr.isCrossRepository && r.branch === pr.headRefName))).sort((a, b) => (a.startedAt ?? '').localeCompare(b.startedAt ?? ''));
   return Object.assign(runs, { critical: runs.some((r) => r.risk === 'critical') });
 };
+// Which of files are sensitive on repo (sensitiveFiles), by the links of the base's tip, read at the first call: every one without them.
+function sensitiveOn(repo: string, tip: () => string, cfg: Config): (files: string[]) => string[] {
+  let links: ReturnType<typeof baseLinks> | undefined;
+  return (files) => { links ??= baseLinks(repo, tip()); return typeof links === 'string' ? files : sensitiveFiles(files, [...cfg.sensitivePaths, ...blockedPaths(cfg.ownerPaths)], links); };
+}
+// Records and posts the findings the newest review follow-up of pr handed over at its end (review-record.mts), once. A result file that
+// cannot be read posts nothing: the review counts as one without findings (decide).
+function postFindings(repo: string, pr: Pr, cfg: Config, poll: Poll) {
+  const at = `${repo}#${pr.number}`;
+  const job = poll.jobs.findLast((j) => sameRepo(j.repo, repo) && j.pr === pr.number && j.review);
+  if (!job?.handled || job.stopped || !job.worktree || !job.head) return;
+  const review = { job: job.job, repo, pr: pr.number, head: job.head, worktree: job.worktree };
+  if (recorded(review)) return;
+  let findings: Finding[];
+  try { findings = handedOver(review.worktree); } catch (e) { return note(poll, `${at} findings`, `of review follow-up ${job.job} not posted: ${message(e)}`, 'warn'); }
+  if (!findings.length || takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName))) return;
+  let summary = cfg.reviewFindings === 'summary';
+  if (cfg.reviewFindings === null) try { summary = repositoryOf(repo).isPublic(repo); } catch (e) {
+    summary = true;
+    note(poll, `${at} findings`, `posted as on a public repository, its visibility was not read: ${message(e)}`, 'warn');
+  }
+  publish(review, findings, summary, sensitiveOn(repo, () => baseTipOf(repo, pr.baseRefName), cfg), (body) => comment(repo, pr.number, body));
+}
 // The review gate of pr at risk (decide's review), null where required, the class it needs a review at (reviewAfter), is null and no needs-human verdict holds: the standing of its head by
 // the verdicts the runs of its pull request recorded (a run without one: of its branch; a needs-human one the owner answered by removing the label counts as a pass, ownerCleared) under the gates of risk or a higher class
 // (core/verdict.mts), judged in the clone against the tip of its base. A head that moved since the list was read throws, and the pull
@@ -322,9 +346,7 @@ function reviewGate(repo: string, clone: () => string, pr: Pr, cfg: Config, poll
   if (head !== pr.headRefOid) throw new NextPoll(`review gate: the head moved to ${head}, judged on the next poll`);
   const base = tip(pr.baseRefName);
   const at = { headSha: head, baseSha: git('merge-base', head, base).trim() };
-  let links: [string, () => string][] | string | undefined;
-  // Without the base's links every moved file counts as sensitive.
-  const sensitive = (files: string[]) => { links ??= baseLinks(repo, base); return typeof links === 'string' ? files : sensitiveFiles(files, [...cfg.sensitivePaths, ...blockedPaths(cfg.ownerPaths)], links); };
+  const sensitive = sensitiveOn(repo, () => base, cfg);
   const found = standing(verdicts, { treeSha: git('rev-parse', `${head}^{tree}`).trim(), baseSha: at.baseSha }, required ? gate.review : 0, (v) => freshness(git, v, at, { recheckShare: cfg.flow.recheckShare, sensitive }));
   const ancestor = (commit: string) => { try { git('merge-base', '--is-ancestor', commit, head); return true; } catch { return false; } };
   return { standing: !found.valid && found.recheck && !ancestor(found.recheck.since) ? { ...found, recheck: null } : found, fixRounds: gate.fixRounds };
@@ -740,6 +762,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     return;
   }
   const { base, defaultHead, pushOnly, codeowners, providers, cfg } = read;
+  try { pruneRecords(repo, cfg.daysKept, (n) => !prs.some((pr) => pr.number === n) && repositoryOf(repo).pullRequest(repo, n).state !== 'OPEN'); } catch (e) { note(poll, `${repo} review records`, `not pruned: ${message(e)}`, 'warn'); }
   if (configRead) poll.configs.set(repo.toLowerCase(), cfg);
   poll.committed.set(repo.toLowerCase(), cfg.priority);
   // Only a config this poll read names the local layer's providers; without one, continueLimited reads them itself.
@@ -966,6 +989,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           else note(poll, `${at} review follow-up ${j.job}`, `not stopped: its session provider did not stop it, tried again next poll`, 'warn');
         } catch (e) { note(poll, `${at} review follow-up ${j.job}`, `not stopped: ${message(e)}`, 'warn'); }
       }
+      postFindings(repo, pr, cfg, poll);
       // A person's take holds the pull request until its handback (`handback`), as a worker would: cl:session stays too.
       const taken = prTaken(poll, repo, pr.number, pr.headRefName);
       const running = taken || poll.running.has(key(repo, pr.number)) || poll.running.has(branchKey(repo, pr.headRefName)) || aside !== undefined;
@@ -1156,7 +1180,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
               ownerLift(repo, pr.number, 'pull request');
               pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.needsHuman));
             }
-            if (!regenerating && resolvedRoom) startFollowUp(repo, clone(), pr, { ...f, signed: signs(pr.baseRefName), logs: failedLogs(withLogs(repo, runs)), facts: factsOf(cfg, resolvedRoom), redCi: cfg.flow.points.followUp.redCi, reviewAfter: reviewAfter() }, resolvedRoom, poll);
+            if (!regenerating && resolvedRoom) startFollowUp(repo, clone(), pr, { ...f, ...('review' in f && f.review ? { texts: inFull(repo, pr.number, f.texts) } : {}), signed: signs(pr.baseRefName), logs: failedLogs(withLogs(repo, runs)), facts: factsOf(cfg, resolvedRoom), redCi: cfg.flow.points.followUp.redCi, reviewAfter: reviewAfter() }, resolvedRoom, poll);
             poll.running.add(key(repo, pr.number));
             if (merges) poll.merging.add(repo.toLowerCase());
             note(poll, at, regenerating ? `conflict follow-up: regenerate job ${regenerating.job} started for ${regenerating.regenerate?.files.join(', ')}, no worker` : startedLine(f, conflicts));
@@ -1177,7 +1201,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           if (!room.fits) return hold(`wait: ${r.reason}, review follow-up held: ${room.line}`);
           // A start that fails still names the wait it leaves: the start order logs the error.
           let job: Job;
-          try { job = startWorker(clone(), reviewBrief({ repo, pr, risk, facts: factsOf(cfg, room), head: r.head, recheck: r.recheck, findings: r.findings }), { repo, pr: pr.number, followUp: true, review: true, branch: pr.headRefName, count: reviewLine(r), head: pr.headRefOid }, undefined, room, poll); } catch (e) { throw new Error(`wait: ${r.reason}, review follow-up not started: ${message(e)}`); }
+          try { job = startWorker(clone(), reviewBrief({ repo, pr, risk, facts: factsOf(cfg, room), head: r.head, recheck: r.recheck, findings: inFull(repo, pr.number, r.findings) }), { repo, pr: pr.number, followUp: true, review: true, branch: pr.headRefName, count: reviewLine(r), head: pr.headRefOid }, undefined, room, poll); } catch (e) { throw new Error(`wait: ${r.reason}, review follow-up not started: ${message(e)}`); }
           try { countJob(job, poll.jobs); } catch (e) { log(`${at}: review follow-up comment not posted yet: ${message(e)}`, 'warn'); }
           poll.running.add(key(repo, pr.number));
           note(poll, at, `wait: ${r.reason}, review follow-up started`);

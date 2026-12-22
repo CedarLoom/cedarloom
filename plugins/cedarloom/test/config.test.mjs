@@ -380,6 +380,13 @@ test('config: rules.extra in a repos section is that repository\'s local rules f
   assert.throws(() => resolveConfig(setup({ user: { repos: { 'owner/repo': { rules: { extra: 'repo-rules.md' } } } } })), /repos\["owner\/repo"\]\.rules\.extra: must be the absolute path of a rules file/);
 });
 
+test('config: reviewFindings comes from the user, owner or local config, unset null; the project config may not set it', () => {
+  assert.equal(resolveConfig(setup()).reviewFindings, null);
+  assert.equal(resolveConfig({ ...setup({ user: { reviewFindings: 'full', repos: { 'owner/repo': { reviewFindings: 'summary' } } } }), repo: 'owner/repo' }).reviewFindings, 'summary');
+  assert.throws(() => resolveConfig(setup({ project: { reviewFindings: 'full' } })), /cedarloom\.json: reviewFindings: set it in the user or local config/);
+  assert.throws(() => resolveConfig(setup({ user: { reviewFindings: 'none' } })), /reviewFindings: must be one of full, summary/);
+});
+
 test('config: dispatchWorkflows adds up over the user and local config; a project config or a path is refused', () => {
   const at = setup({ user: { dispatchWorkflows: ['snapshots.yml'], repos: { 'owner/repo': { dispatchWorkflows: ['docs.yaml', 'snapshots.yml'] } } } });
   assert.deepEqual(resolveConfig({ ...at, repo: 'owner/repo' }).dispatchWorkflows, ['snapshots.yml', 'docs.yaml']);

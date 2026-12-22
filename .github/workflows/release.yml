@@ -42,10 +42,11 @@ jobs:
     # The App's private key is a secret of this environment, which only runs on main (docs/releasing.md).
     environment: release
     timeout-minutes: 10
-    # A pending release-please job that a newer run replaces is dropped: the newer one does the same work.
+    # queue: max keeps a waiting job: a replaced one ends as cancelled, which job failure-issue reads as a timeout.
     concurrency:
       group: ${{ github.workflow }}-release-please
       cancel-in-progress: false
+      queue: max
     # The writes go through the App token; the job's own token only checks out.
     permissions:
       contents: read
@@ -590,3 +591,17 @@ jobs:
       - uses: LandinHaus/workflows/actions/finish-release@54adaf0502e1f8dc2228813b2672b05fba7ab2d7 # v0.17.0
         with:
           tag: v${{ needs.release.outputs.version }}
+
+  # One open issue while a release run on main fails (failure-issue.yml of LandinHaus/workflows); the next run that
+  # releases closes it. A job past its timeout-minutes ends as cancelled.
+  failure-issue:
+    needs: [release-please, release, plugin-bundle, plugin-ref, stable-install, cli-pack, npm, app-pack, app-npm, app-smoke, finish]
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main'
+      && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+      || needs.release.outputs.version != '') }}
+    permissions: { issues: write }
+    uses: LandinHaus/workflows/.github/workflows/failure-issue.yml@5451cd779cb51580a4562ffdd9d8843a836294cf # v0.18.0
+    with:
+      subject: Release run
+      failed: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
