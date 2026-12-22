@@ -206,7 +206,8 @@ export const homeOf = (job: Pick<Job, 'repo' | 'tracker'>) => job.tracker ?? job
 // Reads the providers and labels of each of repos not read yet; a repository the config refuses is left to namesOf and labelsOf.
 export function rememberAll(repos: readonly string[]) {
   const unread = repos.filter((repo) => !providerNames.has(repo.toLowerCase()));
-  if (!unread.length) return;
+  // A malformed name refuses the whole read before any config is.
+  unread.forEach(checkName);
   for (const repo of unread) try { remember(repo, loader(repo)); } catch (e) { if (!(e instanceof Refused)) throw e; }
 }
 // Whether a label's name is label, case aside.
@@ -331,10 +332,11 @@ export const SCAN = fileURLToPath(new URL('../../monitor/src/scan.mts', import.m
 // The config file a loader error names first (`<absolute path>.json: <key>: <rule>`), else null. A path with a colon gives null: the
 // log's key ends at the first colon, so that error keeps its repository's line.
 export const configFileOf = (error: string) => /^(\/[^:\n]+\.json): /.exec(error)?.[1] ?? null;
+const checkName = (repo: string) => { if (!REPO_NAME.test(repo)) throw new Refused(`${escaped(repo)}: must name a repository as owner/repo`); };
 // The config as it holds now, read in this process: the user config, with repo its section there, and with text that repository's
 // project config over them.
 export function loader(repo?: string, text?: string): Config {
-  if (repo !== undefined && !REPO_NAME.test(repo)) throw new Refused(`${escaped(repo)}: must name a repository as owner/repo`);
+  if (repo !== undefined) checkName(repo);
   return resolveConfig({ project: null, repo, ...(text === undefined ? {} : { repository: '-', text }), env: watcherEnv() });
 }
 // A comment on pull request n.
