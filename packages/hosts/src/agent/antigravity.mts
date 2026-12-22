@@ -108,7 +108,18 @@ export const antigravity = {
   readUsage,
   // A branch's hooks refuse a Codex worker only.
   refuseBranchHooks: () => {},
-  refuseHooksOff: () => {
+  // agy runs a --mode the signed-in account lacks in its default mode, which denies a headless worker every file read, with one stderr
+  // warning. A print run cut off after 1 ms prints that warning and spends no tokens.
+  modeCheck: (w) => (w.mode !== 'auto' ? null : {
+    args: ['--print-timeout', '1ms', '--output-format', 'json', ...flags(w), '-p', 'Reply OK.'],
+    problem: (stderr) => {
+      const warned = /--mode \S+ is not available for this account/.exec(stderr);
+      return warned ? `agy says ${warned[0]}, and its default mode lets a headless worker read no file` : null;
+    },
+  }),
+  // In a sandbox it does not read the machine's plugins: the container mounts CedarLoom as its own.
+  refuseHooksOff: (boxed = false) => {
+    if (boxed) return;
     const install = agyInstall(process.env);
     if (!install?.enabled) throw new Error(`an Antigravity worker would run without the CedarLoom hooks, the guard among them: ${install ? 'turn the plugin on with agy plugin enable cedarloom' : 'agy plugin list --json names no cedarloom plugin: install it with cedarloom setup'}`);
   },

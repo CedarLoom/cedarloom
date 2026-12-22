@@ -42,4 +42,16 @@ export const antigravity = {
   },
   install: (ref) => [`agy plugin install https://github.com/${REPOSITORY}/tree/${ref}/plugins/antigravity`],
   stateFolder: (env) => join(env['HOME'] || homedir(), '.gemini'),
+  stateVar: null,
+  workerSettings: false,
+  ownSandbox: true,
+  minimum: null,
+  container: {
+    // Where agy loads a global plugin from.
+    plugin: '.gemini/config/plugins/cedarloom',
+    config: null,
+    env: () => ({ AGY_CLI_DISABLE_AUTO_UPDATE: 'true' }),
+    // The session setting that signs it in with GEMINI_API_KEY, never saved.
+    args: ['--settings', JSON.stringify({ modelProvider: 'gemini' })],
+  },
 } satisfies Host;

@@ -44,4 +44,9 @@ export const claude = {
   agents: { file: (agent) => `claude-code/agents/${agent}.md`, tools: null },
   install: (ref) => [`claude plugin marketplace add ${REPOSITORY}#${ref}`, `claude plugin install ${PLUGIN_ID} --scope user`],
   stateFolder: (env) => env['CLAUDE_CONFIG_DIR'] || join(env['HOME'] || homedir(), '.claude'),
+  stateVar: 'CLAUDE_CONFIG_DIR',
+  workerSettings: true,
+  ownSandbox: false,
+  minimum: 'claudeCode',
+  container: { plugin: null, config: null, env: (home) => ({ CLAUDE_CONFIG_DIR: join(home, '.claude'), DISABLE_AUTOUPDATER: '1' }), args: [] },
 } satisfies Host;
