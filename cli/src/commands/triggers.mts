@@ -1,6 +1,7 @@
 // cedarloom triggers: the flow triggers of the config here.
 import { existsSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
+import { TRIGGER_NAME } from '@cedarloom/shared/run-files';
 import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { type ConfigScope, SCOPES } from '../config-edit.mts';
@@ -44,8 +45,6 @@ function triggerOverrides(name: string, login?: string): string[] {
 }
 
 const TRIGGERS_USAGE = 'triggers list|events [--json], triggers preview <file|-> [--json], triggers enable|disable|remove <name> [--scope user|owner|local|project] [--json] or triggers run|test <name> [--json]';
-// A trigger name, as the plugin's packages/flow/src/journal.mts checks it: 2 to 64 lowercase letters, digits and -, from a letter to a letter or digit.
-const TRIGGER_NAME = /^[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 function triggersArgs(args: string[]): Triggers {
   const [sub = '', ...rest] = args;
   const s = scan(rest, { json: {}, scope: { value: 'plain' } }, TRIGGERS_USAGE, { max: 1, dash: sub === 'preview' });

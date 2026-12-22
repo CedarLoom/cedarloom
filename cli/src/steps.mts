@@ -1,6 +1,8 @@
 // The owner's open steps across the watched repositories: pull requests to merge or to look at, owner issues and the machine's own.
-import { REPO, Usage } from './arguments.mts';
-import { below, configuredHosts, host, hostEach, installOf, type Labels, labelsFor, labelsOf, MARKETPLACE, otherIssueHosts, PLUGIN, PLUGIN_AGENTS, type PluginAgent, pluginInstall, REPO_SOURCE, resolving, scriptIn, VERSION, versionOf, watcherAsync } from './plugin.mts';
+import { REPO_NAME } from '@cedarloom/contracts/names';
+import { REPOSITORY } from '@cedarloom/hosts/host';
+import { Usage } from './arguments.mts';
+import { below, configuredHosts, host, hostEach, installOf, type Labels, labelsFor, labelsOf, MARKETPLACE, otherIssueHosts, PLUGIN, PLUGIN_AGENTS, type PluginAgent, pluginInstall, resolving, scriptIn, VERSION, versionOf, watcherAsync } from './plugin.mts';
 import { readPolledPulls } from './polled-pulls.mts';
 import { onPath, started } from './process.mts';
 import { backText, blocked, comesBack, labelled, mergeable, mergeOn, openPrs, ownersMerge, prOf, prs, scriptGate, UNMERGEABLE } from './pulls.mts';
@@ -35,7 +37,7 @@ export const TODO_KINDS: Kind[] = [
     open: async () => {
       const own = pluginInstall();
       const latest = versionOf(await releasedTag(60_000));
-      if (!own || !latest) throw new Error(own ? `no version in the latest release tag of ${REPO_SOURCE}` : `${PLUGIN}@${MARKETPLACE} is not installed`);
+      if (!own || !latest) throw new Error(own ? `no version in the latest release tag of ${REPOSITORY}` : `${PLUGIN}@${MARKETPLACE} is not installed`);
       const have = versionOf(own.version);
       return !have || below(have, latest) ? `${PLUGIN} ${own.version} is installed, ${latest.join('.')} is released` : null;
     },
@@ -110,7 +112,7 @@ export const TODO_KINDS: Kind[] = [
 async function readOpenQuestion(target: string): Promise<OpenQuestion | null> {
   const m = /^(.+)#(\d+)$/.exec(target);
   const folder = pluginInstall()?.folder;
-  if (!m?.[1] || !REPO.test(m[1]) || !folder) return null;
+  if (!m?.[1] || !REPO_NAME.test(m[1]) || !folder) return null;
   try {
     const repo = m[1], n = Number(m[2]);
     const { needsHuman } = await labelsFor(repo);
@@ -162,14 +164,14 @@ async function readOwnerIssues(notRead: (text: string) => void): Promise<string[
 // An issue as owner/repo#number: the listing's, or the one the script checks.
 async function issueOf(target: string): Promise<[string, number, Issue]> {
   const m = /^(.+)#(\d+)$/.exec(target);
-  if (!m?.[1] || !REPO.test(m[1])) throw new Usage(`not an issue as owner/repo#number: ${target}`);
+  if (!m?.[1] || !REPO_NAME.test(m[1])) throw new Usage(`not an issue as owner/repo#number: ${target}`);
   const repo = m[1], n = Number(m[2]);
   const listed = issues.get(target);
   if (listed) return [repo, n, listed];
   const read = await host<{ title: string; state: string; url: string; labels: { name: string }[]; createdAt?: string }>('issues', 'read', repo, repo, n);
   return [repo, n, { title: read.title, state: read.state, url: read.url, labels: read.labels.map((l) => l.name.toLowerCase()), createdAt: typeof read.createdAt === 'string' && read.createdAt ? read.createdAt : null }];
 }
-const isItemTarget = (target: string) => { const m = /^(.+)#(\d+)$/.exec(target); return Boolean(m?.[1] && REPO.test(m[1])); };
+const isItemTarget = (target: string) => { const m = /^(.+)#(\d+)$/.exec(target); return Boolean(m?.[1] && REPO_NAME.test(m[1])); };
 // Every kind of kinds and target reads at once; the steps keep the order of TODO_KINDS and of each kind's targets.
 export async function openSteps(notRead = warn, refresh = false, kinds = TODO_KINDS, includeQuestions = false): Promise<Step[]> {
   const found = await Promise.all(kinds.map(async (kind): Promise<Step[]> => {
@@ -203,7 +205,7 @@ export async function byUnblocked(steps: Step[], notRead: (text: string) => void
   const items = new Map<string, { repo: string; n: number; pr: boolean }>();
   for (const s of steps) {
     const m = /^(.+)#(\d+)$/.exec(s.target);
-    if (m?.[1] && REPO.test(m[1])) items.set(s.target, { repo: m[1], n: Number(m[2]), pr: s.kind === 'merge' || s.kind === 'needs-human' });
+    if (m?.[1] && REPO_NAME.test(m[1])) items.set(s.target, { repo: m[1], n: Number(m[2]), pr: s.kind === 'merge' || s.kind === 'needs-human' });
   }
   const prs = [...items].filter(([, i]) => i.pr);
   const closing = await hostEach<{ repo: string; number: number }[]>('repository', 'closingIssues', prs.map(([, i]) => ({ repo: i.repo, args: [i.repo, i.n] })));

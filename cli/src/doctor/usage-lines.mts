@@ -23,7 +23,7 @@ async function usageLinesOfAccounts(plugin: Install): Promise<Check> {
 
 async function checks(plugin: Install, resolved: Resolved, usageOff: boolean): Promise<Check[]> {
   if (usageOff) return [line('usage-lines', null, 'usage lines unused: usage.enabled is false in host.json')];
-  return Promise.all(Object.entries(resolved.usage.lines).map(async ([agent, l]) => (agent === 'claude' && resolved.accounts?.[agent]?.provider === 'cswap' ? usageLinesOfAccounts(plugin)
+  return Promise.all(Object.entries(resolved.usage.lines).map(async ([agent, l]) => (resolved.accounts?.[agent]?.provider === 'cswap' ? usageLinesOfAccounts(plugin)
     : line(`usage-lines:${agent}`, true, `${agent} usage lines (5-hour/weekly) from ${l.layer === 'user' ? 'the user config' : 'the default'}: ${l.fiveHour}/${l.weekly}%`))));
 }
 export default { order: 110, async run({ own, resolved, usageOff }) { const r = await resolved(); return own && r ? checks(own, r, usageOff) : []; } } satisfies CheckModule;

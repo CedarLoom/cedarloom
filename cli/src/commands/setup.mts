@@ -3,16 +3,17 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
+import { AGENTS, HOSTS } from '@cedarloom/hosts/registry';
 import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { type Edit, type SetKey } from '../config-edit.mts';
 import { write } from '../config-write.mts';
 import { extensionFindings } from '../extensions.mts';
 import { HANDED_HOSTS, HANDED_ON } from '../handed-on.mts';
-import { agySkillsInstall, configuredHosts, host, installOf, loaderPath, PLUGIN_AGENTS, type PluginAgent, pluginFolder, pluginScript, readSkillsPin, type Resolved, userFile, VERSION } from '../plugin.mts';
+import { configuredHosts, host, installOf, loaderPath, PLUGIN_AGENTS, type PluginAgent, pluginFolder, pluginScript, readSkillsPin, type Resolved, userFile, VERSION } from '../plugin.mts';
 import { onPath, run } from '../process.mts';
 import { ownerRepositories } from '../repositories.mts';
-import { agySkillsInstalled, claudeSkillsInstalled, codexSkillsInstalled, copilotSkillsInstalled } from '../skills-bundle.mts';
+import { copilotSkillsInstalled, SKILLS } from '../skills-bundle.mts';
 import { type Doc, isObject, readJson, same } from '../values.mts';
 
 // Whether the user answers yes in the terminal.
@@ -39,8 +40,8 @@ async function setupCommand(command: Setup) {
   const cfg = JSON.parse(here.stdout) as Resolved & { repo?: string | null; features: Record<string, boolean> };
   const repo = cfg.repo;
   if (!repo) throw new Error(`${c.path}: no origin names a supported repository`);
-  const agents = (Object.keys(AGENTS) as (keyof typeof AGENTS)[]).filter((a) => (c.agents?.includes(AGENTS[a]) ?? true) && onPath(AGENTS[a]));
-  if (!agents.length) throw new Error(`no agent found on PATH: ${(c.agents ?? Object.values(AGENTS)).join(', ')}`);
+  const agents: string[] = AGENTS.filter((a) => (c.agents?.includes(HOSTS[a].program) ?? true) && onPath(HOSTS[a].program));
+  if (!agents.length) throw new Error(`no agent found on PATH: ${(c.agents ?? PROGRAMS).join(', ')}`);
   const script = (name: string) => pluginScript(`skills/setup/scripts/${name}`);
   const items: Edit[] = [];
   const steps: string[] = [];
@@ -78,15 +79,7 @@ async function setupCommand(command: Setup) {
 
   // Check @cedarloom/skills plugin presence across detected hosts (keeping copilot out of agents.mts).
   const skillsPin = readSkillsPin(pluginFolder());
-  if (agents.includes('claude') && !claudeSkillsInstalled(skillsPin)) {
-    steps.push(`skills plugin (Claude Code): claude plugin marketplace add ${skillsPin.repo}#v${skillsPin.version} && claude plugin install ${skillsPin.bundle}@${skillsPin.marketplace} --scope user`);
-  }
-  if (agents.includes('codex') && !codexSkillsInstalled(skillsPin)) {
-    steps.push(`skills plugin (Codex): codex plugin marketplace add ${skillsPin.repo}@v${skillsPin.version} && codex plugin add ${skillsPin.bundle}@${skillsPin.marketplace}`);
-  }
-  if (agents.includes('antigravity') && !agySkillsInstalled(skillsPin)) {
-    steps.push(`skills plugin (Antigravity): ${agySkillsInstall(`v${skillsPin.version}`, skillsPin.repo)}`);
-  }
+  for (const [agent, skills] of Object.entries(SKILLS)) if (agents.includes(agent) && !skills.installed(skillsPin)) steps.push(`skills plugin (${PLUGIN_AGENTS[agent as PluginAgent].name}): ${skills.install(skillsPin)}`);
   if (onPath('copilot') && !copilotSkillsInstalled(skillsPin)) {
     steps.push(`skills plugin (Copilot CLI): copilot plugin marketplace add ${skillsPin.repo}#v${skillsPin.version} && copilot plugin install ${skillsPin.bundle}@${skillsPin.marketplace}`);
   }
@@ -146,15 +139,14 @@ async function setupCommand(command: Setup) {
 }
 
 // The agents setup selects by their programs on PATH, under the names the plugin's skills/setup/scripts/agents.mts takes.
-const AGENTS = { claude: 'claude', codex: 'codex', antigravity: 'agy', opencode: 'opencode' } as const;
+const PROGRAMS = AGENTS.map((agent) => HOSTS[agent].program);
 
-// The logs arguments; the plugin's watcher script checks the --since and --level values.
 // setup's options, each at most once, in any order; --apply alone, since the plan file names the path and the agents.
 function setupArgs(argv: string[]): Setup {
   const usage = 'setup [<path>] [--yes] [--agents <claude,codex,agy,opencode>] [--plan <file>] | setup --apply <file>';
   const s = scan(argv, { yes: {}, agents: { value: 'plain' }, plan: { value: 'plain' }, apply: { value: 'plain' } }, usage, { max: 1 });
   const agents = s.one('agents')?.split(','), [path] = s.positionals;
-  if (agents && !agents.every((a) => (Object.values(AGENTS) as string[]).includes(a))) throw new Usage(usage);
+  if (agents && !agents.every((a) => PROGRAMS.includes(a))) throw new Usage(usage);
   const c: Setup = { name: 'setup', path: path === undefined ? process.cwd() : resolve(path), yes: s.has('yes') };
   if (agents) c.agents = agents;
   for (const key of ['plan', 'apply'] as const) { const file = s.one(key); if (file !== undefined) c[key] = resolve(file); }

@@ -1,10 +1,10 @@
 // Whether each agent has the skills bundle the plugin depends on.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { agyPlugins, codexHome, copilotHome, entries, installedList, newest, type SkillsPin } from './plugin.mts';
+import { agyPlugins, agySkillsInstall, codexHome, copilotHome, entries, installedList, newest, type PluginAgent, type SkillsPin } from './plugin.mts';
 import { readJson } from './values.mts';
 
-export function claudeSkillsInstalled(pin: SkillsPin): boolean {
+function claudeSkillsInstalled(pin: SkillsPin): boolean {
   const records = (readJson(installedList()) as { plugins?: Record<string, unknown[]> } | undefined)?.plugins ?? {};
   return Object.hasOwn(records, `${pin.bundle}@${pin.marketplace}`);
 }
@@ -47,3 +47,10 @@ export function tomlTables(text: string): Map<string, Record<string, string>> {
   }
   return tables;
 }
+
+// The skills bundle on each host: whether it is installed, and the command that installs it.
+export const SKILLS: Record<PluginAgent, { installed: (pin: SkillsPin) => boolean; install: (pin: SkillsPin) => string }> = {
+  claude: { installed: claudeSkillsInstalled, install: (pin) => `claude plugin marketplace add ${pin.repo}#v${pin.version} && claude plugin install ${pin.bundle}@${pin.marketplace} --scope user` },
+  codex: { installed: (pin) => codexSkillsInstalled(pin), install: (pin) => `codex plugin marketplace add ${pin.repo}@v${pin.version} && codex plugin add ${pin.bundle}@${pin.marketplace}` },
+  antigravity: { installed: (pin) => agySkillsInstalled(pin), install: (pin) => agySkillsInstall(`v${pin.version}`, pin.repo) },
+};

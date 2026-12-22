@@ -2,7 +2,7 @@
 import { closeSync, fstatSync, mkdirSync, openSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
-import { writeFileAtomic } from './atomic.mts';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { GITHUB_REPO } from './plugin.mts';
 import { HOUR, isObject } from './values.mts';
 

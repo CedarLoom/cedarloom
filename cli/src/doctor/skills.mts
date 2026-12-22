@@ -3,9 +3,9 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { type Check, type CheckModule } from '../doctor.mts';
-import { agyPlugins, agySkillsInstall, codexHome, entries, installedList, installOf, newest, PLUGIN, pluginAgent, readSkillsPin } from '../plugin.mts';
+import { agyPlugins, codexHome, entries, installedList, installOf, newest, PLUGIN, pluginAgent, readSkillsPin } from '../plugin.mts';
 import { onPath } from '../process.mts';
-import { agySkillsInstalled, codexSkillsInstalled, copilotSkillsInstalled, tomlTables } from '../skills-bundle.mts';
+import { agySkillsInstalled, codexSkillsInstalled, copilotSkillsInstalled, SKILLS, tomlTables } from '../skills-bundle.mts';
 import { UNUSED_DAYS } from '../usage-scan.mts';
 import { type Doc, readJson, real } from '../values.mts';
 
@@ -79,11 +79,11 @@ function skillFindings(scan: Doc[] | string): Check[] {
   try { pinFolder = installOf(pluginAgent())?.folder; } catch { /* invalid pluginAgent */ }
   const skillsPin = readSkillsPin(pinFolder);
   if (installOf('codex') && !codexSkillsInstalled(skillsPin, tables)) {
-    advise('skills:missing-bundle:codex', `skills plugin missing in Codex: run codex plugin marketplace add ${skillsPin.repo}@v${skillsPin.version} && codex plugin add ${skillsPin.bundle}@${skillsPin.marketplace}`);
+    advise('skills:missing-bundle:codex', `skills plugin missing in Codex: run ${SKILLS.codex.install(skillsPin)}`);
   }
   const agyListed = agyPlugins();
   if (agyListed.some((p) => p['name'] === PLUGIN) && !agySkillsInstalled(skillsPin, agyListed)) {
-    advise('skills:missing-bundle:antigravity', `skills plugin missing in Antigravity: run ${agySkillsInstall(`v${skillsPin.version}`, skillsPin.repo)}`);
+    advise('skills:missing-bundle:antigravity', `skills plugin missing in Antigravity: run ${SKILLS.antigravity.install(skillsPin)}`);
   }
   if (onPath('copilot') && !copilotSkillsInstalled(skillsPin)) {
     advise('skills:missing-bundle:copilot', `skills plugin missing in Copilot CLI: run copilot plugin marketplace add ${skillsPin.repo} && copilot plugin install ${skillsPin.bundle}@${skillsPin.marketplace}`);

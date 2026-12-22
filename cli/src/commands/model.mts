@@ -1,5 +1,6 @@
 // cedarloom model: the model overrides the owner set.
-import { ENTRY, ISSUE, scan, Usage } from '../arguments.mts';
+import { entryOf } from '@cedarloom/watcher/queue';
+import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { watcher } from '../plugin.mts';
 import { table } from '../table.mts';
@@ -36,7 +37,7 @@ function modelArgs(argv: string[]): Model {
   if (!(verb === 'set' ? texts.length > 0 : (verb === 'clear' || verb === 'choices') && !texts.length && !app)) throw new Usage(usage);
   if (expect !== undefined && verb !== 'set' && verb !== 'clear') throw new Usage(usage);
   if (until !== undefined && verb !== 'set') throw new Usage(usage);
-  if (!(ISSUE.test(issue) || ENTRY.test(issue))) throw new Usage(`not an issue as owner/repo#number or KEY-number: ${issue || '(none)'}`);
+  if (!entryOf(issue)) throw new Usage(`not an issue as owner/repo#number or KEY-number: ${issue || '(none)'}`);
   return { name: 'model', verb: verb === 'set' ? 'set' : verb === 'clear' ? 'clear' : 'choices', issue, texts, app, json, ...(expect === undefined ? {} : { expect }), ...(until === undefined ? {} : { until }) };
 }
 

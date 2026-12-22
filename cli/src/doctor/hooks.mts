@@ -3,7 +3,7 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
-import { type AgentName, compare } from '../compare.mts';
+import { type AgentName, agentOf, compare } from '../compare.mts';
 import { type Check, type CheckModule, line, type Machine } from '../doctor.mts';
 import { onPath, run, started, startedLine } from '../process.mts';
 import { isObject, printable, readJson } from '../values.mts';
@@ -14,22 +14,34 @@ type HookEntry = { matcher?: string; hooks?: HookEntry[]; command?: string; args
 // The hooks agent runs at a session's startup and before its shell tool, as argvs, or command lines for the shell, from the plugin's
 // hook file in folder, with the folder each runs in and the shell tool's name.
 type Hook = { event: string; cwd: string; tool: string } & ({ argv: string[] } | { line: string });
-function hooksOf(agent: AgentName, folder: string): Hook[] {
-  const program = (name: string) => (isAbsolute(name) ? name : onPath(name) ?? name);
-  if (agent === 'opencode') {
-    const hooks = (readJson(join(folder, 'opencode', 'plugin.json')) as { hooks?: { SessionStart?: HookEntry[]; PreToolUse?: Record<string, HookEntry[]> } } | undefined)?.hooks;
-    const of = (event: string, list: HookEntry[] = []) => list.map(({ args: [script = '', ...rest] = [] }) => ({ event, argv: [program('node'), join(folder, script), ...rest], cwd: process.cwd(), tool: 'shell' }));
-    return [...of('SessionStart', hooks?.SessionStart), ...of('PreToolUse', hooks?.PreToolUse?.['shell'])];
-  }
-  const [file, tool, cwd] = ({ 'claude-code': ['hooks/claude-code.json', 'Bash', process.cwd()], codex: ['hooks/codex.json', 'Bash', process.cwd()], antigravity: ['hooks.json', 'run_command', folder] } as const)[agent];
-  const doc = readJson(join(folder, file)) as { hooks?: Record<string, HookEntry[]>; cedarloom?: Record<string, HookEntry[]> } | undefined;
-  const events = agent === 'antigravity' ? doc?.cedarloom : doc?.hooks;
-  // An entry with args runs without a shell, as Claude Code runs it; a command line runs in the shell, which expands $PLUGIN_ROOT.
+type Events = Record<string, HookEntry[]> | undefined;
+// An entry with args runs without a shell, as Claude Code runs it; a command line runs in the shell, which expands $PLUGIN_ROOT.
+function matched(folder: string, events: Events, tool: string, cwd: string): Hook[] {
   const of = (event: string, name: string) => (events?.[event] ?? []).filter((g) => g.matcher === undefined || new RegExp(`^(?:${g.matcher})$`).test(name)).flatMap((g) => g.hooks ?? [g])
     .map((h): Hook => ({ event, cwd, tool, ...(h.args ? { argv: [program(h.command ?? ''), ...h.args.map((a) => a.replaceAll('${CLAUDE_PLUGIN_ROOT}', folder))] } : { line: h.command ?? '' }) }));
   return [...of('SessionStart', 'startup'), ...of('PreToolUse', tool)];
 }
-// Runs each hook of hooksOf once with planted input, as the agent would, in a temporary state and plugin data folder, so no state is
+const program = (name: string) => (isAbsolute(name) ? name : onPath(name) ?? name);
+const inFile = (folder: string, file: string, key: string) => (readJson(join(folder, file)) as Record<string, Events> | undefined)?.[key];
+// The input of a hook of event as Claude Code gives it, the shell tool's with the planted call.
+const claudeInput = (event: string, tool: string): object => ({ hook_event_name: event, session_id: 'cedarloom-doctor', cwd: process.cwd(), ...(event === 'PreToolUse' ? { tool_name: tool, tool_input: { command: PLANTED }, permission_mode: 'default' } : { source: 'startup' }) });
+const HOOKS: Record<AgentName, { of: (folder: string) => Hook[]; input: (event: string, tool: string) => object }> = {
+  'claude-code': { of: (folder) => matched(folder, inFile(folder, 'hooks/claude-code.json', 'hooks'), 'Bash', process.cwd()), input: claudeInput },
+  codex: { of: (folder) => matched(folder, inFile(folder, 'hooks/codex.json', 'hooks'), 'Bash', process.cwd()), input: claudeInput },
+  antigravity: {
+    of: (folder) => matched(folder, inFile(folder, 'hooks.json', 'cedarloom'), 'run_command', folder),
+    input: (event, tool) => ({ hookEventName: event, cwd: process.cwd(), ...(event === 'PreToolUse' ? { toolCall: { name: tool, args: { CommandLine: PLANTED } } } : {}) }),
+  },
+  opencode: {
+    of(folder) {
+      const hooks = (readJson(join(folder, 'opencode', 'plugin.json')) as { hooks?: { SessionStart?: HookEntry[]; PreToolUse?: Record<string, HookEntry[]> } } | undefined)?.hooks;
+      const of = (event: string, list: HookEntry[] = []) => list.map(({ args: [script = '', ...rest] = [] }) => ({ event, argv: [program('node'), join(folder, script), ...rest], cwd: process.cwd(), tool: 'shell' }));
+      return [...of('SessionStart', hooks?.SessionStart), ...of('PreToolUse', hooks?.PreToolUse?.['shell'])];
+    },
+    input: claudeInput,
+  },
+};
+// Runs each hook of the host once with planted input, as the agent would, in a temporary state and plugin data folder, so no state is
 // written. The problems found: no hook in the hook file, a hook that does not start, exits non-zero, prints output that is no JSON
 // object or warns that it failed (a stderr line that starts with "cedarloom: ", as a config it cannot load or the Antigravity
 // adapter's caught failure), the planted merge let through while the guard is on, and a startup without the working rules while
@@ -42,17 +54,14 @@ async function hookRuns(agent: AgentName, folder: string, guard: boolean, rules:
     delete env['CEDARLOOM_STATE_DIR'];
     const problems: string[] = [];
     let refused = false, context = '';
-    const hooks = hooksOf(agent, folder);
+    const hooks = HOOKS[agent].of(folder);
     if (!hooks.length) problems.push(`no hook read from the plugin's hook file in ${folder}`);
     const outs: ReturnType<typeof run>[] = [];
     for (const step of ['SessionStart', 'PreToolUse']) {
       await Promise.all(hooks.map(async (hook, i) => {
         const { event, cwd, tool } = hook;
         if (event !== step) return;
-        const input = agent === 'antigravity'
-          ? { hookEventName: event, cwd: process.cwd(), ...(event === 'PreToolUse' ? { toolCall: { name: tool, args: { CommandLine: PLANTED } } } : {}) }
-          : { hook_event_name: event, session_id: 'cedarloom-doctor', cwd: process.cwd(), ...(event === 'PreToolUse' ? { tool_name: tool, tool_input: { command: PLANTED }, permission_mode: 'default' } : { source: 'startup' }) };
-        const options = { cwd, env, input: JSON.stringify(input), timeout: 30_000, killSignal: 'SIGKILL' } as const;
+        const options = { cwd, env, input: JSON.stringify(HOOKS[agent].input(event, tool)), timeout: 30_000, killSignal: 'SIGKILL' } as const;
         outs[i] = await ('line' in hook ? startedLine(hook.line, options) : started(hook.argv[0] ?? '', hook.argv.slice(1), options));
       }));
     }
@@ -97,7 +106,7 @@ async function hookRuns(agent: AgentName, folder: string, guard: boolean, rules:
 async function checks({ agent: active, resolved }: Machine): Promise<Check[]> {
   const [{ rows, folders }, listed] = await Promise.all([compare(), resolved().then((r) => r?.agents)]);
   return Promise.all((Object.entries(folders) as [AgentName, string][]).map(async ([agent, folder]) => {
-    const name = agent === 'claude-code' ? 'claude' : agent;
+    const name = agentOf(agent);
     if (Array.isArray(listed) && !listed.includes(name) && name !== active) return line(`hooks:${agent}`, null, `${agent} hooks not checked: ${name} is not in the user config's agents`);
     const on = (key: string) => rows.find((r) => r.agent === agent && r.key === `features.${key}`)?.actual === true;
     const off = rows.filter((r) => r.agent === agent && (r.key === 'enabled' || r.key === 'hooks') && r.state !== 'match').map((r) => `${r.key} ${JSON.stringify(r.actual)}: ${r.fix}`);

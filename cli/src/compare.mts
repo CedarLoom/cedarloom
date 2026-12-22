@@ -4,13 +4,22 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AGY_INSTALL, agyPlugin, claudeInstall, codexCache, codexHome, configuredHosts, installedList, installOf, loaderOf, MARKETPLACE, newest, PLUGIN, PLUGIN_AGENTS, type PluginAgent, pluginAgent, REPO_SOURCE, scriptIn, SOURCE, userFile, versionOf } from './plugin.mts';
+import { REPOSITORY } from '@cedarloom/hosts/host';
+import { AGENTS, HOSTS } from '@cedarloom/hosts/registry';
+import { AGY_INSTALL, agyPlugin, claudeInstall, codexCache, codexHome, configuredHosts, installedList, installOf, loaderOf, MARKETPLACE, newest, PLUGIN, PLUGIN_AGENTS, pluginAgent, scriptIn, SOURCE, userFile, versionOf } from './plugin.mts';
 import { onPath, started } from './process.mts';
 import { releasedTag } from './release.mts';
 import { tomlTables } from './skills-bundle.mts';
 import { type Doc, isObject, quoted, readJson, same } from './values.mts';
 
+// A host as the rows name it: by its plugin bundle.
 export type AgentName = 'claude-code' | 'codex' | 'antigravity' | 'opencode';
+export const agentOf = (name: AgentName) => AGENTS.find((agent) => HOSTS[agent].bundle === name) ?? 'claude';
+// The roles compared on each host. Setup proposes none on OpenCode, whose grades pick an open model by route at run time; the
+// verifier runs on a Claude model.
+const COMPARED: Record<AgentName, { roles: boolean; verifier: boolean }> = {
+  'claude-code': { roles: true, verifier: true }, codex: { roles: true, verifier: false }, antigravity: { roles: true, verifier: false }, opencode: { roles: false, verifier: false },
+};
 type CompareScope = 'user' | 'owner' | 'local' | 'project';
 const isCompareScope = (layer: unknown): layer is CompareScope => layer === 'user' || layer === 'owner' || layer === 'local' || layer === 'project';
 type SetTarget = { scope: CompareScope; key: string; value: unknown };
@@ -47,13 +56,13 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
   }, (e: unknown) => ({ latest: null, versionFix: () => `latest release not read: ${(e as Error).message}` }));
   // A host the user config's agents name runs workers that load its own install, which cedarloom update brings.
   const named = configuredHosts().filter((h) => onPath(PLUGIN_AGENTS[h].program));
-  const absent = (agent: AgentName, fix: string) => rows.push({ agent, key: 'installed', suggested: true, actual: false, state: 'missing', fix: named.includes(agent === 'claude-code' ? 'claude' : agent as PluginAgent) ? 'cedarloom update' : fix });
+  const absent = (agent: AgentName, fix: string) => rows.push({ agent, key: 'installed', suggested: true, actual: false, state: 'missing', fix: named.some((h) => h === agentOf(agent)) ? 'cedarloom update' : fix });
   const installedAgents: AgentName[] = [];
   const active = pluginAgent();
   // cedarloom update brings every installed host plugin and the command to the npm version.
   const updateFix = () => 'cedarloom update';
   // A marketplace reads a build: the branch stable or a generated release tag, never a source tag, which holds no marketplace file.
-  const sourceMatches = (actual: string | null) => actual !== null && (actual === SOURCE || new RegExp(`^${REPO_SOURCE.replace('/', '\\/')}#plugin-v\\d+\\.\\d+\\.\\d+$`).test(actual));
+  const sourceMatches = (actual: string | null) => actual !== null && (actual === SOURCE || new RegExp(`^${REPOSITORY.replace('/', '\\/')}#plugin-v\\d+\\.\\d+\\.\\d+$`).test(actual));
 
   const claudeDir = process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude');
   const own = claudeInstall();
@@ -145,7 +154,7 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
   }
 
   // The folder of the plugin agent's install, else the first agent's, whose config loader resolves the features and model roles.
-  const loader = folders[active === 'claude' ? 'claude-code' : active] ?? Object.values(folders)[0];
+  const loader = folders[HOSTS[active].bundle as AgentName] ?? Object.values(folders)[0];
   const loaderFile = loader && (loaderOf(loader) ?? new Error(`config not read: ${join(loader, 'hooks', 'claude-code.json')} names no config loader`));
   type Resolved = { files: Record<string, string>; grades: Record<string, Record<string, Doc | Doc[]>>; models: Record<'build' | 'light', Doc> & { review: Doc[]; levels: Record<'build' | 'verify', Record<string, Doc>> & { review: Record<string, Doc[]> } }; verifier: Doc; features: Record<string, boolean> };
   const resolved = async (file: string, args: string[], options: SpawnOptions & { input?: string } = {}): Promise<Resolved> => {
@@ -188,12 +197,11 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
       const target = featureTarget(key, on);
       rows.push(compared(agent, `features.${key}`, on, actual.features[key] ?? null, setCommand(target), target));
     }
-    // Setup proposes no roles on OpenCode, whose grades pick an open model by route at run time, so its roles have no suggestion to compare.
-    if (agent === 'opencode') continue;
+    if (!COMPARED[agent].roles) continue;
     // A candidate's model and effort; a graded role's rows on the agent, else its first candidate there, else the agent's default, as the
     // loader's session line names build and light; for a graded reviewer, the rows on the agent, without the usage room pick.
     const model = (c: Doc | undefined) => (c ? [c['model'], c['effort']].filter(Boolean).join(' ') : 'default');
-    const own = agent === 'claude-code' ? 'claude' : agent;
+    const own = agentOf(agent);
     const pair = (r: Resolved, v: Doc) => {
       const graded = typeof v['grade'] === 'string' ? r.grades[own]?.[v['grade']] : undefined;
       if (Array.isArray(graded)) return graded.map(model).join(', ');
@@ -204,7 +212,7 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
     };
     // Each reviewer as its grade and row on the agent, its candidate list in order, or a command by its text.
     const reviewers = (r: Resolved, list = r.models.review) => list.map((v) => (v['command'] !== undefined ? `command ${String(v['command'])}` : typeof v['grade'] === 'string' ? `${v['grade']} ${pair(r, v)}` : (v['candidates'] as Doc[]).map((c) => [c['agent'], c['model'], c['effort']].filter(Boolean).join(' ')).join(' or '))).join('; ');
-    const verifier = (r: Resolved) => (agent === 'claude-code' ? model(r.verifier) : 'default');
+    const verifier = (r: Resolved) => (COMPARED[agent].verifier ? model(r.verifier) : 'default');
     // A role set in user, owner, local or project scope resets via models.<role> = null; a default role differs only by the user config's grade row.
     const modelTarget = (role: string, v: Doc | undefined): SetTarget | undefined => {
       const layer = v?.['layer'];
@@ -240,6 +248,5 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
       }
     }
   }
-  const order: AgentName[] = ['claude-code', 'codex', 'antigravity', 'opencode'];
-  return { rows: rows.sort((a, b) => order.indexOf(a.agent) - order.indexOf(b.agent)), folders };
+  return { rows: rows.sort((a, b) => AGENTS.indexOf(agentOf(a.agent)) - AGENTS.indexOf(agentOf(b.agent))), folders };
 }

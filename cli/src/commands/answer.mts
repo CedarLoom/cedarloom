@@ -1,5 +1,7 @@
 // cedarloom answer: posts the owner's choice on a question.
-import { ENTRY, ISSUE, REPO, scan, Usage } from '../arguments.mts';
+import { REPO_NAME } from '@cedarloom/contracts/names';
+import { entryOf } from '@cedarloom/watcher/queue';
+import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { host, labelsFor, pluginScript, resolving } from '../plugin.mts';
 import { run } from '../process.mts';
@@ -17,7 +19,7 @@ async function answer(c: Answer) {
   if (!mapped) throw new Error(`${c.target}: ${target} is not in providers.issueMap`);
   const { needsHuman } = await labelsFor(mapped);
   const { repo, ...read } = await host<{ repo: string; kind: 'Issue' | 'PullRequest' }>('issues', 'questionRead', target, target, Number(n), needsHuman);
-  if (!REPO.test(repo) && !(key && repo.toLowerCase() === target.toLowerCase())) throw new Error(`${c.target}: unexpected repository name from the host: ${printable(repo)}`);
+  if (!REPO_NAME.test(repo) && !(key && repo.toLowerCase() === target.toLowerCase())) throw new Error(`${c.target}: unexpected repository name from the host: ${printable(repo)}`);
   const payload = { ...read, letter: c.letter, ...(c.text === undefined ? {} : { text: c.text }), ...(c.question === undefined ? {} : { question: c.question }) };
   const checked = run(process.execPath, [script, 'answer'], { input: JSON.stringify(payload) });
   if (checked.status !== 0) throw new Error(`${repo}#${n}: not answered: ${printable(checked.stderr) || `exit status ${checked.status}`}`);
@@ -35,7 +37,7 @@ function answerArgs(argv: string[]): Answer {
   const positional = s.positionals;
   const [target, rawLetter, rawText] = positional;
   if (!target || !rawLetter) throw new Usage(ANSWER_USAGE);
-  if (!(ISSUE.test(target) || ENTRY.test(target))) throw new Usage(`not a pull request or issue as owner/repo#number or KEY-number: ${target}`);
+  if (!entryOf(target)) throw new Usage(`not a pull request or issue as owner/repo#number or KEY-number: ${target}`);
   if (!/^[A-Da-d]$/.test(rawLetter)) throw new Usage(`not an option letter (A to D): ${rawLetter}`);
   const text = rawText?.trim();
   return { name: 'answer', target, letter: rawLetter.toUpperCase(), ...(text ? { text } : {}), ...(question === undefined ? {} : { question }) };

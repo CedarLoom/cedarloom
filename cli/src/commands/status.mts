@@ -2,7 +2,7 @@
 import { scan } from '../arguments.mts';
 import { type Marks } from '../attention-marks.mts';
 import { command } from '../command.mts';
-import { claudeLoadErrors, installOf, PLUGIN, PLUGIN_AGENTS, pluginAgent, VERSION, watcher } from '../plugin.mts';
+import { installOf, PLUGIN, PLUGIN_AGENTS, pluginAgent, VERSION, watcher } from '../plugin.mts';
 import { resourceMachineLine, type Resources, sandboxNote, size, totalLine } from '../resource-lines.mts';
 import { type Counts, liveCounts, storedCounts, storedLine } from '../status-counts.mts';
 import { gib, isObject, printable, warn } from '../values.mts';
@@ -68,7 +68,7 @@ async function status(json: boolean) {
   }
   const agent = pluginAgent();
   const own = installOf(agent);
-  const refused = own && agent === 'claude' ? claudeLoadErrors() : [];
+  const refused = own ? PLUGIN_AGENTS[agent].loadErrors?.() ?? [] : [];
   console.log(`cedarloom ${VERSION}; ${PLUGIN} ${own?.version ?? 'not installed'} in ${PLUGIN_AGENTS[agent].name}${refused.length ? `, failed to load: ${printable(refused.join('; '))}` : ''}`);
 }
 

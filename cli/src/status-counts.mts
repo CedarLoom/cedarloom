@@ -3,7 +3,7 @@ import { type SpawnSyncOptions } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { writeFileAtomic } from './atomic.mts';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { type Job } from './jobs.mts';
 import { pluginScript, stateFolder, watcher } from './plugin.mts';
 import { run } from './process.mts';
