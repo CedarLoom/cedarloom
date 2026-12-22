@@ -475,6 +475,8 @@ test('guard: gh workflow run of an allowed file on a pushed branch other than th
   const { dir, run } = dispatchRepo();
   for (const command of ['gh workflow run snapshots.yml --ref feat/x', 'gh workflow run snapshots.yml --ref=feat/x']) assert.equal(await run(command), null, command);
   assert.equal(await run('gh workflow run snapshots.yml --ref feat/x', { workdir: dir }), null);
+  // A worker's settings pin these empty.
+  assert.equal(await run('gh workflow run snapshots.yml --ref feat/x', {}, { GH_HOST: '', GIT_CONFIG_COUNT: '', GIT_CONFIG_PARAMETERS: '' }), null);
 });
 
 test('guard: every other workflow dispatch stays refused', async () => {
