@@ -29,7 +29,7 @@ test('monitor hook: with an empty config it records the session, in a state fold
   const r = spawnSync(process.execPath, [HOOK], { cwd: home, input: JSON.stringify(input), env: { ...process.env, XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: home }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout, '');
-  assert.match(readFileSync(join(home, 'cedarloom', 'sessions.jsonl'), 'utf8'), /^\{"session":"s1","repo":"acme\/site","at":"\d{4}-\d\d-\d\dT[\d:.]+Z"\}\n$/);
+  assert.match(readFileSync(join(home, 'cedarloom', 'sessions.jsonl'), 'utf8'), /^\{"session":"s1","repo":"acme\/site","at":"\d{4}-\d\d-\d\dT[\d:.]+Z","inventory":"[0-9a-f]{12}"\}\n$/);
   assert.equal(statSync(join(home, 'cedarloom')).mode & 0o777, 0o700);
 });
 
@@ -42,5 +42,5 @@ test('monitor hook: with monitor.mishaps on it still prints no duplicate mishap 
   const r = spawnSync(process.execPath, [HOOK], { cwd: home, input: JSON.stringify(input), env: { ...process.env, XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: home }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout, '');
-  assert.match(readFileSync(join(home, 'cedarloom', 'sessions.jsonl'), 'utf8'), /^\{"session":"s2","repo":"acme\/site","at":"\d{4}-\d\d-\d\dT[\d:.]+Z"\}\n$/);
+  assert.match(readFileSync(join(home, 'cedarloom', 'sessions.jsonl'), 'utf8'), /^\{"session":"s2","repo":"acme\/site","at":"\d{4}-\d\d-\d\dT[\d:.]+Z","inventory":"[0-9a-f]{12}"\}\n$/);
 });

@@ -34,7 +34,7 @@ export type Tokens = { input_tokens: number; output_tokens: number; cache_creati
 // cells: that k and the task and configuration of each planned cell, so a cell with no recorded run reads missing. heading: its task's
 // issue title, none for a task without one.
 // plugin: the version in the manifest of the CedarLoom plugin folder the worker loaded (null when unread) and a pinned one's commit;
-// agentVersion: the version the agent's --version prints before the run, null when unread. models: the models the run's own sessions
+// agentVersion: the version the agent's --version prints before the run, null when unread. inventory: the hash of what was active in the run (docs/monitor.md#inventory), none where unread. models: the models the run's own sessions
 // ran (not their subagents'), as the sessions name them; none where unread. reviewModels: those of a flow run's sessions on another
 // model than the configuration's, its reviewers'. checks: each check's exit status in order,
 // null for one stopped at its time limit; none for a run that was capped, timed out or failed. error: why the worker failed (its error
@@ -46,7 +46,7 @@ export type Tokens = { input_tokens: number; output_tokens: number; cache_creati
 // trial: the folder of its retained diff and transcript (bench.retainTrials), under the suite's folder in bench-trials. scored: per
 // scorer, the key of the checks or the review that graded it (scoreKey); bench rescore grades again where the key differs.
 // risk: its task's risk class (riskOf); a line without one, of a task of unknown risk, reports as unknown.
-export type Run = { at: string; repo: string | null; suite: string; started: string; planned: number; k: number; cells: { task: string; configuration: Configuration }[]; task: string; heading?: string; configuration: Configuration; plugin: { version: string | null; commit?: string }; agentVersion: string | null; models?: string[]; reviewModels?: string[]; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number; findings?: number | null; risk?: Risk; contaminated?: true; trial?: string; scored?: Partial<Record<Scorer, string>>; rounds?: number };
+export type Run = { at: string; repo: string | null; suite: string; started: string; planned: number; k: number; cells: { task: string; configuration: Configuration }[]; task: string; heading?: string; configuration: Configuration; plugin: { version: string | null; commit?: string }; agentVersion: string | null; inventory?: string; models?: string[]; reviewModels?: string[]; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number; findings?: number | null; risk?: Risk; contaminated?: true; trial?: string; scored?: Partial<Record<Scorer, string>>; rounds?: number };
 
 // The scorers bench rescore grades again: the task's checks (solved, checks) and the review of the final diff (findings).
 export const SCORERS = ['checks', 'findings'] as const;

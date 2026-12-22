@@ -194,7 +194,7 @@ export function fold(events: Event[]): Task[] {
     const es = all.filter((e, i) => i > back || (e.event !== 'queued' && e.event !== 'dequeued'));
     const left = es.every((e) => e.event === 'queued' || e.event === 'dequeued') ? es.findLast((e) => e.event === 'dequeued') : undefined;
     const ended = [...new Map(es.flatMap((e) => (e.event === 'ended' ? [[e.job, e] as const] : []))).values()];
-    const jobs: Job[] = ended.map((e) => ({ job: e.job, kind: e.kind, start: iso(e.start), end: e.exitAt ?? e.at, outcome: e.outcome, sessionProvider: e.sessionProvider ?? null, agent: e.agent ?? null, model: e.model ?? null, effort: e.effort ?? null, version: e.version ?? null, tokens: Array.isArray(e.tokens) ? e.tokens : null, calls: e.calls === 'unreadable' ? null : e.calls ?? null, reason: e.reason ?? null, waits: e.waits ?? null, ownerWaits: e.ownerWaits ?? [], roundGate: e.roundGate ?? null }));
+    const jobs: Job[] = ended.map((e) => ({ job: e.job, kind: e.kind, start: iso(e.start), end: e.exitAt ?? e.at, outcome: e.outcome, sessionProvider: e.sessionProvider ?? null, agent: e.agent ?? null, model: e.model ?? null, effort: e.effort ?? null, version: e.version ?? null, inventory: e.inventory ?? null, tokens: Array.isArray(e.tokens) ? e.tokens : null, calls: e.calls === 'unreadable' ? null : e.calls ?? null, reason: e.reason ?? null, waits: e.waits ?? null, ownerWaits: e.ownerWaits ?? [], roundGate: e.roundGate ?? null }));
     const closed = es.findLast((e) => e.event === 'closed');
     const queuedAt = es.find((e) => e.event === 'queued')?.at;
     const claimedAt = es.find((e) => e.event === 'claimed')?.at;

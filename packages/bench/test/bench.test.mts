@@ -461,6 +461,9 @@ test('bench: each line records the versions its worker ran, the plugin folder\'s
   const commit = execFileSync('git', ['-C', source, 'rev-parse', 'v1^{commit}'], { encoding: 'utf8' }).trim();
   await runSuite({ ...suite, configurations: [CLAUDE, { ...CLAUDE, version: 'v1' }] }, { repo, k: 1, log: () => {}, source });
   assert.deepEqual(lines().map((l) => [l.plugin, l.agentVersion]), [[{ version: '0.9.0' }, '9.1.2'], [{ version: '1.0.0', commit }, '9.1.2']]);
+  // The pinned folder is active in the second run's inventory alone.
+  const pinned = lines().map((l) => (JSON.parse(readFileSync(join(process.env['XDG_STATE_HOME']!, 'cedarloom', 'inventories', `${l.inventory}.json`), 'utf8')) as { plugins: { name: string; scope: string }[] }).plugins.filter((p) => p.scope === 'session').map((p) => p.name));
+  assert.deepEqual(pinned, [[], ['cedarloom']]);
 });
 
 test('bench models: a line records the models its session ran, not its subagents\', and two models of one alias stay apart', async () => {
