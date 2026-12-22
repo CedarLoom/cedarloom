@@ -7,27 +7,31 @@
 // deny itself. At session start a failure, or an agent folder that does not exist, also reaches the session as a warning.
 // --away runs the away command, which Antigravity has no prompt-expansion hook for, through the question switch's own hook logic,
 // and prints its line.
-import { spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { statSync } from 'node:fs';
 import { text } from 'node:stream/consumers';
-import { fileURLToPath } from 'node:url';
+import { Worker } from 'node:worker_threads';
 
 const isFolder = (path: string) => statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
 const inject = (context: string) => process.stdout.write(JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: context } }] }));
-// A hook script's run with input in folder: its stdout parsed, its stderr passed on; a failure throws.
-function runScript(script: string, args: string[], input: object, folder: string) {
-  const run = spawnSync(process.execPath, [fileURLToPath(new URL(`../${script}`, import.meta.url)), ...args], {
-    cwd: folder,
-    input: JSON.stringify(input),
-    encoding: 'utf8',
-    timeout: 25_000,
-    killSignal: 'SIGKILL',
-    windowsHide: true,
-  });
-  process.stderr.write(run.stderr ?? '');
-  if (run.error) throw run.error;
-  if (run.status !== 0) throw new Error(`it exited with ${run.status ?? run.signal}`);
-  return run.stdout.trim() ? JSON.parse(run.stdout) : {};
+// A hook script's run with input in folder: its stdout parsed, its stderr passed on; a failure throws. It runs on a thread of this
+// process, which a script that never ends does not block, so the call is refused in time.
+let hung = false;
+async function runScript(script: string, args: string[], input: object, folder: string) {
+  process.chdir(folder);
+  // The config loader reads no input, and input a thread leaves unread keeps it running.
+  const worker = new Worker(new URL(`../${script}`, import.meta.url), { argv: args, stdin: script !== 'core/config.mts', stdout: true, stderr: true });
+  worker.stderr.pipe(process.stderr, { end: false });
+  worker.stdin?.end(JSON.stringify(input));
+  const limit = AbortSignal.timeout(25_000);
+  try {
+    const [out, [status]] = await Promise.all([text(worker.stdout), once(worker, 'exit', { signal: limit })]);
+    if (status !== 0) throw new Error(`it exited with ${status}`);
+    return out.trim() ? JSON.parse(out) : {};
+  } catch (error) {
+    hung = limit.aborted;
+    throw hung ? new Error('it did not end within 25 seconds') : error;
+  }
 }
 
 const [script, ...args] = process.argv.slice(2);
@@ -36,7 +40,7 @@ if (script === '--away') {
   try {
     // A person types the skill's command, so the input reads as attended, as Antigravity's question switch reads every session.
     const input = { hook_event_name: 'UserPromptExpansion', command_name: 'cedarloom:away', command_args: args.join(' '), cwd: process.cwd(), permission_mode: 'default' };
-    const line = runScript('hooks/ask/ask.mts', ['--agent', 'antigravity'], input, process.cwd()).hookSpecificOutput?.additionalContext;
+    const line = (await runScript('hooks/ask/ask.mts', ['--agent', 'antigravity'], input, process.cwd())).hookSpecificOutput?.additionalContext;
     process.stdout.write(`${line ?? 'The away command changed nothing: the away feature is off.'}\n`);
   } catch (error) {
     process.stderr.write(`cedarloom: the away command failed (${(error as Error).message}); nothing changed.\n`);
@@ -47,7 +51,7 @@ if (script === '--away') {
   const input = JSON.parse(await text(process.stdin));
   event = input?.hookEventName ?? '';
   const call = input?.toolCall;
-  // The agent's folder, else a workspace folder; a missing one would fail the start of every hook (spawnSync reports it as ENOENT).
+  // The agent's folder, else a workspace folder; a missing one would fail every hook.
   const folders = [input?.cwd, ...(Array.isArray(input?.workspacePaths) ? input.workspacePaths : [])].filter((f): f is string => typeof f === 'string' && f !== '');
   const folder = folders.find(isFolder);
   const notes = folders.length && !folder ? [`cedarloom: no agent folder exists (${folders.join(', ')}), so the project's cedarloom.json was not read.`] : [];
@@ -64,7 +68,7 @@ if (script === '--away') {
     // text they give (https://antigravity.google/docs/hooks); appended text alone does not show the file, so it is left out.
     ...(event === 'PreToolUse' ? { tool_name: call?.name, tool_input: { command: call?.args?.CommandLine, file_path: call?.args?.Path, content: call?.args?.Append ? undefined : call?.args?.Content, old_string: call?.args?.Target, new_string: call?.args?.Replacement }, permission_mode: 'default' } : {}),
   };
-  const out = runScript(script, args, mapped, folder ?? process.cwd());
+  const out = await runScript(script, args, mapped, folder ?? process.cwd());
   const hook = out.hookSpecificOutput ?? {};
   // A warning meant for the user only, never the model, goes to the hook log.
   if (out.systemMessage) process.stderr.write(`${out.systemMessage}\n`);
@@ -84,3 +88,5 @@ if (script === '--away') {
     process.stdout.write(JSON.stringify({ decision: 'deny', reason: `${failed}, so the call is refused.` }));
   }
 }
+// An exit waits for a thread that waits for a child process; the answer is written, so another program ends this process at once.
+if (hung) process.execve!('/bin/sh', ['sh', '-c', `exit ${process.exitCode ?? 0}`]);

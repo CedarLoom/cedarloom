@@ -2,13 +2,14 @@
 //   or, as the away skill's command from the project folder: node <plugin folder>/hooks/opencode.mts --away [<span>|off]
 // setup registers the skills of opencode/plugin.json and runs its hook scripts on OpenCode's V2 plugin hooks, with each event
 // mapped to the shape the scripts read, in the project folder. The start scripts run once per session, at its first model request,
-// the away switch's at each request, and their context goes into the system prompt of each request. A tool script's deny becomes a
-// throw, which refuses the call and gives the model the reason. A script that fails is logged and lets the call through, unless
-// Claude Code blocks on its failure (block), as for the away switch.
+// the away switch's again once the away state changed, and their context goes into the system prompt of each request. A tool script's
+// deny becomes a throw, which refuses the call and gives the model the reason. A script that fails is logged and lets the call
+// through, unless Claude Code blocks on its failure (block), as for the away switch.
 // --away runs the away command, which OpenCode has no prompt-expansion hook for, through the question switch's own hook logic, and
 // prints its line.
 import { spawn } from 'node:child_process';
-import { readFileSync, realpathSync } from 'node:fs';
+import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 type Script = { args: [string, ...string[]]; block?: true };
@@ -49,10 +50,10 @@ async function runScript([script, ...args]: Script['args'], input: object, folde
 }
 
 // The context of start scripts for a session, in their order; a warning meant for the user only goes to the log.
-async function startContext(scripts: Script[], sessionID: string, folder: string): Promise<string> {
+async function startContext(scripts: Script[], sessionID: string, folder: string, run = runScript): Promise<string> {
   const parts = await Promise.all(scripts.map(async ({ args }) => {
     try {
-      const out = await runScript(args, { hook_event_name: 'SessionStart', session_id: sessionID, cwd: folder, source: 'startup' }, folder);
+      const out = await run(args, { hook_event_name: 'SessionStart', session_id: sessionID, cwd: folder, source: 'startup' }, folder);
       if (out.systemMessage) warn(out.systemMessage);
       return out.hookSpecificOutput?.additionalContext ?? '';
     } catch (error) {
@@ -62,8 +63,17 @@ async function startContext(scripts: Script[], sessionID: string, folder: string
   return parts.filter(Boolean).join('\n');
 }
 
-// The away state can change during a session, so its start script runs at each request; the others run once.
+// The away state can change during a session, so its start script runs again once awayState changed; the others run once.
 const live = (script: Script) => script.args[0] === 'hooks/ask/ask.mts';
+// What that script's answer comes from: the end of the machine-wide away while it lasts, who set it, today (an end on another day is
+// said with its date) and the config files, which hold the mode and the feature.
+async function awayState(folder: string): Promise<string> {
+  const [{ claudeData, machineEnd, machineText }, { userFolder }] = await Promise.all([import('./ask/window-file.mts'), import('../core/state.mts')]);
+  const env = { ...process.env, CLAUDE_PLUGIN_DATA: claudeData(process.env) };
+  const now = Date.now();
+  const configs = [userFolder(), folder].map((dir) => statSync(join(dir, 'cedarloom.json'), { throwIfNoEntry: false })?.mtimeMs);
+  return JSON.stringify([String(machineEnd(now, env)), machineText('by', env), new Date(now).toDateString(), configs]);
+}
 
 export default {
   id: 'cedarloom',
@@ -102,10 +112,17 @@ export default {
     });
     // OpenCode has no session start event and keeps no added text in the session, so the context goes into every request.
     const started = new Map<string, Promise<string>>();
+    // The away switch's last answer, the same for each session, with the state it was given in. A failed run is not kept.
+    let last: { state: string | undefined; out: Output } | undefined;
+    const runLive: typeof runScript = async (...run) => {
+      const state = await awayState(folder).catch(() => undefined);
+      if (!last || state === undefined || last.state !== state) last = { state, out: await runScript(...run) };
+      return last.out;
+    };
     await ctx.session.hook('context', async (event) => {
       let once = started.get(event.sessionID);
       if (once === undefined) started.set(event.sessionID, (once = startContext(plugin.hooks.SessionStart.filter((s) => !live(s)), event.sessionID, folder)));
-      const context = [await startContext(plugin.hooks.SessionStart.filter(live), event.sessionID, folder), await once].filter(Boolean).join('\n');
+      const context = [await startContext(plugin.hooks.SessionStart.filter(live), event.sessionID, folder, runLive), await once].filter(Boolean).join('\n');
       if (context) event.system.push({ type: 'text', text: context });
     });
     await ctx.tool.hook('execute.before', async (event) => {

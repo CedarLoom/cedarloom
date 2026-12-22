@@ -15,9 +15,9 @@ export const userFolder = (env: Record<string, string | undefined> = process.env
 // The files only the owner writes, which the guard keeps from sessions: the user config and the watcher's model overrides.
 export const ownerFiles = (env: NodeJS.ProcessEnv = process.env) => [join(userFolder(env), 'cedarloom.json'), join(stateFolder(env), 'watcher', 'overrides.json')];
 // The owner's folders, each file below one an owner's file: the user's flow templates, which name commands the watcher runs on this
-// machine (a run step) and the instruction files its workers follow, and the extension store, whose approvals and grants the
-// ext approve and ext grant commands write from their own process.
-export const ownerFolders = (env: NodeJS.ProcessEnv = process.env) => [join(userFolder(env), 'flows'), join(stateFolder(env), 'extensions')];
+// machine (a run step) and the instruction files its workers follow, the extension store, whose approvals and grants the
+// ext approve and ext grant commands write from their own process, and the hooks' compiled code (hooks/compile-cache.mts), which the guard runs.
+export const ownerFolders = (env: NodeJS.ProcessEnv = process.env) => [join(userFolder(env), 'flows'), join(stateFolder(env), 'extensions'), join(stateFolder(env), 'compile-cache')];
 
 const real = (path: string) => { try { return realpathSync(path); } catch { return null; } };
 const isDir = (path: string) => { try { return lstatSync(path).isDirectory(); } catch { return false; } };
