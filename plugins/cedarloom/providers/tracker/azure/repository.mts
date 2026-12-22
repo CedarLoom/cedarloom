@@ -1106,8 +1106,9 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       items.sort((a, b) => (b.creationDate ?? '').localeCompare(a.creationDate ?? ''));
       if (limit !== undefined) items = items.slice(0, limit);
       return items.map((pr): PullRequestRef => {
-        // Labels are a request of their own where the list holds none, so only a reader of them pays it, once.
-        let labels: PullRequestRef['labels'] | undefined;
+        // Labels are a request of their own where the list holds none. A merged list can be long and its reader may want none, so it waits
+        // until asked; every other list fails here, inside its caller's read.
+        let labels = state === 'merged' ? undefined : labelsOfPr(repo, pr);
         return {
           number: pr.pullRequestId,
           title: pr.title ?? '',
