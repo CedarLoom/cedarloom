@@ -1,11 +1,12 @@
-// The command of the model providers (contract.mts): finds the route each open model runs on now.
+// The command of the model providers (registry.mts): finds the route each open model runs on now.
 // Usage: node run.mts routes <Hugging Face repo id>...   prints a JSON object of each model's OpenCode model, null where no route
 //        is configured, serves it and answers.
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { routes, type Env } from './contract.mts';
+import type { Env } from './contract.mts';
+import { routes } from './registry.mts';
 
 // The whole search, run as its own process, ends within ROUTES_MS: the routes answer in parallel within 5 s.
 const ROUTES_MS = 10_000;

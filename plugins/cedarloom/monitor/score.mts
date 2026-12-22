@@ -15,7 +15,8 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gitProgram, program } from '../core/git.mts';
 import { agent, type Agent } from '../providers/agent/contract.mts';
-import { batchOf, type Answer } from '../providers/batch/contract.mts';
+import type { Answer } from '../providers/batch/contract.mts';
+import { batchOf } from '../providers/batch/registry.mts';
 import { originRepo, plainFile, projectFolder, resolveConfig, runGit, userFolder } from '../core/config.mts';
 import { REPO_NAME } from '../core/registry.mts';
 import { withLock } from '../core/lock.mts';
@@ -494,7 +495,7 @@ export function unscored({ env = process.env, since = sinceOf('7d'), repo }: { e
   for (const e of read(join(stateFolder(env), 'watcher', 'tasks.jsonl')).toSorted((a, b) => a.at.localeCompare(b.at))) {
     const n = e.issue ?? e.pr;
     if (e.event !== 'ended' || !WORKERS.includes(e.kind) || continued(e.outcome) || e.agent !== 'claude' || !Array.isArray(e.sessions) || !e.sessions.length || n === null) continue;
-    if (e.at < since || (repo !== undefined && e.repo.toLowerCase() !== repo.toLowerCase())) continue;
+    if (e.at < since || (repo !== undefined && !sameRepo(e.repo, repo))) continue;
     const ref = `${e.repo}#${n}`;
     tasks.set(ref, (tasks.get(ref) ?? false) || rowed.has(e.job));
   }

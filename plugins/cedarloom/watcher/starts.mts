@@ -3,7 +3,8 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
-import { pickAccount, type PickedAccount } from '../providers/accounts/contract.mts';
+import type { PickedAccount } from '../providers/accounts/contract.mts';
+import { pickAccount } from '../providers/accounts/registry.mts';
 import { agent, runs, type Agent } from '../providers/agent/contract.mts';
 import { CONTAINER_SANDBOXES } from '../providers/sandbox/contract.mts';
 import { isExtensionProvider } from '../extensions/manifest.mts';

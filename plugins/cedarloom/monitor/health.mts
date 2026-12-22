@@ -2,7 +2,7 @@
 // an area, a status (ok, warn, fail or unknown), its value, its threshold and a command to look further.
 // Usage: node health.mts [--json]
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -11,6 +11,7 @@ import { activeClaims } from '../core/journal.mts';
 import { startTime, withLock } from '../core/lock.mts';
 import { checkStates } from '../core/merge.mts';
 import { stateFolder } from '../core/state.mts';
+import { writeFileAtomic } from '../shared/atomic-write.mts';
 import { parsed, readLog } from '../shared/log.mts';
 import { releaseOf, type Pr } from '../watcher/watch.mts';
 import { type Machine, readHost, readMachine } from '../watcher/capacity.mts';
@@ -223,8 +224,7 @@ const record = (h: Health): void => {
   const before = (() => { try { return json<Recorded>(file) ?? {}; } catch { return {}; } })();
   // The per-repository checks (their id holds a colon) keep their last state while the branches read unknown.
   const kept = h.checks.some((c) => c.id === 'branches' && c.status === 'unknown') ? Object.entries(before).filter(([id]) => id.includes(':')) : [];
-  writeFileSync(`${file}.${process.pid}.tmp`, JSON.stringify({ ...Object.fromEntries(kept), ...Object.fromEntries(h.checks.map((c) => [c.id, c.status === 'unknown' && before[c.id] ? before[c.id] : { status: c.status, since: c.since }])) }));
-  renameSync(`${file}.${process.pid}.tmp`, file);
+  writeFileAtomic(file, JSON.stringify({ ...Object.fromEntries(kept), ...Object.fromEntries(h.checks.map((c) => [c.id, c.status === 'unknown' && before[c.id] ? before[c.id] : { status: c.status, since: c.since }])) }));
 };
 
 const line = (c: Check) => `${c.status.padEnd(7)} ${c.id.padEnd(28)} ${String(c.value ?? '-').padEnd(24)} ${c.threshold ?? '-'}`;

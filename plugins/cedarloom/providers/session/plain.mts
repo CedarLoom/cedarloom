@@ -20,13 +20,15 @@ import { PROVIDER_ENV } from '../../core/policy.mts';
 import { links, originMatch } from '../../core/registry.mts';
 import { configHome, containerLine, resolveConfig } from '../../core/config.mts';
 import { MAX_STEPS } from '../../core/flow.mts';
-import { ACCOUNT_ID, accountsProvider, type AccountProviderName, type WrappedCommand } from '../accounts/contract.mts';
+import { ACCOUNT_ID, type AccountProviderName, type WrappedCommand } from '../accounts/contract.mts';
 import { CSWAP_ACCOUNT } from '../accounts/cswap.mts';
+import { accountsProvider } from '../accounts/registry.mts';
 import { agent, workerOf, type Worker, type Agent, type WorkerProvider } from '../agent/contract.mts';
 import { hostPlugin } from '../agent/installs.mts';
 import { DEV_CONFIGS, ENGINE_VARS } from '../sandbox/container.mts';
-import { CONTAINER_SANDBOXES, sandbox, type SandboxJob, type SandboxProvider, type Tokens } from '../sandbox/contract.mts';
+import { CONTAINER_SANDBOXES, type SandboxJob, type SandboxProvider, type Tokens } from '../sandbox/contract.mts';
 import { proxyThread, startProxy } from '../sandbox/proxy.mts';
+import { sandbox } from '../sandbox/registry.mts';
 import { removeAppToken, writeAppToken } from '../sandbox/srt.mts';
 import { apiBase, appSync, mintInChild, normalizeHost } from '../tracker/github/app.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
@@ -34,8 +36,12 @@ import type { Capabilities, RegenerateSpec, SessionLink, Status } from './contra
 import { groupAlive, othersInGroup, signalGroup } from '../../core/process-group.mts';
 import { JOB_ID, readJob, writeJob } from './process.mts';
 import { createdSince, engine, firstLine, jobContainers, removeContainers, stopContainers } from './containers.mts';
+import { git, workerEnv } from './worker-env.mts';
 import { BRIEF, clearRun, EXCLUDED, PROMPT, readBrief, readResult, RESULT, writeBrief, type Result } from './worker-files.mts';
 import { sameRepo } from '../../shared/repository.mts';
+
+// For bench/bench.mts, until the providers become a package.
+export { git, workerEnv };
 
 // A worker's job names its agent, the sandbox it runs in and the account it runs on with its accounts provider, where it runs on one;
 // a regenerate job runs regenerate.mts and no agent (script).
@@ -53,20 +59,9 @@ const jobsDir = () => stateDir('session/plain');
 // A job's temporary folder, the worker's TMPDIR: the usage scan finds the sessions of the external reviewers it starts there.
 const tempOf = (id: string) => join(jobsDir(), id, 'tmp');
 
-// The caller's GIT_* variables would point the worker at another repository; inside a git hook its -c settings go too.
-const REPO_VARS = /^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX)$/;
-const CONFIG_VARS = /^GIT_CONFIG_(PARAMETERS|COUNT|KEY_\d+|VALUE_\d+)$/;
-export const workerEnv = (): NodeJS.ProcessEnv => {
-  const fromHook = Object.keys(process.env).some((k) => REPO_VARS.test(k));
-  return Object.fromEntries(Object.entries(process.env).filter(([k]) => !REPO_VARS.test(k) && !(fromHook && CONFIG_VARS.test(k))));
-};
-
 // The worker's Compose project, <repo>-<first 8 characters of the job id>: devcontainer up names the project after the worktree's
 // folder, the same for every worker, and would attach one worker to another's container. Compose takes [a-z0-9_-] only.
 export const composeProject = (repo: string, job: string) => `${basename(repo).toLowerCase().replace(/[^a-z0-9_-]/g, '')}-${job.slice(0, 8)}`.replace(/^[-_]+/, '');
-
-// A worker shares the repository's git config: no hook, fsmonitor, replace ref or lazy fetch it configured runs here.
-export const git = (dir: string, ...args: string[]) => hookFreeGit(dir)(...args).trim();
 
 // A full commit id, as --merge takes it.
 const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;

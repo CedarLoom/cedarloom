@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { accountsMap, LABELS, modelLine, Refused, resolveConfig } from '../core/config.mts';
-import { pickAccount } from '../providers/accounts/contract.mts';
+import { pickAccount } from '../providers/accounts/registry.mts';
 import { parseCswap } from '../providers/accounts/cswap.mts';
 import { checkAccounts, readAccount, readAccounts } from '../providers/accounts/run.mts';
 import { readings } from '../watcher/capacity.mts';

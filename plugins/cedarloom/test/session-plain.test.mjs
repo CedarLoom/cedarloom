@@ -6,6 +6,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { groupAlive } from '../core/process-group.mts';
 import { codexHome } from './codex-home.mjs';
 import { AGY_LISTS, pluginList, unmet } from './fake-claude.mjs';
 import { clonedRepo, gitAt, initRepo, plainJob } from './git-repo.mjs';
@@ -904,7 +905,7 @@ echo $! > '${child}'
   const { job } = JSON.parse(r.stdout);
   const { pid } = JSON.parse(readFileSync(join(root, 'state', 'cedarloom', 'session', 'plain', job, 'job.json'), 'utf8'));
   t.after(() => killGroup(pid));
-  const alive = () => { try { process.kill(-pid, 0); return true; } catch { return false; } };
+  const alive = () => groupAlive(pid);
   let out;
   for (let i = 0; i < 100 && (out = JSON.parse(spawnSync(process.execPath, [SCRIPT, 'status', job], { env, encoding: 'utf8' }).stdout)).status === 'running'; i++) await sleep(100);
   assert.equal(out.status, 'done');
@@ -926,7 +927,7 @@ sleep 300 >/dev/null 2>&1 &
   const { job } = JSON.parse(r.stdout);
   const { pid } = JSON.parse(readFileSync(join(root, 'state', 'cedarloom', 'session', 'plain', job, 'job.json'), 'utf8'));
   t.after(() => killGroup(pid));
-  const alive = () => { try { process.kill(-pid, 0); return true; } catch { return false; } };
+  const alive = () => groupAlive(pid);
   let out;
   for (let i = 0; i < 100 && (out = JSON.parse(spawnSync(process.execPath, [SCRIPT, 'status', job], { env, encoding: 'utf8' }).stdout)).status === 'running'; i++) await sleep(100);
   assert.equal(out.status, 'failed');

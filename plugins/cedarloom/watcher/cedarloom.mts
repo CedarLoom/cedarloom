@@ -26,9 +26,8 @@ import { keepPoll, pastReadings, readResources, type Resources } from './resourc
 import { BRANCH, escaped, watcherEnv } from '../core/policy.mts';
 import { guardProblem } from '../hooks/guard/probe.mts';
 import { LEVELS, logLines, readLog, rotate, stamp, type Level, type LogLevel } from '../shared/log.mts';
-import { notify } from '../providers/notify/contract.mts';
 import { extensionNotify } from '../extensions/notify.mts';
-import { notifyUrl, send } from '../providers/notify/registry.mts';
+import { notify, notifyUrl, send } from '../providers/notify/registry.mts';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, expiredRuns, finished, heldPaths, jobsAt, nextCleanup, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepRuns, sweepSessions, unlisted, unlistedKept, walk } from './cleanup.mts';
 import { actionCounts, actionNotices } from '../hooks/guard/action-log.mts';
 import { prober, waker } from './events.mts';

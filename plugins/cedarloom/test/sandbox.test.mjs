@@ -8,9 +8,11 @@ import { homedir, tmpdir, userInfo } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { groupAlive } from '../core/process-group.mts';
 import { codexHome } from './codex-home.mjs';
 import { pluginList } from './fake-claude.mjs';
 import { clonedRepo, gitAt } from './git-repo.mjs';
+import { killGroup } from './leftovers.mjs';
 
 // The staged key's content match, regular-file type and mode, read through one descriptor opened without following a link.
 const stagedKey = (path, key) => {
@@ -54,9 +56,8 @@ async function removeRoot(root) {
   for (const job of existsSync(jobs) ? readdirSync(jobs) : []) {
     let pid;
     try { ({ pid } = JSON.parse(readFileSync(join(jobs, job, 'job.json'), 'utf8'))); } catch { continue; }
-    const alive = () => { try { process.kill(-pid, 0); return true; } catch { return false; } };
-    for (let i = 0; i < 300 && alive(); i++) await new Promise((done) => setTimeout(done, 100));
-    if (alive()) process.kill(-pid, 'SIGKILL');
+    for (let i = 0; i < 300 && groupAlive(pid); i++) await new Promise((done) => setTimeout(done, 100));
+    if (groupAlive(pid)) killGroup(pid);
   }
   rmSync(root, { recursive: true, force: true });
 }

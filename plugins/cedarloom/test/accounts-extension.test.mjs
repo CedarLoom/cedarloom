@@ -25,7 +25,7 @@ test('an extension accounts provider reads, picks and wraps through core\'s sche
   installSessionProvider(provider(`read: () => ({ agent: 'codex', state: 'unknown', why: 'wrong agent' }), wrap: () => ({ file: '/usr/bin/env\\u0000x', args: [] })`), { id: 'other', provider: 'acc', capability: 'accounts', env });
   installSessionProvider(provider(`read: (a) => ({ agent: a.agent, state: 'read', accounts: [{ agent: 'codex', id: 'a1', active: false, disabled: false, status: 'ok', age: 1, models: {}, five: null, seven: null }] })`), { id: 'mixed', provider: 'acc', capability: 'accounts', env });
   const { checkAccounts, readAccounts } = await import('../providers/accounts/run.mts');
-  const { accountsProvider, pickAccount } = await import('../providers/accounts/contract.mts');
+  const { accountsProvider, pickAccount } = await import('../providers/accounts/registry.mts');
 
   const [usage] = readAccounts(['claude'], { claude: 'pool/acc' });
   assert.equal(usage.state, 'read');

@@ -1,4 +1,4 @@
-// The command of the accounts providers (contract.mts): reads account usage and login health per worker agent through the
+// The command of the accounts providers (registry.mts): reads account usage and login health per worker agent through the
 // configured accounts provider (cswap, signed-in or an extension's).
 // Usage: node run.mts read [--provider <agent>=<name>]... <claude | codex | antigravity>...
 //        node run.mts check [--provider <agent>=<name>]... <claude | codex | antigravity>
@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { help } from '../../core/help.mts';
 import { AGENTS, type AgentUsage, type Agent } from '../agent/contract.mts';
-import { accountsProvider, AGENT_ACCOUNTS_PROVIDERS, pickAccountsProvider, type AccountLoginCheck, type AccountProviderName, type AccountsConfig } from './contract.mts';
+import { AGENT_ACCOUNTS_PROVIDERS, pickAccountsProvider, type AccountLoginCheck, type AccountProviderName, type AccountsConfig } from './contract.mts';
+import { accountsProvider } from './registry.mts';
 
 const USAGE = 'usage: node run.mts read [--provider <agent>=<name>]... <claude | codex | antigravity>... | node run.mts check [--provider <agent>=<name>]... <claude | codex | antigravity>';
 // The whole reading, run as its own process, ends within READ_MS.
