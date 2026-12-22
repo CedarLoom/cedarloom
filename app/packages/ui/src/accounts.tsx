@@ -18,8 +18,8 @@ import { Ellipsis } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { ActionDialog } from './extension-actions.tsx';
-import { contextOf, rowContexts, useAccounts } from './accounts-slot.tsx';
-import { ExtensionSlotSection, ON_SCREEN } from './extension-slot.tsx';
+import { contextOf, rowContexts, sectionParts, useAccounts } from './accounts-slot.tsx';
+import { ExtensionSlotSection, ON_SCREEN, SectionControls } from './extension-slot.tsx';
 import { Empty } from './listing.tsx';
 import { dataOf, Shown, useAnswer } from './load.tsx';
 import { language, text } from './message.ts';
@@ -444,11 +444,13 @@ const AgentAccounts = ({
   listed,
   agent,
   near,
+  header,
 }: {
   client: Api;
   listed: Listed;
   agent: Agent;
   near: number;
+  header: Parts;
 }) => {
   const { agent: name, reader, state, why, accounts } = agent;
   const parts = slotted(listed, 'accounts.row', [contextOf(agent)]).filter((part) => part.actions.length > 0);
@@ -456,15 +458,16 @@ const AgentAccounts = ({
   // Where the lines come from, only where a window has one.
   const from = metered ? accounts[0]?.lines.from : undefined;
   const shows = useUsageShows();
+  const controls = <SectionControls client={client} parts={header} />;
   if (state === 'unknown') {
     return (
-      <Section title={name}>
+      <Section title={name} aside={controls}>
         <Text size="sm">{text('ui.accounts.unknown', { why: why ?? '' })}</Text>
       </Section>
     );
   }
   return (
-    <Section title={name}>
+    <Section title={name} aside={controls}>
       <Text size="sm" c="dimmed">
         {text('ui.accounts.source', { reader })}
         {from !== undefined && ` ${text('ui.accounts.lines', { from })}`}
@@ -493,10 +496,19 @@ export const Accounts = ({ client }: { client: Api }): ReactNode => {
   const accounts = useAccounts(client);
   const thresholds = useAnswer(['thresholds'], () => client.GET('/api/thresholds'));
   const extensions = useAnswer(['extensions'], () => client.GET('/api/extensions'));
-  const tables = ({ agents }: Report, near: number, listed: Listed) =>
-    agents.map((agent) => (
-      <AgentAccounts key={agent.agent} client={client} listed={listed} agent={agent} near={near} />
+  const tables = ({ agents }: Report, near: number, listed: Listed) => {
+    const header = sectionParts(listed, agents);
+    return agents.map((agent) => (
+      <AgentAccounts
+        key={agent.agent}
+        client={client}
+        listed={listed}
+        agent={agent}
+        near={near}
+        header={header.get(agent.agent) ?? []}
+      />
     ));
+  };
   // The tables wait for the extension list, so the Action column never appears after them; without the list they have none,
   // below why it failed.
   return (

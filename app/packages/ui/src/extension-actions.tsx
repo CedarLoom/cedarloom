@@ -1,8 +1,9 @@
 import './extension-actions.css';
 import type { JsonValue, SettingField } from '@cedarloom/core';
-import { Button, Checkbox, Code, Group, Modal, Notification, Paper, Portal, Stack, Text } from '@mantine/core';
+import { Button, Checkbox, Code, Group, Menu, Modal, Notification, Paper, Portal, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { type ReactNode, type Ref, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
 import { ConfirmBox } from './confirm-box.tsx';
@@ -488,40 +489,121 @@ export const ActionDialog = ({
   );
 };
 
+/** An action's name as words in sentence case, as a manifest has no label: `add-key` reads `Add key`. */
+export const actionLabel = (name: string): string => {
+  const words = name.replaceAll('-', ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+// What a button or menu entry does: `start` runs a granted action at once and else opens its confirmation; `parts` holds
+// that dialog and the toast, so it stays mounted while a menu closes.
+const useDialogAction = ({ client, id, refresh, action }: Omit<ActionProps, 'row'>) => {
+  const [open, setOpen] = useState(false);
+  const granted = useGranted({ client, id, refresh, action });
+  return {
+    start: granted.start ?? (() => setOpen(true)),
+    sending: granted.sending,
+    parts: (
+      <>
+        {granted.toast}
+        <ActionDialog
+          client={client}
+          id={id}
+          refresh={refresh}
+          action={action}
+          offerGrant
+          opened={open}
+          onClose={() => setOpen(false)}
+        />
+      </>
+    ),
+  };
+};
+
 /**
  * An action as a toolbar or card button, labeled with its name or `label`, whose confirmation opens in a dialog, or which runs
  * at once where it is granted, with its answer in a toast.
  */
 export const ExtensionDialogAction = ({
-  client,
-  id,
-  refresh,
-  action,
   label,
+  ...props
 }: Omit<ActionProps, 'row'> & { label?: string }): ReactNode => {
-  const [open, setOpen] = useState(false);
-  const granted = useGranted({ client, id, refresh, action });
+  const { start, sending, parts } = useDialogAction(props);
   return (
     <>
-      <Button
-        variant="default"
-        size="xs"
-        title={action.description}
-        loading={granted.sending}
-        onClick={granted.start ?? (() => setOpen(true))}
-      >
-        {label ?? action.name}
+      <Button variant="default" size="xs" title={props.action.description} loading={sending} onClick={start}>
+        {label ?? props.action.name}
       </Button>
-      {granted.toast}
-      <ActionDialog
-        client={client}
-        id={id}
-        refresh={refresh}
-        action={action}
-        offerGrant
-        opened={open}
-        onClose={() => setOpen(false)}
-      />
+      {parts}
+    </>
+  );
+};
+
+type MenuHost = { start: () => void };
+
+// One menu entry's dialog and toast, outside the dropdown; the menu starts it and learns whether it is running.
+const MenuAction = ({
+  ref,
+  onSending,
+  ...props
+}: Omit<ActionProps, 'row'> & {
+  ref: Ref<MenuHost>;
+  onSending: (name: string, sending: boolean) => void;
+}): ReactNode => {
+  const { start, sending, parts } = useDialogAction(props);
+  useImperativeHandle(ref, () => ({ start }));
+  useEffect(() => {
+    if (sending) onSending(props.action.name, true);
+    return () => onSending(props.action.name, false);
+  }, [sending, onSending, props.action.name]);
+  return parts;
+};
+
+/** Several of an extension's actions behind one menu button, each running as its own button would. */
+export const ExtensionActionMenu = ({
+  actions,
+  ...props
+}: Omit<ActionProps, 'row' | 'action'> & { actions: readonly Action[] }): ReactNode => {
+  const hosts = useRef(new Map<string, MenuHost | null>());
+  const [running, setRunning] = useState<readonly string[]>([]);
+  const onSending = useCallback(
+    (name: string, sending: boolean) =>
+      setRunning((now) => (sending ? [...now, name] : now.filter((one) => one !== name))),
+    [],
+  );
+  return (
+    <>
+      <Menu position="bottom-end" withinPortal>
+        <Menu.Target>
+          <Button
+            variant="default"
+            size="xs"
+            loading={running.length > 0}
+            rightSection={<ChevronDown size={14} aria-hidden />}
+          >
+            {text('ui.extension.actions-of', { id: props.id })}
+          </Button>
+        </Menu.Target>
+        <Menu.Dropdown>
+          {actions.map((action) => (
+            <Menu.Item key={action.name} onClick={() => hosts.current.get(action.name)?.start()}>
+              <Text size="sm">{actionLabel(action.name)}</Text>
+              <Text size="xs" c="dimmed" maw={280}>
+                {action.description}
+              </Text>
+            </Menu.Item>
+          ))}
+        </Menu.Dropdown>
+      </Menu>
+      {actions.map((action) => (
+        <MenuAction
+          key={action.name}
+          {...props}
+          action={action}
+          ref={(host) => void hosts.current.set(action.name, host)}
+          onSending={onSending}
+        />
+      ))}
     </>
   );
 };

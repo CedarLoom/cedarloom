@@ -56,7 +56,7 @@ The Filter button under the brand narrows Home (all but its attention list), Boa
 
 The views follow the app's navigation: Work, Monitor, then Setup.
 
-Approved extensions add to built-in views through [UI slots](../extensions.mdx#ui-slots): widgets below Home's own parts, figures and buttons beside the Board's and Accounts' titles, buttons on each account, sections below a task's tabs and below Settings' tabs. Each action asks before it runs, in a dialog where it sits beside a title, unless you [granted it](../extensions.mdx#actions-that-run-without-asking). An extension's views without a slot have their own entries under Extensions. A Board action whose `when` names a `repo` shows only while the repository filter keeps that one repository.
+Approved extensions add to built-in views through [UI slots](../extensions.mdx#ui-slots): widgets below Home's own parts, figures and buttons beside the Board's and Accounts' titles, buttons in the heading row of an agent on Accounts, buttons on each account, sections below a task's tabs and below Settings' tabs. Each action asks before it runs, in a dialog where it sits beside a title or a heading, unless you [granted it](../extensions.mdx#actions-that-run-without-asking). An extension's views without a slot have their own entries under Extensions. A Board action whose `when` names a `repo` shows only while the repository filter keeps that one repository.
 
 A chart has its legend above it and a tooltip with each series' value under the pointer. Tab to a chart, then use the arrow keys, Home and End to step through its periods or points; Escape closes the tooltip.
 
@@ -283,7 +283,7 @@ At `/accounts`, from `cedarloom accounts`, read again every minute, one table pe
 - The row actions of approved extensions whose `when` matches the account's agent, provider or vendor, in an Action column that shows only where one matches; each runs `cedarloom ext run` with the account's id as `--row`.
 - An agent whose reading is unknown says why.
 
-Approved extensions add `stat` figures, actions and settings beside the title (`accounts.header`) and sections below the tables (`accounts.section`), each shown when at least one account matches its `when`.
+Approved extensions add `stat` figures, actions and settings in `accounts.header` and sections below the tables (`accounts.section`). An `accounts.header` action whose `when` names a `provider` sits in the heading row of the first agent it matches, with that extension's settings: one action as a button, several behind an `<id> actions` menu. With no matching agent neither shows. Everything else in `accounts.header` sits beside the title, and each action shows when at least one account matches its `when`, as each `accounts.section` action does. An `accounts.header` button reads as the action's name in words, `add-key` as Add key.
 
 ### Settings
 

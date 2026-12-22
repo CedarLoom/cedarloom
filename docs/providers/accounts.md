@@ -64,7 +64,7 @@ The capability lives in `plugins/cedarloom/providers/accounts/`:
 
 In the CedarLoom app, the built-in Accounts page shows every local account and usage window supplied by `accounts` providers (Claude, Codex, Antigravity and OpenCode). Approved extensions attach provider-specific controls and extra sections directly onto that page through three named UI slots ([decision 0015](../decisions/0015-app-extension-slots.md), [Extensions](../../site/docs/extensions.mdx#ui-slots)):
 
-- `accounts.header`: toolbar actions, `stat` summary views, and global settings (such as `cswap`'s `apply-limits`, `five-hour-limit`, and `weekly-limit`).
+- `accounts.header`: actions, `stat` summary views, and global settings (such as `cswap`'s `apply-limits`, `five-hour-limit`, and `weekly-limit`), beside the page title or, for one provider, in its agent's heading row ([UI slots](../../site/docs/extensions.mdx#ui-slots)).
 - `accounts.section`: extra `table`, `list`, `stat`, `chart`, or `cards` views, actions, and settings sections below the accounts table.
 - `accounts.row`: row-level actions requiring `"row": "id"`, keyed by the account's opaque `id` (`--row <json>` in `cedarloom ext run`) scoped with optional `when` (`provider`, `agent`, `vendor`) and placed in the row by optional `role` ([Account row roles](../../site/docs/extensions.mdx#account-row-roles)), such as `cswap`'s `use`, `set-limit`, `reset-limit`, and `login` with `"when": { "provider": "cswap" }`.
 

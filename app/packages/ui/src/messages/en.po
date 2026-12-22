@@ -692,6 +692,10 @@ msgid "ui.accounts.more"
 msgstr "More actions for {id}"
 
 #. js-lingui-explicit-id
+msgid "ui.extension.actions-of"
+msgstr "{id} actions"
+
+#. js-lingui-explicit-id
 msgid "ui.extension.settings-of"
 msgstr "{id} settings"
 
