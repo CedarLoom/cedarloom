@@ -251,7 +251,7 @@ test('the features tab of Settings groups compact rows with toggles, shows confi
   await expect(scores.getByRole('switch', { name: 'scores' })).toBeDisabled();
   await judge.getByRole('switch', { name: 'judge' }).click();
   await expect(judge.getByRole('switch', { name: 'judge' })).not.toBeChecked();
-  await page.getByRole('radio', { name: 'Local' }).check();
+  await page.getByRole('radio', { name: /^Local:/ }).check();
   await expect(scores.getByRole('switch', { name: 'scores' })).toBeEnabled();
   await scores.getByRole('switch', { name: 'scores' }).click();
   await expect(scores.getByRole('switch', { name: 'scores' })).toBeChecked();
@@ -299,12 +299,12 @@ test('the features tab of Settings shows each automatic run under its feature an
     '/settings?tab=features',
   );
   const auto = page.getByRole('group', { name: 'bench.auto' }).getByRole('switch', { name: 'bench.auto' });
-  await page.getByRole('radio', { name: 'Local' }).check();
+  await page.getByRole('radio', { name: /^Local:/ }).check();
   await expect(auto).toBeDisabled();
-  await page.getByRole('radio', { name: 'User' }).check();
+  await page.getByRole('radio', { name: /^User:/ }).check();
   await auto.click();
   await expect(auto).toBeChecked();
-  await page.getByRole('radio', { name: 'Organization' }).check();
+  await page.getByRole('radio', { name: /^Organization:/ }).check();
   const alerts = page
     .getByRole('group', { name: 'alerts', exact: true })
     .getByRole('switch', { name: 'alerts', exact: true });
@@ -370,6 +370,10 @@ test('settings: All settings shows the settings of a scope, with the config that
     'Extensions',
   ]);
   await expect(page.getByRole('radio', { name: /^Project/ })).toBeEnabled();
+  await expect(page.getByRole('link', { name: 'Edit models in the Agents tab' })).toHaveAttribute(
+    'href',
+    '/settings?tab=agents',
+  );
   await expect(page.getByRole('group', { name: 'notify.ntfy' })).toContainText(
     'its value is a secret and stays hidden',
   );

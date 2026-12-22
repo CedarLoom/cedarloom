@@ -2680,6 +2680,7 @@
     "ui.settings.map-remove": ["Remove ", ["entry"], " from ", ["key"]],
     "ui.settings.map-value": ["Value of ", ["entry"], " in ", ["key"]],
     "ui.settings.model": ["Calls a model"],
+    "ui.settings.models-link": ["Edit models in the Agents tab"],
     "ui.settings.no-matches": ["No settings match the current filter."],
     "ui.settings.none": ["Not set"],
     "ui.settings.part-description": [
@@ -2717,11 +2718,6 @@
     ],
     "ui.settings.remove": ["Remove"],
     "ui.settings.resolved": ["Resolved: ", ["value"], "."],
-    "ui.settings.role-grade": ["Grade for ", ["key"]],
-    "ui.settings.role-mode": ["Mode for ", ["key"]],
-    "ui.settings.role-mode-option": [
-      ["mode", "select", { "unset": ["Not set"], "grade": ["Grade"], "other": ["Custom candidates"] }]
-    ],
     "ui.settings.save": ["Save"],
     "ui.settings.saved": [
       [
@@ -2744,9 +2740,6 @@
           "other": ["Writes to the repository's cedarloom.json."]
         }
       ]
-    ],
-    "ui.settings.scope-short": [
-      ["scope", "select", { "user": ["User"], "owner": ["Organization"], "local": ["Local"], "other": ["Project"] }]
     ],
     "ui.settings.scopes": ["The config to show and change"],
     "ui.settings.search": ["Search settings"],

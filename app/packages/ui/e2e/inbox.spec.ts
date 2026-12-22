@@ -231,3 +231,43 @@ test('the inbox shows the newest four warning and error lines of the log and lin
   await expect(page).toHaveURL(new URL('/health?tab=logs', target.url).href);
   await expect(page.getByRole('tab', { name: 'Logs' })).toHaveAttribute('aria-selected', 'true');
 });
+
+test('a critical owner gate asks before it approves, sends the head it named, and shows a refusal in its row', async ({
+  page,
+}) => {
+  const head = '0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d';
+  const reason = 'acme/app#14: its gate is on an older head';
+  const run = {
+    runId: 'flow-acme-app-12',
+    repo: 'acme/app',
+    tracker: null,
+    issue: 12,
+    pr: 14,
+    risk: 'critical',
+    step: null,
+    gates: { owner: { kind: 'owner', status: 'open', headSha: head, openedAt: '2026-11-19T05:00:00.000Z' } },
+  };
+  const posted: unknown[] = [];
+  await viewWith(
+    page,
+    {
+      ...machine,
+      ...dashboards,
+      'GET /api/journal': () => [200, { runs: [run], findings: [] }],
+      'POST /api/gate': (request) => {
+        posted.push(request.postDataJSON());
+        const params = { command: 'cedarloom gate approve acme/app#14 --json', exitCode: 2, message: reason };
+        return [502, { code: 'command.failed', params }];
+      },
+    },
+    '/inbox',
+  );
+  const row = page.getByRole('main').getByRole('row').filter({ hasText: 'acme/app#14' });
+  await row.getByRole('button', { name: 'Approve' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText(head);
+  expect(posted).toEqual([]);
+  await dialog.getByRole('button', { name: 'Approve' }).click();
+  await expect(row.getByRole('alert')).toContainText(reason);
+  expect(posted).toEqual([{ repo: 'acme/app', pr: 14, head, decision: 'approve' }]);
+});

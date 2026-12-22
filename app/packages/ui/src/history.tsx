@@ -3,7 +3,7 @@ import { Box, Button, Code, Group, Modal, Stack, Text, Title } from '@mantine/co
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { diffLines } from 'diff';
 import { type ReactNode, useState } from 'react';
-import { SentAnswer, useSent } from './action.tsx';
+import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { Choice, WindowChoice } from './choice.tsx';
@@ -14,6 +14,7 @@ import { text } from './message.ts';
 import { Scoped } from './repo-scope.tsx';
 import type { HistorySearch } from './view-search.ts';
 import { When } from './when.tsx';
+import { accepted, useRequest } from './request.ts';
 
 const WINDOWS = HistoryQuery.shape.since.options;
 const ALL = 'all';
@@ -62,7 +63,10 @@ interface RowProps {
 
 // A config write's key, its scope and what it changed, a secret as not shown, and a button that reverts it where it may.
 const Config = ({ client, entry, entries, done }: RowProps): ReactNode => {
-  const { sent, send } = useSent();
+  const revert = useRequest(async () => {
+    accepted(await client.POST('/api/history/revert', { body: { at: entry.at, target: entry.target } }));
+    return text('ui.history.reverted');
+  });
   const { config } = entry;
   if (config === null) return null;
   return (
@@ -76,12 +80,9 @@ const Config = ({ client, entry, entries, done }: RowProps): ReactNode => {
       {revertable(entry, entries) && (
         <Button
           variant="default"
-          loading={sent === 'sending'}
+          loading={revert.sending}
           onClick={() =>
-            void send(
-              () => client.POST('/api/history/revert', { body: { at: entry.at, target: entry.target } }),
-              () => text('ui.history.reverted'),
-            ).then((answered) => {
+            void revert.send().then((answered) => {
               if (answered) done();
             })
           }
@@ -89,7 +90,7 @@ const Config = ({ client, entry, entries, done }: RowProps): ReactNode => {
           {text('ui.history.revert')}
         </Button>
       )}
-      <SentAnswer sent={sent} />
+      <SentAnswer shown={revert.data} failed={revert.error} />
     </Stack>
   );
 };
@@ -200,7 +201,7 @@ export const History = ({ client }: { client: Api }): ReactNode => {
   return (
     <Stack gap="xl">
       <Filters since={since} actor={actor} kind={kind} choose={choose} />
-      {reverted && <SentAnswer sent={{ shown: text('ui.history.reverted') }} focus />}
+      {reverted && <SentAnswer shown={text('ui.history.reverted')} focus />}
       <Shown {...asked}>
         {({ entries }) => (
           <Scoped refs={entries.map(({ repo }) => repo)}>

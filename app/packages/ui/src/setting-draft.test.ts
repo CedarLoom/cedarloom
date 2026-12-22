@@ -10,8 +10,6 @@ import {
   mapDraftOf,
   mapDraftValue,
   mapOf,
-  roleDraftOf,
-  roleDraftValue,
   settingActions,
   settingSections,
   stringDraftValue,
@@ -171,12 +169,12 @@ describe('map setting', () => {
 });
 
 describe('all settings typed inputs', () => {
-  it('picks toggle, enum choice, number, text, list, model role or json from the config schema', () => {
+  it('picks toggle, enum choice, number, text, list or json from the config schema', () => {
     const fields = new Map(settingFields(read, 'user').map((field) => [field.path.join('.'), field]));
     const kindOf = (key: string) => {
       const field = fields.get(key);
       if (field === undefined) throw new Error(`missing field ${key}`);
-      return draftKind(field.node, field.path);
+      return draftKind(field.node);
     };
     expect(kindOf('merge')).toBe('boolean');
     expect(kindOf('workerPermissionMode')).toBe('enum');
@@ -186,38 +184,12 @@ describe('all settings typed inputs', () => {
     expect(kindOf('session')).toBe('string');
     expect(kindOf('sensitivePaths')).toBe('list');
     expect(kindOf('agents')).toBe('list');
-    expect(kindOf('models.build')).toBe('role');
-    expect(kindOf('models.review')).toBe('role');
     const nodeOf = (key: string) => fields.get(key)?.node ?? {};
     expect(stringSuggestions(nodeOf('session'))).toEqual(['plain', 'terminal', 'orca']);
     expect(listItemChoices(nodeOf('agents'))).toEqual(['claude', 'codex', 'antigravity', 'opencode']);
     expect(booleanDraftOf(false)).toBe(false);
     expect(booleanDraftOf(undefined)).toBeUndefined();
     expect(listDraftOf(['a', 'b'])).toEqual(['a', 'b']);
-  });
-
-  it('round-trips model role grades and ordered candidates, including single-reviewer models.review', () => {
-    expect(roleDraftOf(['models', 'build'], 'frontier')).toEqual({ mode: 'grade', grade: 'frontier' });
-    expect(roleDraftValue(['models', 'build'], { mode: 'grade', grade: 'standard' })).toBe('standard');
-    const buildDraft = roleDraftOf(['models', 'build'], [{ agent: 'claude', model: 'opus', effort: 'high' }]);
-    expect(buildDraft).toEqual({
-      mode: 'candidates',
-      candidates: [{ agent: 'claude', model: 'opus', effort: 'high' }],
-    });
-    expect(
-      roleDraftValue(['models', 'build'], {
-        mode: 'candidates',
-        candidates: [{ agent: 'antigravity', model: 'gemini-4-neon-high', effort: null }],
-      }),
-    ).toEqual([{ agent: 'antigravity', model: 'gemini-4-neon-high' }]);
-    const reviewDraft = roleDraftOf(['models', 'review'], [[{ agent: 'codex', model: 'gpt-6', effort: 'high' }]]);
-    expect(reviewDraft).toEqual({
-      mode: 'candidates',
-      candidates: [{ agent: 'codex', model: 'gpt-6', effort: 'high' }],
-    });
-    expect(roleDraftValue(['models', 'review'], reviewDraft)).toEqual([
-      [{ agent: 'codex', model: 'gpt-6', effort: 'high' }],
-    ]);
   });
 });
 

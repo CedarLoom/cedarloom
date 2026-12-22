@@ -1,8 +1,8 @@
 import { QuestionLetter, shellLine } from '@cedarloom/core';
 import { Anchor, Button, Group, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useState } from 'react';
-import { type Sent, SentAnswer, useSent } from './action.tsx';
+import type { ReactNode } from 'react';
+import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
 import { CopyLine } from './copy-line.tsx';
 import { WithFindings } from './findings.tsx';
@@ -14,13 +14,13 @@ import { RowAction } from './row-action.tsx';
 import { ownerStepFix } from './row-actions.ts';
 import { ItemLink } from './starts.tsx';
 import type { components } from './openapi.d.ts';
+import { accepted, useRequest } from './request.ts';
 
 const SCRIPT = 'cedarloom todo --script owner-steps.sh';
 
 type Step = components['schemas']['OwnerSteps']['steps'][number];
 
 /** Whether a press posted an answer: what cedarloom printed, not a refusal. */
-const postedAnswer = (sent: Sent): boolean => sent !== null && sent !== 'sending' && 'shown' in sent;
 
 /** One button per option of a question with a letter A to D, the recommended one filled; none without such an option. */
 const OptionButtons = ({
@@ -56,6 +56,15 @@ const OptionButtons = ({
   );
 };
 
+// Posts a letter as the owner's answer to a question of `target`; `asked` is the question of the last press.
+const useAnswerPost = (client: Api, target: string) => {
+  const posting = useRequest(
+    async ({ id, letter }: { id: string; letter: QuestionLetter }) =>
+      accepted(await client.POST('/api/answer', { body: { target, letter, question: id } })).output,
+  );
+  return { posting, asked: posting.variables?.id };
+};
+
 /**
  * The options of a step's open question: a press posts that letter as the owner's answer to that question and reads the steps again, after a refusal too. What cedarloom said stays with the step,
  * and takes the focus, after the answered question leaves; a posted question takes no second press, a newer one of the
@@ -70,33 +79,28 @@ const QuestionOptions = ({
   target: string;
   question: Step['question'];
 }): ReactNode => {
-  const { sent, send } = useSent();
-  const [asked, setAsked] = useState<string | null>(null);
+  const { posting, asked } = useAnswerPost(client, target);
   const queries = useQueryClient();
-  const answer = postedAnswer(sent);
+  const answer = posting.data !== undefined;
   const posted = answer && asked === question?.id;
   // A posted answer to an earlier question would read as the answer to the newer one; a refusal stays, as it says why.
   const earlier = answer && question !== undefined && asked !== question.id;
   const press = async (id: string, letter: QuestionLetter): Promise<void> => {
-    setAsked(id);
-    await send(
-      () => client.POST('/api/answer', { body: { target, letter, question: id } }),
-      ({ output }) => output,
-    );
+    await posting.send({ id, letter });
     await queries.invalidateQueries({ queryKey: ['todo'] });
   };
-  if (question === undefined && sent === null) return null;
+  if (question === undefined && asked === undefined) return null;
   return (
     <Stack gap={4} align="flex-start">
       {question !== undefined && (
         <OptionButtons
           target={target}
           question={question}
-          disabled={sent === 'sending' || posted}
+          disabled={posting.sending || posted}
           press={(letter) => void press(question.id, letter)}
         />
       )}
-      {!earlier && <SentAnswer sent={sent} focus />}
+      {!earlier && <SentAnswer shown={posting.data} failed={posting.error} focus />}
     </Stack>
   );
 };
