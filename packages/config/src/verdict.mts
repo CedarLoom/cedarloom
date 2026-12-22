@@ -222,10 +222,10 @@ export function standing(verdicts: Recorded[], head: { treeSha: string; baseSha:
     return asked.get(v) as Freshness;
   };
   const human = [...latest.values()].find((v) => v.verdict === 'needs-human' && of(v).result === 'carry');
-  if (human) return { valid: false, failed: false, reason: human.reason ?? 'Missing review rule or spec', recheck: null };
+  const failed = [...latest.values()].some((v) => v.verdict === 'fail' && of(v).result === 'carry');
+  if (human) return { valid: false, failed, reason: human.reason ?? 'Missing review rule or spec', recheck: null };
   if (need <= 0) return { valid: true };
   const passedSince = (v: Recorded) => verdicts.some((p) => p.verdict === 'pass' && p.treeSha === head.treeSha && p.baseSha === head.baseSha && Date.parse(p.recordedAt) >= Date.parse(v.recordedAt));
-  const failed = [...latest.values()].some((v) => v.verdict === 'fail' && of(v).result === 'carry');
   const valid = [...latest.values()].filter((v) => {
     if (v.verdict !== 'pass') return false;
     const f = of(v);

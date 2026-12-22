@@ -56,6 +56,8 @@ export function postFindings(repo: string, pr: Pr, cfg: Config, poll: Poll) {
   }
   publish(review, findings, summary, sensitiveOn(repo, () => baseTipOf(repo, pr.baseRefName), cfg), (body) => comment(repo, pr.number, body));
 }
+// The verdicts the runs of pr recorded, a run without a pull request by its branch.
+export const verdictsOf = (poll: Poll, repo: string, pr: Pr) => runsOf(poll).filter((r) => sameRepo(r.repo, repo) && (r.pr === null ? r.branch === pr.headRefName : r.pr === pr.number)).flatMap((r) => r.verdicts);
 // The review gate of pr at risk (decide's review), null where required, the class it needs a review at (reviewAfter), is null and no needs-human verdict holds: the standing of its head by
 // the verdicts the runs of its pull request recorded (a run without one: of its branch; a needs-human one the owner answered by removing the label counts as a pass, ownerCleared) under the gates of risk or a higher class
 // (packages/config/src/verdict.mts), judged in the clone against the tip of its base. A head that moved since the list was read throws, and the pull
@@ -64,7 +66,7 @@ export function postFindings(repo: string, pr: Pr, cfg: Config, poll: Poll) {
 export function reviewGate(repo: string, clone: () => string, pr: Pr, cfg: Config, poll: Poll, risk: Risk, required: Risk | null, answered: () => { labelled: string | null; unlabelled: string | null }): { standing: Standing; fixRounds: number } | null {
   const gate = cfg.flow.gates[risk];
   const rules = new Set(RISKS.slice(rankOf(risk, RISKS)).map((r) => ruleHashOf(r, cfg.flow.gates[r])));
-  const verdicts = ((v) => (holdsHuman(v) ? ownerCleared(v, answered().labelled, answered().unlabelled) : v))(runsOf(poll).filter((r) => sameRepo(r.repo, repo) && (r.pr === null ? r.branch === pr.headRefName : r.pr === pr.number)).flatMap((r) => r.verdicts).filter((v) => rules.has(v.ruleHash)));
+  const verdicts = ((v) => (holdsHuman(v) ? ownerCleared(v, answered().labelled, answered().unlabelled) : v))(verdictsOf(poll, repo, pr).filter((v) => rules.has(v.ruleHash)));
   if (!required && !holdsHuman(verdicts)) return null;
   if (!verdicts.length) return { standing: { valid: false, failed: false, recheck: null }, fixRounds: gate.fixRounds };
   if (!BRANCH.test(pr.baseRefName) || !BRANCH.test(pr.headRefName)) throw new Error('a branch has no plain name');

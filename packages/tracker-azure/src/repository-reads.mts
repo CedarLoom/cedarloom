@@ -1,7 +1,7 @@
 // The reads of an Azure DevOps repository apart from its pull requests: commits, files, builds, alerts and the default branch.
 import { SEVERITIES } from '@cedarloom/shared/order';
 import { azureConfig } from '@cedarloom/contracts/origins';
-import { type AlertKind, type CiRun, type ComparedFile, type DefaultBranch, mayBeNamed, type RepositoryProvider, type RunJob, type RunStep } from '@cedarloom/contracts/tracker';
+import { type AlertKind, type CiRun, type ComparedFile, type DefaultBranch, mayBeNamed, type RepositoryProvider, type RunJob, type RunStep, type StoppedJob } from '@cedarloom/contracts/tracker';
 import { isNotFound } from '@cedarloom/providers/tracker/http';
 import { azureLinks } from './links.mts';
 import { API_VERSION, type AzureAlert, type AzureApi, type AzureBuild, type AzureCommit, type AzureTimelineRecord, enc, safePath, stripRef, targetOf, validateId, validateSha, versionType } from './repository-api.mts';
@@ -305,6 +305,18 @@ export const azureReads = ({ reqJson, reqCachedJson, reqText, getRepoMeta }: Azu
           completedAt: job.finishTime ?? null,
           steps,
         };
+      });
+    },
+
+    // A job without an agent (workerName) whose error says that none can take it. The timeline names no other cause.
+    stoppedJobs: (repo, id) => {
+      const t = targetOf(repo);
+      const { records = [] } = reqJson<{ records?: AzureTimelineRecord[] }>('GET', `${t.projectApi}/build/builds/${validateId(id, 'build')}/timeline?api-version=${API_VERSION}`);
+      return records.flatMap((job): StoppedJob[] => {
+        const says = (text: RegExp) => job.issues?.some((i) => text.test(i.message ?? '')) === true;
+        if (job.type !== 'Job' || job.result !== 'failed' || job.workerName || records.some((s) => s.type === 'Task' && s.parentId === job.id)) return [];
+        const why = says(/^No hosted parallelism has been purchased or granted/) ? 'the organization has no parallel job' : says(/^No agent found in pool /) ? 'no agent in its pool meets its demands' : null;
+        return why === null ? [] : [{ name: job.name ?? job.id, endedAt: job.finishTime ?? null, by: 'blocked', why }];
       });
     },
 

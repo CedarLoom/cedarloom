@@ -247,7 +247,7 @@ function workflowText(run: CiRun, logs: StepLog[]) {
       `The newest ${run.event} run of \`${run.path}\` on the default branch failed (${run.conclusion}): ${run.url}`,
       '',
       'No push runs it, so the default branch stays green. The CedarLoom watcher updates this issue on each newer failed run and closes it once one passes.',
-      ...(logs.length ? logs.slice(0, QUOTED_STEPS).flatMap((l) => ['', `${l.job} / ${l.step}, the last lines:`, '', fenced(l.lines.join('\n').slice(-4000))]) : ['', 'No step failed with a log: the run page shows the cause.']),
+      ...(logs.length ? logs.slice(0, QUOTED_STEPS).flatMap((l) => ['', `${l.job} / ${l.step}, the last lines:`, '', fenced(l.lines.join('\n').slice(-4000))]) : ['', 'The run page shows the cause.']),
       ...(more > 0 ? ['', `${more} more failed steps: the run page shows them.`] : []),
     ].join('\n'),
   };
@@ -274,7 +274,9 @@ export function pollWorkflows(repo: string, base: string, poll: Poll) {
       trackerOf(repo).close(repo, found.number, { comment: agentPost(`The newest ${run.event} run passed: ${run.url}`) });
       note(poll, at, `passed, owner issue #${found.number} closed`);
     } else if (RUN_FAILED.includes(run.conclusion ?? '') && !found?.body.includes(run.url)) {
-      note(poll, at, `failed, owner issue #${ownerIssue(repo, workflowText(run, failedLogs(withLogs(repo, failedRuns(repo, [run])))), true, found?.number)}`);
+      // GitLab can keep job logs from people who read its issues (public_jobs, CI_DEBUG_TRACE), so the issue there quotes none.
+      const logs = namesOf(repo).repository === 'gitlab' ? [] : failedLogs(withLogs(repo, failedRuns(repo, [run])));
+      note(poll, at, `failed, owner issue #${ownerIssue(repo, workflowText(run, logs), true, found?.number)}`);
     }
   }
 }

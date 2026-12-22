@@ -14,6 +14,7 @@ import { defaulted } from '../ends.mts';
 import { prRisk } from '../merge/grade.mts';
 import { NextPoll } from '../merge/land.mts';
 import { mergePull } from '../merge/merge-pull.mts';
+import { leaveQueue, type QueueState, queueState } from '../merge/merge-queue.mts';
 import { labelsAddedBy, type Release, releaseCause, releaseOf, releasePasses } from '../merge/release.mts';
 import { postFindings } from '../merge/review-gate.mts';
 import { requestReviews } from '../merge/reviewers.mts';
@@ -25,9 +26,10 @@ import { openFlowRuns, runsNoReviews } from '../runs/facts.mts';
 import { pickAt, pickTemplate } from '../runs/plan.mts';
 import { markStopped, provider } from '../starts.mts';
 import { movedReviews, reviewAfterOf } from '../starts/brief.mts';
-import { followUpPull, reviewPull } from '../starts/pull-follow-up.mts';
+import { asPending, type Lost, rerunLost } from '../starts/lost-runner.mts';
+import { followUpPull, mergedInCode, reviewPull } from '../starts/pull-follow-up.mts';
 import { greenWait, held, releaseComment, staleSession, withoutBots, WORKTREE_MINUTES } from '../watch.mts';
-import { decidePull, reviewThreads } from './decide-pull.mts';
+import { decidePull, handedBack, reviewThreads } from './decide-pull.mts';
 import { isJobOf, ownerTakes, type PullAct, type PullHold, type PullPoll } from './pull-poll.mts';
 import type { RepoPoll } from './repo.mts';
 
@@ -42,12 +44,13 @@ export function endReleaseNotes({ repo, prs, poll }: RepoPoll) {
     try { if (repositoryOf(repo).pullRequest(repo, number).state !== 'OPEN') note(poll, n.key, 'closed'); } catch (e) { note(poll, `${repo}#${number} release state`, `not read, its note stays: ${message(e)}`, 'warn'); }
   }
 }
-// Notes a release pull request that is red or old as the owner's step.
-function noteRelease({ repo, cfg, poll }: RepoPoll, pr: Pr) {
+// Notes a release pull request that is red or old as the owner's step. waiting: its lost jobs that the watcher starts again, which are
+// no red ones.
+function noteRelease({ repo, cfg, poll }: RepoPoll, pr: Pr, waiting: Lost | null) {
   try {
     // The list holds the first 100 checks only; a release is judged on all of them, and a failed read leaves its note as it is.
     const all = () => headChecks(repo, pr.headRefOid, repositoryOf(repo).commitChecks(repo, pr.headRefOid));
-    const checks = withoutBots(pr.checks.length < 100 ? pr.checks : all(), () => cfg.reviewBots.logins, all).checks;
+    const checks = asPending(withoutBots(pr.checks.length < 100 ? pr.checks : all(), () => cfg.reviewBots.logins, all).checks, waiting);
     const release = releaseCause({ ...pr, checks }, Date.now());
     if (release) note(poll, releaseAt(repo, pr.number), release, 'warn', 'owner');
     // Only a confirmed green result clears it: a pending or missing check, such as a rerun of a failed one, keeps the step.
@@ -157,9 +160,18 @@ function pullHold(p: PullPoll): PullHold {
   return { running, waiting, waits, releaseFor, release, newest, stage, capRaised, redo, openThreads, state, skipped };
 }
 // Acts on the decision: the line it logs, or null where the start order logs it (startAll).
-function actOn(a: PullAct, d: Decision, wait: ReturnType<typeof greenWait>): string | null {
+function actOn(a: PullAct, decided: Decision, wait: ReturnType<typeof greenWait>): string | null {
   const { r, pr, stage, newest, fence } = a;
   const { repo, poll, names } = r;
+  let d = decided;
+  // Handed back at merge, a conflict that merges cleanly needs nobody; any other goes to the owner.
+  if (stage === 'merge' && d.action === 'follow-up') {
+    const merged = mergedInCode(a, d);
+    if (typeof merged === 'string') return merged;
+    d = handedBack(d, names.needsHuman);
+  }
+  if (d.action === 'rerun') return rerunLost(a, d);
+  if (d.action === 'dequeue') return leaveQueue(a, d);
   if (d.action === 'follow-up') return followUpPull(a, d);
   if (d.action === 'review') {
     reviewPull(a, d);
@@ -192,19 +204,21 @@ function actOn(a: PullAct, d: Decision, wait: ReturnType<typeof greenWait>): str
 export function pollPull(r: RepoPoll, pr: Pr) {
   const { repo, poll, cfg, names, codeowners, paused } = r;
   const at = `${repo}#${pr.number}`;
-  if (releaseOf(pr)) noteRelease(r, pr);
   try {
     const p = pullOf(r, pr);
     stopMoved(p);
     postFindings(repo, pr, cfg, poll);
     const h = pullHold(p);
-    const { d, runHeld, all } = decidePull(p, h);
+    let queue: QueueState | undefined;
+    const queueOf = () => (queue ??= queueState(r, pr));
+    const { d, runHeld, all, waiting } = decidePull(p, h, queueOf);
+    if (releaseOf(pr)) noteRelease(r, pr, waiting);
     // A take that landed since the poll's read holds each push, comment, label, rerun or start that follows: checked before each one
     // that comes after another read or action.
     const takenNow = () => takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName));
     const fence = () => { if (takenNow()) throw new NextPoll('skip: taken'); };
     const wait = greenWait(poll.green.get(at), pr.headRefOid, Date.now());
-    const line = actOn({ ...p, ...h, all, takenNow, fence }, d, wait);
+    const line = actOn({ ...p, ...h, all, queueOf, takenNow, fence }, d, wait);
     keep(poll.green, at, wait.green);
     if (d.action !== 'skip' && !line?.startsWith('merged ')) poll.handled.push({ repo, number: pr.number });
     // A fenced take's skip is no answer to wait for: the next poll reads the take itself.

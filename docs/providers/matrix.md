@@ -17,9 +17,9 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 107 | 98 | 89 | 89 | 87 |
-| emulated | 2 | 4 | 1 | 1 | 4 |
-| host lacks | 0 | 2 | 13 | 16 | 14 |
+| native | 109 | 98 | 90 | 90 | 87 |
+| emulated | 2 | 6 | 1 | 1 | 5 |
+| host lacks | 0 | 2 | 14 | 17 | 15 |
 | not built | 0 | 5 | 6 | 3 | 4 |
 | n/a | 0 | 0 | 0 | 0 | 0 |
 
@@ -94,6 +94,7 @@ Each cell says how the provider supports the row:
 | `runHeadRepository` | native | native | native | native | native |
 | `runJobs` | native | native | native | native | native |
 | `stackPullRequest` | native | not built ([#2691](https://github.com/CedarLoom/cedarloom/issues/2691)) | host lacks | host lacks | host lacks |
+| `stoppedJobs` | native | emulated | host lacks | host lacks | emulated |
 | `teamMembers` | native | native | native | native | native |
 | `teamSlug` | native | native | native | native | emulated |
 | `testMerge` | native | native | host lacks | host lacks | native |
@@ -124,6 +125,9 @@ Each cell says how the provider supports the row:
 - `stackPullRequest` on Gitea: host lacks, no stack feature: a pull request on another one's branch retargets once that one merges (unverified).
 - `stackPullRequest` on Forgejo: host lacks, no stack feature: a pull request on another one's branch retargets once that one merges.
 - `stackPullRequest` on Azure DevOps: host lacks, no stack feature: the target branch of a pull request changes by hand.
+- `stoppedJobs` on GitLab ([docs](https://docs.gitlab.com/api/jobs/)): emulated, a job's failure_reason; each cancelled job counts as a person's, as the API names nobody.
+- `stoppedJobs` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, a job no runner took ends cancelled, as one a person cancelled does, and the API gives no reason.
+- `stoppedJobs` on Azure DevOps ([docs](https://learn.microsoft.com/en-us/azure/devops/pipelines/troubleshooting/troubleshoot-start?view=azure-devops)): emulated, a job's errors that name no parallel job or no matching agent (unverified); no wait for an agent that ran out, nor who cancelled a job.
 - `teamSlug` on Azure DevOps: emulated, a team's id stands for its slug.
 - `testMerge` on Gitea, Forgejo: host lacks, no test merge commit of an open pull request (unverified).
 
@@ -166,6 +170,7 @@ Each cell says how the provider supports the row:
 | Linear history | native | emulated | host lacks | host lacks | emulated |
 | Allowed merge methods | emulated | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | native |
 | Required checks by name | native | emulated | native | native | native |
+| An up-to-date branch | native | emulated | native | native | host lacks |
 | Required approving reviews | native | native | native | native | native |
 | Code owner review | native | native | host lacks | host lacks | host lacks |
 | Approval after the last push | native | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | host lacks | host lacks | native |
@@ -187,6 +192,8 @@ Each cell says how the provider supports the row:
 - Allowed merge methods on GitLab: not built, the project's merge method and squash option, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
 - Allowed merge methods on Gitea, Forgejo: not built, the repository's allowed merge styles, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
 - Required checks by name on GitLab: emulated, a required pipeline shows in the merge state, not as named checks.
+- An up-to-date branch on GitLab: emulated, the project's fast-forward and semi-linear merge methods.
+- An up-to-date branch on Azure DevOps: host lacks, no policy asks for it; a build policy can expire a build once the target branch moves (unverified).
 - Code owner review on Gitea ([docs](https://docs.gitea.com/usage/code-owners)), Forgejo ([docs](https://docs.gitea.com/usage/code-owners)): host lacks, CODEOWNERS requests reviews and requires none.
 - Code owner review on Azure DevOps ([docs](https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops)): host lacks, no CODEOWNERS file; the automatically included reviewers policy is requiredReviewers.
 - Approval after the last push on GitLab: not built, the approval setting that removes approvals on a push, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).

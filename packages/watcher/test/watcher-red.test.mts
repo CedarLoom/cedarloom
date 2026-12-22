@@ -12,7 +12,7 @@ const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 // o/a is listed first; one worker at most, which a running worker elsewhere takes.
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, merge: true, watch: { repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r') } } } }));
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, merge: true, repos: { 'o/g': { providers: { repository: 'gitlab', issues: 'github' } } }, watch: { repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r') } } } }));
 
 const RED = 'b'.repeat(40);
 const HEAD = 'c'.repeat(40);
@@ -76,6 +76,7 @@ case "$*" in
   "api --paginate repos/o/r/actions/runs/"*"/jobs"*) echo '{"id":11,"name":"refresh","conclusion":"failure","startedAt":"2026-12-07T06:00:00Z","completedAt":"2026-12-07T06:00:09Z","steps":[{"name":"Fetch the directory","conclusion":"failure","startedAt":"2026-12-07T06:00:01Z","completedAt":"2026-12-07T06:00:08Z"}]}' ;;
   "api --allow-escape-sequences repos/o/r/actions/jobs/11/logs") printf '2026-12-07T06:00:00.100Z Set up job\n2026-12-07T06:00:05.000Z Error: the directory answered 503\n' ;;
   "issue view 6 -R o/r --json state,"*) echo '{"state":"OPEN","stateReason":"","title":"Workflow failed: .github/workflows/refresh.yml","body":"","labels":[],"milestone":null,"createdAt":"2026-12-07T00:00:00Z","updatedAt":"2026-12-07T00:00:00Z"}' ;;
+  "issue create -R o/g "*) echo 'https://gitlab.com/o/g/-/issues/9' ;;
   "pr list"*|"issue list"*) echo '[]' ;;
   *) ;;
 esac
@@ -105,6 +106,7 @@ const run = (red, given) => {
   return { lines, gh: readFileSync(calls, 'utf8'), mem };
 };
 const { cycle } = await import('../src/poll/cycle.mts');
+const { pollWorkflows } = await import('../src/select/red.mts');
 const { logAt, notes } = await import('../src/common.mts');
 const { flowEnded } = await import('../src/issues.mts');
 const { RERUN_ASKED } = await import('../src/flow-runner.mts');
@@ -273,6 +275,26 @@ test('watcher red workflow: a failed scheduled run opens one owner issue that qu
   assert.match(created[0], /refresh \/ Fetch the directory/);
   assert.match(created[0], /Error: the directory answered 503/);
   assert.doesNotMatch(created[0], /Set up job/);
+});
+
+test('watcher red workflow: the owner issue of a failed GitLab pipeline links it and quotes no job log', () => {
+  const pipeline = { id: 7, name: 'nightly', status: 'failed', source: 'schedule', ref: 'main', sha: RED, project_id: 1, created_at: '2026-12-07T06:00:00Z', updated_at: '2026-12-07T06:01:00Z', web_url: 'https://gitlab.com/o/g/-/pipelines/7' };
+  const failed = { id: 11, name: 'deploy', status: 'failed', failure_reason: 'script_failure', allow_failure: false, started_at: '2026-12-07T06:00:00Z', finished_at: '2026-12-07T06:01:00Z' };
+  writeFileSync(join(bin, 'glab'), `#!/bin/sh
+case "$*" in
+  *"/pipelines?"*) echo '${JSON.stringify([pipeline])}' ;;
+  *"/pipelines/7/jobs"*) echo '${JSON.stringify(failed)}' ;;
+  *"/jobs/11/trace") echo 'internal-host.example answered 503' ;;
+  *) echo '{}' ;;
+esac
+`, { mode: 0o755 });
+  writeFileSync(issuesFile, '[]');
+  writeFileSync(calls, '');
+  pollWorkflows('o/g', 'main', memory(new Map()));
+  const created = readFileSync(calls, 'utf8').split('\n').filter((l) => l.startsWith('issue create -R o/g --title Workflow failed: .gitlab-ci.yml '));
+  assert.equal(created.length, 1);
+  assert.match(created[0], /pipelines\/7/);
+  assert.doesNotMatch(readFileSync(calls, 'utf8'), /internal-host/);
 });
 
 test('watcher red workflow: a newer failed run updates workflow issue, and the run it quotes already changes nothing', () => {

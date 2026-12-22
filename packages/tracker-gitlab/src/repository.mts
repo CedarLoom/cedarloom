@@ -6,7 +6,7 @@ import { gitlabBase, gitlabOrigin, GITLAB_NAME } from '@cedarloom/contracts/orig
 import { validLogin } from '@cedarloom/shared/precheck';
 import { AGENT_LINE } from '@cedarloom/shared/thread';
 import { SEVERITIES } from '@cedarloom/shared/order';
-import type { AlertKind, Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from '@cedarloom/contracts/tracker';
+import type { AlertKind, Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run, RunStep, StoppedJob } from '@cedarloom/contracts/tracker';
 import { mayBeNamed, noRules } from '@cedarloom/contracts/tracker';
 import { PER_POLL, type PullEventItem, type PullEventKind, repositoryEvents } from '@cedarloom/providers/tracker/repository-events';
 import { httpError } from '@cedarloom/providers/tracker/http';
@@ -25,7 +25,7 @@ type MergeRequest = {
 };
 type Commit = { id: string; message: string; committed_date: string | null; author_email: string | null; parent_ids: string[]; status?: string | null };
 type Pipeline = { id: number; status: string; source: string; ref: string; sha: string; name?: string | null; web_url: string; created_at: string; updated_at: string };
-type Job = { id: number; name: string; status: string; allow_failure: boolean; started_at: string | null; finished_at: string | null; web_url: string };
+type Job = { id: number; name: string; status: string; allow_failure: boolean; failure_reason?: string; started_at: string | null; finished_at: string | null; web_url: string };
 type Status = { id: number; name: string; status: string; allow_failure: boolean; started_at: string | null; finished_at: string | null; target_url: string | null };
 type Diff = { old_path: string; new_path: string; diff: string; new_file: boolean; renamed_file: boolean; deleted_file: boolean; collapsed?: boolean | null; too_large?: boolean | null };
 type Note = { id: number; type: string | null; body: string; author: User | null; created_at: string; system: boolean; resolvable: boolean; resolved?: boolean; position?: { head_sha: string; new_path: string | null; old_path: string | null; new_line: number | null; old_line: number | null } | null };
@@ -120,6 +120,23 @@ const DEVELOPER = 30;
 export const level = (p: Project) => Math.max(p.permissions?.project_access?.access_level ?? 0, p.permissions?.group_access?.access_level ?? 0);
 export const permissionOf = (n: number) => (n >= OWNER ? 'ADMIN' : n >= MAINTAINER ? 'MAINTAIN' : n >= DEVELOPER ? 'WRITE' : n >= 20 ? 'TRIAGE' : n >= 10 ? 'READ' : null);
 
+// GitLab lists no steps: a job whose script failed holds that as its one failed step, without times, as any other failure (a lost runner,
+// a time-out) ended outside its code.
+const scriptStep = (j: Job): RunStep[] => (j.failure_reason === 'script_failure' && !j.allow_failure ? [{ name: 'script', conclusion: 'failure', startedAt: null, completedAt: null }] : []);
+// Why no runner took a job, by its failure_reason (https://docs.gitlab.com/api/jobs/, CommitStatus.failure_reasons): one GitLab gave up
+// waiting for, which a retry may start, or one no runner takes until a person changes something.
+const NO_RUNNER = ['stuck_pending_with_matching_runners', 'stuck_or_timeout_failure'];
+const NEVER_RUNS: Record<string, string> = {
+  stuck_pending_no_matching_runners: 'no runner matches its tags', no_matching_runner: 'no runner matches its tags', runner_unsupported: 'no runner supports it',
+  ci_quota_exceeded: 'the compute minutes are used up', user_blocked: 'the user who started it is blocked', builds_disabled: 'CI/CD is off for the project',
+};
+const stoppedOf = (j: Job): StoppedJob[] => {
+  const of = (by: StoppedJob['by'], why: string) => [{ name: j.name, endedAt: j.finished_at, by, why }];
+  if (j.status === 'canceled') return of('person', 'it was cancelled');
+  if (j.status !== 'failed' || j.allow_failure || j.started_at !== null || j.failure_reason === undefined) return [];
+  if (NO_RUNNER.includes(j.failure_reason)) return of('runner', 'no runner was free');
+  return Object.hasOwn(NEVER_RUNS, j.failure_reason) ? of('blocked', NEVER_RUNS[j.failure_reason]!) : [];
+};
 // A job's or commit status' state as a check's: one that waits for a manual start is skipped where it may, else it needs an action.
 const ended = (status: string, allowFailure: boolean): string | null => {
   switch (status) {
@@ -337,6 +354,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
         r.requiredReviewers = codeOwnerEntries(owners ?? '').flatMap((e) => e.owners.flatMap((o) => { const team = groupId(o); return team === null ? [] : [{ patterns: e.patterns, team }]; }));
       } catch { r.unread.push('code owner reviewers'); }
       r.linearHistory = p.merge_method === 'ff';
+      r.upToDate = p.merge_method === 'ff' || p.merge_method === 'rebase_merge';
       if (p.merge_trains_enabled === true) r.queue = { kind: 'train', method: null, groupSize: null, timeoutMinutes: null };
       r.resolvedThreads = p.only_allow_merge_if_all_discussions_are_resolved === true;
       r.approvals = Math.max(0, ...unless([403, 404], [], () => all<{ approvals_required: number }>(`${at(repo)}/approval_rules`)).map((a) => a.approvals_required));
@@ -439,14 +457,17 @@ export const gitlab = (run: Run): RepositoryProvider => {
     mergePullRequest: (repo, n, head) => { send('PUT', `${mrAt(repo, n)}/merge`, { sha: head, squash: true }); },
     // A merge train (GitLab's merge queue, Premium: https://docs.gitlab.com/api/merge_trains/): the project has one, the merge request is
     // in its active cars (a 404 for one that never was). Why a car left: the text of the newest system note
-    // that says the merge request was removed from the train (the host's words; unverified).
+    // that says the merge request was removed from the train (the host's words; unverified), and the commit of its newest train pipeline,
+    // which runs on refs/merge-requests/<n>/train.
     mergeQueue: (repo, n) => {
       if (project(repo).merge_trains_enabled !== true) return { required: false, queued: false, removed: null };
       const car = unless([404], null, () => get<{ status: string }>(`${at(repo)}/merge_trains/merge_requests/${mrNumber(n)}`));
       const queued = car !== null && CAR_ACTIVE.includes(car.status);
       if (queued) return { required: true, queued, removed: null };
       const left = all<Note>(`${mrAt(repo, n)}/notes?sort=desc&order_by=created_at`, 100).find((x) => x.system && /removed this merge request from the merge train/i.test(x.body));
-      return { required: true, queued, removed: left?.body ?? null };
+      if (!left) return { required: true, queued, removed: null };
+      const commit = all<Pipeline>(`${mrAt(repo, n)}/pipelines`, 100).find((x) => x.ref === `refs/merge-requests/${n}/train`)?.sha ?? null;
+      return { required: true, queued, removed: { reason: left.body, at: left.created_at, commit } };
     },
     // The head pinned by sha, and no auto_merge: GitLab adds the merge request at once or refuses, as a merge does.
     // The car is read after the add, as GitLab's response shape is not relied on: no active car gives no entry.
@@ -541,8 +562,9 @@ export const gitlab = (run: Run): RepositoryProvider => {
     branchRuns: (repo, branch) => all<Pipeline>(`${at(repo)}/pipelines?ref=${encodeURIComponent(branch)}`).map((p) => runOf(repo, p, 1)),
     completedRuns: (repo, branch) => all<Pipeline>(`${at(repo)}/pipelines?ref=${encodeURIComponent(branch)}&scope=finished`, 100).map((p) => runOf(repo, p, 1)),
     activeWorkflows: () => [WORKFLOW],
-    runJobs: (repo, id) => all<Job>(`${at(repo)}/pipelines/${encodeURIComponent(String(id))}/jobs`).map((j) => ({ id: j.id, name: j.name, conclusion: ended(j.status, j.allow_failure)?.toLowerCase() ?? null, startedAt: j.started_at, completedAt: j.finished_at, steps: [] })),
+    runJobs: (repo, id) => all<Job>(`${at(repo)}/pipelines/${encodeURIComponent(String(id))}/jobs`).map((j) => ({ id: j.id, name: j.name, conclusion: ended(j.status, j.allow_failure)?.toLowerCase() ?? null, startedAt: j.started_at, completedAt: j.finished_at, steps: scriptStep(j) })),
     jobLog: (repo, id) => glab(`${at(repo)}/jobs/${encodeURIComponent(String(id))}/trace`),
+    stoppedJobs: (repo, id) => all<Job>(`${at(repo)}/pipelines/${encodeURIComponent(String(id))}/jobs`).flatMap(stoppedOf),
     rerunFailed: (repo, id) => { glab(`${at(repo)}/pipelines/${encodeURIComponent(String(id))}/retry`, ['-X', 'POST']); },
     // Below Ultimate GitLab answers 403 or 404. A finding without an id has no page.
     // shortcut: vulnerability_findings REST is deprecated in favor of GraphQL project.vulnerabilities; move with the polled reads before GitLab leaves experimental.

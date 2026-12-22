@@ -145,6 +145,8 @@ function restackPush(runId: string, state: RunState, push: Pushed, lower: number
   const repo = state.repo ?? '', branch = state.branch ?? '', { clone } = runStart(state), provider = repositoryOf(repo);
   if (clone === null || landing === null) throw new Error('the run recorded no clone, or its repository has no default branch');
   const part = read(`pull request #${lower}`, () => provider.pullRequest(repo, lower));
+  // A push would take it out of the merge queue, or the host refuses it: it lands as it is, or is restacked once out of it.
+  if (part.state === 'MERGED' && read(`the merge queue of #${push.pr}`, () => provider.mergeQueue(repo, push.pr)).queued) return false;
   const own = hookFreeGit(clone);
   const sign = () => read(`the rules of ${landing}`, () => provider.branchRules(repo, landing).signedCommits) || read('git config', () => gitSigns(own));
   let done: string | string[] | null;

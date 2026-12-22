@@ -4,7 +4,7 @@ import { afterEach, beforeEach, test } from 'node:test';
 import type { Page, RepositoryProvider } from '@cedarloom/contracts/tracker';
 import { gitlab, gitlabLinks } from '../src/repository.mts';
 // A branch without rules, as branchRules reads it.
-const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [], bound: [] };
+const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], upToDate: false, approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [], bound: [] };
 
 // The example response of each operation in GitLab's API docs (https://docs.gitlab.com/api/rest/), by its path.
 const API = JSON.parse(readFileSync(new URL('./fixtures/gitlab/api.json', import.meta.url), 'utf8'));
@@ -183,8 +183,9 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
     ['activeWorkflows', ['o/r'], [1]],
     ['runJobs', ['o/r', 287], [
       { id: 6, name: 'rspec:other', conclusion: 'failure', startedAt: '2015-12-24T17:54:24.729Z', completedAt: '2015-12-24T17:54:24.921Z', steps: [] },
-      { id: 7, name: 'teaspoon', conclusion: 'failure', startedAt: '2015-12-24T17:54:27.722Z', completedAt: '2015-12-24T17:54:27.895Z', steps: [] },
+      { id: 7, name: 'teaspoon', conclusion: 'failure', startedAt: '2015-12-24T17:54:27.722Z', completedAt: '2015-12-24T17:54:27.895Z', steps: [{ name: 'script', conclusion: 'failure', startedAt: null, completedAt: null }] },
     ]],
+    ['stoppedJobs', ['o/r', 287], []],
     ['jobLog', ['o/r', 6], 'log'],
     ['ownerRepositories', ['Diaspora'], [{ nameWithOwner: 'diaspora/diaspora-client', isArchived: false, isFork: false, viewerPermission: null }]],
     ['defaultBranch', ['o/r', ['a/b.md']], { name: 'main', head: { oid: 'ed899a2f4b50b4370feeea94676502b42383c746', state: 'PENDING', history: [{ oid: 'ed899a2f4b50b4370feeea94676502b42383c746', bot: false }, { oid: '6104942438c14ec7bd21c6cd5bd995272b3faff6', bot: false }] }, files: ['text'] }],
@@ -348,6 +349,24 @@ test('gitlab runs: a fork\'s merge request pipeline belongs to the fork, and a r
   assert.deepEqual(on.headRuns('o/r', SHA).map((r) => [r.event, r.status, r.conclusion, r.attempt, r.headRepository]), [['pull_request', 'completed', 'failure', 2, 'diaspora/diaspora-project-site']]);
 });
 
+test('gitlab stoppedJobs: the failure reason of a job that never started tells a wait for a runner that ran out from one no runner takes, and a cancelled job counts as a person\'s', () => {
+  const [job] = API['projects/:id/pipelines/:n/jobs'];
+  const lost = { ...job, started_at: null, finished_at: '2026-12-22T18:00:00Z', allow_failure: false, status: 'failed' };
+  const { on } = provider({ 'projects/:id/pipelines/:n/jobs': [
+    { ...lost, name: 'mac', failure_reason: 'stuck_or_timeout_failure' },
+    { ...lost, name: 'gpu', failure_reason: 'no_matching_runner' },
+    { ...lost, name: 'began', started_at: '2026-12-22T17:59:00Z', failure_reason: 'stuck_or_timeout_failure' },
+    { ...lost, name: 'may fail', allow_failure: true, failure_reason: 'stuck_or_timeout_failure' },
+    { ...lost, name: 'test', failure_reason: 'script_failure' },
+    { ...lost, name: 'ended', status: 'canceled', failure_reason: undefined },
+  ] });
+  assert.deepEqual(on.stoppedJobs('o/r', 287), [
+    { name: 'mac', endedAt: '2026-12-22T18:00:00Z', by: 'runner', why: 'no runner was free' },
+    { name: 'gpu', endedAt: '2026-12-22T18:00:00Z', by: 'blocked', why: 'no runner matches its tags' },
+    { name: 'ended', endedAt: '2026-12-22T18:00:00Z', by: 'person', why: 'it was cancelled' },
+  ]);
+});
+
 test('gitlab alerts: none below Ultimate, only open numbered findings (detected/confirmed) with it', () => {
   const at = 'projects/:id/vulnerability_findings';
   assert.deepEqual(provider({ [at]: failed(403) }).on.alerts('o/r', 'code-scanning'), []);
@@ -368,15 +387,16 @@ test('gitlab alerts: none below Ultimate, only open numbered findings (detected/
   assert.deepEqual(on.alerts('o/r', 'secret-scanning'), []);
 });
 
-test('gitlab merge trains: a project with one requires the queue; a car in the train is queued, a removal note is the reason, and enqueue adds the merge request pinned by sha', () => {
+test('gitlab merge trains: a project with one requires the queue; a car in the train is queued, a removal note is the reason and the newest train pipeline its commit, and enqueue adds the merge request pinned by sha', () => {
   const at = 'projects/:id';
   const car = 'projects/:id/merge_trains/merge_requests/:n';
   assert.deepEqual(provider().on.mergeQueue('o/r', 133), { required: false, queued: false, removed: null });
   const base = changed(at, { merge_trains_enabled: true });
   // Newest first: a person's comment that quotes the text is no reason.
-  const notes = [{ id: 2, system: false, body: 'removed this merge request from the merge train' }, { id: 1, system: true, body: 'removed this merge request from the merge train because the pipeline failed' }];
-  const out = provider({ ...base, [car]: failed(404), 'projects/:id/merge_requests/:n/notes': notes }).on.mergeQueue('o/r', 133);
-  assert.deepEqual(out, { required: true, queued: false, removed: 'removed this merge request from the merge train because the pipeline failed' });
+  const notes = [{ id: 2, system: false, body: 'removed this merge request from the merge train' }, { id: 1, system: true, body: 'removed this merge request from the merge train because the pipeline failed', created_at: '2026-12-22T10:00:00Z' }];
+  const pipelines = [{ id: 3, ref: 'refs/merge-requests/133/head', sha: SHA }, { id: 2, ref: 'refs/merge-requests/133/train', sha: 'd'.repeat(40) }, { id: 1, ref: 'refs/merge-requests/133/train', sha: 'c'.repeat(40) }];
+  const out = provider({ ...base, [car]: failed(404), 'projects/:id/merge_requests/:n/notes': notes, 'projects/:id/merge_requests/:n/pipelines': pipelines }).on.mergeQueue('o/r', 133);
+  assert.deepEqual(out, { required: true, queued: false, removed: { reason: 'removed this merge request from the merge train because the pipeline failed', at: '2026-12-22T10:00:00Z', commit: 'd'.repeat(40) } });
   for (const status of ['idle', 'merging']) assert.deepEqual(provider({ ...base, [car]: { status } }).on.mergeQueue('o/r', 133), { required: true, queued: true, removed: null }, status);
   // The add itself answers whatever it likes; the car read after it says whether the merge request is in the train.
   assert.equal(provider({ ...base, [`POST ${car}`]: {}, [car]: failed(404) }).on.enqueuePullRequest('o/r', 133, SHA), null);
@@ -389,6 +409,12 @@ test('gitlab merge trains: a project with one requires the queue; a car in the t
   on.dequeuePullRequest('o/r', 133);
   assert.match(calls.at(-1)!.call, /^POST projects\/.*\/merge_requests\/133\/cancel_auto_merge/);
   assert.deepEqual(provider({ ...base, 'projects/:id/protected_branches': [], 'projects/:id/approval_rules': [], 'projects/:id/push_rule': failed(404) }).on.branchRules('o/r', 'main').queue, { kind: 'train', method: null, groupSize: null, timeoutMinutes: null });
+});
+
+test('gitlab up-to-date branch: the fast-forward and semi-linear merge methods ask for one, the merge commit method does not', () => {
+  for (const [method, upToDate] of [['merge', false], ['rebase_merge', true], ['ff', true]] as const) {
+    assert.equal(provider({ ...changed('projects/:id', { merge_method: method }), 'projects/:id/protected_branches': [], 'projects/:id/approval_rules': [], 'projects/:id/push_rule': failed(404) }).on.branchRules('o/r', 'main').upToDate, upToDate, method);
+  }
 });
 
 test('gitlab permission: URL-encodes valid logins, returns none for unknown users, and rejects empty or unsafe logins without calling glab', () => {

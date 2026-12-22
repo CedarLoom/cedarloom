@@ -10,7 +10,7 @@ import { hosted } from '@cedarloom/providers/registry';
 import { azureLinks, azureRepository } from '../src/repository.mts';
 import { ownChecks } from '@cedarloom/config/merge';
 // A branch without rules, as branchRules reads it.
-const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [], bound: [] };
+const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], upToDate: false, approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [], bound: [] };
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/azure/', import.meta.url));
 const THREADS_SCRIPT = fileURLToPath(new URL('../../../plugins/cedarloom/skills/workflow/scripts/threads.mts', import.meta.url));
@@ -310,6 +310,7 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     const jobs = call('runJobs', repo, 501);
     assert.equal(jobs.length, 2);
     assert.equal(jobs[0]!.steps[0]!.name, 'Run unit tests');
+    assert.deepEqual(call('stoppedJobs', repo, 501), []);
     // Cross-instance jobLog call (fresh azureRepository instance, as watcher does).
     const fresh = azureRepository(run);
     exercised.add('jobLog');
@@ -384,6 +385,24 @@ test('azure repository: login uses connectionData when AZURE_DEVOPS_ORG_URL is s
       return respond(fixture('repo-pr.json'));
     });
     assert.throws(() => azureRepository(run).pullRequestChecks('22', 'acme/web/app'), /HTTP 403/);
+  });
+});
+
+test('azure stoppedJobs: a job without an agent whose error says that none can take it, and no other failed job', () => {
+  withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'secret-pat' }, () => {
+    const job = (id: string, message: string, more = {}) => ({ id, type: 'Job', name: id, state: 'completed', result: 'failed', finishTime: '2026-12-22T18:00:00Z', issues: [{ type: 'error', message }], ...more });
+    const parallel = 'No hosted parallelism has been purchased or granted. To request a free parallelism grant, please fill out the form.';
+    const { run } = makeFakeRun(() => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ records: [
+      job('hosted', parallel),
+      job('pool', 'No agent found in pool Default which satisfies the specified demands: xcode'),
+      job('ran', parallel, { workerName: 'Hosted Agent' }),
+      job('step', parallel), { id: 'task', parentId: 'step', type: 'Task', name: 'test', state: 'completed', result: 'failed' },
+      job('other', 'The job was abandoned.'),
+    ] }) }));
+    assert.deepEqual(azureRepository(run).stoppedJobs('acme/web/app', 501), [
+      { name: 'hosted', endedAt: '2026-12-22T18:00:00Z', by: 'blocked', why: 'the organization has no parallel job' },
+      { name: 'pool', endedAt: '2026-12-22T18:00:00Z', by: 'blocked', why: 'no agent in its pool meets its demands' },
+    ]);
   });
 });
 

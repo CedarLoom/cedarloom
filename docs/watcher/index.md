@@ -117,6 +117,7 @@ It runs the plugin's watcher script, [`cedarloom.mts`](../../packages/watcher/sr
   - `notices.json` (when it noticed each [owner step](scheduled.md#owner-steps), by its kind and pull request or issue, for 90 days);
   - `actions-<day>.jsonl` and `action-kinds.json` (the guard's [action log](../monitor.md#action-log) and the unclassified kinds it noticed);
   - `restarts.json` (the pull request head each of its conflict follow-ups named, whether green then, and when, by pull request, for 90 days: where the [follow-up counts](follow-ups.md#follow-ups) start again);
+  - `reruns.json` (each rerun of a pull request's jobs that never got a runner, with the head and when, by pull request, for 90 days: the [cap of 3](follow-ups.md#follow-ups) counts them);
   - `reviews/` (the findings of each review follow-up in full, by repository, pull request and head: [Review findings](follow-ups.md#follow-ups));
   - `unsettled.json` (each flow run whose end did not settle its issue's labels, and each alert fix's run from just before its end is recorded until its alerts are settled, so a watcher stopped in between settles it on its next poll; with when the end was first tried, until a poll settles it or the run's journal is gone);
   - `no-tries.json` (each follow-up of a pull request whose worker ended within 5 minutes without a result: its job, its count comment and when it ended, kept until all of the pull request's are 90 days old: the attempts the [follow-up counts](follow-ups.md#follow-ups) take back);

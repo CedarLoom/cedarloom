@@ -26,16 +26,16 @@ A part follows the part below it by a rebase, which the part's own flow run make
 
 - The part below gained a commit, or was itself rebased: the part is rebased onto its new tip, leaving the commits of the head of the part below that it was built on (`git rebase --onto <new tip> <that head>`; the heads that part's run pushed tell which).
 - The part below was squash-merged: the part is rebased onto the default branch with `git rebase --onto <tip> <the merged part's last head>`, which leaves the commits the squash replaced. A part below merged by a merge commit needs nothing.
-- The bottom part keeps following the default branch as any pull request does: the watcher merges the default branch into it before its merge ([Merge](follow-ups.md#merge)), and the parts above it are rebased onto that head.
+- The bottom part keeps following the default branch as any pull request does: where a merge needs the default branch in it, the watcher merges it in first ([Merge](follow-ups.md#merge)), and the parts above it are rebased onto that head.
 
-The new head is the run's push, signed where the base's rules require it or git's config signs, pushed with a lease on the head it read, and, where the review gate holds it, reviewed in full again (a rebase breaks the range of the earlier verdicts). A conflict fails the run and the owner takes the pull request; so does a part below that closed unmerged. A running follow-up worker or a head that moved holds the restack until the next poll.
+The new head is the run's push, signed where the base's rules require it or git's config signs, pushed with a lease on the head it read, and, where the review gate holds it, reviewed in full again (a rebase breaks the range of the earlier verdicts). A conflict fails the run and the owner takes the pull request; so does a part below that closed unmerged. A running follow-up worker or a head that moved holds the restack until the next poll, and a merge queue that holds the part until it merged or left the queue.
 
 ## Landing
 
 Parts land one at a time, bottom first, each by its own gates ([Merge](follow-ups.md#merge)): a part's base must be the default branch for the watcher to judge it, so a part above waits (`its base is not main`) until the part below merged and GitHub moved its base (it does once the merged part's branch is deleted: the repository's setting to delete head branches on merge), and the watcher merges it only once that part is read as merged.
 
 - **Without a merge queue** the watcher merges a part of a stack with GitHub's asynchronous merge (`PUT /repos/<owner>/<repo>/pulls/<number>/merge-async`), pinned to the judged head and squashed, never `--admin`: the legacy merge endpoints cannot merge a part of a stack. It reads the result for a few seconds, and a merge still running is read again on the next poll. The next poll restacks the part above and merges it.
-- **With a merge queue** it enqueues the bottom part by the same call, and the queue merges it. A part the queue ejects stays open with the parts above it; the next polls judge it again, and a part that left the queue unmerged goes to the owner as any pull request does.
+- **With a merge queue** it enqueues the bottom part by the same call, and the queue merges it. A part the queue ejects stays open with the parts above it; a failure of its own in the queue starts its follow-up, and any other removal goes to the owner, as for any pull request.
 
 Enqueuing the top part would enter the parts below it with their own gates unjudged, so the watcher does not.
 

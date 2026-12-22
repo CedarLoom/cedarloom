@@ -142,6 +142,7 @@ export const giteaRules = (api: GiteaApi) => {
         r.noDeletion = true;
         r.noForcePush ||= !bp.enable_force_push;
         r.signedCommits ||= bp.require_signed_commits === true;
+        r.upToDate ||= bp.block_on_outdated_branch === true;
         r.approvals = Math.max(r.approvals, bp.required_approvals ?? 0);
         if (bp.enable_status_check) r.requiredChecks.push(...bp.status_check_contexts ?? []);
       }

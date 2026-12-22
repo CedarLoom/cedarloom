@@ -82,6 +82,12 @@ export const defaultComment = (text: string, ask: NeedsHuman) => [
 export const questionComment = (question: Question | string) => `${QUESTION}\n\n${typeof question === 'string' ? quote(question) : formatQuestion(question)}`;
 // The heading of the comment that marks the needsHuman label as set for review threads still open after their follow-ups; the head follows it.
 export const THREADS_LEFT = 'CedarLoom leaves the unresolved review threads to you at';
+// The heading of the comment that gives the owner a pull request whose jobs got no runner, and the head after it.
+export const NO_RUNNER = 'CedarLoom waits for you at';
+// The headings, with the head after them, of the comment on a pull request the watcher took out of its base's merge queue for a finding
+// at that head, and of the one it could not take out.
+export const QUEUE_LEFT = 'CedarLoom took this pull request out of the merge queue at';
+export const QUEUE_KEPT = 'CedarLoom could not take this pull request out of the merge queue at';
 // The heading of the comment that leaves review bot texts, which it links, to the owner where follow-ups do not fix their findings, and
 // the line that marks one posted at never, which sets no needsHuman label.
 export const BOT_TEXTS_LEFT = 'CedarLoom leaves these review bot findings to you at';

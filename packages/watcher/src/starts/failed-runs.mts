@@ -46,12 +46,14 @@ export function reruns(d: FollowUp, runs: WorkflowRun[]): WorkflowRun[] {
 
 export const LOG_LINES = 60;
 // The last LOG_LINES lines of a job's log (each line led by its time) from step's start to its end, to the second, without the
-// times and terminal escapes.
+// times and terminal escapes; of the whole log as it is for a step without times (GitLab's).
 export function stepLog(log: string, step: RunStep): string[] {
   const from = Date.parse(step.startedAt ?? '');
   const to = Date.parse(step.completedAt ?? '') + 1000;
-  return log.replace(/^\uFEFF/, '').split(/\r?\n/).filter((line) => {
+  const all = log.trimEnd().replace(/^\uFEFF/, '').split(/\r?\n/);
+  const own = step.startedAt === null ? all : all.filter((line) => {
     const at = Date.parse(line.slice(0, line.indexOf(' ')));
     return at >= from && at < to;
-  }).slice(-LOG_LINES).map((line) => line.slice(line.indexOf(' ') + 1).replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ''));
+  }).map((line) => line.slice(line.indexOf(' ') + 1));
+  return own.slice(-LOG_LINES).map((line) => line.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ''));
 }

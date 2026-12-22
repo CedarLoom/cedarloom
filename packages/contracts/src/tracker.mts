@@ -56,6 +56,7 @@ export const BRANCH_RULES = {
   linearHistory: 'Linear history',
   mergeMethods: 'Allowed merge methods',
   requiredChecks: 'Required checks by name',
+  upToDate: 'An up-to-date branch',
   approvals: 'Required approving reviews',
   codeOwners: 'Code owner review',
   lastPushApproval: 'Approval after the last push',
@@ -94,6 +95,7 @@ const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Su
   bypass: RULES_LATER('the push and merge allowlists'),
   testMerge: { level: 'host', note: 'no test merge commit of an open pull request (unverified)' },
   rateLimits: { level: 'host', note: 'no rate limit endpoint; a 429 answer holds the calls' },
+  stoppedJobs: { level: 'host', note: 'a job no runner took ends cancelled, as one a person cancelled does, and the API gives no reason', source: api },
   alerts: { level: 'host', note: 'no security alert API', source: api },
   stacks: STACKS,
 });
@@ -108,11 +110,13 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
   gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     requiredChecks: { level: 'emulated', note: 'a required pipeline shows in the merge state, not as named checks' },
     linearHistory: { level: 'emulated', note: "the project's fast-forward merge method" },
+    upToDate: { level: 'emulated', note: "the project's fast-forward and semi-linear merge methods" },
     mergeMethods: RULES_LATER("the project's merge method and squash option"),
     lastPushApproval: RULES_LATER('the approval setting that removes approvals on a push'),
     pathLimits: RULES_LATER("the push rule's file name pattern and largest file"),
     bypass: { level: 'host', note: 'protected branches name who may push and merge; no rule has a bypass list' },
     rateLimits: { level: 'host', note: 'limits come in response headers alone; a 429 answer holds the calls' },
+    stoppedJobs: { level: 'emulated', note: "a job's failure_reason; each cancelled job counts as a person's, as the API names nobody", source: 'https://docs.gitlab.com/api/jobs/' },
     activeWorkflows: { level: 'emulated', note: "a project's pipeline counts as its one workflow" },
     stacks: STACKS,
     stackPullRequest: STACK_OP('a merge request that targets another one\'s source branch is a stack, which glab stack (an experiment) manages', 'https://docs.gitlab.com/user/project/merge_requests/reviews/stacked_merge_requests/'),
@@ -143,6 +147,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     codeOwners: { level: 'host', note: 'no CODEOWNERS file; the automatically included reviewers policy is requiredReviewers', source: 'https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops' },
     queue: { level: 'host', note: 'no merge queue; auto-complete when the policies pass is chosen per pull request, and the watcher never requests it', source: 'https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops' },
     signedCommits: { level: 'host', note: 'no commit signature verification (unverified)' },
+    upToDate: { level: 'host', note: 'no policy asks for it; a build policy can expire a build once the target branch moves (unverified)' },
     linearHistory: { level: 'emulated', note: 'a merge type policy without basic merge or semi-linear merge' },
     commitPattern: { level: 'host', note: 'no commit message policy (unverified)' },
     branchPattern: { level: 'host', note: 'no branch name policy (unverified)' },
@@ -153,6 +158,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     commitVerifications: { level: 'host', note: 'no commit signature verification; each commit reads unverified (unverified)' },
     pullRequestLabelEvents: { level: 'host', note: 'a pull request label keeps no history, as far as the labels API shows (names alone; unverified), so a cap stop is not lifted by its label and a reply resumes no question', source: `${AZURE_GIT}pull-request-labels/list?view=azure-devops-rest-7.1` },
     rateLimits: { level: 'emulated', note: 'from the rate limit headers of earlier answers' },
+    stoppedJobs: { level: 'emulated', note: "a job's errors that name no parallel job or no matching agent (unverified); no wait for an agent that ran out, nor who cancelled a job", source: 'https://learn.microsoft.com/en-us/azure/devops/pipelines/troubleshooting/troubleshoot-start?view=azure-devops' },
     teamSlug: { level: 'emulated', note: "a team's id stands for its slug" },
     stacks: STACKS,
     stackPullRequest: NO_STACK_OP('no stack feature: the target branch of a pull request changes by hand'),
@@ -177,9 +183,10 @@ type RulePattern = { operator: 'starts_with' | 'ends_with' | 'contains' | 'regex
 // pathLimits: the restricted file paths (globs) and extensions, the longest path and largest file in bytes. Every rule counts, as a
 // merge without a bypass meets them all, but for a rule source the identity is exempt from; bypassed names those it may always bypass; other names rule types with no field here, unread what the
 // identity may not read (on GitHub, classic branch protection without Administration read), so a gap never reads as no rule.
+// upToDate: a head must hold the branch's tip to merge.
 export type BranchRules = {
   signedCommits: boolean; linearHistory: boolean; mergeMethods: ('merge' | 'squash' | 'rebase')[] | null;
-  requiredChecks: string[]; approvals: number; codeOwners: boolean; lastPushApproval: boolean; resolvedThreads: boolean;
+  requiredChecks: string[]; upToDate: boolean; approvals: number; codeOwners: boolean; lastPushApproval: boolean; resolvedThreads: boolean;
   requiredReviewers: RequiredReviewer[]; commitPattern: RulePattern[]; branchPattern: RulePattern[];
   pathLimits: { paths: string[]; extensions: string[]; maxPathLength: number | null; maxFileSize: number | null }; queue: MergeQueueRule | null;
   noDeletion: boolean; noForcePush: boolean; bypassed: string[]; other: string[]; unread: string[];
@@ -190,9 +197,12 @@ export type BranchRules = {
 // names none), the most pull requests it merges as one group and the minutes it waits for the checks of a group, each null where the
 // host names none.
 export type MergeQueueRule = { kind: 'queue' | 'train'; method: 'merge' | 'squash' | 'rebase' | null; groupSize: number | null; timeoutMinutes: number | null };
+// A pull request's removal from its merge queue or train: the host's reason, its time, and the commit the queue tested it at (the head of
+// its merge group or train pipeline), whose runs hold the checks that failed; reason and commit null where the host names none.
+export type QueueRemoval = { reason: string | null; at: string; commit: string | null };
 // A branch without rules, which each provider's read fills in.
 export const noRules = (): BranchRules => ({
-  signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false,
+  signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], upToDate: false, approvals: 0, codeOwners: false, lastPushApproval: false,
   resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null,
   noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [], bound: [],
 });
@@ -227,6 +237,10 @@ export type CiRun = { id: number; name: string; path: string; workflowId: number
 // A job of a run and its steps, each with its conclusion and times, null before they are set.
 export type RunStep = { name: string; conclusion: string | null; startedAt: string | null; completedAt: string | null };
 export type RunJob = { id: number; name: string; conclusion: string | null; startedAt: string | null; completedAt: string | null; steps: RunStep[] };
+// A job that ended outside its code, by the host's own word, and when: no runner was free, which a later run may meet (runner); no
+// runner takes it until a person changes something, as its labels, the billing or a policy (blocked), both only for a job that ran no
+// step; its run was cancelled on request (person); or the host cancelled it as another job of its matrix ended (matrix). why: that in a few words of the provider's own, none of the host's or the workflow's but labels.
+export type StoppedJob = { name: string; endedAt: string | null; by: 'runner' | 'blocked' | 'person' | 'matrix'; why: string };
 
 // The kinds of security alert, and an open alert of a kind: severity (low, medium, high, critical; null for none, as a code quality
 // finding or a secret has); for a dependency alert the package, its ecosystem, the manifest that names it and the first patched
@@ -377,11 +391,11 @@ export type RepositoryProvider = RepositoryLinks & {
   addPullRequestLabel(repo: string, n: number, name: string): void;
   removePullRequestLabel(repo: string, n: number, name: string): void;
   commentPullRequest(repo: string, n: number, body: string): string;
-  // Whether pull request n's base requires a merge queue, whether n is in it, and why the
-  // queue last took n out (the host's reason, null where it never did); enqueues it, pinned to head, and returns the pull
+  // Whether pull request n's base requires a merge queue, whether n is in it, and the last time the queue or a person took n out, null
+  // where n is in it or never was (QueueRemoval); enqueues it, pinned to head, and returns the pull
   // request's head after the enqueue, or null for no queue entry (the queue then merges it by its own merge method); takes it out of
   // the queue.
-  mergeQueue(repo: string, n: number): { required: boolean; queued: boolean; removed: string | null };
+  mergeQueue(repo: string, n: number): { required: boolean; queued: boolean; removed: QueueRemoval | null };
   enqueuePullRequest(repo: string, n: number, head: string): string | null;
   dequeuePullRequest(repo: string, n: number): void;
   // The checks of pull request n's head in repo, else in the current folder's repository; [] while none is reported. Its workflow
@@ -411,12 +425,14 @@ export type RepositoryProvider = RepositoryLinks & {
   // The head repository of a run, '' where it was deleted.
   runHeadRepository(repo: string, id: number): string;
   // The runs of a head commit, every run of a branch, the newest 100 completed runs of a branch (cached), the ids of the active
-  // workflows (cached), a run's jobs, a job's log, and a rerun of a run's failed jobs.
+  // workflows (cached), a run's jobs, those of them the host says ended outside their code (none where it does not say), a job's log, and
+  // a rerun of a run's failed jobs.
   headRuns(repo: string, head: string): CiRun[];
   branchRuns(repo: string, branch: string): CiRun[];
   completedRuns(repo: string, branch: string): CiRun[];
   activeWorkflows(repo: string): number[];
   runJobs(repo: string, id: number): RunJob[];
+  stoppedJobs(repo: string, id: number): StoppedJob[];
   jobLog(repo: string, id: number): string;
   rerunFailed(repo: string, id: number): void;
   // The open alerts of a kind in repo (cached).

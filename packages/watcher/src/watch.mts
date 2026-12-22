@@ -11,7 +11,8 @@ import { choiceIn, parseQuestion, type Question, QUESTION } from '@cedarloom/sha
 import { type NeedsHuman, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { byAgent } from '@cedarloom/shared/thread';
 import type { Kind } from './choices.mts';
-import { BOT_TEXTS_LEFT, CAP_MORE, CAP_STOP, CONFLICT, COUNT, DEFAULT, DEFAULT_HOLD, FINDINGS, MAX_NO_TRIES, MORE, namedHead, NO_LABEL, ON_HEAD, OPEN, OUT_OF_TIME, PAUSED, PUSHED, RAISED, type Restart, RESTART_SLACK, REVIEW, REVIEW_FIX, REVIEW_TRIES, STARTED, stop, stopComment, THREADS_LEFT, UNSIGNED, WORKER } from './merge/comments.mts';
+import type { Lost } from './starts/lost-runner.mts';
+import { BOT_TEXTS_LEFT, CAP_MORE, CAP_STOP, CONFLICT, COUNT, DEFAULT, DEFAULT_HOLD, FINDINGS, MAX_NO_TRIES, MORE, namedHead, NO_LABEL, NO_RUNNER, ON_HEAD, OPEN, OUT_OF_TIME, PAUSED, PUSHED, RAISED, type Restart, RESTART_SLACK, REVIEW, REVIEW_FIX, REVIEW_TRIES, STARTED, stop, stopComment, THREADS_LEFT, UNSIGNED, WORKER } from './merge/comments.mts';
 import { type Release, releaseOf } from './merge/release.mts';
 import { authorOf, type Decision, hasLabel, isOwnAuthor, type NeedsOwner, type Pr, type Text, type Trust } from './records/pull-request.mts';
 
@@ -311,10 +312,10 @@ export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, issue: 
 // review thread itself. At never a pull request without needs-human never gets
 // it here: a safety stop gets one more follow-up, and what would go to the owner after it leaves the pull request open (no merge
 // while it holds), said once per head.
-export function decide(pr: Pr, c: Parameters<typeof decided>[1]): Decision {
+export function decide(pr: Pr, c: Context): Decision {
   const d = decided(pr, c);
-  // A release pull request that actions.release passes only merges, once green: no follow-up, review or comment of its own.
-  if (c.release?.passes && d.action !== 'merge' && d.action !== 'skip') return { action: 'skip', reason: `a ${c.release.provider.name} pull request: merges only once green (${'reason' in d ? d.reason : d.action})` };
+  // A release pull request that actions.release passes only merges, once green, and its lost jobs run again: no follow-up, review or comment of its own.
+  if (c.release?.passes && !['merge', 'rerun', 'skip'].includes(d.action) && !('runner' in d)) return { action: 'skip', reason: `a ${c.release.provider.name} pull request: merges only once green (${'reason' in d ? d.reason : d.action})` };
   // An approved head keeps the label: a hold that hands an unlabelled pull request to the owner waits without a word, as the label
   // already says so.
   return d.action === 'needs-human' && hasLabel(pr, c.labels.needsHuman) && c.approved?.(pr.headRefOid) ? { action: 'skip', reason: `it waits for the owner (${c.labels.needsHuman}): ${d.reason}` } : d;
@@ -333,10 +334,11 @@ export function withoutBots(checks: Check[], bots: () => string[], authored: () 
 }
 // GitHub's merge state lets a merge through: CLEAN, or UNSTABLE where only review bots' checks (bots) are not green.
 export const mergeable = (state: string, bots: string[]) => state === 'CLEAN' || (state === 'UNSTABLE' && bots.length > 0);
-// decide's rules, before an approved head's label (decide).
-function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; redHeads: () => string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; needsHuman?: NeedsHuman; release?: Release; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; approved?: (head: string) => boolean; authored?: () => Check[]; requiredChecks?: () => string[] }): Decision {
-  const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...(c.appBot ? [c.appBot] : []), ...c.trust.trustedAuthors, ...c.codeOwners], c.labels, c.release);
-  if (skipped) return { action: 'skip', reason: skipped };
+// What decide and changesAsked read of a pull request (decide).
+type Context = { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; redHeads: () => string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; needsHuman?: NeedsHuman; release?: Release; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; approved?: (head: string) => boolean; authored?: () => Check[]; requiredChecks?: () => string[]; queueFailed?: string[]; lost?: Lost | null };
+// The trusted text no session and no follow-up has answered (requested), and what it is read from: the follow-ups that ran, less those
+// whose worker ended quickly, and whose text counts.
+function unanswered(c: Context) {
   // A review bot's text and threads count only where follow-ups fix its findings (fixBots), asked only once one would count. Where
   // they do not, its login loses its trust, also where trustedAuthors lists it too.
   let fixes: boolean | undefined;
@@ -347,36 +349,6 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
   const kept = followUps(c.texts, unfixed, c.noTries ?? []);
   const counts = kept.filter((t) => COUNT.test(t.body));
   const counted = counts.map((t) => Date.parse(t.at));
-  // A pull request with the needsHuman label gets every follow-up within the same caps, keeps the label and never merges; where a follow-up would
-  // add the label, it waits. A label set for review threads goes once they are resolved (lift). While its question waits for a reply,
-  // only a conflict follow-up starts. A reply to the question that set the label lifts it and brings the change requests along (held
-  // let it through).
-  const needsHuman = c.labels.needsHuman;
-  // An owner gate approved at the head (approved) lifts the label's hold for that head only: every other hold still applies.
-  const owner = hasLabel(pr, needsHuman) && !c.approved?.(pr.headRefOid);
-  const question = c.resume && owner ? labelComment(c.texts, c.self, c.needsOwner, QUESTION) : null;
-  const answer = question ? replies(c.texts, c.trust, question) : [];
-  const choice = [...answer].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).flatMap((reply) => {
-    const chosen = question && choiceIn(question.body, reply.body);
-    return chosen ? [{ ...chosen, reply }] : [];
-  })[0];
-  const waits = `it waits for the owner (${needsHuman})`;
-  const ask = c.needsHuman ?? 'always';
-  const atNever = ask === 'never';
-  // Said, and so recorded, once per head and kind: another kind's default at that head gets its comment too.
-  const open = (why: string, kind: Kind = 'left open'): Decision => {
-    const heading = `${OPEN} ${pr.headRefOid}${kind === 'left open' ? '' : ` (${kind})`}:`;
-    const said = lastPost(c.texts, c.self, heading);
-    return { action: 'wait', reason: `left open by needsHuman never: ${why}`, took: { kind, reason: why }, ...(said ? {} : { comment: `${heading} ${why}. It gets no \`${needsHuman}\` and no follow-up for that, and merges by its usual rules once nothing holds it. To take it yourself, add \`${needsHuman}\`.` }) };
-  };
-  // Only a reply's follow-up goes past a worker that waits for an answer, and it stops that worker.
-  if (c.running && !(answer.length && counted.length < c.followUps)) return { action: 'skip', reason: waits };
-  // A question newer than the last counted follow-up that no reply resumes (also one asked while the label was on for another
-  // reason, which a reply does not lift) holds the counted follow-ups: the owner answers it first.
-  const asking = owner && !answer.length && Date.parse(lastPost(c.texts, c.self, QUESTION)?.at ?? '') > Math.max(0, ...counted);
-  // A merge conflict with the default branch alone has its own count (conflicts); one with another base counts as the other reasons.
-  const own = pr.baseRefName === c.defaultBranch;
-  const at = `${c.defaultBranch} ${c.defaultHead?.oid ?? ''}`.trimEnd();
   const conflicts = kept.filter((t) => t.body.startsWith(`${CONFLICT} `));
   // Text a session or an earlier follow-up could have seen is answered; an unreadable date leaves no text after the baseline.
   // After a follow-up its comment is the baseline, not the head: text posted while its worker ran is newer than the worker's brief.
@@ -412,9 +384,52 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
     const during = window ? requests(c.texts, trust, Date.parse(window.from)).filter((t) => Date.parse(t.at) <= Date.parse(window.to)) : [];
     return c.texts.filter((t) => (after.includes(t) || during.includes(t)) && !resolved(t));
   };
-  const full = since(c.trust, baseline);
-  const requested = full.some((t) => listed(t.author)) && !fixing() ? since(unfixed, baseline) : full;
-  const asked = answer.length ? c.texts.filter((t) => requested.includes(t) || answer.includes(t)) : requested;
+  const requested = () => {
+    const full = since(c.trust, baseline);
+    return full.some((t) => listed(t.author)) && !fixing() ? since(unfixed, baseline) : full;
+  };
+  return { listed, fixing, kept, counts, counted, conflicts, session, raised, since, requested };
+}
+// Whether a trusted text after since (ms) that no follow-up has answered asks for changes: a review that requests them or an inline
+// comment, never a plain comment, which may say anything.
+export const changesAsked = (c: Context, since: number) => unanswered(c).requested().some((t) => Date.parse(t.at) > since && (t.kind === 'review comment' || t.state === 'CHANGES_REQUESTED'));
+// decide's rules, before an approved head's label (decide).
+function decided(pr: Pr, c: Context): Decision {
+  const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...(c.appBot ? [c.appBot] : []), ...c.trust.trustedAuthors, ...c.codeOwners], c.labels, c.release);
+  if (skipped) return { action: 'skip', reason: skipped };
+  const { listed, fixing, kept, counts, counted, conflicts, session, raised, since, requested } = unanswered(c);
+  // A pull request with the needsHuman label gets every follow-up within the same caps, keeps the label and never merges; where a follow-up would
+  // add the label, it waits. A label set for review threads goes once they are resolved (lift). While its question waits for a reply,
+  // only a conflict follow-up starts. A reply to the question that set the label lifts it and brings the change requests along (held
+  // let it through).
+  const needsHuman = c.labels.needsHuman;
+  // An owner gate approved at the head (approved) lifts the label's hold for that head only: every other hold still applies.
+  const owner = hasLabel(pr, needsHuman) && !c.approved?.(pr.headRefOid);
+  const question = c.resume && owner ? labelComment(c.texts, c.self, c.needsOwner, QUESTION) : null;
+  const answer = question ? replies(c.texts, c.trust, question) : [];
+  const choice = [...answer].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).flatMap((reply) => {
+    const chosen = question && choiceIn(question.body, reply.body);
+    return chosen ? [{ ...chosen, reply }] : [];
+  })[0];
+  const waits = `it waits for the owner (${needsHuman})`;
+  const ask = c.needsHuman ?? 'always';
+  const atNever = ask === 'never';
+  // Said, and so recorded, once per head and kind: another kind's default at that head gets its comment too.
+  const open = (why: string, kind: Kind = 'left open'): Decision => {
+    const heading = `${OPEN} ${pr.headRefOid}${kind === 'left open' ? '' : ` (${kind})`}:`;
+    const said = lastPost(c.texts, c.self, heading);
+    return { action: 'wait', reason: `left open by needsHuman never: ${why}`, took: { kind, reason: why }, ...(said ? {} : { comment: `${heading} ${why}. It gets no \`${needsHuman}\` and no follow-up for that, and merges by its usual rules once nothing holds it. To take it yourself, add \`${needsHuman}\`.` }) };
+  };
+  // Only a reply's follow-up goes past a worker that waits for an answer, and it stops that worker.
+  if (c.running && !(answer.length && counted.length < c.followUps)) return { action: 'skip', reason: waits };
+  // A question newer than the last counted follow-up that no reply resumes (also one asked while the label was on for another
+  // reason, which a reply does not lift) holds the counted follow-ups: the owner answers it first.
+  const asking = owner && !answer.length && Date.parse(lastPost(c.texts, c.self, QUESTION)?.at ?? '') > Math.max(0, ...counted);
+  // A merge conflict with the default branch alone has its own count (conflicts); one with another base counts as the other reasons.
+  const own = pr.baseRefName === c.defaultBranch;
+  const at = `${c.defaultBranch} ${c.defaultHead?.oid ?? ''}`.trimEnd();
+  const changes = requested();
+  const asked = answer.length ? c.texts.filter((t) => changes.includes(t) || answer.includes(t)) : changes;
   // The newest default a worker took, by the watcher's login; a person's text after it overrules it.
   const taken = lastPost(c.texts, c.self, DEFAULT);
   const overrules = taken && asked.some((t) => trustOf(t, c.trust) === 'person' && Date.parse(t.at) > Date.parse(taken.at)) ? taken : undefined;
@@ -445,13 +460,15 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
   const checks = checkStates(unbotted.checks);
   // A cancelled check has nothing to fix, but the watcher reruns its run once (infrastructure).
   // Sorted, so a count comment names the same checks in the same order on every head.
-  const failed = checks.filter((x) => x.state === 'red' && (FAILED.includes(x.conclusion) || x.conclusion === 'CANCELLED')).map((x) => x.name).sort();
+  // The checks that failed on its own change in its base's merge queue (queueFailed) count as red checks of a head whose own are green.
+  const failed = c.queueFailed ?? checks.filter((x) => x.state === 'red' && (FAILED.includes(x.conclusion) || x.conclusion === 'CANCELLED')).map((x) => x.name).sort();
+  const ciRed = `${c.queueFailed ? 'merge queue ' : ''}CI red: ${failed.join(', ')}`;
   const conflict = pr.mergeable === 'CONFLICTING' && own ? [`a merge conflict with ${pr.baseRefName}`] : [];
   // GitHub blocks the merge of an unsigned commit, so only a blocked pull request reads the rules and commits (to save API calls).
   const unsigned = pr.mergeStateStatus === 'BLOCKED' && c.unsigned();
   const reasons = [
     ...(raised ? [RAISED] : []),
-    ...(failed.length ? [`CI red: ${failed.join(', ')}`] : []),
+    ...(failed.length ? [ciRed] : []),
     ...(unsigned ? [UNSIGNED] : []),
     ...(pr.mergeable === 'CONFLICTING' ? [`a merge conflict with ${pr.baseRefName}`] : []),
     ...(answer.length ? ['a reply to its question'] : asked.length ? [`${asked.length} trusted review text(s) asking for changes`] : []),
@@ -474,7 +491,7 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
   const last = named.findLast((g) => g.green)?.at ?? -Infinity;
   const heads = new Set([newest, ...(green ? [] : said.filter((g) => g.green && g.at > last).map((g) => g.head))]);
   const restart = Math.min(...[...named, ...said].filter((g) => heads.has(g.head)).map((g) => g.at), Infinity);
-  const moved = reasons.every((r) => r.startsWith('CI red') || conflict.includes(r));
+  const moved = reasons.every((r) => r === ciRed || conflict.includes(r));
   // Restarts that cannot be read (null) start no count again.
   const fresh = (list: Text[]) => (moved && newest !== undefined && c.restarts !== null ? list.filter((t) => !(Date.parse(t.at) < restart)) : list);
   if (reasons.length > conflict.length && !asking) {
@@ -492,10 +509,9 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
       // shortcut: only a cancelled check counts as outside the code, so the caller can rerun it; a lost runner's failure counts as the
       // same failure. Pass the head's runs to decide once that sends too many pull requests to the owner.
       const cancelled = checks.some((x) => x.state === 'red' && x.conclusion === 'CANCELLED');
-      const ci = `CI red: ${failed.join(', ')}`;
       const same = (t: Text | undefined) => {
         const since = t?.body.match(STARTED)?.[2];
-        return since === ci || since?.startsWith(`${ci}; `);
+        return since === ciRed || since?.startsWith(`${ciRed}; `);
       };
       const stuck = head === pr.headRefOid ? `a follow-up left the head at ${head}`
         : head && failed.length && !merged && !cancelled && same(last) && same(counts.at(-2)) ? 'the same checks failed after two follow-ups in a row' : null;
@@ -546,8 +562,11 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
   // Green (or no checks) and blocked with no review missing: unresolved review threads may be all that holds it (read only then, to
   // save API calls). A CLEAN pull request merges past open threads where GitHub does not require their resolution, so with review
   // bots its threads are read too, and only a review bot's count there.
-  const blocked = pr.mergeStateStatus === 'BLOCKED' && !['REVIEW_REQUIRED', 'CHANGES_REQUESTED'].includes(pr.reviewDecision);
-  const read = !unready.length && (blocked || (mergeable(pr.mergeStateStatus, unbotted.bots) && c.trust.reviewBots.length > 0));
+  // BEHIND: only an up-to-date branch is missing, which the merge step makes, or leaves to the merge queue.
+  const reviewed = !['REVIEW_REQUIRED', 'CHANGES_REQUESTED'].includes(pr.reviewDecision);
+  const behind = pr.mergeStateStatus === 'BEHIND' && reviewed;
+  const blocked = pr.mergeStateStatus === 'BLOCKED' && reviewed;
+  const read = !unready.length && (blocked || ((mergeable(pr.mergeStateStatus, unbotted.bots) || behind) && c.trust.reviewBots.length > 0));
   let all: Thread[] | undefined;
   const allThreads = () => (all ??= c.threads());
   // The label the watcher set for the review threads left at a head goes once none is open, the checks are green, the head moved and
@@ -579,15 +598,24 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
     const open = allThreads().length;
     return open ? { action: 'wait', reason: `${waits}: ${open} review thread(s) open, it goes once they are resolved` } : { action: 'lift', reason: `${needsHuman} removed: the review threads left at ${from} are resolved, the checks are green and the head moved` };
   }
+  // The red checks whose jobs never got a runner, which pr holds as pending (lostRunner): they run again, also while the pull request
+  // waits for the owner, or the owner gets the reason. No skip, which would last until the pull request changes.
+  const { lost } = c;
+  if (lost && !lost.stop) {
+    if (c.paused) return { action: 'wait', runner: 'paused', reason: `${PAUSED}, no rerun: ${lost.why}` };
+    if (lost.due > (c.now ?? Date.now())) return { action: 'wait', runner: 'due', reason: `${lost.why}, started again after ${new Date(lost.due).toISOString()}` };
+    return { action: 'rerun', reason: lost.why, runs: lost.runs, n: lost.n };
+  }
   if (owner) return { action: 'skip', reason: waits };
+  if (lost?.stop) return atNever ? open(lost.why) : { action: 'needs-human', reason: lost.why, comment: `${NO_RUNNER} ${pr.headRefOid}: ${lost.why}. No worker starts for that. Start the failed jobs again once it is settled, or push, and remove \`${needsHuman}\`.` };
   // At elevated, a default taken waits DEFAULT_HOLD for the owner to overrule it.
   const until = ask === 'elevated' ? Date.parse(taken?.at ?? '') + DEFAULT_HOLD : NaN;
   if (until > (c.now ?? Date.now())) return { action: 'wait', reason: `a default was taken, it merges after ${new Date(until).toISOString()} unless you overrule it` };
   if (!c.merge) return { action: 'wait', reason: 'merge is off' };
   if (c.paused) return { action: 'wait', reason: `${PAUSED}, no merge` };
   if (unready.length) return { action: 'wait', reason: `checks not green: ${unready.join(', ')}` };
-  // CLEAN: GitHub's own gate (required checks, reviews, an up-to-date base) passes too; UNSTABLE, where only review bots' checks are not green.
-  if (!mergeable(pr.mergeStateStatus, unbotted.bots)) {
+  // CLEAN: GitHub's own gate (required checks, reviews) passes too; UNSTABLE, where only review bots' checks are not green.
+  if (!behind && !mergeable(pr.mergeStateStatus, unbotted.bots)) {
     // GitHub's own required checks stay: a review bot's that it requires is named, as CedarLoom never waits on it.
     const required = unbotted.bots.length && c.requiredChecks ? c.requiredChecks().filter((n) => unbotted.bots.includes(n)) : [];
     return { action: 'wait', reason: `merge state ${pr.mergeStateStatus}${required.length ? `: the base branch requires the review bot check(s) ${required.join(', ')}, which CedarLoom does not wait on; take them out of its required checks` : ''}` };

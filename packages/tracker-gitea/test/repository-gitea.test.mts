@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import type { Page, RepositoryProvider } from '@cedarloom/contracts/tracker';
 import { forgejoLinks, forgejoRepository, giteaLinks, giteaRepository } from '../src/repository.mts';
 // A branch without rules, as branchRules reads it.
-const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [], bound: [] };
+const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], upToDate: false, approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [], bound: [] };
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/gitea', import.meta.url));
 const load = (name: string) => {
@@ -186,7 +186,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
       { target: 'branch', active: true, bypassed: false, include: ['refs/heads/release/*'], exclude: [], rules: ['non_fast_forward', 'deletion'] },
     ]],
     ['branchRules', ['acme/app', 'release/v1'], { ...NO_RULES, noDeletion: true, noForcePush: true }],
-    ['branchRules', ['acme/app', 'main'], { ...NO_RULES, signedCommits: true, approvals: 1, requiredChecks: ['ci'], noDeletion: true, noForcePush: true }],
+    ['branchRules', ['acme/app', 'main'], { ...NO_RULES, signedCommits: true, approvals: 1, requiredChecks: ['ci'], upToDate: true, noDeletion: true, noForcePush: true }],
     ['latestRelease', ['acme/app'], 'v1.2.0'],
     ['branchTip', ['acme/app', 'main'], BASE_SHA],
     ['branchHead', ['acme/app', 'main'], BASE_SHA],
@@ -222,6 +222,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
     ['runHeadRepository', ['acme/app', 50], 'acme/app'],
     ['activeWorkflows', ['acme/app'], [9]],
     ['runJobs', ['acme/app', 50], [{ id: 70, name: 'test', conclusion: 'failure', startedAt: '2026-12-15T10:01:10Z', completedAt: '2026-12-15T10:02:10Z', steps: [{ name: 'unit', conclusion: 'failure', startedAt: '2026-12-15T10:01:20Z', completedAt: '2026-12-15T10:02:00Z' }] }]],
+    ['stoppedJobs', ['acme/app', 50], []],
     ['jobLog', ['acme/app', 70], 'step failed: exit 1\n'],
     ['alerts', ['acme/app', 'code-scanning'], []],
     ['ownerRepositories', ['acme'], [{ nameWithOwner: 'acme/app', isArchived: false, isFork: false, viewerPermission: 'ADMIN' }]],
