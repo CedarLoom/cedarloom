@@ -34,7 +34,7 @@ const ofProvider = ({ when }: Action): boolean => when?.['provider'] !== undefin
  * What `accounts.header` mounts beside the page title: everything that names no provider. An extension with a provider's
  * action there keeps its settings with that provider's section.
  */
-export const titleParts = (listed: Listed, contexts: readonly SlotContext[]): Parts => {
+const titleParts = (listed: Listed, contexts: readonly SlotContext[]): Parts => {
   const bound = new Set(
     listed
       .filter(({ actions }) => actions.some((action) => action.slot === 'accounts.header' && ofProvider(action)))

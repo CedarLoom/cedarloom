@@ -83,6 +83,15 @@ const extensions: Listed = [
     actions: [{ name: 'read-again', description: 'read', slot: 'accounts.header' as const }],
     settings: [],
   },
+  // Its provider reads no section here, so nothing of it shows.
+  {
+    id: 'other',
+    version: '1.0.0',
+    approved: true,
+    views: [],
+    actions: [{ ...provided('sign-out'), when: { provider: 'other' } }],
+    settings: [{ name: 'days', description: 'days', slot: 'accounts.header' as const, schema: { type: 'number' } }],
+  },
 ];
 // Two sections read by cswap and one that is not.
 const agents: components['schemas']['Accounts']['agents'] = [

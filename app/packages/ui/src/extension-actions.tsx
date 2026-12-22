@@ -547,7 +547,10 @@ const MenuAction = ({
 }): ReactNode => {
   const { start, sending, parts } = useDialogAction(props);
   useImperativeHandle(ref, () => ({ start }));
-  useEffect(() => onSending(props.action.name, sending), [sending, onSending, props.action.name]);
+  useEffect(() => {
+    if (sending) onSending(props.action.name, true);
+    return () => onSending(props.action.name, false);
+  }, [sending, onSending, props.action.name]);
   return parts;
 };
 
@@ -560,7 +563,7 @@ export const ExtensionActionMenu = ({
   const [running, setRunning] = useState<readonly string[]>([]);
   const onSending = useCallback(
     (name: string, sending: boolean) =>
-      setRunning((now) => [...now.filter((one) => one !== name), ...(sending ? [name] : [])]),
+      setRunning((now) => (sending ? [...now, name] : now.filter((one) => one !== name))),
     [],
   );
   return (
