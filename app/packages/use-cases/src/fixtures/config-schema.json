@@ -287,8 +287,18 @@
               ],
               "description": "A session CedarLoom starts to build, such as a worker: a grade, candidates first one first, or a per-risk-level map (routine, elevated, critical). A candidate with a size and the bench run that chose it builds the issues of that size; every other issue starts on the candidates without a size. A session you start runs on your model.",
               "default": {
-                "grade": "standard",
-                "effort": ["medium", "high"]
+                "routine": {
+                  "grade": "standard",
+                  "effort": ["medium", "high"]
+                },
+                "elevated": {
+                  "grade": "standard",
+                  "effort": ["medium", "high"]
+                },
+                "critical": {
+                  "grade": "frontier",
+                  "effort": ["medium", "high"]
+                }
               }
             },
             "review": {
@@ -4495,6 +4505,10 @@
               "pattern": "^(?!\\/)(?!(?:.*\\/)?\\.{1,2}(?:\\/|$))(?!.*\\/\\/)[^*?\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$",
               "description": "Folder of intended behavior specs for review."
             },
+            "reviewFindings": {
+              "enum": ["full", "summary"],
+              "description": "How the watcher posts the findings of its review follow-ups: \"full\", or \"summary\", which leaves out the details of security findings. Unset: summary on a public repository, full on a private one."
+            },
             "decisions": {
               "type": "object",
               "additionalProperties": false,
@@ -4801,7 +4815,7 @@
             "stacks": {
               "type": "boolean",
               "default": true,
-              "description": "false keeps the watcher from stacking pull requests here."
+              "description": "false keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch."
             },
             "daysKept": {
               "type": "integer",
@@ -5370,7 +5384,7 @@
                       }
                     }
                   },
-                  "description": "Rules that pick the flow template a run follows, the first that matches winning, each layer's before the ones of the layers before it, and a shipped rule last that picks builtin/build for critical work; a project rule may pick only a template that runs the same or tighter gates and no more follow-ups than the owner's pick, and names no step."
+                  "description": "Rules that pick the flow template a run follows, the first that matches winning, each layer's before the ones of the layers before it; a project rule may pick only a template that runs the same or tighter gates and no more follow-ups than the owner's pick, and names no step."
                 },
                 "triggers": {
                   "type": "object",
@@ -7375,6 +7389,10 @@
               "pattern": "^(?!\\/)(?!(?:.*\\/)?\\.{1,2}(?:\\/|$))(?!.*\\/\\/)[^*?\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$",
               "description": "Folder of intended behavior specs for review."
             },
+            "reviewFindings": {
+              "enum": ["full", "summary"],
+              "description": "How the watcher posts the findings of its review follow-ups: \"full\", or \"summary\", which leaves out the details of security findings. Unset: summary on a public repository, full on a private one."
+            },
             "decisions": {
               "type": "object",
               "additionalProperties": false,
@@ -7677,6 +7695,11 @@
               "type": "boolean",
               "default": true,
               "description": "true lets your reply to a worker's question resume it."
+            },
+            "stacks": {
+              "type": "boolean",
+              "default": true,
+              "description": "false keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch."
             },
             "daysKept": {
               "type": "integer",
@@ -8245,7 +8268,7 @@
                       }
                     }
                   },
-                  "description": "Rules that pick the flow template a run follows, the first that matches winning, each layer's before the ones of the layers before it, and a shipped rule last that picks builtin/build for critical work; a project rule may pick only a template that runs the same or tighter gates and no more follow-ups than the owner's pick, and names no step."
+                  "description": "Rules that pick the flow template a run follows, the first that matches winning, each layer's before the ones of the layers before it; a project rule may pick only a template that runs the same or tighter gates and no more follow-ups than the owner's pick, and names no step."
                 },
                 "triggers": {
                   "type": "object",
@@ -10326,6 +10349,12 @@
         "$ref": "#/$defs/project/properties/reviewSpecs"
       }
     },
+    "reviewFindings": {
+      "enum": ["full", "summary"],
+      "description": "How the watcher posts the findings of its review follow-ups: \"full\", or \"summary\", which leaves out the details of security findings. Unset: summary on a public repository, full on a private one.",
+      "x-scopes": ["user", "owner", "local"],
+      "x-effect": ["security"]
+    },
     "decisions": {
       "type": "object",
       "additionalProperties": false,
@@ -11256,7 +11285,7 @@
               }
             }
           },
-          "description": "Rules that pick the flow template a run follows, the first that matches winning, each layer's before the ones of the layers before it, and a shipped rule last that picks builtin/build for critical work; a project rule may pick only a template that runs the same or tighter gates and no more follow-ups than the owner's pick, and names no step."
+          "description": "Rules that pick the flow template a run follows, the first that matches winning, each layer's before the ones of the layers before it; a project rule may pick only a template that runs the same or tighter gates and no more follow-ups than the owner's pick, and names no step."
         },
         "triggers": {
           "type": "object",

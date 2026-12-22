@@ -365,6 +365,8 @@ export const github = (run: Run): RepositoryProvider => {
     rateLimits: () => JSON.parse(gh('api', 'rate_limit', '--jq', '.resources | {core, graphql}')) as ReturnType<RepositoryProvider['rateLimits']>,
 
     repository: (repo) => JSON.parse(gh('api', `repos/${repo}`, '--jq', '{admin: (.permissions.admin == true), defaultBranch: (.default_branch // "")}')),
+    // newest: the answer is one object, whose many keys are no full page.
+    isPublic: (repo) => conditional<boolean>(run, `repos/${repo}`, '.private', true)[0] !== true,
     // The list names each ruleset; its conditions and rules come with the ruleset alone.
     // A ruleset deleted between the list and its read answers 404 and protects nothing; any other failed read throws.
     rulesets: (repo) => listed(gh('api', '--paginate', `repos/${repo}/rulesets`, '--jq', '.[].id')).flatMap((id): Ruleset[] => {

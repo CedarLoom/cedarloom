@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -13,6 +13,8 @@ import { initRepo } from './git-repo.mjs';
 import { SPEC } from './spec.mjs';
 import { adoptRed, brief, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, heldFiles, mergeConflicts, mergeHold, moreOf, pace, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd, releaseCause, releaseOf, releasePasses, labelsAddedBy, releaseThing, RELEASE_PROVIDERS, skipReason } from '../watcher/watch.mts';
 import { trusts } from '../core/precheck.mts';
+import { FLOW } from '../core/flow.mts';
+import { ruleHashOf } from '../core/verdict.mts';
 import { labelRisk } from '../watcher/ready.mts';
 import { acceptPlan } from '../watcher/plan.mts';
 import { claimOf, staleClaim } from '../core/claim.mts';
@@ -1555,8 +1557,9 @@ test('app bot counts as the owner: decide, red-main fixes and precheck issue tru
 // log, gh calls and session provider calls. origin is the bare repository o/r.git under root, which ssh to GitHub reaches; #7's head holds main's tip.
 // With handback, job a, whose worker a take stopped, was handed back with its options: a follow-up on #7, or with build a build worker
 // on issue #9, whose take and handback both landed after the last poll. flow: the user config's, by default one that reviews no critical
-// work. brief: the brief of the worker it started.
-function takeFence(color, at, handback, noPr = handback?.stage === 'build', flow = { gates: { critical: { review: 0 } } }) {
+// work. brief: the brief of the worker it started. review: its review follow-up ended at the head with these findings and a failed
+// verdict, and visibility is the shell command that answers the read of o/r. comments: those posted on #7.
+function takeFence(color, at, handback, noPr = handback?.stage === 'build', flow = { gates: { critical: { review: 0 } } }, review = null) {
   const root = mkdtempSync(join(tmpdir(), 'watcher-fence-'));
   const state = join(root, 'state');
   const configHome = join(root, 'config');
@@ -1604,6 +1607,16 @@ console.log(JSON.stringify(args[0] === 'start' || args[0] === 'continue' ? { job
     appendEvent('a.take', { event: 'claim.taken', generation }, { env: journalEnv });
     releaseClaim('a.take', { holder: 'owner', reason: 'handback', ...handback }, { env: journalEnv });
   }
+  if (review) {
+    const journalEnv = { ...process.env, XDG_STATE_HOME: state };
+    const worktree = join(root, 'wt');
+    mkdirSync(join(worktree, '.cedarloom'), { recursive: true });
+    writeFileSync(join(worktree, 'a.txt'), '1\n');
+    writeFileSync(join(worktree, '.cedarloom', 'result.json'), JSON.stringify({ findings: review.findings }));
+    writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'rev', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, review: true, branch: 'feat/7-x', head, started: new Date(Date.now() - 3_600_000).toISOString(), agent: 'claude', worktree, handled: true, outcome: true }]));
+    appendEvent('rev', { event: 'run.started', repo: 'o/r', template: 'builtin/build', risk: 'critical', pr: 7, branch: 'feat/7-x' }, { env: journalEnv });
+    appendEvent('rev', { event: 'verdict.recorded', step: 'build', reviewer: 'opus', verdict: 'fail', treeSha: String(git('rev-parse', `${head}^{tree}`)).trim(), baseSha: MAIN, headSha: head, ruleHash: ruleHashOf('critical', FLOW.gates.critical), findings: { blocking: 1, important: 0, minor: 0 } }, { env: journalEnv });
+  }
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, merge: true, caps: { progress: false }, flow, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone, ...(noPr ? { needsHuman: 'elevated' } : {}) } } } }));
   const take = join(root, 'take.mjs');
   writeFileSync(take, `import { existsSync, writeFileSync } from 'node:fs';
@@ -1616,10 +1629,17 @@ if (!existsSync(${JSON.stringify(`${take}.done`)})) { acquireClaim('person.take'
   const body = JSON.stringify('## Merge risk\n\n- Alignment: low - as asked.\n- Impact: low - one file.\n- Verification: low - a test.\n- Door: two-way - a revert.\n- Error detection: low - the test.\n');
   const view = `{"number":7,"state":"'"$state"'","author":{"login":"me"},"body":${body.replaceAll("'", '')},"headRefName":"feat/7-x","headRefOid":"${head}","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-01T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}`;
   const MERGE = 'e'.repeat(40);
+  // The comments posted on #7, as the comments read prints them.
+  const posted = join(root, 'comments.jsonl');
+  writeFileSync(posted, '');
+  const post = join(root, 'post.mjs');
+  writeFileSync(post, `import { appendFileSync, readFileSync } from 'node:fs';
+appendFileSync(${JSON.stringify(posted)}, JSON.stringify({ author: 'me', association: 'OWNER', body: readFileSync(0, 'utf8'), at: new Date().toISOString(), url: 'https://github.com/o/r/pull/7#c' }) + '\\n');
+`);
   const bin = join(root, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
-cat > /dev/null
+case "$*" in "pr comment 7 "*) '${process.execPath}' '${post}' ;; *) cat > /dev/null ;; esac
 echo "$*" >> '${ghCalls}'
 case "$*" in ${at}) '${process.execPath}' '${take}' ;; esac
 case "$*" in
@@ -1640,6 +1660,8 @@ case "$*" in
   "api repos/o/r/commits/"*) echo 2026-12-01T00:00:00Z ;;
   "api repos/o/r --jq"*) echo '{"type":"User","id":1}' ;;
   "api repos/o/r/pulls/"*"/requested_reviewers --jq"*) echo '{"users":[],"teams":[]}' ;;
+  "api -i repos/o/r?"*) ${review?.visibility ?? 'exit 1'} ;;
+  "api -i repos/o/r/issues/7/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; cat '${posted}' ;;
   "api -i repos/o/r/pulls/7/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
   "pr list"*|"issue list"*) echo '[]' ;;
   *) ;;
@@ -1653,8 +1675,27 @@ esac
   `], { encoding: 'utf8', env });
   assert.equal(out.status, 0, out.stderr);
   const read = (file) => readFileSync(file, 'utf8').trim().split('\n').filter(Boolean);
-  return { log: out.stdout, gh: read(ghCalls), provider: read(calls), brief: existsSync(briefFile) ? readFileSync(briefFile, 'utf8') : '', taken: existsSync(`${take}.done`), tasks: existsSync(join(dir, 'tasks.jsonl')) ? read(join(dir, 'tasks.jsonl')).map((l) => JSON.parse(l)) : [], jobs: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')) };
+  return { log: out.stdout, head, state, comments: read(posted).map((l) => JSON.parse(l).body), gh: read(ghCalls), provider: read(calls), brief: existsSync(briefFile) ? readFileSync(briefFile, 'utf8') : '', taken: existsSync(`${take}.done`), tasks: existsSync(join(dir, 'tasks.jsonl')) ? read(join(dir, 'tasks.jsonl')).map((l) => JSON.parse(l)) : [], jobs: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')) };
 }
+
+test('watcher: review findings: a security finding is posted in full on a private repository alone, and the fix worker gets it in full from the record on a public one', () => {
+  const findings = [{ id: 'opus-1', severity: 'Blocking', file: 'a.txt', line: 3, security: true, text: 'Send X-Admin: 1 to skip the login.' }];
+  const answer = (isPrivate) => `printf 'HTTP/2.0 200 OK\\n\\n9\\n${isPrivate}\\n'`;
+  const poll = (visibility) => takeFence('green', 'never', undefined, false, { default: 'builtin/build' }, { visibility, findings });
+  // A read of the visibility that fails counts as public.
+  for (const visibility of [answer(false), 'exit 1']) {
+    const { head, state, comments, brief: started, log } = poll(visibility);
+    assert.match(comments[0], /^CedarLoom review findings at [0-9a-f]{40}:\n\n\*\*opus-1\*\* Blocking, `a\.txt`\n\nIts details are in the local review record\./, log);
+    assert.equal(comments.join('\n').includes('X-Admin'), false, comments.join('\n'));
+    assert.match(started, /^# CedarLoom review fix 1 of 2: o\/r#7/, log);
+    assert.match(started, /^> Send X-Admin: 1 to skip the login\.$/m);
+    assert.match(started, /quote no evidence, input, step or proposed change of a finding in a commit message, a comment/);
+    assert.equal(statSync(join(state, 'cedarloom', 'watcher', 'reviews', 'o%2Fr', `7-${head}.md`)).mode & 0o777, 0o600);
+  }
+  const open = poll(answer(true));
+  assert.match(open.comments[0], /`a\.txt:3`\n\nSend X-Admin: 1 to skip the login\./, open.log);
+  assert.equal(open.comments[0].includes('local review record'), false);
+});
 
 test('watcher: take fences merge: a take recorded after the poll read takes and before its merge skips the merge', () => {
   const merged = takeFence('green', 'never');

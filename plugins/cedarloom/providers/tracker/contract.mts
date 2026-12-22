@@ -319,6 +319,8 @@ export type RepositoryProvider = RepositoryLinks & {
 
   // Whether the authenticated user is an admin of repo, and its default branch; and its rulesets, without one deleted while they are read.
   repository(repo: string): { admin: boolean; defaultBranch: string };
+  // Whether repo is public: true unless its provider says it is private.
+  isPublic(repo: string): boolean;
   rulesets(repo: string): Ruleset[];
   // The rules branch enforces on the authenticated identity; on GitHub, by its rulesets and classic branch protection both.
   branchRules(repo: string, branch: string): BranchRules;

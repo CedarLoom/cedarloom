@@ -27,7 +27,7 @@ const stripRef = (ref?: string) => (ref ?? '').replace(/^refs\/heads\//, '');
 const versionType = (ref: string) => (HEX_SHA.test(ref) ? 'commit' : 'branch');
 
 type AzureIdentity = { id?: string; displayName?: string; uniqueName?: string; isContainer?: boolean; vote?: number } | null;
-type AzureRepo = { id: string; name: string; defaultBranch?: string; isDisabled?: boolean; isFork?: boolean; project?: { id?: string; name?: string } };
+type AzureRepo = { id: string; name: string; defaultBranch?: string; isDisabled?: boolean; isFork?: boolean; project?: { id?: string; name?: string; visibility?: string } };
 type AzureCommit = { commitId: string; comment?: string; treeId?: string; author?: { name?: string; email?: string; date?: string }; committer?: { name?: string; email?: string; date?: string }; parents?: string[] };
 type AzureStatus = { id?: number; state?: string; description?: string; targetUrl?: string; creationDate?: string; updatedDate?: string; iterationId?: number; context?: { name?: string; genre?: string } };
 type AzurePolicyEval = {
@@ -896,6 +896,8 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       const meta = getRepoMeta(repo);
       return { admin: provider.viewerPermission(repo) === 'ADMIN', defaultBranch: stripRef(meta.defaultBranch) || 'main' };
     },
+    // A repository has its project's visibility.
+    isPublic: (repo) => getRepoMeta(repo).project?.visibility !== 'private',
 
     rulesets: (repo) => getPolicyConfigs(repo).map((cfg): Ruleset => ({
       target: 'branch',

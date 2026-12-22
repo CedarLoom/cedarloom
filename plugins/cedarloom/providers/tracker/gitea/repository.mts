@@ -12,7 +12,7 @@ import { PER_POLL, type PullEventItem, repositoryEvents } from '../repository-ev
 
 
 type GtUser = { id?: number; login: string; is_admin?: boolean } | null;
-type GtRepo = { full_name: string; default_branch?: string; empty?: boolean; archived?: boolean; fork?: boolean; owner?: { id?: number; login?: string; is_admin?: boolean; type?: string }; permissions?: { admin?: boolean; push?: boolean; pull?: boolean } };
+type GtRepo = { full_name: string; default_branch?: string; private?: boolean; empty?: boolean; archived?: boolean; fork?: boolean; owner?: { id?: number; login?: string; is_admin?: boolean; type?: string }; permissions?: { admin?: boolean; push?: boolean; pull?: boolean } };
 type GtBranch = { name: string; commit: { id: string } };
 type GtBranchProtection = { branch_name?: string; rule_name?: string; enable_push?: boolean; enable_push_whitelist?: boolean; enable_merge_whitelist?: boolean; enable_status_check?: boolean; block_on_rejected_reviews?: boolean; required_approvals?: number; status_check_contexts?: string[]; require_signed_commits?: boolean; enable_force_push?: boolean };
 type GtCommit = { sha: string; commit: { message: string; committer?: { date?: string }; author?: { date?: string; email?: string }; verification?: { verified?: boolean } }; parents?: { sha: string }[]; author?: GtUser };
@@ -432,6 +432,7 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: GiteaFlavor = '
       const r = getRepo(repo);
       return { admin: Boolean(r.permissions?.admin), defaultBranch: r.default_branch ?? '' };
     },
+    isPublic: (repo) => getRepo(repo).private !== true,
     rulesets: (repo) => getProtections(repo).map((bp): Ruleset => ({
       target: 'branch', active: true, bypassed: false,
       include: [`refs/heads/${bp.rule_name || bp.branch_name || '*'}`], exclude: [], rules: rulesOfProtection(bp),
