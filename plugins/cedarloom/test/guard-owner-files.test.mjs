@@ -5,7 +5,10 @@ import { linkSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { decideHook } from './guard-helper.mjs';
+import { consented } from '../hooks/guard/github.mts';
+import { expand, writeTargets } from '../hooks/guard/owner-files.mts';
+import { decideHook, guardCommand } from './guard-helper.mjs';
+import { quick } from './quick.mjs';
 
 const REFUSED = /refused a write of a file only the owner writes/;
 // Whether the disk takes a look-alike letter in a name as the letter: macOS' and Windows' do by default, Linux's do not.
@@ -121,4 +124,37 @@ test('guard: a program and a label named with a look-alike letter are read as th
   assert.match(await shell("ba\u017Fh -c 'gh pr merge 5'") ?? '', /refused a merge outside the merge path/);
   assert.match(await shell('gh issue edit 5 --add-label cl:ri\u017Fk:routine') ?? '', /refused a change that sets an owner's label/);
   assert.match(await shell('gh issue edit 5 --remove-label cl:ri\u017Fk:critical') ?? '', /refused a change that sets an owner's label/);
+});
+
+test('guard: a word\'s variables are filled in as the shell does, and a long word is read quickly', () => {
+  const env = { HOME: '/h', A: 'va', E: '' };
+  const filled = {
+    '~/x$A': '/h/xva', '${A}b$HOME': 'vab/h', '$N${N}': '$N${N}', '${N:-d}${A:-d}${E:-d}': 'dvad', '${N-${A}}/x': 'va/x', '${N:-${N:-${A}}}': '${A}',
+    '${A:+y}${N:+y}': 'y', '${A%/}': 'va', '${N%/}': '${N%/}', '${N:=~/d}': '/h/d', '${A': '${A', '${N-${A': '${N-${A', '${N-a${A}b': 'a${Ab', '${N!}$$A': '${N!}$va', '~a$': '~a$',
+  };
+  assert.deepEqual(Object.keys(filled).map((word) => expand(word, env)), Object.values(filled));
+  for (const start of ['${N-', '${N%', '${N', '$']) { const word = start.repeat(60_000); assert.equal(quick(() => expand(word, env)), word); }
+  assert.equal(quick(() => expand(`${'${N-'.repeat(60_000)}}`, env)), '${N-'.repeat(59_999));
+});
+
+test('guard: a patch names a file per header with the blanks around it dropped, and a long patch is read quickly', () => {
+  const targets = (patch) => writeTargets('apply_patch', { command: patch });
+  assert.deepEqual(targets('*** Begin Patch\n*** Add File: a b.ts \r\n+x\n\n \u0085*** Update File:\u0085c\t\u0085\n*** Move to:d\u2028*** Delete File: e\n*** Move to:\nf\n-*** Add File: g\n*** End Patch'), ['a b.ts', 'c', 'd', 'e']);
+  assert.deepEqual(targets('*** Move to: \t\n'), ['\t']);
+  assert.deepEqual(quick(() => targets(`*** Move to:a${'\t'.repeat(200_000)}b`)), [`a${'\t'.repeat(200_000)}b`]);
+  assert.deepEqual(quick(() => targets('\n'.repeat(200_000))), []);
+});
+
+test('guard: the owner\'s consent is looked up for one plain close alone, and a long command is judged quickly', async () => {
+  const asked = async (command) => { let looked = false; await consented(command, [['gh', 'issue', 'close', '5', '-R', 'o/r']], () => { looked = true; return '{}'; }); return looked; };
+  assert.deepEqual(await Promise.all(['gh issue close 5 -R o/r', ' gh  issue  close   5 -R "o/r"', 'gh issue close 5 -R o/r; x', 'gh issue close 5 -R o/r,x', 'gh issue close', 'gh issue closed 5 -R o/r'].map(asked)), [true, true, false, false, false, false]);
+  let judged;
+  quick(() => { judged = asked(`gh issue close ${' '.repeat(200_000)};`); });
+  assert.equal(await judged, false);
+});
+
+test('guard: a command with a long run of digits is judged quickly', async () => {
+  const start = performance.now();
+  assert.equal(await guardCommand(`echo ${'0'.repeat(200_000)}`), null);
+  assert.ok(performance.now() - start < 2000);
 });

@@ -1,0 +1,66 @@
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
+import { describe, expect, it, vi } from 'vitest';
+import { taskRunsKey } from './task-runs.tsx';
+import { followEvents, sharedEvents } from './watcher-events.tsx';
+
+// Each read under the first part of its key; the runs of a task under the key their view uses.
+const KEYS: Record<string, (string | null)[]> = {
+  proposals: ['proposals'],
+  journal: ['journal'],
+  'task-runs': taskRunsKey({ repo: 'acme/site', issue: null, pr: 71, start: '2026-12-09T09:00:00.000Z', end: null }),
+  config: ['config'],
+};
+const READS = Object.keys(KEYS);
+
+describe('following the watcher events', () => {
+  it.each([
+    ['open', ['proposals', 'journal', 'task-runs']],
+    ['proposals.changed', ['proposals']],
+    ['run.changed', ['journal', 'task-runs']],
+  ])('%s reads %j again, also where the first read is still in flight', async (type, changed) => {
+    const queries = new QueryClient();
+    const held = Promise.withResolvers<void>();
+    let version = 'before';
+    const read = async (): Promise<string> => {
+      const seen = version;
+      await held.promise;
+      return seen;
+    };
+    const unwatch = READS.map((key) =>
+      new QueryObserver(queries, { queryKey: KEYS[key] ?? [], queryFn: read }).subscribe(() => {}),
+    );
+    const events = new EventTarget();
+    const stop = followEvents(events, queries);
+    version = 'after';
+    events.dispatchEvent(new Event(type));
+    held.resolve();
+    await vi.waitFor(() =>
+      expect(READS.map((key) => queries.getQueryData(KEYS[key] ?? []))).toEqual(
+        READS.map((key) => (changed.includes(key) ? 'after' : 'before')),
+      ),
+    );
+    stop();
+    for (const unsubscribe of unwatch) unsubscribe();
+  });
+});
+
+describe('the watcher events shared by the tabs', () => {
+  it('inbox proposals shared stream: one tab opens the stream, every tab hears it, and another tab opens it when that tab goes', async () => {
+    const opened: EventTarget[] = [];
+    const open = (): EventTarget & { close: () => void } => {
+      const source = Object.assign(new EventTarget(), { close: () => undefined });
+      opened.push(source);
+      return source;
+    };
+    const tabs = [0, 1].map(() => sharedEvents(navigator.locks, new BroadcastChannel('cedarloom-events'), open));
+    await vi.waitFor(() => expect(opened).toHaveLength(1));
+    const heard = tabs.map(
+      ({ events }) => new Promise((resolve) => events.addEventListener('proposals.changed', resolve, { once: true })),
+    );
+    opened[0]?.dispatchEvent(new Event('proposals.changed'));
+    await Promise.all(heard);
+    tabs[0]?.stop();
+    await vi.waitFor(() => expect(opened).toHaveLength(2));
+    tabs[1]?.stop();
+  });
+});

@@ -369,7 +369,7 @@ export function dispatchAllowed(command: string, folders: unknown[], allowed: st
 // The removal form that may pass on the owner's consent, as a whole tool command: gh issue close with no character a shell expands, so gh
 // gets the words the guard reads.
 // No comma either: PowerShell, whose commands the guard reads by sh rules, splits a word at one into several arguments.
-const PLAIN = /^gh +issue +close +[A-Za-z0-9 ._/:=+"'-]+$/;
+const PLAIN = /^gh +issue +close [A-Za-z0-9 ._/:=+"'-]+$/;
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 // An issue number as gh reads one, so two spellings never name one issue.
 const NUMBER = /^[1-9]\d*$/;

@@ -35,8 +35,13 @@ const REASONS: [string, RegExp][] = [
   ['paused', /paused/], ['conflict follow-up', /a conflict follow-up runs/], ['machine', /^(?:memory|load|disk): |^.*machine incident/],
   ['usage', /; (?:usage-[\w-]+|model-window|account): |usage room/], ['worker cap', /^.*worker cap|^ceiling: /], ['limit', /max\w+|limit/],
 ];
-// A held start's text and its reason; a red default branch's fix that waits for an earlier one has no colon.
-const HELD = /^(?:(?:(?:follow-up |fix |due, |wait: no valid verdicts at \w+: .+?, review follow-up )?held|not picked|red at \w+(?: \(.*?\))?, merges held, the fix waits): |red at \w+(?: \(.*?\))?, merges held, the fix (?=waits for the fix of ))(.+?)(?:, behind [^,]+)?$/;
+// The leads of a held start's text, tried in order, and the reason after one; a red default branch's fix that waits for an earlier one has
+// no colon. The reason has its own pattern, so a text that repeats a lead is not read again from each.
+const HELD = [
+  /^(?:(?:follow-up |fix |due, |wait: no valid verdicts at \w+: .+?, review follow-up )?held|not picked|red at \w+(?: \(.*?\))?, merges held, the fix waits): /,
+  /^red at \w+(?: \(.*?\))?, merges held, the fix (?=waits for the fix of )/,
+];
+const REASON = /^(.+?)(?:, behind [^,]+)?$/;
 
 // Follows the holds of a log's lines in their order: a held start counts once until its class changes or another line about it ends
 // the hold. Given a line's key and text, it returns the class and reason of a held line that starts a hold, null for a held line that
@@ -57,7 +62,10 @@ function holdTracker() {
 
 // The reason class and reason of a held start's text; undefined for any other text.
 function heldOf(said: string): { kind: string; reason: string } | undefined {
-  const [, reason] = HELD.exec(said) ?? [];
+  const [reason] = HELD.flatMap((lead) => {
+    const start = lead.exec(said)?.[0];
+    return (start !== undefined && REASON.exec(said.slice(start.length))?.[1]) || [];
+  });
   if (reason === undefined) return undefined;
   const decided = reason.replace(/^.*: limit \d+/, '');
   return { kind: REASONS.find(([, re]) => re.test(decided))?.[0] ?? 'other', reason };

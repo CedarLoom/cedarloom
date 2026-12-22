@@ -386,9 +386,17 @@ export function greenWait(green: Green | undefined, head: string, now: number): 
   return { merges: now - green.since >= POLL, green };
 }
 
+// A CODEOWNERS line without its comment. A \r, U+2028 or U+2029 within the line ends a comment before it, which then stays: the search
+// starts at the last one, so it reads the line once.
+function uncommented(line: string): string {
+  const from = Math.max(0, ...['\r', '\u2028', '\u2029'].map((end) => line.lastIndexOf(end)));
+  const at = line.slice(from).search(/(?:^|\s)#/);
+  return (at < 0 ? line : line.slice(0, from + at)).trim();
+}
+
 // The CODEOWNERS file's owners: @login entries and @org/team entries; email entries and comments are left out.
 export function codeOwners(text: string): { logins: string[]; teams: [string, string][] } {
-  const owners = text.split(/\r?\n/).flatMap((line) => line.replace(/(^|\s)#.*$/, '').trim().split(/\s+/).slice(1));
+  const owners = text.split(/\r?\n/).flatMap((line) => uncommented(line).split(/\s+/).slice(1));
   return {
     logins: [...new Set(owners.filter((o) => /^@(?!-)(?!\.)(?!.*\.\.)[A-Za-z0-9._-]+$/.test(o)).map((o) => o.slice(1).toLowerCase()))],
     teams: [...new Set(owners.filter((o) => /^@(?!-)(?!\.)(?!.*\.\.)[A-Za-z0-9._-]+\/[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(o)))].map((o) => o.slice(1).split('/') as [string, string]),
@@ -410,7 +418,7 @@ function ownerPattern(p: string): RegExp {
 
 // The owners CODEOWNERS gives the changed files: for each file the owners of the last line whose pattern matches it.
 export function changedOwners(text: string, files: string[]) {
-  const rules = text.split(/\r?\n/).map((l) => l.replace(/(^|\s)#.*$/, '').trim()).filter(Boolean).map((line) => ({ line, re: ownerPattern(line.split(/\s+/)[0] ?? '') }));
+  const rules = text.split(/\r?\n/).map(uncommented).filter(Boolean).map((line) => ({ line, re: ownerPattern(line.split(/\s+/)[0] ?? '') }));
   return codeOwners(files.map((f) => rules.findLast((r) => r.re.test(f))?.line ?? '').join('\n'));
 }
 
@@ -1018,6 +1026,12 @@ export function mergeConflicts(git: (...args: string[]) => string, head: string,
   });
 }
 
+// Whether name is *.generated.*: text before its first dot and after .generated., and no line end from that dot to .generated.
+const namedGenerated = (name: string) => {
+  const dot = name.indexOf('.'), at = name.indexOf('.generated.');
+  return dot > 0 && at >= dot && at + '.generated.'.length < name.length && !/[\r\n\u2028\u2029]/.test(name.slice(dot, at));
+};
+
 // Whether a merge's conflicts are all in generated files, which a regenerate job takes from the base and regenerates: each conflicts in
 // its contents alone (a binary file's too), with no rename, delete or mode conflict, and is a lockfile (LOCKFILES), a *.generated.*
 // file, in a __screenshots__ or screenshots folder, or matches one of the config's generated globs. False for none.
@@ -1026,7 +1040,7 @@ export function generatedOnly(conflicts: Conflict[], globs: string[]): boolean {
   const generated = (path: string) => {
     const parts = path.split('/');
     const name = parts.at(-1) ?? '';
-    return LOCKFILES.includes(name) || /^[^.]+.*\.generated\.[^/]+$/.test(name) || parts.slice(0, -1).some((p) => p === '__screenshots__' || p === 'screenshots') || matchers.some((m) => m(path));
+    return LOCKFILES.includes(name) || namedGenerated(name) || parts.slice(0, -1).some((p) => p === '__screenshots__' || p === 'screenshots') || matchers.some((m) => m(path));
   };
   const contents = (kinds: string[]) => kinds.includes('contents') && kinds.every((k) => k === 'contents' || k === 'binary');
   return conflicts.length > 0 && conflicts.every((c) => contents(c.kinds) && generated(c.file));
