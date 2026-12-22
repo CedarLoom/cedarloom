@@ -128,13 +128,13 @@ test('guard: a host\'s command does not turn its CedarLoom plugin or its hooks o
     `claude -p hi --settings '{"disableAllHooks":true}'`, 'claude -p hi --settings=missing.json', 'claude --bare -p hi', 'claude --safe-mode', 'claude -p hi --setting-sources project',
     'codex exec --disable hooks hi', 'codex exec -c features.hooks=false hi', 'codex exec --ignore-user-config hi', 'opencode run --pure hi',
     'copilot plugin disable cedarloom', 'copilot plugin uninstall cedarloom@cedarloom', 'copilot plugin marketplace remove cedarloom --force', 'npx @github/copilot plugin disable cedarloom', 'copilot --config-dir=/srv/x -p hi', 'copilot --config-dir /srv/x -p hi',
-    'copilot config disableAllHooks on', 'copilot config --repo disableAllHooks true', 'copilot config enabledPlugins.cedarloom@cedarloom false', 'copilot config --rm enabledPlugins', 'copilot config "$KEY" true', 'COPILOT_HOME=/srv/x copilot -p hi',
+    'copilot config disableAllHooks on', 'copilot config --repo disableAllHooks true', 'copilot config enabledPlugins.cedarloom@cedarloom false', 'copilot config --rm enabledPlugins', 'copilot config "$KEY" true', 'copilot --model gpt-5 config disableAllHooks true', 'copilot config --log-level debug disableAllHooks true', 'copilot config env.XDG_CONFIG_HOME /srv/x', 'COPILOT_HOME=/srv/x copilot -p hi',
     'XDG_CONFIG_HOME=/srv/x claude -p hi', 'export HOME=/srv/x; codex exec hi', 'env CLAUDE_CONFIG_DIR=/srv/x claude -p hi', 'env -u XDG_CONFIG_HOME claude -p hi', 'XDG_CONFIG_HOME=/srv/x cedarloom start', 'CEDARLOOM_STATE_DIR=/srv/x claude -p hi', 'env -u CEDARLOOM_STATE_DIR codex exec hi',
   ], [
     'claude plugin disable other@market', 'claude plugin update cedarloom', 'claude plugin list', 'claude plugin validate plugins/cedarloom --strict', 'agy plugin list --json',
     'claude -p --output-format json --strict-mcp-config --tools Read,Grep,Glob --model opus --effort high', `claude -p hi --settings '{"model":"opus"}'`, 'claude -p hi --setting-sources user,project',
     'codex exec --json --sandbox read-only --skip-git-repo-check -m gpt -c model_reasoning_effort="high" -', 'git init --bare origin.git', '"$GIT" init --bare origin.git',
-    'copilot plugin list --json', 'copilot plugin update cedarloom', 'copilot -p hi --allow-all --no-ask-user', 'copilot config disableAllHooks', 'copilot config --rm disableAllHooks', 'copilot config theme dark', 'copilot config enabledPlugins.other@market false',
+    'copilot plugin list --json', 'copilot plugin update cedarloom', 'copilot -p hi --allow-all --no-ask-user', 'copilot config disableAllHooks', 'copilot config --rm disableAllHooks', 'copilot config theme dark', 'copilot config enabledPlugins.other@market false', 'copilot config env.CI true', 'copilot --model gpt-5 config disableAllHooks',
     'HOME=/srv/x npm test', 'XDG_CONFIG_HOME=/srv/x cedarloom config show', 'echo claude plugin disable cedarloom',
   ], SWITCH);
 });

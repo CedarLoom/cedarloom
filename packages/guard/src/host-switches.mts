@@ -169,6 +169,8 @@ function pluginOff(args: string[]): boolean {
 }
 // The value of each --name value or --name=value.
 const values = (args: string[], name: string) => args.flatMap((w, i) => (w === name ? [args[i + 1] ?? ''] : w.startsWith(`${name}=`) ? [w.slice(name.length + 1)] : []));
+// Copilot's settings that switch the plugin on, or set a variable of VARIABLES for its hooks.
+const COPILOT_KEY = new RegExp(`^(?:enabledPlugins(?:$|\\..*cedarloom)|env(?:$|\\.(?:${VARIABLES})$))`, 'i');
 // Whether a host's option or command runs it without its hooks, or without the settings that switch the plugin on.
 const HOOKS_OFF = /\bfeatures\.(?:hooks|plugins)\s*=\s*false|\bplugins\..*cedarloom.*false/;
 const HOST_OFF: Record<Agent, (args: string[], settingsText: (path: string) => string[]) => boolean> = {
@@ -180,12 +182,12 @@ const HOST_OFF: Record<Agent, (args: string[], settingsText: (path: string) => s
   },
   antigravity: () => false,
   opencode: (args) => args.includes('--pure'),
-  // copilot config [--rm] <key> [<value>]: a key alone is a read.
+  // copilot config [--rm] <key> [<value>]: a key alone is a read. Any word may be the key, as an option's value may stand before it.
   copilot: (args) => {
-    const [command, key = '', value] = args.filter((w) => !w.startsWith('-'));
     if (args.some((w) => w === '--config-dir' || w.startsWith('--config-dir='))) return true;
-    if (command !== 'config' || (value === undefined && !args.includes('--rm'))) return false;
-    return fill(key) || /^enabledPlugins(?:$|\..*cedarloom)/i.test(key) || (/^disableAllHooks$/i.test(key) && !args.includes('--rm') && !/^(?:off|false)$/i.test(value ?? ''));
+    const at = args.indexOf('config'), rm = args.includes('--rm');
+    const words = at < 0 ? [] : args.slice(at + 1).filter((w) => !w.startsWith('-'));
+    return words.some((key, i) => fill(key) || ((rm || i + 1 < words.length) && (COPILOT_KEY.test(key) || (/^disableAllHooks$/i.test(key) && !rm && !/^(?:off|false)$/i.test(words[i + 1] ?? '')))));
   },
 };
 // A variable of VARIABLES the command sets, or takes from the call's environment.
