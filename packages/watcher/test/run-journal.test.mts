@@ -14,6 +14,7 @@ const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true, mode: 0o700 });
 const { acquireClaim, activeClaims, appendEvent, foldRunToIndexes, listRuns, readJournal, releaseClaim } = await import('@cedarloom/flow/journal');
 const { runEnded, runStarted } = await import('../src/run-journal.mts');
+const { flowPart } = await import('../src/records/cause.mts');
 const { expiredRuns, sweepRuns } = await import('../src/cleanup.mts');
 
 const started = '2026-12-16T10:00:00.000Z';
@@ -174,6 +175,24 @@ test('run journal: verdict recorded raised: a verdict line with raised counts re
   assert.ok(quiet(() => runEnded(r, ended('raised'), false)));
   const recorded = readJournal('raised').events.filter((e) => e.event === 'verdict.recorded');
   assert.deepEqual(recorded.map((e) => [e.findings, e.raised]), [[{ blocking: 0, important: 1, minor: 0 }, { blocking: 1, important: 1, minor: 2 }], [{ blocking: 0, important: 0, minor: 0 }, undefined]]);
+  assert.deepEqual(tasks().find((e) => e.job === 'raised').reviews, [{ reviewer: 'opus', raised: 4, taken: 1 }, { reviewer: 'opus', raised: null, taken: 0 }]);
+});
+
+test("run journal: a flow run's step job names its flow, step and verdicts, and a fix step the findings since the fix before it, else the step that sent it back", () => {
+  const verdict = (step, reviewer, important) => appendEvent('fixes', { event: 'verdict.recorded', step, reviewer, verdict: important ? 'fail' : 'pass', treeSha: 'a'.repeat(40), baseSha: 'b'.repeat(40), ruleHash: 'c'.repeat(64), findings: { blocking: 0, important, minor: 0 }, raised: { blocking: 0, important: important + 1, minor: 0 } });
+  const step = (name, transition, inside = () => {}) => { appendEvent('fixes', { event: 'step.started', step: name, kind: 'skill' }); inside(); appendEvent('fixes', { event: 'step.ended', step: name, outcome: 'ok', transition }); };
+  appendEvent('fixes', { event: 'run.started', repo: 'o/r', template: 'builtin/build', risk: 'elevated', taskKeys: ['o/r#8'] });
+  step('build', 'ok');
+  step('review', 'findings', () => { verdict('review', 'opus', 2); verdict('review', 'neon', 0); });
+  step('fix', 'ok');
+  step('gate', 'findings');
+  step('fix', 'ok');
+  const part = (name, occurrence, kind) => flowPart({ run: 'fixes', step: name, occurrence, kind });
+  const flow = { flow: 'builtin/build', risk: 'elevated' };
+  assert.deepEqual(part('build', 1, 'build'), { ...flow, step: 'build' });
+  assert.deepEqual(part('review', 1, 'review'), { ...flow, step: 'review', reviews: [{ reviewer: 'opus', raised: 3, taken: 2 }, { reviewer: 'neon', raised: 1, taken: 0 }] });
+  assert.deepEqual(part('fix', 1, 'follow-up'), { ...flow, step: 'fix', causes: [{ kind: 'review', names: ['opus'] }] });
+  assert.deepEqual(part('fix', 2, 'follow-up'), { ...flow, step: 'fix', causes: [{ kind: 'checks', names: ['gate'] }] });
 });
 
 test('run journal: a verdicts file the journal cannot copy leaves the job its end and its tasks.jsonl row', () => {
