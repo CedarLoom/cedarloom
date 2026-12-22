@@ -9,8 +9,8 @@
     {
       "id": "ponytail",
       "repository": "https://github.com/CedarLoom/cedarloom-ponytail.git",
-      "commit": "533cc213202943fab7febc93fd0581f9048e9c27",
-      "description": "Ponytail agent plugin and board links for CedarLoom."
+      "commit": "6c38bcc1ad3e6c3e77dd6c5c7d30eb74e405c42b",
+      "description": "Ponytail agent plugin, and a page of its board, its benchmark and the shortcut debt of each watched repository."
     }
   ]
 }
