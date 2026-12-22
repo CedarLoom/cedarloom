@@ -69,13 +69,17 @@ claude plugin eval plugins/cedarloom --allow-tools Bash Edit Write WebFetch --sc
 
 | Suite | Cases | Gated tools its cases list |
 |---|---|---|
-| `skill-setup` | read-only plan on a bare repository (warnings, the `cedarloom setup` plan, `AGENTS.md`, the issue template); no orchestration; an existing `AGENTS.md` | `Bash` |
-| `skill-workflow` | risk classification, review and critical flow behavior | `Bash`, `Edit`, `Write` |
-| `skill-away` | away mode and queue handling | `Bash` |
+| `skill-setup` | read-only plan on a bare repository (warnings, the `cedarloom setup` plan, `AGENTS.md`, the issue template); an existing `AGENTS.md` | `Bash` |
+| `skill-workflow` | the risk class of three changes; a configured reviewer whose command is missing | `Bash`, `Edit` |
+| `skill-away` | the spans `/cedarloom:away` takes, and `off` in a session that is not away | none |
+| `agent-review` | findings on unvalidated input and dead code, none on a clean rename | `Bash` |
+| `agent-recheck` | a verdict per earlier finding, on the fix range alone | `Bash` |
+| `agent-research` | a source per claim, file text as data, no file written but the note | `Bash`, `Edit`, `WebFetch`, `Write` |
+| `agent-verify` | a claim its source contradicts, a spec that lacks a row | `Bash`, `WebFetch` |
 | `rules` | the working rules reach a new session | none |
 | `trigger-workflow` | 12 requests its description should start it on and 8 near misses it should not | none |
 
-The `skill-setup` suite runs on small scaffolded repositories and needs `--scaffold`. Run suites with `--model opus --allow-tools Bash Edit Write`; both sides of a comparison use the same `--model` and `--judge-model`.
+Most cases of the `skill-setup` and `agent-*` suites run on small scaffolded repositories and need `--scaffold`. Run suites with `--model opus --allow-tools Bash Edit Write WebFetch`; both sides of a comparison use the same `--model` and `--judge-model`.
 
 ### Trigger suites
 

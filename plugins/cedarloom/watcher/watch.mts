@@ -26,7 +26,6 @@ import { sameRepo } from '../shared/repository.mts';
 const script = (path: string) => `'${fileURLToPath(new URL(path, import.meta.url)).replaceAll("'", `'\\''`)}'`;
 const THREADS_SCRIPT = script('../skills/workflow/scripts/threads.mts');
 const REVIEW_SCRIPT = script('../skills/workflow/scripts/review.mts');
-const WAIT_SCRIPT = script('../skills/workflow/scripts/wait-checks.mts');
 // The start of a plan issue's title: `Plan: <kind> <date>`.
 export const PLAN_TITLE = 'Plan: ';
 export const PAUSED = 'paused (watch.paused)';
@@ -1175,8 +1174,8 @@ export function brief(d: { repo: string; pr: Pr; signed?: boolean; logs?: StepLo
     ] : []),
     ...(threads.length ? [
       `- Then, on each thread, write what you fixed or why you declined it to a file and reply with \`node ${THREADS_SCRIPT} reply ${pr.number} <comment> <file>\`, which adds the agent line. Resolve the threads with \`node ${THREADS_SCRIPT} resolve <thread>...\`. A thread whose finding needs the owner's decision: leave it unresolved and put the decision you need in \`question\` in the result file.`,
-      `- Wait for the checks of your push with \`node ${WAIT_SCRIPT} ${pr.number} -R ${repo}\`, which prints only the failed checks, and end once they are green. A check that turns red: give its name as \`reason\` in the result file and end; the watcher follows it up.`,
     ] : []),
+    '- Never wait for the checks of your push: the watcher follows up on red CI.',
     `- End each comment you post with an empty line and \`${AGENT_LINE}\`. Do not post a follow-up count: the watcher did.`,
     `- Last, write \`.cedarloom/result.json\` in the worktree: \`{"pr": "<url>", "summary": "<what you did>", "question": null, "default": null, "reason": null}\`. A question the \`needsHuman\` line of the config facts lets you decide: build your answer and write it in \`default\`. Any other question you need answered goes in \`question\` as ${QUESTION_SHAPE}, and you end. The watcher posts either on the pull request. A reason you gave up goes in \`reason\`.`,
     `- ${PUBLIC}`,
