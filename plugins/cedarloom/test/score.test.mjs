@@ -211,6 +211,14 @@ test('a repository whose judge candidates the loader all skipped leaves its jobs
   assert.equal(lines.filter((l) => l.startsWith('job-a: not graded: models.judge names no candidate')).length, 1);
 });
 
+test('a dry run without a judge plans the script scorers the scoring pass records, at no tokens, and leaves out the rubric ones', () => {
+  const m = machine({ models: { judge: [{ agent: 'opencode', model: 'colab/Qwen/Qwen3.6-27B-FP8' }] }, features: { judge: true }, scoring: { sample: 100, scorers: ['tests-run', 'verbosity'] } }, [ended('job-a', ['s-clean'])]);
+  const plan = [];
+  score({ env: m.env, since: SINCE, plan, now, log: () => {} });
+  assert.deepEqual(plan, [{ job: 'job-a', scorers: ['tests-run'], tokens: 0 }]);
+  assert.deepEqual(graded(score({ env: m.env, since: SINCE, now, log: () => {} })), [['job-a', 'tests-run', 'failed']]);
+});
+
 test('a batch provider\'s judge grades every due prompt of a scoring pass in one batch, and a prompt it gave no answer stays ungraded', (t) => {
   const before = process.env.XDG_STATE_HOME;
   t.after(() => { if (before === undefined) delete process.env.XDG_STATE_HOME; else process.env.XDG_STATE_HOME = before; });

@@ -194,6 +194,12 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
   // Only such an issue pick() would start waits so, read again next poll: one held for another reason keeps that reason.
   // An open area keeps Infinity room in this pass so one held issue never hides another in the same area; an already-full area keeps 0.
   const alone = (i: (typeof issues)[number]) => (retried(i) ? 'a retry' : taskRisk(home, inside, i.number, i.body, i.labels.map((l) => l.name), poll) === 'critical' ? 'critical work' : null);
+  const overrideOf = (i: (typeof issues)[number]) => i.labels.some((l) => isOverrideLabel(home, l.name)) || (() => { try { const o = storedOf(readOverrides(), ref(i.number)); return o !== undefined && !expired(o, Date.now()); } catch { return true; } })();
+  // The risk class of an issue whose build list names no candidate, which waits alone too unless it has a model override; else null.
+  const emptied = (i: (typeof issues)[number]) => {
+    const risk = taskRisk(home, inside, i.number, i.body, i.labels.map((l) => l.name), poll), level = cfg.models.levels?.build[risk] ?? build;
+    return level.candidates.length || (alone(i) === null && buildFor(level, size(i.body)).candidates.length) || overrideOf(i) ? null : risk;
+  };
   const pullStates = new Map<string, ReturnType<typeof pullState>>();
   const pull = (ref: string) => {
     const k = ref.toLowerCase();
@@ -208,22 +214,20 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
   const criticalRoom = issues.some((i) => free(i) && alone(i) === 'critical work') ? hostRoom(poll, { build: criticalBuild, risk: 'critical', critical: true }) : null;
   const retryRoom = issues.some((i) => free(i) && alone(i) === 'a retry') ? hostRoom(poll, { build, retry: true }) : null;
   const waitsAlone = (i: (typeof issues)[number]) => { const kind = alone(i); return kind !== null && (kind === 'critical work' ? criticalRoom : retryRoom)?.fits === false; };
-  const aloneCandidates = criticalRoom?.fits === false || retryRoom?.fits === false
-    ? candidates.filter((c) => { const i = issues.find((i) => i.number === c.number); return i !== undefined && free(i) && waitsAlone(i); })
-    : [];
+  const aloneCandidates = candidates.filter((c) => { const i = issues.find((i) => i.number === c.number); return i !== undefined && free(i) && (emptied(i) !== null || waitsAlone(i)); });
   const held = aloneCandidates.length
     ? pick(aloneCandidates, { ...options, room: Infinity, areaRoom: areaRoom.map((a) => ({ ...a, room: a.room < 1 ? 0 : Infinity })) }).picked
     : [];
   for (const i of issues.filter((i) => held.includes(i.number))) {
     poll.issuesRead.delete(i.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
-    waits(i, tier(i), `${alone(i)} waits for ${alone(i) === 'critical work' ? 'the first build candidate or one within the bench margin' : 'the first build candidate'}: ${(alone(i) === 'critical work' ? criticalRoom : retryRoom)?.line}`);
+    const none = emptied(i);
+    waits(i, tier(i), none ? `models.build names no candidate for ${none} work` : `${alone(i)} waits for ${alone(i) === 'critical work' ? 'the first build candidate or one within the bench margin' : 'the first build candidate'}: ${(alone(i) === 'critical work' ? criticalRoom : retryRoom)?.line}`);
   }
   // Batches (flow.batch, batch.mts): the issues that would start but for their open blockers and the room, which stay with their run
   // where it is the owner's queue, a stacked part, a retry, a model override or critical work. A batch starts as its first issue, with that issue's turn and
   // slot, and the files and risk of all; its other issues leave the pick and wait with it.
-  const overrideOf = (i: (typeof issues)[number]) => i.labels.some((l) => isOverrideLabel(home, l.name)) || (() => { try { const o = storedOf(readOverrides(), ref(i.number)); return o !== undefined && !expired(o, Date.now()); } catch { return true; } })();
   const planned: Planned[] = batchOn ? (() => {
-    const solo = new Set(issues.filter((i) => !free(i) || i.queued !== undefined || stacked.has(i.number) || held.includes(i.number) || retried(i) || overrideOf(i) || unbatched.has(ref(i.number))).map((i) => i.number));
+    const solo = new Set(issues.filter((i) => !free(i) || i.queued !== undefined || stacked.has(i.number) || held.includes(i.number) || emptied(i) !== null || retried(i) || overrideOf(i) || unbatched.has(ref(i.number))).map((i) => i.number));
     const eligible = new Set(pick(candidates.map((c) => ({ ...c, blockers: [] })), { ...options, room: Infinity, areas: [], areaRoom: [] }).picked);
     let groups: number[][] = [];
     try { groups = handGroups(repo); } catch (e) { note(poll, 'batches', `groups started by hand not read: ${message(e)}`, 'warn'); }

@@ -295,6 +295,18 @@ test('watcher: an issue whose class or whole models.build lost every candidate t
   for (const f of [join(root, 'issues-hi.json'), join(dir, 'overrides.json')]) rmSync(f);
 });
 
+test('watcher: with one slot free, an older issue whose class lost every build candidate leaves the slot to a newer issue of another class', () => {
+  const body = (risk) => `**Goal:** A thing works.\n\n**Done when:**\n- It works. Check: \`true\`\n\n**Size:** S\n\n**Risk:** ${risk} (a test)\n`;
+  writeFileSync(join(dir, 'queue.json'), '[]');
+  writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, [], '2026-11-01T00:00:00Z', body('routine'))},${issue(3, [], '2026-11-02T00:00:00Z', body('elevated'))}]`);
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, models: { build: { routine: [{ agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' }], elevated: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] } }, flow: { triggers: { build: { enabled: true } } }, watch: { repos: { 'o/hi': { path: join(root, 'hi') }, 'o/lo': { enabled: false } } } }));
+  try {
+    const { lines, started } = run();
+    assert.deepEqual(started, [['o/hi', 3]]);
+    assert.ok(lines.includes('o/hi#2: not picked: models.build names no candidate for routine work'), lines.join('\n'));
+  } finally { rmSync(join(root, 'issues-hi.json')); }
+});
+
 test('watcher: an issue with an emptied build list and an override that names no build model holds no leftover run while its repository is at a limit of its own', () => {
   writeFileSync(join(dir, 'queue.json'), '[]');
   writeFileSync(join(dir, 'overrides.json'), JSON.stringify({ 'o/lo#1': { from: 'cli', at: new Date().toISOString(), texts: ['effort:review:max'] } }));
