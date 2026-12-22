@@ -77,9 +77,10 @@ export const setsField = (value: unknown): boolean => (isObject(value) ? Object.
 export type Effect = 'security' | 'merging';
 export type Schema = Record<string, unknown>;
 // The marks a form carries for its check (check.mts), which --schema does not print. ruled: the text for whatever in it does not fit, at
-// its own path. ownRule: its own text, while each part it holds keeps its own. inCode: the check is its kind's code's, and why.
+// its own path, or what gives that text for the value there. ownRule: its own text, while each part it holds keeps its own. inCode: the
+// check is its kind's code's, and why.
 export const RULE = Symbol('rule'), OWN_RULE = Symbol('own rule'), IN_CODE = Symbol('in code');
-export const ruled = (rule: string, form: Schema): Schema => ({ ...form, [RULE]: rule });
+export const ruled = (rule: string | ((value: unknown) => string), form: Schema): Schema => ({ ...form, [RULE]: rule });
 export const ownRule = (rule: string, form: Schema): Schema => ({ ...form, [OWN_RULE]: rule });
 export const inCode = (why: string, form: Schema): Schema => ({ ...form, [IN_CODE]: why });
 export const bool = (description: string, value?: boolean): Schema => ({ type: 'boolean', ...(value === undefined ? {} : { default: value }), description });

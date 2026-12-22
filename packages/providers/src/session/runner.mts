@@ -107,7 +107,7 @@ async function runs(output: string, cli: string, worker: Worker, box: SandboxPro
     console.error(scrubbed(`${new Date().toISOString()} worker ended: ${r.error ? `not started: ${r.error.message}` : r.signal ? `signal ${r.signal}` : `exit code ${r.status}`}`, hidden));
     return r;
   };
-  // Under sandbox none, pass each extension agent plugin folder (and CedarLoom itself when running under cswap --account)
+  // Under sandbox none, pass each extension agent plugin folder (and CedarLoom itself when running on an account)
   // via --plugin-dir after --settings; under srt, srt.wrap already prepends them.
   const extra = [
     '--settings', join(dirname(output), 'settings.json'),

@@ -3,14 +3,10 @@
 import type { Agent } from '@cedarloom/hosts/registry';
 import type { AgentUsage } from '@cedarloom/hosts/agent/contract';
 import { pickAccountsProvider, type AccountProviderName, type AccountsConfig, type AccountsProvider, type BuiltInAccountsProvider, type PickedAccount, type PickOptions } from '@cedarloom/contracts/accounts';
-import { cswap } from './cswap.mts';
 import { extensionAccounts } from './extension.mts';
 import { signedIn } from './signed-in.mts';
 
-export { cswapRoom } from './cswap.mts';
-
 const PROVIDERS: Record<BuiltInAccountsProvider, AccountsProvider> = {
-  cswap,
   'signed-in': signedIn,
 };
 
@@ -23,9 +19,9 @@ export function accountsProvider(name: AccountProviderName): AccountsProvider {
 
 // Picks the best worker account for agent from its usage reading through its configured accounts provider, or null when the provider
 // does not pick accounts or no eligible account has room.
-export function pickAccount(agent: Agent, usage: AgentUsage | undefined, configured?: AccountsConfig, options?: PickOptions, path?: string): PickedAccount | null {
+export function pickAccount(agent: Agent, usage: AgentUsage | undefined, configured?: AccountsConfig, options?: PickOptions): PickedAccount | null {
   if (!usage) return null;
-  const name = pickAccountsProvider(agent, configured, path);
+  const name = pickAccountsProvider(agent, configured);
   const picked = accountsProvider(name).pick?.(usage, options);
   return picked ? { ...picked, provider: name } : null;
 }

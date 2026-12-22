@@ -252,13 +252,23 @@ The account-usage check reads each agent a candidate of the run's role names, wi
 
 | Agent | Reader | Accounts it reads |
 |---|---|---|
-| Claude Code | `cswap` accounts provider (`cswap list --json` with `cswap config list --json`, default when `cswap` is on the PATH), or `signed-in` (Claude Code's `get_usage` control request, through a `claude -p` session that runs no hook and no model turn), picked by `accounts.claude` | every account `cswap` has enabled, else the signed-in one |
+| Claude Code | `signed-in` (Claude Code's `get_usage` control request, through a `claude -p` session that runs no hook and no model turn), or the accounts provider of an extension, picked by `accounts.claude` | the signed-in account, else every account the extension's provider has on |
 | Codex | `codex-auth list --json --skip-api`, when `codex-auth` is on the PATH; else `account/rateLimits/read` through `codex app-server` | every `codex-auth` account, else the signed-in one |
 | Antigravity | `agy usage --json` and `agy models` | the signed-in account; each model group's windows count for the models it lists |
 
-CedarLoom never switches your global `cswap` account or changes `cswap` settings. For each Claude Code worker (with `sandbox: "none"` and a session provider that supports accounts), the watcher picks the eligible `cswap` account with the most weekly room by pace and runs non-active slots in isolated sessions through `cswap run <n> --require-session --`. An agent whose reader is missing or fails reads unknown, as does Claude Code signed in with an API key, which has no plan limits. Its starts then wait only for memory, load, disk and the worker cap. A reading older than 15 minutes does not count.
+To use several Claude accounts, install the cswap extension and set its accounts provider:
 
-Each agent has its own lines: an account is used up to its 5-hour line in its 5-hour windows and its weekly line in its 7-day windows, its model windows' included. When Claude uses the `cswap` accounts provider (the default with `cswap` on the PATH; set `"accounts": { "claude": "signed-in" }` to read the signed-in account instead), a Claude account's lines are cswap's: its 5-hour line is the account's own `cswap threshold`, else `autoswitch.threshold`, and its weekly line `autoswitch.weeklyThreshold`, else its 5-hour line. While cswap's lines cannot be read, no Claude worker starts, and the watcher's log line names the cause. With `signed-in`, and for Codex and Antigravity, the user config's `usage.lines` sets each agent's lines, 90 % and 95 % by default ([Watcher config](../../docs/watcher/config.md#keys), [Accounts providers](../../docs/providers/accounts.md)):
+```sh
+cedarloom ext add cswap
+cedarloom ext approve cswap
+cedarloom config set accounts.claude cswap/cswap
+```
+
+For each Claude Code worker (with `sandbox: "none"` and a session provider that supports accounts), the watcher then runs the account with the most weekly room by pace, in an isolated session unless it is the active one. It never switches your active account or changes cswap's settings. While the extension cannot read the accounts, no Claude worker starts, and the watcher's log line names the cause.
+
+An agent whose reader is missing or fails reads unknown, as does Claude Code signed in with an API key, which has no plan limits. Its starts then wait only for memory, load, disk and the worker cap. A reading older than 15 minutes does not count.
+
+Each agent has its own lines: an account is used up to its 5-hour line in its 5-hour windows and its weekly line in its 7-day windows, its model windows' included. With `cswap/cswap`, a Claude account's lines are the limits cswap switches at. With `signed-in`, the user config's `usage.lines` sets each agent's lines, 90 % and 95 % by default ([Watcher config](../../docs/watcher/config.md#keys), [Accounts providers](../../docs/providers/accounts.md)):
 
 ```json
 {
@@ -266,4 +276,4 @@ Each agent has its own lines: an account is used up to its 5-hour line in its 5-
 }
 ```
 
-`cedarloom doctor` prints each agent's lines and their source: cswap, the user config or the default. The week is not paced, so an account can use its 7-day room early in the week. An agent has room while any account it reaches is under both lines over the next two hours. Where the reading has a window for the candidate's model, that window must be under its lines on some account too; otherwise the next candidate of the role is checked. The room left below the lines, divided by one worker's measured burn on that agent over the next two hours, sets how many workers start, so fewer start near a line and none once the room is smaller than one worker's burn. An agent whose readings change too rarely to measure a burn starts by the lines alone.
+`cedarloom doctor` prints each agent's lines and their source: the accounts provider, the user config or the default. The week is not paced, so an account can use its 7-day room early in the week. An agent has room while any account it reaches is under both lines over the next two hours. Where the reading has a window for the candidate's model, that window must be under its lines on some account too; otherwise the next candidate of the role is checked. The room left below the lines, divided by one worker's measured burn on that agent over the next two hours, sets how many workers start, so fewer start near a line and none once the room is smaller than one worker's burn. An agent whose readings change too rarely to measure a burn starts by the lines alone.

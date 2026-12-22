@@ -1,6 +1,6 @@
 // Accounts: the provider that reads each agent's account usage (accounts) and the usage lines (usage).
-import { type AccountProviderName, type AccountsConfig, AGENT_ACCOUNTS_PROVIDERS, pickAccountsProvider } from '@cedarloom/contracts/accounts';
-import { EXTENSION_PROVIDER } from '@cedarloom/contracts/names';
+import { type AccountProviderName, type AccountsConfig, ACCOUNTS_PROVIDERS, pickAccountsProvider } from '@cedarloom/contracts/accounts';
+import { EXTENSION_PROVIDER, ID } from '@cedarloom/contracts/names';
 import { type Agent, AGENTS } from '@cedarloom/hosts/registry';
 import { fields, type Layers, pattern, ruled, type Schema } from './values.mts';
 
@@ -13,11 +13,10 @@ export type AccountSettings = {
   usage: { lines: Record<Agent, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> };
 };
 
-export const resolveAccounts = ({ user, env }: Layers): AccountSettings => ({
+export const resolveAccounts = ({ user }: Layers): AccountSettings => ({
   accounts: Object.fromEntries(AGENTS.map((agent) => {
     const set = (user['accounts'] as AccountsConfig | undefined)?.[agent];
-    const configured = set === undefined ? undefined : ({ [agent]: set } as AccountsConfig);
-    return [agent, { provider: pickAccountsProvider(agent, configured, env['PATH'] ?? ''), layer: set === undefined ? 'default' : 'user' }];
+    return [agent, { provider: pickAccountsProvider(agent, { [agent]: set }), layer: set === undefined ? 'default' : 'user' }];
   })) as AccountSettings['accounts'],
   usage: { lines: Object.fromEntries(AGENTS.map((agent) => {
     const set = (user['usage'] as { lines?: Record<string, Partial<typeof USAGE_LINES>> } | undefined)?.lines?.[agent];
@@ -29,7 +28,11 @@ export const resolveAccounts = ({ user, env }: Layers): AccountSettings => ({
 export const accountsMap = (accounts?: AccountSettings['accounts']): AccountsConfig | undefined =>
   accounts ? Object.fromEntries(AGENTS.map((a) => [a, accounts[a].provider])) as AccountsConfig : undefined;
 
+// The name of an extension alone gets the form it takes when its provider has the same name.
+const providerRule = (provider: unknown) =>
+  `must be ${ACCOUNTS_PROVIDERS.join(', ')} or an accounts provider of an approved extension, <extension id>/<provider>${typeof provider === 'string' && ID.test(provider) ? `, such as ${provider}/${provider}` : ''}`;
+
 export const accountForms = (): Record<string, Schema> => ({
-  accounts: fields(Object.fromEntries(AGENTS.map((agent) => [agent, ruled(`must be one of ${AGENT_ACCOUNTS_PROVIDERS[agent].join(', ')}, or an accounts provider of an approved extension, <extension id>/<provider>`, { anyOf: [{ enum: [...AGENT_ACCOUNTS_PROVIDERS[agent]] }, pattern(EXTENSION_PROVIDER, 'An accounts provider of an approved extension, <extension id>/<provider>.')], description: `The accounts provider that reads ${agent} account usage.` })])), 'The accounts provider per worker agent.'),
+  accounts: fields(Object.fromEntries(AGENTS.map((agent) => [agent, ruled(providerRule, { anyOf: [{ enum: [...ACCOUNTS_PROVIDERS] }, pattern(EXTENSION_PROVIDER, 'An accounts provider of an approved extension, <extension id>/<provider>.')], description: `The accounts provider that reads ${agent} account usage.` })])), 'The accounts provider per worker agent.'),
   usage: fields({ lines: fields(Object.fromEntries(AGENTS.map((agent) => [agent, fields(Object.fromEntries(Object.entries(USAGE_LINES).map(([w, pct]) => [w, ruled(`must be a percent from ${RANGE.usageLine[0]} to ${RANGE.usageLine[1]}`, { type: 'number', minimum: RANGE.usageLine[0], maximum: RANGE.usageLine[1], default: pct, description: `The used percent of the ${w} window at which the watcher starts no more workers.` })])), `The ${agent} account's lines.`)])), 'The usage lines per agent.') }, 'The usage of this machine\'s accounts.'),
 });

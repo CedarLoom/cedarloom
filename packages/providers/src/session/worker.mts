@@ -115,7 +115,7 @@ export const INLINE = 'cedarloom@inline';
 // The time claude plugin list gets, outside a sandbox.
 export const PLUGIN_LIST_MS = 60_000;
 
-// Drops CLAUDE_CONFIG_DIR when launching through cswap run so cswap does not warn about a preset value it overrides anyway.
+// Drops CLAUDE_CONFIG_DIR when launching on an account, as the accounts provider's wrap sets the account's own.
 export const withoutClaudeConfigDir = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
   Object.fromEntries(Object.entries(env).filter(([k]) => k !== 'CLAUDE_CONFIG_DIR'));
 

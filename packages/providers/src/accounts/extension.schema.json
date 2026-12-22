@@ -24,6 +24,10 @@
         "now": {
           "type": "integer",
           "minimum": 0
+        },
+        "profiles": {
+          "const": true,
+          "description": "This core takes profiles in the answer."
         }
       }
     },
@@ -255,6 +259,17 @@
                     "const": "api-key"
                   }
                 }
+              }
+            },
+            "profiles": {
+              "description": "Absolute folders that each hold one Claude Code config folder per session profile the provider runs workers in, whose sessions the usage scan counts. Name the folder that holds the profiles, not a profile, whose name may hold an address.",
+              "type": "array",
+              "maxItems": 64,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^/[^\\u0000]*$",
+                "maxLength": 4096
               }
             }
           }
