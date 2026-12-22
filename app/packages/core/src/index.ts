@@ -7,6 +7,7 @@ export {
   ConfigShow,
   EFFORT_LEVELS,
   formatCandidates,
+  KnownAgent,
   removeCandidate,
   reorderCandidates,
   type RoleGroup,

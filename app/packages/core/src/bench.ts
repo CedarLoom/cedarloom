@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { Effort } from './agents.ts';
 import { ChoiceRisk } from './choices.ts';
 import { Finding } from './finding.ts';
 import { RepoName, IssueRef } from './watcher-control.ts';
@@ -107,8 +108,8 @@ export const BenchRunPicks = z.strictObject({
     )
     .max(20),
   grade: BenchGrade.nullable(),
-  // EFFORT_LEVELS of agents.ts, which imports this file. Each configuration runs in each effort its agent takes (none: its own).
-  efforts: z.array(z.enum(['low', 'medium', 'high', 'xhigh', 'max'])).max(5),
+  // Each configuration runs in each effort its agent takes (none: its own).
+  efforts: z.array(Effort).max(5),
   k: z.int().min(1).max(99).nullable(),
   // replay runs each configuration as one worker session, flow as a flow run of flow (builtin/build without one); null keeps the
   // suite's. The flows are FLOWS of bench.mts, which the app does not import.
@@ -160,7 +161,7 @@ export const BenchPromote = z.object({
   margin: z.number(),
   classes: z.array(
     z.object({
-      risk: z.enum(['routine', 'elevated', 'critical', 'unknown']),
+      risk: z.enum([...ChoiceRisk.options, 'unknown']),
       configurations: z.array(
         z.object({
           configuration: z.string(),

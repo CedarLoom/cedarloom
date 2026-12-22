@@ -17,7 +17,7 @@
         "from",
         "select",
         {
-          "account": ["cswap legt die Linien jedes Kontos fest."],
+          "account": ["Der Kontenanbieter legt die Linien jedes Kontos fest."],
           "user": ["Die Linien stammen aus usage.lines Ihrer Benutzerkonfiguration."],
           "other": ["Standardlinien: usage.lines in Ihrer Benutzerkonfiguration ändert sie."]
         }

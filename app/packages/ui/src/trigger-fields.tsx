@@ -1,4 +1,4 @@
-import { addCandidate } from '@cedarloom/core';
+import { addCandidate, KnownAgent } from '@cedarloom/core';
 import { Button, Collapse, Group, MultiSelect, Select, Stack, TagsInput, Text, TextInput } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import { language, text } from './message.ts';
@@ -184,8 +184,6 @@ export const CountField = ({ draft, busy, patch, error }: FieldProps & { error: 
   />
 );
 
-const AGENTS = ['claude', 'codex', 'antigravity', 'opencode'] as const;
-
 /** The candidates a trigger's runs' build steps run on, in order; none runs them on the build role's. */
 export const ModelsField = ({ draft, busy, patch }: FieldProps): ReactNode => (
   <Stack gap={4}>
@@ -198,7 +196,7 @@ export const ModelsField = ({ draft, busy, patch }: FieldProps): ReactNode => (
     <CandidateList
       idPrefix="trigger-models"
       candidates={draft.models}
-      agents={AGENTS}
+      agents={KnownAgent.options}
       knownModels={{}}
       disabled={busy}
       onChange={(models) => patch({ models })}
@@ -208,7 +206,7 @@ export const ModelsField = ({ draft, busy, patch }: FieldProps): ReactNode => (
         size="xs"
         variant="default"
         disabled={busy}
-        onClick={() => patch({ models: addCandidate(draft.models, AGENTS, {}) })}
+        onClick={() => patch({ models: addCandidate(draft.models, KnownAgent.options, {}) })}
       >
         {text('ui.triggers.models.add')}
       </Button>
