@@ -1,6 +1,6 @@
 # cedarloom
 
-The `cedarloom` command starts, stops and steers CedarLoom's [watcher](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/index.md) and edits your user config, from any terminal. It works with the CedarLoom plugin you installed in Claude Code, Codex or Antigravity: it runs the plugin's scripts from its install folder and has no code of its own for the watcher or the config. `cedarloom setup` sets up CedarLoom for a repository; the `/setup` skill runs it as part of a guided setup and drafts the repository's agent instructions.
+The `cedarloom` command starts, stops and steers CedarLoom's [watcher](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/index.md) and edits your user config, from any terminal. It works with the CedarLoom plugin you installed in Claude Code, Codex or Antigravity: it runs the plugin's scripts from its install folder, and shares with the plugin the packages that name the watcher's state files and the rules it checks an argument by. `cedarloom setup` sets up CedarLoom for a repository; the `/setup` skill runs it as part of a guided setup and drafts the repository's agent instructions.
 
 ## Install
 
