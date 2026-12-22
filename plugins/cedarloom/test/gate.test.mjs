@@ -131,14 +131,15 @@ test('gate cut off: a gate killed by a signal reports killed with its step and i
   assert.match(stdout, /^still running$/m);
 });
 
-test('gate cut off: a gate past its time limit reports timed out with its step', () => {
+test('gate cut off: a gate past gate.minutes reports timed out with its step', () => {
   const repo = mkdtempSync(join(tmpdir(), 'gate-repo-'));
   initRepo(repo);
+  writeFileSync(join(repo, 'cedarloom.json'), JSON.stringify({ gate: { minutes: 7 } }));
   // Shortens the limit's timer alone, so the run reaches it at once.
-  const short = 'const real = setTimeout; globalThis.setTimeout = (fn, ms, ...rest) => real(fn, ms === 3_600_000 ? 500 : ms, ...rest);';
-  const { status, stdout } = spawnSync(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(short)}`, script, '--risk', 'routine', '--', 'node', '-e', 'setInterval(() => {}, 1000)'], { cwd: repo, encoding: 'utf8', env });
+  const short = 'const real = setTimeout; globalThis.setTimeout = (fn, ms, ...rest) => real(fn, ms === 420_000 ? 500 : ms, ...rest);';
+  const { status, stdout } = spawnSync(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(short)}`, script, '--risk', 'routine', '--', 'node', '-e', 'setTimeout(() => {}, 10_000)'], { cwd: repo, encoding: 'utf8', env });
   assert.equal(status, 1, stdout);
-  assert.match(stdout, /^gate: gate command timed out after 60 minutes$/m);
+  assert.match(stdout, /^gate: gate command timed out after 7 minutes \(gate\.minutes\)$/m);
 });
 
 const redGate = (repo) => gate(repo, ['--changed', 'main', '--red-tests', '--', 'node', '--test']);

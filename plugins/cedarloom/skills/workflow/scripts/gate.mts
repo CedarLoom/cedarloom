@@ -22,8 +22,9 @@
 // The gate command runs in a process group of its own, recorded in .cedarloom/gate.run of the checkout, kept out of commits, while it
 // runs. --stop, run at the checkout root, ends that group, the gate command and its children, and no other run: the way for a worker to
 // end its own orphaned gate, where a pattern kill (pkill -f, killall) would also end other workers' gates.
-// A run that its time limit or a signal ended, the gate command's own or this call's, is reported as timed out or killed with the step's
-// name, never by the lines that name a failure. A SIGKILL to this call leaves it no report.
+// One run of the gate command ends after gate.minutes of the config, 60 by default. A run that its time limit or a signal ended, the
+// gate command's own or this call's, is reported as timed out or killed with the step's name, never by the lines that name a failure.
+// A SIGKILL to this call leaves it no report.
 // Exit 2 on a usage error, a refused config, a failed git call or a program not on PATH.
 import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { closeSync, copyFileSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, writeSync } from 'node:fs';
@@ -49,7 +50,6 @@ const SHOWN_LINES = 100;
 // The files whose change a user sees in a view, which call for screenshots (screenshots.md).
 const UI = /\.(?:tsx|jsx|vue|svelte|css|scss|html)$/;
 const GATE_BEFORE_MS = POINTS['gate.before'].timeout * 1000;
-const GATE_MS = 60 * 60_000;
 
 // The file behind fd, its last max bytes, raw: the gate moved the shared file position to its end.
 function tail(fd: number, max = Infinity): Buffer {
@@ -96,8 +96,8 @@ function gitOut(git: string, args: string[]): string {
 
 // Runs the gate command in cwd with its output to the new file log, printed first. A failed gate prints its failing lines (those naming
 // an error or a failure, else its last 40) when show says so; one cut off prints its last 40. Returns how it ended and its exit code, and
-// whether the time limit or a signal cut it off.
-async function runGate(step: string, command: string, args: string[], cwd: string, log: string, show: boolean): Promise<{ code: number; how: string; cut: boolean }> {
+// whether the time limit of limitMs or a signal cut it off.
+async function runGate(step: string, limitMs: number, command: string, args: string[], cwd: string, log: string, show: boolean): Promise<{ code: number; how: string; cut: boolean }> {
   // Read back through this descriptor, never by the path, which could name another file by then.
   const fd = openSync(log, 'wx+');
   // Printed first, so a call stopped before the gate ends still names its log.
@@ -110,9 +110,9 @@ async function runGate(step: string, command: string, args: string[], cwd: strin
     child.once('error', (error) => done({ status: null, signal: null, error }));
     child.once('close', (status, signal) => done({ status, signal }));
   });
-  // A gate that outlasts GATE_MS ends with its group.
+  // A gate that outlasts limitMs ends with its group.
   let timedOut = false;
-  const timer = setTimeout(() => { timedOut = true; endGroup(child.pid!); }, GATE_MS);
+  const timer = setTimeout(() => { timedOut = true; endGroup(child.pid!); }, limitMs);
   let record = () => {};
   // The gate group is in a session of its own, so the signals that end this call must end it too.
   // writeSync: the line must be out before the exit.
@@ -148,7 +148,7 @@ async function runGate(step: string, command: string, args: string[], cwd: strin
     } catch (e) { console.log(`gate: log not kept at ${GATE_LOG}: ${shown((e as Error).message)}`); }
   }
   closed();
-  return { code, how: ended(r, timedOut ? GATE_MS : undefined), cut };
+  return { code, how: timedOut ? `${ended(r, limitMs)} (gate.minutes)` : ended(r), cut };
 }
 
 // How a child ended: past its time limit of limitMs where that ended it, its exit code, the signal that killed it, or the error that
@@ -251,10 +251,11 @@ async function main(): Promise<number> {
   }
   const [command = '', ...args] = positionals;
   const folder = mkdtempSync(join(tmpdir(), 'cedarloom-gate-'));
-  const gate = await runGate('gate command', command, args, '.', join(folder, 'gate.log'), true);
+  const limitMs = cfg.gate.minutes * 60_000;
+  const gate = await runGate('gate command', limitMs, command, args, '.', join(folder, 'gate.log'), true);
   console.log(`gate: ${gate.cut ? 'gate command ' : ''}${gate.how}`);
   if (gate.code !== 0 || gate.cut) return gate.code || 1;
-  const tested = values['red-tests'] ? await redTests(git, base, command, args, folder) : 0;
+  const tested = values['red-tests'] ? await redTests(git, base, limitMs, command, args, folder) : 0;
   if (tested !== 0 && tested !== 3) return tested;
   return prBefore(git, base, risk, cfg.flow.points.pr.before) ? 1 : tested;
 }
@@ -288,7 +289,7 @@ function prBefore(git: string, base: string, risk: Risk, steps: PointStep[]): bo
 
 // The red-tests run after a gate that passed (the usage comment): 0 when the branch's test files catch the change, 1 when they catch
 // nothing, 3 when the merge base cannot judge them.
-async function redTests(git: string, base: string, command: string, args: string[], folder: string): Promise<number> {
+async function redTests(git: string, base: string, limitMs: number, command: string, args: string[], folder: string): Promise<number> {
   const tests = changedFiles(git, base, []).map((f) => f.replace(/^\.\//, '')).filter((f) => TEST_FILE.test(f));
   if (!tests.length) { console.log('red tests: no added or changed test file'); return 0; }
   const at = gitOut(git, ['merge-base', base, 'HEAD']).trim();
@@ -309,7 +310,7 @@ async function redTests(git: string, base: string, command: string, args: string
       copyFileSync(f, join(tree, f));
     }
     const redStep = 'red tests run';
-    const red = await runGate(redStep, command, args, tree, join(folder, 'red-tests.log'), false);
+    const red = await runGate(redStep, limitMs, command, args, tree, join(folder, 'red-tests.log'), false);
     if (red.cut) { console.log(`gate: ${redStep} ${red.how}`); return 1; }
     if (red.code === 0) {
       console.log(`red tests: the gate passes on the merge base ${at.slice(0, 7)} with the branch's test files ${named}: they catch nothing`);
@@ -318,7 +319,7 @@ async function redTests(git: string, base: string, command: string, args: string
     for (const f of tests) rmSync(join(tree, f), { force: true });
     free(tree, 'checkout', at, '--', '.');
     const bareStep = 'red tests run on the bare merge base';
-    const bare = await runGate(bareStep, command, args, tree, join(folder, 'merge-base.log'), false);
+    const bare = await runGate(bareStep, limitMs, command, args, tree, join(folder, 'merge-base.log'), false);
     if (bare.cut) { console.log(`gate: ${bareStep} ${bare.how}`); return 1; }
     if (bare.code !== 0) {
       console.log(`red tests: the gate fails on the bare merge base ${at.slice(0, 7)} too (${bare.how}), so it cannot judge the branch's test files ${named}`);
