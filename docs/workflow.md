@@ -56,7 +56,7 @@ Routine and elevated changes run five steps.
 
 Limits:
 
-- A watcher build worker on elevated or critical work skips steps 3 and 4 when its brief says so: the watcher's [review follow-up](watcher/follow-ups.md#follow-ups) reviews the pull request once its checks are green, and the merge waits for valid verdicts.
+- A watcher follow-up worker skips steps 3 and 4 when its brief says so: the watcher's [review follow-up](watcher/follow-ups.md#follow-ups) then reviews the pull request once its checks are green, and the merge waits for valid verdicts.
 - A routine change that `skills/workflow/scripts/behavior-free.mts` passes skips the reviews of steps 3 and 4, unless routine `securityReview` is on. The script passes a branch whose changed files against an ancestor base, committed, staged, unstaged or untracked, are all plain prose (`.md`, `.markdown`, `.rst`, `.adoc`, mode 100644, not binary) that nothing follows, runs or reads: not text agents or tools follow (a path the merge gate keeps for the owner; a skills, agents, commands, references, instructions, rules, prompts, templates, hooks, scorers or agent tool folder; an `AGENTS`, `CLAUDE`, `GEMINI` or `SKILL` file in any variant; a changelog or release notes), not under `sensitivePaths`, each also through the checkout's links, and not named by a file other than such prose. Any code change, comments and renames included, keeps its review. Without `--changed`, a branch behind origin's default branch, or a checkout with unmerged files, keeps its review. The verdict holds as far as the checkout and the base passed do.
 - The session that runs the flow builds and fixes. Subagents only check and research: review, recheck, verify and research.
 - After a compaction, the session reads the skill again.

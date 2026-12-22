@@ -99,7 +99,7 @@ Example: a reviewer reports "the parser accepts an empty name". The session find
 - A recheck whose context was compacted reports itself void.
 - A verdict or finding it did not verify by running or reading the code carries a confidence.
 - The recheck runs on the verifier ([Model map](plugins/index.md#model-map)).
-- With `merge` on, a watcher build worker on elevated or critical work skips this loop: the watcher's review follow-up reviews its pull request once the checks are green. A watcher follow-up worker runs one recheck on its own commits in place of this loop, on the agent file's model, only on a pull request no review follow-up covers; a critical fix runs the critical flow instead ([Follow-ups](watcher/follow-ups.md#follow-ups)).
+- A watcher follow-up worker runs one recheck on its own commits in place of this loop, on the agent file's model, only on a pull request no review follow-up covers; a critical fix runs the critical flow instead ([Follow-ups](watcher/follow-ups.md#follow-ups)).
 
 ## Verdict freshness
 
