@@ -4505,6 +4505,10 @@
               "pattern": "^(?!\\/)(?!(?:.*\\/)?\\.{1,2}(?:\\/|$))(?!.*\\/\\/)[^*?\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$",
               "description": "Folder of intended behavior specs for review."
             },
+            "reviewFindings": {
+              "enum": ["full", "summary"],
+              "description": "How the watcher posts the findings of its review follow-ups: \"full\", or \"summary\", which leaves out the details of security findings. Unset: summary on a public repository, full on a private one."
+            },
             "decisions": {
               "type": "object",
               "additionalProperties": false,
@@ -7384,6 +7388,10 @@
               "type": "string",
               "pattern": "^(?!\\/)(?!(?:.*\\/)?\\.{1,2}(?:\\/|$))(?!.*\\/\\/)[^*?\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$",
               "description": "Folder of intended behavior specs for review."
+            },
+            "reviewFindings": {
+              "enum": ["full", "summary"],
+              "description": "How the watcher posts the findings of its review follow-ups: \"full\", or \"summary\", which leaves out the details of security findings. Unset: summary on a public repository, full on a private one."
             },
             "decisions": {
               "type": "object",
@@ -10340,6 +10348,12 @@
       "x-project": {
         "$ref": "#/$defs/project/properties/reviewSpecs"
       }
+    },
+    "reviewFindings": {
+      "enum": ["full", "summary"],
+      "description": "How the watcher posts the findings of its review follow-ups: \"full\", or \"summary\", which leaves out the details of security findings. Unset: summary on a public repository, full on a private one.",
+      "x-scopes": ["user", "owner", "local"],
+      "x-effect": ["security"]
     },
     "decisions": {
       "type": "object",
