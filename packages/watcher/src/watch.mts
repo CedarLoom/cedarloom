@@ -1,6 +1,7 @@
 // The watcher's decisions for one open pull request, without I/O (docs/watcher/follow-ups.md): whose text counts, how many follow-ups ran,
 // whether to start one, hand the pull request to the owner, merge it or wait, and the brief a follow-up worker gets.
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { checkKey, checkStates, FAILED } from '@cedarloom/config/merge';
 import type { Check, ComparedFile, LabelHistory, OpenPullRequest, OwnedRepository, RequiredReviewer, RunJob, RunStep, Thread } from '@cedarloom/contracts/tracker';
 import { linkedManifests, ownerOnly, unsafe } from './merge-checks.mts';
@@ -24,10 +25,10 @@ import type { Standing } from '@cedarloom/config/verdict';
 import { sameRepo } from '@cedarloom/shared/repository';
 
 // A script of the plugin as a shell word in single quotes: the plugin's path may hold a space, and the shell expands nothing in it.
-const script = (path: string) => `'${fileURLToPath(new URL(path, import.meta.url)).replaceAll("'", `'\\''`)}'`;
-const THREADS_SCRIPT = script('../skills/workflow/scripts/threads.mts');
-const REVIEW_SCRIPT = script('../skills/workflow/scripts/review.mts');
-const WAIT_SCRIPT = script('../skills/workflow/scripts/wait-checks.mts');
+const script = (path: string) => `'${join(PLUGIN, path).replaceAll("'", `'\\''`)}'`;
+const THREADS_SCRIPT = script('skills/workflow/scripts/threads.mts');
+const REVIEW_SCRIPT = script('skills/workflow/scripts/review.mts');
+const WAIT_SCRIPT = script('skills/workflow/scripts/wait-checks.mts');
 // The start of a plan issue's title: `Plan: <kind> <date>`.
 export const PLAN_TITLE = 'Plan: ';
 export const PAUSED = 'paused (watch.paused)';

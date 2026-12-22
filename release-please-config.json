@@ -26,7 +26,7 @@
         { "type": "json", "path": "plugins/*/.claude-plugin/plugin.json", "jsonpath": "$.version", "glob": true },
         { "type": "json", "path": "plugins/*/.codex-plugin/plugin.json", "jsonpath": "$.version", "glob": true },
         { "type": "json", "path": "plugins/*/package.json", "jsonpath": "$.version", "glob": true },
-        { "type": "json", "path": "plugins/*/core/release.json", "jsonpath": "$.version", "glob": true },
+        { "type": "json", "path": "plugins/*/release.json", "jsonpath": "$.version", "glob": true },
         { "type": "json", "path": "cli/package.json", "jsonpath": "$.version" },
         { "type": "json", "path": "app/packages/*/package.json", "jsonpath": "$.version", "glob": true }
       ]

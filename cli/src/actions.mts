@@ -76,7 +76,7 @@ export function record(c: Command, error: string | undefined, config: ConfigChan
   const { repo: scoped, ...shown } = config ?? { repo: null };
   const row = { actor: process.env['CEDARLOOM_ACTOR'] === 'app' ? 'app' : 'cli', ...what, repo: /^(?:flow|ext) /.test(what.command) ? scoped : REPO.exec(what.target)?.[0] ?? scoped, outcome: error === undefined ? 'ok' : 'refused', reason: error === undefined ? null : reasonOf(error), config: config ? shown : null };
   try {
-    const out = run(process.execPath, [pluginScript('watcher', 'history.mts'), 'record', JSON.stringify(row)]);
+    const out = run(process.execPath, [pluginScript('packages/watcher/src/history.mts'), 'record', JSON.stringify(row)]);
     if (out.status !== 0) throw new Error(out.stderr.trim() || `exit status ${out.status}`);
   } catch (e) {
     console.error(`warning: the action was not recorded: ${(e as Error).message}`);

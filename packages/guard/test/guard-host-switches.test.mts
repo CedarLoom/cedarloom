@@ -151,6 +151,6 @@ test('guard: the installed plugin is not written, a checkout of it is', async ()
   await answers(shell, [`echo > ~/${cache}/hooks/guard/guard.mts`, `rm -rf ~/${cache}`, 'mv ~/.claude/plugins ~/old', `cp guard.mts ~/${cache}/hooks/guard/`, `sed -i '' s/a/b/ ~/${cache}/hooks/guard/guard.mts`,
     'rm ~/.gemini/config/plugins/cedarloom', 'mv ~/.gemini/config/plugins/cedarloom ~/old', 'ln -sfn /srv/x ~/.gemini/config/plugins/cedarloom', 'rm -rf ~/.gemini/config/plugins'], [
     `node ~/${cache}/skills/workflow/scripts/text.mjs pr`, `cp ~/${cache}/hooks/guard/guard.mts guard.mts`, 'rm -rf ~/.claude/plugins/cache/other', 'echo > plugins/cedarloom/hooks/guard/guard.mts',
-    'cp guard.mts ~/.gemini/config/packages/guard/src/', 'rm plugins/cedarloom/hooks/guard/guard.mts', 'rm ~/.gemini/config/plugins/other',
+    'cp guard.mts ~/.gemini/config/plugins/cedarloom/hooks/guard/', 'rm plugins/cedarloom/hooks/guard/guard.mts', 'rm ~/.gemini/config/plugins/other',
   ], SWITCH);
 });

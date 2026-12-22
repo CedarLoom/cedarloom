@@ -18,7 +18,7 @@ import { initRepo } from '../../shared/test/git-repo.mts';
 // first time, starts a container of its own and removes it; the tools volume and the shared image stay for the next run. It runs only when asked.
 const ENGINE = process.env.CEDARLOOM_ENGINE_TEST;
 const skip = ENGINE ? false : 'run it alone against an engine: CEDARLOOM_ENGINE_TEST=podman node --test packages/providers/test/container-engine.test.mts';
-const PLUGIN = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
+const PLUGIN = realpathSync(fileURLToPath(new URL('../../../plugins/cedarloom/', import.meta.url)));
 const IMAGE = 'mirror.gcr.io/library/buildpack-deps:bookworm-scm@sha256:c1074fbc2283024832adb97a9dab3f7717bbbb49e606cd00ccbfcdcb4ca92c8d';
 
 // A job as plain.mts launch leaves it, in root: an origin whose default branch holds the config, the user's clone of it, the job's

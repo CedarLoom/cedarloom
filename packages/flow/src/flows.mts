@@ -31,8 +31,9 @@ import { help } from '@cedarloom/shared/help';
 import { resolvableSkills, resolveStepSkill } from './skill-resolve.mts';
 import { userFolder } from '@cedarloom/shared/state';
 import { escaped, printableJson } from '@cedarloom/shared/child';
+import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 
-const BUILTIN_FLOWS = fileURLToPath(new URL('../skills/workflow/assets/flows', import.meta.url));
+const BUILTIN_FLOWS = join(PLUGIN, 'skills/workflow/assets/flows');
 const SUFFIX = '.flow.json';
 const CHAIN_SUFFIX = '.chain.json';
 const USAGE = 'usage: node packages/flow/src/flows.mts list|catalog|show <id>|validate <file|->|resolve <id>|preview <file|->|save <file|-> --expect <planHash|none> [--scope user|project] [--json]|delete <id> --expect <planHash> [--scope user|project] [--json]';

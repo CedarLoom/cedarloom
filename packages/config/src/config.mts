@@ -9,7 +9,7 @@
 // SessionStart hook's JSON, its context holding the active capability line, the model roles line, the gates line of each risk class and the agent notes: a refused user config or project config is named in one warning and left out, and the other layers apply. On Claude Code it also appends export CEDARLOOM_ACTIVE=1 to CLAUDE_ENV_FILE when set.
 // --capabilities prints the active plugin's version, features, providers and active skills as JSON with zero network or model calls.
 // --agent (claude, codex, antigravity or opencode) names the models the hook's agent runs: a graded role's row on that agent, else its
-// first candidate there, and each reviewer as pickReviewer() picks it; the hook adds that agent's notes (providers/agent/<agent>-notes.md).
+// first candidate there, and each reviewer as pickReviewer() picks it; the hook adds that agent's notes (packages/hosts/src/agent/<agent>-notes.md).
 // --schema prints one JSON Schema of every key of the three layers, with the scopes and effects of each (configSchema).
 import { execFileSync } from 'node:child_process';
 import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync, writeFileSync } from 'node:fs';
@@ -19,8 +19,9 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gitProgram, hookFreeGit, program } from '@cedarloom/shared/git';
 import { escaped } from '@cedarloom/shared/child';
+import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { OWNER_KIND_NAMES, OWNER_KINDS, type OwnerKind } from '@cedarloom/contracts/owner-paths';
-import { PROVIDERS } from '@cedarloom/contracts/session';
+import { PROVIDERS, type GithubApp, type Secret } from '@cedarloom/contracts/session';
 import { CONTAINER_SANDBOXES, NETWORK, SANDBOXES } from '@cedarloom/contracts/sandbox';
 import { EXTENSION_PROVIDER, HOSTED, ID, isExtensionProvider, names, originRepository, parseUrl, refusal, REPO_NAME, status, TRACKER_KEY, type Hosted } from '@cedarloom/contracts/names';
 import { githubHost, HOST_NAME } from '@cedarloom/contracts/origins';
@@ -66,8 +67,8 @@ const AGENT_NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravit
 export const defaultModel = (agent: Agent) => `the ${AGENT_NAMES[agent]} default model`;
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 // The plugin's version, the same in every host's bundle (release.json, which the release bumps).
-const PLUGIN_VERSION = (JSON.parse(readFileSync(new URL('../../../plugins/cedarloom/release.json', import.meta.url), 'utf8')) as { version: string }).version;
-const SKILLS_DIR = fileURLToPath(new URL('../skills', import.meta.url));
+const PLUGIN_VERSION = (JSON.parse(readFileSync(join(PLUGIN, 'release.json'), 'utf8')) as { version: string }).version;
+const SKILLS_DIR = join(PLUGIN, 'skills');
 const AGENT_RUN = fileURLToPath(new URL('../../hosts/src/agent/run.mts', import.meta.url));
 // The label of each role by default (docs/watcher/config.md#labels): ready marks an issue a build worker may start, session an item a
 // worker holds, needsHuman one that waits for the owner, decision an issue whose question waits for the owner's answer, triage one
@@ -213,8 +214,6 @@ const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 // these, and workers.tokens, the token of each repository and issue provider by its name (TOKEN_PROVIDERS).
 export const SECRETS = ['signingKey', 'claudeToken', 'codexToken', 'antigravityToken'] as const;
 const TOKEN_PROVIDERS = [...new Set(HOSTED.flatMap((c) => names(c)))];
-type Secret = { file: string } | { command: string[] };
-export type GithubApp = { client: string; key: Secret };
 type AppSource = { app: GithubApp };
 type TokenSource = Secret | AppSource;
 const APP_CLIENT = /^Iv[0-9A-Za-z.]{2,64}$/;
@@ -2450,7 +2449,7 @@ export function configFacts(result: Facts, agent: Agent, usage: Usage): string {
     ? `${r.grade ? `${r.grade}: ` : ''}${r.candidates.map((c) => `${described(c)} ${c.run && c.agent !== agent ? `by run line \`${c.run.join(' ')}\`` : 'as review agent'}`).join(' or ')}`
     : `${commandLabel(r)} by run line \`${r.run}\``);
   return [
-    'Config facts, from the user config and the default branch\'s `cedarloom.json`; `node <workflow skill folder>/../../core/config.mts . --get <key>` prints any other value:',
+    'Config facts, from the user config and the default branch\'s `cedarloom.json`; `node <workflow skill folder>/../../hooks/config.mts . --get <key>` prints any other value:',
     `- ${modelLine(result, agent, read)}`,
     `- ${gatesLine(result.flow)}`,
     ...result.models.review.map((r) => `- Reviewer ${reviewer(r)}`),
@@ -2715,7 +2714,7 @@ function main() {
     const envWarning = name === 'claude' ? writeClaudeEnv(process.env) : undefined;
     const roles = modelLine(result, name as Agent);
     // The agent notes: what differs per agent, which the shared rules, skills and agents leave out.
-    const notes = readFileSync(fileURLToPath(new URL(`../providers/agent/${name}-notes.md`, import.meta.url)), 'utf8').trim();
+    const notes = readFileSync(fileURLToPath(new URL(`../../hosts/src/agent/${name}-notes.md`, import.meta.url)), 'utf8').trim();
     const additionalContext = [...warnings.map(({ layer }) => `CedarLoom config: the ${layer} config was refused and left out.`), activeLine(result), roles, gatesLine(result.flow), notes].join('\n');
     const messages = [...warnings.map(({ shown }) => shown), ...(envWarning ? [envWarning] : []), ...result.errors.map((e) => `CedarLoom config: ${e}`), ...(result.ignored.length ? [ignoredLine(result)] : [])];
     return console.log(JSON.stringify({ ...(messages.length ? { systemMessage: messages.join('\n') } : {}), hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
@@ -3147,7 +3146,8 @@ export function configSchema(): Schema {
 
 // Compared as real paths, so the command line also runs through a symlinked folder.
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain()) {
+/** The loader's command line, over this process's arguments. */
+export function runCommand() {
   try {
     main();
   } catch (error) {
@@ -3156,3 +3156,4 @@ if (isMain()) {
     process.exitCode = 1;
   }
 }
+if (isMain()) runCommand();

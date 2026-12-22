@@ -527,7 +527,7 @@ async function readOpenQuestion(target: string): Promise<OpenQuestion | null> {
     const repo = m[1], n = Number(m[2]);
     const { needsHuman } = await labelsFor(repo);
     const read = await host<Record<string, unknown>>('issues', 'questionRead', repo, repo, n, needsHuman);
-    const out = await scriptGate(() => started(process.execPath, [scriptIn(folder, 'core', 'question.mts'), 'open'], { input: JSON.stringify(read) }));
+    const out = await scriptGate(() => started(process.execPath, [scriptIn(folder, 'packages/shared/src/question.mts'), 'open'], { input: JSON.stringify(read) }));
     if (out.status !== 0 || !out.stdout.trim()) return null;
     const parsed = JSON.parse(out.stdout) as OpenQuestion | null;
     return isObject(parsed) && typeof parsed['id'] === 'string' && Array.isArray(parsed['options']) ? parsed : null;
@@ -703,9 +703,9 @@ export type MergeStep = { target: string; head: string; base: string; watcher: b
 // A merge step read again: its head and base, why it is still the owner's merge step (null: no longer one), and whether the host still
 // computes its merge state (UNKNOWN), which a merge to its base leaves for a while.
 export type Reread = { head: string; base: string; why: string | null; unknown: boolean };
-// The watcher's own code: its folder and the folders it loads, the core owner-only and the providers in part (packages/contracts/src/owner-paths.mts,
+// The watcher's own code: its package and the packages it loads, tracker- each forge's; most of config and flow is owner-only, the rest in part (packages/contracts/src/owner-paths.mts,
 // which the CLI does not import: a test holds the two together).
-export const WATCHER_CODE = ['packages/watcher/src/', 'packages/shared/src/', 'plugins/cedarloom/core/', 'packages/providers/src/'];
+export const WATCHER_CODE = ['watcher', 'shared', 'hosts', 'contracts', 'config', 'flow', 'providers', 'tracker-', 'session-orca'].map((name) => `packages/${name}`);
 // A merge of the watcher's own code restarts the watcher, so those merge after the others.
 const watcherLast = <T extends MergeStep>(steps: T[]): T[] => [...steps.filter((s) => !s.watcher), ...steps.filter((s) => s.watcher)];
 // Waits for the host's merge state: at most this many reads again, each after a pause.

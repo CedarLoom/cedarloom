@@ -16,9 +16,12 @@ import {
   unlinkSync,
 } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import type { LayeredRule } from './flow-select.mts';
+import { TERMINAL_OUTCOMES, type TerminalOutcome } from '@cedarloom/contracts/trigger-events';
 import { withLock } from '@cedarloom/shared/lock';
+import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { SKILL_NAME } from '@cedarloom/shared/skills';
 import { rank } from '@cedarloom/hosts/claude';
 import { workerOf, type Agent } from '@cedarloom/hosts/registry';
@@ -116,8 +119,6 @@ const GATE_KINDS = ['owner', 'checks', 'review', 'spec', 'merged'] as const;
 type GateKind = (typeof GATE_KINDS)[number];
 
 // refine: the issue goes back to shaping.
-export const TERMINAL_OUTCOMES = ['done', 'merged', 'stopped', 'failed', 'escalated', 'proposals-only', 'refine'] as const;
-export type TerminalOutcome = (typeof TERMINAL_OUTCOMES)[number];
 
 const SHIPPING_OUTCOMES: ReadonlySet<TerminalOutcome> = new Set(['done', 'merged']);
 export const BRANCH_SUCCESS_OUTCOMES: ReadonlySet<TerminalOutcome> = new Set(['done', 'merged', 'proposals-only']);
@@ -154,19 +155,22 @@ function validateProposalsListArgs(args: readonly string[]): string | null {
   return null;
 }
 
+// Child processes: this package never imports the watcher's.
+const BACKLOG = fileURLToPath(new URL('../../watcher/src/backlog.mts', import.meta.url));
+const PROPOSALS = fileURLToPath(new URL('../../watcher/src/proposals.mts', import.meta.url));
 // Static allowlist of executable plugin CLI scripts: every entry pins its subcommand via fixedArgs, requires an exact
 // writeAccess matching its real capability, and validates any template-supplied args.
 export const STATIC_SCRIPTS = Object.freeze({
-  'risk-classes': Object.freeze({ scriptPath: 'skills/workflow/scripts/risk-classes.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: NO_ARGS, context: null, exits: Object.freeze({ 0: 'ok' }) }),
-  'ready-check': Object.freeze({ scriptPath: 'skills/workflow/scripts/text.mts', fixedArgs: Object.freeze(['ready']), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'issue-body', exits: Object.freeze({ 0: 'ok', 1: 'rejected' }) }),
-  'stale-check': Object.freeze({ scriptPath: 'skills/workflow/scripts/stale.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'issue', exits: Object.freeze({ 0: 'ok', 1: 'rejected' }) }),
-  'behavior-free': Object.freeze({ scriptPath: 'skills/workflow/scripts/behavior-free.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'base', exits: Object.freeze({ 0: 'approved', 1: 'ok' }) }),
-  'wait-checks': Object.freeze({ scriptPath: 'skills/workflow/scripts/wait-checks.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: NO_ARGS, context: 'pr', exits: Object.freeze({ 0: 'approved', 1: 'rejected' }) }),
-  'threads-list': Object.freeze({ scriptPath: 'skills/workflow/scripts/threads.mts', fixedArgs: Object.freeze(['list']), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: NO_ARGS, context: 'pr', exits: Object.freeze({ 0: 'ok' }) }),
-  'review-prep': Object.freeze({ scriptPath: 'skills/workflow/scripts/review.mts', fixedArgs: Object.freeze(['run']), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'agent-output', exits: Object.freeze({ 0: 'ok' }) }),
-  'backlog-fetch': Object.freeze({ scriptPath: 'packages/watcher/src/backlog.mts', fixedArgs: Object.freeze(['fetch']), requiredWriteAccess: 'workspace', watcherSafe: false, validateArgs: NO_ARGS, context: 'repo', exits: Object.freeze({ 0: 'ok' }) }),
-  'backlog-propose': Object.freeze({ scriptPath: 'packages/watcher/src/backlog.mts', fixedArgs: Object.freeze(['propose']), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'agent-output', exits: Object.freeze({ 0: 'ok' }) }),
-  'proposals-list': Object.freeze({ scriptPath: 'packages/watcher/src/proposals.mts', fixedArgs: Object.freeze(['list']), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: validateProposalsListArgs, context: null, exits: Object.freeze({ 0: 'ok' }) }),
+  'risk-classes': Object.freeze({ scriptPath: join(PLUGIN, 'skills/workflow/scripts/risk-classes.mts'), fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: NO_ARGS, context: null, exits: Object.freeze({ 0: 'ok' }) }),
+  'ready-check': Object.freeze({ scriptPath: join(PLUGIN, 'skills/workflow/scripts/text.mts'), fixedArgs: Object.freeze(['ready']), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'issue-body', exits: Object.freeze({ 0: 'ok', 1: 'rejected' }) }),
+  'stale-check': Object.freeze({ scriptPath: join(PLUGIN, 'skills/workflow/scripts/stale.mts'), fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'issue', exits: Object.freeze({ 0: 'ok', 1: 'rejected' }) }),
+  'behavior-free': Object.freeze({ scriptPath: join(PLUGIN, 'skills/workflow/scripts/behavior-free.mts'), fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'base', exits: Object.freeze({ 0: 'approved', 1: 'ok' }) }),
+  'wait-checks': Object.freeze({ scriptPath: join(PLUGIN, 'skills/workflow/scripts/wait-checks.mts'), fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: NO_ARGS, context: 'pr', exits: Object.freeze({ 0: 'approved', 1: 'rejected' }) }),
+  'threads-list': Object.freeze({ scriptPath: join(PLUGIN, 'skills/workflow/scripts/threads.mts'), fixedArgs: Object.freeze(['list']), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: NO_ARGS, context: 'pr', exits: Object.freeze({ 0: 'ok' }) }),
+  'review-prep': Object.freeze({ scriptPath: join(PLUGIN, 'skills/workflow/scripts/review.mts'), fixedArgs: Object.freeze(['run']), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'agent-output', exits: Object.freeze({ 0: 'ok' }) }),
+  'backlog-fetch': Object.freeze({ scriptPath: BACKLOG, fixedArgs: Object.freeze(['fetch']), requiredWriteAccess: 'workspace', watcherSafe: false, validateArgs: NO_ARGS, context: 'repo', exits: Object.freeze({ 0: 'ok' }) }),
+  'backlog-propose': Object.freeze({ scriptPath: BACKLOG, fixedArgs: Object.freeze(['propose']), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'agent-output', exits: Object.freeze({ 0: 'ok' }) }),
+  'proposals-list': Object.freeze({ scriptPath: PROPOSALS, fixedArgs: Object.freeze(['list']), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: validateProposalsListArgs, context: null, exits: Object.freeze({ 0: 'ok' }) }),
 } satisfies Record<string, StaticScriptDescriptor>);
 
 export type StaticScriptId = keyof typeof STATIC_SCRIPTS;

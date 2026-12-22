@@ -9,7 +9,6 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { text as read } from 'node:stream/consumers';
 import { parseArgs } from 'node:util';
-import { fileURLToPath } from 'node:url';
 
 const { hook_event_name: event, agent_type: agent, cwd } = JSON.parse(await read(process.stdin));
 const subagent = event === 'SubagentStart';
@@ -35,7 +34,7 @@ function styleSelected(): boolean {
   return style === 'cedarloom:CedarLoom';
 }
 
-await import('./compile-cache.mts').catch(() => {});
+await import('@cedarloom/shared/compile-cache').catch(() => {});
 const { hookConfig, RULES, STYLE, styleBody, withSharedRiskClasses } = await import('@cedarloom/config/hook-config');
 const loaded = await hookConfig('working rules');
 // A config that cannot load leaves the rules on, their default, so an unattended worker keeps them.
@@ -58,7 +57,7 @@ try {
   const style = subagent || agentName === 'antigravity' || (agentName === 'claude' && styleSelected()) ? [] : [styleBody()];
   context.push(text, ...style);
 } catch (error) {
-  const warning = `cedarloom: cannot read ${fileURLToPath(file)} (${(error as NodeJS.ErrnoException).code ?? (error as Error).message}), the working rules were not added`;
+  const warning = `cedarloom: cannot read ${file} (${(error as NodeJS.ErrnoException).code ?? (error as Error).message}), the working rules were not added`;
   process.stderr.write(`${warning}\n`);
   warnings.push(warning);
 }

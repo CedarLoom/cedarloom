@@ -21,7 +21,7 @@ export const NAMES = {
   opencode: ['@cedarloom-', '@cedarloom-skills-', '`(?:question|shell|subagent|skill|webfetch|websearch)` tool'],
 };
 
-// The files only one agent loads, from the plugin folder.
+// The files only one agent loads, from the plugin folder; its notes from the repository.
 const OWN = {
   claude: ['packages/hosts/src/agent/claude-notes.md', 'instructions/style.md', 'instructions/worker.md', 'claude-code/agents'],
   codex: ['packages/hosts/src/agent/codex-notes.md', 'codex/agents'],
@@ -33,7 +33,7 @@ const OWN = {
 const read = (path) => {
   const made = files().filter(([p]) => p === path || p.startsWith(`${path}/`)).map(([p, text]) => [p, text]);
   if (made.length) return made;
-  const full = join(plugin, path);
+  const full = join(path.startsWith('packages/') ? root : plugin, path);
   try { return readdirSync(full).map((f) => [`${path}/${f}`, readFileSync(join(full, f), 'utf8')]); } catch (e) { if (e.code !== 'ENOTDIR') throw e; }
   return [[path, readFileSync(full, 'utf8')]];
 };

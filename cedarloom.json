@@ -1,6 +1,18 @@
 {
   "$schema": "https://cedarloom.github.io/cedarloom/schema/cedarloom.json",
-  "sensitivePaths": ["packages/watcher/src/merge-checks.mts", "packages/watcher/src/log-tail.mts", "packages/providers/src", "packages/hosts"],
+  "sensitivePaths": [
+    "packages/watcher/src/merge-checks.mts",
+    "packages/watcher/src/log-tail.mts",
+    "packages/contracts/src",
+    "packages/providers/src",
+    "packages/tracker-azure/src",
+    "packages/tracker-gitea/src",
+    "packages/tracker-gitlab/src",
+    "packages/tracker-jira/src",
+    "packages/tracker-linear/src",
+    "packages/session-orca/src",
+    "packages/hosts"
+  ],
   "ownerPaths": {
     "gatePaths": {
       "block": [
@@ -14,13 +26,19 @@
         "packages/shared/src/precheck.mts",
         "packages/shared/src/thread.mts",
         "packages/shared/src/atomic-write.mts",
+        "plugins/cedarloom/hooks/guard",
         "packages/guard/src",
-        "packages/hosts/src/agent/guard-probe.mts",
+        "packages/tracker-azure/src/guard.mts",
+        "packages/tracker-gitea/src/guard.mts",
+        "packages/tracker-gitlab/src/guard.mts",
+        "packages/tracker-jira/src/guard.mts",
+        "packages/tracker-linear/src/guard.mts",
         "packages/hosts",
         "packages/config/src/guard-names.mts",
         "packages/config/src/guard-calls.mts",
         "packages/config/src/hook-config.mts",
         "plugins/cedarloom/hooks/claude-code.json",
+        "plugins/cedarloom/hooks/config.mts",
         ".github/scripts/agent-files.mjs",
         "plugins/cedarloom/hooks/antigravity.mts",
         "plugins/cedarloom/hooks/opencode.mts",
@@ -55,7 +73,38 @@
     },
     "trustPaths": {
       "block": [
-        "plugins/cedarloom/core",
+        "packages/config/src",
+        "packages/flow/src",
+        "packages/contracts/src/names.mts",
+        "packages/contracts/src/origins.mts",
+        "packages/contracts/src/owner-paths.mts",
+        "packages/contracts/src/trigger-events.mts",
+        "packages/providers/src/registry.mts",
+        "packages/shared/src/child.mts",
+        "packages/shared/src/claim.mts",
+        "packages/shared/src/external-skills.mts",
+        "packages/shared/src/front-matter.mts",
+        "packages/shared/src/git.mts",
+        "packages/shared/src/glob.mts",
+        "packages/shared/src/health-check.mts",
+        "packages/shared/src/help.mts",
+        "packages/shared/src/images.mts",
+        "packages/shared/src/leftovers.mts",
+        "packages/shared/src/lock.mts",
+        "packages/shared/src/plugin-folder.mts",
+        "packages/shared/src/precheck.mts",
+        "packages/shared/src/process-group.mts",
+        "packages/shared/src/question.mts",
+        "packages/shared/src/redact.mts",
+        "packages/shared/src/run-files.mts",
+        "packages/shared/src/schedule-time.mts",
+        "packages/shared/src/skill-run.mts",
+        "packages/shared/src/skills.mts",
+        "packages/shared/src/state.mts",
+        "packages/shared/src/test-files.mts",
+        "packages/shared/src/thread.mts",
+        "plugins/cedarloom/release.json",
+        "plugins/cedarloom/skills-version.json",
         "packages/shared/src/ranks.mts",
         "packages/watcher/src/log-tail.mts"
       ]
@@ -76,7 +125,9 @@
     },
     "supplyChainPaths": {
       "block": [
-        "packages/extensions/src"
+        "packages/extensions/src",
+        "packages/contracts/src/manifest.mts",
+        "packages/contracts/src/schema.mts"
       ]
     }
   },

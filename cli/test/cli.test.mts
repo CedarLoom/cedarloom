@@ -13,7 +13,7 @@ import { ownerOnly } from '@cedarloom/watcher/merge-checks';
 import { OWNER_ONLY, OWNER_ONLY_NAMES } from '@cedarloom/config/policy';
 import { fakeHost, released, setup } from './fixtures.mts';
 import { stopAfter } from '../../packages/shared/test/leftovers.mts';
-import { linkBundled } from '../../packages/shared/test/bundled.mts';
+import { copyPlugin } from '../../packages/shared/test/bundled.mts';
 
 const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
@@ -24,7 +24,7 @@ const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.u
 const OWNED = Object.fromEntries(['ciPaths', 'hookPaths', 'gatePaths', 'trustPaths', 'providerPaths', 'supplyChainPaths'].map((kind) => [kind, { level: 'always', allow: [], block: [] }]));
 
 test('config set: each key the schema allows in a repository\'s section ends a repository name that holds dots', () => {
-  const schema = JSON.parse(execFileSync(process.execPath, [join(PLUGINS, 'cedarloom', 'core', 'config.mts'), '--schema'], { encoding: 'utf8', maxBuffer: 2 ** 26 }));
+  const schema = JSON.parse(execFileSync(process.execPath, [join(PLUGINS, 'cedarloom', 'hooks', 'config.mts'), '--schema'], { encoding: 'utf8', maxBuffer: 2 ** 26 }));
   const [, section] = Object.entries(schema.properties.repos.patternProperties).find(([name]) => name !== '^//');
   const keys = Object.keys(section.properties);
   assert.ok(keys.includes('reviewSpecs') && keys.includes('decisions'));
@@ -702,7 +702,6 @@ test('cli: config compare finds a Codex install from a branch checkout with untr
   // A copy, as Codex installs it: Codex loads no linked version folder.
   const plugin = join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.9.0');
   cpSync(join(PLUGINS, 'cedarloom'), plugin, { recursive: true });
-  linkBundled(plugin);
   writeFileSync(join(codex, 'config.toml'), [
     '[marketplaces.cedarloom]', 'source_type = "local"', 'source = "/src/cedarloom"', '',
     '[plugins."cedarloom@cedarloom"]', 'enabled = true', '',
@@ -1029,9 +1028,8 @@ test("cli: the watcher's own code that decides merges, trust and the guard is ow
   const policy = { merge: { ownerOnlyPaths: [...OWNER_ONLY, ...Object.values(ownerPaths).flatMap((kind) => kind.block)], ownerOnlyNames: OWNER_ONLY_NAMES } };
   const watcher = ['packages/config/src/config.mts', 'packages/providers/src/call.mts'];
   assert.ok(watcher.every((file) => WATCHER_CODE.some((folder) => file.startsWith(folder))));
-  const plugin = (files) => files.map((f) => `plugins/cedarloom/${f}`);
-  const owners = [...watcher, ...plugin(['packages/extensions/src/extension-catalog.json', 'packages/extensions/src/ext.mts', 'skills/workflow/scripts/threads.mts', 'skills/workflow/scripts/text.mts', 'packages/config/src/policy.mts', 'hooks/guard/guard.mts', 'hooks/claude-code.json', '.claude-plugin/plugin.json', 'packages/watcher/src/merge-before.mts', 'packages/shared/src/issue-text.mts', 'packages/shared/src/prose.mts', 'packages/watcher/src/merge-checks.mts', 'packages/config/src/merge.mts', 'packages/watcher/src/ready.mts', 'packages/shared/src/precheck.mts', 'packages/shared/src/thread.mts', 'packages/shared/src/git.mts', 'packages/config/src/grade.mts', 'packages/config/src/hook-config.mts', 'packages/guard/src/action-log.mts', 'packages/shared/src/ranks.mts', 'packages/watcher/src/log-tail.mts', 'packages/contracts/src/model.mts', 'packages/providers/src/model/registry.mts', 'packages/providers/src/session/pinned-env.mts', 'packages/providers/src/session/worker-env.mts', 'packages/contracts/src/tracker.mts', 'packages/providers/src/tracker/github/repository.mts', 'packages/providers/src/tracker/github/app.mts', 'packages/tracker-gitlab/src/repository.mts', 'packages/tracker-gitea/src/repository.mts', 'packages/tracker-azure/src/repository.mts', 'packages/providers/src/session/plain.mts', 'packages/providers/src/session/worker-files.mts']), 'cli/src/atomic.mts'];
-  const others = plugin(['packages/shared/src/order.mts', 'packages/shared/src/metrics.mts', 'packages/shared/src/log.mts', 'packages/config/src/model-pick.mts', 'packages/config/src/account-usage.mts', 'packages/hosts/src/agent/claude.mts', 'packages/providers/src/accounts/cswap.mts', 'packages/providers/src/tracker/issue.mts', 'packages/providers/src/tracker/github/issues.mts', 'packages/providers/src/sandbox/srt.mts', 'packages/providers/src/notify/ntfy.mts', 'packages/providers/src/batch/colab.mts', 'packages/providers/src/model/openrouter.mts', 'packages/providers/src/tracker/repository-events.mts']);
+  const owners = [...watcher, 'packages/extensions/src/extension-catalog.json', 'packages/extensions/src/ext.mts', 'plugins/cedarloom/skills/workflow/scripts/threads.mts', 'plugins/cedarloom/skills/workflow/scripts/text.mts', 'packages/config/src/policy.mts', 'plugins/cedarloom/hooks/guard/guard.mts', 'plugins/cedarloom/hooks/claude-code.json', 'plugins/cedarloom/.claude-plugin/plugin.json', 'packages/watcher/src/merge-before.mts', 'packages/shared/src/issue-text.mts', 'packages/shared/src/prose.mts', 'packages/watcher/src/merge-checks.mts', 'packages/config/src/merge.mts', 'packages/watcher/src/ready.mts', 'packages/shared/src/precheck.mts', 'packages/shared/src/thread.mts', 'packages/shared/src/git.mts', 'packages/config/src/grade.mts', 'packages/config/src/hook-config.mts', 'packages/guard/src/action-log.mts', 'packages/shared/src/ranks.mts', 'packages/watcher/src/log-tail.mts', 'packages/contracts/src/model.mts', 'packages/providers/src/model/registry.mts', 'packages/providers/src/session/pinned-env.mts', 'packages/providers/src/session/worker-env.mts', 'packages/contracts/src/tracker.mts', 'packages/providers/src/tracker/github/repository.mts', 'packages/providers/src/tracker/github/app.mts', 'packages/tracker-gitlab/src/repository.mts', 'packages/tracker-gitea/src/repository.mts', 'packages/tracker-azure/src/repository.mts', 'packages/providers/src/session/plain.mts', 'packages/providers/src/session/worker-files.mts', 'cli/src/atomic.mts'];
+  const others = ['packages/shared/src/order.mts', 'packages/shared/src/metrics.mts', 'packages/shared/src/log.mts', 'packages/hosts/src/agent/claude.mts', 'packages/providers/src/accounts/cswap.mts', 'packages/providers/src/tracker/issue.mts', 'packages/providers/src/tracker/github/issues.mts', 'packages/providers/src/sandbox/srt.mts', 'packages/providers/src/notify/ntfy.mts', 'packages/providers/src/batch/colab.mts', 'packages/providers/src/model/openrouter.mts', 'packages/providers/src/tracker/repository-events.mts'];
   for (const file of [...owners, ...others]) assert.ok(existsSync(new URL(`../../${file}`, import.meta.url)), file);
   assert.deepEqual(ownerOnly(policy, [...others, ...owners], []), owners);
 });
@@ -1551,9 +1549,9 @@ const argsOf = (pid) => spawnSync('ps', ['-o', 'args=', '-p', String(pid)], { en
 
 test('cli: start names what a broken plugin lacks and the command that repairs it', () => {
   const { home, cli } = setup('{}\n');
-  // A copy without its packages.
-  const folder = join(home, 'broken');
-  cpSync(join(PLUGINS, 'cedarloom'), folder, { recursive: true });
+  // A copy whose packages are not installed.
+  const folder = copyPlugin(join(home, 'broken'));
+  rmSync(join(home, 'broken', 'node_modules'), { recursive: true });
   const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
   writeFileSync(list, readFileSync(list, 'utf8').replace(JSON.stringify(join(PLUGINS, 'cedarloom')), JSON.stringify(folder)));
   const out = cli('start');
@@ -1566,9 +1564,7 @@ test('cli: update restarts the watcher on the new version, and its running worke
   const { home, cli } = setup('{}\n');
   stopAfter(t, home);
   // The new version: a copy of the plugin at another folder.
-  const folder = join(home, 'new-version');
-  cpSync(join(PLUGINS, 'cedarloom'), folder, { recursive: true });
-  linkBundled(folder);
+  const folder = copyPlugin(join(home, 'new-version'));
   const { bin, calls } = updatingClaude(home, folder);
   // An approved extension session provider whose one worker runs throughout.
   const extStore = join(home, 'state', 'cedarloom', 'extensions');
@@ -1626,8 +1622,8 @@ test('cli: update keeps the watcher on a refused config, and names the refused k
   stopAfter(t, home);
   // The new version: a loader that refuses the config.
   const folder = join(home, 'new-version');
-  mkdirSync(join(folder, 'core'), { recursive: true });
-  writeFileSync(join(folder, 'core', 'config.mts'), 'console.error("cedarloom.json: needsHuman: takes only \\"never\\"");\nprocess.exit(1);\n');
+  mkdirSync(join(folder, 'hooks'), { recursive: true });
+  writeFileSync(join(folder, 'hooks', 'config.mts'), 'console.error("cedarloom.json: needsHuman: takes only \\"never\\"");\nprocess.exit(1);\n');
   const { bin } = updatingClaude(home, folder);
   const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
   const state = join(home, 'state', 'cedarloom', 'watcher');
@@ -1652,12 +1648,14 @@ test('cli: update keeps the watcher on a refused config, and names the refused k
 // A built plugin install at folder, as its files.json lists it: a loader of an empty config and a watcher script of the given
 // source. Without whole, the watcher script is missing, as in a broken install.
 function builtPlugin(folder, watcher, whole = true) {
-  for (const part of ['core', 'watcher']) mkdirSync(join(folder, part), { recursive: true });
-  writeFileSync(join(folder, 'core', 'config.mts'), "console.log('{}');\n");
-  writeFileSync(join(folder, 'files.json'), JSON.stringify(['packages/config/src/config.mts', 'packages/watcher/src/cedarloom.mts']));
-  if (whole) writeFileSync(join(folder, 'watcher', 'cedarloom.mts'), watcher);
-  else rmSync(join(folder, 'watcher', 'cedarloom.mts'), { force: true });
+  for (const file of ['hooks/config.mjs', BUILT_WATCHER]) mkdirSync(join(folder, dirname(file)), { recursive: true });
+  writeFileSync(join(folder, 'hooks', 'config.mjs'), "console.log('{}');\n");
+  writeFileSync(join(folder, 'files.json'), JSON.stringify(['hooks/config.mjs', BUILT_WATCHER]));
+  if (whole) writeFileSync(join(folder, BUILT_WATCHER), watcher);
+  else rmSync(join(folder, BUILT_WATCHER), { force: true });
 }
+// The watcher script in a built plugin.
+const BUILT_WATCHER = 'node_modules/@cedarloom/watcher/src/cedarloom.mjs';
 const IDLE_WATCHER = "console.log(JSON.stringify(process.argv[2] === 'list' ? [] : { running: false }));\n";
 
 test('cli: update restores a plugin file its own version lacks on each host, leaves a whole install alone, and names a host a failed reinstall leaves unguarded', () => {
@@ -1676,17 +1674,17 @@ test('cli: update restores a plugin file its own version lacks on each host, lea
 echo "claude $*" >> '${calls}'
 case "$2" in
   uninstall) echo '{"version":2,"plugins":{}}' > '${list}';;
-  install) [ -z "$FAKE_FAIL" ] || exit 1; echo '${installed}' > '${list}'; cp '${script}' '${join(claude, 'watcher', 'cedarloom.mts')}';;
+  install) [ -z "$FAKE_FAIL" ] || exit 1; echo '${installed}' > '${list}'; cp '${script}' '${join(claude, BUILT_WATCHER)}';;
 esac
 `, { mode: 0o755 });
   writeFileSync(join(bin, 'codex'), `#!/bin/sh
 echo "codex $*" >> '${calls}'
-if [ "$*" = "plugin add cedarloom@cedarloom" ]; then cp '${script}' '${join(cached, 'watcher', 'cedarloom.mts')}'; fi
+if [ "$*" = "plugin add cedarloom@cedarloom" ]; then cp '${script}' '${join(cached, BUILT_WATCHER)}'; fi
 `, { mode: 0o755 });
   writeFileSync(join(bin, 'agy'), `#!/bin/sh
 if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: agy, version: VERSION }])}'; exit; fi
 echo "agy $*" >> '${calls}'
-case "$*" in *plugins/antigravity) cp '${script}' '${join(agy, 'watcher', 'cedarloom.mts')}';; esac
+case "$*" in *plugins/antigravity) cp '${script}' '${join(agy, BUILT_WATCHER)}';; esac
 `, { mode: 0o755 });
   writeFileSync(join(bin, 'npm'), `#!/bin/sh\nif [ "$1" = view ]; then echo '${VERSION}'; fi\n`, { mode: 0o755 });
   const update = (extra = {}) => {
@@ -1707,7 +1705,7 @@ case "$*" in *plugins/antigravity) cp '${script}' '${join(agy, 'watcher', 'cedar
   assert.match(repaired.calls, /claude plugin uninstall cedarloom@cedarloom --scope user --keep-data\nclaude plugin install cedarloom@cedarloom --scope user\n/);
   assert.match(repaired.calls, /^codex plugin add cedarloom@cedarloom$/m);
   assert.match(repaired.calls, /^agy plugin install .*\/plugins\/antigravity$/m);
-  for (const folder of [claude, cached, agy]) assert.ok(existsSync(join(folder, 'watcher', 'cedarloom.mts')), folder);
+  for (const folder of [claude, cached, agy]) assert.ok(existsSync(join(folder, BUILT_WATCHER)), folder);
 
   // Whole installs: nothing while the release waits, and no reinstall on Claude Code without that wait.
   assert.equal(update(waiting).calls, '');
@@ -1800,7 +1798,7 @@ test('cli: a watcher an update ended and did not start again shows in status and
   const log = join(home, 'state', 'cedarloom', 'watcher', 'watcher.log');
   const pause = new Int32Array(new SharedArrayBuffer(4));
   for (const end = Date.now() + 30_000; Date.now() < end && !(existsSync(log) && readFileSync(log, 'utf8').includes(' started\n'));) Atomics.wait(pause, 0, 0, 100);
-  const ended = spawnSync(process.execPath, [join(PLUGINS, 'cedarloom', 'watcher', 'cedarloom.mts'), 'end'], { env: { ...env, ...path, CEDARLOOM_END_REASON: 'update' }, encoding: 'utf8' });
+  const ended = spawnSync(process.execPath, [fileURLToPath(new URL('../../packages/watcher/src/cedarloom.mts', import.meta.url)), 'end'], { env: { ...env, ...path, CEDARLOOM_END_REASON: 'update' }, encoding: 'utf8' });
   assert.equal(ended.status, 0, ended.stderr);
   assert.match(run('status').stdout, /^an update ended the watcher and did not start it again: cedarloom start$/m);
   assert.equal(step().reason, 'the watcher is not running: an update ended it and did not start it again');
@@ -1911,9 +1909,9 @@ test('cli: update uses marketplace update when Claude extraKnownMarketplaces dec
   const calls = join(home, 'calls');
   const marketDir = join(home, 'claude', 'plugins', 'marketplaces', 'cedarloom');
   const skillsMarketDir = join(home, 'claude', 'plugins', 'marketplaces', 'cedarloom-skills');
-  mkdirSync(join(marketDir, 'plugins', 'claude-code', 'core'), { recursive: true });
+  mkdirSync(join(marketDir, 'plugins', 'claude-code'), { recursive: true });
   mkdirSync(skillsMarketDir, { recursive: true });
-  writeFileSync(join(marketDir, 'plugins', 'claude-code', 'core', 'skills-version.json'), JSON.stringify({
+  writeFileSync(join(marketDir, 'plugins', 'claude-code', 'skills-version.json'), JSON.stringify({
     package: '@cedarloom/skills',
     version: '0.7.0',
     constraint: '~0.7.0',
@@ -2053,8 +2051,8 @@ test('cli: update moves a skills marketplace hand-added at an older tag as a git
     mkdirSync(bin);
     const calls = join(home, 'calls');
     const marketDir = join(home, 'claude', 'plugins', 'marketplaces', 'cedarloom');
-    mkdirSync(join(marketDir, 'plugins', 'claude-code', 'core'), { recursive: true });
-    writeFileSync(join(marketDir, 'plugins', 'claude-code', 'core', 'skills-version.json'), JSON.stringify({ package: '@cedarloom/skills', version: '0.7.0', constraint: '~0.7.0', repo: 'CedarLoom/skills', marketplace: 'cedarloom-skills', bundle: 'cedarloom-skills' }));
+    mkdirSync(join(marketDir, 'plugins', 'claude-code'), { recursive: true });
+    writeFileSync(join(marketDir, 'plugins', 'claude-code', 'skills-version.json'), JSON.stringify({ package: '@cedarloom/skills', version: '0.7.0', constraint: '~0.7.0', repo: 'CedarLoom/skills', marketplace: 'cedarloom-skills', bundle: 'cedarloom-skills' }));
     writeFileSync(join(home, 'claude', 'plugins', 'known_marketplaces.json'), JSON.stringify({ cedarloom: { installLocation: marketDir }, 'cedarloom-skills': { installLocation: join(home, 'skills-market') } }));
     const settingsFile = join(home, 'claude', 'settings.json');
     writeFileSync(settingsFile, JSON.stringify({ extraKnownMarketplaces: { 'cedarloom-skills': { source: { ...source, ref: 'v0.5.0' } } } }));
@@ -2284,9 +2282,9 @@ test('cli: update moves the command first, so a command whose reader refuses the
   mkdirSync(join(cache, '0.0.1'), { recursive: true });
   // The new release's plugin, whose pin holds no skills list.
   const release = join(home, 'release');
-  mkdirSync(join(release, 'core'), { recursive: true });
-  writeFileSync(join(release, 'core', 'config.mts'), '');
-  writeFileSync(join(release, 'core', 'skills-version.json'), JSON.stringify({ package: '@cedarloom/skills', version: '0.7.0', constraint: '~0.7.0', repo: 'CedarLoom/skills', marketplace: 'cedarloom-skills', bundle: 'cedarloom-skills' }));
+  mkdirSync(join(release, 'hooks'), { recursive: true });
+  writeFileSync(join(release, 'hooks', 'config.mts'), '');
+  writeFileSync(join(release, 'skills-version.json'), JSON.stringify({ package: '@cedarloom/skills', version: '0.7.0', constraint: '~0.7.0', repo: 'CedarLoom/skills', marketplace: 'cedarloom-skills', bundle: 'cedarloom-skills' }));
   // The old command, whose reader requires that list.
   const { folder: command, run } = globalCommand(join(home, 'global'), '0.0.1', env);
   const reader = join(command, 'src', 'plugin.mts');
@@ -3281,11 +3279,10 @@ function handedBack(linked = false, sub = false) {
 test('cli: handback retaken: a handback whose take is released and taken again while it pushes releases nothing', () => {
   const s = handedBack();
   const run = '00000000-0000-4000-8000-000000000007.take';
-  const core = (file) => JSON.stringify(new URL(`../../plugins/cedarloom/core/${file}`, import.meta.url).href);
   const watcher = fileURLToPath(new URL('../../packages/watcher/src/cedarloom.mts', import.meta.url));
   // The push's ssh first releases the take, as a cancel does, and takes the task again, once.
   const retake = join(s.home, 'retake.mjs');
-  writeFileSync(retake, `import { readJournal, reduceRun, releaseClaim } from ${core('journal.mts')};
+  writeFileSync(retake, `import { readJournal, reduceRun, releaseClaim } from ${JSON.stringify(new URL('../../packages/flow/src/journal.mts', import.meta.url).href)};
 const { claim } = reduceRun('${run}', readJournal('${run}').events);
 releaseClaim('${run}', { holder: 'owner', generation: claim.generation, reason: 'cancelled' });
 `);
@@ -4131,8 +4128,8 @@ if [ "$2" = list ]; then echo "$FAKE_AGY_PLUGINS"; else echo "agy $*" >> '${call
   rmSync(calls, { force: true });
   rmSync(join(copilot, 'installed-plugins', 'cedarloom-skills', 'cedarloom-skills'), { recursive: true, force: true });
   const marketDir = join(home, 'market-cedarloom');
-  mkdirSync(join(marketDir, 'plugins', 'claude-code', 'core'), { recursive: true });
-  writeFileSync(join(marketDir, 'plugins', 'claude-code', 'core', 'skills-version.json'), JSON.stringify({
+  mkdirSync(join(marketDir, 'plugins', 'claude-code'), { recursive: true });
+  writeFileSync(join(marketDir, 'plugins', 'claude-code', 'skills-version.json'), JSON.stringify({
     package: '@cedarloom/skills',
     version: '0.7.1',
     constraint: '~0.7.1',

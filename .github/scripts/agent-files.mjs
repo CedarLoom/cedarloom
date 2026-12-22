@@ -29,9 +29,9 @@ const ROLES = { recheck: 'light', research: 'light', review: 'review', verify: '
 // The hosts besides Claude Code, whose own hook file is the source of their hooks.
 const OTHERS = AGENTS.filter((agent) => agent !== 'claude');
 // The scripts that take the agent they run on.
-const AGENT_ARG = ['packages/config/src/config.mts', 'hooks/ask/ask.mts', 'hooks/guard/guard.mts', 'hooks/working-rules.mts'];
+const AGENT_ARG = ['hooks/config.mts', 'hooks/ask/ask.mts', 'hooks/guard/guard.mts', 'hooks/working-rules.mts'];
 // Codex cuts SessionStart context above about 2,500 tokens; the working rules and the agent notes arrive whole under this limit.
-const CONTEXT_LIMITS = { 'hooks/working-rules.mts': 4000, 'packages/config/src/config.mts': 4000 };
+const CONTEXT_LIMITS = { 'hooks/working-rules.mts': 4000, 'hooks/config.mts': 4000 };
 // The Antigravity and OpenCode manifests' description: the watcher needs Claude Code, so its follow-ups and merges stay out.
 const AGENT_DESCRIPTION = 'Picks the flow for each task by its risk class, sets up and maintains a repository, starts one worker per issue, adds the working rules, the guard, the away switch and the mishap log. Each feature is switched in cedarloom.json.';
 // Only Claude Code fills in ${CLAUDE_PLUGIN_ROOT}, so an agent body's link to the findings rule becomes the rule itself.
@@ -208,7 +208,7 @@ function antigravityRule() {
 
 // Every host file: path from the plugin folder, content.
 export function files() {
-  const models = readJson(join(plugin, 'packages/config/src/models.json'));
+  const models = readJson(join(root, 'packages/config/src/models.json'));
   const manifest = readJson(join(plugin, '.claude-plugin/plugin.json'));
   const skills = readJson(join(plugin, 'skills-version.json'));
   const list = agents();

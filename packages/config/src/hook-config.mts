@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { loadRiskClasses } from '@cedarloom/shared/skills';
 
 // The working rules the working rules hook adds and the config loader names.
-export const RULES = new URL('../../../plugins/cedarloom/instructions/global.md', import.meta.url);
+export const RULES = join(PLUGIN, 'instructions/global.md');
 // Their section Write for the reader, the plugin's output style in Claude Code, which the hook adds where no setting selects that style.
-export const STYLE = new URL('../../../plugins/cedarloom/instructions/style.md', import.meta.url);
+export const STYLE = join(PLUGIN, 'instructions/style.md');
 // Write for the reader as the hook adds it: the style without its front matter.
 export const styleBody = () => readFileSync(STYLE, 'utf8').replace(/^---\n[\s\S]*?\n---\n+/, '');
 

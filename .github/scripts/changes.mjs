@@ -66,8 +66,8 @@ const JOBS = {
   srt: () => [...srtFiles(), 'packages/', ...TEST_ENV, ...INSTALL, '.github/srt/', '.github/claude-code/', ...SELF],
   // The dev container and container sandbox engine tests and the code they build, start and clean up.
   devcontainer: () => [
-    ...['sandbox/devcontainer.mts', 'sandbox/container.mts', 'sandbox/contract.mts', 'sandbox/registry.mts', 'sandbox/srt.mts', 'session/plain.mts', 'session/worker-env.mts', 'session/containers.mts', 'session/process.mts', 'session/worker-files.mts'].map((f) => `plugins/cedarloom/providers/${f}`),
-    ...['packages/providers/test/devcontainer-engine.test.mts', 'packages/providers/test/container-engine.test.mts', 'packages/shared/test/git-repo.mts', 'packages/shared/src/git.mts', 'packages/shared/src/lock.mts'].map((f) => `plugins/cedarloom/${f}`),
+    ...['sandbox/devcontainer.mts', 'sandbox/container.mts', 'sandbox/registry.mts', 'sandbox/srt.mts', 'session/plain.mts', 'session/worker-env.mts', 'session/containers.mts', 'session/process.mts', 'session/worker-files.mts'].map((f) => `packages/providers/src/${f}`),
+    'packages/contracts/src/sandbox.mts', 'packages/providers/test/devcontainer-engine.test.mts', 'packages/providers/test/container-engine.test.mts', 'packages/shared/test/git-repo.mts', 'packages/shared/src/git.mts', 'packages/shared/src/lock.mts',
     '.github/scripts/agent-files.mjs', ...INSTALL, ...SELF,
   ],
   // The plugin tests on macOS: the job itself, and the tests that only a Mac runs in full.

@@ -5,7 +5,7 @@
 import { chmodSync, mkdirSync } from 'node:fs';
 import { enableCompileCache } from 'node:module';
 import { join } from 'node:path';
-import { stateFolder } from '@cedarloom/shared/state';
+import { stateFolder } from './state.mts';
 
 if (!process.env['CEDARLOOM_SANDBOX']) {
   try {

@@ -56,7 +56,7 @@ test('antigravity adapter: the working rules arrive as an injected system messag
   const [step] = answer('hooks/working-rules.mts', { hookEventName: 'SessionStart' }).injectSteps;
   assert.ok(step.systemMessage.systemMessage.length > 0);
   assert.deepEqual(answer('hooks/working-rules.mts', { hookEventName: 'SessionStart' }, { features: { rules: false } }), {});
-  const [configStep] = answer('packages/config/src/config.mts . --hook --agent antigravity', { hookEventName: 'SessionStart' }, { providers: { issues: 'linear' } }).injectSteps;
+  const [configStep] = answer('hooks/config.mts . --hook --agent antigravity', { hookEventName: 'SessionStart' }, { providers: { issues: 'linear' } }).injectSteps;
   assert.match(configStep.systemMessage.systemMessage, /^CedarLoom: active \(v\d+\.\d+\.\d+; skills: .*workflow.*; tracker: linear; features: rules, guard, away, scores\)\n/);
 });
 

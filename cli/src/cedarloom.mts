@@ -123,7 +123,7 @@ function write(c: Command | Command[], planned?: Buffer | null, quiet = false) {
 // triggers events: the plugin's event catalog for the folder here, with the repository's labels for the label fields. labels is null
 // with no repository, an issues provider that keeps no label list (null from labelNames) or a failed read, whose error labelsError names.
 async function triggerEvents(json: boolean) {
-  const out = run(process.execPath, [pluginScript('watcher', 'triggers-cli.mts'), 'events', '--json']);
+  const out = run(process.execPath, [pluginScript('packages/watcher/src/triggers-cli.mts'), 'events', '--json']);
   if (out.status !== 0) throw new Error(out.stderr.trimEnd() || `the watcher's triggers events failed with exit status ${out.status}`);
   const doc = JSON.parse(out.stdout) as { repo: string | null; events: { name: string; category: string; description: string; supported: boolean; unsupportedReason: string | null }[] };
   let labels: string[] | null = null, labelsError: string | null = null;
@@ -204,7 +204,7 @@ async function setupCommand(command: Extract<Command, { name: 'setup' }>) {
   if (!repo) throw new Error(`${c.path}: no origin names a supported repository`);
   const agents = (Object.keys(AGENTS) as (keyof typeof AGENTS)[]).filter((a) => (c.agents?.includes(AGENTS[a]) ?? true) && onPath(AGENTS[a]));
   if (!agents.length) throw new Error(`no agent found on PATH: ${(c.agents ?? Object.values(AGENTS)).join(', ')}`);
-  const script = (name: string) => pluginScript('skills', 'setup', 'scripts', name);
+  const script = (name: string) => pluginScript(`skills/setup/scripts/${name}`);
   const items: Command[] = [];
   const steps: string[] = [];
 
@@ -393,7 +393,7 @@ const shown = (value: unknown) => (value === null || value === undefined ? 'neve
 const statusFile = () => join(stateFolder(), 'status-line.json');
 // The status line refreshes older counts, so a waiting step shows within minutes and no render reads the host.
 const STATUS_TTL = 5 * 60_000;
-const statusPrint = (args: string[], options: SpawnSyncOptions = {}) => run(process.execPath, [pluginScript('watcher', 'status-line.mts'), ...args], options);
+const statusPrint = (args: string[], options: SpawnSyncOptions = {}) => run(process.execPath, [pluginScript('packages/watcher/src/status-line.mts'), ...args], options);
 
 // The counts: when they were read, the jobs list shows running, the owner's open steps, the next start and each red default branch
 // with the watcher's note of it (its commit, failed checks and fix).
@@ -689,7 +689,7 @@ async function hold(issue: string, on: boolean) {
 // Reads the newest CedarLoom question on an open pull request or issue again, validates the choice through the installed plugin's
 // question script, posts the letter (and optional text) as the host login with no agent marker, and wakes the watcher.
 async function answer(c: Extract<Command, { name: 'answer' }>) {
-  const script = pluginScript('core', 'question.mts');
+  const script = pluginScript('packages/shared/src/question.mts');
   // An outside tracker's issue goes by KEY-n, its key a providers.issueMap key; its labels are those of the repository the map names.
   const key = c.target.includes('#') ? null : /^(.+)-(\d+)$/.exec(c.target);
   const [target = '', n = ''] = key ? [key[1], key[2]] : c.target.split('#');
@@ -719,7 +719,7 @@ async function issueNew(repo: string, file: string) {
   const folder = mkdtempSync(join(tmpdir(), 'cedarloom-issue-'));
   try {
     writeFileSync(join(folder, 'body.md'), body);
-    const checked = run(process.execPath, [pluginScript('skills', 'workflow', 'scripts', 'text.mts'), 'ready', join(folder, 'body.md')]);
+    const checked = run(process.execPath, [pluginScript('skills/workflow/scripts/text.mts'), 'ready', join(folder, 'body.md')]);
     if (checked.status !== 0) throw new Error(`${file}: not filed, the body fails the ready check:\n${checked.stderr}`);
   } finally { rmSync(folder, { recursive: true, force: true }); }
   console.log(await host<string>('issues', 'create', repo, repo, title, [], body));
@@ -1295,7 +1295,7 @@ async function overview(since: number) {
   const lastRun = ((s['runs'] as { end: string | null; cause: string | null; planned?: boolean | null }[] | undefined) ?? []).findLast((r) => r.end !== null);
   let permissions: string | undefined;
   const probeAgent = cfg.models?.build?.candidates?.find((c) => c.agent !== 'opencode')?.agent ?? 'claude';
-  const probed = run(process.execPath, [pluginScript('providers', 'session', 'run.mts'), cfg.session, 'capabilities', '--agent', probeAgent], { timeout: 15_000, killSignal: 'SIGKILL' });
+  const probed = run(process.execPath, [pluginScript('packages/providers/src/session/run.mts'), cfg.session, 'capabilities', '--agent', probeAgent], { timeout: 15_000, killSignal: 'SIGKILL' });
   if (probed.status !== 0) warn(`session provider capabilities not read: ${printable(probed.stderr.split('\n')[0] || `exit status ${probed.status}`)}`);
   else {
     try {
@@ -1405,7 +1405,7 @@ async function overview(since: number) {
     .map((p) => ({ repo, number: p.number, title: p.title, url: p.url, mergedAt: p.closedAt! }))).sort((a, b) => b.mergedAt.localeCompare(a.mergedAt));
   // The hours per wait cause of the tasks that ended within since, from the plugin's packages/watcher/src/tasks.mts; tasks it cannot list warn and leave null.
   let waits: Record<TaskWaitCause, number> | null = null;
-  const listed = run(process.execPath, [pluginScript('watcher', 'tasks.mts'), '--json', '--since', from], { maxBuffer: 2 ** 30 });
+  const listed = run(process.execPath, [pluginScript('packages/watcher/src/tasks.mts'), '--json', '--since', from], { maxBuffer: 2 ** 30 });
   try {
     if (listed.status !== 0) throw new Error(listed.stderr.split('\n')[0] || `exit status ${listed.status}`);
     const ended = (JSON.parse(listed.stdout) as { end: string | null; waits: Record<TaskWaitCause, number> }[]).filter((t) => t.end !== null);
@@ -1476,7 +1476,7 @@ const REPORT_LIMITS: SpawnSyncOptions = { timeout: 1_440_000, killSignal: 'SIGKI
 function usageReport(c: Extract<Command, { name: 'report' }>) {
   const args = [`--since=${c.since}`, ...(c.agent === undefined ? [] : [`--agent=${c.agent}`]), ...(c.project === undefined ? [] : [`--project=${c.project}`]), ...(c.hashProjects ? ['--hash-projects'] : [])];
   const script = c.json ? 'report.mts' : 'scan.mts';
-  const out = run(process.execPath, [pluginScript('monitor', script), ...args], REPORT_LIMITS);
+  const out = run(process.execPath, [pluginScript(`packages/monitor/src/${script}`), ...args], REPORT_LIMITS);
   if (out.status !== 0) throw new Error(out.stderr || `${script} failed`);
   if (out.stderr) console.error(out.stderr);
 }
@@ -1485,7 +1485,7 @@ type UsageWindow = { pct: number; resetsAt: string | null };
 type UsageDoc = { agents: { agent: string; readAt: string; accounts: { account: number; fiveHour: UsageWindow; sevenDay: UsageWindow; lines: { fiveHour: number; weekly: number; from: string } }[] }[] };
 // The plugin's packages/watcher/src/usage-report.mts: its JSON, or one row per account.
 function usageCommand(json: boolean) {
-  const out = run(process.execPath, [pluginScript('watcher', 'usage-report.mts')]);
+  const out = run(process.execPath, [pluginScript('packages/watcher/src/usage-report.mts')]);
   if (out.status !== 0) throw new Error(out.stderr || 'the usage report failed');
   if (json) return process.stdout.write(out.stdout);
   const { agents } = JSON.parse(out.stdout) as UsageDoc;
@@ -1499,7 +1499,7 @@ type AccountsDoc = { agents: { agent: string; provider: string; state: 'read' | 
 // The plugin's packages/watcher/src/accounts-report.mts: its JSON, or one row per account with its model windows below it, then each agent that
 // shows no account and why.
 function accountsCommand(json: boolean) {
-  const out = run(process.execPath, [pluginScript('watcher', 'accounts-report.mts')]);
+  const out = run(process.execPath, [pluginScript('packages/watcher/src/accounts-report.mts')]);
   if (out.status !== 0) throw new Error(out.stderr || 'the accounts report failed');
   if (json) {
     process.stdout.write(out.stdout);
@@ -1563,27 +1563,27 @@ async function main(c: Command) {
     case 'model': return model(c);
     case 'answer': return answer(c);
     case 'ready-check': {
-      const out = run(process.execPath, [pluginScript('skills', 'workflow', 'scripts', 'text.mts'), 'ready', c.file, ...(c.redFirst ? ['--red-first'] : [])], { stdio: 'inherit', windowsHide: true });
+      const out = run(process.execPath, [pluginScript('skills/workflow/scripts/text.mts'), 'ready', c.file, ...(c.redFirst ? ['--red-first'] : [])], { stdio: 'inherit', windowsHide: true });
       if (out.stderr) console.error(out.stderr);
       process.exitCode = out.status;
       return;
     }
     case 'issue new': return issueNew(c.repo, c.file);
     case 'issue': {
-      const out = run(process.execPath, [pluginScript('providers', 'tracker', 'issue.mts'), ...c.args], { stdio: 'inherit', windowsHide: true });
+      const out = run(process.execPath, [pluginScript('packages/providers/src/tracker/issue.mts'), ...c.args], { stdio: 'inherit', windowsHide: true });
       if (out.stderr) console.error(out.stderr);
       process.exitCode = out.status;
       return;
     }
     case 'kaizen improve': {
-      const out = run(process.execPath, [pluginScript('monitor', 'improve.mts'), ...c.args], { stdio: 'inherit', windowsHide: true });
+      const out = run(process.execPath, [pluginScript('packages/monitor/src/improve.mts'), ...c.args], { stdio: 'inherit', windowsHide: true });
       if (out.stderr) console.error(out.stderr);
       process.exitCode = out.status;
       return;
     }
     case 'logs': return logs(c.follow, c.lines);
     case 'logs json': {
-      const out = run(process.execPath, [pluginScript('watcher', 'cedarloom.mts'), 'logs', ...c.args], { maxBuffer: 2 ** 30 });
+      const out = run(process.execPath, [pluginScript('packages/watcher/src/cedarloom.mts'), 'logs', ...c.args], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the watcher\'s logs failed');
       return console.log(JSON.stringify(JSON.parse(out.stdout), null, 2));
     }
@@ -1600,12 +1600,12 @@ async function main(c: Command) {
       return console.log(table(['JOB', 'REPOSITORY', 'PR', 'AGE', 'SIZE', 'VERDICT'], out.rows.map((r) => [r.job.slice(0, 8), r.repo ?? '-', r.pr === null ? '-' : `#${r.pr}`, `${r.age}d`, r.bytes === null ? '?' : gib(r.bytes), r.verdict]), 1, out.rows.map((r) => r.reason)));
     }
     case 'mishaps': {
-      const out = run(process.execPath, [pluginScript('monitor', 'mishap.mts'), 'list', ...(c.json ? ['--json'] : [])], { maxBuffer: 2 ** 30 });
+      const out = run(process.execPath, [pluginScript('packages/monitor/src/mishap.mts'), 'list', ...(c.json ? ['--json'] : [])], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the mishap list failed');
       return process.stdout.write(out.stdout);
     }
     case 'health': {
-      const out = run(process.execPath, [pluginScript('monitor', 'health.mts'), ...(c.json ? ['--json'] : [])], { maxBuffer: 2 ** 30 });
+      const out = run(process.execPath, [pluginScript('packages/monitor/src/health.mts'), ...(c.json ? ['--json'] : [])], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the health check failed');
       return process.stdout.write(out.stdout);
     }
@@ -1615,7 +1615,7 @@ async function main(c: Command) {
     case 'report': return usageReport(c);
     // The skills linter prints its findings and exits 0, 1 on an error or 2 on a usage error; its status is this command's.
     case 'lint': {
-      const out = run(process.execPath, [pluginScript('core', 'skill-run.mts'), 'audit', 'lint.mts', c.path, ...(c.json ? ['--json'] : [])], { maxBuffer: 2 ** 30 });
+      const out = run(process.execPath, [pluginScript('packages/shared/src/skill-run.mts'), 'audit', 'lint.mts', c.path, ...(c.json ? ['--json'] : [])], { maxBuffer: 2 ** 30 });
       process.stdout.write(out.stdout);
       if (out.stderr) console.error(out.stderr);
       process.exitCode = out.status;
@@ -1623,18 +1623,18 @@ async function main(c: Command) {
     }
     // The plugin's bench prints its progress and the matrix as it goes; its status is this command's.
     case 'bench run': {
-      const out = run(process.execPath, [pluginScript('bench', 'bench.mts'), 'run', ...c.args], { stdio: 'inherit' });
+      const out = run(process.execPath, [pluginScript('packages/bench/src/bench.mts'), 'run', ...c.args], { stdio: 'inherit' });
       process.exitCode = out.status;
       return;
     }
     case 'bench': {
-      const out = run(process.execPath, [pluginScript('bench', 'bench.mts'), ...c.args], { stdio: 'inherit' });
+      const out = run(process.execPath, [pluginScript('packages/bench/src/bench.mts'), ...c.args], { stdio: 'inherit' });
       process.exitCode = out.status;
       return;
     }
     case 'ext': {
       // A signal that stops this command stops ext.mts too, which then kills the process group of the extension code it runs.
-      const child = spawn(process.execPath, [pluginScript('extensions', 'ext.mts'), ...c.args], { stdio: 'inherit', windowsHide: true });
+      const child = spawn(process.execPath, [pluginScript('packages/extensions/src/ext.mts'), ...c.args], { stdio: 'inherit', windowsHide: true });
       const pass = (signal: NodeJS.Signals) => { child.kill(signal); };
       for (const signal of ['SIGHUP', 'SIGINT', 'SIGTERM'] as const) process.on(signal, pass);
       process.exitCode = await new Promise<number>((done) => {
@@ -1644,15 +1644,15 @@ async function main(c: Command) {
       return;
     }
     case 'backlog': {
-      const out = run(process.execPath, [pluginScript('watcher', 'backlog.mts'), ...c.args], { stdio: 'inherit', windowsHide: true });
+      const out = run(process.execPath, [pluginScript('packages/watcher/src/backlog.mts'), ...c.args], { stdio: 'inherit', windowsHide: true });
       if (out.stderr) console.error(out.stderr);
       process.exitCode = out.status;
       return;
     }
     case 'proposals': case 'flow': case 'run': {
       const log = c.name === 'run' && c.args[0] === 'log';
-      const script = c.name === 'flow' ? ['core', 'flows.mts'] : log ? ['watcher', 'log-tail.mts'] : ['watcher', c.name === 'run' ? 'run-show.mts' : 'proposals.mts'];
-      const out = run(process.execPath, [pluginScript(...script), ...(log ? c.args.slice(1) : c.args)], { stdio: 'inherit', windowsHide: true });
+      const script = c.name === 'flow' ? 'packages/flow/src/flows.mts' : `packages/watcher/src/${log ? 'log-tail' : c.name === 'run' ? 'run-show' : 'proposals'}.mts`;
+      const out = run(process.execPath, [pluginScript(script), ...(log ? c.args.slice(1) : c.args)], { stdio: 'inherit', windowsHide: true });
       if (out.stderr) console.error(out.stderr);
       process.exitCode = out.status;
       return;
@@ -1660,12 +1660,12 @@ async function main(c: Command) {
     case 'triggers': {
       if (c.sub === 'events') return triggerEvents(c.json);
       const args = [c.sub, ...(c.nameArg === undefined ? [] : [c.nameArg]), ...(c.json ? ['--json'] : [])];
-      const out = run(process.execPath, [pluginScript('watcher', 'triggers-cli.mts'), ...args], { stdio: 'inherit', windowsHide: true });
+      const out = run(process.execPath, [pluginScript('packages/watcher/src/triggers-cli.mts'), ...args], { stdio: 'inherit', windowsHide: true });
       process.exitCode = out.status ?? 1;
       return;
     }
     case 'triggers toggle': {
-      const script = pluginScript('watcher', 'triggers-cli.mts');
+      const script = pluginScript('packages/watcher/src/triggers-cli.mts');
       const check = run(process.execPath, [script, 'show', c.trigger, '--json']);
       if (check.status !== 0) {
         if (check.stderr) console.error(check.stderr.trimEnd());
@@ -1695,23 +1695,23 @@ async function main(c: Command) {
       return;
     }
     case 'tasks': case 'choices': case 'history': {
-      const out = run(process.execPath, [pluginScript('watcher', `${c.name}.mts`), ...c.args], { maxBuffer: 2 ** 30 });
+      const out = run(process.execPath, [pluginScript(`packages/watcher/src/${c.name}.mts`), ...c.args], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || `the watcher's ${c.name} failed`);
       return process.stdout.write(out.stdout);
     }
     case 'measures': {
-      const out = run(process.execPath, [pluginScript('monitor', 'kaizen.mts'), ...c.args], { maxBuffer: 2 ** 30 });
+      const out = run(process.execPath, [pluginScript('packages/monitor/src/kaizen.mts'), ...c.args], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the kaizen script failed');
       return c.json ? process.stdout.write(out.stdout) : printMeasures(JSON.parse(out.stdout) as Doc | Doc[], c.args.includes('--rows'));
     }
     case 'scores': {
-      const out = run(process.execPath, [pluginScript('monitor', 'score.mts'), 'report', ...c.args], { maxBuffer: 2 ** 30 });
+      const out = run(process.execPath, [pluginScript('packages/monitor/src/score.mts'), 'report', ...c.args], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the score script failed');
       return c.json ? process.stdout.write(out.stdout) : printScores(JSON.parse(out.stdout) as ScoreReport);
     }
     case 'score': {
       const args = c.unscored ? ['--unscored', ...(c.since === undefined ? [] : ['--since', c.since]), ...(c.repo === undefined ? [] : ['--repo', c.repo])] : c.targets.flatMap((t) => ['--task', t]);
-      const out = run(process.execPath, [pluginScript('monitor', 'score.mts'), ...args, ...(c.dryRun ? ['--dry-run'] : [])], { maxBuffer: 2 ** 30 });
+      const out = run(process.execPath, [pluginScript('packages/monitor/src/score.mts'), ...args, ...(c.dryRun ? ['--dry-run'] : [])], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the score script failed');
       // A judge call that failed is logged and skipped: its line goes on.
       process.stderr.write(out.stderr);
@@ -1731,7 +1731,7 @@ async function main(c: Command) {
       return;
     }
     case 'improvements': {
-      const out = run(process.execPath, [pluginScript('monitor', 'improve.mts'), 'report', ...c.args], { maxBuffer: 2 ** 30 });
+      const out = run(process.execPath, [pluginScript('packages/monitor/src/improve.mts'), 'report', ...c.args], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the improve script failed');
       return c.json ? process.stdout.write(out.stdout) : printImprovements(JSON.parse(out.stdout) as Improvements);
     }

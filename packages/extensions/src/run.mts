@@ -619,7 +619,7 @@ const capabilitySchemas = new Map<ProviderCapability, Record<string, unknown>>()
 function providerSchema(capability: ProviderCapability, subcommand: string, part: 'input' | 'output'): Record<string, unknown> | undefined {
   let defs = capabilitySchemas.get(capability);
   if (!defs) {
-    defs = (JSON.parse(readFileSync(new URL(`../providers/${capability}/extension.schema.json`, import.meta.url), 'utf8')) as { $defs: Record<string, unknown> }).$defs;
+    defs = (JSON.parse(readFileSync(new URL(`../../providers/src/${capability}/extension.schema.json`, import.meta.url), 'utf8')) as { $defs: Record<string, unknown> }).$defs;
     capabilitySchemas.set(capability, defs);
   }
   const schema = own(defs, `${subcommand}.${part}`);

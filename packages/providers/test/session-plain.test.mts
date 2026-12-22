@@ -183,7 +183,7 @@ test('plain provider: start runs the agent\'s CLI in the permission mode, model 
   // OpenCode's global config, which loads this plugin folder.
   const openDir = join(root, 'opencode');
   mkdirSync(openDir);
-  writeFileSync(join(openDir, 'opencode.json'), JSON.stringify({ plugins: [fileURLToPath(new URL('..', import.meta.url))] }));
+  writeFileSync(join(openDir, 'opencode.json'), JSON.stringify({ plugins: [fileURLToPath(new URL('../../../plugins/cedarloom/', import.meta.url))] }));
   const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME, OPENCODE_CONFIG_DIR: openDir };
   const provider = (...args) => {
     const r = spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' });

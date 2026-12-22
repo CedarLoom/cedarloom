@@ -106,7 +106,7 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
     sensitiveFiles(['src/a.ts', '.github/workflows/ci.yml', 'pkg/AGENTS.md', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'], ['infra'], []),
     ['.github/workflows/ci.yml', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'],
   );
-  assert.deepEqual(sensitiveFiles(['plugins/cedarloom/hooks/guard/gate.mts', 'src/hooks/guard/x.ts', 'packages/shared/src/order.mts'], ['packages/guard/src'], []), ['plugins/cedarloom/hooks/guard/gate.mts']);
+  assert.deepEqual(sensitiveFiles(['packages/guard/src/gate.mts', 'src/packages/guard/src/x.ts', 'packages/shared/src/order.mts'], ['packages/guard/src'], []), ['packages/guard/src/gate.mts']);
 });
 
 test('watch: merge gate no checks: a clean pull request whose head has no checks merges, and a blocked one gets the follow-up for its review bot thread', () => {

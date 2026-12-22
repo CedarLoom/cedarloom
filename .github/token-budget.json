@@ -8,7 +8,7 @@
     ".claude/commands/**/*.md",
     "plugins/*/skills/**/*.md",
     "plugins/*/instructions/**/*.md",
-    "plugins/*/providers/agent/*-notes.md",
+    "packages/hosts/src/agent/*-notes.md",
     "docs/agents/**/*.md"
   ],
   "budget": {

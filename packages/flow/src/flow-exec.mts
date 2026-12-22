@@ -5,6 +5,7 @@
 import { lstatSync, mkdtempSync, readlinkSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, parse, sep } from 'node:path';
+import type { TerminalOutcome } from '@cedarloom/contracts/trigger-events';
 import {
   BRANCH_SUCCESS_OUTCOMES,
   effectiveGateFor,
@@ -27,7 +28,6 @@ import {
   type ParallelFlowStep,
   type ScriptFlowStep,
   type StepRole,
-  type TerminalOutcome,
   type TransitionOutcome,
   type ValidateFlowOptions,
   type WriteAccess,

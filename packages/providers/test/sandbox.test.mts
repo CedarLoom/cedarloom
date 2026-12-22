@@ -24,7 +24,7 @@ const stagedKey = (path, key) => {
 };
 
 const PLAIN = fileURLToPath(new URL('../src/session/plain.mts', import.meta.url));
-const PLUGIN = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
+const PLUGIN = realpathSync(fileURLToPath(new URL('../../../plugins/cedarloom/', import.meta.url)));
 const { runEnv } = await import('../src/session/plain.mts');
 const { srt, srtSettings, configFiles } = await import('../src/sandbox/srt.mts');
 const { docker, podman } = await import('../src/sandbox/container.mts');
@@ -1311,7 +1311,7 @@ mkdir -p .git/objects/$D && printf 'blob 5\\0evil\\n' | /usr/bin/perl -MCompress
     // Provide a stub cedarloom-skills plugin beside PLUGIN so Claude Code satisfies cedarloom's cross-marketplace dependency inside the isolated sandbox home.
     const skillsStub = join(root, 'cedarloom-skills-stub');
     mkdirSync(join(skillsStub, '.claude-plugin'), { recursive: true });
-    writeFileSync(join(skillsStub, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'cedarloom-skills', version: JSON.parse(readFileSync(join(PLUGIN, 'core', 'skills-version.json'), 'utf8')).version, description: 'sandbox test stub' }));
+    writeFileSync(join(skillsStub, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'cedarloom-skills', version: JSON.parse(readFileSync(join(PLUGIN, 'skills-version.json'), 'utf8')).version, description: 'sandbox test stub' }));
     // The test token: its model call fails, after the init event.
     const c = srt.wrap({ file: claude, args: ['-p', '--output-format', 'stream-json', '--verbose', '--max-turns', '1', 'Reply OK.'], env: { PATH: `${SYSTEM}:/opt/homebrew/bin:/usr/local/bin` } }, { ...job, plugins: [...job.plugins, skillsStub], port: proxy.port }, WRAP_TOKENS);
     const r = spawnSync(c.file, c.args, { cwd: worktree, env: c.env, encoding: 'utf8', timeout: 120_000 });
@@ -1721,7 +1721,7 @@ printf '{"type":"thread.started","thread_id":"0199a213-81c0-7800-8aa1-bbab2a035a
   const exec = calls.find(([what, verb, , user]) => what === 'podman' && verb === 'exec' && user === 'dev');
   assert.ok(exec.includes('CODEX_API_KEY'), JSON.stringify(exec));
   const [, override] = calls.find(([what]) => what === 'override');
-  const plugin = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
+  const plugin = realpathSync(fileURLToPath(new URL('../../../plugins/cedarloom/', import.meta.url)));
   assert.ok(override.mounts.includes(`type=bind,source=${plugin},target=${codexHome}/plugins/cache/cedarloom/cedarloom/local,readonly`), JSON.stringify(override.mounts));
   assert.ok(override.mounts.includes(`type=bind,source=${join(dir, 'codex.toml')},target=${codexHome}/config.toml,readonly`), JSON.stringify(override.mounts));
   assert.equal(readFileSync(join(dir, 'codex.toml'), 'utf8'), '[plugins."cedarloom@cedarloom"]\nenabled = true\n');
@@ -1770,7 +1770,7 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > 
   // An agent without a key of its own, OpenCode, is refused before any credential is read.
   writeFileSync(join(bin, 'opencode'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   mkdirSync(join(configHome, 'opencode'), { recursive: true });
-  writeFileSync(join(configHome, 'opencode', 'opencode.json'), JSON.stringify({ plugins: [fileURLToPath(new URL('..', import.meta.url))] }));
+  writeFileSync(join(configHome, 'opencode', 'opencode.json'), JSON.stringify({ plugins: [fileURLToPath(new URL('../../../plugins/cedarloom/', import.meta.url))] }));
   const openCode = plain(['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--agent', 'opencode', '--permission-mode', 'auto', '--sandbox', 'podman']);
   assert.equal(openCode.status, 3, openCode.stderr);
   assert.match(openCode.stderr, /^refused start: podman: runs no opencode worker/);
@@ -1798,7 +1798,7 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > 
   const exec = calls.find(([what, verb, , user]) => what === 'podman' && verb === 'exec' && user === 'dev');
   assert.ok(exec.includes('GEMINI_API_KEY'), JSON.stringify(exec));
   const [, override] = calls.find(([what]) => what === 'override');
-  const plugin = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
+  const plugin = realpathSync(fileURLToPath(new URL('../../../plugins/cedarloom/', import.meta.url)));
   assert.ok(override.mounts.includes(`type=bind,source=${plugin},target=${join(dir, 'home')}/.gemini/config/plugins/cedarloom,readonly`), JSON.stringify(override.mounts));
   // Its mount point in the home is the host user's, made before the container: an engine would make it as root.
   assert.ok(lstatSync(join(dir, 'home', '.gemini', 'config', 'plugins', 'cedarloom')).isDirectory());

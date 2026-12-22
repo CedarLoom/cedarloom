@@ -81,7 +81,7 @@ if (isMain(import.meta.url)) {
   /** @type {[string, string, (page: string) => string][]} */
   const files = [
     ['docs/skills.md', 'the skill front matter', (page) => update(page, sources())],
-    ['site/static/schema/cedarloom.json', 'packages/config/src/cedarloom.schema.json', () => readFileSync(`${root}/plugins/cedarloom/core/cedarloom.schema.json`, 'utf8')],
+    ['site/static/schema/cedarloom.json', 'packages/config/src/cedarloom.schema.json', () => readFileSync(`${root}/packages/config/src/cedarloom.schema.json`, 'utf8')],
   ];
   const { values } = parseArgs({ options: { check: { type: 'boolean' } } });
   for (const [name, source, expected] of files) {

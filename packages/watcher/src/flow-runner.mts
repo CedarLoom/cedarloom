@@ -19,7 +19,7 @@ import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdt
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { fingerprintOf } from '@cedarloom/flow/fingerprint';
-import { fileURLToPath } from 'node:url';
+import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { promisify } from 'node:util';
 import { buildFor, candidatesAt, configFacts, type DecisionTarget, gitEnv, LABELS, modelFloors, type OwnerPaths, Refused, resolveConfig } from '@cedarloom/config/config';
 import { changedDecisionRecord, DECISION_CHANGE_QUESTION, DECISION_FILE, DECISION_RECORD_KIND, decisionBriefLines, decisionHeaderLines, decisionPath, decisionSlug, type DecisionGroup, type DecisionRecord, type DecisionStart, extractIssueNumbers, findGroupDecisionInGit, isApprovedDecisionAnswer, listDecisionFilesAt, needsDecisionAsk, nextDecisionNumber, parseRecordIssues, readDecisionBlobAt, recordMatchesGroup, renderDecisionRecord, titleFromBody } from '@cedarloom/flow/decisions';
@@ -71,7 +71,6 @@ import { sameRepo } from '@cedarloom/shared/repository';
 const { excludeIn, sandboxOrigin, clearRun, excluded: EXCLUDED, pullRequestFields: PR_FIELDS, flowDraft: FLOW_DRAFT } = workerTools;
 
 // The plugin's folder, which a static script's path is relative to.
-const PLUGIN = fileURLToPath(new URL('..', import.meta.url));
 // The longest a script step runs.
 const SCRIPT_MS = 5 * 60_000;
 const ISSUE_BODY = 'issue-body';
@@ -1066,7 +1065,7 @@ async function execStaticScript(
   own: boolean,
 ): Promise<{ status: number | null; said: string; printed: string | null }> {
   try {
-    const child = run(process.execPath, [join(PLUGIN, desc.scriptPath), ...desc.fixedArgs, ...(step.args ?? []), ...scriptArgs], { cwd: tree, env: { ...gitEnv(), ...(own ? { GIT_ALLOW_PROTOCOL: 'https' } : {}) }, encoding: 'utf8', timeout: SCRIPT_MS, killSignal: 'SIGKILL', maxBuffer: 1 << 20, windowsHide: true });
+    const child = run(process.execPath, [desc.scriptPath, ...desc.fixedArgs, ...(step.args ?? []), ...scriptArgs], { cwd: tree, env: { ...gitEnv(), ...(own ? { GIT_ALLOW_PROTOCOL: 'https' } : {}) }, encoding: 'utf8', timeout: SCRIPT_MS, killSignal: 'SIGKILL', maxBuffer: 1 << 20, windowsHide: true });
     child.child.stdin?.end();
     return { status: 0, said: '', printed: (await child).stdout };
   } catch (e) {

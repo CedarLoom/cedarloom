@@ -11,6 +11,7 @@ import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync,
 import { devNull, homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { parseArgs } from 'node:util';
 import { executable, hookFreeGit } from '@cedarloom/shared/git';
 import { requireProgram, running, startTime } from '@cedarloom/shared/lock';
@@ -561,9 +562,6 @@ function refuseHooksOff(worker: Worker, box = 'none') {
   try { agent(worker.agent).refuseHooksOff?.(); } catch (e) { throw refusal(`refused start: ${(e as Error).message}, then restart the watcher`); }
 }
 
-// This plugin's folder, which a sandboxed or cswap-isolated worker's CLI loads with --plugin-dir.
-const PLUGIN = fileURLToPath(new URL('../../', import.meta.url));
-
 // A sandboxed worker's credentials: its tokens and signing key, held in memory only, and gh with the owner's git identity. Read with
 // them from the user config: the hosts its sandboxDomains adds, the network its sandboxNetwork names, and the real folders a worker
 // writes (workerFolders). app: what run renews a GitHub App's token with, for a workers.tokens.github of the app form.
@@ -973,7 +971,7 @@ export const runEnv = (k: string) => RUN_VARS.test(k) || ENGINE_VARS.has(k) || P
 function refuseOldClaude(cli: string, worker: Worker, dir: string, ms = 20_000) {
   if (worker.agent !== 'claude') return;
   const version = (text: string) => /(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1).map(Number);
-  const release = JSON.parse(readFileSync(new URL('../../../../plugins/cedarloom/release.json', import.meta.url), 'utf8')) as { claudeCode?: unknown };
+  const release = JSON.parse(readFileSync(join(PLUGIN, 'release.json'), 'utf8')) as { claudeCode?: unknown };
   const min = version(String(release.claudeCode ?? ''));
   if (!min) throw new Error('the plugin\'s release.json names no Claude Code minimum in claudeCode');
   const probe = spawnSync(cli, ['--version'], { cwd: dir, env: workerEnv(), encoding: 'utf8', timeout: ms, killSignal: 'SIGKILL', windowsHide: true });

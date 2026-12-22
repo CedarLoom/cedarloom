@@ -240,7 +240,7 @@ test('watcher cleanup: ended job frees disk: the plain provider salvages a workt
   const before = files.map((f) => readFileSync(join(worktree, f)));
 
   const folder = join(state, 'cedarloom', 'salvage', id);
-  const run = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, '..', 'providers', 'session', 'plain.mts'), 'cleanup', id, ...args], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
+  const run = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, '../../providers/src/session/plain.mts'), 'cleanup', id, ...args], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
   // The dry run writes no object to the repository: its salvage checks only read.
   const objects = () => gitAt(clone)('count-objects').toString();
   const stored = objects();
@@ -358,7 +358,7 @@ test('watcher cleanup: an unlisted job folder goes through the provider once day
   const dirty = folder('00000000-0000-4000-8000-000000000002', 8, true);
   const young = folder('00000000-0000-4000-8000-000000000003', 6);
   const listed = folder('00000000-0000-4000-8000-000000000004', 8);
-  const remove = (id) => JSON.parse(spawnSync(process.execPath, [join(import.meta.dirname, '..', 'providers', 'session', 'plain.mts'), 'cleanup', id], { env: { ...process.env, XDG_STATE_HOME: join(root, 'state') }, encoding: 'utf8' }).stdout);
+  const remove = (id) => JSON.parse(spawnSync(process.execPath, [join(import.meta.dirname, '../../providers/src/session/plain.mts'), 'cleanup', id], { env: { ...process.env, XDG_STATE_HOME: join(root, 'state') }, encoding: 'utf8' }).stdout);
   const result = cleanUnlisted(jobs, new Set([listed]), now, 7, remove);
   assert.deepEqual(result.removed, [clean]);
   assert.deepEqual(result.kept.map((k) => k.job), [dirty]);

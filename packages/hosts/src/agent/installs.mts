@@ -3,14 +3,12 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { claude } from '../claude.mts';
 import { codex } from '../codex.mts';
 import { PLUGIN_ID } from '../host.mts';
 import { type Agent, HOSTS } from '../registry.mts';
 
-// This plugin's folder: the source tree, which serves every host, or one host's bundle.
-const PLUGIN = fileURLToPath(new URL('../../', import.meta.url));
 /** Whether folder holds the plugin of agent's host. */
 export const servesHost = (folder: string, agent: Agent) => existsSync(join(folder, HOSTS[agent].hookFile));
 
@@ -48,7 +46,7 @@ export function agyInstall(env: NodeJS.ProcessEnv): { path?: string; enabled: bo
 }
 
 // A plugin folder's version (release.json), or undefined.
-const versionIn = (folder: string) => { try { return (JSON.parse(readFileSync(join(folder, 'core', 'release.json'), 'utf8')) as { version?: unknown }).version; } catch { return undefined; } };
+const versionIn = (folder: string) => { try { return (JSON.parse(readFileSync(join(folder, 'release.json'), 'utf8')) as { version?: unknown }).version; } catch { return undefined; } };
 
 /** The plugin folder a worker of agent loads: this one where it serves that host, else that host's install of the plugin at this
  * plugin's version, as the watcher writes the worker's settings and reads its result by this version, else null.

@@ -2,7 +2,8 @@
 // fails the ready spec (readyComments); and its shape issues (pollShape), each started as a flow run.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { CHAIN_GO_ON, FlowValidationError, issueRisk, type TerminalOutcome } from '@cedarloom/config/flow';
+import { CHAIN_GO_ON, FlowValidationError, issueRisk } from '@cedarloom/config/flow';
+import type { TerminalOutcome } from '@cedarloom/contracts/trigger-events';
 import { RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { groupBatches, sizeOfAll, type Planned } from './batch.mts';
 import { handGroups, recordPlan, settleHand } from './batch-command.mts';

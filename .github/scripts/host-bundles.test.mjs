@@ -26,7 +26,7 @@ test('each host bundle holds its own manifest, hooks and agents and none of anot
     assert.ok(!files.some((f) => f.endsWith('.mts') || f.endsWith('.map') || f.startsWith('test/')), host);
     assert.ok(['LICENSE', 'THIRD_PARTY_LICENSES.md', 'README.md'].every((f) => files.includes(f)), host);
   }
-  assert.ok(existsSync(join(out, 'sourcemaps/claude-code/core/config.mjs.map')));
+  assert.ok(existsSync(join(out, 'sourcemaps/claude-code/hooks/config.mjs.map')));
   assert.ok(existsSync(join(out, 'sourcemaps/claude-code/node_modules/@cedarloom/hosts/src/registry.mjs.map')));
   // Each host's marketplace file names its own bundle, under the plugin's one name.
   const source = (path) => JSON.parse(readFileSync(join(out, path), 'utf8')).plugins.map((p) => [p.name, p.source.path ?? p.source]);

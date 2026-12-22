@@ -1,15 +1,23 @@
-import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-// A copy of the plugin folder gets the bundled packages where an installed plugin has them, in its node_modules: the root package.json's dependencies, the workspace package from packages/.
-export function linkBundled(plugin) {
-  mkdirSync(join(plugin, 'node_modules/@cedarloom'), { recursive: true });
-  symlinkSync(dirname(dirname(createRequire(import.meta.url).resolve('@cedarloom/hosts/host'))), join(plugin, 'node_modules/@cedarloom/hosts'));
-  for (const name of ['ajv', 'yaml']) {
-    symlinkSync(dirname(createRequire(import.meta.url).resolve(`${name}/package.json`)), join(plugin, 'node_modules', name));
-  }
+const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+// The packages root's node_modules holds for a copy of the plugin: those of root's own packages/, and the npm packages the plugin imports.
+export function linkPackages(root) {
+  const modules = join(root, 'node_modules');
+  mkdirSync(join(modules, '@cedarloom'), { recursive: true });
+  for (const name of readdirSync(join(root, 'packages'))) symlinkSync(join(root, 'packages', name), join(modules, '@cedarloom', name));
+  for (const name of ['ajv', 'yaml']) symlinkSync(dirname(createRequire(import.meta.url).resolve(`${name}/package.json`)), join(modules, name));
+}
+// A checkout in the new folder root with copies of the plugin and its packages, without their tests, so its scripts run the copies: a
+// linked package would find this checkout's plugin. Returns the plugin's folder.
+export function copyPlugin(root) {
+  for (const folder of ['plugins/cedarloom', 'packages']) cpSync(join(ROOT, folder), join(root, folder), { recursive: true, filter: (path) => !['node_modules', 'test', 'evals'].includes(basename(path)) });
+  linkPackages(root);
+  return join(root, 'plugins', 'cedarloom');
 }
 
 let staged;

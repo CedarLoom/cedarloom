@@ -6,6 +6,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } fro
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { startTime } from '@cedarloom/shared/lock';
 import { type AccountProviderName } from '@cedarloom/contracts/accounts';
 import { type Agent } from '@cedarloom/hosts/registry';
@@ -90,7 +91,7 @@ export type Config = { files: { user?: string }; agents: Agent[]; grades: Grades
 export const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => sameRepo(r, repo));
 export const HOUR = 60 * 60_000;
 // The worker brief a build worker's brief fills (ready.mts workerBrief).
-export const WORKER = fileURLToPath(new URL('../../../plugins/cedarloom/instructions/worker.md', import.meta.url));
+export const WORKER = join(PLUGIN, 'instructions/worker.md');
 // The config loader, run as a command for each read.
 const LOADER = fileURLToPath(new URL('../../config/src/config.mts', import.meta.url));
 export const MISHAP = fileURLToPath(new URL('../../monitor/src/mishap.mts', import.meta.url));
@@ -574,7 +575,7 @@ export function defaultBranch(ref: { name: string } | null | undefined): string 
 // The lines logged for committed keys this plugin version ignores: once per repository and keys in a watcher process, which runs one
 // plugin version (`cedarloom update` restarts it).
 const ignoredLogged = new Set<string>();
-export const VERSION = (JSON.parse(readFileSync(fileURLToPath(new URL('../../../plugins/cedarloom/release.json', import.meta.url)), 'utf8')) as { version: string }).version;
+export const VERSION = (JSON.parse(readFileSync(join(PLUGIN, 'release.json'), 'utf8')) as { version: string }).version;
 // The built-in level repo's row of action reaches (packages/config/src/config.mts levelFor) by the config its default branch holds; always when that
 // config cannot be read.
 export function askOf(repo: string, action: Action): NeedsHuman {

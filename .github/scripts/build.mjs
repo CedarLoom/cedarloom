@@ -187,7 +187,7 @@ export function bundleProblems(dir, host) {
     } else {
       const skill = path.match(/^skills\/[^/]+/)?.[0];
       if (skill) for (const [, ref] of text.matchAll(SKILL_PATH)) if (missing(join(dir, skill, ref))) problems.push(`${path}: names ${ref} in ${skill}, which the bundle lacks`);
-      if (!path.startsWith('providers/agent/')) {
+      if (!path.startsWith(`${PACKAGES}/hosts/src/agent/`)) {
         // A ./ path in a package's exports map starts at the package's folder.
         const home = path.match(/^node_modules\/@[^/]+\/[^/]+/)?.[0] ?? '';
         for (const m of text.matchAll(ROOT_PATH)) { const ref = m[1] ?? m[2]; if (missing(join(dir, m[1] ? '' : home, ref))) problems.push(`${path}: names ${ref}, which the bundle lacks`); }

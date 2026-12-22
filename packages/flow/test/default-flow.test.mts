@@ -9,7 +9,7 @@ import { executeFlow } from '../src/flow-exec.mts';
 import { resolveConfig } from '@cedarloom/config/config';
 
 const TERMINALS = ['merged', 'stopped', 'failed', 'escalated'];
-const FLOWS = new URL('../skills/workflow/assets/flows/', import.meta.url);
+const FLOWS = new URL('../../../plugins/cedarloom/skills/workflow/assets/flows/', import.meta.url);
 const builtin = (name) => validateFlowTemplate(JSON.parse(readFileSync(new URL(`${name}.flow.json`, FLOWS), 'utf8')), { layer: 'builtin' });
 const BUILD = builtin('build');
 

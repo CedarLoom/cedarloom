@@ -6,7 +6,6 @@
 // (labels: the repository's labels; branches: branch names; logins: account names; names: workflow names; query: one search in the
 // provider's own language, so the list holds one entry); options, the closed set of names it takes, where there is one. A list holds 1
 // to 50 different names.
-import { TERMINAL_OUTCOMES } from '@cedarloom/config/flow';
 export type FilterKey = 'labels' | 'branches' | 'authors' | 'assignees' | 'reviewers' | 'states' | 'statuses' | 'workflows' | 'conclusions' | 'query' | 'templates' | 'outcomes';
 export type FilterField = { key: FilterKey; required: boolean; values: 'labels' | 'branches' | 'logins' | 'names' | 'query'; options?: readonly string[] };
 // capability: the provider capability that reports the event; clock, the watcher's own clock (schedule, which takes `at`); watcher, the
@@ -20,6 +19,9 @@ export type EventDeclaration = {
   filter: readonly FilterField[];
 };
 
+// How a flow run ends.
+export const TERMINAL_OUTCOMES = ['done', 'merged', 'stopped', 'failed', 'escalated', 'proposals-only', 'refine'] as const;
+export type TerminalOutcome = (typeof TERMINAL_OUTCOMES)[number];
 // The outcomes a run.ended trigger fires on: each but stopped, so a run stopped (cedarloom cancel, a stop step) ends its chain.
 export const CHAINED_OUTCOMES = TERMINAL_OUTCOMES.filter((o) => o !== 'stopped');
 const LABELS: FilterField = { key: 'labels', required: false, values: 'labels' };

@@ -41,7 +41,6 @@ import {
 // FLOW with the gates of some risk classes changed, as a user config may set them.
 const floorWith = (gates) => ({ ...FLOW, gates: Object.fromEntries(Object.entries(FLOW.gates).map(([risk, gate]) => [risk, { ...gate, ...gates[risk] }])) });
 
-const PLUGIN_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SCHEMA_FILE = fileURLToPath(new URL('../src/flow-template.schema.json', import.meta.url));
 
 function makeDir(t) {
@@ -105,7 +104,7 @@ test('flow: flow-template.schema.json targets real plugin scripts and validates 
   const schema = JSON.parse(readFileSync(SCHEMA_FILE, 'utf8'));
   for (const id of STATIC_SCRIPT_IDS) {
     const desc = resolveStaticScript(id);
-    const target = join(PLUGIN_ROOT, desc.scriptPath);
+    const target = desc.scriptPath;
     const fd = openSync(target, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
     try {
       assert.equal(fstatSync(fd).isFile(), true);

@@ -22,7 +22,7 @@ import { SPEC } from '../../shared/test/spec.mts';
 const RUN = fileURLToPath(new URL('../src/accounts/run.mts', import.meta.url));
 const PLAIN = fileURLToPath(new URL('../src/session/plain.mts', import.meta.url));
 const TERMINAL = fileURLToPath(new URL('../src/session/terminal.mts', import.meta.url));
-const PLUGIN_ROOT = fileURLToPath(new URL('../', import.meta.url));
+const PLUGIN_ROOT = fileURLToPath(new URL('../../../plugins/cedarloom/', import.meta.url));
 
 function makeBin(root) {
   const bin = join(root, 'bin');

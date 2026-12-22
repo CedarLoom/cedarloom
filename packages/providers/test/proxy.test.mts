@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { startProxy } from '../src/sandbox/proxy.mts';
 
 const PLAIN = fileURLToPath(new URL('../src/session/plain.mts', import.meta.url));
-const PLUGIN = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
+const PLUGIN = realpathSync(fileURLToPath(new URL('../../../plugins/cedarloom/', import.meta.url)));
 // Nothing refused, and a host with no interfaces: the test's own servers listen on loopback.
 const OPEN = new BlockList();
 const NO_INTERFACES = () => ({});

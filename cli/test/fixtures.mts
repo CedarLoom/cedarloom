@@ -29,16 +29,18 @@ export function setup(user) {
 
 // Points setup's install at a plugin folder whose packages/providers/src/call.mts answers each repository and issue provider call by
 // answer(capability, operation, repo, args, data), data from host.json: a value, an Error as the call's error, undefined as one not
-// faked. It logs each call to calls.log; the rest of the folder links to this repository's plugin. host(data) writes host.json,
+// faked. It logs each call to calls.log; the rest of the checkout links to this one. host(data) writes host.json,
 // calls() reads the log.
 export function fakeHost(home, answer, data = {}) {
-  const plugin = join(home, 'plugin');
-  const own = join(PLUGINS, 'cedarloom');
-  mkdirSync(join(plugin, 'providers'), { recursive: true });
-  for (const entry of readdirSync(own)) if (entry !== 'providers') symlinkSync(join(own, entry), join(plugin, entry));
-  for (const entry of readdirSync(join(own, 'providers'))) if (entry !== 'call.mts') symlinkSync(join(own, 'providers', entry), join(plugin, 'providers', entry));
+  const plugin = join(home, 'host', 'plugins', 'cedarloom');
+  const own = fileURLToPath(new URL('../../packages/', import.meta.url)), packages = join(home, 'host', 'packages');
+  mkdirSync(join(home, 'host', 'plugins'), { recursive: true });
+  symlinkSync(join(PLUGINS, 'cedarloom'), plugin);
+  mkdirSync(join(packages, 'providers', 'src'), { recursive: true });
+  for (const entry of readdirSync(own)) if (entry !== 'providers') symlinkSync(join(own, entry), join(packages, entry));
+  for (const entry of readdirSync(join(own, 'providers', 'src'))) if (entry !== 'call.mts') symlinkSync(join(own, 'providers', 'src', entry), join(packages, 'providers', 'src', entry));
   const file = join(home, 'host.json'), log = join(home, 'calls.log');
-  writeFileSync(join(plugin, 'providers', 'call.mts'), `import { appendFileSync, readFileSync } from 'node:fs';
+  writeFileSync(join(packages, 'providers', 'src', 'call.mts'), `import { appendFileSync, readFileSync } from 'node:fs';
 const [capability, operation] = process.argv.slice(2);
 const data = JSON.parse(readFileSync(${JSON.stringify(file)}, 'utf8'));
 const answer = ${answer.toString()};
