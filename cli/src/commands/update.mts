@@ -132,8 +132,9 @@ async function updateSteps(step: Step) {
   }
   let claudeDriftedFile: string | undefined;
   mkdirSync(stateFolder(), { recursive: true });
-  writeFileSync(unfinished, installed.join('\n'));
-  const failed: PluginAgent[] = [];
+  // A stopped host this run does not move stays named.
+  const failed = all.filter((h) => stopped.includes(h) && !bins.has(h));
+  writeFileSync(unfinished, [...installed, ...failed].join('\n'));
   for (const [host, bin] of bins) {
     try {
       Object.assign(step, { at: `updating the plugin in ${PLUGIN_AGENTS[host].name}`, next: 'cedarloom doctor' });
