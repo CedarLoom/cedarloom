@@ -1,0 +1,4 @@
+{
+  "extends": "../../../tsconfig.json",
+  "include": ["question-read.test.mts", "registry.test.mts", "tracker-http.test.mts", "trigger-events.test.mts"]
+}

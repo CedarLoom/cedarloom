@@ -8,13 +8,13 @@ import { status } from '@cedarloom/contracts/names';
 import { gitlabIssues } from '../src/issues.mts';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/gitlab', import.meta.url));
-const load = (name) => {
+const load = (name: string) => {
   const f = JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), 'utf8'));
   return JSON.stringify({ status: f.status, headers: f.headers ?? {}, body: typeof f.body === 'string' ? f.body : JSON.stringify(f.body) });
 };
 
-const withEnv = (vars, fn) => {
-  const prev = {};
+const withEnv = <T,>(vars: Record<string, string | undefined>, fn: () => T): T => {
+  const prev: Record<string, string | undefined> = {};
   for (const [k, v] of Object.entries(vars)) {
     prev[k] = process.env[k];
     if (v === undefined) delete process.env[k];
@@ -28,18 +28,21 @@ const withEnv = (vars, fn) => {
   }
 };
 
-const graphqlReply = (issue) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ data: { project: { issue } } }) });
+const graphqlReply = (issue: unknown) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ data: { project: { issue } } }) });
 const unedited = graphqlReply({ lastEditedAt: null, lastEditedBy: null });
 
-const replay = (steps) => {
-  const calls = [];
+const sentBy = (args: string[], input?: string) => {
+  const parsed = input ? JSON.parse(input) : {};
+  return { method: args[0]!, url: args[1]!, headers: parsed.headers ?? {}, body: parsed.body ? JSON.parse(parsed.body) : undefined };
+};
+const replay = (steps: string[]) => {
+  const calls: ReturnType<typeof sentBy>[] = [];
   let i = 0;
-  const run = (args, input) => {
-    const parsed = input ? JSON.parse(input) : {};
-    calls.push({ method: args[0], url: args[1], headers: parsed.headers ?? {}, body: parsed.body ? JSON.parse(parsed.body) : undefined });
+  const run = (args: string[], input?: string) => {
+    calls.push(sentBy(args, input));
     const next = steps[i++];
     assert.ok(next, `unexpected call #${i}: ${args.join(' ')}`);
-    return typeof next === 'string' && !next.startsWith('{') ? load(next) : next;
+    return next.startsWith('{') ? next : load(next);
   };
   return { run, calls };
 };
@@ -57,11 +60,11 @@ test('gitlab registry and reads', () => withEnv(
     const { run, calls } = replay(['list', 'list', updatedMrs, 'issue', 'issue', unedited, 'issue', 'closed-by', 'not-found', 'issue', 'closed-by', 'not-found', 'issue', 'label-events', 'not-found', 'issue', 'notes']);
     const p = hosted({ repository: 'github', issues: 'gitlab' }, { issues: run }).issues;
     const listed = p.list('example/project', { state: 'open', label: 'bug', search: 'in:title "login" author:@me', limit: 20 });
-    assert.match(calls[0].url, /^https:\/\/gitlab\.example\.com\/api\/v4\/projects\/example%2Fproject\/issues\?/);
-    assert.match(calls[0].url, /search=login/);
-    assert.match(calls[0].url, /in=title/);
-    assert.match(calls[0].url, /scope=created_by_me/);
-    assert.equal(calls[0].headers['PRIVATE-TOKEN'], 'glpat-test');
+    assert.match(calls[0]!.url, /^https:\/\/gitlab\.example\.com\/api\/v4\/projects\/example%2Fproject\/issues\?/);
+    assert.match(calls[0]!.url, /search=login/);
+    assert.match(calls[0]!.url, /in=title/);
+    assert.match(calls[0]!.url, /scope=created_by_me/);
+    assert.equal(calls[0]!.headers['PRIVATE-TOKEN'], 'glpat-test');
     assert.deepEqual(listed[0], {
       number: 1,
       title: 'Bug fix in login page',
@@ -143,25 +146,25 @@ test('gitlab writes, quick actions, events and blockers', () => withEnv(
     const p = gitlabIssues(run);
     assert.equal(p.create('example/project', 'New issue', ['bug'], 'Body'), 'https://gitlab.example.com/example/project/-/issues/1');
     p.edit('example/project', 1, { title: 'Edited', body: 'Updated', addLabels: ['a'], removeLabels: ['b'], milestone: 'v1.0' });
-    assert.deepEqual(calls[2].body, { title: 'Edited', description: 'Updated', add_labels: 'a', remove_labels: 'b', milestone_id: 12 });
+    assert.deepEqual(calls[2]!.body, { title: 'Edited', description: 'Updated', add_labels: 'a', remove_labels: 'b', milestone_id: 12 });
     assert.equal(p.canCloseAsDuplicate(), true);
     p.close('example/project', 1, { duplicateOf: 2, comment: 'Closing as duplicate' });
-    assert.deepEqual(calls[4].body, { body: '/duplicate #2' });
+    assert.deepEqual(calls[4]!.body, { body: '/duplicate #2' });
     p.close('example/project', 1, { reason: 'completed' });
-    assert.deepEqual(calls[5].body, { state_event: 'close' });
+    assert.deepEqual(calls[5]!.body, { state_event: 'close' });
     p.reopen('example/project', 1);
-    assert.deepEqual(calls[6].body, { state_event: 'reopen' });
+    assert.deepEqual(calls[6]!.body, { state_event: 'reopen' });
     p.addLabel('example/project', 1, 'cl:ready');
     p.removeLabel('example/project', 1, 'bug');
     assert.throws(() => p.removeLabel('example/project', 1, 'missing'), /HTTP 404/);
     p.createLabel('example/project', { name: 'bug', description: 'Bug', color: 'd9534f' });
     p.createLabel('example/project', { name: 'bug', description: 'Updated', color: '#d9534f' }, true);
-    assert.equal(calls[13].method, 'PUT');
+    assert.equal(calls[13]!.method, 'PUT');
     const c1 = p.comments('example/project', 1, true);
     const c2 = p.comments('example/project', 1, true);
     assert.deepEqual(c1, [{ author: 'pipin', association: 'NONE', editors: [], body: 'Text of the comment', at: '2013-10-02T09:22:45Z', url: 'https://gitlab.example.com/example/project/-/issues/1#note_305' }]);
     assert.deepEqual(c2, c1);
-    assert.equal(calls[15].headers['If-None-Match'], '"gl-notes-1"');
+    assert.equal(calls[15]!.headers['If-None-Match'], '"gl-notes-1"');
     assert.equal(p.comment('example/project', 1, 'Hi'), 'https://gitlab.example.com/example/project/-/issues/1#note_306');
     const expectedEvents = [
       { event: 'labeled', label: 'a1', actor: 'root', at: '2018-08-20T13:38:20.077Z' },
@@ -175,10 +178,10 @@ test('gitlab writes, quick actions, events and blockers', () => withEnv(
     assert.deepEqual(p.timeline('example/project', 1), expectedEvents);
     assert.deepEqual(p.blockers('example/project', 1, false), [{ repo: 'example/project', number: 14, state: 'OPEN' }]);
     p.addBlocker('example/project', 1, '4:14');
-    assert.deepEqual(calls[24].body, { target_project_id: '4', target_issue_iid: '14', link_type: 'is_blocked_by' });
+    assert.deepEqual(calls[24]!.body, { target_project_id: '4', target_issue_iid: '14', link_type: 'is_blocked_by' });
     p.removeBlocker('example/project', 1, '4:14');
-    assert.equal(calls[26].method, 'DELETE');
-    assert.match(calls[26].url, /\/issues\/1\/links\/1$/);
+    assert.equal(calls[26]!.method, 'DELETE');
+    assert.match(calls[26]!.url, /\/issues\/1\/links\/1$/);
     // Reject cross-origin Link: rel="next" headers so tokens never leave the configured GitLab host.
     const badLink = replay([JSON.stringify({ status: 200, headers: { link: '<https://evil.example/api/v4/issues?page=2>; rel="next"' }, body: '[]' })]);
     assert.throws(() => gitlabIssues(badLink.run).list('example/project', { state: 'open', limit: 20 }), /origin mismatch/);
@@ -221,9 +224,9 @@ test('gitlab inventory and solved', () => withEnv(
     assert.equal(inv.complete, true);
     assert.deepEqual(inv.failures, []);
     assert.equal(inv.issues.length, 1);
-    assert.equal(inv.issues[0].number, 1);
-    assert.equal(inv.issues[0].comments.totalCount, 1);
-    assert.equal(inv.issues[0].closedByPullRequestsReferences.nodes.length, 2);
+    assert.equal(inv.issues[0]!['number'], 1);
+    assert.equal((inv.issues[0]!['comments'] as { totalCount: number }).totalCount, 1);
+    assert.equal((inv.issues[0]!['closedByPullRequestsReferences'] as { nodes: unknown[] }).nodes.length, 2);
 
     const solved = p.solved('example/project', [1, 999]);
     assert.equal(solved.repo, 'example/project');
@@ -249,12 +252,12 @@ test('gitlab inventory and solved', () => withEnv(
 ));
 
 test('gitlab outside edit: a description edit lists its last editor, and an unreadable edit record or an edited note lists an unknown one', () => {
-  const read = (reply) => gitlabIssues(replay(['issue', reply]).run).read('example/project', 1).editors;
+  const read = (reply: string) => gitlabIssues(replay(['issue', reply]).run).read('example/project', 1).editors;
   assert.deepEqual(read(graphqlReply({ lastEditedAt: '2026-01-05T00:00:00Z', lastEditedBy: { username: 'mallory' } })), [{ author: 'mallory', association: 'NONE' }]);
   assert.deepEqual(read(graphqlReply({ lastEditedAt: '2026-01-05T00:00:00Z', lastEditedBy: null })), [{ author: null, association: 'NONE' }]);
   assert.deepEqual(read(graphqlReply(null)), [{ author: null, association: 'NONE' }]);
   assert.deepEqual(read(JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ errors: [{ message: 'denied' }] }) })), [{ author: null, association: 'NONE' }]);
-  const note = (updated_at) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify([{ id: 1, body: 'C', author: { username: 'jane' }, created_at: '2026-01-01T00:00:00Z', updated_at, system: false }]) });
-  assert.deepEqual(gitlabIssues(replay([note('2026-01-02T00:00:00Z')]).run).comments('example/project', 1, false)[0].editors, [{ author: null, association: 'NONE' }]);
-  assert.deepEqual(gitlabIssues(replay([note('2026-01-01T00:00:00Z')]).run).comments('example/project', 1, false)[0].editors, []);
+  const note = (updated_at: string) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify([{ id: 1, body: 'C', author: { username: 'jane' }, created_at: '2026-01-01T00:00:00Z', updated_at, system: false }]) });
+  assert.deepEqual(gitlabIssues(replay([note('2026-01-02T00:00:00Z')]).run).comments('example/project', 1, false)[0]!.editors, [{ author: null, association: 'NONE' }]);
+  assert.deepEqual(gitlabIssues(replay([note('2026-01-01T00:00:00Z')]).run).comments('example/project', 1, false)[0]!.editors, []);
 });

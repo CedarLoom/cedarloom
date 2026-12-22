@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
+import { type Editor, type IssueProvider, UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
 import { azureViewer } from '@cedarloom/tracker-azure/viewer';
 import { giteaIssues } from '@cedarloom/tracker-gitea/issues';
 import { gitlabIssues } from '@cedarloom/tracker-gitlab/issues';
@@ -9,7 +9,7 @@ import { linearIssues } from '@cedarloom/tracker-linear/issues';
 import { questionReadOf } from '../src/tracker/question-read.mts';
 
 const AGENT = '<!-- cedarloom: agent -->';
-const post = (author, body, at, editors = []) => ({ author, association: 'NONE', editors, body, at, url: `https://host/${at}` });
+const post = (author: string, body: string, at: string, editors: Editor[] = []) => ({ author, association: 'NONE', editors, body, at, url: `https://host/${at}` });
 const fake = (over = {}) => ({
   login: () => 'bot',
   viewerPermission: () => 'WRITE',
@@ -49,14 +49,14 @@ test('a pull request is refused', () => {
   assert.throws(() => questionReadOf(pr)('o/r', 3, 'needs-human'), /pull request/);
 });
 
-const withEnv = (vars, fn) => {
+const withEnv = <T,>(vars: Record<string, string>, fn: () => T): T => {
   const prev = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
   Object.assign(process.env, vars);
   try { return fn(); } finally { for (const [k, v] of Object.entries(prev)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
 };
-const replying = (...bodies) => {
-  const urls = [];
-  return { urls, run: (args) => { urls.push(args[1]); return JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(bodies[urls.length - 1]) }); } };
+const replying = (...bodies: unknown[]) => {
+  const urls: string[] = [];
+  return { urls, run: (args: string[]) => { urls.push(args[1]!); return JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(bodies[urls.length - 1]) }); } };
 };
 
 test('gitlab names its login and the higher of the project and group access level', () => withEnv({ GITLAB_HOST: 'https://gl.test', GITLAB_TOKEN: 't' }, () => {
@@ -84,7 +84,7 @@ test('jira names its login and maps the project permissions', () => withEnv({ JI
 }));
 
 test('linear names its login and gives a team member write, an admin admin, a guest read', () => withEnv({ LINEAR_API_KEY: 'k' }, () => {
-  const viewer = (v) => ({ data: { viewer: v } });
+  const viewer = (v: object) => ({ data: { viewer: v } });
   const { run } = replying(viewer({ email: 'l@x.y' }), viewer({ admin: false, guest: false, teams: { nodes: [{ key: 'ENG' }] } }), viewer({ admin: false, guest: false, teams: { nodes: [{ key: 'OPS' }] } }), viewer({ admin: true, guest: false, teams: { nodes: [] } }), viewer({ admin: false, guest: true, teams: { nodes: [{ key: 'ENG' }] } }));
   const p = linearIssues(run);
   assert.equal(p.login(), 'l@x.y');
@@ -92,8 +92,8 @@ test('linear names its login and gives a team member write, an admin admin, a gu
 }));
 
 test('azure names the login of an organization, else of the profile, and the team role', () => {
-  const urls = [];
-  const replies = [
+  const urls: string[] = [];
+  const replies: unknown[] = [
     { authenticatedUser: { properties: { Account: { $value: 'a@b.c' } } } },
     { emailAddress: 'p@q.r' },
     { authenticatedUser: { properties: { Account: { $value: 'a@b.c' } } } },
@@ -101,8 +101,8 @@ test('azure names the login of an organization, else of the profile, and the tea
     { value: [{ identity: { uniqueName: 'x@y.z' } }] },
     { value: [{ identity: { uniqueName: 'A@b.c' } }] },
   ];
-  const get = (url) => { urls.push(url); return replies[urls.length - 1]; };
-  const v = azureViewer(get, (repo) => ({ base: `https://dev.azure.com/${repo.split('/')[0]}`, project: repo.split('/')[1] }), (id) => id?.uniqueName ?? null, () => ({}));
+  const get = <T,>(url: string) => { urls.push(url); return replies[urls.length - 1] as T; };
+  const v = azureViewer(get, (repo) => ({ base: `https://dev.azure.com/${repo.split('/')[0]}`, project: repo.split('/')[1]! }), (id) => id?.uniqueName ?? null, () => ({}) as IssueProvider);
   assert.equal(v.login('org/proj'), 'a@b.c');
   assert.equal(v.login(), 'p@q.r');
   assert.equal(v.viewerPermission('org/proj'), 'WRITE');

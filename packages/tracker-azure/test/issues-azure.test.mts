@@ -8,13 +8,13 @@ import { status } from '@cedarloom/contracts/names';
 import { azureIssues } from '../src/issues.mts';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/azure', import.meta.url));
-const load = (name) => {
+const load = (name: string) => {
   const f = JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), 'utf8'));
   return JSON.stringify({ status: f.status, headers: f.headers ?? {}, body: typeof f.body === 'string' ? f.body : JSON.stringify(f.body) });
 };
 
-const withEnv = (vars, fn) => {
-  const prev = {};
+const withEnv = <T,>(vars: Record<string, string | undefined>, fn: () => T): T => {
+  const prev: Record<string, string | undefined> = {};
   for (const [k, v] of Object.entries(vars)) {
     prev[k] = process.env[k];
     if (v === undefined) delete process.env[k];
@@ -29,17 +29,20 @@ const withEnv = (vars, fn) => {
 };
 
 // A work item's revisions, one per description given, each changed by the account at the same index of by.
-const revisionsOf = (descriptions, by = []) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ count: descriptions.length, value: descriptions.map((d, i) => ({ rev: i + 1, fields: { 'System.Description': d, ...(by[i] === undefined ? {} : { 'System.ChangedBy': by[i] }) } })) }) });
+const revisionsOf = (descriptions: string[], by: { uniqueName: string }[] = []) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ count: descriptions.length, value: descriptions.map((d, i) => ({ rev: i + 1, fields: { 'System.Description': d, ...(by[i] === undefined ? {} : { 'System.ChangedBy': by[i] }) } })) }) });
 
-const replay = (steps) => {
-  const calls = [];
+const sentBy = (args: string[], input?: string) => {
+  const parsed = input ? JSON.parse(input) : {};
+  return { method: args[0]!, url: args[1]!, headers: parsed.headers ?? {}, body: parsed.body ? JSON.parse(parsed.body) : undefined };
+};
+const replay = (steps: string[]) => {
+  const calls: ReturnType<typeof sentBy>[] = [];
   let i = 0;
-  const run = (args, input) => {
-    const parsed = input ? JSON.parse(input) : {};
-    calls.push({ method: args[0], url: args[1], headers: parsed.headers ?? {}, body: parsed.body ? JSON.parse(parsed.body) : undefined });
+  const run = (args: string[], input?: string) => {
+    calls.push(sentBy(args, input));
     const next = steps[i++];
     assert.ok(next, `unexpected call #${i}: ${args.join(' ')}`);
-    return typeof next === 'string' && !next.startsWith('{') ? load(next) : next;
+    return next.startsWith('{') ? next : load(next);
   };
   return { run, calls };
 };
@@ -63,11 +66,11 @@ test('azure registry and Services reads', () => withEnv(
     const p = hosted({ repository: 'github', issues: 'azure' }, { issues: run }).issues;
     const repo = 'fabrikam/Fabrikam-Fiber-Git/Fabrikam-Fiber-Git';
     const listed = p.list(repo, { state: 'open', label: 'cl:ready', search: 'in:title "auth" author:@me', limit: 20 });
-    assert.match(calls[1].url, /^https:\/\/dev\.azure\.com\/fabrikam\/Fabrikam-Fiber-Git\/_apis\/wit\/wiql\?api-version=7\.1&timePrecision=true&/);
-    assert.equal(calls[1].headers.Authorization, `Basic ${Buffer.from(':az-pat').toString('base64')}`);
-    assert.match(calls[1].body.query, /\[System\.Tags\] CONTAINS 'cl:ready'/);
-    assert.match(calls[1].body.query, /\[System\.Title\] CONTAINS 'auth'/);
-    assert.match(calls[1].body.query, /\[System\.CreatedBy\] = @Me/);
+    assert.match(calls[1]!.url, /^https:\/\/dev\.azure\.com\/fabrikam\/Fabrikam-Fiber-Git\/_apis\/wit\/wiql\?api-version=7\.1&timePrecision=true&/);
+    assert.equal(calls[1]!.headers.Authorization, `Basic ${Buffer.from(':az-pat').toString('base64')}`);
+    assert.match(calls[1]!.body.query, /\[System\.Tags\] CONTAINS 'cl:ready'/);
+    assert.match(calls[1]!.body.query, /\[System\.Title\] CONTAINS 'auth'/);
+    assert.match(calls[1]!.body.query, /\[System\.CreatedBy\] = @Me/);
     assert.deepEqual(listed[0], {
       number: 294,
       title: 'User authentication updates',
@@ -160,26 +163,26 @@ test('azure writes, Server collection URL, tags, updates, Predecessor and Duplic
     const p = azureIssues(run);
     const repo = 'Fabrikam-Fiber-Git/WebRepo';
     assert.equal(p.create(repo, 'New work item', ['cl:ready', 'auth'], 'Details'), 'https://dev.azure.com/fabrikam/Fabrikam-Fiber-Git/_workitems/edit/294');
-    assert.equal(calls[0].url, 'https://tfs.internal.example/tfs/DefaultCollection/Fabrikam-Fiber-Git/_apis/wit/workitems/$Issue?api-version=7.1');
-    assert.equal(calls[0].headers['Content-Type'], 'application/json-patch+json');
+    assert.equal(calls[0]!.url, 'https://tfs.internal.example/tfs/DefaultCollection/Fabrikam-Fiber-Git/_apis/wit/workitems/$Issue?api-version=7.1');
+    assert.equal(calls[0]!.headers['Content-Type'], 'application/json-patch+json');
     p.edit(repo, 294, { title: 'Updated', addLabels: ['triage'], removeLabels: ['auth'], milestone: 'Fabrikam-Fiber-Git\\Release 2' });
-    assert.deepEqual(calls[2].body.find((op) => op.path === '/fields/System.Tags'), { op: 'add', path: '/fields/System.Tags', value: 'cl:ready; triage' });
+    assert.deepEqual(calls[2]!.body.find((op: { path: string }) => op.path === '/fields/System.Tags'), { op: 'add', path: '/fields/System.Tags', value: 'cl:ready; triage' });
     assert.equal(p.canCloseAsDuplicate(), true);
     p.close(repo, 294, { duplicateOf: 100, comment: 'Duplicate of 100' });
-    assert.deepEqual(calls[6].body, [
+    assert.deepEqual(calls[6]!.body, [
       { op: 'add', path: '/fields/System.State', value: 'Done' },
       { op: 'add', path: '/relations/-', value: { rel: 'System.LinkTypes.Duplicate-Reverse', url: 'https://tfs.internal.example/tfs/DefaultCollection/Fabrikam-Fiber-Git/_apis/wit/workItems/100' } },
     ]);
     p.reopen(repo, 294);
-    assert.deepEqual(calls[8].body, [{ op: 'add', path: '/fields/System.State', value: 'Doing' }]);
+    assert.deepEqual(calls[8]!.body, [{ op: 'add', path: '/fields/System.State', value: 'Doing' }]);
     p.createLabel(repo, { name: 'noop', description: 'auto' });
     p.addLabel(repo, 294, 'new-tag');
-    assert.deepEqual(calls[10].body, [
+    assert.deepEqual(calls[10]!.body, [
       { op: 'test', path: '/rev', value: 5 },
       { op: 'add', path: '/fields/System.Tags', value: 'cl:ready; auth; new-tag' },
     ]);
     p.removeLabel(repo, 294, 'auth');
-    assert.deepEqual(calls[12].body, [
+    assert.deepEqual(calls[12]!.body, [
       { op: 'test', path: '/rev', value: 5 },
       { op: 'add', path: '/fields/System.Tags', value: 'cl:ready' },
     ]);
@@ -187,7 +190,7 @@ test('azure writes, Server collection URL, tags, updates, Predecessor and Duplic
     const c1 = p.comments(repo, 294, true);
     const c2 = p.comments(repo, 294, true);
     assert.deepEqual(c2, c1);
-    assert.equal(calls[15].headers['If-None-Match'], '"az-cmt-1"');
+    assert.equal(calls[15]!.headers['If-None-Match'], '"az-cmt-1"');
     assert.equal(p.comment(repo, 294, 'Note'), 'https://dev.azure.com/fabrikam/Fabrikam-Fiber-Git/_apis/wit/workItems/294/comments/51');
     const expectedEvents = [
       { event: 'labeled', label: 'cl:ready', actor: 'fabrikamfiber4@hotmail.com', at: '2019-01-16T03:03:28.97Z' },
@@ -200,9 +203,9 @@ test('azure writes, Server collection URL, tags, updates, Predecessor and Duplic
     assert.deepEqual(p.timeline(repo, 294), expectedEvents);
     assert.deepEqual(p.blockers(repo, 294, false), [{ repo, number: 152, state: 'OPEN' }]);
     p.addBlocker(repo, 294, '152');
-    assert.deepEqual(calls[21].body, [{ op: 'add', path: '/relations/-', value: { rel: 'System.LinkTypes.Dependency-Reverse', url: 'https://tfs.internal.example/tfs/DefaultCollection/Fabrikam-Fiber-Git/_apis/wit/workItems/152' } }]);
+    assert.deepEqual(calls[21]!.body, [{ op: 'add', path: '/relations/-', value: { rel: 'System.LinkTypes.Dependency-Reverse', url: 'https://tfs.internal.example/tfs/DefaultCollection/Fabrikam-Fiber-Git/_apis/wit/workItems/152' } }]);
     p.removeBlocker(repo, 294, '152');
-    assert.deepEqual(calls[23].body, [
+    assert.deepEqual(calls[23]!.body, [
       { op: 'test', path: '/rev', value: 5 },
       { op: 'remove', path: '/relations/0' },
     ]);
@@ -211,7 +214,7 @@ test('azure writes, Server collection URL, tags, updates, Predecessor and Duplic
     const retry = replay(['work-item', revConflict, 'work-item', 'work-item']);
     azureIssues(retry.run).addLabel(repo, 294, 'retry-tag');
     assert.equal(retry.calls.length, 4);
-    assert.deepEqual(retry.calls[3].body, [
+    assert.deepEqual(retry.calls[3]!.body, [
       { op: 'test', path: '/rev', value: 5 },
       { op: 'add', path: '/fields/System.Tags', value: 'cl:ready; auth; retry-tag' },
     ]);
@@ -221,13 +224,13 @@ test('azure writes, Server collection URL, tags, updates, Predecessor and Duplic
 test('azure labelNames lists the project\'s tags in each shape the docs give', () => withEnv(
   { AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' },
   () => {
-    const tags = (body) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(body) });
+    const tags = (body: unknown) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(body) });
     const { run, calls } = replay([tags({ count: 2, value: [{ id: 'a', name: 'auth' }, { id: 'b', name: 'cl:ready' }] }), tags([{ id: 'c', name: 'ui' }]), tags([{ count: 1, value: [{ id: 'd', name: 'api' }] }])]);
     const p = azureIssues(run);
     assert.deepEqual(p.labelNames('fabrikam/Fabrikam-Fiber-Git/Fabrikam-Fiber-Git'), ['auth', 'cl:ready']);
     assert.deepEqual(p.labelNames('fabrikam/Fabrikam-Fiber-Git/Fabrikam-Fiber-Git'), ['ui']);
     assert.deepEqual(p.labelNames('fabrikam/Fabrikam-Fiber-Git/Fabrikam-Fiber-Git'), ['api']);
-    assert.equal(calls[0].url, 'https://dev.azure.com/fabrikam/Fabrikam-Fiber-Git/_apis/wit/tags?api-version=7.1');
+    assert.equal(calls[0]!.url, 'https://dev.azure.com/fabrikam/Fabrikam-Fiber-Git/_apis/wit/tags?api-version=7.1');
   },
 ));
 
@@ -279,8 +282,8 @@ test('azure inventory and solved', () => withEnv(
     assert.equal(inv.complete, true);
     assert.deepEqual(inv.failures, []);
     assert.equal(inv.issues.length, 1);
-    assert.equal(inv.issues[0].number, 294);
-    assert.equal(inv.issues[0].comments.totalCount, 1);
+    assert.equal(inv.issues[0]!['number'], 294);
+    assert.equal((inv.issues[0]!['comments'] as { totalCount: number }).totalCount, 1);
 
     // Custom Completed-category state ('Shipped') is classified as CLOSED across reads, WIQL and events.
     const shippedWi = JSON.stringify({
@@ -334,7 +337,7 @@ test('azure inventory and solved', () => withEnv(
       }),
     });
     const foreign = azureIssues(replay([onePrWorkItem, foreignPr, iters, changes]).run).solved(repo, [294]);
-    assert.equal(foreign.issues.get(294).closedBy[0].baseRepository, 'fabrikam/OtherProject/OtherRepo');
+    assert.equal(foreign.issues.get(294)!.closedBy[0]!.baseRepository, 'fabrikam/OtherProject/OtherRepo');
   },
 ));
 
@@ -344,13 +347,13 @@ test('azure outside edit: a revision that changed the description lists its acco
     const repo = 'fabrikam/Fabrikam-Fiber-Git/Fabrikam-Fiber-Git';
     const jane = { uniqueName: 'jane@example.com' }, mallory = { uniqueName: 'mallory@example.com' };
     const states = JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ value: [{ name: 'Active', category: 'InProgress' }] }) });
-    const editors = (revisions) => azureIssues(replay(['work-item', revisions, states]).run).read(repo, 294).editors;
+    const editors = (revisions: string) => azureIssues(replay(['work-item', revisions, states]).run).read(repo, 294).editors;
     assert.deepEqual(editors(revisionsOf(['a', 'b', 'b'], [jane, mallory, jane])), [{ author: 'mallory@example.com', association: 'NONE' }]);
     assert.deepEqual(editors(revisionsOf(['a', 'b'], [jane])), [{ author: null, association: 'NONE' }]);
     assert.deepEqual(editors(revisionsOf(['a', 'a', 'a'], [jane, mallory, mallory])), []);
     assert.throws(() => editors('not-found'), /HTTP 404/);
-    const comment = (extra) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ comments: [{ id: 1, text: 'C', createdDate: '2026-06-01T10:00:00Z', createdBy: jane, ...extra }] }) });
-    const read = (extra) => azureIssues(replay([comment(extra)]).run).comments(repo, 294, false)[0].editors;
+    const comment = (extra: object) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ comments: [{ id: 1, text: 'C', createdDate: '2026-06-01T10:00:00Z', createdBy: jane, ...extra }] }) });
+    const read = (extra: object) => azureIssues(replay([comment(extra)]).run).comments(repo, 294, false)[0]!.editors;
     assert.deepEqual(read({ modifiedDate: '2026-06-02T10:00:00Z', modifiedBy: mallory }), [{ author: 'mallory@example.com', association: 'NONE' }]);
     assert.deepEqual(read({ modifiedDate: '2026-06-02T10:00:00Z' }), [{ author: null, association: 'NONE' }]);
     assert.deepEqual(read({ modifiedDate: '2026-06-01T10:00:00Z', modifiedBy: jane }), []);

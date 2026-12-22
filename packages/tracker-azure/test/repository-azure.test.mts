@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import type { RepositoryProvider } from '@cedarloom/contracts/tracker';
 import { hosted } from '@cedarloom/providers/registry';
-import { azureLinks } from '../src/links.mts';
-import { azureRepository } from '../src/repository.mts';
+import { azureLinks, azureRepository } from '../src/repository.mts';
 import { ownChecks } from '@cedarloom/config/merge';
 // A branch without rules, as branchRules reads it.
 const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [], bound: [] };
@@ -21,15 +21,16 @@ const TREE_SHA = '4444444444444444444444444444444444444444';
 const LINK_SHA = '5555555555555555555555555555555555555555';
 const NIL_GUID = '00000000-0000-0000-0000-000000000000';
 
-const fixture = (name) => JSON.parse(readFileSync(join(FIXTURES, name), 'utf8'));
-const respond = (f, overrides = {}) => JSON.stringify({
+const fixture = (name: string) => JSON.parse(readFileSync(join(FIXTURES, name), 'utf8'));
+type Answer = { status?: number; headers?: Record<string, string>; body?: unknown };
+const respond = (f: Answer, overrides: Answer = {}) => JSON.stringify({
   status: overrides.status ?? f.status,
   headers: overrides.headers ?? f.headers,
   body: typeof (overrides.body ?? f.body) === 'string' ? (overrides.body ?? f.body) : JSON.stringify(overrides.body ?? f.body),
 });
 
-function withEnv(vars, fn) {
-  const prev = {};
+function withEnv<T>(vars: Record<string, string | undefined>, fn: () => T): T {
+  const prev: Record<string, string | undefined> = {};
   for (const [k, v] of Object.entries(vars)) {
     prev[k] = process.env[k];
     if (v === undefined) delete process.env[k];
@@ -43,12 +44,15 @@ function withEnv(vars, fn) {
   }
 }
 
-function makeFakeRun(handler) {
-  const calls = [];
-  const run = (args, input) => {
-    const [method, url] = args;
-    const payload = input ? JSON.parse(input) : {};
-    const rec = { method, url, headers: payload.headers ?? {}, body: payload.body ? JSON.parse(payload.body) : undefined };
+const sentBy = (args: string[], input?: string) => {
+  const payload = input ? JSON.parse(input) : {};
+  return { method: args[0]!, url: args[1]!, headers: payload.headers ?? {}, body: payload.body ? JSON.parse(payload.body) : undefined };
+};
+type Sent = ReturnType<typeof sentBy>;
+function makeFakeRun(handler: (req: Sent, calls: Sent[]) => string) {
+  const calls: Sent[] = [];
+  const run = (args: string[], input?: string) => {
+    const rec = sentBy(args, input);
     calls.push(rec);
     return handler(rec, calls);
   };
@@ -176,8 +180,8 @@ test('azure repository: exercises all RepositoryProvider operations against offi
 
   withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'secret-pat' }, () => {
     const on = azureRepository(run);
-    const exercised = new Set();
-    const call = (name, ...args) => { exercised.add(name); return on[name](...args); };
+    const exercised = new Set<string>();
+    const call = <K extends keyof RepositoryProvider>(op: K, ...args: Parameters<RepositoryProvider[K]>) => { exercised.add(op); return (on[op] as (...args: unknown[]) => unknown)(...args) as ReturnType<RepositoryProvider[K]>; };
 
     // Links (5)
     assert.equal(call('webUrl', repo, { kind: 'pullRequest', number: 22 }), 'https://dev.azure.com/acme/web/_git/app/pullrequest/22');
@@ -189,7 +193,7 @@ test('azure repository: exercises all RepositoryProvider operations against offi
 
     // Identity, permissions, rate limits (8)
     assert.equal(call('login'), 'alice@example.com');
-    assert.equal(calls[0].headers.Authorization, `Basic ${Buffer.from(':secret-pat').toString('base64')}`);
+    assert.equal(calls[0]!.headers.Authorization, `Basic ${Buffer.from(':secret-pat').toString('base64')}`);
     assert.equal(call('viewerPermission', repo), 'ADMIN');
     assert.equal(call('permission', repo, 'alice@example.com'), 'admin');
     assert.equal(call('permission', repo, 'bob@example.com'), 'write');
@@ -230,7 +234,7 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     assert.equal(call('pullRequests', repo, { state: 'open', author: '@me', limit: 10 }).length, 1);
     const listed = call('openPullRequestList', repo, 10);
     assert.equal(listed.length, 1);
-    assert.deepEqual(listed[0].files, [{ path: 'src/app.ts' }, { path: 'src/new.ts' }, { path: 'src/old.ts' }]);
+    assert.deepEqual(listed[0]!.files, [{ path: 'src/app.ts' }, { path: 'src/new.ts' }, { path: 'src/old.ts' }]);
     const pr = call('pullRequest', repo, 22);
     assert.equal(pr.autoMerge, true);
     assert.equal(pr.mergeStateStatus, 'CLEAN');
@@ -244,13 +248,13 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     call('editPullRequestBody', repo, 22, 'updated body');
     call('disableAutoMerge', repo, 22);
     const disableCall = calls.at(-1);
-    assert.deepEqual(disableCall.body, { autoCompleteSetBy: { id: NIL_GUID } });
+    assert.deepEqual(disableCall!.body, { autoCompleteSetBy: { id: NIL_GUID } });
 
     // Merge queue (3)
     assert.deepEqual(call('mergeQueue', repo, 22), { required: false, queued: false, removed: null });
     assert.throws(() => call('enqueuePullRequest', repo, 22, HEAD_SHA), /unsupported/i);
     assert.throws(() => call('dequeuePullRequest', repo, 22), /unsupported/i);
-    for (const op of ['stackPullRequest', 'mergeStack']) assert.throws(() => call(op, repo, 22, 23), /no stacked pull requests/, op);
+    for (const op of ['stackPullRequest', 'mergeStack'] as const) assert.throws(() => call(op, repo, 22, 23), /no stacked pull requests/, op);
 
     // Checks (statuses latest iteration + uniterated + policy evaluations, and ownChecks verifies build-policy runId)
     const checks = call('pullRequestChecks', '22', repo);
@@ -260,7 +264,7 @@ test('azure repository: exercises all RepositoryProvider operations against offi
       ['CI Build', 'CI Build', 'SUCCESS', 501],
       ['Optional Lint', '', 'NEUTRAL', null],
     ]);
-    const checkedRuns = [];
+    const checkedRuns: number[] = [];
     const owned = ownChecks(checks, repo, (runId) => { checkedRuns.push(runId); return repo; });
     assert.deepEqual(checkedRuns, [501]);
     assert.equal(owned.length, 4);
@@ -272,7 +276,7 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     assert.deepEqual(call('reviewersAt', repo, 22, HEAD_SHA), ['bob@example.com']);
     assert.deepEqual(call('reviewersAt', repo, 22, BASE_SHA), []);
     call('requestReviewers', repo, 22, { users: ['bob@example.com'], teams: ['CoreTeam'] });
-    assert.equal(call('reviews', repo, 22, true)[0].state, 'APPROVED');
+    assert.equal(call('reviews', repo, 22, true)[0]!.state, 'APPROVED');
     // Pull request 22's threads hold its comments and review comments; no read reaches work item 22.
     const before = calls.length;
     const comments = call('pullRequestComments', repo, 22, true);
@@ -284,62 +288,62 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     assert.ok(calls.slice(before).every((c) => c.url.includes('/pullrequests/22/threads')), calls.slice(before).map((c) => c.url).join('\n'));
     const threads = call('unresolvedThreads', repo, 22);
     assert.equal(threads.length, 2);
-    assert.equal(threads[0].id, 'azure:acme/web/app#22:101');
-    assert.equal(threads[0].comment, '101');
-    assert.equal(threads[1].id, 'azure:acme/web/app#22:102');
-    assert.equal(threads[1].comment, '102');
-    assert.equal(threads[1].bot, true);
-    assert.equal(threads[1].answeredBy, 'alice@example.com');
+    assert.equal(threads[0]!.id, 'azure:acme/web/app#22:101');
+    assert.equal(threads[0]!.comment, '101');
+    assert.equal(threads[1]!.id, 'azure:acme/web/app#22:102');
+    assert.equal(threads[1]!.comment, '102');
+    assert.equal(threads[1]!.bot, true);
+    assert.equal(threads[1]!.answeredBy, 'alice@example.com');
     // Multi-thread reply targets thread 102 even though both threads have opening comment id 1.
     const replyUrl = call('replyInThread', repo, 22, '102', 'Second thread reply');
     assert.equal(replyUrl, 'https://dev.azure.com/acme/web/_git/app/pullrequest/22?_a=overview&discussionId=102');
-    assert.deepEqual(calls.at(-1).body, { parentCommentId: 1, content: 'Second thread reply', commentType: 'text' });
+    assert.deepEqual(calls.at(-1)!.body, { parentCommentId: 1, content: 'Second thread reply', commentType: 'text' });
     call('resolveThread', 'azure:acme/web/app#22:101');
-    assert.deepEqual(calls.at(-1).body, { status: 'fixed' });
+    assert.deepEqual(calls.at(-1)!.body, { status: 'fixed' });
 
     // Builds / runs / cross-instance runJobs -> jobLog (8)
     assert.equal(call('runHeadRepository', repo, 501), repo);
-    assert.equal(call('headRuns', repo, HEAD_SHA)[0].id, 501);
-    assert.equal(call('branchRuns', repo, 'feat/widget')[0].headRepository, repo);
+    assert.equal(call('headRuns', repo, HEAD_SHA)[0]!.id, 501);
+    assert.equal(call('branchRuns', repo, 'feat/widget')[0]!.headRepository, repo);
     assert.equal(call('completedRuns', repo, 'feat/widget').length, 1);
     assert.deepEqual(call('activeWorkflows', repo), [7]);
     const jobs = call('runJobs', repo, 501);
     assert.equal(jobs.length, 2);
-    assert.equal(jobs[0].steps[0].name, 'Run unit tests');
+    assert.equal(jobs[0]!.steps[0]!.name, 'Run unit tests');
     // Cross-instance jobLog call (fresh azureRepository instance, as watcher does).
     const fresh = azureRepository(run);
     exercised.add('jobLog');
-    assert.equal(fresh.jobLog(repo, jobs[0].id), '2026-12-16T08:01:00Z FAIL src/app.test.ts\n');
-    assert.equal(calls.at(-1).headers.Accept, 'text/plain');
-    assert.throws(() => fresh.jobLog(repo, jobs[1].id), /has no log/);
+    assert.equal(fresh.jobLog(repo, jobs[0]!.id), '2026-12-16T08:01:00Z FAIL src/app.test.ts\n');
+    assert.equal(calls.at(-1)!.headers.Accept, 'text/plain');
+    assert.throws(() => fresh.jobLog(repo, jobs[1]!.id), /has no log/);
     call('rerunFailed', repo, 501);
 
     // Alerts, org repos, batched reads (8)
     assert.deepEqual(call('alerts', repo, 'code-scanning'), []);
     assert.equal(call('ownerRepositories', 'acme').length, 2);
     const def = call('defaultBranch', repo, ['README.md']);
-    assert.equal(def.name, 'main');
-    assert.equal(def.head.oid, BASE_SHA);
-    assert.equal(def.head.history[0].bot, true);
-    assert.deepEqual(def.files, ['# App\n']);
+    assert.equal(def?.name, 'main');
+    assert.equal(def?.head?.oid, BASE_SHA);
+    assert.equal(def?.head?.history[0]?.bot, true);
+    assert.deepEqual(def?.files, ['# App\n']);
     assert.equal(call('defaultBranchHead', repo), BASE_SHA);
-    assert.equal(call('openPullRequests', [{ repo, list: 5 }])[0].count, 1);
+    assert.equal(call('openPullRequests', [{ repo, list: 5 }])[0]?.count, 1);
     assert.equal(call('commitChecks', repo, HEAD_SHA).length, 3);
     assert.equal(call('recentPullRequestChecks', repo).length, 4);
-    assert.equal(call('headFiles', repo, [22])[0].head, HEAD_SHA);
+    assert.equal(call('headFiles', repo, [22])[0]!.head, HEAD_SHA);
     assert.match(call('pullRequestDigest', repo, [22]), /^[0-9a-f]{64}$/);
     assert.ok(Array.isArray(call('triggerEvents', repo, 'pr.conflicted', {}, '2026-01-01T00:00:00Z')));
 
     // Complete PR with pre-read + PATCH + post-read verification, then verify nil-GUID autoMerge is false.
     call('mergePullRequest', repo, 22, HEAD_SHA);
     const patchMerge = calls.find((c) => c.method === 'PATCH' && c.url.includes('/pullrequests/22') && c.body?.status === 'completed');
-    assert.deepEqual(patchMerge.body, {
+    assert.deepEqual(patchMerge!.body, {
       status: 'completed',
       lastMergeSourceCommit: { commitId: HEAD_SHA },
       completionOptions: { mergeStrategy: 'squash' },
     });
-    assert.equal('autoCompleteSetBy' in patchMerge.body, false);
-    assert.equal('bypassPolicy' in patchMerge.body, false);
+    assert.equal('autoCompleteSetBy' in patchMerge!.body, false);
+    assert.equal('bypassPolicy' in patchMerge!.body, false);
     assert.equal(on.pullRequest(repo, 22).autoMerge, false);
     call('addPullRequestLabel', repo, 22, 'cl:needs-human');
     assert.throws(() => call('removePullRequestLabel', repo, 22, 'cl:needs-human'), /HTTP 404/);
@@ -356,7 +360,7 @@ test('azure repository: login uses connectionData when AZURE_DEVOPS_ORG_URL is s
   withEnv({ AZURE_DEVOPS_ORG_URL: 'https://tfs.example.com/DefaultCollection' }, () => {
     const { run, calls } = makeFakeRun(() => respond(fixture('repo-connection-data.json')));
     assert.equal(azureRepository(run).login(), 'alice@example.com');
-    assert.equal(calls[0].url, 'https://tfs.example.com/DefaultCollection/_apis/connectionData');
+    assert.equal(calls[0]!.url, 'https://tfs.example.com/DefaultCollection/_apis/connectionData');
   });
 
   // 2. mergePullRequest pre-read mismatch sends no PATCH
@@ -520,7 +524,7 @@ test('azure repository: merge-gate fail-closed checks, pagination, PR triggerInf
       body: JSON.stringify({ allChangesIncluded: false, changes: [{ item: { path: '/a.ts', gitObjectType: 'blob' }, changeType: 'edit' }] }),
     }));
     assert.equal(azureRepository(run).comparedFiles('acme/web/app', 'main', HEAD_SHA), null);
-    assert.match(calls[0].url, /\$top=300/);
+    assert.match(calls[0]!.url, /\$top=300/);
   });
 
   // 2. pullRequestFiles paginates with nextSkip and nextTop without looping
@@ -617,7 +621,7 @@ test('azure repository: merge-gate fail-closed checks, pagination, PR triggerInf
     assert.deepEqual(on.reviewComments('acme/web/app', 22, false), []);
     const runs = on.headRuns('acme/web/app', HEAD_SHA);
     assert.equal(runs.length, 1);
-    assert.equal(runs[0].headSha, HEAD_SHA);
+    assert.equal(runs[0]!.headSha, HEAD_SHA);
     assert.equal(on.runHeadRepository('acme/web/app', 502), '');
     assert.equal(on.runHeadRepository('acme/web/app', 503), 'acme/web/app');
   });
@@ -642,20 +646,20 @@ test('azure repository: merge-gate fail-closed checks, pagination, PR triggerInf
     });
     const on = azureRepository(run);
     const listed = on.openPullRequestList('acme/web/app', 5);
-    assert.deepEqual(listed[0].labels, [{ name: 'cl:needs-owner' }]);
+    assert.deepEqual(listed[0]!.labels, [{ name: 'cl:needs-owner' }]);
     on.defaultBranch('acme/web/app', ['cedarloom.json']);
     const commitsCall = calls.find((c) => c.url.includes('/commits?'));
-    assert.match(commitsCall.url, new RegExp(`searchCriteria\\.itemVersion\\.version=${BASE_SHA}&searchCriteria\\.itemVersion\\.versionType=commit`));
+    assert.match(commitsCall!.url, new RegExp(`searchCriteria\\.itemVersion\\.version=${BASE_SHA}&searchCriteria\\.itemVersion\\.versionType=commit`));
     const itemCall = calls.find((c) => c.url.includes('/items?'));
-    assert.match(itemCall.url, new RegExp(`versionDescriptor\\.version=${BASE_SHA}&versionDescriptor\\.versionType=commit`));
+    assert.match(itemCall!.url, new RegExp(`versionDescriptor\\.version=${BASE_SHA}&versionDescriptor\\.versionType=commit`));
   });
 
   // 6. ownerRepositories keeps canonical format matching parseRepository(cloneUrl(r)) in every mode; percent-encoded Server collection does not double-encode
   withEnv({ AZURE_DEVOPS_ORG_URL: 'https://dev.azure.com/acme' }, () => {
     const { run } = makeFakeRun(() => respond(fixture('repo-repos.json')));
     const owned = azureRepository(run).ownerRepositories('web');
-    assert.equal(owned[0].nameWithOwner, 'web/app');
-    assert.equal(azureLinks.parseRepository(azureLinks.cloneUrl(owned[0].nameWithOwner)), owned[0].nameWithOwner);
+    assert.equal(owned[0]!.nameWithOwner, 'web/app');
+    assert.equal(azureLinks.parseRepository(azureLinks.cloneUrl(owned[0]!.nameWithOwner)), owned[0]!.nameWithOwner);
   });
 
   withEnv({ AZURE_DEVOPS_ORG_URL: 'https://tfs.example.com/My%20Collection' }, () => {
@@ -687,8 +691,8 @@ test('azure repository: a listing gives each repository the permission the login
 test('azure repository: required reviewers come from the blocking reviewers policy by path filter, and Advanced Security alerts from its own host, none without it', () => {
   const REPO_ID = 'repo-guid-1111-2222-3333-444444444444';
   const scope = [{ refName: 'refs/heads/main', matchKind: 'Exact', repositoryId: REPO_ID }];
-  const reviewers = (id, isBlocking, settings) => ({ id, isEnabled: true, isBlocking, isDeleted: false, type: { id: 'fd2167ab-b0be-447a-8ec8-39368250530e' }, settings: { scope, ...settings } });
-  const ok = (body) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(body) });
+  const reviewers = (id: number, isBlocking: boolean, settings: object) => ({ id, isEnabled: true, isBlocking, isDeleted: false, type: { id: 'fd2167ab-b0be-447a-8ec8-39368250530e' }, settings: { scope, ...settings } });
+  const ok = (body: unknown) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(body) });
   let alerts = ok([
     { alertId: 3, severity: 'high', title: 'lodash', logicalLocations: [{ fullyQualifiedName: 'app', kind: 'rootDependency' }, { fullyQualifiedName: 'lodash@4.17.0', kind: 'vulnerableDependency' }], physicalLocations: [{ filePath: '/package.json' }] },
     { alertId: 4, severity: 'note', title: 'minor' },
@@ -718,7 +722,7 @@ test('azure repository: required reviewers come from the blocking reviewers poli
       { number: 3, severity: 'high', ecosystem: null, package: 'lodash@4.17.0', manifest: '/package.json', patched: null },
       { number: 4, severity: null, ecosystem: null, package: 'minor', manifest: null, patched: null },
     ]);
-    const asked = new URL(calls.find((c) => c.url.includes('/alerts?')).url);
+    const asked = new URL(calls.find((c) => c.url.includes('/alerts?'))!.url);
     assert.deepEqual([asked.host, asked.pathname, asked.searchParams.get('criteria.alertType'), asked.searchParams.get('criteria.states')], ['advsec.dev.azure.com', '/acme/web/_apis/alert/repositories/app/alerts', 'dependency', 'active']);
     alerts = ok({ value: [{ alertId: 9, severity: 'critical' }] });
     assert.deepEqual(on.alerts('acme/web/app', 'code-scanning').map((a) => [a.number, a.severity]), [[9, 'critical']]);

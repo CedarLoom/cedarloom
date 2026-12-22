@@ -1,0 +1,4 @@
+{
+  "extends": "../../../tsconfig.json",
+  "include": ["issues-gitlab.test.mts", "repository-gitlab.test.mts"]
+}

@@ -8,13 +8,13 @@ import { status } from '@cedarloom/contracts/names';
 import { forgejoIssues, giteaIssues } from '../src/issues.mts';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/gitea', import.meta.url));
-const load = (name) => {
+const load = (name: string) => {
   const f = JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), 'utf8'));
   return JSON.stringify({ status: f.status, headers: f.headers ?? {}, body: typeof f.body === 'string' ? f.body : JSON.stringify(f.body) });
 };
 
-const withEnv = (vars, fn) => {
-  const prev = {};
+const withEnv = <T,>(vars: Record<string, string | undefined>, fn: () => T): T => {
+  const prev: Record<string, string | undefined> = {};
   for (const [k, v] of Object.entries(vars)) {
     prev[k] = process.env[k];
     if (v === undefined) delete process.env[k];
@@ -28,15 +28,18 @@ const withEnv = (vars, fn) => {
   }
 };
 
-const replay = (steps) => {
-  const calls = [];
+const sentBy = (args: string[], input?: string) => {
+  const parsed = input ? JSON.parse(input) : {};
+  return { method: args[0]!, url: args[1]!, headers: parsed.headers ?? {}, body: parsed.body ? JSON.parse(parsed.body) : undefined };
+};
+const replay = (steps: string[]) => {
+  const calls: ReturnType<typeof sentBy>[] = [];
   let i = 0;
-  const run = (args, input) => {
-    const parsed = input ? JSON.parse(input) : {};
-    calls.push({ method: args[0], url: args[1], headers: parsed.headers ?? {}, body: parsed.body ? JSON.parse(parsed.body) : undefined });
+  const run = (args: string[], input?: string) => {
+    calls.push(sentBy(args, input));
     const next = steps[i++];
     assert.ok(next, `unexpected call #${i}: ${args.join(' ')}`);
-    return typeof next === 'string' && !next.startsWith('{') ? load(next) : next;
+    return next.startsWith('{') ? next : load(next);
   };
   return { run, calls };
 };
@@ -50,13 +53,13 @@ test('gitea and forgejo registry and host/token selection', () => {
     const { run, calls } = replay(['issue']);
     const p = hosted({ repository: 'github', issues: 'forgejo' }, { issues: run }).issues;
     assert.equal(p.id('octocat/Hello-World', 42), 'octocat/Hello-World#42');
-    assert.equal(calls[0].url, 'https://forgejo.example.org/api/v1/repos/octocat/Hello-World/issues/42');
-    assert.equal(calls[0].headers.Authorization, 'token fj-tok');
+    assert.equal(calls[0]!.url, 'https://forgejo.example.org/api/v1/repos/octocat/Hello-World/issues/42');
+    assert.equal(calls[0]!.headers.Authorization, 'token fj-tok');
   });
   withEnv({ FORGEJO_HOST: undefined, FORGEJO_TOKEN: undefined }, () => {
     const { run, calls } = replay(['issue']);
     forgejoIssues(run).id('octocat/Hello-World', 42);
-    assert.equal(calls[0].url, 'https://codeberg.org/api/v1/repos/octocat/Hello-World/issues/42');
+    assert.equal(calls[0]!.url, 'https://codeberg.org/api/v1/repos/octocat/Hello-World/issues/42');
   });
 });
 
@@ -71,7 +74,7 @@ test('gitea reads: list, updatedSince, view, read, closing, issue, labelled, las
     ]);
     const p = hosted({ repository: 'github', issues: 'gitea' }, { issues: run }).issues;
     const listed = p.list('octocat/Hello-World', { state: 'open', label: 'cl:ready', search: 'memory', limit: 20 });
-    assert.equal(calls[0].headers.Authorization, 'token gt-tok');
+    assert.equal(calls[0]!.headers.Authorization, 'token gt-tok');
     assert.deepEqual(listed[0], {
       number: 42,
       title: 'Fix memory leak in background worker',
@@ -152,29 +155,29 @@ test('gitea writes: create, edit, duplicate close, label by id, timeline and dep
     ]);
     const p = giteaIssues(run);
     assert.equal(p.create('octocat/Hello-World', 'New issue', ['cl:ready'], 'Body'), 'https://code.example.org/octocat/Hello-World/issues/42');
-    assert.deepEqual(calls[1].body, { title: 'New issue', body: 'Body', labels: [512] });
+    assert.deepEqual(calls[1]!.body, { title: 'New issue', body: 'Body', labels: [512] });
     p.edit('octocat/Hello-World', 42, { title: 'Edited', body: 'New', addLabels: ['cl:ready'], removeLabels: ['kind/bug'], milestone: 'v1.2.0' });
-    assert.deepEqual(calls[3].body, { title: 'Edited', body: 'New', milestone: 7 });
-    assert.equal(calls[7].method, 'DELETE');
-    assert.match(calls[7].url, /\/issues\/42\/labels\/314$/);
+    assert.deepEqual(calls[3]!.body, { title: 'Edited', body: 'New', milestone: 7 });
+    assert.equal(calls[7]!.method, 'DELETE');
+    assert.match(calls[7]!.url, /\/issues\/42\/labels\/314$/);
     assert.equal(p.canCloseAsDuplicate(), true);
     p.close('octocat/Hello-World', 42, { duplicateOf: 10, comment: 'Duplicate of #10' });
-    assert.deepEqual(calls[11].body, { labels: [600] });
-    assert.deepEqual(calls[12].body, { state: 'closed' });
+    assert.deepEqual(calls[11]!.body, { labels: [600] });
+    assert.deepEqual(calls[12]!.body, { state: 'closed' });
     p.reopen('octocat/Hello-World', 42);
-    assert.deepEqual(calls[13].body, { state: 'open' });
+    assert.deepEqual(calls[13]!.body, { state: 'open' });
     p.addLabel('octocat/Hello-World', 42, 'cl:ready');
     p.removeLabel('octocat/Hello-World', 42, 'kind/bug');
-    assert.match(calls[17].url, /\/issues\/42\/labels\/314$/);
+    assert.match(calls[17]!.url, /\/issues\/42\/labels\/314$/);
     assert.throws(() => p.removeLabel('octocat/Hello-World', 42, 'absent'), /HTTP 404/);
     p.createLabel('octocat/Hello-World', { name: 'duplicate', description: 'Dup', color: '428bca' });
     p.createLabel('octocat/Hello-World', { name: 'kind/bug', description: 'Bug', color: '#ee0701' }, true);
-    assert.equal(calls[21].method, 'PATCH');
-    assert.match(calls[21].url, /\/labels\/314$/);
+    assert.equal(calls[21]!.method, 'PATCH');
+    assert.match(calls[21]!.url, /\/labels\/314$/);
     const c1 = p.comments('octocat/Hello-World', 42, true);
     const c2 = p.comments('octocat/Hello-World', 42, true);
     assert.deepEqual(c2, c1);
-    assert.equal(calls[23].headers['If-None-Match'], '"gt-cmt-1"');
+    assert.equal(calls[23]!.headers['If-None-Match'], '"gt-cmt-1"');
     assert.equal(p.comment('octocat/Hello-World', 42, 'Hi'), 'https://code.example.org/octocat/Hello-World/issues/42#issuecomment-901');
     const expectedEvents = [
       { event: 'labeled', label: 'cl:ready', actor: 'octocat', at: '2026-06-05T09:00:00Z' },
@@ -185,10 +188,10 @@ test('gitea writes: create, edit, duplicate close, label by id, timeline and dep
     assert.deepEqual(p.timeline('octocat/Hello-World', 42), expectedEvents);
     assert.deepEqual(p.blockers('octocat/Hello-World', 42, false), [{ repo: 'octocat/Hello-World', number: 10, state: 'OPEN' }]);
     p.addBlocker('octocat/Hello-World', 42, 'octocat/Hello-World#10');
-    assert.deepEqual(calls[28].body, { owner: 'octocat', repo: 'Hello-World', index: 10 });
+    assert.deepEqual(calls[28]!.body, { owner: 'octocat', repo: 'Hello-World', index: 10 });
     p.removeBlocker('octocat/Hello-World', 42, 'octocat/Hello-World#10');
-    assert.equal(calls[29].method, 'DELETE');
-    assert.deepEqual(calls[29].body, { owner: 'octocat', repo: 'Hello-World', index: 10 });
+    assert.equal(calls[29]!.method, 'DELETE');
+    assert.deepEqual(calls[29]!.body, { owner: 'octocat', repo: 'Hello-World', index: 10 });
     // Non-owner commenters (including instance admins) must fail closed with association NONE.
     const adminBody = JSON.parse(readFileSync(join(FIXTURES, 'issue.json'), 'utf8')).body;
     const nonOwnerAdmin = replay([JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ ...adminBody, user: { login: 'site-admin', is_admin: true }, repository: { full_name: 'other/Hello-World' } }) })]);
@@ -237,8 +240,8 @@ test('gitea inventory and solved', () => withEnv(
     assert.equal(inv.complete, true);
     assert.deepEqual(inv.failures, []);
     assert.equal(inv.issues.length, 1);
-    assert.equal(inv.issues[0].number, 42);
-    assert.equal(inv.issues[0].comments.totalCount, 1);
+    assert.equal(inv.issues[0]!['number'], 42);
+    assert.equal((inv.issues[0]!['comments'] as { totalCount: number }).totalCount, 1);
 
     const solved = p.solved('octocat/Hello-World', [42, 999]);
     assert.equal(solved.repo, 'octocat/Hello-World');
@@ -264,12 +267,12 @@ test('gitea inventory and solved', () => withEnv(
 ));
 
 test('gitea outside edit: Gitea names no editor, so an issue or comment changed since it was created lists an unknown one', () => {
-  const reply = (body) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(body) });
+  const reply = (body: unknown) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(body) });
   const issue = JSON.parse(readFileSync(join(FIXTURES, 'issue.json'), 'utf8')).body;
-  const editors = (updated_at) => giteaIssues(replay([reply({ ...issue, updated_at })]).run).read('octocat/Hello-World', 42).editors;
+  const editors = (updated_at: string) => giteaIssues(replay([reply({ ...issue, updated_at })]).run).read('octocat/Hello-World', 42).editors;
   assert.deepEqual(editors(issue.created_at), []);
   assert.deepEqual(editors('2026-06-07T00:00:00Z'), [{ author: null, association: 'NONE' }]);
-  const comment = (updated_at) => reply([{ id: 1, body: 'C', html_url: 'u', created_at: '2026-06-05T12:00:00Z', updated_at, user: { login: 'developer_joe' } }]);
-  assert.deepEqual(giteaIssues(replay([comment('2026-06-05T12:00:00Z')]).run).comments('octocat/Hello-World', 42, false)[0].editors, []);
-  assert.deepEqual(giteaIssues(replay([comment('2026-06-06T12:00:00Z')]).run).comments('octocat/Hello-World', 42, false)[0].editors, [{ author: null, association: 'NONE' }]);
+  const comment = (updated_at: string) => reply([{ id: 1, body: 'C', html_url: 'u', created_at: '2026-06-05T12:00:00Z', updated_at, user: { login: 'developer_joe' } }]);
+  assert.deepEqual(giteaIssues(replay([comment('2026-06-05T12:00:00Z')]).run).comments('octocat/Hello-World', 42, false)[0]!.editors, []);
+  assert.deepEqual(giteaIssues(replay([comment('2026-06-06T12:00:00Z')]).run).comments('octocat/Hello-World', 42, false)[0]!.editors, [{ author: null, association: 'NONE' }]);
 });

@@ -19,7 +19,7 @@ test('registry: a repository or issue provider name the capability does not list
 test('registry: supportedEvents: each issue provider reports issue.labeled and each repository provider pr.merged; any other event or name fails closed', () => {
   assert.deepEqual(names('issues').filter((n) => !supportsEvent('issues', n, 'issue.labeled')), []);
   assert.deepEqual(names('repository').filter((n) => !supportsEvent('repository', n, 'pr.merged')), []);
-  for (const [capability, name, event] of [['issues', 'github', 'pr.merged'], ['repository', 'github', 'issue.labeled'], ['issues', 'github', 'schedule'], ['issues', 'github', 'toString'], ['issues', 'toString', 'issue.labeled'], ['repository', 'bitbucket', 'pr.merged']]) {
+  for (const [capability, name, event] of [['issues', 'github', 'pr.merged'], ['repository', 'github', 'issue.labeled'], ['issues', 'github', 'schedule'], ['issues', 'github', 'toString'], ['issues', 'toString', 'issue.labeled'], ['repository', 'bitbucket', 'pr.merged']] as const) {
     assert.equal(supportsEvent(capability, name, event), false, `${capability} ${name} ${event}`);
   }
 });
@@ -29,22 +29,22 @@ test('registry: gitlab is experimental and guarded, routes hosted calls through 
   assert.equal(status('repository', 'gitlab').guarded, true);
   assert.equal(unguarded({ repository: 'gitlab', issues: 'github' }), null);
   assert.equal(links('gitlab').closingLine('g/p', 4), 'Closes g/p#4');
-  const seen = [];
-  const baseRun = Object.assign((args) => { seen.push(['gh', args]); return '{}'; }, {
-    of: (tool) => (args) => { seen.push([tool, args]); return JSON.stringify({ username: 'bot' }); },
+  const seen: [string, string[]][] = [];
+  const baseRun = Object.assign((args: string[]) => { seen.push(['gh', args]); return '{}'; }, {
+    of: (tool: string) => (args: string[]) => { seen.push([tool, args]); return JSON.stringify({ username: 'bot' }); },
   });
   assert.equal(hosted({ repository: 'gitlab', issues: 'github' }, baseRun).repository.login(), 'bot');
-  assert.equal(seen[0][0], 'glab');
-  const prev = process.env.GITLAB_HOST;
+  assert.equal(seen[0]?.[0], 'glab');
+  const prev = process.env['GITLAB_HOST'];
   try {
-    process.env.GITLAB_HOST = 'gitlab.example.com';
+    process.env['GITLAB_HOST'] = 'gitlab.example.com';
     assert.equal(originRepository('git@gitlab.example.com:marcel.amirault/test_project.git'), 'marcel.amirault/test_project');
     assert.equal(originRepository('https://github.com/owner/repo.git'), 'owner/repo');
     // Malformed GITLAB_HOST must not break GitHub origin detection.
-    process.env.GITLAB_HOST = 'bad host';
+    process.env['GITLAB_HOST'] = 'bad host';
     assert.equal(originRepository('https://github.com/owner/repo.git'), 'owner/repo');
   } finally {
-    if (prev === undefined) delete process.env.GITLAB_HOST; else process.env.GITLAB_HOST = prev;
+    if (prev === undefined) delete process.env['GITLAB_HOST']; else process.env['GITLAB_HOST'] = prev;
   }
 });
 
@@ -55,29 +55,29 @@ test('registry: gitea and forgejo are experimental and guarded, ignore bare gh r
     assert.equal(unguarded({ repository: name, issues: name }), null);
     assert.equal(links(name).closingLine('acme/app', 4), 'Closes acme/app#4');
   }
-  const seen = [];
-  const customRun = (args) => { seen.push(args); return JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ login: 'bot' }) }); };
+  const seen: string[][] = [];
+  const customRun = (args: string[]) => { seen.push(args); return JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ login: 'bot' }) }); };
   assert.equal(hosted({ repository: 'gitea', issues: 'gitea' }, { repository: customRun }).repository.login(), 'bot');
-  assert.equal(seen[0][0], 'GET');
+  assert.equal(seen[0]?.[0], 'GET');
   // Bare Run functions are forwarded only to CLI repository providers (github, gitlab) and GitHub issues, never into HTTP providers.
   const ghRun = () => { throw new Error('gh runner must not reach HTTP providers'); };
   const both = hosted({ repository: 'gitea', issues: 'gitea' }, ghRun);
   assert.equal(typeof both.repository.login, 'function');
   assert.equal(typeof both.issues.id, 'function');
-  const prevGitea = process.env.GITEA_HOST;
-  const prevForgejo = process.env.FORGEJO_HOST;
+  const prevGitea = process.env['GITEA_HOST'];
+  const prevForgejo = process.env['FORGEJO_HOST'];
   try {
-    process.env.GITEA_HOST = 'gitea.example.com';
-    process.env.FORGEJO_HOST = 'codeberg.org';
+    process.env['GITEA_HOST'] = 'gitea.example.com';
+    process.env['FORGEJO_HOST'] = 'codeberg.org';
     assert.equal(originRepository('git@gitea.example.com:acme/app.git'), 'acme/app');
     assert.equal(originRepository('https://codeberg.org/acme/app.git'), 'acme/app');
     assert.equal(originRepository('https://github.com/owner/repo.git'), 'owner/repo');
-    process.env.GITEA_HOST = 'bad host';
-    process.env.FORGEJO_HOST = 'bad host';
+    process.env['GITEA_HOST'] = 'bad host';
+    process.env['FORGEJO_HOST'] = 'bad host';
     assert.equal(originRepository('https://github.com/owner/repo.git'), 'owner/repo');
   } finally {
-    if (prevGitea === undefined) delete process.env.GITEA_HOST; else process.env.GITEA_HOST = prevGitea;
-    if (prevForgejo === undefined) delete process.env.FORGEJO_HOST; else process.env.FORGEJO_HOST = prevForgejo;
+    if (prevGitea === undefined) delete process.env['GITEA_HOST']; else process.env['GITEA_HOST'] = prevGitea;
+    if (prevForgejo === undefined) delete process.env['FORGEJO_HOST']; else process.env['FORGEJO_HOST'] = prevForgejo;
   }
 });
 
@@ -97,16 +97,16 @@ test('registry: azure is experimental and guarded, ignores bare gh runners, reso
   for (const ok of ['owner/repo', 'owner/.github', 'acme/web/app', 'acme/my.proj/my_repo-1']) assert.equal(REPO_NAME.test(ok), true, ok);
   for (const bad of ['owner', 'a/b/c/d', '../repo', 'owner/..', 'acme/../app', 'acme/web/..', 'acme/./app', '-bad/repo', 'owner/repo.git', 'acme/web/app.GIT']) assert.equal(REPO_NAME.test(bad), false, bad);
 
-  const prev = process.env.AZURE_DEVOPS_ORG_URL;
+  const prev = process.env['AZURE_DEVOPS_ORG_URL'];
   try {
-    delete process.env.AZURE_DEVOPS_ORG_URL;
+    delete process.env['AZURE_DEVOPS_ORG_URL'];
     assert.equal(originRepository('https://dev.azure.com/acme/web/_git/app'), 'acme/web/app');
     assert.equal(originRepository('git@ssh.dev.azure.com:v3/acme/web/app'), 'acme/web/app');
     assert.equal(originRepository('https://github.com/owner/repo.git'), 'owner/repo');
-    process.env.AZURE_DEVOPS_ORG_URL = 'http://[::bad';
+    process.env['AZURE_DEVOPS_ORG_URL'] = 'http://[::bad';
     assert.equal(originRepository('https://github.com/owner/repo.git'), 'owner/repo');
   } finally {
-    if (prev === undefined) delete process.env.AZURE_DEVOPS_ORG_URL; else process.env.AZURE_DEVOPS_ORG_URL = prev;
+    if (prev === undefined) delete process.env['AZURE_DEVOPS_ORG_URL']; else process.env['AZURE_DEVOPS_ORG_URL'] = prev;
   }
 });
 
