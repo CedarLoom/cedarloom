@@ -110,7 +110,7 @@ export function readEdits(edits: BodyEdit[], shell: Shell): (Edited & { text: st
       let change: string | null = null;
       try {
         // Another host than the lookup's own would show another item.
-        if (repo !== null && n !== null && Date.now() < shell.until && !/\bGH_(?:HOST|REPO)\b|--hostname/.test(shell.command) && !(githubHost() !== 'github.com' && /\b(?:api|uploads)\.github\.com\b/i.test(shell.command))) {
+        if (repo !== null && n !== null && Date.now() < shell.until && !/\bGH_(?:HOST|REPO)\b|--hostname/.test(shell.command) && !(githubHost() !== 'github.com' && shell.calls.some((c) => c.some((w) => /^(?:https?:\/\/)?(?:api|uploads)\.github\.com(?:[:/]|$)/i.test(w))))) {
           const key = `${repo}#${n}`;
           const was = olds.get(key) ?? (JSON.parse(runGh([pull ? 'pr' : 'issue', 'view', n, '-R', repo, '--json', 'labels,body'])) as Old);
           olds.set(key, was);

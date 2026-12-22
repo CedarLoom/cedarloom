@@ -835,6 +835,7 @@ test('guard: a body edit that names a lower Risk class is refused, one that keep
   try {
     process.env.GH_HOST = 'ghe.example.org';
     assert.match(await guard(patch) ?? '', /refused an issue body edit/);
+    assert.equal(await guard(`gh issue edit 5 -R o/r --body '**Risk:** critical, see api.github.com'`), null);
   } finally {
     if (host === undefined) delete process.env.GH_HOST;
     else process.env.GH_HOST = host;
