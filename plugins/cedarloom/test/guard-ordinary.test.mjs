@@ -120,6 +120,21 @@ test('guard ordinary: a text that quotes a command is no command', async () => {
   ]);
 });
 
+test('guard ordinary: every word of a call is read, in whatever order they stand', async () => {
+  const words = ['-t x', '--body-file <(cat r.md)', '--label cl:uncapped'];
+  const orders = words.flatMap((a) => words.filter((b) => b !== a).map((b) => [a, b, words.find((c) => c !== a && c !== b)].join(' ')));
+  await refuses([
+    ...orders.map((order) => `gh issue create -R o/r ${order}`),
+    'gh issue create -R o/r -t x --body-file=<(cat r.md) --label cl:uncapped', "gh issue create -R o/r -t x --body-file <(cat <(echo ')') r.md) --label cl:uncapped",
+    'gh issue create -R o/r -t x --body-file =(cat r.md) --label cl:uncapped', 'gh issue create -R o/r -t x --body-file - < <(cat r.md) --label cl:uncapped', 'gh issue create -R o/r -t x -b y 2> >(tee log) --label cl:uncapped',
+    "gh api --input <(echo '{}') repos/o/r/pulls/5/merge -X PUT", 'diff <(gh pr merge 5) a.txt', 'diff a.txt <(cat b.txt) && gh pr merge 5',
+  ]);
+  await passes([
+    'diff <(git show HEAD:a.txt) <(cat a.txt) | head -20', 'comm -23 <(sort a) <(sort b) | wc -l', 'while read -r l; do echo $l; done < <(gh pr list -R o/r --json number -q ".[].number")', 'source <(kubectl completion zsh)',
+    'node x.mjs > >(tee out.log) 2> >(tee err.log >&2)', 'gh issue create -R o/r -t x --body-file <(cat r.md) --label bug', "gh api --input <(jq -n '{body:1}') repos/o/r/issues/5/comments", 'if (( a <(b) )); then echo x; fi',
+  ]);
+});
+
 test('guard ordinary: a command that only reads the CedarLoom config, or names cedarloom as a repository, passes', async () => {
   await passes([
     'cedarloom config set --help', 'cedarloom config set -h', 'for c in show get set; do cedarloom config $c --help; done',

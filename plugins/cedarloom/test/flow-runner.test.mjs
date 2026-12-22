@@ -987,11 +987,29 @@ test('batch pull request: a batch run\'s pull request closes each issue and hold
   assert.match(wide.steps.at(-1).reason, /changed 2 files, more than flow\.batch\.hardFiles 1/);
 });
 
+// The body of a ready issue of a risk class.
+const plainBody = (risk) => `**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: \`true\`\n\n**Risk:** ${risk}\n\n**Size:** S\n`;
+// The start of a plain run of an issue of risk, in a clone whose pull request template has a Summary and a Merge risk section.
+const plainStart = (risk, extra = {}) => {
+  const s = start('builtin/plain', { risk, body: plainBody(risk), ...extra });
+  mkdirSync(join(s.clone, '.github'), { recursive: true });
+  writeFileSync(join(s.clone, '.github', 'pull_request_template.md'), '## Summary\n\n## Merge risk\n');
+  return s;
+};
+// What a build's worker leaves in tree: a commit of file, and the fields of the run's pull request.
+const buildIn = (tree, file, title) => {
+  const git = (...args) => execFileSync(gitProgram(), ['-C', tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args]);
+  writeFileSync(join(tree, file), `${title}\n`);
+  git('add', file);
+  git('commit', '-q', '-m', title);
+  mkdirSync(join(tree, '.cedarloom'), { recursive: true });
+  writeFileSync(join(tree, '.cedarloom', 'pull-request.json'), JSON.stringify({ title, fields: { Summary: 'Builds it.', 'Done when': '- It builds: met, `true` passes.', 'Merge risk': ['Alignment: low - as the issue asks.', 'Impact: low - one file.', 'Verification: low - tested.', 'Door: two-way - a revert undoes it.', 'Error detection: low - tests fail.'].join('\n') } }));
+};
 test('plain flow: the build step runs on the build model of the run\'s current risk class, at its start and after the class rose', async () => {
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
   writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models: { build: { routine: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }], elevated: [{ agent: 'claude', model: 'sonnet', effort: 'high' }], critical: [{ agent: 'claude', model: 'opus', effort: 'high' }] } } }));
   const buildModel = async (risk, raiseTo) => {
-    const s = start('builtin/plain', { risk, body: `**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: \`true\`\n\n**Risk:** ${risk}\n\n**Size:** S\n` });
+    const s = start('builtin/plain', { risk, body: plainBody(risk) });
     const runId = startFlowRun(s);
     await advanceFlowRun(runId);
     // A rise before the worker starts, as a build's changed files cause after a step that writes: the step reads the class it holds now.
@@ -1007,11 +1025,61 @@ test('plain flow: the build step runs on the build model of the run\'s current r
   } finally { writeFileSync(config, before); }
 });
 
+test('batch ready check: a batch of two ready issues passes, and one whose second issue has no Size line ends not ready and names that issue', async (t) => {
+  const batched = async (body) => {
+    const runId = startFlowRun({ ...plainStart('routine'), taskKeys: ['o/r#1', 'o/r#2'], batch: { issues: [{ number: 2, title: 'Second', body }], hardFiles: 100 } });
+    t.after(() => drop(runId));
+    return advanceFlowRun(runId);
+  };
+  const both = await batched(plainBody('elevated'));
+  assert.deepEqual([both.status, both.steps.map((s) => s.step)], ['open', ['ready', 'build']]);
+  const bad = await batched(plainBody('routine').replace('**Size:** S\n', '').replace(' Check: `true`', ''));
+  assert.equal(bad.outcome, 'not-ready');
+  assert.equal(bad.reason, 'o/r#2: size: no Size line, not S, M or L; done[0]: no Check: with the command in a code span');
+});
+
+// A plain run of a routine issue whose build, on model, ended with a changed CODEOWNERS file, which is critical.
+const builtPlain = async (t, model) => {
+  const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
+  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models: { build: { routine: [{ agent: 'claude', model, effort: 'medium' }], elevated: [{ agent: 'claude', model, effort: 'high' }], critical: [{ agent: 'claude', model: 'opus', effort: 'high' }] } } }));
+  t.after(() => writeFileSync(config, before));
+  const s = plainStart('routine', { config: { ...start('builtin/plain').config, decisions: { target: 'repo' } } });
+  gh({ origin: join(root, `origin-${n}`), branch: s.branch, checks: [] });
+  const runId = startFlowRun(s);
+  t.after(() => drop(runId));
+  await advanceFlowRun(runId);
+  poll();
+  const build = jobs().find((j) => j.flow?.run === runId);
+  assert.deepEqual([build.flow.step, build.model], ['build', model]);
+  buildIn(flowWorktree(runId), 'CODEOWNERS', 'feat: name the owners');
+  status(build.job, { status: 'done', result: { summary: 'built', reason: null } });
+  poll();
+  return runId;
+};
+
+test('plain flow second build: a build below the critical model whose files raise the run to critical is built once more on that model, on the first build\'s commits, and never a third time', async (t) => {
+  const runId = await builtPlain(t, 'sonnet'), tree = flowWorktree(runId);
+  await advanceFlowRun(runId);
+  poll();
+  const again = jobs().find((j) => j.flow?.run === runId && j.flow.step === 'rebuild');
+  assert.deepEqual([again.model, again.worktree, readFileSync(join(tree, 'CODEOWNERS'), 'utf8')], ['opus', tree, 'feat: name the owners\n']);
+  // The second build changes the sensitive file too: the run goes on to its checks.
+  buildIn(tree, 'CODEOWNERS', 'fix: correct the owners');
+  status(again.job, { status: 'done', result: { summary: 'corrected', reason: null } });
+  poll();
+  const state = await advanceFlowRun(runId);
+  assert.deepEqual([state.pr, state.steps.map((s) => s.step)], [7, ['ready', 'build', 'rebuild', 'checks']]);
+  // The run's decision record is the second build's.
+  assert.match(readFileSync(join(tree, 'docs', 'decisions', '0001-build-it.md'), 'utf8'), /## Decision\n\ncorrected\n/);
+});
+
+test('plain flow second build: a build on the critical model gets none when its files are critical', async (t) => {
+  const state = await advanceFlowRun(await builtPlain(t, 'opus'));
+  assert.deepEqual([state.risk, state.steps.map((s) => s.step)], ['critical', ['ready', 'build', 'checks']]);
+});
+
 test('plain flow: builtin/plain takes a ready issue to its worker, whose fields open the pull request, runs no spec, review, fix or recheck step, and ends merged once the poll merged it', async () => {
-  const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
-  const s = start('builtin/plain', { risk: 'elevated', body: '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n\n**Risk:** elevated\n\n**Size:** S\n' });
-  mkdirSync(join(s.clone, '.github'), { recursive: true });
-  writeFileSync(join(s.clone, '.github', 'pull_request_template.md'), '## Summary\n\n## Merge risk\n');
+  const s = plainStart('elevated');
   const origin = join(root, `origin-${n}`);
   gh({ origin, branch: s.branch, checks: [] });
   const runId = startFlowRun(s);
@@ -1022,10 +1090,7 @@ test('plain flow: builtin/plain takes a ready issue to its worker, whose fields 
   const brief = readFileSync(join(root, `brief-${build.job}`), 'utf8');
   for (const part of ['Thread:', 'pull-request.json', 'scripts/gate.mts --risk elevated']) assert.ok(brief.includes(part), part);
   assert.doesNotMatch(brief, /Step skill:/);
-  const tree = flowWorktree(runId);
-  git(tree, 'commit', '-q', '--allow-empty', '-m', 'feat: build it');
-  mkdirSync(join(tree, '.cedarloom'), { recursive: true });
-  writeFileSync(join(tree, '.cedarloom', 'pull-request.json'), JSON.stringify({ title: 'feat: build it', fields: { Summary: 'Builds it.', 'Done when': '- It builds: met, `true` passes.', 'Merge risk': ['Alignment: low - as the issue asks.', 'Impact: low - one file.', 'Verification: low - tested.', 'Door: two-way - a revert undoes it.', 'Error detection: low - tests fail.'].join('\n') } }));
+  buildIn(flowWorktree(runId), 'b.js', 'feat: build it');
   status(build.job, { status: 'done', result: { summary: 'built', reason: null } });
   poll();
   const opened = await advanceFlowRun(runId);

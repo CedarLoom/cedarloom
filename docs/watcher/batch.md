@@ -31,7 +31,7 @@ At its start the watcher reads each issue again. One no longer open, ready, uncl
 
 ## The run
 
-The run's brief names every issue and holds each issue's trusted thread. The build runs at the largest Size of its issues (`S` only where all name `S`). A script step with the `issue-body` context gets the Done when items of all issues; one with the `issue` context reads the first issue only. The pull request's text is checked against the Done when items of all issues together, one row each. A diff of more than `hardFiles` files opens no pull request: the step fails, and the run ends failed.
+The run's brief names every issue and holds each issue's trusted thread. The build runs at the largest Size of its issues (`S` only where all name `S`). A script step with the `issue-body` context, as the ready check, runs on the whole text of each issue in turn and stops at the first issue it does not pass, which its reason names; one with the `issue` context reads the first issue only. The pull request's text is checked against the Done when items of all issues together, one row each. A diff of more than `hardFiles` files opens no pull request: the step fails, and the run ends failed.
 
 A flow that is a chain (`builtin/full`: shape, then build) carries the batch to its next run: the run that follows the first issue's shape builds the batch's other issues too, each read again first; one closed, taken, held or critical by then stays out. A batch issue that no next run takes (the shape split the first issue into other issues, say) goes to you with `cl:needs-human`.
 

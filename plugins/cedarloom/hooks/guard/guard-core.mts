@@ -15,11 +15,11 @@ import { type Edited, type Old, readEdits, sentText } from './body-edit.mts';
 import { actionOf, type ActionEntry, logActions } from './action-log.mts';
 import { OPERATIONS } from '../../providers/call.mts';
 import { PROVIDERS } from '../../providers/session/contract.mts';
-import { optionValues, ownerLabel, ownerLabels, ownersRead, readyLabel, riskLabelIn } from '../../core/guard-calls.mts';
-import { CALL_WRITE, CLI_EXT_APPROVE, CLI_FILES, CLI_MERGE, CLI_MODEL, CLI_PACKAGE, CLI_SETTINGS, CONFIG_EDIT, HOST_SWITCH, OWNER_FILE, FILLED, GIT_ALIAS, PLAN_UNREAD, LABEL, LABEL_UNREAD, NEXT, READY, RELAXED, RELEASE, REMOVAL, REMOVALS, BODY, type BodyEdit, collectingEdits, RUNNERS, SCRIPT_EXTENSIONS, SHELL_UNREAD, SPLIT, TOKEN, held, passingFor, program, shown } from '../../core/guard-names.mts';
+import { criticalLabel, optionValues, ownerLabel, ownerLabels, ownersRead, readyLabel, riskLabelIn } from '../../core/guard-calls.mts';
+import { CALL_WRITE, CLI_EXT_APPROVE, CLI_FILES, CLI_MERGE, CLI_MODEL, CLI_PACKAGE, CLI_SETTINGS, CONFIG_EDIT, HOST_SWITCH, OVER, OWNER_FILE, FILLED, GIT_ALIAS, PLAN_UNREAD, LABEL, LABEL_UNREAD, NEXT, READY, RELAXED, RELEASE, REMOVAL, REMOVALS, BODY, type BodyEdit, collectingEdits, RUNNERS, SCRIPT_EXTENSIONS, SHELL_UNREAD, SPLIT, TOKEN, held, passingFor, program, shown } from '../../core/guard-names.mts';
 import { consented, dispatchAllowed, firstRefused, ghCategory, REPLY, runGh } from './github.mts';
 import { folder, pushFolders, pushedTags } from './git-push.mts';
-import { backlogCategory, backlogReadyRefs, unreadPlan } from './backlog.mts';
+import { backlogCategory, backlogLabelRefs, unreadPlan } from './backlog.mts';
 import { switchedByFile, switchedByShell } from './host-switches.mts';
 import { known } from './known-values.mts';
 import { disk, namesOwnerFile, writesOwnerFile, writeTargets } from './owner-files.mts';
@@ -155,7 +155,6 @@ let scanned = 0;
 // The targets of the command's redirections, which its calls do not hold (namesOwnerFile); written: those an operator with > may write.
 let redirects: string[] = [];
 let written: string[] = [];
-const OVER = new Error('over budget');
 const charge = (n: number) => {
   if ((scanned += n) > BUDGET) throw OVER;
 };
@@ -466,6 +465,13 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
       i = stop;
     } else if (c === '#' && !word && !quoted) {
       while (i + 1 < line.length && line[i + 1] !== '\n') i++;
+    } else if (line[i + 1] === '(' && (((c === '<' || c === '>') && !open(/[<>]$/)) || (c === '=' && shell.zsh && !word && !quoted))) {
+      // A process substitution is part of its word, which reads as filled in, and the call goes on after it.
+      code = true;
+      fill();
+      const end = substitution(i + 1, i + 2, '(', ')');
+      word += `$${line.slice(i + 1, end + 1)}`;
+      i = end;
     } else if (c === '<' || c === '>') {
       // >> << <<< <> stay one operator.
       const joined = open(/[<>]$/);
@@ -856,9 +862,12 @@ function cliCategory(args: string[], _command: string, allow: boolean) {
 function readyCall(words: string[]): { refs: ReadyRef[]; record: boolean } {
   const [name = '', ...args] = words;
   if (program(name) === 'gh') return { refs: ghReadyRefs(args), record: true };
-  if (program(name) === 'cedarloom') return { refs: args[0] === 'backlog' ? backlogReadyRefs(args.slice(2)) : cedarloomReadyRefs(args), record: args[0] !== 'issue' };
+  if (program(name) === 'cedarloom') return { refs: args[0] === 'backlog' ? backlogLabelRefs(args.slice(2), readyLabel) : cedarloomReadyRefs(args), record: args[0] !== 'issue' };
   return { refs: [UNREAD_REF], record: true };
 }
+// The issues a call names beside the critical risk label, the one risk label a session may add.
+const criticalRefs = (words: string[]) =>
+  program(words[0] ?? '') === 'cedarloom' && words[1] === 'backlog' ? backlogLabelRefs(words.slice(3), criticalLabel) : criticalLabel(words) ? readyCall(words).refs : [];
 // The texts a command gives issues, by <repo>#<n>, a null for one the guard cannot read; null where it cannot tell which issues.
 type Sent = Map<string, (string | null)[]> | null;
 // The refs as targets with the labels each issue has, read once with gh: a new issue has none, one gh cannot show has none read.
@@ -1012,16 +1021,10 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
   folder(cwd);
   // The ready decision of each call as written: every shell reading gives the call again, and gh reads an issue once for it.
   const readied = new Map<string, { words: string[]; decided: ReturnType<typeof ready> }>();
-  // marked: each call's words with the SPLIT marks, which shellCategory reads; calls: as the judges read them.
-  let marked: string[][];
   redirects = [];
   written = [];
-  try {
-    marked = guardLine(command, 0, true);
-  } catch (error) {
-    if (error !== OVER) throw error;
-    return { reason: "CedarLoom guard refused a command too long or nested too deep for it to read. Split it into shorter commands, or quote a here-document's delimiter (<<'EOF') where its body needs no expansion.", removals: [], readied: [] };
-  }
+  // marked: each call's words with the SPLIT marks, which shellCategory reads; calls: as the judges read them.
+  const marked = guardLine(command, 0, true);
   const calls = marked.map((words) => words.map((w) => w.replaceAll(SPLIT, '')));
   read.push(...calls);
   const writes = WRITE_REDIRECT.test(command.replace(QUIET_REDIRECT, ''));
@@ -1085,6 +1088,14 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
       else sends(repo, n, sentText({ texts, files }, shell));
     }
   }
+  // So does the critical risk label a call adds: the issue is critical, in whatever order the labels stand, and an edit of an issue it cannot tell counts for each.
+  for (const words of readied.size ? calls : []) {
+    const edits = words[1] === 'api' || (words[1] === 'issue' && words[2] === 'edit');
+    for (const { repo, n, created } of criticalRefs(words)) {
+      if (repo !== null && n !== null) sends(repo, n, null);
+      else if (edits && !created) sent = null;
+    }
+  }
   for (const [text, { words }] of sent?.size === 0 ? [] : readied) {
     const decided = ready(words, sent);
     if (decided.refused) return { reason: `CedarLoom guard refused ${READY}: \`${shown(words.join(' ')).slice(0, 120)}\`. ${NEXT[READY]}`, removals: [], readied: [] };
@@ -1099,7 +1110,7 @@ const READERS = new Set(['cat', 'head', 'tail', 'less', 'more', 'grep', 'egrep',
 // git's subcommands that only read, without --output, which writes the diff to a file.
 const GIT_READS = new Set(['diff', 'log', 'show', 'status', 'blame', 'grep', 'ls-files']);
 const reads = (words: string[]) => READERS.has(program(words[0] ?? '')) || (program(words[0] ?? '') === 'git' && GIT_READS.has(words.slice(1).find((w) => !w.startsWith('-')) ?? '') && !words.some((w) => w.startsWith('--output')));
-const QUIET_REDIRECT = /\d*>&\d+|\d*>\s*\/dev\/null\b/g;
+const QUIET_REDIRECT = />&\d+|>\s*\/dev\/null\b/g;
 const WRITE_REDIRECT = />/;
 type GuardLoaded = Awaited<ReturnType<typeof hookConfig>>;
 export type GuardOptions = { argv?: string[]; env?: NodeJS.ProcessEnv; cwd?: string; loaded?: GuardLoaded };
@@ -1152,7 +1163,9 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
     }
   } catch (error) {
     // Fails closed: a call the guard could not check is refused.
-    reason = `CedarLoom guard could not check this command (${(error as Error).message}), so it is refused.`;
+    reason = error === OVER
+      ? "CedarLoom guard refused a command too long or nested too deep for it to read. Split it into shorter commands, or quote a here-document's delimiter (<<'EOF') where its body needs no expansion."
+      : `CedarLoom guard could not check this command (${(error as Error).message}), so it is refused.`;
   }
   // The action log only observes: a call it cannot classify changes no decision.
   try { if (line !== null) logActions(actions(calls, line, reason !== null), env); } catch { /* not logged */ }

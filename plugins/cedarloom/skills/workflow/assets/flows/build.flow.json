@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "builtin/build",
   "name": "Build",
-  "description": "From a ready issue: the ready check, then classify, spec, build, review, fix, gate and merge, as flow.gates, flow.followUps and flow.points set them per risk class; an issue that fails the ready check goes back to shaping, a task found done elsewhere ends without a pull request, and a routine change the behavior-free script passes skips its review.",
+  "description": "From a ready issue: the ready check, then classify, spec, build, review, fix, gate and merge, as flow.gates, flow.followUps and flow.points set them per risk class; an issue that fails the ready check ends the run as not ready, a task found done elsewhere ends without a pull request, and a routine change the behavior-free script passes skips its review.",
   "entry": "ready",
   "steps": [
-    {"id": "ready", "kind": "script", "writeAccess": "read-only", "script": "ready-check", "transitions": {"ok": "classify", "rejected": "refine", "fail": "failed"}},
+    {"id": "ready", "kind": "script", "writeAccess": "read-only", "script": "ready-check", "transitions": {"ok": "classify", "rejected": "not-ready", "fail": "failed"}},
     {"id": "classify", "kind": "script", "writeAccess": "read-only", "script": "risk-classes", "transitions": {"ok": "spec", "fail": "failed"}},
     {"id": "spec", "kind": "skill", "writeAccess": "read-only", "role": "spec", "modelRole": "build", "skill": "spec", "transitions": {"ok": "build", "fail": "failed"}},
     {"id": "build", "kind": "skill", "skill": "workflow", "writeAccess": "workspace", "role": "build", "modelRole": "build", "transitions": {"ok": "stale", "fail": "failed"}},
@@ -23,7 +23,7 @@
     {"id": "stopped", "kind": "end", "writeAccess": "read-only", "outcome": "stopped"},
     {"id": "failed", "kind": "end", "writeAccess": "read-only", "outcome": "failed"},
     {"id": "escalated", "kind": "end", "writeAccess": "read-only", "outcome": "escalated"},
-    {"id": "refine", "kind": "end", "writeAccess": "read-only", "outcome": "refine"},
+    {"id": "not-ready", "kind": "end", "writeAccess": "read-only", "outcome": "not-ready"},
     {"id": "already-done", "kind": "end", "writeAccess": "read-only", "outcome": "stopped"}
   ]
 }
