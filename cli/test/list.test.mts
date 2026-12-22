@@ -30,5 +30,5 @@ test('cli: list prints the session link under the worker row and list --json giv
   ]);
   const json = cli('list', '--json');
   assert.equal(json.status, 0, json.stderr);
-  assert.deepEqual(JSON.parse(json.stdout).map((j) => [j.job, j.session]), [['j1', link], ['j2', null]]);
+  assert.deepEqual(JSON.parse(json.stdout).map((j: { job: unknown; session: unknown }) => [j.job, j.session]), [['j1', link], ['j2', null]]);
 });

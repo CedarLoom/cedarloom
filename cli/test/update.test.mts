@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { copyPlugin } from '../../packages/shared/test/bundled.mts';
 import { stopAfter } from '../../packages/shared/test/leftovers.mts';
-import { inProgress } from '../src/jobs.mts';
+import { inProgress, type Job } from '../src/jobs.mts';
 import { CLI, codexPlugin, PLUGINS, released, setup, updatingClaude, VERSION } from './fixtures.mts';
 
 test('cli: update names the refused keys of repos entries last, though the config outside them is accepted', () => {
@@ -22,12 +22,12 @@ test('cli: update names the refused keys of repos entries last, though the confi
 });
 
 test('cli: update names a worker or scheduled run that runs or waits for an answer as kept running, not one that stopped or ended', () => {
-  const job = (job, status) => ({ job, repo: 'o/r', sessionProvider: 'plain', status });
+  const job = (job: string, status: string) => ({ job, repo: 'o/r', sessionProvider: 'plain', status }) as Job;
   assert.deepEqual(inProgress([job('a', 'running'), job('b', 'needs-you'), job('c', 'stopped'), job('d', 'out of time'), job('e', 'ended')]).map((j) => j.job), ['a', 'b']);
 });
 
 // The command line of process pid.
-const argsOf = (pid) => spawnSync('ps', ['-o', 'args=', '-p', String(pid)], { encoding: 'utf8' }).stdout;
+const argsOf = (pid: number) => spawnSync('ps', ['-o', 'args=', '-p', String(pid)], { encoding: 'utf8' }).stdout;
 
 test('cli: update restarts the watcher on the new version, and its running worker keeps running and stays the watcher\'s', (t) => {
   const { home, cli } = setup('{}\n');
@@ -47,7 +47,7 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', bran
   chmodSync(runSh, 0o755);
   const extManifest = { id: 'cli-upd', version: '1.0.0', description: 'CLI update test session provider.', providers: [{ name: 'p', capability: 'session', argv: ['bin/run.sh'] }] };
   writeFileSync(join(extDir, 'cedarloom-extension.json'), `${JSON.stringify(extManifest, null, 2)}\n`);
-  const gitExt = (...args) => spawnSync('git', ['-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', '-c', 'core.hooksPath=/dev/null', '-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], { cwd: extDir, env: { PATH: process.env.PATH, HOME: home, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }, encoding: 'utf8' }).stdout.trim();
+  const gitExt = (...args: string[]) => spawnSync('git', ['-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', '-c', 'core.hooksPath=/dev/null', '-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], { cwd: extDir, env: { PATH: process.env['PATH'], HOME: home, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }, encoding: 'utf8' }).stdout.trim();
   gitExt('init', '-q', '-b', 'main');
   gitExt('add', '.');
   gitExt('commit', '-q', '-m', 'init');
@@ -116,7 +116,7 @@ test('cli: update keeps the watcher on a refused config, and names the refused k
 
 // A built plugin install at folder, as its files.json lists it: a loader of an empty config and a watcher script of the given
 // source. Without whole, the watcher script is missing, as in a broken install.
-function builtPlugin(folder, watcher, whole = true) {
+function builtPlugin(folder: string, watcher: string, whole = true) {
   for (const file of ['hooks/config.mjs', BUILT_WATCHER]) mkdirSync(join(folder, dirname(file)), { recursive: true });
   writeFileSync(join(folder, 'hooks', 'config.mjs'), "console.log('{}');\n");
   writeFileSync(join(folder, 'files.json'), JSON.stringify(['hooks/config.mjs', BUILT_WATCHER]));
@@ -162,9 +162,9 @@ case "$*" in *plugins/antigravity) cp '${script}' '${join(agy, BUILT_WATCHER)}';
     return { ...out, calls: existsSync(calls) ? readFileSync(calls, 'utf8') : '' };
   };
   const waiting = released(home, 'v99.0.0');
-  const install = (claudeWhole, codexWhole, agyWhole) => {
+  const install = (claudeWhole: boolean, codexWhole: boolean, agyWhole: boolean) => {
     writeFileSync(list, installed);
-    for (const [folder, whole] of [[claude, claudeWhole], [cached, codexWhole], [agy, agyWhole]]) builtPlugin(folder, IDLE_WATCHER, whole);
+    for (const [folder, whole] of [[claude, claudeWhole], [cached, codexWhole], [agy, agyWhole]] as const) builtPlugin(folder, IDLE_WATCHER, whole);
   };
 
   // The broken install is the plugin agent's, so its watcher status fails; a newer release that waits for npm does not skip it.
@@ -193,7 +193,7 @@ case "$*" in *plugins/antigravity) cp '${script}' '${join(agy, BUILT_WATCHER)}';
 
 // A watcher script that runs until \`end\`, then on in its poll until the file released exists, and which then reports the end of
 // reason. It logs each command to calls.
-const pollingWatcher = (calls, released, reason) => `import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+const pollingWatcher = (calls: string, released: string, reason: string) => `import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 const command = process.argv[2];
 appendFileSync(${JSON.stringify(calls)}, command + '\\n');
 const running = !readFileSync(${JSON.stringify(calls)}, 'utf8').includes('end') || !existsSync(${JSON.stringify(released)});
@@ -212,7 +212,7 @@ test('cli: update waits for a watcher in a long poll and starts it again, also w
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\n', { mode: 0o755 });
   writeFileSync(join(bin, 'npm'), `#!/bin/sh\nif [ "$1" = view ]; then echo '${VERSION}'; fi\n`, { mode: 0o755 });
   const log = () => (existsSync(calls) ? readFileSync(calls, 'utf8').split('\n') : []);
-  const reset = (reason) => {
+  const reset = (reason: string) => {
     rmSync(calls, { force: true });
     rmSync(pollEnded, { force: true });
     builtPlugin(plugin, pollingWatcher(calls, pollEnded, reason));
@@ -225,7 +225,7 @@ test('cli: update waits for a watcher in a long poll and starts it again, also w
   let printed = '';
   child.stdout.on('data', (d) => { printed += d; });
   child.stderr.on('data', (d) => { printed += d; });
-  const until = async (holds, what) => {
+  const until = async (holds: () => unknown, what: string) => {
     for (const end = Date.now() + 30_000; !holds(); await new Promise((r) => setTimeout(r, 100))) assert.ok(Date.now() < end, `${what}: ${printed}`);
   };
   await until(() => printed.includes('waiting for the watcher to end the poll it runs'), 'no waiting line');
@@ -269,7 +269,7 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
 `, { mode: 0o755 });
   // An npm that reports the target version and has no global folder: the command stays as it is.
   npmServing(home, bin, '9.11.0');
-  const run = (pluginAgent, command, extra = {}) => {
+  const run = (pluginAgent: string | undefined, command: string, extra = {}) => {
     writeFileSync(file, JSON.stringify(pluginAgent === undefined ? {} : { pluginAgent }));
     rmSync(calls, { force: true });
     const out = cli.env({ PATH: `${bin}:/usr/bin:/bin`, CODEX_HOME: codex, ...extra })(command);
@@ -548,7 +548,7 @@ test('cli: update refreshes a skills marketplace in place when the user settings
 
 // npm that serves version and has no global folder: its exec runs this checkout's command at that version, as npm exec runs the
 // release from npm's cache.
-function npmServing(home, bin, version) {
+function npmServing(home: string, bin: string, version: string) {
   const { folder } = globalCommand(join(home, 'npx'), version, {});
   writeFileSync(join(bin, 'npm'), `#!/bin/sh
 case "$1" in
@@ -560,17 +560,17 @@ esac
 
 // A registry install of the command in npm's global folder global: a copy of this checkout's, at version; at(v) rewrites its
 // version, as npm install does in the fakes below, and run(env) runs its update.
-const globalCommand = (global, version, env) => {
+const globalCommand = (global: string, version: string, env: NodeJS.ProcessEnv) => {
   const folder = join(global, '@cedarloom', 'cli');
   cpSync(fileURLToPath(new URL('../src', import.meta.url)), join(folder, 'src'), { recursive: true });
   symlinkSync(fileURLToPath(new URL('../../node_modules', import.meta.url)), join(folder, 'node_modules'));
-  const at = (v) => writeFileSync(join(folder, 'package.json'), JSON.stringify({ name: '@cedarloom/cli', version: v, type: 'module' }));
+  const at = (v: string) => writeFileSync(join(folder, 'package.json'), JSON.stringify({ name: '@cedarloom/cli', version: v, type: 'module' }));
   at(version);
-  const run = (extra) => spawnSync(process.execPath, [join(folder, 'src', 'cedarloom.mts'), 'update'], { env: { ...env, ...extra }, encoding: 'utf8' });
+  const run = (extra: NodeJS.ProcessEnv) => spawnSync(process.execPath, [join(folder, 'src', 'cedarloom.mts'), 'update'], { env: { ...env, ...extra }, encoding: 'utf8' });
   return { folder, at, run };
 };
 // The fake npm install's line that rewrites the command's version to the one it installs, or to $FAKE_NPM_INSTALLS.
-const installs = (folder) => `printf '{"name":"@cedarloom/cli","version":"%s","type":"module"}' "\${FAKE_NPM_INSTALLS:-\${3#@cedarloom/cli@}}" > '${join(folder, 'package.json')}'`;
+const installs = (folder: string) => `printf '{"name":"@cedarloom/cli","version":"%s","type":"module"}' "\${FAKE_NPM_INSTALLS:-\${3#@cedarloom/cli@}}" > '${join(folder, 'package.json')}'`;
 
 test('cli: update installs the command at npm\'s version first, which then runs the update, and names what gets the user further when npm or a plugin step fails', () => {
   const { home, env } = setup('{}\n');
@@ -594,7 +594,7 @@ case "$1" in
   install) echo "npm $*" >> '${calls}'; [ -z "$FAKE_NPM_LATE" ] || { echo 'npm error code ETARGET' >&2; exit 1; }; ${installs(command)};;
 esac
 `, { mode: 0o755 });
-  const update = (extra) => run({ PATH: `${bin}:/usr/bin:/bin`, FAKE_NPM_ROOT: join(home, 'global'), ...extra });
+  const update = (extra: NodeJS.ProcessEnv) => run({ PATH: `${bin}:/usr/bin:/bin`, FAKE_NPM_ROOT: join(home, 'global'), ...extra });
   const steps = () => { const lines = existsSync(calls) ? readFileSync(calls, 'utf8').split('\n') : []; rmSync(calls, { force: true }); return lines; };
   const pluginUpdate = 'claude plugin update cedarloom@cedarloom --scope user';
 
@@ -745,7 +745,7 @@ test('cli: update moves the command first, so a command whose reader refuses the
   // Claude Code's marketplace holds no pin where the command reads one.
   writeFileSync(join(home, 'claude', 'plugins', 'known_marketplaces.json'), JSON.stringify({ cedarloom: { installLocation: join(home, 'market') } }));
   const installed = join(home, 'claude', 'plugins', 'installed_plugins.json');
-  const plugin = (installPath, version) => JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath, version }] } });
+  const plugin = (installPath: string, version: string) => JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath, version }] } });
   writeFileSync(installed, plugin(join(PLUGINS, 'cedarloom'), '0.0.1'));
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
 if [ "$2 $3" = "update cedarloom@cedarloom" ]; then echo '${plugin(release, '9.0.0')}' > '${installed}'; fi
@@ -862,7 +862,7 @@ if [ "$2" = list ]; then echo "$FAKE_AGY_PLUGINS"; else echo "agy $*" >> '${call
     FAKE_AGY_PLUGINS: JSON.stringify([{ name: 'cedarloom', path: join(PLUGINS, 'cedarloom'), version: VERSION }]),
   };
   const docMissing = JSON.parse(cli.env(envMissing)('doctor', '--json').stdout);
-  const missingIds = docMissing.checks.filter((c) => c.id.startsWith('skills:missing-bundle:')).map((c) => c.id).sort();
+  const missingIds = docMissing.checks.filter((c: { id: string }) => c.id.startsWith('skills:missing-bundle:')).map((c: { id: unknown }) => c.id).sort();
   assert.deepEqual(missingIds, [
     'skills:missing-bundle:antigravity',
     'skills:missing-bundle:codex',
@@ -880,7 +880,7 @@ if [ "$2" = list ]; then echo "$FAKE_AGY_PLUGINS"; else echo "agy $*" >> '${call
     ]),
   };
   const docClean = JSON.parse(cli.env(envClean)('doctor', '--json').stdout);
-  assert.deepEqual(docClean.checks.filter((c) => c.id.startsWith('skills:missing-bundle:')), []);
+  assert.deepEqual(docClean.checks.filter((c: { id: string }) => c.id.startsWith('skills:missing-bundle:')), []);
 
   const updated = cli.env(envClean)('update');
   assert.equal(updated.status, 0, updated.stderr);

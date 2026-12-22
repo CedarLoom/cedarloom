@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { fakeHost, hostAnswer, openPr, parses, ranCheck, setup } from './fixtures.mts';
+import { fakeHost, type HostData, hostAnswer, openPr, parses, ranCheck, setup } from './fixtures.mts';
 
 test('todo: its arguments, and the wrong ones refused', async () => {
   await parses([
@@ -26,14 +26,14 @@ test('cli: todo lists the open owner steps, and its script checks each again, as
   // Pull request 3, from a fork without cl:needs-human, is a merge step for cedarloom merge.
   const open = [openPr('o/r', 1, 'CLEAN', { checks }), openPr('o/r', 2, 'DIRTY', { checks }), openPr('o/r', 3, 'CLEAN', { isCrossRepository: true, labels: [], checks: [ranCheck('o/r', 12)] })];
   const data = { open: { 'o/r': open }, heads: { 11: 'o/r', 12: 'o/r', 13: 'fork/r' } };
-  const host = fakeHost(home, hostAnswer, data);
+  const host = fakeHost<HostData>(home, hostAnswer, data);
   const todo = cli.env({ PATH: '/usr/bin:/bin' });
   const listed = todo('todo', '--json');
   assert.equal(listed.status, 0, listed.stderr);
   // A merge step labelled cl:needs-human is the owner's by hand; one without it is cedarloom merge's.
   // Steps targeting an issue or pull request carry createdAt (null when host omits it); non-item steps omit createdAt.
   const listedSteps = JSON.parse(listed.stdout).steps;
-  assert.deepEqual(listedSteps.map((s) => [s.kind, s.target, s.command ?? s.page, s.createdAt]), [
+  assert.deepEqual(listedSteps.map((s: { kind: unknown; target: unknown; command: unknown; page: unknown; createdAt: unknown }) => [s.kind, s.target, s.command ?? s.page, s.createdAt]), [
     ['watcher', '', ['cedarloom', 'start'], undefined],
     ['merge', 'o/r#1', 'https://github.com/o/r/pull/1', '2026-01-01T00:00:00Z'],
     ['merge', 'o/r#3', ['cedarloom', 'merge'], '2026-01-01T00:00:00Z'],
@@ -43,7 +43,7 @@ test('cli: todo lists the open owner steps, and its script checks each again, as
   // status counts them; the status line prints its counts, and without counts it prints none and starts a status that writes them.
   const order = join(home, 'state', 'cedarloom', 'watcher', 'order.json');
   mkdirSync(dirname(order), { recursive: true });
-  const start = (repo, number, held) => ({ class: 'issue', source: 'queue', repo, number, issue: `${repo}#${number}`, title: 't', priority: 'normal', held });
+  const start = (repo: string, number: number, held: string | null) => ({ class: 'issue', source: 'queue', repo, number, issue: `${repo}#${number}`, title: 't', priority: 'normal', held });
   writeFileSync(order, JSON.stringify([start('o/r', 4, null), start('o/r', 5, 'the worker cap')]));
   // The watcher's note of a red default branch (its commit, failed check and adopted fix) is on the line too.
   writeFileSync(join(dirname(order), 'notes.json'), JSON.stringify([{ at: '2026-12-09T09:00:00Z', key: 'o/r main', text: 'red at abc1234 (ci / unit), merges held, adopted #3 as the fix', hold: 'merges' }]));
@@ -68,7 +68,7 @@ test('cli: todo lists the open owner steps, and its script checks each again, as
   host.host({ ...data, loggedOut: true });
   const file = join(home, 'todo.sh');
   assert.equal(todo('todo', '--script', file).status, 0);
-  const bash = (input) => spawnSync('bash', [file], { env: { PATH: '/usr/bin:/bin', CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state') }, input, encoding: 'utf8' });
+  const bash = (input: string) => spawnSync('bash', [file], { env: { PATH: '/usr/bin:/bin', CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state') }, input, encoding: 'utf8' });
   // A second yes would run a merge step the script must not hold.
   const first = bash('n\ny\n');
   assert.equal(first.status, 0, first.stderr);
@@ -93,13 +93,13 @@ test('cli: todo lists the open owner steps, and its script checks each again, as
 
 test('cli: todo lists owner issues: each open needs-human or decision issue of a watched repository but a deferred one, with its page', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/b': { path: '/tmp/o-b' }, 'o/a': { path: '/tmp/o-a' } } } }));
-  const issue = (repo, number, title, labels, state = 'OPEN', createdAt = `2026-01-0${number}T00:00:00Z`) => ({ number, title, state, body: '', url: `https://github.com/${repo}/issues/${number}`, labels: labels.map((name) => ({ name })), createdAt, updatedAt: '', closedAt: null });
+  const issue = (repo: string, number: number, title: string, labels: string[], state = 'OPEN', createdAt = `2026-01-0${number}T00:00:00Z`) => ({ number, title, state, body: '', url: `https://github.com/${repo}/issues/${number}`, labels: labels.map((name: string) => ({ name })), createdAt, updatedAt: '', closedAt: null });
   fakeHost(home, hostAnswer, {
     issues: { 'o/a': { 'cl:needs-decision': [{ ...issue('o/a', 2, 'Which name?', ['cl:needs-decision']), createdAt: undefined }, issue('o/a', 3, 'Later', ['cl:needs-decision', 'cl:deferred'])] }, 'o/b': { 'cl:needs-human': [issue('o/b', 5, 'Pick a plan', ['cl:needs-human', 'bug'])] } },
     items: { 'o/a#2': issue('o/a', 2, 'Which name?', ['cl:needs-decision'], 'CLOSED') },
   });
   const run = cli.env({ PATH: '/usr/bin:/bin' });
-  const steps = JSON.parse(run('todo', '--json').stdout).steps.filter((s) => s.kind === 'owner-issue');
+  const steps = JSON.parse(run('todo', '--json').stdout).steps.filter((s: { kind: string }) => s.kind === 'owner-issue');
   assert.deepEqual(steps, [
     { kind: 'owner-issue', target: 'o/b#5', reason: 'labelled cl:needs-human: Pick a plan', page: 'https://github.com/o/b/issues/5', createdAt: '2026-01-05T00:00:00Z' },
     { kind: 'owner-issue', target: 'o/a#2', reason: 'labelled cl:needs-decision: Which name?', page: 'https://github.com/o/a/issues/2', createdAt: null },
@@ -113,7 +113,7 @@ test('cli: todo names the unmet rule and the unresolved review threads of a bloc
   // The rules require thread resolution and no approving review; 5 review threads are unresolved.
   fakeHost(home, hostAnswer, { open: { 'o/r': [openPr('o/r', 1, 'BLOCKED')] }, heads: { 1: 'o/r' }, threads: { 'o/r#1': [{}, {}, {}, {}, {}] }, rules: { approvals: 0, resolvedThreads: true, requiredChecks: [], signedCommits: false, unread: [] } });
   const listed = cli.env({ PATH: '/usr/bin:/bin' })('todo', '--json');
-  assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s) => s.kind === 'needs-human').map((s) => s.reason), ['labelled cl:needs-human: blocked: 5 unresolved review thread(s); the rules require thread resolution']);
+  assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s: { kind: string }) => s.kind === 'needs-human').map((s: { reason: unknown }) => s.reason), ['labelled cl:needs-human: blocked: 5 unresolved review thread(s); the rules require thread resolution']);
 });
 
 test('cli: todo names a host the user config\'s agents name, with its CLI, that lacks the plugin at this version', () => {
@@ -122,14 +122,14 @@ test('cli: todo names a host the user config\'s agents name, with its CLI, that 
   const bin = join(home, 'host-bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'codex'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-  const steps = JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin`, CODEX_HOME: join(home, 'codex-home') })('todo', '--json').stdout).steps.filter((s) => s.kind === 'host-plugin');
-  assert.deepEqual(steps.map((s) => [s.target, s.command]), [['codex', ['cedarloom', 'update']]]);
+  const steps = JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin`, CODEX_HOME: join(home, 'codex-home') })('todo', '--json').stdout).steps.filter((s: { kind: string }) => s.kind === 'host-plugin');
+  assert.deepEqual(steps.map((s: { target: unknown; command: unknown }) => [s.target, s.command]), [['codex', ['cedarloom', 'update']]]);
 });
 
 test('cli: todo keeps each run\'s head repository in run-heads.json, so a run the host answers once still counts as the repository\'s own', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
-  const host = fakeHost(home, hostAnswer, { open: { 'o/r': [openPr('o/r', 21, 'CLEAN')] }, heads: { 21: 'o/r' } });
-  const merges = () => JSON.parse(cli.env({ PATH: '/usr/bin:/bin' })('todo', '--json').stdout).steps.filter((s) => s.kind === 'merge').map((s) => s.target);
+  const host = fakeHost<HostData>(home, hostAnswer, { open: { 'o/r': [openPr('o/r', 21, 'CLEAN')] }, heads: { 21: 'o/r' } });
+  const merges = () => JSON.parse(cli.env({ PATH: '/usr/bin:/bin' })('todo', '--json').stdout).steps.filter((s: { kind: string }) => s.kind === 'merge').map((s: { target: unknown }) => s.target);
   assert.deepEqual(merges(), ['o/r#21']);
   // The host answers the run no more: run-heads.json still names its head repository.
   host.host({ open: { 'o/r': [openPr('o/r', 21, 'CLEAN')] }, heads: {} });
@@ -139,8 +139,8 @@ test('cli: todo keeps each run\'s head repository in run-heads.json, so a run th
 test('cli: todo keeps the repository order in its steps', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/b': { path: '/tmp/o-b' }, 'o/a': { path: '/tmp/o-a' } } } }));
   fakeHost(home, hostAnswer, { open: { 'o/a': [openPr('o/a', 1, 'CLEAN'), openPr('o/a', 2, 'DIRTY')], 'o/b': [openPr('o/b', 3, 'CLEAN'), openPr('o/b', 4, 'DIRTY')] }, heads: { 1: 'o/a', 2: 'o/a', 3: 'o/b', 4: 'o/b' } });
-  const steps = JSON.parse(cli.env({ PATH: '/usr/bin:/bin' })('todo', '--json').stdout).steps.filter((s) => s.target);
-  assert.deepEqual(steps.map((s) => [s.kind, s.target]), [['merge', 'o/b#3'], ['merge', 'o/a#1'], ['needs-human', 'o/b#4'], ['needs-human', 'o/a#2']]);
+  const steps = JSON.parse(cli.env({ PATH: '/usr/bin:/bin' })('todo', '--json').stdout).steps.filter((s: { target: unknown }) => s.target);
+  assert.deepEqual(steps.map((s: { kind: unknown; target: unknown }) => [s.kind, s.target]), [['merge', 'o/b#3'], ['merge', 'o/a#1'], ['needs-human', 'o/b#4'], ['needs-human', 'o/a#2']]);
 });
 
 test('cli: todo lists first the steps that unblock the most issues: a pull request by the issues it closes, the others in their order', () => {
@@ -152,7 +152,7 @@ test('cli: todo lists first the steps that unblock the most issues: a pull reque
     blocking: { 'o/r#7': [{ repo: 'o/r', number: 9, state: 'OPEN' }, { repo: 'o/r', number: 10, state: 'CLOSED' }], 'o/r#8': [{ repo: 'o/r', number: 11, state: 'OPEN' }] },
   });
   const listed = cli.env({ PATH: '/usr/bin:/bin' })('todo', '--json');
-  assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s) => s.target).map((s) => [s.kind, s.target, s.unblocks]), [['needs-human', 'o/r#1', 2], ['merge', 'o/r#3', undefined], ['needs-human', 'o/r#2', undefined]]);
+  assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s: { target: unknown }) => s.target).map((s: { kind: unknown; target: unknown; unblocks: unknown }) => [s.kind, s.target, s.unblocks]), [['needs-human', 'o/r#1', 2], ['merge', 'o/r#3', undefined], ['needs-human', 'o/r#2', undefined]]);
 });
 
 test('cli: push-only todo lists the watcher\'s note of a failed push-only run once, with its workflow name and run link, until the watcher clears it', () => {
@@ -160,10 +160,10 @@ test('cli: push-only todo lists the watcher\'s note of a failed push-only run on
   fakeHost(home, hostAnswer);
   const state = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(state, { recursive: true });
-  const notes = (hold, text) => writeFileSync(join(state, 'notes.json'), JSON.stringify([{ at: '2026-12-14T06:20:00.000Z', key: 'o/r main push-only', text, hold }]));
+  const notes = (hold: string | null, text: string) => writeFileSync(join(state, 'notes.json'), JSON.stringify([{ at: '2026-12-14T06:20:00.000Z', key: 'o/r main push-only', text, hold }]));
   notes('owner', 'failed at caf2ab7, merges go on: Release https://github.com/o/r/actions/runs/7');
   const todo = cli.env({ PATH: '/usr/bin:/bin' });
-  const owner = () => JSON.parse(todo('todo', '--json').stdout).steps.filter((s) => s.kind === 'owner').map((s) => [s.target, s.reason, s.page]);
+  const owner = () => JSON.parse(todo('todo', '--json').stdout).steps.filter((s: { kind: string }) => s.kind === 'owner').map((s: { target: unknown; reason: unknown; page: unknown }) => [s.target, s.reason, s.page]);
   assert.deepEqual(owner(), [['o/r main push-only', 'failed at caf2ab7, merges go on: Release https://github.com/o/r/actions/runs/7', 'https://github.com/o/r/actions/runs/7']]);
   notes(null, 'none failed at b643505');
   assert.deepEqual(owner(), []);
@@ -182,7 +182,7 @@ test('cli: todo names a hold that comes back after the label\'s removal, with th
   ] }, heads: { 1: 'o/r', 2: 'o/r', 3: 'o/r', 4: 'o/r' } });
   const listed = cli.env({ PATH: '/usr/bin:/bin' })('todo', '--json');
   assert.equal(listed.status, 0, listed.stderr);
-  assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s) => s.target).map((s) => [s.kind, s.target, s.reason, s.sensitive]), [
+  assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s: { target: unknown }) => s.target).map((s: { kind: unknown; target: unknown; reason: unknown; sensitive: unknown }) => [s.kind, s.target, s.reason, s.sensitive]), [
     ['merge', 'o/r#1', 'green and clean, labelled cl:needs-human; comes back after removal: changes .github/workflows/ci.yml, cedarloom.json, secret/key and 1 more; merge or close it yourself: https://github.com/o/r/pull/1', ['.github/workflows/ci.yml', 'cedarloom.json', 'secret/key', 'web/.claude/settings.json']],
     ['needs-human', 'o/r#2', 'labelled cl:needs-human: a merge conflict; comes back after removal: changes .devcontainer/devcontainer.json; merge or close it yourself', ['.devcontainer/devcontainer.json']],
     ['needs-human', 'o/r#3', 'labelled cl:needs-human: a merge conflict', undefined],
@@ -195,10 +195,10 @@ test('cli: todo lists steps from the watched pull requests in a fresh pulls.json
   const state = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(state, { recursive: true });
   const now = new Date().toISOString();
-  const polledPr = (n, mergeStateStatus, labels, extra = {}) => ({
+  const polledPr = (n: number, mergeStateStatus: string, labels: string[], extra = {}) => ({
     number: n, url: `https://github.com/o/r/pull/${n}`, title: `p${n}`, author: { login: 'me' },
     headRefName: `b-${n}`, headRefOid: `sha${n}`, baseRefName: 'main', isDraft: false, isCrossRepository: false,
-    labels: labels.map((name) => ({ name })), mergeable: 'MERGEABLE', mergeStateStatus, reviewDecision: '',
+    labels: labels.map((name: string) => ({ name })), mergeable: 'MERGEABLE', mergeStateStatus, reviewDecision: '',
     checks: [{ name: 'ci', workflow: 'w', state: 'completed', conclusion: 'SUCCESS', runId: 21, startedAt: '2026-12-14T00:00:00Z', completedAt: '', url: 'https://github.com/o/r/actions/runs/21/job/1' }],
     createdAt: '2026-12-14T00:00:00Z', updatedAt: '2026-12-14T00:05:00Z', files: [], changedFiles: 0, ...extra,
   });
@@ -215,10 +215,10 @@ test('cli: todo lists steps from the watched pull requests in a fresh pulls.json
     },
   }));
   const data = { open: { 'o/r': [openPr('o/r', 9, 'CLEAN', { checks: [ranCheck('o/r', 21)] })] }, heads: { 21: 'o/r' } };
-  const host = fakeHost(home, hostAnswer, { ...data, offline: true });
+  const host = fakeHost<HostData>(home, hostAnswer, { ...data, offline: true });
   const todo = cli.env({ PATH: '/usr/bin:/bin' });
-  const offline = JSON.parse(todo('todo', '--json').stdout).steps.filter((s) => s.target);
-  assert.deepEqual(offline.map((s) => [s.kind, s.target, s.command ?? s.page]), [
+  const offline = JSON.parse(todo('todo', '--json').stdout).steps.filter((s: { target: unknown }) => s.target);
+  assert.deepEqual(offline.map((s: { kind: unknown; target: unknown; command: unknown; page: unknown }) => [s.kind, s.target, s.command ?? s.page]), [
     ['merge', 'o/r#3', ['cedarloom', 'merge']],
     ['merge', 'o/r#1', 'https://github.com/o/r/pull/1'],
     ['needs-human', 'o/r#2', 'https://github.com/o/r/pull/2'],
@@ -226,16 +226,16 @@ test('cli: todo lists steps from the watched pull requests in a fresh pulls.json
 
   // --refresh ignores fresh pulls.json and reads the host; an entry older than two polls reads the host without --refresh.
   host.host(data);
-  const refreshed = JSON.parse(todo('todo', '--json', '--refresh').stdout).steps.filter((s) => s.target);
-  assert.deepEqual(refreshed.map((s) => [s.kind, s.target]), [['merge', 'o/r#9']]);
+  const refreshed = JSON.parse(todo('todo', '--json', '--refresh').stdout).steps.filter((s: { target: unknown }) => s.target);
+  assert.deepEqual(refreshed.map((s: { kind: unknown; target: unknown }) => [s.kind, s.target]), [['merge', 'o/r#9']]);
 
   const stale = new Date(Date.now() - 7 * 60_000).toISOString();
   writeFileSync(join(state, 'pulls.json'), JSON.stringify({
     repos: { 'o/r': { polled: stale, merge: false, sensitivePaths: [], ownerPaths: OWNED }, 'o/idle': { polled: now, merge: true, sensitivePaths: [], ownerPaths: OWNED } },
     pulls: { 'o/r#1': polledPr(1, 'CLEAN', ['cl:needs-human']) },
   }));
-  const aged = JSON.parse(todo('todo', '--json').stdout).steps.filter((s) => s.target);
-  assert.deepEqual(aged.map((s) => [s.kind, s.target]), [['merge', 'o/r#9']]);
+  const aged = JSON.parse(todo('todo', '--json').stdout).steps.filter((s: { target: unknown }) => s.target);
+  assert.deepEqual(aged.map((s: { kind: unknown; target: unknown }) => [s.kind, s.target]), [['merge', 'o/r#9']]);
 
   // A fresh entry without its checks is no clean pull request without checks: its repository reads the host.
   const unchecked = { ...polledPr(1, 'CLEAN', ['cl:needs-human']), checks: undefined };
@@ -243,15 +243,15 @@ test('cli: todo lists steps from the watched pull requests in a fresh pulls.json
     repos: { 'o/r': { polled: now, merge: false, sensitivePaths: [], ownerPaths: OWNED }, 'o/idle': { polled: now, merge: true, sensitivePaths: [], ownerPaths: OWNED } },
     pulls: { 'o/r#1': unchecked },
   }));
-  const live = JSON.parse(todo('todo', '--json').stdout).steps.filter((s) => s.target);
-  assert.deepEqual(live.map((s) => [s.kind, s.target]), [['merge', 'o/r#9']]);
+  const live = JSON.parse(todo('todo', '--json').stdout).steps.filter((s: { target: unknown }) => s.target);
+  assert.deepEqual(live.map((s: { kind: unknown; target: unknown }) => [s.kind, s.target]), [['merge', 'o/r#9']]);
 });
 
 test('cli: todo --json attaches structured question metadata via question.mts open for owner-issue and green needs-human merge PRs, while plain todo skips questionRead', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const issue = { number: 5, title: 'Pick a plan', state: 'OPEN', body: '', url: 'https://github.com/o/r/issues/5', labels: [{ name: 'cl:needs-human' }], createdAt: '2026-01-05T00:00:00Z', updatedAt: '', closedAt: null };
   const pr = openPr('o/r', 9, 'CLEAN');
-  const makeQuestionRead = (kind, id, n) => ({
+  const makeQuestionRead = (kind: string, id: string, n: number) => ({
     repo: 'o/r',
     kind,
     state: 'OPEN',
@@ -285,8 +285,8 @@ test('cli: todo --json attaches structured question metadata via question.mts op
   const json = run('todo', '--json');
   assert.equal(json.status, 0, json.stderr);
   const steps = JSON.parse(json.stdout).steps;
-  const issueStep = steps.find((s) => s.kind === 'owner-issue' && s.target === 'o/r#5');
-  const prStep = steps.find((s) => s.kind === 'merge' && s.target === 'o/r#9');
+  const issueStep = steps.find((s: { kind: string; target: string }) => s.kind === 'owner-issue' && s.target === 'o/r#5');
+  const prStep = steps.find((s: { kind: string; target: string }) => s.kind === 'merge' && s.target === 'o/r#9');
   assert.equal(issueStep?.question?.id, 'IC_issue5');
   assert.deepEqual(issueStep?.question?.options, [{ letter: 'A', label: 'Ship now', recommended: true }, { letter: 'B', label: 'Wait' }]);
   assert.equal(prStep?.question?.id, 'IC_pr9');

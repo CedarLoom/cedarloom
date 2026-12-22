@@ -17,9 +17,9 @@ test('merge: its arguments, and the wrong ones refused', async () => {
 });
 
 test('cli: merge command merges in order and stops: the watcher\'s own code last; at a changed head, a step no longer open or a failed merge', async () => {
-  const step = (target, watcher = false) => ({ target, head: `h-${target}`, base: 'main', watcher });
-  const run = async (answer, state = {}, failing = null) => {
-    const merges = [];
+  const step = (target: string, watcher = false) => ({ target, head: `h-${target}`, base: 'main', watcher });
+  const run = async (answer: string, state: Record<string, () => object> = {}, failing: string | null = null) => {
+    const merges: string[] = [];
     const done = await mergeRun([step('o/r#1', true), step('o/r#2'), step('o/r#3')], answer, {
       reread: async (target) => ({ head: `h-${target}`, base: 'main', why: 'from a fork', unknown: false, ...state[target]?.() }),
       merge: async (s) => { merges.push(`${s.target} ${s.head}`); return s.target === failing ? 'refused' : null; },
@@ -44,7 +44,7 @@ test('cli: merge command merges in order and stops: the watcher\'s own code last
 });
 
 test("cli: the watcher's own code that decides merges, trust and the guard is owner-only by this repository's cedarloom.json, and its helpers are on none of the lists", () => {
-  const { ownerPaths, sensitivePaths } = JSON.parse(readFileSync(new URL('../../cedarloom.json', import.meta.url), 'utf8'));
+  const { ownerPaths, sensitivePaths } = JSON.parse(readFileSync(new URL('../../cedarloom.json', import.meta.url), 'utf8')) as { ownerPaths: Record<string, { block: string[] }>; sensitivePaths: string[] };
   // An entry whose file moved away holds nothing.
   for (const path of [...Object.values(ownerPaths).flatMap((kind) => kind.block), ...sensitivePaths]) assert.ok(existsSync(new URL('../../' + path, import.meta.url)), path);
   const policy = { merge: { ownerOnlyPaths: [...OWNER_ONLY, ...Object.values(ownerPaths).flatMap((kind) => kind.block)], ownerOnlyNames: OWNER_ONLY_NAMES } };

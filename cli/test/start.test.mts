@@ -27,22 +27,22 @@ test('cli: a started watcher ended by SIGTERM logs one end line, which status pr
   const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
   const log = join(home, 'state', 'cedarloom', 'watcher', 'watcher.log');
   const pause = new Int32Array(new SharedArrayBuffer(4));
-  const waitFor = (done) => { for (const end = Date.now() + 60_000; Date.now() < end && !done();) Atomics.wait(pause, 0, 0, 200); };
+  const waitFor = (done: () => unknown) => { for (const end = Date.now() + 60_000; Date.now() < end && !done();) Atomics.wait(pause, 0, 0, 200); };
   const started = run('start');
   assert.equal(started.status, 0, started.stderr);
-  const pid = Number(/process (\d+)/.exec(started.stdout)[1]);
+  const pid = Number(/process (\d+)/.exec(started.stdout)?.[1]);
   // Its signal handlers are set before it logs its start.
   waitFor(() => existsSync(log) && readFileSync(log, 'utf8').includes(' started\n'));
   process.kill(pid, 'SIGTERM');
   waitFor(() => run('status').stdout.includes('watcher: not running'));
   const status = run('status').stdout;
   assert.match(status, /^last end: \S+ error ended: signal SIGTERM after \d+ s, 0 workers alive$/m);
-  assert.equal(readFileSync(log, 'utf8').match(/ error ended: /g).length, 1);
+  assert.equal(readFileSync(log, 'utf8').match(/ error ended: /g)?.length, 1);
   assert.match(readFileSync(log, 'utf8'), / error supervisor ended: signal SIGTERM after \d+ s, 0 workers alive\n/);
 });
 
 test('cli: start prints no sandbox warning in an attended mode or under srt', (t) => {
-  const started = (user) => {
+  const started = (user: string) => {
     const { home, cli } = setup(user);
     stopAfter(t, home);
     const bin = join(home, 'bin');
@@ -52,7 +52,7 @@ test('cli: start prints no sandbox warning in an attended mode or under srt', (t
     for (const name of ['launchctl', 'systemctl']) writeFileSync(join(bin, name), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
     const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('start');
     assert.equal(out.status, 0, out.stderr);
-    process.kill(Number(/process (\d+)/.exec(out.stdout)[1]), 'SIGTERM');
+    process.kill(Number(/process (\d+)/.exec(out.stdout)?.[1]), 'SIGTERM');
     return out.stderr;
   };
   assert.equal(started('{"workerPermissionMode":"acceptEdits"}\n'), '');

@@ -52,7 +52,7 @@ test('cli: take and handback record generation-fenced claims in the run journal 
 });
 
 // A task o/r#5 whose running job, of the plain provider with its job folder gone, has worktree /w/5 and the session link(home) gives.
-function openable(link) {
+function openable(link?: (home: string) => { id: string; open: string }) {
   const { home, cli } = setup('{}\n');
   const dir = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(dir, { recursive: true });

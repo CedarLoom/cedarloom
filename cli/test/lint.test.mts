@@ -20,7 +20,7 @@ test('cli: lint passes the skills linter\'s findings and exit status through', (
   writeFileSync(join(repo, 'CLAUDE.md'), '@docs/missing.md\n');
   const out = cli('lint', repo, '--json');
   assert.equal(out.status, 1, out.stderr);
-  assert.deepEqual(JSON.parse(out.stdout).findings.map((f) => [f.rule, f.file, f.line]), [['import', 'CLAUDE.md', 1]]);
+  assert.deepEqual(JSON.parse(out.stdout).findings.map((f: { rule: unknown; file: unknown; line: unknown }) => [f.rule, f.file, f.line]), [['import', 'CLAUDE.md', 1]]);
   writeFileSync(join(repo, 'CLAUDE.md'), 'Rules.\n');
   const clean = cli('lint', repo, '--json');
   assert.equal(clean.status, 0, clean.stderr);

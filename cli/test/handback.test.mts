@@ -26,12 +26,12 @@ test('handback: its arguments, and the wrong ones refused', async () => {
 // clone's folder or with sub by a subfolder of it.
 function handedBack(linked = false, sub = false) {
   const { home, file, cli: plain } = setup('{}\n');
-  const git = (dir, ...args) => {
+  const git = (dir: string, ...args: string[]) => {
     const out = spawnSync('git', ['-C', dir, '-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' });
     assert.equal(out.status, 0, out.stderr);
     return out.stdout.trim();
   };
-  const bare = (name) => { const path = join(home, name); mkdirSync(path, { recursive: true }); git(path, 'init', '-q', '--bare'); return path; };
+  const bare = (name: string) => { const path = join(home, name); mkdirSync(path, { recursive: true }); git(path, 'init', '-q', '--bare'); return path; };
   const origin = bare('o/r.git');
   const repo = join(home, linked ? 'clone' : 'wt');
   mkdirSync(repo);

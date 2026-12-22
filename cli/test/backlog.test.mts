@@ -6,7 +6,7 @@ import { delimiter, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { CLI, parses, PLUGINS, VERSION } from './fixtures.mts';
 
-const GIT = ['/Library/Developer/CommandLineTools/usr/bin/git', '/Applications/Xcode.app/Contents/Developer/usr/bin/git', '/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find((p) => existsSync(p));
+const GIT = ['/Library/Developer/CommandLineTools/usr/bin/git', '/Applications/Xcode.app/Contents/Developer/usr/bin/git', '/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find((p) => existsSync(p)) ?? 'git';
 
 function setupCli(user = '{}') {
   const home = mkdtempSync(join(tmpdir(), 'cli-backlog-'));
@@ -15,7 +15,7 @@ function setupCli(user = '{}') {
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify(list));
   mkdirSync(join(home, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), user);
-  const env = {
+  const env: NodeJS.ProcessEnv = {
     ...process.env,
     HOME: home,
     CLAUDE_CONFIG_DIR: join(home, 'claude'),
@@ -25,8 +25,8 @@ function setupCli(user = '{}') {
     XDG_DATA_HOME: join(home, 'data'),
     CODEX_HOME: join(home, 'codex'),
   };
-  delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
-  const run = (args, { cwd = home, extraEnv = {} } = {}) =>
+  delete env['CLAUDE_CODE_PLUGIN_CACHE_DIR'];
+  const run = (args: string[], { cwd = home, extraEnv = {} } = {}) =>
     spawnSync(process.execPath, [CLI, ...args], { cwd, env: { ...env, ...extraEnv }, encoding: 'utf8', maxBuffer: 2 ** 26 });
   return { home, env, run };
 }
@@ -126,7 +126,7 @@ if (args[0] === 'issue' && args[1] === 'edit') {
 process.stderr.write('unexpected gh ' + args.join(' ') + '\\n');
 process.exit(1);
 `, { mode: 0o755 });
-  const extraEnv = { PATH: `${bin}${delimiter}${process.env.PATH}` };
+  const extraEnv = { PATH: `${bin}${delimiter}${process.env['PATH']}` };
 
   // 1. fetch
   const fetched = run(['backlog', 'fetch', 'acme/app', '--state', 'open'], { cwd: root, extraEnv });
@@ -179,7 +179,7 @@ if (args[0] === 'issue' && args[1] === 'create') {
 process.stderr.write('unexpected gh call: ' + args.join(' ') + '\\n');
 process.exit(1);
 `, { mode: 0o755 });
-  const extraEnv = { PATH: `${bin}${delimiter}${process.env.PATH}` };
+  const extraEnv = { PATH: `${bin}${delimiter}${process.env['PATH']}` };
 
   const propFile = join(home, 'proposals-in.json');
   writeFileSync(propFile, JSON.stringify({
@@ -214,12 +214,12 @@ process.exit(1);
   assert.equal(propOut.skipped.length, 0);
   assert.equal(existsSync(createdLog), false);
 
-  const [firstId, secondId] = propOut.added.map((a) => a.id);
+  const [firstId, secondId] = propOut.added.map((a: { id: unknown }) => a.id);
 
   // proposals list --json returns both open proposals
   const listed = run(['proposals', 'list', '--json'], { extraEnv });
   assert.equal(listed.status, 0, listed.stderr);
-  assert.deepEqual(JSON.parse(listed.stdout).proposals.map((p) => p.id), [firstId, secondId]);
+  assert.deepEqual(JSON.parse(listed.stdout).proposals.map((p: { id: unknown }) => p.id), [firstId, secondId]);
 
   // proposals dismiss suppresses first proposal
   const dismissed = run(['proposals', 'dismiss', firstId, '--reason', 'not needed', '--json'], { extraEnv });
@@ -246,5 +246,5 @@ process.exit(1);
   assert.equal(rerun.status, 0, rerun.stderr);
   const rerunOut = JSON.parse(rerun.stdout);
   assert.equal(rerunOut.added.length, 0);
-  assert.deepEqual(rerunOut.skipped.map((s) => s.why), ['suppressed (dismissed)', 'already filed as #42']);
+  assert.deepEqual(rerunOut.skipped.map((s: { why: unknown }) => s.why), ['suppressed (dismissed)', 'already filed as #42']);
 });

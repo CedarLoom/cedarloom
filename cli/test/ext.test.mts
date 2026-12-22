@@ -57,7 +57,7 @@ test('cli: ext dispatches to the plugin extensions script and passes its exit st
 
 test('cedarloom ext run: a stop signal to the command stops the process group of the long-running action it runs', async (t) => {
   const { home, env, cli } = setup('{}');
-  const pids = [];
+  const pids: number[] = [];
   t.after(() => {
     for (const pid of pids) { try { process.kill(pid, 'SIGKILL'); } catch { /* ended */ } }
     rmSync(home, { recursive: true, force: true });
@@ -83,7 +83,7 @@ setTimeout(() => {}, 60000);
     views: [{ name: 'accounts', kind: 'table', command: 'status' }],
     actions: [{ name: 'wait', description: 'Wait.', view: 'accounts', argv: ['bin/run.mjs'], timeout: 600, reply: { type: 'string' }, output: { type: 'object' } }],
   }));
-  const git = (...args) => execFileSync('git', ['-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', '-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], { cwd: repo, env: { ...env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } });
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', '-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], { cwd: repo, env: { ...env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } });
   git('init', '-q', '-b', 'main');
   git('add', '-A');
   git('commit', '-q', '-m', 'init');
@@ -91,9 +91,9 @@ setTimeout(() => {}, 60000);
   assert.equal(cli('ext', 'approve', 'long-ext', '--confirm', 'long-ext').status, 0);
 
   const running = spawn(process.execPath, [CLI, 'ext', 'run', 'long-ext', 'wait', '--confirm'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
-  await new Promise((resolve) => running.stdout.on('data', (chunk) => { if (String(chunk).includes('"ask"')) resolve(); }));
+  await new Promise<void>((resolve) => running.stdout.on('data', (chunk) => { if (String(chunk).includes('"ask"')) resolve(); }));
   assert.equal(existsSync(pidFile), true);
-  const [action, grandchild] = readFileSync(pidFile, 'utf8').split(' ').map(Number);
+  const [action = 0, grandchild = 0] = readFileSync(pidFile, 'utf8').split(' ').map(Number);
   pids.push(action, grandchild);
   const exited = new Promise((resolve) => running.on('exit', (code) => resolve(code)));
   running.kill('SIGTERM');

@@ -117,7 +117,7 @@ test('cli: config set --scope refuses a key the scope may not hold with the scop
   for (const [key, value, rule] of [
     ['workerPermissionMode', 'auto', /workerPermissionMode: user-only, set it in the user config/],
     ['features.guard', 'false', /features\.guard: a project config may only turn a feature on; turn it off in the user or local config/],
-  ]) {
+  ] as [string, string, RegExp][]) {
     const refused = set('--scope', 'project', key, value);
     assert.equal(refused.status, 1);
     assert.match(refused.stderr, rule);
@@ -158,19 +158,19 @@ test('cli: config compare finds a Codex install from a branch checkout with untr
   const out = cli.env({ ...released(home, 'v9.9.0'), PATH: bin, CODEX_HOME: codex })('config', 'compare');
   assert.equal(out.status, 0, out.stderr);
   const rows = JSON.parse(out.stdout).rows;
-  const state = (agent, key) => rows.find((r) => r.agent === agent && r.key === key)?.state;
+  const state = (agent: string, key: string) => rows.find((r: { agent: unknown; key: unknown }) => r.agent === agent && r.key === key)?.state;
   assert.equal(state('claude-code', 'version'), 'differs');
   assert.equal(state('codex', 'version'), 'match');
   assert.equal(state('codex', 'enabled'), 'match');
   assert.equal(state('codex', 'source'), 'differs');
   assert.equal(state('codex', 'hooks'), 'differs');
   assert.equal(state('codex', 'models.build'), 'match');
-  assert.deepEqual(rows.filter((r) => r.agent === 'antigravity').map((r) => [r.key, r.state]), [['installed', 'missing']]);
+  assert.deepEqual(rows.filter((r: { agent: string }) => r.agent === 'antigravity').map((r: { key: unknown; state: unknown }) => [r.key, r.state]), [['installed', 'missing']]);
 
   // Without Claude Code's install, the Codex one resolves the config.
   const codexOnly = JSON.parse(cli.env({ ...released(home, 'v9.9.0'), PATH: bin, CODEX_HOME: codex, CLAUDE_CONFIG_DIR: join(home, 'none') })('config', 'compare').stdout).rows;
-  assert.deepEqual(codexOnly.filter((r) => r.agent === 'claude-code').map((r) => [r.key, r.state]), [['installed', 'missing']]);
-  assert.equal(codexOnly.find((r) => r.agent === 'codex' && r.key === 'features.guard')?.state, 'match');
+  assert.deepEqual(codexOnly.filter((r: { agent: string }) => r.agent === 'claude-code').map((r: { key: unknown; state: unknown }) => [r.key, r.state]), [['installed', 'missing']]);
+  assert.equal(codexOnly.find((r: { agent: string; key: string }) => r.agent === 'codex' && r.key === 'features.guard')?.state, 'match');
 });
 
 test('cli: config compare finds an OpenCode install by its plugins entry, turned off by a later entry', () => {
@@ -181,11 +181,11 @@ test('cli: config compare finds an OpenCode install by its plugins entry, turned
   mkdirSync(config);
   // A path relative to the config file, as OpenCode resolves it.
   writeFileSync(join(config, 'opencode.json'), JSON.stringify({ plugins: [relative(config, join(PLUGINS, 'cedarloom')), '-cedarloom'] }));
-  const rows = (path) => JSON.parse(cli.env({ ...released(home, 'v9.9.0'), PATH: path, CLAUDE_CONFIG_DIR: join(home, 'none') })('config', 'compare').stdout).rows.filter((r) => r.agent === 'opencode');
-  assert.deepEqual(rows(join(home, 'none')).map((r) => [r.key, r.state]), [['installed', 'missing']]);
+  const rows = (path: string) => JSON.parse(cli.env({ ...released(home, 'v9.9.0'), PATH: path, CLAUDE_CONFIG_DIR: join(home, 'none') })('config', 'compare').stdout).rows.filter((r: { agent: string }) => r.agent === 'opencode');
+  assert.deepEqual(rows(join(home, 'none')).map((r: { key: unknown; state: unknown }) => [r.key, r.state]), [['installed', 'missing']]);
   writeFileSync(join(bin, 'opencode'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   const found = rows(bin);
-  const state = (key) => found.find((r) => r.key === key)?.state;
+  const state = (key: string) => found.find((r: { key: unknown }) => r.key === key)?.state;
   assert.equal(state('installed'), 'match');
   assert.equal(state('version'), 'differs');
   assert.equal(state('enabled'), 'differs');
@@ -198,7 +198,7 @@ test('cli: config compare names a user grade row as the fix of a default role, a
   mkdirSync(bin);
   const out = cli.env({ ...released(home, 'v9.9.0'), PATH: bin })('config', 'compare');
   assert.equal(out.status, 0, out.stderr);
-  const row = (key) => JSON.parse(out.stdout).rows.find((r) => r.agent === 'claude-code' && r.key === key);
+  const row = (key: string) => JSON.parse(out.stdout).rows.find((r: { agent: string; key: string }) => r.agent === 'claude-code' && r.key === key);
   assert.deepEqual(row('models.build.routine'), { agent: 'claude-code', key: 'models.build.routine', suggested: 'sonnet medium', actual: 'fable medium', state: 'differs', fix: 'cedarloom config set grades.claude.standard null', set: { scope: 'user', key: 'grades.claude.standard', value: null } });
   assert.equal(row('models.review').actual, 'claude sonnet high');
   assert.equal(row('models.review').fix, 'cedarloom config set models.review null');
@@ -217,7 +217,7 @@ test('cli: config show and config compare name each level a per-level model map 
   assert.match(shown.stdout, /^set outside the defaults: .*\bmodels \(user\)/m);
   const compared = cli.env({ ...released(home, 'v9.9.0'), PATH: bin })('config', 'compare');
   assert.equal(compared.status, 0, compared.stderr);
-  assert.deepEqual(JSON.parse(compared.stdout).rows.find((r) => r.agent === 'claude-code' && r.key === 'models.build.routine'), {
+  assert.deepEqual(JSON.parse(compared.stdout).rows.find((r: { agent: string; key: string }) => r.agent === 'claude-code' && r.key === 'models.build.routine'), {
     agent: 'claude-code', key: 'models.build.routine', suggested: 'sonnet medium', actual: 'opus high', state: 'differs',
     fix: 'cedarloom config set models.build null', set: { scope: 'user', key: 'models.build', value: null },
   });
@@ -231,7 +231,7 @@ test('cli: config compare formats Antigravity grade lists and reports drift when
   writeFileSync(join(bin, 'agy'), `#!/bin/sh\nif [ "$1" = plugin ]; then printf '%s\\n' '${pluginJson}'; elif [ "$1" = models ]; then printf 'gemini-4-neon-high\\tGemini 4 Neon (High)\\nclaude-opus-5-5-high\\tClaude Opus 5.5 (High)\\ngemini-helium-high\\tGemini Helium (High)\\nclaude-sonnet-5-5-high\\tClaude Sonnet 5.5 (High)\\ngemini-helium-medium\\tGemini Helium (Medium)\\n'; else echo 1.0.0; fi\n`, { mode: 0o755 });
   const out = cli.env({ ...released(home, 'v9.9.0'), PATH: bin })('config', 'compare');
   assert.equal(out.status, 0, out.stderr);
-  const row = (key) => JSON.parse(out.stdout).rows.find((r) => r.agent === 'antigravity' && r.key === key);
+  const row = (key: string) => JSON.parse(out.stdout).rows.find((r: { agent: string; key: unknown }) => r.agent === 'antigravity' && r.key === key);
   assert.deepEqual(row('models.build.routine'), { agent: 'antigravity', key: 'models.build.routine', suggested: 'gemini-helium-high, claude-sonnet-5-5-high', actual: 'gemini-helium-high, claude-sonnet-5-5-high', state: 'match' });
   assert.equal(row('models.build.critical').state, 'differs');
   assert.equal(row('models.build.critical').fix, 'cedarloom config set grades.antigravity.frontier null');
@@ -253,7 +253,7 @@ test('cli: config compare structured set covers CedarLoom rows and omits matchin
   const out = cli.env({ ...released(home, 'v9.9.0'), PATH: bin })('config', 'compare');
   assert.equal(out.status, 0, out.stderr);
   const rows = JSON.parse(out.stdout).rows;
-  const row = (key) => rows.find((r) => r.agent === 'claude-code' && r.key === key);
+  const row = (key: string) => rows.find((r: { agent: string; key: string }) => r.agent === 'claude-code' && r.key === key);
   assert.deepEqual(row('features.guard').set, { scope: 'user', key: 'features.guard', value: true });
   assert.equal(row('features.guard').fix, 'cedarloom config set features.guard true');
   assert.deepEqual(row('models.build.routine').set, { scope: 'user', key: 'grades.claude.standard', value: null });
@@ -289,7 +289,7 @@ test('cli: config compare set applies cleanly across user, local, and project sc
     models: { review: [[{ agent: 'claude', model: 'opus', effort: 'max' }]] },
   }));
 
-  const runInRepo = (...args) => spawnSync(process.execPath, [CLI, ...args], {
+  const runInRepo = (...args: string[]) => spawnSync(process.execPath, [CLI, ...args], {
     cwd: repoDir,
     env: { ...env, ...released(home, 'v9.9.0'), PATH: `${bin}:/usr/bin:/bin` },
     encoding: 'utf8',
@@ -299,7 +299,8 @@ test('cli: config compare set applies cleanly across user, local, and project sc
   const beforeRes = runInRepo('config', 'compare');
   assert.equal(beforeRes.status, 0, beforeRes.stderr);
   const before = JSON.parse(beforeRes.stdout).rows;
-  const get = (rows, key) => rows.find((r) => r.agent === 'claude-code' && r.key === key);
+  type Compared = { agent: string; key: string; state: string; fix?: string; set?: { scope: string; key: string; value: unknown } };
+  const get = (rows: Compared[], key: string) => rows.find((r) => r.agent === 'claude-code' && r.key === key);
   const targets = [
     { rowKey: 'features.away', expectedSet: { scope: 'user', key: 'features.away', value: true }, expectedFix: 'cedarloom config set features.away true' },
     { rowKey: 'models.build', expectedSet: { scope: 'user', key: 'models.build', value: null }, expectedFix: 'cedarloom config set models.build null' },
@@ -309,6 +310,7 @@ test('cli: config compare set applies cleanly across user, local, and project sc
   ];
   for (const { rowKey, expectedSet, expectedFix } of targets) {
     const r = get(before, rowKey);
+    assert.ok(r?.set, rowKey);
     assert.equal(r.state, 'differs', rowKey);
     assert.deepEqual(r.set, expectedSet, rowKey);
     assert.equal(r.fix, expectedFix, rowKey);
@@ -319,7 +321,7 @@ test('cli: config compare set applies cleanly across user, local, and project sc
   assert.equal(afterRes.status, 0, afterRes.stderr);
   const after = JSON.parse(afterRes.stdout).rows;
   for (const { rowKey } of targets) {
-    assert.equal(get(after, rowKey).state, 'match', `${rowKey} should match after applying set`);
-    assert.equal(get(after, rowKey).set, undefined, `${rowKey} should omit set once matched`);
+    assert.equal(get(after, rowKey)?.state, 'match', `${rowKey} should match after applying set`);
+    assert.equal(get(after, rowKey)?.set, undefined, `${rowKey} should omit set once matched`);
   }
 });

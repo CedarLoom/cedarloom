@@ -10,7 +10,7 @@ function measured() {
   const { home, cli } = setup('{}');
   const watcher = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(watcher, { recursive: true });
-  const ended = (repo, issue, job, day, outcome, tokens) => ({ event: 'ended', at: `${day}T10:00:00.000Z`, repo, issue, pr: null, job, kind: 'build', start: `${day}T09:00:00.000Z`, exitAt: `${day}T10:00:00.000Z`, outcome, sessionProvider: 'plain', agent: 'claude', model: 'm', effort: null, tokens, sessions: [], calls: null });
+  const ended = (repo: string, issue: number, job: string, day: string, outcome: string | null, tokens: unknown) => ({ event: 'ended', at: `${day}T10:00:00.000Z`, repo, issue, pr: null, job, kind: 'build', start: `${day}T09:00:00.000Z`, exitAt: `${day}T10:00:00.000Z`, outcome, sessionProvider: 'plain', agent: 'claude', model: 'm', effort: null, tokens, sessions: [], calls: null });
   const events = [
     { event: 'claimed', at: '2026-11-01T09:00:00.000Z', repo: 'acme/widget', issue: 1, pr: null },
     ended('acme/widget', 1, 'b1', '2026-11-01', null, [{ agent: 'claude', model: 'm', account: null, subagent: false, reviewer: false, input_tokens: 700, output_tokens: 200, cache_creation_input_tokens: 100, cache_read_input_tokens: 5000 }]),
@@ -37,7 +37,7 @@ test('cli: measures prints the kaizen script\'s measures as JSON, and a refusal 
 test('cli: measures by day prints one measures object per UTC day, the first cut at --since', () => {
   const out = measured()('measures', '--json', '--since', '2026-10-31T12:00:00.000Z', '--by', 'day');
   assert.equal(out.status, 0, out.stderr);
-  assert.deepEqual(JSON.parse(out.stdout).slice(0, 3).map((m) => [m.window.since, m.window.until, m.tokensPerMerge, m.merges, m.runs.tasks, m.heldStarts]), [
+  assert.deepEqual(JSON.parse(out.stdout).slice(0, 3).map((m: { window: { since: unknown; until: unknown }; tokensPerMerge: unknown; merges: unknown; runs: { tasks: unknown }; heldStarts: unknown }) => [m.window.since, m.window.until, m.tokensPerMerge, m.merges, m.runs.tasks, m.heldStarts]), [
     ['2026-10-31T12:00:00.000Z', '2026-11-01T00:00:00.000Z', 0, 0, 0, 0],
     ['2026-11-01T00:00:00.000Z', '2026-11-02T00:00:00.000Z', 1000, 1, 1, 1],
     ['2026-11-02T00:00:00.000Z', '2026-11-03T00:00:00.000Z', 0, 0, 1, 2],

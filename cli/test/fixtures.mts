@@ -12,11 +12,11 @@ import { copyPlugin, stagedSkills } from '../../packages/shared/test/bundled.mts
 export const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 export const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
 // The installed plugin's version in the fixtures: the command's own, which it requires.
-export const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+export const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
 
 // A Claude Code config whose installed plugin list names this repository's cedarloom plugin, a user config holding user,
 // and an empty watcher state, where CedarLoom's latest release is v0.0.0 (released); returns a run of the command line.
-export function setup(user) {
+export function setup(user: string) {
   const home = mkdtempSync(join(tmpdir(), 'cli-'));
   const list = { version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } };
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
@@ -24,15 +24,15 @@ export function setup(user) {
   const file = join(home, 'config', 'cedarloom', 'cedarloom.json');
   mkdirSync(join(home, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(file, user);
-  const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data'), CODEX_HOME: join(home, 'codex'), CEDARLOOM_SKILLS_DIR: stagedSkills(), ...released(home, 'v0.0.0') };
-  delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
-  const run = (extra) => (...args) => spawnSync(process.execPath, [CLI, ...args], { env: { ...env, ...extra }, encoding: 'utf8', maxBuffer: 2 ** 30 });
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data'), CODEX_HOME: join(home, 'codex'), CEDARLOOM_SKILLS_DIR: stagedSkills(), ...released(home, 'v0.0.0') };
+  delete env['CLAUDE_CODE_PLUGIN_CACHE_DIR'];
+  const run = (extra: NodeJS.ProcessEnv) => (...args: string[]) => spawnSync(process.execPath, [CLI, ...args], { env: { ...env, ...extra }, encoding: 'utf8', maxBuffer: 2 ** 30 });
   return { home, file, env, cli: Object.assign(run({}), { env: run }) };
 }
 
 // A copy of this repository's plugin as version in Codex's cache, since Codex loads no linked version folder, with its packages where a
 // checkout has them; returns its folder.
-export function codexPlugin(codex, version) {
+export function codexPlugin(codex: string, version: string) {
   const cache = join(codex, 'plugins', 'cache', 'cedarloom'), folder = join(cache, 'cedarloom', version);
   mkdirSync(join(cache, 'cedarloom'), { recursive: true });
   const copy = copyPlugin(cache);
@@ -41,11 +41,15 @@ export function codexPlugin(codex, version) {
   return folder;
 }
 
+// An answer of fakeHost, whose source it writes into the faked call.mts, so it reads nothing outside its parameters.
+type Answer<D> = (capability: string, operation: string, repo: string, args: unknown[], data: D) => unknown;
+type Call = [capability: string, operation: string, repo: string, args: unknown[]];
+
 // Points setup's install at a plugin folder whose packages/providers/src/call.mts answers each repository and issue provider call by
 // answer(capability, operation, repo, args, data), data from host.json: a value, an Error as the call's error, undefined as one not
 // faked. It logs each call to calls.log; the rest of the checkout links to this one. host(data) writes host.json,
 // calls() reads the log.
-export function fakeHost(home, answer, data = {}) {
+export function fakeHost<D extends object>(home: string, answer: Answer<D>, data: D = {} as D) {
   const plugin = join(home, 'host', 'plugins', 'cedarloom');
   const own = fileURLToPath(new URL('../../packages/', import.meta.url)), packages = join(home, 'host', 'packages');
   mkdirSync(join(home, 'host', 'plugins'), { recursive: true });
@@ -69,14 +73,14 @@ console.log(JSON.stringify(answers));
   const installed = JSON.parse(readFileSync(list, 'utf8'));
   installed.plugins['cedarloom@cedarloom'][0].installPath = plugin;
   writeFileSync(list, JSON.stringify(installed));
-  const host = (d) => writeFileSync(file, JSON.stringify(d));
+  const host = (d: D) => writeFileSync(file, JSON.stringify(d));
   host(data);
-  const calls = () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+  const calls = (): Call[] => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Call) : []);
   return { host, calls };
 }
 
 // The environment in which a fetch of CedarLoom's latest release answers tag, and any other fetch goes out as usual, or fails offline.
-export function released(home, tag, offline = false) {
+export function released(home: string, tag: string, offline = false) {
   const stub = join(home, `release-${tag}${offline ? '-offline' : ''}.mjs`);
   writeFileSync(stub, `const real = globalThis.fetch;
 globalThis.fetch = async (url, init) => {
@@ -88,21 +92,28 @@ globalThis.fetch = async (url, init) => {
 }
 
 // A git repository whose origin is Acme/Site on GitHub, and config set run in it.
-export function inRepository(env) {
+export function inRepository(env: NodeJS.ProcessEnv) {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'cli-repo-')));
   for (const args of [['init', '--quiet'], ['remote', 'add', 'origin', 'https://github.com/Acme/Site.git']]) assert.equal(spawnSync('git', ['-C', folder, ...args]).status, 0);
-  return { folder, project: join(folder, 'cedarloom.json'), set: (...args) => spawnSync(process.execPath, [CLI, 'config', 'set', ...args], { cwd: folder, env, encoding: 'utf8' }) };
+  return { folder, project: join(folder, 'cedarloom.json'), set: (...args: string[]) => spawnSync(process.execPath, [CLI, 'config', 'set', ...args], { cwd: folder, env, encoding: 'utf8' }) };
 }
 
 // A check of a CI run of repo's workflow w, as the repository provider gives it.
-export const ranCheck = (repo, run, conclusion = 'SUCCESS', startedAt = '2026-01-01T00:00:00Z') => ({ name: 'ci', workflow: 'w', state: 'completed', conclusion, runId: run, startedAt, completedAt: '', url: `https://github.com/${repo}/actions/runs/${run}/job/1` });
+export const ranCheck = (repo: string, run: number, conclusion = 'SUCCESS', startedAt = '2026-01-01T00:00:00Z') => ({ name: 'ci', workflow: 'w', state: 'completed', conclusion, runId: run, startedAt, completedAt: '', url: `https://github.com/${repo}/actions/runs/${run}/job/1` });
 
 // An open pull request of repo labelled cl:needs-human, its check run n green, as the repository provider lists it; paths: its changed files.
-export const openPr = (repo, n, mergeStateStatus, more = {}) => ({
+export const openPr = (repo: string, n: number, mergeStateStatus: string, more: object = {}) => ({
   number: n, url: `https://github.com/${repo}/pull/${n}`, title: `p${n}`, headRefName: `b${n}`, headRefOid: 'abc', baseRefName: 'main', isDraft: false, isCrossRepository: false,
   labels: [{ name: 'cl:needs-human' }], mergeable: 'MERGEABLE', mergeStateStatus, checks: [ranCheck(repo, n)], createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
-  reviewDecision: '', author: { login: 'me' }, paths: [], ...more,
+  reviewDecision: '', author: { login: 'me' }, paths: [] as string[], ...more,
 });
+
+type ByRepo<T> = Record<string, T>;
+export type HostData = {
+  open?: ByRepo<ReturnType<typeof openPr>[]>; state?: ByRepo<string>; heads?: Record<number, string>; files?: ByRepo<string>; closing?: ByRepo<object[]>; blocking?: ByRepo<object[]>;
+  issues?: ByRepo<Record<string, object[]>>; items?: ByRepo<object>; threads?: ByRepo<object[]>; rules?: object; merged?: ByRepo<object[]>; comments?: ByRepo<object[]>; branch?: ByRepo<string>;
+  owned?: ByRepo<object[]>; permission?: ByRepo<string>; created?: string; questions?: ByRepo<object>; loggedOut?: boolean; unread?: string[]; offline?: boolean;
+};
 
 // A fakeHost answer from data: the open pull requests by repository (open), with a later state by owner/repo#n (state); each run's
 // head repository (heads); a default branch's file by repo/path (files); the issues a pull request closes (closing) and those an issue
@@ -111,35 +122,36 @@ export const openPr = (repo, n, mergeStateStatus, more = {}) => ({
 // repository (merged), the comments by owner/repo#n (comments) and the checks state of a default branch's head by repository (branch).
 // The repositories of an owner (owned), the login's permission by repository (permission, else WRITE), and the link of a filed issue
 // (created). loggedOut fails the login, unread each call on its repositories, offline every call.
-export function hostAnswer(capability, operation, repo, args, data) {
+export function hostAnswer(_capability: string, operation: string, repo: string, args: unknown[], data: HostData) {
   if (data.offline || data.unread?.includes(repo)) return new Error('gh: GraphQL: Something went wrong');
-  const open = (r) => data.open?.[r] ?? [];
-  const pr = (n) => open(repo).find((p) => p.number === Number(n));
-  const at = (n) => data[{ closingIssues: 'closing', blocking: 'blocking', read: 'items', view: 'items', unresolvedThreads: 'threads', comments: 'comments' }[operation]]?.[`${repo}#${n}`];
+  const open = (r: string) => data.open?.[r] ?? [];
+  const pr = (n: unknown) => open(repo).find((p) => p.number === Number(n));
+  const kinds: Record<string, 'closing' | 'blocking' | 'items' | 'threads' | 'comments'> = { closingIssues: 'closing', blocking: 'blocking', read: 'items', view: 'items', unresolvedThreads: 'threads', comments: 'comments' };
+  const at = (n: unknown) => data[kinds[operation] ?? 'items']?.[`${repo}#${String(n)}`];
   switch (operation) {
     case 'login': return data.loggedOut ? new Error('gh: To get started with GitHub CLI, please run:  gh auth login') : 'me';
-    case 'openPullRequests': return args[0].map((ask) => ({ count: open(ask.repo).length, prs: open(ask.repo), head: null }));
-    case 'defaultBranch': return { name: 'main', head: data.branch?.[repo] ? { oid: 'head', state: data.branch[repo], history: [] } : null, files: args[1].map((path) => data.files?.[`${repo}/${path}`] ?? null) };
-    case 'pullRequest': return pr(args[1]) ? { body: '', autoMerge: false, closedAt: null, mergedAt: null, mergeCommit: null, ...pr(args[1]), state: data.state?.[`${repo}#${args[1]}`] ?? 'OPEN' } : new Error('gh: not found');
+    case 'openPullRequests': return (args[0] as { repo: string }[]).map((ask) => ({ count: open(ask.repo).length, prs: open(ask.repo), head: null }));
+    case 'defaultBranch': return { name: 'main', head: data.branch?.[repo] ? { oid: 'head', state: data.branch[repo], history: [] } : null, files: (args[1] as string[]).map((path) => data.files?.[`${repo}/${path}`] ?? null) };
+    case 'pullRequest': return pr(args[1]) ? { body: '', autoMerge: false, closedAt: null, mergedAt: null, mergeCommit: null, ...pr(args[1]), state: data.state?.[`${repo}#${String(args[1])}`] ?? 'OPEN' } : new Error('gh: not found');
     case 'pullRequestChecks': return pr(args[0])?.checks ?? new Error('gh: not found');
     case 'pullRequestFiles': return pr(args[1])?.paths ?? new Error('gh: not found');
-    case 'runHeadRepository': return data.heads?.[args[1]] ?? new Error('gh: not found');
-    case 'list': return data.issues?.[repo]?.[args[1].label] ?? [];
+    case 'runHeadRepository': return data.heads?.[Number(args[1])] ?? new Error('gh: not found');
+    case 'list': return data.issues?.[repo]?.[(args[1] as { label: string }).label] ?? [];
     case 'pullRequests': return data.merged?.[repo] ?? [];
     case 'closingIssues': case 'blocking': case 'unresolvedThreads': case 'comments': return at(args[1]) ?? [];
     case 'read': case 'view': return at(args[1]) ?? new Error('gh: not found');
-    case 'ownerRepositories': return data.owned?.[args[0]] ?? [];
+    case 'ownerRepositories': return data.owned?.[String(args[0])] ?? [];
     case 'viewerPermission': return data.permission?.[repo] ?? 'WRITE';
     case 'addLabel': case 'removeLabel': return null;
     case 'create': return data.created;
     case 'branchRules': return data.rules ?? { approvals: 0, resolvedThreads: false, requiredChecks: [], signedCommits: false, unread: [] };
-    case 'questionRead': return data.questions?.[`${repo}#${args[1]}`] ?? new Error('gh: not found');
+    case 'questionRead': return data.questions?.[`${repo}#${String(args[1])}`] ?? new Error('gh: not found');
     default: return undefined;
   }
 }
 
 // A fake claude that records its arguments, and whose plugin update installs the plugin at folder, a new version's.
-export function updatingClaude(home, folder) {
+export function updatingClaude(home: string, folder: string) {
   const bin = join(home, 'bin');
   mkdirSync(bin);
   const calls = join(home, 'calls');
@@ -162,7 +174,7 @@ if [ "$2" = update ]; then echo '${JSON.stringify(list)}' > '${join(home, 'claud
 // lists the labels added and the issues filed.
 export function filing() {
   const { home, cli } = setup(JSON.stringify({ flow: { triggers: { build: { enabled: true } } }, watch: { owners: { me: {} }, repos: { 'acme/site': { path: '/srv/site' } } } }));
-  const issue = (labels) => ({ state: 'OPEN', stateReason: null, title: 't', body: '', labels: labels.map((name) => ({ name })), milestone: null, createdAt: '', updatedAt: '' });
+  const issue = (labels: string[]) => ({ state: 'OPEN', stateReason: null, title: 't', body: '', labels: labels.map((name) => ({ name })), milestone: null, createdAt: '', updatedAt: '' });
   const host = fakeHost(home, hostAnswer, {
     items: { 'acme/site#5': issue([]), 'acme/site#6': issue(['cl:needs-human']), 'acme/site#9': issue(['cl:deferred']), 'acme/site#10': { ...issue([]), state: 'CLOSED' }, 'acme/other#7': issue([]), 'me/dots#8': issue([]) },
     permission: { 'acme/other': 'ADMIN', 'me/dots': 'READ' },
@@ -174,7 +186,7 @@ export function filing() {
 }
 
 // Each argument list of taken parses to its command, and each of refused is a usage error.
-export async function parses(taken, refused) {
+export async function parses(taken: [argv: string[], command: object][], refused: string[][]) {
   for (const [argv, command] of taken) assert.deepEqual((await parse(argv)).command, command, argv.join(' '));
   for (const argv of refused) await assert.rejects(parse(argv), Usage, argv.join(' '));
 }

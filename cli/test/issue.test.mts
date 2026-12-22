@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { delimiter, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { CLI, filing, parses, setup } from './fixtures.mts';
@@ -80,7 +81,7 @@ test('cli: skill bridges forward kaizen improve, ready-check and issue view|edit
   assert.match(badReady.stderr, /done: 0 items, not 1 to 6/);
   assert.equal(cli('ready-check', join(home, 'missing.md')).status, 2);
 
-  const git = (dir, ...args) => { const r = spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); };
+  const git = (dir: string, ...args: string[]) => { const r = spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); };
   const seed = join(home, 'seed');
   mkdirSync(seed);
   git(seed, 'init', '-q', '-b', 'main');
@@ -131,7 +132,7 @@ if (args[0] === 'issue' && args[1] === 'view' && args[2] === '12') {
   process.exit(1);
 }
 `, { mode: 0o755 });
-  const ghCli = cli.env({ PATH: `${bin}${delimiter}${process.env.PATH ?? ''}` });
+  const ghCli = cli.env({ PATH: `${bin}${delimiter}${process.env['PATH'] ?? ''}` });
   const calls = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
 
   const iHelp = ghCli('issue', 'view', '--help');
@@ -215,7 +216,7 @@ if (args[0] === 'issue' && args[1] === 'view' && args[2] === '12') {
 });
 
 test('cli: skill bridges route issue commands through a configured non-GitHub IssueProvider', async () => {
-  const requests = [];
+  const requests: { method: string | undefined; url: string | undefined; body: unknown }[] = [];
   const server = createServer((req, res) => {
     let body = '';
     req.on('data', (chunk) => { body += chunk; });
@@ -240,10 +241,10 @@ test('cli: skill bridges route issue commands through a configured non-GitHub Is
       }
     });
   });
-  await new Promise((resolveListen) => server.listen(0, '127.0.0.1', resolveListen));
-  const { port } = server.address();
+  await new Promise<void>((resolveListen) => server.listen(0, '127.0.0.1', resolveListen));
+  const { port } = server.address() as AddressInfo;
   const { home, env } = setup(JSON.stringify({ providers: { issues: 'gitea' } }));
-  const runAsync = (...args) => new Promise((done) => {
+  const runAsync = (...args: string[]) => new Promise<{ status: number | null; stdout: string; stderr: string }>((done) => {
     const child = spawn(process.execPath, [CLI, ...args], {
       cwd: home,
       env: { ...env, PATH: '', GITEA_HOST: `http://127.0.0.1:${port}`, GITEA_TOKEN: 'test-token' },

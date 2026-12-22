@@ -24,7 +24,7 @@ test('cli: doctor --json fails a Claude Code below the minimum and a cswap accou
   writeFileSync(join(bin, 'cswap'), `#!/bin/sh\necho '${JSON.stringify({ schemaVersion: 1, accounts: [{ number: 1, usageStatus: 'ok' }, { number: 2, usageStatus: 'relogin_required', email: 'a@example.com' }] })}'\n`, { mode: 0o755 });
   const out = cli.env({ PATH: bin })('doctor', '--json');
   assert.equal(out.status, 1, out.stderr);
-  const checks = Object.fromEntries(JSON.parse(out.stdout).checks.map((c) => [c.id, c]));
+  const checks = Object.fromEntries(JSON.parse(out.stdout).checks.map((c: { id: unknown }) => [c.id, c]));
   assert.equal(checks['claude-code'].status, 'fail');
   assert.equal(checks['cswap'].status, 'fail');
   assert.match(checks['cswap'].text, /account 2 /);
@@ -32,7 +32,7 @@ test('cli: doctor --json fails a Claude Code below the minimum and a cswap accou
   assert.ok(!out.stdout.includes('a@example.com'));
 
   const off = cli.env({ PATH: join(home, 'none') })('doctor', '--json');
-  assert.equal(JSON.parse(off.stdout).checks.find((c) => c.id === 'cswap').status, 'skipped');
+  assert.equal(JSON.parse(off.stdout).checks.find((c: { id: string }) => c.id === 'cswap').status, 'skipped');
 });
 
 test('cli: doctor and status name why Claude Code refuses to load the plugin', () => {
@@ -42,7 +42,7 @@ test('cli: doctor and status name why Claude Code refuses to load the plugin', (
   const reason = 'Requires "cedarloom-skills@cedarloom-skills" ~0.5.0, installed 0.9.0';
   const list = [{ id: 'cedarloom-skills@cedarloom-skills', errors: [] }, { id: 'cedarloom@cedarloom', errors: [reason] }];
   writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1 $2" = "plugin list" ]; then echo '${JSON.stringify(list)}'; else echo "2.1.346 (Claude Code)"; fi\n`, { mode: 0o755 });
-  const plugin = JSON.parse(cli.env({ PATH: bin })('doctor', '--json').stdout).checks.find((c) => c.id === 'plugin');
+  const plugin = JSON.parse(cli.env({ PATH: bin })('doctor', '--json').stdout).checks.find((c: { id: string }) => c.id === 'plugin');
   assert.equal(plugin.status, 'fail');
   assert.ok(plugin.text.endsWith(`failed to load: ${reason}`), plugin.text);
   const status = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status');
@@ -50,12 +50,12 @@ test('cli: doctor and status name why Claude Code refuses to load the plugin', (
 });
 
 test('cli: doctor heartbeat: notes a missing notify.heartbeat, and shows the time and result of the watcher\'s last ping', () => {
-  const row = (config, last) => {
+  const row = (config: string, last?: object) => {
     const { home, cli } = setup(config);
     const state = join(home, 'state', 'cedarloom', 'watcher');
     mkdirSync(state, { recursive: true });
     if (last) writeFileSync(join(state, 'heartbeat.json'), JSON.stringify(last));
-    const c = JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.find((x) => x.id === 'heartbeat');
+    const c = JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.find((x: { id: string }) => x.id === 'heartbeat');
     return [c.status, c.text];
   };
   const set = JSON.stringify({ notify: { heartbeat: 'https://hc-ping.com/0d2b3c4e-5f60-4a7b-8c9d-0e1f2a3b4c5d' } });
@@ -67,14 +67,14 @@ test('cli: doctor heartbeat: notes a missing notify.heartbeat, and shows the tim
 });
 
 test('cli: doctor guard: a guard failure of the last 7 days fails the check, an older one or none passes', () => {
-  const row = (failure) => {
+  const row = (failure: object | null) => {
     const { home, cli } = setup('{}');
     const state = join(home, 'state', 'cedarloom', 'watcher');
     mkdirSync(state, { recursive: true });
     if (failure) writeFileSync(join(state, 'guard-failure.json'), JSON.stringify(failure));
-    return JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.find((x) => x.id === 'guard').status;
+    return JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.find((x: { id: string }) => x.id === 'guard').status;
   };
-  const ago = (days) => new Date(Date.now() - days * 24 * 3_600_000).toISOString();
+  const ago = (days: number) => new Date(Date.now() - days * 24 * 3_600_000).toISOString();
   assert.equal(row(null), 'pass');
   assert.equal(row({ at: ago(1), agent: 'codex', cause: 'no import' }), 'fail');
   assert.equal(row({ at: ago(8), agent: 'codex', cause: 'no import' }), 'pass');
@@ -85,15 +85,15 @@ test('cli: doctor guard: the failure is read in the folder an absolute CEDARLOOM
   const own = join(home, 'own');
   mkdirSync(join(own, 'watcher'), { recursive: true });
   writeFileSync(join(own, 'watcher', 'guard-failure.json'), JSON.stringify({ at: new Date().toISOString(), agent: 'codex', cause: 'no import' }));
-  const status = (dir) => JSON.parse(cli.env({ PATH: join(home, 'none'), CEDARLOOM_STATE_DIR: dir })('doctor', '--json').stdout).checks.find((x) => x.id === 'guard').status;
+  const status = (dir: string) => JSON.parse(cli.env({ PATH: join(home, 'none'), CEDARLOOM_STATE_DIR: dir })('doctor', '--json').stdout).checks.find((x: { id: string }) => x.id === 'guard').status;
   assert.equal(status(own), 'fail');
   assert.equal(status('own'), 'pass');
 });
 
 test('cli: doctor advises once on the model candidates the config loader skips, and on none without one', () => {
-  const checks = (config) => {
+  const checks = (config: string) => {
     const { home, cli } = setup(config);
-    return JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.filter((x) => x.id === 'skipped-candidates');
+    return JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.filter((x: { id: string }) => x.id === 'skipped-candidates');
   };
   assert.deepEqual(checks('{}'), []);
   const open = { agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' };
@@ -103,9 +103,9 @@ test('cli: doctor advises once on the model candidates the config loader skips, 
 });
 
 test('cli: doctor marks workers.antigravityToken experimental when set and omits the check when unset', () => {
-  const check = (config) => {
+  const check = (config: string) => {
     const { home, cli } = setup(config);
-    return JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.find((x) => x.id === 'sandbox:antigravity');
+    return JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.find((x: { id: string }) => x.id === 'sandbox:antigravity');
   };
   assert.equal(check('{}'), undefined);
   const found = check(JSON.stringify({ sandbox: 'podman', workers: { antigravityToken: { file: '/s/gemini' } } }));
@@ -119,10 +119,10 @@ test('cli: doctor prints each agent\'s usage lines and their source, and fails c
   mkdirSync(bin);
   const settings = { schemaVersion: 1, settings: [{ key: 'autoswitch.threshold', value: 95, isSet: true }, { key: 'autoswitch.weeklyThreshold', value: 98, isSet: true }] };
   const window = { pct: 10, resetsAt: '2026-12-02T16:00:00Z' };
-  const account = (number, extra = {}) => ({ number, active: number === 1, usageStatus: 'ok', usageAgeSeconds: 30, usage: { fiveHour: window, sevenDay: window }, ...extra });
+  const account = (number: number, extra = {}) => ({ number, active: number === 1, usageStatus: 'ok', usageAgeSeconds: 30, usage: { fiveHour: window, sevenDay: window }, ...extra });
   const list = { schemaVersion: 1, accounts: [account(1), account(2, { threshold: 85 })] };
-  const cswap = (config) => writeFileSync(join(bin, 'cswap'), `#!/bin/sh\ncase "$1" in config) ${config} ;; *) echo '${JSON.stringify(list)}' ;; esac\n`, { mode: 0o755 });
-  const lines = () => Object.fromEntries(JSON.parse(cli.env({ PATH: bin })('doctor', '--json').stdout).checks.filter((c) => c.id.startsWith('usage-lines')).map((c) => [c.id, c]));
+  const cswap = (config: string) => writeFileSync(join(bin, 'cswap'), `#!/bin/sh\ncase "$1" in config) ${config} ;; *) echo '${JSON.stringify(list)}' ;; esac\n`, { mode: 0o755 });
+  const lines = () => Object.fromEntries(JSON.parse(cli.env({ PATH: bin })('doctor', '--json').stdout).checks.filter((c: { id: string }) => c.id.startsWith('usage-lines')).map((c: { id: unknown }) => [c.id, c]));
   cswap(`echo '${JSON.stringify(settings)}'`);
   const read = lines();
   assert.deepEqual(Object.values(read).map((c) => c.status), ['pass', 'pass', 'pass', 'pass']);
@@ -138,25 +138,25 @@ test('cli: doctor prints each agent\'s usage lines and their source, and fails c
   const binSigned = join(homeSigned, 'bin');
   mkdirSync(binSigned);
   writeFileSync(join(binSigned, 'cswap'), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
-  const signedChecks = Object.fromEntries(JSON.parse(cliSigned.env({ PATH: binSigned })('doctor', '--json').stdout).checks.map((c) => [c.id, c]));
+  const signedChecks = Object.fromEntries(JSON.parse(cliSigned.env({ PATH: binSigned })('doctor', '--json').stdout).checks.map((c: { id: unknown }) => [c.id, c]));
   assert.equal(signedChecks['cswap'].status, 'skipped');
   assert.equal(signedChecks['usage-lines:claude'].status, 'pass');
   assert.match(signedChecks['usage-lines:claude'].text, /user config.*82\/91%/);
 });
 
 test('cli: doctor notes a signed-in worker agent missing from the user config\'s agents, and no listed or signed-out one', () => {
-  const codexAuth = (home, active) => {
+  const codexAuth = (home: string, active: boolean) => {
     const bin = join(home, 'bin');
     mkdirSync(bin, { recursive: true });
     const now = Math.floor(Date.now() / 1000);
-    const window = (minutes) => ({ used_percent: 10, window_minutes: minutes, resets_at: now + 3600 });
+    const window = (minutes: number) => ({ used_percent: 10, window_minutes: minutes, resets_at: now + 3600 });
     const list = { schema_version: 1, accounts: [{ account_key: 'k', active, usage: { source: 'cache', updated_at: now, primary: window(300), secondary: window(10080) } }] };
     writeFileSync(join(bin, 'codex-auth'), `#!/bin/sh\necho '${JSON.stringify(list)}'\n`, { mode: 0o755 });
     return bin;
   };
-  const note = (user, active) => {
+  const note = (user: string, active: boolean) => {
     const { home, cli } = setup(user);
-    return JSON.parse(cli.env({ PATH: codexAuth(home, active) })('doctor', '--json').stdout).checks.find((c) => c.id === 'agents');
+    return JSON.parse(cli.env({ PATH: codexAuth(home, active) })('doctor', '--json').stdout).checks.find((c: { id: string }) => c.id === 'agents');
   };
   const missing = note('{}', true);
   assert.equal(missing.status, 'advice');
@@ -168,13 +168,13 @@ test('cli: doctor notes a signed-in worker agent missing from the user config\'s
 test('cli: doctor counts the rulesets of every watched repository, notes a private one GitHub Free does not show, names the keys of one GitHub does not find, and fails any other failed read', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { owners: { o: { repos: { 'o/off': { enabled: false } } } } }, repos: { 'o/free': {}, 'o/gone': {}, 'o/kept': {}, 'o/bare': {}, 'o/off': {}, 'u/none': {} } }));
   // GitHub Free shows no rulesets of a private repository: REST answers 403 with an upgrade message.
-  fakeHost(home, (capability, operation, repo) => {
+  fakeHost(home, (_capability, operation, repo) => {
     if (operation !== 'rulesets') return new Error('not asked');
     if (repo === 'o/free') return new Error('gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)');
     if (repo === 'o/gone') return new Error('gh: Not Found (HTTP 404)');
     return repo === 'o/kept' ? [{}, {}] : [];
   });
-  const checks = Object.fromEntries(JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.map((c) => [c.id, c]));
+  const checks = Object.fromEntries(JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.map((c: { id: unknown }) => [c.id, c]));
   assert.deepEqual(['free', 'gone', 'kept', 'bare'].map((r) => checks[`ruleset:o/${r}`].status), ['advice', 'fail', 'pass', 'fail']);
   assert.ok(checks['ruleset:o/gone'].text.includes(' repos.o/gone '), checks['ruleset:o/gone'].text);
   assert.ok(checks['ruleset:o/gone'].text.includes('cedarloom config set watch.owners.o.repos.o/gone.enabled false'), checks['ruleset:o/gone'].text);
@@ -195,7 +195,7 @@ test('cli: doctor keeps the usage scan of the day with its date and plugin versi
   writeFileSync(clock, 'const D = Date, shift = Number(process.env.TEST_NOW) - D.now();\nglobalThis.Date = class extends D { constructor(...a) { super(...(a.length ? a : [D.now() + shift])); } static now() { return D.now() + shift; } };\n');
   const longAgo = new Date(noon - 40 * 86_400_000);
   utimesSync(skill, longAgo, longAgo);
-  const unused = (now) => JSON.parse(cli.env({ PATH: join(home, 'none'), NODE_OPTIONS: `--import=${clock}`, TEST_NOW: String(now) })('doctor', '--json').stdout).checks.filter((c) => c.id.startsWith('skills:unused')).map((c) => [c.id, c.status]);
+  const unused = (now: number) => JSON.parse(cli.env({ PATH: join(home, 'none'), NODE_OPTIONS: `--import=${clock}`, TEST_NOW: String(now) })('doctor', '--json').stdout).checks.filter((c: { id: string }) => c.id.startsWith('skills:unused')).map((c: { id: unknown; status: unknown }) => [c.id, c.status]);
   assert.deepEqual(unused(noon), [['skills:unused:skill:dusty', 'advice']]);
   const kept = join(home, 'state', 'cedarloom', 'watcher', 'usage-scan.json');
   assert.deepEqual([JSON.parse(readFileSync(kept, 'utf8')).day, JSON.parse(readFileSync(kept, 'utf8')).version], [new Date(noon).toISOString().slice(0, 10), VERSION]);
@@ -212,11 +212,11 @@ test('cli: doctor runs each Claude Code hook with planted input on a temporary s
   mkdirSync(bin);
   symlinkSync(process.execPath, join(bin, 'node'));
   // git lets the monitor hook name this repository, so it records the session.
-  symlinkSync(process.env.PATH.split(delimiter).map((f) => join(f, 'git')).find((f) => existsSync(f)), join(bin, 'git'));
+  symlinkSync((process.env['PATH'] ?? '').split(delimiter).map((f) => join(f, 'git')).find((f) => existsSync(f)) ?? '', join(bin, 'git'));
   writeFileSync(join(home, 'claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'cedarloom@cedarloom': true } }));
   const hooks = () => {
     const out = cli.env({ PATH: bin, CODEX_HOME: join(home, 'codex'), CLAUDE_PLUGIN_DATA: join(home, 'claude', 'plugins', 'data') })('doctor', '--json');
-    return JSON.parse(out.stdout).checks.find((c) => c.id === 'hooks:claude-code');
+    return JSON.parse(out.stdout).checks.find((c: { id: string }) => c.id === 'hooks:claude-code');
   };
   assert.equal(hooks().status, 'pass');
   // The monitor hook records the session and the ask hook its window file, each only in the temporary folder.
@@ -225,7 +225,7 @@ test('cli: doctor runs each Claude Code hook with planted input on a temporary s
   // A CEDARLOOM_STATE_DIR in the doctor's environment does not take the hooks out of the temporary folder.
   const named = join(home, 'named');
   const out = cli.env({ PATH: bin, CODEX_HOME: join(home, 'codex'), CEDARLOOM_STATE_DIR: named })('doctor', '--json');
-  assert.equal(JSON.parse(out.stdout).checks.find((c) => c.id === 'hooks:claude-code').status, 'pass');
+  assert.equal(JSON.parse(out.stdout).checks.find((c: { id: string }) => c.id === 'hooks:claude-code').status, 'pass');
   assert.ok(!existsSync(join(named, 'sessions.jsonl')));
 
   // A copy of the plugin whose working rules hook exits 1 and whose guard lets every call through.
@@ -246,13 +246,13 @@ test('cli: doctor runs each Claude Code hook with planted input on a temporary s
 });
 
 test('cli: doctor checks the Codex hooks only while the user config\'s agents list codex', () => {
-  const codexHooks = (user) => {
+  const codexHooks = (user: string) => {
     const { home, cli } = setup(user);
     const codex = join(home, 'codex');
     // An installed Codex plugin whose hooks Codex does not trust.
     cpSync(join(PLUGINS, 'cedarloom'), join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.9.0'), { recursive: true });
     writeFileSync(join(codex, 'config.toml'), '[plugins."cedarloom@cedarloom"]\nenabled = true\n');
-    return JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.find((c) => c.id === 'hooks:codex');
+    return JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.find((c: { id: string }) => c.id === 'hooks:codex');
   };
   const off = codexHooks('{ "agents": ["claude"] }');
   assert.equal(off.status, 'skipped');
@@ -280,7 +280,7 @@ test('cli: doctor advises on a plugin its marketplace no longer lists and a skil
   list.plugins['helper@hub'] = [{ scope: 'user', installPath: helper, version: '1.0.0' }];
   writeFileSync(join(claude, 'settings.json'), JSON.stringify({ enabledPlugins: { 'helper@hub': true } }));
   writeFileSync(join(claude, 'plugins', 'installed_plugins.json'), JSON.stringify(list));
-  const skill = (name, days) => {
+  const skill = (name: string, days: number) => {
     mkdirSync(join(claude, 'skills', name), { recursive: true });
     writeFileSync(join(claude, 'skills', name, 'SKILL.md'), `---\nname: ${name}\n---\n`);
     const at = new Date(Date.now() - days * 86_400_000);
@@ -294,11 +294,11 @@ test('cli: doctor advises on a plugin its marketplace no longer lists and a skil
   writeFileSync(join(claude, 'projects', 'p', 's.jsonl'), `${JSON.stringify(use)}\n`);
 
   const out = cli.env({ PATH: join(home, 'none'), HOME: home, CODEX_HOME: join(home, 'codex') })('doctor', '--json');
-  const advice = JSON.parse(out.stdout).checks.filter((c) => c.status === 'advice').map((c) => c.text);
-  assert.ok(advice.some((t) => t.startsWith('stale plugin record: old-helper@hub ')), advice.join('\n'));
-  assert.ok(advice.some((t) => t.startsWith('unused for 30 days: dusty ')), advice.join('\n'));
-  assert.ok(advice.some((t) => t.startsWith('unused for 30 days: helper:scout ')), advice.join('\n'));
-  assert.ok(!advice.some((t) => /unused for 30 days: (daily|fresh) /.test(t)), advice.join('\n'));
+  const advice = JSON.parse(out.stdout).checks.filter((c: { status: string }) => c.status === 'advice').map((c: { text: unknown }) => c.text);
+  assert.ok(advice.some((t: string) => t.startsWith('stale plugin record: old-helper@hub ')), advice.join('\n'));
+  assert.ok(advice.some((t: string) => t.startsWith('unused for 30 days: dusty ')), advice.join('\n'));
+  assert.ok(advice.some((t: string) => t.startsWith('unused for 30 days: helper:scout ')), advice.join('\n'));
+  assert.ok(!advice.some((t: string) => /unused for 30 days: (daily|fresh) /.test(t)), advice.join('\n'));
 });
 
 test('cli: doctor shows the Directory\'s score and flags of each installed skill and plugin, a commit it did not rate, and an unrated one', () => {
@@ -330,7 +330,7 @@ test('cli: doctor shows the Directory\'s score and flags of each installed skill
   const env = { PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex') };
   const text = cli.env(env)('doctor');
   assert.ok(text.stdout.includes('note Directory: pdf-forms (skill, example-org/skills/pdf-forms): score 84.08, flags pipe-to-shell\n'), text.stdout);
-  const checks = Object.fromEntries(JSON.parse(cli.env(env)('doctor', '--json').stdout).checks.map((c) => [c.id, c]));
+  const checks = Object.fromEntries(JSON.parse(cli.env(env)('doctor', '--json').stdout).checks.map((c: { id: unknown }) => [c.id, c]));
   assert.deepEqual(checks['directory:skill:pdf-forms'].directory, { source: 'example-org/skills/pdf-forms', installedCommit: null, rating: { id: 'gh.example-org.skills.pdf-forms', score: 84.08, flags: ['pipe-to-shell'], ratedCommit: '0'.repeat(40) } });
   assert.equal(checks['directory:skill:pdf-forms'].status, 'advice');
   assert.equal(checks['directory:plugin:claude-code:code-review@hub'].text, 'Directory: code-review@hub (plugin in Claude Code, example-org/plugins/code-review): score 76.12, no flags, installed commit 111111111111 is not the rated 222222222222');
@@ -351,7 +351,7 @@ test('cli: doctor refuses a Directory record over the size cap and leaves its it
   writeFileSync(stub, `globalThis.fetch = async () => new Response(' '.repeat(2 ** 20) + '{"flags":[]}');\n`);
 
   const out = cli.env({ PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex'), NODE_OPTIONS: `--import=${stub}` })('doctor', '--json');
-  const check = JSON.parse(out.stdout).checks.find((c) => c.id === 'directory:skill:pdf-forms');
+  const check = JSON.parse(out.stdout).checks.find((c: { id: string }) => c.id === 'directory:skill:pdf-forms');
   assert.equal(check.directory.rating, null, check.text);
   assert.equal(check.status, 'skipped');
 });
@@ -372,7 +372,7 @@ test('cli: doctor caches only the checked fields of a Directory download and ref
   : JSON.stringify({ flags: ['pipe-to-shell', '<b>not a flag</b>'], ratedCommit: '0'.repeat(40) }));\n`);
 
   const out = cli.env({ PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex'), NODE_OPTIONS: `--import=${stub}` })('doctor', '--json');
-  const check = JSON.parse(out.stdout).checks.find((c) => c.id === 'directory:skill:pdf-forms');
+  const check = JSON.parse(out.stdout).checks.find((c: { id: string }) => c.id === 'directory:skill:pdf-forms');
   assert.equal(check.status, 'skipped', check.text);
   assert.equal(check.directory.rating, null);
   const data = join(home, 'cache', 'cedarloom', 'directory');
@@ -397,7 +397,7 @@ test('cli: doctor cache writes leave no temporary pid file when rename fails', (
   writeFileSync(stub, `globalThis.fetch = async () => new Response('{"items":[{"id":"gh.other.x","kind":"skill","score":1}]}');\n`);
 
   const out = cli.env({ PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex'), NODE_OPTIONS: `--import=${stub}` })('doctor', '--json');
-  const check = JSON.parse(out.stdout).checks.find((c) => c.id === 'directory:skill:pdf-forms');
+  const check = JSON.parse(out.stdout).checks.find((c: { id: string }) => c.id === 'directory:skill:pdf-forms');
   assert.equal(check.status, 'advice');
   assert.deepEqual(readdirSync(watcherState).filter((f) => f.startsWith('usage-scan.json.')), []);
   assert.deepEqual(readdirSync(directoryCache).filter((f) => f.startsWith('index.json.')), []);
@@ -445,7 +445,7 @@ test('cli: doctor reports requested extensions', () => {
       env: { ...env, PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex') },
       encoding: 'utf8',
     });
-    const checks = Object.fromEntries(JSON.parse(runInRepo.stdout).checks.map((c) => [c.id, c]));
+    const checks = Object.fromEntries(JSON.parse(runInRepo.stdout).checks.map((c: { id: unknown }) => [c.id, c]));
     assert.equal(checks['extension:rated-ext'].status, 'advice');
     assert.match(checks['extension:rated-ext'].text, /missing \(score 91\.5, no flags\); run cedarloom ext add https:\/\/github\.com\/example-org\/rated-ext\.git/);
     assert.deepEqual(checks['extension:rated-ext'].directory.rating, { id: 'gh.example-org.rated-ext', score: 91.5, flags: [], ratedCommit: 'b'.repeat(40) });
@@ -470,7 +470,7 @@ test('cli: doctor reports requested extensions', () => {
 test('cli: doctor advises on a project auto memory past 200 lines or 25 KB, named by the repository of its sessions', () => {
   const { home, cli } = setup('{}');
   const projects = join(home, 'claude', 'projects');
-  const memory = (folder, text) => {
+  const memory = (folder: string, text: string) => {
     mkdirSync(join(projects, folder, 'memory'), { recursive: true });
     writeFileSync(join(projects, folder, 'memory', 'MEMORY.md'), text);
   };
@@ -483,9 +483,9 @@ test('cli: doctor advises on a project auto memory past 200 lines or 25 KB, name
   writeFileSync(join(home, 'state', 'cedarloom', 'sessions.jsonl'), `${JSON.stringify({ session: 's1', repo: 'acme/app' })}\n`);
 
   const out = cli.env({ PATH: join(home, 'none'), HOME: home, CODEX_HOME: join(home, 'codex') })('doctor', '--json');
-  const memoryChecks = JSON.parse(out.stdout).checks.filter((c) => c.id.startsWith('memory:'));
+  const memoryChecks = JSON.parse(out.stdout).checks.filter((c: { id: string }) => c.id.startsWith('memory:'));
   // Each as its id, status, label and the lines and bytes that do not load.
-  const facts = memoryChecks.map((c) => [c.id, c.status, ...(/: ([^:]+) \(.*?(\d+) of (\d+) lines \((\d+) of (\d+) bytes\)/.exec(c.text)?.slice(1) ?? [c.text])]);
+  const facts = memoryChecks.map((c: { id: string; status: string; text: string }) => [c.id, c.status, ...(/: ([^:]+) \(.*?(\d+) of (\d+) lines \((\d+) of (\d+) bytes\)/.exec(c.text)?.slice(1) ?? [c.text])]);
   assert.deepEqual(facts.sort(), [
     ['memory:-src-app', 'advice', 'acme/app', '50', '250', '250', '1250'],
     ['memory:big', 'advice', 'big', '17', '100', '5000', '30000'],

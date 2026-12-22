@@ -9,7 +9,7 @@ import { CLI, parses, PLUGINS, VERSION } from './fixtures.mts';
 // planHashOf of template() and of it with the description below, fixed so a change of the hash fails here.
 const HASH = '05eeab234551ba0819c0d3cf0904b82031187414e0707f3f905cbf1b2a994ad0';
 const HASH2 = 'bbe9f7b46290a71b2bdeb35fd6ef86a75758e8d9010e4eadce56d6057a104b19';
-const GIT = ['/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find((p) => existsSync(p));
+const GIT = ['/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find((p) => existsSync(p)) ?? 'git';
 
 // A read-only template whose one skill step runs the core workflow skill.
 const template = (over = {}) => ({
@@ -45,13 +45,13 @@ test('cli flow: saves, previews, lists, shows and resolves templates in the proj
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-flow-')));
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
-  const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data') };
-  delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data') };
+  delete env['CLAUDE_CODE_PLUGIN_CACHE_DIR'];
   const repo = join(home, 'repo');
   mkdirSync(repo);
   execFileSync(GIT, ['-C', repo, 'init', '-q']);
-  const cli = (...args) => spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: repo, env, encoding: 'utf8' });
-  const json = (...args) => {
+  const cli = (...args: string[]) => spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: repo, env, encoding: 'utf8' });
+  const json = (...args: string[]) => {
     const out = cli(...args, '--json');
     assert.equal(out.status, 0, `${args.join(' ')}: ${out.stderr}`);
     return JSON.parse(out.stdout);
@@ -77,12 +77,12 @@ test('cli flow: saves, previews, lists, shows and resolves templates in the proj
   assert.equal(json('save', file, '--expect', HASH).previousPlanHash, HASH);
   assert.equal(json('save', file, '--expect', 'none', '--scope', 'user').file, join(home, 'config', 'cedarloom', 'flows', 'triage-proposals.flow.json'));
 
-  const listed = json('list').templates.filter((t) => t.id === 'triage-proposals');
-  assert.deepEqual(listed.map((t) => t.layer), ['user', 'project']);
+  const listed = json('list').templates.filter((t: { id: string }) => t.id === 'triage-proposals');
+  assert.deepEqual(listed.map((t: { layer: unknown }) => t.layer), ['user', 'project']);
   const shown = json('show', 'triage-proposals');
   assert.deepEqual([shown.layer, shown.template.description, shown.planHash], ['user', 'Triage the backlog into local proposals.', HASH2]);
   const resolved = json('resolve', 'triage-proposals');
-  assert.deepEqual(resolved.steps.map((s) => [s.step, s.skill, s.layer]), [['triage', 'workflow', 'core']]);
+  assert.deepEqual(resolved.steps.map((s: { step: unknown; skill: unknown; layer: unknown }) => [s.step, s.skill, s.layer]), [['triage', 'workflow', 'core']]);
 
   assert.equal(cli('show', 'nothing-here').status, 1);
   // A saved template broken by hand is replaced by the planHash preview gives for its bytes.
@@ -102,13 +102,13 @@ test('cli flow: saves, previews, lists, shows and resolves templates in the proj
   mkdirSync(refused);
   execFileSync(GIT, ['-C', refused, 'init', '-q']);
   execFileSync(GIT, ['-C', refused, 'config', 'core.pager', 'cat']);
-  const inRefused = (...args) => spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: refused, env, encoding: 'utf8' }).status;
+  const inRefused = (...args: string[]) => spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: refused, env, encoding: 'utf8' }).status;
   assert.deepEqual([inRefused('validate', file, '--scope', 'user'), inRefused('list')], [0, 1]);
   writeFileSync(file, JSON.stringify(template({ entry: 'missing' })));
   assert.equal(cli('validate', file).status, 1);
 
   // `-` reads bounded JSON from stdin without touching a draft file, rejecting invalid JSON and inputs past MAX_FLOW_BYTES.
-  const stdinCli = (input, ...args) => spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: repo, env, encoding: 'utf8', input });
+  const stdinCli = (input: string, ...args: string[]) => spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: repo, env, encoding: 'utf8', input });
   const stdinDoc = JSON.stringify(template({ id: 'from-stdin' }));
   const vIn = stdinCli(stdinDoc, 'validate', '-', '--scope', 'user', '--json');
   assert.equal(vIn.status, 0, vIn.stderr);
@@ -154,9 +154,9 @@ test('cli flow catalog: lists each skill that resolves with its layer and each r
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
   // The external package holds spec and a skill the pin does not name, and none of the other pinned skills.
   const external = join(home, 'skills-package');
-  const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data'), CEDARLOOM_SKILLS_DIR: external };
-  delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
-  const skill = (dir) => { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, 'SKILL.md'), '# skill\n'); };
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data'), CEDARLOOM_SKILLS_DIR: external };
+  delete env['CLAUDE_CODE_PLUGIN_CACHE_DIR'];
+  const skill = (dir: string) => { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, 'SKILL.md'), '# skill\n'); };
   mkdirSync(external);
   writeFileSync(join(external, 'package.json'), '{}');
   skill(join(external, 'skills', 'spec'));
@@ -174,8 +174,8 @@ test('cli flow catalog: lists each skill that resolves with its layer and each r
   const out = catalog();
   assert.equal(out.status, 0, out.stderr);
   const { skills } = JSON.parse(out.stdout);
-  assert.deepEqual(skills.filter((s) => s.layer !== 'core'), [{ name: 'mine', layer: 'user' }, { name: 'spec', layer: 'external' }, { name: 'triage-x', layer: 'external' }, { name: 'workflow', layer: 'project' }]);
-  assert.deepEqual(skills.find((s) => s.name === 'setup'), { name: 'setup', layer: 'core' });
+  assert.deepEqual(skills.filter((s: { layer: string }) => s.layer !== 'core'), [{ name: 'mine', layer: 'user' }, { name: 'spec', layer: 'external' }, { name: 'triage-x', layer: 'external' }, { name: 'workflow', layer: 'project' }]);
+  assert.deepEqual(skills.find((s: { name: string }) => s.name === 'setup'), { name: 'setup', layer: 'core' });
   // Each instruction file a step could read is listed with its layer and sha256, and resolve gives a step's: a blank file and another
   // name are left out.
   const instructions = join(home, 'config', 'cedarloom', 'flows', 'instructions');
@@ -201,8 +201,8 @@ test('cli flow: a template may not loosen flow.gates: a user template the user c
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-flow-gates-')));
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
-  const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data') };
-  delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data') };
+  delete env['CLAUDE_CODE_PLUGIN_CACHE_DIR'];
   mkdirSync(join(home, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ flow: { gates: { routine: { recheck: 'always' } } } }));
   const repo = join(home, 'repo');
@@ -210,10 +210,10 @@ test('cli flow: a template may not loosen flow.gates: a user template the user c
   execFileSync(GIT, ['-C', repo, 'init', '-q']);
   writeFileSync(join(repo, 'cedarloom.json'), JSON.stringify({ flow: { gates: { elevated: { securityReview: true } } } }));
   const file = join(home, 't.flow.json');
-  const validate = (gates, scope) => {
+  const validate = (gates: object, scope: string) => {
     writeFileSync(file, JSON.stringify(template({ gates })));
     const out = spawnSync(process.execPath, [CLI, 'flow', 'validate', file, '--scope', scope], { cwd: repo, env, encoding: 'utf8' });
-    return [out.status, out.stderr];
+    return [out.status, out.stderr] as const;
   };
   for (const scope of ['user', 'project']) {
     const [status, stderr] = validate({ routine: { recheck: 'blocking' } }, scope);
@@ -230,18 +230,17 @@ test('cli flow: a project template runs no step below the config\'s model of its
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-flow-models-')));
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
-  const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data') };
-  delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data') };
+  delete env['CLAUDE_CODE_PLUGIN_CACHE_DIR'];
   const repo = join(home, 'repo');
   mkdirSync(repo);
   execFileSync(GIT, ['-C', repo, 'init', '-q']);
   const file = join(home, 't.flow.json');
-  const validate = (over, scope) => {
+  const validate = (over: object, scope: string) => {
     const t = template();
-    t.steps[1] = { ...t.steps[1], ...over };
-    writeFileSync(file, JSON.stringify(t));
+    writeFileSync(file, JSON.stringify({ ...t, steps: t.steps.map((step, i) => (i === 1 ? { ...step, ...over } : step)) }));
     const out = spawnSync(process.execPath, [CLI, 'flow', 'validate', file, '--scope', scope], { cwd: repo, env, encoding: 'utf8' });
-    return [out.status, out.stderr];
+    return [out.status, out.stderr] as const;
   };
   const haikuReview = { role: 'review', agent: 'claude', model: 'haiku', effort: 'medium' };
   assert.equal(validate(haikuReview, 'user')[0], 0);
@@ -253,8 +252,8 @@ test('cli flow: merge step resolve: show prints what a merge step runs on, and r
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-flow-merge-')));
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
-  const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data') };
-  delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data') };
+  delete env['CLAUDE_CODE_PLUGIN_CACHE_DIR'];
   const file = join(home, 't.flow.json');
   writeFileSync(file, JSON.stringify(template({
     id: 'merge-model',
@@ -266,22 +265,22 @@ test('cli flow: merge step resolve: show prints what a merge step runs on, and r
       { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
     ],
   })));
-  const run = (...args) => spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: home, env, encoding: 'utf8' });
+  const run = (...args: string[]) => spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: home, env, encoding: 'utf8' });
   assert.equal(run('save', file, '--expect', 'none', '--scope', 'user').status, 0);
   assert.match(run('show', 'merge-model').stdout, /^- m: merge, review, on claude opus max -> fail failed, ok done$/m);
   const resolved = JSON.parse(run('resolve', 'merge-model', '--json').stdout);
-  assert.deepEqual(resolved.steps.map((s) => [s.step, s.skill]), [['m', 'workflow']]);
+  assert.deepEqual(resolved.steps.map((s: { step: unknown; skill: unknown }) => [s.step, s.skill]), [['m', 'workflow']]);
 });
 
 test('cli flow delete: deletes a user template at its planHash; a stale or missing one exits 1, none or a bad id exits 2, a builtin one stays', () => {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-flow-delete-')));
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
-  const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data') };
-  delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data') };
+  delete env['CLAUDE_CODE_PLUGIN_CACHE_DIR'];
   const file = join(home, 't.flow.json');
   writeFileSync(file, JSON.stringify(template()));
-  const run = (...args) => spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: home, env, encoding: 'utf8' });
+  const run = (...args: string[]) => spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: home, env, encoding: 'utf8' });
   const saved = join(home, 'config', 'cedarloom', 'flows', 'triage-proposals.flow.json');
   assert.equal(run('save', file, '--expect', 'none', '--scope', 'user').status, 0);
 
