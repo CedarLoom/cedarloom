@@ -156,7 +156,7 @@ jobs:
             version=$(jq -er '."."' .release-please-manifest.json)
           elif [ "$GITHUB_EVENT_NAME" = push ] || [ -n "$TAG_INPUT" ]; then
             version=$(gh api "repos/$REPO/contents/.release-please-manifest.json?ref=$SHA" --jq .content | base64 -d | jq -er '."."')
-            tagged=$(gh api "repos/$REPO/git/ref/tags/v$version" --jq .object.sha 2>/dev/null || true)
+            tagged=$(gh api "repos/$REPO/git/ref/tags/v$version" --jq .object.sha 2>/dev/null) || tagged=
             [ "$tagged" = "$SHA" ] || version=
           fi
           [ -z "$TAG_INPUT" ] || [ "$version" = "${TAG_INPUT#v}" ] || { echo "::error::$TAG_INPUT is not the version of its commit ($version)"; exit 1; }
