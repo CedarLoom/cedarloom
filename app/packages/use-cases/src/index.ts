@@ -1,6 +1,5 @@
 export { benchRuns, stateOf as benchRunState } from './bench-runs.ts';
 export {
-  agentRoleSet,
   agentSetup,
   attentionThresholds,
   configCompare,

@@ -46,7 +46,52 @@
         "run": "sh -c 'cat review.txt | sh -c \"review-bot --diff \\\"$(cat)\\\"\"'",
         "layer": "project"
       }
-    ]
+    ],
+    "levels": {
+      "build": {
+        "routine": {
+          "candidates": [
+            { "agent": "claude", "model": "opus", "effort": "high" },
+            { "agent": "antigravity", "model": "gemini-4-neon-high" }
+          ],
+          "layer": "user"
+        },
+        "elevated": {
+          "candidates": [
+            { "agent": "claude", "model": "opus", "effort": "high" },
+            { "agent": "antigravity", "model": "gemini-4-neon-high" }
+          ],
+          "layer": "user"
+        },
+        "critical": {
+          "candidates": [
+            { "agent": "claude", "model": "opus", "effort": "high" },
+            { "agent": "antigravity", "model": "gemini-4-neon-high" }
+          ],
+          "layer": "user"
+        }
+      },
+      "review": {
+        "routine": [
+          { "candidates": [{ "agent": "codex", "model": "gpt-6", "effort": "xhigh" }], "layer": "local" },
+          { "command": "review-bot --diff \"$(cat)\"", "layer": "project" }
+        ],
+        "elevated": [
+          { "candidates": [{ "agent": "codex", "model": "gpt-6", "effort": "xhigh" }], "layer": "local" },
+          { "command": "review-bot --diff \"$(cat)\"", "layer": "project" }
+        ],
+        "critical": [
+          { "candidates": [{ "agent": "codex", "model": "gpt-6", "effort": "xhigh" }], "layer": "local" },
+          { "command": "review-bot --diff \"$(cat)\"", "layer": "project" }
+        ]
+      },
+      "verify": {
+        "routine": { "candidates": [{ "agent": "claude", "model": "opus", "effort": "max" }], "layer": "default" },
+        "elevated": { "candidates": [{ "agent": "claude", "model": "opus", "effort": "max" }], "layer": "default" },
+        "critical": { "candidates": [{ "agent": "claude", "model": "opus", "effort": "max" }], "layer": "default" }
+      }
+    },
+    "fableFallback": "wait"
   },
   "verifier": { "agent": "claude", "model": "opus", "effort": "max" },
   "sources": {

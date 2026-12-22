@@ -1,6 +1,5 @@
 import { type ConfigScope } from '@cedarloom/core';
 import {
-  agentRoleSet,
   agentSetup,
   featureStates,
   featureSwitch,
@@ -82,21 +81,12 @@ export const cloneWrite = <B extends z.ZodType, T extends z.ZodType>(body: B, an
   schema: { querystring: CloneQuery, body, response: { 200: answered, ...ERRORS } },
 });
 
-// GET /api/agents: model roles. POST /api/agents/role: writes through cedarloom config set.
+// GET /api/agents: what each model role runs.
 export const agentRoutes = (app: FastifyInstance, { version }: Machine, clones: ReturnType<typeof inClones>): void => {
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
   routes.get('/api/agents', cloneRead(BODIES.agents), async ({ query }, reply) =>
     answer(reply, await clones.read(query.clone, agentSetup)),
-  );
-  routes.post('/api/agents/role', cloneWrite(BODIES.agentRole, BODIES.agents), async ({ query, body }, reply) =>
-    answer(
-      reply,
-      await clones.write(query.clone, (exec) => agentRoleSet(exec, body), {
-        key: `models.${body.role}`,
-        scope: body.scope,
-      }),
-    ),
   );
 };
 
