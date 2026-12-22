@@ -3,8 +3,6 @@ import { parseArgs } from 'node:util';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { ENTRY, entryOf } from '@cedarloom/watcher/queue';
 
-// An attention entry's id (ENTRY_ID of the plugin's packages/watcher/src/attention-marks.mts): its kind, then its subject; never a flag or a space.
-export const ENTRY_ID = /^[a-z][a-z-]*(?::[\x21-\x7E]{1,200})?$/;
 // An owner's login.
 export const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 

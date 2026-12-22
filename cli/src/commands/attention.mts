@@ -1,13 +1,14 @@
 // cedarloom attention: the owner's marks on the entries that ask for them.
-import { ENTRY_ID, scan, Usage } from '../arguments.mts';
-import { type Marks } from '../attention-marks.mts';
+import { ENTRY_ID } from '@cedarloom/watcher/attention-marks';
+import { scan, Usage } from '../arguments.mts';
+import { attentionMarks } from '../attention-marks.mts';
 import { command } from '../command.mts';
 import { watcher } from '../plugin.mts';
 import { table } from '../table.mts';
 
-// The owner's attention marks, or an edit of them, through the plugin's packages/watcher/src/cedarloom.mts: its JSON, or a row per mark or the edit.
+// The owner's attention marks, or an edit of them through the plugin's packages/watcher/src/cedarloom.mts: the JSON, or a row per mark or the edit.
 function attention({ verb, ids, json }: Attention) {
-  const { marks } = watcher<Marks>('attention', verb, ...ids);
+  const marks = verb === 'list' ? attentionMarks() : watcher<{ marks: ReturnType<typeof attentionMarks> }>('attention', verb, ...ids).marks;
   if (json) return console.log(JSON.stringify({ marks }, null, 2));
   if (verb !== 'list') return console.log(`${verb === 'restore' ? 'restored' : `marked ${verb === 'seen' ? 'seen' : 'resolved'}`}: ${ids.join(', ')}`);
   if (!marks.length) return console.log('no attention marks');

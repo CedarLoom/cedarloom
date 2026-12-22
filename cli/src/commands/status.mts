@@ -1,19 +1,14 @@
 // cedarloom status: whether the watcher runs, its counts and what it uses.
 import { scan } from '../arguments.mts';
-import { type Marks } from '../attention-marks.mts';
+import { attentionMarks } from '../attention-marks.mts';
 import { command } from '../command.mts';
 import { installOf, PLUGIN, PLUGIN_AGENTS, pluginAgent, VERSION, watcher } from '../plugin.mts';
 import { resourceMachineLine, type Resources, sandboxNote, size, totalLine } from '../resource-lines.mts';
-import { type Counts, liveCounts, storedCounts, storedLine } from '../status-counts.mts';
+import { type Counts, liveCounts, storedCounts, storedLine, type Watched } from '../status-counts.mts';
 import { gib, isObject, printable, warn } from '../values.mts';
 import { endedByUpdate } from '../watcher-state.mts';
 
 const shown = (value: unknown) => (value === null || value === undefined ? 'never' : String(value));
-
-// The watcher script's resources, null with a warning when they cannot be read.
-function resourcesRead(): Resources | null {
-  try { return watcher<Resources>('resources'); } catch (e) { warn(`resources: ${(e as Error).message}`); return null; }
-}
 
 // macOS kern.memorystatus_vm_pressure_level labels, as capacity.mts names them.
 const PRESSURE: Record<number, string> = { 1: 'normal', 2: 'warn', 4: 'critical' };
@@ -34,22 +29,24 @@ function machineLine(m: unknown): string | null {
 }
 
 // The counts of the owner's attention marks by state; null with a warning when they cannot be read.
-function attentionCounts(): Record<Marks['marks'][number]['state'], number> | null {
+function attentionCounts(): { seen: number; resolved: number } | null {
   try {
-    const { marks } = watcher<Marks>('attention', 'list');
+    const marks = attentionMarks();
     return { seen: marks.filter((m) => m.state === 'seen').length, resolved: marks.filter((m) => m.state === 'resolved').length };
   } catch (e) { warn(`attention: ${(e as Error).message}`); return null; }
 }
 
 async function status(json: boolean) {
-  const s = watcher('status');
+  // One process for all of it; a part it could not read is null, with its warning printed.
+  const { resources: r, runningWorkers, ...s } = watcher<Watched & { resources: Resources | null }>('status', '--full');
+  const live = (print: boolean) => liveCounts(print, { ...s, runningWorkers });
   if (json) {
     let counts: Counts | null = null;
-    try { counts = storedCounts() ?? await liveCounts(false); } catch (e) { warn(`counts: ${(e as Error).message}`); }
+    try { counts = storedCounts() ?? await live(false); } catch (e) { warn(`counts: ${(e as Error).message}`); }
     const agent = pluginAgent();
-    return console.log(JSON.stringify({ counts, ...s, attention: attentionCounts(), resources: resourcesRead(), version: VERSION, plugin: { agent, version: installOf(agent)?.version ?? null } }, null, 2));
+    return console.log(JSON.stringify({ counts, ...s, attention: attentionCounts(), resources: r, version: VERSION, plugin: { agent, version: installOf(agent)?.version ?? null } }, null, 2));
   }
-  try { if (!storedLine()) await liveCounts(true); } catch (e) { warn(`count line: ${(e as Error).message}`); }
+  try { if (!storedLine()) await live(true); } catch (e) { warn(`count line: ${(e as Error).message}`); }
   console.log(s['running'] ? `watcher: running, process ${String(s['pid'])}` : 'watcher: not running');
   if (endedByUpdate(s)) console.log('an update ended the watcher and did not start it again: cedarloom start');
   // Absent before a first start; null after a SIGKILL or a power loss.
@@ -61,7 +58,6 @@ async function status(json: boolean) {
   const marks = attentionCounts();
   if (marks) console.log(`attention: ${marks.seen} seen, ${marks.resolved} resolved`);
   if (s['needsHuman'] === 'never') console.log('needsHuman: never');
-  const r = resourcesRead();
   if (r) {
     console.log(`${totalLine(r)}; ${resourceMachineLine(r)}`);
     console.log(r.components.map((c) => `${c.id} ${size(c.rssBytes)}${c.id === 'workers' ? ` in ${c.children.length} jobs` : ''}${c.id === 'sandbox' && sandboxNote(c) ? ` (${sandboxNote(c)})` : ''}`).join(', '));

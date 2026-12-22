@@ -4,12 +4,11 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
-import { type Job } from './jobs.mts';
-import { pluginScript, stateFolder, watcher } from './plugin.mts';
+import { pluginScript, stateFolder } from './plugin.mts';
 import { run } from './process.mts';
 import { startOrder, whatOf } from './starts.mts';
-import { openSteps } from './steps.mts';
-import { warn } from './values.mts';
+import { openSteps, TODO_KINDS, watcherStep } from './steps.mts';
+import { type Doc, warn } from './values.mts';
 import { watcherNotes } from './watcher-state.mts';
 
 // The counts status writes and the plugin's packages/watcher/src/status-line.mts prints, in the watcher's state folder.
@@ -22,13 +21,19 @@ export const statusPrint = (args: string[], options: SpawnSyncOptions = {}) => r
 // with the watcher's note of it (its commit, failed checks and fix).
 export type Counts = { at: string; running: number; steps: number; next: string | null; red: string[] };
 
-// The counts read live, and with print their count line; null when a step was not read, as they then undercount. Such counts replace
+// The watcher script's status with the count of the workers that run, null when it was not read.
+export type Watched = Doc & { runningWorkers: number | null };
+
+// The counts read live beside the watcher's status, and with print their count line; null when the workers or a step were not read, as they then undercount. Such counts replace
 // no earlier ones, which then show their age.
-export async function liveCounts(print: boolean): Promise<Counts | null> {
+export async function liveCounts(print: boolean, watched: Watched): Promise<Counts | null> {
+  const running = watched.runningWorkers;
+  if (running === null) return null;
   const next = startOrder().find((r) => r.held !== null);
   let notRead = 0;
-  const steps = await openSteps((text) => { notRead += 1; warn(text); });
-  const summary = { at: new Date().toISOString(), running: watcher<Job[]>('list').filter((j) => j.status === 'running' || j.status === 'taken').length, steps: steps.length, next: next ? whatOf(next) : null, red: [...watcherNotes().values()].filter((n) => n.hold === 'merges').map((n) => `${n.key}: ${n.text}`) };
+  const kinds = TODO_KINDS.map((k) => (k.id === 'watcher' ? { ...k, open: async () => watcherStep(watched) } : k));
+  const steps = await openSteps((text) => { notRead += 1; warn(text); }, false, kinds);
+  const summary = { at: new Date().toISOString(), running, steps: steps.length, next: next ? whatOf(next) : null, red: [...watcherNotes().values()].filter((n) => n.hold === 'merges').map((n) => `${n.key}: ${n.text}`) };
   const file = statusFile();
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   // Counts that were not all read replace no file: the line is made from a copy that goes after it.

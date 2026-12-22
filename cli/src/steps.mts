@@ -8,7 +8,7 @@ import { onPath, started } from './process.mts';
 import { backText, blocked, comesBack, labelled, mergeable, mergeOn, openPrs, ownersMerge, prOf, prs, scriptGate, UNMERGEABLE } from './pulls.mts';
 import { releasedTag } from './release.mts';
 import { watchedRepos } from './repositories.mts';
-import { isObject, printable, warn } from './values.mts';
+import { type Doc, isObject, printable, warn } from './values.mts';
 import { endedByUpdate, watcherNotes } from './watcher-state.mts';
 
 // The owner's steps: each kind finds its open steps from live state and checks one again when the script runs it. A kind with a
@@ -17,6 +17,12 @@ import { endedByUpdate, watcherNotes } from './watcher-state.mts';
 type OpenQuestion = { id: string; recommended?: string; options: { letter: string; label: string; recommended?: boolean }[] };
 export type Step = { kind: string; target: string; reason: string; command?: string[]; page?: string; sensitive?: string[]; unblocks?: number; createdAt?: string | null; question?: OpenQuestion };
 type Kind = { id: string; targets: (notRead: (text: string) => void, refresh?: boolean) => Promise<string[]>; open: (target: string) => Promise<string | null>; command?: (target: string) => Promise<string[] | null>; page?: (target: string) => Promise<string | null>; sensitive?: (target: string) => Promise<string[]>; createdAt?: (target: string) => Promise<string | null>; question?: (target: string) => Promise<OpenQuestion | null> };
+
+// Why the watcher waits for the owner's start, by its status; null while it runs.
+export function watcherStep(status: Doc): string | null {
+  if (status['running'] === true) return null;
+  return endedByUpdate(status) ? 'the watcher is not running: an update ended it and did not start it again' : 'the watcher is not running';
+}
 
 export const TODO_KINDS: Kind[] = [
   {
@@ -52,11 +58,7 @@ export const TODO_KINDS: Kind[] = [
   },
   {
     id: 'watcher', targets: async () => (pluginInstall() ? [''] : []), command: async () => ['cedarloom', 'start'],
-    open: async () => {
-      const status = await watcherAsync('status');
-      if (status['running'] === true) return null;
-      return endedByUpdate(status) ? 'the watcher is not running: an update ended it and did not start it again' : 'the watcher is not running';
-    },
+    open: async () => watcherStep(await watcherAsync('status')),
   },
   {
     // A green pull request the watcher leaves to the owner: cedarloom merge merges it, or, with the needs-human label, the owner by hand.
