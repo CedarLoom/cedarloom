@@ -1,5 +1,5 @@
 // The names a config, a flow or a trigger gives: a provider of each capability with its status and its events, a repository, a tracker's key,
-// an extension and its providers, a git URL and a host. No provider's code loads here: core/registry.mts makes the providers these name.
+// an extension and its providers, and a git URL. No provider's code loads here: core/registry.mts makes the providers these name.
 import { ACCOUNTS_PROVIDERS } from '../providers/accounts/contract.mts';
 import { AGENTS } from '../providers/agent/contract.mts';
 import { SANDBOXES } from '../providers/sandbox/contract.mts';
@@ -111,7 +111,3 @@ export const originRepository = (url: string): string | undefined =>
 export const REPO_NAME = /^(?!.*\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$/;
 // A key of an outside tracker in providers.issueMap: a team or project key, as Linear's ENG or Jira's PROJ, or a tracker path as a repository.
 export const TRACKER_KEY = new RegExp(`^(?:[A-Za-z0-9][A-Za-z0-9_-]{0,99}|${REPO_NAME.source.slice(1, -1)})$`);
-
-// A host name srt's allowedDomains takes, in lowercase: labels of letters, digits and -, a dot between them, a letter first in the last
-// one, and srt's own wildcard, *., in front at most. No scheme, port, path or IP address.
-export const HOST_NAME = /^(?=.{1,253}$)(?:\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;

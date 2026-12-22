@@ -255,3 +255,7 @@ export function azureOrigin(url: string): string | undefined {
   }
   return undefined;
 }
+
+// A host name srt's allowedDomains takes, in lowercase: labels of letters, digits and -, a dot between them, a letter first in the last
+// one, and srt's own wildcard, *., in front at most. No scheme, port, path or IP address.
+export const HOST_NAME = /^(?=.{1,253}$)(?:\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;

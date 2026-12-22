@@ -8,6 +8,7 @@ import { accessSync, constants, lstatSync, mkdirSync, readdirSync, readFileSync,
 import { homedir } from 'node:os';
 import { posix } from 'node:path';
 import { executable } from '../../core/git.mts';
+import { HOST_NAME } from '../../core/origins.mts';
 import { PROVIDER_ENV } from '../../core/policy.mts';
 import { REPOSITORY_PROVIDERS } from '../tracker/contract.mts';
 import type { Command, SandboxJob, SandboxProvider, Tokens } from './contract.mts';
@@ -18,9 +19,6 @@ const { basename, dirname, isAbsolute, join, normalize } = posix;
 // The one srt release CedarLoom runs, and how to install it.
 const SRT_VERSION = '0.0.83';
 const INSTALL = `npm install -g @anthropic-ai/sandbox-runtime@${SRT_VERSION}`;
-// A host name srt's allowedDomains takes, in lowercase: labels of letters, digits and -, a dot between them, a letter first in the last
-// one, and srt's own wildcard, *., in front at most. No scheme, port, path or IP address.
-export const HOST_NAME = /^(?=.{1,253}$)(?:\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 // srt wraps a worker in macOS's Seatbelt or, on Linux, in bubblewrap: the platform picks the read roots and the secret paths.
 const LINUX = process.platform === 'linux';
