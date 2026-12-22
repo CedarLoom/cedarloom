@@ -132,3 +132,10 @@ export const headerMethods = (args: string[]) => args.flatMap((a, i) => /^(?:-H|
 // may stand for any route, a ? in a filled path turning the rest into a query (PATH_UNREAD). A literal $ in a path is written %24.
 export const fill = (text: string) => /[$`]/.test(text) || text.includes(FILLED);
 export const filledWrite = (method: string, path: string) => fill(method) || (method !== 'GET' && method !== 'HEAD' && (fill(path.split('?')[0] ?? '') || path.includes(FILLED)));
+// Programs that run a package's command or a script file named after them: cedarloom's, as cedarloom merge (CLI_FILES), or ext.mts (EXT_FILES).
+export const RUNNERS = new Set(['node', 'tsx', 'npx', 'bunx', 'pnpm', 'npm', 'yarn', 'bun', 'deno']);
+// Each extension a script of the source tree, a plugin bundle or the npm package ends in (SCRIPT_EXTENSIONS).
+export const SCRIPT_EXTENSIONS = ['.mts', '.mjs', '.js'];
+export const CLI_FILES = new Set(['cedarloom', ...SCRIPT_EXTENSIONS.map((e) => `cedarloom${e}`)]);
+// The npm package of the CLI, as a runner names it.
+export const CLI_PACKAGE = /^@cedarloom\/cli(@|$)/i;

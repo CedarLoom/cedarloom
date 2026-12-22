@@ -29,6 +29,7 @@ import { HOSTED, names, originRepository, refusal, REPO_NAME, status, TRACKER_KE
 import { DEFAULT_TRIGGERS, defaultTriggerErrors, defaultTriggers, mergeTriggers, TRIGGERS_SCHEMA, triggerShapeErrors, type TriggerLayer, type TriggerSpec } from './triggers.mts';
 import { RULES, styleBody, withSharedRiskClasses } from './hook-config.mts';
 import { roomOf, urgencyOf, type Usage } from '../shared/account-usage.mts';
+import { fold } from '../shared/fold.mts';
 import { onlyInLowerLevel } from '../shared/model-pick.mts';
 import { AGENT_ACCOUNTS_PROVIDERS, pickAccountsProvider, type AccountProviderName, type AccountsConfig } from '../providers/accounts/contract.mts';
 import { readAccounts } from '../providers/accounts/run.mts';
@@ -2450,16 +2451,16 @@ function leftOut(project: string, env: Env = process.env): { result: Resolved; w
   }
 }
 
-// The owner's labels by role, in lower case: each name the defaults, the user config or any of its owners and repos sections give the
+// The owner's labels by role, folded (shared/fold.mts): each name the defaults, the user config or any of its owners and repos sections give the
 // role, so a session cannot add one in any repository whatever folder it runs in.
 // model, effort and vendor hold prefixes: any label <prefix>:<value> is the owner's (overrideLabel). risk holds prefixes too: a label
 // <prefix>:<class> sets a task's risk class (riskLabel), so a session may add only <prefix>:critical, which lowers nothing, and remove none.
 // ready holds the ready label, which a session adds only where actions.ready passes it (not an owner's label).
 export type OwnerLabels = Record<'removalOk' | 'planAccepted' | 'uncapped' | 'ready' | 'model' | 'effort' | 'vendor' | 'risk', string[]>;
-export const overrideLabel = (o: Pick<OwnerLabels, 'model' | 'effort' | 'vendor'>, name: string) => [...o.model, ...o.effort, ...o.vendor].some((prefix) => name.toLowerCase().startsWith(`${prefix}:`));
-export const riskLabel = (o: OwnerLabels, name: string) => o.risk.some((prefix) => name.toLowerCase().startsWith(`${prefix}:`));
+export const overrideLabel = (o: Pick<OwnerLabels, 'model' | 'effort' | 'vendor'>, name: string) => [...o.model, ...o.effort, ...o.vendor].some((prefix) => fold(name).startsWith(`${prefix}:`));
+export const riskLabel = (o: OwnerLabels, name: string) => o.risk.some((prefix) => fold(name).startsWith(`${prefix}:`));
 // The classes an issue's risk labels (<prefix>:<class>) name, as indexes of RISKS.
-const riskIndexes = (o: OwnerLabels | null, labels: string[]) => labels.flatMap((l) => (o?.risk ?? []).map((p) => (l.toLowerCase().startsWith(`${p}:`) ? RISKS.indexOf(l.toLowerCase().slice(p.length + 1) as Risk) : -1))).filter((i) => i >= 0);
+const riskIndexes = (o: OwnerLabels | null, labels: string[]) => labels.flatMap((l) => (o?.risk ?? []).map((p) => (fold(l).startsWith(`${p}:`) ? RISKS.indexOf(fold(l).slice(p.length + 1) as Risk) : -1))).filter((i) => i >= 0);
 // The class the guard judges a ready label at: the highest risk label, raised to the class the issue's Risk line names where a label gives less, critical without a risk label or where the owner's labels are unread. The
 // watcher's class is the Risk line's (elevated without one) over which a risk label counts, a lower one only where the watcher's login
 // added it, as the guard cannot see who did: so the guard never judges an issue lower than the watcher runs it.
@@ -2467,14 +2468,14 @@ export const readyClass = (o: OwnerLabels | null, labels: string[], body: string
   const found = riskIndexes(o, labels);
   return found.length ? RISKS[Math.max(...found, RISKS.indexOf(issueRisk(body)))]! : 'critical';
 };
-// Whether a session may not add a label, its name in lower case.
+// Whether a session may not add a label, its name folded.
 export const ownerOnlyLabel = (o: OwnerLabels, name: string) =>
   [...o.removalOk, ...o.planAccepted, ...o.uncapped].includes(name) || overrideLabel(o, name) || (riskLabel(o, name) && !o.risk.some((prefix) => name === `${prefix}:critical`));
 function ownersOf(env: Env): OwnerLabels {
   type Sections = Record<string, { labels?: Partial<Labels> } | undefined>;
   const doc = (readJson(userFile(env)) ?? {}) as { labels?: Partial<Labels>; owners?: Sections; repos?: Sections };
   const sections = [doc.labels, ...[...Object.values(doc.owners ?? {}), ...Object.values(doc.repos ?? {})].map((entry) => entry?.labels)];
-  const names = (role: keyof OwnerLabels) => [...new Set([LABELS[role], ...sections.map((l) => l?.[role])].filter((n) => typeof n === 'string').map((n) => n.toLowerCase()))];
+  const names = (role: keyof OwnerLabels) => [...new Set([LABELS[role], ...sections.map((l) => l?.[role])].filter((n) => typeof n === 'string').map(fold))];
   // The hook reads the user file only, so it guards the yielded vendor name too, whichever layer makes the vendor role yield.
   return { removalOk: names('removalOk'), planAccepted: names('planAccepted'), uncapped: names('uncapped'), ready: names('ready'), model: names('model'), effort: names('effort'), vendor: [...names('vendor'), VENDOR_YIELDS], risk: names('risk') };
 }

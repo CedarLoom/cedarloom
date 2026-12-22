@@ -43,6 +43,9 @@ test('guard: an owner label any repository section of the user config renames is
   const renamed = { repos: { 'acme/b': { labels: { planAccepted: 'Ship-Plan' } } } };
   for (const target of ['acme/b', 'acme/a']) assert.match(run(renamed, `gh issue edit 5 -R ${target} --add-label ship-plan`) ?? '', /refused a change that sets an owner's label/, target);
   assert.equal(run(renamed, 'gh issue edit 5 -R acme/b --add-label bug'), null);
+  // A name whose letters fold into others is the owner's in the spelling the config gives, as a label and as a prefix.
+  const folded = { labels: { planAccepted: 'Groß', model: 'Maß', risk: 'Straße' } };
+  for (const label of ['Groß', 'maß:x', 'straße:routine']) assert.match(run(folded, `gh issue edit 5 -R acme/b --add-label ${label}`) ?? '', /refused a change that sets an owner's label/, label);
   assert.match(run({ ...renamed, typo: 1 }, 'gh issue edit 5 -R acme/b --add-label bug') ?? '', /refused a label change while the CedarLoom config could not be read/);
 });
 
@@ -1109,6 +1112,14 @@ test('guard: the ready label passes only where every layer answers other than as
   assert.equal(await critical('cedarloom ready o/r#5'), null);
   for (const command of ['cedarloom ready o/r#7', 'cedarloom ready 5', 'cedarloom issue split o/r#5 a.md --label cl:ready-for-agent', 'cedarloom ready o/r#5 --now']) assert.match(await critical(command) ?? '', READY, command);
   assert.equal(await critical('cedarloom ready --help'), null);
+  // A backlog plan's approved actions name the issues.
+  const applied = (...found) => {
+    const file = join(mkdtempSync(join(tmpdir(), 'guard-plan-')), 'plan.json');
+    writeFileSync(file, JSON.stringify({ id: 'p', repo: 'o/r', actions: found.map((issue) => ({ id: `a${issue}`, issue, kind: 'labels', add: ['cl:ready-for-agent'], approved: issue !== 7 || found.length === 1 })) }));
+    return `cedarloom backlog apply --plan ${file} --apply`;
+  };
+  for (const command of [applied(5, 6), applied(5, 7)]) assert.equal(await critical(command), null, command);
+  for (const command of [applied(7), applied(5, 8), applied('5')]) assert.match(await critical(command) ?? '', READY, command);
   // The hook records the pass of a command it lets through once; cedarloom issue edit and split record their own after their checks.
   const once = removalGuard(issues, { needsHuman: 'never' });
   assert.equal(await once(forms[0]), null);

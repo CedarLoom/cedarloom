@@ -706,20 +706,36 @@ function owesDecisionRecord(state: RunState, dec: DecisionStart | null): boolean
   try { return planHasSpec(runPlan(state).steps); } catch { return false; }
 }
 
+// Throws where a commit of the run that is not on origin yet touches docs/decisions/ other than to write own, the watcher's record: on an
+// outside tracker's issue the worker's file may hold the issue's private text, which the push would publish with the commit, also where
+// a later commit takes it back.
+function onlyOwnRecord(runId: string, state: RunState, git: (...args: string[]) => string, own: DecisionRecord | null) {
+  const { base, baseBranch, continued } = runStart(state), folder = 'docs/decisions/';
+  const known = [lastPush(runId)?.headSha ?? continued ?? base, baseBranch === null ? null : `refs/remotes/origin/${baseBranch}`].filter((c) => c !== null);
+  for (const commit of git('rev-list', '--full-history', 'HEAD', ...known.map((c) => `^${c}`), '--', folder).split('\n').filter(Boolean)) {
+    const paths = git('diff-tree', '--root', '-r', '-c', '--no-renames', '--no-commit-id', '--name-only', '-z', commit, '--', folder).split('\0').filter(Boolean);
+    // The file's name stays out of the reason, as it may hold the issue's words.
+    if (paths.some((p) => p !== own?.path || readDecisionBlobAt(git, commit, p) !== own.content)) throw new Error(`commit ${commit.slice(0, 12)} changes a file under ${folder}, but on an outside tracker's issue the watcher alone writes the record, as the issue's text may be private: take the change out of the branch's history`);
+  }
+}
+
 // Commits one numbered decision record under docs/decisions/ into tree via git plumbing when the run owes one and has not added one yet,
 // and records or refreshes the decision-record artifact so later runs of its group can read and follow it. On an outside tracker's issue
-// its own record takes the place of any other file the run added there, which may hold the issue's private text.
+// only the watcher writes the record (onlyOwnRecord).
 function ensureDecisionRecord(runId: string, state: RunState, tree: string, stepId: string, stepSummary?: string | null) {
   const dec = decisionStateOf(state);
   if (!owesDecisionRecord(state, dec)) return;
-  const { base } = runStart(state);
+  const { base, continued } = runStart(state);
   if (base === null) return;
   const { issue, body, title } = decisionIssue(state);
   const git = hookFreeGit(tree);
-  const added = git('diff', '--name-only', '--diff-filter=A', '-z', base, 'HEAD').split('\0').filter((p) => DECISION_FILE.test(p));
   const prev = state.artifacts.findLast((a) => a.kind === DECISION_RECORD_KIND);
   let last: DecisionRecord | null = null;
   try { if (prev) last = decisionRecordField(JSON.parse(readArtifact(runId, prev.id).toString('utf8'))); } catch { /* refresh unreadable artifact */ }
+  if (state.tracker !== null) onlyOwnRecord(runId, state, git, last);
+  // On an outside tracker's issue, the record the run wrote, else one the branch it continues added.
+  const added = state.tracker !== null && last !== null && readDecisionBlobAt(git, 'HEAD', last.path) !== null ? [last.path] :
+    git('diff', '--name-only', '--diff-filter=A', '-z', base, state.tracker === null ? 'HEAD' : continued ?? base).split('\0').filter((p) => DECISION_FILE.test(p));
   const record = (path: string, content: string) => {
     if (last && last.path === path && last.content === content) return;
     const parsed = parseRecordIssues(state.repo ?? '', content);
@@ -727,8 +743,7 @@ function ensureDecisionRecord(runId: string, state: RunState, tree: string, step
     const plan = dec!.group?.plan ?? parsed.plan;
     recordJson(runId, 'decision-record.json', DECISION_RECORD_KIND, stepId, { path, content, issues, ...(plan === undefined ? {} : { plan }) });
   };
-  if (state.tracker !== null && added.length === 1 && last !== null && last.path === added[0] && last.content === readDecisionBlobAt(git, 'HEAD', added[0])) return;
-  if (state.tracker === null && added.length) {
+  if (added.length) {
     const content = readDecisionBlobAt(git, 'HEAD', added[0]!);
     if (content === null) throw new Error(`${added[0]} is not a valid decision record (symlink or over size limit)`);
     if (dec!.group !== null && !recordMatchesGroup(parseRecordIssues(state.repo ?? '', content), dec!.group)) {
@@ -738,7 +753,7 @@ function ensureDecisionRecord(runId: string, state: RunState, tree: string, step
     record(added[0]!, content);
     return;
   }
-  const existing = listDecisionFilesAt(git, 'HEAD').filter((p) => !added.includes(p));
+  const existing = listDecisionFilesAt(git, 'HEAD');
   const num = nextDecisionNumber(existing);
   const path = decisionPath(existing, title);
   let specs = new Set<string>();
@@ -753,7 +768,6 @@ function ensureDecisionRecord(runId: string, state: RunState, tree: string, step
   try {
     const idxGit = hookFreeGit(tree, undefined, undefined, { GIT_INDEX_FILE: join(idxDir, 'index') });
     idxGit('read-tree', head);
-    if (added.length) idxGit('update-index', '--force-remove', '--', ...added);
     idxGit('update-index', '--add', '--cacheinfo', '100644', blobOid, path);
     newTree = idxGit('write-tree').trim();
   } finally { rmSync(idxDir, { recursive: true, force: true }); }
@@ -763,8 +777,9 @@ function ensureDecisionRecord(runId: string, state: RunState, tree: string, step
   try { sign = git('config', '--bool', 'commit.gpgsign').trim() === 'true'; } catch { sign = false; }
   const identity = hasAuthor ? [] : ['-c', 'user.name=CedarLoom', '-c', 'user.email=cedarloom@users.noreply.github.com'];
   const commit = git(...identity, 'commit-tree', ...(sign ? ['-S'] : []), newTree, '-p', head, '-m', `docs(decisions): record ${String(num).padStart(4, '0')} ${decisionSlug(title)}`).trim();
-  git('merge', '--quiet', '--ff-only', commit);
+  // Recorded first: a watcher stopped before the merge writes the record again, one stopped after it takes the commit for its own.
   record(path, content);
+  git('merge', '--quiet', '--ff-only', commit);
 }
 
 const postDecisionQuestion = (runId: string, repo: string, issue: number, prompt: string, recordPath: string) => {

@@ -12,10 +12,10 @@ import { logReady, readyDecision, type ReadyTarget } from '../../core/ready-labe
 import { logRemoval } from '../../core/removal-log.mts';
 import { actionOf, type ActionEntry, logActions } from './action-log.mts';
 import { OPERATIONS } from '../../providers/call.mts';
-import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, CLI_SETTINGS, CONFIG_EDIT, OWNER_FILE, FILLED, GIT_ALIAS, PLAN_UNREAD, LABEL, LABEL_UNREAD, NEXT, READY, RELAXED, RELEASE, REMOVAL, REMOVALS, BODY, SHELL_UNREAD, SPLIT, TOKEN, held, passingFor, program, shown } from './categories.mts';
+import { CALL_WRITE, CLI_EXT_APPROVE, CLI_FILES, CLI_MERGE, CLI_MODEL, CLI_PACKAGE, CLI_SETTINGS, CONFIG_EDIT, OWNER_FILE, FILLED, GIT_ALIAS, PLAN_UNREAD, LABEL, LABEL_UNREAD, NEXT, READY, RELAXED, RELEASE, REMOVAL, REMOVALS, BODY, RUNNERS, SCRIPT_EXTENSIONS, SHELL_UNREAD, SPLIT, TOKEN, held, passingFor, program, shown } from './categories.mts';
 import { consented, dispatchAllowed, firstRefused, ghCategory, optionValues, ownerLabel, ownerLabels, ownersRead, readyLabel, riskLabelIn, runGh } from './github.mts';
 import { folder, pushFolders, pushedTags } from './git-push.mts';
-import { backlogCategory, unreadPlan } from './backlog.mts';
+import { backlogCategory, backlogReadyRefs, unreadPlan } from './backlog.mts';
 import { namesOwnerFile, writesOwnerFile, writeTargets } from './owner-files.mts';
 import { cedarloomReadyRefs, ghReadyRefs, UNREAD_REF, type ReadyRef } from './ready.mts';
 import { azCategory } from './azure.mts';
@@ -88,11 +88,6 @@ function dashC(name: string, word: string, next: string | undefined) {
   }
   return null;
 }
-// Programs that run a package's command or a script file named after them: cedarloom's, as cedarloom merge (CLI_FILES), or ext.mts (EXT_FILES).
-const RUNNERS = new Set(['node', 'tsx', 'npx', 'bunx', 'pnpm', 'npm', 'yarn', 'bun', 'deno']);
-// Each extension a script of the source tree, a plugin bundle or the npm package ends in (SCRIPT_EXTENSIONS).
-const SCRIPT_EXTENSIONS = ['.mts', '.mjs', '.js'];
-const CLI_FILES = new Set(['cedarloom', ...SCRIPT_EXTENSIONS.map((e) => `cedarloom${e}`)]);
 // The cedarloom command's host call script, which a runner runs by its path (callCategory).
 const CALL_FILES = SCRIPT_EXTENSIONS.map((e) => `call${e}`);
 const EXT_FILES = new Set(SCRIPT_EXTENSIONS.map((e) => `ext${e}`));
@@ -479,7 +474,6 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
 
 // Whether the shell fills in part of a word: a substitution, a parameter expansion or a wrapper's argument.
 const filled = (word: string) => /[$`]/.test(word) || word.includes(FILLED) || word.includes(SPLIT);
-const CLI_PACKAGE = /^@cedarloom\/cli(@|$)/i;
 
 // The words of the command a simple command runs after its keywords, assignments and wrappers, or the command line that env -S,
 // watch, flock -c or script -c runs. xargs adds its input's words (RUN_FILL) at the end, or in place of its -I, -i, --replace or -J string.
@@ -805,7 +799,7 @@ function cliCategory(args: string[], _command: string, allow: boolean) {
 function readyCall(words: string[]): { refs: ReadyRef[]; record: boolean } {
   const [name = '', ...args] = words;
   if (program(name) === 'gh') return { refs: ghReadyRefs(args), record: true };
-  if (program(name) === 'cedarloom') return { refs: cedarloomReadyRefs(args), record: args[0] !== 'issue' };
+  if (program(name) === 'cedarloom') return { refs: args[0] === 'backlog' ? backlogReadyRefs(args.slice(2)) : cedarloomReadyRefs(args), record: args[0] !== 'issue' };
   return { refs: [UNREAD_REF], record: true };
 }
 // The refs as targets with the labels each issue has, read once with gh: a new issue has none, one gh cannot show has none read.
