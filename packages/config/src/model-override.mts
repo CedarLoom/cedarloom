@@ -7,6 +7,7 @@ import { EFFORT_ORDER, rankOf } from '@cedarloom/shared/ranks';
 import { escaped } from '@cedarloom/shared/child';
 import { type AgentFlowStep, type FlowStep, isAgentStep, type MergeFlowStep } from './flow.mts';
 import { type Risk } from '@cedarloom/shared/ranks';
+import shipped from './models.json' with { type: 'json' };
 
 const GRADE_ORDER = ['fast', 'standard', 'frontier'] as const;
 type Grade = (typeof GRADE_ORDER)[number];
@@ -230,6 +231,11 @@ function belowFloor(candidates: Model[], base: Model[], grades: Table): string |
 }
 // Whether a step's override may not go below its class: review and verify always, every step of critical work.
 const floored = (step: OverrideStep, risk: Risk) => risk === 'critical' || step !== 'build';
+// The floor where a class lists no model: what the shipped config builds that class on (models.json), on every agent of the grade table.
+function shippedBuild(risk: Risk, grades: Table): Model[] {
+  const { grade, effort } = shipped.models.build[risk];
+  return AGENTS.flatMap((agent) => rowsOf(grades, agent, grade as Grade).map((c) => (effortOn(agent, effort[0]!) ? { ...c, effort: effort[0]! } : c)));
+}
 
 // The class models of each step role at risk, which floor an override and are the base of an agent or effort alone: review's are its
 // reviewers' that run a worker, else build's (command reviewers only); verify's floor also counts review's, as a recheck merge step
@@ -246,8 +252,7 @@ export function classModels(models: { build: { candidates: Model[] }; review: Re
 
 // Why a step's stored override runs below its floor at risk, or null: the run's risk can rise after the override was resolved.
 export function overrideBelow(step: OverrideStep, candidates: Model[], floors: Record<OverrideStep, Model[]>, risk: Risk, grades: Table): string | null {
-  const floor = floors[step];
-  const below = floored(step, risk) && floor.length ? belowFloor(candidates, floor, grades) : null;
+  const below = floored(step, risk) ? belowFloor(candidates, floors[step].length ? floors[step] : shippedBuild(risk, grades), grades) : null;
   return below === null ? null : `${below}, the floor of ${step} at ${risk}`;
 }
 
@@ -285,9 +290,8 @@ export function resolveRunModels(sources: Source[], bases: Record<OverrideStep, 
     const base = bases[step];
     const resolved = resolvePick(pick, base, cfg);
     if (typeof resolved === 'string') { ignored.push({ what, why: resolved }); continue; }
-    const floor = floors[step];
-    const below = floored(step, risk) && floor.length ? belowFloor(resolved, floor, cfg.grades) : null;
-    if (below) { ignored.push({ what, why: `${below}, the floor of ${step} at ${risk}` }); continue; }
+    const below = overrideBelow(step, resolved, floors, risk, cfg.grades);
+    if (below) { ignored.push({ what, why: below }); continue; }
     out[step] = { candidates: resolved, from: source.from, ...(source.by === undefined ? {} : { by: source.by }), asked };
   }
   if (ignored.length) out.ignored = ignored.map(shownIgnored);

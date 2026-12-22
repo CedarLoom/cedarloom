@@ -7,14 +7,14 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { initRepo } from '../../shared/test/git-repo.mts';
 import { nextDue } from '@cedarloom/shared/schedule-time';
-import { inActiveHours, mergeTriggers, validateTrigger, withinRunWindow } from '../src/triggers.mts';
+import { inActiveHours, mergeTriggers, type TriggerSpec, validateTrigger, withinRunWindow } from '../src/triggers.mts';
 
-const ready = { enabled: true, trigger: 'issue.labeled', filter: { labels: ['ready', 'go'] }, flow: 'builtin/build', activeHours: '08:00-20:00', maxRunsPerWindow: { runs: 5, minutes: 60 } };
-const weekly = { enabled: true, trigger: 'schedule', at: 'Mon 04:00', flow: 'audit', step: 'scan' };
-const merged = { enabled: true, trigger: 'pr.merged', flow: 'builtin/build' };
+const ready: TriggerSpec = { enabled: true, trigger: 'issue.labeled', filter: { labels: ['ready', 'go'] }, flow: 'builtin/build', activeHours: '08:00-20:00', maxRunsPerWindow: { runs: 5, minutes: 60 } };
+const weekly: TriggerSpec = { enabled: true, trigger: 'schedule', at: 'Mon 04:00', flow: 'audit', step: 'scan' };
+const merged: TriggerSpec = { enabled: true, trigger: 'pr.merged', flow: 'builtin/build' };
 const GITHUB = { issues: 'github', repository: 'github' };
 
-test('mergeTriggers: the user, owner and local configs switch a trigger, the most specific winning, and a project config only narrows', () => {
+void test('mergeTriggers: the user, owner and local configs switch a trigger, the most specific winning, and a project config only narrows', () => {
   const user = mergeTriggers({}, { ready, weekly, merged }, 'user');
   assert.deepEqual(user, { triggers: { ready, weekly, merged }, errors: [] });
 
@@ -22,9 +22,9 @@ test('mergeTriggers: the user, owner and local configs switch a trigger, the mos
   const off = mergeTriggers(user.triggers, { ready: { enabled: false } }, 'user');
   const owner = mergeTriggers(off.triggers, { ready: { enabled: true } }, 'owner');
   assert.deepEqual(owner, { triggers: { ready, weekly, merged }, errors: [] });
-  assert.deepEqual(mergeTriggers(owner.triggers, { ready: { enabled: false } }, 'local').triggers.ready, { ...ready, enabled: false });
+  assert.deepEqual(mergeTriggers(owner.triggers, { ready: { enabled: false } }, 'local').triggers['ready'], { ...ready, enabled: false });
   // The local config changes any field of a trigger it leaves on.
-  assert.deepEqual(mergeTriggers(user.triggers, { weekly: { at: 'Mon 01:00', flow: 'other' } }, 'local').triggers.weekly, { ...weekly, at: 'Mon 01:00', flow: 'other' });
+  assert.deepEqual(mergeTriggers(user.triggers, { weekly: { at: 'Mon 01:00', flow: 'other' } }, 'local').triggers['weekly'], { ...weekly, at: 'Mon 01:00', flow: 'other' });
 
   // The project config narrows: off, fewer labels, branches where none were named, a window inside, fewer runs over longer, a later or rarer time.
   const narrowed = mergeTriggers(user.triggers, {
@@ -43,7 +43,7 @@ test('mergeTriggers: the user, owner and local configs switch a trigger, the mos
   assert.equal(mergeTriggers(user.triggers, { weekly: { at: 'Sun 23:00' } }, 'project').errors.length, 0);
 
   // Each widening is refused, and the trigger keeps its value from the layers before.
-  const widenings = [
+  const widenings: [path: string, override: object, base?: Record<string, TriggerSpec>][] = [
     ['ready.enabled', { ready: { enabled: true } }],
     ['ready.enabled', { ready: { enabled: true } }, off.triggers],
     ['ready.trigger', { ready: { trigger: 'pr.merged' } }],
@@ -58,21 +58,22 @@ test('mergeTriggers: the user, owner and local configs switch a trigger, the mos
     ['ready.at', { ready: { at: 'Mon 04:00' } }],
     ['extra', { extra: merged }],
   ];
-  for (const [path, override, base = user.triggers] of widenings) {
+  for (const [path, override, before] of widenings) {
+    const base: Record<string, TriggerSpec> = before ?? user.triggers;
     const { triggers, errors } = mergeTriggers(base, override, 'project');
     assert.equal(errors.length, 1, path);
-    assert.ok(errors[0].startsWith(`flow.triggers.${path}:`), errors[0]);
+    assert.ok(errors[0]?.startsWith(`flow.triggers.${path}:`), errors[0]);
     assert.deepEqual(triggers, base, path);
   }
 
   // An entry refused for another field still switches its trigger off, in the project config and in the local one.
   const offAnyway = mergeTriggers(user.triggers, { ready: { enabled: false, activeHours: '07:00-21:00' } }, 'project');
-  assert.deepEqual([offAnyway.errors.length, offAnyway.triggers.ready], [1, { ...ready, enabled: false }]);
+  assert.deepEqual([offAnyway.errors.length, offAnyway.triggers['ready']], [1, { ...ready, enabled: false }]);
   const badTime = mergeTriggers(user.triggers, { weekly: { enabled: false, at: 'Monday' } }, 'local');
-  assert.deepEqual([badTime.errors.length, badTime.triggers.weekly], [1, { ...weekly, enabled: false }]);
+  assert.deepEqual([badTime.errors.length, badTime.triggers['weekly']], [1, { ...weekly, enabled: false }]);
   // A later layer that changes a trigger's kind drops the fields the new kind does not take.
   const rekinded = mergeTriggers(user.triggers, { weekly: { trigger: 'pr.merged' }, ready: { trigger: 'schedule', at: 'Fri 18:00' } }, 'local').triggers;
-  assert.deepEqual([rekinded.weekly, rekinded.ready], [{ enabled: true, trigger: 'pr.merged', flow: 'audit', step: 'scan' }, { ...ready, filter: undefined, trigger: 'schedule', at: 'Fri 18:00' }].map((t) => JSON.parse(JSON.stringify(t))));
+  assert.deepEqual([rekinded['weekly'], rekinded['ready']], [{ enabled: true, trigger: 'pr.merged', flow: 'audit', step: 'scan' }, { ...ready, filter: undefined, trigger: 'schedule', at: 'Fri 18:00' }].map((t) => JSON.parse(JSON.stringify(t))));
   for (const name of ['weekly', 'ready']) assert.deepEqual(validateTrigger(rekinded[name], `flow.triggers.${name}`, GITHUB), [], name);
 
   // A new trigger names enabled, trigger and flow; a bad name, field or layer value is refused.
@@ -86,7 +87,7 @@ test('mergeTriggers: the user, owner and local configs switch a trigger, the mos
   assert.equal(mergeTriggers({}, { constructor: { enabled: false } }, 'project').errors.length, 1);
 });
 
-test('validateTrigger: a malformed trigger, or an event the provider does not report, is refused', () => {
+void test('validateTrigger: a malformed trigger, or an event the provider does not report, is refused', () => {
   assert.deepEqual(validateTrigger(ready, 'flow.triggers.build', GITHUB), []);
   assert.deepEqual(validateTrigger(weekly, 'flow.triggers.weekly', GITHUB), []);
   assert.deepEqual(validateTrigger({ ...merged, filter: { branches: ['main', 'release/1'], labels: ['ship', '\u{1f468}\u200d\u{1f4bb} dev'] } }, 'flow.triggers.merged', GITHUB), []);
@@ -133,8 +134,8 @@ test('validateTrigger: a malformed trigger, or an event the provider does not re
   assert.deepEqual(validateTrigger(weekly, 'flow.triggers.weekly', { issues: 'nope', repository: 'nope' }), []);
 });
 
-test('trigger windows: activeHours from its start to before its end, across midnight too, and maxRunsPerWindow over the minutes before now', () => {
-  const at = (h, m, s = 0, ms = 0) => new Date(2026, 0, 5, h, m, s, ms);
+void test('trigger windows: activeHours from its start to before its end, across midnight too, and maxRunsPerWindow over the minutes before now', () => {
+  const at = (h: number, m: number, s = 0, ms = 0) => new Date(2026, 0, 5, h, m, s, ms);
   const day = { ...ready, activeHours: '09:00-17:00' };
   assert.deepEqual([at(8, 59), at(9, 0), at(16, 59), at(17, 0)].map((now) => inActiveHours(day, now)), [false, true, true, false]);
   const night = { ...ready, activeHours: '22:00-02:00' };
@@ -152,7 +153,7 @@ test('trigger windows: activeHours from its start to before its end, across midn
   assert.equal(withinRunWindow(weekly, [now, now, now], now), true);
 });
 
-test('event catalog: a trigger takes only the filter fields its event declares, needs each required one, and a new event drops the rest', () => {
+void test('event catalog: a trigger takes only the filter fields its event declares, needs each required one, and a new event drops the rest', () => {
   const path = 'flow.triggers.x';
   assert.deepEqual(validateTrigger({ ...ready, filter: { labels: ['ready'], branches: ['main'] } }, path, GITHUB), ['flow.triggers.x.filter.branches: a trigger on issue.labeled takes only labels']);
   assert.deepEqual(validateTrigger({ ...weekly, filter: { labels: ['ready'] } }, path, GITHUB), ['flow.triggers.x.filter.labels: a trigger on schedule takes no filter']);
@@ -169,19 +170,19 @@ test('event catalog: a trigger takes only the filter fields its event declares, 
   // A local layer that changes the event keeps the fields the new event declares and drops the others.
   const both = { ...merged, filter: { branches: ['main'], labels: ['ship'] } };
   const user = mergeTriggers({}, { both, weekly }, 'user').triggers;
-  assert.deepEqual(mergeTriggers(user, { both: { trigger: 'issue.labeled' } }, 'local').triggers.both, { ...merged, trigger: 'issue.labeled', filter: { labels: ['ship'] } });
-  assert.deepEqual(mergeTriggers(user, { both: { trigger: 'schedule', at: 'Tue 05:00' } }, 'local').triggers.both, { ...merged, trigger: 'schedule', at: 'Tue 05:00' });
-  assert.deepEqual(mergeTriggers(user, { weekly: { trigger: 'pr.merged' } }, 'local').triggers.weekly, { enabled: true, trigger: 'pr.merged', flow: 'audit', step: 'scan' });
+  assert.deepEqual(mergeTriggers(user, { both: { trigger: 'issue.labeled' } }, 'local').triggers['both'], { ...merged, trigger: 'issue.labeled', filter: { labels: ['ship'] } });
+  assert.deepEqual(mergeTriggers(user, { both: { trigger: 'schedule', at: 'Tue 05:00' } }, 'local').triggers['both'], { ...merged, trigger: 'schedule', at: 'Tue 05:00' });
+  assert.deepEqual(mergeTriggers(user, { weekly: { trigger: 'pr.merged' } }, 'local').triggers['weekly'], { enabled: true, trigger: 'pr.merged', flow: 'audit', step: 'scan' });
 });
 
-test('recurring schedule: every N hours, daily and weekdays validate with a timezone, and a project config may name no more frequent form', () => {
+void test('recurring schedule: every N hours, daily and weekdays validate with a timezone, and a project config may name no more frequent form', () => {
   const path = 'flow.triggers.x';
   for (const at of ['every 1h', 'every 24h', 'daily 04:00', 'weekdays 09:30']) assert.deepEqual(validateTrigger({ ...weekly, at, timezone: 'Europe/Berlin' }, path, GITHUB), [], at);
   for (const at of ['every 0h', 'every 5h', 'every 25h', 'daily 4:00', 'weekdays']) assert.match(validateTrigger({ ...weekly, at }, path, GITHUB)[0] ?? '', /^flow\.triggers\.x\.at: /, at);
   for (const timezone of ['Mars/Base', '+01:00', '', 5]) assert.match(mergeTriggers({}, { xx: { ...weekly, timezone } }, 'user').errors.join('\n'), /^flow\.triggers\.xx\.timezone: /, String(timezone));
 
   const user = mergeTriggers({}, { daily: { ...weekly, at: 'daily 04:00' }, hours: { ...weekly, at: 'every 6h' } }, 'user').triggers;
-  const project = (change) => mergeTriggers(user, change, 'project').errors.map((e) => e.slice(0, e.indexOf(': ')));
+  const project = (change: object) => mergeTriggers(user, change, 'project').errors.map((e) => e.slice(0, e.indexOf(': ')));
   assert.deepEqual(project({ daily: { at: 'weekdays 03:00' }, hours: { at: 'every 8h' } }), []);
   assert.deepEqual(project({ daily: { at: 'every 24h' } }), ['flow.triggers.daily.at']);
   assert.deepEqual(project({ daily: { at: 'daily 03:59' } }), ['flow.triggers.daily.at']);
@@ -194,8 +195,8 @@ test('recurring schedule: every N hours, daily and weekdays validate with a time
   assert.equal(inActiveHours({ ...ready, activeHours: '10:00-11:00', timezone: 'UTC' }, at), false);
 });
 
-test('schedule due: the next time of each form, by the wall clock of the timezone, across daylight saving changes', () => {
-  const next = (at, timezone, after) => new Date(nextDue(at, timezone, Date.parse(after))).toISOString();
+void test('schedule due: the next time of each form, by the wall clock of the timezone, across daylight saving changes', () => {
+  const next = (at: string, timezone: string, after: string) => new Date(nextDue(at, timezone, Date.parse(after))).toISOString();
   // Berlin moves from 02:00 CET to 03:00 CEST on 29 March 2026 and back from 03:00 CEST to 02:00 CET on 25 October 2026.
   assert.equal(next('daily 04:00', 'Europe/Berlin', '2026-03-28T03:00:00Z'), '2026-03-29T02:00:00.000Z');
   assert.equal(next('daily 04:00', 'Europe/Berlin', '2026-10-24T02:00:00Z'), '2026-10-25T03:00:00.000Z');
@@ -221,7 +222,7 @@ test('schedule due: the next time of each form, by the wall clock of the timezon
   assert.equal(next('1st 04:00', 'America/New_York', '2026-12-18T09:00:00Z'), '2027-01-01T09:00:00.000Z');
 });
 
-test('triggers run starts a flow run: cedarloom triggers run starts the trigger\'s flow as a flow run in the watched clone, which records the trigger', () => {
+void test('triggers run starts a flow run: cedarloom triggers run starts the trigger\'s flow as a flow run in the watched clone, which records the trigger', () => {
   const root = mkdtempSync(join(tmpdir(), 'triggers-run-'));
   // acme/app's watched clone, whose origin is GitHub: its main is the clone's head, as a fetch would leave it (git below).
   const clone = join(root, 'app');
@@ -237,7 +238,7 @@ test('triggers run starts a flow run: cedarloom triggers run starts the trigger\
   const config = join(root, 'config');
   mkdirSync(join(config, 'cedarloom'), { recursive: true });
   writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify({ sandbox: 'none', watch: { repos: { 'acme/app': { path: clone } } }, flow: { triggers: { nightly: { enabled: true, trigger: 'schedule', at: 'Mon 04:00', flow: 'builtin/build' } } } }));
-  const env = { ...process.env, HOME: root, XDG_CONFIG_HOME: config, XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` };
+  const env = { ...process.env, HOME: root, XDG_CONFIG_HOME: config, XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env['PATH']}` };
   const out = spawnSync(process.execPath, [fileURLToPath(new URL('../../watcher/src/triggers-cli.mts', import.meta.url)), 'run', 'nightly', '--json'], { cwd: clone, env, encoding: 'utf8' });
   assert.equal(out.status, 0, out.stderr);
   const ran = JSON.parse(out.stdout);
@@ -251,7 +252,7 @@ test('triggers run starts a flow run: cedarloom triggers run starts the trigger\
   assert.ok(existsSync(join(root, 'state', 'cedarloom', 'watcher', 'flow-worktrees', ran.runId)));
 });
 
-test('merges trigger count: a merges trigger without count, or with 0 or 101, is refused at config load, another event takes none, and a project config may only raise it', () => {
+void test('merges trigger count: a merges trigger without count, or with 0 or 101, is refused at config load, another event takes none, and a project config may only raise it', () => {
   const merges = { enabled: true, trigger: 'merges', flow: 'builtin/maintain' };
   assert.deepEqual(validateTrigger(merges, 'flow.triggers.m', GITHUB), ['flow.triggers.m.count: required for a trigger on merges']);
   assert.deepEqual(validateTrigger({ ...merges, count: 0 }, 'flow.triggers.m', GITHUB), ['flow.triggers.m.count: must be a whole number from 1 to 100']);
@@ -260,14 +261,14 @@ test('merges trigger count: a merges trigger without count, or with 0 or 101, is
   assert.deepEqual(validateTrigger({ ...merged, count: 20 }, 'flow.triggers.m', GITHUB), ['flow.triggers.m.count: only for a merges trigger']);
   const user = mergeTriggers({}, { audit: { ...merges, count: 20 } }, 'user').triggers;
   assert.deepEqual(mergeTriggers(user, { audit: { count: 10 } }, 'project').errors, ['flow.triggers.audit.count: 10 is lower than 20 from the layers before it; a project config may only raise it']);
-  assert.equal(mergeTriggers(user, { audit: { count: 30 } }, 'project').triggers.audit.count, 30);
+  assert.equal(mergeTriggers(user, { audit: { count: 30 } }, 'project').triggers['audit']?.count, 30);
 });
 
-test('precheck user only: a trigger\'s precheck is refused in the owner, local and project config, and a malformed one anywhere', () => {
+void test('precheck user only: a trigger\'s precheck is refused in the owner, local and project config, and a malformed one anywhere', () => {
   const checked = { enabled: true, trigger: 'issue.opened', flow: 'builtin/build', precheck: ['has-work', '--repo'] };
   assert.deepEqual(mergeTriggers({}, { checked }, 'user').errors, []);
-  for (const layer of ['owner', 'local']) assert.deepEqual(mergeTriggers({}, { checked }, layer).errors, ['flow.triggers.checked.precheck: only the user config sets it, as it runs a command on this machine']);
+  for (const layer of ['owner', 'local'] as const) assert.deepEqual(mergeTriggers({}, { checked }, layer).errors, ['flow.triggers.checked.precheck: only the user config sets it, as it runs a command on this machine']);
   const user = mergeTriggers({}, { checked: { ...checked, precheck: undefined } }, 'user').triggers;
   assert.ok(mergeTriggers(user, { checked: { precheck: ['has-work'] } }, 'project').errors.includes('flow.triggers.checked.precheck: only the user config sets it, as it runs a command on this machine'));
-  assert.match(mergeTriggers({}, { checked: { ...checked, precheck: ['has work'] } }, 'user').errors[0], /precheck: must be a program on PATH and its arguments/);
+  assert.match(mergeTriggers({}, { checked: { ...checked, precheck: ['has work'] } }, 'user').errors.join('\n'), /precheck: must be a program on PATH and its arguments/);
 });

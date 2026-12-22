@@ -1,5 +1,7 @@
-// Writes the skill table of docs/skills.md from the SKILL.md front matter of the plugins' skills, and the site's copy of the cedarloom.json schema from the plugin's.
-// Checks the schema's features against the config loader's list: the features a project config may set, those that call no model, with their defaults.
+// Writes the skill table of docs/skills.md from the SKILL.md front matter of the plugins' skills, and the config's generated files: the
+// cedarloom.json schema with its copies and the validators (skills-doc-config.mjs). Checks the shipped flow templates against their
+// schema, and the schema's features against the config loader's list: the features a project config may set, those that call no
+// model, with their defaults.
 // Usage: node .github/scripts/skills-doc.mjs [--check]   (--check: exit 1 when a file differs)
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -76,42 +78,32 @@ export function sources() {
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
-if (isMain(import.meta.url)) {
-  // The site serves its copy at the URL a cedarloom.json names in "$schema", for editors; the loader checks the file in code.
-  /** @type {[string, string, (page: string) => string][]} */
-  const files = [
-    ['docs/skills.md', 'the skill front matter', (page) => update(page, sources())],
-    ['site/static/schema/cedarloom.json', 'packages/config/src/cedarloom.schema.json', () => readFileSync(`${root}/packages/config/src/cedarloom.schema.json`, 'utf8')],
-  ];
-  const { values } = parseArgs({ options: { check: { type: 'boolean' } } });
-  for (const [name, source, expected] of files) {
-    const file = `${root}/${name}`;
-    // A missing copy reads as empty: --check then fails and the write creates it.
-    let page = '';
-    try { page = readFileSync(file, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
-    const next = expected(page);
-    if (!values.check) {
+const VALIDATORS = `${root}/packages/config/src/validators.mts`;
+async function main() {
+  const { values: { check } } = parseArgs({ options: { check: { type: 'boolean' } } });
+  const fail = (text) => { console.log(`::error::${text}`); process.exitCode = 1; };
+  // A missing copy reads as empty: --check then fails and the write creates it.
+  const textOf = (file) => { try { return readFileSync(file, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; return ''; } };
+  // The loader imports the validators this script writes: an empty module first, so a missing or broken one never keeps it from running.
+  // A run that fails before it writes them puts the former ones back.
+  if (!check) {
+    const former = textOf(VALIDATORS), none = 'export const validators = {};\n';
+    writeFileSync(VALIDATORS, none);
+    process.once('exit', () => { if (former && textOf(VALIDATORS) === none) writeFileSync(VALIDATORS, former); });
+  }
+  // Imported here, so the site, which imports sources from this file, loads no loader.
+  const { configErrors, configFiles } = await import('./skills-doc-config.mjs');
+  /** @type {[string, string, () => string][]} */
+  const table = [['docs/skills.md', 'the skill front matter', () => update(textOf(`${root}/docs/skills.md`), sources())]];
+  for (const [name, source, made] of [...table, ...configFiles()]) {
+    const file = `${root}/${name}`, next = made();
+    if (!check) {
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, next);
-    } else if (next !== page) {
-      console.log(`::error::${name} differs from ${source}: run node .github/scripts/skills-doc.mjs`);
-      process.exitCode = 1;
-    }
+    } else if (next !== textOf(file)) fail(`${name} differs from ${source}: run node .github/scripts/skills-doc.mjs`);
   }
-  // The schema is written by hand: its features are checked, not written, in both modes.
-  const schema = 'packages/config/src/cedarloom.schema.json';
-  // Imported here, so the site, which imports sources from this file, loads no loader; without a top-level await, which does not
-  // parse once the site's loader (jiti) compiles this file to CommonJS. A rejection ends the process with status 1, as Node.js does.
-  void Promise.all([import('../../packages/config/src/config.mts'), import('../../packages/shared/src/ranks.mts')]).then(([{ FEATURES }, { REPO_LEVELS }]) => {
-    const parsed = JSON.parse(readFileSync(`${root}/${schema}`, 'utf8'));
-    for (const error of featureErrors(parsed, FEATURES)) {
-      console.log(`::error::${schema}: ${error}, as FEATURES in packages/config/src/config.mts gives it`);
-      process.exitCode = 1;
-    }
-    // A project config's needsHuman takes a repository's levels, in NEEDS_HUMAN's order.
-    if (JSON.stringify(parsed.properties.needsHuman?.enum) !== JSON.stringify(REPO_LEVELS)) {
-      console.log(`::error::${schema}: needsHuman's enum is not ${REPO_LEVELS.join(', ')}, as REPO_LEVELS in packages/shared/src/ranks.mts gives it`);
-      process.exitCode = 1;
-    }
-  });
+  configErrors().forEach(fail);
 }
+// No top-level await, which does not parse once the site's loader (jiti) compiles this file to CommonJS. A rejection ends the process
+// with status 1, as Node.js does.
+if (isMain(import.meta.url)) void main();

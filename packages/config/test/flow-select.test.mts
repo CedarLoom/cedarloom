@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FLOW, FlowValidationError } from '../src/flow.mts';
-import { mergeSelectRules, normalizeLabels, selectTemplate } from '../src/flow-select.mts';
+import { type LayeredRule, mergeSelectRules, normalizeLabels, type SelectFloor, type SelectInput, type SelectLayer, selectTemplate } from '../src/flow-select.mts';
 
 // Templates by id, as loadFlowById gives them: what selectTemplate reads is the id, the steps, the gates and followUps.
 const routine = { recheck: 'always', spec: true };
-const TEMPLATES = {
+const TEMPLATES: Record<string, object> = {
   'builtin/build': { id: 'builtin/build', steps: [{ id: 'build' }, { id: 'review' }] },
   strict: { id: 'strict', steps: [{ id: 'build' }], gates: { routine, critical: { fixRounds: 3 } }, followUps: 1 },
   docs: { id: 'docs', steps: [{ id: 'write' }] },
@@ -13,16 +13,15 @@ const TEMPLATES = {
   // As strict for routine work, but at the config's critical fix rounds.
   'routine-only': { id: 'routine-only', steps: [{ id: 'build' }], gates: { routine }, followUps: 1 },
 };
-const floor = { flow: FLOW, load: (id) => { const t = TEMPLATES[id]; if (!t) throw new Error(`flow template ${id}: not found`); return t; } };
-const run = (over = {}) => ({ risk: 'routine', repo: 'acme/app', paths: ['src/a.ts'], labels: [], ...over });
-const keys = (value, at, allowed) => Object.keys(value).filter((k) => !allowed.includes(k)).map((k) => `${at}.${k}: unknown key`);
-const layers = (...pairs) => pairs.reduce((rules, [layer, select]) => {
-  const merged = mergeSelectRules(rules, select, layer, keys);
+const floor: SelectFloor = { flow: FLOW, load: (id) => { const t = TEMPLATES[id]; if (!t) throw new Error(`flow template ${id}: not found`); return t as ReturnType<SelectFloor['load']>; } };
+const run = (over: Partial<SelectInput> = {}): SelectInput => ({ risk: 'routine', repo: 'acme/app', paths: ['src/a.ts'], labels: [], ...over });
+const layers = (...pairs: [SelectLayer, unknown][]) => pairs.reduce<LayeredRule[]>((rules, [layer, select]) => {
+  const merged = mergeSelectRules(rules, select, layer);
   assert.deepEqual(merged.errors, []);
   return merged.rules;
 }, []);
 
-test('flow select: labels compare normalized, the first matching rule picks, and a project rule may only tighten the owner\'s pick', () => {
+void test('flow select: labels compare normalized, the first matching rule picks, and a project rule may only tighten the owner\'s pick', () => {
   assert.deepEqual(normalizeLabels([' Ready ', 'READY', 'ｒｅａｄｙ', ' ', 'Docs']), ['ready', 'docs']);
 
   const owner = layers(
@@ -53,8 +52,11 @@ test('flow select: labels compare normalized, the first matching rule picks, and
   assert.throws(() => selectTemplate(layers(['project', [{ when: {}, template: 'missing' }]]), 'builtin/build', run(), floor), /not found/);
 
   // A layer with a malformed rule adds none of its rules.
-  const bad = mergeSelectRules(owner, [{ when: {}, template: 'strict' }, { when: { risk: ['urgent'] }, template: 'strict' }], 'project', keys);
+  const bad = mergeSelectRules(owner, [{ when: {}, template: 'strict' }, { when: { risk: ['urgent'] }, template: 'strict' }], 'project');
   assert.deepEqual([bad.rules, bad.errors.length], [owner, 1]);
+  // A list of a rule holds each value once, whatever its name, and a list over the cap is named once, not each of its rules.
+  assert.equal(mergeSelectRules([], [{ when: { labels: ['__proto__', '__proto__'] }, template: 'strict' }], 'user').errors.length, 1);
+  assert.deepEqual(mergeSelectRules([], Array.from({ length: 51 }, () => ({ when: 1 })), 'project').errors, ['flow.select: must be a list of at most 50 rules']);
   // A project rule names no step: a run started past its reviews would skip them.
-  assert.equal(mergeSelectRules([], [{ when: {}, template: 'builtin/build', step: 'review' }], 'project', keys).errors.length, 1);
+  assert.equal(mergeSelectRules([], [{ when: {}, template: 'builtin/build', step: 'review' }], 'project').errors.length, 1);
 });

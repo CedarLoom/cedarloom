@@ -1,0 +1,241 @@
+{
+  "$defs": {
+    "paths": {
+      "title": "array of paths",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^(?!/)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!.*//)[^*?\\\\]+$"
+      }
+    }
+  },
+  "properties": {
+    "merge": {
+      "type": "boolean",
+      "default": false,
+      "description": "false keeps the watcher from merging pull requests here. true alone turns nothing on: the watcher merges only where your user config turns merge on and no layer turns it off. Set false in a repository whose pull requests you merge yourself.",
+      "examples": [
+        false
+      ]
+    },
+    "reviewSpecs": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!.*//)[^*?\\\\]+$",
+      "description": "Folder of intended behavior specs for review. Each Markdown file mirrors a repository file or directory path with .md appended.",
+      "examples": [
+        "specs"
+      ]
+    },
+    "decisions": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^//": {}
+      },
+      "description": "Opt-in numbered decision records under docs/decisions/ for spec steps, critical runs and issue groups.",
+      "properties": {
+        "target": {
+          "type": "string",
+          "enum": [
+            "off",
+            "repo"
+          ],
+          "default": "off",
+          "description": "Where flow runs write numbered decision records: \"off\" (default) or \"repo\" (docs/decisions/)."
+        }
+      },
+      "examples": [
+        {
+          "target": "repo"
+        }
+      ]
+    },
+    "sensitivePaths": {
+      "$ref": "#/$defs/paths",
+      "description": "Files or folders from the repository root, each covering everything below it, that the watcher never merges a change to, besides its built-in list. Entries add up over the config layers; no wildcards. Add the paths whose changes you review yourself, such as deploy configuration or a script a secret-holding workflow runs.",
+      "examples": [
+        [
+          "infra",
+          "deploy/prod/"
+        ]
+      ]
+    },
+    "ownerPaths": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Paths added to a kind of the built-in owner-only list, which the watcher never merges a change to unless the row actions.<kind> passes it. A project config may add to the block list of a kind and nothing else: the allow lists, which take built-in entries out, are the owner's, set in the user or local config.",
+      "properties": {
+        "ciPaths": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "What runs in CI with its secrets: the workflows and actions of every host, Copilot's custom agents and the pipeline files.",
+          "properties": {
+            "block": {
+              "$ref": "#/$defs/paths",
+              "description": "Paths held as ciPaths besides the built-in ones. Entries add up over the config layers; no wildcards."
+            }
+          }
+        },
+        "hookPaths": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "What runs commands on the host or steers a session: the orchestration file, agent settings, skills and subagents, MCP servers, editor tasks, git hooks, dev containers and container files.",
+          "properties": {
+            "block": {
+              "$ref": "#/$defs/paths",
+              "description": "Paths held as hookPaths besides the built-in ones. Entries add up over the config layers; no wildcards."
+            }
+          }
+        },
+        "gatePaths": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "CedarLoom's own merge gate and guard: the sensitive paths, green checks, trust, the merge itself and the guard with the manifests that switch it on.",
+          "properties": {
+            "block": {
+              "$ref": "#/$defs/paths",
+              "description": "Paths held as gatePaths besides the built-in ones. Entries add up over the config layers; no wildcards."
+            }
+          }
+        },
+        "trustPaths": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "What decides access and the config: rulesets, repository settings, CODEOWNERS, cedarloom.json, the config loader and .cedarloom.",
+          "properties": {
+            "block": {
+              "$ref": "#/$defs/paths",
+              "description": "Paths held as trustPaths besides the built-in ones. Entries add up over the config layers; no wildcards."
+            }
+          }
+        },
+        "providerPaths": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The providers that decide trust: the call table, the model contract that routes API keys, and the repository provider that runs the merge.",
+          "properties": {
+            "block": {
+              "$ref": "#/$defs/paths",
+              "description": "Paths held as providerPaths besides the built-in ones. Entries add up over the config layers; no wildcards."
+            }
+          }
+        },
+        "supplyChainPaths": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "What changes what is installed or merged without a person: update and merge bots, release-please's manifest and the extension store.",
+          "properties": {
+            "block": {
+              "$ref": "#/$defs/paths",
+              "description": "Paths held as supplyChainPaths besides the built-in ones. Entries add up over the config layers; no wildcards."
+            }
+          }
+        }
+      },
+      "examples": [
+        {
+          "ciPaths": {
+            "block": [
+              "deploy/pipeline.yml"
+            ]
+          }
+        }
+      ]
+    },
+    "generated": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(?!\\/)(?!.*\\/$)(?!(?:.*\\/)?\\.{1,2}(?:\\/|$))(?!.*\\/\\/)[^\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$"
+      },
+      "description": "Path globs from the repository root of files a tool generates, besides the built-in lockfiles, *.generated.* files and screenshot folders: * and ? within a segment, ** across segments. A merge conflict in these files alone, in their contents, starts a regenerate job instead of a worker: it takes the base's side and runs flow.points.followUp.conflict. Entries add up over the config layers.",
+      "examples": [
+        [
+          "cli/contract/contract.json",
+          "**/*-snapshots/*.png"
+        ]
+      ]
+    },
+    "trustedAuthors": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Logins whose review and comment text the watcher acts on and whose pull requests it follows up and may merge, besides you and the members and collaborators with write access. Review bots go in reviewBots. Entries add up over the config layers.",
+      "examples": [
+        [
+          "dependabot[bot]"
+        ]
+      ]
+    },
+    "reviewBots": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^//": {}
+      },
+      "properties": {
+        "logins": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The review bots whose review threads and texts the watcher acts on: a follow-up fixes their findings and the merge waits for them. A bot counts only when listed; unset or empty, no review bot is waited on. Entries add up over the config layers."
+        },
+        "fix": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^//": {}
+          },
+          "properties": {
+            "routine": {
+              "type": "boolean",
+              "default": true,
+              "description": "true: follow-ups fix the review bots' findings on a routine pull request; false sends them to you. Off where any layer turns it off."
+            },
+            "elevated": {
+              "type": "boolean",
+              "default": true,
+              "description": "true: follow-ups fix the review bots' findings on an elevated pull request; false sends them to you. Off where any layer turns it off."
+            },
+            "critical": {
+              "type": "boolean",
+              "default": true,
+              "description": "true: follow-ups fix the review bots' findings on a critical pull request, and on one whose risk class is unknown; false sends them to you. Off where any layer turns it off."
+            }
+          },
+          "description": "Whether follow-ups fix the review bots' findings, per risk class of the pull request: critical for work built as critical, else the class the first line that starts with Risk names in its build issue, else in its body, else critical."
+        }
+      },
+      "description": "The review bots and the risk classes at which follow-ups fix their findings. The watcher never resolves a review bot's thread itself.",
+      "examples": [
+        {
+          "logins": [
+            "coderabbitai[bot]"
+          ]
+        }
+      ]
+    },
+    "resumeOnReply": {
+      "type": "boolean",
+      "default": true,
+      "description": "true lets your reply to a worker's question on a pull request lift cl:needs-human and start the follow-up worker with your answer. false leaves a worker's question on a cl:needs-human pull request for you to take up by hand. false in any config layer wins. Set false where you answer workers' questions by hand.",
+      "examples": [
+        false
+      ]
+    },
+    "stacks": {
+      "type": "boolean",
+      "default": true,
+      "description": "false keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch. false in any config layer wins. Set false in a repository whose pull requests you review one at a time, or whose host has no stacked pull requests.",
+      "examples": [
+        false
+      ]
+    }
+  }
+}

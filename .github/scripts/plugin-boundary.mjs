@@ -35,9 +35,9 @@ const ABOVE_ROOT = /CLAUDE_PLUGIN_ROOT\}?\/\.\.(?![\w.])/;
 const HOOKS = /^plugins\/[^/]+\/hooks\/[^/]+\.json$/;
 const PREFIX = /^\^([\w-]+):/;
 const MANIFEST = '.claude-plugin/plugin.json';
-// Orca's name as a word or inside an identifier (`orca`, `OrcaClient`, `IOrcaClient`, `ORCA_*`, `CEDARLOOM_ORCA_HANDLE`, `isOrcaWorker`, `in_orca`) but not inside a plain word (`Majorca`), and the orchestration parts that may hold it (the owner-path list, which names orca.yaml, the session providers, the Codex agent provider, the watcher, the assistant skill, the worker rules, the tests): the workflow, repository, rules and monitor features work without Orca.
+// Orca's name as a word or inside an identifier (`orca`, `OrcaClient`, `IOrcaClient`, `ORCA_*`, `CEDARLOOM_ORCA_HANDLE`, `isOrcaWorker`, `in_orca`) but not inside a plain word (`Majorca`), and the orchestration parts that may hold it (the owner-path list, which names orca.yaml, the generated config validators, the session providers, the Codex agent provider, the watcher, the assistant skill, the worker rules, the tests): the workflow, repository, rules and monitor features work without Orca.
 const ORCA = /(?<![A-Za-z])orca|Orca|(?<![A-Z])ORCA/;
-const ORCA_FILES = /^(?:(?:plugins|packages)\/[^/]+\/test\/|plugins\/[^/]+\/(?:skills\/assistant\/|instructions\/worker\.md$)|packages\/(?:session-orca\/|watcher\/|providers\/src\/session\/|contracts\/src\/(?:owner-paths|session)\.mts$|hosts\/src\/agent\/codex\.mts$))/;
+const ORCA_FILES = /^(?:(?:plugins|packages)\/[^/]+\/test\/|plugins\/[^/]+\/(?:skills\/assistant\/|instructions\/worker\.md$)|packages\/(?:config\/src\/validators\.mts$|session-orca\/|watcher\/|providers\/src\/session\/|contracts\/src\/(?:owner-paths|session)\.mts$|hosts\/src\/agent\/codex\.mts$))/;
 // What reaches outside its folder on purpose: the tests, which no install holds, and the module that finds the plugin's folder.
 const REACHES = /^(?:plugins|packages)\/[^/]+\/test\/|^packages\/shared\/src\/plugin-folder\.mts$/;
 
