@@ -16,7 +16,7 @@ import { actionOf, type ActionEntry, logActions } from './action-log.mts';
 import { OPERATIONS } from '../../providers/call.mts';
 import { PROVIDERS } from '../../providers/session/contract.mts';
 import { criticalLabel, optionValues, ownerLabel, ownerLabels, ownersRead, readyLabel, riskLabelIn } from '../../core/guard-calls.mts';
-import { CALL_WRITE, CLI_EXT_APPROVE, CLI_FILES, CLI_MERGE, CLI_MODEL, CLI_PACKAGE, CLI_SETTINGS, CONFIG_EDIT, HOST_SWITCH, OWNER_FILE, FILLED, GIT_ALIAS, PLAN_UNREAD, LABEL, LABEL_UNREAD, NEXT, READY, RELAXED, RELEASE, REMOVAL, REMOVALS, BODY, type BodyEdit, collectingEdits, RUNNERS, SCRIPT_EXTENSIONS, SHELL_UNREAD, SPLIT, TOKEN, held, passingFor, program, shown } from '../../core/guard-names.mts';
+import { CALL_WRITE, CLI_EXT_APPROVE, CLI_FILES, CLI_MERGE, CLI_MODEL, CLI_PACKAGE, CLI_SETTINGS, CONFIG_EDIT, HOST_SWITCH, OVER, OWNER_FILE, FILLED, GIT_ALIAS, PLAN_UNREAD, LABEL, LABEL_UNREAD, NEXT, READY, RELAXED, RELEASE, REMOVAL, REMOVALS, BODY, type BodyEdit, collectingEdits, RUNNERS, SCRIPT_EXTENSIONS, SHELL_UNREAD, SPLIT, TOKEN, held, passingFor, program, shown } from '../../core/guard-names.mts';
 import { consented, dispatchAllowed, firstRefused, ghCategory, REPLY, runGh } from './github.mts';
 import { folder, pushFolders, pushedTags } from './git-push.mts';
 import { backlogCategory, backlogLabelRefs, unreadPlan } from './backlog.mts';
@@ -155,7 +155,6 @@ let scanned = 0;
 // The targets of the command's redirections, which its calls do not hold (namesOwnerFile); written: those an operator with > may write.
 let redirects: string[] = [];
 let written: string[] = [];
-const OVER = new Error('over budget');
 const charge = (n: number) => {
   if ((scanned += n) > BUDGET) throw OVER;
 };
@@ -1022,16 +1021,10 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
   folder(cwd);
   // The ready decision of each call as written: every shell reading gives the call again, and gh reads an issue once for it.
   const readied = new Map<string, { words: string[]; decided: ReturnType<typeof ready> }>();
-  // marked: each call's words with the SPLIT marks, which shellCategory reads; calls: as the judges read them.
-  let marked: string[][];
   redirects = [];
   written = [];
-  try {
-    marked = guardLine(command, 0, true);
-  } catch (error) {
-    if (error !== OVER) throw error;
-    return { reason: "CedarLoom guard refused a command too long or nested too deep for it to read. Split it into shorter commands, or quote a here-document's delimiter (<<'EOF') where its body needs no expansion.", removals: [], readied: [] };
-  }
+  // marked: each call's words with the SPLIT marks, which shellCategory reads; calls: as the judges read them.
+  const marked = guardLine(command, 0, true);
   const calls = marked.map((words) => words.map((w) => w.replaceAll(SPLIT, '')));
   read.push(...calls);
   const writes = WRITE_REDIRECT.test(command.replace(QUIET_REDIRECT, ''));
@@ -1170,7 +1163,9 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
     }
   } catch (error) {
     // Fails closed: a call the guard could not check is refused.
-    reason = `CedarLoom guard could not check this command (${(error as Error).message}), so it is refused.`;
+    reason = error === OVER
+      ? "CedarLoom guard refused a command too long or nested too deep for it to read. Split it into shorter commands, or quote a here-document's delimiter (<<'EOF') where its body needs no expansion."
+      : `CedarLoom guard could not check this command (${(error as Error).message}), so it is refused.`;
   }
   // The action log only observes: a call it cannot classify changes no decision.
   try { if (line !== null) logActions(actions(calls, line, reason !== null), env); } catch { /* not logged */ }
