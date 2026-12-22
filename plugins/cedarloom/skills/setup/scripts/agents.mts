@@ -136,8 +136,10 @@ function main() {
   // The current agents stay in their order, Codex and Antigravity only where proposable; OpenCode, on which setup proposes no roles, stays.
   const agents = [...config.agents.filter((h) => h === 'claude' || h === 'opencode' || proposable.includes(h)), ...proposable.filter((h) => !(config.agents as string[]).includes(h))];
   for (const h of config.agents) if (!agents.includes(h)) notProposed.push(`${h} (leaves agents: not selected, or its list does not hold its grade rows)`);
-  // A role the user config leaves to the defaults stays unwritten unless it changes, so later defaults still reach it.
-  const set: Partial<Record<keyof Models, boolean>> = { build: resolved.build.layer !== 'default', review: resolved.review.some((r) => r.layer !== 'default'), light: resolved.light.layer !== 'default', ...Object.fromEntries(MONITOR_ROLES.map((role) => [role, resolved[role].layer !== 'default'])) };
+  // A role the user config leaves to the defaults stays unwritten unless it changes, so later defaults still reach it, and so does a
+  // role whose every candidate (without a size) the loader skipped, as the loader refuses such a list.
+  const own = (r: { layer: string; candidates: Candidate[] }) => r.layer !== 'default' && r.candidates.length > 0;
+  const set: Partial<Record<keyof Models, boolean>> = { build: own(resolved.build), review: resolved.review.some((r) => r.layer !== 'default'), light: own(resolved.light), ...Object.fromEntries(MONITOR_ROLES.map((role) => [role, own(resolved[role])])) };
   const changed = (models: Models) => Object.fromEntries((Object.keys(models) as (keyof Models)[]).filter((role) => set[role] || JSON.stringify(models[role]) !== JSON.stringify(current[role])).map((role) => [role, models[role]]));
   const modes = (['balanced', 'strict'] as const).map((mode) => {
     const models = propose(current, mode, agents, grades);

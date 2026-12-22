@@ -29,11 +29,11 @@ The other capabilities:
 |---|---|---|
 | agent | `claude`, `codex`, `antigravity`, `opencode` (its worker experimental) | `agents` and the model roles ([Model map](../plugins/index.md#model-map)) |
 | accounts | `cswap`, `signed-in` | `accounts` ([Accounts providers](accounts.md)) |
-| model | `openrouter`, `deepseek`, `moonshotai`, `zai`, `minimax`, `alibaba`, `mistral`, `openai-compatible`, the `colab` model server, and model servers `<extension id>/<provider>` from an approved extension, all experimental | each one's key or endpoint variable ([Model providers](models.md)); a `models.build` candidate `{ "agent": "opencode", "model": "<provider id>/<repo id>" }` for a model server, the extension's in `modelServers` ([Model servers](models.md#model-servers)) |
+| model | `openrouter`, `deepseek`, `moonshotai`, `zai`, `minimax`, `alibaba`, `mistral`, `openai-compatible`, and model servers `<extension id>/<provider>` from an approved extension, all experimental | each one's key or endpoint variable ([Model providers](models.md)); a `models.build` candidate `{ "agent": "opencode", "model": "<provider id>/<repo id>" }` for a model server in `modelServers` ([Model servers](models.md#model-servers)) |
 | session | `plain`, `terminal`, `orca` or `<extension id>/<provider>` from an approved extension | `session` ([Session providers](session.md)) |
 | sandbox | `none`, `srt`, `podman`, `docker` (Antigravity worker experimental) | `sandbox` ([Sandbox](sandbox.md)) |
 | notify | `desktop`, `ntfy`, `command` | `notify` ([Config](../watcher/config.md#keys)) |
-| batch | `colab` (experimental) | a `models.judge` candidate `{ "agent": "opencode", "model": "colab/<repo id>" }` ([Colab](colab.md)) |
+| batch | `<extension id>/<provider>` from an approved extension | a `models.judge` candidate `{ "agent": "opencode", "model": "<extension id>/<provider>/<repo id>" }` ([Extension batch providers](models.md#extension-batch-providers)) |
 
 ## Pick the Git host and the tracker
 

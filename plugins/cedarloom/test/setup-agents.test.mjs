@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -49,5 +49,15 @@ test('setup agents: an OpenCode row with its version, and no roles proposed on i
   const out = spawnSync(process.execPath, [fileURLToPath(new URL('../skills/setup/scripts/agents.mts', import.meta.url)), 'opencode'], { env: { ...process.env, PATH: bin }, encoding: 'utf8' });
   assert.equal(out.status, 0, out.stderr);
   assert.match(out.stdout, /^ opencode +2\.1\.4 +none +unknown$/m);
+  assert.match(out.stdout, /balanced: unchanged/);
+});
+
+test('setup agents: a role whose every candidate the loader skipped stays out of the keys to write', () => {
+  const home = mkdtempSync(join(tmpdir(), 'setup-agents-')), bin = mkdtempSync(join(tmpdir(), 'setup-agents-'));
+  const skipped = { agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' };
+  mkdirSync(join(home, 'cedarloom'));
+  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ models: { judge: [skipped], build: [skipped, { ...claude('opus', 'high'), size: 'S', bench: 'b' }] } }));
+  const out = spawnSync(process.execPath, [fileURLToPath(new URL('../skills/setup/scripts/agents.mts', import.meta.url)), 'claude'], { env: { ...process.env, PATH: bin, XDG_CONFIG_HOME: home }, encoding: 'utf8' });
+  assert.equal(out.status, 0, out.stderr);
   assert.match(out.stdout, /balanced: unchanged/);
 });

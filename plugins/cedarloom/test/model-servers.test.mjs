@@ -6,29 +6,29 @@ import { test } from 'node:test';
 import { installSessionProvider } from './ext-provider.mjs';
 import { emptyPool, noPools, planRoutine, provisionRoutine, reapIdle, syncPools } from '../watcher/model-servers.mts';
 
-const COLAB_MODEL = { agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' };
+const LAB_MODEL = { agent: 'opencode', model: 'lab/Qwen/Qwen3.8-27B-FP8' };
 const GPU_MODEL = { agent: 'opencode', model: 'gpu/Qwen/Qwen3.8-27B-FP8' };
 const HOSTED = { agent: 'opencode', model: 'openrouter/qwen/qwen3.8' };
 const SONNET = { agent: 'claude', model: 'sonnet', effort: 'medium' };
-const SERVERS = { gpu: 'gpu-ext/vllm' };
+const SERVERS = { gpu: 'gpu-ext/vllm', lab: 'lab-ext/vllm' };
 const NOW = Date.parse('2026-12-18T12:00:00Z');
 
-const pools = () => Object.assign(noPools(), { colab: emptyPool(), gpu: emptyPool('gpu-ext/vllm') });
-const plan = (p, more = {}) => planRoutine({ risk: 'routine', candidates: [GPU_MODEL, COLAB_MODEL, HOSTED, SONNET], servers: SERVERS, pools: p, busy: new Set(), now: NOW, ...more });
+const pools = () => Object.assign(noPools(), { lab: emptyPool('lab-ext/vllm'), gpu: emptyPool('gpu-ext/vllm') });
+const plan = (p, more = {}) => planRoutine({ risk: 'routine', candidates: [GPU_MODEL, LAB_MODEL, HOSTED, SONNET], servers: SERVERS, pools: p, busy: new Set(), now: NOW, ...more });
 
 test('model-server routing: a routine job plans for the first free server, and other work never runs on one', () => {
   assert.deepEqual(plan(pools()), { eligible: true, candidate: GPU_MODEL, server: 'gpu', fallbackCandidates: [HOSTED, SONNET] });
-  assert.deepEqual(plan(pools(), { busy: new Set(['gpu']) }), { eligible: true, candidate: COLAB_MODEL, server: 'colab', fallbackCandidates: [HOSTED, SONNET] });
+  assert.deepEqual(plan(pools(), { busy: new Set(['gpu']) }), { eligible: true, candidate: LAB_MODEL, server: 'lab', fallbackCandidates: [HOSTED, SONNET] });
   for (const risk of ['elevated', 'critical']) assert.deepEqual(plan(pools(), { risk }), { eligible: false, fallbackCandidates: [HOSTED, SONNET], reason: `${risk} work never runs on a model server` });
   assert.equal(plan(pools(), { noModelServer: true }).eligible, false);
   // An OpenCode provider id that modelServers does not name is a hosted model.
-  assert.deepEqual(plan(pools(), { servers: {} }), { eligible: true, candidate: COLAB_MODEL, server: 'colab', fallbackCandidates: [GPU_MODEL, HOSTED, SONNET] });
+  assert.deepEqual(plan(pools(), { servers: { lab: 'lab-ext/vllm' } }), { eligible: true, candidate: LAB_MODEL, server: 'lab', fallbackCandidates: [GPU_MODEL, HOSTED, SONNET] });
   assert.deepEqual(plan(pools(), { candidates: [HOSTED, SONNET] }), { eligible: false, fallbackCandidates: [HOSTED, SONNET], reason: 'routine level lists no model server\'s model' });
-  assert.deepEqual(plan(pools(), { busy: new Set(['gpu', 'colab']) }), { eligible: false, fallbackCandidates: [HOSTED, SONNET], reason: 'the colab model server is busy with another routine job' });
+  assert.deepEqual(plan(pools(), { busy: new Set(['gpu', 'lab']) }), { eligible: false, fallbackCandidates: [HOSTED, SONNET], reason: 'the lab model server is busy with another routine job' });
   // A job held this poll for a starting server sends the next one to the next server.
   const held = pools();
   held.gpu.waiting = 1;
-  assert.equal(plan(held).server, 'colab');
+  assert.equal(plan(held).server, 'lab');
 });
 
 test('model-server routing: a starting server holds the job, a failed start falls back for 30 minutes, and a ready one takes the job', () => {
@@ -38,7 +38,7 @@ test('model-server routing: a starting server holds the job, a failed start fall
   const planned = plan(p);
   assert.deepEqual(provisionRoutine({ plan: planned, pool: p.gpu, ensure: ensure({ ok: 'wait', reason: 'the gpu model server is starting' }), now: NOW }), { ok: 'wait', reason: 'the gpu model server is starting' });
   assert.deepEqual(provisionRoutine({ plan: planned, pool: p.gpu, ensure: ensure({ ok: false, reason: 'no GPU free' }), now: NOW }), { ok: false, fallbackCandidates: [HOSTED, SONNET], reason: 'no GPU free' });
-  assert.equal(plan(p, { now: NOW + 29 * 60_000 }).server, 'colab');
+  assert.equal(plan(p, { now: NOW + 29 * 60_000 }).server, 'lab');
   assert.deepEqual(plan(p, { now: NOW + 29 * 60_000, candidates: [GPU_MODEL, SONNET] }), { eligible: false, fallbackCandidates: [SONNET], reason: 'no GPU free' });
   assert.equal(plan(p, { now: NOW + 31 * 60_000 }).server, 'gpu');
   assert.deepEqual(provisionRoutine({ plan: planned, pool: p.gpu, ensure: ensure({ ok: true }), now: NOW + 31 * 60_000 }), { ok: true, candidate: GPU_MODEL, server: 'gpu' });
@@ -48,43 +48,43 @@ test('model-server routing: a starting server holds the job, a failed start fall
 
 test('model-server routing: each server stops on the first poll with no routine job on it or waiting, a failed down waits 5 minutes, and a server left out of the config or re-pointed stops too', () => {
   const p = noPools();
-  syncPools(p, SERVERS, [{ job: 'job-1', ...COLAB_MODEL }], () => true, true, [{ id: 'gpu', ref: 'gpu-ext/vllm' }, { id: 'old', ref: 'old-ext/vllm' }]);
-  assert.deepEqual(Object.keys(p).sort(), ['colab', 'gpu', 'old@old-ext/vllm']);
-  assert.deepEqual([p.colab.up, p.colab.activeJob, p.gpu.up, p.gpu.ref, p['old@old-ext/vllm'].up], [true, 'job-1', true, 'gpu-ext/vllm', true]);
+  syncPools(p, SERVERS, [{ job: 'job-1', ...LAB_MODEL }], () => true, [{ id: 'gpu', ref: 'gpu-ext/vllm' }, { id: 'lab', ref: 'lab-ext/vllm' }, { id: 'old', ref: 'old-ext/vllm' }]);
+  assert.deepEqual(Object.keys(p).sort(), ['gpu', 'lab', 'old@old-ext/vllm']);
+  assert.deepEqual([p.lab.up, p.lab.activeJob, p.gpu.up, p.gpu.ref, p['old@old-ext/vllm'].up], [true, 'job-1', true, 'gpu-ext/vllm', true]);
   // After a restart, a server the config no longer names keeps the live job on its id.
   const restarted = noPools();
-  syncPools(restarted, {}, [{ job: 'job-4', agent: 'opencode', model: 'old/Qwen/Qwen3.8-27B-FP8' }], () => true, false, [{ id: 'old', ref: 'old-ext/vllm' }]);
+  syncPools(restarted, {}, [{ job: 'job-4', agent: 'opencode', model: 'old/Qwen/Qwen3.8-27B-FP8' }], () => true, [{ id: 'old', ref: 'old-ext/vllm' }]);
   assert.equal(restarted['old@old-ext/vllm'].activeJob, 'job-4');
   const stops = [];
   const stop = (id, ok = true) => () => { stops.push(id); return ok ? { ok: true } : { ok: false, reason: 'no answer' }; };
-  assert.deepEqual(reapIdle({ pool: p.colab, running: 1, stop: stop('colab') }), { action: 'kept', reason: 'a routine job runs on it' });
+  assert.deepEqual(reapIdle({ pool: p.lab, running: 1, stop: stop('lab') }), { action: 'kept', reason: 'a routine job runs on it' });
   assert.deepEqual(reapIdle({ pool: p.gpu, running: 0, stop: stop('gpu', false), now: NOW }), { action: 'stop-failed', reason: 'no answer' });
   assert.deepEqual(reapIdle({ pool: p.gpu, running: 0, stop: stop('gpu'), now: NOW + 4 * 60_000 }), { action: 'none' });
   assert.deepEqual(reapIdle({ pool: p.gpu, running: 0, stop: stop('gpu'), now: NOW + 5 * 60_000 }), { action: 'stopped' });
-  syncPools(p, SERVERS, [{ job: 'job-1', ...COLAB_MODEL, handled: true }], () => true, true, []);
-  assert.equal(p.colab.activeJob, null);
-  p.colab.waiting = 1;
-  assert.deepEqual(reapIdle({ pool: p.colab, running: 0, stop: stop('colab') }), { action: 'kept', reason: 'a routine job waits for it' });
-  p.colab.waiting = 0;
-  assert.deepEqual(reapIdle({ pool: p.colab, running: 0, stop: stop('colab') }), { action: 'stopped' });
+  syncPools(p, SERVERS, [{ job: 'job-1', ...LAB_MODEL, handled: true }], () => true, []);
+  assert.equal(p.lab.activeJob, null);
+  p.lab.waiting = 1;
+  assert.deepEqual(reapIdle({ pool: p.lab, running: 0, stop: stop('lab') }), { action: 'kept', reason: 'a routine job waits for it' });
+  p.lab.waiting = 0;
+  assert.deepEqual(reapIdle({ pool: p.lab, running: 0, stop: stop('lab') }), { action: 'stopped' });
   assert.deepEqual(reapIdle({ pool: p.gpu, running: 0, stop: stop('gpu') }), { action: 'none' });
-  assert.deepEqual(stops, ['gpu', 'gpu', 'colab']);
+  assert.deepEqual(stops, ['gpu', 'gpu', 'lab']);
   // A server re-pointed while up keeps its pool, by id and its old ref, and the job it had, until it stops; the id's new server gets a
   // pool of its own, and an id pointed back takes up its old pool.
   p.gpu.up = true;
   p.gpu.activeJob = 'job-2';
   const jobs = [{ job: 'job-3', ...GPU_MODEL }, { job: 'job-2', ...GPU_MODEL }];
-  syncPools(p, { gpu: 'new-ext/vllm' }, jobs, () => true, false, []);
-  assert.deepEqual(Object.keys(p).sort(), ['colab', 'gpu', 'gpu@gpu-ext/vllm', 'old@old-ext/vllm']);
+  syncPools(p, { ...SERVERS, gpu: 'new-ext/vllm' }, jobs, () => true, []);
+  assert.deepEqual(Object.keys(p).sort(), ['gpu', 'gpu@gpu-ext/vllm', 'lab', 'old@old-ext/vllm']);
   assert.deepEqual([p.gpu.ref, p.gpu.up, p['gpu@gpu-ext/vllm'].ref, p['gpu@gpu-ext/vllm'].activeJob], ['new-ext/vllm', false, 'gpu-ext/vllm', 'job-2']);
-  syncPools(p, { gpu: 'new-ext/vllm' }, [jobs[0]], () => true, false, []);
+  syncPools(p, { ...SERVERS, gpu: 'new-ext/vllm' }, [jobs[0]], () => true, []);
   assert.equal(p['gpu@gpu-ext/vllm'].activeJob, null);
   const retired = p['gpu@gpu-ext/vllm'];
-  syncPools(p, SERVERS, [], () => true, false, []);
+  syncPools(p, SERVERS, [], () => true, []);
   assert.equal(p.gpu, retired);
   assert.equal(Object.hasOwn(p, 'gpu@gpu-ext/vllm'), false);
   // A provider id that is one of Object's own keys is a server like any other.
-  syncPools(p, { constructor: 'ctor-ext/vllm' }, [], () => true, false, []);
+  syncPools(p, { constructor: 'ctor-ext/vllm' }, [], () => true, []);
   assert.deepEqual([p.constructor.ref, serverOfPlan(p)], ['ctor-ext/vllm', 'constructor']);
 });
 

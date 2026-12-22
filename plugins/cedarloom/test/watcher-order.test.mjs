@@ -277,3 +277,33 @@ test('watcher retry: an issue with the watcher\'s retry comment waits alone for 
     assert.deepEqual(await buildAgents(), [[3, 'antigravity']]);
   } finally { for (const f of ['issues-hi.json', 'comments-hi-2.json']) rmSync(join(root, f)); rmSync(join(dir, 'limits.json')); }
 });
+
+test('watcher: an issue whose class or whole models.build lost every candidate to the loader\'s skip waits alone, with its reason, and holds no leftover run', () => {
+  const config = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
+  const skipped = [{ agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' }];
+  writeFileSync(join(dir, 'queue.json'), '[]');
+  writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, [], '2026-11-01T00:00:00Z', '**Goal:** A thing works.\n\n**Done when:**\n- It works. Check: `true`\n\n**Size:** S\n\n**Risk:** elevated (a test)\n')}]`);
+  // The third has an override that names no build model, so its build list stays the emptied one.
+  for (const [build, texts] of [[{ elevated: skipped }], [skipped], [skipped, ['effort:review:max']]]) {
+    writeFileSync(join(dir, 'overrides.json'), JSON.stringify(texts ? { 'o/hi#2': { from: 'cli', at: new Date().toISOString(), texts } } : {}));
+    writeFileSync(config, JSON.stringify({ maxWorkers: 1, session: provider, models: { build }, features: { judge: true }, scoring: { auto: true }, flow: { triggers: { build: { enabled: true } } }, watch: { repos: { 'o/hi': { path: join(root, 'hi') }, 'o/lo': { enabled: false } } } }));
+    const { lines, started } = run();
+    assert.deepEqual(started, []);
+    assert.ok(lines.includes('o/hi#2: not picked: models.build names no candidate for elevated work'), lines.join('\n'));
+    assert.deepEqual(lines.filter((l) => l.includes('a start waits')), []);
+  }
+  for (const f of [join(root, 'issues-hi.json'), join(dir, 'overrides.json')]) rmSync(f);
+});
+
+test('watcher: an issue with an emptied build list and an override that names no build model holds no leftover run while its repository is at a limit of its own', () => {
+  writeFileSync(join(dir, 'queue.json'), '[]');
+  writeFileSync(join(dir, 'overrides.json'), JSON.stringify({ 'o/lo#1': { from: 'cli', at: new Date().toISOString(), texts: ['effort:review:max'] } }));
+  writeFileSync(join(root, 'prs-lo.json'), JSON.stringify([pr(6, 'issue-9')]));
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, models: { build: [{ agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' }] }, features: { judge: true }, scoring: { auto: true }, flow: { triggers: { build: { enabled: true } } }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), maxOpenPullRequests: 1 } } } }));
+  try {
+    const { lines, started } = run([{ job: 'worker-9', sessionProvider: provider, repo: 'o/lo', branch: 'issue-9', pr: 6, handled: true, started: new Date().toISOString() }]);
+    assert.deepEqual(started, []);
+    assert.ok(lines.includes('o/lo#1: not picked: it waits for room under repo o/lo maxOpenPullRequests 1 (1 open, 0 starting)'), lines.join('\n'));
+    assert.deepEqual(lines.filter((l) => l.includes('a start waits')), []);
+  } finally { for (const f of [join(root, 'prs-lo.json'), join(dir, 'overrides.json')]) rmSync(f); }
+});

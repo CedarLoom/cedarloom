@@ -18393,7 +18393,7 @@
       "additionalProperties": false,
       "patternProperties": {
         "^//": {},
-        "^(?!colab$)[a-z0-9][a-z0-9_-]{0,63}$": {
+        "^[a-z0-9][a-z0-9_-]{0,63}$": {
           "type": "string",
           "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])\\/)[a-z][a-z0-9-]{0,62}[a-z0-9]\\/(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$",
           "description": "A model server of an approved extension, <extension id>/<provider>."

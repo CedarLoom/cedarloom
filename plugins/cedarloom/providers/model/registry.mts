@@ -1,6 +1,4 @@
-// The model providers' registry: the routes, the one each open model runs on now, which decides where an API key goes, and for the
-// watcher the Colab model server's script, which it runs, and its state folder, which its routing reads.
-import { fileURLToPath } from 'node:url';
+// The model providers' registry: the routes, the one each open model runs on now, which decides where an API key goes.
 import { alibaba } from './alibaba.mts';
 import type { Env, ModelProvider } from './contract.mts';
 import { deepseek } from './deepseek.mts';
@@ -10,9 +8,6 @@ import { moonshotai } from './moonshotai.mts';
 import { openaiCompatible } from './openai-compatible.mts';
 import { openrouter } from './openrouter.mts';
 import { zai } from './zai.mts';
-
-export { folder as colabFolder } from './colab.mts';
-export const COLAB_SERVER = fileURLToPath(new URL('colab.mts', import.meta.url));
 
 // In the order a pick tries them: OpenRouter first, then the makers' APIs, then a self-hosted OpenAI-compatible endpoint.
 export const MODEL_PROVIDERS: ModelProvider[] = [openrouter, deepseek, moonshotai, zai, minimax, alibaba, mistral, openaiCompatible];
