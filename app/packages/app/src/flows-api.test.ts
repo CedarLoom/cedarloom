@@ -25,7 +25,13 @@ const SAMPLE = {
 };
 const LISTED = {
   templates: [
-    { id: 'builtin/build', name: 'Build', layer: 'builtin', file: '/p/build.flow.json', planHash: HASH_A },
+    {
+      id: 'builtin/implement-review',
+      name: 'Implement with review',
+      layer: 'builtin',
+      file: '/p/implement-review.flow.json',
+      planHash: HASH_A,
+    },
     { id: 'broken', layer: 'project', file: '/p/broken.flow.json', error: 'bad entry' },
   ],
 };
@@ -40,15 +46,15 @@ const CATALOG = {
   ],
 };
 const SHOWN = {
-  id: 'builtin/build',
+  id: 'builtin/implement-review',
   layer: 'builtin',
-  file: '/p/build.flow.json',
+  file: '/p/implement-review.flow.json',
   planHash: HASH_A,
-  template: { ...SAMPLE, id: 'builtin/build' },
+  template: { ...SAMPLE, id: 'builtin/implement-review' },
   extensionChecks: [],
 };
 const RESOLVED = {
-  id: 'builtin/build',
+  id: 'builtin/implement-review',
   steps: [{ step: 'build', skill: 'workflow', layer: 'core', path: '/p/SKILL.md', sha256: HASH_S }],
   instructions: [],
 };
@@ -138,8 +144,8 @@ const readHandler = (args: readonly string[]): Executed | null => {
     'watch list --json': { exitCode: 0, stdout: WATCH_LIST, stderr: '' },
     'flow list --json': { exitCode: 1, stdout: JSON.stringify(LISTED), stderr: '' },
     'flow catalog --json': ok(CATALOG),
-    'flow show builtin/build --json': ok(SHOWN),
-    'flow resolve builtin/build --json': ok(RESOLVED),
+    'flow show builtin/implement-review --json': ok(SHOWN),
+    'flow resolve builtin/implement-review --json': ok(RESOLVED),
     'flow show missing-flow --json': { exitCode: 1, stdout: '', stderr: 'flow template missing-flow: not found\n' },
   };
   return answers[args.join(' ')] ?? null;
@@ -151,7 +157,7 @@ describe('flows read routes', () => {
     expect(await send('GET', '/api/flows', undefined, false)).toEqual([401, { code: 'session.cookie', params: {} }]);
     expect(await send('GET', '/api/flows?clone=acme/app')).toEqual([200, LISTED]);
     expect(await send('GET', '/api/flows/catalog?clone=acme/app')).toEqual([200, CATALOG]);
-    expect(await send('GET', '/api/flows/show?id=builtin/build&clone=acme/app')).toEqual([
+    expect(await send('GET', '/api/flows/show?id=builtin/implement-review&clone=acme/app')).toEqual([
       200,
       { ...SHOWN, resolvedSteps: RESOLVED.steps, resolvedInstructions: RESOLVED.instructions, resolveError: null },
     ]);
@@ -196,17 +202,17 @@ describe('flows read routes', () => {
 it('flows show: drops resolvedSteps when resolve returns a skill that disagrees with the shown snapshot', async () => {
   const { send } = await start((args) => {
     const key = args.join(' ');
-    if (key === 'flow show builtin/build --json') return ok(SHOWN);
-    if (key === 'flow resolve builtin/build --json') {
+    if (key === 'flow show builtin/implement-review --json') return ok(SHOWN);
+    if (key === 'flow resolve builtin/implement-review --json') {
       return ok({
-        id: 'builtin/build',
+        id: 'builtin/implement-review',
         steps: [{ step: 'build', skill: 'tdd', layer: 'core', path: '/p/tdd.md', sha256: HASH_S }],
         instructions: [],
       });
     }
     return null;
   });
-  const [status, body] = await send('GET', '/api/flows/show?id=builtin/build');
+  const [status, body] = await send('GET', '/api/flows/show?id=builtin/implement-review');
   expect(status).toBe(200);
   expect(body.resolvedSteps).toBeNull();
   expect(body.resolveError).toBeNull();
@@ -388,8 +394,7 @@ it('flows delete: deletes at the expected planHash in the clone; stale, missing,
     400,
     { code: 'api.bad-fields', params: { issues: ['expect'] } },
   ]);
-  expect(await send('POST', '/api/flows/delete', deleteBody(HASH_A, { scope: 'user', id: 'builtin/build' }))).toEqual([
-    400,
-    { code: 'api.bad-fields', params: { issues: ['id'] } },
-  ]);
+  expect(
+    await send('POST', '/api/flows/delete', deleteBody(HASH_A, { scope: 'user', id: 'builtin/implement-review' })),
+  ).toEqual([400, { code: 'api.bad-fields', params: { issues: ['id'] } }]);
 });

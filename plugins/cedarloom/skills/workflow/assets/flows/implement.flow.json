@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "id": "builtin/plain",
-  "name": "Plain",
+  "id": "builtin/implement",
+  "name": "Implement",
   "description": "For a small, clear ready issue: the ready check, one build worker with the issue's text and the repository's own rules, then the pull request's checks and merge. A build below the critical model whose changed files are critical is built once more on that model. It runs no spec, review, fix or recheck step at any risk class, and the watcher's review follow-up skips its pull request: the risk class picks the build models alone.",
   "entry": "ready",
   "noReviews": true,

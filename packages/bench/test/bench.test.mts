@@ -149,10 +149,10 @@ test('bench flow configuration: two configurations that differ in their flow eac
   mkdirSync(join(skills, 'skills', 'spec', 'references'), { recursive: true });
   writeFileSync(join(skills, 'skills', 'spec', 'references', 'risk-classes.md'), '# Risk classes\n\n## Classes\n\n- **Critical**: harm.\n');
   process.env['CEDARLOOM_SKILLS_DIR'] = skills;
-  const flows = { ...suite, configurations: [{ ...CLAUDE, flow: 'builtin/build' }, { ...CLAUDE, effort: 'medium', flow: 'builtin/build' }] };
+  const flows = { ...suite, configurations: [{ ...CLAUDE, flow: 'builtin/implement-review' }, { ...CLAUDE, effort: 'medium', flow: 'builtin/implement-review' }] };
   const { runs } = await runSuite(flows, { repo, k: 1, log: () => {} });
-  assert.deepEqual(runs.map((r) => r.configuration.flow), ['builtin/build', 'builtin/build']);
-  assert.equal(matrix(flows, 'dev', runs).split('\n')[0], 'TASK (dev)  claude/opus/high/full+flow:builtin/build  claude/opus/medium/full+flow:builtin/build');
+  assert.deepEqual(runs.map((r) => r.configuration.flow), ['builtin/implement-review', 'builtin/implement-review']);
+  assert.equal(matrix(flows, 'dev', runs).split('\n')[0], 'TASK (dev)  claude/opus/high/full+flow:builtin/implement-review  claude/opus/medium/full+flow:builtin/implement-review');
   // The fake worker writes done but no result file, so the build step fails; the run took the session's tokens.
   const run = runs[0]!;
   assert.deepEqual([run.error, run.solved, run.rounds, run.tokens.output_tokens], ['the flow run ended failed at build: its worker ended done without a result', false, 0, 50]);
@@ -186,7 +186,7 @@ process.stdout.write(JSON.stringify({ type: 'assistant', message: { id: 'm' + n,
 process.stdout.write(JSON.stringify({ type: 'result', is_error: false }) + '\n');
 `;
 
-test('bench: a flow run of builtin/build builds, reviews, fixes and rechecks, its checks grade its end, and its line records its fix round', async () => {
+test('bench: a flow run of builtin/implement-review builds, reviews, fixes and rechecks, its checks grade its end, and its line records its fix round', async () => {
   const { repo, suite } = machine('');
   writeFileSync(join(dirname(repo), 'bin', 'claude'), `#!${process.execPath}\n${FLOW_FAKE}`, { mode: 0o755 });
   process.env['REVIEW_MTS'] = fileURLToPath(new URL('../../../plugins/cedarloom/skills/workflow/scripts/review.mts', import.meta.url));
@@ -195,7 +195,7 @@ test('bench: a flow run of builtin/build builds, reviews, fixes and rechecks, it
   mkdirSync(join(skills, 'skills', 'spec', 'references'), { recursive: true });
   writeFileSync(join(skills, 'skills', 'spec', 'references', 'risk-classes.md'), '# Risk classes\n\n## Classes\n\n- **Critical**: harm.\n');
   process.env['CEDARLOOM_SKILLS_DIR'] = skills;
-  const { runs: [run] } = await runSuite({ ...suite, configurations: [{ ...CLAUDE, model: 'sonnet', flow: 'builtin/build' }] }, { repo, k: 1, log: () => {} });
+  const { runs: [run] } = await runSuite({ ...suite, configurations: [{ ...CLAUDE, model: 'sonnet', flow: 'builtin/implement-review' }] }, { repo, k: 1, log: () => {} });
   assert.ok(run);
   assert.deepEqual([run.error, run.solved, run.checks, run.rounds, run.tokens.output_tokens], [null, true, [0], 1, 200]);
   assert.deepEqual(run.steps!.map((s) => [s.step, s.model, s.tokens.output_tokens]), [['build', 'sonnet', 50], ['review', 'opus', 50], ['fix', 'sonnet', 50], ['recheck', 'opus', 50]]);
@@ -674,7 +674,7 @@ test('bench: report valid findings per run and tokens per solved task beside sol
   const recheck: Configuration = { ...CLAUDE, variant: 'no-recheck' };
   const tokens = (input_tokens: number) => ({ ...NO_TOKENS, input_tokens });
   const run = (task: string, configuration: Configuration, solved: boolean, input: number, findings?: number | null, rounds?: number) => ({ at: '2026-12-02T00:00:00.000Z', suite: 'core', task, configuration, solved, error: null, tokens: tokens(input), ...(findings === undefined ? {} : { findings }), ...(rounds === undefined ? {} : { rounds }) });
-  const flowed = { ...CLAUDE, flow: 'builtin/build' };
+  const flowed = { ...CLAUDE, flow: 'builtin/implement-review' };
   // full: 2 of 3 solved for 900 tokens, findings 0, 1 and one run not reviewed (null). no-recheck: 1 of 2 solved for 400, a line
   // before findings (none) and 3. The flow runs: 1 and 2 fix rounds.
   const runs = [run('t1', CLAUDE, true, 300, 0), run('t2', CLAUDE, true, 300, 1), run('t3', CLAUDE, false, 300, null), run('t1', recheck, true, 200), run('t2', recheck, false, 200, 3), run('t1', flowed, true, 500, 0, 1), run('t2', flowed, true, 500, 0, 2)];
@@ -682,7 +682,7 @@ test('bench: report valid findings per run and tokens per solved task beside sol
   const out = spawnSync(process.execPath, [BENCH, 'report'], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
   assert.equal(out.status, 0, out.stderr);
   const rows = out.stdout.split('\n').filter((l) => l.startsWith('unknown  claude/') && !l.includes(' on ')).map((l) => l.split(/ {2,}/));
-  assert.deepEqual(rows.map((r) => [r[1], r[3], r.at(-4), r.at(-2), r.at(-1)]), [['claude/opus/high/full', '2/3', '450t', '0.50', '-'], ['claude/opus/high/no-recheck', '1/2', '400t', '3.00', '-'], ['claude/opus/high/full+flow:builtin/build', '2/2', '500t', '0.00', '1.50']]);
+  assert.deepEqual(rows.map((r) => [r[1], r[3], r.at(-4), r.at(-2), r.at(-1)]), [['claude/opus/high/full', '2/3', '450t', '0.50', '-'], ['claude/opus/high/no-recheck', '1/2', '400t', '3.00', '-'], ['claude/opus/high/full+flow:builtin/implement-review', '2/2', '500t', '0.00', '1.50']]);
 });
 
 test('bench: findings left: the reviewer\'s findings on the diff that the judge confirms, 0 with none found, null without a list', () => {
@@ -1006,7 +1006,7 @@ test('bench stop: a run at its usage limit ends its agent\'s runs while another 
     const { runs, refused } = await runSuite({ ...suite, configurations: [CLAUDE] }, { repo, k: 1, log: () => {} });
     assert.deepEqual([runs.length, refused.get('claude/opus/high/full')], [0, 'claude is at its usage limit until 2999-01-01T00:00:00.000Z']);
     writeFileSync(limits, JSON.stringify({ codex: '2999-01-01T00:00:00.000Z' }));
-    const reviewed: Configuration = { ...CLAUDE, flow: 'builtin/build', review: { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' } };
+    const reviewed: Configuration = { ...CLAUDE, flow: 'builtin/implement-review', review: { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' } };
     const held = await runSuite({ ...suite, configurations: [reviewed] }, { repo, k: 1, log: () => {} });
     assert.deepEqual([held.runs.length, [...held.refused.values()]], [0, ['codex is at its usage limit until 2999-01-01T00:00:00.000Z']]);
   } finally { rmSync(user); }
@@ -1145,10 +1145,10 @@ test('bench run picks', () => {
   const gemini: Configuration = { agent: 'antigravity', model: 'gemini-4-neon-high', variant: 'full' };
   assert.deepEqual(withPicks({ ...suite, configurations: [CLAUDE, gemini] }, { efforts: ['max'] }, grades).configurations, [{ ...CLAUDE, effort: 'max' }, gemini]);
   assert.deepEqual(withPicks(suite, { configs: ['claude:opus', 'antigravity:gemini-4-neon-high'], efforts: ['max'] }, grades).configurations, [{ ...CLAUDE, effort: 'max' }, gemini]);
-  // --mode flow runs each configuration as a flow run of --flow, else of its own flow, else of builtin/build; replay drops the flow.
-  const flowed = { ...suite, configurations: [{ ...CLAUDE, flow: 'builtin/build' }, { ...CLAUDE, model: 'sonnet' }] };
-  assert.deepEqual(withPicks(flowed, { mode: 'flow' }, grades).configurations.map((c) => c.flow), ['builtin/build', 'builtin/build']);
-  assert.deepEqual(withPicks(flowed, { mode: 'flow', flow: 'builtin/build' }, grades).configurations.map((c) => c.flow), ['builtin/build', 'builtin/build']);
+  // --mode flow runs each configuration as a flow run of --flow, else of its own flow, else of builtin/implement-review; replay drops the flow.
+  const flowed = { ...suite, configurations: [{ ...CLAUDE, flow: 'builtin/implement-review' }, { ...CLAUDE, model: 'sonnet' }] };
+  assert.deepEqual(withPicks(flowed, { mode: 'flow' }, grades).configurations.map((c) => c.flow), ['builtin/implement-review', 'builtin/implement-review']);
+  assert.deepEqual(withPicks(flowed, { mode: 'flow', flow: 'builtin/implement-review' }, grades).configurations.map((c) => c.flow), ['builtin/implement-review', 'builtin/implement-review']);
   assert.deepEqual(withPicks(flowed, { mode: 'replay' }, grades).configurations, [CLAUDE, { ...CLAUDE, model: 'sonnet' }]);
 });
 
@@ -1161,7 +1161,7 @@ test('bench run refuses', () => {
   assert.throws(() => withPicks(suite, { grade: 'fast' }, {}), /--grade fast/);
   assert.throws(() => withPicks(suite, { efforts: ['low'] }, {}), /low/);
   assert.throws(() => withPicks(suite, { mode: 'live' }, {}), /--mode takes replay or flow/);
-  assert.throws(() => withPicks(suite, { flow: 'builtin/build' }, {}), /--flow names the template of --mode flow/);
+  assert.throws(() => withPicks(suite, { flow: 'builtin/implement-review' }, {}), /--flow names the template of --mode flow/);
   assert.throws(() => withPicks(suite, { mode: 'flow', flow: 'builtin/shape' }, {}), /must be one of/);
   assert.throws(() => withPicks({ ...suite, configurations: [{ ...CLAUDE, variant: 'no-review' }] }, { mode: 'flow' }, {}), /full variant alone/);
 });
@@ -1238,7 +1238,7 @@ test('bench promote: the cheapest configuration not significantly worse than the
   // change: each is held with why.
   const [variant] = promote([...heldoutRuns(opus, all, { tokens: 5000 }), ...heldoutRuns({ ...sonnet, variant: 'no-review' }, all)], promoteSuite(8), 'acme/widget', now([opus]));
   assert.ok(variant);
-  const [flowed] = promote([...heldoutRuns(opus, all, { tokens: 5000 }), ...heldoutRuns({ ...sonnet, flow: 'builtin/build' }, all)], promoteSuite(8), 'acme/widget', now([opus]));
+  const [flowed] = promote([...heldoutRuns(opus, all, { tokens: 5000 }), ...heldoutRuns({ ...sonnet, flow: 'builtin/implement-review' }, all)], promoteSuite(8), 'acme/widget', now([opus]));
   assert.ok(flowed);
   const [layer] = promote(runs, promoteSuite(8), 'acme/widget', () => ({ candidates: [opus], held: 'layer' }));
   assert.ok(layer);

@@ -585,7 +585,7 @@ test('watcher merge: flow run merge grade: a pull request a critical flow run ho
 test('watcher merge: red fix grade: the pull request of a red fix\'s critical flow run, once the default branch is green again, merges by its merge risk lines, not graded high by its run\'s class', () => {
   holdsMain();
   const runId = 'flow-redgrade-10', head = tip('feat/7-x');
-  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/build', risk: 'critical', issue: null, pr: null, branch: 'feat/7-x', taskKeys: [] });
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'critical', issue: null, pr: null, branch: 'feat/7-x', taskKeys: [] });
   const start = join(mkdtempSync(join(tmpdir(), 'start-')), 'start.json');
   writeFileSync(start, JSON.stringify({ red: { oid: MAIN } }));
   recordArtifact(runId, { sourcePath: start, name: 'start.json', kind: 'run-start' });
@@ -765,7 +765,7 @@ test('watcher merge: on a red main a pull request that passes its failed check m
   const owners = '[{"path":".github/CODEOWNERS","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
   // An ended red fix run of MAIN on branch, and the heads its gates judged there (runs/facts.mts mergeHead).
   // Its pull request is critical work, even where the issue names a lower class.
-  const fixRun = (runId, branch, left, template = 'builtin/build') => {
+  const fixRun = (runId, branch, left, template = 'builtin/implement-review') => {
     rmSync(runDir(runId), { recursive: true, force: true });
     appendEvent(runId, { event: 'run.started', repo: 'o/a', template, risk: 'critical', issue: null, pr: null, branch, taskKeys: [] });
     const start = join(mkdtempSync(join(tmpdir(), 'start-')), 'start.json');
@@ -785,7 +785,7 @@ test('watcher merge: on a red main a pull request that passes its failed check m
     held = gate([10], { config: { trustedAuthors: ['renovate[bot]'] }, author: 'renovate[bot]' });
     fixRun('flow-red-10', 'feat/7-x', [head]);
     unreviewed = gate([10], routine);
-    appendEvent('vfix', { event: 'run.started', repo: 'o/a', template: 'builtin/build', risk: 'critical', pr: 10, branch: 'feat/7-x' });
+    appendEvent('vfix', { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'critical', pr: 10, branch: 'feat/7-x' });
     appendEvent('vfix', { event: 'verdict.recorded', step: 'build', reviewer: 'opus', verdict: 'pass', treeSha: git(origin, 'rev-parse', `${head}^{tree}`), baseSha: git(origin, 'merge-base', head, MAIN), headSha: head, ruleHash: ruleHashOf('critical', FLOW.gates.critical) });
     passed = gate([10], routine);
     // A head that descends from one the fix run judged passes too where it changes no sensitive path since (with main merged in it
@@ -798,9 +798,9 @@ test('watcher merge: on a red main a pull request that passes its failed check m
     // A head another push left on the fix branch passes no sensitive path.
     fixRun('flow-red-10', 'feat/7-x', ['e'.repeat(40)]);
     pushed = gate([10], routine);
-    // A run that runs no reviews (builtin/plain) passes no sensitive path: nothing reviewed its change.
+    // A run that runs no reviews (builtin/implement) passes no sensitive path: nothing reviewed its change.
     rmSync(runDir('vfix'), { recursive: true, force: true });
-    fixRun('flow-red-10', 'feat/7-x', [head], 'builtin/plain');
+    fixRun('flow-red-10', 'feat/7-x', [head], 'builtin/implement');
     unrun = gate([10], routine);
   } finally {
     repoAnswer(null);
@@ -1034,11 +1034,11 @@ const reviewed = (head, cycles = 1, built = true, labels = []) => {
   const jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
   if (built) writeFileSync(jobsFile, JSON.stringify([...JSON.parse(before), { job: 'elevated-10', sessionProvider: providerScript, repo: 'o/a', pr: 10, branch: 'feat/7-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: 'elevated' } }]));
   if (head) {
-    appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/build', risk: 'elevated', pr: 10, branch: 'feat/7-x' });
+    appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'elevated', pr: 10, branch: 'feat/7-x' });
     appendEvent(runId, { event: 'verdict.recorded', step: 'build', reviewer: 'opus', verdict: 'pass', treeSha: git(origin, 'rev-parse', `${head}^{tree}`), baseSha: git(origin, 'merge-base', head, MAIN), headSha: head, ruleHash: ruleHashOf('elevated', FLOW.gates.elevated) });
     if (!built) judged(runId, head);
   }
-  try { return Array.from({ length: cycles }, () => gate([10], { files: A_TXT, built, labels, config: { flow: { default: 'builtin/build' } } })); } finally {
+  try { return Array.from({ length: cycles }, () => gate([10], { files: A_TXT, built, labels, config: { flow: { default: 'builtin/implement-review' } } })); } finally {
     writeFileSync(jobsFile, before);
     rmSync(runDir(runId), { recursive: true, force: true });
   }
@@ -1061,7 +1061,7 @@ test('watcher merge: valid verdicts merge an elevated pull request of the watche
   assert.ok(valid.lines.some((l) => l.startsWith('o/a#10: merged ')), valid.lines.join('\n'));
 });
 
-test('watcher merge: a pull request of a run that runs no reviews (builtin/plain) merges with no review verdicts at elevated, where one of builtin/build waits for its review follow-up', () => {
+test('watcher merge: a pull request of a run that runs no reviews (builtin/implement) merges with no review verdicts at elevated, where one of builtin/implement-review waits for its review follow-up', () => {
   holdsMain();
   const head = tip('feat/7-x');
   const at = (...templates) => {
@@ -1074,13 +1074,13 @@ test('watcher merge: a pull request of a run that runs no reviews (builtin/plain
     });
     try { return gate([10], { files: A_TXT, built: false, labels: [] }); } finally { for (const runId of runs) rmSync(runDir(runId), { recursive: true, force: true }); }
   };
-  const build = at('builtin/build');
+  const build = at('builtin/implement-review');
   assert.ok(build.lines.some((l) => l.startsWith(`o/a#10: wait: no valid verdicts at ${head}`)), build.lines.join('\n'));
-  const plain = at('builtin/plain');
+  const plain = at('builtin/implement');
   assert.ok(plain.lines.some((l) => l.startsWith('o/a#10: merged ')), plain.lines.join('\n'));
   assert.ok(!plain.lines.some((l) => l.includes('no valid verdicts') || l.includes('review follow-up')), plain.lines.join('\n'));
-  // A later plain run lifts no review from a pull request a run with reviews worked on too.
-  const both = at('builtin/build', 'builtin/plain');
+  // A later Implement run lifts no review from a pull request a run with reviews worked on too.
+  const both = at('builtin/implement-review', 'builtin/implement');
   assert.ok(both.lines.some((l) => l.startsWith(`o/a#10: wait: no valid verdicts at ${head}`)), both.lines.join('\n'));
 });
 
@@ -1158,7 +1158,7 @@ test('watcher merge: a pull request no flow run built merges with no review unde
 
 test('watcher merge: flow.select picks by risk class whether a pull request no flow run built is reviewed', () => {
   holdsMain();
-  const flow = { select: [{ when: { risk: ['critical'] }, template: 'builtin/build' }] };
+  const flow = { select: [{ when: { risk: ['critical'] }, template: 'builtin/implement-review' }] };
   waitsForReview(unbuilt('critical', flow));
   merges(unbuilt('elevated', flow));
 });

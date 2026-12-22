@@ -24,7 +24,7 @@ export const BATCH_RISKS = ['routine', 'elevated'] as const;
 export type Batch = { enabled: boolean; flow: Record<(typeof BATCH_RISKS)[number], string>; issues: number; softFiles: number; hardFiles: number };
 export type Flow = { followUps: number; recheckShare: number; gates: Record<Risk, Gate>; points: Points; default: string; select: LayeredRule[]; triggers: Record<string, TriggerSpec>; batch: Batch };
 // The template flow.default names, and a batch's flow until a layer names one.
-const DEFAULT_TEMPLATE = 'builtin/plain';
+const DEFAULT_TEMPLATE = 'builtin/implement';
 export const FLOW: Flow & { conflictFollowUps: number } = {
   followUps: 2,
   recheckShare: 0.25,

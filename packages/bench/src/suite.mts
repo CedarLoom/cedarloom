@@ -37,7 +37,7 @@ export function compared(suite: Suite, version: string): Suite {
 // What bench run picks over its suite: tasks by their title (an owner/repo#n one ignoring case), configurations as
 // agent:model[:effort] in place of the suite's, a grade whose model and effort each agent of the suite's configurations takes, and
 // efforts, each configuration in each one its agent takes.
-// mode: replay runs each configuration as one worker session, flow as a flow run of flow (default builtin/build) or its own; none keeps
+// mode: replay runs each configuration as one worker session, flow as a flow run of flow (default builtin/implement-review) or its own; none keeps
 // the suite's.
 type Picks = { tasks?: string[] | undefined; configs?: string[] | undefined; grade?: string | undefined; efforts?: string[] | undefined; mode?: string | undefined; flow?: string | undefined };
 // The suite of a bench run with picks applied, each configuration checked as a suite file's is; throws naming what it refuses.
@@ -84,7 +84,7 @@ export function withPicks(suite: Suite, { tasks, configs, grade, efforts, mode, 
   if (flow !== undefined && mode !== 'flow') throw new Error('--flow names the template of --mode flow');
   if (mode === 'replay') configurations = configurations.map((c) => { const replay = { ...c }; delete replay.flow; return replay; });
   if (mode === 'flow') {
-    configurations = configurations.map((c) => ({ ...c, flow: flow ?? c.flow ?? 'builtin/build' }));
+    configurations = configurations.map((c) => ({ ...c, flow: flow ?? c.flow ?? 'builtin/implement-review' }));
     for (const c of configurations) {
       const why = flowRefusal(c.flow, c.variant, c.version);
       if (why) throw new Error(`--mode flow: ${labelOf(c)}: ${why}`);

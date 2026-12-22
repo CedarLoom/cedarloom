@@ -32,14 +32,14 @@ const HASH_1 = '1'.repeat(64);
 const HASH_2 = '2'.repeat(64);
 const HASH_3 = '3'.repeat(64);
 const BUILTIN: FlowShowResult = {
-  id: 'builtin/build',
+  id: 'builtin/implement-review',
   layer: 'builtin',
-  file: '/p/build.flow.json',
+  file: '/p/implement-review.flow.json',
   planHash: HASH_1,
   template: {
     schemaVersion: 1,
-    id: 'builtin/build',
-    name: 'Build',
+    id: 'builtin/implement-review',
+    name: 'Implement with review',
     description: 'Build and stop.',
     entry: 'build',
     steps: [
@@ -298,7 +298,7 @@ describe('flows duplicate', () => {
       expect: 'none',
       scope: 'project',
       dirty: true,
-      id: 'build-copy',
+      id: 'implement-review-copy',
       steps: 2,
     });
     expect(newDraft('user', 'Custom flow')).toMatchObject({

@@ -22,7 +22,7 @@ The watcher starts work in two fixed ways: a switch builds issues labelled ready
   - The user, owner and local configs each switch a trigger on or off over the ones before them, so the most specific wins. An entry refused for another field still switches its trigger off.
   - A layer that changes a trigger's `trigger` drops the fields the new kind does not take, such as `at` or `filter`.
   - The project config only narrows. It may switch a trigger off, drop names from a filter list or add a list, narrow `activeHours`, lower `runs` or raise `minutes`, and name a later or rarer `at`, in the order every N hours (a larger N is rarer), daily, weekdays, weekly, every 2 weeks, monthly. It never adds a trigger, switches one on, or changes `trigger`, `flow`, `step` or `timezone`.
-- The default layer holds two triggers: `build`, on, starts the template `flow.select` picks, else `flow.default`, on an issue with the ready label (`labels.ready`), and `shape`, off, starts `builtin/shape` on an issue with the shape label (`labels.shape`, default `cl:shape`). `cedarloom config show` and `cedarloom triggers list` name them with the layer `default`, and the app's Triggers page lists them as built-in.
+- The default layer holds two triggers: `implement`, on, starts the template `flow.select` picks, else `flow.default`, on an issue with the ready label (`labels.ready`), and `shape`, off, starts `builtin/shape` on an issue with the shape label (`labels.shape`, default `cl:shape`). `cedarloom config show` and `cedarloom triggers list` name them with the layer `default`, and the app's Triggers page lists them as built-in.
   - The default layer's off is no vote: the user, owner or local config switches one on, and any of them or the project config switches it off.
   - Their event, label and flow come from `labels` and `flow.default`, each set in one place, so a renamed label needs no second edit. A layer sets only their `enabled` and `activeHours`.
   - The watcher's read of labelled issues starts them, with its trust checks, worker cap and limits, which pace them in place of `maxRunsPerWindow`.
@@ -30,7 +30,7 @@ The watcher starts work in two fixed ways: a switch builds issues labelled ready
 
 ## Consequences
 
-- The ready label's start is the default trigger `build`, with no second switch; each scheduled run becomes a `schedule` trigger.
+- The ready label's start is the default trigger `implement`, with no second switch; each scheduled run becomes a `schedule` trigger.
 - A cloned repository cannot start runs on the owner's machine. Its config can only hold back the triggers the owner set.
 
 ## Rejected options

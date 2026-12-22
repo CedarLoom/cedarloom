@@ -30,9 +30,9 @@ export function pollDue(r: RepoPoll) {
     else try { pollShape(repo, clone, base, cfg, writes, poll); } catch (e) { note(poll, `${repo} shape issues`, message(e), 'error'); }
   }
   // Security alerts and ready issues, every 10 minutes: on the first poll at least that long after the last read; ready issues also on `poll`.
-  // The owner's queued issues on every poll, with the default trigger build on or off; the labelled ones when their read is due, while
+  // The owner's queued issues on every poll, with the default trigger implement on or off; the labelled ones when their read is due, while
   // build is on and within its activeHours.
-  const ready = cfg.flow.triggers['build']!;
+  const ready = cfg.flow.triggers['implement']!;
   const readyOn = ready.enabled && inActiveHours(ready, new Date());
   const labelled = readyOn && issuesDue;
   if ((labelled || queued.length) && paused) noteHeld(poll, `${repo} ready issues`, `held: ${PAUSED}`);
@@ -46,7 +46,7 @@ export function pollDue(r: RepoPoll) {
   if (issuesDue && !paused) try { releaseStaleClaims(repo, cfg, poll); } catch (e) { note(poll, `${repo} issue claims`, message(e), 'error'); }
   // Accepted plans, with the ready issues' read.
   if (issuesDue && paused) note(poll, `${repo} plans`, `held: ${PAUSED}`);
-  else if (issuesDue) try { pollPlans({ repo, gh: budget, ready: cfg.flow.triggers['build']!.enabled, trustedAuthors: cfg.trustedAuthors, ownTrusted: withBot(cfg.trustedAuthors, cfg.providers.issues === 'github' ? poll.appBot ?? null : null), own: cfg.answers.plans.elevated !== 'ask', inScope: (kind) => inScope(cfg.scopes.plans, kind), log, chose: (n, kind) => chose({ repo, n, kind: 'plan accepted', ask: 'never', reason: `a ${kind} plan` }, null, cfg.answers) }); } catch (e) { note(poll, `${repo} plans`, message(e), 'error'); }
+  else if (issuesDue) try { pollPlans({ repo, gh: budget, ready: cfg.flow.triggers['implement']!.enabled, trustedAuthors: cfg.trustedAuthors, ownTrusted: withBot(cfg.trustedAuthors, cfg.providers.issues === 'github' ? poll.appBot ?? null : null), own: cfg.answers.plans.elevated !== 'ask', inScope: (kind) => inScope(cfg.scopes.plans, kind), log, chose: (n, kind) => chose({ repo, n, kind: 'plan accepted', ask: 'never', reason: `a ${kind} plan` }, null, cfg.answers) }); } catch (e) { note(poll, `${repo} plans`, message(e), 'error'); }
   // Reverts of recent merges, with the ready issues' read.
   if (issuesDue) try { pollAfterMerge(repo, clone, base); } catch (e) { note(poll, `${repo} reverts and fixes after merge`, message(e), 'warn'); }
   // Held issues that left the queue without a worker, with the ready issues' read.

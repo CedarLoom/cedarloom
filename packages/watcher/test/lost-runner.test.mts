@@ -54,7 +54,7 @@ if (args[0] === 'start') appendFileSync(${JSON.stringify(starts)}, 'start\\n');
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-10' } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
 `);
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, merge: true, reviewBots: { logins: ['coderabbitai[bot]'] }, session, flow: { default: 'builtin/build' }, watch: { repos: { 'o/a': { path: clone } } } }));
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, merge: true, reviewBots: { logins: ['coderabbitai[bot]'] }, session, flow: { default: 'builtin/implement-review' }, watch: { repos: { 'o/a': { path: clone } } } }));
 
 const { cycle } = await import('../src/poll/cycle.mts');
 const { logAt } = await import('../src/common.mts');

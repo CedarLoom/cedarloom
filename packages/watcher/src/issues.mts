@@ -17,7 +17,7 @@ import { pollTracker } from './select/ready-issues.mts';
 export { flowEnded, flowHooks, settleFlowRuns } from './runs/ended.mts';
 export { readPrFiles } from './select/ready-issues.mts';
 
-// Where the default trigger build is on (flow.triggers.build): one flow run per open issue with its label that a person with write access marked ready, no open
+// Where the default trigger implement is on (flow.triggers.implement): one flow run per open issue with its label that a person with write access marked ready, no open
 // issue blocks and no item of its Starts after line holds (ready.mts pick), as many as the cap and the scopes' limits allow. Each picked issue is queued in the start order (startAll), which starts its run or holds it. The run's thread holds only the
 // issue text whose author trusted (ready.mts workerBrief), and an issue whose body's author is not trusted starts nothing. An issue is
 // claimed once its run starts: the label off, cl:session on, and the run holds it. A read held for room makes the next poll read

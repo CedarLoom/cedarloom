@@ -23,7 +23,7 @@ export const validators: Record<string, Validator | undefined> = {
   "resumeOnReply": { form: '7cb541e84f226754a46c21c79f131fa2898354e1242456e6fd1c162bce319553', check: validate105 },
   "stacks": { form: '7cb541e84f226754a46c21c79f131fa2898354e1242456e6fd1c162bce319553', check: validate106 },
   "daysKept": { form: '5d897f94fe07db823ebd186c3a74e6b4b970b744140bc24179590b419472276c', check: validate107 },
-  "flow": { form: '300378cc408d22548d6fa5995e8508e6cad2105f587906262b87a8b5adfa18b2', check: validate108 },
+  "flow": { form: 'bf9aedbc65854d4af487561bafa5d8987cb90a504a4d452694a7774ded8e9763', check: validate108 },
   "gate": { form: 'a913c52ebb240d38eb7115fbfacbf16df7f864489ee0aa436e91cc0bd8be120a', check: validate116 },
   "providers": { form: '9eb12f0e90b22298fa8104398722dcc3b83c2c7fca66d20566037659580ce700', check: validate117 },
   "alerts": { form: 'de8f9f0ea01a7b452623be124b06a4600da1310566227067a65e38a31b903900', check: validate121 },
@@ -1810,7 +1810,7 @@ errors++;
 }
 if(data.default !== undefined && func0.call(data, "default")){
 let data6 = data.default;
-if(!(((data6 === "builtin/build") || (data6 === "builtin/plain")) || (data6 === "builtin/shape"))){
+if(!(((data6 === "builtin/implement-review") || (data6 === "builtin/implement")) || (data6 === "builtin/shape"))){
 const err9 = {instancePath:instancePath+"/default",params:{}};
 if(vErrors === null){
 vErrors = [err9];

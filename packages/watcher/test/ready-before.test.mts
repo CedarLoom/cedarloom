@@ -54,7 +54,7 @@ esac
 // A ready.before step on PATH: it writes its stdin to <name>.json and prints verdict, or exits 1 where verdict is empty.
 const step = (name, verdict) => writeFileSync(join(bin, name), `#!/bin/sh\ncat > '${join(root, `${name}.json`)}'\n${verdict ? `printf '%s\\n' '${verdict}'` : 'exit 1'}\n`, { mode: 0o755 });
 process.env.PATH = `${bin}:${process.env.PATH}`;
-const configWith = (steps) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone } } }, flow: { triggers: { build: { enabled: true } }, points: { ready: { before: steps } } } }));
+const configWith = (steps) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone } } }, flow: { triggers: { implement: { enabled: true } }, points: { ready: { before: steps } } } }));
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 
 const { cycle } = await import('../src/poll/cycle.mts');
@@ -108,14 +108,14 @@ test('ready before: a step that fails closed holds the start, and steps that pas
   configWith([{ run: ['ok'] }]);
   withOrigin(() => assert.deepEqual(run().started, [2]));
   const runs = openFlowRuns().filter((r) => r.issue === 2);
-  assert.deepEqual(runs.map((r) => r.template), ['builtin/plain']);
+  assert.deepEqual(runs.map((r) => r.template), ['builtin/implement']);
   stopFlowRun(runs[0].runId);
 });
 
 test('ready issue flow start, two-phase intake: a ready issue starts a flow run of the template flow.select picks by its risk, labels and repository, on its branch', () => withOrigin(() => {
-  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone } } }, flow: { triggers: { build: { enabled: true } }, select: [{ when: { risk: ['elevated'], repo: ['o/a'], labels: [' CL:Ready-For-Agent'] }, template: 'builtin/build' }] } }));
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone } } }, flow: { triggers: { implement: { enabled: true } }, select: [{ when: { risk: ['elevated'], repo: ['o/a'], labels: [' CL:Ready-For-Agent'] }, template: 'builtin/implement-review' }] } }));
   assert.deepEqual(run().started, [2]);
-  assert.deepEqual(openFlowRuns().filter((r) => r.issue === 2).map((r) => [r.repo, r.issue, r.template, r.risk, r.branch]), [['o/a', 2, 'builtin/build', 'elevated', 'feat/2-issue-2']]);
+  assert.deepEqual(openFlowRuns().filter((r) => r.issue === 2).map((r) => [r.repo, r.issue, r.template, r.risk, r.branch]), [['o/a', 2, 'builtin/implement-review', 'elevated', 'feat/2-issue-2']]);
 }));
 
 test('shape trigger: an issue a writer labelled cl:shape starts one builtin/shape flow run while shape is on, and gets cl:session for cl:shape; off, or labelled by a reader, it starts none', () => withOrigin(() => {

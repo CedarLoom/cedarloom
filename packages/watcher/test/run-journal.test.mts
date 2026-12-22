@@ -24,14 +24,14 @@ const tasks = () => (existsSync(join(dir, 'tasks.jsonl')) ? readFileSync(join(di
 const kinds = (id) => readJournal(id).events.map((e) => e.event);
 const quiet = (f) => { const log = console.log; console.log = () => {}; try { return f(); } finally { console.log = log; } };
 
-test("run journal: a job's start and end are its run on builtin/build, whose end folds its ended event into tasks.jsonl once", () => {
+test("run journal: a job's start and end are its run on builtin/implement-review, whose end folds its ended event into tasks.jsonl once", () => {
   const worktree = join(root, 'wt-a');
   mkdirSync(join(worktree, '.cedarloom'), { recursive: true });
   writeFileSync(join(worktree, '.cedarloom', 'result.json'), '{"pr":null,"summary":"done","reason":null}\n');
   const a = job('a', { worktree });
   runStarted(a, 'build', [a]);
   const [run] = readJournal('a').events;
-  assert.deepEqual([run.event, run.template, run.risk, run.taskKeys, run.jobId, run.at], ['run.started', 'builtin/build', 'routine', ['o/r#5'], 'a', started]);
+  assert.deepEqual([run.event, run.template, run.risk, run.taskKeys, run.jobId, run.at], ['run.started', 'builtin/implement-review', 'routine', ['o/r#5'], 'a', started]);
   assert.ok(quiet(() => runEnded(a, ended('a'), false)));
   assert.deepEqual(kinds('a'), ['run.started', 'step.started', 'step.ended', 'artifact.recorded', 'run.ended']);
   const { events } = readJournal('a');
@@ -181,14 +181,14 @@ test('run journal: verdict recorded raised: a verdict line with raised counts re
 test("run journal: a flow run's step job names its flow, step and verdicts, and a fix step the findings since the fix before it, else the step that sent it back", () => {
   const verdict = (step, reviewer, important) => appendEvent('fixes', { event: 'verdict.recorded', step, reviewer, verdict: important ? 'fail' : 'pass', treeSha: 'a'.repeat(40), baseSha: 'b'.repeat(40), ruleHash: 'c'.repeat(64), findings: { blocking: 0, important, minor: 0 }, raised: { blocking: 0, important: important + 1, minor: 0 } });
   const step = (name, transition, inside = () => {}) => { appendEvent('fixes', { event: 'step.started', step: name, kind: 'skill' }); inside(); appendEvent('fixes', { event: 'step.ended', step: name, outcome: 'ok', transition }); };
-  appendEvent('fixes', { event: 'run.started', repo: 'o/r', template: 'builtin/build', risk: 'elevated', taskKeys: ['o/r#8'] });
+  appendEvent('fixes', { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'elevated', taskKeys: ['o/r#8'] });
   step('build', 'ok');
   step('review', 'findings', () => { verdict('review', 'opus', 2); verdict('review', 'neon', 0); });
   step('fix', 'ok');
   step('gate', 'findings');
   step('fix', 'ok');
   const part = (name, occurrence, kind) => flowPart({ run: 'fixes', step: name, occurrence, kind });
-  const flow = { flow: 'builtin/build', risk: 'elevated' };
+  const flow = { flow: 'builtin/implement-review', risk: 'elevated' };
   assert.deepEqual(part('build', 1, 'build'), { ...flow, step: 'build' });
   assert.deepEqual(part('review', 1, 'review'), { ...flow, step: 'review', reviews: [{ reviewer: 'opus', raised: 3, taken: 2 }, { reviewer: 'neon', raised: 1, taken: 0 }] });
   assert.deepEqual(part('fix', 1, 'follow-up'), { ...flow, step: 'fix', causes: [{ kind: 'review', names: ['opus'] }] });

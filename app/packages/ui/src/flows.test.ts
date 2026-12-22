@@ -17,10 +17,10 @@ const HASH_2 = '2'.repeat(64);
 const LIST: FlowList = {
   templates: [
     {
-      id: 'builtin/build',
-      name: 'Build',
+      id: 'builtin/implement-review',
+      name: 'Implement with review',
       layer: 'builtin',
-      file: '/p/build.flow.json',
+      file: '/p/implement-review.flow.json',
       planHash: HASH_1,
     },
     { id: 'quick-check', name: 'Quick check', layer: 'user', file: '/u/quick-check.flow.json', planHash: HASH_2 },
@@ -28,14 +28,14 @@ const LIST: FlowList = {
   ],
 };
 const SHOWN: FlowShowResult = {
-  id: 'builtin/build',
+  id: 'builtin/implement-review',
   layer: 'builtin',
-  file: '/p/build.flow.json',
+  file: '/p/implement-review.flow.json',
   planHash: HASH_1,
   template: {
     schemaVersion: 1,
-    id: 'builtin/build',
-    name: 'Build',
+    id: 'builtin/implement-review',
+    name: 'Implement with review',
     description: 'Build, review, gate and merge.',
     entry: 'build',
     steps: [
@@ -81,7 +81,7 @@ const RUNS_INITIAL: RunList = {
       tracker: null,
       issue: 10,
       pr: 11,
-      template: 'builtin/build',
+      template: 'builtin/implement-review',
       risk: 'routine',
       step: 'build',
       status: 'open',
@@ -111,7 +111,7 @@ const RUNS_UPDATED: RunList = {
       tracker: null,
       issue: 20,
       pr: 21,
-      template: 'builtin/build',
+      template: 'builtin/implement-review',
       risk: 'critical',
       step: 'gate',
       status: 'open',
@@ -129,10 +129,15 @@ const WATCHED: WatchedRepos = {
 const renderFlows = (tab?: 'diagram' | 'definition', runs: RunList = RUNS_INITIAL, step?: string) =>
   renderView(
     '/flows',
-    () => createElement(FlowsView, { client: api(), watched: WATCHED, search: { id: 'builtin/build', tab, step } }),
+    () =>
+      createElement(FlowsView, {
+        client: api(),
+        watched: WATCHED,
+        search: { id: 'builtin/implement-review', tab, step },
+      }),
     [
       [['flows', 'list', null], okAnswer(LIST)],
-      [['flows', 'show', null, 'builtin/build'], okAnswer(SHOWN)],
+      [['flows', 'show', null, 'builtin/implement-review'], okAnswer(SHOWN)],
       [['journal'], okAnswer(runs)],
     ],
   );
@@ -140,7 +145,7 @@ const renderFlows = (tab?: 'diagram' | 'definition', runs: RunList = RUNS_INITIA
 describe('flows view', () => {
   it('renders the template list (including invalid error), tabs, step cards, and extension check badges', async () => {
     const html = await renderFlows();
-    expect(html).toContain('Build');
+    expect(html).toContain('Implement with review');
     expect(html).toContain('Quick check');
     expect(html).toContain('broken-flow');
     expect(html).toContain('entry step missing');
@@ -161,11 +166,11 @@ describe('flows runs', () => {
     expect(await renderFlows('diagram', RUNS_INITIAL)).toContain('Step gate (gate), 0 active runs, 1 extension check');
     expect(await renderFlows('diagram', RUNS_INITIAL)).toContain('<span class="flows-count">0</span>');
     expect(
-      runsByStep(RUNS_UPDATED.runs, 'builtin/build')
+      runsByStep(RUNS_UPDATED.runs, 'builtin/implement-review')
         .get('gate')
         ?.map((r) => r.runId),
     ).toEqual(['run-2']);
-    expect(openGateCount(RUNS_UPDATED.runs, 'builtin/build')).toBe(1);
+    expect(openGateCount(RUNS_UPDATED.runs, 'builtin/implement-review')).toBe(1);
     const updated = await renderFlows('diagram', RUNS_UPDATED);
     expect(updated).toContain('Step gate (gate), 1 active run, 1 extension check');
     expect(updated).toContain('<span class="flows-count">1</span>');
@@ -176,7 +181,7 @@ describe('flows runs', () => {
           client: api(),
           answered: okAnswer(RUNS_UPDATED),
           keep: () => true,
-          templateId: 'builtin/build',
+          templateId: 'builtin/implement-review',
         }),
       [],
     );
@@ -213,7 +218,7 @@ it('flows needs you: hides an older template gate superseded by a newer gate on 
         client: api(),
         answered: okAnswer(supersededRuns),
         keep: () => true,
-        templateId: 'builtin/build',
+        templateId: 'builtin/implement-review',
       }),
     [],
   );

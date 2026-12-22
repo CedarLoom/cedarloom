@@ -993,9 +993,9 @@ test('batch pull request: a batch run\'s pull request closes each issue and hold
 
 // The body of a ready issue of a risk class.
 const plainBody = (risk) => `**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: \`true\`\n\n**Risk:** ${risk}\n\n**Size:** S\n`;
-// The start of a plain run of an issue of risk, in a clone whose pull request template has a Summary and a Merge risk section.
+// The start of an Implement run of an issue of risk, in a clone whose pull request template has a Summary and a Merge risk section.
 const plainStart = (risk, extra = {}) => {
-  const s = start('builtin/plain', { risk, body: plainBody(risk), ...extra });
+  const s = start('builtin/implement', { risk, body: plainBody(risk), ...extra });
   mkdirSync(join(s.clone, '.github'), { recursive: true });
   writeFileSync(join(s.clone, '.github', 'pull_request_template.md'), '## Summary\n\n## Merge risk\n');
   return s;
@@ -1009,11 +1009,11 @@ const buildIn = (tree, file, title) => {
   mkdirSync(join(tree, '.cedarloom'), { recursive: true });
   writeFileSync(join(tree, '.cedarloom', 'pull-request.json'), JSON.stringify({ title, fields: { Summary: 'Builds it.', 'Done when': '- It builds: met, `true` passes.', 'Merge risk': ['Alignment: low - as the issue asks.', 'Impact: low - one file.', 'Verification: low - tested.', 'Door: two-way - a revert undoes it.', 'Error detection: low - tests fail.'].join('\n') } }));
 };
-test('plain flow: the build step runs on the build model of the run\'s current risk class, at its start and after the class rose', async () => {
+test('Implement flow: the build step runs on the build model of the run\'s current risk class, at its start and after the class rose', async () => {
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
   writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models: { build: { routine: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }], elevated: [{ agent: 'claude', model: 'sonnet', effort: 'high' }], critical: [{ agent: 'claude', model: 'opus', effort: 'high' }] } } }));
   const buildModel = async (risk, raiseTo) => {
-    const s = start('builtin/plain', { risk, body: plainBody(risk) });
+    const s = start('builtin/implement', { risk, body: plainBody(risk) });
     const runId = startFlowRun(s);
     await advanceFlowRun(runId);
     // A rise before the worker starts, as a build's changed files cause after a step that writes: the step reads the class it holds now.
@@ -1042,12 +1042,12 @@ test('batch ready check: a batch of two ready issues passes, and one whose secon
   assert.equal(bad.reason, 'o/r#2: size: no Size line, not S, M or L; done[0]: no Check: with the command in a code span');
 });
 
-// A plain run of a routine issue whose build, on model, ended with a changed CODEOWNERS file, which is critical.
+// An Implement run of a routine issue whose build, on model, ended with a changed CODEOWNERS file, which is critical.
 const builtPlain = async (t, model) => {
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
   writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models: { build: { routine: [{ agent: 'claude', model, effort: 'medium' }], elevated: [{ agent: 'claude', model, effort: 'high' }], critical: [{ agent: 'claude', model: 'opus', effort: 'high' }] } } }));
   t.after(() => writeFileSync(config, before));
-  const s = plainStart('routine', { config: { ...start('builtin/plain').config, decisions: { target: 'repo' } } });
+  const s = plainStart('routine', { config: { ...start('builtin/implement').config, decisions: { target: 'repo' } } });
   gh({ origin: join(root, `origin-${n}`), branch: s.branch, checks: [] });
   const runId = startFlowRun(s);
   t.after(() => drop(runId));
@@ -1061,7 +1061,7 @@ const builtPlain = async (t, model) => {
   return runId;
 };
 
-test('plain flow second build: a build below the critical model whose files raise the run to critical is built once more on that model, on the first build\'s commits, and never a third time', async (t) => {
+test('Implement flow second build: a build below the critical model whose files raise the run to critical is built once more on that model, on the first build\'s commits, and never a third time', async (t) => {
   const runId = await builtPlain(t, 'sonnet'), tree = flowWorktree(runId);
   await advanceFlowRun(runId);
   poll();
@@ -1077,12 +1077,12 @@ test('plain flow second build: a build below the critical model whose files rais
   assert.match(readFileSync(join(tree, 'docs', 'decisions', '0001-build-it.md'), 'utf8'), /## Decision\n\ncorrected\n/);
 });
 
-test('plain flow second build: a build on the critical model gets none when its files are critical', async (t) => {
+test('Implement flow second build: a build on the critical model gets none when its files are critical', async (t) => {
   const state = await advanceFlowRun(await builtPlain(t, 'opus'));
   assert.deepEqual([state.risk, state.steps.map((s) => s.step)], ['critical', ['ready', 'build', 'checks']]);
 });
 
-test('plain flow: builtin/plain takes a ready issue to its worker, whose fields open the pull request, runs no spec, review, fix or recheck step, and ends merged once the poll merged it', async () => {
+test('Implement flow: builtin/implement takes a ready issue to its worker, whose fields open the pull request, runs no spec, review, fix or recheck step, and ends merged once the poll merged it', async () => {
   const s = plainStart('elevated');
   const origin = join(root, `origin-${n}`);
   gh({ origin, branch: s.branch, checks: [] });

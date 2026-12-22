@@ -62,7 +62,7 @@ function pullOf(r: RepoPoll, pr: Pr): PullPoll {
   const at = `${repo}#${pr.number}`;
   // The flow runs of it, which take its build job's role there.
   const flowRuns = flowRunsOf(poll, repo, pr);
-  // Where every run of it follows a template with no reviews (builtin/plain), it has no review gate and no review follow-up: CI and
+  // Where every run of it follows a template with no reviews (builtin/implement), it has no review gate and no review follow-up: CI and
   // the merge rules decide.
   const noReviews = flowRuns.length > 0 && flowRuns.every(runsNoReviews);
   // A critical risk label, whoever added it, makes it critical work for its merge grade and the review bots' fixes too.

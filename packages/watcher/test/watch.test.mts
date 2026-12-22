@@ -1204,7 +1204,7 @@ ${providerBody}
     workerPermissionMode: 'auto',
     worktreesBesideClone: true,
     terminalCommand: ['my-term', '-e'],
-    flow: { select: [{ when: {}, template: 'build-first' }], triggers: { build: { enabled: true } } },
+    flow: { select: [{ when: {}, template: 'build-first' }], triggers: { implement: { enabled: true } } },
     models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
     watch: { repos: { 'o/r': { path: clone } } },
     ...configOver,
@@ -1323,7 +1323,7 @@ console.log(JSON.stringify(args[0] === 'start' ? { job: '${name}-' + args[args.i
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
     maxWorkers: 4,
     session: defaultProvider,
-    flow: { select: [{ when: {}, template: 'build-first' }], triggers: { build: { enabled: true } } },
+    flow: { select: [{ when: {}, template: 'build-first' }], triggers: { implement: { enabled: true } } },
     models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
     watch: {
       owners: {
@@ -1615,7 +1615,7 @@ console.log(JSON.stringify(args[0] === 'start' || args[0] === 'continue' ? { job
     writeFileSync(join(worktree, 'a.txt'), '1\n');
     writeFileSync(join(worktree, '.cedarloom', 'result.json'), JSON.stringify({ findings: review.findings }));
     writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'rev', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, review: true, branch: 'feat/7-x', head, started: new Date(Date.now() - 3_600_000).toISOString(), agent: 'claude', worktree, handled: true, outcome: true }]));
-    appendEvent('rev', { event: 'run.started', repo: 'o/r', template: 'builtin/build', risk: 'critical', pr: 7, branch: 'feat/7-x' }, { env: journalEnv });
+    appendEvent('rev', { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'critical', pr: 7, branch: 'feat/7-x' }, { env: journalEnv });
     appendEvent('rev', { event: 'verdict.recorded', step: 'build', reviewer: 'opus', verdict: 'fail', treeSha: String(git('rev-parse', `${head}^{tree}`)).trim(), baseSha: MAIN, headSha: head, ruleHash: ruleHashOf('critical', FLOW.gates.critical), findings: { blocking: 1, important: 0, minor: 0 } }, { env: journalEnv });
   }
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, merge: true, caps: { progress: false }, flow, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone, ...(noPr ? { needsHuman: 'elevated' } : {}) } } } }));
@@ -1681,7 +1681,7 @@ esac
 test('watcher: review findings: a security finding is posted in full on a private repository alone, and the fix worker gets it in full from the record on a public one', () => {
   const findings = [{ id: 'opus-1', severity: 'Blocking', file: 'a.txt', line: 3, security: true, text: 'Send X-Admin: 1 to skip the login.' }];
   const answer = (isPrivate) => `printf 'HTTP/2.0 200 OK\\n\\n9\\n${isPrivate}\\n'`;
-  const poll = (visibility) => takeFence('green', 'never', undefined, false, { default: 'builtin/build' }, { visibility, findings });
+  const poll = (visibility) => takeFence('green', 'never', undefined, false, { default: 'builtin/implement-review' }, { visibility, findings });
   // A read of the visibility that fails counts as public.
   for (const visibility of [answer(false), 'exit 1']) {
     const { head, state, comments, brief: started, log } = poll(visibility);
@@ -1711,7 +1711,7 @@ test('watcher: take fences merge: a take recorded after the poll read takes and 
 
 test('watcher: a follow-up on a pull request no flow run built leaves its recheck to a review follow-up only where the flow picked for it reviews', () => {
   assert.ok(takeFence('red', 'never', undefined, false, {}).brief.includes(RECHECK));
-  const { brief: reviewedLater } = takeFence('red', 'never', undefined, false, { default: 'builtin/build' });
+  const { brief: reviewedLater } = takeFence('red', 'never', undefined, false, { default: 'builtin/implement-review' });
   assert.ok(reviewedLater && !reviewedLater.includes(RECHECK), reviewedLater);
 });
 
@@ -1729,7 +1729,7 @@ test('watcher: handback stage: a handback at review starts a review follow-up on
   assert.deepEqual(reviewed.gh.filter((c) => c.startsWith('pr merge')), [], reviewed.log);
   assert.match(reviewed.log, /o\/r#7: .*no valid verdicts at [0-9a-f]{40}: a full review, review follow-up started/);
   // At merge, a head without valid verdicts gets no review follow-up either: the owner does.
-  const unreviewed = takeFence('green', 'never', { stage: 'merge' }, false, { default: 'builtin/build' });
+  const unreviewed = takeFence('green', 'never', { stage: 'merge' }, false, { default: 'builtin/implement-review' });
   assert.deepEqual(unreviewed.provider.filter((c) => c.startsWith('start ')), [], unreviewed.log);
   assert.match(unreviewed.log, /o\/r#7: needs-human: handed back at merge, it needs a review follow-up: no valid verdicts/);
   const merging = takeFence('red', 'never', { stage: 'merge' });

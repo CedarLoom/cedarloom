@@ -1460,7 +1460,7 @@ describe('the bench routes', () => {
 describe('the bench run routes', () => {
   it('plans a bench run of the picks with cedarloom bench run --dry-run --json in the clone, starts it there on its own, and starts none while the latest suite run runs', async () => {
     const args =
-      'bench run default --task Fix the parser --config claude:opus:high --effort medium,high --k 2 --mode flow --flow builtin/build';
+      'bench run default --task Fix the parser --config claude:opus:high --effort medium,high --k 2 --mode flow --flow builtin/implement-review';
     const plan = {
       suite: 'default',
       tasks: ['acme/app#7'],
@@ -1482,7 +1482,7 @@ describe('the bench run routes', () => {
       efforts: ['medium', 'high'],
       k: 2,
       mode: 'flow',
-      flow: 'builtin/build',
+      flow: 'builtin/implement-review',
     };
     expect(await send('POST', '/api/bench/plan', picks)).toEqual([200, plan]);
     expect(await send('POST', '/api/bench/run', picks)).toEqual([200, { started: true }]);
@@ -2285,7 +2285,7 @@ it('triggers api: lists, masks without a clone, toggles, tests and runs triggers
   expect([status, uncloned.repo, uncloned.triggers.map((t: { name: string }) => t.name)]).toEqual([
     200,
     null,
-    ['nightly', 'build'],
+    ['nightly', 'implement'],
   ]);
   expect((await send('GET', '/api/triggers?clone=acme/app'))[1].triggers).toHaveLength(3);
   expect(await send('POST', '/api/triggers/nightly/enable', { scope: 'user' })).toEqual([
@@ -2332,7 +2332,12 @@ it('triggers api: serves the event catalog with the labels of the clone', async 
 
 it('triggers api: previews a draft in the clone with the draft on stdin, and needs a clone', async () => {
   const { send, ran, stdin } = await served(triggerAnswers());
-  const draft = { enabled: true, trigger: 'issue.labeled', filter: { labels: ['ready'] }, flow: 'builtin/build' };
+  const draft = {
+    enabled: true,
+    trigger: 'issue.labeled',
+    filter: { labels: ['ready'] },
+    flow: 'builtin/implement-review',
+  };
   const [status, body] = await send('POST', '/api/triggers/preview?clone=acme/app', draft);
   expect([status, body.matches.map((m: { key: string }) => m.key)]).toEqual([200, ['issue:42', 'issue:37']]);
   expect(JSON.parse(stdin['cedarloom triggers preview - --json'] ?? '')).toEqual(draft);
@@ -2343,7 +2348,7 @@ it('triggers api: previews a draft in the clone with the draft on stdin, and nee
 
 it('triggers api: saves user definitions and atomically merges project-scope overrides', async () => {
   const show = triggerFixture('config-show.json');
-  const spec = { enabled: true, trigger: 'schedule', flow: 'builtin/build', at: 'Tue 05:00' };
+  const spec = { enabled: true, trigger: 'schedule', flow: 'builtin/implement-review', at: 'Tue 05:00' };
   const putLine = `cedarloom config set --scope user flow.triggers.nightly ${JSON.stringify(spec)}`;
   const merged = { enabled: false, at: 'Wed 06:00' };
   const projLine = `cedarloom config set --scope project flow.triggers.nightly ${JSON.stringify(merged)}`;
