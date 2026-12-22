@@ -3,6 +3,6 @@
   "private": true,
   "description": "Claude Code for the static and srt-linux jobs, pinned by the lockfile.",
   "dependencies": {
-    "@anthropic-ai/claude-code": "2.1.330"
+    "@anthropic-ai/claude-code": "2.1.345"
   }
 }

@@ -82,8 +82,17 @@ export function identity(files: string[], folders: string[], keys: Keys): { is: 
   };
 }
 
+// A separator as the shell reads it: repeated slashes and `./` segments name the same path.
+const S = '\\/+(?:\\.\\/+)*';
 // Matched against the command as the disk folds it.
-const XDG_NAMES = [/(?:\.config|xdg_config_home)\}?\/cedarloom\/cedarloom\.json/i, /(?:\.config|xdg_config_home)\}?\/cedarloom\/flows(?![\w.-])/i, /(?:\.local\/state|xdg_state_home)\}?\/cedarloom\/watcher\/overrides\.json/i, /(?:\.local\/state|xdg_state_home)\}?\/cedarloom\/(?:extensions|compile-cache)(?![\w.-])/i];
+const XDG_NAMES = [
+  new RegExp(`(?:\\.config|xdg_config_home)\\}?${S}cedarloom${S}cedarloom\\.json`, 'i'),
+  new RegExp(`(?:\\.config|xdg_config_home)\\}?${S}cedarloom${S}flows(?![\\w.-])`, 'i'),
+  new RegExp(`(?:\\.local${S}state|xdg_state_home(?::?-[^}]*)?)\\}?["']?${S}cedarloom${S}watcher${S}overrides\\.json`, 'i'),
+  new RegExp(`(?:\\.local${S}state|xdg_state_home(?::?-[^}]*)?)\\}?["']?${S}cedarloom${S}(?:extensions|compile-cache)(?![\\w.-])`, 'i'),
+  new RegExp(`cedarloom_state_dir(?::?-[^}]*)?\\}?["']?${S}watcher${S}overrides\\.json`, 'i'),
+  new RegExp(`cedarloom_state_dir(?::?-[^}]*)?\\}?["']?${S}(?:extensions|compile-cache)(?![\\w.-])`, 'i'),
+];
 const below = (path: string, folder: string) => { const rel = relative(folder, path); return rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel : null; };
 // The real path of a file, a link resolved too, else of its folder; and the path a link names, as a command would spell it.
 export const whole = (path: string) => { try { return realpathSync.native(path); } catch { try { return resolve(realpathSync.native(dirname(path)), basename(path)); } catch { return path; } } };

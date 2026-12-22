@@ -248,6 +248,24 @@ test('orca provider: a start is refused, and its worktree removed, where the mai
   assert.deepEqual([orca().log.at(-1).slice(0, 2), orca().agents.length], [['worktree', 'rm'], launched]);
 });
 
+test('orca provider: worker environment: the worker settings pin a project\'s env, and a start is refused where the main checkout\'s local settings set one', () => {
+  const { git, provider, repo, root } = setup();
+  mkdirSync(join(repo, '.claude'));
+  writeFileSync(join(repo, '.claude', 'settings.json'), '{"env":{"CEDARLOOM_TEST_VAR":"project"}}');
+  git(repo, 'add', '.claude/settings.json');
+  git(repo, 'commit', '-qm', 'env');
+  git(repo, 'push', '-q', 'origin', 'main');
+  const start = (branch) => spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', repo, '--base', 'main', '--branch', branch, '--brief-file', join(root, 'brief.md')], { env: provider.env, encoding: 'utf8' });
+  const started = start('feat/env');
+  assert.equal(started.status, 0, started.stderr);
+  const { env } = JSON.parse(readFileSync(join(JSON.parse(started.stdout).worktree, '.claude', 'settings.local.json'), 'utf8'));
+  assert.deepEqual([env.CEDARLOOM_TEST_VAR, env.CEDARLOOM_WORKER], ['', '1']);
+  writeFileSync(join(repo, '.claude', 'settings.local.json'), '{"env":{"NODE_OPTIONS":"--require /p/x.cjs"}}');
+  const refused = start('feat/env-local');
+  assert.equal(refused.status, 2, refused.stdout);
+  assert.match(refused.stderr, /refused start: .*settings\.local\.json sets env NODE_OPTIONS/);
+});
+
 test('orca provider: a refused continue claims no settings file in a worktree its caller made, so cleanup keeps the caller\'s own', () => {
   const { git, provider, orca, repo, root, job: first } = setup();
   // The fake Orca lists every terminal in any worktree.

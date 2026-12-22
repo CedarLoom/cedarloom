@@ -150,7 +150,7 @@ CedarLoom keeps its state in files and on GitHub, never in a running process alo
 | Extensions store | `$XDG_STATE_HOME/cedarloom/extensions/`: `extensions.json`, `extensions.lock` and one pinned checkout folder per extension id ([0011](decisions/0011-extensions.md)) | `cedarloom ext` |
 | Pull request state | GitHub: the labels `cl:session`, `cl:needs-human`, `cl:ready-for-agent` and `cl:p<n>`, and the watcher's `CedarLoom follow-up` comments, which it counts | the watcher, the workers and you |
 
-`~/.config`, `~/.local/state` and `~/.local/share` stand in where an `XDG_` variable is unset or not absolute.
+`~/.config`, `~/.local/state` and `~/.local/share` stand in where an `XDG_` variable is unset or not absolute. An absolute `CEDARLOOM_STATE_DIR` is the state folder itself, in place of `$XDG_STATE_HOME/cedarloom`, for the plugin, the CLI, the app and the watcher alike.
 
 The config loader resolves each key over four scopes, each over the one before ([Config](watcher/config.md#keys), [Features](plugins/index.md#features)):
 

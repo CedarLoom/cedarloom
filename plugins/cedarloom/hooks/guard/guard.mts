@@ -27,8 +27,8 @@ try {
   // over it, so the watcher never reads half of one and a link or pipe at its path is replaced, not followed. It loads the shared helper only
   // here: a guard whose module tree is broken still refuses, and then writes no record.
   try {
-    const set = process.env['XDG_STATE_HOME'];
-    const folder = join(set && isAbsolute(set) ? set : join(process.env['HOME'] || homedir(), '.local', 'state'), 'cedarloom', 'watcher');
+    const set = process.env['XDG_STATE_HOME'], own = process.env['CEDARLOOM_STATE_DIR'];
+    const folder = join(own && isAbsolute(own) ? own : join(set && isAbsolute(set) ? set : join(process.env['HOME'] || homedir(), '.local', 'state'), 'cedarloom'), 'watcher');
     const { values: { agent } } = parseArgs({ args: process.argv.slice(2), options: { agent: { type: 'string' } }, strict: false });
     mkdirSync(folder, { recursive: true, mode: 0o700 });
     const { writeFileAtomic } = await import('../../shared/atomic-write.mts');
