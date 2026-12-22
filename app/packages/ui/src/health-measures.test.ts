@@ -3,7 +3,7 @@ import { checkList, heldBars, scopeLimits } from './health-measures.ts';
 
 const checks = [
   { id: 'plugin', status: 'pass', text: 'cedarloom plugin installed' },
-  { id: 'cswap', status: 'skipped', text: 'cswap: not on the PATH' },
+  { id: 'accounts:claude', status: 'skipped', text: 'claude accounts by cswap/cswap not checked: not approved' },
   { id: 'rulesets', status: 'advice', text: 'add a ruleset' },
   { id: 'disk', status: 'fail', text: 'free disk 12 GiB' },
   { id: 'gh', status: 'pass', text: 'gh: logged in' },
