@@ -5,7 +5,8 @@ export type Task = components['schemas']['TaskList']['tasks'][number];
 type Job = Task['jobs'][number];
 
 /** A task's route key: its repository, issue, pull request and start time. */
-export const taskKey = (task: Task): string => `${task.repo} ${String(task.issue)} ${String(task.pr)} ${task.start}`;
+export const taskKey = (task: Pick<Task, 'repo' | 'issue' | 'pr' | 'start'>): string =>
+  `${task.repo} ${String(task.issue)} ${String(task.pr)} ${task.start}`;
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;

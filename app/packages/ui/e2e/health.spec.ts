@@ -150,7 +150,7 @@ test('the health view lists the failing checks first, meters each scope against 
   await expect(table(5).getByRole('row')).toHaveText([/^Check/, /^disk/, /^cswap/]);
   await expect(panel.getByText('1 check passed or gave advice')).toBeVisible();
   await expect(panel.getByRole('row', { name: /^gh/ })).toBeHidden();
-  await inBothSchemes(page, 'health');
+  await accessibleInBoth(page);
   await panel.getByText('1 check passed or gave advice').click();
   await expect(panel.getByRole('row', { name: /^gh/ })).toBeVisible();
 });

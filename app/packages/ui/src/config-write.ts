@@ -1,5 +1,5 @@
 import type { FeatureStates, Finding, JsonValue, SchemaNode, SettingsRead } from '@cedarloom/core';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import { use, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { CloneContext, cloneQuery, configKey } from './config-clone.ts';
@@ -40,7 +40,7 @@ export const useConfigSchema = (client: Api): { schema: SchemaNode | undefined; 
 // before updating cache.
 const postWrite = async (
   client: Api,
-  queries: ReturnType<typeof useQueryClient>,
+  queries: QueryClient,
   clone: string | undefined,
   { target, value }: { target: ConfigWriteTarget; value: JsonValue },
 ): Promise<WriteResult> => {
@@ -78,6 +78,25 @@ const postWrite = async (
     reportError(error);
     return { ok: false, message: refusalText(undefined) };
   }
+};
+
+/** Writes `changes` in turn and stops at the first that fails: how many were written, and which one was not. */
+export const writeBatch = async (
+  client: Api,
+  queries: QueryClient,
+  clone: string | undefined,
+  changes: readonly RecommendedChange[],
+): Promise<BatchResult> => {
+  const findings: Finding[] = [];
+  const step = async (index: number): Promise<BatchResult> => {
+    const change = changes[index];
+    if (change === undefined) return { applied: index, findings, failed: null };
+    const result = await postWrite(client, queries, clone, change);
+    if (!result.ok) return { applied: index, findings, failed: { key: change.key, message: result.message } };
+    findings.push(...result.findings);
+    return step(index + 1);
+  };
+  return step(0);
 };
 
 /**
@@ -119,16 +138,7 @@ export const useConfigWrite = (client: Api): ConfigWriter => {
       return Promise.resolve({ applied: 0, findings: [], failed: { key: '', message: refusalText(undefined) } });
     }
     return runExclusive(async () => {
-      const findings: Finding[] = [];
-      const step = async (index: number): Promise<BatchResult> => {
-        const change = changes[index];
-        if (change === undefined) return { applied: index, findings, failed: null };
-        const result = await postWrite(client, queries, clone, change);
-        if (!result.ok) return { applied: index, findings, failed: { key: change.key, message: result.message } };
-        findings.push(...result.findings);
-        return step(index + 1);
-      };
-      const outcome = await step(0);
+      const outcome = await writeBatch(client, queries, clone, changes);
       if (outcome.applied > 0 || outcome.failed !== null) await refresh();
       return outcome;
     });
