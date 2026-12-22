@@ -376,14 +376,15 @@ test('gitea edge cases: owner permission, @me author filter, stale change reques
 test('gitea and forgejo trigger events: a conflict by mergeable_state, else by a rested mergeable false; Forgejo runs by their own fields', () => {
   const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
   const json = (body: unknown): Reply => ({ status: 200, headers: {}, body: JSON.stringify(body) });
-  const pull = (number: number, fields: object) => ({ number, title: 't', html_url: 'u', mergeable: false, head: { sha: `h${number}` }, base: { ref: 'main' }, updated_at: ago(60), ...fields });
+  const pull = (number: number, fields: object) => ({ number, title: 't', html_url: 'u', mergeable: false, head: { sha: `h${number}` }, base: { ref: 'main', sha: 'b1' }, updated_at: ago(60), ...fields });
   const keys = (p: RepositoryProvider, event: 'pr.conflicted' | 'workflow.completed', filter = {}) => p.triggerEvents('acme/app', event, filter, '2026-01-01T00:00:00Z').map((m) => m.key);
   // 1 rested, 2 a draft, 3 just pushed, 4 untouched for 8 days, 5 mergeable, 6 on a base that just moved.
-  const pulls = [pull(1, {}), pull(2, { draft: true }), pull(3, { updated_at: ago(1) }), pull(4, { updated_at: ago(8 * 1440) }), pull(5, { mergeable: true }), pull(6, { base: { ref: 'dev' } })];
+  const pulls = [pull(1, {}), pull(2, { draft: true }), pull(3, { updated_at: ago(1) }), pull(4, { updated_at: ago(8 * 1440) }), pull(5, { mergeable: true }), pull(6, { base: { ref: 'dev', sha: 'd1' } })];
   const conflicted = (flavor: string, states: Record<number, string> = {}) => keys(makeProvider({
     'GET /repos/acme/app/pulls': json(pulls),
     ...Object.fromEntries(pulls.map((p) => [`GET /repos/acme/app/pulls/${p.number}`, json({ ...p, mergeable_state: states[p.number] })])),
-    'GET /repos/acme/app/commits': (path) => json([{ commit: { committer: { date: ago(path.includes('sha=dev&') ? 1 : 60) } } }]),
+    'GET /repos/acme/app/git/commits/b1': json({ commit: { committer: { date: ago(60) } } }),
+    'GET /repos/acme/app/git/commits/d1': json({ commit: { committer: { date: ago(1) } } }),
   }, flavor).on, 'pr.conflicted');
 
   assert.deepEqual(conflicted('gitea'), ['pr:1:h1']);

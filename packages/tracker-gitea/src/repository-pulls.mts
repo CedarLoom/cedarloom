@@ -81,24 +81,24 @@ export const giteaPulls = (api: GiteaApi, self: () => RepositoryProvider) => {
   // base rested TESTED_MS counts, as does one whose merge test failed, which the host tells apart from a conflict nowhere.
   // shortcut: the base rested by its tip's committer date, so a push of older commits counts as rested; read the push time once the
   // host gives one.
-  const conflicts = (repo: string, pr: GtPr, baseAt: (base: string) => string | undefined): boolean => {
+  const conflicts = (repo: string, pr: GtPr, baseAt: (sha: string) => string | undefined): boolean => {
     if (flavor === 'gitea') {
       const state = unlessNotFound(undefined, () => getPr(repo, pr.number).mergeable_state);
       if (state !== undefined) return state === 'dirty';
     }
-    if (!pr.base?.ref) return false;
+    if (!pr.base?.sha) return false;
     const idle = Date.now() - Date.parse(pr.updated_at);
     if (idle < TESTED_MS || (flavor === 'gitea' && idle >= GITEA_DELAYS_MS)) return false;
-    const at = baseAt(pr.base.ref);
+    const at = baseAt(pr.base.sha);
     return at !== undefined && Date.now() - Date.parse(at) >= TESTED_MS;
   };
   // The open pull requests, newest first: with checks, those of the PER_POLL newest updated; without, whether each that is no draft and
-  // not mergeable conflicts, on Gitea, which costs a request each, the PER_POLL newest updated of them.
+  // not mergeable conflicts: on Gitea, which costs a request each, the PER_POLL newest updated of them; a base tip is read once.
   const openItems = (repo: string, checks: boolean) => {
     const dates = new Map<string, string | undefined>();
-    const baseAt = (base: string) => {
-      if (!dates.has(base)) dates.set(base, unlessNotFound(undefined, () => get<GtCommit[]>(`/repos/${repoPath(repo)}/commits?sha=${encodeURIComponent(base)}&limit=1&stat=false&verification=false&files=false`).data[0]?.commit.committer?.date));
-      return dates.get(base);
+    const baseAt = (sha: string) => {
+      if (!dates.has(sha)) dates.set(sha, unlessNotFound(undefined, () => self().commitDate(repo, sha)));
+      return dates.get(sha);
     };
     let asked = 0;
     return all<GtPr>(`/repos/${repoPath(repo)}/pulls?state=open&sort=recentupdate`, 100).map((pr, i) => ({
