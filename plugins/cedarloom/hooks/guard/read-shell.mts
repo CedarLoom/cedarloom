@@ -16,7 +16,7 @@ type Doc = { delimiter: string; strip: boolean; quoted: boolean; body: string; f
 type Redirect = { op: string; to: string | null; doc?: Doc };
 // A simple command: args, its words; words, their texts without quotes, null where the shell fills one in; before: the statements that
 // surely ran before it.
-export type Statement = { args: Word[]; words: (string | null)[]; redirects: Redirect[]; before: Set<number> };
+type Statement = { args: Word[]; words: (string | null)[]; redirects: Redirect[]; before: Set<number> };
 // Where a variable is used; quoted: in double quotes, where the shell splits nothing.
 type Use = Ref & { from: number; to: number; quoted: boolean };
 // The commands in order; what each variable is set to, null where unread; where a variable is used; the programs a variable names; at how

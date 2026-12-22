@@ -13,6 +13,7 @@ import { logBodyEdit, logRemoval } from '../../core/removal-log.mts';
 import { type Edited, type Old, readEdits } from './body-edit.mts';
 import { actionOf, type ActionEntry, logActions } from './action-log.mts';
 import { OPERATIONS } from '../../providers/call.mts';
+import { PROVIDERS } from '../../providers/session/contract.mts';
 import { optionValues, ownerLabel, ownerLabels, ownersRead, readyLabel, riskLabelIn } from '../../core/guard-calls.mts';
 import { CALL_WRITE, CLI_EXT_APPROVE, CLI_FILES, CLI_MERGE, CLI_MODEL, CLI_PACKAGE, CLI_SETTINGS, CONFIG_EDIT, HOST_SWITCH, OWNER_FILE, FILLED, GIT_ALIAS, PLAN_UNREAD, LABEL, LABEL_UNREAD, NEXT, READY, RELAXED, RELEASE, REMOVAL, REMOVALS, BODY, type BodyEdit, collectingEdits, RUNNERS, SCRIPT_EXTENSIONS, SHELL_UNREAD, SPLIT, TOKEN, held, passingFor, program, shown } from '../../core/guard-names.mts';
 import { consented, dispatchAllowed, firstRefused, ghCategory, REPLY, runGh } from './github.mts';
@@ -102,11 +103,11 @@ const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', 
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/;
 // Programs, builtins and loop words that run no file or text they are given as shell commands: a here-document body fed to one is data,
 // and a line made of them only runs no body. node, python, perl, ruby, awk and sed run their own code, which the guard does not read; git does with
-// -c or --config-env, find with -exec, and a package runner runs a shell its words name.
+// -c or --config-env, find with -exec, and a package runner runs a shell its words name. A session provider's CLI takes texts for its workers.
 const SAFE = new Set(['cat', 'tee', 'gh', 'git', 'jq', 'node', 'python', 'python3', 'cd', 'mkdir', 'echo', 'printf', 'true', 'false', 'test', 'ls', 'rm', 'mv', 'cp', 'touch', 'chmod', 'head', 'tail', 'wc', 'grep', 'diff',
   'perl', 'awk', 'sed', 'sort', 'uniq', 'cut', 'tr', 'rg', 'cmp', 'curl', 'ln', 'stat', 'file', 'basename', 'dirname', 'realpath', 'readlink', 'pwd', 'mktemp', 'date', 'sleep', 'seq', 'shasum', '[', '[[', ':', 'for', 'done', 'fi', 'export', 'set', 'unset', 'wait', 'exit', 'break', 'continue', 'return', 'shift', 'local',
-  'sha256sum', 'base64', 'od', 'ps', 'which', 'type', 'tar', 'tsc', 'actionlint', 'orca', 'npx', 'pnpm', 'npm', 'uv', 'uvx',
-  'ruby', 'claude', 'find', 'uptime', 'pgrep', 'kill', 'ruff', 'typos']);
+  'sha256sum', 'base64', 'od', 'ps', 'which', 'type', 'tar', 'tsc', 'actionlint', 'npx', 'pnpm', 'npm', 'uv', 'uvx',
+  'ruby', 'claude', 'find', 'uptime', 'pgrep', 'kill', 'ruff', 'typos', ...PROVIDERS]);
 // A program by a path that names an installed one: below a bin folder named from the root, or a project's own packages or Python. Not one the
 // command itself may have put there: with a redirection, or a call before it that may write and names it, a folder above it, a bin folder or
 // what the shell fills in.
