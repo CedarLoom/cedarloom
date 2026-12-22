@@ -240,7 +240,7 @@ async function main(): Promise<number> {
     const before = changed.map(text);
     const r = spawnSync(found(name), [...args, ...changed], { env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: GATE_BEFORE_MS, killSignal: 'SIGKILL', windowsHide: true });
     const code = r.status ?? 1;
-    const timedOut = (r.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT';
+    const timedOut = !!r.error && 'code' in r.error && r.error.code === 'ETIMEDOUT';
     console.log(`${label}: ${changed.length} files, ${ended(r, timedOut ? GATE_BEFORE_MS : undefined)}`);
     // A formatter's writes are not committed yet: the gate checks them, the push would leave them out.
     const rewritten = changed.filter((f, i) => text(f) !== before[i]);
