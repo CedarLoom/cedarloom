@@ -15,6 +15,7 @@
 // layers.mts and their resolution in resolve.mts.
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { runCommand } from './command-line.mts';
 
 export { configHome, userFolder } from '@cedarloom/shared/state';
 export type { Facts } from './hook-output.mts';
@@ -27,31 +28,24 @@ export type { Grade, Grades, Reviewer } from './settings-roles.mts';
 
 // Compared as real paths, so the command line also runs through a symlinked folder.
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-// A static import compiles before any code here runs, so the modules load by import(), after the command line turned the compile cache on.
-// None of them may import this file: it would wait for them, and they for it.
-const command = isMain();
-if (command) await import('@cedarloom/shared/compile-cache').catch(() => {});
-export const { Refused } = await import('./values.mts');
-export const { plainFile, projectFolder } = await import('./files.mts');
-export const { gitEnv, originRepo, runGit, USAGE_REPO, usageRepo } = await import('./origin.mts');
-export const { resolveConfig, resolveProviders } = await import('./resolve.mts');
-export const { hookSettings, removalOkFor } = await import('./hook-settings.mts');
-export const { configFacts, modelLine } = await import('./hook-output.mts');
-export const { configSchema } = await import('./config-schema.mts');
-export const { commandLabel, pickReviewer, rowsOn, SANDBOXED_REVIEW } = await import('./role-picks.mts');
-export const { buildFor, candidatesAt, described, GRADES, modelFloors, modelOnAgent, withEffort } = await import('./settings-roles.mts');
-export const { defaultModel, listedModels } = await import('./settings-models.mts');
-export const { inScope, levelAt, levelFor } = await import('./settings-actions.mts');
-export const { FEATURES, LABELS, overrideLabel, ownerOnlyLabel, ownerPath, ownerSetting, readyClass, riskLabel } = await import('./settings-guard.mts');
-export const { accountsMap } = await import('./settings-accounts.mts');
-export const { sandboxSessionWhy } = await import('./settings-session.mts');
-export const { SUITE_NAME } = await import('./settings-monitor.mts');
-export const { isNotifyCommand, isNotifyProviders, secretUrl } = await import('./settings-alerts.mts');
-export const { containerLine } = await import('./settings-flow.mts');
-export const { organizationRules } = await import('./settings-rules.mts');
-export const { LOGIN } = await import('./settings-watch.mts');
-/** The loader's command line, over this process's arguments. */
-export function runCommand() {
-  void import('./command-line.mts').then((line) => line.runCommand());
-}
-if (command) runCommand();
+export { runCommand };
+export { Refused } from './values.mts';
+export { plainFile, projectFolder } from './files.mts';
+export { gitEnv, originRepo, runGit, USAGE_REPO, usageRepo } from './origin.mts';
+export { resolveConfig, resolveProviders } from './resolve.mts';
+export { hookSettings, removalOkFor } from './hook-settings.mts';
+export { configFacts, modelLine } from './hook-output.mts';
+export { configSchema } from './config-schema.mts';
+export { commandLabel, pickReviewer, rowsOn, SANDBOXED_REVIEW } from './role-picks.mts';
+export { buildFor, candidatesAt, described, GRADES, modelFloors, modelOnAgent, withEffort } from './settings-roles.mts';
+export { defaultModel, listedModels } from './settings-models.mts';
+export { inScope, levelAt, levelFor } from './settings-actions.mts';
+export { FEATURES, LABELS, overrideLabel, ownerOnlyLabel, ownerPath, ownerSetting, readyClass, riskLabel } from './settings-guard.mts';
+export { accountsMap } from './settings-accounts.mts';
+export { sandboxSessionWhy } from './settings-session.mts';
+export { SUITE_NAME } from './settings-monitor.mts';
+export { isNotifyCommand, isNotifyProviders, secretUrl } from './settings-alerts.mts';
+export { containerLine } from './settings-flow.mts';
+export { organizationRules } from './settings-rules.mts';
+export { LOGIN } from './settings-watch.mts';
+if (isMain()) runCommand();

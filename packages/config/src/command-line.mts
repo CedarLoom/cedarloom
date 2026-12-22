@@ -1,4 +1,4 @@
-// The command line of config.mts, whose head names its arguments: config.mts loads this file once the compile cache is on.
+// The command line of config.mts, whose head names its arguments.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
