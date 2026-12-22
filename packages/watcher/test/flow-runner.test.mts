@@ -225,14 +225,14 @@ test('flow runner instruction file recorded: a step\'s instruction file is read 
   drop(runId);
 });
 
-// A fake srt 0.0.83 package with its seccomp helpers, fakes of its Linux tools, and owncmd, a command that prints the GitHub token it
+// A fake srt 0.0.84 package with its seccomp helpers, fakes of its Linux tools, and owncmd, a command that prints the GitHub token it
 // sees (or none) to the file its first argument names, writes touched in its folder when its second is write, and exits 3: the PATH
 // folders, and the log of the network settings srt got.
 function commandTools(folder) {
   const pkg = join(folder, 'node_modules', '@anthropic-ai', 'sandbox-runtime'), bin = join(folder, 'bin'), log = join(folder, 'srt.log');
   mkdirSync(join(pkg, 'dist'), { recursive: true });
   writeFileSync(join(pkg, 'package.json'), '{"name":"@anthropic-ai/sandbox-runtime","type":"module"}\n');
-  writeFileSync(join(pkg, 'dist', 'cli.js'), `import { spawnSync } from 'node:child_process';\nimport { appendFileSync, readFileSync } from 'node:fs';\nif (process.argv[2] === '--version') { console.log('0.0.83'); process.exit(0); }\nconst at = process.argv.indexOf('--');\nappendFileSync(${JSON.stringify(log)}, JSON.stringify(JSON.parse(readFileSync(process.argv[at - 1], 'utf8')).network) + '\\n');\nprocess.exit(spawnSync(process.argv[at + 1], process.argv.slice(at + 2), { stdio: 'inherit' }).status ?? 1);\n`, { mode: 0o755 });
+  writeFileSync(join(pkg, 'dist', 'cli.js'), `import { spawnSync } from 'node:child_process';\nimport { appendFileSync, readFileSync } from 'node:fs';\nif (process.argv[2] === '--version') { console.log('0.0.84'); process.exit(0); }\nconst at = process.argv.indexOf('--');\nappendFileSync(${JSON.stringify(log)}, JSON.stringify(JSON.parse(readFileSync(process.argv[at - 1], 'utf8')).network) + '\\n');\nprocess.exit(spawnSync(process.argv[at + 1], process.argv.slice(at + 2), { stdio: 'inherit' }).status ?? 1);\n`, { mode: 0o755 });
   for (const arch of ['x64', 'arm64']) {
     mkdirSync(join(pkg, 'vendor', 'seccomp', arch), { recursive: true });
     writeFileSync(join(pkg, 'vendor', 'seccomp', arch, 'apply-seccomp'), '#!/bin/sh\n', { mode: 0o755 });

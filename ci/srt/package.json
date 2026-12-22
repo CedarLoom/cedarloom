@@ -3,6 +3,6 @@
   "private": true,
   "description": "srt for the srt-linux job, pinned by the lockfile.",
   "dependencies": {
-    "@anthropic-ai/sandbox-runtime": "0.0.83"
+    "@anthropic-ai/sandbox-runtime": "0.0.84"
   }
 }

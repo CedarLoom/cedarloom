@@ -1,5 +1,5 @@
 // The open network of an srt job (srt.mts): a pass-through HTTP proxy on the host, which srt points the worker at (httpProxyPort), as
-// srt 0.0.83 has no open mode of its own; CedarLoom/cedarloom#1618 drops it once srt has one. It forwards CONNECT tunnels, HTTPS
+// srt 0.0.84 has no open network: its default "allow" keeps the network closed. It forwards CONNECT tunnels, HTTPS
 // and any other TCP, to any public host on any port, and answers every other request 501: plain HTTP is not forwarded. It resolves
 // each host on the host, refuses one with any address that is not public or lies on a network of this host's own, then connects to
 // the addresses it checked, in turn. It binds 127.0.0.1 alone and logs nothing of the traffic. The job's runner (plain.mts run)
