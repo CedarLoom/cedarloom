@@ -44,9 +44,8 @@ import { gitProgram, program } from '../../../core/git.mts';
 import { agent as providerOf, AGENTS, type Agent } from '../../../providers/agent/contract.mts';
 import { RISKS, type Gate, type PointStep, type Risk } from '../../../core/flow.mts';
 import { appendTo, fileList, gitOut, keptOut, runStep, writePoint, type StepVerdict } from '../../../core/point-step.mts';
-import { readAccounts } from '../../../providers/accounts/run.mts';
+import { openRoutes, readAccounts } from '../../../core/provider-reads.mts';
 import { accountsMap, commandLabel, defaultModel, described, gitEnv, GRADES, listedModels, pickReviewer, Refused, resolveConfig, rowsOn, SANDBOXED_REVIEW, type Reviewer, withEffort } from '../../../core/config.mts';
-import { openRoutes } from '../../../providers/model/run.mts';
 import { help } from '../../../core/help.mts';
 import { REVIEWER, ruleHashOf, total, verdictOf, VERDICTS, type Findings } from '../../../core/verdict.mts';
 

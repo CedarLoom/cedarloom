@@ -3,10 +3,9 @@
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseQuestion, type Question } from '../../core/question.mts';
-import { checkFiled } from '../../core/journal.mts';
 import { originMatch } from '../../core/registry.mts';
 import { VERDICTS } from '../../core/verdict.mts';
-import { GATE_LOG, GATE_RUN, POINT_FILES } from '../../core/point-step.mts';
+import { checkFiled, GATE_LOG, GATE_RUN, POINT_FILES } from '../../core/run-files.mts';
 import { sameRepo } from '../../shared/repository.mts';
 
 // rerun: why a red fix's build worker found no cause in the code, asking the watcher to rerun the failed runs; drafts: the watcher's weekly

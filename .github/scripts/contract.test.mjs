@@ -196,6 +196,12 @@ const DOCUMENTS = [
   ['triggers-remove', () => ['triggers', 'remove', 'nightly', '--scope', 'user', '--json']],
 ];
 
+// The app's tests and its fake CLI read their settings from this copy of the schema.
+test("contract: the app's config-schema.json fixture is what config schema --json prints", () => {
+  const fixture = new URL('../../app/packages/use-cases/src/fixtures/config-schema.json', import.meta.url);
+  assert.deepEqual(JSON.parse(readFileSync(fixture, 'utf8')), JSON.parse(cli('config', 'schema', '--json').stdout));
+});
+
 test('contract: every schema in cli/contract/ has a document checked here', () => {
   const schemas = readdirSync(CONTRACT).filter((f) => f.endsWith('.schema.json')).map((f) => f.slice(0, -'.schema.json'.length));
   assert.deepEqual(new Set(DOCUMENTS.map(([name]) => name)), new Set(schemas));

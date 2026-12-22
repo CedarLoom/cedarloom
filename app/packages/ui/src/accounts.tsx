@@ -104,7 +104,7 @@ const Meter = ({
   );
 };
 
-/** A quota bucket an account's models share: its group, or the model where the reader names none (such as cswap's Fable). */
+/** A quota bucket an account's models share: its group, or the model where the reader names none (such as the accounts provider's Fable). */
 interface Bucket {
   name: string;
   models: string[];

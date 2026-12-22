@@ -3,7 +3,8 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
-import { pickAccount, type PickedAccount } from '../providers/accounts/contract.mts';
+import type { PickedAccount } from '../providers/accounts/contract.mts';
+import { pickAccount } from '../providers/accounts/registry.mts';
 import { agent, runs, type Agent } from '../providers/agent/contract.mts';
 import { CONTAINER_SANDBOXES } from '../providers/sandbox/contract.mts';
 import { isExtensionProvider } from '../extensions/manifest.mts';
@@ -19,13 +20,13 @@ import { capacity, measure, readings as hostReadings, reserved, type Measured } 
 import { escaped } from '../core/policy.mts';
 import { type Level } from '../shared/log.mts';
 import { accountsMap, described, hookSettings, rowsOn, sandboxSessionWhy, type Grade } from '../core/config.mts';
-import { openRoutes } from '../providers/model/run.mts';
+import { openRoutes } from '../core/provider-reads.mts';
 import { areasOf, limitsOf, priorityOf, sessionOf, scopeRoom, sourceOf, startInOrder, type Scope } from '../shared/order.mts';
 import { inAreas } from './ready.mts';
 import { applied, capOf, keysOf, overrides, parse as parseCaps, type Cap, type Caps } from './caps.mts';
 import { capsOf, NAMES, onOf, stallOf, type Metric, type Metrics } from '../shared/metrics.mts';
 import { modelMismatch, read as readTasks, tokensOf, within, type Calls, type Event, type Interval, type Outcome, type Reason, type Tokens, type WaitCause } from './tasks.mts';
-import { benchLines, MARGIN, withinMargin } from '../bench/lines.mts';
+import { benchLines, MARGIN, withinMargin } from './bench-lines.mts';
 import { CAPPED, hasLabel } from './watch.mts';
 import { type Ended, runEnded, runStarted, stepEnded, takeMoved } from './run-journal.mts';
 import type { WorkerFailure } from '../core/journal.mts';
