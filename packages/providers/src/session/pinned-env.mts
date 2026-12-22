@@ -65,7 +65,7 @@ export type Pins = {
   envFile: string;
   /** Whether the worker reads the caller's user settings: not in a sandbox, nor on an account, which has its profile's. */
   user?: boolean;
-  /** False where the worktree's local settings are the worker's own (Orca). */
+  /** False where the worktree's local settings are the worker's own. */
   local?: boolean;
   /** Set where a terminal or an account's profile sets variables too: no account variable is emptied unless a project file sets it. */
   elsewhere?: boolean;

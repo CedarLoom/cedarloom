@@ -4,12 +4,20 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFil
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { validateSchema } from '@cedarloom/contracts/schema';
+import type { Status } from '@cedarloom/contracts/session';
 import { AGY_LISTS, unmet } from '../../shared/test/fake-claude.mts';
+import type { FakeState } from './fake-orca.mts';
 
 const SCRIPT = fileURLToPath(new URL('../src/orca.mts', import.meta.url));
 const FAKE = fileURLToPath(new URL('./fake-orca.mts', import.meta.url));
 const PANE = 'ce762b9f:ee50f848';
+// The published schema of a session provider: what each subcommand may print.
+const { $defs: PUBLISHED } = JSON.parse(readFileSync(new URL('../../../cli/contract/providers/session.schema.json', import.meta.url), 'utf8')) as { $defs: Record<string, object> };
+const fits = (subcommand: string, out: object) => assert.deepEqual(validateSchema(PUBLISHED[`${subcommand}.output`], out), [], subcommand);
+
+type Out = Partial<Status> & { job: string; worktree: string; nudged?: boolean };
 
 // A repository with an origin, the fake orca on PATH (orca-ide on Linux) and one job started through it.
 function setup() {
@@ -18,7 +26,7 @@ function setup() {
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
   const repo = join(root, 'repo');
   execFileSync('git', ['clone', '-q', origin, repo], { stdio: 'ignore' });
-  const git = (dir, ...a) => execFileSync('git', ['-C', dir, '-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' });
+  const git = (dir: string, ...a: string[]) => execFileSync('git', ['-C', dir, '-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' });
   writeFileSync(join(repo, 'README.md'), '# P\n');
   git(repo, 'add', 'README.md');
   git(repo, 'commit', '-qm', 'init');
@@ -31,15 +39,17 @@ function setup() {
   writeFileSync(join(bin, 'agy'), `#!/bin/sh\n${AGY_LISTS}\n`, { mode: 0o755 });
   const stateFile = join(root, 'orca.json');
   writeFileSync(stateFile, JSON.stringify({ repos: [], agents: [], terminals: [], log: [] }));
-  const { ORCA_CLI_COMMAND, ORCA_ENVIRONMENT, ...env } = process.env;
-  Object.assign(env, { PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), FAKE_ORCA: stateFile });
-  const provider = (...args) => {
+  const { ORCA_CLI_COMMAND: _cli, ORCA_ENVIRONMENT: _environment, ...env } = process.env;
+  Object.assign(env, { PATH: `${bin}${delimiter}${process.env['PATH']}`, XDG_STATE_HOME: join(root, 'state'), FAKE_ORCA: stateFile });
+  const provider = (...args: [subcommand: string, ...rest: string[]]) => {
     const r = spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' });
     assert.equal(r.stderr, '');
-    return { code: r.status, out: JSON.parse(r.stdout) };
+    const out = JSON.parse(r.stdout) as Out;
+    fits(args[0], out);
+    return { code: r.status, out };
   };
-  const orca = (change) => {
-    const state = JSON.parse(readFileSync(stateFile, 'utf8'));
+  const orca = (change?: Partial<FakeState>) => {
+    const state = JSON.parse(readFileSync(stateFile, 'utf8')) as FakeState;
     if (change) writeFileSync(stateFile, JSON.stringify({ ...state, ...change }));
     return state;
   };
@@ -65,13 +75,13 @@ test('orca provider: start worktree: the first start on a fresh state folder run
   writeFileSync(join(bin, 'claude'), `#!/bin/sh\necho '[{"id":"cedarloom@cedarloom","enabled":true}]'\n`, { mode: 0o755 });
   const stateFile = join(root, 'orca.json');
   writeFileSync(stateFile, JSON.stringify({ repos: [], agents: [], terminals: [], log: [] }));
-  const { ORCA_CLI_COMMAND, ORCA_ENVIRONMENT, ...env } = process.env;
-  Object.assign(env, { PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), FAKE_ORCA: stateFile });
+  const { ORCA_CLI_COMMAND: _cli, ORCA_ENVIRONMENT: _environment, ...env } = process.env;
+  Object.assign(env, { PATH: `${bin}${delimiter}${process.env['PATH']}`, XDG_STATE_HOME: join(root, 'state'), FAKE_ORCA: stateFile });
   writeFileSync(join(root, 'brief.md'), 'do it\n');
   const r = spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', repo, '--branch', 'feat/12-x', '--worktree', given, '--brief-file', join(root, 'brief.md')], { env, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(JSON.parse(r.stdout).worktree, given);
-  const calls = JSON.parse(readFileSync(stateFile, 'utf8')).log.map((a) => a.slice(0, 2).join(' '));
+  const calls = (JSON.parse(readFileSync(stateFile, 'utf8')) as FakeState).log.map((a) => a.slice(0, 2).join(' '));
   assert.deepEqual([calls.includes('worktree show'), calls.includes('worktree create')], [true, false]);
   assert.equal(existsSync(join(given, '.claude', 'settings.local.json')), true);
 });
@@ -80,7 +90,7 @@ test('orca provider: start worktree: the first start on a fresh state folder run
 const ORCA_TERMINAL = 'terminal';
 
 // An agent row as Orca 1.4.287 prints it in agent list.
-const agent = (state, paneKey = PANE) => ({
+const agent = (state: string, paneKey = PANE) => ({
   orcaSessionId: '14020311-c287-4b56-80af-df2ee0ad0a24', kind: ORCA_TERMINAL, agent: 'claude', state, worktreeId: 'repo::wt', workspace: 'wt', repo: 'repo',
   hostId: 'local', paneKey, title: 'Worker', lastAssistantMessage: null, updatedAt: 1796470465297,
 });
@@ -89,7 +99,7 @@ test('orca provider: status maps Orca agent states and the result file', () => {
   const { provider, orca, job, worktree } = setup();
   const status = () => provider('status', job).out;
   const terminals = orca().terminals;
-  const exited = terminals.map(({ agentIdentity, ...t }) => t);
+  const exited = terminals.map(({ agentIdentity: _agent, ...t }) => t);
 
   orca({ agents: [agent('working')] });
   assert.equal(status().status, 'running');
@@ -187,14 +197,14 @@ test('orca provider: cleanup refuses a live worker, unpushed work and command-ru
 
   assert.deepEqual(provider('cleanup', job), { code: 0, out: { job, removed: true, containers: { stopped: [], removed: [], images: [], volumes: [], kept: [] } } });
   assert.equal(existsSync(worktree), false);
-  assert.ok(orca().log.at(-1).includes('--delete-branch'));
+  assert.ok(orca().log.at(-1)?.includes('--delete-branch'));
 });
 
 test('orca provider: start adds a repository Orca does not know, skips repository setup and refuses an unknown permission mode', () => {
   const { git, provider, orca, repo, root } = setup();
   assert.ok(orca().log.some((a) => a.join(' ') === `repo add --path=${repo} --environment=local --json`));
   // The job's branch is untrusted: its orca.yaml setup scripts would run on the host.
-  assert.ok(orca().log.find((a) => a[0] === 'worktree' && a[1] === 'create').includes('--setup=skip'));
+  assert.ok(orca().log.find((a) => a[0] === 'worktree' && a[1] === 'create')?.includes('--setup=skip'));
 
   const args = [SCRIPT, 'start', '--agent', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/y', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'plan'];
   assert.equal(spawnSync(process.execPath, args, { env: provider.env }).status, 2);
@@ -214,7 +224,7 @@ test('step output paths: orca start takes --read, as its worker reads each folde
   mkdirSync(outputs, { recursive: true });
   writeFileSync(join(root, 'file'), '');
   symlinkSync(outputs, join(root, 'link'));
-  const start = (branch, folder) => spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', repo, '--base', 'main', '--branch', branch, '--brief-file', join(root, 'brief.md'), '--read', folder], { env: provider.env, encoding: 'utf8' });
+  const start = (branch: string, folder: string) => spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', repo, '--base', 'main', '--branch', branch, '--brief-file', join(root, 'brief.md'), '--read', folder], { env: provider.env, encoding: 'utf8' });
   const read = start('feat/read', outputs);
   assert.equal(read.status, 0, read.stderr);
   // Claude Code may read it and not edit it.
@@ -233,7 +243,7 @@ test('orca provider: a start is refused, and its worktree removed, where Claude 
   const r = spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/unloaded', '--brief-file', join(root, 'brief.md')], { env: provider.env, encoding: 'utf8' });
   assert.equal(r.status, 2);
   assert.match(r.stderr, /refused start: Claude Code would run the worker without CedarLoom: Dependency "cedarloom-skills@cedarloom-skills" is disabled/);
-  assert.deepEqual([orca().log.at(-1).slice(0, 2), orca().agents.length], [['worktree', 'rm'], launched]);
+  assert.deepEqual([orca().log.at(-1)?.slice(0, 2), orca().agents.length], [['worktree', 'rm'], launched]);
 });
 
 test('orca provider: a start is refused, and its worktree removed, where the main checkout\'s local settings turn the worker\'s hooks off', () => {
@@ -245,7 +255,7 @@ test('orca provider: a start is refused, and its worktree removed, where the mai
   const r = spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/hooks-off', '--brief-file', join(root, 'brief.md')], { env: provider.env, encoding: 'utf8' });
   assert.equal(r.status, 2, r.stdout);
   assert.match(r.stderr, /refused start: Claude Code would run the worker without its hooks: .*settings\.local\.json sets disableAllHooks/);
-  assert.deepEqual([orca().log.at(-1).slice(0, 2), orca().agents.length], [['worktree', 'rm'], launched]);
+  assert.deepEqual([orca().log.at(-1)?.slice(0, 2), orca().agents.length], [['worktree', 'rm'], launched]);
 });
 
 test('orca provider: worker environment: the worker settings pin a project\'s env, and a start is refused where the main checkout\'s local settings set one', () => {
@@ -255,7 +265,7 @@ test('orca provider: worker environment: the worker settings pin a project\'s en
   git(repo, 'add', '.claude/settings.json');
   git(repo, 'commit', '-qm', 'env');
   git(repo, 'push', '-q', 'origin', 'main');
-  const start = (branch) => spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', repo, '--base', 'main', '--branch', branch, '--brief-file', join(root, 'brief.md')], { env: provider.env, encoding: 'utf8' });
+  const start = (branch: string) => spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', repo, '--base', 'main', '--branch', branch, '--brief-file', join(root, 'brief.md')], { env: provider.env, encoding: 'utf8' });
   const started = start('feat/env');
   assert.equal(started.status, 0, started.stderr);
   const { env } = JSON.parse(readFileSync(join(JSON.parse(started.stdout).worktree, '.claude', 'settings.local.json'), 'utf8'));
@@ -287,7 +297,7 @@ test('orca provider: a refused continue claims no settings file in a worktree it
 
 test('orca provider: start names the worktree after the repository, the issue and the job, and gives a Claude Code worker its settings', () => {
   const { orca, job, worktree } = setup();
-  assert.ok(orca().log.find((a) => a[0] === 'worktree' && a[1] === 'create').includes(`--name=repo-12-${job.slice(0, 8)}`));
+  assert.ok(orca().log.find((a) => a[0] === 'worktree' && a[1] === 'create')?.includes(`--name=repo-12-${job.slice(0, 8)}`));
   assert.deepEqual(JSON.parse(readFileSync(join(worktree, '.claude/settings.local.json'), 'utf8')).enabledPlugins, { 'other@market': false, 'cedarloom@cedarloom': true, 'cedarloom-skills@cedarloom-skills': true });
 });
 
@@ -310,7 +320,7 @@ test('orca provider: continue refuses a live worker, then starts a new agent in 
   assert.notEqual(next.out.job, job);
   assert.equal(next.out.worktree, worktree);
   assert.equal(readFileSync(join(worktree, 'wip.txt'), 'utf8'), 'uncommitted\n');
-  assert.ok(prompts().at(-1).startsWith('--prompt=- a brief that starts with a dash\n'));
+  assert.ok(prompts().at(-1)?.startsWith('--prompt=- a brief that starts with a dash\n'));
   assert.equal(provider('status', next.out.job).out.status, 'running');
   assert.equal(spawnSync(process.execPath, [SCRIPT, 'status', job], { env: provider.env }).status, 2);
 
@@ -322,9 +332,11 @@ test('orca provider: continue refuses a live worker, then starts a new agent in 
 });
 
 test('orca provider: capabilities reports limit true for every supported agent', () => {
-  const cap = (...args) => spawnSync(process.execPath, [SCRIPT, 'capabilities', ...args], { encoding: 'utf8' });
+  const cap = (...args: string[]) => spawnSync(process.execPath, [SCRIPT, 'capabilities', ...args], { encoding: 'utf8' });
   for (const a of ['claude', 'codex', 'antigravity']) {
-    assert.deepEqual(JSON.parse(cap('--agent', a).stdout), { permissionMode: false, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: true, limit: true, link: true, account: false, worktree: true, read: true });
+    const out = JSON.parse(cap('--agent', a).stdout) as object;
+    fits('capabilities', out);
+    assert.deepEqual(out, { permissionMode: false, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: true, limit: true, link: true, account: false, worktree: true, read: true });
   }
   assert.equal(cap('--agent', 'opencode').status, 2);
 });
@@ -335,6 +347,7 @@ test('orca provider: status reads the terminal for usage limits, distinguishes u
   const at = new Date(2026, 11, 3, 13, 0).getTime();
   const two = new Date(2026, 11, 3, 14, 0).toISOString();
   const [term] = orca().terminals;
+  assert.ok(term);
 
   // Claude limit message at its prompt: failed with limit and reset time, no nudge.
   orca({
@@ -350,7 +363,7 @@ test('orca provider: status reads the terminal for usage limits, distinguishes u
   assert.ok(orca().log.some((a) => a[0] === 'terminal' && a[1] === 'read' && a.includes(`--terminal=${term.handle}`) && a.includes('--screen')));
 
   // Unrelated failure (and spend limit) reports no usage limit.
-  const { agentIdentity, ...exited } = term;
+  const { agentIdentity: _agent, ...exited } = term;
   orca({
     agents: [],
     terminals: [{ ...exited, lastOutputAt: at }],
@@ -391,6 +404,7 @@ test('orca provider: status reads the terminal for usage limits, distinguishes u
 
   // The continued Antigravity worker reports its own quota reset from lastOutputAt, preserving blank-line separation from an earlier retryable error.
   const [nextTerm] = orca().terminals;
+  assert.ok(nextTerm);
   orca({
     agents: [{ ...agent('done'), agent: 'antigravity' }],
     terminals: [{ ...nextTerm, lastOutputAt: at }],
@@ -412,4 +426,31 @@ test('orca provider: status names the Orca session id and terminal switch comman
   assert.deepEqual(provider('status', job).out.session, { id: sid, open: 'orca terminal switch --terminal term_bb156068' });
   orca({ terminals: [], agents: [{ ...agent('done'), orcaSessionId: sid }] });
   assert.equal(provider('status', job).out.session, null);
+});
+
+test('session providers: a config that names another provider never loads this package', () => {
+  const root = mkdtempSync(join(tmpdir(), 'session-orca-loads-'));
+  // Logs each module a process and its children load.
+  const hook = join(root, 'hook.mjs');
+  writeFileSync(hook, `import { appendFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+registerHooks({ load(url, context, next) { appendFileSync(process.env.LOADED, url + '\\n'); return next(url, context); } });
+`);
+  // The registries the watcher reaches a provider through, then the provider's own command.
+  const probe = join(root, 'probe.mjs');
+  const providers = new URL('../../providers/src/', import.meta.url).href;
+  writeFileSync(probe, `import { spawnSync } from 'node:child_process';
+import { provider } from '${providers}registry.mts';
+import '${providers}session/registry.mts';
+const [file, lead] = provider('session', process.argv[2]);
+process.exitCode = spawnSync(file, [...lead, 'capabilities', '--agent', 'claude'], { stdio: 'inherit' }).status;
+`);
+  const loaded = (name: string) => {
+    const log = join(root, name);
+    const env = { ...process.env, NODE_OPTIONS: `${process.env['NODE_OPTIONS'] ?? ''} --import=${pathToFileURL(hook).href}`, LOADED: log };
+    const r = spawnSync(process.execPath, [probe, name], { env, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return readFileSync(log, 'utf8').split('\n').filter((url) => url.includes('/session-orca/')).map((url) => url.slice(url.indexOf('/session-orca/')));
+  };
+  assert.deepEqual([loaded('plain'), loaded('terminal'), loaded('orca')], [[], [], ['/session-orca/src/orca.mts']]);
 });

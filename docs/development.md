@@ -75,7 +75,7 @@ The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a t
 - holds a path that leaves its plugin folder, or `packages/` for a package (a `../` path resolved from the file's folder, `${CLAUDE_PLUGIN_ROOT}/..`); tests and `packages/shared/src/plugin-folder.mts`, which finds the plugin's folder, may,
 - imports a package that is neither a `node:` module, `claude-code` nor a dependency of the root `package.json`, which the build bundles,
 - has a hook matcher in `hooks/*.json` whose `^<prefix>:` is not the plugin's name in `.claude-plugin/plugin.json`,
-- breaks rule `orca-only-orchestration`: the name `orca` as a word or inside an identifier (cases: `plugin-boundary.test.mjs`) fails outside the orchestration parts (`packages/session-orca`, `packages/watcher`, the session providers and their contract, the owner-only path list, the Codex agent provider `packages/hosts/src/agent/codex.mts`, the tests, `skills/assistant/` and `instructions/worker.md`); the workflow, repository, rules and monitor features work without Orca.
+- breaks rule `orca-only-orchestration`: the name `orca` as a word or inside an identifier (cases: `plugin-boundary.test.mjs`) fails outside the orchestration parts (`packages/session-orca`, `packages/watcher`, the session providers' name tables `packages/contracts/src/session.mts` and `packages/providers/src/session/run.mts`, the detection of a session Orca started `packages/providers/src/session/dispatched.mts`, the owner-only path list, the Codex agent provider `packages/hosts/src/agent/codex.mts`, the tests, `skills/assistant/` and `instructions/worker.md`); the workflow, repository, rules and monitor features work without Orca.
 
 ### Packages
 

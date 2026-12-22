@@ -74,6 +74,10 @@ test('Orca is found outside the orchestration parts of a plugin, and passes in t
   assert.deepEqual(orca('plugins/cedarloom/hooks/a.mjs', 'const trip = majorca_trip; // Majorca'), []);
   assert.deepEqual(names('a.md', 'Runs in Orca.'), ['orca-only-orchestration']);
   assert.deepEqual(orca('packages/session-orca/src/orca.mts', 'const cli = process.env.ORCA_CLI_COMMAND;'), []);
+  // The name table and the detection of a session Orca started may name it, no other session file.
+  assert.deepEqual(orca('packages/providers/src/session/run.mts', 'const PACKAGED = { orca: 1 };'), []);
+  assert.deepEqual(orca('packages/providers/src/session/dispatched.mts', 'const handle = env.ORCA_TERMINAL_HANDLE;'), []);
+  assert.deepEqual(orca('packages/providers/src/session/registry.mts', "import '@cedarloom/session-orca/orca';"), ['orca-only-orchestration']);
   assert.deepEqual(orca('packages/hosts/src/agent/codex.mts', '// Orca starts Codex.'), []);
   assert.deepEqual(orca('packages/session-orca/test/fake-orca.mts', 'const cli = process.env.ORCA_CLI_COMMAND;'), []);
 });

@@ -4,7 +4,7 @@ Runs CedarLoom's workers in [Orca](https://github.com/stablyai/orca). Each worke
 
 ## Install
 
-The provider ships in the `cedarloom` plugin, as one command that Node.js runs as it is. Choose it by setting the user config's `session` to `"orca"` ([other providers](session.md#other-providers)). Nothing else installs.
+The provider ships in the `cedarloom` plugin as a package of its own, [`packages/session-orca`](../../packages/session-orca): one command that Node.js runs as it is, and that loads only where the config or a job's record names it. Choose it by setting the user config's `session` to `"orca"` ([other providers](session.md#other-providers)). Nothing else installs.
 
 ## What Orca must provide
 
@@ -90,5 +90,5 @@ Orca's agent launch takes no `--settings`. So for a Claude Code worker, `start` 
 
 ## Development
 
-- The provider keeps the result-file handling, git calls, worker settings, continued brief and cleanup refusals of [the plain provider](session.md#the-plain-provider).
-- The tests run it against a fake `orca` on PATH ([`packages/session-orca/test/fake-orca.mts`](../../packages/session-orca/test/fake-orca.mts)), never a real Orca. When Orca's output shape changes, update the fake from a real reply and name the Orca version in its first line.
+- The provider keeps the result-file handling, git calls, worker settings, continued brief and cleanup refusals of [the plain provider](session.md#the-plain-provider): it imports them from `packages/providers`. No other package imports `packages/session-orca`.
+- The tests run it against a fake `orca` on PATH ([`packages/session-orca/test/fake-orca.mts`](../../packages/session-orca/test/fake-orca.mts)), never a real Orca, and hold the answers against the published schema, `cli/contract/providers/session.schema.json`, which has no field for the built-in providers' own `cleanup --dry-run` and `--salvage`. When Orca's output shape changes, update the fake from a real reply and name the Orca version in its first line.

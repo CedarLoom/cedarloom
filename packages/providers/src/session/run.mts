@@ -10,13 +10,14 @@ import { PROVIDERS } from '@cedarloom/contracts/session';
 const SELF = fileURLToPath(import.meta.url);
 // Runs an extension's provider: it verifies the extension, scrubs its environment, limits it and checks its answers.
 const BRIDGE = fileURLToPath(new URL('../../../extensions/src/session.mts', import.meta.url));
-// The Orca provider, a child process as well: this package never imports its package.
-const ORCA = fileURLToPath(new URL('../../../session-orca/src/orca.mts', import.meta.url));
+// The built-in providers outside this package, each the script of a package of its own, which no other package imports: its code loads
+// only where the config or a job's record names it.
+const PACKAGED: Record<string, string> = { orca: '../../../session-orca/src/orca.mts' };
 
 // The program and its leading arguments: a name of PROVIDERS runs its provider here; an extension provider (<id>/<provider>)
 // runs through this script, which starts packages/extensions/src/session.mts as a child process: this layer never imports the extensions layer.
 export function command(provider: string): [string, string[]] {
-  if (PROVIDERS.includes(provider)) return [process.execPath, [provider === 'orca' ? ORCA : fileURLToPath(new URL(`${provider}.mts`, import.meta.url))]];
+  if (PROVIDERS.includes(provider)) return [process.execPath, [fileURLToPath(new URL(PACKAGED[provider] ?? `${provider}.mts`, import.meta.url))]];
   if (parseExtensionProvider(provider)) return [process.execPath, [SELF, provider]];
   throw new Error(`the session provider ${escaped(provider)} is none of ${PROVIDERS.join(', ')} and no <extension id>/<provider>`);
 }

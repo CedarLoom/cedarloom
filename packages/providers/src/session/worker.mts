@@ -1,6 +1,6 @@
 // What a session provider needs to set up a worker, whichever tool hosts it: the environment and the git its programs run with, its
-// state folder, its Claude Code settings, the checks of its reads, its brief and the merge into its worktree. The plain, terminal and
-// Orca (packages/session-orca) providers, the bench and the dev container script import it; it starts no worker and reads no credential.
+// state folder, its Claude Code settings, the checks of its reads, its brief and the merge into its worktree. The built-in
+// session providers, the bench and the dev container script import it; it starts no worker and reads no credential.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -29,7 +29,7 @@ export const workerEnv = (): NodeJS.ProcessEnv => {
 export const git = (dir: string, ...args: string[]) => hookFreeGit(dir)(...args).trim();
 
 const STATE = stateFolder();
-// A provider's folder of job folders: session/plain, session/terminal, session/orca.
+// A provider's folder of job folders: session/<provider>.
 export const stateDir = (name: string) => join(STATE, name);
 
 // The worker's Compose project, <repo>-<first 8 characters of the job id>: devcontainer up names the project after the worktree's
@@ -81,7 +81,7 @@ export function checkReads(reads: readonly string[]) {
   }
 }
 
-// The one nudge a worker whose turn ended without the result file gets, here and in the Orca provider (orca.mts).
+// The one nudge a worker whose turn ended without the result file gets, from each provider that nudges.
 export const NUDGE = `Your turn ended without ${RESULT}. Go on with ${BRIEF} until its work is done, then write ${RESULT} as it says; if you cannot go on, write the file with your question or your reason.`;
 
 // The line a continued run's brief ends with.
