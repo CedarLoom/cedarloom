@@ -366,7 +366,7 @@ function linuxRefusal(root: string) {
 // Where root lies in or holds one of folders, the first such folder.
 const overlap = (root: string, folders: string[]) => folders.find((folder) => within(root, folder) || within(folder, root));
 
-// A flow run's command step in the run's srt sandbox (packages/watcher/src/flow-runner.mts runCommand): command runs with no token and no network,
+// A flow run's command step in the run's srt sandbox (packages/watcher/src/runs/scripts.mts runCommand): command runs with no token and no network,
 // writes the worktree, which the runner then checks as a read-only step's, and the step's own home and temp folders in dir, and reads as
 // a worker reads; programs: the files it runs besides command's own, whose install folders it reads too. dir: a new folder of the step's
 // own, which the caller removes. Throws where srt cannot run, as check finds it.

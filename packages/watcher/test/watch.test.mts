@@ -1430,7 +1430,7 @@ console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: args[1
     writeFileSync(calls, '');
     writeFileSync(ghCalls, '');
     const out = spawnSync(process.execPath, ['-e', `
-      const { cycle } = await import(${JSON.stringify(watcher)});
+      const { cycle } = await import(${JSON.stringify(fileURLToPath(new URL('../src/poll/cycle.mts', import.meta.url)))});
       cycle({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
     `], { encoding: 'utf8', env });
     assert.equal(out.status, 0, out.stderr);
@@ -1668,9 +1668,8 @@ case "$*" in
 esac
 `, { mode: 0o755 });
   const env = { ...process.env, HOME: join(root, 'no-home'), GIT_CONFIG_GLOBAL: gitConfig, XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` };
-  const watcher = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
   const out = spawnSync(process.execPath, ['-e', `
-    const { cycle } = await import(${JSON.stringify(watcher)});
+    const { cycle } = await import(${JSON.stringify(fileURLToPath(new URL('../src/poll/cycle.mts', import.meta.url)))});
     cycle({ scoped: new Map(), seen: new Map(), green: new Map([['o/r#7', { head: ${JSON.stringify(head)}, since: 0 }]]), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
   `], { encoding: 'utf8', env });
   assert.equal(out.status, 0, out.stderr);
@@ -1773,7 +1772,7 @@ console.log(JSON.stringify({ job: args[1], status: existsSync(${JSON.stringify(s
   const events = () => readFileSync(join(dir, 'runs', 'a.take', 'journal.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).map((e) => e.event);
   const poll = () => {
     const out = spawnSync(process.execPath, ['-e', `
-      const { cycle } = await import(${JSON.stringify(watcher)});
+      const { cycle } = await import(${JSON.stringify(fileURLToPath(new URL('../src/poll/cycle.mts', import.meta.url)))});
       cycle({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
     `], { encoding: 'utf8', env });
     assert.equal(out.status, 0, out.stderr);

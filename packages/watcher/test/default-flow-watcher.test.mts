@@ -55,7 +55,7 @@ esac
 process.env.PATH = `${bin}:${process.env.PATH}`;
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 
-const { cycle } = await import('../src/cedarloom.mts');
+const { cycle } = await import('../src/poll/cycle.mts');
 const { logAt } = await import('../src/common.mts');
 const { openFlowRuns, stopFlowRun } = await import('../src/flow-runner.mts');
 const { gitProgram } = await import('@cedarloom/shared/git');
@@ -162,7 +162,7 @@ test('batch end: a batch run that ends failed gives each of its issues to the ow
 });
 
 // The Shape run of builtin/full on issue n of o/a that ended done, its file step naming filed where given and an earlier step naming
-// earlier, settled by the watcher's end of a flow run (issues.mts flowEnded).
+// earlier, settled by the watcher's end of a flow run (runs/ended.mts flowEnded).
 let shaped = 0;
 const shapeEnded = (n, filed, earlier, batch) => {
   const runId = `flow-${Date.now()}-${(++shaped).toString(16).padStart(8, '0')}`;

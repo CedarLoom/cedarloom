@@ -104,7 +104,7 @@ const run = (red, given) => {
   try { cycle(mem); } finally { console.log = log; }
   return { lines, gh: readFileSync(calls, 'utf8'), mem };
 };
-const { cycle } = await import('../src/cedarloom.mts');
+const { cycle } = await import('../src/poll/cycle.mts');
 const { logAt, notes } = await import('../src/common.mts');
 const { flowEnded } = await import('../src/issues.mts');
 const { RERUN_ASKED } = await import('../src/flow-runner.mts');

@@ -1,7 +1,0 @@
-[
-  "packages/watcher/src/cedarloom.mts",
-  "packages/watcher/src/flow-runner.mts",
-  "packages/watcher/src/issues.mts",
-  "packages/watcher/src/poll.mts",
-  "packages/watcher/src/watch.mts"
-]

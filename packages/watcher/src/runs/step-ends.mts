@@ -1,0 +1,379 @@
+// An agent step's start record and its end: its verdict, pull request text and next step.
+import { execFileSync } from 'node:child_process';
+import { lstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { gitEnv, modelFloors, resolveConfig } from '@cedarloom/config/config';
+import { FlowAccessError, type FlowStep, FlowValidationError, isAgentStep, type TransitionOutcome } from '@cedarloom/config/flow';
+import { REVIEWS } from '@cedarloom/config/model-override';
+import { parseVerdict, type Verdict, VERDICTS } from '@cedarloom/config/verdict';
+import { blockedPaths } from '@cedarloom/contracts/owner-paths';
+import type { Status } from '@cedarloom/contracts/session';
+import { FlowNotFoundError } from '@cedarloom/flow/flows';
+import { appendEvent, atPlace, MAX_SUMMARY, readArtifact, readJournal, recordArtifact, reduceRun, type RunState, type WorkerFailure } from '@cedarloom/flow/journal';
+import { workerTools } from '@cedarloom/providers/session/registry';
+import { escaped } from '@cedarloom/shared/child';
+import { hookFreeGit } from '@cedarloom/shared/git';
+import { type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { checkFiled } from '@cedarloom/shared/run-files';
+import { type Job, log, message } from '../common.mts';
+import { cachedThreshold, FOOTPRINT_REASON, footprintBetween } from '../footprint.mts';
+import { sensitiveFiles } from '../merge/hold.mts';
+import { MAX_DRAFTS } from '../schedules.mts';
+import { workerFailure } from '../starts.mts';
+import { filesOffHead, gitFolderState, snapshotWorktree, verifyWriteAccess, type WorktreeSnapshot } from '../write-access.mts';
+import { changesOf, reviewStanding } from './changes.mts';
+import { checkDecisionChange, ensureDecisionRecord } from './decisions.mts';
+import { parseDraft, readDraftFile, RUN_DRAFT, runDraft, seedDraft, writesDraft } from './draft.mts';
+import { endFlowRun, stopFlowRun } from './end.mts';
+import { checkBodyOf, DRAFTS, type FlowHooks, flowWorktree, ISSUE_BODY, recordJson, RERUN_ASKED, runSandbox, runStart, TEXT, TEXT_MS, unbuilt } from './facts.mts';
+import { type AgentStep, agentStepsOf, type MergeTarget, mergeTargetsOf, type Place, placeFields, placeName, placeOf, placeSide, planStep, recordTargetHead, samePlace, stepRuns } from './places.mts';
+import { authors, looserThan, pickable, pickTemplate, planOf, runPlan } from './plan.mts';
+import { fetched, handedFiles, landHandOff, PR_TEXT } from './push.mts';
+const { pullRequestFields: PR_FIELDS, flowDraft: FLOW_DRAFT } = workerTools;
+
+// The most bytes of the fields file text.mts fills a template from, whose check takes time by the square of its sentences, and the most
+// characters of the body it fills, below the 65536 GitHub takes, as the closing line and the agent marker come on top.
+const FIELDS_MAX = 64 * 1024;
+const BODY_MAX = 60_000;
+
+// Before a workspace step's end is recorded, the run's second pick: the files the run changed since its base (changesOf) raise its risk
+// to critical where one is sensitive (sensitiveFiles: the owner-only paths, sensitivePaths of every layer, which a project layer only
+// adds to, and unquotable paths), and the owner's rules pick its template again for those paths and that risk (pickTemplate). The
+// worktree's project config is the run's worker's, so its rules and gates take no part in the pick. A risk is never lowered, and only a
+// rule's pick that runs no looser than the run's template (looserThan) is taken. A rise or another template is recorded (run.escalated),
+// once: a second call finds nothing to raise. The run's next advance compiles the plan for it and replays the steps that ended, so the
+// review, fix, recheck and gate steps the new plan requires run; a new template whose walk does not reach a step that ended ends the run
+// failed there (advanceFlowRun), so the issue goes to the owner. Gives the escalation's reason, or null.
+function escalate(runId: string): string | null {
+  const state = reduceRun(runId, readJournal(runId).events);
+  const tree = flowWorktree(runId), repo = state.repo ?? '', risk = state.risk ?? 'critical', template = state.template ?? '';
+  const head = hookFreeGit(tree)('rev-parse', '--verify', 'HEAD^{commit}').trim();
+  const { files, links } = changesOf(tree, state, head);
+  const resolved = resolveConfig({ project: tree, repo });
+  const sensitive = sensitiveFiles(files, [...resolved.sensitivePaths, ...blockedPaths(resolved.ownerPaths)], links);
+  // A diff over the footprint threshold raises the class one step, once per run: its reason starts as FOOTPRINT_REASON.
+  const lines = sensitive.length || risk === 'critical' || state.escalations.some((e) => e.reason.startsWith(FOOTPRINT_REASON)) ? 0 : footprintBetween(tree, runStart(state).base!, head);
+  const threshold = lines ? cachedThreshold() : null;
+  const over = threshold !== null && lines > threshold;
+  const toRisk: Risk = sensitive.length ? 'critical' : over ? RISKS[RISKS.indexOf(risk) + 1]! : risk;
+  const { flow, models } = resolveConfig({ project: tree, repo, skipProject: true });
+  // A pick of no rule, flow.default, leaves the run's own: the run started on its first pick.
+  const at = { git: hookFreeGit(tree), ref: `refs/remotes/origin/${runStart(state).baseBranch ?? ''}`, modelFloor: modelFloors(models) };
+  const picked = pickTemplate(flow, { risk: toRisk, repo, paths: files, labels: runStart(state).labels }, at);
+  // A template the base branch no longer holds is as good as a looser one: the run keeps its own.
+  const looserPick = (id: string) => { try { return looserThan(id, template, flow, at); } catch (e) { if (e instanceof FlowValidationError) return true; throw e; } };
+  // A template the run's own plan refuses, or one the worktree holds otherwise than the base branch, as a project template of a worker's may, is not taken.
+  const fits = (id: string) => { try { return planOf(id, tree, repo, toRisk, undefined, runSandbox(state)).planHash === pickable(id, flow, at).planHash; } catch (e) { if (e instanceof FlowValidationError || e instanceof FlowNotFoundError) return false; throw e; } };
+  const next = picked.layer !== 'default' && picked.template !== template && !looserPick(picked.template) && fits(picked.template) ? picked.template : template;
+  if (toRisk === risk && next === template) return null;
+  const reason = toRisk !== risk ? (sensitive.length ? `it changed ${sensitive.slice(0, 5).map((f) => escaped(f)).join(', ')}${sensitive.length > 5 ? ' and more' : ''}, which are sensitive` : `${FOOTPRINT_REASON} ${lines === Infinity ? 'unreadable' : `${lines} changed lines`}, over the ${threshold} above which merged changes needed a later fix twice as often`) : `flow.select picks ${next} for the files it changed`;
+  appendEvent(runId, { event: 'run.escalated', fromRisk: risk, toRisk, reason, changedPaths: files, ...(next === template ? {} : { template: next, planHash: pickable(next, flow, at).planHash }) });
+  return reason;
+}
+// Whether job's worker, which ended with status s, may end its run by reporting its issue done: its step still runs, would not fail by
+// its own checks (transitionOf: the git folder, a read-only step's worktree, a review's verdict), and the run built nothing.
+export function mayEndDone(job: Job & { flow: NonNullable<Job['flow']> }, s: Pick<Status, 'status' | 'result' | 'reason'>): boolean {
+  if (!stepRuns(job)) return false;
+  const state = reduceRun(job.flow.run, readJournal(job.flow.run).events);
+  const step = agentStepsOf(state).find((p) => samePlace(job, p));
+  if (!step || !unbuilt(state, step.tree)) return false;
+  const handed = job.flow.handOff;
+  // A hand-off step's worker built nothing where its branch still holds the head it was handed.
+  if (handed) {
+    try { if (fetched(state, step.tree, handed.branch) !== handed.head) return false; } catch { return false; }
+  }
+  const files = handed ? handedFiles(job) : undefined;
+  if (files === null) return false;
+  const judged = transitionOf(state, step, s, files);
+  return !judged.broken && judged.transition !== 'fail';
+}
+
+// The worktree before the worker of an agent step's occurrence first started: a read-only step's snapshot, the git folder of a run's own
+// repository (gitFolderState), the bytes its verdicts file held, and the SHA-256 of the seeded FLOW_DRAFT (null when none).
+type StartState = { worktree: WorktreeSnapshot | null; git: string | null; verdicts: number; draftHash?: string | null };
+const startName = (step: string, place: Place, occurrence: number) => `start-${placeName(step, place)}-${occurrence}.json`;
+
+// Fills the text of the run's pull request from the fields step's worker wrote (PR_FIELDS), copied as an artifact, which reads no link,
+// FIFO or file past 5 MiB, and removed once the step's end is recorded (dropFields): the workflow skill's text.mts fills the repository's
+// pull request template in the watcher's clone, which no worker of the run writes, and checks it with the run's issue body, its Done when
+// items. A text other than the run's last is recorded (PR_TEXT). A build step whose worker wrote none, or fields past FIELDS_MAX, that do
+// not parse, that the template check refuses or that fill a body past BODY_MAX, give why it fails; a fix step's worker that wrote none
+// leaves the last text.
+function pullRequestText(state: RunState, step: FlowStep, place: Place, occurrence: number, tree: string): string | null {
+  const folder = lstatSync(join(tree, '.cedarloom'), { throwIfNoEntry: false });
+  const file = folder?.isDirectory() ? lstatSync(join(tree, PR_FIELDS), { throwIfNoEntry: false }) : undefined;
+  if (!file) return step.role === 'build' ? `its worker wrote no ${PR_FIELDS}, the text of the run's pull request` : null;
+  if (!file.isFile()) return `its ${PR_FIELDS} is no regular file`;
+  const { clone } = runStart(state), name = `${placeName(step.id, place)}-${occurrence}`;
+  if (clone === null) return "the run recorded no clone to fill its pull request's template in";
+  let fields: unknown, title: unknown;
+  try {
+    const { event } = recordArtifact(state.runId, { sourcePath: join(tree, PR_FIELDS), name: `pull-request-fields-${name}.json`, kind: 'pull-request-fields', step: step.id });
+    const bytes = readArtifact(state.runId, event.id);
+    if (bytes.length > FIELDS_MAX) return `its ${PR_FIELDS} holds more than ${FIELDS_MAX} bytes`;
+    ({ title, fields } = JSON.parse(bytes.toString('utf8')) as { title?: unknown; fields?: unknown });
+  } catch (e) { return `its ${PR_FIELDS} was not read: ${message(e)}`; }
+  if (typeof title !== 'string' || !/^[^\p{Cc}]{1,256}$/u.test(title.trim())) return `its ${PR_FIELDS} names no title of one line up to 256 characters without control characters`;
+  // text.mts checks each field by the template or the pr kind, whose fields take lists too.
+  if (typeof fields !== 'object' || fields === null || Array.isArray(fields)) return `its ${PR_FIELDS} has no fields object`;
+  // An alert fix's task is no issue: its pull request closes none.
+  const issue = state.issue === null ? undefined : state.artifacts.find((a) => a.kind === ISSUE_BODY);
+  const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-pr-'));
+  try {
+    writeFileSync(join(tmp, 'fields.json'), JSON.stringify(fields));
+    if (issue) writeFileSync(join(tmp, 'issue.md'), checkBodyOf(state, readArtifact(state.runId, issue.id).toString('utf8')));
+    try {
+      execFileSync(process.execPath, [TEXT, 'pr', join(tmp, 'fields.json'), join(tmp, 'body.md'), ...(issue ? ['--issue', join(tmp, 'issue.md')] : [])], { cwd: clone, env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: TEXT_MS, killSignal: 'SIGKILL', maxBuffer: 1 << 20, windowsHide: true });
+    } catch (e) {
+      const said = String((e as { stderr?: unknown }).stderr ?? '').trim().split('\n').filter(Boolean).slice(0, 5).join('; ');
+      return `its pull request fields fail the template check: ${said || message(e)}`;
+    }
+    const body = readFileSync(join(tmp, 'body.md'), 'utf8');
+    if (body.length > BODY_MAX) return `its pull request fields fill a body of more than ${BODY_MAX} characters`;
+    const text = JSON.stringify({ title: title.trim(), body });
+    const last = state.artifacts.findLast((a) => a.kind === PR_TEXT);
+    if (last && readArtifact(state.runId, last.id).toString('utf8') === text) return null;
+    writeFileSync(join(tmp, 'text.json'), text);
+    recordArtifact(state.runId, { sourcePath: join(tmp, 'text.json'), name: `pull-request-text-${name}.json`, kind: PR_TEXT, step: step.id });
+    return null;
+  } catch (e) { return `the text of the run's pull request was not recorded: ${message(e)}`; } finally { rmSync(tmp, { recursive: true, force: true }); }
+}
+
+// Removes the fields file a step's worker wrote (PR_FIELDS) once the step's end is recorded, so a judgement again before it finds the
+// file and a later step's worker writes its own; a `.cedarloom` that is no real folder is left alone, and a failed removal is logged.
+function dropFields(tree: string) {
+  try {
+    if (lstatSync(join(tree, '.cedarloom'), { throwIfNoEntry: false })?.isDirectory()) rmSync(join(tree, PR_FIELDS), { force: true });
+  } catch (e) { log(`${tree}: ${PR_FIELDS} not removed: ${message(e)}`, 'warn'); }
+}
+
+// The bytes of the worktree's verdicts file, 0 where there is none; a link or anything but a regular file in its place throws.
+function verdictBytes(tree: string): number {
+  const folder = lstatSync(join(tree, '.cedarloom'), { throwIfNoEntry: false });
+  if (!folder) return 0;
+  if (!folder.isDirectory()) throw new Error('its .cedarloom is no folder');
+  const file = lstatSync(join(tree, VERDICTS), { throwIfNoEntry: false });
+  if (file && !file.isFile()) throw new Error(`its ${VERDICTS} is no regular file`);
+  return file?.size ?? 0;
+}
+
+// Records the StartState of p's occurrence once, before its worker's first start: a start tried again keeps the first. A read-only
+// branch's side worktree is first put at the run worktree's head; a target's was put there at its fanOut (createWorkspace). A review's worktree must hold the head's files (filesOffHead), else it throws.
+export function recordStart({ state, step, place, occurrence, tree }: AgentStep) {
+  const name = startName(step.id, place, occurrence);
+  if (reduceRun(state.runId, readJournal(state.runId).events).artifacts.some((a) => a.name === name)) return;
+  if (place.target === undefined && tree !== flowWorktree(state.runId)) placeSide(state, tree);
+  // A review reads the files of the worktree: they must be the head's, which the push carries.
+  const off = REVIEWS.has(step.role ?? '') ? filesOffHead(tree) : [];
+  if (off.length) throw new Error(`the worktree's files differ from its head: ${off.slice(0, 10).map((f) => escaped(f)).join(', ')}${off.length > 10 ? `, and ${off.length - 10} more` : ''}`);
+  const draftHash = seedDraft(tree, runDraft(state));
+  const start: StartState = { worktree: step.writeAccess === 'read-only' ? snapshotWorktree(tree) : null, git: gitFolderState(tree, runSandbox(state)), verdicts: REVIEWS.has(step.role ?? '') ? verdictBytes(tree) : 0, draftHash };
+  recordJson(state.runId, name, 'step-start', step.id, start);
+}
+
+// The transition of an agent step whose worker ended with status s, against its StartState, and why it fails. broken: its worker changed
+// the git folder of the run's own repository, or the state to compare is gone, so the watcher's own git there could run what the worker
+// set: the run ends. Else fail where a read-only step changed the worktree, where the worker did not end done with a clean result, or
+// where a review's worker recorded no verdict on the worktree's head after the step started, or a void one; else a review's by the
+// standing of the run's verdicts with its worker's (reviewStanding), whose new ones it gives for the step's end to record (REVIEWS), and
+// ok for any other role. What the worker left that cannot be read fails the step, so a worker cannot hold its run open. handed: the
+// worktree of a hand-off step's worker (handOff), where its pull request fields and verdicts are read, its verdicts all its own, as it
+// started on a head that tracks no such file (tracksNoWorkerFile).
+function transitionOf(state: RunState, { step, place, occurrence, tree }: AgentStep, s: Pick<Status, 'status' | 'result' | 'reason'>, handed?: string): { transition: TransitionOutcome; reason?: string; broken?: true; verdicts?: Verdict[] } {
+  const fail = (reason: string) => ({ transition: 'fail' as const, reason });
+  const art = state.artifacts.find((a) => a.name === startName(step.id, place, occurrence));
+  let start: StartState;
+  try {
+    if (!art) throw new Error('none was recorded');
+    start = JSON.parse(readArtifact(state.runId, art.id).toString('utf8')) as StartState;
+  } catch (e) { return { ...fail(`the worktree's state before its worker started was not read: ${message(e)}`), broken: true }; }
+  let git: string | null;
+  try { git = gitFolderState(tree, runSandbox(state)); } catch (e) { git = `unreadable: ${message(e)}`; }
+  if (git !== start.git) return { ...fail("its worker changed the git folder of the run's repository: its config, hooks or info files"), broken: true };
+  if (start.worktree) {
+    try { verifyWriteAccess(tree, 'read-only', start.worktree); } catch (e) {
+      return fail(e instanceof FlowAccessError ? e.message : `read-only step: the worktree's state was not compared: ${message(e)}`);
+    }
+  }
+  const r = s.result;
+  if (s.status === 'done' && r && !r.question && !r.reason && r.rerun && 'writeAccess' in step && step.writeAccess === 'workspace') return fail(`${RERUN_ASKED}${r.rerun}`);
+  if (s.status !== 'done' || !r || r.question || r.reason || r.rerun) {
+    const why = r?.reason || (r?.question ? `its worker asked: ${r.question.text}` : s.reason) || `its worker ended ${s.status}${r ? '' : ' without a result'}`;
+    return fail(why.startsWith(RERUN_ASKED) ? `its worker gave up: ${why}` : why);
+  }
+  // A worker that reports its issue done in a run that built nothing writes no pull request text: no pull request opens.
+  const files = handed ?? tree;
+  if (authors(state, step, tree) && !(typeof r.done === 'string' && unbuilt(state, tree))) {
+    const why = pullRequestText(state, step, place, occurrence, files);
+    if (why) return fail(why);
+  }
+  if (!REVIEWS.has(step.role ?? '')) return { transition: 'ok' };
+  // The verdicts file is the worker's: copied as an artifact, which reads no link, FIFO or file past 5 MiB. Only what it gained since the
+  // step started counts, so no earlier worker of the run gives the step its verdict.
+  let lines: string[] = [], head: string;
+  try {
+    head = hookFreeGit(tree)('rev-parse', '--verify', 'HEAD').trim();
+    if (verdictBytes(files) > 0) {
+      const { event } = recordArtifact(state.runId, { sourcePath: join(files, VERDICTS), name: `verdicts-${placeName(step.id, place)}-${occurrence}.jsonl`, kind: 'verdicts', step: step.id });
+      const bytes = readArtifact(state.runId, event.id), from = handed === undefined ? start.verdicts : 0;
+      if (bytes.length < from) throw new Error(`${VERDICTS} lost lines it held when the step started`);
+      lines = bytes.subarray(from).toString('utf8').split('\n');
+    }
+  } catch (e) { return fail(`its verdicts were not read: ${message(e)}`); }
+  const parsed = lines.filter(Boolean).map(parseVerdict);
+  const verdict = parsed.findLast((v) => typeof v !== 'string' && v.headSha === head);
+  if (verdict === undefined || typeof verdict === 'string') return fail(`its worker recorded no verdict on ${head} in ${VERDICTS}`);
+  if (verdict.verdict === 'void') return fail('its review reported void');
+  let judged: ReturnType<typeof reviewStanding>;
+  try { judged = reviewStanding(state, tree, head, parsed); } catch (e) { return fail(`its verdicts were not judged: ${message(e)}`); }
+  const { found, fresh, unheld, failing } = judged;
+  // The step's own verdict must count: a fail its worker recorded under other gates or on another base would otherwise leave the
+  // standing to earlier steps' passes.
+  if (!fresh.includes(verdict)) return { ...fail(`its verdict on ${head} does not count: ${unheld.get(verdict) ?? 'it was not read'}`), verdicts: fresh };
+  if (found.valid) return { transition: 'approved', verdicts: fresh };
+  if (found.reason) return { ...fail(found.reason), verdicts: fresh };
+  return failing ? { transition: 'findings', verdicts: fresh } : { ...fail(`no verdict of the run passes ${head} under the gates of its risk class`), verdicts: fresh };
+}
+
+// The target a pick merge's worker picked: the selectedIndex of its result, naming a target its start fetched (mergeTargetsOf); else why
+// not.
+function pickOf(state: RunState, { step, place, occurrence }: AgentStep, picked: unknown): MergeTarget | string {
+  let targets: MergeTarget[];
+  try { targets = mergeTargetsOf(state, step.id, place, occurrence); } catch (e) { return `its targets were not read: ${message(e)}`; }
+  return targets.find((t) => t.index === picked) ?? `its worker picked ${JSON.stringify(picked) ?? 'nothing'}, which names no target that ended well (${targets.map((t) => t.index).join(', ') || 'none did'})`;
+}
+
+// Records the end of job, the worker of a flow run's agent step, which ended with status s: step.ended with the step's transition
+// (transitionOf), which the run's next advance goes on from, unless that start of the step ended already or the run did; a broken one
+// ends the run failed. A cancelled job (`cedarloom cancel`) ends its run stopped. Gives the line to log; an end it cannot record throws,
+// and the next poll records it.
+// A worker's summary as a step's end keeps it (journal checkSummary): its control characters but newline and tab dropped, cut at
+// MAX_SUMMARY characters; null for none.
+function summaryOf(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const text = value.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '').slice(0, MAX_SUMMARY);
+  return text.trim() ? text : null;
+}
+// The issues a worker's result names as filed, where checkFiled takes them; else none.
+const filedOf = (value: unknown): number[] | undefined => {
+  try { checkFiled(value); return value as number[]; } catch { return undefined; }
+};
+
+export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: Pick<Status, 'status' | 'result' | 'reason'>, hooks: FlowHooks): string {
+  const { run: runId, occurrence } = job.flow, at = placeOf(job.flow), id = placeName(job.flow.step, at);
+  const state = reduceRun(runId, readJournal(runId).events);
+  if (state.status === 'ended') return `its flow run ${runId} ended ${state.outcome ?? ''}`.trimEnd();
+  if (job.cancelled) {
+    stopFlowRun(runId, hooks);
+    return `its flow run ${runId} stopped`;
+  }
+  const starts = state.steps.filter((x) => x.step === job.flow.step && atPlace(x, at));
+  if (starts.length !== occurrence || starts.at(-1)?.status !== 'running') return `step ${id} of flow run ${runId} ended already`;
+  const step = agentStepsOf(state).find((p) => samePlace(job, p));
+  if (!step) return `step ${id} of flow run ${runId} is left to the run's advance, which ends the run`;
+  // The worker's summary goes with its end, untrusted: a later step's text takes it as data ({{steps.<id>.summary}}).
+  const summary = summaryOf(s.result?.summary);
+  // The issues it says it filed go with its end where they are a list checkFiled takes: a chain's next run checks each issue before it
+  // starts on it.
+  const filed = filedOf(s.result?.filed);
+  const ended = (fields: { outcome: 'ok' | 'failed'; transition?: TransitionOutcome; reason?: string; selectedIndex?: number; failure?: WorkerFailure }) => appendEvent(runId, { event: 'step.ended', step: job.flow.step, ...fields, ...(summary === null ? {} : { summary }), ...(filed === undefined ? {} : { filed }), ...placeFields(at) });
+  // A hand-off step's work comes into the run's worktree before it is judged; work that cannot come fails the step.
+  const handed = job.flow.handOff;
+  let judged: ReturnType<typeof transitionOf>;
+  if (handed) {
+    const files = handedFiles(job);
+    try {
+      if (files === null) throw new Error('its session provider named no worktree its worker ran in');
+      landHandOff(state, step, handed);
+      judged = transitionOf(state, step, s, files);
+    } catch (e) { judged = { transition: 'fail', reason: `its work on ${handed.branch} was not taken: ${message(e).split('\n')[0] ?? ''}` }; }
+  } else judged = transitionOf(state, step, s);
+  const { broken } = judged;
+  // The worker's verdicts that hold for its head, recorded before its step's end, so the run's next review judges them too.
+  for (const v of judged.verdicts ?? []) appendEvent(runId, { event: 'verdict.recorded', step: job.flow.step, reviewer: v.reviewer, verdict: v.verdict, ...(v.reason ? { reason: v.reason } : {}), treeSha: v.treeSha, baseSha: v.baseSha, headSha: v.headSha, ruleHash: v.ruleHash, ...(v.findings ? { findings: v.findings } : {}), ...(v.raised ? { raised: v.raised } : {}) });
+  let { transition, reason } = judged, selectedIndex: number | undefined;
+  // A pick names a target its start fetched; a workspace pick then moves the worktree's head to that target's commit, a fast-forward
+  // that must end at that commit, so a commit the merge's worker made fails it. Done again where its end was not recorded, it finds the
+  // head moved already. A target that ended well records the commit its worktree holds, which its merge takes it at; one whose worktree
+  // cannot be read fails.
+  if (!broken && transition !== 'fail' && step.step.kind === 'merge' && step.step.strategy === 'pick') {
+    const picked = pickOf(state, step, s.result?.selectedIndex);
+    if (typeof picked === 'string') [transition, reason] = ['fail', picked];
+    else {
+      try {
+        if (step.step.writeAccess === 'workspace') {
+          const git = hookFreeGit(step.tree);
+          git('merge', '--quiet', '--ff-only', picked.head);
+          const head = git('rev-parse', '--verify', 'HEAD^{commit}').trim();
+          if (head !== picked.head) throw new Error(`its head is ${head}, which its worker committed on it`);
+        }
+        selectedIndex = picked.index;
+      } catch (e) { [transition, reason] = ['fail', `the worktree's head did not move to target ${picked.index}'s commit: ${message(e).split('\n')[0] ?? ''}`]; }
+    }
+  } else if (!broken && transition !== 'fail' && step.step.kind === 'fanOut') {
+    try { recordTargetHead(state, step); } catch (e) { [transition, reason] = ['fail', `the commit its worktree holds was not read: ${message(e).split('\n')[0] ?? ''}`]; }
+  }
+  // A workspace step's changes are judged before its end is recorded, so a watcher stopped between the two judges them again; a run whose
+  // changes cannot be read, or whose second pick fails, ends failed, as it would go on under gates its changes may not allow. Its commits
+  // stay in the worktree whatever its transition, so every end is judged.
+  let escalated: string | null = null;
+  // A build made below the critical model whose files raised the run to critical goes on by escalated where its template has a step for
+  // it, which builds once more and writes the run's decision record: that step runs in a critical run, so its own end never does.
+  let again = false;
+  if (!broken && step.step.writeAccess === 'workspace' && step.tree === flowWorktree(runId)) {
+    try { escalated = escalate(runId); } catch (e) {
+      const why = `the run's changes were not judged: ${message(e).split('\n')[0] ?? ''}`;
+      // Without a transition, a replay throws, so the run's advance ends it failed should the end below not be recorded.
+      ended({ outcome: 'failed', reason: why });
+      endFlowRun(runId, 'failed', `step ${id}: ${why}`, hooks);
+      return `step ${id} of flow run ${runId} ended fail and the run failed: ${why}`;
+    }
+    const latest = reduceRun(runId, readJournal(runId).events);
+    if (transition === 'ok' && latest.risk === 'critical' && job.flow.critical && !job.flow.critical.includes(`${job.agent} ${job.model}`)) {
+      const now = planStep(runPlan(latest).steps, job.flow.step);
+      again = now !== undefined && isAgentStep(now) && now.transitions.escalated !== undefined;
+    }
+    if (transition !== 'fail' && !again && !unbuilt(state, step.tree)) {
+      try { ensureDecisionRecord(runId, latest, step.tree, job.flow.step, summary); } catch (e) { [transition, reason] = ['fail', `its decision record was not written: ${message(e).split('\n')[0] ?? ''}`]; }
+    }
+  }
+  if (!broken && transition !== 'fail' && step.tree === flowWorktree(runId)) {
+    const latest = reduceRun(runId, readJournal(runId).events);
+    try { checkDecisionChange(runId, latest, step.tree, job.flow.step, hooks, typeof s.result?.decisionChange === 'string' ? s.result.decisionChange : undefined); } catch (e) { [transition, reason] = ['fail', message(e).split('\n')[0] ?? 'decision change check failed']; }
+  }
+  if (again && transition === 'ok') transition = 'escalated';
+  // A builtin/maintain step's drafts are kept for the run's end, which files them; drafts that cannot be kept fail the step.
+  if (!broken && transition !== 'fail' && state.template === 'builtin/maintain') {
+    if (!Array.isArray(s.result?.drafts)) [transition, reason] = ['fail', 'its result has no drafts list'];
+    else try { recordJson(runId, `drafts-${id}-${occurrence}.json`, DRAFTS, job.flow.step, s.result.drafts.slice(0, MAX_DRAFTS)); } catch (e) { [transition, reason] = ['fail', `its drafts were not kept: ${message(e).split('\n')[0] ?? ''}`]; }
+  }
+  // Commit an updated shared draft only when a top-level sequential step succeeded; an invalid draft fails the step and leaves the prior draft intact.
+  const draftDir = handed ? handedFiles(job) : step.tree;
+  if (!broken && transition !== 'fail' && writesDraft(at) && draftDir !== null) {
+    try {
+      const startArt = state.artifacts.find((a) => a.name === startName(step.step.id, at, occurrence));
+      const beforeHash = startArt ? ((JSON.parse(readArtifact(runId, startArt.id).toString('utf8')) as StartState).draftHash ?? null) : null;
+      const read = readDraftFile(draftDir);
+      if (read.present && read.sha256 !== beforeHash) {
+        const parsed = parseDraft(JSON.parse(read.bytes.toString('utf8')));
+        recordJson(runId, `draft-${id}-${occurrence}.json`, RUN_DRAFT, job.flow.step, parsed);
+      }
+    } catch (e) {
+      [transition, reason] = ['fail', `its ${FLOW_DRAFT} is invalid: ${message(e).split('\n')[0] ?? ''}`];
+    }
+  }
+  // A failed step (whose worktree is not broken) restores the shared draft as it was before that step without touching .git/info/exclude.
+  if (!broken && transition === 'fail') {
+    try { seedDraft(step.tree, runDraft(state), false); } catch (e) { log(`${state.repo} flow run ${runId} step ${id}: ${FLOW_DRAFT} not restored: ${message(e)}`, 'warn'); }
+  }
+  // A worker that failed outside its work, as a build worker can, earns the run's issue its one retry (issues.mts flowEnded).
+  const failure = transition === 'fail' && !broken && !job.stopped && !job.refused ? workerFailure(job, s) : null;
+  ended({ outcome: transition === 'fail' ? 'failed' : 'ok', transition, ...(reason ? { reason } : {}), ...(selectedIndex === undefined ? {} : { selectedIndex }), ...(failure ? { failure } : {}) });
+  if (!handed && authors(state, step.step, step.tree)) dropFields(step.tree);
+  if (broken) {
+    endFlowRun(runId, 'failed', `step ${id}: ${reason}`, hooks);
+    return `step ${id} of flow run ${runId} ended fail and the run failed: ${reason}`;
+  }
+  return `step ${id} of flow run ${runId} ended ${transition}${reason ? `: ${reason}` : ''}${escalated ? `; the run escalated: ${escalated}` : ''}`;
+}

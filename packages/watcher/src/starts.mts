@@ -29,7 +29,8 @@ import { capsOf, NAMES, onOf, stallOf, type Metric, type Metrics } from '@cedarl
 import { modelMismatch, read as readTasks, tokensOf, within } from './tasks.mts';
 import { type Calls, type Event, type Interval, type Outcome, type Reason, type Tokens, type WaitCause } from '@cedarloom/shared/task-record';
 import { benchLines, MARGIN, withinMargin } from './bench-lines.mts';
-import { CAPPED, hasLabel } from './watch.mts';
+import { CAPPED } from './merge/comments.mts';
+import { hasLabel } from './records/pull-request.mts';
 import { type Ended, runEnded, runStarted, stepEnded, takeMoved } from './run-journal.mts';
 import type { WorkerFailure } from '@cedarloom/flow/journal';
 import { type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, type Hold, type Job, key, type Memory, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, TASKS, VERSION, writeJobs, writeJson } from './common.mts';

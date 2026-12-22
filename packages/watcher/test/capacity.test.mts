@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { admit, capacity, cpuBusy, endContainers, estimate, followUpThrottle, idleJobs, measure, parseHost, parsePs, parseSysctl, parseVmStat, reserved, SWAP_BURST, SWAP_DRIFT, SWAP_RATE } from '../src/capacity.mts';
-import { throttleFollowUps } from '../src/cedarloom.mts';
+import { throttleFollowUps } from '../src/poll/machine-checks.mts';
 import { readAccount } from '@cedarloom/providers/accounts/run';
 
 const GiB = 2 ** 30;

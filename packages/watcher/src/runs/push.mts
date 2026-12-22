@@ -1,0 +1,205 @@
+// The push of a flow run's branch, its pull request's text, and the branch a step's worker hands back.
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
+import { CHECK_DEFINITION_NAMES, CHECK_DEFINITIONS } from '@cedarloom/config/policy';
+import { VERDICTS } from '@cedarloom/config/verdict';
+import { appendEvent, readArtifact, recordArtifact, type RunState } from '@cedarloom/flow/journal';
+import { workerTools } from '@cedarloom/providers/session/registry';
+import { escaped } from '@cedarloom/shared/child';
+import { hookFreeGit } from '@cedarloom/shared/git';
+import { agentPost } from '@cedarloom/shared/thread';
+import { type Job, log, message, repositoryOf } from '../common.mts';
+import { ownerOnly, unsafe } from '../merge-checks.mts';
+import { changesOf } from './changes.mts';
+import { ensureDecisionRecord } from './decisions.mts';
+import { closingOf, flowWorktree, issuesOf, lastPush, read, runSandbox, runStart, Unread } from './facts.mts';
+import type { AgentStep } from './places.mts';
+const { pullRequestFields: PR_FIELDS, flowDraft: FLOW_DRAFT } = workerTools;
+
+// The kind of the title and body the watcher fills from the fields a build or fix step's worker writes (PR_FIELDS, pullRequestText),
+// which the run's pull request opens with or takes at its next push.
+export const PR_TEXT = 'pull-request';
+// The kind of the record that the run's pull request carries a PR_TEXT: it holds that artifact's ID.
+const PR_POSTED = 'pull-request-posted';
+
+// Puts the worktree's head on the run's pull request, recorded as pr.pushed: pushes it to the run's branch with a lease on the head the
+// run last pushed there, else on the head it continued (runStart) or none, then opens the pull request where the run has none, or takes
+// the one it opened before its record: with the title and body its build step's worker gave (pullRequestText), else titled as the head's
+// commit, and with a run's issue's closing line where the body lacks it (postText). The run's pull request takes a text it does not carry
+// yet as its body, also where the head did not move. The push carries the watcher's own credential, which may change what a worker's token cannot, as
+// workflows: a change that defines the checks, or a path no command can quote, fails the step, as mergeHold gives such a change to the
+// owner. So does a worktree at the commit the run started at (the head it continues, else its base), a branch that holds a head the run did not push, or an open pull request of
+// the branch that the watcher did not open into the run's base branch; a failed read, push or open throws Unread. Under a sandbox the push
+// goes over HTTPS alone, as a script's git does (runScript).
+export function pushPullRequest(runId: string, state: RunState) {
+  const repo = state.repo ?? '', branch = state.branch ?? '', { base, baseBranch, continued } = runStart(state);
+  if (!repo || !branch || baseBranch === null) throw new Error('the run recorded no repository, branch or base branch');
+  const tree = flowWorktree(runId), git = runGit(state, tree);
+  const head = git('rev-parse', '--verify', 'HEAD^{commit}').trim();
+  const pushed = lastPush(runId)?.headSha ?? null;
+  const provider = repositoryOf(repo);
+  if (pushed === head) {
+    if (state.pr !== null) postText(runId, state, state.pr);
+    return;
+  }
+  if (head === (continued ?? base)) throw new Error('the run made no commit since it started, so it has no pull request');
+  ensureDecisionRecord(runId, state, tree, 'pr');
+  const nextHead = git('rev-parse', '--verify', 'HEAD^{commit}').trim();
+  pushable(tree, state, nextHead);
+  const at = read(`branch ${branch}`, () => provider.branchHead(repo, branch));
+  if (at !== nextHead) {
+    const leased = pushed ?? continued;
+    if (at !== leased) throw new Error(`branch ${branch} holds ${at ?? 'nothing'}, which the run did not push${continued === null ? '' : ` or continue`}`);
+    try { git('push', '--quiet', `--force-with-lease=refs/heads/${branch}:${leased ?? ''}`, 'origin', `${nextHead}:refs/heads/${branch}`); } catch (e) { throw new Unread(`${nextHead} not pushed to ${branch}: ${message(e)}`); }
+  }
+  // A pull request of a stacked run joins the stack of the one below it, again on each push (the call keeps one that holds it). A link
+  // that fails changes nothing else: the part still lands after the one below it, by the poll's own gates.
+  const below = runStart(state).stack;
+  const link = (n: number) => { if (below !== null) try { provider.stackPullRequest(repo, below, n); } catch (e) { log(`${repo}#${n} not stacked on #${below}: ${message(e)}`, 'warn'); } };
+  let pr = state.pr;
+  if (pr === null) {
+    const open = read(`the pull requests of ${branch}`, () => provider.pullRequests(repo, { state: 'open', head: branch })).filter((p) => p.headRefName === branch && !p.isCrossRepository);
+    const login = read('the login', () => provider.login());
+    for (const p of open) {
+      const found = read(`pull request #${p.number}`, () => provider.pullRequest(repo, p.number));
+      if (found.author?.login !== login || found.baseRefName !== baseBranch) throw new Error(`pull request #${p.number} of ${branch} is not one the watcher opened into ${baseBranch}`);
+    }
+    pr = open[0]?.number ?? null;
+    if (pr === null) {
+      const { title, body, text } = textOf(runId, state, nextHead);
+      try {
+        const url = provider.createPullRequest(repo, branch, baseBranch, title, body).trim();
+        const made = provider.parseWebUrl(url);
+        if (made?.kind !== 'pullRequest') throw new Error(`its link names none: ${url}`);
+        pr = made.number;
+      } catch (e) { throw new Unread(`pull request of ${branch} not opened: ${message(e)}`); }
+      link(pr);
+      if (text) posted(runId, text);
+      appendEvent(runId, { event: 'pr.pushed', pr, headSha: nextHead });
+      return;
+    }
+  }
+  link(pr);
+  postText(runId, state, pr);
+  appendEvent(runId, { event: 'pr.pushed', pr, headSha: nextHead });
+}
+// The watcher's git in tree, a worktree of state's run, which pushes over HTTPS alone under a sandbox, where the run's workers set its
+// remotes.
+export const runGit = (state: RunState, tree: string) => hookFreeGit(tree, undefined, undefined, runSandbox(state) !== 'none' ? { GIT_ALLOW_PROTOCOL: 'https' } : {});
+
+// Throws where head, in tree, changes what defines the checks or a path no command can quote since the run's base: the watcher pushes no
+// such change.
+function pushable(tree: string, state: RunState, head: string) {
+  const { files, links } = changesOf(tree, state, head);
+  if (state.batch !== null && files.length > state.batch.hardFiles) throw new Error(`the batch run changed ${files.length} files, more than flow.batch.hardFiles ${state.batch.hardFiles}, so it opens no pull request`);
+  const held = [...ownerOnly({ merge: { ownerOnlyPaths: CHECK_DEFINITIONS, ownerOnlyNames: CHECK_DEFINITION_NAMES } }, files, links), ...unsafe(files)];
+  if (held.length) throw new Error(`the run changed ${held.map((f) => escaped(f)).join(', ')}, which define the checks or no command can quote, and the watcher pushes no such change`);
+}
+
+// The origin branch a step whose session provider takes no worktree of its caller's (no worktree capability) works on: the run's own,
+// never its pull request's, which only pushPullRequest moves.
+export const handOffBranch = (runId: string) => `cedarloom/hand-off/${runId}`;
+type HandOff = { branch: string; head: string };
+
+// A path as a case-insensitive file system may name it: compatibility-composed (NFKC: a ligature as its letters), without the code points
+// HFS+ ignores, case-folded through upper case (ſ as s).
+const folded = (path: string) => path.normalize('NFKC').replace(/[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/g, '').toUpperCase().toLowerCase();
+const WORKER_FILES = new Set([VERDICTS, PR_FIELDS, FLOW_DRAFT].map(folded));
+// Throws where commit tracks a file a step's worker writes for the watcher to read (its verdicts or pull request fields), by any name a
+// case-insensitive checkout may give that file: a folded name that is one of them, or any name past ASCII in the folder that holds them,
+// whose folding no table here can match to the file system's. A hand-off worker's copy would start with its lines, which the watcher
+// would take as the worker's own.
+function tracksNoWorkerFile(git: (...args: string[]) => string, commit: string) {
+  const list = (...paths: string[]) => git('--literal-pathspecs', 'ls-tree', '-z', '--name-only', ...(paths.length ? ['-r'] : []), commit, ...(paths.length ? ['--', ...paths] : [])).split('\0').filter(Boolean);
+  const top = folded(VERDICTS.split('/')[0]!), dirs = list().filter((name) => folded(name) === top);
+  const tracked = dirs.length ? list(...dirs).filter((path) => WORKER_FILES.has(folded(path)) || /[^\x20-\x7e]/.test(path)) : [];
+  if (tracked.length) throw new Error(`${commit} tracks ${tracked.join(', ')}, which a step's worker writes for the watcher alone`);
+}
+
+// Hands the run's head to such a step: pushes the run worktree's head to its hand-off branch, which the watcher alone writes before the
+// step's worker starts, as pushPullRequest would push it (pushable), and as no head that tracks a worker's file (tracksNoWorkerFile);
+// gives the branch and that head.
+export function handOff(state: RunState): HandOff {
+  const tree = flowWorktree(state.runId), git = runGit(state, tree), branch = handOffBranch(state.runId);
+  const head = git('rev-parse', '--verify', 'HEAD^{commit}').trim();
+  pushable(tree, state, head);
+  tracksNoWorkerFile(git, head);
+  git('push', '--quiet', '--force', 'origin', `${head}:refs/heads/${branch}`);
+  return { branch, head };
+}
+
+// Takes a hand-off step's work into the run's worktree: the head its worker pushed to the hand-off branch, which must be the handed head
+// for a step that commits nothing (read-only, or a pick) and else descend from it, as the worktree's own head still is that head or, taken
+// already by an end not recorded, the pushed one, and which tracks no worker's file (tracksNoWorkerFile). The worktree then moves there,
+// a fast-forward.
+export function landHandOff(state: RunState, { step, tree }: AgentStep, { branch, head }: HandOff) {
+  const git = runGit(state, tree), got = fetched(state, tree, branch);
+  const at = git('rev-parse', '--verify', 'HEAD^{commit}').trim();
+  if (at !== head && at !== got) throw new Error(`the run's worktree is at ${at}, not at ${head}, the head the step was handed`);
+  const commits = step.writeAccess === 'workspace' && !(step.kind === 'merge' && step.strategy === 'pick');
+  if (!commits && got !== head) throw new Error(`its worker moved ${branch} to ${got}, which its step does not let it commit`);
+  try { git('merge-base', '--is-ancestor', head, got); } catch { throw new Error(`${branch} holds ${got}, which does not descend from ${head}, the head the step was handed`); }
+  tracksNoWorkerFile(git, got);
+  git('merge', '--quiet', '--ff-only', got);
+  const now = git('rev-parse', '--verify', 'HEAD^{commit}').trim();
+  if (now !== got) throw new Error(`the run's worktree is at ${now}, not at ${got}`);
+}
+
+// The commit origin's branch holds, fetched into tree, a worktree of state's run.
+export function fetched(state: RunState, tree: string, branch: string): string {
+  const git = runGit(state, tree);
+  git('fetch', '--quiet', '--no-tags', 'origin', `refs/heads/${branch}`);
+  return git('rev-parse', '--verify', 'FETCH_HEAD^{commit}').trim();
+}
+
+// The worktree a hand-off step's worker ran in, as its provider named it, where its files are read; null where it named none.
+export const handedFiles = (job: Pick<Job, 'worktree'>) => (typeof job.worktree === 'string' && isAbsolute(job.worktree) ? job.worktree : null);
+
+// Deletes the run's hand-off branch on origin where it is there, from the run's worktree while the run is open, else from the run's
+// clone, to the origin the run recorded at its start where it did, as the run's end removes its worktree, maybe partly: when the provider
+// cleaned up a hand-off step's worker, whose processes then push no more (retireFlowJobs), when a start that pushed it failed, and when
+// the run ends. Gives whether the branch is gone; a failed delete is logged.
+export function dropHandOff(state: RunState, branch: string): boolean {
+  try {
+    const tree = flowWorktree(state.runId), { clone, origin } = runStart(state), open = state.status !== 'ended';
+    if (!open && clone === null) throw new Error("the run ended and its start names no clone");
+    const git = open ? runGit(state, tree) : hookFreeGit(clone!, undefined, undefined, runSandbox(state) !== 'none' ? { GIT_ALLOW_PROTOCOL: 'https' } : {});
+    const remote = open ? 'origin' : origin ?? 'origin';
+    if (git('ls-remote', remote, `refs/heads/${branch}`).trim()) git('push', '--quiet', remote, `:refs/heads/${branch}`);
+    return true;
+  } catch (e) {
+    log(`${state.repo} flow run ${state.runId}: hand-off branch ${branch} not deleted: ${message(e)}`, 'warn');
+    return false;
+  }
+}
+
+// The title and body of the run's pull request: its newest text (PR_TEXT), else the head's commit subject and a line that names the run,
+// with a run's issue's closing line first where the body's first line is not that line: there no block of the body hides it, as a block
+// anywhere else could;
+// text: the PR_TEXT artifact's ID, if any. The artifact is the watcher's own record: one that cannot be read fails the step.
+function textOf(runId: string, state: RunState, head: string): { title: string; body: string; text: string | null } {
+  const text = state.artifacts.findLast((a) => a.kind === PR_TEXT);
+  const { title, body } = text ? JSON.parse(readArtifact(runId, text.id).toString('utf8')) as { title: string; body: string } : { title: hookFreeGit(flowWorktree(runId))('log', '-1', '--format=%s', head).trim(), body: `Flow run ${runId} of ${state.template}.` };
+  const closings = issuesOf(state).map((n) => closingOf(state, n));
+  const first = body.split(/\r\n?|\n/).filter((l) => l.trim() !== '').slice(0, closings.length).map((l) => l.trimEnd());
+  return { title, body: agentPost(!closings.length || closings.every((c) => first.includes(c)) ? body : `${closings.join('\n')}\n\n${body}`), text: text?.id ?? null };
+}
+// Records that the run's pull request carries the text of PR_TEXT artifact id (PR_POSTED).
+function posted(runId: string, id: string) {
+  const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-pr-'));
+  try {
+    writeFileSync(join(tmp, 'posted'), id);
+    recordArtifact(runId, { sourcePath: join(tmp, 'posted'), name: `pull-request-posted-${id}`, kind: PR_POSTED });
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+}
+// Puts the run's newest text on its pull request pr as its body where the run has not posted it yet (PR_POSTED): a fix step's worker
+// may have changed it. A failed edit throws Unread, and the next poll tries again.
+function postText(runId: string, state: RunState, pr: number) {
+  const text = state.artifacts.findLast((a) => a.kind === PR_TEXT);
+  const last = state.artifacts.findLast((a) => a.kind === PR_POSTED);
+  if (!text || (last && readArtifact(runId, last.id).toString('utf8') === text.id)) return;
+  const { body } = textOf(runId, state, lastPush(runId)?.headSha ?? '');
+  try { repositoryOf(state.repo ?? '').editPullRequestBody(state.repo ?? '', pr, body); } catch (e) { throw new Unread(`the text of pull request #${pr} not updated: ${message(e)}`); }
+  posted(runId, text.id);
+}

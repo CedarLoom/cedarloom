@@ -1,0 +1,158 @@
+// The security alerts of a repository: the issues and fix runs they start.
+import type { Selected } from '@cedarloom/config/flow-select';
+import { FlowValidationError } from '@cedarloom/config/flow';
+import { ALERT_KINDS, type AlertKind, type SecurityAlert } from '@cedarloom/contracts/tracker';
+import { readJournal, reduceRun } from '@cedarloom/flow/journal';
+import type { Risk } from '@cedarloom/shared/ranks';
+import { sameRepo } from '@cedarloom/shared/repository';
+import { agentPost } from '@cedarloom/shared/thread';
+import { type Alert, alertTask, type Handled, issueText, type OpenPr, reopen, REOPEN_DAYS, reopenText, retry, todo, triage } from '../alerts.mts';
+import { ALERTS, branchKey, type Config, edited, key, message, note, noteHeld, type Poll, readJson, repositoryOf, trackerOf, UNSETTLED, writeJson } from '../common.mts';
+import { issueState, ownerIssue } from '../ends.mts';
+import { PAUSED } from '../merge/comments.mts';
+import { listedOf, runsOf } from '../records/flow-runs.mts';
+import { flowHooks } from '../runs/ended.mts';
+import { alertsOf, isFlowRun } from '../runs/facts.mts';
+import { pickAt, pickTemplate } from '../runs/plan.mts';
+import { startFlowRun } from '../runs/start.mts';
+import { admitted, queue, scopeHeld } from '../starts.mts';
+
+export const ALERT_POLL = 10 * 60_000;
+// The risk class of an alert fix's flow run: a security fix, critical.
+const ALERT_RISK: Risk = 'critical';
+// Owner issues opened or updated per alert poll, below GitHub's limit on content creation.
+const ISSUES_PER_POLL = 10;
+// The open Dependabot, code scanning and secret scanning alerts of repo: a fix per group of fixable ones, within the cap, while
+// alerts.fix is on, and an owner issue for each other one. A fix is a flow run of the template flow.select picks at ALERT_RISK, on the
+// group's task (alertTask). An alert key in alerts.json or in an open fix run is handled and gets nothing again, until the owner closes
+// the issue of its failed fix run (retry); an urgent alert's owner issue reopens once closed for REOPEN_DAYS. open: the open pull requests.
+export function pollAlerts(repo: string, clone: () => string, base: string, open: OpenPr[], cfg: Config, poll: Poll, paused: boolean) {
+  const { fix } = cfg.alerts, build = cfg.models.build;
+  const read: Partial<Record<AlertKind, SecurityAlert[]>> = {};
+  for (const kind of ALERT_KINDS) {
+    try {
+      read[kind] = repositoryOf(repo).alerts(repo, kind);
+      note(poll, `${repo} ${kind} alerts`, 'read');
+    } catch (e) { note(poll, `${repo} ${kind} alerts`, `not read: ${message(e)}`, 'warn'); }
+  }
+  const handled = readJson<Handled>(ALERTS, {});
+  // save writes this poll's changes to handled into alerts.json as it is now, under its lock: another write since the read above (a run's
+  // or a job's end, another repository's start) stays. write does the same where the caller holds the lock.
+  let since = structuredClone(handled);
+  const write = () => {
+    const now = readJson<Handled>(ALERTS, {});
+    for (const k of new Set([...Object.keys(since), ...Object.keys(handled)])) {
+      if (JSON.stringify(since[k]) === JSON.stringify(handled[k])) continue;
+      if (handled[k] === undefined) delete now[k];
+      else now[k] = handled[k];
+    }
+    writeJson(ALERTS, now);
+    since = structuredClone(handled);
+  };
+  const save = () => edited(ALERTS, write);
+  const alerts = triage(repo, read, repositoryOf(repo));
+  const closed = (n: number) => {
+    let state: string | null;
+    try { state = issueState(repo, n); } catch (e) { note(poll, `${repo} owner issue #${n}`, `state not read: ${message(e)}`, 'warn'); return false; }
+    if (state !== null) return state === 'CLOSED';
+    // A deleted issue stands for nothing: its alerts keep their job and retry no more.
+    for (const [k, h] of Object.entries(handled)) if (h.job !== undefined && h.issue === n) handled[k] = { job: h.job };
+    save();
+    note(poll, `${repo} owner issue #${n}`, 'gone: its alerts no longer retry');
+    return false;
+  };
+  const again = retry(alerts, handled, closed);
+  if (again.length) { save(); note(poll, `${repo} alerts`, `owner issue closed: ${again.map((a) => `#${a.number}`).join(', ')} get ${fix ? 'a new fix' : 'an owner issue, as alerts.fix is off'}`); }
+  // An alert fix's flow run holds its alerts while it is open, also where its start was not recorded in alerts.json, and so does an ended
+  // one whose end is not settled yet (unsettled.json), which may still name them. One whose start cannot be read may hold any, and so may a
+  // flow run journal that cannot be read, so then no fix starts this read.
+  const unreadJournal = listedOf(poll).unreadable.find((u) => isFlowRun(u.runId));
+  let unread = unreadJournal ? `flow run ${unreadJournal.runId}'s journal not read: ${unreadJournal.error}` : undefined;
+  const unsettledRuns = readJson<Record<string, string>>(UNSETTLED, {});
+  const inRuns = new Set(runsOf(poll).filter((r) => sameRepo(r.repo, repo) && isFlowRun(r.runId) && (r.status === 'open' || Object.hasOwn(unsettledRuns, r.runId))).flatMap((r) => {
+    try { return alertsOf(r).alerts; } catch (e) { unread ??= `flow run ${r.runId}'s start not read: ${message(e)}`; return []; }
+  }));
+  // An alert's entry holds it while it names an owner issue, or a holder still there: a flow run of the journal, or a job of jobs.json
+  // that runs or has a pull request. One whose holder is gone without either (a worker that ended without a pull request, say) holds none.
+  const holders = new Set([...runsOf(poll).map((r) => r.runId), ...poll.jobs.filter((j) => !(j.handled && j.pr === undefined)).map((j) => j.job)]);
+  const holds = (e: Handled[string] | undefined) => e !== undefined && e.retry === undefined && (e.issue !== undefined || e.job === undefined || holders.has(e.job));
+  const { fixes, covered, reports } = todo(alerts, (k) => holds(handled[k]) || inRuns.has(k), open, fix);
+  for (const { group, pr } of covered) note(poll, `${repo} ${group[0]?.kind} alert #${group[0]?.number}`, `fix skipped: Dependabot's open pull request #${pr} bumps ${group[0]?.fix?.package}`);
+  const done = (alerts: Alert[], value: Handled[string]) => { for (const a of alerts) handled[a.key] = value; save(); };
+  for (const group of fixes) {
+    const first = group[0];
+    if (!first) continue;
+    const at = `${repo} ${first.kind} alert #${first.number}`;
+    if (paused) { noteHeld(poll, at, `fix held: ${PAUSED}`); continue; }
+    if (unread !== undefined) { noteHeld(poll, at, `fix held: ${unread}`); continue; }
+    const issue = group.map((a) => handled[a.key]?.retry).find((n) => n !== undefined);
+    queue(poll, { repo, work: 'alert', at, number: first.number, title: `${first.kind} alert${first.fix ? ` in ${first.fix.package}` : ''}` }, (hold) => {
+      try {
+        const room = admitted(poll, { build });
+        if (!room.fits) return hold(`fix held: ${room.line}`);
+        // A scope's limit holds this fix alone: it skips maxOpenPullRequests but takes a worker.
+        const limit = scopeHeld(poll, repo, false);
+        if (limit) return hold(`fix held: ${limit}`);
+        const branch = `cedarloom/${first.kind}-${first.number}`, alerts = group.map((a) => a.key), files = first.fix ? [first.fix.manifest] : [];
+        let picked: Selected;
+        try { picked = pickTemplate(cfg.flow, { risk: ALERT_RISK, repo, paths: files, labels: [] }, pickAt(clone(), base, repo)); } catch (e) {
+          if (e instanceof FlowValidationError) return hold(`fix held: ${e.message}`);
+          throw e;
+        }
+        const runId = startFlowRun({ repo, clone: clone(), base, branch, issue: null, alerts, ...(issue === undefined ? {} : { retries: issue }), body: alertTask(group), risk: ALERT_RISK, labels: [], taskKeys: issue === undefined ? [] : [key(repo, issue)], template: picked.template, step: picked.step, sandbox: poll.cfg.sandbox, files, config: cfg }, flowHooks);
+        // The run holds its alerts once alerts.json names it, written under the lock its end settles them under (alertRunEnded), so
+        // whether it ended is read under that lock too. A run that ended first, as one whose start was not recorded or one
+        // `cedarloom cancel` ended meanwhile, is not named: its end settled its alerts, or does once its unsettled end is settled.
+        const ended = edited(ALERTS, () => {
+          const run = reduceRun(runId, readJournal(runId).events);
+          if (run.status === 'ended') return run;
+          // A failed write leaves handled as it was, so no later save of this read names the run.
+          const before = group.map((a) => [a.key, handled[a.key]] as const);
+          for (const a of group) handled[a.key] = { job: runId };
+          try { write(); } catch (e) {
+            for (const [k, v] of before) { if (v === undefined) delete handled[k]; else handled[k] = v; }
+            throw e;
+          }
+          return null;
+        });
+        if (ended) return hold(`fix not started: flow run ${runId} ended ${ended.outcome ?? ''} before it held its alerts: ${ended.reason ?? ''}`, null);
+        // The run holds its build's slot and its files' areas from its start (holdRunSlots), as a worker does: later starts of this
+        // poll count them.
+        poll.running.add(branchKey(repo, branch));
+        poll.runFiles.set(branchKey(repo, branch), files);
+        return note(poll, at, `fix flow run ${runId} of ${picked.template} started for ${group.map((a) => `#${a.number}`).join(', ')} on ${branch}${issue === undefined ? '' : `, again after owner issue #${issue} was closed`}`);
+      } catch (e) { hold(`fix not started: ${message(e)}`, null); }
+    });
+  }
+  // An urgent alert's owner issue closed REOPEN_DAYS ago reopens with one comment. Reopen first: a failed reopen posts nothing and is
+  // tried on the next read, and a failed comment leaves the issue open, which ends the repeat. The closing times of the watcher's
+  // closed alert issues come from one search, made only once an urgent alert's issue asks for one. The search index can lag behind a
+  // reopen, so only an issue whose own state is closed counts.
+  let closings: Map<number, string> | undefined;
+  const closedAt = (n: number) => {
+    closings ??= new Map(trackerOf(repo).list(repo, { state: 'closed', search: 'in:title "Security alert" author:@me', limit: 1000 }).flatMap((i) => (i.state === 'CLOSED' && i.closedAt !== null ? [[i.number, i.closedAt] as const] : [])));
+    return closings.get(n) ?? null;
+  };
+  let issuesLeft = ISSUES_PER_POLL;
+  let due: ReturnType<typeof reopen> = [];
+  try { due = reopen(alerts, handled, closedAt, Date.now()); } catch (e) { note(poll, `${repo} alerts`, `closed owner issues not read: ${message(e)}`, 'warn'); }
+  for (const { issue, alert } of due) {
+    const at = `${repo} ${alert.kind} alert #${alert.number}`;
+    if (issuesLeft <= 0) { note(poll, `${repo} alerts`, 'owner issues to reopen wait for the next alert poll'); break; }
+    issuesLeft--;
+    try {
+      trackerOf(repo).reopen(repo, issue);
+      trackerOf(repo).comment(repo, issue, agentPost(reopenText(repo, alert.key, repositoryOf(repo))));
+      note(poll, at, `still open ${REOPEN_DAYS} days after owner issue #${issue} closed: reopened`);
+    } catch (e) { note(poll, at, `owner issue #${issue} not reopened: ${message(e)}`, 'warn'); }
+  }
+  for (const [i, a] of reports.entries()) {
+    const at = `${repo} ${a.kind} alert #${a.number}`;
+    if (i >= issuesLeft) { note(poll, `${repo} alerts`, `${reports.length - i} owner issues wait for the next alert poll`); break; }
+    try {
+      const issue = ownerIssue(repo, issueText(repo, a.key, repositoryOf(repo)));
+      done([a], { issue });
+      note(poll, at, `owner issue #${issue}`);
+    } catch (e) { note(poll, at, `owner issue not opened: ${message(e)}`, 'warn'); }
+  }
+}

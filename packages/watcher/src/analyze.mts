@@ -3,7 +3,7 @@
 import { ready } from '@cedarloom/shared/issue-text';
 import { nextDue } from '@cedarloom/shared/schedule-time';
 import { names, publicProblem } from './plan.mts';
-import { fenced } from './watch.mts';
+import { fenced } from './merge/comments.mts';
 import { sameRepo } from '@cedarloom/shared/repository';
 
 // The repository it runs in and files its issues in (labelled watch.mts PLAN), its time (machine time) and its cap of drafts.
