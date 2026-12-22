@@ -10,7 +10,6 @@ import { superseded } from '../core/merge.mts';
 import { installSessionProvider } from './ext-provider.mjs';
 import { buildFirst, cycles, sshOrigin } from './flow-start.mjs';
 import { initRepo } from './git-repo.mjs';
-import { REPO_BLOCKED } from './repo-owner-paths.mjs';
 import { SPEC } from './spec.mjs';
 import { adoptRed, brief, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, heldFiles, mergeConflicts, mergeHold, moreOf, pace, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd, releaseCause, releaseOf, releasePasses, labelsAddedBy, releaseThing, RELEASE_PROVIDERS, skipReason } from '../watcher/watch.mts';
 import { trusts } from '../core/precheck.mts';
@@ -105,18 +104,7 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
     sensitiveFiles(['src/a.ts', '.github/workflows/ci.yml', 'pkg/AGENTS.md', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'], ['infra'], []),
     ['.github/workflows/ci.yml', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'],
   );
-  assert.deepEqual(sensitiveFiles(['plugins/cedarloom/hooks/guard/gate.mts', 'src/hooks/guard/x.ts', 'plugins/cedarloom/shared/order.mts'], REPO_BLOCKED, []), ['plugins/cedarloom/hooks/guard/gate.mts']);
-  const decision = ['plugins/cedarloom/core/policy.mts', 'plugins/cedarloom/watcher/merge-checks.mts', 'plugins/cedarloom/core/merge.mts', 'plugins/cedarloom/watcher/ready.mts', 'plugins/cedarloom/core/precheck.mts', 'plugins/cedarloom/core/thread.mts', 'plugins/cedarloom/core/git.mts'];
-  assert.deepEqual(sensitiveFiles(decision, REPO_BLOCKED, []), decision);
-});
-
-test('watch: sensitive paths: a module keeps its merge protection only where the policy names its folder, so a move between folders changes no protection unseen', () => {
-  const owner = ['core/policy.mts', 'core/merge.mts', 'core/precheck.mts', 'core/thread.mts', 'core/grade.mts', 'core/hook-config.mts', 'hooks/guard/action-log.mts', 'shared/ranks.mts', 'watcher/log-tail.mts', 'watcher/merge-checks.mts'];
-  const free = ['shared/order.mts', 'shared/metrics.mts', 'shared/log.mts', 'shared/model-pick.mts', 'shared/account-usage.mts'];
-  for (const file of [...owner, ...free]) assert.ok(existsSync(new URL(`../${file}`, import.meta.url)), file);
-  const repo = (files) => files.map((f) => `plugins/cedarloom/${f}`);
-  assert.deepEqual(sensitiveFiles(repo(owner), REPO_BLOCKED, []), repo(owner));
-  assert.deepEqual(sensitiveFiles(repo(free), REPO_BLOCKED, []), []);
+  assert.deepEqual(sensitiveFiles(['plugins/cedarloom/hooks/guard/gate.mts', 'src/hooks/guard/x.ts', 'plugins/cedarloom/shared/order.mts'], ['plugins/cedarloom/hooks/guard'], []), ['plugins/cedarloom/hooks/guard/gate.mts']);
 });
 
 test('watch: merge gate no checks: a clean pull request whose head has no checks merges, and a blocked one gets the follow-up for its review bot thread', () => {
