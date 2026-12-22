@@ -468,6 +468,10 @@ test('bench models: a line records the models its session ran, not its subagents
   const unread = { ...now, at: '2999-01-02T00:00:00.000Z', models: undefined, solved: true };
   const seen = [{ ...old, models: undefined }, old, now, { ...now, at: '2999-01-01T00:00:00.000Z', models: ['claude-haiku-5-5'], error: 'boom' }, unread];
   assert.deepEqual(report(currentModel(seen)).rates.map((r) => [r.configuration, r.solved, r.runs]), [['claude/opus/high/full', 1, 2]]);
+  // A named reviewer's alias that moved splits its configuration too.
+  const reviewed = [old, now].map((r, i) => ({ ...r, models: ['claude-sonnet-5-6'], reviewModels: [`claude-opus-5-${5 + i}`], configuration: { ...CLAUDE, review: { agent: 'claude', model: 'opus', effort: 'high' } } }));
+  assert.deepEqual(report(reviewed).rates.map((r) => r.runs), [1, 1]);
+  assert.deepEqual(report(currentModel(reviewed)).rates.map((r) => [r.solved, r.runs]), [[0, 1]]);
 });
 
 test('bench: compare ref adds each Claude Code configuration pinned to the ref after it', () => {

@@ -49,7 +49,7 @@ import { advanceFlowRun, flowWorktree, type FlowHooks, localSteps, startFlowRun 
 import { readResult } from '../providers/session/worker-files.mts';
 import type { Status } from '../providers/session/contract.mts';
 import { stateFolder } from '../core/state.mts';
-import { benchLines, changes, clears, currentModel, flowRefusal, isObject, labelOf, MARGIN, MODEL_ID, modelLabel, report, reportByRisk, reviewerOf, rowOf, SCORERS, SIGN_TASKS, spent, text, VARIANTS, VERSION, type Configuration, type Reviewer, type Run, type Scorer, type Tokens, type Variant } from './lines.mts';
+import { benchLines, changes, clears, currentModel, flowRefusal, isObject, labelOf, MARGIN, MODEL_ID, modelLabel, report, reportByRisk, reviewerOf, rowOf, rowsOf, SCORERS, SIGN_TASKS, spent, text, VARIANTS, VERSION, type Configuration, type Reviewer, type Run, type Scorer, type Tokens, type Variant } from './lines.mts';
 import { reap } from '../core/leftovers.mts';
 import { requireProgram, withLockAsync } from '../core/lock.mts';
 import { doneItems, size } from '../skills/workflow/scripts/text.mts';
@@ -330,8 +330,8 @@ export function ofSplit(suite: Suite, split: Split): Suite {
 
 // The columns of a suite's runs: each configuration once per models its runs ran (rowOf), once without any.
 type Column = { c: Configuration; row: string };
-const columnsOf = (suite: Suite, runs: Run[]): Column[] => suite.configurations.flatMap((c) => {
-  const rows = [...new Set(runs.filter((r) => r.error === null && sameConfiguration(r.configuration, c)).map(rowOf))];
+const columnsOf = (suite: Suite, runs: Run[], row: (r: Run) => string): Column[] => suite.configurations.flatMap((c) => {
+  const rows = [...new Set(runs.filter((r) => r.error === null && sameConfiguration(r.configuration, c)).map(row))];
   return (rows.length ? rows : [labelOf(c)]).map((row) => ({ c, row }));
 });
 
@@ -339,14 +339,15 @@ const columnsOf = (suite: Suite, runs: Run[]): Column[] => suite.configurations.
 // tokens per solved task (- with none solved) and the mean wall time of a run, or refused for a configuration in refused (its label
 // and why).
 export function matrix(suite: Suite, split: Split, runs: Run[], refused: Map<string, string> = new Map()): string {
+  const rowFor = rowsOf(runs);
   const cell = (task: Task, { c, row }: Column) => {
     if (refused.has(labelOf(c))) return 'refused';
-    const m = cellOf(runs.filter((r) => r.task === task.title && rowOf(r) === row));
+    const m = cellOf(runs.filter((r) => r.task === task.title && rowFor(r) === row));
     if (!m.k) return '-';
     const tokens = m.tokensPerSolved === null ? '-' : `${m.tokensPerSolved.reduce((n, s) => n + s.tokens, 0)}t`;
     return `${m.solved}/${m.k} ${tokens} ${Math.round(m.wallMs / 1000)}s`;
   };
-  const columns = columnsOf(suite, runs);
+  const columns = columnsOf(suite, runs, rowFor);
   const rows = [[`TASK (${split})`, ...columns.map((col) => col.row)], ...suite.tasks.map((t) => [t.heading === undefined ? t.title : `${t.title} ${t.heading}`, ...columns.map((col) => cell(t, col))])];
   const widths = rows[0]!.map((_, i) => Math.max(...rows.map((r) => r[i]!.length)));
   return rows.map((r) => r.map((v, i) => v.padEnd(widths[i]!)).join('  ').trimEnd()).join('\n');
@@ -355,8 +356,9 @@ export function matrix(suite: Suite, split: Split, runs: Run[], refused: Map<str
 // Each refused configuration, one line with why; then each cell with runs, one line: pass@k, pass^k, the tokens per solved task by
 // agent and account, and the mean wall time.
 function details(suite: Suite, runs: Run[], refused: Map<string, string>): string[] {
-  return [...[...refused].map(([label, why]) => `${label}: refused, ${why}`), ...changes(runs), ...suite.tasks.flatMap((t) => columnsOf(suite, runs).flatMap(({ row }) => {
-    const m = cellOf(runs.filter((r) => r.task === t.title && rowOf(r) === row));
+  const rowFor = rowsOf(runs);
+  return [...[...refused].map(([label, why]) => `${label}: refused, ${why}`), ...changes(runs), ...suite.tasks.flatMap((t) => columnsOf(suite, runs, rowFor).flatMap(({ row }) => {
+    const m = cellOf(runs.filter((r) => r.task === t.title && rowFor(r) === row));
     const tokens = m.tokensPerSolved === null ? 'none solved' : m.tokensPerSolved.map((s) => `${s.agent} ${s.account ?? (s.agent === 'claude' ? 'unread account' : 'no account')} ${s.tokens}`).join(', ');
     return m.k ? [`${t.title} ${row}: pass@${m.k} ${m.passAtK}, pass^${m.k} ${m.passHatK}, tokens per solved task ${tokens}, ${Math.round(m.wallMs / 1000)}s a run`] : [];
   }))];
@@ -423,9 +425,14 @@ function verdictOf(d: ReturnType<typeof report>['differences'][number] | undefin
 // models.build change of that class it suggests against current, and the models.review change where the pick names its reviewer, each
 // in held instead where the pick's variant, version or flow, or current, keeps a user config change from taking. models.verify is never
 // suggested: no configuration varies it.
-export function promote(all: Run[], suite: Suite, repo: string | null, current: (risk: Risk, role: Role) => Current) {
+// The runs promote judges: the suite's held-out runs in repo.
+function heldRuns(all: Run[], suite: Suite, repo: string | null): Run[] {
   const heldout = new Set(ofSplit(suite, 'heldout').tasks.map((t) => t.title));
-  const runs = currentModel(all.filter((r) => r.suite === suite.name && heldout.has(r.task) && sameRepo(r.repo ?? ENTRY.exec(r.task)?.[1], repo)));
+  return all.filter((r) => r.suite === suite.name && heldout.has(r.task) && sameRepo(r.repo ?? ENTRY.exec(r.task)?.[1], repo));
+}
+
+export function promote(all: Run[], suite: Suite, repo: string | null, current: (risk: Risk, role: Role) => Current) {
+  const runs = currentModel(heldRuns(all, suite, repo));
   return reportByRisk(runs).map(({ risk, rates, differences }) => {
     const ranked = rates.filter((r) => r.solved > 0).toSorted((a, b) => b.rate - a.rate || (a.tokensPerSolved ?? Infinity) - (b.tokensPerSolved ?? Infinity));
     const best = ranked[0];
@@ -1756,10 +1763,11 @@ async function main() {
       return { candidates, held, ...(more ? { more: true as const } : {}), ...(role === 'build' && level.some((r) => 'sized' in r) ? { sized: true as const } : {}) };
     };
     const all = benchLines(process.env);
-    const mine = all.filter((r) => r.suite === suite.name);
-    const left = mine.length - currentModel(mine).length;
-    if (left) console.error(`runs of ${suite.name} left out as on an earlier model of their alias, or older than models were recorded: ${left}`);
-    const classes = promote(all, suite, originRepo(top) ?? null, current);
+    const repo = originRepo(top) ?? null;
+    const counted = heldRuns(all, suite, repo).filter((r) => r.error === null && r.contaminated !== true);
+    const left = counted.length - currentModel(counted).length;
+    if (left) console.error(`held-out runs of ${suite.name} left out as on an earlier model of their alias, or older than models were recorded: ${left}`);
+    const classes = promote(all, suite, repo, current);
     console.log(values.json ? JSON.stringify({ suite: suite.name, margin: MARGIN, classes }, null, 2) : classes.length ? promoteLines(classes).join('\n') : `no held-out run of the suite ${suite.name} in ${join(stateFolder(), 'bench.jsonl')}`);
     return;
   }

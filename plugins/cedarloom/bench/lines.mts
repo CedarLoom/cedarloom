@@ -83,20 +83,31 @@ export const MODEL_ID = /^[A-Za-z0-9][\w.:@/[\]-]*$/;
 // moved to a new model is not pooled with the old one.
 export const rowOf = (r: Run) => `${labelOf(r.configuration)}${r.models ? ` [${r.models.join('+')}]` : ''}`;
 
+// The row of each of runs: rowOf, and, where a configuration that names a reviewer ran under more than one reviewers' model, that
+// model too, so its alias is not pooled either. Until then a run that reached no review stays in the one row.
+export function rowsOf(runs: Run[]): (r: Run) => string {
+  const reviews = new Map<string, Set<string>>();
+  for (const r of runs) if (r.configuration.review && r.reviewModels) reviews.set(rowOf(r), (reviews.get(rowOf(r)) ?? new Set()).add(r.reviewModels.join('+')));
+  return (r) => ((reviews.get(rowOf(r))?.size ?? 0) > 1 ? `${rowOf(r)} review [${r.reviewModels?.join('+') ?? 'unread'}]` : rowOf(r));
+}
+
 // What bench promote and critical work's start judge: of each configuration whose counted runs name a model, the runs on the models
 // of its newest such run, as its alias now picks those, and the runs since the first of them whose model was not read; each without
 // its models, so report names it by the configuration alone. Older runs that name no model may be of an earlier one and are left out.
 export function currentModel(runs: Run[]): Run[] {
-  const counted = runs.filter((r) => r.error === null && r.contaminated !== true && r.models);
+  const row = rowsOf(runs);
+  // Whether each model the label names was read: the reviewer's too, where it names one.
+  const read = (r: Run) => r.models !== undefined && (r.configuration.review === undefined || r.reviewModels !== undefined);
+  const counted = runs.filter((r) => r.error === null && r.contaminated !== true && read(r));
   const newest = new Map<string, Run>(), since = new Map<string, string>();
   for (const r of counted) if (r.at > (newest.get(labelOf(r.configuration))?.at ?? '')) newest.set(labelOf(r.configuration), r);
   for (const r of counted) {
     const label = labelOf(r.configuration);
-    if (rowOf(r) === rowOf(newest.get(label)!) && r.at < (since.get(label) ?? '~')) since.set(label, r.at);
+    if (row(r) === row(newest.get(label)!) && r.at < (since.get(label) ?? '~')) since.set(label, r.at);
   }
   return runs.filter((r) => {
     const last = newest.get(labelOf(r.configuration));
-    return !last || (r.models ? rowOf(r) === rowOf(last) : r.at >= since.get(labelOf(r.configuration))!);
+    return !last || (read(r) ? row(r) === row(last) : r.at >= since.get(labelOf(r.configuration))!);
   }).map((r) => { const bare = { ...r }; delete bare.models; return bare; });
 }
 
@@ -142,18 +153,19 @@ export const SIGN_TASKS = 6;
 export function report(all: Run[], suite?: string, since?: string) {
   const taken = all.filter((r) => r.error === null && (suite === undefined || r.suite === suite) && (since === undefined || r.at >= since));
   const runs = taken.filter((r) => r.contaminated !== true);
+  const row = rowsOf(runs);
   const byConfiguration = new Map<string, Map<string, { solved: number; k: number }>>();
   // Per configuration: its tokens, its valid findings over the runs whose diff was reviewed, and its fix rounds over its flow runs.
   const sums = new Map<string, { tokens: number; wallMs: number; findings: number; reviewed: number; rounds: number; flowed: number }>();
   for (const r of runs) {
-    const sum = sums.get(rowOf(r)) ?? { tokens: 0, wallMs: 0, findings: 0, reviewed: 0, rounds: 0, flowed: 0 };
-    sums.set(rowOf(r), { tokens: sum.tokens + spent(r.tokens), wallMs: sum.wallMs + r.wallMs, findings: sum.findings + (r.findings ?? 0), reviewed: sum.reviewed + (typeof r.findings === 'number' ? 1 : 0), rounds: sum.rounds + (r.rounds ?? 0), flowed: sum.flowed + (r.rounds === undefined ? 0 : 1) });
-    const tasks = byConfiguration.get(rowOf(r)) ?? new Map<string, { solved: number; k: number }>();
+    const sum = sums.get(row(r)) ?? { tokens: 0, wallMs: 0, findings: 0, reviewed: 0, rounds: 0, flowed: 0 };
+    sums.set(row(r), { tokens: sum.tokens + spent(r.tokens), wallMs: sum.wallMs + r.wallMs, findings: sum.findings + (r.findings ?? 0), reviewed: sum.reviewed + (typeof r.findings === 'number' ? 1 : 0), rounds: sum.rounds + (r.rounds ?? 0), flowed: sum.flowed + (r.rounds === undefined ? 0 : 1) });
+    const tasks = byConfiguration.get(row(r)) ?? new Map<string, { solved: number; k: number }>();
     // A task is its repository, a line without one that of its title owner/repo#n, else an unknown one; its suite; and its title.
     const task = JSON.stringify([(r.repo ?? ENTRY.exec(r.task)?.[1])?.toLowerCase() ?? null, r.suite, r.task]);
     const cell = tasks.get(task) ?? { solved: 0, k: 0 };
     tasks.set(task, { solved: cell.solved + (r.solved ? 1 : 0), k: cell.k + 1 });
-    byConfiguration.set(rowOf(r), tasks);
+    byConfiguration.set(row(r), tasks);
   }
   const shares = new Map([...byConfiguration].map(([label, tasks]) => [label, new Map([...tasks].map(([task, c]) => [task, c.solved / c.k]))]));
   const rates = [...byConfiguration].map(([configuration, tasks]) => {
