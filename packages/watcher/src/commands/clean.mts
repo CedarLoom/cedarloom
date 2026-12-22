@@ -29,7 +29,7 @@ export function cleanPlan(): CleanRow[] {
     const row = (bytes: number | null, verdict: CleanRow['verdict'], reason: string) => rows.push({ job: job.job, repo: job.repo, pr: job.pr ?? null, age: Math.floor((now - Date.parse(job.started)) / day), bytes, verdict, reason });
     try {
       if (!PROVIDERS.includes(job.sessionProvider)) { row(null, 'keep', 'not checked: an extension session provider'); continue; }
-      const { daysKept: days } = loader(['--repo', job.repo]);
+      const { daysKept: days } = loader(job.repo);
       const s = provider(job.sessionProvider, 'status', job.job) as Status;
       const bytes = size(s.worktree);
       const pr = job.pr === undefined ? null : repositoryOf(job.repo).pullRequest(job.repo, job.pr);
@@ -49,7 +49,7 @@ export function cleanPlan(): CleanRow[] {
       else row(bytes, 'keep', pr && !job.closed ? `its pull request is ${pr.state.toLowerCase()}` : finished(job, s.status) ? `ended; it goes ${days} days after its start` : `the worker is ${s.status}`);
     } catch (e) { row(null, 'keep', `not checked: ${message(e)}`); }
   }
-  const { daysKept } = loader([]);
+  const { daysKept } = loader();
   const listed = new Set(jobs.map((j) => j.job));
   for (const name of UNLISTED_PROVIDERS) {
     for (const { job, dir, changed } of unlisted(join(DIR, '..', 'session', name), listed)) {

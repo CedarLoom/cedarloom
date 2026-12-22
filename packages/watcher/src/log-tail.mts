@@ -1,6 +1,6 @@
 // A flow run step's worker output, read from a byte offset for `cedarloom run log`: the output.jsonl of the step's plain-provider job,
 // ANSI-stripped and secret-redacted (packages/shared/src/redact.mts), by whole lines, so a reader tails it by passing back the next offset.
-// Usage: node packages/watcher/src/log-tail.mts <runId> [--step <id>] [--from <byte>] [--json]
+// Usage: node log-tail.mts <runId> [--step <id>] [--from <byte>] [--json]
 // Prints the lines after --from (0 by default), at most 1 MiB of them, and the offset to read next: with --json {"runId", "step", "text",
 // "next"}, else the text on stdout and "next <offset>" on stderr. Without --step, the newest worker of the run. A last line without its
 // newline waits until it ends. An offset must be 0 or one a read gave: a start inside a line could show the end of a secret whose
@@ -17,7 +17,7 @@ import { redact } from '@cedarloom/shared/redact';
 import { stateFolder } from '@cedarloom/shared/state';
 import { dashValues } from '@cedarloom/shared/dash-values';
 
-const USAGE = 'usage: node packages/watcher/src/log-tail.mts <runId> [--step <id>] [--from <byte>] [--json]';
+const USAGE = 'usage: node log-tail.mts <runId> [--step <id>] [--from <byte>] [--json]';
 const JOB_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const CHUNK = 1 << 20;
 // A line longer than this is refused: it is read whole, so a secret in it is never cut.

@@ -1,17 +1,20 @@
-// The subcommands that only read: status, resources, list, logs, sensitive and clones. They load nothing of the poll.
+// The subcommands that only read: status, resources, list, logs, sensitive, clones and actions. They load nothing of the poll.
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { OWNER_KIND_NAMES } from '@cedarloom/contracts/owner-paths';
+import { actionCounts } from '@cedarloom/guard/action-log';
 import { type Level, LEVELS, logLines, readLog } from '@cedarloom/shared/log';
 import { CAPS as DEFAULT_CAPS, type Metric, onOf } from '@cedarloom/shared/metrics';
 import { NEEDS_HUMAN } from '@cedarloom/shared/ranks';
 import { readMachine } from '../capacity.mts';
 import { applied, capOf, type Caps } from '../caps.mts';
-import { cloneDir, DIR, HOUR, isClone, isUp, type Job, lead, loader, message, readJobs, readJson, rememberAll, watchEntries, type Watcher, WATCHER } from '../common.mts';
+import { cloneDir, DIR, HOUR, isClone, isUp, type Job, lead, loader, message, readJobs, readJson, rememberAll, RESOURCES, watchEntries, type Watcher, WATCHER } from '../common.mts';
 import { waitsOn } from '../ends.mts';
 import { heldFiles, type OwnerLists } from '../merge/hold.mts';
 import { readActiveTakes, takenOf } from '../records/takes.mts';
+import { resources } from '../records/watcher-process.mts';
+import { pastReadings } from '../resources.mts';
 import { readCaps, timesOf } from '../starts.mts';
 import { runsOf } from '../supervisor.mts';
 import { since as sinceOf } from '../tasks.mts';
@@ -34,12 +37,27 @@ export function status() {
   const sup = w?.supervisor;
   let atNever = false;
   // The user config alone: a refused project config of the folder status runs in must not hide it.
-  try { atNever = loader(['--repository', '-'], '{}').needsHuman === 'never'; } catch (e) { process.exitCode = 1; console.error(`warning: config not read, no needsHuman: ${message(e)}`); }
+  try { atNever = loader(undefined, '{}').needsHuman === 'never'; } catch (e) { process.exitCode = 1; console.error(`warning: config not read, no needsHuman: ${message(e)}`); }
   const machine = w?.machine ?? readMachine();
   return {
     running: running !== null, ...(running ? { pid: running.pid } : {}), ...(ended === undefined || running ? {} : { ended }), polled: w?.polled ?? null, scopes: w?.scopes ?? [], machine, log,
     started: isUp(w) ? w.at ?? null : null, supervisor: isUp(sup) ? { pid: sup.pid, started: sup.at ?? null } : null, runs: runsOf(text, Date.now(), isUp(w) && w.level !== 'off'),
     ...(atNever ? { needsHuman: 'never' } : {}),
+  };
+}
+
+// `status --full`: the status with what CedarLoom uses now and how many workers run, taken ones included; each null with a warning and
+// exit 1 when it is not read. A flag of its own, as Podman's listings take seconds on a loaded machine.
+export function fullStatus() {
+  const orNull = <T,>(what: string, read: () => T): T | null => { try { return read(); } catch (e) { process.exitCode = 1; console.error(`warning: ${what}: ${message(e)}`); return null; } };
+  return {
+    ...status(),
+    resources: orNull('resources', resources),
+    runningWorkers: orNull('running workers', () => {
+      const { jobs } = readJobs();
+      const takes = readActiveTakes((line) => console.error(line));
+      return jobs.filter((j) => !j.handled && ['running', 'taken'].includes(statusOf(j, jobs, takes))).length;
+    }),
   };
 }
 
@@ -67,11 +85,14 @@ export function metricsOf(job: Job, caps: Caps, jobs: Job[], on: Metric[]): Part
 // The metrics the user config's caps switches on, for list and cap; a config the loader refuses gives the defaults, said with why, so
 // its error hides no job.
 export function metricsOn(): Metric[] {
-  try { return onOf(loader([]).caps); } catch (e) {
+  try { return onOf(loader().caps); } catch (e) {
     console.error(`config not read, the default usage metrics apply: ${message(e)}`);
     return onOf(DEFAULT_CAPS);
   }
 }
+
+const statusOf = (j: Job, jobs: Job[], takes: ReturnType<typeof readActiveTakes>) =>
+  takenOf(takes, j, jobs) !== null ? 'taken' : j.stopped ? 'stopped' : j.waitedOut ? 'waited out' : j.outOfTime ? (j.capped ? 'capped' : j.stalled ? 'stalled' : 'out of time') : j.ended ? 'ended' : j.paused ? 'paused' : waitsOn(j, 'owner') ? 'needs-you' : 'running';
 
 // The workers of jobs.json the watcher has not handled yet, as its last poll left them, each with its metrics (metricsOf), its active
 // time and waits until now (timesOf), its last progress (null: none read) and its worktree as its provider last reported it, at its start or in a status (null: none yet).
@@ -84,7 +105,7 @@ export function list() {
   return jobs.filter((j) => !j.handled).map((j) => ({
     job: j.job, sessionProvider: j.sessionProvider, repo: j.repo, branch: j.branch, started: j.started,
     ...(j.pr === undefined ? {} : { pr: j.pr }), ...(j.followUp ? { followUp: true } : {}), ...(j.issue === undefined ? {} : { issue: j.issue }), ...(j.schedule ? { schedule: j.schedule } : {}),
-    status: takenOf(takes, j, jobs) !== null ? 'taken' : j.stopped ? 'stopped' : j.waitedOut ? 'waited out' : j.outOfTime ? (j.capped ? 'capped' : j.stalled ? 'stalled' : 'out of time') : j.ended ? 'ended' : j.paused ? 'paused' : waitsOn(j, 'owner') ? 'needs-you' : 'running',
+    status: statusOf(j, jobs, takes),
     metrics: metricsOf(j, caps, jobs, on), ...timesOf(j, now), lastProgress: j.lastProgress ?? null, worktree: j.worktree ?? null, session: j.session ?? null,
   }));
 }
@@ -106,10 +127,16 @@ export function sensitive(input: string): string[] {
 export function clones(input: string): Record<string, { clone: string; cloned: boolean }> {
   const repos = JSON.parse(input) as unknown;
   if (!Array.isArray(repos) || !repos.every((r): r is string => typeof r === 'string')) throw new Error('clones: input is a JSON list of owner/repo');
-  const entries = watchEntries(loader([]).watch);
+  const entries = watchEntries(loader().watch);
   rememberAll(repos);
   return Object.fromEntries(repos.map((repo) => {
     const path = entries.get(repo.toLowerCase())?.[1];
     return [repo, { clone: cloneDir(repo, path), cloned: isClone(repo, path) }];
   }));
 }
+
+// `resources [--since <t>]`: what CedarLoom uses now, with the readings of its polls since then.
+export const resourcesSince = (since?: string) => ({ ...resources(), ...(since === undefined ? {} : { past: pastReadings(RESOURCES, sinceOf(since)) }) });
+
+// `actions --since <t>`: the guard's action log since then, counted.
+export const actions = (since: string) => actionCounts(sinceOf(since));

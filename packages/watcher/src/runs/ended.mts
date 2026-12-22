@@ -171,7 +171,7 @@ export const unsettled = (runId: string, settled: boolean) => edited(UNSETTLED, 
   else all[runId] = new Date().toISOString();
   writeJson(UNSETTLED, all);
 });
-// The end of an alert fix's flow run (poll.mts pollAlerts): its pull request stands for its alerts,
+// The end of an alert fix's flow run (select/alert-runs.mts pollAlerts): its pull request stands for its alerts,
 // which alerts.json then records for the run where it records nothing (its start's write failed), and goes to you as an issue run's
 // does (leavePullRequest). Without one, a run cancelled before its branch was on origin frees them, a retry keeping the owner issue it retries; any other gets
 // one owner issue that names all its alerts, recorded on each in alerts.json, so closing it retries them. The issue is found again by

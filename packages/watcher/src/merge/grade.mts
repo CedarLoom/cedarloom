@@ -2,7 +2,7 @@
 import { grade, type Graded, revertRate } from '@cedarloom/config/grade';
 import { RATE_LIMIT } from '@cedarloom/config/policy';
 import type { RunState } from '@cedarloom/flow/journal';
-import { type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { homeOf, type Job, labelsOf, log, message, namesOf, type Poll, repositoryOf, TASKS, trackerOf } from '../common.mts';
 import { labelRisk } from '../ready.mts';
@@ -29,7 +29,7 @@ const revertOf = (agent: string) => {
 // shortcut: read again on every poll a medium grade waits outside mergeHours; keep it per head in memory once those reads add up.
 // Whether job is a build job of pr of repo (no follow-up, regenerate or schedule), by its pull request, else its branch.
 const buildOf = (repo: string, pr: Pr) => (j: Job) => sameRepo(j.repo, repo) && !j.followUp && !j.regenerate && !j.schedule && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number);
-// Whether run is a red fix's (flow-runner.mts redOf), false where its start cannot be read.
+// Whether run is a red fix's (runs/facts.mts redOf), false where its start cannot be read.
 const redFix = (run: RunState) => { try { return redOf(run) !== null; } catch { return false; } };
 export function mergeGrade(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<typeof flowRunsOf>, labelledCritical: boolean, self: string, appBot?: string | null): Graded {
   const built = jobs.findLast((j) => buildOf(repo, pr)(j) && j.agent !== undefined);
@@ -59,7 +59,7 @@ export function mergeGrade(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<t
 // request's body, which its worker writes.
 export function prRisk(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<typeof flowRunsOf>, poll: Poll): Risk {
   const built = jobs.findLast(buildOf(repo, pr));
-  const known = [built?.role?.risk, ...runs.map((r) => r.risk)].flatMap((r) => (r ? [RISKS.indexOf(r)] : []));
+  const known = [built?.role?.risk, ...runs.map((r) => r.risk)].flatMap((r) => (r ? [rankOf(r, RISKS)] : []));
   const named = known.length || built?.issue === undefined ? undefined : riskClass(trackerOf(homeOf(built)).issue(homeOf(built), built.issue)?.body ?? null);
   const own = known.length ? RISKS[Math.max(...known)]! : ((named?.toLowerCase() ?? 'critical') as Risk);
   return labelRisk(own, pr.labels.map((l) => l.name), labelsOf(repo).risk, (label) => namesOf(repo).issues === 'github' && ownerAdded(repo, pr.number, label, poll));

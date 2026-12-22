@@ -6,11 +6,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import type { Action } from '@cedarloom/config/config';
-import { NEEDS_HUMAN, rankOf, REPO_LEVELS, type Level, type NeedsHuman } from '@cedarloom/shared/ranks';
+import { NEEDS_HUMAN, rankOf, REPO_LEVELS, RISKS, type Level, type NeedsHuman, type Risk } from '@cedarloom/shared/ranks';
 import { rows, since, tasksFile } from './tasks.mts';
 
-const RISKS = ['routine', 'elevated', 'critical'] as const;
-export type Risk = (typeof RISKS)[number];
 // at: when it was taken (UTC); task: owner/repo#n; ask: the level that took it; asks: the loosest level that still asks the owner;
 // url: the link of the comment that says it, null where none was read.
 export type Choice = { at: string; task: string; reason: string; ask: Exclude<NeedsHuman, 'always'>; asks: Level; choice: string; url: string | null; risk: Risk };
@@ -64,7 +62,7 @@ const ROWS: Record<keyof typeof KINDS, readonly [Action, Risk]> = {
 export const rowOfTaken = (c: Pick<Taken, 'kind' | 'ask' | 'risk' | 'action'>): readonly [Action, Risk] => {
   const [row, own] = c.kind === 'worker' ? (['questions', WORKER[c.ask]] as const) : ROWS[c.kind];
   const action = c.action ?? row;
-  return [action, RISKS[Math.max(RISKS.indexOf(own), RISKS.indexOf(c.risk ?? 'routine'))]!];
+  return [action, RISKS[Math.max(rankOf(own, RISKS), rankOf(c.risk ?? 'routine', RISKS))]!];
 };
 export type Taken = { repo: string; n: number; kind: Kind; ask: Choice['ask']; reason: string; choice?: string; risk?: Risk; action?: Action };
 
@@ -72,7 +70,7 @@ export type Taken = { repo: string; n: number; kind: Kind; ask: Choice['ask']; r
 export function choiceOf(c: Taken, url: string | null, at = new Date().toISOString()): Choice {
   const [asks, risk, choice] = c.kind === 'worker' ? [asksOf(c.ask), WORKER[c.ask], ''] : KINDS[c.kind];
   // Its class: the kind's, or its task's where that is higher.
-  return { at, task: `${c.repo}#${c.n}`, reason: c.reason, ask: c.ask, asks, choice: c.choice ?? choice, url, risk: c.risk && RISKS.indexOf(c.risk) > RISKS.indexOf(risk) ? c.risk : risk };
+  return { at, task: `${c.repo}#${c.n}`, reason: c.reason, ask: c.ask, asks, choice: c.choice ?? choice, url, risk: c.risk && rankOf(c.risk, RISKS) > rankOf(risk, RISKS) ? c.risk : risk };
 }
 
 export const choicesFile = () => join(dirname(tasksFile()), 'choices.jsonl');

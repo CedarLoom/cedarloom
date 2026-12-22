@@ -5,7 +5,7 @@ import { freshness, ruleHashOf, standing, type Standing, type Verdict } from '@c
 import type { RunState } from '@cedarloom/flow/journal';
 import { escaped } from '@cedarloom/shared/child';
 import { hookFreeGit, hookFreeGitBatch } from '@cedarloom/shared/git';
-import { RISKS } from '@cedarloom/shared/ranks';
+import { rankOf, RISKS } from '@cedarloom/shared/ranks';
 import { sensitiveFiles } from '../merge/hold.mts';
 import { flowOf, unbound } from '../run-journal.mts';
 import { runStart, treeOf } from './facts.mts';
@@ -130,7 +130,7 @@ export function reviewStanding(state: RunState, tree: string, head: string, line
   const plan = runPlan(state), { base, review } = runStart(state);
   if (base === null || review === null) throw new Error('the run recorded no base commit or review config');
   const own = flowOf(state.repo ?? '', tree).gates;
-  const rules = new Set(RISKS.slice(RISKS.indexOf(plan.risk)).flatMap((r) => [ruleHashOf(r, review.gates[r]), ...(GATE_FIELDS.every((f) => looser(r, f, own[r][f], review.gates[r][f]) === null) ? [ruleHashOf(r, own[r])] : [])]));
+  const rules = new Set(RISKS.slice(rankOf(plan.risk, RISKS)).flatMap((r) => [ruleHashOf(r, review.gates[r]), ...(GATE_FIELDS.every((f) => looser(r, f, own[r][f], review.gates[r][f]) === null) ? [ruleHashOf(r, own[r])] : [])]));
   const git = hookFreeGit(tree), asked = new Map<string, string>(), unheld = new Map<Verdict, string>();
   const onBase = (v: Verdict) => (v.baseSha === base ? null : `base ${v.baseSha} is not the run's base ${base}`);
   for (const v of lines) if (typeof v !== 'string') { const why = unbound(git, head, rules, v, asked) ?? onBase(v); if (why !== null) unheld.set(v, why); }

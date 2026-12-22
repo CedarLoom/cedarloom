@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { attribute, keepPoll, keepReading, parseCwds, parseProcesses, pastReadings, readResources } from '../src/resources.mts';
 
 const KiB = 1024, MiB = 2 ** 20;
@@ -54,6 +55,12 @@ test('resources: each process counts once, in the most specific component, a wor
   assert.deepEqual([sandbox.rssBytes, sandbox.processes, sandbox.vmBytes, sandbox.shared], [(12000 + 40000 + 9000000 + 3000 + 50000) * KiB, 5, 12288 * MiB, true]);
   // A shell command that only names a CedarLoom path, the reading process and the cedarloom command that started it count nowhere.
   assert.deepEqual([other.rssBytes, other.processes], [20000 * KiB, 1]);
+});
+
+test('resources: in a checkout, a script of its packages counts as another CedarLoom process', () => {
+  const scan = fileURLToPath(new URL('../../monitor/src/scan.mts', import.meta.url));
+  const other = attribute(parseProcesses(`500 1 20000 0.0 /usr/bin/node ${scan} --json`), { ...CONTEXT, self: [], cwd: new Map(), containers: null }).at(-1);
+  assert.deepEqual([other.id, other.processes], ['other', 1]);
 });
 
 test('resources: status JSON carries the machine, the total as the sum of the components, and each component with its use', () => {

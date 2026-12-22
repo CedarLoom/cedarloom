@@ -2,6 +2,7 @@
 // specific component that claims it, with the machine's memory and load around it.
 import { readdirSync, readFileSync, readlinkSync, realpathSync } from 'node:fs';
 import { isAbsolute, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { DEFAULTS, machineOf, PRESSURE, psRows, readHost, readings, system, type Readings } from './capacity.mts';
 import { executable } from '@cedarloom/shared/git';
 import { workerTools } from '@cedarloom/providers/session/registry';
@@ -42,8 +43,10 @@ const isVm = (command: string) => (['vfkit', 'krunkit', 'gvproxy'].includes(name
 // The process of macOS' Virtualization framework that holds a vfkit VM's memory; launchd starts it, so no parent links it to vfkit.
 const isVmService = (command: string) => name(command) === 'com.apple.Virtualization.VirtualMachine';
 const isApp = (command: string) => /^(\S*\/)?cedarloom-app(\s|$)|^\S*\/@cedarloom\/app\//.test(script(command));
-// A CedarLoom process outside the other components: a script of this plugin (plugin: its folder, ending in a separator) or the cedarloom command.
-const isOther = (command: string, plugin: string) => script(command).startsWith(plugin) || /^(\S*\/)?cedarloom(\s|$)|^\S*\/@cedarloom\/cli\//.test(script(command));
+// The folder of the packages: in a built plugin inside the plugin's folder, in a checkout beside plugins/.
+const PACKAGES = fileURLToPath(new URL('../../', import.meta.url));
+// A CedarLoom process outside the other components: a script of this plugin (plugin: its folder, ending in a separator) or its packages, or the cedarloom command.
+const isOther = (command: string, plugin: string) => [plugin, PACKAGES].some((folder) => script(command).startsWith(folder)) || /^(\S*\/)?cedarloom(\s|$)|^\S*\/@cedarloom\/cli\//.test(script(command));
 // The VM's configured memory: vfkit and krunkit take --memory, qemu -m, in MiB.
 const vmBytes = (command: string) => { const mib = /(?:--memory|\s-m)\s+(\d+)/.exec(command)?.[1]; return mib === undefined ? null : Number(mib) * 2 ** 20; };
 const inside = (folder: string | undefined, root: string) => folder !== undefined && (folder === root || folder.startsWith(root + sep));

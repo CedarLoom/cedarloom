@@ -2,9 +2,9 @@
 // .cedarloom/backlog/; `apply` previews or applies approved actions of a plan (dry-run unless --apply); `propose` records
 // local backlog proposals in $XDG_STATE_HOME/cedarloom/watcher/proposals.jsonl, skipping suppressed fingerprints and creating
 // zero tracker issues.
-// Usage: node packages/watcher/src/backlog.mts fetch <owner/repo> [--state open|closed|all] [--trusted-only]
-//        node packages/watcher/src/backlog.mts apply --plan <file> [--apply]
-//        node packages/watcher/src/backlog.mts propose <file> [--dry-run]
+// Usage: node backlog.mts fetch <owner/repo> [--state open|closed|all] [--trusted-only]
+//        node backlog.mts apply --plan <file> [--apply]
+//        node backlog.mts propose <file> [--dry-run]
 // Exit 0 ok, 1 something was not done (refused ledger, failed or skipped action, rate limit), 2 bad input, 3 other failure.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, chmodSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
@@ -402,7 +402,7 @@ const writers = (repo: string) => {
 const printable = (value: unknown) => JSON.stringify(value, null, 2).replace(/[\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
 function run(argv: string[], cwd: string, print: (s: string) => void): number {
-  const usage = 'usage: node packages/watcher/src/backlog.mts fetch <owner/repo> [--state open|closed|all] [--trusted-only] | apply --plan <file> [--apply] | propose <file> [--dry-run]';
+  const usage = 'usage: node backlog.mts fetch <owner/repo> [--state open|closed|all] [--trusted-only] | apply --plan <file> [--apply] | propose <file> [--dry-run]';
   let parsed;
   try {
     parsed = parseArgs({

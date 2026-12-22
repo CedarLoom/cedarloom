@@ -5,7 +5,7 @@ import { issueRisk } from '@cedarloom/config/flow';
 import { classModels, labelSources, type OverrideStep, resolveRunModels, type RunModels, shownIgnored, type Source, storedSources } from '@cedarloom/config/model-override';
 import type { Editor, LabelHistory, Post } from '@cedarloom/contracts/tracker';
 import { fold } from '@cedarloom/shared/fold';
-import { type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { keysOf } from '../caps.mts';
 import { type Config, dropLabel, key, labelsOf, message, note, ownRepository, type Poll, TASKS, trackerOf } from '../common.mts';
@@ -26,7 +26,7 @@ export const shapeBranch = (n: number) => `shape/${n}`;
 // The issues of repo, a repository or an outside tracker, an open flow run holds, also one whose claim was not labelled: not read again.
 export const takenIn = (repo: string) => new Set(openFlowRuns().flatMap((r) => (sameRepo(issueHome(r), repo) ? [r.issue, ...(r.batch?.issues ?? [])] : [])));
 // The higher of two risk classes; b may be absent.
-export const higher = (a: Risk, b?: Risk): Risk => (b !== undefined && RISKS.indexOf(b) > RISKS.indexOf(a) ? b : a);
+export const higher = (a: Risk, b?: Risk): Risk => (b !== undefined && rankOf(b, RISKS) > rankOf(a, RISKS) ? b : a);
 // Who last added label to an issue, from the timeline, read again only once the issue changed.
 // Whether a label of home is a model override label: of the model, effort or vendor prefix (labels.model, labels.effort, labels.vendor).
 export const isOverrideLabel = (home: string, name: string) => {

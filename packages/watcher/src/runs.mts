@@ -228,7 +228,7 @@ export function pollLeftover(poll: Poll, repos: [string, string | undefined][]) 
       else if (!tasks) skip(`the suite ${name} has no task of the dev split, which bench run runs`);
       else {
         let repoCfg: Config;
-        try { repoCfg = loader(['--repo', entry[0]]); } catch (e) { skip(message(e)); continue; }
+        try { repoCfg = loader(entry[0]); } catch (e) { skip(message(e)); continue; }
         const extra = Object.fromEntries(AGENTS.filter((a) => (runs[a] ?? 0) > 0).map((a) => {
           const { reviewer, judge } = diffReviewers(repoCfg.models, a);
           const others = reviewer && judge ? [...new Set([reviewer.agent, judge.agent].filter((x) => x !== a))] : [];

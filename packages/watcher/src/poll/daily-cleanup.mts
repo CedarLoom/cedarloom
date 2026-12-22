@@ -51,7 +51,7 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
     const at = `cleanup ${repo}`;
     // The workers need only daysKept, which the project config may not set: they go also when the repository's config is refused.
     try {
-      const { daysKept: days } = loader(['--repo', repo]);
+      const { daysKept: days } = loader(repo);
       for (const job of jobs.filter((j) => sameRepo(j.repo, repo) && !j.continued)) {
         try {
           let s: Status;

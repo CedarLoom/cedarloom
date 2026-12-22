@@ -100,7 +100,7 @@ export function stop() {
   if (active.length) writeJobs(jobs);
   // Stop every model server, and a start of one still running, so `cedarloom stop` never leaves a GPU machine burning units.
   let servers: Record<string, string> = {};
-  try { servers = loader([]).modelServers; } catch (e) { notStopped.push({ job: 'model servers', repo: 'extensions', message: `the user config was not read, so only the model servers this watcher started were stopped: ${message(e)}` }); }
+  try { servers = loader().modelServers; } catch (e) { notStopped.push({ job: 'model servers', repo: 'extensions', message: `the user config was not read, so only the model servers this watcher started were stopped: ${message(e)}` }); }
   const known = [...Object.entries(servers).map(([id, ref]) => ({ id, ref })), ...serversUp()];
   for (const [i, { id, ref }] of known.entries()) {
     if (known.findIndex((k) => k.id === id && k.ref === ref) !== i) continue;

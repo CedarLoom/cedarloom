@@ -4,7 +4,7 @@ import { freshness, holdsHuman, ownerCleared, ruleHashOf, standing, type Standin
 import { blockedPaths } from '@cedarloom/contracts/owner-paths';
 import type { ComparedFile } from '@cedarloom/contracts/tracker';
 import { hookFreeGit } from '@cedarloom/shared/git';
-import { type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import type { RoundGate } from '@cedarloom/shared/task-record';
 import { comment, type Config, log, message, note, type Poll, repositoryOf } from '../common.mts';
@@ -63,7 +63,7 @@ export function postFindings(repo: string, pr: Pr, cfg: Config, poll: Poll) {
 // shortcut: the head's merge base comes from the clone, which workers share; take it from the repository provider once one offers it.
 export function reviewGate(repo: string, clone: () => string, pr: Pr, cfg: Config, poll: Poll, risk: Risk, required: Risk | null, answered: () => { labelled: string | null; unlabelled: string | null }): { standing: Standing; fixRounds: number } | null {
   const gate = cfg.flow.gates[risk];
-  const rules = new Set(RISKS.slice(RISKS.indexOf(risk)).map((r) => ruleHashOf(r, cfg.flow.gates[r])));
+  const rules = new Set(RISKS.slice(rankOf(risk, RISKS)).map((r) => ruleHashOf(r, cfg.flow.gates[r])));
   const verdicts = ((v) => (holdsHuman(v) ? ownerCleared(v, answered().labelled, answered().unlabelled) : v))(runsOf(poll).filter((r) => sameRepo(r.repo, repo) && (r.pr === null ? r.branch === pr.headRefName : r.pr === pr.number)).flatMap((r) => r.verdicts).filter((v) => rules.has(v.ruleHash)));
   if (!required && !holdsHuman(verdicts)) return null;
   if (!verdicts.length) return { standing: { valid: false, failed: false, recheck: null }, fixRounds: gate.fixRounds };

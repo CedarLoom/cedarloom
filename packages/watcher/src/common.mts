@@ -26,7 +26,7 @@ import { BRANCH, keep } from '@cedarloom/config/policy';
 import { escaped, watcherEnv } from '@cedarloom/shared/child';
 import { logger, parsed as parsedLine, type Level, type LogLevel } from '@cedarloom/shared/log';
 import { agentPost } from '@cedarloom/shared/thread';
-import { levelFor, type Action, type Answers, type DecisionTarget, type ReviewFindings, type OwnerPaths, type ActionScope, type Scoped, type Grades, type Labels, type Reviewer as ConfigReviewer, type TrackerEntry } from '@cedarloom/config/config';
+import { levelFor, Refused, resolveConfig, type Action, type Answers, type DecisionTarget, type ReviewFindings, type OwnerPaths, type ActionScope, type Scoped, type Grades, type Labels, type Reviewer as ConfigReviewer, type TrackerEntry } from '@cedarloom/config/config';
 import { type Pull } from './events.mts';
 import { type Incident } from './machine.mts';
 import { enabledOf, type Limits, type Priority, type Scope, type Source, type Start, type Watch } from '@cedarloom/shared/order';
@@ -46,7 +46,7 @@ import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { sameRepo } from '@cedarloom/shared/repository';
 
 // pr: its pull request; left: the head a follow-up's worktree held at a clean end, which its pull request's flow run takes
-// (flow-runner.mts followUpOf); issue: the ready issue a build worker builds; files: a build worker's, the repository's files that issue names (ready.mts filesOf);
+// (runs/checks-gate.mts followUpOf); issue: the ready issue a build worker builds; files: a build worker's, the repository's files that issue names (ready.mts filesOf);
 // closesIssue: its pull request's body was checked for a closing reference to issue (closeLine); outcome: its ended event in tasks.jsonl was written; closed: its pull request's closed event
 // was; worktree: its worktree, as its last status named it, for its tokens; temp: its temporary folder, where it runs external
 // reviewers, as its last status named it, for their tokens; started: when the watcher started it (ISO); count: its count comment while not yet posted; counted: once posted;
@@ -76,8 +76,8 @@ import { sameRepo } from '@cedarloom/shared/repository';
 // a review follow-up's pull request moved to, which stopped it (stopped set too). roundGate: a second or later follow-up's round gate
 // shadow counts, which its ended event names (tasks.mts roundGate). flow: the flow run, agent step and occurrence of that
 // step the job runs (flow-runner.mts queueFlowSteps), in the run's worktree, with the kind of its ended event, and handOff where its provider took no worktree: the origin branch and head it started at, in a worktree of
-// its provider's (flow-runner.mts handOff); critical: of a build of a run below critical, the models the class critical
-// builds it on (flow-runner.mts criticalModels); it records no run of its own and its end opens no pull request.
+// its provider's (runs/push.mts handOff); critical: of a build of a run below critical, the models the class critical
+// builds it on (runs/briefs.mts criticalModels); it records no run of its own and its end opens no pull request.
 export type Job = { job: string; sessionProvider: string; sandbox?: string; repo: string; queued?: true; tracker?: string; key?: true; pr?: number; left?: string[]; followUp?: boolean; conflict?: boolean; review?: true; begun?: string; issue?: number; closesIssue?: true; files?: string[]; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; session?: SessionLink; outOfTime?: boolean; stalled?: true; schedule?: 'analyze'; branch: string; started: string; count?: string; counted?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; moved?: string; cancelled?: true; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; continued?: true; head?: string; requested?: true; version?: string; roundGate?: RoundGate; waitedOut?: true; paused?: true; pauseSpent?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string; stage?: Stage; flow?: { run: string; step: string; occurrence: number; branchPath?: string[]; target?: number; kind: 'build' | 'review' | 'follow-up'; critical?: string[]; asks?: true; handOff?: { branch: string; head: string } }; defaultPosted?: true; questionPosted?: true; doneClosed?: string };
 // A wait of a job, from and to as ISO times, to missing while it lasts: owner, its polls read needs-you; limit, from its usage-limit end
 // until its continue; unwatched, the computer slept or no watcher ran (unwatched()). A tool call that waits in its session is no wait.
@@ -97,8 +97,6 @@ export const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r)
 export const HOUR = 60 * 60_000;
 // The worker brief a build worker's brief fills (ready.mts workerBrief).
 export const WORKER = join(PLUGIN, 'instructions/worker.md');
-// The config loader, run as a command for each read.
-const LOADER = fileURLToPath(new URL('../../config/src/config.mts', import.meta.url));
 export const MISHAP = fileURLToPath(new URL('../../monitor/src/mishap.mts', import.meta.url));
 export const KAIZEN = fileURLToPath(new URL('../../monitor/src/kaizen.mts', import.meta.url));
 export const HEALTH = fileURLToPath(new URL('../../monitor/src/health.mts', import.meta.url));
@@ -126,7 +124,7 @@ const OWNED = join(DIR, 'owner.json'), NOTICES = join(DIR, 'notices.json');
 // restarts.json: the heads the watcher's conflict follow-ups named (Restart), by key(repo, n), for 90 days.
 const RESTARTS = join(DIR, 'restarts.json');
 // unsettled.json: each flow run whose end did not settle its issue's labels, run id to when the end was first tried; each poll settles it
-// again (issues.mts settleFlowRuns) until the tracker answers, and an entry goes once its run's journal is gone.
+// again (runs/ended.mts settleFlowRuns) until the tracker answers, and an entry goes once its run's journal is gone.
 export const UNSETTLED = join(DIR, 'unsettled.json');
 // no-tries.json: each follow-up whose worker ended within QUICK_MINUTES without a result, by key(repo, n): its job, its count comment
 // (count) and when the watcher saw it end (at); a pull request's records go once all are 90 days old.
@@ -180,7 +178,7 @@ export const exec = (file: string, args: string[], input?: string) => execFileSy
 const providerNames = new Map<string, Record<Hosted, string>>();
 let user: Pick<Config, 'providers' | 'issueMap'> | undefined;
 export const setUserConfig = (cfg: Pick<Config, 'providers' | 'issueMap'>) => { user = { providers: cfg.providers, issueMap: cfg.issueMap }; };
-const userConfig = () => (user ??= loader([]));
+const userConfig = () => (user ??= loader());
 const userNames = () => userConfig().providers;
 // The providers.issueMap entry of an outside tracker by its key, case aside; undefined for any other name.
 export function mappedOf(name: string): TrackerEntry | undefined {
@@ -199,19 +197,18 @@ export function namesOf(repo: string): Record<Hosted, string> {
   if (known) return known;
   const mapped = mappedOf(repo);
   if (mapped) return { ...namesOf(mapped.repo), issues: mapped.issues };
-  const cfg = loader(['--repo', repo]);
+  const cfg = loader(repo);
   remember(repo, cfg);
   return cfg.providers;
 }
 // Where a job's issue lives: its outside tracker, else its repository.
 export const homeOf = (job: Pick<Job, 'repo' | 'tracker'>) => job.tracker ?? job.repo;
-// Reads the providers and labels of each of repos not read yet in one config process, as namesOf and labelsOf would one process each; a
-// repository the config refuses is left to them.
+// Reads the providers and labels of each of repos not read yet; a repository the config refuses is left to namesOf and labelsOf.
 export function rememberAll(repos: readonly string[]) {
   const unread = repos.filter((repo) => !providerNames.has(repo.toLowerCase()));
-  if (!unread.length) return;
-  const read = JSON.parse(exec(process.execPath, [LOADER, '--repos'], JSON.stringify(Object.fromEntries(unread.map((repo) => [repo, null]))))) as Record<string, Config | { error: string }>;
-  for (const [repo, cfg] of Object.entries(read)) if (!('error' in cfg)) remember(repo, cfg);
+  // A malformed name refuses the whole read before any config is.
+  unread.forEach(checkName);
+  for (const repo of unread) try { remember(repo, loader(repo)); } catch (e) { if (!(e instanceof Refused)) throw e; }
 }
 // Whether a label's name is label, case aside.
 export const sameLabel = (name: string, label: string) => name.toLowerCase() === label.toLowerCase();
@@ -220,7 +217,7 @@ export function labelsOf(repo: string): Labels {
   if (known) return known;
   const mapped = mappedOf(repo);
   if (mapped) return labelsOf(mapped.repo);
-  const cfg = loader(['--repo', repo]);
+  const cfg = loader(repo);
   remember(repo, cfg);
   return cfg.labels;
 }
@@ -335,8 +332,13 @@ export const SCAN = fileURLToPath(new URL('../../monitor/src/scan.mts', import.m
 // The config file a loader error names first (`<absolute path>.json: <key>: <rule>`), else null. A path with a colon gives null: the
 // log's key ends at the first colon, so that error keeps its repository's line.
 export const configFileOf = (error: string) => /^(\/[^:\n]+\.json): /.exec(error)?.[1] ?? null;
-// The loader's JSON.
-export const loader = (args: string[], input?: string) => JSON.parse(exec(process.execPath, [LOADER, ...args, '--json'], input)) as Config;
+const checkName = (repo: string) => { if (!REPO_NAME.test(repo)) throw new Refused(`${escaped(repo)}: must name a repository as owner/repo`); };
+// The config as it holds now, read in this process: the user config, with repo its section there, and with text that repository's
+// project config over them.
+export function loader(repo?: string, text?: string): Config {
+  if (repo !== undefined) checkName(repo);
+  return resolveConfig({ project: null, repo, ...(text === undefined ? {} : { repository: '-', text }), env: watcherEnv() });
+}
 // A comment on pull request n.
 export const comment = (repo: string, n: number, body: string) => repositoryOf(repo).commentPullRequest(repo, n, agentPost(body));
 // What a label goes on: an issue, through its tracker, or a pull request, through the repository provider, as GitLab and Azure DevOps
@@ -618,7 +620,7 @@ export function repoConfig(repo: string) {
   }
   // A provider counts only where its default branch holds one of its config files (a file that is there but unreadable as text counts).
   const providers = RELEASE_PROVIDERS.filter((p) => p.config.some((file) => (found.files[files.indexOf(file)] ?? null) !== null));
-  const cfg = loader(committed === undefined ? ['--repo', repo] : ['--repository', '-', '--repo', repo], committed);
+  const cfg = loader(repo, committed);
   remember(repo, cfg);
   const keys = cfg.ignored.join(', ');
   const line = `${repo}: cedarloom.json on ${base} has keys plugin ${VERSION} does not know, ignored: ${keys.length > 300 ? `${keys.slice(0, 300)}...` : keys}; a newer version's setting needs a plugin update, a stale key its removal`;
@@ -675,7 +677,7 @@ export function isClone(repo: string, path: string | undefined): boolean {
 // (pulls.json) of an enabled watch.owners login and those with a watch entry, of them those enabledOf keeps, by name. It reads the config,
 // pulls.json and git, no GitHub.
 export function watchedClones(): { repo: string; clone: string }[] {
-  const { watch } = loader([]);
+  const { watch } = loader();
   const entries = watchEntries(watch);
   const polled = readJson<{ repos?: unknown } | null>(PULLS, null)?.repos;
   // A poll's repository of an owner no longer watched stays in pulls.json until the next poll.

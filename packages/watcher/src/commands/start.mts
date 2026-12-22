@@ -14,7 +14,7 @@ import { supervise, took } from '../supervisor.mts';
 // How long start waits for the supervisor it started to name itself.
 const START_WAIT = 30_000;
 // The watcher's script, which the supervisor and the service run.
-export const SELF = fileURLToPath(new URL('../cedarloom.mts', import.meta.url));
+const SELF = fileURLToPath(new URL('../cedarloom.mts', import.meta.url));
 
 // The supervisor at level, which it passes to the watcher. Its own end and each end of the watcher make an error line, so every level
 // but off logs them.
@@ -80,7 +80,7 @@ const UNATTENDED_MODES = ['auto', 'dontAsk', 'bypassPermissions'];
 // without a sandbox.
 export function start(debug: boolean) {
   // Reads the user config once, so a bad config or loader fails here and not in the log.
-  const { watch, sandbox, workerPermissionMode } = loader([]);
+  const { watch, sandbox, workerPermissionMode } = loader();
   const warning = sandbox === 'none' && UNATTENDED_MODES.includes(workerPermissionMode) ? { warning: `warning: sandbox is none and workerPermissionMode is ${workerPermissionMode}: unattended workers reach your whole account (home folder, SSH keys, other repositories)` } : {};
   // The cedarloom state folder (the watcher's and the providers' files) and the clones (with the worktrees beside them) hold private
   // repository names, issues, source and briefs: their owner's only.
