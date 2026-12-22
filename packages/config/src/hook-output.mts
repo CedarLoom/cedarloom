@@ -131,7 +131,7 @@ const ASK_RULES: Record<NeedsHuman, string> = {
   never: 'ask nothing: build your recommendation, else the safest reversible choice, and write it as `default` in the result file. Only work the owner alone can do (secrets, settings, removals while actions.removals asks, files the guard keeps from you) goes in `question`.',
 };
 
-// The config facts of a watcher's worker brief for a worker on agent (watch.mts brief, ready.mts workerBrief): the model line, the gates line, each
+// The config facts of a watcher's worker brief for a worker on agent (starts/brief.mts brief, ready.mts workerBrief): the model line, the gates line, each
 // reviewer with its run line where it has one, trustedAuthors and the needsHuman level with what it lets the worker decide, so the
 // worker reads no config for them. usage: the reading the watcher's poll took for the start; it reads none of its own, so a reviewer
 // pick needing an agent the reading lacks is left open.

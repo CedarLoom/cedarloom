@@ -172,7 +172,7 @@ const { gateCommand } = await import('../src/commands/gate.mts');
 const { writeJobs } = await import('../src/common.mts');
 const { merge } = await import('../src/poll.mts');
 const { appendEvent, readJournal, recordArtifact, reduceRun, runDir } = await import('@cedarloom/flow/journal');
-// The record of a head a flow run's gates judged to stand (flow-runner.mts restand), at which the poll merges the run's pull request.
+// The record of a head a flow run's gates judged to stand (runs/checks-gate.mts restand), at which the poll merges the run's pull request.
 const judged = (runId, head) => {
   const file = join(mkdtempSync(join(tmpdir(), 'judged-')), 'head');
   writeFileSync(file, head);
@@ -373,7 +373,7 @@ test('watcher reviews: a single owner cl:needs-human pull request gets no commen
 // One watcher cycle with merge on, o/a's open pull requests numbered as in numbers (#10 at feat/7-x, #11 at feat/8-x), each green
 // long enough to merge, GitHub's compare and MAIN's links as given; its log lines and gh calls.
 // m: the watcher's memory across cycles; without it, a fresh one that has seen each head since 0. config: keys added to the user config.
-// Each pull request without a build job gets an ended routine one, which no review gate holds (poll.mts reviewGate).
+// Each pull request without a build job gets an ended routine one, which no review gate holds (merge/review-gate.mts reviewGate).
 const gate = (numbers, { files = WORKFLOW, tree = NO_LINKS, base = MAIN, conclusion = 'SUCCESS', m, config = {}, grade, author = 'me', labels = [], threads = [], built = true } = {}) => {
   const head = tip('feat/7-x'), user = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), before = readFileSync(user, 'utf8');
   const heads = { 10: [head, 'feat/7-x'], 11: [tip('feat/8-x'), 'feat/8-x'], 12: [tip('feat/9-x'), 'feat/9-x'] };
@@ -760,7 +760,7 @@ test('watcher merge: on a red main a pull request that passes its failed check m
   holdsMain();
   const head = tip('feat/7-x');
   const owners = '[{"path":".github/CODEOWNERS","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
-  // An ended red fix run of MAIN on branch, and the heads its gates judged there (flow-runner.mts mergeHead).
+  // An ended red fix run of MAIN on branch, and the heads its gates judged there (runs/facts.mts mergeHead).
   // Its pull request is critical work, even where the issue names a lower class.
   const fixRun = (runId, branch, left, template = 'builtin/build') => {
     rmSync(runDir(runId), { recursive: true, force: true });

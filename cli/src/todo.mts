@@ -63,7 +63,7 @@ export async function watchedRepos(cfg: Resolved, polled?: PolledPulls | null): 
 export type PrCheck = { name: string; workflow: string | null; state: 'pending' | 'completed'; conclusion: string | null; runId: number | null; startedAt: string; completedAt: string; url: string; by?: string | null };
 // A pull request as todo reads it: files, the paths of its changed files the read gives, of changedFiles in all.
 type Pr = { number: number; url: string; state: string; isDraft: boolean; isCrossRepository: boolean; headRefName: string; baseRefName: string; labels: { name: string }[]; mergeStateStatus: string; reviewDecision: string; checks: PrCheck[]; headRefOid: string; files: { path: string }[]; changedFiles: number; createdAt?: string | null };
-// The head branch of a release pull request of release-please or changesets (RELEASE_PROVIDERS in the plugin's packages/watcher/src/watch.mts): the
+// The head branch of a release pull request of release-please or changesets (RELEASE_PROVIDERS in the plugin's packages/watcher/src/merge/release.mts): the
 // watcher leaves it to the owner unless actions.release passes it, whatever repository config the provider has.
 const RELEASE_BRANCH = /^(?:release-please--|changeset-release\/)/;
 // A pull request that may be a needs-human step, or a merge step whatever merge says (ownersMerge): no session label on it, and the
@@ -365,7 +365,7 @@ function repoConfig(repo: string): Promise<Resolved> {
 }
 const mergeOn = async (repo: string) => (await repoConfig(repo)).merge;
 // The changed files that bring a removed needs-human label back: the watcher's merge gate labels a pull request again while it changes one
-// (heldFiles in the plugin's packages/watcher/src/watch.mts, through its script). null where it never does: no label, from a fork or
+// (heldFiles in the plugin's packages/watcher/src/merge/hold.mts, through its script). null where it never does: no label, from a fork or
 // a release pull request, or merge off.
 // shortcut: the changed files by path, and no links of the base followed; read them as the watcher does (the comparison and the base's
 // tree) once a missed hold shows.

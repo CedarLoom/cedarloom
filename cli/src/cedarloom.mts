@@ -1271,7 +1271,7 @@ function printImprovements(r: Improvements) {
   console.log(`\nissues: ${r.counts.open} open, ${r.counts.closed} closed`);
 }
 
-// The follow-up comment the watcher posts and counts (countLine and COUNT in the plugin's packages/watcher/src/watch.mts).
+// The follow-up comment the watcher posts and counts (countLine and COUNT in the plugin's packages/watcher/src/merge/comments.mts).
 const FOLLOW_UP = /^CedarLoom follow-up \d+ of \d+\b/;
 // The state of a pull request head's checks: none, success (allGreen), failure where a run ended not green, else pending.
 // shortcut: an older failed run of a check that runs again reads as failure; pick the newest run of each, as allGreen does, if that misleads.
