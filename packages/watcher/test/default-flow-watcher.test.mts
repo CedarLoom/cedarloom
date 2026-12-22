@@ -55,7 +55,7 @@ esac
 process.env.PATH = `${bin}:${process.env.PATH}`;
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 
-const { cycle } = await import('../src/cedarloom.mts');
+const { cycle } = await import('../src/poll/cycle.mts');
 const { logAt } = await import('../src/common.mts');
 const { openFlowRuns, stopFlowRun } = await import('../src/flow-runner.mts');
 const { gitProgram } = await import('@cedarloom/shared/git');

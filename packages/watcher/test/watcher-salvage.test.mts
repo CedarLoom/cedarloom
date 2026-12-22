@@ -30,7 +30,7 @@ esac
 // list none.
 const git = ['/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find((p) => existsSync(p));
 process.env.PATH = [bin, join(process.env.TMPDIR, 'engines'), dirname(git), '/bin'].join(':');
-const { cleanup } = await import('../src/cedarloom.mts');
+const { cleanup } = await import('../src/poll/daily-cleanup.mts');
 
 test('watcher cleanup: ended job frees disk: the daily cleanup salvages a built-in provider\'s worker of a pull request merged daysKept days ago, and keeps one merged two days ago untouched', () => {
   const job = (pr) => {

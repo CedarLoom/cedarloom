@@ -167,7 +167,8 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', resu
 `);
 writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'busy', sessionProvider: providerScript, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() }]));
 
-const { cycle, gateCommand } = await import('../src/cedarloom.mts');
+const { cycle } = await import('../src/poll/cycle.mts');
+const { gateCommand } = await import('../src/commands/gate.mts');
 const { writeJobs } = await import('../src/common.mts');
 const { merge } = await import('../src/poll.mts');
 const { appendEvent, readJournal, recordArtifact, reduceRun, runDir } = await import('@cedarloom/flow/journal');
