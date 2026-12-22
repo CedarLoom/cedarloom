@@ -2,6 +2,7 @@
 // review and checks before it ships), and what a project template may only tighten.
 import type { TerminalOutcome } from '@cedarloom/contracts/trigger-events';
 import { rank } from '@cedarloom/hosts/claude';
+import { HOSTS } from '@cedarloom/hosts/registry';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { FLOW, type Gate, GATE_FIELDS, looser } from './flow-gates.mts';
 import {
@@ -420,7 +421,7 @@ function verifyProjectModels(steps: readonly FlowStep[], prefix: string, floor: 
     if (!isAgentStep(step) && step.kind !== 'fanOut' && step.kind !== 'merge') continue;
     const at = `${prefix}step ${step.id}: a project template`;
     const own = step.kind === 'fanOut' ? step.targets : step.agent === undefined ? [] : [{ agent: step.agent, model: step.model!, effort: step.effort }];
-    const other = own.find((t) => t.agent !== 'claude');
+    const other = own.find((t) => HOSTS[t.agent].rank === null);
     if (other !== undefined) throw new FlowValidationError(`${at} names Claude models only, not ${other.agent}`);
     const modelRole = step.kind === 'fanOut' ? undefined : step.modelRole;
     if (own.length === 0 && modelRole === undefined) continue;
