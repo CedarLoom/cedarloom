@@ -14,7 +14,7 @@ import { supervise, took } from '../supervisor.mts';
 // How long start waits for the supervisor it started to name itself.
 const START_WAIT = 30_000;
 // The watcher's script, which the supervisor and the service run.
-export const SELF = fileURLToPath(new URL('../cedarloom.mts', import.meta.url));
+const SELF = fileURLToPath(new URL('../cedarloom.mts', import.meta.url));
 
 // The supervisor at level, which it passes to the watcher. Its own end and each end of the watcher make an error line, so every level
 // but off logs them.
