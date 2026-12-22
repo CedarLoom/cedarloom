@@ -8,7 +8,6 @@ import {
   overview,
   dashboards,
   accessibleInBoth,
-  inBothSchemes,
   endedOverview,
   homeTasks,
   postedPaths,
@@ -82,7 +81,7 @@ test('the home view states what needs you, shows the watcher and keeps it while 
     'https://github.com/acme/app/pull/20',
   );
   await expect(panel).toContainText('not picked: blocked by acme/app#12');
-  await inBothSchemes(page, 'home');
+  await accessibleInBoth(page);
   await expectProblemCards(attention);
   await page.clock.runFor(60_000);
   await expect.poll(() => asked).toBe(2);

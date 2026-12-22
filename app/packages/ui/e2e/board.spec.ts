@@ -111,7 +111,7 @@ test('the work board shows the repository by state matrix, squares, side panel, 
   ]);
   await expect(panel).toContainText('Workers 1 of an automatic cap');
   await expect(panel).toContainText('Next start: acme/app#14 Sort the list');
-  await inBothSchemes(page, 'board');
+  await accessibleInBoth(page);
   await table.getByRole('button', { name: /acme\/app, Ready: 2/ }).click();
   const detail = panel.getByRole('complementary');
   await expect(detail).toContainText('app · Ready');
