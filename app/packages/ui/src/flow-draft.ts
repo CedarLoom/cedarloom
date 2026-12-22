@@ -78,7 +78,7 @@ export interface StepVariable {
   untrusted: boolean;
 }
 
-// The step kinds that record each field a later step may name, as packages/config/src/flow.mts FIELD_KINDS checks them: a parallel or fanOut step's
+// The step kinds that record each field a later step may name, as packages/config/src/flow-placeholders.mts FIELD_KINDS checks them: a parallel or fanOut step's
 // branches and targets end on their own, so it records none.
 const FIELD_KINDS = {
   outcome: new Set(['skill', 'instruction', 'script', 'gate', 'merge']),
