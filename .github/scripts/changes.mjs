@@ -7,7 +7,7 @@
 //                 macos never, since a job GitHub finds no Mac for would drop the entry
 //   schedule      every job but macos, on unchanged code
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { importGraph } from './e2e-affected.mjs';
@@ -29,13 +29,23 @@ function git(...args) {
 }
 
 let graph;
-// The imports of the packages, the plugin and the app.
+// The imports of the packages, the plugin and the app. A file that is gone stays in it without imports, tracked or only named by one
+// that imports it: its removal is a change to what imports it.
 function sourceGraph() {
   if (graph) return graph;
-  const files = git('ls-files', '-z', '--', 'packages', 'plugins/cedarloom', 'app/packages').filter((f) => /\.(?:mts|tsx?)$/.test(f));
-  // The graph reads relative imports, so a package's name becomes the path from the file.
-  const byPath = (f) => (_, name, module) => posix.relative(posix.dirname(f), `packages/${name}/src/${module}.mts`);
-  return (graph = importGraph(files, (f) => readFileSync(join(root, f), 'utf8').replace(/@cedarloom\/([\w-]+)\/([\w/-]+)/g, byPath(f))));
+  const files = new Set(git('ls-files', '-z', '--', 'packages', 'plugins/cedarloom', 'app/packages').filter((f) => /\.(?:mts|tsx?)$/.test(f)));
+  const texts = new Map();
+  for (const f of files) {
+    // The graph reads relative imports, so a package's name becomes the path from the file.
+    const byPath = (whole, name, module) => {
+      if (!existsSync(join(root, 'packages', name))) return whole;
+      const target = `packages/${name}/src/${module}.mts`;
+      files.add(target);
+      return posix.relative(posix.dirname(f), target);
+    };
+    if (existsSync(join(root, f))) texts.set(f, readFileSync(join(root, f), 'utf8').replace(/@cedarloom\/([\w-]+)\/([\w/-]+)/g, byPath));
+  }
+  return (graph = importGraph([...files], (f) => texts.get(f) ?? ''));
 }
 function reach(from) {
   const seen = new Set();
@@ -59,7 +69,7 @@ export const AREAS = {
   plugin: ['plugins/', 'packages/', ...TEST_ENV],
   cli: ['cli/', 'plugins/', 'packages/', ...TEST_ENV],
   contract: ['cli/', 'plugins/', 'packages/', '.github/scripts/contract', '.github/scripts/main.mjs', 'package.json', 'pnpm-lock.yaml', ...TEST_ENV.slice(0, 2)],
-  app: ['app/', ...appImports(), 'cli/contract/', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', '.github/tools/', '.github/dependency-review-config.json', '.github/scripts/check.mjs'],
+  get app() { return ['app/', ...appImports(), 'cli/contract/', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', '.github/tools/', '.github/dependency-review-config.json', '.github/scripts/check.mjs']; },
 };
 
 // The live srt tests and what they import, statically or by import(), through the packages and the plugin's own files: a file they reach only as a
