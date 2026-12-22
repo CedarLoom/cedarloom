@@ -6,7 +6,7 @@ import { gitlabBase, gitlabOrigin, GITLAB_NAME } from '@cedarloom/contracts/orig
 import { validLogin } from '@cedarloom/shared/precheck';
 import { AGENT_LINE } from '@cedarloom/shared/thread';
 import { SEVERITIES } from '@cedarloom/shared/order';
-import type { AlertKind, Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from '@cedarloom/contracts/tracker';
+import type { AlertKind, Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run, RunStep } from '@cedarloom/contracts/tracker';
 import { mayBeNamed, noRules } from '@cedarloom/contracts/tracker';
 import { PER_POLL, type PullEventItem, type PullEventKind, repositoryEvents } from '@cedarloom/providers/tracker/repository-events';
 import { httpError } from '@cedarloom/providers/tracker/http';
@@ -25,7 +25,7 @@ type MergeRequest = {
 };
 type Commit = { id: string; message: string; committed_date: string | null; author_email: string | null; parent_ids: string[]; status?: string | null };
 type Pipeline = { id: number; status: string; source: string; ref: string; sha: string; name?: string | null; web_url: string; created_at: string; updated_at: string };
-type Job = { id: number; name: string; status: string; allow_failure: boolean; started_at: string | null; finished_at: string | null; web_url: string };
+type Job = { id: number; name: string; status: string; allow_failure: boolean; failure_reason?: string; started_at: string | null; finished_at: string | null; web_url: string };
 type Status = { id: number; name: string; status: string; allow_failure: boolean; started_at: string | null; finished_at: string | null; target_url: string | null };
 type Diff = { old_path: string; new_path: string; diff: string; new_file: boolean; renamed_file: boolean; deleted_file: boolean; collapsed?: boolean | null; too_large?: boolean | null };
 type Note = { id: number; type: string | null; body: string; author: User | null; created_at: string; system: boolean; resolvable: boolean; resolved?: boolean; position?: { head_sha: string; new_path: string | null; old_path: string | null; new_line: number | null; old_line: number | null } | null };
@@ -120,6 +120,9 @@ const DEVELOPER = 30;
 export const level = (p: Project) => Math.max(p.permissions?.project_access?.access_level ?? 0, p.permissions?.group_access?.access_level ?? 0);
 export const permissionOf = (n: number) => (n >= OWNER ? 'ADMIN' : n >= MAINTAINER ? 'MAINTAIN' : n >= DEVELOPER ? 'WRITE' : n >= 20 ? 'TRIAGE' : n >= 10 ? 'READ' : null);
 
+// GitLab lists no steps: a job whose script failed holds that as its one failed step, without times, as any other failure (a lost runner,
+// a time-out) ended outside its code.
+const scriptStep = (j: Job): RunStep[] => (j.failure_reason === 'script_failure' && !j.allow_failure ? [{ name: 'script', conclusion: 'failure', startedAt: null, completedAt: null }] : []);
 // A job's or commit status' state as a check's: one that waits for a manual start is skipped where it may, else it needs an action.
 const ended = (status: string, allowFailure: boolean): string | null => {
   switch (status) {
@@ -545,7 +548,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
     branchRuns: (repo, branch) => all<Pipeline>(`${at(repo)}/pipelines?ref=${encodeURIComponent(branch)}`).map((p) => runOf(repo, p, 1)),
     completedRuns: (repo, branch) => all<Pipeline>(`${at(repo)}/pipelines?ref=${encodeURIComponent(branch)}&scope=finished`, 100).map((p) => runOf(repo, p, 1)),
     activeWorkflows: () => [WORKFLOW],
-    runJobs: (repo, id) => all<Job>(`${at(repo)}/pipelines/${encodeURIComponent(String(id))}/jobs`).map((j) => ({ id: j.id, name: j.name, conclusion: ended(j.status, j.allow_failure)?.toLowerCase() ?? null, startedAt: j.started_at, completedAt: j.finished_at, steps: [] })),
+    runJobs: (repo, id) => all<Job>(`${at(repo)}/pipelines/${encodeURIComponent(String(id))}/jobs`).map((j) => ({ id: j.id, name: j.name, conclusion: ended(j.status, j.allow_failure)?.toLowerCase() ?? null, startedAt: j.started_at, completedAt: j.finished_at, steps: scriptStep(j) })),
     jobLog: (repo, id) => glab(`${at(repo)}/jobs/${encodeURIComponent(String(id))}/trace`),
     rerunFailed: (repo, id) => { glab(`${at(repo)}/pipelines/${encodeURIComponent(String(id))}/retry`, ['-X', 'POST']); },
     // Below Ultimate GitLab answers 403 or 404. A finding without an id has no page.

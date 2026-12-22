@@ -447,7 +447,7 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
   // Sorted, so a count comment names the same checks in the same order on every head.
   // The checks that failed on its own change in its base's merge queue (queueFailed) count as red checks of a head whose own are green.
   const failed = c.queueFailed ?? checks.filter((x) => x.state === 'red' && (FAILED.includes(x.conclusion) || x.conclusion === 'CANCELLED')).map((x) => x.name).sort();
-  const ciRed = `CI red${c.queueFailed ? ' in the merge queue' : ''}: ${failed.join(', ')}`;
+  const ciRed = `${c.queueFailed ? 'merge queue ' : ''}CI red: ${failed.join(', ')}`;
   const conflict = pr.mergeable === 'CONFLICTING' && own ? [`a merge conflict with ${pr.baseRefName}`] : [];
   // GitHub blocks the merge of an unsigned commit, so only a blocked pull request reads the rules and commits (to save API calls).
   const unsigned = pr.mergeStateStatus === 'BLOCKED' && c.unsigned();
@@ -476,7 +476,7 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
   const last = named.findLast((g) => g.green)?.at ?? -Infinity;
   const heads = new Set([newest, ...(green ? [] : said.filter((g) => g.green && g.at > last).map((g) => g.head))]);
   const restart = Math.min(...[...named, ...said].filter((g) => heads.has(g.head)).map((g) => g.at), Infinity);
-  const moved = reasons.every((r) => r.startsWith('CI red') || conflict.includes(r));
+  const moved = reasons.every((r) => r === ciRed || conflict.includes(r));
   // Restarts that cannot be read (null) start no count again.
   const fresh = (list: Text[]) => (moved && newest !== undefined && c.restarts !== null ? list.filter((t) => !(Date.parse(t.at) < restart)) : list);
   if (reasons.length > conflict.length && !asking) {
@@ -548,8 +548,9 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
   // save API calls). A CLEAN pull request merges past open threads where GitHub does not require their resolution, so with review
   // bots its threads are read too, and only a review bot's count there.
   // BEHIND: only an up-to-date branch is missing, which the merge step makes, or leaves to the merge queue.
-  const behind = pr.mergeStateStatus === 'BEHIND';
-  const blocked = pr.mergeStateStatus === 'BLOCKED' && !['REVIEW_REQUIRED', 'CHANGES_REQUESTED'].includes(pr.reviewDecision);
+  const reviewed = !['REVIEW_REQUIRED', 'CHANGES_REQUESTED'].includes(pr.reviewDecision);
+  const behind = pr.mergeStateStatus === 'BEHIND' && reviewed;
+  const blocked = pr.mergeStateStatus === 'BLOCKED' && reviewed;
   const read = !unready.length && (blocked || ((mergeable(pr.mergeStateStatus, unbotted.bots) || behind) && c.trust.reviewBots.length > 0));
   let all: Thread[] | undefined;
   const allThreads = () => (all ??= c.threads());

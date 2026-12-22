@@ -200,7 +200,7 @@ export function pollPull(r: RepoPoll, pr: Pr) {
     postFindings(repo, pr, cfg, poll);
     const h = pullHold(p);
     let queue: QueueState | undefined;
-    const queueOf = () => (queue ??= queueState(repo, pr, poll.enqueued?.get(at)));
+    const queueOf = () => (queue ??= queueState(repo, pr, poll.enqueued?.get(at), r.rulesOf));
     const { d, runHeld, all } = decidePull(p, h, queueOf);
     // A take that landed since the poll's read holds each push, comment, label, rerun or start that follows: checked before each one
     // that comes after another read or action.

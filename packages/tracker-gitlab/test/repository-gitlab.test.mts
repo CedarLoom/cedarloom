@@ -183,7 +183,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
     ['activeWorkflows', ['o/r'], [1]],
     ['runJobs', ['o/r', 287], [
       { id: 6, name: 'rspec:other', conclusion: 'failure', startedAt: '2015-12-24T17:54:24.729Z', completedAt: '2015-12-24T17:54:24.921Z', steps: [] },
-      { id: 7, name: 'teaspoon', conclusion: 'failure', startedAt: '2015-12-24T17:54:27.722Z', completedAt: '2015-12-24T17:54:27.895Z', steps: [] },
+      { id: 7, name: 'teaspoon', conclusion: 'failure', startedAt: '2015-12-24T17:54:27.722Z', completedAt: '2015-12-24T17:54:27.895Z', steps: [{ name: 'script', conclusion: 'failure', startedAt: null, completedAt: null }] },
     ]],
     ['jobLog', ['o/r', 6], 'log'],
     ['ownerRepositories', ['Diaspora'], [{ nameWithOwner: 'diaspora/diaspora-client', isArchived: false, isFork: false, viewerPermission: null }]],

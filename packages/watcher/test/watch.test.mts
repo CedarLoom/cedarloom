@@ -1084,6 +1084,7 @@ test('watch: a run that lost a runner is rerun in place of a worker, a code fail
   const lines = stepLog(log, unit.steps[0]);
   assert.deepEqual(lines, ['expected 2, got 3', 'exit 1']);
   assert.match(brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...d, logs: [{ run: 'Checks', job: 'unit', step: 'Test', lines }] }), /> expected 2, got 3\n> exit 1/);
+  assert.deepEqual(stepLog('$ npm test\nexpected 2, got 3\n', { name: 'script', conclusion: 'failure', startedAt: null, completedAt: null }), ['$ npm test', 'expected 2, got 3']);
   assert.equal(stepLog(Array.from({ length: 70 }, (_, i) => `2026-12-07T15:53:50Z l${i}`).join('\n'), unit.steps[0]).length, 60);
 });
 

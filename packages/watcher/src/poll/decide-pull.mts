@@ -75,12 +75,13 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     d = decide(judged, context);
     if (d.action === 'merge' || d.action === 'follow-up') {
       const { queued, away } = queueOf();
+      // Its own failure in the queue is a red check of its head. A release pull request that only merges goes to the owner (mergePull).
+      const runs = !queued && d.action === 'merge' && !release?.passes ? away()?.runs ?? [] : [];
       // A push takes a queued pull request out of the queue, or the host refuses it.
       if (queued) d = { action: 'wait', reason: `in the merge queue of ${pr.baseRefName}, which takes no push` };
-      // Its own failure in the queue is a red check of its head. A release pull request that only merges goes to the owner (mergePull).
-      else if (d.action === 'merge' && away?.runs.length && !release?.passes) {
-        d = decide(judged, { ...context, queueFailed: failedJobs(away.runs) });
-        if (d.action === 'follow-up') d.runs = away.runs;
+      else if (runs.length) {
+        d = decide(judged, { ...context, queueFailed: failedJobs(runs) });
+        if (d.action === 'follow-up') d.runs = runs;
       }
     }
     // Handed back at merge, it gets no follow-up: only the merge checks decide, and one it needs goes to the owner, which ends the stage.

@@ -28,6 +28,8 @@ export function mergedAtNever(c: Taken, body: string, said: (e: unknown) => void
 }
 // A pull request step's error the next poll handles by itself, which is no failed step to notice.
 export class NextPoll extends Error {}
+// The base moved so that GitHub's test merge no longer shows what a merge would land.
+export class MovedUnder extends NextPoll {}
 // GitHub lists at most 300 files of a comparison.
 const COMPARED_FILES = 300;
 // The files the squash merge of pr's judged head would land on its base, with their patches, from GitHub, or the reason there are
@@ -35,7 +37,7 @@ const COMPARED_FILES = 300;
 // whatever the merge bases are, and each call names its commit, so nothing is read of another head. GitHub can keep a test merge on an
 // earlier commit of the base for hours: it still shows the change, unless the base moved in a way that lands it elsewhere (movedUnder). Not from the clone: a worker that shares its git
 // directory can rewrite the history and the objects a local diff reads. A test merge GitHub has not made yet for this head, one off
-// the base's history, or one the base moved under (movedUnder) throws: no merge, and the next poll judges again. baseTip is the tip baseTipOf read for this decision; after a
+// the base's history, or one the base moved under (movedUnder) throws: no merge, and a later poll judges again. baseTip is the tip baseTipOf read for this decision; after a
 // merge of this poll pollRepo still judges no other pull request of the repository, in case GitHub answers with the tip before it.
 export function landedFiles(repo: string, pr: Pr, baseTip: string): { files: ComparedFile[]; base: string; merge: string } | string {
   const { head, merge } = repositoryOf(repo).testMerge(repo, pr.number);
@@ -48,19 +50,19 @@ export function landedFiles(repo: string, pr: Pr, baseTip: string): { files: Com
   if (!Array.isArray(files)) return 'GitHub compared no files';
   if (files.length >= COMPARED_FILES) return `${files.length} changed files, the most GitHub compares`;
   const moved = base === baseTip ? null : movedUnder(repo, files, base, baseTip, pr.headRefOid);
-  if (moved) throw new Error(`not merged: ${moved} since GitHub's test merge ${merge.slice(0, 7)}, which it makes again later`);
+  if (moved) throw new MovedUnder(`not merged: ${moved} since GitHub's test merge ${merge.slice(0, 7)}`);
   return { files, base, merge };
 }
-// Why files, the change a test merge on base shows, may not be what lands at tip, a later commit of the base, else null: the base renamed a
-// file the pull request changes, so the change lands at the new path, or it changed a file the pull request changes but the test merge
-// does not show, as both held the same change then.
+// Why files, the change a test merge on base shows, may not be what lands at tip, a later commit of the base, else null: the base changed or
+// renamed a file the pull request changes, by the test merge or since its merge base. The test merge leaves out each line both held then,
+// which lands where the base has since taken it back.
 function movedUnder(repo: string, files: ComparedFile[], base: string, tip: string, head: string): string | null {
   const since = repositoryOf(repo).comparedFiles(repo, base, tip);
   const own = repositoryOf(repo).comparedFiles(repo, tip, head);
   if (!since || !own || Math.max(since.length, own.length) >= COMPARED_FILES) return `the base moved to ${tip.slice(0, 7)}, or the head changes, more files than GitHub compares`;
-  const paths = (list: ComparedFile[]) => new Set(list.flatMap((f) => (f.previousPath === null ? [f.path] : [f.previousPath, f.path])));
-  const shown = paths(files), changed = paths([...files, ...own]);
-  const hit = since.find((f) => (f.status === 'renamed' && f.previousPath !== null && changed.has(f.previousPath)) || (changed.has(f.path) && !shown.has(f.path)));
+  const paths = (f: ComparedFile) => (f.previousPath === null ? [f.path] : [f.previousPath, f.path]);
+  const changed = new Set([...files, ...own].flatMap(paths));
+  const hit = since.find((f) => paths(f).some((p) => changed.has(p)));
   return hit ? `the base changed ${JSON.stringify(hit.path)}, which the pull request changes too,` : null;
 }
 // The package.json files of files whose scripts or pnpm settings the test merge changes against the commit of the base it was made on (changes,

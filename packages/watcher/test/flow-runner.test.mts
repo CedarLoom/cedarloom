@@ -857,6 +857,7 @@ test('flow runner merged gate: the gate opens the run\'s pull request and waits 
 
 test('flow runner stacked part: once the part below it squash-merged, its gate rebases the run\'s branch onto the default branch and records the push; a conflict fails the run', async () => {
   const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  const pushes = (runId) => readJournal(runId).events.filter((e) => e.event === 'pr.pushed').map((e) => e.headSha);
   // A run stacked on pull request 5, whose branch lower holds lower.txt; the run's commit changes own.txt, or lower.txt where conflict. Then
   // pull request 5 merged by a squash that gave main lower.txt with other text; gives the run's state after its gate read that.
   const stacked = async (conflict) => {
@@ -883,10 +884,13 @@ test('flow runner stacked part: once the part below it squash-merged, its gate r
     git(origin, 'commit', '-q', '-m', 'lower (#5)');
     git(origin, 'update-ref', 'refs/pull/5/head', lowerHead);
     const merged = { number: 5, url: 'https://github.com/o/r/pull/5', state: 'MERGED', author: { login: 'me' }, body: '', headRefName: 'lower', headRefOid: lowerHead, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeStateStatus: 'CLEAN', reviewDecision: '', autoMergeRequest: null, createdAt: '2026-12-01T00:00:00Z', closedAt: null, mergedAt: '2026-12-01T00:00:00Z', mergeCommit: null };
+    // In the merge queue it gets no push; the state after is that of the next poll, once it left the queue.
+    gh({ origin, branch: s.branch, checks: [], answers: [['pr view 5', merged], ['isMergeQueueEnabled', 'true\ntrue\nnull']] });
+    assert.equal((await advanceFlowRun(runId)).status, 'open');
+    assert.equal(pushes(runId).length, 1);
     gh({ origin, branch: s.branch, checks: [], answers: [['pr view 5', merged]] });
     return { runId, tree, origin, branch: s.branch, state: await advanceFlowRun(runId) };
   };
-  const pushes = (runId) => readJournal(runId).events.filter((e) => e.event === 'pr.pushed').map((e) => e.headSha);
   const clean = await stacked(false);
   const [first, second] = pushes(clean.runId);
   assert.equal(pushes(clean.runId).length, 2);

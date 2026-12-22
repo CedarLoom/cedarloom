@@ -15,7 +15,7 @@ import { lastPost } from '../watch.mts';
 import { TOOK } from './comments.mts';
 import { mergeGrade } from './grade.mts';
 import { mergeHold } from './hold.mts';
-import { baseLinks, baseTipOf, fetchBranches, holdsTip, isOwnerKind, landedFiles, manifestHolds, merge, mergeBase, mergedAtNever, NextPoll, ownerListsOf } from './land.mts';
+import { baseLinks, baseTipOf, fetchBranches, holdsTip, isOwnerKind, landedFiles, manifestHolds, merge, mergeBase, mergedAtNever, MovedUnder, NextPoll, ownerListsOf } from './land.mts';
 import { type Hold, holdLine, MERGE_HELD, mergeHolds, verifiedTree } from './merge-before.mts';
 
 // Merges the pull request, or puts it in its base's merge queue, once its base holds still and nothing holds it.
@@ -34,7 +34,8 @@ export function mergePull(a: PullAct, d: On<'merge'>): string {
   // is enqueued in the same poll, and the queue groups them and tests each on the base's tip, so no branch gets the base merged in. A head
   // the queue or a person took out without a failure of its own (decidePull starts the follow-up of one) is not enqueued again: the
   // owner looks, with the host's reason.
-  const { required, away } = queueOf();
+  const { required, away: left } = queueOf();
+  const away = left();
   if (away) {
     fence();
     // The host's words, as one short line in one code span.
@@ -72,7 +73,12 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   const { r: { repo, poll, cfg, names, base, clone, repoBot, appUnread, redFixes }, pr, at, flowRuns, labelledCritical, holder, approved, release, all, fence } = a;
   const { tip } = way;
   let line: string;
-  const landed = landedFiles(repo, pr, tip);
+  let landed: ReturnType<typeof landedFiles>;
+  // Without a queue the base merged into the head gives a test merge to judge; with one the pull request waits until GitHub makes it again.
+  try { landed = landedFiles(repo, pr, tip); } catch (e) {
+    if (e instanceof MovedUnder && !way.queue) return updateHead(a, tip);
+    throw e;
+  }
   const links = typeof landed === 'string' ? landed : baseLinks(repo, tip);
   const files = typeof landed === 'string' ? landed : typeof links === 'string' ? links : landed.files;
   const manifests = typeof landed === 'string' || typeof files === 'string' ? { changes: [], added: [] } : manifestHolds(repo, landed.files, landed.base, landed.merge);

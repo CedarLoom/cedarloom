@@ -73,12 +73,14 @@ const REMOVED = { reason: 'failed_checks', at: '2026-12-09T00:03:00Z', commit: G
 // One poll of o/a with the pull requests numbers, each green at its branch's tip and seen so long ago. state: their merge state;
 // mergeable; queue: what the queue read gives; testBase: the commit of main GitHub's test merge of #10 was made on; since: the files main
 // changed from OLD to MAIN; own: those #10 changes by its merge base with MAIN; rules: main's; headRun: when a run of #10's head
-// started; group: the merge group's run and jobs; under: whether main holds the commit the group stands on.
+// started, null where the runs of heads cannot be read; group: the merge group's run and jobs; under: whether main holds the commit the
+// group stands on; commits: how many the group's head has above that commit, and #10 above main;
+// review: their review decision.
 // Its log lines, its gh calls and the briefs of the workers it started.
-function poll(numbers, { state = 'CLEAN', mergeable = 'MERGEABLE', queue = {}, testBase = MAIN, since = [file('b.txt')], own = [file('a.txt')], rules = {}, headRun = '2026-12-08T00:00:00Z', group = { run: run(), jobs: [FAILED] }, under = 'ahead' } = {}) {
+function poll(numbers, { state = 'CLEAN', mergeable = 'MERGEABLE', queue = {}, testBase = MAIN, since = [file('b.txt')], own = [file('a.txt')], rules = {}, headRun = '2026-12-08T00:00:00Z', group = { run: run(), jobs: [FAILED] }, under = 'ahead', commits = 1, review = '' } = {}) {
   const { required = false, queued = false, removed = null } = queue;
   const head = (n) => tip(`feat/${n}-x`);
-  const prs = numbers.map((n) => ({ number: n, url: `https://github.com/o/a/pull/${n}`, title: 'x', author: { login: 'me' }, headRefName: `feat/${n}-x`, headRefOid: head(n), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable, mergeStateStatus: state, reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }));
+  const prs = numbers.map((n) => ({ number: n, url: `https://github.com/o/a/pull/${n}`, title: 'x', author: { login: 'me' }, headRefName: `feat/${n}-x`, headRefOid: head(n), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable, mergeStateStatus: state, reviewDecision: review, statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }));
   const view = (n, merged) => json({ number: n, url: '', title: 'x', state: merged ? 'MERGED' : 'OPEN', author: { login: 'me' }, body: RISK, headRefName: `feat/${n}-x`, headRefOid: head(n), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeStateStatus: state, autoMergeRequest: null, createdAt: '2026-12-08T00:00:00Z', closedAt: null, mergedAt: null, mergeCommit: null });
   const text = (body) => `printf '%s\\n' '${body}'`;
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
@@ -98,7 +100,10 @@ ${numbers.map((n) => `  "pr view ${n} -R o/a --json closingIssuesReferences "*) 
   *"-f name=a -f oid="*) echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","checkSuite":null}' ;;
   "api repos/o/a/git/ref/heads/main --jq .object.sha") echo ${MAIN} ;;
   "api repos/o/a/commits/${MERGE} --jq .parents"*) printf '%s\\n' ${testBase} ${head(numbers[0])} ;;
-  "api repos/o/a/commits/${GROUP} --jq .parents"*) echo ${'c'.repeat(40)} ;;
+  "api repos/o/a/commits/${GROUP} --jq .parents"*) echo ${(commits === 1 ? 'c' : 'b').repeat(40)} ;;
+  "api repos/o/a/commits/${'b'.repeat(40)} --jq .parents"*) echo ${'c'.repeat(40)} ;;
+  "api repos/o/a/compare/${'b'.repeat(40)}...main?per_page=1 --jq .status") echo diverged ;;
+  "api --paginate repos/o/a/pulls/10/commits"*) ${text(Array(commits).fill('true').join('\n'))} ;;
   "api repos/o/a/compare/${'c'.repeat(40)}...main?per_page=1 --jq .status") echo ${under} ;;
   "api repos/o/a/compare/"*"?per_page=1 --jq .status") echo ahead ;;
   "api repos/o/a/compare/"*"...${MERGE} --jq .files"*) ${text(json([file('a.txt')]))} ;;
@@ -106,7 +111,7 @@ ${numbers.map((n) => `  "pr view ${n} -R o/a --json closingIssuesReferences "*) 
   "api repos/o/a/compare/${MAIN}...${head(numbers[0])} --jq .files"*) ${text(json(own))} ;;
   "api repos/o/a/git/trees/"*) echo '{"truncated":false,"links":[],"blobs":[]}' ;;
   "api --paginate repos/o/a/actions/runs?head_sha=${GROUP}&"*) ${text(json(group.run))} ;;
-  "api --paginate repos/o/a/actions/runs?head_sha="*) ${text(json(run({ id: 41, event: 'pull_request', conclusion: 'success', createdAt: headRun })))} ;;
+  "api --paginate repos/o/a/actions/runs?head_sha="*) ${headRun === null ? "echo 'HTTP 403' >&2; exit 1" : text(json(run({ id: 41, event: 'pull_request', conclusion: 'success', createdAt: headRun })))} ;;
   "api --paginate repos/o/a/actions/runs/51/jobs?"*) ${group.jobs.map((j) => text(json(j))).join('; ')} ;;
   "api --allow-escape-sequences repos/o/a/actions/jobs/61/logs") echo '2026-12-09T00:01:30Z 1 test failed: merged together' ;;
   "api -i repos/o/a/"*"/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n0\\n' ;;
@@ -148,7 +153,7 @@ test('merge queue: a queued pull request gets no push, though it conflicts with 
 
 test('merge queue removal: the pull request\'s own failure in its merge group starts the red-check follow-up with that run\'s log, and enqueues it no more', () => {
   const { lines, gh, briefs } = poll([10], { queue: { required: true, removed: REMOVED } });
-  assert.ok(lines.includes('o/a#10: follow-up 1 started: CI red in the merge queue: unit'), lines.join('\n'));
+  assert.ok(lines.includes('o/a#10: follow-up 1 started: merge queue CI red: unit'), lines.join('\n'));
   assert.equal(briefs.length, 1);
   assert.ok(briefs[0].includes('ci / unit / test:\n\n> 1 test failed: merged together'), briefs[0]);
   assert.ok(briefs[0].includes('These ran in the merge queue, on the branch merged into `main`: reproduce them there.'), briefs[0]);
@@ -169,6 +174,25 @@ test('merge queue removal: a cancelled run, a job that lost its runner or a grou
   }
 });
 
+test('merge queue removal: a run of the merge group that goes on holds the pull request, with no label, until its failed jobs show', () => {
+  const { lines, gh, briefs } = poll([10], { queue: { required: true, removed: REMOVED }, group: { run: run({ status: 'in_progress', conclusion: null }), jobs: [FAILED] } });
+  assert.ok(lines.includes('o/a#10: wait: it left the merge queue of main, and the checks of its merge group run on'), lines.join('\n'));
+  assert.deepEqual([briefs, merges(gh), gh.filter((c) => c.includes('issues/10/labels -f'))], [[], [], []]);
+});
+
+test('merge queue removal: a rebase queue\'s group stands below each commit of the pull request, so its own failure starts the follow-up', () => {
+  const queue = { kind: 'queue', method: 'rebase', groupSize: null, timeoutMinutes: null };
+  const { lines } = poll([10], { queue: { required: true, removed: REMOVED }, rules: { queue }, commits: 2 });
+  assert.ok(lines.includes('o/a#10: follow-up 1 started: merge queue CI red: unit'), lines.join('\n'));
+});
+
+test('merge queue removal: runs that cannot be read hold no conflict follow-up', () => {
+  const { lines } = poll([10], { mergeable: 'CONFLICTING', state: 'DIRTY', queue: { required: true, removed: REMOVED }, headRun: null });
+  const pushed = tip('feat/10-x');
+  git(origin, 'update-ref', 'refs/heads/feat/10-x', HEADS[10]);
+  assert.ok(lines.includes(`o/a#10: conflict follow-up: merged main in code and pushed ${pushed}, no worker`), lines.join('\n'));
+});
+
 test('merge queue removal: a head pushed since the removal is queued', () => {
   const { lines } = poll([10], { queue: { required: true, removed: REMOVED }, headRun: '2026-12-09T00:10:00Z' });
   assert.ok(lines.includes(`o/a#10: queued ${HEADS[10]}`), lines.join('\n'));
@@ -180,15 +204,21 @@ test('stale test merge: a head behind a base that asks for no up-to-date branch 
   assert.equal(tip('feat/10-x'), HEADS[10]);
 });
 
-test('stale test merge: a base that since renamed a file of the pull request, or changed one the test merge leaves out, holds the merge', () => {
+test('stale test merge: a base that since changed or renamed a file of the pull request gets merged into its branch, and with a queue holds the enqueue', () => {
   for (const more of [
+    { since: [file('a.txt')] },
     { since: [file('.github/workflows/a.yml', { status: 'renamed', previousPath: 'a.txt' })] },
     { since: [file('d.txt')], own: [file('a.txt'), file('d.txt')] },
     { since: Array.from({ length: 300 }, (_, i) => file(`f${i}`)) },
   ]) {
+    const held = poll([10], { testBase: OLD, queue: { required: true }, ...more });
+    assert.ok(held.lines.some((l) => l.startsWith('o/a#10: not merged: the base ')), held.lines.join('\n'));
+    assert.equal(tip('feat/10-x'), HEADS[10]);
     const { lines, gh } = poll([10], { testBase: OLD, ...more });
-    assert.ok(lines.some((l) => l.startsWith('o/a#10: not merged: the base ')), lines.join('\n'));
-    assert.deepEqual(merges(gh), []);
+    const pushed = tip('feat/10-x');
+    git(origin, 'update-ref', 'refs/heads/feat/10-x', HEADS[10]);
+    assert.ok(lines.includes(`o/a#10: wait: main moved to ${MAIN.slice(0, 7)}, merged it in as ${pushed.slice(0, 7)}, merges once that head is green`), lines.join('\n'));
+    assert.deepEqual([merges(held.gh), merges(gh)], [[], []]);
   }
 });
 
@@ -205,4 +235,10 @@ test('up-to-date branch: a base that asks for one gets merged into one branch be
       assert.deepEqual(merges(gh), []);
     } finally { reset(); }
   }
+});
+
+test('up-to-date branch: a pull request behind its base that lacks a review gets no push', () => {
+  const { lines } = poll([10], { state: 'BEHIND', review: 'REVIEW_REQUIRED' });
+  assert.ok(lines.includes('o/a#10: wait: merge state BEHIND'), lines.join('\n'));
+  assert.equal(tip('feat/10-x'), HEADS[10]);
 });
