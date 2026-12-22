@@ -97,7 +97,7 @@ esac
 echo "$@" >> "$RUNNER_TEMP/calls"
 `, { mode: 0o755 });
   const step = jobsFor('npm').publish.steps.find((s: any) => s.run);
-  const out = run(step.run, dir, { ...step.env, RUNNER_TEMP: dir, TAG: tag, REAL_PATH: process.env.PATH!, PATH: `${join(dir, 'bin')}${delimiter}${process.env.PATH}` });
+  const out = run(step.run, dir, { ...step.env, RUNNER_TEMP: dir, TAG: tag, REAL_PATH: process.env['PATH']!, PATH: `${join(dir, 'bin')}${delimiter}${process.env['PATH']}` });
   return { status: out.status, stdout: out.stdout, viewed: existsSync(join(dir, 'viewed')), calls: readFileSync(join(dir, 'calls'), 'utf8').replaceAll(dir, '<temp>') };
 }
 const PUBLISHED = 'publish <temp>/package/o-p-1.2.3.tgz --registry https://registry.npmjs.org/ --provenance --access public --ignore-scripts\n';
