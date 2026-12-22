@@ -16,10 +16,10 @@ The loader refuses a `sandbox` other than `"none"` with another session provider
 
 ## Install srt
 
-The `srt` backend runs each worker under srt, Anthropic's sandbox runtime ([`@anthropic-ai/sandbox-runtime`](https://www.npmjs.com/package/@anthropic-ai/sandbox-runtime)). CedarLoom runs one version only, 0.0.83, and you install it yourself, as you do `gh`:
+The `srt` backend runs each worker under srt, Anthropic's sandbox runtime ([`@anthropic-ai/sandbox-runtime`](https://www.npmjs.com/package/@anthropic-ai/sandbox-runtime)). CedarLoom runs one version only, 0.0.84, and you install it yourself, as you do `gh`:
 
 ```sh
-npm install -g @anthropic-ai/sandbox-runtime@0.0.83
+npm install -g @anthropic-ai/sandbox-runtime@0.0.84
 ```
 
 It needs Node.js 22.12 or later. On macOS srt runs the worker under Seatbelt. On Linux it runs it under bubblewrap, with a seccomp filter, and needs these tools as well (Debian and Ubuntu package names; other distributions name them their own way):
@@ -40,7 +40,7 @@ Before any worktree is made, `start` and `continue` check srt, and each failed c
 
 - `srt` is on `PATH`, and its real file is `dist/cli.js` of the installed package;
 - that file, its package folder and every `node_modules` folder Node.js would load it from lie outside each folder a worker writes, `/tmp/claude` included;
-- `srt --version` prints `0.0.83`;
+- `srt --version` prints `0.0.84`;
 - on Linux, `bwrap`, `socat` and `rg` are on `PATH` and `/usr/bin/ssh-keygen` is there, or the reason names each missing one and the install line;
 - on Linux, the package holds srt's seccomp helper for this processor, x64 or arm64: without it srt would leave unix sockets open;
 - on Linux, bubblewrap makes a user namespace. When AppArmor's restriction is on, the reason names the sysctl and the grant; otherwise it gives bubblewrap's output.
@@ -49,7 +49,7 @@ Another system refuses: srt runs workers on macOS and Linux only. CedarLoom runs
 
 ## Network
 
-By default a worker's network stays open through proxy tunnels, so web search, fetches and package installs keep working. srt 0.0.83 has no open mode: it needs a list of hosts, refuses a list that allows every host, and refuses each host not listed. So CedarLoom runs a small proxy of its own for each job, and srt sends the worker's web traffic there ([packages/providers/src/sandbox/proxy.mts](../../packages/providers/src/sandbox/proxy.mts)). [#1618](https://github.com/CedarLoom/cedarloom/issues/1618) drops it once srt has an open mode.
+By default a worker's network stays open through proxy tunnels, so web search, fetches and package installs keep working. srt 0.0.84 has no open network (its `default: "allow"` keeps the network closed): it needs a list of hosts, refuses a list that allows every host, and refuses each host not listed. So CedarLoom runs a small proxy of its own for each job, and srt sends the worker's web traffic there ([packages/providers/src/sandbox/proxy.mts](../../packages/providers/src/sandbox/proxy.mts)).
 
 - The job's `run` process hosts the proxy on the host, on `127.0.0.1` at a free port. It lives through the resume and closes when the worker ends.
 - It forwards any public host and logs nothing of the traffic.

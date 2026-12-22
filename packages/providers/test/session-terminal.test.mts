@@ -180,7 +180,7 @@ function sandboxedWorld(work = `printf '%s\\n%s\\n' "$CLAUDE_CODE_OAUTH_TOKEN" "
   mkdirSync(join(pkg, 'dist'), { recursive: true });
   mkdirSync(bin);
   writeFileSync(join(pkg, 'package.json'), '{"name":"@anthropic-ai/sandbox-runtime","type":"module"}\n');
-  writeFileSync(join(pkg, 'dist', 'cli.js'), `import { appendFileSync } from 'node:fs';\nimport { spawnSync } from 'node:child_process';\nif (process.argv[2] === '--version') { console.log('0.0.83'); process.exit(0); }\nconst at = process.argv.indexOf('--');\nappendFileSync(${JSON.stringify(join(root, 'srt-calls'))}, process.argv[at + 1] + '\\n');\nprocess.exit(spawnSync(process.argv[at + 1], process.argv.slice(at + 2), { stdio: 'inherit' }).status ?? 1);\n`, { mode: 0o755 });
+  writeFileSync(join(pkg, 'dist', 'cli.js'), `import { appendFileSync } from 'node:fs';\nimport { spawnSync } from 'node:child_process';\nif (process.argv[2] === '--version') { console.log('0.0.84'); process.exit(0); }\nconst at = process.argv.indexOf('--');\nappendFileSync(${JSON.stringify(join(root, 'srt-calls'))}, process.argv[at + 1] + '\\n');\nprocess.exit(spawnSync(process.argv[at + 1], process.argv.slice(at + 2), { stdio: 'inherit' }).status ?? 1);\n`, { mode: 0o755 });
   for (const arch of ['x64', 'arm64']) {
     mkdirSync(join(pkg, 'vendor', 'seccomp', arch), { recursive: true });
     writeFileSync(join(pkg, 'vendor', 'seccomp', arch, 'apply-seccomp'), '#!/bin/sh\n', { mode: 0o755 });
