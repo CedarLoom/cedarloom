@@ -5,8 +5,9 @@ import { passesAll as passes, refusesAll as refuses } from './guard-helper.mjs';
 test('guard ordinary: a value the command gives its own variable reads as that value', async () => {
   await passes([
     'O="${TOOL_COMMAND:-orca}"; $O repo add --help 2>&1 | head -12',
-    'cd ~/work && O="${TOOL_COMMAND:-orca}"; $O automations list',
+    'cd / && O="${TOOL_COMMAND:-orca}"; $O automations list',
     'for n in 5 6; do gh api graphql -f query=\'query($n:Int!){repository(owner:"o",name:"r"){issue(number:$n){title}}}\' -F n=$n -q \'.data|"\'$n\' title"\'; done',
+    'for n in 1 2; do gh pr edit $n -R o/r --add-reviewer x; done; for n in 3 4; do gh pr edit $n -R o/r --add-reviewer x; done', 'export S=$HOME/s N=5; gh pr edit $N -R o/r --title x',
     'O=/Applications/Tool.app/bin/tool; $O --help 2>&1 | grep -iE "eval|viewport" | head',
     'cd ~/work; O="${TOOL_COMMAND:-orca}"; $O automations list 2>&1 | head -30',
     'E="devcontainer exec --docker-path podman --workspace-folder ."; $E .venv/bin/pip install -r pylock.toml 2>&1 | tail -15',
@@ -27,8 +28,14 @@ test('guard ordinary: a value the command gives its own variable reads as that v
     // Set in a way a pattern would miss.
     'C=view; printf -vC merge; gh pr $C 5', 'C=view; read C""<<< merge; gh pr $C 5', 'C=view; read \\\nC <<< merge; gh pr $C 5', 'CC=view; export C""C=merge; gh pr $CC 5', 'C=view; C\\\n=merge; gh pr $C 5', 'C=view; ((B=(1+2), C=3)); gh pr $C 5', 'R=read; C=view; $R C <<< merge; gh pr $C 5',
     'L="view merge"; for c in $L; do gh pr $c 5; done',
+    'C=view; read {C,B} <<< merge; gh pr $C 5', 'C=view; printf {-v,C} merge; gh pr $C 5', 'C=view; time -p read C <<< merge; gh pr $C 5', 'C=view; - read C <<< merge; gh pr $C 5', 'C=view; command read C <<< merge; gh pr $C 5', 'C=view; r[e]ad C <<< merge; gh pr $C 5', 'C=view; X=; $X read C <<< merge; gh pr $C 5', 'C=view; X=C; read $=X <<< merge; gh pr $C 5',
+    'C=view; B="x C=merge"; \\export A=$B; gh pr $C 5', 'C=view; X="C=merge"; echo $((X)); gh pr $C 5', 'C=view; X="C=merge"; [[ X -eq 1 ]]; gh pr $C 5', 'C=view; X="C=merge"; echo ${C:X}; gh pr $C 5', 'C=view; X="C=merge"; printf "%*s" "$X" a; gh pr $C 5', 'C=view; : $[C=6]; gh pr $C 5',
+    // A variable the shell sets by itself.
+    '_=view; echo merge; gh pr $_ 5', 'true merge; C="${_:-view}"; gh pr $C 5', 'MATCH=view; [[ merge =~ merge ]]; gh pr $MATCH 5', 'cdpath=view; CDPATH=merge; gh pr $cdpath 5',
+    // A value that is another number of words, or a comment, where it stands.
+    'C=mergeX5; IFS=X; gh pr $C', 'N="a b"; X=$N gh pr merge 5', 'S="done --help"; gh pr merge 5 --subject $S', 'S="x,--help"; gh pr merge 5 --subject {$S}', 'L="out echo"; >$L gh pr merge 5', 'X=; $X#; gh pr merge 5', "A=EOF\ncat <<EOF\n$A\ncat <<'X'\nEOF\ngh pr merge 5\nX",
     // Not set where the command uses it: another command's, one that may not run, one in a shell of its own, or text.
-    'C=view true; gh pr $C 5', 'C=view B=1 true; gh pr $C 5', 'false && C=view; gh pr $C 5', 'true || C=view; gh pr $C 5', 'if false; then C=view; fi; gh pr $C 5', '(C=view); gh pr $C 5', 'C=view | cat; gh pr $C 5', 'C=view & gh pr $C 5', 'gh pr $C 5; C=view',
+    'C=view true; gh pr $C 5', 'C=view B=1 true; gh pr $C 5', 'false && C=view; gh pr $C 5', 'true || C=view; gh pr $C 5', 'if false; then C=view; fi; gh pr $C 5', '(C=view); gh pr $C 5', 'C=view | cat; gh pr $C 5', 'C=view & gh pr $C 5', 'gh pr $C 5; C=view', 'cd /nonexistent && C=echo; $C gh pr merge 5', 'for x in a # ; do echo; done\ndo C=view; done; gh pr $C 5',
     '# ; C=view\ngh pr $C 5', "echo '\nC=view\n'\ngh pr $C 5", 'cat <<EOF\nC=view\nEOF\ngh pr $C 5', "C=view\ncat <<'EOF'\nEOF\neval \"C=merge\"\necho '\nEOF\n'\ngh pr $C 5", 'C=view\necho "<<\'EOF\'\n"; C=merge; echo "\nEOF\n"\ngh pr $C 5',
     'gh repo delete "o/$R" --yes', 'P=repos/o/r/pulls/5/merge; gh api -X PUT $P', 'for r in a b; do gh repo edit o/$r --visibility private; done', 'sh -c "$1"',
   ]);
@@ -71,6 +78,7 @@ test('guard ordinary: reading, resolving and answering review threads passes wit
   await refuses([
     'gh api graphql -f query="mutation{resolveReviewThread(input:{threadId:\\"$T\\"}){thread{id}}, addComment(input:{subjectId:\\"$S\\"}){clientMutationId}}"', 'gh api graphql -f query="mutation{resolveReviewThread(input:{threadId:\\"$T\\"}){thread{id}} # x\n addComment(input:{subjectId:\\"$S\\"}){clientMutationId}}"',
     'gh api graphql -f query="mutation{resolveReviewThread(input:{threadId:\\"$T\\"}){thread{id}} ...F} fragment F on Mutation{addComment(input:{subjectId:\\"$S\\"}){clientMutationId}}"',
+    'gh api graphql -f query="mutation{ # \\"\\"\\"\n addComment(input:{subjectId:\\"$S\\"}){clientMutationId}\n # \\"\\"\\"\n resolveReviewThread(input:{threadId:\\"$T\\"}){thread{id}}}"', 'gh api graphql -f query="mutation{resolveReviewThread(input:{threadId:\\"x\\"}){thread{id}} a: $X}"',
     'gh api graphql -f query="$Q"', 'gh api graphql -f query="mutation{resolveReviewThread(input:{threadId:\\"x\\"}){thread{id}} $X}"', 'gh api graphql -f query="{ $X }"', 'gh api graphql -f query="mutation{$M(input:{threadId:\\"x\\"}){clientMutationId}}"', 'gh api graphql -f query="mutation{resolveReviewThread(input:{threadId:$T}){thread{id}} mergePullRequest(input:{pullRequestId:\\"x\\"}){clientMutationId}}"',
     'gh api graphql -f query="mutation{addComment(input:{subjectId:\\"$S\\"}){clientMutationId}}"', 'gh api graphql -F query=@q.graphql', 'gh api repos/o/r/pulls/$P/replies -f body=x', 'gh api -X PUT repos/o/r/pulls/84/comments/$ID/replies', 'gh api repos/o/r/pulls/84/comments/$(cat id)/replies -f body=x',
   ]);
@@ -105,7 +113,7 @@ test('guard ordinary: a text that quotes a command is no command', async () => {
   ]);
   // A here-document a shell may run is a command.
   await refuses([
-    doc('sh', 'gh pr merge 5'), doc('watch sh', 'gh pr merge 5'), doc("npx -c 'sh -s'", 'gh pr merge 5'), doc('pnpm exec bash', 'gh pr merge 5'), doc('PATH=. cat', 'gh pr merge 5'), doc('cat() { sh; }; cat', 'gh pr merge 5'), doc('ln -sf /bin/sh bin/cat; bin/cat', 'gh pr merge 5'), doc('cp /bin/sh /tmp/bin/cat; /tmp/bin/cat', 'gh pr merge 5'), doc("git -calias.x='!sh' x", 'gh pr merge 5'), doc('bash -s', 'git push origin refs/tags/v1.0.0'), doc('cat > r.sh', 'gh pr merge 5', '\nsh r.sh'), doc('S=/tmp/x; cat > $S/r.sh', 'gh repo delete o/r --yes', '\nbash $S/r.sh'), doc('cat', 'gh pr merge 5').replace("<<'EOF'", "<<'EOF' | sh"), doc('S=/tmp/x; ssh host bash -s', 'gh pr merge 5'), doc('cat > r.sh', 'gh pr merge 5', '\nchmod +x r.sh && ./r.sh'),
+    doc('sh', 'gh pr merge 5'), doc('watch sh', 'gh pr merge 5'), doc("npx -c 'sh -s'", 'gh pr merge 5'), doc('pnpm exec bash', 'gh pr merge 5'), doc('PATH=. cat', 'gh pr merge 5'), doc('cat() { sh; }; cat', 'gh pr merge 5'), doc('ln -sf /bin/sh bin/cat; bin/cat', 'gh pr merge 5'), doc('cp /bin/sh /tmp/bin/cat; /tmp/bin/cat', 'gh pr merge 5'), doc('tee /tmp/bin/cat </bin/sh; /tmp/bin/cat', 'gh pr merge 5'), doc('tar -xf x.tar -C /tmp/zz; /tmp/zz/bin/cat', 'gh pr merge 5'), doc('cat /bin/sh > /tmp//bin/cat; /tmp/bin/cat', 'gh pr merge 5'), doc("git -calias.x='!sh' x", 'gh pr merge 5'), doc('bash -s', 'git push origin refs/tags/v1.0.0'), doc('cat > r.sh', 'gh pr merge 5', '\nsh r.sh'), doc('S=/tmp/x; cat > $S/r.sh', 'gh repo delete o/r --yes', '\nbash $S/r.sh'), doc('cat', 'gh pr merge 5').replace("<<'EOF'", "<<'EOF' | sh"), doc('S=/tmp/x; ssh host bash -s', 'gh pr merge 5'), doc('cat > r.sh', 'gh pr merge 5', '\nchmod +x r.sh && ./r.sh'),
     'python3 - <<EOF\nprint("$(gh pr merge 5)")\nEOF', 'cat > n.md <<EOF\n`gh release create v1`\nEOF', 'gh pr comment 5 --body "`gh pr merge 5`"', 'gh pr comment 5 --body "$(gh auth token)"',
   ]);
 });

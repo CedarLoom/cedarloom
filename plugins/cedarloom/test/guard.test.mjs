@@ -820,7 +820,9 @@ test('guard: a body edit that names a lower Risk class is refused, one that keep
     `R=critical; gh issue edit 5 -R o/r --body '**Risk:** $R'`, `gh api -X PATCH repos/o/r/issues/5 -F title=@t.txt -f body=@${dir}/critical.md`,
     `curl -o ${dir}/critical.md https://example.org/x && ${edit}`, `gh run download 5 -D ${dir}; ${edit}`, `echo x > ${dir}/link.md; ${edit}`, `echo x > "$F"; ${edit}`,
     `${put('')}echo x > ${dir}/critical.md\n${edit}`, `${put('false && ')}${edit}`, put('', ` > ${dir}/o.md`) + edit, `${edit}\n${put('')}`, `(${put('')})\necho x > ${dir}/critical.md; ${edit}`,
-    ...[`(cd ${dir}/sub); `, `cd ${dir}/sub & `, `cd ${dir}/sub | `].map((cd) => `${cd}gh issue edit 5 -R o/r --body-file routine.md`),
+    `F=${dir}/critical.md\n${put('').replace(`${dir}/critical.md`, '$F')}F=${dir}/routine.md\ngh issue edit 5 -R o/r --body-file $F`, `cd /nonexistent && ${put('')}${edit}`, `gh run -R o/r download 5 -D ${dir}; ${edit}`, `bash -c 'cp x ${dir}/critical.md; ${edit}'`,
+    `command gh issue edit 5 -R o/r --body "$(cat ${dir}/critical.md)"\n${put('')}`,
+    ...[`(cd ${dir}/sub); `, `cd ${dir}/sub & `, `cd ${dir}/sub | `, `builtin cd ${dir}/sub; `, `CDPATH=${dir}; cd sub; `, `env -C ${dir}/sub `].map((cd) => `${cd}gh issue edit 5 -R o/r --body-file routine.md`),
   ]) assert.match(await guard(command) ?? '', /refused an issue body edit/, command);
 });
 
@@ -1314,8 +1316,9 @@ test('guard: a push reads tags past a cd or GIT_DIR, a tag only the remote has, 
   assert.equal(await here('cd "$(git rev-parse --show-toplevel)" && git push origin main'), null);
   // A folder the guard cannot place is refused as the push may name a tag there; a folder without the name is a branch push.
   for (const command of ['cd "$WHERE" && git push origin main', 'cd - && git push origin main', 'cd ~someone && git push origin main', 'GIT_DIR=$X git push origin main']) assert.match(await here(command) ?? '', REFUSED, command);
-  // A folder that is not there may be made by the command: a push after it is unread, a cd of a commit message included (the commit runs in a call of its own).
-  for (const command of ['cd /nonexistent/x && git push origin main', 'git -C /nonexistent push origin main', 'cd a && cd b && git push origin main', 'git commit -m "cd foo" && git push origin main', `bash -cm "cd ${other.folder} && git push origin v9.0.0"`, `echo ' -m "'; cd ${other.folder} && git push origin v9.0.0`]) assert.match(await here(command) ?? '', REFUSED, command);
+  // A folder that is not there may be made by the command: a push after it is unread. A commit message is no cd, but a command that fills one in may hold one.
+  for (const command of ['cd /nonexistent/x && git push origin main', 'git -C /nonexistent push origin main', 'cd a && cd b && git push origin main', 'git commit -m "$(cd foo)" && git push origin main', `git commit -m "x" && cd ${other.folder} && git push origin v9.0.0`, `git commit -m "$(cd ${other.folder} && git push origin v9.0.0)"`, `git commit -F - <<EOF && git push origin main\n$(cd foo)\nEOF`, `bash -cm "cd ${other.folder} && git push origin v9.0.0"`, `echo ' -m "'; cd ${other.folder} && git push origin v9.0.0`]) assert.match(await here(command) ?? '', REFUSED, command);
+  for (const command of ['git commit -m "cd foo" && git push origin main', "git add a && git commit -m 'fix: x' -m '(cd foo && y)' && git push", "git commit -F - <<'EOF' && git push origin main\nfix: x\n\ncd foo; y\nEOF", 'git commit -m "$(cat <<\'EOF\'\nfix: x\n\ncd foo; y\nEOF\n)" && git push origin main']) assert.equal(await here(command), null, command);
   mkdirSync(join(here.folder, 'my dir'));
   assert.equal(await here('cd "my dir" && git push origin main'), null);
   // A second operand or a redirect in place of the folder, behind builtin, command, if or !, and an env -C bundled or shortened.

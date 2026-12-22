@@ -7,7 +7,7 @@ import { ownersRead } from '../../core/guard-calls.mts';
 import { type BodyEdit, fill, program } from '../../core/guard-names.mts';
 import { bodyChange } from '../../core/removal-log.mts';
 import { runGh } from './github.mts';
-import { readShell } from './read-shell.mts';
+import { enters, readShell } from './read-shell.mts';
 import { ghReadyRefs } from './ready.mts';
 
 // The command an edit stands in: its text, its calls, whether a call only reads, its folder, the old texts read for it so far, and until when to
@@ -23,7 +23,7 @@ const WORD_DOC = /^\$\(\s*cat\s*<<(['"]?)([\w.-]+)\1[ \t]*\n([\s\S]*?)\n\2\s*\)$
 // Whether a call beside an edit from a file writes no file: a gh call that downloads and checks out nothing, or a curl call that saves nothing.
 const CURL_SAVES = /^(?:-[A-Za-z0-9#]*[oOJDcK]|--(?:output|remote|dump|cookie-jar|trace|config|stderr|libcurl|etag-save|hsts|alt-svc))/;
 const GH_KEEPS = new Set(['issue', 'pr', 'label', 'search', 'api', 'run']);
-const savesNone = ([first = '', sub = '', verb = '', ...rest]: string[]) => (program(first) === 'gh' && GH_KEEPS.has(sub) && !['checkout', 'develop', 'download'].includes(verb))
+const savesNone = ([first = '', sub = '', verb = '', ...rest]: string[]) => (program(first) === 'gh' && GH_KEEPS.has(sub) && ![verb, ...rest].some((w) => ['checkout', 'develop', 'download'].includes(w)))
   || (program(first) === 'curl' && ![sub, verb, ...rest].some((w) => CURL_SAVES.test(w)));
 
 // The text a call's word gives, or null where the shell fills it in in a form this does not read.
@@ -35,6 +35,9 @@ function worded(word: string, shell: Shell): string | null {
   return file === undefined ? null : filed(file, shell);
 }
 
+// The programs that may stand beside an edit from a file, each run as its first word says.
+const DIRECT = new Set(['gh', 'curl', 'cat', 'echo', 'printf', 'cd', 'pushd', 'popd', 'true', 'false', 'test', '[', '[[', 'ls', 'head', 'tail', 'wc', 'grep', 'rg', 'jq', 'diff', 'git', 'sleep', 'export', 'set']);
+const LOOP = new Set(['for', 'do', 'done', 'if', 'then', 'else', 'fi']);
 // The same file has the same place: its real folder and its name, or the file itself where a link leads to it.
 function places(path: string): string[] {
   const found = [resolve(path)];
@@ -46,12 +49,15 @@ function places(path: string): string[] {
 // The text a file holds when the edit reads it, or null where this cannot tell: the rows the command itself surely put in it before with
 // cat > <file> <<'EOF', else what it holds now where nothing in the command may write it.
 function filed(path: string, { command, calls, reads, cwd }: Shell): string | null {
-  const statements = readShell(command)?.statements;
-  if (!statements || path === '-' || /[$`~*?]/.test(path) || !calls.every((c) => !c.length || reads(c) || savesNone(c))) return null;
+  const enter = enters(cwd, undefined);
+  const { statements, sets } = readShell(command, enter) ?? {};
+  if (!statements || sets?.has('CDPATH') || sets?.has('cdpath') || process.env['CDPATH'] || path === '-' || /[$`~*?]/.test(path) || !calls.every((c) => !c.length || LOOP.has(c[0]!) || reads(c) || savesNone(c))) return null;
+  // Behind a shell or a wrapper, an edit may run in another folder or after another write.
+  if (statements.some((s) => !DIRECT.has(s.words[0] ?? '') && s.words.length > 0)) return null;
   // A relative path counts from the folder of the one cd the command starts with; after any other it is unread.
   const moves = statements.filter((s) => ['cd', 'pushd', 'popd'].includes(s.words[0] ?? ''));
   const to = moves[0]?.words[1] ?? '';
-  const moved = moves.length === 1 && moves[0] === statements[0] && moves[0]!.words.length === 2 && /^[^-$`~*?][^$`~*?]*$/.test(to) && statements.slice(1).every((s) => s.before.has(0)) && statSync(resolve(cwd, to)).isDirectory();
+  const moved = moves.length === 1 && moves[0] === statements[0] && moves[0]!.words.length === 2 && /^[^-$`~*?][^$`~*?]*$/.test(to) && statements.slice(1).every((s) => s.before.has(0)) && enter(to);
   const at = (p: string | null) => (p !== null && !/[$`~*?]/.test(p) && (isAbsolute(p) || !moves.length || moved) ? resolve(cwd, moved ? to : '', p) : null);
   const file = at(path);
   const written = statements.flatMap((s, n) => s.redirects.filter((r) => r.op.includes('>') && r.to !== '/dev/null' && !(r.op === '>&' && /^(?:\d+|-)$/.test(r.to ?? ''))).map((r) => ({ s, n, op: r.op, to: at(r.to) })));
@@ -61,7 +67,7 @@ function filed(path: string, { command, calls, reads, cwd }: Shell): string | nu
   if (!here.length) return statSync(file).isFile() ? readFileSync(file, 'utf8') : null;
   const [{ s, n, op }] = here as [(typeof here)[0]];
   const doc = s.redirects.find((r) => r.doc)?.doc;
-  const after = statements.every((o) => o === s || o.before.has(n) || !o.words.some((w) => w?.includes(basename(file)) ?? ['gh', 'curl'].includes(o.words[0] ?? '')));
+  const after = statements.every((o) => o === s || o.before.has(n) || !o.words.some((w) => w === null || w.includes(basename(file))));
   return here.length === 1 && op === '>' && doc && !doc.strip && s.words.length === 1 && s.words[0] === 'cat' && s.redirects.length === 2 && after ? rows(doc.quoted, doc.body) : null;
 }
 

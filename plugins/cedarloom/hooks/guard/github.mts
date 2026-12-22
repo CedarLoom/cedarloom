@@ -41,16 +41,25 @@ const API_VALUES = new Set(['-H', '--header', '-q', '--jq', '-t', '--template', 
 // Whether the shell fills only values into a GraphQL text whose words show what it does: each plain variable stands where an argument
 // does, in quotes or after a colon, or declares a GraphQL variable; and the text reads, or writes to a review thread alone.
 const THREAD_WRITES = new Set(['resolveReviewThread', 'unresolveReviewThread', 'addPullRequestReviewThreadReply']);
+// A GraphQL text with 0 for each string and a blank for each comment, or null where it holds a block string or a comment the shell fills in.
+const unstrung = (text: string) => (/"""/.test(text) || /#[^\n"]*\$/.test(text) ? null : text.replace(/"(?:\\.|[^"\\\n])*"|#[^\n]*/g, (part) => (part.startsWith('#') ? ' ' : '0')));
 function writesThreads(text: string) {
   // Without its strings, comments and commas, a mutation without fragments names each field it calls before a bracket.
-  const bare = text.replace(/"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"/g, '0').replace(/#[^\n]*/g, ' ').replaceAll(',', ' ');
+  const bare = (unstrung(text) ?? '').replaceAll(',', ' ');
   const [, fields] = /^query=\s*mutation\b\s*\w*\s*(?:\([^(){}]*\)\s*)?(\{[\s\S]*)$/.exec(bare) ?? [];
   const called = [...(fields ?? '').matchAll(/(\w+)\s*\(/g)].map((m) => m[1]!);
   return fields !== undefined && !/"|\.\.\.|@|\b(?:mutation|fragment)\b/i.test(fields) && called.length > 0 && called.every((name) => THREAD_WRITES.has(name));
 }
-const valuesOnly = (text: string) =>
-  !/`|\$\(|\$\{(?!\w+\})/.test(text) && [...text.matchAll(/\$/g)].every((m) => /(?:"|:\s*)$/.test(text.slice(0, m.index)) || (/[(,]\s*$/.test(text.slice(0, m.index)) && /^\$\w+\s*:/.test(text.slice(m.index))))
-  && (MUTATION.test(text) ? writesThreads(text) : /^query=\s*(?:query\b|\{)/.test(text));
+function valuesOnly(text: string) {
+  const bare = unstrung(text);
+  if (bare === null || /`|\$\(|\$\{(?!\w+\})/.test(text)) return false;
+  // Outside strings, only in the brackets of an argument list: elsewhere a name before a colon is a field's alias.
+  const inArguments = (at: number) => {
+    const before = bare.slice(0, at);
+    return before.split('(').length > before.split(')').length && (/:\s*$/.test(before) || (/[(,]\s*$/.test(before) && /^\$\w+\s*:/.test(bare.slice(at))));
+  };
+  return [...bare.matchAll(/\$/g)].every((m) => inArguments(m.index)) && (MUTATION.test(text) ? writesThreads(text) : /^query=\s*(?:query\b|\{)/.test(text));
+}
 
 // The request of a gh api call: a query field the guard cannot read is --input, a query a command substitution fills in, or a typed
 // query field from a file or with a placeholder gh fills in. Its own text is the call's words, so quotes that split a name hide nothing.

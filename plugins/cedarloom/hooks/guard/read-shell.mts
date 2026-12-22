@@ -2,64 +2,87 @@
 // where it uses them (known-values.mts, body-edit.mts). It knows simple commands, lists, pipes, if, while, for, { }, ( ),
 // substitutions and here-documents; any other form, and any builtin that may set a variable in a way it does not follow, ends the
 // reading, and every variable stays unread.
+import { accessSync, constants, statSync } from 'node:fs';
+import { resolve } from 'node:path';
 
-// What a word is made of: text as the shell gives it, a variable with whether it surely holds a value the command set (sure), or null
-// for what only the shell can tell.
-export type Ref = { name: string; fallback?: string; sure: boolean };
+// What a word is made of: text as the shell gives it, a variable with whether it surely holds a value the command set (sure) and the loop
+// it stands in that sets it, or null for what only the shell can tell.
+export type Ref = { name: string; fallback?: string; sure: boolean; loop?: number };
 export type Piece = string | Ref | null;
-// bare: the word's text up to its first quote or expansion. splits: the shell may split it into several words.
-type Word = { pieces: Piece[]; bare: string; quoted: boolean; splits: boolean };
+// from, to: its place in the command. bare: its text up to its first quote or expansion. splits: the shell may split it into several
+// words. braced: it holds a { the shell may expand.
+export type Word = { from: number; to: number; pieces: Piece[]; bare: string; quoted: boolean; splits: boolean; braced: boolean };
+type Doc = { delimiter: string; strip: boolean; quoted: boolean; body: string; from: number };
 type Redirect = { op: string; to: string | null; doc?: Doc };
-// ran: what surely ran before its command.
-type Doc = { delimiter: string; strip: boolean; quoted: boolean; body: string; ran: Set<string> };
-// The commands in order; what each variable is set to, null where unread; where a variable is used; and the programs a variable names.
-// A simple command: its words without their quotes, null where the shell fills one in; before: the statements that surely ran before it.
-type Statement = { words: (string | null)[]; redirects: Redirect[]; before: Set<number> };
-type Use = Ref & { from: number; to: number };
-type Reading = { statements: Statement[]; sets: Map<string, Word[] | null>; uses: Use[]; programs: Word[] };
+// A simple command: args, its words; words, their texts without quotes, null where the shell fills one in; before: the statements that
+// surely ran before it.
+export type Statement = { args: Word[]; words: (string | null)[]; redirects: Redirect[]; before: Set<number> };
+// Where a variable is used; quoted: in double quotes, where the shell splits nothing.
+type Use = Ref & { from: number; to: number; quoted: boolean };
+// The commands in order; what each variable is set to, null where unread; where a variable is used; the programs a variable names; at how
+// many places a variable is set but for loops; and what each loop sets.
+type Reading = { statements: Statement[]; sets: Map<string, Word[] | null>; uses: Use[]; programs: Word[]; assigned: Map<string, number>; loops: { name: string; words: Word[] }[] };
 
 const UNREAD = new Error('a shell form this does not read');
 const unread = (): never => { throw UNREAD; };
 // The deepest nesting and the most commands it reads, so a long command costs little time and no stack.
 const DEEPEST = 50;
 const MOST_COMMANDS = 1000;
-// Words that end the reading as a command's name: they set variables, define commands, change how the shell reads, or start a form of their own.
-const ENDS = new Set(['eval', '.', 'source', 'setopt', 'unsetopt', 'emulate', 'shopt', 'trap', 'alias', 'unalias', 'getopts', 'let', 'integer', 'float', 'mapfile', 'readarray', 'vared', 'zparseopts', 'zstyle', 'zmodload', 'zformat',
-  'autoload', 'enable', 'disable', 'function', 'coproc', 'select', 'case', 'esac', 'repeat', 'foreach', 'end', 'fc', 'bind', 'complete', 'zle', 'sysread', 'zstat', 'strftime', 'ztie', 'private', 'nameref', 'declare', 'typeset', 'local', 'in']);
-// Builtins that set the variables their words name, and those that run the command after them.
-const DECLARES = new Set(['export', 'readonly']);
-const PREFIXES = new Set(['command', 'builtin', 'exec', 'noglob', 'nocorrect']);
-export const NAMED = new Set([...ENDS, ...DECLARES, ...PREFIXES, 'read', 'unset', 'printf', 'print', 'wait', 'cd', 'pushd', 'popd', 'set', 'time', '[[']);
+// The builtins and reserved words of bash, zsh, ksh and dash. Each but those below ends the reading as a command's name, as it may set a
+// variable, define a command, change how the shell reads or start a form of its own.
+export const NAMED = new Set(('- . : [ [[ ]] { } ! alarm alias always autoload bg bind bindkey break builtin bye caller case cd chdir command compadd comparguments compcall compctl compdescribe compfiles compgen compgroups complete compopt compound '
+  + 'compquote compset comptags comptry compvalues continue coproc declare dirs disable disown do done echo echotc echoti elif else emulate enable end enum esac eval exec exit export false fc fg fi float for foreach function functions '
+  + 'getln getopts global hash help hist history if in integer jobs kill let limit local log login logout mapfile nameref namespace newgrp nocorrect noglob popd print printf private pushd pushln pwd r read readarray readonly rehash repeat '
+  + 'return sched select set setopt shift shopt source stop strftime suspend syserror sysopen sysread sysseek syswrite test then time times trap true ttyctl type typeset ulimit umask unalias unfunction unhash unlimit unset unsetopt until '
+  + 'vared vmap vpath wait whence where which while zcompile zformat zle zmodload zparseopts zregexparse zselect zstat zstyle zsystem ztie zuntie').split(' '));
+// Those that set nothing, whatever their words are.
+const SETS_NOTHING = new Set([':', '[', 'break', 'continue', 'echo', 'exit', 'false', 'jobs', 'kill', 'pwd', 'return', 'test', 'true', 'type', 'umask', 'which']);
+// Variables a shell sets by itself or reads in a form of its own: what the command gives one says nothing about what it holds later.
+const SHELLS_OWN = new Set(('_ aliases argv builtins cdpath commands dirstack fignore fpath funcstack functions histchars history historywords jobdirs jobstates jobtexts keymaps mailpath manpath match mbegin mend module_path modules nameddirs options '
+  + 'parameters patchars path pipestatus prompt psvar reply reswords saliases galiases signals status termcap terminfo userdirs usergroups watch widgets zsh_eval_context zsh_scheduled_events '
+  + 'ARGC ARGV0 CDPATH COLUMNS COMPREPLY CPUTYPE DIRSTACK EGID EPOCHREALTIME EPOCHSECONDS ERRNO EUID FIGNORE FPATH FUNCNAME FUNCNEST GID GROUPS HISTCHARS HISTCMD HISTSIZE HOME IFS KEYTIMEOUT LINENO LINES LISTMAX LOGCHECK MAILCHECK MAILPATH MANPATH '
+  + 'MAPFILE MATCH MBEGIN MEND MODULE_PATH OLDPWD OPTARG OPTERR OPTIND PATH PIPESTATUS PPID PROMPT PROMPT2 PROMPT3 PROMPT4 PS1 PS2 PS3 PS4 PSVAR PWD RANDOM READLINE_LINE READLINE_POINT REPLY RPROMPT RPROMPT2 RPS1 RPS2 SAVEHIST SECONDS SHELLOPTS SHLVL '
+  + 'SPROMPT SRANDOM TMOUT TRY_BLOCK_ERROR TRY_BLOCK_INTERRUPT TTYIDLE UID USERNAME WATCH').split(' '));
+const shellsOwn = (name: string) => SHELLS_OWN.has(name) || /^(?:BASH|COMP|ZSH|KSH)_/.test(name);
+const NAME = /^[A-Za-z_]\w*$/;
 // The words that end the block each word opens.
 const CLOSERS = new Map([['if', ['then']], ['then', ['elif', 'else', 'fi']], ['elif', ['then']], ['else', ['fi']], ['while', ['do']], ['until', ['do']], ['for', ['do']], ['do', ['done']], ['{', ['}']]]);
 const OPENS_NEXT = new Set(['then', 'elif', 'else', 'do']);
 const ENDS_BLOCK = new Set(['fi', 'done', '}']);
 const textOf = (word: Word | undefined) => (word && word.pieces.every((p) => typeof p === 'string') ? word.pieces.join('') : null);
+// Whether a cd to a folder, from cwd, surely succeeds.
+export const enters = (cwd: string, home: string | undefined) => (to: string) => {
+  const path = resolve(cwd, home !== undefined && /^~(?=\/|$)/.test(to) ? `${home}${to.slice(1)}` : to);
+  try { accessSync(path, constants.X_OK); return !to.startsWith('-') && statSync(path).isDirectory(); } catch { return false; }
+};
 
 // block: the word that opened it. ran: what surely ran before this point in it. list: what ran in the current && and || list, true
 // where nothing before it in the list can skip it. skipped: an || stands before, so nothing after it surely runs.
-type Frame = { block: string; ran: Set<string>; list: Map<string, boolean>; after: boolean; skipped: boolean };
+type Frame = { loop?: number; block: string; ran: Set<string>; list: Map<string, boolean>; after: boolean; skipped: boolean };
 
-export function readShell(command: string): Reading | null {
+// folder: whether a cd to a folder, as the command's first program, surely succeeds.
+export function readShell(command: string, folder: (to: string) => boolean = () => false): Reading | null {
   // A line that goes on inside an operator or a name joins them.
   if (/[$&|<>;(){`]\\\n|\$\{?\w+\\\n|\0/.test(command)) return null;
-  const reading: Reading = { statements: [], sets: new Map(), uses: [], programs: [] };
+  const reading: Reading = { statements: [], sets: new Map(), uses: [], programs: [], assigned: new Map(), loops: [] };
   const frames: Frame[] = [];
   let i = 0;
-  // Whether a backtick ends the commands being read, and what had run where the here-document being read stands.
+  // Whether a backtick ends the commands being read.
   let tick = false;
-  let docRan: Set<string> | null = null;
   let commands = 0;
 
   const open = (block: string) => {
     if (frames.length >= DEEPEST) unread();
     frames.push({ block, ran: new Set(), list: new Map(), after: false, skipped: false });
   };
+  const loopOf = (name: string) => { const loop = frames.findLast((f) => f.loop !== undefined && reading.loops[f.loop]!.name === name)?.loop; return loop === undefined ? {} : { loop }; };
   const allRan = () => new Set(frames.flatMap((f) => [...f.ran, ...f.list.keys()]));
-  const set = (name: string, value: Word | null) => {
+  const set = (name: string, value: Word | null, loop = false) => {
+    // It decides how every later word splits.
     if (name === 'IFS') unread();
+    if (!loop) reading.assigned.set(name, (reading.assigned.get(name) ?? 0) + 1);
     const was = reading.sets.get(name);
-    reading.sets.set(name, value === null || was === null ? null : [...(was ?? []), value]);
+    reading.sets.set(name, value === null || was === null || shellsOwn(name) ? null : [...(was ?? []), value]);
   };
   // The list of the frame ends: what it surely ran counts from here on, unless it runs in the background.
   const endList = (frame: Frame, background = false) => {
@@ -67,8 +90,8 @@ export function readShell(command: string): Reading | null {
     Object.assign(frame, { list: new Map(), after: false, skipped: false });
   };
 
-  // A $ or a backtick outside single quotes, at i.
-  function expansion(): Piece {
+  // A $ or a backtick outside single quotes, at i; within: in double quotes or a here-document.
+  function expansion(within: boolean): Piece {
     const rest = command.slice(i);
     if (rest.startsWith('`')) {
       const end = command.indexOf('`', i + 1);
@@ -79,8 +102,9 @@ export function readShell(command: string): Reading | null {
       return i === end + 1 ? null : unread();
     }
     if (rest.startsWith('$((')) {
-      const sum = /^\$\(\(([\w\s$+*/%(),:?<>!&|~^-]*?)\)\)/.exec(rest);
-      if (!sum || /\+\+|--/.test(sum[1]!)) return unread();
+      // A name in it is read as a sum of its own, which may set others.
+      const sum = /^\$\(\([\d\s+*/%()<>-]*\)\)/.exec(rest);
+      if (!sum) return unread();
       i += sum[0].length;
       return null;
     }
@@ -96,17 +120,19 @@ export function readShell(command: string): Reading | null {
       i += plain[0].length;
       // zsh reads $name[1] and $name:h as one expansion, and digits before < or > are a descriptor.
       if (plain[3] !== undefined && /^(?:\[|:[A-Za-z&])/.test(command.slice(i))) return null;
-      const ref: Ref = { name, sure: (docRan ?? allRan()).has(`$${name}`), ...(plain[2] === undefined ? {} : { fallback: plain[2] }) };
-      if (plain[2] === undefined && !/[<>]/.test(command[i] ?? '')) reading.uses.push({ ...ref, from, to: i });
+      if (plain[2] !== undefined && shellsOwn(name)) return null;
+      const ref: Ref = { name, sure: allRan().has(`$${name}`), ...loopOf(name), ...(plain[2] === undefined ? {} : { fallback: plain[2] }) };
+      if (plain[2] === undefined && !/[<>]/.test(command[i] ?? '')) reading.uses.push({ ...ref, from, to: i, quoted: within });
       return ref;
     }
     if (rest.startsWith('${')) {
-      const other = /^\$\{#?[A-Za-z_]\w*(?:\[[@*\d]+\])?(?:[%#/^,@:][^{}$`'"\\=]*)?\}/.exec(rest);
+      const other = /^\$\{#?[A-Za-z_]\w*(?:\[[@*\d]+\])?(?:[%#/^,][^{}$`'"\\]*|:\+[\w./-]*|:\d+(?::\d+)?)?\}/.exec(rest);
       if (!other) return unread();
       i += other[0].length;
       return null;
     }
-    if (rest.startsWith('$"')) unread();
+    // $"text", and what zsh and old shells expand: $[1+2], $=name, $~name, $^name, $+name.
+    if (/^\$["[=~^+]/.test(rest)) unread();
     i += /^\$[@*#?$!\d-]/.test(rest) ? 2 : 1;
     return /^\$[@*#?$!\d-]/.test(rest) ? null : '$';
   }
@@ -114,11 +140,14 @@ export function readShell(command: string): Reading | null {
   // The word at i, or null where none starts there.
   function word(): Word | null {
     const start = i;
+    // Where a word starts with it, a comment starts in its place.
+    if (command[i] === '#') unread();
     const pieces: Piece[] = [];
     let bare = '';
     let plain = true;
     let quoted = false;
     let splits = false;
+    let braced = false;
     const add = (piece: Piece) => { if (typeof piece === 'string' && typeof pieces.at(-1) === 'string') pieces.push(pieces.pop() + piece); else pieces.push(piece); };
     while (i < command.length) {
       const c = command[i]!;
@@ -145,7 +174,7 @@ export function readShell(command: string): Reading | null {
             const next = command[i + 1] ?? unread();
             add('"\\$`'.includes(next) ? next : next === '\n' ? '' : `\\${next}`);
             i += 2;
-          } else if (d === '$' || d === '`') add(command.startsWith("$'", i) || command.startsWith('$"', i) ? (i++, '$') : expansion());
+          } else if (d === '$' || d === '`') add(command.startsWith("$'", i) || command.startsWith('$"', i) ? (i++, '$') : expansion(true));
           else { add(d); i++; }
         }
         i++;
@@ -155,15 +184,18 @@ export function readShell(command: string): Reading | null {
         i += 2;
         quoted = true;
       } else if (c === '$' || c === '`') {
-        add(expansion());
+        add(expansion(false));
         splits = true;
       } else {
         add(c);
+        braced ||= c === '{';
         if (plain) bare += c;
         i++;
       }
     }
-    return i === start || (!pieces.length && !quoted) ? null : { pieces, bare, quoted, splits };
+    // The shell expands braces before variables: a value written between them would read as more words.
+    if (braced) reading.uses = reading.uses.filter((use) => use.from < start);
+    return i === start || (!pieces.length && !quoted) ? null : { from: start, to: i, pieces, bare, quoted, splits, braced };
   }
 
   // The bodies of the here-documents a row opened, from the row after it on.
@@ -176,20 +208,21 @@ export function readShell(command: string): Reading | null {
         const end = command.indexOf('\n', at) < 0 ? command.length : command.indexOf('\n', at);
         const row = command.slice(at, end);
         i = Math.min(end + 1, command.length);
-        if ((doc.strip ? row.replace(/^\t+/, '') : row) === doc.delimiter) { doc.body = command.slice(start, at); i = end; break; }
+        if ((doc.strip ? row.replace(/^\t+/, '') : row) === doc.delimiter) { Object.assign(doc, { body: command.slice(start, at), from: start }); i = end; break; }
         if (!doc.quoted && row.endsWith('\\')) unread();
       }
       if (doc.quoted) { if (command[i] === '\n') i++; continue; }
       // An unquoted body: the shell fills in its variables, whatever quotes stand around them.
       const next = i;
-      docRan = doc.ran;
+      const { length } = reading.uses;
       for (i = start; i < start + doc.body.length; ) {
         if (command[i] === '\\') i += 2;
         else if (command[i] === '`' || command.startsWith('$(', i)) unread();
-        else if (command[i] === '$') expansion();
+        else if (command[i] === '$') expansion(true);
         else i++;
       }
-      docRan = null;
+      // A value written into the body could end it early.
+      reading.uses.length = length;
       i = next;
       if (command[i] === '\n') i++;
     }
@@ -206,14 +239,13 @@ export function readShell(command: string): Reading | null {
     let before = '';
     for (;;) {
       const frame = frames.at(-1)!;
-      const { op, pipe, names, compound, moves } = one(docs, before);
+      const { op, pipe, names, compound, sure } = one(docs, before);
       // What the command did counts from here on, unless a pipe ran it in a shell of its own, or an || before it may have skipped it.
       if (!pipe && !frame.skipped && !compound && frames.at(-1) === frame) for (const what of names) if (!frame.list.get(what)) frame.list.set(what, !frame.after);
       const now = frames.at(-1)!;
       // An empty row after an operator that goes on ends nothing.
       if (op === '\n' && ['&&', '||', '|'].includes(before) && !names.length && !compound) continue;
-      // A cd that fails leaves a variable set after it empty, as each tool command starts a shell of its own: what follows still counts.
-      if (op === '&&') now.after ||= !moves;
+      if (op === '&&') now.after ||= !sure;
       else if (op === '||') { now.skipped = true; for (const [what, always] of now.list) if (!always) now.list.delete(what); }
       else if (op !== '|' && op !== 'open') endList(now, op === '&');
       if (op === until) {
@@ -228,8 +260,8 @@ export function readShell(command: string): Reading | null {
   }
 
   // One simple command, or one opening or closing word of a block, and the operator after it. names: what it surely did, as $name for a
-  // variable and its number for the statement.
-  function one(docs: Doc[], before: string): { op: string; pipe: boolean; names: string[]; compound: boolean; moves?: boolean } {
+  // variable and its number for the statement; sure: whether it surely succeeds.
+  function one(docs: Doc[], before: string): { op: string; pipe: boolean; names: string[]; compound: boolean; sure?: boolean } {
     if (++commands > MOST_COMMANDS) unread();
     const words: Word[] = [];
     const redirects: Redirect[] = [];
@@ -238,7 +270,7 @@ export function readShell(command: string): Reading | null {
     let block = false;
     let test = false;
     let timed = false;
-    const statement: Statement = { words: [], redirects, before: new Set([...allRan()].filter((k) => !k.startsWith('$')).map(Number)) };
+    const statement: Statement = { args: words, words: [], redirects, before: new Set([...allRan()].filter((k) => !k.startsWith('$')).map(Number)) };
     const finish = (op: string) => {
       const names: string[] = [];
       const pipe = op === '|' || before === '|';
@@ -251,7 +283,9 @@ export function readShell(command: string): Reading | null {
         reading.statements.push(statement);
         names.push(String(reading.statements.length - 1));
       }
-      return { op, pipe, names, compound: block, moves: textOf(words[0]) === 'cd' };
+      const [name, to] = statement.words;
+      const sure = name === 'cd' && words.length === 2 && reading.statements[0] === statement && !redirects.length && !reading.sets.has('HOME') && typeof to === 'string' && (words[1]!.bare === to || !to.startsWith('~')) && folder(to);
+      return { op, pipe, names, compound: block, sure };
     };
     for (;;) {
       const c = command[i];
@@ -270,7 +304,7 @@ export function readShell(command: string): Reading | null {
         const text = textOf(to);
         if (/^<<-?$/.test(op)) {
           if (text === null || !/^[\w.-]+$/.test(text) || to.pieces.length !== 1) return unread();
-          const doc: Doc = { delimiter: text, strip: op === '<<-', quoted: to.quoted, body: '', ran: allRan() };
+          const doc: Doc = { delimiter: text, strip: op === '<<-', quoted: to.quoted, body: '', from: 0 };
           docs.push(doc);
           redirects.push({ op: '<<', to: null, doc });
         } else redirects.push({ op, to: text });
@@ -294,9 +328,9 @@ export function readShell(command: string): Reading | null {
         continue;
       }
       const w = word() ?? unread();
-      if (/^\{\w+\}$/.test(w.bare) && /[<>]/.test(command[i] ?? '')) unread();
+      if (w.braced && /[<>]/.test(command[i] ?? '')) unread();
       const text = textOf(w);
-      if (test) { if (text === ']]') { test = false; words.push(w); } else if (text === null ? w.pieces.some((p) => typeof p === 'string' && p.includes('=')) : /[\w\]]=/.test(text)) unread(); continue; }
+      if (test) { if (text === ']]') { test = false; words.push(w); } else if (text === null ? w.pieces.some((p) => typeof p === 'string' && p.includes('=')) : /[\w\]]=|^-(?:eq|ne|lt|le|gt|ge|v|t)$/.test(text)) unread(); continue; }
       if (block) unread();
       if (!words.length) {
         if (!w.quoted && !given.length && text !== null) {
@@ -308,7 +342,7 @@ export function readShell(command: string): Reading | null {
             frames.pop();
             if (!OPENS_NEXT.has(text)) { block = true; continue; }
             open(text);
-            if (last.block === 'for') frames.at(-1)!.ran = last.ran;
+            if (last.block === 'for') Object.assign(frames.at(-1)!, { ran: last.ran, loop: last.loop });
             return { op: 'open', pipe: false, names: [], compound: true };
           }
           if (text === 'for') { loop(); return { op: ';', pipe: false, names: [], compound: true }; }
@@ -336,56 +370,64 @@ export function readShell(command: string): Reading | null {
     blank();
     const name = textOf(word() ?? unread());
     blank();
-    if (name === null || !/^[A-Za-z_]\w*$/.test(name) || textOf(word() ?? unread()) !== 'in') return unread();
-    let some = false;
+    if (name === null || !NAME.test(name) || textOf(word() ?? unread()) !== 'in') return unread();
+    const words: Word[] = [];
+    // The inner of two loops leaves its last value to the outer one.
+    if (loopOf(name).loop !== undefined) set(name, null);
     for (blank(); !/[;\n]/.test(command[i] ?? unread()); blank()) {
-      set(name, word() ?? unread());
-      some = true;
+      words.push(word() ?? unread());
+      set(name, words.at(-1)!, true);
     }
-    if (command[i + 1] === ';' || !some) unread();
+    if (command[i + 1] === ';' || !words.length) unread();
     i++;
     open('for');
+    frames.at(-1)!.loop = reading.loops.push({ name, words }) - 1;
     frames.at(-1)!.list.set(`$${name}`, true);
     while (/[ \t\n]/.test(command[i] ?? '')) i++;
   }
 
   // Follows what a command's words do to variables; what it surely set.
-  function run(all: Word[], prefixed: string[]): string[] {
-    let words = all;
-    while (PREFIXES.has(textOf(words[0]) ?? '')) {
-      words = words.slice(1);
-      if (/^-[vV]$/.test(textOf(words[0]) ?? '')) return [];
-      if (words[0] && (textOf(words[0]) ?? '-').startsWith('-')) unread();
-    }
-    if (!words.length) return [];
-    const name = textOf(words[0]);
-    const args = words.slice(1);
+  function run([program, ...args]: Word[], prefixed: string[]): string[] {
+    const name = textOf(program);
     const texts = args.map(textOf);
     // An assignment before a command holds for that command alone, or longer before some builtins.
     for (const n of prefixed) if (n !== 'IFS' || name !== 'read') set(n, null);
+    if (program!.braced) unread();
     if (name === null) {
-      reading.programs.push(words[0]!);
+      reading.programs.push(program!);
       return [];
     }
-    if (ENDS.has(name)) unread();
-    if (name === 'read' || name === 'unset') {
-      for (const t of texts) { const n = /^[A-Za-z_]\w*/.exec(t ?? unread())?.[0]; if (n) set(n, null); }
-      set('REPLY', null);
-    } else if (DECLARES.has(name)) {
+    // A name the shell may expand to another, a folder zsh may enter, or an option of the word before it.
+    if (!/^(?:[:[]|\[\[|(?!-)[\w@%+,.~-]*\w)$/.test(name) && !/\/[^/]*[^/.]$/.test(name)) unread();
+    if (!NAMED.has(name) || name === '[[') return [];
+    // zsh reads a sum in the number these take, and [ -v ] one in the name's brackets.
+    if (SETS_NOTHING.has(name)) return (/^(?:break|continue|exit|return)$/.test(name) ? texts.every((t) => /^\d+$/.test(t ?? '')) : !texts.some((t) => t === '-t' || t === '-v') || name === 'echo') ? [] : unread();
+    if (args.some((w) => w.braced)) unread();
+    const own = (n: string) => (NAME.test(n) ? n : unread());
+    if (name === 'command' || name === 'exec') {
+      // Another program, or command -v; not a builtin, which some shells run in another way behind these.
+      if (args.length && !/^-[vV]$/.test(texts[0] ?? '') && (NAMED.has(texts[0] ?? '-') || !/^[\w./~]/.test(texts[0]!))) unread();
+    } else if (name === 'read' || name === 'unset') {
+      for (const t of texts) if (t !== (name === 'read' ? '-r' : '-v')) set(own(t ?? unread()), null);
+    } else if ((name === 'export' || name === 'readonly') && program!.bare === name) {
       const done: string[] = [];
       for (const w of args) {
         const [first, ...tail] = w.pieces;
-        const m = /^([A-Za-z_]\w*)(?:(\+?=)([\s\S]*))?$/.exec(typeof first === 'string' ? first : unread());
-        if (!m || (!m[2] && tail.length)) return unread();
-        if (m[2] === '=') { set(m[1]!, { ...w, pieces: [m[3]!, ...tail] }); done.push(`$${m[1]!}`); }
-        else if (m[2]) set(m[1]!, null);
+        const [, n = '', op, value = ''] = /^(\w+)(?:(\+?=)([\s\S]*))?$/.exec(typeof first === 'string' ? first : unread()) ?? [];
+        if (!op) { if (tail.length) unread(); own(n); } else {
+          // Some shells split what a variable gives here, unless it is a path of the session.
+          set(own(n), op === '=' && !w.splits ? { ...w, pieces: [value, ...tail] } : null);
+          if (w.splits && w.pieces.some((p) => p === null || (typeof p === 'object' && (p.fallback !== undefined || !['HOME', 'PATH'].includes(p.name) || reading.sets.has(p.name))))) unread();
+          done.push(`$${n}`);
+        }
       }
-      // Behind command or builtin, some shells run another program.
-      return words === all ? done : [];
-    } else if (name === 'printf' || name === 'print' || name === 'wait') {
-      if (args.length && (typeof args[0]!.pieces[0] !== 'string' || texts.some((t) => /^-[A-Za-z]*[vp]/.test(t ?? '')))) unread();
+      return done;
+    } else if (name === 'printf') {
+      if (!/^(?:[^%-]|%(?:-?\d*[sbq]|%))(?:[^%]|%(?:-?\d*[sbq]|%))*$/.test(texts[0] ?? '-')) unread();
+    } else if (name === 'wait') {
+      if (args.some((w) => !/^"?\$!"?$/.test(command.slice(w.from, w.to)))) unread();
     } else if (name === 'cd' || name === 'pushd' || name === 'popd') for (const n of ['PWD', 'OLDPWD']) set(n, null);
-    else if (name === 'set' && !texts.every((t) => /^(?:[-+][euxvfC]*o?|pipefail|errexit|nounset|xtrace)$/.test(t ?? ''))) unread();
+    else if (name !== 'set' || !texts.every((t) => /^(?:[-+][euxvfC]*o?|pipefail|errexit|nounset|xtrace)$/.test(t ?? ''))) unread();
     return [];
   }
 

@@ -108,11 +108,13 @@ const SAFE = new Set(['cat', 'tee', 'gh', 'git', 'jq', 'node', 'python', 'python
   'sha256sum', 'base64', 'od', 'ps', 'which', 'type', 'tar', 'tsc', 'actionlint', 'orca', 'npx', 'pnpm', 'npm', 'uv', 'uvx',
   'ruby', 'claude', 'find', 'uptime', 'pgrep', 'kill', 'ruff', 'typos']);
 // A program by a path that names an installed one: below a bin folder named from the root, or a project's own packages or Python. Not one the
-// command itself may have put there: with a redirection, or a copy, move or link that names it, a bin folder or what the shell fills in.
+// command itself may have put there: with a redirection, or a call before it that may write and names it, a folder above it, a bin folder or
+// what the shell fills in.
 const INSTALLED = /^(?:\/|~\/)(?:[^/]+\/)*\.?bin\/[^/]+$|(?:^|\/)(?:node_modules\/\.bin\/[^/]+|\.?venv\/bin\/python[\d.]*)$/;
-const PLACES = new Set(['cp', 'ln', 'mv']);
-const installed = (path: string, before: string[][]) => INSTALLED.test(path) && !redirects.includes(path)
-  && !before.some((c) => c.some((w) => PLACES.has(program(w))) && c.some((w) => program(w) === program(path) || /(?:^|\/)\.?bin\/?$/.test(w) || filled(w)));
+const installed = (path: string, before: string[][]) => INSTALLED.test(path) && !redirects.some((to) => filled(to) || program(to) === program(path)) && before.every((c) => reads(c) || c[0] === path || c.every((w) => ASSIGNMENT.test(w)) || !c.some((w, i) => {
+  const named = w.replace(/^-+[\w-]*=?/, '');
+  return filled(w) || (i > 0 && program(w) === program(path)) || /(?:^|\/)\.?bin\/?$/.test(w) || (i > 0 && named.length > 1 && (path.startsWith(named) || named.includes(path)));
+}));
 // An assignment that chooses which program a name runs, how a shell splits a word or what a program loads or runs beside its work.
 const STEERS = /^(?:(?:f|cd|module_)?path|IFS|ENV|HOME|ZDOTDIR|PS4|PROMPT_COMMAND|XDG_\w*|BASH_\w*|LD_\w*|DYLD_\w*|GIT_\w*|NODE_\w*|PYTHON\w*|PERL\w*|AWK\w*|LESS\w*|\w*(?:SHELL|PAGER|EDITOR|VISUAL|BROWSER|OPTS|OPTIONS))\+?=/i;
 // How a shell reads a redirection: what may stand before its < or > (descriptor digits, {name}, the & of &>), whether & before >
@@ -980,7 +982,7 @@ async function refusal(command: string, ...[allow, consent, ready, read, env = p
   // Agents give a hook 30 seconds or more, and one lookup may take 10.
   const until = Date.now() + 15_000;
   const olds = new Map<string, Old>();
-  for (const text of known(command, env)) {
+  for (const text of known(command, env, cwd ?? '.')) {
     const one = await textRefusal(text, allow, consent, ready, read, env, cwd, until, olds);
     if (one.reason) return one;
     found.push(one);
