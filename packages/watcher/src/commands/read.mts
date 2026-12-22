@@ -1,0 +1,115 @@
+// The subcommands that only read: status, resources, list, logs, sensitive and clones. They load nothing of the poll.
+import { statSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseArgs } from 'node:util';
+import { OWNER_KIND_NAMES } from '@cedarloom/contracts/owner-paths';
+import { type Level, LEVELS, logLines, readLog } from '@cedarloom/shared/log';
+import { CAPS as DEFAULT_CAPS, type Metric, onOf } from '@cedarloom/shared/metrics';
+import { NEEDS_HUMAN } from '@cedarloom/shared/ranks';
+import { readMachine } from '../capacity.mts';
+import { applied, capOf, type Caps } from '../caps.mts';
+import { cloneDir, DIR, HOUR, isClone, isUp, type Job, lead, loader, message, readJobs, readJson, rememberAll, watchEntries, type Watcher, WATCHER } from '../common.mts';
+import { waitsOn } from '../ends.mts';
+import { heldFiles, type OwnerLists } from '../merge/hold.mts';
+import { readActiveTakes, takenOf } from '../records/takes.mts';
+import { readCaps, timesOf } from '../starts.mts';
+import { runsOf } from '../supervisor.mts';
+import { since as sinceOf } from '../tasks.mts';
+
+// Whether the watcher runs, the process `start` started (its supervisor), when its last poll ended, each scope's use against its
+// limits after it and, once it ran, the end line of its last run; when the running watcher and its supervisor started, and the runs of
+// the last 7 days in the log (runsOf), and needsHuman while the user config sets never. A log that cannot be read gives no runs, and
+// a config that cannot be read gives no needsHuman; either writes a warning to stderr and exits 1 with the rest of the document.
+export function status() {
+  const w = readJson<Watcher | null>(WATCHER, null);
+  const ended = w ? w.ended ?? null : undefined;
+  const running = lead(w);
+  const log = join(DIR, 'watcher.log');
+  let text = '';
+  // The last 7 days, and the running watcher's run from its start.
+  const week = new Date(Date.now() - 7 * 24 * HOUR).toISOString();
+  const since = running?.at !== undefined && running.at < week ? running.at : week;
+  // shortcut: reads the log from that time whole for the runs on each status, 0.2 s with a 3.4 MB log; read its tail from the end once logs grow far past that.
+  try { text = readLog(DIR, since); } catch (e) { process.exitCode = 1; console.error(`warning: ${log} not read, no runs: ${message(e)}`); }
+  const sup = w?.supervisor;
+  let atNever = false;
+  // The user config alone: a refused project config of the folder status runs in must not hide it.
+  try { atNever = loader(['--repository', '-'], '{}').needsHuman === 'never'; } catch (e) { process.exitCode = 1; console.error(`warning: config not read, no needsHuman: ${message(e)}`); }
+  const machine = w?.machine ?? readMachine();
+  return {
+    running: running !== null, ...(running ? { pid: running.pid } : {}), ...(ended === undefined || running ? {} : { ended }), polled: w?.polled ?? null, scopes: w?.scopes ?? [], machine, log,
+    started: isUp(w) ? w.at ?? null : null, supervisor: isUp(sup) ? { pid: sup.pid, started: sup.at ?? null } : null, runs: runsOf(text, Date.now(), isUp(w) && w.level !== 'off'),
+    ...(atNever ? { needsHuman: 'never' } : {}),
+  };
+}
+
+// `logs [--since <t>] [--level <level>] [-n <lines>]`: the log's lines since --since (sinceOf), at --level or above it (debug: all), the
+// last n of them (all), with the log file, its size and the log level of the watcher's last start (null before one).
+export function logs(args: string[]) {
+  const { values } = parseArgs({ args, options: { since: { type: 'string' }, level: { type: 'string' }, lines: { type: 'string', short: 'n' } } });
+  const { level = 'debug', lines } = values;
+  if (level === 'off' || !(LEVELS as readonly string[]).includes(level)) throw new Error(`--level takes error, warn, info or debug, not ${level}`);
+  if (lines !== undefined && !/^\d{1,9}$/.test(lines)) throw new Error(`-n takes a count of lines, not ${lines}`);
+  const file = join(DIR, 'watcher.log');
+  const since = values.since === undefined ? null : sinceOf(values.since);
+  const text = readLog(DIR, since);
+  return { file, bytes: statSync(file, { throwIfNoEntry: false })?.size ?? 0, level: readJson<Watcher | null>(WATCHER, null)?.level ?? null, lines: logLines(text, { since, level: level as Level, n: lines === undefined ? Infinity : Number(lines) }) };
+}
+
+// The usage of each metric switched on and its cap in force, the one a stopped job passed (metricsOf): used as the last poll that
+// found it running read it (null: not read yet), cap null for none.
+export function metricsOf(job: Job, caps: Caps, jobs: Job[], on: Metric[]): Partial<Record<Metric, { used: number | null; cap: number | null }>> {
+  const cap = applied(capOf(caps, job, jobs), job.caps ?? {}, on);
+  if (job.capped !== undefined) cap[job.capped.metric] = job.capped.cap;
+  return Object.fromEntries(on.map((m) => [m, { used: job.used?.[m] ?? null, cap: cap[m] ?? null }]));
+}
+
+// The metrics the user config's caps switches on, for list and cap; a config the loader refuses gives the defaults, said with why, so
+// its error hides no job.
+export function metricsOn(): Metric[] {
+  try { return onOf(loader([]).caps); } catch (e) {
+    console.error(`config not read, the default usage metrics apply: ${message(e)}`);
+    return onOf(DEFAULT_CAPS);
+  }
+}
+
+// The workers of jobs.json the watcher has not handled yet, as its last poll left them, each with its metrics (metricsOf), its active
+// time and waits until now (timesOf), its last progress (null: none read) and its worktree as its provider last reported it, at its start or in a status (null: none yet).
+export function list() {
+  const { jobs } = readJobs();
+  const now = Date.now();
+  const caps = readCaps((line) => console.error(line));
+  const takes = readActiveTakes((line) => console.error(line));
+  const on = metricsOn();
+  return jobs.filter((j) => !j.handled).map((j) => ({
+    job: j.job, sessionProvider: j.sessionProvider, repo: j.repo, branch: j.branch, started: j.started,
+    ...(j.pr === undefined ? {} : { pr: j.pr }), ...(j.followUp ? { followUp: true } : {}), ...(j.issue === undefined ? {} : { issue: j.issue }), ...(j.schedule ? { schedule: j.schedule } : {}),
+    status: takenOf(takes, j, jobs) !== null ? 'taken' : j.stopped ? 'stopped' : j.waitedOut ? 'waited out' : j.outOfTime ? (j.capped ? 'capped' : j.stalled ? 'stalled' : 'out of time') : j.ended ? 'ended' : j.paused ? 'paused' : waitsOn(j, 'owner') ? 'needs-you' : 'running',
+    metrics: metricsOf(j, caps, jobs, on), ...timesOf(j, now), lastProgress: j.lastProgress ?? null, worktree: j.worktree ?? null, session: j.session ?? null,
+  }));
+}
+
+// The changed files of a pull request that bring needs-human back at its merge gate (heldFiles), for the CLI's todo: input is
+// {"files": [...], "sensitivePaths": [...], "ownerPaths": {<kind>: {"level", "allow": [...], "block": [...]}}}, the sensitive paths that
+// hold the repository's merges (none where its sensitivePaths row does not ask) and each kind of the built-in list with the level its row
+// reaches. Links of the base are not read: this calls no GitHub.
+export function sensitive(input: string): string[] {
+  const doc = JSON.parse(input) as { files?: unknown; sensitivePaths?: unknown; ownerPaths?: Record<string, { level?: unknown; allow?: unknown; block?: unknown }> } | null;
+  const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
+  const kinds = OWNER_KIND_NAMES.every((k) => (NEEDS_HUMAN as readonly unknown[]).includes(doc?.ownerPaths?.[k]?.level) && strings(doc?.ownerPaths?.[k]?.allow) && strings(doc?.ownerPaths?.[k]?.block));
+  if (!strings(doc?.files) || !strings(doc.sensitivePaths) || !kinds) throw new Error('sensitive: input is {"files": [...], "sensitivePaths": [...], "ownerPaths": {<kind>: {"level", "allow": [...], "block": [...]}}}');
+  return heldFiles(doc.files, doc.sensitivePaths, doc.ownerPaths as OwnerLists, []);
+}
+
+// The clone the watcher works in for each repository of the JSON list input (cloneDir, by its watch entry's path, case aside), and
+// whether the watcher would work there (isClone). It makes no clone and reads no GitHub.
+export function clones(input: string): Record<string, { clone: string; cloned: boolean }> {
+  const repos = JSON.parse(input) as unknown;
+  if (!Array.isArray(repos) || !repos.every((r): r is string => typeof r === 'string')) throw new Error('clones: input is a JSON list of owner/repo');
+  const entries = watchEntries(loader([]).watch);
+  rememberAll(repos);
+  return Object.fromEntries(repos.map((repo) => {
+    const path = entries.get(repo.toLowerCase())?.[1];
+    return [repo, { clone: cloneDir(repo, path), cloned: isClone(repo, path) }];
+  }));
+}

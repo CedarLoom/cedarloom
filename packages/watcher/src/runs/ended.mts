@@ -1,0 +1,238 @@
+// What the end of a flow run does to its issue, pull request, alert or trigger, and the ends still to settle.
+import { levelAt } from '@cedarloom/config/config';
+import { CHAIN_GO_ON } from '@cedarloom/config/flow';
+import { holdsHuman, ownerCleared } from '@cedarloom/config/verdict';
+import type { TerminalOutcome } from '@cedarloom/contracts/trigger-events';
+import { MAX_CHAIN_DEPTH, readJournal, reduceRun, type RunState } from '@cedarloom/flow/journal';
+import { agentPost, byAgent } from '@cedarloom/shared/thread';
+import { type Handled, issueText } from '../alerts.mts';
+import { addLabel, ALERTS, askOf, comment, dropLabel, edited, labelsOf, log, message, ownRepository, readJson, repoConfig, repositoryOf, trackerOf, UNSETTLED, writeJson } from '../common.mts';
+import { defaulted, headOf, ownerAnswer, ownerIssue, retryOnce, toOwner } from '../ends.mts';
+import { TOOK } from '../merge/comments.mts';
+import { filedPlan } from '../runs.mts';
+import { shapeBranch, takenIn } from '../select/issue-reads.mts';
+import { redRunEnded } from '../select/red.mts';
+import { alertsOf, CANCELLED, issueHome, redOf, runDrafts } from './facts.mts';
+
+// The issue of a flow run, once the run ends (flow-runner.mts), as settle leaves a build worker's: it loses cl:session and the label that
+// started the run, the shape label for a shape run (its branch shape/<n>, whatever its template) and else the ready label, and goes to the
+// owner unless the run ended done, merged or with proposals only. The comment names the run, whose journal says why: a reason can hold
+// this machine's paths. A done builtin/maintain run first files its drafts as its plan issue.
+// again: a later poll's settlement of an end whose tracker call failed (settleFlowRuns). It takes no retry, as the first try settled that,
+// and posts no second owner comment where the first try posted it before its label failed.
+export function flowEnded(state: RunState, again = false) {
+  const { repo, issue } = state;
+  if (repo === null) return;
+  // A done builtin/maintain run's drafts go to the owner as its plan issue, as a scheduled maintain run's do; filed again, an item its
+  // open plan holds is skipped.
+  if (state.template === 'builtin/maintain' && state.outcome === 'done') {
+    // Drafts that cannot be read are read no better on a later poll: the end settles without a plan. A filing that fails on the
+    // tracker leaves the end unsettled, so a later poll files again.
+    let drafts: unknown[] | null = null;
+    try { drafts = runDrafts(state); } catch (e) { log(`${repo} flow run ${state.runId}: its drafts not read, so no plan filed: ${message(e)}`, 'warn'); }
+    if (drafts !== null) try { log(`${repo} flow run ${state.runId}: ${filedPlan(repo, drafts)}`); } catch (e) {
+      log(`${repo} flow run ${state.runId}: its plan not filed, tried again next poll: ${message(e)}`, 'warn');
+      if (!again) try { unsettled(state.runId, false); } catch (f) { log(`${repo} flow run ${state.runId}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
+      return;
+    }
+  }
+  // A link of a chain that goes on keeps its issue's claim for the next flow's run, which the poll starts (followChains).
+  // A chain's run recorded before its end (flowEnding) whose chain does not go on settles here like any other: its entry goes first, and a
+  // failed settlement below records it again, so settleFlowRuns does not settle it a second time.
+  if (!again && state.next.length > 0 && !chainGoesOn(state)) try { unsettled(state.runId, true); } catch (e) { log(`${repo} flow run ${state.runId}: its early record not dropped: ${message(e)}`, 'warn'); }
+  if (state.next.length > 0 && state.chainDepth >= MAX_CHAIN_DEPTH) log(`${repo} flow run ${state.runId}: its chain ${state.chainOf ?? ''} is ${MAX_CHAIN_DEPTH} deep, so ${state.next[0]!} does not follow`, 'warn');
+  if (chainGoesOn(state)) {
+    if (again) return;
+    try { unsettled(state.runId, false); } catch (e) { log(`${repo} flow run ${state.runId}: its chain's next run not recorded, so none starts: ${message(e)}`, 'error'); }
+    // A run a trigger started took no label: the claim holds its issue from a ready start until its next run takes it.
+    try { addLabel(repo, issue!, 'issue', labelsOf(repo).session); } catch (e) { log(`${repo}#${issue!}: flow run ${state.runId}: its chain's claim not labelled: ${message(e)}`, 'warn'); }
+    return;
+  }
+  if (issue === null && state.trigger !== null) return triggerRunEnded(state, null, again);
+  if (issue === null) {
+    let red: ReturnType<typeof redOf>;
+    try { red = redOf(state); } catch (e) {
+      // Settled on a later poll, as an end whose alert issue was not written is: it may be a red fix's or an alert fix's.
+      log(`${repo} flow run ${state.runId} ended, its start not read, tried again next poll: ${message(e)}`, 'warn');
+      if (!again) try { unsettled(state.runId, false); } catch (f) { log(`${repo} flow run ${state.runId}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
+      return;
+    }
+    return red ? redEnded(state, red, again) : alertRunEnded(state, again);
+  }
+  const home = issueHome(state);
+  if (state.trigger !== null) return triggerRunEnded(state, { home, issue }, again);
+  try {
+    // First, apart from its issue's tracker.
+    leavePullRequest(state);
+    const { ready, shape } = labelsOf(repo);
+    const label = state.branch === shapeBranch(issue) ? shape : ready;
+    // As a build's issue (ends.mts settle): an outside tracker's has no ready label, and an open pull request of its branch holds its
+    // queue entry (pollTracker building) until the merge closes it (closeOutside).
+    // A run that failed outside its work, by the worker of its newest failed step (step.ended failure), after which only steps of
+    // parallel branches or fanOut targets ended, its siblings, with no other step failed on its work, and without a pull request gets
+    // the one retry a build worker gets (retryOnce): its issue gets its ready label back, unless queued, and the retry continues the
+    // branch where the run pushed it. A run that went on past that step failed for another reason. The retry's labels are its own. A
+    // retry that fails part-way leaves the issue to its owner below, as the end settles again without a retry.
+    const ended = state.steps.filter((x) => x.endedAt !== null).sort((a, b) => Date.parse(a.endedAt!) - Date.parse(b.endedAt!));
+    const failed = ended.filter((x) => x.transition === 'fail'), last = failed.at(-1);
+    const siblings = last !== undefined && ended.slice(ended.indexOf(last) + 1).every((x) => (x.branchPath?.length ?? 0) > 0 || x.target !== undefined);
+    const failure = state.outcome === 'failed' && state.pr === null && label === ready && state.batch === null && siblings && failed.every((x) => x.failure !== undefined) ? last.failure : undefined;
+    const ask = failure ? levelAt(askOf(repo, 'questions'), state.risk ?? 'routine') : 'always';
+    let retried = false;
+    if (failure && ask !== 'always' && !again) {
+      try { retried = retryOnce({ repo, branch: state.branch ?? '', issue, ready, ...(state.risk ? { risk: state.risk } : {}), ...(state.tracker === null ? {} : { tracker: state.tracker }), ...(state.queued ? { queued: true } : {}) }, failure, ask, ownRepository().login()); } catch (e) { log(`${home}#${issue}: flow run ${state.runId} not retried, so it goes to you: ${message(e)}`, 'warn'); }
+    }
+    if (retried) {
+      log(`${home}#${issue}: flow run ${state.runId} ${failure} without a pull request, retried once by needsHuman ${ask}`);
+      return;
+    }
+    // Each issue of a batch run settles as the run's own: a failed run gives every one of them to the owner.
+    for (const n of [issue, ...(state.batch?.issues ?? [])]) {
+      dropLabel(home, n, 'issue', labelsOf(home).session);
+      if (state.tracker === null) dropLabel(home, n, 'issue', label);
+      const why = `Flow run ${state.runId} of ${state.template} ended ${state.outcome}`;
+      if (!['done', 'merged', 'proposals-only'].includes(state.outcome ?? '')) {
+        // At needsHuman never the issue stays open without needs-human, once said since the run started (toOwner).
+        // An outside tracker's comments come from its own account, which no repository login names: its comment is found by its heading alone.
+        const atNever = askOf(repo, 'questions') === 'never' ? { self: state.tracker === null ? ownRepository().login() : null, since: state.startedAt ?? '' } : undefined;
+        const said = !atNever && again && trackerOf(home).comments(home, n, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${why};`));
+        toOwner(home, n, said ? null : `${why}; \`cedarloom run show ${state.runId}\` says why`, label, state.queued, null, atNever);
+      }
+    }
+    if (again) unsettled(state.runId, true);
+  } catch (e) {
+    log(`${home}#${issue}: flow run ${state.runId} ended, its labels not settled, tried again next poll: ${message(e)}`, 'warn');
+    if (!again) try { unsettled(state.runId, false); } catch (f) { log(`${home}#${issue}: flow run ${state.runId}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
+  }
+}
+// Whether a flow run's end starts its chain's next flow: a link of a chain with flows still to run, of an issue of its own repository, that
+// ended done or merged, short of MAX_CHAIN_DEPTH.
+export const chainGoesOn = (state: RunState) => state.next.length > 0 && state.issue !== null && state.tracker === null && state.chainDepth < MAX_CHAIN_DEPTH && CHAIN_GO_ON.includes(state.outcome as TerminalOutcome);
+
+// Whether a needs-human verdict still holds the pull request: the owner removing the label answers it (ownerCleared).
+function needsHumanHolds(repo: string, pr: number, verdicts: RunState['verdicts'], label: string) {
+  if (!holdsHuman(verdicts)) return false;
+  const { labelled, unlabelled } = ownerAnswer(repo, pr, label, repoConfig(repo)?.cfg.trustedAuthors ?? [], ownRepository().login());
+  return holdsHuman(ownerCleared(verdicts, labelled, unlabelled));
+}
+// A run that ended escalated after its pull request opened, or failed on a failing verdict, as after a review of a head a follow-up
+// moved found what its fix rounds did not fix, leaves the pull request to you: the poll merges nothing its verdicts failed. At
+// needsHuman never it stays open without needs-human, as at the safety stop, with one comment per run; the poll neither merges nor
+// follows up the head the run last pushed (poll.mts), and a head you push goes on.
+function leavePullRequest(state: RunState) {
+  const { repo, pr } = state;
+  if (repo === null || pr === null || !(state.outcome === 'escalated' || (state.outcome === 'failed' && (state.verdicts.at(-1)?.verdict === 'fail' || needsHumanHolds(repo, pr, state.verdicts.filter((v) => v.headSha === state.prHead), labelsOf(repo).needsHuman))))) return;
+  if (askOf(repo, 'questions') !== 'never') { addLabel(repo, pr, 'pull request', labelsOf(repo).needsHuman); return; }
+  const heading = `${TOOK} leaving it open instead of asking: flow run ${state.runId}`;
+  if (repositoryOf(repo).pullRequestComments(repo, pr, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${heading} ended`))) return;
+  const why = `flow run ${state.runId} of ${state.template} ended ${state.outcome}`;
+  defaulted({ repo, n: pr, kind: 'left open', ask: 'never', reason: why, ...(state.risk ? { risk: state.risk } : {}) }, () => comment(repo, pr, `${heading} ended ${state.outcome}, and \`cedarloom run show ${state.runId}\` says why. It gets no \`${labelsOf(repo).needsHuman}\`, and nothing merges or follows up this head; a head you push goes on by the usual rules. To take it yourself, add \`${labelsOf(repo).needsHuman}\`.`));
+}
+// The end of a flow run a user trigger started (trigger-runner.mts), which took none of the labels a ready or shape run takes: its pull
+// request goes to you as an issue run's does (leavePullRequest), and a run of an issue (home's issue, null for a pull request's or a
+// manual run) that did not end done, merged or with proposals only says so on the issue once, naming the run, whose journal says why.
+function triggerRunEnded(state: RunState, at: { home: string; issue: number } | null, again: boolean) {
+  const where = at === null ? `${state.repo ?? ''} flow run ${state.runId}` : `${at.home}#${at.issue}: flow run ${state.runId}`;
+  try {
+    leavePullRequest(state);
+    if (at !== null && !['done', 'merged', 'proposals-only'].includes(state.outcome ?? '')) {
+      const { home, issue } = at;
+      const why = `Flow run ${state.runId} of ${state.template}, which trigger ${state.trigger} started, ended ${state.outcome}`;
+      const said = again && trackerOf(home).comments(home, issue, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${why};`));
+      if (!said) trackerOf(home).comment(home, issue, agentPost(`${why}; \`cedarloom run show ${state.runId}\` says why.`));
+    }
+    // A run of no issue was recorded unsettled before its end (flowEnding).
+    if (again || at === null) unsettled(state.runId, true);
+  } catch (e) {
+    log(`${where} ended, its end not settled, tried again next poll: ${message(e)}`, 'warn');
+    if (!again) try { unsettled(state.runId, false); } catch (f) { log(`${where}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
+  }
+}
+// An alert fix's run, as one without an issue, is recorded unsettled before its end is (endFlowRun's ending), so a stop between the end
+// and its settlement (alertRunEnded, which drops the entry) leaves the settlement to a later poll; a failed record is logged, and the
+// end goes on.
+function flowEnding(state: RunState) {
+  // A chain's run with flows still to run is recorded too, so its next run starts after a stop between its end and flowEnded.
+  if (state.repo === null || (state.issue !== null && state.next.length === 0)) return;
+  try { unsettled(state.runId, false); } catch (e) { log(`${state.repo} flow run ${state.runId}: its end not recorded as unsettled first: ${message(e)}`, 'warn'); }
+}
+// The hooks of every flow run the watcher ends.
+export const flowHooks = { ending: flowEnding, ended: (state: RunState) => flowEnded(state) };
+// The number of a pull request of repo's branch that the run that started at startedAt opened, as prOf takes a job's; null for none.
+function openedOn(repo: string, branch: string, startedAt: string): number | null {
+  const at = Date.parse(startedAt);
+  if (!branch || Number.isNaN(at)) return null;
+  return repositoryOf(repo).pullRequests(repo, { state: 'all', head: branch }).find((p) => p.headRefName === branch && !p.isCrossRepository && Date.parse(p.createdAt) >= at - 10 * 60_000 && !(p.closedAt && Date.parse(p.closedAt) < at))?.number ?? null;
+}
+// Drops run runId from unsettled.json (settled), else records it there to settle on a later poll (settleFlowRuns).
+export const unsettled = (runId: string, settled: boolean) => edited(UNSETTLED, () => {
+  const all = readJson<Record<string, string>>(UNSETTLED, {});
+  if (settled) delete all[runId];
+  else all[runId] = new Date().toISOString();
+  writeJson(UNSETTLED, all);
+});
+// The end of an alert fix's flow run (poll.mts pollAlerts): its pull request stands for its alerts,
+// which alerts.json then records for the run where it records nothing (its start's write failed), and goes to you as an issue run's
+// does (leavePullRequest). Without one, a run cancelled before its branch was on origin frees them, a retry keeping the owner issue it retries; any other gets
+// one owner issue that names all its alerts, recorded on each in alerts.json, so closing it retries them. The issue is found again by
+// its title, so a later poll's settle opens no second one.
+function alertRunEnded(state: RunState, again: boolean) {
+  const repo = state.repo ?? '', branch = state.branch ?? '', at = `${repo} flow run ${state.runId}`;
+  try {
+    const { alerts, retries } = alertsOf(state);
+    if (!alerts.length) return unsettled(state.runId, true);
+    // A pull request the run opened whose number its journal missed (a lost answer of the create) is found by its branch, as a fix
+    // worker's is (ends.mts prOf).
+    const pr = state.pr ?? openedOn(repo, branch, state.startedAt ?? '');
+    if (pr !== null) {
+      edited(ALERTS, () => {
+        const handled = readJson<Handled>(ALERTS, {});
+        const missing = alerts.filter((k) => !Object.hasOwn(handled, k));
+        for (const k of missing) handled[k] = { job: state.runId };
+        if (missing.length) writeJson(ALERTS, handled);
+      });
+      leavePullRequest({ ...state, pr });
+      unsettled(state.runId, true);
+      return;
+    }
+    const pushed = headOf({ repo, branch }) !== null;
+    if (state.outcome === 'stopped' && state.reason === CANCELLED && !pushed) {
+      edited(ALERTS, () => {
+        const handled = readJson<Handled>(ALERTS, {});
+        for (const k of alerts) if (handled[k]?.job === state.runId) { if (retries === null) delete handled[k]; else handled[k] = { retry: retries }; }
+        writeJson(ALERTS, handled);
+      });
+    } else {
+      const reason = `Flow run ${state.runId} of ${state.template} ended ${state.outcome}; \`cedarloom run show ${state.runId}\` says why.`;
+      const issue = ownerIssue(repo, issueText(repo, alerts[0] ?? '', repositoryOf(repo), { run: state.runId, branch, alerts, reason, pushed }), true, retries ?? undefined);
+      edited(ALERTS, () => {
+        const handled = readJson<Handled>(ALERTS, {});
+        for (const k of alerts) handled[k] = { job: state.runId, issue };
+        writeJson(ALERTS, handled);
+      });
+    }
+    unsettled(state.runId, true);
+  } catch (e) {
+    log(`${at} ended, its alerts not settled, tried again next poll: ${message(e)}`, 'warn');
+    if (!again) try { unsettled(state.runId, false); } catch (f) { log(`${at}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
+  }
+}
+// The end of a red fix's flow run (red.mts redRunEnded), settled where it was tried again.
+function redEnded(state: RunState, red: { oid: string }, again: boolean) {
+  redRunEnded(state, red);
+  if (again) unsettled(state.runId, true);
+}
+// Settles each flow run end that unsettled.json holds again (flowEnded), before the poll reads any issue, so no read starts the issue
+// meanwhile. One whose run's journal is gone is dropped, and so is one whose issue another flow run holds now, whose labels are that
+// one's. One that cannot be read keeps its entry and holds no other, and so does one whose end is not recorded yet (flowEnding).
+export function settleFlowRuns() {
+  for (const runId of Object.keys(readJson<Record<string, string>>(UNSETTLED, {}))) try {
+    const { events } = readJournal(runId);
+    const state = events.length ? reduceRun(runId, events) : null;
+    if (state !== null && state.status !== 'ended') continue;
+    // A chain's run whose next flow is still to start is followChains' to settle.
+    if (state !== null && chainGoesOn(state)) continue;
+    if (state !== null && (state.issue === null || !takenIn(issueHome(state)).has(state.issue))) flowEnded(state, true);
+    else unsettled(runId, true);
+  } catch (e) { log(`flow run ${runId}: its end not settled, tried again next poll: ${message(e)}`, 'warn'); }
+}

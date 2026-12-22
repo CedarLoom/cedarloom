@@ -54,7 +54,7 @@ process.env.PATH = `${bin}:${process.env.PATH}`;
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone } } }, flow: { triggers: { build: { enabled: false }, shape: { enabled: false } } } }));
 
-const { cycle } = await import('../src/cedarloom.mts');
+const { cycle } = await import('../src/poll/cycle.mts');
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 
 test('stale issue claim: a poll removes cl:session, with a comment, from a claim no worker or heartbeat holds, and keeps the others', () => {

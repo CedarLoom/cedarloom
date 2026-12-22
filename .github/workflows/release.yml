@@ -451,13 +451,16 @@ jobs:
           path: ${{ runner.temp }}/cli-package
       - name: Publish the cedarloom command
         env:
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.release.outputs.version }}
           DIGEST: ${{ needs.cli-pack.outputs.digest }}
           PACKAGE: ${{ runner.temp }}/cli-package/cedarloom-cli-${{ needs.release.outputs.version }}.tgz
         run: |
-          # The tarball is the one the job cli-pack packed, and it holds the release's package.
+          # The tarball is the one the job cli-pack packed, and it holds the release's package. The script that reads it comes from this
+          # run's commit, without a checkout; when it stops, it prints no name and nothing is published.
           [ "$(sha256sum "$PACKAGE" | cut -d' ' -f1)" = "$DIGEST" ] || { echo "::error::the package does not match the digest of cli-pack"; exit 1; }
-          [ "$(tar -xzOf "$PACKAGE" package/package.json | jq -r '.name + "@" + .version')" = "@cedarloom/cli@$VERSION" ] || { echo "::error::the package is not @cedarloom/cli@$VERSION"; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/packed-package.mjs?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw' > "$RUNNER_TEMP/packed-package.mjs"
+          [ "$(node "$RUNNER_TEMP/packed-package.mjs" "$PACKAGE")" = "@cedarloom/cli@$VERSION" ] || { echo "::error::the package is not @cedarloom/cli@$VERSION, or its manifest is refused"; exit 1; }
           # A rerun after the publish finds the version on npm.
           if npm view "@cedarloom/cli@$VERSION" version | grep -q .; then echo "@cedarloom/cli $VERSION is on npm already"; exit 0; fi
           npm publish "$PACKAGE" --provenance --access public --ignore-scripts
@@ -514,9 +517,13 @@ jobs:
           path: ${{ runner.temp }}/app-package
       - name: Publish the app
         env:
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.release.outputs.version }}
           PACKAGE: ${{ runner.temp }}/app-package/cedarloom-app-${{ needs.release.outputs.version }}.tgz
         run: |
+          # The same check of the package as in the job npm.
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/packed-package.mjs?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw' > "$RUNNER_TEMP/packed-package.mjs"
+          [ "$(node "$RUNNER_TEMP/packed-package.mjs" "$PACKAGE")" = "@cedarloom/app@$VERSION" ] || { echo "::error::the package is not @cedarloom/app@$VERSION, or its manifest is refused"; exit 1; }
           # A rerun after the publish finds the version on npm.
           if npm view "@cedarloom/app@$VERSION" version | grep -q .; then echo "@cedarloom/app $VERSION is on npm already"; exit 0; fi
           npm publish "$PACKAGE" --provenance --access public --ignore-scripts

@@ -259,7 +259,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends bubblewrap socat ripgrep
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      # No install scripts: srt 0.0.83 and its dependencies have none and ship the seccomp helpers. pnpm's .bin/srt is a shell shim,
+      # No install scripts: srt 0.0.84 and its dependencies have none and ship the seccomp helpers. pnpm's .bin/srt is a shell shim,
       # and the sandbox takes srt only as its real dist/cli.js, which a folder on PATH links to.
       - name: Install srt
         working-directory: ci/srt

@@ -12,7 +12,7 @@ const LAYERS = [
 ];
 const ORDER = `A package imports only from packages below it: ${LAYERS.map((layer) => (layer.length > 1 ? 'providers with the tracker and session packages' : layer[0])).join(', ')}`;
 // The modules of providers the watcher may import: the registries, and each kind's command.
-const DOOR = ['@cedarloom/providers/**', '!@cedarloom/providers/registry', '!@cedarloom/providers/*/registry', '!@cedarloom/providers/*/run'];
+const DOOR = ['@cedarloom/providers/**', '!@cedarloom/providers/registry', '!@cedarloom/providers/*/registry', '!@cedarloom/providers/*/run', '@cedarloom/tracker-*/**', '@cedarloom/session-orca/**'];
 const DOOR_WHY = 'The watcher reaches a provider kind only through its registry and its run module';
 
 type Pattern = { group: string[]; message: string };

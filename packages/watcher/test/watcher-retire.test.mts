@@ -39,7 +39,7 @@ const jobs = (list) => writeFileSync(join(dir, 'jobs.json'), JSON.stringify(list
 const left = () => JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
 // The jobs the provider was asked to clean up.
 const asked = (cmd) => readFileSync(calls, 'utf8').trim().split('\n').filter((line) => line.startsWith(`${cmd} `)).map((line) => line.slice(cmd.length + 1)).sort();
-const { cleanup } = await import('../src/cedarloom.mts');
+const { cleanup } = await import('../src/poll/daily-cleanup.mts');
 
 test('watcher daily cleanup: a refused repository config still retires an ended worker older than daysKept, but not one whose merged pull request has no closed event yet', () => {
   writeFileSync(calls, '');

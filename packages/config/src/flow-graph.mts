@@ -123,7 +123,7 @@ export function maxConcurrentWorkers(template: FlowTemplate): number {
 }
 
 // The re-review edges of a checks or merged gate (--findings--> recheck, --retry--> review): a run takes one only once it recorded
-// verdicts, for a head a follow-up moved past them, once per head (flow-runner.mts restand).
+// verdicts, for a head a follow-up moved past them, once per head (runs/checks-gate.mts restand).
 export const isReReviewEdge = (step: FlowStep, outcome: string, next: FlowStep | undefined): boolean =>
   step.kind === 'gate' && (step.gateKind === 'checks' || step.gateKind === 'merged') &&
   ((outcome === 'findings' && next?.role === 'recheck') || (outcome === 'retry' && next?.role === 'review'));

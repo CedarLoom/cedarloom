@@ -34,7 +34,7 @@ esac
 linkGit(bin);
 process.env.PATH = bin;
 Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data'), CLAUDE_CODE_TMPDIR: join(root, 'scratch') });
-const { cycle } = await import('../src/cedarloom.mts');
+const { cycle } = await import('../src/poll/cycle.mts');
 
 test('watcher poll: a listed repository whose poll fails and that its owner no longer lists leaves pulls.json; one still listed or with a watch entry stays', () => {
   const polled = '2026-12-18T00:00:00.000Z';

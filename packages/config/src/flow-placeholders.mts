@@ -61,7 +61,7 @@ function placeholderTexts(step: FlowStep): [where: 'text' | 'run' | 'args', text
 // none; an untrusted one sits in a worker step's text alone; and a step variable names a step that always runs before, in its own graph or, under a parallel step,
 // one that always runs before that step (outer). files: an instruction file's text by its step's place, checked as its step's text.
 // place: the steps' place as instructionFilesOf names it, <parallel>/<branch>/ under a parallel step. outer: the kind of each step that
-// always runs before, by id. A run checks its compiled plan from its own entry again (packages/watcher/src/flow-runner.mts planOf), as risk drops steps.
+// always runs before, by id. A run checks its compiled plan from its own entry again (packages/watcher/src/runs/plan.mts planOf), as risk drops steps.
 export function verifyPlaceholders(steps: readonly FlowStep[], entry: string, prefix: string, outer: ReadonlyMap<string, string>, files: ReadonlyMap<string, string> = new Map(), place = ''): void {
   const byId = new Map(steps.map((s) => [s.id, s]));
   for (const step of steps) {

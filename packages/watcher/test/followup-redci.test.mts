@@ -73,7 +73,7 @@ console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-10' } : args[0] ===
 `);
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 
-const { cycle } = await import('../src/cedarloom.mts');
+const { cycle } = await import('../src/poll/cycle.mts');
 const { logAt } = await import('../src/common.mts');
 const { readJournal } = await import('@cedarloom/flow/journal');
 const { runStep } = await import('@cedarloom/flow/point-step');
