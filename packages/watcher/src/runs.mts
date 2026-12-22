@@ -160,7 +160,7 @@ export function filedPlan(repo: string, drafts: unknown[]): string {
   return [filed, ...out.skipped.map((i) => `${i.title} not filed: ${i.why}`), ...out.dropped.map((why) => `not filed: ${why}`)].join('; ');
 }
 // A leftover run as leftover.json records it: its kind, the suite and model of a bench run and its process (pid and start time, as
-// plain.mts reads them).
+// startTime of packages/shared/src/lock.mts reads them).
 type LeftoverRun = { kind: LeftoverKind; suite: string | null; model: string | null; pid: number; started: string };
 const MODELS = fileURLToPath(new URL('../../config/src/models.json', import.meta.url));
 const BENCH = fileURLToPath(new URL('../../bench/src/bench.mts', import.meta.url)), SCORE = fileURLToPath(new URL('../../monitor/src/score.mts', import.meta.url));

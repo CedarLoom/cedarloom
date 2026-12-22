@@ -45,7 +45,7 @@ export const limitOf = (job: Pick<Job, 'stalled' | 'capped' | 'hours' | 'stall'>
 export const DISK_FLOOR = 20 * 2 ** 30;
 // The queue's key in issuesRead, which no owner/repo is.
 export const QUEUE_READ = 'queue';
-// What a continue left behind (plain.mts continueJob): the old run's brief or result file moved aside, and the old job's folder.
+// What a continue left behind (packages/providers/src/session/start.mts continueJob): the old run's brief or result file moved aside, and the old job's folder.
 export const leftOf = (out: { aside?: unknown; left?: unknown }) => `${typeof out.aside === 'string' ? `; its old brief or result file stays aside: ${out.aside}` : ''}${typeof out.left === 'string' ? `; its old job folder stays: ${out.left}` : ''}`;
 // The owner's caps (caps.mts). An unreadable caps.json applies none, said once per read: each job keeps its own cap.
 export function readCaps(say: (line: string, level: Level) => void = log): Caps {

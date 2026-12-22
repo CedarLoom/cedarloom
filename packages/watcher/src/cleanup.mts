@@ -196,7 +196,7 @@ export function cleanAgentWorktrees(gitAt: (dir: string) => Git, clone: string, 
 // Removes the dependency folders (DEPENDENCIES) of a finished worker the cleanup keeps, while no process holds a path in its worktree
 // (held). Only a folder git ignores, reached through no link, that holds no .git, goes. worktree, sandbox and repo: what its provider's
 // status names, repo the clone the job started from. worktree must be a linked worktree whose top it is, or a sandboxed job's own clone
-// (plain.mts prepareJob): sandbox is not none, its git folder is the real folder <top>/.git, and its top neither holds repo nor lies in
+// (packages/providers/src/session/worktree.mts prepareJob): sandbox is not none, its git folder is the real folder <top>/.git, and its top neither holds repo nor lies in
 // it. The user's own clone never passes. git runs in it. apply false: a dry run, which lists the folders that would go and removes none.
 export function pruneDependencies(job: { handled?: boolean; count?: string }, status: string, worktree: string, sandbox: string | undefined, repo: string | undefined, git: Git, held: string[], apply = true) {
   const removed: Removal[] = [], failed: Failure[] = [];
