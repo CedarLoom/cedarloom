@@ -8,7 +8,7 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { devNull, homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -1016,6 +1016,8 @@ async function run(output: string, cli: string, json: string, name: string, boxJ
   if (box.name !== 'none') {
     ({ tokens, app } = tokensOf(readFileSync(0, 'utf8'), worker));
     closeSync(0);
+    // Fd 0 stays taken: with it free, a later child's pipe would get it, which libuv aborts on at its close (Linux).
+    openSync(devNull, 'r');
   }
   // A proxied job's open network: the proxy lives in this process, through the resume, and closes once the runs end. A runner that
   // dies takes it along. A container sandbox's container stops once the runs end.
