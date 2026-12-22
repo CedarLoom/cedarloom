@@ -2,6 +2,14 @@
 // ask on every start. The host is the one the forge's variable names (GH_HOST, GITLAB_HOST, GITEA_HOST, FORGEJO_HOST,
 // AZURE_DEVOPS_ORG_URL), else its default. Each forge's repository provider parses its own origins through its rule here.
 
+// A path without the slashes around it.
+const unslashed = (path: string) => {
+  let from = 0, to = path.length;
+  while (path[from] === '/') from++;
+  while (to > from && path[to - 1] === '/') to--;
+  return path.slice(from, to);
+};
+
 // GitHub.
 
 // A GitHub repository's name: owner/repo, with no . or .. as the repository.
@@ -22,8 +30,8 @@ export function githubOrigin(url: string): string | undefined {
   const gh = githubHost();
   const alias = scp !== null && named !== undefined && !(named.startsWith(`${gh}-`) ? named.slice(gh.length) : named).includes('.');
   if (!(named !== undefined && onGithub(named)) && !alias) return undefined;
-  const parts = (scheme ? (scheme[2] ?? '') : scp?.[2])?.replace(/^\/+|\/+$/g, '').split('/');
-  if (parts?.length !== 2) return undefined;
+  const parts = unslashed((scheme ? scheme[2] : scp?.[2]) ?? '').split('/');
+  if (parts.length !== 2) return undefined;
   const name = `${parts[0]}/${parts[1]?.replace(/\.git$/, '')}`;
   return GITHUB_NAME.test(name) ? name : undefined;
 }
@@ -46,8 +54,8 @@ const below = (url: string, base: () => URL, isName: (name: string) => boolean):
     const norm = (proto === 'http' && port === '80') || ((proto === 'https' || proto === 'git+https') && port === '443') ? '' : port;
     if (norm !== own.port) return undefined;
   }
-  const root = own.pathname.replace(/^\/+|\/+$/g, '');
-  const path = (scheme?.[4] ?? scp?.[2] ?? '').replace(/^\/+|\/+$/g, '');
+  const root = unslashed(own.pathname);
+  const path = unslashed(scheme?.[4] ?? scp?.[2] ?? '');
   if (isHttp && root && !path.startsWith(`${root}/`)) return undefined;
   const name = (isHttp && root ? path.slice(root.length + 1) : path).replace(/\.git$/, '');
   return isName(name) ? name : undefined;
@@ -59,7 +67,7 @@ export const GITLAB_NAME = /^(?!.*\.(git|atom)(\/|$))[A-Za-z0-9_][A-Za-z0-9_.-]*
 export const gitlabBase = () => {
   const named = process.env['GITLAB_HOST'] || 'gitlab.com';
   const url = new URL((/^https?:\/\//i.test(named) ? named : `https://${named}`).replace(/\/+$/, ''));
-  const sub = (process.env['GITLAB_SUBFOLDER'] ?? '').replace(/^\/+|\/+$/g, '');
+  const sub = unslashed(process.env['GITLAB_SUBFOLDER'] ?? '');
   const pathname = url.pathname.replace(/\/+$/, '') || (sub ? `/${sub}` : '');
   url.pathname = pathname || '/';
   return { url, base: `${url.origin}${pathname}` };
