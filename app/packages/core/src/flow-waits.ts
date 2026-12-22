@@ -1,3 +1,4 @@
+import { endedInQueue } from '@cedarloom/shared/task-record';
 import type { Flow, Measures, TaskRecords } from './measures.ts';
 
 const HOUR_MS = 3_600_000;
@@ -24,13 +25,13 @@ const sumHours = (items: readonly CauseHours[]): CauseHours => ({
 
 /**
  * Where task time went across `windows` (one per UTC day): total hours by cause, hours per day by cause and the five
- * tasks with the longest waits; undefined when no task ended in the windows.
+ * tasks with the longest waits; undefined when no task ended in the windows. A task that ended in the queue counts in none.
  */
 export const flowWaits = (
   tasks: readonly TaskRecords[number][],
   windows: readonly Measures['window'][],
 ): Flow['waits'] => {
-  const ended = tasks.filter((task): task is EndedTask => task.end !== null);
+  const ended = tasks.filter((task): task is EndedTask => task.end !== null && !endedInQueue(task));
   const perDay = windows.map(({ since, until }) => ({
     day: since.slice(0, 10),
     tasks: ended.filter(({ end }) => end >= since && end < until),

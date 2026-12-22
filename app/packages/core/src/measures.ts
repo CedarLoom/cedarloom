@@ -19,7 +19,7 @@ export const FindingCounts = z.object({ blocking: z.int(), important: z.int(), m
 
 /**
  * `cedarloom tasks --json`: the watcher's task records, from queue or claim to merge, each with its phases, its follow-up
- * and conflict rounds, its workers' agents and tokens per model and hashed account, its score (null while it runs), each phase's share of its time
+ * and conflict rounds, its workers' agents and tokens per model and hashed account, its score (null while it runs and when it ended in the queue), each phase's share of its time
  * and tokens, and its waits by cause.
  */
 

@@ -39,7 +39,7 @@ function history(from: string, repo?: string): Entry[] {
     .map((a): Entry => ({ at: a.at, kind: 'action', actor: a.actor === 'app' ? 'app' : 'cli', repo: a.repo ?? null, command: a.command, target: a.target, outcome: a.outcome ?? null, reason: a.reason ?? null, config: a.config ?? null }));
   const tasks = read(tasksFile()).map((e): Entry => ({
     at: e.at, kind: 'task', actor: 'watcher', repo: e.repo, command: e.event, target: `${e.repo}#${e.pr ?? e.issue ?? ''}`,
-    outcome: e.event === 'ended' ? e.outcome ?? 'done' : e.event === 'closed' ? e.state : null, reason: e.event === 'ended' ? e.reason?.text ?? null : null, config: null,
+    outcome: e.event === 'ended' ? e.outcome ?? 'done' : e.event === 'closed' || e.event === 'dequeued' ? e.state : null, reason: e.event === 'ended' ? e.reason?.text ?? null : null, config: null,
   }));
   const choices = readChoices(choicesFile()).map((c): Entry => ({ at: c.at, kind: 'choice', actor: 'watcher', repo: c.task.split('#')[0] ?? null, command: 'default taken', target: c.task, outcome: null, reason: c.reason, config: null }));
   return [...actions, ...tasks, ...choices].filter((e) => new Date(e.at).toISOString() >= from && keep(e.repo)).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));

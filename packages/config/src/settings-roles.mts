@@ -6,7 +6,7 @@ import { AGENTS, type Agent, DEFAULT_AGENT, HOSTS } from '@cedarloom/hosts/regis
 import { type Risk, RISKS, SIZES } from '@cedarloom/shared/ranks';
 import { MODEL_ROLES, type ModelFloor, MONITOR_ROLES } from './flow.mts';
 import { onlyInLowerLevel, sameModel } from './model-pick.mts';
-import { COMMAND, type Effect, entries, fields, isObject, type Layer, type Layers, pattern, Refused, type Schema, unknownKeys } from './values.mts';
+import { COMMAND, type Effect, entries, fields, inCode, isObject, type Layer, type Layers, pattern, Refused, type Schema, unknownKeys } from './values.mts';
 
 // A role's grade, weakest first: the grade table maps each to a model and effort per agent.
 export const GRADES = ['fast', 'standard', 'frontier'] as const;
@@ -494,19 +494,19 @@ export function roleForms(d: RoleSettings, shipped: Record<string, unknown>): Re
   const buildEntry: Schema = { anyOf: [grade, candidates({ size: { enum: [...BENCH_SIZES] }, bench: { type: 'string' } })] };
   const reviewEntry: Schema = { anyOf: [grade, { type: 'array', minItems: 1, items: { anyOf: [grade, candidates(), fields({ command: pattern(COMMAND, 'A command line that reads the brief on stdin.') }, 'A command reviewer.')] } }] };
   return {
-    models: fields({
+    models: inCode('modelErrors holds each model and effort to its agent and names the grade, list or class it reads', fields({
       build: { anyOf: [buildEntry, riskMap(buildEntry)] },
       review: { anyOf: [reviewEntry, riskMap(reviewEntry)] },
       verify: { anyOf: [role, riskMap(role)] },
       fableFallback: { anyOf: [{ const: 'wait' }, candidate()], default: 'wait', description: 'What runs when every account\'s Fable bucket is full: "wait" (default) or a candidate of the same risk level.' },
       light: role,
       ...Object.fromEntries(MONITOR_ROLES.map((r) => [r, { ...role, default: shipped[r] }])),
-    }, 'The model of each role: a grade, candidates { agent, model, effort }, or a per-risk-level map for build, review and verify; a reviewer may also be a command. The loader checks each model and effort for its agent.'),
-    agents: { type: 'array', items: { enum: [...AGENTS] }, uniqueItems: true, contains: { const: DEFAULT_AGENT }, default: d.agents, description: 'The agents a graded role runs on, claude among them; each needs a grades row.' },
-    grades: fields(Object.fromEntries(AGENTS.map((agent) => [agent, HOSTS[agent].grade === 'openModels'
+    }, 'The model of each role: a grade, candidates { agent, model, effort }, or a per-risk-level map for build, review and verify; a reviewer may also be a command. The loader checks each model and effort for its agent.')),
+    agents: inCode('each agent needs its grades row, and the validators take no contains', { type: 'array', items: { enum: [...AGENTS] }, uniqueItems: true, contains: { const: DEFAULT_AGENT }, default: d.agents, description: 'The agents a graded role runs on, claude among them; each needs a grades row.' }),
+    grades: inCode('as models', fields(Object.fromEntries(AGENTS.map((agent) => [agent, HOSTS[agent].grade === 'openModels'
       ? fields(Object.fromEntries(GRADES.map((g) => [g, { type: 'array', minItems: 1, items: { type: 'object', required: ['model'], additionalProperties: false, properties: { model: { type: 'string', pattern: OPEN_MODEL.source } } } }])), 'The open models of each grade, each by its Hugging Face repo id, first one first; each runs on the first model provider that takes it.')
       : HOSTS[agent].grade === 'models'
         ? fields(Object.fromEntries(GRADES.map((g) => [g, { type: 'array', minItems: 1, items: { type: 'object', required: ['model'], additionalProperties: false, properties: { model: { type: 'string' } } } }])), 'The antigravity models of each grade, each scored against its own quota group.')
-        : fields(Object.fromEntries(GRADES.map((g) => [g, { type: 'object', required: ['model'], properties: { model: { type: 'string' }, effort: { type: 'string' } } }])), `The ${agent} model and effort of each grade.`)])), 'The model and effort of each grade per agent, over the defaults; Antigravity\'s models and OpenCode\'s open models.'),
+        : fields(Object.fromEntries(GRADES.map((g) => [g, { type: 'object', required: ['model'], properties: { model: { type: 'string' }, effort: { type: 'string' } } }])), `The ${agent} model and effort of each grade.`)])), 'The model and effort of each grade per agent, over the defaults; Antigravity\'s models and OpenCode\'s open models.')),
   };
 }

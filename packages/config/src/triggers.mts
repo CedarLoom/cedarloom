@@ -11,7 +11,9 @@ import { TRIGGER_NAME } from '@cedarloom/shared/run-files';
 import { supportsEvent } from '@cedarloom/contracts/names';
 import { FILTER_KEYS, type FilterField, type FilterKey, TRIGGER_EVENTS, TRIGGER_KINDS, type TriggerKind } from '@cedarloom/contracts/trigger-events';
 import { isTimezone, SCHEDULE_AT, SCHEDULE_AT_RULE, sooner, wallClock } from '@cedarloom/shared/schedule-time';
+import { formErrors } from './check.mts';
 import { HOURS, inHours } from './grade.mts';
+import { bool, fields, inCode, isObject, keyed, pattern, ruled, type Schema, whole } from './values.mts';
 
 type TriggerFilter = Partial<Record<FilterKey, string[]>>;
 type RunWindow = { runs: number; minutes: number };
@@ -36,63 +38,31 @@ export type TriggerLayer = 'user' | 'owner' | 'local' | 'project';
 // The provider of each capability, whose supportedEvents (packages/contracts/src/names.mts) say which events it reports.
 export type EventProviders = { issues: string; repository: string };
 
-const FIELDS = ['enabled', 'trigger', 'at', 'count', 'filter', 'flow', 'step', 'activeHours', 'timezone', 'maxRunsPerWindow', 'models', 'precheck'];
 const REQUIRED = ['enabled', 'trigger', 'flow'] as const;
 // A label or branch name: 1 to 255 characters, no control or format character but the zero-width joiner inside a name (emoji such as
 // U+1F468 U+200D U+1F4BB), no space at either end.
 const FILTER_NAME = /^[^\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}](?:(?:[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]|\u200d){0,253}[^\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}])?$/u;
 const MAX_FILTER = 50;
+// A precheck's argument: at most 1000 characters, none of them NUL, which no program takes.
+const ARGUMENT = /^[^\0]{0,1000}$/u;
 const RANGE = { runs: [1, 100], minutes: [1, 10_080] } as const;
 // The merges a merges trigger counts before it fires: no more than the newest 100 commits of the default branch, which the provider
 // reads, can show.
 const COUNT = [1, 100] as const;
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const isWhole = (v: unknown, [min, max]: readonly [number, number]) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 // A trigger map without its comment keys (`//`) at any depth, as every config section takes them.
 const bare = (o: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith('//')).map(([k, v]) => [k, isObject(v) ? bare(v) : v]));
-const unknownKeys = (value: Record<string, unknown>, path: string, allowed: readonly string[]) =>
-  Object.keys(value).filter((k) => !allowed.includes(k)).map((k) => `${path}.${JSON.stringify(k)}: unknown key, expected one of ${allowed.join(', ')}`);
-
-// The errors of each field entry sets, at path; a field it leaves out is no error here.
+const HOURS_RULE = 'must be a window of time as HH:MM-HH:MM, its start and end different';
+const MODELS_RULE = 'must be a non-empty list of candidates { agent, model, effort }';
+// The errors of each field entry sets, at path; a field it leaves out is no error here. After its form: what the form cannot state.
 function fieldErrors(entry: Record<string, unknown>, path: string): string[] {
-  const found = unknownKeys(entry, path, FIELDS);
-  const { enabled, trigger, at, count, filter, flow, step, activeHours, timezone, maxRunsPerWindow, models, precheck } = entry;
-  if (enabled !== undefined && typeof enabled !== 'boolean') found.push(`${path}.enabled: must be true or false`);
-  if (trigger !== undefined && !TRIGGER_KINDS.includes(trigger as TriggerKind)) found.push(`${path}.trigger: must be one of ${TRIGGER_KINDS.join(', ')}`);
-  if (at !== undefined && !(typeof at === 'string' && SCHEDULE_AT.test(at))) found.push(`${path}.at: ${SCHEDULE_AT_RULE}`);
-  if (models !== undefined && !(Array.isArray(models) && models.length > 0 && models.every((m) => isObject(m) && typeof m['agent'] === 'string' && typeof m['model'] === 'string'))) found.push(`${path}.models: must be a non-empty list of candidates { agent, model, effort }`);
-  if (precheck !== undefined && !(Array.isArray(precheck) && precheck.length >= 1 && precheck.length <= MAX_FILTER && PROGRAM.test(String(precheck[0])) && precheck.every((a) => typeof a === 'string' && a.length <= 1000 && !a.includes('\0')))) found.push(`${path}.precheck: must be a program on PATH and its arguments, as ["<program>", "<argument>", ...], at most ${MAX_FILTER} strings`);
-  if (count !== undefined && !isWhole(count, COUNT)) found.push(`${path}.count: must be a whole number from ${COUNT[0]} to ${COUNT[1]}`);
-  if (timezone !== undefined && !isTimezone(timezone)) found.push(`${path}.timezone: must be a time zone name the runtime knows, as "Europe/Berlin" or "UTC"`);
-  if (filter !== undefined) {
-    if (!isObject(filter)) found.push(`${path}.filter: must be an object`);
-    else {
-      found.push(...unknownKeys(filter, `${path}.filter`, FILTER_KEYS));
-      for (const key of FILTER_KEYS) {
-        const names = filter[key];
-        if (names === undefined) continue;
-        if (!Array.isArray(names) || names.length < 1 || names.length > MAX_FILTER || !names.every((n) => typeof n === 'string' && FILTER_NAME.test(n)) || new Set(names).size !== names.length) {
-          found.push(`${path}.filter.${key}: must be a list of 1 to ${MAX_FILTER} different names, each 1 to 255 characters without a control or format character (but a zero-width joiner inside it) or a space at either end`);
-        }
-      }
-    }
-  }
-  if (flow !== undefined && !(typeof flow === 'string' && TEMPLATE_ID.test(flow))) found.push(`${path}.flow: must be a flow id, as builtin/build`);
-  if (step !== undefined && !(typeof step === 'string' && STEP_ID.test(step))) found.push(`${path}.step: must be a step id`);
-  if (activeHours !== undefined && !(typeof activeHours === 'string' && HOURS.test(activeHours) && activeHours.slice(0, 5) !== activeHours.slice(6))) {
-    found.push(`${path}.activeHours: must be a window of time as HH:MM-HH:MM, its start and end different`);
-  }
-  if (maxRunsPerWindow !== undefined) {
-    if (!isObject(maxRunsPerWindow)) found.push(`${path}.maxRunsPerWindow: must be an object`);
-    else {
-      found.push(...unknownKeys(maxRunsPerWindow, `${path}.maxRunsPerWindow`, Object.keys(RANGE)));
-      for (const [key, range] of Object.entries(RANGE)) {
-        if (!isWhole(maxRunsPerWindow[key], range)) found.push(`${path}.maxRunsPerWindow.${key}: must be a whole number from ${range[0]} to ${range[1]}`);
-      }
-    }
-  }
-  return found;
+  const { timezone, activeHours, models } = entry;
+  return [
+    ...formErrors('flow.triggers', TRIGGER, entry, path, { quoted: true }),
+    ...(models !== undefined && !(Array.isArray(models) && models.length > 0 && models.every((m) => isObject(m) && typeof m['agent'] === 'string' && typeof m['model'] === 'string')) ? [`${path}.models: ${MODELS_RULE}`] : []),
+    ...(timezone !== undefined && !isTimezone(timezone) ? [`${path}.timezone: must be a time zone name the runtime knows, as "Europe/Berlin" or "UTC"`] : []),
+    ...(typeof activeHours === 'string' && HOURS.test(activeHours) && activeHours.slice(0, 5) === activeHours.slice(6) ? [`${path}.activeHours: ${HOURS_RULE}`] : []),
+  ];
 }
 
 // Whether the configured providers report spec.trigger, as the catalog names its capability; the clock's events come from the watcher.
@@ -280,7 +250,7 @@ export function defaultTriggerErrors(override: unknown, path: string, switched: 
     const takes = label ? LABEL_FIELDS : [...RUN_FIELDS, name.endsWith('-merges') ? 'count' : 'at'];
     for (const key of Object.keys(entry).filter((k) => !takes.includes(k) && !k.startsWith('//'))) {
       // A label trigger's filter comes from its label; a field another trigger takes does not apply to this one.
-      const why = (label || key !== 'filter' ? BOUND[key] : undefined) ?? (FIELDS.includes(key) ? 'does not apply to it' : 'is not a trigger field');
+      const why = (label || key !== 'filter' ? BOUND[key] : undefined) ?? (Object.hasOwn(TRIGGER['properties'] as object, key) ? 'does not apply to it' : 'is not a trigger field');
       found.push(`${path}.${name}.${key}: the default trigger ${name} takes only ${takes.join(', ')}; its ${key} ${why}`);
     }
   }
@@ -302,57 +272,33 @@ export function withinRunWindow(spec: TriggerSpec, recent: readonly Date[], now:
   return recent.filter((t) => t.getTime() > start && t.getTime() <= end).length < spec.maxRunsPerWindow.runs;
 }
 
-export const TRIGGERS_SCHEMA = {
-  type: 'object',
-  additionalProperties: false,
-  patternProperties: {
-    '^//': {},
-    [TRIGGER_NAME.source]: {
-      type: 'object',
-      description: 'Definition of one declarative flow trigger.',
-      additionalProperties: false,
-      patternProperties: { '^//': {} },
-      properties: {
-        enabled: { type: 'boolean', description: 'true switches the trigger on: the user, owner and local configs each override the ones before them; a project config may only switch it off.' },
-        trigger: { enum: [...TRIGGER_KINDS], description: 'The event kind that fires this trigger.' },
-        at: { type: 'string', pattern: SCHEDULE_AT.source, description: `Schedule time (${SCHEDULE_AT_RULE}), in timezone.` },
-        count: { type: 'integer', minimum: COUNT[0], maximum: COUNT[1], description: 'For a merges trigger: how many merges to the default branch since the watcher last fired it fire it, bots\' merges left out.' },
-        filter: {
-          type: 'object',
-          additionalProperties: false,
-          patternProperties: { '^//': {} },
-          properties: Object.fromEntries(FILTER_KEYS.map((key) => [key, {
-            type: 'array', minItems: 1, maxItems: MAX_FILTER, uniqueItems: true, items: { type: 'string', pattern: FILTER_NAME.source },
-            description: `Names that narrow the events of ${TRIGGER_KINDS.filter((kind) => TRIGGER_EVENTS[kind].filter.some((f) => f.key === key)).join(', ')} (the event catalog).`,
-          }])),
-          description: 'Event filters: only the fields the event declares in the event catalog.',
-        },
-        flow: { type: 'string', pattern: TEMPLATE_ID.source, description: 'The id of the flow to run, as builtin/build.' },
-        step: { type: 'string', pattern: STEP_ID.source, description: 'Optional step id to start at.' },
-        activeHours: { type: 'string', pattern: HOURS.source, description: 'Time window as HH:MM-HH:MM, in timezone.' },
-        timezone: { type: 'string', description: 'IANA time zone of at and activeHours, as Europe/Berlin; without it the watcher machine\'s local time.' },
-        maxRunsPerWindow: {
-          type: 'object',
-          description: 'Rate limit for how many runs this trigger may start within a rolling window.',
-          additionalProperties: false,
-          required: ['runs', 'minutes'],
-          properties: {
-            runs: { type: 'integer', minimum: RANGE.runs[0], maximum: RANGE.runs[1], description: 'Maximum runs allowed in the window.' },
-            minutes: { type: 'integer', minimum: RANGE.minutes[0], maximum: RANGE.minutes[1], description: 'Rolling window length in minutes.' },
-          },
-        },
-        precheck: {
-          type: 'array', minItems: 1, maxItems: MAX_FILTER, prefixItems: [{ type: 'string', pattern: PROGRAM.source, maxLength: 1000 }], items: { type: 'string', maxLength: 1000 },
-          description: 'User config only: a program on PATH and its arguments the watcher runs in the repository\'s clone before a run starts. Exit 0 starts the run, exit 1 skips it, any other end starts it.',
-        },
-        models: {
-          type: 'array',
-          minItems: 1,
-          description: 'The candidates its runs\' build steps run on, as a model override: each { agent, model, effort }, as models.build takes them.',
-          items: { type: 'object', required: ['agent', 'model'], properties: { agent: { type: 'string' }, model: { type: 'string' }, effort: { type: 'string' } }, additionalProperties: false },
-        },
-      },
-    },
-  },
-  description: 'Named declarative flow triggers, the default trigger build on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch, and the project config only narrows and switches off.',
-} as const;
+// The form of one trigger, and of flow.triggers, which holds them by name.
+export const TRIGGER: Schema = fields({
+  enabled: bool('true switches the trigger on: the user, owner and local configs each override the ones before them; a project config may only switch it off.'),
+  trigger: { enum: [...TRIGGER_KINDS], description: 'The event kind that fires this trigger.' },
+  at: ruled(SCHEDULE_AT_RULE, pattern(SCHEDULE_AT, `Schedule time (${SCHEDULE_AT_RULE}), in timezone.`)),
+  count: whole(COUNT, 'For a merges trigger: how many merges to the default branch since the watcher last fired it fire it, bots\' merges left out.'),
+  filter: fields(Object.fromEntries(FILTER_KEYS.map((key) => [key, ruled(`must be a list of 1 to ${MAX_FILTER} different names, each 1 to 255 characters without a control or format character (but a zero-width joiner inside it) or a space at either end`, {
+    type: 'array', minItems: 1, maxItems: MAX_FILTER, uniqueItems: true, items: { type: 'string', pattern: FILTER_NAME.source },
+    description: `Names that narrow the events of ${TRIGGER_KINDS.filter((kind) => TRIGGER_EVENTS[kind].filter.some((f) => f.key === key)).join(', ')} (the event catalog).`,
+  })])), 'Event filters: only the fields the event declares in the event catalog.'),
+  flow: ruled('must be a flow id, as builtin/build', pattern(TEMPLATE_ID, 'The id of the flow to run, as builtin/build.')),
+  step: ruled('must be a step id', pattern(STEP_ID, 'Optional step id to start at.')),
+  activeHours: ruled(HOURS_RULE, pattern(HOURS, 'Time window as HH:MM-HH:MM, in timezone.')),
+  timezone: inCode('the runtime says which zones it knows', { type: 'string', description: 'IANA time zone of at and activeHours, as Europe/Berlin; without it the watcher machine\'s local time.' }),
+  maxRunsPerWindow: { ...fields({
+    runs: whole(RANGE.runs, 'Maximum runs allowed in the window.'),
+    minutes: whole(RANGE.minutes, 'Rolling window length in minutes.'),
+  }, 'Rate limit for how many runs this trigger may start within a rolling window.'), required: ['runs', 'minutes'] },
+  models: inCode('candidateErrors holds each candidate to its agent, as models.build', {
+    type: 'array',
+    minItems: 1,
+    description: 'The candidates its runs\' build steps run on, as a model override: each { agent, model, effort }, as models.build takes them.',
+    items: { type: 'object', required: ['agent', 'model'], properties: { agent: { type: 'string' }, model: { type: 'string' }, effort: { type: 'string' } }, additionalProperties: false },
+  }),
+  precheck: ruled(`must be a program on PATH and its arguments, as ["<program>", "<argument>", ...], at most ${MAX_FILTER} strings`, {
+    type: 'array', minItems: 1, maxItems: MAX_FILTER, prefixItems: [{ type: 'string', pattern: PROGRAM.source }], items: { type: 'string', pattern: ARGUMENT.source },
+    description: 'User config only: a program on PATH and its arguments the watcher runs in the repository\'s clone before a run starts. Exit 0 starts the run, exit 1 skips it, any other end starts it.',
+  }),
+}, 'Definition of one declarative flow trigger.');
+export const TRIGGERS_SCHEMA = keyed(TRIGGER_NAME, TRIGGER, 'Named declarative flow triggers, the default trigger build on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch, and the project config only narrows and switches off.');

@@ -3,18 +3,18 @@ import { mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { freshness, standing } from '../src/verdict.mts';
+import { type Freshness, freshness, standing } from '../src/verdict.mts';
 import { initRepo } from '../../shared/test/git-repo.mts';
 
-const lines = (n, tag = '') => Array.from({ length: n }, (_, i) => `line ${i + 1}${tag}`).join('\n') + '\n';
+const lines = (n: number, tag = '') => Array.from({ length: n }, (_, i) => `line ${i + 1}${tag}`).join('\n') + '\n';
 
 // A repository whose pull request branch pr changes a.txt (40 lines, 20 of them changed) and b.txt (one line) off main, and the verdict
 // fields of a review of its head: the reviewed tree and the merge base.
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), 'verdict-'));
   const git = initRepo(dir);
-  const out = (...a) => git(...a).toString().trim();
-  const write = (file, text) => writeFileSync(join(dir, file), text);
+  const out = (...a: string[]) => git(...a).toString().trim();
+  const write = (file: string, text: string) => writeFileSync(join(dir, file), text);
   write('a.txt', lines(40));
   write('b.txt', lines(40));
   git('add', '-A');
@@ -25,13 +25,15 @@ function fixture() {
   git('commit', '-qam', 'pr');
   const reviewed = { treeSha: out('rev-parse', 'HEAD^{tree}'), baseSha: out('merge-base', 'HEAD', 'main') };
   const head = () => ({ headSha: out('rev-parse', 'HEAD'), baseSha: out('merge-base', 'HEAD', 'main') });
-  const run = (...a) => git(...a).toString();
-  const check = (sensitive = () => []) => freshness(run, reviewed, head(), { recheckShare: 0.25, sensitive });
+  const run = (...a: string[]) => git(...a).toString();
+  const check = (sensitive: (files: string[]) => string[] = () => []) => freshness(run, reviewed, head(), { recheckShare: 0.25, sensitive });
   return { dir, git, write, check };
 }
 
+const reasonOf = (found: Freshness) => ('reason' in found ? found.reason : '');
+
 // Commits on main what edit writes, then merges main into pr; a conflict is resolved by resolve's writes.
-function mergeMain({ git, write }, edit, resolve) {
+function mergeMain({ git }: Pick<ReturnType<typeof fixture>, 'git'>, edit: () => void, resolve: () => void = () => assert.fail('a conflict')) {
   git('checkout', '-q', 'main');
   edit();
   git('commit', '-qam', 'main');
@@ -42,7 +44,7 @@ function mergeMain({ git, write }, edit, resolve) {
   }
 }
 
-test('verdict: freshness carry: a head that only merged the default branch without conflict keeps the verdict', () => {
+void test('verdict: freshness carry: a head that only merged the default branch without conflict keeps the verdict', () => {
   const f = fixture();
   assert.deepEqual(f.check(), { result: 'carry' });
   // An unrelated file and a line of b.txt far from the pull request's own change.
@@ -50,7 +52,7 @@ test('verdict: freshness carry: a head that only merged the default branch witho
   assert.deepEqual(f.check(), { result: 'carry' });
 });
 
-test('verdict: freshness recheck: a new commit or a conflict edit asks for a recheck of the moved files', () => {
+void test('verdict: freshness recheck: a new commit or a conflict edit asks for a recheck of the moved files', () => {
   const f = fixture();
   f.write('b.txt', lines(40).replace('line 30\n', 'line 30 pr again\n'));
   f.git('commit', '-qam', 'more');
@@ -67,10 +69,10 @@ test('verdict: freshness recheck: a new commit or a conflict edit asks for a rec
   a.write('.gitattributes', 'b.txt merge=union\n');
   a.git('add', '.gitattributes');
   a.git('commit', '-qm', 'attributes');
-  const out = (...x) => a.git(...x).toString().trim();
+  const out = (...x: string[]) => a.git(...x).toString().trim();
   const attributed = { treeSha: out('rev-parse', 'HEAD^{tree}'), baseSha: out('merge-base', 'HEAD', 'main') };
   mergeMain(a, () => a.write('b.txt', lines(40).replace('line 30\n', 'line 30 main\n')));
-  assert.notEqual(freshness((...x) => a.git(...x).toString(), attributed, { headSha: out('rev-parse', 'HEAD'), baseSha: out('merge-base', 'HEAD', 'main') }, { recheckShare: 0.25, sensitive: () => [] }).result, 'carry');
+  assert.notEqual(freshness((...x: string[]) => a.git(...x).toString(), attributed, { headSha: out('rev-parse', 'HEAD'), baseSha: out('merge-base', 'HEAD', 'main') }, { recheckShare: 0.25, sensitive: () => [] }).result, 'carry');
 
   // The same added line, moved to another place with the same context lines: no carry.
   const r = fixture();
@@ -84,7 +86,7 @@ test('verdict: freshness recheck: a new commit or a conflict edit asks for a rec
   const reviewed = { treeSha: r.git('rev-parse', 'HEAD^{tree}').toString().trim(), baseSha: r.git('rev-parse', 'HEAD~1').toString().trim() };
   r.write('c.py', block + checked);
   r.git('commit', '-qam', 'guard second');
-  const run = (...a) => r.git(...a).toString();
+  const run = (...a: string[]) => r.git(...a).toString();
   const moved = freshness(run, reviewed, { headSha: r.git('rev-parse', 'HEAD').toString().trim(), baseSha: reviewed.baseSha }, { recheckShare: 1, sensitive: () => [] });
   assert.notEqual(moved.result, 'carry');
 
@@ -94,7 +96,7 @@ test('verdict: freshness recheck: a new commit or a conflict edit asks for a rec
   assert.deepEqual(g.check(), { result: 'recheck', files: ['b.txt'] });
 });
 
-test('verdict: freshness review: a delta over the share, on a sensitive path, or from an unreadable tree asks for a review', () => {
+void test('verdict: freshness review: a delta over the share, on a sensitive path, or from an unreadable tree asks for a review', () => {
   const f = fixture();
   // 30 of a.txt's lines change again: more than a quarter of the pull request's changed lines.
   f.write('a.txt', lines(30, ' again') + lines(40).split('\n').slice(30).join('\n'));
@@ -106,7 +108,7 @@ test('verdict: freshness review: a delta over the share, on a sensitive path, or
   g.git('commit', '-qam', 'more');
   const sensitive = g.check((files) => files.filter((file) => file === 'b.txt'));
   assert.equal(sensitive.result, 'review');
-  assert.match(sensitive.reason, /b\.txt/);
+  assert.match(reasonOf(sensitive), /b\.txt/);
 
   // A link added by a new commit: no text diff to recheck.
   const l = fixture();
@@ -115,40 +117,40 @@ test('verdict: freshness review: a delta over the share, on a sensitive path, or
   l.git('commit', '-qm', 'link');
   const linked = l.check();
   assert.equal(linked.result, 'review');
-  assert.match(linked.reason, /a link/);
+  assert.match(reasonOf(linked), /a link/);
 
   // main deletes b.txt, which the pull request changed; the head keeps the pull request's b.txt, as the merge writes it.
   const d = fixture();
   mergeMain(d, () => d.git('rm', '-q', 'b.txt'), () => d.git('add', 'b.txt'));
-  assert.match(d.check().reason, /conflicted files b\.txt/);
+  assert.match(reasonOf(d.check()), /conflicted files b\.txt/);
 
   const h = fixture();
-  const run = (...a) => h.git(...a).toString();
+  const run = (...a: string[]) => h.git(...a).toString();
   const gone = freshness(run, { treeSha: '0123456789abcdef0123456789abcdef01234567', baseSha: '0123456789abcdef0123456789abcdef01234567' }, { headSha: h.git('rev-parse', 'HEAD').toString().trim(), baseSha: h.git('rev-parse', 'main').toString().trim() }, { recheckShare: 0.25, sensitive: () => [] });
   assert.equal(gone.result, 'review');
 });
 
-test('verdict: freshness: lockfile lines stay out of the share, so a new code change over it asks for a review', () => {
+void test('verdict: freshness: lockfile lines stay out of the share, so a new code change over it asks for a review', () => {
   const f = fixture();
   f.write('pnpm-lock.yaml', lines(400));
   f.git('add', 'pnpm-lock.yaml');
   f.git('commit', '-qm', 'lockfile');
-  const out = (...a) => f.git(...a).toString().trim();
+  const out = (...a: string[]) => f.git(...a).toString().trim();
   const reviewed = { treeSha: out('rev-parse', 'HEAD^{tree}'), baseSha: out('merge-base', 'HEAD', 'main') };
   // 20 new lines: under 0.25 of the 462 changed lines (a.txt 40, b.txt 2), over 0.25 of the 62 outside the lockfile.
   f.write('c.txt', lines(20));
   f.git('add', 'c.txt');
   f.git('commit', '-qm', 'code');
-  const result = freshness((...a) => f.git(...a).toString(), reviewed, { headSha: out('rev-parse', 'HEAD'), baseSha: reviewed.baseSha }, { recheckShare: 0.25, sensitive: () => [] });
+  const result = freshness((...a: string[]) => f.git(...a).toString(), reviewed, { headSha: out('rev-parse', 'HEAD'), baseSha: reviewed.baseSha }, { recheckShare: 0.25, sensitive: () => [] });
   assert.equal(result.result, 'review');
-  assert.match(result.reason, /20 of the 62 changed lines/);
+  assert.match(reasonOf(result), /20 of the 62 changed lines/);
 });
 
-test('verdict: standing: a pass holds on its tree, carried or rechecked; a carried fail keeps its findings', () => {
-  const [t1, t2, head] = ['1', '2', '3'].map((c) => c.repeat(40));
-  const v = (reviewer, verdict, treeSha, at, headSha = 'c'.repeat(40)) => ({ reviewer, verdict, treeSha, baseSha: 'b'.repeat(40), headSha, recordedAt: `2026-12-01T1${at}:00:00.000Z` });
+void test('verdict: standing: a pass holds on its tree, carried or rechecked; a carried fail keeps its findings', () => {
+  const t1 = '1'.repeat(40), t2 = '2'.repeat(40), head = '3'.repeat(40);
+  const v = (reviewer: string, verdict: 'pass' | 'fail' | 'void', treeSha: string, at: number, headSha = 'c'.repeat(40)) => ({ reviewer, verdict, treeSha, baseSha: 'b'.repeat(40), headSha, recordedAt: `2026-12-01T1${at}:00:00.000Z` });
   // t1 carries to the head, t2 asks for a recheck of x.ts.
-  const fresh = ({ treeSha }) => (treeSha === t1 ? { result: 'carry' } : { result: 'recheck', files: ['x.ts'] });
+  const fresh = ({ treeSha }: { treeSha: string }): Freshness => (treeSha === t1 ? { result: 'carry' } : { result: 'recheck', files: ['x.ts'] });
   const at = { treeSha: head, baseSha: 'b'.repeat(40) };
   assert.deepEqual(standing([v('a', 'pass', head, 1)], at, 1, fresh), { valid: true });
   assert.deepEqual(standing([v('a', 'pass', t1, 1)], at, 1, fresh), { valid: true });

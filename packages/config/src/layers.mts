@@ -1,47 +1,51 @@
 // The layers of a load: the defaults, the user config with its sections and the project config, each read and checked.
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PRIORITY } from '@cedarloom/shared/order';
 import { sameRepo } from '@cedarloom/shared/repository';
+import { formErrors } from './check.mts';
 import { named, readJson, userFile } from './files.mts';
 import type { PointLayer } from './flow.mts';
+import { checkedForms } from './forms.mts';
 import { originOnce } from './origin.mts';
-import { NOT_PROJECT, OWNER_KEYS, PROJECT_KEYS, REPO_KEYS, USER_KEYS, USER_ONLY } from './setting-keys.mts';
-import { accountErrors } from './settings-accounts.mts';
+import { NOT_PROJECT, OWNER_KEYS, PROJECT_KEYS, REPO_KEYS, REPO_SETTINGS, USER_KEYS, USER_ONLY } from './setting-keys.mts';
 import { actionErrors, actionsErrors, askErrors, rowOrderErrors } from './settings-actions.mts';
 import { alertErrors, notifyErrors } from './settings-alerts.mts';
-import { flowErrors, gateErrors } from './settings-flow.mts';
-import { dispatchErrors, featureErrors, labelErrors } from './settings-guard.mts';
-import { daysErrors, mergeErrors, reviewBotErrors, threadErrors } from './settings-merge.mts';
+import { flowErrors } from './settings-flow.mts';
+import { featureErrors, labelErrors } from './settings-guard.mts';
+import { ownerPathErrors } from './settings-merge.mts';
 import { type Lists, modelServerErrors, refuseUnlisted } from './settings-models.mts';
-import { benchErrors, monitorErrors } from './settings-monitor.mts';
-import { extensionsErrors, providerErrors } from './settings-providers.mts';
+import { benchErrors } from './settings-monitor.mts';
+import { extensionsErrors, issueMapErrors } from './settings-providers.mts';
 import { agentsErrors, gradeErrors, type Grades, modelErrors } from './settings-roles.mts';
 import { rulesErrors } from './settings-rules.mts';
-import { engineErrors, pluginAgentErrors, sessionErrors } from './settings-session.mts';
-import { hourErrors, limitErrors, limitSettingErrors, LOGIN, repoKeyErrors, watchErrors } from './settings-watch.mts';
-import { entries, type Env, type Found, isObject, type Layer, oneOf, Refused, shown, unknownKeys } from './values.mts';
+import { sandboxErrors } from './settings-session.mts';
+import { LOGIN, mergeHoursErrors, repoKeyErrors, watchErrors } from './settings-watch.mts';
+import { entries, type Env, type Found, isObject, type Layer, Refused, shown, unknownKeys } from './values.mts';
 
 export const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
+
+// The errors of the keys of section against their forms, where a form is checked (forms.mts).
+const formsErrors = (section: Record<string, unknown>, prefix: string, keys: string[], ignored?: string[]): string[] => keys.flatMap((key) => {
+  const form = section[key] === undefined ? undefined : checkedForms()[key];
+  return form ? formErrors(key, form, section[key], `${prefix}${key}`, { ignored }) : [];
+});
 
 // The errors of the repo settings in section, their key paths after prefix. In the project config a user-only key is refused;
 // ignored takes its unknown keys (unknownKeys).
 function settingErrors(section: Record<string, unknown>, prefix: string, layer: Layer, ignored?: string[]): string[] {
   const refused = layer === 'project' ? NOT_PROJECT.filter((key) => section[key] !== undefined) : [];
+  const unfit = formsErrors(section, prefix, layer === 'project' ? PROJECT_KEYS : REPO_SETTINGS, ignored);
   return [
     ...featureErrors(section, prefix, layer, ignored),
-    ...mergeErrors(section, prefix, layer, ignored),
-    ...dispatchErrors(section['dispatchWorkflows'], prefix),
-    ...reviewBotErrors(section['reviewBots'], prefix, ignored),
+    ...ownerPathErrors(section, layer),
     ...(section['flow'] === undefined ? [] : flowErrors(section['flow'], `${prefix}flow`, layer as PointLayer, ignored)),
-    ...providerErrors(section['providers'], prefix, ignored),
-    ...threadErrors(section, prefix),
-    ...alertErrors(section['alerts'], prefix, layer, ignored),
-    ...gateErrors(section['gate'], prefix, ignored),
-    ...labelErrors(section['labels'], prefix, layer, ignored),
-    ...benchErrors(section, prefix, layer, ignored),
-    ...daysErrors(section['daysKept'], prefix),
+    ...issueMapErrors(section['providers'], prefix),
+    ...alertErrors(section['alerts'], layer),
+    ...(layer === 'project' ? [] : labelErrors(section['labels'], prefix)),
+    ...benchErrors(section, prefix, layer),
     ...refused.map((key) => `${key}: ${USER_ONLY.includes(key) ? 'user-only, set it in the user config' : 'set it in the user or local config'}`),
+    // Last, so a key the layer may not set is named as such before what its value lacks.
+    ...unfit,
   ];
 }
 
@@ -55,15 +59,11 @@ function userErrors(doc: unknown): string[] {
     ...(doc['grades'] === undefined ? [] : gradeErrors(doc['grades'], 'grades')),
     ...(doc['agents'] === undefined ? [] : agentsErrors(doc['agents'], 'agents')),
     ...settingErrors(doc, '', 'user'),
+    ...formsErrors(doc, '', USER_KEYS.filter((key) => !REPO_SETTINGS.includes(key))),
     ...(doc['rules'] === undefined ? [] : rulesErrors(doc['rules'])),
-    ...monitorErrors(doc),
-    ...pluginAgentErrors(doc),
-    ...accountErrors(doc),
-    ...limitSettingErrors(doc),
-    ...sessionErrors(doc),
+    ...mergeHoursErrors(doc['mergeHours']),
+    ...sandboxErrors(doc),
     ...actionErrors(doc),
-    ...hourErrors(doc),
-    ...engineErrors(doc),
     ...modelServerErrors(doc['modelServers']),
     ...notifyErrors(doc['notify']),
     ...watchErrors(doc),
@@ -98,9 +98,7 @@ function ownerKeyErrors(owners: unknown, value: (entry: unknown, at: string) => 
 function projectErrors(doc: Record<string, unknown>, ignored: string[]): string[] {
   for (const [k] of entries(doc)) if (!PROJECT_KEYS.includes(k) && !USER_KEYS.includes(k)) ignored.push(shown(k));
   const userOnly = USER_KEYS.filter((k) => doc[k] !== undefined && !PROJECT_KEYS.includes(k) && !NOT_PROJECT.includes(k)).map((k) => `${k}: user config only, set it there`);
-  const limits = doc['limits'] === undefined ? [] : unknownKeys(doc['limits'], 'limits', ['maxWorkers', 'maxOpenPullRequests'], ignored);
-  if (!limits.length && isObject(doc['limits'])) limits.push(...limitErrors(doc['limits'], 'limits'));
-  return [...userOnly, ...oneOf(doc['priority'], PRIORITY, 'priority'), ...askErrors(doc['needsHuman'], 'needsHuman'), ...actionsErrors(doc['actions'], 'actions', true), ...extensionsErrors(doc['extensions']), ...limits, ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
+  return [...userOnly, ...askErrors(doc['needsHuman'], 'needsHuman'), ...actionsErrors(doc['actions'], 'actions', true), ...extensionsErrors(doc['extensions']), ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
 }
 
 // The parsed project config and its ignored keys, or undefined when it does not exist; every refusal is marked as the project config's.

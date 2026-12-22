@@ -220,14 +220,14 @@ const bareLaunch = (text) => text.replace(/[\\`]\r?\n/g, ' ').split('\n').some((
 export const bareLaunches = (files) =>
   files.filter((file) => bareLaunch(readFileSync(file, 'utf8'))).map((file) => `${file}: starts claude with --bare, which runs no hooks`);
 
-// A model and effort come from the model map: a literal value outside the defaults file, the resolver, the schema enum, the host
+// A model and effort come from the model map: a literal value outside the defaults file, the resolver, the schema, the host
 // agent files agent-files.mjs writes with their role's defaults, tests and evals is refused. Rules about a model's behavior stay prose.
 const FAMILY = '(?:haiku|sonnet|opus|fable)';
 // An alias, or a full id with the version after or before the family (claude-<family>-<version>).
 const MODEL = String.raw`(?:claude-(?:\d+-)*${FAMILY}(?:-[\w-]+)?|${FAMILY})`;
 // `--model opus`, `model: opus`, `"model": "opus"`, model `opus`, and a model name next to an effort level (`opus` at `high`).
 const LITERAL_MODEL = new RegExp(String.raw`\bmodel[\s'"*:=]+${MODEL}\b|\bmodel\s+\x60${MODEL}\b|\b${MODEL}\b[\s'"\x60*]*(?:at\s+|,\s*)?[\s'"\x60*]*\b(?:low|medium|high|xhigh|max)\b`, 'gi');
-const MAP_FILES = /(?:^|\/)(?:packages\/config\/src\/(?:models\.json|config\.mts|cedarloom\.schema\.json)|CHANGELOG\.md)$|^plugins\/[^/]+\/(?:claude-code\/|opencode\/)?agents\/[^/]+\.md$|(?:^|\/)(?:test|evals)\//;
+const MAP_FILES = /(?:^|\/)(?:packages\/config\/(?:schema\/roles\.json|src\/(?:models\.json|config\.mts|cedarloom\.schema\.json))|CHANGELOG\.md)$|^plugins\/[^/]+\/(?:claude-code\/|opencode\/)?agents\/[^/]+\.md$|(?:^|\/)(?:test|evals)\//;
 
 export const literalModels = (files) =>
   files.filter((file) => !MAP_FILES.test(relative(root, file).split(sep).join('/'))).flatMap((file) => {

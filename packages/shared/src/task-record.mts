@@ -33,13 +33,15 @@ export type RoundGate = { wouldStart: number; wouldSkip: number };
 // of the watcher that started it; tracker: the outside tracker whose issue the job built, where repo is the build repository; roundGate: a second or later follow-up's round gate shadow counts, roundGate); closed: its pull request merged or closed, with what GitHub holds of it (mergeCommit: the commit a merge
 // made; a line before it has none; bots: a merged one's review bot threads, botThreads); reverted: a default-branch commit, at its time,
 // reverts the merge commit of a merged task; fixed-after: a later default-branch commit, at its time, changes a file the merge of a
-// merged task changed (fixesAfter).
+// merged task changed (fixesAfter); dequeued: the held issue left the queue before the watcher built it, at that time: closed, where closedBy
+// is the pull request that closed it, no pr of the task's own, or stopped, open and no longer ready (packages/watcher/src/dequeue.mts).
 export type Event = { at: string; repo: string; issue: number | null; pr: number | null } & (
   | { event: 'queued' | 'claimed' }
   | { event: 'ended'; job: string; kind: Kind | Lead; start: string; exitAt: string | null; active: number; waits: Record<WaitCause, number>; ownerWaits: Interval[]; outcome: Exclude<Outcome, 'merged'> | null; sessionProvider: string; agent: string | null; model: string | null; effort: string | null; tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null; first?: string; overridden?: true; waitedOut?: true; modelMismatch?: true; maxGap?: number; reason?: Reason; version?: string; roundGate?: RoundGate; tracker?: string }
   | { event: 'closed'; state: 'merged' | 'closed'; pushed: string; opened: string; ci: Ci[]; reviews: Review[]; questions: number; owner: Span[]; mergeCommit?: string | null; bots?: BotThread[] }
   | { event: 'reverted'; merge: string; commit: string }
   | { event: 'fixed-after'; merge: string; commit: string }
+  | { event: 'dequeued'; state: 'closed' | 'stopped'; closedBy: number | null }
 );
 export type Job = { job: string; kind: Kind; start: string; end: string; outcome: Outcome | null; sessionProvider: string | null; agent: string | null; model: string | null; effort: string | null; version: string | null; tokens: Tokens[] | null; calls: Calls | null; reason: Reason | null; waits: Record<WaitCause, number> | null; ownerWaits: Interval[]; roundGate: RoundGate | null };
 // reverted: when a commit reverted the merge, within REVERT_DAYS of it; fixedAfter: when a later commit changed one of its files, within
@@ -50,5 +52,8 @@ export type Task = {
   counts: { ciRed: number; ciGreen: number; findings: Findings; followUps: number; conflicts: number; questions: number };
   jobs: Job[];
 };
+// Whether a task ended in the queue: its issue closed or stopped being ready before a worker of the watcher took it. It has no score, and
+// no measure of the workers counts it.
+export const endedInQueue = (t: { outcome: string | null; phases: { push: Span | null }; jobs: readonly unknown[] }) => t.outcome !== null && t.jobs.length === 0 && t.phases.push === null;
 
 // All times as toISOString writes them, so they order as text.

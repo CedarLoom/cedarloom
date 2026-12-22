@@ -153,9 +153,14 @@
             }
           ]
         },
-        "off": {
-          "type": "boolean",
-          "enum": [false]
+        "paths": {
+          "title": "array of paths",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^(?!/)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!.*//)[^*?\\\\]+$"
+          }
         },
         "containerStep": {
           "title": "{ container }",
@@ -174,14 +179,9 @@
             }
           }
         },
-        "paths": {
-          "title": "array of paths",
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1,
-            "pattern": "^(?!/)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!.*//)[^*?\\\\]+$"
-          }
+        "off": {
+          "type": "boolean",
+          "enum": [false]
         }
       },
       "properties": {
@@ -646,6 +646,18 @@
             }
           ]
         },
+        "resumeOnReply": {
+          "type": "boolean",
+          "default": true,
+          "description": "true lets your reply to a worker's question on a pull request lift cl:needs-human and start the follow-up worker with your answer. false leaves a worker's question on a cl:needs-human pull request for you to take up by hand. false in any config layer wins. Set false where you answer workers' questions by hand.",
+          "examples": [false]
+        },
+        "stacks": {
+          "type": "boolean",
+          "default": true,
+          "description": "false keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch. false in any config layer wins. Set false in a repository whose pull requests you review one at a time, or whose host has no stacked pull requests.",
+          "examples": [false]
+        },
         "scoring": {
           "type": "object",
           "additionalProperties": false,
@@ -688,31 +700,6 @@
           "examples": [
             {
               "minutes": 90
-            }
-          ]
-        },
-        "alerts": {
-          "type": "object",
-          "description": "The watcher's security alerts here: whether it reads them, and whether it starts a fix flow run for a fixable one.",
-          "additionalProperties": false,
-          "patternProperties": {
-            "^//": {}
-          },
-          "properties": {
-            "enabled": {
-              "$ref": "#/$defs/project/$defs/off",
-              "default": true,
-              "description": "false keeps the watcher from reading this repository's Dependabot, code scanning and secret scanning alerts, so it starts no fix flow run and opens or reopens no alert issue for them. Set false where you handle the alerts yourself."
-            },
-            "fix": {
-              "$ref": "#/$defs/project/$defs/off",
-              "default": false,
-              "description": "false keeps the watcher from starting a fix flow run for a fixable alert here, which spends usage: it opens an owner issue for it instead, as for the other alerts."
-            }
-          },
-          "examples": [
-            {
-              "fix": false
             }
           ]
         },
@@ -1516,22 +1503,63 @@
             }
           ]
         },
-        "resumeOnReply": {
-          "type": "boolean",
-          "default": true,
-          "description": "true lets your reply to a worker's question on a pull request lift cl:needs-human and start the follow-up worker with your answer. false leaves a worker's question on a cl:needs-human pull request for you to take up by hand. false in any config layer wins. Set false where you answer workers' questions by hand.",
-          "examples": [false]
-        },
-        "stacks": {
-          "type": "boolean",
-          "default": true,
-          "description": "false keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch. false in any config layer wins. Set false in a repository whose pull requests you review one at a time, or whose host has no stacked pull requests.",
-          "examples": [false]
+        "alerts": {
+          "type": "object",
+          "description": "The watcher's security alerts here: whether it reads them, and whether it starts a fix flow run for a fixable one.",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^//": {}
+          },
+          "properties": {
+            "enabled": {
+              "$ref": "#/$defs/project/$defs/off",
+              "default": true,
+              "description": "false keeps the watcher from reading this repository's Dependabot, code scanning and secret scanning alerts, so it starts no fix flow run and opens or reopens no alert issue for them. Set false where you handle the alerts yourself."
+            },
+            "fix": {
+              "$ref": "#/$defs/project/$defs/off",
+              "default": false,
+              "description": "false keeps the watcher from starting a fix flow run for a fixable alert here, which spends usage: it opens an owner issue for it instead, as for the other alerts."
+            }
+          },
+          "examples": [
+            {
+              "fix": false
+            }
+          ]
         },
         "priority": {
           "enum": ["high", "normal", "low"],
           "description": "The repository priority in the watcher's start order, which may only lower what the watch entry of your user config gives: a higher value than that entry's counts as the entry's. Set low for a repository whose work may wait behind your other repositories.",
           "examples": ["low"]
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^//": {}
+          },
+          "properties": {
+            "maxWorkers": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64,
+              "description": "The most workers the watcher runs at once in this repository. A value here counts only where it is below what your user config gives: the repository's watch entry, else its priority (high 4, normal 2, low 1)."
+            },
+            "maxOpenPullRequests": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "description": "No new ready issue starts here while this many pull requests its workers opened are open without cl:needs-human, its workers without a pull request yet counted. A value here counts only where it is below what your user config gives: the repository's watch entry, else its priority (high 4, normal 2, low 1)."
+            }
+          },
+          "description": "The watcher's limits for this repository. A red default branch's fix, a security alert fix and a follow-up on an open pull request skip maxOpenPullRequests but take a worker. Lower them for a repository whose pull requests conflict often.",
+          "examples": [
+            {
+              "maxWorkers": 1,
+              "maxOpenPullRequests": 1
+            }
+          ]
         },
         "needsHuman": {
           "enum": ["always", "elevated", "critical"],
@@ -1888,34 +1916,6 @@
                   }
                 ]
               }
-            }
-          ]
-        },
-        "limits": {
-          "type": "object",
-          "additionalProperties": false,
-          "patternProperties": {
-            "^//": {}
-          },
-          "properties": {
-            "maxWorkers": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 64,
-              "description": "The most workers the watcher runs at once in this repository. A value here counts only where it is below what your user config gives: the repository's watch entry, else its priority (high 4, normal 2, low 1)."
-            },
-            "maxOpenPullRequests": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 1000,
-              "description": "No new ready issue starts here while this many pull requests its workers opened are open without cl:needs-human, its workers without a pull request yet counted. A value here counts only where it is below what your user config gives: the repository's watch entry, else its priority (high 4, normal 2, low 1)."
-            }
-          },
-          "description": "The watcher's limits for this repository. A red default branch's fix, a security alert fix and a follow-up on an open pull request skip maxOpenPullRequests but take a worker. Lower them for a repository whose pull requests conflict often.",
-          "examples": [
-            {
-              "maxWorkers": 1,
-              "maxOpenPullRequests": 1
             }
           ]
         },
@@ -5239,440 +5239,6 @@
                   "default": 0.25,
                   "description": "The most of a pull request's changed lines, lockfiles left out, a new head may move and still get a recheck of the moved files in place of a full review."
                 },
-                "default": {
-                  "enum": ["builtin/build", "builtin/plain", "builtin/shape"],
-                  "description": "The flow template a run follows when no rule picks another; the user and local configs set it.",
-                  "default": "builtin/plain"
-                },
-                "batch": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "patternProperties": {
-                    "^//": {}
-                  },
-                  "properties": {
-                    "enabled": {
-                      "type": "boolean",
-                      "default": false,
-                      "description": "true: the watcher builds related ready issues as one flow run and one pull request that closes each; a critical issue keeps its own run. Issues group by a cl:batch:<name> label or milestone first, else by the area their text names."
-                    },
-                    "flow": {
-                      "oneOf": [
-                        {
-                          "type": "string",
-                          "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
-                          "description": "The flow template or chain id every batch follows, as builtin/build."
-                        },
-                        {
-                          "type": "object",
-                          "additionalProperties": false,
-                          "patternProperties": {
-                            "^//": {}
-                          },
-                          "properties": {
-                            "routine": {
-                              "type": "string",
-                              "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
-                              "description": "The flow template or chain id a batch of routine issues follows."
-                            },
-                            "elevated": {
-                              "type": "string",
-                              "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
-                              "description": "The flow template or chain id a batch of elevated issues follows."
-                            }
-                          },
-                          "description": "A flow id per class of the batch, its highest; a critical issue never batches."
-                        }
-                      ],
-                      "default": {
-                        "routine": "builtin/plain",
-                        "elevated": "builtin/plain"
-                      },
-                      "description": "The flow template or chain id a batch follows, one for every class or one per class (routine, elevated); a class that names none follows flow.default."
-                    },
-                    "issues": {
-                      "type": "integer",
-                      "minimum": 2,
-                      "maximum": 20,
-                      "default": 5,
-                      "description": "The most issues in one batch."
-                    },
-                    "softFiles": {
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 1000,
-                      "default": 80,
-                      "description": "The files the issues of a batch name together before it takes no more issues."
-                    },
-                    "hardFiles": {
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 1000,
-                      "default": 100,
-                      "description": "The most files a batch may change: a run past it opens no pull request and gives its issues back."
-                    }
-                  },
-                  "description": "Batches of related ready issues; the user, owner and local configs set it."
-                },
-                "select": {
-                  "type": "array",
-                  "maxItems": 50,
-                  "items": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "patternProperties": {
-                      "^//": {}
-                    },
-                    "required": ["when", "template"],
-                    "properties": {
-                      "when": {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "patternProperties": {
-                          "^//": {}
-                        },
-                        "properties": {
-                          "risk": {
-                            "type": "array",
-                            "minItems": 1,
-                            "maxItems": 50,
-                            "uniqueItems": true,
-                            "items": {
-                              "enum": ["routine", "elevated", "critical"]
-                            },
-                            "description": "The risk classes the rule picks for."
-                          },
-                          "repo": {
-                            "type": "array",
-                            "minItems": 1,
-                            "maxItems": 50,
-                            "uniqueItems": true,
-                            "items": {
-                              "type": "string",
-                              "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$"
-                            },
-                            "description": "The repositories the rule picks for, as owner/repo, or org/project/repo for Azure DevOps."
-                          },
-                          "paths": {
-                            "type": "array",
-                            "minItems": 1,
-                            "maxItems": 50,
-                            "uniqueItems": true,
-                            "items": {
-                              "type": "string",
-                              "pattern": "^(?!\\/)[^\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,200}$"
-                            },
-                            "description": "Path globs from the repository root: the rule picks for a change to a path one matches."
-                          },
-                          "labels": {
-                            "type": "array",
-                            "minItems": 1,
-                            "maxItems": 50,
-                            "uniqueItems": true,
-                            "items": {
-                              "type": "string",
-                              "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,100}$"
-                            },
-                            "description": "Labels: the rule picks for an issue or pull request with one of them, compared in lowercase."
-                          }
-                        },
-                        "description": "What a run must match, each list by any of its values; none matches every run."
-                      },
-                      "template": {
-                        "type": "string",
-                        "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
-                        "description": "The flow template the run follows."
-                      },
-                      "step": {
-                        "type": "string",
-                        "pattern": "^[a-z][a-z0-9-]{0,63}$",
-                        "description": "The step of the template the run starts at; not in the project config."
-                      }
-                    }
-                  },
-                  "description": "Rules that pick the flow template a run follows, the first that matches winning, each layer's before the ones of the layers before it; a project rule may pick only a template that runs the same or tighter gates and no more follow-ups than the owner's pick, and names no step."
-                },
-                "triggers": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "patternProperties": {
-                    "^//": {},
-                    "^[a-z][a-z0-9-]{0,62}[a-z0-9]$": {
-                      "type": "object",
-                      "description": "Definition of one declarative flow trigger.",
-                      "additionalProperties": false,
-                      "patternProperties": {
-                        "^//": {}
-                      },
-                      "properties": {
-                        "enabled": {
-                          "type": "boolean",
-                          "description": "true switches the trigger on: the user, owner and local configs each override the ones before them; a project config may only switch it off."
-                        },
-                        "trigger": {
-                          "enum": [
-                            "issue.opened",
-                            "issue.labeled",
-                            "issue.unlabeled",
-                            "issue.assigned",
-                            "issue.commented",
-                            "issue.closed",
-                            "issue.reopened",
-                            "issue.status-changed",
-                            "issue.matched",
-                            "pr.opened",
-                            "pr.ready",
-                            "pr.review-requested",
-                            "pr.reviewed",
-                            "pr.checks-failed",
-                            "pr.checks-passed",
-                            "pr.conflicted",
-                            "pr.merged",
-                            "pr.closed",
-                            "release.published",
-                            "workflow.completed",
-                            "branch.pushed",
-                            "run.ended",
-                            "merges",
-                            "schedule"
-                          ],
-                          "description": "The event kind that fires this trigger."
-                        },
-                        "at": {
-                          "type": "string",
-                          "pattern": "^(?:every (?:[1-46]|8|12|24)h|(?:daily|weekdays|(?:2w )?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th) (?:[01]\\d|2[0-3]):[0-5]\\d)$",
-                          "description": "Schedule time (must be every N hours from midnight as \"every 4h\" (1, 2, 3, 4, 6, 8, 12 or 24), every day as \"daily 04:00\", Monday to Friday as \"weekdays 09:00\", a weekday as \"Mon 04:00\", every 2 weeks as \"2w Tue 04:00\", or a day of the month from 1st to 28th as \"1st 04:00\", time 00:00 to 23:59), in timezone."
-                        },
-                        "count": {
-                          "type": "integer",
-                          "minimum": 1,
-                          "maximum": 100,
-                          "description": "For a merges trigger: how many merges to the default branch since the watcher last fired it fire it, bots' merges left out."
-                        },
-                        "filter": {
-                          "type": "object",
-                          "additionalProperties": false,
-                          "patternProperties": {
-                            "^//": {}
-                          },
-                          "properties": {
-                            "labels": {
-                              "type": "array",
-                              "minItems": 1,
-                              "maxItems": 50,
-                              "uniqueItems": true,
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                              },
-                              "description": "Names that narrow the events of issue.opened, issue.labeled, issue.unlabeled, issue.assigned, issue.closed, issue.reopened, issue.status-changed, pr.opened, pr.ready, pr.review-requested, pr.checks-failed, pr.checks-passed, pr.conflicted, pr.merged, pr.closed (the event catalog)."
-                            },
-                            "authors": {
-                              "type": "array",
-                              "minItems": 1,
-                              "maxItems": 50,
-                              "uniqueItems": true,
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                              },
-                              "description": "Names that narrow the events of issue.opened, issue.commented, pr.opened (the event catalog)."
-                            },
-                            "assignees": {
-                              "type": "array",
-                              "minItems": 1,
-                              "maxItems": 50,
-                              "uniqueItems": true,
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                              },
-                              "description": "Names that narrow the events of issue.assigned (the event catalog)."
-                            },
-                            "statuses": {
-                              "type": "array",
-                              "minItems": 1,
-                              "maxItems": 50,
-                              "uniqueItems": true,
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                              },
-                              "description": "Names that narrow the events of issue.status-changed (the event catalog)."
-                            },
-                            "query": {
-                              "type": "array",
-                              "minItems": 1,
-                              "maxItems": 50,
-                              "uniqueItems": true,
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                              },
-                              "description": "Names that narrow the events of issue.matched (the event catalog)."
-                            },
-                            "branches": {
-                              "type": "array",
-                              "minItems": 1,
-                              "maxItems": 50,
-                              "uniqueItems": true,
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                              },
-                              "description": "Names that narrow the events of pr.opened, pr.reviewed, pr.checks-failed, pr.checks-passed, pr.conflicted, pr.merged, pr.closed, workflow.completed, branch.pushed (the event catalog)."
-                            },
-                            "reviewers": {
-                              "type": "array",
-                              "minItems": 1,
-                              "maxItems": 50,
-                              "uniqueItems": true,
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                              },
-                              "description": "Names that narrow the events of pr.review-requested (the event catalog)."
-                            },
-                            "states": {
-                              "type": "array",
-                              "minItems": 1,
-                              "maxItems": 50,
-                              "uniqueItems": true,
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                              },
-                              "description": "Names that narrow the events of pr.reviewed (the event catalog)."
-                            },
-                            "workflows": {
-                              "type": "array",
-                              "minItems": 1,
-                              "maxItems": 50,
-                              "uniqueItems": true,
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                              },
-                              "description": "Names that narrow the events of workflow.completed (the event catalog)."
-                            },
-                            "conclusions": {
-                              "type": "array",
-                              "minItems": 1,
-                              "maxItems": 50,
-                              "uniqueItems": true,
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                              },
-                              "description": "Names that narrow the events of workflow.completed (the event catalog)."
-                            },
-                            "templates": {
-                              "type": "array",
-                              "minItems": 1,
-                              "maxItems": 50,
-                              "uniqueItems": true,
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                              },
-                              "description": "Names that narrow the events of run.ended (the event catalog)."
-                            },
-                            "outcomes": {
-                              "type": "array",
-                              "minItems": 1,
-                              "maxItems": 50,
-                              "uniqueItems": true,
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                              },
-                              "description": "Names that narrow the events of run.ended (the event catalog)."
-                            }
-                          },
-                          "description": "Event filters: only the fields the event declares in the event catalog."
-                        },
-                        "flow": {
-                          "type": "string",
-                          "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
-                          "description": "The id of the flow to run, as builtin/build."
-                        },
-                        "step": {
-                          "type": "string",
-                          "pattern": "^[a-z][a-z0-9-]{0,63}$",
-                          "description": "Optional step id to start at."
-                        },
-                        "activeHours": {
-                          "type": "string",
-                          "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)-([01]\\d|2[0-3]):([0-5]\\d)$",
-                          "description": "Time window as HH:MM-HH:MM, in timezone."
-                        },
-                        "timezone": {
-                          "type": "string",
-                          "description": "IANA time zone of at and activeHours, as Europe/Berlin; without it the watcher machine's local time."
-                        },
-                        "maxRunsPerWindow": {
-                          "type": "object",
-                          "description": "Rate limit for how many runs this trigger may start within a rolling window.",
-                          "additionalProperties": false,
-                          "required": ["runs", "minutes"],
-                          "properties": {
-                            "runs": {
-                              "type": "integer",
-                              "minimum": 1,
-                              "maximum": 100,
-                              "description": "Maximum runs allowed in the window."
-                            },
-                            "minutes": {
-                              "type": "integer",
-                              "minimum": 1,
-                              "maximum": 10080,
-                              "description": "Rolling window length in minutes."
-                            }
-                          }
-                        },
-                        "precheck": {
-                          "type": "array",
-                          "minItems": 1,
-                          "maxItems": 50,
-                          "prefixItems": [
-                            {
-                              "type": "string",
-                              "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$",
-                              "maxLength": 1000
-                            }
-                          ],
-                          "items": {
-                            "type": "string",
-                            "maxLength": 1000
-                          },
-                          "description": "User config only: a program on PATH and its arguments the watcher runs in the repository's clone before a run starts. Exit 0 starts the run, exit 1 skips it, any other end starts it."
-                        },
-                        "models": {
-                          "type": "array",
-                          "minItems": 1,
-                          "description": "The candidates its runs' build steps run on, as a model override: each { agent, model, effort }, as models.build takes them.",
-                          "items": {
-                            "type": "object",
-                            "required": ["agent", "model"],
-                            "properties": {
-                              "agent": {
-                                "type": "string"
-                              },
-                              "model": {
-                                "type": "string"
-                              },
-                              "effort": {
-                                "type": "string"
-                              }
-                            },
-                            "additionalProperties": false
-                          }
-                        }
-                      }
-                    }
-                  },
-                  "description": "Named declarative flow triggers, the default trigger build on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch, and the project config only narrows and switches off."
-                },
                 "points": {
                   "type": "object",
                   "additionalProperties": false,
@@ -6045,6 +5611,444 @@
                     }
                   },
                   "description": "Steps at the flow's hook points (packages/config/src/flow.mts POINTS); followUp.conflict is the project config's alone."
+                },
+                "default": {
+                  "enum": ["builtin/build", "builtin/plain", "builtin/shape"],
+                  "description": "The flow template a run follows when no rule picks another; the user and local configs set it.",
+                  "default": "builtin/plain"
+                },
+                "select": {
+                  "type": "array",
+                  "maxItems": 50,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "patternProperties": {
+                      "^//": {}
+                    },
+                    "properties": {
+                      "when": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "patternProperties": {
+                          "^//": {}
+                        },
+                        "properties": {
+                          "risk": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 50,
+                            "uniqueItems": true,
+                            "items": {
+                              "type": "string",
+                              "enum": ["routine", "elevated", "critical"]
+                            },
+                            "description": "The risk classes the rule picks for."
+                          },
+                          "repo": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 50,
+                            "uniqueItems": true,
+                            "items": {
+                              "type": "string",
+                              "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$"
+                            },
+                            "description": "The repositories the rule picks for, as owner/repo, or org/project/repo for Azure DevOps."
+                          },
+                          "paths": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 50,
+                            "uniqueItems": true,
+                            "items": {
+                              "type": "string",
+                              "pattern": "^(?!\\/)[^\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,200}$"
+                            },
+                            "description": "Path globs from the repository root: the rule picks for a change to a path one matches."
+                          },
+                          "labels": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 50,
+                            "uniqueItems": true,
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,100}$"
+                            },
+                            "description": "Labels: the rule picks for an issue or pull request with one of them, compared in lowercase."
+                          }
+                        },
+                        "description": "What a run must match, each list by any of its values; none matches every run."
+                      },
+                      "template": {
+                        "type": "string",
+                        "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                        "description": "The flow template the run follows."
+                      },
+                      "step": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9-]{0,63}$",
+                        "description": "The step of the template the run starts at; not in the project config."
+                      }
+                    },
+                    "description": "One rule.",
+                    "required": ["when", "template"]
+                  },
+                  "description": "Rules that pick the flow template a run follows, the first that matches winning, each layer's before the ones of the layers before it; a project rule may pick only a template that runs the same or tighter gates and no more follow-ups than the owner's pick, and names no step."
+                },
+                "triggers": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^//": {},
+                    "^[a-z][a-z0-9-]{0,62}[a-z0-9]$": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "patternProperties": {
+                        "^//": {}
+                      },
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean",
+                          "description": "true switches the trigger on: the user, owner and local configs each override the ones before them; a project config may only switch it off."
+                        },
+                        "trigger": {
+                          "enum": [
+                            "issue.opened",
+                            "issue.labeled",
+                            "issue.unlabeled",
+                            "issue.assigned",
+                            "issue.commented",
+                            "issue.closed",
+                            "issue.reopened",
+                            "issue.status-changed",
+                            "issue.matched",
+                            "pr.opened",
+                            "pr.ready",
+                            "pr.review-requested",
+                            "pr.reviewed",
+                            "pr.checks-failed",
+                            "pr.checks-passed",
+                            "pr.conflicted",
+                            "pr.merged",
+                            "pr.closed",
+                            "release.published",
+                            "workflow.completed",
+                            "branch.pushed",
+                            "run.ended",
+                            "merges",
+                            "schedule"
+                          ],
+                          "description": "The event kind that fires this trigger."
+                        },
+                        "at": {
+                          "type": "string",
+                          "pattern": "^(?:every (?:[1-46]|8|12|24)h|(?:daily|weekdays|(?:2w )?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th) (?:[01]\\d|2[0-3]):[0-5]\\d)$",
+                          "description": "Schedule time (must be every N hours from midnight as \"every 4h\" (1, 2, 3, 4, 6, 8, 12 or 24), every day as \"daily 04:00\", Monday to Friday as \"weekdays 09:00\", a weekday as \"Mon 04:00\", every 2 weeks as \"2w Tue 04:00\", or a day of the month from 1st to 28th as \"1st 04:00\", time 00:00 to 23:59), in timezone."
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100,
+                          "description": "For a merges trigger: how many merges to the default branch since the watcher last fired it fire it, bots' merges left out."
+                        },
+                        "filter": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "patternProperties": {
+                            "^//": {}
+                          },
+                          "properties": {
+                            "labels": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 50,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                              },
+                              "description": "Names that narrow the events of issue.opened, issue.labeled, issue.unlabeled, issue.assigned, issue.closed, issue.reopened, issue.status-changed, pr.opened, pr.ready, pr.review-requested, pr.checks-failed, pr.checks-passed, pr.conflicted, pr.merged, pr.closed (the event catalog)."
+                            },
+                            "authors": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 50,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                              },
+                              "description": "Names that narrow the events of issue.opened, issue.commented, pr.opened (the event catalog)."
+                            },
+                            "assignees": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 50,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                              },
+                              "description": "Names that narrow the events of issue.assigned (the event catalog)."
+                            },
+                            "statuses": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 50,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                              },
+                              "description": "Names that narrow the events of issue.status-changed (the event catalog)."
+                            },
+                            "query": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 50,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                              },
+                              "description": "Names that narrow the events of issue.matched (the event catalog)."
+                            },
+                            "branches": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 50,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                              },
+                              "description": "Names that narrow the events of pr.opened, pr.reviewed, pr.checks-failed, pr.checks-passed, pr.conflicted, pr.merged, pr.closed, workflow.completed, branch.pushed (the event catalog)."
+                            },
+                            "reviewers": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 50,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                              },
+                              "description": "Names that narrow the events of pr.review-requested (the event catalog)."
+                            },
+                            "states": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 50,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                              },
+                              "description": "Names that narrow the events of pr.reviewed (the event catalog)."
+                            },
+                            "workflows": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 50,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                              },
+                              "description": "Names that narrow the events of workflow.completed (the event catalog)."
+                            },
+                            "conclusions": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 50,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                              },
+                              "description": "Names that narrow the events of workflow.completed (the event catalog)."
+                            },
+                            "templates": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 50,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                              },
+                              "description": "Names that narrow the events of run.ended (the event catalog)."
+                            },
+                            "outcomes": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 50,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                              },
+                              "description": "Names that narrow the events of run.ended (the event catalog)."
+                            }
+                          },
+                          "description": "Event filters: only the fields the event declares in the event catalog."
+                        },
+                        "flow": {
+                          "type": "string",
+                          "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                          "description": "The id of the flow to run, as builtin/build."
+                        },
+                        "step": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9-]{0,63}$",
+                          "description": "Optional step id to start at."
+                        },
+                        "activeHours": {
+                          "type": "string",
+                          "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)-([01]\\d|2[0-3]):([0-5]\\d)$",
+                          "description": "Time window as HH:MM-HH:MM, in timezone."
+                        },
+                        "timezone": {
+                          "type": "string",
+                          "description": "IANA time zone of at and activeHours, as Europe/Berlin; without it the watcher machine's local time."
+                        },
+                        "maxRunsPerWindow": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "patternProperties": {
+                            "^//": {}
+                          },
+                          "properties": {
+                            "runs": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 100,
+                              "description": "Maximum runs allowed in the window."
+                            },
+                            "minutes": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 10080,
+                              "description": "Rolling window length in minutes."
+                            }
+                          },
+                          "description": "Rate limit for how many runs this trigger may start within a rolling window.",
+                          "required": ["runs", "minutes"]
+                        },
+                        "models": {
+                          "type": "array",
+                          "minItems": 1,
+                          "description": "The candidates its runs' build steps run on, as a model override: each { agent, model, effort }, as models.build takes them.",
+                          "items": {
+                            "type": "object",
+                            "required": ["agent", "model"],
+                            "properties": {
+                              "agent": {
+                                "type": "string"
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "effort": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "precheck": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 50,
+                          "prefixItems": [
+                            {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$"
+                            }
+                          ],
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[^\\0]{0,1000}$"
+                          },
+                          "description": "User config only: a program on PATH and its arguments the watcher runs in the repository's clone before a run starts. Exit 0 starts the run, exit 1 skips it, any other end starts it."
+                        }
+                      },
+                      "description": "Definition of one declarative flow trigger."
+                    }
+                  },
+                  "description": "Named declarative flow triggers, the default trigger build on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch, and the project config only narrows and switches off."
+                },
+                "batch": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^//": {}
+                  },
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean",
+                      "default": false,
+                      "description": "true: the watcher builds related ready issues as one flow run and one pull request that closes each; a critical issue keeps its own run. Issues group by a cl:batch:<name> label or milestone first, else by the area their text names."
+                    },
+                    "flow": {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                          "description": "The flow template or chain id every batch follows, as builtin/build."
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "patternProperties": {
+                            "^//": {}
+                          },
+                          "properties": {
+                            "routine": {
+                              "type": "string",
+                              "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                              "description": "The flow template or chain id a batch of routine issues follows."
+                            },
+                            "elevated": {
+                              "type": "string",
+                              "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                              "description": "The flow template or chain id a batch of elevated issues follows."
+                            }
+                          },
+                          "description": "A flow id per class of the batch, its highest; a critical issue never batches."
+                        }
+                      ],
+                      "default": {
+                        "routine": "builtin/plain",
+                        "elevated": "builtin/plain"
+                      },
+                      "description": "The flow template or chain id a batch follows, one for every class or one per class (routine, elevated); a class that names none follows flow.default."
+                    },
+                    "issues": {
+                      "type": "integer",
+                      "minimum": 2,
+                      "maximum": 20,
+                      "default": 5,
+                      "description": "The most issues in one batch."
+                    },
+                    "softFiles": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 1000,
+                      "default": 80,
+                      "description": "The files the issues of a batch name together before it takes no more issues."
+                    },
+                    "hardFiles": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 1000,
+                      "default": 100,
+                      "description": "The most files a batch may change: a run past it opens no pull request and gives its issues back."
+                    }
+                  },
+                  "description": "Batches of related ready issues; the user, owner and local configs set it."
                 }
               },
               "description": "The review gates per risk class, the follow-up cap and the hook points' steps; a project config may only tighten the gates and add steps."
@@ -8126,440 +8130,6 @@
                   "default": 0.25,
                   "description": "The most of a pull request's changed lines, lockfiles left out, a new head may move and still get a recheck of the moved files in place of a full review."
                 },
-                "default": {
-                  "enum": ["builtin/build", "builtin/plain", "builtin/shape"],
-                  "description": "The flow template a run follows when no rule picks another; the user and local configs set it.",
-                  "default": "builtin/plain"
-                },
-                "batch": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "patternProperties": {
-                    "^//": {}
-                  },
-                  "properties": {
-                    "enabled": {
-                      "type": "boolean",
-                      "default": false,
-                      "description": "true: the watcher builds related ready issues as one flow run and one pull request that closes each; a critical issue keeps its own run. Issues group by a cl:batch:<name> label or milestone first, else by the area their text names."
-                    },
-                    "flow": {
-                      "oneOf": [
-                        {
-                          "type": "string",
-                          "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
-                          "description": "The flow template or chain id every batch follows, as builtin/build."
-                        },
-                        {
-                          "type": "object",
-                          "additionalProperties": false,
-                          "patternProperties": {
-                            "^//": {}
-                          },
-                          "properties": {
-                            "routine": {
-                              "type": "string",
-                              "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
-                              "description": "The flow template or chain id a batch of routine issues follows."
-                            },
-                            "elevated": {
-                              "type": "string",
-                              "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
-                              "description": "The flow template or chain id a batch of elevated issues follows."
-                            }
-                          },
-                          "description": "A flow id per class of the batch, its highest; a critical issue never batches."
-                        }
-                      ],
-                      "default": {
-                        "routine": "builtin/plain",
-                        "elevated": "builtin/plain"
-                      },
-                      "description": "The flow template or chain id a batch follows, one for every class or one per class (routine, elevated); a class that names none follows flow.default."
-                    },
-                    "issues": {
-                      "type": "integer",
-                      "minimum": 2,
-                      "maximum": 20,
-                      "default": 5,
-                      "description": "The most issues in one batch."
-                    },
-                    "softFiles": {
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 1000,
-                      "default": 80,
-                      "description": "The files the issues of a batch name together before it takes no more issues."
-                    },
-                    "hardFiles": {
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 1000,
-                      "default": 100,
-                      "description": "The most files a batch may change: a run past it opens no pull request and gives its issues back."
-                    }
-                  },
-                  "description": "Batches of related ready issues; the user, owner and local configs set it."
-                },
-                "select": {
-                  "type": "array",
-                  "maxItems": 50,
-                  "items": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "patternProperties": {
-                      "^//": {}
-                    },
-                    "required": ["when", "template"],
-                    "properties": {
-                      "when": {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "patternProperties": {
-                          "^//": {}
-                        },
-                        "properties": {
-                          "risk": {
-                            "type": "array",
-                            "minItems": 1,
-                            "maxItems": 50,
-                            "uniqueItems": true,
-                            "items": {
-                              "enum": ["routine", "elevated", "critical"]
-                            },
-                            "description": "The risk classes the rule picks for."
-                          },
-                          "repo": {
-                            "type": "array",
-                            "minItems": 1,
-                            "maxItems": 50,
-                            "uniqueItems": true,
-                            "items": {
-                              "type": "string",
-                              "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$"
-                            },
-                            "description": "The repositories the rule picks for, as owner/repo, or org/project/repo for Azure DevOps."
-                          },
-                          "paths": {
-                            "type": "array",
-                            "minItems": 1,
-                            "maxItems": 50,
-                            "uniqueItems": true,
-                            "items": {
-                              "type": "string",
-                              "pattern": "^(?!\\/)[^\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,200}$"
-                            },
-                            "description": "Path globs from the repository root: the rule picks for a change to a path one matches."
-                          },
-                          "labels": {
-                            "type": "array",
-                            "minItems": 1,
-                            "maxItems": 50,
-                            "uniqueItems": true,
-                            "items": {
-                              "type": "string",
-                              "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,100}$"
-                            },
-                            "description": "Labels: the rule picks for an issue or pull request with one of them, compared in lowercase."
-                          }
-                        },
-                        "description": "What a run must match, each list by any of its values; none matches every run."
-                      },
-                      "template": {
-                        "type": "string",
-                        "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
-                        "description": "The flow template the run follows."
-                      },
-                      "step": {
-                        "type": "string",
-                        "pattern": "^[a-z][a-z0-9-]{0,63}$",
-                        "description": "The step of the template the run starts at; not in the project config."
-                      }
-                    }
-                  },
-                  "description": "Rules that pick the flow template a run follows, the first that matches winning, each layer's before the ones of the layers before it; a project rule may pick only a template that runs the same or tighter gates and no more follow-ups than the owner's pick, and names no step."
-                },
-                "triggers": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "patternProperties": {
-                    "^//": {},
-                    "^[a-z][a-z0-9-]{0,62}[a-z0-9]$": {
-                      "type": "object",
-                      "description": "Definition of one declarative flow trigger.",
-                      "additionalProperties": false,
-                      "patternProperties": {
-                        "^//": {}
-                      },
-                      "properties": {
-                        "enabled": {
-                          "type": "boolean",
-                          "description": "true switches the trigger on: the user, owner and local configs each override the ones before them; a project config may only switch it off."
-                        },
-                        "trigger": {
-                          "enum": [
-                            "issue.opened",
-                            "issue.labeled",
-                            "issue.unlabeled",
-                            "issue.assigned",
-                            "issue.commented",
-                            "issue.closed",
-                            "issue.reopened",
-                            "issue.status-changed",
-                            "issue.matched",
-                            "pr.opened",
-                            "pr.ready",
-                            "pr.review-requested",
-                            "pr.reviewed",
-                            "pr.checks-failed",
-                            "pr.checks-passed",
-                            "pr.conflicted",
-                            "pr.merged",
-                            "pr.closed",
-                            "release.published",
-                            "workflow.completed",
-                            "branch.pushed",
-                            "run.ended",
-                            "merges",
-                            "schedule"
-                          ],
-                          "description": "The event kind that fires this trigger."
-                        },
-                        "at": {
-                          "type": "string",
-                          "pattern": "^(?:every (?:[1-46]|8|12|24)h|(?:daily|weekdays|(?:2w )?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th) (?:[01]\\d|2[0-3]):[0-5]\\d)$",
-                          "description": "Schedule time (must be every N hours from midnight as \"every 4h\" (1, 2, 3, 4, 6, 8, 12 or 24), every day as \"daily 04:00\", Monday to Friday as \"weekdays 09:00\", a weekday as \"Mon 04:00\", every 2 weeks as \"2w Tue 04:00\", or a day of the month from 1st to 28th as \"1st 04:00\", time 00:00 to 23:59), in timezone."
-                        },
-                        "count": {
-                          "type": "integer",
-                          "minimum": 1,
-                          "maximum": 100,
-                          "description": "For a merges trigger: how many merges to the default branch since the watcher last fired it fire it, bots' merges left out."
-                        },
-                        "filter": {
-                          "type": "object",
-                          "additionalProperties": false,
-                          "patternProperties": {
-                            "^//": {}
-                          },
-                          "properties": {
-                            "labels": {
-                              "type": "array",
-                              "minItems": 1,
-                              "maxItems": 50,
-                              "uniqueItems": true,
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                              },
-                              "description": "Names that narrow the events of issue.opened, issue.labeled, issue.unlabeled, issue.assigned, issue.closed, issue.reopened, issue.status-changed, pr.opened, pr.ready, pr.review-requested, pr.checks-failed, pr.checks-passed, pr.conflicted, pr.merged, pr.closed (the event catalog)."
-                            },
-                            "authors": {
-                              "type": "array",
-                              "minItems": 1,
-                              "maxItems": 50,
-                              "uniqueItems": true,
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                              },
-                              "description": "Names that narrow the events of issue.opened, issue.commented, pr.opened (the event catalog)."
-                            },
-                            "assignees": {
-                              "type": "array",
-                              "minItems": 1,
-                              "maxItems": 50,
-                              "uniqueItems": true,
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                              },
-                              "description": "Names that narrow the events of issue.assigned (the event catalog)."
-                            },
-                            "statuses": {
-                              "type": "array",
-                              "minItems": 1,
-                              "maxItems": 50,
-                              "uniqueItems": true,
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                              },
-                              "description": "Names that narrow the events of issue.status-changed (the event catalog)."
-                            },
-                            "query": {
-                              "type": "array",
-                              "minItems": 1,
-                              "maxItems": 50,
-                              "uniqueItems": true,
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                              },
-                              "description": "Names that narrow the events of issue.matched (the event catalog)."
-                            },
-                            "branches": {
-                              "type": "array",
-                              "minItems": 1,
-                              "maxItems": 50,
-                              "uniqueItems": true,
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                              },
-                              "description": "Names that narrow the events of pr.opened, pr.reviewed, pr.checks-failed, pr.checks-passed, pr.conflicted, pr.merged, pr.closed, workflow.completed, branch.pushed (the event catalog)."
-                            },
-                            "reviewers": {
-                              "type": "array",
-                              "minItems": 1,
-                              "maxItems": 50,
-                              "uniqueItems": true,
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                              },
-                              "description": "Names that narrow the events of pr.review-requested (the event catalog)."
-                            },
-                            "states": {
-                              "type": "array",
-                              "minItems": 1,
-                              "maxItems": 50,
-                              "uniqueItems": true,
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                              },
-                              "description": "Names that narrow the events of pr.reviewed (the event catalog)."
-                            },
-                            "workflows": {
-                              "type": "array",
-                              "minItems": 1,
-                              "maxItems": 50,
-                              "uniqueItems": true,
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                              },
-                              "description": "Names that narrow the events of workflow.completed (the event catalog)."
-                            },
-                            "conclusions": {
-                              "type": "array",
-                              "minItems": 1,
-                              "maxItems": 50,
-                              "uniqueItems": true,
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                              },
-                              "description": "Names that narrow the events of workflow.completed (the event catalog)."
-                            },
-                            "templates": {
-                              "type": "array",
-                              "minItems": 1,
-                              "maxItems": 50,
-                              "uniqueItems": true,
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                              },
-                              "description": "Names that narrow the events of run.ended (the event catalog)."
-                            },
-                            "outcomes": {
-                              "type": "array",
-                              "minItems": 1,
-                              "maxItems": 50,
-                              "uniqueItems": true,
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                              },
-                              "description": "Names that narrow the events of run.ended (the event catalog)."
-                            }
-                          },
-                          "description": "Event filters: only the fields the event declares in the event catalog."
-                        },
-                        "flow": {
-                          "type": "string",
-                          "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
-                          "description": "The id of the flow to run, as builtin/build."
-                        },
-                        "step": {
-                          "type": "string",
-                          "pattern": "^[a-z][a-z0-9-]{0,63}$",
-                          "description": "Optional step id to start at."
-                        },
-                        "activeHours": {
-                          "type": "string",
-                          "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)-([01]\\d|2[0-3]):([0-5]\\d)$",
-                          "description": "Time window as HH:MM-HH:MM, in timezone."
-                        },
-                        "timezone": {
-                          "type": "string",
-                          "description": "IANA time zone of at and activeHours, as Europe/Berlin; without it the watcher machine's local time."
-                        },
-                        "maxRunsPerWindow": {
-                          "type": "object",
-                          "description": "Rate limit for how many runs this trigger may start within a rolling window.",
-                          "additionalProperties": false,
-                          "required": ["runs", "minutes"],
-                          "properties": {
-                            "runs": {
-                              "type": "integer",
-                              "minimum": 1,
-                              "maximum": 100,
-                              "description": "Maximum runs allowed in the window."
-                            },
-                            "minutes": {
-                              "type": "integer",
-                              "minimum": 1,
-                              "maximum": 10080,
-                              "description": "Rolling window length in minutes."
-                            }
-                          }
-                        },
-                        "precheck": {
-                          "type": "array",
-                          "minItems": 1,
-                          "maxItems": 50,
-                          "prefixItems": [
-                            {
-                              "type": "string",
-                              "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$",
-                              "maxLength": 1000
-                            }
-                          ],
-                          "items": {
-                            "type": "string",
-                            "maxLength": 1000
-                          },
-                          "description": "User config only: a program on PATH and its arguments the watcher runs in the repository's clone before a run starts. Exit 0 starts the run, exit 1 skips it, any other end starts it."
-                        },
-                        "models": {
-                          "type": "array",
-                          "minItems": 1,
-                          "description": "The candidates its runs' build steps run on, as a model override: each { agent, model, effort }, as models.build takes them.",
-                          "items": {
-                            "type": "object",
-                            "required": ["agent", "model"],
-                            "properties": {
-                              "agent": {
-                                "type": "string"
-                              },
-                              "model": {
-                                "type": "string"
-                              },
-                              "effort": {
-                                "type": "string"
-                              }
-                            },
-                            "additionalProperties": false
-                          }
-                        }
-                      }
-                    }
-                  },
-                  "description": "Named declarative flow triggers, the default trigger build on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch, and the project config only narrows and switches off."
-                },
                 "points": {
                   "type": "object",
                   "additionalProperties": false,
@@ -8932,6 +8502,444 @@
                     }
                   },
                   "description": "Steps at the flow's hook points (packages/config/src/flow.mts POINTS); followUp.conflict is the project config's alone."
+                },
+                "default": {
+                  "enum": ["builtin/build", "builtin/plain", "builtin/shape"],
+                  "description": "The flow template a run follows when no rule picks another; the user and local configs set it.",
+                  "default": "builtin/plain"
+                },
+                "select": {
+                  "type": "array",
+                  "maxItems": 50,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "patternProperties": {
+                      "^//": {}
+                    },
+                    "properties": {
+                      "when": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "patternProperties": {
+                          "^//": {}
+                        },
+                        "properties": {
+                          "risk": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 50,
+                            "uniqueItems": true,
+                            "items": {
+                              "type": "string",
+                              "enum": ["routine", "elevated", "critical"]
+                            },
+                            "description": "The risk classes the rule picks for."
+                          },
+                          "repo": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 50,
+                            "uniqueItems": true,
+                            "items": {
+                              "type": "string",
+                              "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$"
+                            },
+                            "description": "The repositories the rule picks for, as owner/repo, or org/project/repo for Azure DevOps."
+                          },
+                          "paths": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 50,
+                            "uniqueItems": true,
+                            "items": {
+                              "type": "string",
+                              "pattern": "^(?!\\/)[^\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,200}$"
+                            },
+                            "description": "Path globs from the repository root: the rule picks for a change to a path one matches."
+                          },
+                          "labels": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 50,
+                            "uniqueItems": true,
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,100}$"
+                            },
+                            "description": "Labels: the rule picks for an issue or pull request with one of them, compared in lowercase."
+                          }
+                        },
+                        "description": "What a run must match, each list by any of its values; none matches every run."
+                      },
+                      "template": {
+                        "type": "string",
+                        "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                        "description": "The flow template the run follows."
+                      },
+                      "step": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9-]{0,63}$",
+                        "description": "The step of the template the run starts at; not in the project config."
+                      }
+                    },
+                    "description": "One rule.",
+                    "required": ["when", "template"]
+                  },
+                  "description": "Rules that pick the flow template a run follows, the first that matches winning, each layer's before the ones of the layers before it; a project rule may pick only a template that runs the same or tighter gates and no more follow-ups than the owner's pick, and names no step."
+                },
+                "triggers": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^//": {},
+                    "^[a-z][a-z0-9-]{0,62}[a-z0-9]$": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "patternProperties": {
+                        "^//": {}
+                      },
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean",
+                          "description": "true switches the trigger on: the user, owner and local configs each override the ones before them; a project config may only switch it off."
+                        },
+                        "trigger": {
+                          "enum": [
+                            "issue.opened",
+                            "issue.labeled",
+                            "issue.unlabeled",
+                            "issue.assigned",
+                            "issue.commented",
+                            "issue.closed",
+                            "issue.reopened",
+                            "issue.status-changed",
+                            "issue.matched",
+                            "pr.opened",
+                            "pr.ready",
+                            "pr.review-requested",
+                            "pr.reviewed",
+                            "pr.checks-failed",
+                            "pr.checks-passed",
+                            "pr.conflicted",
+                            "pr.merged",
+                            "pr.closed",
+                            "release.published",
+                            "workflow.completed",
+                            "branch.pushed",
+                            "run.ended",
+                            "merges",
+                            "schedule"
+                          ],
+                          "description": "The event kind that fires this trigger."
+                        },
+                        "at": {
+                          "type": "string",
+                          "pattern": "^(?:every (?:[1-46]|8|12|24)h|(?:daily|weekdays|(?:2w )?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th) (?:[01]\\d|2[0-3]):[0-5]\\d)$",
+                          "description": "Schedule time (must be every N hours from midnight as \"every 4h\" (1, 2, 3, 4, 6, 8, 12 or 24), every day as \"daily 04:00\", Monday to Friday as \"weekdays 09:00\", a weekday as \"Mon 04:00\", every 2 weeks as \"2w Tue 04:00\", or a day of the month from 1st to 28th as \"1st 04:00\", time 00:00 to 23:59), in timezone."
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100,
+                          "description": "For a merges trigger: how many merges to the default branch since the watcher last fired it fire it, bots' merges left out."
+                        },
+                        "filter": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "patternProperties": {
+                            "^//": {}
+                          },
+                          "properties": {
+                            "labels": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 50,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                              },
+                              "description": "Names that narrow the events of issue.opened, issue.labeled, issue.unlabeled, issue.assigned, issue.closed, issue.reopened, issue.status-changed, pr.opened, pr.ready, pr.review-requested, pr.checks-failed, pr.checks-passed, pr.conflicted, pr.merged, pr.closed (the event catalog)."
+                            },
+                            "authors": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 50,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                              },
+                              "description": "Names that narrow the events of issue.opened, issue.commented, pr.opened (the event catalog)."
+                            },
+                            "assignees": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 50,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                              },
+                              "description": "Names that narrow the events of issue.assigned (the event catalog)."
+                            },
+                            "statuses": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 50,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                              },
+                              "description": "Names that narrow the events of issue.status-changed (the event catalog)."
+                            },
+                            "query": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 50,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                              },
+                              "description": "Names that narrow the events of issue.matched (the event catalog)."
+                            },
+                            "branches": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 50,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                              },
+                              "description": "Names that narrow the events of pr.opened, pr.reviewed, pr.checks-failed, pr.checks-passed, pr.conflicted, pr.merged, pr.closed, workflow.completed, branch.pushed (the event catalog)."
+                            },
+                            "reviewers": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 50,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                              },
+                              "description": "Names that narrow the events of pr.review-requested (the event catalog)."
+                            },
+                            "states": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 50,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                              },
+                              "description": "Names that narrow the events of pr.reviewed (the event catalog)."
+                            },
+                            "workflows": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 50,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                              },
+                              "description": "Names that narrow the events of workflow.completed (the event catalog)."
+                            },
+                            "conclusions": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 50,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                              },
+                              "description": "Names that narrow the events of workflow.completed (the event catalog)."
+                            },
+                            "templates": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 50,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                              },
+                              "description": "Names that narrow the events of run.ended (the event catalog)."
+                            },
+                            "outcomes": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 50,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                              },
+                              "description": "Names that narrow the events of run.ended (the event catalog)."
+                            }
+                          },
+                          "description": "Event filters: only the fields the event declares in the event catalog."
+                        },
+                        "flow": {
+                          "type": "string",
+                          "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                          "description": "The id of the flow to run, as builtin/build."
+                        },
+                        "step": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9-]{0,63}$",
+                          "description": "Optional step id to start at."
+                        },
+                        "activeHours": {
+                          "type": "string",
+                          "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)-([01]\\d|2[0-3]):([0-5]\\d)$",
+                          "description": "Time window as HH:MM-HH:MM, in timezone."
+                        },
+                        "timezone": {
+                          "type": "string",
+                          "description": "IANA time zone of at and activeHours, as Europe/Berlin; without it the watcher machine's local time."
+                        },
+                        "maxRunsPerWindow": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "patternProperties": {
+                            "^//": {}
+                          },
+                          "properties": {
+                            "runs": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 100,
+                              "description": "Maximum runs allowed in the window."
+                            },
+                            "minutes": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 10080,
+                              "description": "Rolling window length in minutes."
+                            }
+                          },
+                          "description": "Rate limit for how many runs this trigger may start within a rolling window.",
+                          "required": ["runs", "minutes"]
+                        },
+                        "models": {
+                          "type": "array",
+                          "minItems": 1,
+                          "description": "The candidates its runs' build steps run on, as a model override: each { agent, model, effort }, as models.build takes them.",
+                          "items": {
+                            "type": "object",
+                            "required": ["agent", "model"],
+                            "properties": {
+                              "agent": {
+                                "type": "string"
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "effort": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "precheck": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 50,
+                          "prefixItems": [
+                            {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$"
+                            }
+                          ],
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[^\\0]{0,1000}$"
+                          },
+                          "description": "User config only: a program on PATH and its arguments the watcher runs in the repository's clone before a run starts. Exit 0 starts the run, exit 1 skips it, any other end starts it."
+                        }
+                      },
+                      "description": "Definition of one declarative flow trigger."
+                    }
+                  },
+                  "description": "Named declarative flow triggers, the default trigger build on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch, and the project config only narrows and switches off."
+                },
+                "batch": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^//": {}
+                  },
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean",
+                      "default": false,
+                      "description": "true: the watcher builds related ready issues as one flow run and one pull request that closes each; a critical issue keeps its own run. Issues group by a cl:batch:<name> label or milestone first, else by the area their text names."
+                    },
+                    "flow": {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                          "description": "The flow template or chain id every batch follows, as builtin/build."
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "patternProperties": {
+                            "^//": {}
+                          },
+                          "properties": {
+                            "routine": {
+                              "type": "string",
+                              "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                              "description": "The flow template or chain id a batch of routine issues follows."
+                            },
+                            "elevated": {
+                              "type": "string",
+                              "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                              "description": "The flow template or chain id a batch of elevated issues follows."
+                            }
+                          },
+                          "description": "A flow id per class of the batch, its highest; a critical issue never batches."
+                        }
+                      ],
+                      "default": {
+                        "routine": "builtin/plain",
+                        "elevated": "builtin/plain"
+                      },
+                      "description": "The flow template or chain id a batch follows, one for every class or one per class (routine, elevated); a class that names none follows flow.default."
+                    },
+                    "issues": {
+                      "type": "integer",
+                      "minimum": 2,
+                      "maximum": 20,
+                      "default": 5,
+                      "description": "The most issues in one batch."
+                    },
+                    "softFiles": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 1000,
+                      "default": 80,
+                      "description": "The files the issues of a batch name together before it takes no more issues."
+                    },
+                    "hardFiles": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 1000,
+                      "default": 100,
+                      "description": "The most files a batch may change: a run past it opens no pull request and gives its issues back."
+                    }
+                  },
+                  "description": "Batches of related ready issues; the user, owner and local configs set it."
                 }
               },
               "description": "The review gates per risk class, the follow-up cap and the hook points' steps; a project config may only tighten the gates and add steps."
@@ -11143,440 +11151,6 @@
           "default": 0.25,
           "description": "The most of a pull request's changed lines, lockfiles left out, a new head may move and still get a recheck of the moved files in place of a full review."
         },
-        "default": {
-          "enum": ["builtin/build", "builtin/plain", "builtin/shape"],
-          "description": "The flow template a run follows when no rule picks another; the user and local configs set it.",
-          "default": "builtin/plain"
-        },
-        "batch": {
-          "type": "object",
-          "additionalProperties": false,
-          "patternProperties": {
-            "^//": {}
-          },
-          "properties": {
-            "enabled": {
-              "type": "boolean",
-              "default": false,
-              "description": "true: the watcher builds related ready issues as one flow run and one pull request that closes each; a critical issue keeps its own run. Issues group by a cl:batch:<name> label or milestone first, else by the area their text names."
-            },
-            "flow": {
-              "oneOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
-                  "description": "The flow template or chain id every batch follows, as builtin/build."
-                },
-                {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "patternProperties": {
-                    "^//": {}
-                  },
-                  "properties": {
-                    "routine": {
-                      "type": "string",
-                      "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
-                      "description": "The flow template or chain id a batch of routine issues follows."
-                    },
-                    "elevated": {
-                      "type": "string",
-                      "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
-                      "description": "The flow template or chain id a batch of elevated issues follows."
-                    }
-                  },
-                  "description": "A flow id per class of the batch, its highest; a critical issue never batches."
-                }
-              ],
-              "default": {
-                "routine": "builtin/plain",
-                "elevated": "builtin/plain"
-              },
-              "description": "The flow template or chain id a batch follows, one for every class or one per class (routine, elevated); a class that names none follows flow.default."
-            },
-            "issues": {
-              "type": "integer",
-              "minimum": 2,
-              "maximum": 20,
-              "default": 5,
-              "description": "The most issues in one batch."
-            },
-            "softFiles": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 1000,
-              "default": 80,
-              "description": "The files the issues of a batch name together before it takes no more issues."
-            },
-            "hardFiles": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 1000,
-              "default": 100,
-              "description": "The most files a batch may change: a run past it opens no pull request and gives its issues back."
-            }
-          },
-          "description": "Batches of related ready issues; the user, owner and local configs set it."
-        },
-        "select": {
-          "type": "array",
-          "maxItems": 50,
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "patternProperties": {
-              "^//": {}
-            },
-            "required": ["when", "template"],
-            "properties": {
-              "when": {
-                "type": "object",
-                "additionalProperties": false,
-                "patternProperties": {
-                  "^//": {}
-                },
-                "properties": {
-                  "risk": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 50,
-                    "uniqueItems": true,
-                    "items": {
-                      "enum": ["routine", "elevated", "critical"]
-                    },
-                    "description": "The risk classes the rule picks for."
-                  },
-                  "repo": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 50,
-                    "uniqueItems": true,
-                    "items": {
-                      "type": "string",
-                      "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$"
-                    },
-                    "description": "The repositories the rule picks for, as owner/repo, or org/project/repo for Azure DevOps."
-                  },
-                  "paths": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 50,
-                    "uniqueItems": true,
-                    "items": {
-                      "type": "string",
-                      "pattern": "^(?!\\/)[^\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,200}$"
-                    },
-                    "description": "Path globs from the repository root: the rule picks for a change to a path one matches."
-                  },
-                  "labels": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 50,
-                    "uniqueItems": true,
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,100}$"
-                    },
-                    "description": "Labels: the rule picks for an issue or pull request with one of them, compared in lowercase."
-                  }
-                },
-                "description": "What a run must match, each list by any of its values; none matches every run."
-              },
-              "template": {
-                "type": "string",
-                "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
-                "description": "The flow template the run follows."
-              },
-              "step": {
-                "type": "string",
-                "pattern": "^[a-z][a-z0-9-]{0,63}$",
-                "description": "The step of the template the run starts at; not in the project config."
-              }
-            }
-          },
-          "description": "Rules that pick the flow template a run follows, the first that matches winning, each layer's before the ones of the layers before it; a project rule may pick only a template that runs the same or tighter gates and no more follow-ups than the owner's pick, and names no step."
-        },
-        "triggers": {
-          "type": "object",
-          "additionalProperties": false,
-          "patternProperties": {
-            "^//": {},
-            "^[a-z][a-z0-9-]{0,62}[a-z0-9]$": {
-              "type": "object",
-              "description": "Definition of one declarative flow trigger.",
-              "additionalProperties": false,
-              "patternProperties": {
-                "^//": {}
-              },
-              "properties": {
-                "enabled": {
-                  "type": "boolean",
-                  "description": "true switches the trigger on: the user, owner and local configs each override the ones before them; a project config may only switch it off."
-                },
-                "trigger": {
-                  "enum": [
-                    "issue.opened",
-                    "issue.labeled",
-                    "issue.unlabeled",
-                    "issue.assigned",
-                    "issue.commented",
-                    "issue.closed",
-                    "issue.reopened",
-                    "issue.status-changed",
-                    "issue.matched",
-                    "pr.opened",
-                    "pr.ready",
-                    "pr.review-requested",
-                    "pr.reviewed",
-                    "pr.checks-failed",
-                    "pr.checks-passed",
-                    "pr.conflicted",
-                    "pr.merged",
-                    "pr.closed",
-                    "release.published",
-                    "workflow.completed",
-                    "branch.pushed",
-                    "run.ended",
-                    "merges",
-                    "schedule"
-                  ],
-                  "description": "The event kind that fires this trigger."
-                },
-                "at": {
-                  "type": "string",
-                  "pattern": "^(?:every (?:[1-46]|8|12|24)h|(?:daily|weekdays|(?:2w )?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th) (?:[01]\\d|2[0-3]):[0-5]\\d)$",
-                  "description": "Schedule time (must be every N hours from midnight as \"every 4h\" (1, 2, 3, 4, 6, 8, 12 or 24), every day as \"daily 04:00\", Monday to Friday as \"weekdays 09:00\", a weekday as \"Mon 04:00\", every 2 weeks as \"2w Tue 04:00\", or a day of the month from 1st to 28th as \"1st 04:00\", time 00:00 to 23:59), in timezone."
-                },
-                "count": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 100,
-                  "description": "For a merges trigger: how many merges to the default branch since the watcher last fired it fire it, bots' merges left out."
-                },
-                "filter": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "patternProperties": {
-                    "^//": {}
-                  },
-                  "properties": {
-                    "labels": {
-                      "type": "array",
-                      "minItems": 1,
-                      "maxItems": 50,
-                      "uniqueItems": true,
-                      "items": {
-                        "type": "string",
-                        "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                      },
-                      "description": "Names that narrow the events of issue.opened, issue.labeled, issue.unlabeled, issue.assigned, issue.closed, issue.reopened, issue.status-changed, pr.opened, pr.ready, pr.review-requested, pr.checks-failed, pr.checks-passed, pr.conflicted, pr.merged, pr.closed (the event catalog)."
-                    },
-                    "authors": {
-                      "type": "array",
-                      "minItems": 1,
-                      "maxItems": 50,
-                      "uniqueItems": true,
-                      "items": {
-                        "type": "string",
-                        "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                      },
-                      "description": "Names that narrow the events of issue.opened, issue.commented, pr.opened (the event catalog)."
-                    },
-                    "assignees": {
-                      "type": "array",
-                      "minItems": 1,
-                      "maxItems": 50,
-                      "uniqueItems": true,
-                      "items": {
-                        "type": "string",
-                        "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                      },
-                      "description": "Names that narrow the events of issue.assigned (the event catalog)."
-                    },
-                    "statuses": {
-                      "type": "array",
-                      "minItems": 1,
-                      "maxItems": 50,
-                      "uniqueItems": true,
-                      "items": {
-                        "type": "string",
-                        "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                      },
-                      "description": "Names that narrow the events of issue.status-changed (the event catalog)."
-                    },
-                    "query": {
-                      "type": "array",
-                      "minItems": 1,
-                      "maxItems": 50,
-                      "uniqueItems": true,
-                      "items": {
-                        "type": "string",
-                        "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                      },
-                      "description": "Names that narrow the events of issue.matched (the event catalog)."
-                    },
-                    "branches": {
-                      "type": "array",
-                      "minItems": 1,
-                      "maxItems": 50,
-                      "uniqueItems": true,
-                      "items": {
-                        "type": "string",
-                        "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                      },
-                      "description": "Names that narrow the events of pr.opened, pr.reviewed, pr.checks-failed, pr.checks-passed, pr.conflicted, pr.merged, pr.closed, workflow.completed, branch.pushed (the event catalog)."
-                    },
-                    "reviewers": {
-                      "type": "array",
-                      "minItems": 1,
-                      "maxItems": 50,
-                      "uniqueItems": true,
-                      "items": {
-                        "type": "string",
-                        "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                      },
-                      "description": "Names that narrow the events of pr.review-requested (the event catalog)."
-                    },
-                    "states": {
-                      "type": "array",
-                      "minItems": 1,
-                      "maxItems": 50,
-                      "uniqueItems": true,
-                      "items": {
-                        "type": "string",
-                        "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                      },
-                      "description": "Names that narrow the events of pr.reviewed (the event catalog)."
-                    },
-                    "workflows": {
-                      "type": "array",
-                      "minItems": 1,
-                      "maxItems": 50,
-                      "uniqueItems": true,
-                      "items": {
-                        "type": "string",
-                        "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                      },
-                      "description": "Names that narrow the events of workflow.completed (the event catalog)."
-                    },
-                    "conclusions": {
-                      "type": "array",
-                      "minItems": 1,
-                      "maxItems": 50,
-                      "uniqueItems": true,
-                      "items": {
-                        "type": "string",
-                        "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                      },
-                      "description": "Names that narrow the events of workflow.completed (the event catalog)."
-                    },
-                    "templates": {
-                      "type": "array",
-                      "minItems": 1,
-                      "maxItems": 50,
-                      "uniqueItems": true,
-                      "items": {
-                        "type": "string",
-                        "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                      },
-                      "description": "Names that narrow the events of run.ended (the event catalog)."
-                    },
-                    "outcomes": {
-                      "type": "array",
-                      "minItems": 1,
-                      "maxItems": 50,
-                      "uniqueItems": true,
-                      "items": {
-                        "type": "string",
-                        "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
-                      },
-                      "description": "Names that narrow the events of run.ended (the event catalog)."
-                    }
-                  },
-                  "description": "Event filters: only the fields the event declares in the event catalog."
-                },
-                "flow": {
-                  "type": "string",
-                  "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
-                  "description": "The id of the flow to run, as builtin/build."
-                },
-                "step": {
-                  "type": "string",
-                  "pattern": "^[a-z][a-z0-9-]{0,63}$",
-                  "description": "Optional step id to start at."
-                },
-                "activeHours": {
-                  "type": "string",
-                  "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)-([01]\\d|2[0-3]):([0-5]\\d)$",
-                  "description": "Time window as HH:MM-HH:MM, in timezone."
-                },
-                "timezone": {
-                  "type": "string",
-                  "description": "IANA time zone of at and activeHours, as Europe/Berlin; without it the watcher machine's local time."
-                },
-                "maxRunsPerWindow": {
-                  "type": "object",
-                  "description": "Rate limit for how many runs this trigger may start within a rolling window.",
-                  "additionalProperties": false,
-                  "required": ["runs", "minutes"],
-                  "properties": {
-                    "runs": {
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 100,
-                      "description": "Maximum runs allowed in the window."
-                    },
-                    "minutes": {
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 10080,
-                      "description": "Rolling window length in minutes."
-                    }
-                  }
-                },
-                "precheck": {
-                  "type": "array",
-                  "minItems": 1,
-                  "maxItems": 50,
-                  "prefixItems": [
-                    {
-                      "type": "string",
-                      "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$",
-                      "maxLength": 1000
-                    }
-                  ],
-                  "items": {
-                    "type": "string",
-                    "maxLength": 1000
-                  },
-                  "description": "User config only: a program on PATH and its arguments the watcher runs in the repository's clone before a run starts. Exit 0 starts the run, exit 1 skips it, any other end starts it."
-                },
-                "models": {
-                  "type": "array",
-                  "minItems": 1,
-                  "description": "The candidates its runs' build steps run on, as a model override: each { agent, model, effort }, as models.build takes them.",
-                  "items": {
-                    "type": "object",
-                    "required": ["agent", "model"],
-                    "properties": {
-                      "agent": {
-                        "type": "string"
-                      },
-                      "model": {
-                        "type": "string"
-                      },
-                      "effort": {
-                        "type": "string"
-                      }
-                    },
-                    "additionalProperties": false
-                  }
-                }
-              }
-            }
-          },
-          "description": "Named declarative flow triggers, the default trigger build on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch, and the project config only narrows and switches off."
-        },
         "points": {
           "type": "object",
           "additionalProperties": false,
@@ -11949,6 +11523,444 @@
             }
           },
           "description": "Steps at the flow's hook points (packages/config/src/flow.mts POINTS); followUp.conflict is the project config's alone."
+        },
+        "default": {
+          "enum": ["builtin/build", "builtin/plain", "builtin/shape"],
+          "description": "The flow template a run follows when no rule picks another; the user and local configs set it.",
+          "default": "builtin/plain"
+        },
+        "select": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "patternProperties": {
+              "^//": {}
+            },
+            "properties": {
+              "when": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^//": {}
+                },
+                "properties": {
+                  "risk": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "enum": ["routine", "elevated", "critical"]
+                    },
+                    "description": "The risk classes the rule picks for."
+                  },
+                  "repo": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$"
+                    },
+                    "description": "The repositories the rule picks for, as owner/repo, or org/project/repo for Azure DevOps."
+                  },
+                  "paths": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?!\\/)[^\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,200}$"
+                    },
+                    "description": "Path globs from the repository root: the rule picks for a change to a path one matches."
+                  },
+                  "labels": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,100}$"
+                    },
+                    "description": "Labels: the rule picks for an issue or pull request with one of them, compared in lowercase."
+                  }
+                },
+                "description": "What a run must match, each list by any of its values; none matches every run."
+              },
+              "template": {
+                "type": "string",
+                "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                "description": "The flow template the run follows."
+              },
+              "step": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,63}$",
+                "description": "The step of the template the run starts at; not in the project config."
+              }
+            },
+            "description": "One rule.",
+            "required": ["when", "template"]
+          },
+          "description": "Rules that pick the flow template a run follows, the first that matches winning, each layer's before the ones of the layers before it; a project rule may pick only a template that runs the same or tighter gates and no more follow-ups than the owner's pick, and names no step."
+        },
+        "triggers": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^//": {},
+            "^[a-z][a-z0-9-]{0,62}[a-z0-9]$": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^//": {}
+              },
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "true switches the trigger on: the user, owner and local configs each override the ones before them; a project config may only switch it off."
+                },
+                "trigger": {
+                  "enum": [
+                    "issue.opened",
+                    "issue.labeled",
+                    "issue.unlabeled",
+                    "issue.assigned",
+                    "issue.commented",
+                    "issue.closed",
+                    "issue.reopened",
+                    "issue.status-changed",
+                    "issue.matched",
+                    "pr.opened",
+                    "pr.ready",
+                    "pr.review-requested",
+                    "pr.reviewed",
+                    "pr.checks-failed",
+                    "pr.checks-passed",
+                    "pr.conflicted",
+                    "pr.merged",
+                    "pr.closed",
+                    "release.published",
+                    "workflow.completed",
+                    "branch.pushed",
+                    "run.ended",
+                    "merges",
+                    "schedule"
+                  ],
+                  "description": "The event kind that fires this trigger."
+                },
+                "at": {
+                  "type": "string",
+                  "pattern": "^(?:every (?:[1-46]|8|12|24)h|(?:daily|weekdays|(?:2w )?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th) (?:[01]\\d|2[0-3]):[0-5]\\d)$",
+                  "description": "Schedule time (must be every N hours from midnight as \"every 4h\" (1, 2, 3, 4, 6, 8, 12 or 24), every day as \"daily 04:00\", Monday to Friday as \"weekdays 09:00\", a weekday as \"Mon 04:00\", every 2 weeks as \"2w Tue 04:00\", or a day of the month from 1st to 28th as \"1st 04:00\", time 00:00 to 23:59), in timezone."
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100,
+                  "description": "For a merges trigger: how many merges to the default branch since the watcher last fired it fire it, bots' merges left out."
+                },
+                "filter": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^//": {}
+                  },
+                  "properties": {
+                    "labels": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 50,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                      },
+                      "description": "Names that narrow the events of issue.opened, issue.labeled, issue.unlabeled, issue.assigned, issue.closed, issue.reopened, issue.status-changed, pr.opened, pr.ready, pr.review-requested, pr.checks-failed, pr.checks-passed, pr.conflicted, pr.merged, pr.closed (the event catalog)."
+                    },
+                    "authors": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 50,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                      },
+                      "description": "Names that narrow the events of issue.opened, issue.commented, pr.opened (the event catalog)."
+                    },
+                    "assignees": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 50,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                      },
+                      "description": "Names that narrow the events of issue.assigned (the event catalog)."
+                    },
+                    "statuses": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 50,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                      },
+                      "description": "Names that narrow the events of issue.status-changed (the event catalog)."
+                    },
+                    "query": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 50,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                      },
+                      "description": "Names that narrow the events of issue.matched (the event catalog)."
+                    },
+                    "branches": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 50,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                      },
+                      "description": "Names that narrow the events of pr.opened, pr.reviewed, pr.checks-failed, pr.checks-passed, pr.conflicted, pr.merged, pr.closed, workflow.completed, branch.pushed (the event catalog)."
+                    },
+                    "reviewers": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 50,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                      },
+                      "description": "Names that narrow the events of pr.review-requested (the event catalog)."
+                    },
+                    "states": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 50,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                      },
+                      "description": "Names that narrow the events of pr.reviewed (the event catalog)."
+                    },
+                    "workflows": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 50,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                      },
+                      "description": "Names that narrow the events of workflow.completed (the event catalog)."
+                    },
+                    "conclusions": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 50,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                      },
+                      "description": "Names that narrow the events of workflow.completed (the event catalog)."
+                    },
+                    "templates": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 50,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                      },
+                      "description": "Names that narrow the events of run.ended (the event catalog)."
+                    },
+                    "outcomes": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 50,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$"
+                      },
+                      "description": "Names that narrow the events of run.ended (the event catalog)."
+                    }
+                  },
+                  "description": "Event filters: only the fields the event declares in the event catalog."
+                },
+                "flow": {
+                  "type": "string",
+                  "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                  "description": "The id of the flow to run, as builtin/build."
+                },
+                "step": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,63}$",
+                  "description": "Optional step id to start at."
+                },
+                "activeHours": {
+                  "type": "string",
+                  "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)-([01]\\d|2[0-3]):([0-5]\\d)$",
+                  "description": "Time window as HH:MM-HH:MM, in timezone."
+                },
+                "timezone": {
+                  "type": "string",
+                  "description": "IANA time zone of at and activeHours, as Europe/Berlin; without it the watcher machine's local time."
+                },
+                "maxRunsPerWindow": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^//": {}
+                  },
+                  "properties": {
+                    "runs": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100,
+                      "description": "Maximum runs allowed in the window."
+                    },
+                    "minutes": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 10080,
+                      "description": "Rolling window length in minutes."
+                    }
+                  },
+                  "description": "Rate limit for how many runs this trigger may start within a rolling window.",
+                  "required": ["runs", "minutes"]
+                },
+                "models": {
+                  "type": "array",
+                  "minItems": 1,
+                  "description": "The candidates its runs' build steps run on, as a model override: each { agent, model, effort }, as models.build takes them.",
+                  "items": {
+                    "type": "object",
+                    "required": ["agent", "model"],
+                    "properties": {
+                      "agent": {
+                        "type": "string"
+                      },
+                      "model": {
+                        "type": "string"
+                      },
+                      "effort": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "precheck": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 50,
+                  "prefixItems": [
+                    {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$"
+                    }
+                  ],
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[^\\0]{0,1000}$"
+                  },
+                  "description": "User config only: a program on PATH and its arguments the watcher runs in the repository's clone before a run starts. Exit 0 starts the run, exit 1 skips it, any other end starts it."
+                }
+              },
+              "description": "Definition of one declarative flow trigger."
+            }
+          },
+          "description": "Named declarative flow triggers, the default trigger build on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch, and the project config only narrows and switches off."
+        },
+        "batch": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^//": {}
+          },
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false,
+              "description": "true: the watcher builds related ready issues as one flow run and one pull request that closes each; a critical issue keeps its own run. Issues group by a cl:batch:<name> label or milestone first, else by the area their text names."
+            },
+            "flow": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                  "description": "The flow template or chain id every batch follows, as builtin/build."
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^//": {}
+                  },
+                  "properties": {
+                    "routine": {
+                      "type": "string",
+                      "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                      "description": "The flow template or chain id a batch of routine issues follows."
+                    },
+                    "elevated": {
+                      "type": "string",
+                      "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                      "description": "The flow template or chain id a batch of elevated issues follows."
+                    }
+                  },
+                  "description": "A flow id per class of the batch, its highest; a critical issue never batches."
+                }
+              ],
+              "default": {
+                "routine": "builtin/plain",
+                "elevated": "builtin/plain"
+              },
+              "description": "The flow template or chain id a batch follows, one for every class or one per class (routine, elevated); a class that names none follows flow.default."
+            },
+            "issues": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 20,
+              "default": 5,
+              "description": "The most issues in one batch."
+            },
+            "softFiles": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 80,
+              "description": "The files the issues of a batch name together before it takes no more issues."
+            },
+            "hardFiles": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 100,
+              "description": "The most files a batch may change: a run past it opens no pull request and gives its issues back."
+            }
+          },
+          "description": "Batches of related ready issues; the user, owner and local configs set it."
         }
       },
       "description": "The review gates per risk class, the follow-up cap and the hook points' steps; a project config may only tighten the gates and add steps.",
@@ -12541,16 +12553,12 @@
                 {
                   "type": "object",
                   "additionalProperties": false,
-                  "patternProperties": {
-                    "^//": {}
-                  },
+                  "required": ["app"],
                   "properties": {
                     "app": {
                       "type": "object",
                       "additionalProperties": false,
-                      "patternProperties": {
-                        "^//": {}
-                      },
+                      "required": ["client", "key"],
                       "properties": {
                         "client": {
                           "type": "string",
@@ -12598,12 +12606,10 @@
                           "description": "The GitHub App RSA private key."
                         }
                       },
-                      "description": "A GitHub App that mints short-lived repository-scoped tokens.",
-                      "required": ["client", "key"]
+                      "description": "A GitHub App that mints short-lived repository-scoped tokens."
                     }
                   },
-                  "description": "A GitHub App credential.",
-                  "required": ["app"]
+                  "description": "A GitHub App credential."
                 }
               ],
               "description": "A sandboxed worker's GitHub token source: a secret file/command or a GitHub App { app: { client, key } }."

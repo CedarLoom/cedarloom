@@ -8,6 +8,8 @@ import { RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { globMatcher } from '@cedarloom/shared/glob';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { sameRepo } from '@cedarloom/shared/repository';
+import { formErrors } from './check.mts';
+import { fields, isObject, isStrings, ownRule, pattern, ruled, type Schema } from './values.mts';
 
 export type SelectLayer = 'user' | 'owner' | 'local' | 'project';
 type FlowSelectRule = { when: { risk?: Risk[]; repo?: string[]; paths?: string[]; labels?: string[] }; template: string; step?: string };
@@ -17,87 +19,59 @@ export type Selected = { template: string; step?: string; layer: SelectLayer | '
 // The floor a pick is held to: the config's flow.gates and followUps, and the template of an id as the run that follows it loads it
 // (packages/watcher/src/runs/plan.mts pickTemplate: a builtin one, else the repository's or the user's), for a project rule's pick as for the owner's.
 export type SelectFloor = { flow: FlowFloor; load: (id: string) => FlowTemplate };
-// The config's check of an object's keys (packages/config/src/values.mts unknownKeys): comment keys pass, and the project config's unknown keys are
-// set aside as a newer version's.
-export type KeyCheck = (value: Record<string, unknown>, path: string, allowed: string[]) => string[];
-
 const MAX_RULES = 50;
 const MAX_LIST = 50;
+const RULES = `must be a list of at most ${MAX_RULES} rules`;
 // A paths glob: from the repository root, no leading /, no \, control or format character.
 const GLOB = /^(?!\/)[^\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,200}$/u;
 const LABEL = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,100}$/u;
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-
 // Labels as rules compare them: NFKC, trimmed, lowercase, each once, none empty.
 export const normalizeLabels = (labels: readonly string[]): string[] => [...new Set(labels.map((l) => l.normalize('NFKC').trim().toLowerCase()).filter(Boolean))];
 
-// The conditions of when, each a list of 1 to MAX_LIST different values, and how each is checked.
-const WHEN: Record<keyof FlowSelectRule['when'], { valid: (v: string) => boolean; rule: string }> = {
-  risk: { valid: (v) => (RISKS as readonly string[]).includes(v), rule: `a risk class (${RISKS.join(', ')})` },
-  repo: { valid: (v) => REPO_NAME.test(v), rule: 'a repository as owner/repo, or org/project/repo for Azure DevOps' },
-  paths: { valid: (v) => GLOB.test(v), rule: 'a path glob from the repository root (* within a folder, ** across), without a leading /' },
-  labels: { valid: (v) => LABEL.test(v) && normalizeLabels([v]).length === 1, rule: 'a label of 1 to 100 characters' },
+// The form of flow.select. Each condition of when is a list of 1 to MAX_LIST different values, what each of them is.
+const list = (what: string, items: Schema, description: string) => ruled(`must be a list of 1 to ${MAX_LIST} different values, each ${what}`, { type: 'array', minItems: 1, maxItems: MAX_LIST, uniqueItems: true, items: { type: 'string', ...items }, description });
+const A_LABEL = 'a label of 1 to 100 characters';
+const WHEN: Record<keyof FlowSelectRule['when'], Schema> = {
+  risk: list(`a risk class (${RISKS.join(', ')})`, { enum: [...RISKS] }, 'The risk classes the rule picks for.'),
+  repo: list('a repository as owner/repo, or org/project/repo for Azure DevOps', { pattern: REPO_NAME.source }, 'The repositories the rule picks for, as owner/repo, or org/project/repo for Azure DevOps.'),
+  paths: list('a path glob from the repository root (* within a folder, ** across), without a leading /', { pattern: GLOB.source }, 'Path globs from the repository root: the rule picks for a change to a path one matches.'),
+  labels: list(A_LABEL, { pattern: LABEL.source }, 'Labels: the rule picks for an issue or pull request with one of them, compared in lowercase.'),
 };
-
-// flow.select's JSON schema (config schema, packages/config/src/cedarloom.schema.json), as ruleErrors checks it.
-const list = (items: Record<string, unknown>, description: string) => ({ type: 'array', minItems: 1, maxItems: MAX_LIST, uniqueItems: true, items, description });
-const COMMENTS = { '^//': {} };
-export const SELECT_SCHEMA = {
+export const SELECT_SCHEMA = ownRule(RULES, {
   type: 'array',
   maxItems: MAX_RULES,
   items: {
-    type: 'object',
-    additionalProperties: false,
-    patternProperties: COMMENTS,
+    ...fields({
+      when: fields(WHEN, 'What a run must match, each list by any of its values; none matches every run.'),
+      template: ruled('must be a flow template id', pattern(TEMPLATE_ID, 'The flow template the run follows.')),
+      step: ruled('must be a step id', pattern(STEP_ID, 'The step of the template the run starts at; not in the project config.')),
+    }, 'One rule.'),
     required: ['when', 'template'],
-    properties: {
-      when: {
-        type: 'object',
-        additionalProperties: false,
-        patternProperties: COMMENTS,
-        properties: {
-          risk: list({ enum: [...RISKS] }, 'The risk classes the rule picks for.'),
-          repo: list({ type: 'string', pattern: REPO_NAME.source }, 'The repositories the rule picks for, as owner/repo, or org/project/repo for Azure DevOps.'),
-          paths: list({ type: 'string', pattern: GLOB.source }, 'Path globs from the repository root: the rule picks for a change to a path one matches.'),
-          labels: list({ type: 'string', pattern: LABEL.source }, 'Labels: the rule picks for an issue or pull request with one of them, compared in lowercase.'),
-        },
-        description: 'What a run must match, each list by any of its values; none matches every run.',
-      },
-      template: { type: 'string', pattern: TEMPLATE_ID.source, description: 'The flow template the run follows.' },
-      step: { type: 'string', pattern: STEP_ID.source, description: 'The step of the template the run starts at; not in the project config.' },
-    },
   },
   description: 'Rules that pick the flow template a run follows, the first that matches winning, each layer\'s before the ones of the layers before it; a project rule may pick only a template that runs the same or tighter gates and no more follow-ups than the owner\'s pick, and names no step.',
-};
+});
 
-function ruleErrors(rule: unknown, path: string, layer: SelectLayer, keys: KeyCheck): string[] {
-  if (!isObject(rule)) return [`${path}: must be an object`];
-  const found = keys(rule, path, ['when', 'template', 'step']);
-  const { when, template, step } = rule;
-  if (!isObject(when)) found.push(`${path}.when: must be an object`);
-  else {
-    found.push(...keys(when, `${path}.when`, Object.keys(WHEN)));
-    for (const [key, { valid, rule: what }] of Object.entries(WHEN)) {
-      const values = when[key];
-      if (values === undefined) continue;
-      if (!Array.isArray(values) || values.length < 1 || values.length > MAX_LIST || !values.every((v) => typeof v === 'string' && valid(v)) || new Set(values).size !== values.length) {
-        found.push(`${path}.when.${key}: must be a list of 1 to ${MAX_LIST} different values, each ${what}`);
-      }
-    }
-  }
-  if (!(typeof template === 'string' && TEMPLATE_ID.test(template))) found.push(`${path}.template: must be a flow template id`);
-  // A run started at a later step would skip the reviews before it.
-  if (step !== undefined && layer === 'project') found.push(`${path}.step: only the user's or local config picks the step a run starts at`);
-  else if (step !== undefined && !(typeof step === 'string' && STEP_ID.test(step))) found.push(`${path}.step: must be a step id`);
-  return found;
+// What the form cannot state of the rule at path: a label of characters that count for nothing, and who picks the step.
+function ruleErrors(rule: unknown, path: string, layer: SelectLayer): string[] {
+  if (!isObject(rule)) return [];
+  const labels = isObject(rule['when']) ? rule['when']['labels'] : undefined;
+  return [
+    ...(isStrings(labels) && (labels as string[]).some((label) => !normalizeLabels([label]).length) ? [`${path}.when.labels: must be a list of 1 to ${MAX_LIST} different values, each ${A_LABEL}`] : []),
+    // A run started at a later step would skip the reviews before it.
+    ...(rule['step'] !== undefined && layer === 'project' ? [`${path}.step: only the user's or local config picks the step a run starts at`] : []),
+  ];
 }
 
 // The rules of base with layer's flow.select (override) before them, and the errors of override at path; with an error, base alone.
-export function mergeSelectRules(base: readonly LayeredRule[], override: unknown, layer: SelectLayer, keys: KeyCheck, path = 'flow.select'): { rules: LayeredRule[]; errors: string[] } {
+// ignored takes the project config's unknown keys (packages/config/src/values.mts unknownKeys).
+export function mergeSelectRules(base: readonly LayeredRule[], override: unknown, layer: SelectLayer, ignored?: string[], path = 'flow.select'): { rules: LayeredRule[]; errors: string[] } {
   if (override === undefined) return { rules: [...base], errors: [] };
-  if (!Array.isArray(override) || override.length > MAX_RULES) return { rules: [...base], errors: [`${path}: must be a list of at most ${MAX_RULES} rules`] };
-  const errors = override.flatMap((rule, i) => ruleErrors(rule, `${path}[${i}]`, layer, keys));
+  if (Array.isArray(override) && override.length > MAX_RULES) return { rules: [...base], errors: [`${path}: ${RULES}`] };
+  const errors = [...new Set([
+    ...(Array.isArray(override) ? override.flatMap((rule, i) => ruleErrors(rule, `${path}[${i}]`, layer)) : []),
+    ...formErrors('flow.select', SELECT_SCHEMA, override, path, { ignored }),
+  ])];
   if (errors.length) return { rules: [...base], errors };
   // A rule with a key this version does not know, which the project config sets aside, picks no run: its condition may narrow it.
   const known = (o: object, allowed: string[]) => Object.keys(o).every((k) => k.startsWith('//') || allowed.includes(k));

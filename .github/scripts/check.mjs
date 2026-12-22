@@ -83,7 +83,7 @@ const GROUPS = {
     ['PR title pattern', [node('--test', '.github/scripts/pr-title.test.mjs')]],
     // The CedarLoom Directory reads cli/capabilities.json from @cedarloom/cli at a pinned version.
     ['Capabilities', [node('--test', '.github/scripts/capabilities.test.mjs')]],
-    // A plugin installs as its folder alone: paths outside it, imports of other packages and another plugin's matcher prefix fail, and Orca text fails outside the orchestration parts (the Orca provider's package, the session providers' name tables, the detection of a session Orca started, the owner-only path list, the Codex agent provider, watcher, assistant skill, worker rules, tests).
+    // A plugin installs as its folder alone: paths outside it, imports of other packages and another plugin's matcher prefix fail, and Orca text fails outside the orchestration parts (the Orca provider's package, the session providers' name tables, the detection of a session Orca started, the owner-only path list, the generated config validators, the Codex agent provider, watcher, assistant skill, worker rules, tests).
     ['Plugin boundary', [node('--test', '.github/scripts/plugin-boundary.test.mjs'), node('.github/scripts/plugin-boundary.mjs')]],
     // release.yml never lets a later push cancel the release job.
     ['Release workflows', [node('--test', '.github/scripts/release-workflows.test.mjs')]],
