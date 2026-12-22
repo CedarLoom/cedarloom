@@ -15,7 +15,8 @@ import { REPO_NAME } from '@cedarloom/contracts/names';
 import { stateFolder } from '@cedarloom/shared/state';
 import { isLockfile } from '@cedarloom/config/verdict';
 import { KINDS, type BotThread, type Ci, type Event, type Findings, type Job, type Kind, type Outcome, type Review, type Span, type Task, type Tokens } from '@cedarloom/shared/task-record';
-import { NOT_PASSED, type Text } from './watch.mts';
+import { NOT_PASSED } from './starts/failed-runs.mts';
+import { type Text } from './records/pull-request.mts';
 
 // A run that stopped at its usage limit (limit) or that a take stopped and its handback at build continues (taken) is part of a job,
 // not one: the run that continues it is.

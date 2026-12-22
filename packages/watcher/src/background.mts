@@ -4,7 +4,7 @@ import type { RunState } from '@cedarloom/flow/journal';
 import { TRIGGER_EVENTS } from '@cedarloom/contracts/trigger-events';
 import type { TriggerSpec } from '@cedarloom/config/triggers';
 import type { Config } from './common.mts';
-import { openFlowRuns } from './flow-runner.mts';
+import { openFlowRuns } from './runs/facts.mts';
 import { sameRepo } from '@cedarloom/shared/repository';
 
 // The hours a schedule or merges trigger's open run holds background work: one open longer, waiting on a gate nobody can name, holds

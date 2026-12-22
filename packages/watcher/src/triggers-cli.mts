@@ -24,8 +24,9 @@ import { escaped, printableJson } from '@cedarloom/shared/child';
 import { readyHold } from './start-points.mts';
 import { dropUnstarted, startTriggered, triggerCursor } from './trigger-state.mts';
 import { cloneOf, watchEntries } from './common.mts';
-import { newFlowRunId, startFlowRun } from './flow-runner.mts';
-import { flowHooks } from './issues.mts';
+import { newFlowRunId } from './runs/facts.mts';
+import { startFlowRun } from './runs/start.mts';
+import { flowHooks } from './runs/ended.mts';
 import { backedOff, countFrom, failedRow, runsEnded } from './trigger-runner.mts';
 
 const USAGE = 'usage: node packages/watcher/src/triggers-cli.mts list|events [--json] | preview <file|-> [--json] | show|test|run <name> [--json]';

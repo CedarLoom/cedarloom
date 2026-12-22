@@ -1,0 +1,167 @@
+// The daily cleanup: worktrees, branches, containers, logs and old records.
+import { existsSync, statfsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
+import { PROVIDERS, type Status } from '@cedarloom/contracts/session';
+import { imageRepository } from '@cedarloom/providers/sandbox/registry';
+import { workerHost, workerTools } from '@cedarloom/providers/session/registry';
+import { hookFreeGit } from '@cedarloom/shared/git';
+import { requireProgram } from '@cedarloom/shared/lock';
+import { sameRepo } from '@cedarloom/shared/repository';
+import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, expiredRuns, jobsAt, lsofPaths, mergedLookup, pruneDependencies, retire, salvageDue, staleContainers, sweepCompileCache, sweepRuns, sweepSessions, UNLISTED_PROVIDERS } from '../cleanup.mts';
+import { cleaned, type Cleaned, cloneDir, cloneOf, COMMIT, cwds, DIR, exec, HOUR, loader, log, message, MISHAP, missingJob, readJobs, removals, repoConfig, repositoryOf, SALVAGE, VERSION, writeJobs } from '../common.mts';
+import { configDirs, DISK_FLOOR, provider } from '../starts.mts';
+const { jobContainers, removeContainers } = workerTools;
+
+const openPaths = (kept: string) => {
+  try { return lsofPaths(); } catch (e) { log(`cleanup: open files not read, ${kept} kept: ${message(e)}`, 'warn'); return undefined; }
+};
+const MIB = 2 ** 20;
+const logRemovals = (at: string, out: { removed: { path: string; bytes: number }[]; failed: { path: string; why: string }[] }) => {
+  for (const r of out.removed) log(`${at}: removed ${r.path} (${(r.bytes / MIB).toFixed(1)} MiB on disk)`);
+  for (const f of out.failed) log(`${at}: ${f.path} not removed: ${f.why}`, 'warn');
+};
+// Claude Code's session scratch root, as its CLAUDE_CODE_TMPDIR documents it, and its config folders: each ~/.claude* folder and
+// CLAUDE_CONFIG_DIR.
+const scratchRoot = () => {
+  const set = process.env['CLAUDE_CODE_TMPDIR'];
+  return join(set && isAbsolute(set) ? set : process.platform === 'darwin' ? '/tmp' : tmpdir(), `claude-${process.getuid?.()}`);
+};
+
+// The daily cleanup, on this machine only: removes ended workers through the provider (their containers, running ones stopped first, and images too), also for a
+// repository whose config is refused, as daysKept is the machine's; prunes worktrees whose folder is gone,
+// removes merged agent worktrees and deletes local branches of merged pull requests in the watched clones that exist; it makes no clone and deletes none. In a finished worker
+// it keeps it removes the dependency folders, and it removes old Claude Code session scratch folders; without lsof both stay. Work only
+// this machine holds stays, listed in the log, until a built-in provider salvages it daysKept days after its pull request merged or
+// closed (salvageDue), and so do stopped containers outside the providers' state folders and low disk. Containers a worker
+// started in the worktree of a plain job that no longer runs, or in a plain slot no job holds, go, running ones stopped first, and
+// other stopped ones whose folder is gone a day after they stopped, each with the images built for it, and on those engines and containerEngine the shared dev container
+// images and package cache volumes of the repositories it no longer covers. watched: what the last poll watched; the
+// repositories of jobs.json that it no longer watches (archived, switched off, no longer pushable) get the cleanup too. A job folder of
+// UNLISTED_PROVIDERS that no jobs.json record lists goes through the provider's cleanup daysKept days after its last change. While
+// scripts (monitor.scripts) is on, the mishap detectors run last.
+export function cleanup(watched: [string, string | undefined][], daysKept: number, scripts: boolean, containerEngine: string | null) {
+  log('cleanup started');
+  const open = openPaths('dependency folders');
+  const { jobs } = readJobs();
+  const repos = new Map(watched.map(([repo, path]) => [repo.toLowerCase(), [repo, path] as const]));
+  for (const job of jobs) if (!repos.has(job.repo.toLowerCase())) repos.set(job.repo.toLowerCase(), [job.repo, undefined]);
+  const clones: string[] = [];
+  for (const [repo, path] of repos.values()) {
+    const at = `cleanup ${repo}`;
+    // The workers need only daysKept, which the project config may not set: they go also when the repository's config is refused.
+    try {
+      const { daysKept: days } = loader(['--repo', repo]);
+      for (const job of jobs.filter((j) => sameRepo(j.repo, repo) && !j.continued)) {
+        try {
+          let s: Status;
+          try {
+            s = provider(job.sessionProvider, 'status', job.job) as Status;
+          } catch (e) {
+            // A job with a pull request stays until its pull request's closed event is written (retireClosed).
+            if (job.handled && job.count === undefined && (job.pr === undefined || job.closed) && missingJob(e)) {
+              jobs.splice(jobs.indexOf(job), 1);
+              log(`${at}: worker ${job.job}: state gone, removed from jobs.json`);
+              continue;
+            }
+            throw e;
+          }
+          const pr = job.pr === undefined ? null : repositoryOf(repo).pullRequest(repo, job.pr);
+          const why = job.pr === undefined || job.closed ? retire(job, s.status, pr?.state ?? null, Date.now(), days) : null;
+          if (why) {
+            // The provider refuses a running worker, an unfinished git operation and a worktree with uncommitted, untracked or unpushed
+            // work; a built-in one salvages that work daysKept days after its pull request closed, and removes it then.
+            const salvage = PROVIDERS.includes(job.sessionProvider) && salvageDue(job, pr?.state ?? null, pr?.closedAt ?? null, Date.now(), days) ? ['--salvage', join(SALVAGE, job.job)] : [];
+            const out = provider(job.sessionProvider, 'cleanup', job.job, ...salvage) as Cleaned;
+            log(`${at}: worker ${job.job}: ${why}, ${cleaned(out)}`);
+            if (out.removed) { jobs.splice(jobs.indexOf(job), 1); continue; }
+          }
+          // A provider without a worktree yet reports none.
+          if (open && s.worktree) logRemovals(`${at}: worker ${job.job}`, pruneDependencies(job, s.status, s.worktree, s.sandbox, s.repo, hookFreeGit(s.worktree), open));
+        } catch (e) { log(`${at}: worker ${job.job}: ${message(e)}`, 'warn'); }
+      }
+      writeJobs(jobs);
+    } catch (e) { log(`${at}: workers not checked: ${message(e)}`, 'error'); }
+    try {
+      const read = repoConfig(repo);
+      if (!read) { log(`${at}: no commits yet, skipped`); continue; }
+      const { base } = read;
+      const clone = cloneOf(repo, path, false);
+      if (clone === undefined) continue;
+      clones.push(clone);
+      const git = hookFreeGit(clone);
+      // A worktree whose folder is gone holds nothing; git marks it prunable.
+      const prunable = git('worktree', 'list', '--porcelain', '-z').split('\0\0').map((record) => record.split('\0'))
+        .filter((lines) => lines.some((l) => l.startsWith('prunable'))).map((lines) => lines[0]?.slice('worktree '.length));
+      if (prunable.length) { git('worktree', 'prune'); log(`${at}: pruned worktrees ${prunable.join(', ')}`); }
+      // shortcut: the newest 5000 merged pull requests; a branch merged before them stays, so raise the limit if such branches pile up.
+      const mergedOf = mergedLookup(() => repositoryOf(repo).pullRequests(repo, { state: 'merged', limit: 5000 })
+        .filter((pr) => !pr.isCrossRepository && COMMIT.test(pr.headRefOid)));
+      try {
+        const agents = cleanAgentWorktrees(hookFreeGit, clone, mergedOf, cwds);
+        if (agents.removed.length) log(`${at}: removed agent worktrees ${agents.removed.join(', ')}`);
+        for (const k of agents.kept) log(`${at}: kept agent worktree ${k.worktree}: ${k.why}`);
+      } catch (e) { log(`${at}: agent worktrees not checked: ${message(e)}`, 'warn'); }
+      const { deleted, kept } = cleanBranches(git, base, mergedOf);
+      if (deleted.length) log(`${at}: deleted branches ${deleted.join('; ')}`);
+      for (const k of kept) log(`${at}: kept branch ${k.branch}: ${k.why}`);
+    } catch (e) { log(`${at}: ${message(e)}`, 'warn'); }
+  }
+  const listed = new Set(jobs.map((j) => j.job));
+  for (const name of UNLISTED_PROVIDERS) {
+    try {
+      const { removed, kept } = cleanUnlisted(join(DIR, '..', 'session', name), listed, Date.now(), daysKept, (id) => {
+        const out = provider(name, 'cleanup', id) as Cleaned;
+        if (out.removed && out.containers && (out.containers.removed.length || out.containers.kept.length)) log(`cleanup: ${name} job folder ${id}: ${cleaned(out)}`);
+        return out;
+      });
+      if (removed.length) log(`cleanup: ${name} job folders no jobs.json record lists, removed: ${removed.join(', ')}`);
+      for (const k of kept) log(`cleanup: ${name} job folder ${k.job}, which no jobs.json record lists, kept: ${k.why}`);
+    } catch (e) { log(`cleanup: ${name} job folders not read: ${message(e)}`, 'warn'); }
+  }
+  try {
+    const expired = expiredRuns(jobs, Date.now(), daysKept * HOUR * 24);
+    for (const u of expired.unreadable) log(`cleanup: run journal ${u.runId} unreadable, kept: ${u.error}`, 'warn');
+    const { removed, kept } = sweepRuns(expired.runs);
+    if (removed.length) log(`cleanup: run journals removed: ${removed.join(', ')}`);
+    for (const k of kept) log(`cleanup: run journal ${k.run} kept: ${k.why}`, 'warn');
+  } catch (e) { log(`cleanup: run journals not read: ${message(e)}`, 'warn'); }
+  // The containers a worker started in the worktree of a plain job that no longer runs, in a plain slot no job holds, or in another
+  // folder that is gone, which no job's cleanup reaches (staleContainers), and the images built for them; then the shared images and
+  // volumes of the repositories this cleanup does not cover, named from each clone it covers as devcontainer.mts names them from a
+  // worker's worktree. A clone that exists but cannot be
+  // named stops this step, so no image or volume of a watched repository goes for it; one not cloned yet has none.
+  try {
+    const plain = join(DIR, '..', 'session', 'plain');
+    const covered = new Set([...repos.values()].map(([repo, path]) => cloneDir(repo, path)).filter((dir) => existsSync(dir)).map((dir) => imageRepository(dir)));
+    const roots = PROVIDERS.map((name) => join(DIR, '..', 'session', name));
+    const jobs = jobsAt(roots);
+    const lines = removals(removeContainers(staleContainers(jobContainers(roots, undefined, (folder) => { const held = jobs.jobsOf(folder); return held.length === 1 ? held[0]?.id : undefined; }), Date.now(), plain, jobs, (id) => workerHost('plain').alive(id) === true), { watched: covered, engines: containerEngine === null ? [] : [containerEngine] }));
+    if (lines.length) log(`cleanup: worker containers: ${lines.join('; ')}`);
+  } catch (e) { log(`cleanup: worker containers: ${message(e)}`, 'warn'); }
+  for (const engine of ['podman', 'docker']) {
+    let path: string;
+    try { path = requireProgram(engine); } catch { continue; }
+    try {
+      const names = exec(path, ['ps', '-a', '--filter', 'status=exited', '--format', '{{.Names}}']).split('\n').filter(Boolean);
+      if (names.length) log(`cleanup: ${names.length} stopped ${engine} containers, not removed: ${names.join(', ')}`);
+    } catch (e) { log(`cleanup: ${engine} containers not read: ${message(e)}`, 'warn'); }
+  }
+  // Read again: the work above can take minutes.
+  const openNow = process.getuid && openPaths('session scratch folders');
+  if (openNow) {
+    try { logRemovals('cleanup: session scratch', sweepSessions(scratchRoot(), configDirs(), openNow, Date.now())); } catch (e) { log(`cleanup: session scratch: ${message(e)}`, 'warn'); }
+  }
+  for (const path of new Set([DIR, ...clones])) {
+    try {
+      const disk = statfsSync(path);
+      if (disk.bavail * disk.bsize < DISK_FLOOR) log(`cleanup: low disk: ${((disk.bavail * disk.bsize) / 2 ** 30).toFixed(1)} GiB free at ${path}, under ${DISK_FLOOR / 2 ** 30}`, 'warn');
+    } catch (e) { log(`cleanup: free disk at ${path} not read: ${message(e)}`, 'warn'); }
+  }
+  try {
+    if (sweepCompileCache(join(DIR, '..', 'compile-cache'), VERSION)) log(`cleanup: compile cache emptied for plugin version ${VERSION}`);
+  } catch (e) { log(`cleanup: compile cache: ${message(e)}`, 'warn'); }
+  // The mishap detectors print a line per cause they recorded.
+  if (scripts) try { for (const line of exec(process.execPath, [MISHAP, 'detect']).split('\n').filter(Boolean)) log(`cleanup: mishap ${line}`); } catch (e) { log(`cleanup: mishaps not detected: ${message(e)}`, 'warn'); }
+  log('cleanup done');
+}

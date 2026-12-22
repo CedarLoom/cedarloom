@@ -4,15 +4,17 @@
 // session scratch folders go, which run journals go, the hooks' compiled code of another plugin version, and when the next run is due. It deletes work that only this machine holds only through a salvage.
 import { closeSync, constants, type Dirent, existsSync, lstatSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve, sep } from 'node:path';
-import { foldRunToIndexes, listRuns, runDir } from '@cedarloom/flow/journal';
-import type { Containers } from '@cedarloom/contracts/session';
-import { workerTools } from '@cedarloom/providers/session/registry';
-import { dropParts } from '@cedarloom/shared/log';
 import { BRANCH } from '@cedarloom/config/policy';
-import { claimRun } from './run-journal.mts';
-import { isFlowRun } from './flow-runner.mts';
-import { grouped, read, rows } from './tasks.mts';
+import type { Containers } from '@cedarloom/contracts/session';
+import { foldRunToIndexes, listRuns, runDir } from '@cedarloom/flow/journal';
+import { workerTools } from '@cedarloom/providers/session/registry';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
+import { requireProgram } from '@cedarloom/shared/lock';
+import { dropParts } from '@cedarloom/shared/log';
+import { exec } from './common.mts';
+import { claimRun } from './run-journal.mts';
+import { isFlowRun } from './runs/facts.mts';
+import { grouped, read, rows } from './tasks.mts';
 const { hiddenFiles, operations } = workerTools;
 
 type Git = (...args: string[]) => string;
@@ -451,3 +453,9 @@ export function sweepRuns(runs: string[]): { removed: string[]; kept: { run: str
   }
   return { removed, kept };
 }
+// The providers whose job folders lie in <state>/cedarloom/session/<provider>/.
+export const UNLISTED_PROVIDERS = ['plain', 'terminal'];
+
+// The paths every process of this user holds open, working folders included, from one lsof run; openPaths: none, logged, when lsof
+// fails.
+export const lsofPaths = () => heldPaths(exec(requireProgram('lsof'), ['-n', '-P', '-w', '-F', 'n']));
