@@ -569,7 +569,7 @@ test('cli: doctor prints each agent\'s usage lines and their source, and fails c
   const lines = () => Object.fromEntries(JSON.parse(cli.env({ PATH: bin })('doctor', '--json').stdout).checks.filter((c) => c.id.startsWith('usage-lines')).map((c) => [c.id, c]));
   cswap(`echo '${JSON.stringify(settings)}'`);
   const read = lines();
-  assert.deepEqual(Object.values(read).map((c) => c.status), ['pass', 'pass', 'pass', 'pass']);
+  assert.deepEqual(Object.values(read).map((c) => c.status), ['pass', 'pass', 'pass', 'pass', 'pass']);
   assert.match(read['usage-lines:claude'].text, /cswap\b.*95\/98% account 1\b.*85\/98% account 2\b/);
   assert.match(read['usage-lines:codex'].text, /user config.*80\/95%/);
   assert.match(read['usage-lines:antigravity'].text, /default.*90\/95%/);
