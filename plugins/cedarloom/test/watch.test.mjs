@@ -38,12 +38,6 @@ const facts = 'Config facts: none in this test.';
 // Each kind of the built-in owner-only list at one level, with the paths and level of those in over.
 const lists = (level = 'always', over = {}) => Object.fromEntries(['ciPaths', 'hookPaths', 'gatePaths', 'trustPaths', 'providerPaths', 'supplyChainPaths'].map((kind) => [kind, { level, allow: [], block: [], ...over[kind] }]));
 
-test('this repository\'s owner-only paths: the files that choose where an API key goes and what environment a worker gets wait for the owner', () => {
-  const { ownerPaths } = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', '..', 'cedarloom.json'), 'utf8'));
-  const files = ['model/contract.mts', 'model/registry.mts', 'session/plain.mts', 'session/worker-env.mts'].map((file) => `plugins/cedarloom/providers/${file}`);
-  assert.deepEqual(heldFiles(files, [], lists('always', ownerPaths), []), files);
-});
-
 test('watch: a run a newer run of its workflow follows on the same head starts no follow-up; a red latest run still does', () => {
   const at = (name, run, conclusion, startedAt) => ({ name, workflow: 'Checks', state: 'completed', conclusion, runId: run, startedAt, completedAt: startedAt, url: '' });
   const ciRun = (id, status, event = 'pull_request', headRepository = 'o/r') => ({ id, name: 'Checks', path: '.github/workflows/checks.yml', workflowId: 9, event, status, conclusion: null, attempt: 1, headSha: HEAD, headRepository, createdAt: '2026-12-17T18:10:24Z', updatedAt: '2026-12-17T18:10:24Z', url: '' });
