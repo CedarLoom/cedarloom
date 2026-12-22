@@ -6,16 +6,18 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { groupAlive } from '@cedarloom/shared/process-group';
+import { groupAlive, groupStates } from '@cedarloom/shared/process-group';
 import { codexHome } from '../../shared/test/codex-home.mts';
 import { AGY_LISTS, pluginList, unmet } from '../../shared/test/fake-claude.mts';
 import { clonedRepo, gitAt, initRepo, plainJob } from '../../shared/test/git-repo.mts';
 import { killGroup } from '../../shared/test/leftovers.mts';
 
 const SCRIPT = fileURLToPath(new URL('../src/session/plain.mts', import.meta.url));
+const { pause } = await import('../src/session/cleanup.mts');
 const { cloneOriginUrl } = await import('../src/session/origin.mts');
 const { pluginDirs } = await import('../src/session/settings.mts');
 const { boxJobOf } = await import('../src/session/start.mts');
+const { jobsDir } = await import('../src/session/status.mts');
 const { readResult } = await import('../src/session/worker-files.mts');
 const { running, startTime } = await import('@cedarloom/shared/lock');
 
@@ -906,6 +908,25 @@ exec sleep 60
   assert.deepEqual(run('pause', job2), { job: job2, paused: true });
   assert.deepEqual(run('stop', job2), { job: job2, stopped: true });
   assert.equal(run('status', job2).status, 'failed');
+});
+
+// The first SIGSTOP never leaves this process, as one that a program macOS is just starting misses.
+test('plain provider: pause stops a worker whose process missed the first SIGSTOP', (t) => {
+  const { pid } = spawn('sleep', ['60'], { detached: true, stdio: 'ignore' });
+  t.after(() => killGroup(pid));
+  assert.ok(pid);
+  const job = '00000000-0000-4000-8000-000000000001', folder = join(jobsDir(), job);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'job.json'), JSON.stringify({ job, pid, started: startTime(pid), script: true }));
+  const kill = process.kill.bind(process);
+  let missed = false;
+  t.mock.method(process, 'kill', (target: number, signal?: NodeJS.Signals | number) => {
+    if (missed || signal !== 'SIGSTOP') return kill(target, signal);
+    missed = true;
+    return true;
+  });
+  assert.deepEqual(pause(job), { job, paused: true });
+  assert.deepEqual(groupStates(pid).map((state) => state[0]), ['T']);
 });
 
 test('plain provider: lingering process after result ends: a worker whose CLI wrote the result file and left a process in its group reads done while the process waits out the grace, and the group is gone after it', async (t) => {

@@ -339,7 +339,8 @@ function status(id: string): Status {
 }
 
 // Sends signal to the worker: a sandboxed job's to its group, whose leader is the runner, and to the groups under it, the CLI's in its
-// own session among them (groupsUnder). False once the worker is gone.
+// own session among them (groupsUnder). False once the worker is gone. One SIGSTOP is enough: only macOS lets a process that is just
+// starting miss a signal to its group (stopGroup), where the one recorded process gets it by its pid.
 function send(job: Job, name: NodeJS.Signals, under = job.sandbox ? groupsUnder(job.pid as number) : []) {
   if (job.sandbox) {
     const sent = signalGroup(job.pid as number, name);

@@ -58,6 +58,8 @@ function pauseContainers(job: Job, command: 'pause' | 'unpause') {
   return kept.length ? { kept } : {};
 }
 
+// Throws, and the whole group goes on, when a process in it keeps running: one of another user, as a command under sudo, takes no signal of
+// this one. A group stopped in part would read as paused while that process works on, so the caller tries again, the watcher at its next poll.
 export function pause(id: string) {
   const job = readJob<Job>(jobsDir(), id);
   if (!running(job) || !stopGroup(job.pid)) return { job: id, paused: false, reason: 'the worker is not running' };
