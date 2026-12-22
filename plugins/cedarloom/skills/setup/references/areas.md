@@ -4,7 +4,7 @@ What each area of `assets/areas.json` compares in Read only and applies, by the 
 
 ## cedarloom
 
-`cedarloom setup` sets up CedarLoom itself: the keys the user config lacks (the model roles of the selected agents, the repository's `watch` entry) and the labels the repository lacks, then its warnings. It runs the plugin installed in Claude Code, Codex or Antigravity; without one, its error is the user's step. Read only runs `cedarloom setup --agents <selected> --plan <plan file> </dev/null`, `<selected>` the programs of the selected agents, comma-separated (`claude,agy`), `<plan file>` a new file in a temporary folder: without a terminal it prints its plan, saves it there and applies nothing. Apply runs `cedarloom setup --apply <plan file>`, which applies nothing when its plan changed since: run the Read only command again, show the new plan, ask again and apply that file.
+`cedarloom setup` sets up CedarLoom itself: the keys the user config lacks (the model roles of the selected agents, the repository's `watch` entry) and the labels the repository lacks, then its warnings. It runs the plugin installed in Claude Code, Codex, Antigravity or Copilot CLI; without one, its error is the user's step. Read only runs `cedarloom setup --agents <selected> --plan <plan file> </dev/null`, `<selected>` the programs of the selected agents, comma-separated (`claude,agy`), `<plan file>` a new file in a temporary folder: without a terminal it prints its plan, saves it there and applies nothing. Apply runs `cedarloom setup --apply <plan file>`, which applies nothing when its plan changed since: run the Read only command again, show the new plan, ask again and apply that file.
 
 ## sandbox
 

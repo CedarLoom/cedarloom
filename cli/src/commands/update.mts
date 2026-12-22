@@ -62,8 +62,11 @@ async function updateSteps(step: Step) {
   // Another update can replace the installed command before this one starts: its steps then belong to another release.
   const pinned = handedOn ?? installedAt;
   if (pinned !== undefined && pinned !== VERSION) throw new Error(`handed ${pinned} on, but the cedarloom command is ${VERSION}: run cedarloom update`);
-  // Written when the new command's plugin steps fail, removed once a run's plugin steps pass: until then no update skips them.
+  // Written when the new command's plugin steps fail, removed once a run's plugin steps pass: until then no update skips them, nor a
+  // host it names, which a stopped step can leave without the plugin.
   const unfinished = join(stateFolder(), 'update-unfinished');
+  let stopped: string[] = [];
+  try { stopped = readFileSync(unfinished, 'utf8').split('\n'); } catch { /* none */ }
   // A handed-on run moves only the plugins, to the version it was handed, and needs no npm.
   const npm = onPath('npm');
   if (!npm && handedOn === undefined) throw new Error(`npm not found on PATH: cannot read ${PACKAGE} version`);
@@ -81,7 +84,7 @@ async function updateSteps(step: Step) {
   // Every host with an install, then every other host the user config's agents name, which runs workers that load their host's own
   // install. A named host whose CLI is missing gets no install here: doctor and todo report it.
   const all = Object.keys(PLUGIN_AGENTS) as PluginAgent[];
-  const installed = all.filter((h) => installOf(h) !== undefined);
+  const installed = all.filter((h) => installOf(h) !== undefined || (stopped.includes(h) && onPath(PLUGIN_AGENTS[h].program)));
   const added = all.filter((h) => !installed.includes(h) && configuredHosts().includes(h) && onPath(PLUGIN_AGENTS[h].program));
   const wanted = named ? (named as PluginAgent[]) : [...installed, ...added];
   const hosts = wanted.length ? wanted : [active];
@@ -129,8 +132,8 @@ async function updateSteps(step: Step) {
   }
   let claudeDriftedFile: string | undefined;
   mkdirSync(stateFolder(), { recursive: true });
-  writeFileSync(unfinished, `${version}\n`);
-  let failed = false;
+  writeFileSync(unfinished, installed.join('\n'));
+  const failed: PluginAgent[] = [];
   for (const [host, bin] of bins) {
     try {
       Object.assign(step, { at: `updating the plugin in ${PLUGIN_AGENTS[host].name}`, next: 'cedarloom doctor' });
@@ -141,16 +144,19 @@ async function updateSteps(step: Step) {
       };
       claudeDriftedFile = UPDATES[host]({ version, tag, step, run: agentRun }) ?? claudeDriftedFile;
     } catch (e) {
-      failed ||= installed.includes(host);
-      const left = installOf(host) !== undefined;
-      const why = `${(e as Error).message}${installed.includes(host) && !left ? `; ${PLUGIN_AGENTS[host].name} now has no ${PLUGIN} plugin, so its sessions run unguarded` : ''}`;
-      if (installed.includes(host) && !warnsOnly(host)) throw left ? e : new Error(why);
+      const { name, install } = PLUGIN_AGENTS[host], had = installed.includes(host);
+      const why = `${(e as Error).message}${had && installOf(host) === undefined ? `; ${name} now has no ${PLUGIN} plugin, so its sessions run unguarded` : ''}`;
+      if (warnsOnly(host)) {
+        if (had) failed.push(host);
+        console.error(`warning: the update of the plugins in ${name} stopped: ${why}; to go on: ${step.next}`);
+      } else if (had) throw new Error(why);
       // A host that had no install stops no other either: the command and the installed hosts still move, and todo names it.
-      console.error(`warning: the plugin was not ${left ? `updated in ${PLUGIN_AGENTS[host].name}: ${why}; to go on: ${step.next}` : `installed in ${PLUGIN_AGENTS[host].name}: ${why}; to install it: ${PLUGIN_AGENTS[host].install}`}`);
+      else console.error(`warning: the plugin was not installed in ${name}: ${why}; to install it: ${install}`);
       process.exitCode = 1;
     }
   }
-  if (!failed) rmSync(unfinished, { force: true });
+  if (failed.length) writeFileSync(unfinished, failed.join('\n'));
+  else rmSync(unfinished, { force: true });
   if (handedOn !== undefined || !npm) return;
   Object.assign(step, { at: 'after the plugins', next: 'cedarloom doctor' });
   updateApp(npm, npmGlobalFolder(npm), VERSION);

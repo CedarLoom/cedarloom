@@ -4,7 +4,7 @@ import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { REPOSITORY } from '@cedarloom/hosts/host';
 import { NPM_LIMITS } from './npm.mts';
-import { claudeExtraMarketplaceFile, claudeHasKnownMarketplace, claudeMarketplaceLocation, claudeUserMarketplaceRef, installedList, installOf, MARKETPLACE, missingFile, PLUGIN, PLUGIN_AGENTS, type PluginAgent, readSkillsPin, skillsTag, stateFolder } from './plugin.mts';
+import { claudeExtraMarketplaceFile, claudeHasKnownMarketplace, claudeMarketplaceLocation, claudeUserMarketplaceRef, copilotHome, installedList, installOf, MARKETPLACE, missingFile, PLUGIN, PLUGIN_AGENTS, type PluginAgent, readSkillsPin, skillsTag, stateFolder } from './plugin.mts';
 import { run } from './process.mts';
 import { readJson } from './values.mts';
 
@@ -13,9 +13,9 @@ import { readJson } from './values.mts';
 type Updating = { version: string; tag: string; step: { next?: string }; run: (args: string[], options: SpawnSyncOptions) => ReturnType<typeof run> };
 type Args = { args: string[]; optional?: true };
 
-function runAll(u: Updating, agent: PluginAgent, commands: Args[]) {
+function runAll(u: Updating, agent: PluginAgent, commands: Args[], at: SpawnSyncOptions = {}) {
   for (const { args, optional } of commands) {
-    const out = u.run(args, { stdio: 'inherit', ...NPM_LIMITS });
+    const out = u.run(args, { stdio: 'inherit', ...NPM_LIMITS, ...at });
     if (out.status !== 0 && !optional) throw new Error(`${PLUGIN_AGENTS[agent].program} ${args.join(' ')} failed`);
   }
 }
@@ -129,18 +129,23 @@ function updateAntigravity(u: Updating) {
   return undefined;
 }
 // Copilot refuses to add a marketplace name it has registered, so the old one goes first; --force takes its plugin with it.
+// A repository's settings can declare a marketplace of the same name, so it runs in a private folder, as Claude Code's update does.
 function updateCopilot(u: Updating) {
-  runAll(u, 'copilot', [
-    { args: ['plugin', 'marketplace', 'remove', MARKETPLACE, '--force'], optional: true },
-    { args: ['plugin', 'marketplace', 'add', `${REPOSITORY}#${u.tag}`] },
-    { args: ['plugin', 'install', `${PLUGIN}@${MARKETPLACE}`] },
-  ]);
-  const pin = readSkillsPin(installOf('copilot')?.folder);
-  runAll(u, 'copilot', [
-    { args: ['plugin', 'marketplace', 'remove', pin.marketplace, '--force'], optional: true },
-    { args: ['plugin', 'marketplace', 'add', `${pin.repo}#${skillsTag(pin)}`] },
-    { args: ['plugin', 'install', `${pin.bundle}@${pin.marketplace}`] },
-  ]);
+  const cwd = mkdtempSync(join(stateFolder(), 'copilot-update-'));
+  const at = { cwd, env: { ...process.env, COPILOT_HOME: resolve(copilotHome()) } };
+  try {
+    runAll(u, 'copilot', [
+      { args: ['plugin', 'marketplace', 'remove', MARKETPLACE, '--force'], optional: true },
+      { args: ['plugin', 'marketplace', 'add', `${REPOSITORY}#${u.tag}`] },
+      { args: ['plugin', 'install', `${PLUGIN}@${MARKETPLACE}`] },
+    ], at);
+    const pin = readSkillsPin(installOf('copilot')?.folder);
+    runAll(u, 'copilot', [
+      { args: ['plugin', 'marketplace', 'remove', pin.marketplace, '--force'], optional: true },
+      { args: ['plugin', 'marketplace', 'add', `${pin.repo}#${skillsTag(pin)}`] },
+      { args: ['plugin', 'install', `${pin.bundle}@${pin.marketplace}`] },
+    ], at);
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
   return undefined;
 }
 export const UPDATES: Record<PluginAgent, (u: Updating) => string | undefined> = { claude: updateClaude, codex: updateCodex, antigravity: updateAntigravity, copilot: updateCopilot };

@@ -946,4 +946,11 @@ test('cli: update goes on past a Copilot CLI that fails or is missing, and names
   assert.equal(failed.status, 1);
   assert.match(failed.stderr, /^warning: .*Copilot CLI now has no cedarloom plugin, so its sessions run unguarded/m);
   assert.match(failed.stderr, /repos\["o\/r"\]\.flow\.triggers\.ready\./);
+
+  // The next update installs it again, from a folder whose repository has no say in the marketplace.
+  const calls = join(home, 'calls');
+  writeFileSync(join(bin, 'copilot'), `#!/bin/sh\necho "$PWD $*" >> '${calls}'\n`, { mode: 0o755 });
+  assert.equal(update().status, 1);
+  const install = readFileSync(calls, 'utf8').split('\n').find((l) => l.endsWith(' plugin install cedarloom@cedarloom'));
+  assert.match(install ?? '', /\/watcher\/copilot-update-/);
 });

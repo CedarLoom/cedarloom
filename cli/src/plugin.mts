@@ -292,22 +292,6 @@ export const loaderPath = (agent?: PluginAgent) => scriptIn(pluginFolder(agent),
 // several calls of one operation at once.
 export const host = <T,>(capability: Capability, operation: string, repo: string | null, ...args: unknown[]) => call<T>(pluginScript('packages/providers/src/call.mts'), capability, operation, repo, ...args);
 export const hostEach = <T,>(capability: Capability, operation: string, list: { repo: string | null; args: unknown[] }[]) => calls<T>(pluginScript('packages/providers/src/call.mts'), capability, operation, list);
-// A plugin folder's config loader, as its own hooks/claude-code.json starts it on SessionStart (node <script> . --hook), so a folder
-// of any version names its own; undefined when the file names none in the plugin folder.
-export const loaderOf = (plugin: string) => {
-  const ROOT = '${CLAUDE_PLUGIN_ROOT}/';
-  let groups: unknown;
-  try { groups = (JSON.parse(readFileSync(join(plugin, 'hooks', 'claude-code.json'), 'utf8')) as { hooks?: { SessionStart?: unknown } } | null)?.hooks?.SessionStart; } catch { return undefined; }
-  for (const group of Array.isArray(groups) ? (groups as { hooks?: unknown }[]) : []) {
-    for (const hook of Array.isArray(group?.hooks) ? (group.hooks as { command?: unknown; args?: unknown }[]) : []) {
-      const [script, ...rest] = Array.isArray(hook?.args) ? (hook.args as unknown[]) : [];
-      if (hook?.command !== 'node' || typeof script !== 'string' || !script.startsWith(ROOT) || !/\/config\.m[jt]s$/.test(script) || !rest.includes('--hook')) continue;
-      const path = script.slice(ROOT.length);
-      if (path.split('/').every((part) => part !== '' && part !== '.' && part !== '..')) return join(plugin, path);
-    }
-  }
-  return undefined;
-};
 // The watcher script's JSON answer to command, with its warnings on stderr. stop exits 1 with its JSON when a worker was not stopped,
 // end while the watcher still polls, and status when its log or user config could not be read.
 export function watcher<T = Record<string, unknown>>(...args: string[]): T {

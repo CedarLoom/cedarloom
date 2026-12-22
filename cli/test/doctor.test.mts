@@ -277,13 +277,16 @@ test('cli: doctor checks the Codex hooks only while the user config\'s agents li
 });
 
 test('cli: doctor runs the Copilot CLI hooks with Copilot\'s input, and fails them while Copilot has every hook off', () => {
-  const { home, cli } = setup('{ "agents": ["claude", "copilot"] }');
+  const { home, cli } = setup('{ "agents": ["claude", "copilot"], "pluginAgent": "copilot" }');
   const bin = join(home, 'bin');
   mkdirSync(bin);
   symlinkSync(process.execPath, join(bin, 'node'));
   writeFileSync(join(bin, 'copilot'), `#!/bin/sh\necho '[{"name":"cedarloom","marketplace":"cedarloom","enabled":true}]'\n`, { mode: 0o755 });
-  mkdirSync(join(home, 'copilot', 'installed-plugins', 'cedarloom'), { recursive: true });
-  symlinkSync(join(PLUGINS, 'cedarloom'), join(home, 'copilot', 'installed-plugins', 'cedarloom', 'cedarloom'));
+  // As its bundle, the install has no hook file of another host.
+  const [real, plugin] = [join(PLUGINS, 'cedarloom'), join(home, 'copilot', 'installed-plugins', 'cedarloom', 'cedarloom')];
+  mkdirSync(join(plugin, 'hooks'), { recursive: true });
+  for (const entry of readdirSync(real)) if (entry !== 'hooks') symlinkSync(join(real, entry), join(plugin, entry));
+  for (const entry of readdirSync(join(real, 'hooks'))) if (entry !== 'claude-code.json') symlinkSync(join(real, 'hooks', entry), join(plugin, 'hooks', entry));
   const hooks = () => JSON.parse(cli.env({ PATH: bin, COPILOT_HOME: join(home, 'copilot') })('doctor', '--json').stdout).checks.find((c: { id: string }) => c.id === 'hooks:copilot');
   assert.deepEqual(hooks(), { id: 'hooks:copilot', status: 'pass', text: 'copilot hooks: each ran, the guard refused a planted merge, the startup added the working rules' });
   writeFileSync(join(home, 'copilot', 'settings.json'), '{ "disableAllHooks": true }');

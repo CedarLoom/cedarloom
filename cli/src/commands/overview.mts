@@ -8,7 +8,7 @@ import { authorLogin } from '@cedarloom/shared/precheck';
 import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { inProgress, type Job, usage } from '../jobs.mts';
-import { host, hostEach, type Labels, labelsOf, PLUGIN_AGENTS, pluginScript, resolved, stateFolder, watcher } from '../plugin.mts';
+import { host, hostEach, type Labels, labelsOf, PLUGIN_AGENTS, type PluginAgent, pluginScript, resolved, stateFolder, watcher } from '../plugin.mts';
 import { type PrCheck, readPolledPulls } from '../polled-pulls.mts';
 import { run } from '../process.mts';
 import { allGreen, labelled } from '../pulls.mts';
@@ -79,7 +79,7 @@ async function overview(since: number) {
   // While the watcher runs, status gives no end: the newest run of status's runs that ended gives it.
   const lastRun = ((s['runs'] as { end: string | null; cause: string | null; planned?: boolean | null }[] | undefined) ?? []).findLast((r) => r.end !== null);
   let permissions: string | undefined;
-  const probeAgent = cfg.models?.build?.candidates?.find((c) => Object.hasOwn(PLUGIN_AGENTS, c.agent))?.agent ?? 'claude';
+  const probeAgent = cfg.models?.build?.candidates?.find((c) => Object.hasOwn(PLUGIN_AGENTS, c.agent) && !PLUGIN_AGENTS[c.agent as PluginAgent].experimental)?.agent ?? 'claude';
   const probed = run(process.execPath, [pluginScript('packages/providers/src/session/run.mts'), cfg.session, 'capabilities', '--agent', probeAgent], { timeout: 15_000, killSignal: 'SIGKILL' });
   if (probed.status !== 0) warn(`session provider capabilities not read: ${printable(probed.stderr.split('\n')[0] || `exit status ${probed.status}`)}`);
   else {
