@@ -18,7 +18,6 @@ import { DATA_LINE, runDraft } from './draft.mts';
 import { batchIssuesOf, bodyOf, type FlowHooks, flowWorktree, ISSUE_BODY, issueHome, run, runSandbox, runStart, treeOf } from './facts.mts';
 import { type Place, placeName } from './places.mts';
 
-// The plugin's folder, which a static script's path is relative to.
 // The longest a script step runs.
 const SCRIPT_MS = 5 * 60_000;
 // A script or command step's output (recordOutput): its artifacts' name prefix and kind.

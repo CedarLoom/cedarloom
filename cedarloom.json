@@ -55,6 +55,7 @@
         "packages/tracker-gitlab/package.json",
         "packages/tracker-jira/package.json",
         "packages/tracker-linear/package.json",
+        "packages/watcher/package.json",
         "plugins/cedarloom/hooks/claude-code.json",
         "plugins/cedarloom/hooks/config.mts",
         ".github/scripts/agent-files.mjs",
